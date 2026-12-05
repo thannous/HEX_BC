@@ -193,7 +193,7 @@ describe("MappingRulesManager", () => {
     const priorityInput = await screen.findByLabelText("Priorité de Renommer PVC");
     await user.clear(priorityInput);
     await user.type(priorityInput, "35");
-    await user.click(screen.getByRole("button", { name: "Enregistrer l'ordre" }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer l’ordre" }));
 
     await waitFor(() => {
       expect(

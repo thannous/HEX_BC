@@ -3,8 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { RegisterCard } from "@/components/ui/register-card";
+import { RegisterPageHeader } from "@/components/ui/register-page-header";
+import { StateSign } from "@/components/ui/state-sign";
+import { StickyActionBar } from "@/components/ui/sticky-action-bar";
 import { ItemTemplateFamilies } from "./ItemTemplateFamilies";
 import {
   diffItemTemplateDefinitions,
@@ -82,40 +86,53 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
     router.refresh();
   });
 
+  const draftState = revision > 0 ? `Brouillon enregistré (révision ${revision}).` : "Aucun brouillon enregistré.";
+  const changes = diff.added.length + diff.removed.length + diff.changed.length;
   return (
     <div className="space-y-6">
-      <p className="text-sm">
-        Version publiée : {published.version}{published.publishedAt ? "" : " (livrée avec l’application)"}.{" "}
-        {revision > 0 ? `Brouillon enregistré (révision ${revision}).` : "Aucun brouillon enregistré."}
-      </p>
+      <RegisterPageHeader
+        meta="Administration · Métré"
+        title="Gabarit de postes"
+        tag={<span className="flex flex-wrap gap-2">
+          <Badge variant="neutral">Version {published.version} · publiée</Badge>
+          {revision > 0 && <Badge variant="warning">Brouillon en cours</Badge>}
+        </span>}
+        description="Les postes proposés aux affaires sans DPGF. Une nouvelle version vaut pour les prochaines affaires ; une affaire existante se voit proposer l’écart."
+      />
       <ItemTemplateFamilies key={formReset} definition={definition} setDefinition={setDefinition} usedLineIds={published.usedLineIds} />
-      <section aria-label="Aperçu de la publication" className="space-y-2 rounded-control border p-4 text-sm">
-        <p className="font-medium">
+      <RegisterCard title="Aperçu de la publication" fact={`Version ${published.version + 1}`}>
+        <p className="text-sm">
           Par rapport à la version {published.version} : {diff.added.length} ajouté{diff.added.length > 1 ? "s" : ""},{" "}
           {diff.removed.length} retiré{diff.removed.length > 1 ? "s" : ""}, {diff.changed.length} modifié
           {diff.changed.length > 1 ? "s" : ""}
         </p>
-        <ul className="list-disc space-y-1 pl-6">
-          {diff.added.map(({ line }) => <li key={`a-${line.id}`}>Ajouté : {line.label}</li>)}
-          {diff.removed.map(({ line }) => <li key={`r-${line.id}`}>Retiré : {line.label}</li>)}
+        {changes > 0 && <ul className="mt-2 divide-y divide-border-subtle border-t border-border-subtle text-sm">
+          {diff.added.map(({ line }) => <li className="py-2" key={`a-${line.id}`}>Ajouté : {line.label}</li>)}
+          {diff.removed.map(({ line }) => <li className="py-2" key={`r-${line.id}`}>Retiré : {line.label}</li>)}
           {diff.changed.map(({ before, after }) => (
-            <li key={`c-${after.id}`}>Modifié : {before.label === after.label ? after.label : `${before.label} → ${after.label}`}</li>
+            <li className="py-2" key={`c-${after.id}`}>Modifié : {before.label === after.label ? after.label : `${before.label} → ${after.label}`}</li>
           ))}
-        </ul>
-      </section>
-      {!validation.success && (
-        <Alert variant="warning"><AlertDescription>{validation.error.issues[0]?.message}</AlertDescription></Alert>
-      )}
-      {error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
-      <div className="flex flex-wrap gap-4">
-        <Button type="button" onClick={save} disabled={pending || !dirty || !validation.success}>Enregistrer le brouillon</Button>
-        <Button type="button" variant="secondary" onClick={publish} disabled={pending || dirty || revision === 0}>
+        </ul>}
+      </RegisterCard>
+      <StickyActionBar label="Publication du gabarit" status={<>
+        <p>
+          Version publiée : {published.version}{published.publishedAt ? "" : " (livrée avec l’application)"}.{" "}{draftState}
+        </p>
+        {!validation.success && <p className="mt-1 flex items-center gap-2 text-foreground">
+          <StateSign kind="proposed" /><span>{validation.error.issues[0]?.message}</span>
+        </p>}
+        {error && <p role="alert" className="mt-1 flex items-center gap-2 text-danger">
+          <StateSign kind="blocking" /><span>{error}</span>
+        </p>}
+      </>}>
+        {revision > 0 && (
+          <Button type="button" variant="outline" onClick={discard} disabled={pending}>Abandonner le brouillon</Button>
+        )}
+        <Button type="button" variant="outline" onClick={save} disabled={pending || !dirty || !validation.success}>Enregistrer le brouillon</Button>
+        <Button type="button" onClick={publish} disabled={pending || dirty || revision === 0}>
           Publier la version {published.version + 1}
         </Button>
-        {revision > 0 && (
-          <Button type="button" variant="ghost" onClick={discard} disabled={pending}>Abandonner le brouillon</Button>
-        )}
-      </div>
+      </StickyActionBar>
     </div>
   );
 }

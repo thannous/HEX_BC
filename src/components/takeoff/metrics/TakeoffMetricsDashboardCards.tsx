@@ -4,71 +4,42 @@ import type { TakeoffMetricsReliability } from "@/lib/takeoff/types";
 import type {
   TakeoffPilotGoNoGo,
   TakeoffPilotGoNoGoCriterion,
+  TakeoffMetricsPilotStatsPayload,
 } from "@/lib/takeoff/pilot-metrics";
 
 import { Badge } from "@/components/ui/badge";
+import { DefinitionList } from "@/components/ui/definition-list";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
+import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 
 import { formatPercent } from "./takeoff-metrics-formatters";
 
-type MetricCardVariant = "default" | "success" | "danger" | "warning";
-
-const VARIANT_CLASSES: Record<MetricCardVariant, string> = {
-  default: "text-foreground",
-  success: "text-success",
-  danger: "text-danger",
-  warning: "text-warning",
-};
-
-export function MetricCard({
-  label,
-  value,
-  hint,
-  variant = "default",
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  variant?: MetricCardVariant;
-}) {
+export function ReliabilityFigures({ data }: { data: TakeoffMetricsReliability }) {
   return (
-    <div className="rounded-card border border-border bg-surface p-4 shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {label}
-      </p>
-      <p className={`mt-2 text-2xl font-black ${VARIANT_CLASSES[variant]}`}>{value}</p>
-      <p className="mt-2 text-xs text-muted-foreground">{hint}</p>
-    </div>
-  );
-}
-
-export function ReliabilityCards({ data }: { data: TakeoffMetricsReliability }) {
-  return (
-    <div className="grid gap-4 sm:grid-cols-3">
-      <MetricCard
+    <KeyFigureGrid>
+      <KeyFigure
+        size="atelier"
         label="Timeouts"
         value={String(data.timedOutCount)}
-        hint={`sur ${data.totalRunMetrics} runs`}
-        variant={data.timedOutCount > 0 ? "danger" : "default"}
+        note={`sur ${data.totalRunMetrics} runs`}
+        tone={data.timedOutCount > 0 ? "danger" : "default"}
       />
-      <MetricCard
+      <KeyFigure
+        size="atelier"
         label="Budget dépassé"
         value={String(data.budgetExceededCount)}
-        hint={`sur ${data.totalRunMetrics} runs`}
-        variant={data.budgetExceededCount > 0 ? "warning" : "default"}
+        note={`sur ${data.totalRunMetrics} runs`}
+        tone={data.budgetExceededCount > 0 ? "warning" : "default"}
       />
-      <MetricCard
+      <KeyFigure
+        size="atelier"
         label="Relances réussies"
         value={data.retriedJobs > 0 ? `${formatPercent(data.retrySuccessRate)} %` : "-"}
-        hint={`${data.retriedThenCompleted}/${data.retriedJobs} relances`}
-        variant={
-          data.retrySuccessRate >= 50
-            ? "success"
-            : data.retriedJobs > 0
-              ? "warning"
-              : "default"
-        }
+        note={`${data.retriedThenCompleted}/${data.retriedJobs} relances`}
       />
-    </div>
+    </KeyFigureGrid>
   );
 }
 
@@ -78,138 +49,93 @@ export function PilotStatusBadge({
   killSwitchEnabled: boolean;
 }) {
   return (
-    <Badge variant={killSwitchEnabled ? "success" : "danger"} dot>
+    <Badge variant={killSwitchEnabled ? "success" : "danger"}>
       {killSwitchEnabled ? "Pilote actif" : "Pilote coupé"}
     </Badge>
   );
 }
 
-function PilotCriterionStatusBadge({
-  status,
-}: {
-  status: TakeoffPilotGoNoGoCriterion["status"];
-}) {
+/** The client pilot: its state, the switch that cuts it and the proxy its satisfaction is read from. */
+export function PilotCard({ pilot }: { pilot: TakeoffMetricsPilotStatsPayload["pilot"] }) {
   return (
-    <Badge
-      size="sm"
-      variant={status === "pass" ? "success" : status === "inconclusive" ? "warning" : "danger"}
-    >
-      {status === "pass"
-        ? "OK"
-        : status === "inconclusive"
-          ? "Inconclusif"
-          : "Hors cible"}
-    </Badge>
+    <RegisterCard title="Pilote client" actions={<PilotStatusBadge killSwitchEnabled={pilot.killSwitchEnabled} />}>
+      <p className="text-sm text-muted-foreground">État du pilote et définition partagée des signaux de décision.</p>
+      <DefinitionList
+        className="mt-4"
+        items={[
+          { term: "Interrupteur de sécurité", value: pilot.killSwitchFlagKey },
+          { term: "Proxy de satisfaction", value: pilot.satisfactionLabel },
+        ]}
+      />
+      <p className="mt-2 text-sm text-muted-foreground">{pilot.satisfactionDefinition}</p>
+    </RegisterCard>
   );
 }
 
-/** How to read a criterion's observed value (TI-681): shown under its label, never part of the decision. */
-function PilotCriterionNote({ note }: { note: string | undefined }) {
-  if (!note) return null;
-  return <p className="mt-1 text-xs font-normal text-muted-foreground">{note}</p>;
-}
+const CRITERION_STATE: Record<TakeoffPilotGoNoGoCriterion["status"], { sign: StateSignKind; word: string }> = {
+  pass: { sign: "validated", word: "OK" },
+  inconclusive: { sign: "proposed", word: "Inconclusif" },
+  fail: { sign: "blocking", word: "Hors cible" },
+};
+
+const DECISION_VARIANT: Record<TakeoffPilotGoNoGo["status"], "success" | "warning" | "danger"> = {
+  go: "success",
+  watch: "warning",
+  inconclusive: "warning",
+  no_go: "danger",
+};
 
 export function PilotDecisionCard({
   data,
 }: {
   data: TakeoffPilotGoNoGo;
 }) {
-  const variantClass =
-    data.status === "go"
-      ? "border-success-border bg-success-subtle"
-      : data.status === "watch" || data.status === "inconclusive"
-        ? "border-warning-border bg-warning-subtle"
-        : "border-danger-border bg-danger-subtle";
-  const labelClass =
-    data.status === "go"
-      ? "text-success"
-      : data.status === "watch" || data.status === "inconclusive"
-        ? "text-warning"
-        : "text-danger";
-
   return (
-    <div className={`min-w-0 rounded-card border p-4 ${variantClass}`}>
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Décision go/no-go
-          </p>
-          <p className={`mt-2 text-2xl font-black ${labelClass}`}>{data.label}</p>
-          <p className="mt-2 text-sm text-muted-foreground">{data.summary}</p>
-        </div>
-      </div>
-      <ul className="mt-4 space-y-2 sm:hidden">
-        {data.criteria.map((criterion) => (
-          <li
-            key={criterion.key}
-            className="rounded-control border border-border-subtle bg-surface p-4"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="font-medium text-foreground">
-                  {criterion.label}
-                </p>
-                <PilotCriterionNote note={criterion.note} />
-              </div>
-              <PilotCriterionStatusBadge status={criterion.status} />
-            </div>
-            <dl className="mt-4 grid grid-cols-2 gap-4 text-xs">
-              <div>
-                <dt className="font-semibold uppercase tracking-wide text-muted-foreground">
-                  Cible
-                </dt>
-                <dd className="mt-1 text-foreground-secondary">
-                  {criterion.targetLabel}
-                </dd>
-              </div>
-              <div>
-                <dt className="font-semibold uppercase tracking-wide text-muted-foreground">
-                  Observé
-                </dt>
-                <dd className="mt-1 text-foreground-secondary">
-                  {criterion.actualLabel}
-                </dd>
-              </div>
-            </dl>
-          </li>
-        ))}
-      </ul>
-      <div
-        className="relative mt-4 hidden overflow-x-auto sm:block"
-        role="region"
-        aria-label="Critères go/no-go"
-        tabIndex={0}
-      >
-        <table className="sheet-table w-full min-w-[560px] text-sm">
-          <thead className="bg-surface/60 text-left text-xs text-muted-foreground">
-            <tr>
-              <th className="px-cell-x py-cell-y">Critère</th>
-              <th className="px-cell-x py-cell-y">Cible</th>
-              <th className="px-cell-x py-cell-y">Observé</th>
-              <th className="px-cell-x py-cell-y">Statut</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.criteria.map((criterion) => (
-              <tr key={criterion.key} className="border-t border-border-subtle">
-                <td className="px-cell-x py-cell-y font-medium text-foreground">
-                  {criterion.label}
-                  <PilotCriterionNote note={criterion.note} />
-                </td>
-                <td className="px-cell-x py-cell-y text-muted-foreground">
-                  {criterion.targetLabel}
-                </td>
-                <td className="px-cell-x py-cell-y text-muted-foreground">
-                  {criterion.actualLabel}
-                </td>
-                <td className="px-cell-x py-cell-y">
-                  <PilotCriterionStatusBadge status={criterion.status} />
-                </td>
+    <RegisterCard
+      title={
+        <span className="inline-flex flex-wrap items-center gap-x-4 gap-y-1">
+          Décision go/no-go
+          <Badge variant={DECISION_VARIANT[data.status]}>{data.label}</Badge>
+        </span>
+      }
+    >
+      <p className="text-sm text-muted-foreground">{data.summary}</p>
+      <div className="-mx-6 -mb-4 mt-4">
+        <RegisterTableScroll label="Critères go/no-go">
+          <table className="register-table min-w-[34rem]" data-register="synthese">
+            <thead>
+              <tr>
+                <th scope="col" data-sticky="start">Critère</th>
+                <th scope="col">Cible</th>
+                <th scope="col">Observé</th>
+                <th scope="col">Statut</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.criteria.map((criterion) => {
+                const state = CRITERION_STATE[criterion.status];
+                return (
+                  <tr key={criterion.key}>
+                    <td data-sticky="start" className="min-w-40 py-2 whitespace-normal">
+                      <span className="font-medium">{criterion.label}</span>
+                      {/* How to read the observed value (TI-681): under its label, never part of the decision. */}
+                      {criterion.note ? <span className="block text-xs text-muted-foreground">{criterion.note}</span> : null}
+                    </td>
+                    <td className="py-2 whitespace-normal text-muted-foreground">{criterion.targetLabel}</td>
+                    <td className="typo-data py-2 whitespace-normal">{criterion.actualLabel}</td>
+                    <td>
+                      <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                        <StateSign kind={state.sign} />
+                        {state.word}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </RegisterTableScroll>
       </div>
-    </div>
+    </RegisterCard>
   );
 }

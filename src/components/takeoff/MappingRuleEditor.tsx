@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -476,308 +475,296 @@ export function MappingRuleEditor({
   }
 
   return (
-    <Card className="p-card">
-      <div className="mb-6">
-        <h2 className="text-lg font-semibold text-foreground">
-          {mode === "edit"
-            ? "Modifier la règle de mapping"
-            : "Nouvelle règle de mapping"}
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Configurez la correspondance de désignation et l&apos;action d&apos;enrichissement.
-        </p>
-      </div>
-
-      <form className="space-y-6" onSubmit={handleSubmit}>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="md:col-span-2">
-            <FieldLabel className="mb-2" htmlFor="mapping-rule-name">
-              Nom de la règle
-            </FieldLabel>
-            <Input
-              id="mapping-rule-name"
-              aria-invalid={errors.name ? true : undefined}
-              aria-describedby={errors.name ? errorIdOf("name") : undefined}
-              value={state.name}
-              onChange={(event) => {
-                setField("name", event.target.value);
-                clearError("name");
-              }}
-              placeholder="Ex. : Renommage tube PVC"
-              disabled={isSubmitting}
-            />
-            {errors.name ? (
-              <p id={errorIdOf("name")} className="mt-1 text-xs text-danger">{errors.name}</p>
-            ) : null}
-          </div>
-
-          <div>
-            <FieldLabel className="mb-2" htmlFor="mapping-rule-match-type">
-              Type de match
-            </FieldLabel>
-            <NativeSelect
-              id="mapping-rule-match-type"
-              value={state.matchType}
-              onChange={(event) => {
-                setField("matchType", event.target.value as TakeoffMappingRuleMatchType);
-                clearError("matchPattern");
-              }}
-              disabled={isSubmitting}
-            >
-              {MATCH_TYPE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </NativeSelect>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {MATCH_TYPE_OPTIONS.find((option) => option.value === state.matchType)?.description}
-            </p>
-          </div>
-
-          <div>
-            <FieldLabel className="mb-2" htmlFor="mapping-rule-match-pattern">
-              Pattern de correspondance
-            </FieldLabel>
-            <Input
-              id="mapping-rule-match-pattern"
-              aria-invalid={errors.matchPattern ? true : undefined}
-              aria-describedby={errors.matchPattern ? errorIdOf("matchPattern") : undefined}
-              value={state.matchPattern}
-              onChange={(event) => {
-                setField("matchPattern", event.target.value);
-                clearError("matchPattern");
-              }}
-              placeholder={
-                state.matchType === "regex" ? "Ex. : ^tube\\s+pvc(\\s+\\d+)?$" : "Ex. : tube pvc"
-              }
-              disabled={isSubmitting}
-            />
-            {errors.matchPattern ? (
-              <p id={errorIdOf("matchPattern")} className="mt-1 text-xs text-danger">{errors.matchPattern}</p>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="rounded-card border border-border bg-surface-subtle p-4">
-          <FieldLabel className="mb-2" htmlFor="mapping-rule-preview-designation">
-            Test de désignation (aperçu)
+    // Laid out for the rule dialog of MappingRulesManager, which names it: fields on an 8 px rhythm, actions at its foot.
+    <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="md:col-span-2">
+          <FieldLabel className="mb-2" htmlFor="mapping-rule-name">
+            Nom de la règle
           </FieldLabel>
           <Input
-            id="mapping-rule-preview-designation"
-            value={state.previewDesignation}
-            onChange={(event) => setField("previewDesignation", event.target.value)}
-            placeholder="Ex. : Tube PVC DN40"
+            id="mapping-rule-name"
+            aria-invalid={errors.name ? true : undefined}
+            aria-describedby={errors.name ? errorIdOf("name") : undefined}
+            value={state.name}
+            onChange={(event) => {
+              setField("name", event.target.value);
+              clearError("name");
+            }}
+            placeholder="Ex. : Renommage tube PVC"
             disabled={isSubmitting}
           />
-          <p className={`mt-2 text-sm ${previewClassName}`}>{previewResult.message}</p>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <div>
-            <FieldLabel className="mb-2" htmlFor="mapping-rule-action">
-              Action
-            </FieldLabel>
-            <NativeSelect
-              id="mapping-rule-action"
-              value={state.action}
-              onChange={(event) =>
-                setField("action", event.target.value as TakeoffMappingRuleAction)
-              }
-              disabled={isSubmitting}
-            >
-              {ACTION_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </NativeSelect>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {ACTION_OPTIONS.find((option) => option.value === state.action)?.description}
-            </p>
-          </div>
-
-          <div>
-            <FieldLabel className="mb-2" htmlFor="mapping-rule-priority">
-              Priorité
-            </FieldLabel>
-            <Input
-              id="mapping-rule-priority"
-              type="number"
-              min={0}
-              max={100000}
-              step={1}
-              inputMode="numeric"
-              aria-invalid={errors.priority ? true : undefined}
-              aria-describedby={errors.priority ? errorIdOf("priority") : undefined}
-              value={state.priority}
-              onChange={(event) => {
-                setField("priority", event.target.value);
-                clearError("priority");
-              }}
-              disabled={isSubmitting}
-            />
-            {errors.priority ? (
-              <p id={errorIdOf("priority")} className="mt-1 text-xs text-danger">{errors.priority}</p>
-            ) : null}
-          </div>
-        </div>
-
-        {state.action === "rename" ? (
-          <div>
-            <FieldLabel className="mb-2" htmlFor="mapping-rule-action-rename">
-              Nouvelle désignation
-            </FieldLabel>
-            <Input
-              id="mapping-rule-action-rename"
-              aria-invalid={errors.renameDesignation ? true : undefined}
-              aria-describedby={errors.renameDesignation ? errorIdOf("renameDesignation") : undefined}
-              value={state.renameDesignation}
-              onChange={(event) => {
-                setField("renameDesignation", event.target.value);
-                clearError("renameDesignation");
-              }}
-              placeholder="Ex. : Tube PVC pression"
-              disabled={isSubmitting}
-            />
-            {errors.renameDesignation ? (
-              <p id={errorIdOf("renameDesignation")} className="mt-1 text-xs text-danger">{errors.renameDesignation}</p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {state.action === "set_price" ? (
-          <div>
-            <FieldLabel className="mb-2" htmlFor="mapping-rule-action-price">
-              Prix unitaire (centimes)
-            </FieldLabel>
-            <Input
-              id="mapping-rule-action-price"
-              type="number"
-              min={0}
-              step={1}
-              inputMode="numeric"
-              aria-invalid={errors.setPriceCents ? true : undefined}
-              aria-describedby={errors.setPriceCents ? errorIdOf("setPriceCents") : undefined}
-              value={state.setPriceCents}
-              onChange={(event) => {
-                setField("setPriceCents", event.target.value);
-                clearError("setPriceCents");
-              }}
-              placeholder="Ex. : 1890"
-              disabled={isSubmitting}
-            />
-            {errors.setPriceCents ? (
-              <p id={errorIdOf("setPriceCents")} className="mt-1 text-xs text-danger">{errors.setPriceCents}</p>
-            ) : (
-              <p className="mt-1 text-xs text-muted-foreground">
-                1890 = 18,90 dans la devise du devis.
-              </p>
-            )}
-          </div>
-        ) : null}
-
-        {state.action === "set_category" ? (
-          <div>
-            <FieldLabel className="mb-2" htmlFor="mapping-rule-action-category">
-              UUID catégorie
-            </FieldLabel>
-            <Input
-              id="mapping-rule-action-category"
-              aria-invalid={errors.setCategoryId ? true : undefined}
-              aria-describedby={errors.setCategoryId ? errorIdOf("setCategoryId") : undefined}
-              value={state.setCategoryId}
-              onChange={(event) => {
-                setField("setCategoryId", event.target.value);
-                clearError("setCategoryId");
-              }}
-              placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-              disabled={isSubmitting}
-            />
-            {errors.setCategoryId ? (
-              <p id={errorIdOf("setCategoryId")} className="mt-1 text-xs text-danger">{errors.setCategoryId}</p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {state.action === "apply_assembly" ? (
-          <div>
-            <FieldLabel className="mb-2" htmlFor="mapping-rule-action-assembly">
-              Ouvrage
-            </FieldLabel>
-            <NativeSelect
-              id="mapping-rule-action-assembly"
-              aria-invalid={errors.applyAssemblyId ? true : undefined}
-              aria-describedby={errors.applyAssemblyId ? errorIdOf("applyAssemblyId") : undefined}
-              value={state.applyAssemblyId}
-              onChange={(event) => {
-                setField("applyAssemblyId", event.target.value);
-                clearError("applyAssemblyId");
-              }}
-              disabled={
-                isSubmitting || (assemblies.length === 0 && !selectedAssemblyMissing)
-              }
-            >
-              <option value="">
-                {assemblies.length === 0
-                  ? "Aucun ouvrage disponible"
-                  : "Sélectionner un ouvrage"}
-              </option>
-              {selectedAssemblyMissing ? (
-                <option value={state.applyAssemblyId}>
-                  Ouvrage existant ({state.applyAssemblyId})
-                </option>
-              ) : null}
-              {assemblies.map((assembly) => (
-                <option key={assembly.id} value={assembly.id}>
-                  {assembly.name} ({assembly.itemCount} ligne(s))
-                </option>
-              ))}
-            </NativeSelect>
-            {errors.applyAssemblyId ? (
-              <p id={errorIdOf("applyAssemblyId")} className="mt-1 text-xs text-danger">{errors.applyAssemblyId}</p>
-            ) : (
-              <p className="mt-1 text-xs text-muted-foreground">
-                Chargé depuis la bibliothèque d&apos;ouvrages de l&apos;organisation (limite 100).
-              </p>
-            )}
-          </div>
-        ) : null}
-
-        {state.action === "skip" ? (
-          <div className="rounded-card border border-border bg-surface-subtle p-4 text-sm text-muted-foreground">
-            Cette action ignore l&apos;item source : aucun paramètre supplémentaire requis.
-          </div>
-        ) : null}
-
-        <label className="flex items-center gap-4">
-          <input
-            type="checkbox"
-            checked={state.isActive}
-            onChange={(event) => setField("isActive", event.target.checked)}
-            disabled={isSubmitting}
-          />
-          <span className="text-sm font-medium text-foreground-secondary">
-            Règle active
-          </span>
-        </label>
-
-        <div className="flex flex-wrap justify-end gap-4">
-          {onCancel ? (
-            <Button
-              variant="outline"
-              size="lg"
-              onClick={onCancel}
-              disabled={isSubmitting}
-            >
-              Annuler
-            </Button>
+          {errors.name ? (
+            <p id={errorIdOf("name")} className="mt-1 text-xs text-danger">{errors.name}</p>
           ) : null}
-          <Button type="submit" variant="primary" size="lg" loading={isSubmitting}>
-            {submitLabel}
-          </Button>
         </div>
-      </form>
-    </Card>
+
+        <div>
+          <FieldLabel className="mb-2" htmlFor="mapping-rule-match-type">
+            Type de match
+          </FieldLabel>
+          <NativeSelect
+            id="mapping-rule-match-type"
+            value={state.matchType}
+            onChange={(event) => {
+              setField("matchType", event.target.value as TakeoffMappingRuleMatchType);
+              clearError("matchPattern");
+            }}
+            disabled={isSubmitting}
+          >
+            {MATCH_TYPE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </NativeSelect>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {MATCH_TYPE_OPTIONS.find((option) => option.value === state.matchType)?.description}
+          </p>
+        </div>
+
+        <div>
+          <FieldLabel className="mb-2" htmlFor="mapping-rule-match-pattern">
+            Pattern de correspondance
+          </FieldLabel>
+          <Input
+            id="mapping-rule-match-pattern"
+            aria-invalid={errors.matchPattern ? true : undefined}
+            aria-describedby={errors.matchPattern ? errorIdOf("matchPattern") : undefined}
+            value={state.matchPattern}
+            onChange={(event) => {
+              setField("matchPattern", event.target.value);
+              clearError("matchPattern");
+            }}
+            placeholder={
+              state.matchType === "regex" ? "Ex. : ^tube\\s+pvc(\\s+\\d+)?$" : "Ex. : tube pvc"
+            }
+            disabled={isSubmitting}
+          />
+          {errors.matchPattern ? (
+            <p id={errorIdOf("matchPattern")} className="mt-1 text-xs text-danger">{errors.matchPattern}</p>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="rounded-control border border-border-subtle bg-surface-subtle p-4">
+        <FieldLabel className="mb-2" htmlFor="mapping-rule-preview-designation">
+          Test de désignation (aperçu)
+        </FieldLabel>
+        <Input
+          id="mapping-rule-preview-designation"
+          value={state.previewDesignation}
+          onChange={(event) => setField("previewDesignation", event.target.value)}
+          placeholder="Ex. : Tube PVC DN40"
+          disabled={isSubmitting}
+        />
+        <p className={`mt-2 text-sm ${previewClassName}`}>{previewResult.message}</p>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <FieldLabel className="mb-2" htmlFor="mapping-rule-action">
+            Action
+          </FieldLabel>
+          <NativeSelect
+            id="mapping-rule-action"
+            value={state.action}
+            onChange={(event) =>
+              setField("action", event.target.value as TakeoffMappingRuleAction)
+            }
+            disabled={isSubmitting}
+          >
+            {ACTION_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </NativeSelect>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {ACTION_OPTIONS.find((option) => option.value === state.action)?.description}
+          </p>
+        </div>
+
+        <div>
+          <FieldLabel className="mb-2" htmlFor="mapping-rule-priority">
+            Priorité
+          </FieldLabel>
+          <Input
+            id="mapping-rule-priority"
+            type="number"
+            min={0}
+            max={100000}
+            step={1}
+            inputMode="numeric"
+            aria-invalid={errors.priority ? true : undefined}
+            aria-describedby={errors.priority ? errorIdOf("priority") : undefined}
+            value={state.priority}
+            onChange={(event) => {
+              setField("priority", event.target.value);
+              clearError("priority");
+            }}
+            disabled={isSubmitting}
+          />
+          {errors.priority ? (
+            <p id={errorIdOf("priority")} className="mt-1 text-xs text-danger">{errors.priority}</p>
+          ) : null}
+        </div>
+      </div>
+
+      {state.action === "rename" ? (
+        <div>
+          <FieldLabel className="mb-2" htmlFor="mapping-rule-action-rename">
+            Nouvelle désignation
+          </FieldLabel>
+          <Input
+            id="mapping-rule-action-rename"
+            aria-invalid={errors.renameDesignation ? true : undefined}
+            aria-describedby={errors.renameDesignation ? errorIdOf("renameDesignation") : undefined}
+            value={state.renameDesignation}
+            onChange={(event) => {
+              setField("renameDesignation", event.target.value);
+              clearError("renameDesignation");
+            }}
+            placeholder="Ex. : Tube PVC pression"
+            disabled={isSubmitting}
+          />
+          {errors.renameDesignation ? (
+            <p id={errorIdOf("renameDesignation")} className="mt-1 text-xs text-danger">{errors.renameDesignation}</p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {state.action === "set_price" ? (
+        <div>
+          <FieldLabel className="mb-2" htmlFor="mapping-rule-action-price">
+            Prix unitaire (centimes)
+          </FieldLabel>
+          <Input
+            id="mapping-rule-action-price"
+            type="number"
+            min={0}
+            step={1}
+            inputMode="numeric"
+            aria-invalid={errors.setPriceCents ? true : undefined}
+            aria-describedby={errors.setPriceCents ? errorIdOf("setPriceCents") : undefined}
+            value={state.setPriceCents}
+            onChange={(event) => {
+              setField("setPriceCents", event.target.value);
+              clearError("setPriceCents");
+            }}
+            placeholder="Ex. : 1890"
+            disabled={isSubmitting}
+          />
+          {errors.setPriceCents ? (
+            <p id={errorIdOf("setPriceCents")} className="mt-1 text-xs text-danger">{errors.setPriceCents}</p>
+          ) : (
+            <p className="mt-1 text-xs text-muted-foreground">
+              1890 = 18,90 dans la devise du devis.
+            </p>
+          )}
+        </div>
+      ) : null}
+
+      {state.action === "set_category" ? (
+        <div>
+          <FieldLabel className="mb-2" htmlFor="mapping-rule-action-category">
+            UUID catégorie
+          </FieldLabel>
+          <Input
+            id="mapping-rule-action-category"
+            aria-invalid={errors.setCategoryId ? true : undefined}
+            aria-describedby={errors.setCategoryId ? errorIdOf("setCategoryId") : undefined}
+            value={state.setCategoryId}
+            onChange={(event) => {
+              setField("setCategoryId", event.target.value);
+              clearError("setCategoryId");
+            }}
+            placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+            disabled={isSubmitting}
+          />
+          {errors.setCategoryId ? (
+            <p id={errorIdOf("setCategoryId")} className="mt-1 text-xs text-danger">{errors.setCategoryId}</p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {state.action === "apply_assembly" ? (
+        <div>
+          <FieldLabel className="mb-2" htmlFor="mapping-rule-action-assembly">
+            Ouvrage
+          </FieldLabel>
+          <NativeSelect
+            id="mapping-rule-action-assembly"
+            aria-invalid={errors.applyAssemblyId ? true : undefined}
+            aria-describedby={errors.applyAssemblyId ? errorIdOf("applyAssemblyId") : undefined}
+            value={state.applyAssemblyId}
+            onChange={(event) => {
+              setField("applyAssemblyId", event.target.value);
+              clearError("applyAssemblyId");
+            }}
+            disabled={
+              isSubmitting || (assemblies.length === 0 && !selectedAssemblyMissing)
+            }
+          >
+            <option value="">
+              {assemblies.length === 0
+                ? "Aucun ouvrage disponible"
+                : "Sélectionner un ouvrage"}
+            </option>
+            {selectedAssemblyMissing ? (
+              <option value={state.applyAssemblyId}>
+                Ouvrage existant ({state.applyAssemblyId})
+              </option>
+            ) : null}
+            {assemblies.map((assembly) => (
+              <option key={assembly.id} value={assembly.id}>
+                {assembly.name} ({assembly.itemCount} ligne(s))
+              </option>
+            ))}
+          </NativeSelect>
+          {errors.applyAssemblyId ? (
+            <p id={errorIdOf("applyAssemblyId")} className="mt-1 text-xs text-danger">{errors.applyAssemblyId}</p>
+          ) : (
+            <p className="mt-1 text-xs text-muted-foreground">
+              Chargé depuis la bibliothèque d&apos;ouvrages de l&apos;organisation (limite 100).
+            </p>
+          )}
+        </div>
+      ) : null}
+
+      {state.action === "skip" ? (
+        <div className="rounded-control border border-border-subtle bg-surface-subtle p-4 text-sm text-muted-foreground">
+          Cette action ignore l&apos;item source : aucun paramètre supplémentaire requis.
+        </div>
+      ) : null}
+
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          className="size-4 accent-(--brand-ink)"
+          checked={state.isActive}
+          onChange={(event) => setField("isActive", event.target.checked)}
+          disabled={isSubmitting}
+        />
+        <span className="text-sm font-medium text-foreground-secondary">
+          Règle active
+        </span>
+      </label>
+
+      <div className="flex flex-wrap justify-end gap-2 border-t border-border-subtle pt-4">
+        {onCancel ? (
+          <Button
+            variant="outline"
+            onClick={onCancel}
+            disabled={isSubmitting}
+          >
+            Annuler
+          </Button>
+        ) : null}
+        <Button type="submit" variant="primary" loading={isSubmitting}>
+          {submitLabel}
+        </Button>
+      </div>
+    </form>
   );
 }
