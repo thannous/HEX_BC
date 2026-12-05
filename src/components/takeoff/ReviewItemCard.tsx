@@ -1,16 +1,20 @@
 "use client";
 
 import { useMemo } from "react";
-import { CheckIcon, EyeIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { CheckIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { OneLine } from "@/components/ui/one-line";
+import { StateSign } from "@/components/ui/state-sign";
 import {
   detectAnomalies,
   ANOMALY_LABELS,
 } from "@/components/takeoff/TakeoffReviewTable";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
 import { CONFIDENCE_LEVEL_LABELS, CONFIDENCE_LEVEL_VARIANTS, lineConfidence } from "@/lib/takeoff/quantity-review-policy";
+
+import "./review/takeoff-review-register.css";
 
 type ReviewItemCardProps = {
   item: ReviewItem;
@@ -23,6 +27,11 @@ type ReviewItemCardProps = {
   onMarkForReview?: () => void;
 };
 
+/**
+ * One item of the guided review as a small posée card: its designation and confidence, the reasons and anomalies as
+ * signs and words, its quantity and source in data type, and three quiet decisions. The decision taken reads on its
+ * pressed button (and a struck designation once rejected), not on a coloured card: the mode's one ink is its send.
+ */
 export function ReviewItemCard({
   item,
   isReviewed,
@@ -38,103 +47,70 @@ export function ReviewItemCard({
 
   const confidence = useMemo(() => lineConfidence(item), [item]);
 
-  const cardClass = isMarkedForReview
-    ? "border-l-4 border-l-warning bg-warning-subtle"
-    : isAccepted
-      ? "border-l-4 border-l-success bg-success-subtle"
-      : isRejected
-        ? "border-l-4 border-l-danger bg-danger-subtle"
-        : "border border-border bg-surface";
-
   return (
     <article
       aria-label={item.designation || "Item sans désignation"}
-      className={`relative overflow-hidden rounded-control transition-colors duration-200 ${cardClass}`}
+      className="review-card review-item-card"
     >
-      <div className="p-4 sm:p-4">
-        <div className="mb-2 flex items-start gap-2">
-          <p
-            className={`min-w-0 flex-1 break-words text-sm font-medium text-foreground ${
-              isRejected ? "line-through" : ""
-            }`}
-          >
-            {item.designation || "(sans désignation)"}
-          </p>
-
-          <Badge variant={CONFIDENCE_LEVEL_VARIANTS[confidence.level]} size="sm" className="shrink-0">
-            <span className="sr-only">Confiance </span>
-            {CONFIDENCE_LEVEL_LABELS[confidence.level]}
-            {item.confidence === null ? " · non évaluée" : ""}
-          </Badge>
-        </div>
-
-        {confidence.reasons.length > 0 ? (
-          <ul aria-label="Raisons du niveau de confiance" className="mb-4 list-disc space-y-1 pl-6 text-xs text-foreground-secondary">
-            {confidence.reasons.map((reason) => <li key={reason}>{reason}</li>)}
-          </ul>
-        ) : null}
-
-        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span>
-            <span className="font-medium text-foreground-secondary">{item.quantity}</span>{" "}
-            {item.unit}
-          </span>
-          {item.source_file_name || item.source_page !== null ? (
-            <span className="flex min-w-0 items-baseline gap-1">
-              {item.source_file_name ? (
-                <span className="block max-w-[12rem] truncate" title={item.source_file_name}>
-                  {item.source_file_name}
-                </span>
-              ) : null}
-              {item.source_page !== null ? <span>p. {item.source_page}</span> : null}
-            </span>
-          ) : null}
-        </div>
-
-        {/* Anomalies, visible (no hover-only tooltip) */}
-        {anomalies.length > 0 ? (
-          <ul
-            aria-label="Anomalies détectées"
-            className="mb-4 space-y-1 text-xs text-warning"
-          >
-            {anomalies.map((anomaly) => (
-              <li key={anomaly} className="flex items-center gap-2">
-                <TriangleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
-                {ANOMALY_LABELS[anomaly]}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-
-        {!readOnly && <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={onAccept}
-            leftIcon={isAccepted ? <CheckIcon aria-hidden="true" /> : undefined}
-          >
-            {isAccepted ? "Accepté" : "Accepter"}
-          </Button>
-          {onMarkForReview && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={onMarkForReview}
-              leftIcon={<EyeIcon aria-hidden="true" />}
-            >
-              {isMarkedForReview ? "Marqué à revoir" : "À revoir"}
-            </Button>
-          )}
-          <Button
-            variant="danger"
-            size="sm"
-            onClick={onReject}
-            leftIcon={isRejected ? <XIcon aria-hidden="true" /> : undefined}
-          >
-            {isRejected ? "Rejeté" : "Rejeter"}
-          </Button>
-        </div>}
+      <div className="flex items-start gap-2">
+        <p className={`min-w-0 flex-1 break-words text-sm font-medium text-foreground ${isRejected ? "line-through" : ""}`}>
+          {item.designation || "(sans désignation)"}
+        </p>
+        <Badge variant={CONFIDENCE_LEVEL_VARIANTS[confidence.level]} size="sm" className="shrink-0">
+          <span className="sr-only">Confiance </span>
+          {CONFIDENCE_LEVEL_LABELS[confidence.level]}
+          {item.confidence === null ? " · non évaluée" : ""}
+        </Badge>
       </div>
+
+      <p className="flex min-w-0 items-baseline gap-2 text-xs text-muted-foreground">
+        {/* The quantity alone in its element: it is read (and found) as the figure, apart from its unit. */}
+        <span className="typo-data shrink-0 text-foreground"><span>{item.quantity}</span> {item.unit}</span>
+        {item.source_file_name ? <OneLine className="typo-data">{item.source_file_name}</OneLine> : null}
+        {item.source_page !== null ? <span className="typo-data shrink-0">p. {item.source_page}</span> : null}
+      </p>
+
+      {confidence.reasons.length > 0 ? (
+        <ul aria-label="Raisons du niveau de confiance" className="grid gap-1 text-xs text-muted-foreground">
+          {confidence.reasons.map((reason) => (
+            <li key={reason} className="flex items-center gap-2"><StateSign kind="proposed" />{reason}</li>
+          ))}
+        </ul>
+      ) : null}
+
+      {/* Anomalies, visible (no hover-only tooltip) */}
+      {anomalies.length > 0 ? (
+        <ul aria-label="Anomalies détectées" className="grid gap-1 text-xs text-foreground">
+          {anomalies.map((anomaly) => (
+            <li key={anomaly} className="flex items-center gap-2">
+              <StateSign kind="blocking" />
+              {ANOMALY_LABELS[anomaly]}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {!readOnly && <div className="review-actions mt-auto">
+        <Button
+          variant="outline"
+          size="sm"
+          data-pressed={isAccepted ? "" : undefined}
+          className="data-pressed:bg-secondary"
+          onClick={onAccept}
+          leftIcon={isAccepted ? <CheckIcon aria-hidden="true" /> : undefined}
+        >
+          {isAccepted ? "Accepté" : "Accepter"}
+        </Button>
+        {onMarkForReview && (
+          <Button variant="ghost" size="sm" data-pressed={isMarkedForReview ? "" : undefined} className="data-pressed:bg-secondary"
+            onClick={onMarkForReview}>
+            {isMarkedForReview ? "Marqué à revoir" : "À revoir"}
+          </Button>
+        )}
+        <Button variant="ghost" size="sm" data-pressed={isRejected ? "" : undefined} className="data-pressed:bg-secondary" onClick={onReject}>
+          {isRejected ? "Rejeté" : "Rejeter"}
+        </Button>
+      </div>}
     </article>
   );
 }

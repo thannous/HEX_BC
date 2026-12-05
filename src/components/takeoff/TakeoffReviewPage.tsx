@@ -12,12 +12,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 
-import { ProductionRibbon, ProductionRibbonHeader } from "@/components/dashboard/ProductionRibbon";
 import { LoadingState } from "@/components/layout/loading-state";
-import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
 import { useToast } from "@/components/feedback/toast-provider";
 import { useUserContext } from "@/lib/auth/user-context";
 import { ConfidenceHeader } from "@/components/takeoff/ConfidenceHeader";
@@ -39,10 +37,7 @@ import {
 import { TAKEOFF_COMPARISON_DEFERRED, TAKEOFF_CROSS_JOB_COMPARISON_LABEL, takeoffApplyReadiness } from "@/lib/takeoff/apply-readiness";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { takeoffReviewActiveTab, takeoffReviewMode } from "@/lib/takeoff/review-view";
-import {
-  getStatusCss,
-  getStatusLabel,
-} from "@/components/takeoff/takeoff-job-list-shared";
+import { TAKEOFF_REVIEW_TITLE, TakeoffReviewHeader } from "@/components/takeoff/review/TakeoffReviewHeader";
 import {
   useTakeoffApplyConfirm,
   useTakeoffLowConfidenceThreshold,
@@ -106,14 +101,12 @@ const LazyValidationReviewPanel = dynamic(
 import {
   fetchTakeoffDpgfComparison,
   fetchAllTakeoffDpgfComparison,
-  fetchTakeoffJobCompare,
   fetchTakeoffJob,
   fetchTakeoffJobWithAllItems,
   isTakeoffApiError,
-  listTakeoffJobs,
   patchTakeoffItems,
 } from "@/lib/takeoff/client";
-import { takeoffCompareDocumentKey } from "@/lib/takeoff/compare-document";
+import { useTakeoffReviewCompare } from "@/components/takeoff/review/useTakeoffReviewCompare";
 import { hasBlockingTakeoffDpgfExceptions } from "@/lib/takeoff/dpgf-review-guards";
 import { withRuleStates } from "@/lib/takeoff/rules/rule-states";
 import { checkApplyGuard, hasBlockingTakeoffAnomaly } from "@/lib/takeoff/guards";
@@ -125,12 +118,9 @@ import type {
   TakeoffDpgfComparisonView,
   TakeoffItemBatchPatchResponse,
   TakeoffItemPatchEntry,
-  TakeoffJobCompareResponse,
   TakeoffJobItem,
-  TakeoffJobSummary,
   TakeoffTable,
 } from "@/lib/takeoff/types";
-import { getBusinessLevelLabel } from "@/lib/takeoff/job-list-labels";
 
 export type { ReviewItem } from "@/lib/takeoff/review-item-edits";
 
@@ -147,17 +137,21 @@ type TakeoffReviewPageProps = {
   readsItemList?: boolean;
   /** The member and their tenant: the activity of this analysis's request is theirs alone. */
   viewerKey?: string;
+  /** The affaire's name, for the header's meta line and trail; null when it could not be read. */
+  projectName?: string | null;
+  /** The other plans of the same request, right under the header. */
+  plansNav?: ReactNode;
 };
 
 type ViewTab = "tables" | "items" | "compare" | "dpgf";
 type DpgfFetchMode = "summary" | "detail";
 
 const AUTO_SAVE_DEBOUNCE_MS = 500;
+const POSED_NOTICE = "rounded-card border-border bg-surface p-6";
 const REVIEW_ITEMS_PAGE_SIZE = 200;
 const DPGF_COMPARE_PAGE_SIZE = 200;
 const DEFAULT_COMPARE_THRESHOLD = 0.8;
 const TAKEOFF_ITEM_PATCH_BATCH_MAX = 100;
-const TAKEOFF_JOBS_LIST_PAGE_MAX = 100;
 
 export default function TakeoffReviewPage({
   jobId,
@@ -166,6 +160,8 @@ export default function TakeoffReviewPage({
   projectId,
   readsItemList = false,
   viewerKey = "",
+  projectName = null,
+  plansNav = null,
 }: TakeoffReviewPageProps) {
   const toast = useToast();
   const router = useRouter();
@@ -302,10 +298,9 @@ export default function TakeoffReviewPage({
   const [jobVersionNumber, setJobVersionNumber] = useState<number | null>(null);
   const [globalConfidence, setGlobalConfidence] = useState<number | null>(null);
   const [evidencePanelItemId, setEvidencePanelItemId] = useState<string | null>(null);
-  const [compareCandidates, setCompareCandidates] = useState<TakeoffJobSummary[]>([]);
-  const [compareData, setCompareData] = useState<TakeoffJobCompareResponse | null>(null);
-  const [compareLoading, setCompareLoading] = useState(false);
-  const [compareError, setCompareError] = useState<string | null>(null);
+  const { compareCandidates, compareData, compareLoading, compareError } = useTakeoffReviewCompare({
+    jobId, versionId, jobPlanSetId, jobFileName, compareWithJobId, compareThreshold,
+  });
   const [applySelectionSubmitting, setApplySelectionSubmitting] = useState(false);
   const [applySelectionError, setApplySelectionError] = useState<string | null>(null);
 
@@ -417,116 +412,6 @@ export default function TakeoffReviewPage({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobId]);
-
-  // ---- Compare candidates (same estimate version + same source file)
-  useEffect(() => {
-    let canceled = false;
-    const abortController = new AbortController();
-
-    async function loadCompareCandidates() {
-      if (!versionId) return;
-      const documentKey = takeoffCompareDocumentKey({
-        plan_set_id: jobPlanSetId,
-        source_file_name: jobFileName,
-      });
-      if (!documentKey) {
-        setCompareCandidates([]);
-        return;
-      }
-
-      try {
-        const jobs: TakeoffJobSummary[] = [];
-        let nextOffset = 0;
-        let total = Number.POSITIVE_INFINITY;
-
-        while (nextOffset < total) {
-          const response = await listTakeoffJobs(
-            {
-              estimate_version_id: versionId,
-              limit: TAKEOFF_JOBS_LIST_PAGE_MAX,
-              offset: nextOffset,
-            },
-            { signal: abortController.signal }
-          );
-          if (canceled) return;
-
-          jobs.push(...response.jobs);
-          total = response.pagination.total;
-
-          if (response.jobs.length === 0) {
-            break;
-          }
-          nextOffset += response.jobs.length;
-        }
-
-        const filteredCandidates = jobs.filter((job) => {
-          if (job.id === jobId) return false;
-          if (job.status !== "completed" && job.status !== "applied") return false;
-          return takeoffCompareDocumentKey(job) === documentKey;
-        });
-
-        setCompareCandidates(filteredCandidates);
-      } catch {
-        if (!canceled && !abortController.signal.aborted) {
-          setCompareCandidates([]);
-        }
-      }
-    }
-
-    loadCompareCandidates();
-
-    return () => {
-      canceled = true;
-      abortController.abort();
-    };
-  }, [jobFileName, jobPlanSetId, jobId, versionId]);
-
-  useEffect(() => {
-    if (!compareWithJobId) {
-      setCompareLoading(false);
-      setCompareError(null);
-      setCompareData(null);
-      return;
-    }
-
-    let canceled = false;
-    const abortController = new AbortController();
-
-    async function loadCompare() {
-      try {
-        setCompareLoading(true);
-        setCompareError(null);
-
-        const response = await fetchTakeoffJobCompare(jobId, {
-          withJobId: compareWithJobId!,
-          threshold: compareThreshold,
-          signal: abortController.signal,
-        });
-
-        if (canceled) return;
-        setCompareData(response);
-      } catch (error) {
-        if (canceled || abortController.signal.aborted) return;
-        setCompareData(null);
-        setCompareError(
-          isTakeoffApiError(error)
-            ? error.message
-            : "Impossible de comparer les deux extractions."
-        );
-      } finally {
-        if (!canceled) {
-          setCompareLoading(false);
-        }
-      }
-    }
-
-    loadCompare();
-
-    return () => {
-      canceled = true;
-      abortController.abort();
-    };
-  }, [compareThreshold, compareWithJobId, jobId]);
 
   const loadDpgfComparison = useCallback(
     async (mode: DpgfFetchMode) => {
@@ -1047,111 +932,62 @@ export default function TakeoffReviewPage({
     setApplyError(null);
   }, [itemListSend, readiness.canOpen, setApplyError]);
 
-  const reviewTitle = "Revue des exceptions & preuves";
-  const backHref = `/dashboard/affaires/${projectId}/takeoff`;
-  const backLabel = "Métrés de l’affaire";
   // TI-664 L5c: the lines the guard rejects or finds uncertain, settled one by one in the targeted review (affaire).
   // TI-697 D11: the targeted review also lists the lines excluded at arrival that still need an inclusion decision.
   const targetedReviewCount = (guardResult ? guardResult.blocked_items.length + guardResult.medium_items.length : 0)
     + items.filter(takeoffArrivalReview).length;
   const targetedReviewHref = takeoffReviewHref({ projectId, jobId, versionId, targeted: true });
 
-  if (loading) {
-    return <TakeoffReviewLoadingState title={reviewTitle} />;
-  }
-
-  if (loadError) {
-    return (
-      <TakeoffReviewErrorState
-        title={reviewTitle}
-        message={loadError}
-        backHref={backHref}
-        backLabel={backLabel}
-      />
-    );
-  }
+  if (loading) return <TakeoffReviewLoadingState projectId={projectId} projectName={projectName} />;
+  if (loadError) return <TakeoffReviewErrorState projectId={projectId} projectName={projectName} message={loadError} />;
 
   return (
-    <div className="animate-fade-in space-y-4">
+    <div className="animate-fade-in min-w-0">
       {itemListSend.element}
-      <ProductionRibbon
-        ariaLabel="Ruban métier de la revue de métrés"
-        testId="takeoff-review-production-ribbon"
-      >
-        <ProductionRibbonHeader
-          breadcrumbs={[
-            { label: "Affaires", href: "/dashboard/affaires" },
-            { label: "Métrés", href: backHref },
-            { label: jobVersionNumber !== null ? `V${jobVersionNumber} · Revue` : "Revue" },
-          ]}
-          title={reviewTitle}
-          description={
-            <>
-              {jobFileName ?? "Extraction"} · {tables.length} table
-              {tables.length > 1 ? "s" : ""} · {items.length} élément
-              {items.length > 1 ? "s" : ""}
-            </>
-          }
-          actions={
-            <>
-              <TakeoffRulesRecovery jobId={jobId} items={items}
-                beginRevision={nextPatchSequence}
-                getRevision={() => patchSequence.current.sent}
-                disabled={!canEdit || hasAlreadyBeenApplied || hasDirtyOrSaving}
-                onRefreshed={(detail) => {
-                  patchSequence.current.applied = patchSequence.current.sent;
-                  const byId = new Map(detail.items.data.map((item) => [item.id, item]));
-                  setItems((previous) => previous.map((item) => item._dirty || item._saving || !byId.has(item.id) ? item
-                    : { ...item, ...byId.get(item.id) }));
-                }} />
-              {jobStatus ? (
-                <span className={`status-badge ${getStatusCss(jobStatus)}`}>
-                  {getStatusLabel(jobStatus)}
-                </span>
-              ) : null}
-              {jobLevel ? (
-                <Badge variant="neutral" size="sm">
-                  {getBusinessLevelLabel(jobLevel)}
-                </Badge>
-              ) : null}
-              {/* Hidden while an edit is being saved: leaving would drop it. */}
-              {targetedReviewHref && targetedReviewCount > 0 && !hasAlreadyBeenApplied && !hasDirtyOrSaving ? (
-                <Link
-                  href={targetedReviewHref}
-                  className={buttonVariants({ variant: "secondary" })}
-                >
-                  Revue ciblée · {targetedReviewCount} ligne{targetedReviewCount > 1 ? "s" : ""}
-                </Link>
-              ) : null}
-              <Link
-                href={backHref}
-                className={buttonVariants({ variant: "outline" })}
-              >
-                {backLabel}
-              </Link>
-            </>
-          }
+      <div>
+        <TakeoffReviewHeader
+          projectId={projectId}
+          projectName={projectName}
+          fileName={jobFileName}
+          versionNumber={jobVersionNumber}
+          status={jobStatus}
+          level={jobLevel}
+          tableCount={tables.length}
+          itemCount={items.length}
+          // A reading of the list opens here only as its comparison, read only: another mode would render its old
+          // editable review (the resolver sends those addresses to the table), so none is offered.
+          modeSwitch={readsItemList ? null : <TakeoffReviewModeSwitch mode={currentReviewMode} onModeChange={setReviewMode} />}
+          rulesRecovery={(
+            <TakeoffRulesRecovery jobId={jobId} items={items}
+              beginRevision={nextPatchSequence}
+              getRevision={() => patchSequence.current.sent}
+              disabled={!canEdit || hasAlreadyBeenApplied || hasDirtyOrSaving}
+              onRefreshed={(detail) => {
+                patchSequence.current.applied = patchSequence.current.sent;
+                const byId = new Map(detail.items.data.map((item) => [item.id, item]));
+                setItems((previous) => previous.map((item) => item._dirty || item._saving || !byId.has(item.id) ? item
+                  : { ...item, ...byId.get(item.id) }));
+              }} />
+          )}
+          // Hidden while an edit is being saved: leaving would drop it.
+          targetedReview={targetedReviewHref && targetedReviewCount > 0 && !hasAlreadyBeenApplied && !hasDirtyOrSaving
+            ? { href: targetedReviewHref, count: targetedReviewCount } : null}
         />
-        {/* A reading of the list opens here only as its comparison, read only: another mode would render its old
-            editable review (the resolver sends those addresses to the table), so none is offered. */}
-        {readsItemList ? null : (
-          <TakeoffReviewModeSwitch
-            mode={currentReviewMode}
-            onModeChange={setReviewMode}
-          />
-        )}
-      </ProductionRibbon>
+        {plansNav}
+      </div>
 
       <div
         id="takeoff-review-mode-panel"
         role="tabpanel"
-        aria-labelledby={`takeoff-review-mode-${currentReviewMode}-tab`}
-        className="space-y-4"
+        aria-labelledby={readsItemList ? undefined : `takeoff-review-mode-${currentReviewMode}-tab`}
+        aria-label={readsItemList ? TAKEOFF_REVIEW_TITLE : undefined}
+        className="review-register"
       >
-      <TakeoffPagesAlreadyInEstimateBanner read={pagesInEstimate} items={items} applied={hasAlreadyBeenApplied}
+      <TakeoffPagesAlreadyInEstimateBanner read={pagesInEstimate} items={items} applied={hasAlreadyBeenApplied} posed
         jobHref={(earlier) => takeoffReviewHref({ projectId, jobId: earlier.id, versionId: earlier.estimate_version_id })} />
       {/* Lot 3: a plan sent whose comparison changed since names the lines it sent, to review. */}
-      <TakeoffSendContextNotice context={sendReview.context?.send_context} items={items} />
+      {/* A shared notice, posée here like the rest of the review: its sign keeps the warning, not its ground. */}
+      <TakeoffSendContextNotice context={sendReview.context?.send_context} items={items} className={POSED_NOTICE} />
 
       {!versionId && <p className="text-sm text-muted-foreground">
         <strong>{TAKEOFF_CROSS_JOB_COMPARISON_LABEL}</strong>{" · "}{TAKEOFF_COMPARISON_DEFERRED} Les règles portent sur les mesures de ce métré.

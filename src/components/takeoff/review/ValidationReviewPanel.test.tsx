@@ -100,7 +100,7 @@ describe("ValidationReviewPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tous les signaux" }));
 
     const confidenceBadges = (designation: string) =>
-      within(screen.getByRole("article", { name: designation })).getAllByText(/^Confiance/).map((badge) => badge.textContent);
+      within(screen.getByRole("row", { name: designation })).getAllByText(/^Confiance/).map((badge) => badge.textContent);
     expect(confidenceBadges("Tube cuivre 14")).toEqual(["Confiance faible"]);
     expect(confidenceBadges("Tube cuivre 12")).toEqual(["Confiance faible"]);
     expect(confidenceBadges("Tube cuivre 16")).toEqual(["Confiance faible · score absent"]);
@@ -120,13 +120,13 @@ describe("ValidationReviewPanel", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Tous les signaux" }));
     const confidenceBadges = (designation: string) =>
-      within(screen.getByRole("article", { name: designation })).getAllByText(/^Confiance/).map((badge) => badge.textContent);
+      within(screen.getByRole("row", { name: designation })).getAllByText(/^Confiance/).map((badge) => badge.textContent);
     expect(confidenceBadges("EF cuivre DN 22")).toEqual(["Confiance moyenne"]);
     expect(confidenceBadges("EF cuivre DN 28")).toEqual(["Confiance élevée"]);
 
-    // The card counts the lines its filter lists: one here, not none.
-    const card = screen.getAllByText("Confiance à confirmer").find((label) => label.tagName === "P")?.parentElement;
-    expect(card?.textContent).toBe("Confiance à confirmer1");
+    // The summary counts the lines its filter lists: one here, not none.
+    const term = screen.getAllByText("Confiance à confirmer").find((label) => label.tagName === "DT");
+    expect(term?.nextElementSibling?.textContent).toBe("1");
 
     fireEvent.click(screen.getByRole("button", { name: "Confiance à confirmer" }));
     expect(screen.getByText("EF cuivre DN 22")).toBeTruthy();
@@ -149,7 +149,7 @@ describe("ValidationReviewPanel", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Tous les signaux" }));
     const confidenceBadges = (designation: string) =>
-      within(screen.getByRole("article", { name: designation })).getAllByText(/^Confiance/).map((badge) => badge.textContent);
+      within(screen.getByRole("row", { name: designation })).getAllByText(/^Confiance/).map((badge) => badge.textContent);
     expect(confidenceBadges("Vanne DN 20")).toEqual(["Confiance faible"]);
     expect(confidenceBadges("Vanne DN 25")).toEqual(["Confiance moyenne"]);
   });

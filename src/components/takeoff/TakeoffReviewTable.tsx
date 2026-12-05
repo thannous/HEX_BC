@@ -590,7 +590,7 @@ export default function TakeoffReviewTable({
               <SortableHeader field="category" label="Catégorie" {...sortHeaderProps} />
               <th>Source</th>
               <th>Statut</th>
-              <th><span className="sr-only">Actions</span></th>
+              <th data-sticky="end"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
@@ -750,7 +750,8 @@ export default function TakeoffReviewTable({
                       </span>
                     </td>
 
-                    <td>
+                    {/* Kept in view at the end when the long columns make the table scroll. */}
+                    <td data-sticky="end">
                       {!readOnly && (isExcluded ? (
                         <Button
                           variant="link"

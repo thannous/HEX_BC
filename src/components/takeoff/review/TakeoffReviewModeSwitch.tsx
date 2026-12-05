@@ -82,7 +82,8 @@ export function TakeoffReviewModeSwitch({
       role="tablist"
       aria-label="Modes métier de la revue"
       onKeyDown={handleKeyDown}
-      className="production-ribbon__tabs"
+      // The journeys' quiet segmented control, among the header's actions: modes, not a second row of tabs.
+      className="journey-view-switch"
     >
       {MODE_OPTIONS.map((option) => {
         const isSelected = option.value === mode;
@@ -100,8 +101,6 @@ export function TakeoffReviewModeSwitch({
             aria-label={`${option.label} : ${option.description}`}
             tabIndex={isSelected ? 0 : -1}
             onClick={() => onModeChange(option.value)}
-            className="production-ribbon__tab min-h-11 sm:min-h-[38px]"
-            data-active={isSelected ? "true" : undefined}
           >
             {option.label}
           </button>

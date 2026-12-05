@@ -10,6 +10,7 @@ import { readTakeoffReviewLink, resolveTakeoffReviewLink } from "@/lib/takeoff/r
 import { readTakeoffReviewLinkFacts } from "@/lib/takeoff/review-link-server";
 import { resolveTakeoffReviewScope } from "@/lib/takeoff/version-access-server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
+import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import TakeoffReviewPage from "@/components/takeoff/TakeoffReviewPage";
 import { TakeoffPlanLocationsPanel } from "@/components/takeoff/TakeoffPlanLocationsPanel";
 import { TakeoffRequestPlansNav } from "@/components/takeoff/TakeoffRequestPlansNav";
@@ -58,16 +59,19 @@ export default async function AffaireTakeoffReviewPage({ params, searchParams }:
   const destination = resolveTakeoffReviewLink(link, facts, { versionId: scope.versionId });
   if (destination.kind !== "historical") redirect(destination.href);
 
+  // The affaire's name only labels the header: the scope above already proved access, so a failed read leaves it out.
+  const projectName = await fetchAffaireProjectBasic(projectId).then((project) => project.name, () => null);
   return (
     <div className="min-w-0">
-      {/* The other plans of the same launch request: which are missing, and the way to the next one read. */}
-      <TakeoffRequestPlansNav projectId={projectId} jobId={jobId} viewerKey={viewerKey} />
       <TakeoffReviewPage
         jobId={jobId}
         versionId={scope.versionId} canEdit={scope.canEdit}
         projectId={projectId}
+        projectName={projectName}
         readsItemList={facts.readsList}
         viewerKey={viewerKey}
+        // The other plans of the same launch request: which are missing, and the way to the next one read.
+        plansNav={<TakeoffRequestPlansNav projectId={projectId} jobId={jobId} viewerKey={viewerKey} />}
       />
       <TakeoffPlanLocationsPanel jobId={jobId} />
     </div>
