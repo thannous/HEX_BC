@@ -169,7 +169,7 @@
 /* Totaux de la version : épinglés au bas de l'écran tant que le tableau est visible. */
 .estimate-totals-footer {
   position: sticky;
-  bottom: 0;
+  bottom: var(--shell-bottom-offset);
   z-index: 20;
   display: flex;
   align-items: center;
@@ -479,7 +479,7 @@
 
 .production-ribbon {
   position: sticky;
-  top: 60px;
+  top: var(--shell-top-offset);
   z-index: var(--z-sticky);
   overflow: visible;
   border: 1px solid var(--slate-200);

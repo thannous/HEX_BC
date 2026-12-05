@@ -65,6 +65,17 @@
   --reserve-input-action: 6rem;
   --journey-number-size: 34px;
 
+  /* Application shell (src/components/shell): left rail, page sidebar, compact top bar, status bar.
+     The offsets say what the shell takes on each edge; fixed and sticky layers start from them. */
+  --shell-rail-width: 4rem;
+  --shell-sidebar-width: 16rem;
+  --shell-aside-width: 20rem;
+  --shell-topbar-height: 3.5rem;
+  --shell-statusbar-height: 2rem;
+  --shell-top-offset: 0px;
+  --shell-bottom-offset: 0px;
+  --shell-inline-start: 0px;
+
   /* Sidebar */
   --sidebar-width: 280px;
   --sidebar-collapsed-width: 72px;
@@ -269,6 +280,38 @@
 
 :where(:where([data-slot="card"]:not(.p-card) > table, [data-slot="card"]:not(.p-card) > div > table, [data-slot="card"]:not(.p-card) > div > div > table) > * > tr > :is(th, td):last-child) {
   padding-inline-end: var(--inset-card);
+}
+
+/* The shell resolves its offsets on the root, so a layer portaled to <body> reads them too.
+   Under 64rem the rail becomes the top bar and the sidebar folds into the « Menu » popover.
+   From 64rem the rail stands on the left and the status bar stays at the bottom; the sidebar
+   opens from 80rem unless the screen is a workspace (data-sidebar="closed") or the member chose. */
+@media (width < 64rem) {
+  :root:has([data-app-shell]) {
+    --shell-top-offset: var(--shell-topbar-height);
+  }
+}
+
+@media (width >= 64rem) {
+  :root:has([data-app-shell]) {
+    --shell-inline-start: var(--shell-rail-width);
+    --shell-bottom-offset: var(--shell-statusbar-height);
+  }
+
+  :root:has([data-app-shell][data-sidebar="open"]) {
+    --shell-inline-start: calc(var(--shell-rail-width) + var(--shell-sidebar-width));
+  }
+
+  /* The typography workshop hides the status bar and owns the whole height. */
+  :root:has([data-app-shell] [data-typography-workshop]) {
+    --shell-bottom-offset: 0px;
+  }
+}
+
+@media (width >= 80rem) {
+  :root:has([data-app-shell][data-sidebar="auto"]) {
+    --shell-inline-start: calc(var(--shell-rail-width) + var(--shell-sidebar-width));
+  }
 }
 
 /* Compact density profile */
