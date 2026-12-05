@@ -241,7 +241,8 @@ describe("Recherche de symboles par exemple", () => {
       const contribution = send.getByTestId(`item-send-line-${itemId}-dpgf`);
       await expect(contribution).toContainText("10 u");
       await expect(contribution).toContainText("Comptage vérifié");
-      await expect(send).toContainText("8 u · 25 %");
+      // The gap is read on the line it concerns, named for what it is.
+      await expect(contribution).toContainText("DPGF 8 u · écart 25 %");
       const reconciliation = send.getByRole("checkbox", /vérifié le rapprochement/);
       if (await reconciliation.count()) await reconciliation.check();
       // The confirmation names the items and the estimate, no longer the plan: the dialog shows which plan is sent.

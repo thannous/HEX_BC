@@ -145,7 +145,7 @@ test("POSTE-RETENIR04 refuse un échec bloquant et une justification absente, pu
   // The postes that stay are grouped by reason: the reason is read on the group that names the poste.
   await expect(dialog.getByTestId(`item-send-not-sent-${seeded.items.Compteur}`)).toBeVisible();
   await expect(dialog.getByRole("list", "Postes non envoyés", { exact: true }).getByRole("listitem")
-    .filter({ has: dialog.getByTestId(`item-send-not-sent-${seeded.items.Compteur}`) })).toContainText(/accept/i);
+    .filter({ has: screen.getByTestId(`item-send-not-sent-${seeded.items.Compteur}`) })).toContainText(/accept/i);
   expect(await countOwnedReceipts(seeded.projectId)).toBe(0);
 });
 
