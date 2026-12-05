@@ -10,7 +10,8 @@
  * (`handlePopState` in `next/dist/client/components/app-router.js`), and the page loses its focus and what is open.
  *
  * Marking the current entry first keeps every entry the page writes restorable. The router restores an entry without
- * its tree from the tree on screen (its restore reducer), and its own next write completes the entry.
+ * its tree from the tree on screen (its restore reducer); a later write of the router completes the entry only while it
+ * is still the current one.
  */
 export function writeRouterHistory(mode: "push" | "replace", url: string | URL) {
   const state: unknown = window.history.state;
