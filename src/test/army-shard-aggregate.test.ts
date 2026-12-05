@@ -37,7 +37,13 @@
 // 11. takeoff shards: a plan that drops a selected full-only journey, shards
 //    planned for an explicit "none", a shard that is not the full runner's
 //    filtered run of its files, or a fail-safe unsharded run without the
-//    development phase its whole full selection includes.
+//    development phase its whole full selection includes;
+// 12. the carry-over ledger of a pull request (carry-ledger.ts): a journey
+//    that failed, passed only on its retry or ran in quarantine is recorded as
+//    proven; so is any journey of a shard whose evidence is not its own, or of
+//    a run whose shards tested another commit; a carried journey that ran again
+//    keeps its old proof; a ledger is written for a push, a forced selection or
+//    a selection made for another commit.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -46,7 +52,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { aggregateEvidence, type AggregateInput } from "../../scripts/tester-army/aggregate-shards";
+import { aggregateEvidence, aggregateLedger, type AggregateInput } from "../../scripts/tester-army/aggregate-shards";
 
 import { sharedExecutionInputs, sharedJourneyFiles, sharedScenarios } from "../../scripts/tester-army/shared-journeys";
 
@@ -854,5 +860,91 @@ describe("TesterArmy takeoff aggregation", () => {
     fs.rmSync(evidence, { recursive: true, force: true });
     writeTakeoffShards([[]]);
     expect(aggregateEvidence(takeoff(failSafe)).problems).toEqual([]);
+  });
+});
+
+describe("TesterArmy carry-over ledger", () => {
+  const BASE = "b".repeat(40);
+  const PR_HEAD = "d".repeat(40);
+  const RUN = 900;
+  const OLD = { base: "e".repeat(40), head: "f".repeat(40), runId: 800 };
+  const D = "e2e/army/critical/d.e2e.ts";
+  const prSelection = (overrides: Record<string, unknown> = {}) => criticalSelection({
+    base: BASE, head: REVISION, carryOver: { head: PR_HEAD, pullRequest: 7, applied: true, reason: "test", dropped: [] },
+    carried: [{ file: D, suite: "critical", provenAt: OLD }, { file: "e2e/army/takeoff/t.e2e.ts", suite: "takeoff", provenAt: OLD }], ...overrides,
+  });
+  const entry = (file: string) => ({ file, suite: "critical", base: BASE, head: PR_HEAD, runId: RUN });
+  const ledgerOf = (input: AggregateInput) => aggregateLedger(input, aggregateEvidence(input), RUN);
+
+  it("records every journey file a green run proved at its base and head, and passes the carried ones on", () => {
+    writeCriticalShards();
+    expect(ledgerOf(critical(prSelection()))).toEqual({ schemaVersion: "army-carry-ledger-1", suite: "critical", pullRequest: 7, runId: RUN,
+      entries: [entry(A), entry(B), entry(C), { file: D, suite: "critical", ...OLD }].sort((x, y) => x.file.localeCompare(y.file)) });
+  });
+
+  it("leaves out a journey that failed, passed only on its retry or ran in quarantine, and keeps the rest of a red run", () => {
+    const red: Array<[label: string, result: { status: string; attempts?: { status: string }[]; expectedFailure?: { reason: string } }]> = [
+      ["failed", { status: "failed" }],
+      ["intermittent", { status: "flaky", attempts: [{ status: "failed" }, { status: "passed" }] }],
+      ["quarantined", { status: "passed", expectedFailure: { reason: "TI-900 broken on main" } }],
+      ["skipped", { status: "skipped" }],
+    ];
+    for (const [label, result] of red) {
+      fs.rmSync(evidence, { recursive: true, force: true });
+      writeCriticalShards(undefined, (index) => (index === 1 ? { results: (file) => (file === A ? result : { status: "passed" }), extra: { status: "failed" } } : {}));
+      const files = ledgerOf(critical(prSelection()))?.entries.map((ledger) => ledger.file);
+      expect(files, label).toEqual([B, C, D].sort());
+    }
+  });
+
+  it("proves nothing from evidence that is not a shard's own, nor from shards of another commit", () => {
+    writeCriticalShards();
+    fs.appendFileSync(path.join(evidence, "army-critical-shard-2-evidence", "critical", "report.json"), " ");
+    expect(ledgerOf(critical(prSelection()))?.entries.map((ledger) => ledger.file)).toEqual([A, C, D].sort());
+
+    for (const options of [(index: number) => (index === 2 ? { revision: "c".repeat(40) } : {}), () => ({ revision: "c".repeat(40) })]) {
+      fs.rmSync(evidence, { recursive: true, force: true });
+      writeCriticalShards(undefined, options);
+      expect(ledgerOf(critical(prSelection()))?.entries.map((ledger) => ledger.file)).toEqual([D]);
+    }
+  });
+
+  it("drops the old proof of a carried journey that ran again, and passes the carried ones on when nothing ran", () => {
+    writeCriticalShards(undefined, (index) => (index === 2 ? { results: (file) => (file === B ? { status: "failed" } : { status: "passed" }) } : {}));
+    const ledger = ledgerOf(critical(prSelection({ carried: [{ file: B, suite: "critical", provenAt: OLD }, { file: D, suite: "critical", provenAt: OLD }] })));
+    expect(ledger?.entries.map((ledgerEntry) => ledgerEntry.file)).toEqual([A, C, D].sort());
+
+    fs.rmSync(evidence, { recursive: true, force: true });
+    const none = prSelection({ mode: "none", files: [], shards: { schemaVersion: "army-shard-plan-1", suite: "critical", reason: "none", files: [], workers: 2,
+      durationsSha256: null, shards: [] } });
+    const input = critical(none, { "army-select": "success", "army-critical-shard": "skipped" });
+    expect(aggregateEvidence(input).status).toBe("not-run");
+    expect(ledgerOf(input)?.entries).toEqual([{ file: D, suite: "critical", ...OLD }]);
+  });
+
+  it("writes no ledger for a push, a selection without a pull request head or one made for another commit", () => {
+    writeCriticalShards();
+    for (const [label, selection] of [
+      ["push", prSelection({ event: "push" })],
+      ["forced", prSelection({ carryOver: undefined })],
+      ["no base", prSelection({ base: null })],
+      ["another commit", prSelection({ head: "c".repeat(40) })],
+    ] as const) expect(ledgerOf(critical(selection)), label).toBeNull();
+    expect(aggregateLedger(critical(prSelection()), aggregateEvidence(critical(prSelection())), Number.NaN)).toBeNull();
+  });
+
+  it("writes the ledger of a red run on the command line and hands its path to the workflow", () => {
+    writeCriticalShards(undefined, (index) => (index === 1 ? { results: (file) => (file === A ? { status: "failed" } : { status: "passed" }) } : {}));
+    const selection = path.join(directory, "selection.json");
+    fs.writeFileSync(selection, JSON.stringify(prSelection()));
+    const output = path.join(directory, "github-output");
+    const ledger = path.join(directory, "ledger", "ledger.json");
+    const run = spawnSync(process.execPath, [AGGREGATOR, "critical", "--plan", selection, "--evidence", evidence, "--out", out,
+      "--results", "army-select=success,army-critical-shard=failure", "--revision", REVISION, "--ledger", ledger], {
+      cwd: root, encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: "", GITHUB_RUN_ID: String(RUN) }, windowsHide: true,
+    });
+    expect(run.status).toBe(1);
+    expect(fs.readFileSync(output, "utf8")).toContain(`ledger=${ledger}\n`);
+    expect(JSON.parse(fs.readFileSync(ledger, "utf8")).entries.map((ledgerEntry: { file: string }) => ledgerEntry.file)).toEqual([B, C, D].sort());
   });
 });

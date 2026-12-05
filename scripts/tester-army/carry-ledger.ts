@@ -1,0 +1,211 @@
+// Carry-over ledger of a pull request's TesterArmy journeys (docs/testing/tester-army-ci.md, "Report des parcours
+// prouvés"): which journey files a run of the pull request proved, at which base and head, so that a later push
+// does not run again a journey that nothing changed since can reach. Runs with plain Node (type stripping,
+// builtins only): the army-select job reads it before any install, the aggregate jobs write it.
+//
+// Three parts, each refusing rather than guessing:
+// - ledgerFor (aggregate-shards.ts): the files a run's verified evidence proved, plus what it carried itself;
+// - readLedger and trustedEntries (select-journeys.ts --carry): a ledger of another schema, suite or pull
+//   request is refused whole; an entry whose head is not the head its run tested is dropped;
+// - fetchLedgers (`node carry-ledger.ts fetch`, army-select): the ledger of the latest earlier run of the same
+//   pull request, through the GitHub API with the job's token. Any failure leaves nothing to carry, never a
+//   failed job: the selection by impact then runs as before.
+//
+// What may be carried, and when nothing is, is decided by carryOver in select-journeys.ts.
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const LEDGER_SCHEMA = "army-carry-ledger-1";
+export type LedgerSuite = "critical" | "takeoff";
+export const LEDGER_SUITES: readonly LedgerSuite[] = ["critical", "takeoff"];
+/** One journey file proven by a run: the merge commit it ran on had `base` as first parent and `head` as second. */
+export type LedgerEntry = { file: string; suite: LedgerSuite; base: string; head: string; runId: number };
+export type Ledger = {
+  schemaVersion: typeof LEDGER_SCHEMA;
+  suite: LedgerSuite;
+  /** The pull request whose runs proved the entries. */
+  pullRequest: number;
+  /** The run that wrote the ledger. */
+  runId: number;
+  entries: LedgerEntry[];
+};
+/** An earlier run of this workflow for the same pull request, as the GitHub API lists it. */
+export type EarlierRun = { id: number; headSha: string };
+
+/** The name of the artifact that holds a suite's ledger (army-critical-ledger, army-takeoff-ledger). */
+export const ledgerArtifact = (suite: LedgerSuite) => `army-${suite}-ledger`;
+export const LEDGER_FILE = "ledger.json";
+
+const SHA = /^[0-9a-f]{40}$/u;
+const JOURNEY = /^e2e\/army\/[A-Za-z0-9_./-]+\.e2e\.ts$/u;
+const isRunId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
+const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {});
+
+/** A ledger of this suite and pull request; any other shape throws, so the caller carries nothing from it. */
+export function readLedger(value: unknown, suite: LedgerSuite, pullRequest: number): Ledger {
+  const ledger = record(value);
+  if (ledger.schemaVersion !== LEDGER_SCHEMA) throw new Error(`not a ${LEDGER_SCHEMA} ledger`);
+  if (ledger.suite !== suite) throw new Error(`a ${String(ledger.suite)} ledger, not a ${suite} one`);
+  if (ledger.pullRequest !== pullRequest) throw new Error(`the ledger of pull request ${String(ledger.pullRequest)}, not ${pullRequest}`);
+  if (!isRunId(ledger.runId) || !Array.isArray(ledger.entries)) throw new Error("the ledger has no run id or entry list");
+  const entries = ledger.entries.map((value, index) => {
+    const entry = record(value);
+    if (typeof entry.file !== "string" || !JOURNEY.test(entry.file) || entry.file.split("/").includes("..") || entry.suite !== suite ||
+      typeof entry.base !== "string" || !SHA.test(entry.base) || typeof entry.head !== "string" || !SHA.test(entry.head) || !isRunId(entry.runId)) {
+      throw new Error(`ledger entry ${index + 1} is unreadable`);
+    }
+    return { file: entry.file, suite, base: entry.base, head: entry.head, runId: entry.runId };
+  });
+  if (new Set(entries.map((entry) => entry.file)).size !== entries.length) throw new Error("the ledger lists a journey file twice");
+  return { schemaVersion: LEDGER_SCHEMA, suite, pullRequest, runId: ledger.runId, entries };
+}
+
+/**
+ * The entries a later run may rely on: each one's run must be an earlier run of this pull request, and its head
+ * the head that run tested. The ledger itself must come from one of those runs. The code that wrote an entry is
+ * then the code of its head: a later change to the selection or the aggregate is in the diff since that head,
+ * which carries nothing.
+ */
+export function trustedEntries(ledger: Ledger, runs: readonly EarlierRun[]): { entries: LedgerEntry[]; dropped: string[] } {
+  const heads = new Map(runs.map((run) => [run.id, run.headSha]));
+  if (!heads.has(ledger.runId)) return { entries: [], dropped: [`the ledger comes from run ${ledger.runId}, not an earlier run of this pull request`] };
+  const entries: LedgerEntry[] = [];
+  const dropped: string[] = [];
+  for (const entry of ledger.entries) {
+    if (heads.get(entry.runId) === entry.head) entries.push(entry);
+    else dropped.push(`${entry.file}: run ${entry.runId} did not test head ${entry.head}`);
+  }
+  return { entries, dropped };
+}
+
+/**
+ * The ledger a check job leaves: the files its run proved (`proven`, from verified evidence, every journey passed
+ * on its first attempt) at the run's base and head, then the entries the run carried and did not run, unchanged.
+ * A file the run planned or ran is never carried forward: it is proven again, or it is not proven any more.
+ */
+export function ledgerFor(input: {
+  suite: LedgerSuite;
+  pullRequest: number;
+  runId: number;
+  base: string;
+  head: string;
+  proven: readonly string[];
+  /** Every file the run planned or ran, proven or not. */
+  ran: readonly string[];
+  carried: readonly LedgerEntry[];
+}): Ledger {
+  const ran = new Set([...input.ran, ...input.proven]);
+  const entries: LedgerEntry[] = [...new Set(input.proven)].sort()
+    .map((file) => ({ file, suite: input.suite, base: input.base, head: input.head, runId: input.runId }));
+  const seen = new Set(entries.map((entry) => entry.file));
+  for (const entry of input.carried) {
+    if (entry.suite !== input.suite || ran.has(entry.file) || seen.has(entry.file)) continue;
+    seen.add(entry.file);
+    entries.push({ file: entry.file, suite: entry.suite, base: entry.base, head: entry.head, runId: entry.runId });
+  }
+  return { schemaVersion: LEDGER_SCHEMA, suite: input.suite, pullRequest: input.pullRequest, runId: input.runId,
+    entries: entries.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0)) };
+}
+
+/** What `fetch` leaves in its directory for `select-journeys.ts --carry`. */
+export const RUNS_FILE = "runs.json";
+export const ledgerPath = (directory: string, suite: LedgerSuite) => path.join(directory, `${suite}.json`);
+
+type Fetcher = (url: string, init?: { headers?: Record<string, string> }) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer> }>;
+
+/**
+ * Lists the earlier runs of this workflow for the pull request (same head repository and number), then, for each
+ * suite, downloads the ledger of the most recent one that left it. A fork's runs carry no pull request number
+ * in the API: nothing is listed for them.
+ */
+export async function fetchLedgers(input: {
+  api: string;
+  repository: string;
+  token: string;
+  runId: number;
+  pullRequest: number;
+  headRepository: string;
+  headRef: string;
+  out: string;
+  fetcher?: Fetcher;
+  unzip?: (archive: string, directory: string) => void;
+  log?: (line: string) => void;
+}): Promise<{ runs: EarlierRun[]; ledgers: Partial<Record<LedgerSuite, number>> }> {
+  const fetcher: Fetcher = input.fetcher ?? ((url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(20_000) }));
+  const log = input.log ?? (() => undefined);
+  const headers = { Accept: "application/vnd.github+json", Authorization: `Bearer ${input.token}`, "X-GitHub-Api-Version": "2022-11-28" };
+  const get = async (route: string) => {
+    const response = await fetcher(`${input.api}/repos/${input.repository}${route}`, { headers });
+    if (!response.ok) throw new Error(`GitHub API ${route.split("?")[0]} answered ${response.status}`);
+    return record(await response.json());
+  };
+  fs.mkdirSync(input.out, { recursive: true });
+  const current = await get(`/actions/runs/${input.runId}`);
+  const workflow = current.workflow_id;
+  if (!isRunId(workflow)) throw new Error("the current run has no workflow id");
+  const listing = await get(`/actions/workflows/${workflow}/runs?event=pull_request&branch=${encodeURIComponent(input.headRef)}&per_page=100`);
+  const runs = (Array.isArray(listing.workflow_runs) ? listing.workflow_runs : []).map(record)
+    .filter((run) => isRunId(run.id) && (run.id as number) < input.runId && typeof run.head_sha === "string" && SHA.test(run.head_sha)
+      && record(run.head_repository).full_name === input.headRepository
+      && Array.isArray(run.pull_requests) && run.pull_requests.some((pr) => record(pr).number === input.pullRequest))
+    .map((run) => ({ id: run.id as number, headSha: run.head_sha as string }))
+    .sort((a, b) => b.id - a.id);
+  fs.writeFileSync(path.join(input.out, RUNS_FILE), `${JSON.stringify(runs, null, 2)}\n`);
+  log(`${runs.length} earlier run(s) of pull request ${input.pullRequest}.`);
+  const ledgers: Partial<Record<LedgerSuite, number>> = {};
+  for (const suite of LEDGER_SUITES) {
+    for (const run of runs.slice(0, 20)) {
+      const artifacts = await get(`/actions/runs/${run.id}/artifacts?name=${ledgerArtifact(suite)}&per_page=10`);
+      const artifact = (Array.isArray(artifacts.artifacts) ? artifacts.artifacts : []).map(record)
+        .find((entry) => entry.name === ledgerArtifact(suite) && entry.expired !== true && typeof entry.archive_download_url === "string");
+      if (!artifact) continue;
+      const response = await fetcher(String(artifact.archive_download_url), { headers });
+      if (!response.ok) throw new Error(`the ${suite} ledger of run ${run.id} did not download (${response.status})`);
+      // The archive goes to a directory of its own; only its ledger.json is read, as JSON.
+      const directory = fs.mkdtempSync(path.join(input.out, `${suite}-`));
+      const archive = path.join(directory, "ledger.zip");
+      fs.writeFileSync(archive, Buffer.from(await response.arrayBuffer()));
+      (input.unzip ?? unzip)(archive, path.join(directory, "files"));
+      fs.copyFileSync(path.join(directory, "files", LEDGER_FILE), ledgerPath(input.out, suite));
+      ledgers[suite] = run.id;
+      log(`${suite}: ledger of run ${run.id}.`);
+      break;
+    }
+    if (ledgers[suite] === undefined) log(`${suite}: no ledger among the earlier runs.`);
+  }
+  return { runs, ledgers };
+}
+
+function unzip(archive: string, directory: string) {
+  fs.mkdirSync(directory, { recursive: true });
+  const result = spawnSync("unzip", ["-q", "-o", archive, LEDGER_FILE, "-d", directory], { encoding: "utf8" });
+  if (result.status !== 0) throw new Error(`unzip failed: ${(result.stderr || result.error?.message || "").trim().slice(0, 200)}`);
+}
+
+async function main() {
+  const [command, flag, out] = process.argv.slice(2);
+  if (command !== "fetch" || flag !== "--out" || !out) throw new Error("Usage: node scripts/tester-army/carry-ledger.ts fetch --out DIR");
+  const env = process.env;
+  const runId = Number(env.GITHUB_RUN_ID);
+  const pullRequest = Number(env.PR_NUMBER);
+  const missing = ["GITHUB_TOKEN", "GITHUB_REPOSITORY", "GITHUB_RUN_ID", "PR_NUMBER", "PR_HEAD_REPOSITORY", "PR_HEAD_REF"].filter((name) => !env[name]);
+  try {
+    if (missing.length) throw new Error(`missing ${missing.join(", ")}`);
+    const { runs, ledgers } = await fetchLedgers({ api: env.GITHUB_API_URL || "https://api.github.com", repository: env.GITHUB_REPOSITORY!, token: env.GITHUB_TOKEN!,
+      runId, pullRequest, headRepository: env.PR_HEAD_REPOSITORY!, headRef: env.PR_HEAD_REF!, out, log: (line) => console.log(line) });
+    const found = LEDGER_SUITES.filter((suite) => ledgers[suite] !== undefined).map((suite) => `${suite} (run ${ledgers[suite]})`);
+    console.log(`::notice title=TesterArmy carry-over::${found.length ? `Ledger(s) found: ${found.join(", ")}` : `No ledger among ${runs.length} earlier run(s)`}.`);
+  } catch (error) {
+    // Nothing to carry: the selection by impact runs every journey it reaches, as before the ledger existed.
+    for (const suite of LEDGER_SUITES) fs.rmSync(ledgerPath(out, suite), { force: true });
+    console.log(`::notice title=TesterArmy carry-over::No ledger read (${(error as Error).message}); the selection by impact stands.`);
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.log(`::notice title=TesterArmy carry-over::No ledger read (${(error as Error).message}).`);
+  });
+}
