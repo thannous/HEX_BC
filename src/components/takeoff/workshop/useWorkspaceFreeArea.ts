@@ -2,6 +2,8 @@
 
 import { useCallback, useState } from "react";
 
+import { WORKSPACE_NARROW_ATTRIBUTE } from "@/components/workspace";
+
 /** What the floating parts of a workspace cover on each edge of its canvas, in pixels. */
 export type WorkspaceInsets = { top: number; right: number; bottom: number; left: number };
 
@@ -16,12 +18,14 @@ function measure(root: HTMLElement): WorkspaceInsets {
   const box = root.getBoundingClientRect();
   if (box.width === 0 || box.height === 0) return NONE;
   const insets = { ...NONE };
+  const narrow = root.hasAttribute(WORKSPACE_NARROW_ATTRIBUTE);
   for (const slot of root.querySelectorAll<HTMLElement>("[data-workspace-slot]")) {
     const name = slot.dataset.workspaceSlot ?? "";
     // A note sits on the drawing on purpose: it never pushes the drawing away.
     if (name === "notice") continue;
-    // A side column runs down the whole height; under 64rem the same slot is a band of sheets above the toolbar.
-    const column = slot.getBoundingClientRect().height > box.height / 2;
+    // A side slot is a column beside the drawing, or under 64rem a band of sheets above the toolbar: the frame says
+    // which (where a box sits or how tall it is says nothing).
+    const column = !narrow;
     for (const part of slot.children) {
       const rect = part.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) continue;
@@ -53,6 +57,9 @@ export function useWorkspaceFreeArea(): [(node: HTMLElement | null) => (() => vo
     const sizes = new ResizeObserver(update);
     // A slot or a part appears or leaves (a panel shown only for some items): its size is watched from then on.
     const parts = new MutationObserver(() => watch());
+    // The frame may say its side slots turned into sheets (or back) after the boxes moved.
+    const layout = new MutationObserver(update);
+    layout.observe(root, { attributes: true, attributeFilter: [WORKSPACE_NARROW_ATTRIBUTE] });
     const watch = () => {
       sizes.disconnect();
       parts.disconnect();
@@ -72,6 +79,7 @@ export function useWorkspaceFreeArea(): [(node: HTMLElement | null) => (() => vo
     return () => {
       sizes.disconnect();
       parts.disconnect();
+      layout.disconnect();
     };
   }, []);
   return [ref, insets];

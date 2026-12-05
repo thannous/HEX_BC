@@ -141,6 +141,15 @@
   inline-size: var(--workspace-end-size, var(--workspace-panel-width-end));
 }
 
+/* Beside the plan the end column is as tall as its panels, no taller: its separator runs along them, and under the
+   rest of the column the canvas keeps the pointer. */
+@container (width >= 64rem) {
+  .end {
+    align-self: start;
+    max-block-size: 100%;
+  }
+}
+
 /* Along the end column's start edge, in the gap between it and the canvas: a grip that turns to a Bleu line while
    it is hovered, dragged or focused. */
 .endSeparator {
