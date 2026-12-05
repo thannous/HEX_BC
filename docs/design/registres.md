@@ -20,7 +20,8 @@ La direction « Papier & instruments » a deux registres. Un écran en choisit u
 | `KeyFigureGrid` (`ui/key-figure-grid`) | Les chiffres d'une période, filets entre eux. |
 | `StackedBar` (`ui/stacked-bar`) | Les parts d'un total sur un filet de 6 px, nommé et décrit ; `StackedBarSwatch` pour sa légende. |
 | `RegisterPageHeader` (`ui/register-page-header`) | L'en-tête d'une page de synthèse : méta, titre, étiquette, actions. |
-| `RegisterCard` (`ui/register-card`) | Une carte posée nommée par son titre, avec son fait et son pied ; `RegisterTableScroll` et `RegisterCardNote` pour son tableau ou sa phrase vide. |
+| `JourneySectionHeader` (`journey/JourneyPage`) | Une section sous ce titre : h2 Geist 22 / 600, étiquette, une ligne de faits, actions. |
+| `RegisterCard` (`ui/register-card`) | Une carte posée nommée par son titre (sans titre sous un en-tête de section), avec son fait et son pied ; `RegisterTableScroll` et `RegisterCardNote` pour son tableau ou sa phrase vide. |
 | `CellInput` (`ui/cell-input`) | Un champ lu comme une cellule de tableau. |
 | `StickyActionBar` (`ui/sticky-action-bar`) | Les actions d'une longue page au pied de l'écran, l'état du travail à gauche. |
 | `TaskDialogContent` (`ui/task-dialog`) | Le cadre d'une tâche en dialogue : 720 px au plus, feuille pleine hauteur sous 640 px ; titre et ligne méta figés, corps seul défilant, pied avec la note à gauche et les actions à droite, une seule à l'encre. |
@@ -30,7 +31,7 @@ La direction « Papier & instruments » a deux registres. Un écran en choisit u
 | `NumberedItems` (`ui/numbered-items`) | Des points numérotés à traiter ou à préciser : titre, étiquette, phrase, action. |
 | `OneLine` (`ui/one-line`) | Un nom de fichier ou un libellé long : une ligne, le texte entier en titre. |
 | `.typo-meta`, `.typo-data` | La ligne méta (mono 11, capitales) ; les quantités, repères et sources (mono 12, tabulaire). |
-| `.register-table` | Un tableau dans une carte : en-têtes méta, lignes d'une ligne, filets, colonnes alignées sur la marge de la carte. `data-figure` aligne un chiffre à droite, `data-sticky` fige une colonne ; un en-tête de ligne (`th scope="row"`) se lit comme une cellule, et la ligne visée par l'adresse (`aria-current="true"`) est sur Sable comme une ligne sélectionnée. |
+| `.register-table` | Un tableau dans une carte : en-têtes méta, lignes d'une ligne, filets, colonnes alignées sur la marge de la carte. `data-figure` aligne un chiffre à droite, `data-sticky` fige une colonne, `data-fold-below` (cadre `.register-table-frame`) replie une colonne secondaire ; un en-tête de ligne (`th scope="row"`) se lit comme une cellule, et la ligne visée par l'adresse (`aria-current="true"`) est sur Sable comme une ligne sélectionnée. |
 | `WorkspaceFreeArea`, `workspaceFreeArea` | Un document ou un plan posé dans la part du canvas qu'aucune partie flottante ne couvre. |
 | `WorkspaceNav`, `WorkspaceToolAction`, `endResize` | Les écrans d'un outil en onglets-liens ; une décision en toutes lettres avec sa touche ; une colonne de résultats élargissable. |
 | `Workspace` et ses parties | L'écran d'outil : plan plein cadre, panneaux, onglets, bandeau, note, barre d'outils, contenu `workspaceContent` : voir [workspace.md](workspace.md). |

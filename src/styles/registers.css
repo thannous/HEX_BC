@@ -121,4 +121,32 @@
       transition: background-color 120ms ease;
     }
   }
+
+  /* Secondary columns leave before the main text is cut. The table's frame (.register-table-frame) is the container:
+     a cell marked data-fold-below="48" leaves when the frame is narrower than 48rem (also 36 and 60), and what it must
+     not take away shows elsewhere with data-unfold-below of the same value. An unfolding element gets its display back
+     from its own tag, so it carries no display utility. */
+  .register-table-frame {
+    container-type: inline-size;
+    min-inline-size: 0;
+  }
+
+  .register-table [data-unfold-below] {
+    display: none;
+  }
+
+  @container (max-width: 59.99rem) {
+    .register-table [data-fold-below="60"] { display: none; }
+    .register-table [data-unfold-below="60"] { display: revert; }
+  }
+
+  @container (max-width: 47.99rem) {
+    .register-table [data-fold-below="48"] { display: none; }
+    .register-table [data-unfold-below="48"] { display: revert; }
+  }
+
+  @container (max-width: 35.99rem) {
+    .register-table [data-fold-below="36"] { display: none; }
+    .register-table [data-unfold-below="36"] { display: revert; }
+  }
 }
