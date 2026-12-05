@@ -267,7 +267,8 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
   const showOrigin = registerColumnTells(items.map((item) => originText(item, list, sourceFormat)), () => {
     const version = items[0]?.origin.kind === "template" ? items[0].origin.version : null;
     return version !== null && items.every(({ origin }) => origin.kind === "template" && origin.version === version)
-      && /gabarit/i.test(said) && said.includes(`version ${version}`);
+      // A version is said when the line names that very number: « version 2 » is not said by « version 20 ».
+      && /gabarit/i.test(said) && [...said.matchAll(/version (\d+)/g)].some(([, named]) => Number(named) === version);
   });
   const history = list.history.length + list.continuities.length;
 
