@@ -138,6 +138,8 @@ type Props = {
   confirming?: boolean;
   /** What the page's last decision did (« Poste accepté. »), shown over the plan with the detail's own notes. */
   decisionNotice?: { tone: "success" | "info" | "danger"; text: string } | null;
+  /** An entry's scope gesture was applied (attached, withdrawn, replaced): what it did, in the history's words. */
+  onScopeApplied?: (done: string) => void;
 };
 
 type Load = { state: "loading" } | { state: "ready" } | { state: "missing" } | { state: "error" };
@@ -197,7 +199,8 @@ function tableQueryForPlan(tableQuery: string, planKey: string) {
 }
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
-  refresh = null, onShown, confirming = false, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, openNonFound = false, decisionNotice = null }: Props) {
+  refresh = null, onShown, confirming = false, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, openNonFound = false, decisionNotice = null,
+  onScopeApplied }: Props) {
   const version = refresh?.version ?? 0;
   const queue = useMemo(() => {
     const initial = new ItemDetailQueue();
@@ -873,7 +876,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
                     <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
                       entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
-                        line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused}
+                        line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused} onApplied={onScopeApplied}
                         onRefresh={uncertain => onMeasureChanged ? onMeasureChanged(line.itemId, uncertain) : rereadItem(line.itemId, uncertain)} />}
                       showPosteDecision={showPosteDecision} primaryAccept={!analysis} countScope={countScope} retainedScope={retainedScope}
                       measure={!analysis && canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !earlierReading ? (
