@@ -327,8 +327,8 @@ globalThis.fetch = async (input, init) => {
       const tool = dpgf ? "proposer_quantite_dpgf" : "lire_page_assistant";
       if (outputs.length === 0) return call(tool, {});
       const [result] = outputs;
-      if (dpgf) assert.equal(result.source, "DPGF", JSON.stringify(result));
-      const text = dpgf ? `${result.source} ${result.quantite} ${result.unite}. ${result.message}`
+      if (dpgf && !result.erreur) assert.equal(result.source, "DPGF", JSON.stringify(result));
+      const text = result.erreur ? `Refus : ${result.erreur}` : dpgf ? `${result.source} ${result.quantite} ${result.unite}. ${result.message}`
         : [result.page, result.description, result.lien].filter(Boolean).join(" ");
       return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);
     }

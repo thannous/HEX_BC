@@ -2039,8 +2039,12 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
     await expect(panel.getByTestId("assistant-message-assistant").last()).toContainText("Préparez le périmètre", work);
     await panel.getByTestId("assistant-close").click(work);
     await screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click(work);
+    const detail = screen.getByTestId("poste-detail");
+    await expect(detail.getByRole("button", "Saisir une quantité", { exact: true })).toBeEnabled(work);
     await openProjectAssistant(screen);
+    const questionSent = browser.waitForRequest({ method: "POST", url: /\/api\/assistant\/threads\/[^/]+\/messages$/ }, work);
     await ask("ASSIST14-DPGF Propose la quantité de la DPGF pour ce poste.");
+    expect(JSON.parse((await questionSent).postData ?? "{}")).toMatchObject({ takeoffItemId: items[label] });
     const value = screen.getByRole("dialog", "Saisir une quantité", { exact: true });
     await expect(value.getByText(/^Source DPGF/)).toBeVisible(work);
     await expect(value.getByLabel("Quantité", { exact: true })).toHaveValue("24");
