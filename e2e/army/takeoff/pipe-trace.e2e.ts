@@ -60,7 +60,8 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
 
     await app.open(href);
     await waitForHydration(browser);
-    await expect(viewer.getByLabel("Page lue")).toHaveValue(sheet.pageId);
+    // The plan shown is the sheet's page: the shell's status bar says it, as for any document on screen.
+    await expect(screen.getByRole("contentinfo")).toContainText(`p. ${PIPE_SHEET.page}`);
     await expect(ui.locator(map + " g[data-network] line")).toHaveCount(3);
     await start();
     const branchView = await app.screenshot("suivi-conduite-choix-au-te");

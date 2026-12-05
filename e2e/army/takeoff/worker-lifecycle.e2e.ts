@@ -972,7 +972,9 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
         if (!frame || !overlay) throw new Error("The measurement page is not rendered.");
         const rect = overlay.getBoundingClientRect();
         const scale = rect.width / width;
-        const coord = { clientX: rect.left + point.x * scale, clientY: rect.top + point.y * scale, button: 0, bubbles: true };
+        const coord = { clientX: rect.left + point.x * scale, clientY: rect.top + point.y * scale, button: 0, bubbles: true,
+          // One primary mouse: the workshop ignores a pointer that is not primary, and matches the release to its press.
+          pointerId: 1, pointerType: "mouse", isPrimary: true };
         frame.dispatchEvent(new PointerEvent("pointerdown", coord));
         frame.dispatchEvent(new PointerEvent("pointerup", coord));
         return null;

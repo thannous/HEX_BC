@@ -413,7 +413,12 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
         await ui.app.open(targeted(jobs.Z2));
         // TI-682 lot D, negative control: Z1, applied, is another plan; Z2's page is not already in the estimate.
         expect(await pagesAlreadyInEstimate(ui, jobs.Z2, ids.versionId)).toEqual({ pages: [], seen: true });
+        // Read where the banner would lie: « Couverture », folded on arrival, opened then folded again.
+        const coverage = screen.getByRole("button", "Couverture", { exact: true });
+        await coverage.click();
+        await expect(screen.getByRole("region", "Couverture", { exact: true })).toBeVisible();
         await expect(screen.getByRole("region", "Pages déjà au devis", { exact: true })).toHaveCount(0);
+        await coverage.click();
         await expect(list.getByRole("option")).toHaveCount(1);
         await list.getByRole("option", /^ARMY worker pipe/).click();
         const included = ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobs.Z2}/items`);

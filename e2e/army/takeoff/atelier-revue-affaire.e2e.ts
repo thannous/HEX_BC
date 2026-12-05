@@ -125,7 +125,6 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await app.screenshot("01-revue");
     const openWorkshop = row.getByRole("button", "Vue du plan", { exact: true });
     await openWorkshop.click();
-    await openWorkshop.click();
     const viewer = screen.getByRole("region", "Lecture vectorielle du plan", { exact: true });
     const follow = viewer.getByRole("button", "Suivre cette conduite", { exact: true });
     const panel = viewer.getByRole("region", "Suivi de conduite", { exact: true });
@@ -338,9 +337,12 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await waitFitted();
     await recordEvidence(army, "ATELIER01-panneaux-seuil", { columnsFrom, wideFrom, boundaries });
 
+    // The sheet's page is said in the plan's toolbar, fixed: no page to choose in « Réglages et preuves ».
+    const planToolbar = viewer.getByRole("toolbar", "Zoom du plan", { exact: true });
+    await expect(planToolbar).toContainText("Page 2 · page de la feuille");
+    await expect(planToolbar.getByRole("button", "Page suivante", { exact: true })).toHaveCount(0);
     await settings.click();
-    await expect(viewer.getByLabel("Page lue")).toHaveValue(sheet.pageId);
-    await expect(viewer.getByLabel("Page lue")).toBeDisabled();
+    await expect(viewer.getByLabel("Page lue")).toHaveCount(0);
     await settings.click();
     await expect(settings).toBeFocused();
 
