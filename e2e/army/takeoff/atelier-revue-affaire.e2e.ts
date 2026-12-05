@@ -227,8 +227,20 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       return page.width <= area.width + 1 && page.height <= area.height + 1
         && (Math.abs(page.width - area.width) <= 1 || Math.abs(page.height - area.height) <= 1);
     });
+    // Settled: two frames apart the free area and the sheet are where they were. A resize is followed in steps (the
+    // frame turns its columns into sheets, then the plan measures what they leave), and a read between two of them
+    // would take the previous width's fit for this one's.
+    const settled = () => browser.evaluate(async () => {
+      const read = () => JSON.stringify(["[data-workshop-fit-area]", "[data-workshop-frame] svg"].map((selector) => {
+        const box = document.querySelector(selector)?.getBoundingClientRect();
+        return box ? [box.x, box.y, box.width, box.height] : null;
+      }));
+      const before = read();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return read() === before;
+    });
     const waitFitted = async () => {
-      await expect.poll(fitted).toBe(true);
+      await expect.poll(async () => await settled() && await fitted() && (await browser.evaluate(planOnCanvas)).clearOfPanels).toBe(true);
       await ready();
     };
     const resizeFitted = async (width: number, height: number) => {
@@ -263,18 +275,24 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         })).toBe(true);
       }
 
-      // A panel that opens or folds leaves the plan where it is: the settings, then the posts one way and back.
+      // Beside the plan, a panel that opens or folds leaves it where it is. Under the plan (sheets, under 64rem), the
+      // fitted plan stays fitted in what the sheets leave free, and is back where it was once they are as they were:
+      // the settings, then the posts one way and back.
+      const planKept = async (sheetsAsShown: boolean) => {
+        if (!canvas.columns && !sheetsAsShown) await waitFitted();
+        else await expect.poll(planState).toEqual(shown);
+      };
       await settings.click();
       await expect(settings).toHaveAttribute("aria-expanded", "true");
-      await expect.poll(planState).toEqual(shown);
+      await planKept(false);
       await settings.click();
       await expect(settings).toBeFocused();
       await expect(settings).toHaveAttribute("aria-expanded", "false");
-      await expect.poll(planState).toEqual(shown);
+      await planKept(true);
       const postsOpen = await postsToggle.getAttribute("aria-expanded") === "true";
       for (const open of [!postsOpen, postsOpen]) {
         await setPanel(postsToggle, open);
-        await expect.poll(planState).toEqual(shown);
+        await planKept(open === postsOpen);
       }
 
       // The midpoint of the real EF trunk must be a pointer target.
@@ -282,9 +300,11 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await expect(inspector).toContainText("Réseau EF");
       await expect(inspector).toContainText("9 m");
       await expect(inspector).toContainText(pipe);
+      // The inspector is one more sheet under 64rem: the plan is fitted above it.
+      if (!canvas.columns) await waitFitted();
       const picked = await planState();
       expect(picked.selected).toBeTruthy();
-      expect(picked).toEqual({ ...shown, selected: picked.selected });
+      if (canvas.columns) expect(picked).toEqual({ ...shown, selected: picked.selected });
       // Beside the plan, the inspector leaves the picked line in view; a sheet may lie over it.
       if (canvas.columns) {
         expect(await browser.evaluate(({ x, y }) =>
@@ -311,7 +331,11 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await browser.keyboard.press("Escape");
       await expect(inspector).toBeHidden();
       await expectFocus("Réseau EF · " + pipe);
-      await expect.poll(planState).toEqual(picked);
+      if (canvas.columns) await expect.poll(planState).toEqual(picked);
+      else {
+        await waitFitted();
+        expect((await planState()).selected).toBe(picked.selected);
+      }
       layouts.push({ shown, picked, canvas });
     }
 
