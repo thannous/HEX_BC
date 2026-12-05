@@ -25,6 +25,7 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { useWorkspaceToolSheet } from "@/components/workspace";
 import {
   TAKEOFF_COUNT_MARK_REASON_LABELS,
   TAKEOFF_COUNT_MARK_REMOVAL_REASONS,
@@ -565,10 +566,17 @@ function continueInPanel(panel: HTMLElement | null, heading: HTMLElement | null)
   (panel?.querySelector<HTMLElement>("[data-testid='reperes-liste']") ?? heading)?.focus({ preventScroll: true });
 }
 
-export function CountMarksPanel({ sent = false, confirmationHref = null, className }: {
-  sent?: boolean; confirmationHref?: string | null; className?: string;
+export function CountMarksPanel({ sent = false, confirmationHref = null, sheet = false, className }: {
+  sent?: boolean; confirmationHref?: string | null;
+  /** Laid in a Workspace slot of its own, not in a WorkspacePanel (which already is one): under 64rem it is a bottom
+   *  sheet and obeys the frame's rule, one sheet at a time. Opening it folds the others, so the plan keeps the screen
+   *  while a tool waits for a gesture on it; another sheet opening folds it. */
+  sheet?: boolean;
+  className?: string;
 } = {}) {
   const marks = useCountMarks();
+  const setPanelOpen = marks?.setPanelOpen;
+  useWorkspaceToolSheet(Boolean(sheet) && marks?.panelOpen === true, () => setPanelOpen?.(false));
   const symbolReview = Boolean(useCountSymbolSearch()?.result);
   const [tab, setTab] = useState<"list" | "history">("list");
   const [withRemoved, setWithRemoved] = useState(false);

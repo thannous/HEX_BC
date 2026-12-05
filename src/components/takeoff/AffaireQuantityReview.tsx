@@ -28,6 +28,7 @@ import { AtelierCompactTrail, AtelierPosteFrame, AtelierPosteLink, AtelierPosteP
   type AtelierSheet } from "./atelier/AtelierFrameParts";
 import { AffaireReviewList } from "./atelier/AffaireReviewList";
 import { useAtelierLayout, useAtelierPanels } from "./atelier/atelier-layout";
+import { useLeaveGuard } from "./atelier/useLeaveGuard";
 import { TakeoffToolViewContext } from "./takeoff-tool-view";
 import type { AtelierSdkPilotProps } from "./AtelierSdkPilot";
 
@@ -111,7 +112,6 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     { itemId: openingItemId, offset: data?.page.offset ?? address.offset }) : null;
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
-  const [unsavedCount, setUnsavedCount] = useState(false);
   const workspace = useRef<HTMLElement>(null);
   // The workshop's panels: open by default as the width allows, then as the member leaves them (atelier-layout.ts).
   const { panels, reset: resetPanels } = useAtelierPanels(useAtelierLayout(workspace, workshop));
@@ -119,7 +119,10 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const fullscreenButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
-  const blocksNavigation = useRef<(() => boolean) | null>(null);
+  // Every way out of the sheet shown (its tabs, the posts, the trail's way back, the count's switch) goes through one
+  // guard: unsaved count decisions, or on the plan a trace, a scale check or a deduction under way, hold it (F9). Its
+  // note goes when what held the leave ends.
+  const { guard: blocksNavigation, allowLeave, held: leaveHeld, clear: clearLeaveHeld } = useLeaveGuard();
   const toolViews = useContext(TakeoffToolViewContext);
   const [scope, setScope] = useState<AbortController | null>(null);
   const [visits] = useState(createAtelierPlanVisits);
@@ -179,7 +182,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     navigate: navigateReview,
     visits,
     canLeavePlan: () => !blocksNavigation.current?.(),
-  }) : null, [scope, inReview, projectId, query, data, error, hidden, countDetail, navigateReview, visits]);
+  }) : null, [scope, inReview, projectId, query, data, error, hidden, countDetail, navigateReview, visits, blocksNavigation]);
   useLayoutEffect(() => {
     if (navigation) return toolViews?.publish("atelier", navigation);
   }, [toolViews, navigation]);
@@ -244,13 +247,6 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     }
   }
 
-  // Every way out of the sheet shown (its tabs, the posts, the trail's way back, the count's switch) goes through one
-  // guard: unsaved count decisions, or on the plan a trace, a scale check or a deduction under way, hold it (F9).
-  function allowLeave() {
-    const blocked = Boolean(blocksNavigation.current?.());
-    setUnsavedCount(blocked);
-    return !blocked;
-  }
   function backToReview() {
     if (!allowLeave()) return;
     navigateReview(returnToAtelierReview(query), false);
@@ -324,7 +320,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       fullscreen={!fromAnalysis || proofPage ? { on: fullscreen, ref: fullscreenButton, toggle: () => void toggleFullscreen() } : null} />;
     const notice = <>
       {fullscreenError && <WorkspaceNote>Le plein écran est indisponible dans cette fenêtre.</WorkspaceNote>}
-      {unsavedCount ? <WorkspaceNote tone="warning">{countMode ? "Enregistrez les décisions de comptage avant de quitter cette revue."
+      {leaveHeld ? <WorkspaceNote tone="warning">{countMode ? "Enregistrez les décisions de comptage avant de quitter cette revue."
         : "Validez ou annulez d’abord ce qui est en cours sur le plan (suivi de conduite, contrôle d’échelle ou déduction)."}</WorkspaceNote> : null}
     </>;
     // A state without a plan to show keeps the frame: the sheets, the strip and the note that says why.
@@ -380,7 +376,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
             onPage={(answerId, nextPage) => {
               const next = atelierCountProof(selected, answerId, nextPage);
               if (next && (answerId === selectedAnswer.answerId || allowLeave())) navigation?.openCount(next);
-            }} onSaved={() => { setUnsavedCount(false); void mutate(); if (countItem) void mutateCountDetail(); }} />
+            }} onSaved={() => { clearLeaveHeld(); void mutate(); if (countItem) void mutateCountDetail(); }} />
           : resolution.state === "loading" ? frame(<WorkspaceNote>Chargement du plan de la réponse…</WorkspaceNote>)
           : resolution.state === "error" ? frame(<WorkspaceNote>{resolution.message}</WorkspaceNote>)
           : selected && selectedAnswer && observation && workshopPlan?.planFileId ? <TakeoffVectorViewer key={`${proofKey}:${workshopPlan.planFileId}:${visitId ?? ""}`}

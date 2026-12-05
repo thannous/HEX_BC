@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // The search by example's rectangle on the plan: the example and the legend framed by a drag over the sheet, on fictional
@@ -12,6 +13,7 @@ import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemD
 import type { ItemDetailReading } from "@/lib/takeoff/item-detail";
 import type { CountMarksReader } from "@/lib/takeoff/count-marks-client";
 import type { CountMarksView } from "@/lib/takeoff/count-marks-contracts";
+import { Workspace, WorkspacePanel } from "@/components/workspace";
 
 const PROJECT = "e0000000-0000-4000-8000-000000000001";
 const ANSWER = "a0000000-0000-4000-8000-000000000001";
@@ -44,15 +46,21 @@ function frame(values: Partial<ItemDetailPageFrame> = {}): ItemDetailPageFrame {
     frame: { width: 1000, height: 500 }, centre: vi.fn(), painted: true, ...values };
 }
 
-function Screen({ pageFrame }: { pageFrame: ItemDetailPageFrame }) {
+function Screen({ pageFrame, framed = false }: { pageFrame: ItemDetailPageFrame; framed?: boolean }) {
+  const layers = <><CountMarksLayer frame={pageFrame} /><CountSymbolSearchLayer frame={pageFrame} /></>;
   return (
     <CountMarksScope projectId={PROJECT} answer={answer} page={2} itemLabels={{}} reader={reader} defaultPanelOpen={false}>
       <CountSymbolSearchScope projectId={PROJECT} itemId={ITEM} source={{ answerId: ANSWER, page: 2 }} readings={readings}
         onSaved={() => {}} onPage={() => {}}>
-        <CountSymbolSearchTools />
-        <CountMarksLayer frame={pageFrame} />
-        <CountSymbolSearchLayer frame={pageFrame} />
-        <CountMarksPanel />
+        {framed ? (
+          // As the « détail du poste » lays them: the marks in the start slot of their own, the post's panel at the end.
+          <Workspace canvasLabel="Plan du poste" canvas={layers} start={<CountMarksPanel sheet />} bottom={<CountSymbolSearchTools />}
+            end={<WorkspacePanel title="Poste">La preuve</WorkspacePanel>} />
+        ) : <>
+          <CountSymbolSearchTools />
+          {layers}
+          <CountMarksPanel />
+        </>}
       </CountSymbolSearchScope>
     </CountMarksScope>
   );
@@ -105,6 +113,38 @@ describe("the search by example's rectangle", () => {
     expect(within(panel).getByText("Tracez un rectangle serré autour du symbole sur la feuille.")).toHaveAttribute("role", "status");
     fireEvent.keyDown(screen.getByRole("group", { name: "Rectangle de l’exemple" }), { key: "Escape" });
     expect(within(panel).queryByText("Tracez un rectangle serré autour du symbole sur la feuille.")).not.toBeInTheDocument();
+  });
+
+  // Round 3 of the review: the marks' panel ignored the frame's rule; under 40rem, « Poste » open, both sheets showed and
+  // the plan to frame a symbol on was a thin band.
+  it("obeys the frame's one sheet under 64rem: the tool's marks fold « Poste », « Poste » folds them", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() =>
+      ({ left: 0, top: 0, right: 375, bottom: 812, x: 0, y: 0, width: 375, height: 812, toJSON: () => ({}) }) as DOMRect);
+    render(<Screen pageFrame={frame()} framed />);
+    const panel = await screen.findByTestId("reperes-panneau");
+    const poste = screen.getByRole("button", { name: "Poste" });
+    fireEvent.click(poste);
+    expect(poste).toHaveAttribute("aria-expanded", "true");
+    expect(panel).not.toBeVisible();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Encadrer le symbole" }));
+    expect(panel).toBeVisible();
+    expect(poste).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(poste);
+    expect(poste).toHaveAttribute("aria-expanded", "true");
+    expect(panel).not.toBeVisible();
+  });
+
+  // Round 3 of the review: the page kept drawn was known by its number alone; another plan's page of the same number,
+  // not drawn yet, kept the rectangle meant for the plan the search is on.
+  it("leaves the plan when the sheet shown is the same page of another plan, not drawn yet", async () => {
+    const drawing = (answerId: string) => ({ answerId, canvas: createRef<HTMLCanvasElement>() });
+    const { rerender } = render(<Screen pageFrame={frame({ drawing: drawing(ANSWER) })} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Encadrer le symbole" }));
+    expect(screen.getByRole("group", { name: "Rectangle de l’exemple" })).toBeInTheDocument();
+    act(() => rerender(<Screen pageFrame={frame({ drawing: drawing("a0000000-0000-4000-8000-000000000002"), painted: false })} />));
+    expect(screen.queryByRole("group", { name: "Rectangle de l’exemple" })).not.toBeInTheDocument();
   });
 
   it("leaves the plan when the sheet shown is another page", async () => {

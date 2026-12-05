@@ -9,11 +9,13 @@ import {
   workspaceContent,
   WorkspaceTool,
   WorkspaceToolbar,
+  WorkspaceToolbarSelect,
   WorkspaceToolbarSeparator,
   WorkspaceToolbarText,
   WorkspaceToolButton,
   WorkspaceToolGroup,
   WorkspacePanel,
+  type WorkspaceToolbarOption,
 } from "@/components/workspace";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 
@@ -51,8 +53,10 @@ export function unverifiedScaleWarning(calibrated: boolean, reason: string | nul
     : "Une cote contredit la calibration. Les longueurs et surfaces de cette feuille passent par la revue.";
 }
 
-/** The page shown in the toolbar: « Page 2 / 5 » between its arrows, or the page a sheet fixes, saying so. */
-export type WorkshopPageControl = { position: string; fixed?: string; previous?: () => void; next?: () => void };
+/** The page shown in the toolbar: « Page 2 / 5 » between its arrows, or the page a sheet fixes, saying so. With
+ *  `choice`, the reading between the arrows opens the list of every page read (« Page lue »). */
+export type WorkshopPageControl = { position: string; fixed?: string; previous?: () => void; next?: () => void;
+  choice?: { value: string; options: readonly WorkspaceToolbarOption[]; choose: (value: string) => void } };
 
 /** One handler for a toggle: React fires onClick and onChange for the same click, so Alt is read from the change's click. */
 const isolating = (event: { nativeEvent: Event }) => (event.nativeEvent as MouseEvent).altKey === true;
@@ -215,7 +219,9 @@ export function AtelierPlanToolbar({ panMode, toolsDisabled, setPanMode, trace, 
       <WorkspaceToolbarSeparator />
       {page.fixed ? <WorkspaceToolbarText>{page.position} · {page.fixed}</WorkspaceToolbarText> : <>
         <WorkspaceToolButton label="Page précédente" icon={<ChevronLeft aria-hidden />} disabled={!page.previous} onClick={() => page.previous?.()} />
-        <WorkspaceToolbarText>{page.position}</WorkspaceToolbarText>
+        {page.choice ? <WorkspaceToolbarSelect label="Page lue" value={page.choice.value} options={page.choice.options}
+          onValueChange={page.choice.choose}>{page.position}</WorkspaceToolbarSelect>
+          : <WorkspaceToolbarText>{page.position}</WorkspaceToolbarText>}
         <WorkspaceToolButton label="Page suivante" icon={<ChevronRight aria-hidden />} disabled={!page.next} onClick={() => page.next?.()} />
       </>}
     </> : null}

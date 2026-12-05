@@ -107,6 +107,22 @@ export function useWorkspaceSheet(open: boolean, sheet: WorkspaceSheet) {
   }, [narrow, open, sheets]);
 }
 
+/**
+ * The same rule for a tool's own panel laid in a side slot without a WorkspacePanel (it opens from the toolbar and has
+ * no folded state): open under 64rem, it is the one sheet, the others fold; when another sheet opens, `close` closes
+ * it; closed, the sheet it folded comes back.
+ */
+export function useWorkspaceToolSheet(open: boolean, close: () => void) {
+  const used = React.useRef(0);
+  // Before the sheet below registers: opened now, it is the one used last.
+  React.useEffect(() => {
+    if (open) used.current = nextSheetUse();
+  }, [open]);
+  useWorkspaceSheet(open, {
+    fold: close, unfold: () => {}, frameFolded: () => false, usedAt: () => used.current, held: () => false,
+  });
+}
+
 export type WorkspaceProps = {
   /** Names the canvas region, as the screen calls the document: « Plan », « Page 3 »… */
   canvasLabel: string;

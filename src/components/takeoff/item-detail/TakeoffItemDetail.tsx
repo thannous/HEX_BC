@@ -852,7 +852,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   steps={analysis ? { hidden: hideItem, previous: Boolean(position && position.index > 0),
                     next: Boolean(position && position.index + 1 < navigationTotal), onStep: (step) => void move(step) } : null} />
                 {reviewFindings}
-                <CountMarksPanel key={itemId} sent={!!sentJob} confirmationHref={confirmationHref} className={styles.marksPanel} />
+                <CountMarksPanel key={itemId} sent={!!sentJob} confirmationHref={confirmationHref} sheet className={styles.marksPanel} />
               </>}
                 {/* What frames the review, read whatever the item shown (a not-found one, a refused one), as on its page. */}
                 {analysis ? <WorkspacePanel title="Cadre de cette analyse" defaultCollapsed bodyClassName={workspaceContent.body}>

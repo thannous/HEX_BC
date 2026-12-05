@@ -764,10 +764,18 @@ describe("TakeoffTargetedReview", () => {
     sendable.unmount();
 
     requestActivity.current = activity(false);
-    render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
+    const unsendable = render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
     await screen.findByRole("listbox", { name: "Lignes à trancher" });
     expect(screen.getByTestId("item-send-review-notice")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Envoyer/ })).not.toBeInTheDocument();
+    unsendable.unmount();
+
+    // A plan sent item by item says what holds it as main did: its own sentence, and what blocks the job's send.
+    requestActivity.current = activity(true);
+    render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" canEdit={false} />);
+    await screen.findByRole("listbox", { name: "Lignes à trancher" });
+    expect(screen.getByTestId("item-send-review-notice")).toBeInTheDocument();
+    expect(screen.getByText("Ce métré est accessible en lecture seule.", { selector: "[role='status'] span" })).toBeInTheDocument();
   });
 
   // TI-682 lot D, PR 1: the page this takeoff re-reads is already in the estimate through an earlier takeoff. The

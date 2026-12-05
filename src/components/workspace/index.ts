@@ -1,6 +1,7 @@
 export {
   useWorkspaceNarrow, Workspace, WORKSPACE_PANE_ATTRIBUTE, type WorkspaceEndResize, type WorkspaceProps,
 } from "./Workspace";
+export { useWorkspaceToolSheet } from "./Workspace";
 export { bareKeyMayDecide } from "./bareKey";
 export { workspaceContent } from "./WorkspaceContent";
 export { sameWorkspaceArea, watchWorkspaceFreeArea, WorkspaceFreeArea, workspaceFreeArea, type WorkspaceArea } from "./WorkspaceFreeArea";
@@ -20,4 +21,5 @@ export {
   WorkspaceToolLink,
 } from "./WorkspaceToolbar";
 export { PLAN_ONLY_KEY } from "./WorkspacePlanOnly";
+export { WorkspaceToolbarSelect, type WorkspaceToolbarOption } from "./WorkspaceToolbarSelect";
 export { measureWorkspaceFreeArea, useWorkspaceFreeArea, type WorkspaceFreeInsets } from "./useWorkspaceFreeArea";

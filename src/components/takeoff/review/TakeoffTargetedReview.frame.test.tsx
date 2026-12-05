@@ -89,8 +89,13 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-const review = () => render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId={PROJECT_ID} />);
-const warningNote = () => document.querySelector<HTMLElement>("[role='status'][data-tone='warning']");
+const review = (canEdit = true) => render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId={PROJECT_ID} canEdit={canEdit} />);
+/** The send's note: what the send button is described by. */
+const sendNote = () => document.getElementById(
+  screen.getByRole("button", { name: "Envoyer au tableau de chiffrage" }).getAttribute("aria-describedby") ?? "");
+/** The coverage's warning: the warning over the plan that is not the send's. */
+const warningNote = () => [...document.querySelectorAll<HTMLElement>("[role='status'][data-tone='warning']")]
+  .find((note) => note !== sendNote()) ?? null;
 
 describe("TakeoffTargetedReview, « Couverture » and its note (F1, F2)", () => {
   it("counts the points to see in one warning, opens « Couverture » on the first, and says the amounts' error whole", async () => {
@@ -142,6 +147,61 @@ describe("TakeoffTargetedReview, the decision's column (F4, F8)", () => {
     expect(screen.getByRole("separator", { name: "Largeur du détail" })).toHaveAttribute("aria-valuenow", "460");
     fireEvent.keyDown(screen.getByRole("separator", { name: "Largeur du détail" }), { key: "End" });
     expect(screen.getByRole("separator", { name: "Largeur du détail" })).toHaveAttribute("aria-valuenow", "720");
+  });
+});
+
+// Round 3 of the review. Ways it fails, written before the code:
+// - under 64rem the entry opens « Décision », which folds « Lignes à revoir »; after Enter or Escape the focus was sent to
+//   the folded list, stayed on the quantity field (a field refuses bare keys) and ↑ ↓ E V I F2 did nothing;
+// - in « Plan seul » the reason of a disabled send left with the neutral notes, the button staying, disabled, unexplained.
+describe("TakeoffTargetedReview under 64rem, one sheet at a time", () => {
+  /** jsdom lays nothing out: every element measures 800 px wide, a tablet in portrait. */
+  function narrow() {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() =>
+      ({ left: 0, top: 0, right: 800, bottom: 1000, x: 0, y: 0, width: 800, height: 1000, toJSON: () => ({}) }) as DOMRect);
+  }
+  const selected = () => screen.getAllByRole("option", { hidden: true }).find((option) => option.getAttribute("aria-selected") === "true");
+
+  it.each(["Enter", "Escape"])("leaves the keys working after %s ends an entry, the lines folded", async (key) => {
+    narrow();
+    // Lines whose quantity the plan shows: Enter saves the line's own quantity without a step of its own.
+    const printed: TakeoffRuleResult = { rule: "area_printed", status: "fail", code: "AREA_PRINTED_MISMATCH", version: 3, acceptable: true,
+      reason: "Surface écrite différente.", details: { printed_m2: 20, measured_m2: 4, expected_basis: "net_floor" } };
+    job("B", ITEMS.map((line) => ({ ...line, rule_results: [printed] })));
+    stubFetch(CONTEXT);
+    review();
+    const list = await screen.findByRole("listbox", { name: "Lignes à trancher", hidden: true });
+    await within(list).findByText("Réseau fictif A");
+    expect(screen.getByRole("button", { name: "Lignes à revoir" })).toHaveAttribute("aria-expanded", "false");
+    expect(selected()).toHaveTextContent("Réseau fictif A");
+
+    // The line's own quantity typed: Enter saves nothing (it is unchanged), Escape cancels.
+    fireEvent.keyDown(document.body, { key: "4" });
+    const field = await screen.findByRole("textbox", { name: /Quantité/ });
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(screen.getByRole("button", { name: "Lignes à revoir" })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.keyDown(field, { key });
+
+    expect(field).not.toHaveFocus();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowDown" });
+    expect(selected()).toHaveTextContent("Réseau fictif B");
+  });
+});
+
+describe("TakeoffTargetedReview, why the send waits", () => {
+  it("keeps the reason of a disabled send in « Plan seul », as a warning", async () => {
+    job("C");
+    stubFetch(CONTEXT);
+    review(false);
+    await screen.findByRole("region", { name: "Lecture vectorielle du plan" });
+    const send = screen.getByRole("button", { name: "Envoyer au tableau de chiffrage" });
+    expect(send).toBeDisabled();
+    expect(sendNote()).toHaveTextContent("Ce métré est accessible en lecture seule.");
+    fireEvent.click(screen.getByRole("button", { name: "Plan seul" }));
+    expect(screen.getByRole("button", { name: "Afficher l’interface" })).toBeInTheDocument();
+    expect(send).toBeVisible();
+    expect(sendNote()).toBeVisible();
+    expect(sendNote()).toHaveAttribute("data-tone", "warning");
   });
 });
 

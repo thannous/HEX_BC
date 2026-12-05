@@ -148,6 +148,32 @@ describe("TakeoffVectorViewer in a workshop, when the free area changes (F12)", 
     expect(geometryWidth()).toBe(rounded(A3[0] * fitOf(A3, 100)));
   });
 
+  // Round 3 of the review: a note arriving under 64rem while the member drags the plan changed the free area; the drag's
+  // offset, taken in the area it started in, was written into the view rebased meanwhile and the plan jumped under the
+  // pointer. Chosen: the plan follows the pointer to its release, then takes the new area as any view does.
+  it("keeps the plan under the pointer when the free area changes during a drag, and takes the new area after it", async () => {
+    stubReading([page(1, 1)]);
+    if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => undefined;
+    const { container } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Zoom avant" }));
+    await settle();
+    const plan = container.querySelector<HTMLElement>("[data-workshop-frame]")!;
+    const fitArea = () => container.querySelector<HTMLElement>("[data-workshop-fit-area]")!.style.left;
+    const before = sheetOffset(container);
+    const pointer = { pointerId: 1, isPrimary: true, button: 0 };
+    fireEvent.pointerDown(plan, { ...pointer, clientX: 500, clientY: 400 });
+    await freeAreaFrom(100);
+    expect(sheetOffset(container)).toEqual(before);
+    fireEvent.pointerMove(plan, { ...pointer, clientX: 530, clientY: 420 });
+    expect(sheetOffset(container)).toEqual({ x: before.x + 30, y: before.y + 20 });
+    expect(fitArea()).toBe("300px");
+
+    fireEvent.pointerUp(plan, { ...pointer, clientX: 530, clientY: 420 });
+    await settle();
+    expect(fitArea()).toBe("100px");
+  });
+
   it("keeps the meaning of a page's view left on another page while the free area changed", async () => {
     stubReading([page(1, 1), page(2, 2, A4)]);
     render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
@@ -178,7 +204,25 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
     await settle();
     expect(within(toolbar).getByText("Page 4 · 2 / 2 pages lues")).toBeInTheDocument();
     expect(within(toolbar).getByRole("button", { name: "Page suivante" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.queryByLabelText("Page lue")).not.toBeInTheDocument();
+    // The settings no longer choose it: the toolbar's reading does, and only it.
+    expect(screen.getAllByLabelText("Page lue")).toHaveLength(1);
+  });
+
+  // Round 3 of the review: main's « Page lue » reached any page read directly and named its file; the arrows alone walk a
+  // reading of twenty pages over several files one step at a time, without saying which file a page comes from.
+  it("jumps to any page read from the reading between the arrows, each page named with its file", async () => {
+    stubReading([page(1, 1), { ...page(2, 4), source_file_name: "Plan fictif R+2.pdf" }, page(3, 7)]);
+    render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    const toolbar = screen.getByRole("toolbar", { name: "Zoom du plan" });
+    const choice = within(toolbar).getByRole("combobox", { name: "Page lue" });
+    expect(within(choice).getAllByRole("option").map((option) => option.textContent))
+      .toEqual(["Plan fictif R+1.pdf · page 1", "Plan fictif R+2.pdf · page 4", "Plan fictif R+1.pdf · page 7"]);
+    expect(choice).toHaveAccessibleDescription("Page 1 · 1 / 3 pages lues");
+    fireEvent.change(choice, { target: { value: page(3, 7).id } });
+    await settle();
+    expect(within(toolbar).getByText("Page 7 · 3 / 3 pages lues")).toBeInTheDocument();
+    expect(within(toolbar).getByRole("button", { name: "Page suivante" })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("says the page a sheet fixes, without arrows to leave it", async () => {

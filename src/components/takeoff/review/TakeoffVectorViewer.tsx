@@ -367,10 +367,22 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       return size === current.size && fitArea === current.fitArea ? current : { size, fitArea };
     });
   }, [contextual]);
+  // A free area that changes while the plan is held (a note arriving under 64rem, a tablet turned) waits for the
+  // pointer to let go: the view is rebased then, never under the pointer, whose drag started in the area it had.
+  const heldMeasure = useRef(false);
+  const releaseDrag = useCallback(() => {
+    drag.current = null;
+    if (!heldMeasure.current || !frame.current) return;
+    heldMeasure.current = false;
+    measureFrame(frame.current);
+  }, [measureFrame]);
   useLayoutEffect(() => {
     const element = frame.current;
     if (!element) return;
-    const measure = () => measureFrame(element);
+    const measure = () => {
+      if (contextual && drag.current) heldMeasure.current = true;
+      else measureFrame(element);
+    };
     measure();
     // In the workshop the free area also changes without the frame resizing: the end column dragged, or taking its
     // width once the workspace has turned wide (a tablet turned to landscape).
@@ -434,12 +446,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
-      if (contextual) drag.current = null;
+      if (contextual) releaseDrag();
       setViews((current) => withView(current, pageId, (view) => zoomed(rebase(view), event.deltaY < 0 ? 1.15 : 1 / 1.15)));
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [contextual, reading, pageId, rebase, setViews]);
+  }, [contextual, reading, pageId, rebase, releaseDrag, setViews]);
 
   const capture = captureDraft?.pageId === pageId ? captureDraft : null;
   const trace = usePipeTrace(jobId, reading?.job_id === jobId ? page : null, hidden);
@@ -657,7 +669,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   };
   const onPointerDown = (event: ReactPointerEvent) => {
     if (contextual && !event.isPrimary) {
-      drag.current = null;
+      releaseDrag();
       return;
     }
     if (drawMode || event.button !== 0) return;
@@ -676,7 +688,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const start = drag.current;
     if (!start || start.pointerId !== event.pointerId) return;
-    drag.current = null;
+    releaseDrag();
     if (start.moved) return;
     if (!tracing && !pointing) {
       if (!selectionMode) return;
@@ -837,7 +849,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       aria-label={tracing ? "Pointage de la conduite sur le plan" : capture ? "Pointage de la cote sur le plan" : undefined}
       className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
       onKeyDown={onPointKey} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-      onPointerLeave={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
+      onPointerLeave={releaseDrag} onPointerCancel={releaseDrag}
       onClick={(event) => {
         if (!drawMode || !canEditSurface) return;
         const point = pointAt(event);
@@ -984,7 +996,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     // The sheet's own page number, then its rank among the pages read: reading pages 2 and 7, « Page 7 · 2 / 2 pages lues ».
     : pages.length > 1 ? { position: `Page ${page.source_page} · ${pageIndex + 1} / ${pages.length} pages lues`,
       previous: pageIndex > 0 ? () => setPageId(pages[pageIndex - 1].id) : undefined,
-      next: pageIndex < pages.length - 1 ? () => setPageId(pages[pageIndex + 1].id) : undefined }
+      next: pageIndex < pages.length - 1 ? () => setPageId(pages[pageIndex + 1].id) : undefined,
+      // The reading opens the list of the pages read, each with its file, worded as main's « Page lue ».
+      choice: { value: page.id, choose: setPageId,
+        options: pages.map((entry) => ({ value: entry.id, label: `${entry.source_file_name ?? "Plan"} · page ${entry.source_page}` })) } }
     : null;
   return (
     <section data-workshop-viewer aria-label="Lecture vectorielle du plan" className={styles.viewer} onKeyDown={(event) => {

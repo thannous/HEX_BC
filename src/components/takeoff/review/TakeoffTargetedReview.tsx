@@ -110,6 +110,12 @@ function revealLine(id: string) {
   if (hidden > 0 && scroller) scroller.scrollTop -= hidden;
 }
 
+/** Whether an element can take the focus now: in the page, in no folded panel (hidden), drawn. */
+function canTakeFocus(element: HTMLElement) {
+  return element.isConnected && element.closest("[hidden], [inert]") === null
+    && (typeof element.checkVisibility !== "function" || element.checkVisibility());
+}
+
 export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = true, viewerKey = "" }: Readonly<{
   jobId: string; versionId: string | null; projectId: string; canEdit?: boolean;
   /** The member and their tenant: the activity of this analysis's request is theirs alone. */
@@ -443,8 +449,15 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     }
   };
 
-  // The selected line is kept in view by revealLine: the focus itself never scrolls the list.
-  const focusList = () => listRef.current?.focus({ preventScroll: true });
+  // Where the keys act after a decision or a cancelled entry: the list when it can take the focus, else (folded away:
+  // under 64rem one sheet shows at a time) the screen's root, which the frame's rule for bare keys accepts. Never the
+  // field or the button it came from: a field refuses bare keys. The selected line is kept in view by revealLine: the
+  // focus itself never scrolls the list.
+  const workTarget = useCallback(() => {
+    const list = listRef.current;
+    return list && canTakeFocus(list) ? list : rootRef.current;
+  }, []);
+  const focusList = useCallback(() => workTarget()?.focus({ preventScroll: true }), [workTarget]);
   const requestFocusList = () => setTimeout(focusList, 0);
   // The field takes the focus once the entry has rendered (an effect, never an animation frame: a page the browser
   // does not paint would hold it). Until then (entryFocus set), the keys typed on the list go to the entry. The
@@ -488,7 +501,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     // An unchanged quantity is saved only to compute rules left to compute again (any save does).
     if (value === current.item.quantity && !current.item.rules_stale) return;
     void decide(current.item, { quantity: value }, "Quantité corrigée");
-  }, [current, decide, draft]);
+  }, [current, decide, draft, focusList]);
 
   const openExclusion = useCallback((reason = "", guided = false) => {
     if (!current || readOnly || busy) return;
@@ -546,7 +559,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     const target = event.target as HTMLElement;
     const key = event.key;
     const entry = current && draft?.itemId === current.item.id && entryFocus.current !== null
-      && (target === listRef.current || target === document.body) ? draft : null;
+      && (target === listRef.current || target === rootRef.current || target === document.body) ? draft : null;
     if (entry) {
       // An entry started from the list whose field has not taken the focus yet: the keys typed meanwhile are its own.
       if (key === "Enter") {
@@ -700,15 +713,16 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const notice = <>
     {itemListSend.itemList ? (
       <WorkspaceNote><span data-testid="item-send-review-notice">{itemListSend.notice}</span></WorkspaceNote>
-    ) : (
-      // What stops the send, wherever its button is: announced when it changes, empty (and out of sight) once nothing does.
-      <WorkspaceNote id={SEND_STATUS_ID} tone="neutral" className={styles.quiet}>
-        {applyBlocker ? <>
-          <span className="min-w-0">{applyBlocker}</span>
-          {blockerInReview ? <Link className="shrink-0 underline underline-offset-4" href={reviewHref}>Ouvrir la revue complète</Link> : null}
-        </> : null}
-      </WorkspaceNote>
-    )}
+    ) : null}
+    {/* What stops the send, wherever its button is, for a plan sent item by item too (main said both): announced when it
+        changes, empty (and out of sight) once nothing does. A warning, so it stays in « Plan seul » beside the disabled
+        send: it is what the member settles before sending. */}
+    <WorkspaceNote id={SEND_STATUS_ID} tone="warning" className={styles.quiet}>
+      {applyBlocker ? <>
+        <span className="min-w-0">{applyBlocker}</span>
+        {blockerInReview ? <Link className="shrink-0 underline underline-offset-4" href={reviewHref}>Ouvrir la revue complète</Link> : null}
+      </> : null}
+    </WorkspaceNote>
     {returnReview && retainedLine ? (
       <WorkspaceNote>
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -762,7 +776,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       tools={<>
         <TakeoffPageSurfaceBases items={items} busy={busy} readOnly={readOnly} onSave={saveSurfaceBasis} />
         {!readOnly ? <TargetedReviewBulkInclude displayed={displayedToInclude} estimated={estimatesToInclude}
-          disabled={busy} fallbackFocus={() => listRef.current} onInclude={includeSelection} /> : null}
+          disabled={busy} fallbackFocus={workTarget} onInclude={includeSelection} /> : null}
         {job && !versionId ? (
           <p className="m-0 text-xs text-muted-foreground">Un devis chiffré doit être rattaché au métré pour présélectionner des lignes.</p>
         ) : null}

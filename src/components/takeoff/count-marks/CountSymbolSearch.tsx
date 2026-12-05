@@ -508,11 +508,13 @@ export function CountSymbolSearchLayer({ frame }: { frame: ItemDetailPageFrame }
   const { centre } = frame;
   // A page once drawn stays on screen while it is drawn again at another scale (a panel, a sheet or a card refits the
   // plan; a zoom): its pixels are stretched to the new size meanwhile. The rectangle stays on it, so a drag begun then
-  // is not lost; another page, cleared until it is drawn, takes none.
-  const [drawnPage, setDrawnPage] = useState<number | null>(null);
-  const settledPage = frame.painted ? frame.page : drawnPage === frame.page ? drawnPage : null;
+  // is not lost; another page, cleared until it is drawn, takes none, nor the same page of another plan (its drawing's
+  // reading tells them apart), whose rectangle would be read against the plan the search is on.
+  const shownPage = `${frame.drawing?.answerId ?? ""}:${frame.page}`;
+  const [drawnPage, setDrawnPage] = useState<string | null>(null);
+  const settledPage = frame.painted ? shownPage : drawnPage === shownPage ? drawnPage : null;
   if (settledPage !== drawnPage) setDrawnPage(settledPage);
-  const drawn = settledPage === frame.page;
+  const drawn = settledPage === shownPage && (!frame.drawing || frame.drawing.answerId === state?.current?.answerId);
   const box = state?.openedExample && drawn && state.current?.page === frame.page && sameSymbolPage(state.current, state.openedExample)
     ? state.openedExample.box : null;
   const focused = useRef<Box | null>(null);
