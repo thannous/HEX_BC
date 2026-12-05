@@ -29,6 +29,9 @@ export type WorkspacePanelProps = {
   /** Pinned under the scrolling body and shown only while the panel is open: a decision bar, previous / next. */
   footer?: React.ReactNode;
   headingLevel?: 2 | 3;
+  /** « complementary » makes the panel an aside, for a detail beside the work (the picked element); a named
+   *  region by default. */
+  landmark?: "region" | "complementary";
   className?: string;
   bodyClassName?: string;
   children: React.ReactNode;
@@ -93,6 +96,7 @@ export function WorkspacePanel({
   count,
   footer,
   headingLevel = 2,
+  landmark = "region",
   className,
   bodyClassName,
   children,
@@ -122,7 +126,7 @@ export function WorkspacePanel({
     <Collapsible
       open={!isCollapsed}
       onOpenChange={onOpenChange}
-      render={<section />}
+      render={landmark === "complementary" ? <aside /> : <section />}
       aria-labelledby={headingId}
       tabIndex={-1}
       className={cn(styles.panel, className)}

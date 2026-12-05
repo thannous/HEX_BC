@@ -1,10 +1,19 @@
-import { render, screen, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/components/navigation/NavigationFeedback", () => ({
-  NavigationLink: ({ prefetch, ...props }: React.ComponentProps<"a"> & { prefetch?: boolean }) => (
-    <a data-prefetch={String(prefetch)} {...props} />
+  // As Next's Link: `onNavigate` runs when the link is followed, and its preventDefault keeps the page.
+  NavigationLink: ({ prefetch, onNavigate, ...props }: React.ComponentProps<"a"> & {
+    prefetch?: boolean; onNavigate?: (event: { preventDefault: () => void }) => void;
+  }) => (
+    <a data-prefetch={String(prefetch)} {...props} onClick={(event) => {
+      event.preventDefault();
+      let kept = false;
+      onNavigate?.({ preventDefault: () => { kept = true; } });
+      if (!kept) props.onClick?.(event);
+      (event.currentTarget as HTMLElement).dataset.followed = String(!kept);
+    }} />
   ),
 }));
 
@@ -91,6 +100,38 @@ describe("the page's trail in the shell's header", () => {
 
     // The one render is the test's own; a published change would add a second.
     expect(onRender).toHaveBeenCalledTimes(renders + 1);
+  });
+
+  it("names a link by its accessible name and runs the page's own guard as it is followed", () => {
+    // A page whose way back is guarded (unsaved work) and whose guard reads the page's state of the moment.
+    function Guarded() {
+      const [unsaved, setUnsaved] = useState(true);
+      const [left, setLeft] = useState(0);
+      usePageTrail([
+        { label: "Affaires", href: "/dashboard/affaires" },
+        { label: "Revue", href: "?revue=affaire", name: "Revenir à la revue de l’affaire", onNavigate: (event) => {
+          event.preventDefault();
+          if (!unsaved) setLeft(count => count + 1);
+        } },
+        { label: "Atelier de métré" },
+      ]);
+      return <><button type="button" onClick={() => setUnsaved(false)}>Enregistrer</button><output>{left}</output></>;
+    }
+    render(<Shell><Guarded /></Shell>);
+
+    const back = within(headerTrail()).getByRole("link", { name: "Revenir à la revue de l’affaire" });
+    expect(back).toHaveTextContent("Revue");
+    fireEvent.click(back);
+    expect(back).toHaveAttribute("data-followed", "false");
+    expect(screen.getByRole("status")).toHaveTextContent("0");
+
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer" }));
+    fireEvent.click(within(headerTrail()).getByRole("link", { name: "Revenir à la revue de l’affaire" }));
+    expect(screen.getByRole("status")).toHaveTextContent("1");
+    // An unguarded parent is followed as any link.
+    const affaires = within(headerTrail()).getByRole("link", { name: "Affaires" });
+    fireEvent.click(affaires);
+    expect(affaires).toHaveAttribute("data-followed", "true");
   });
 
   it("withdraws the trail of a page that hands over no item", () => {

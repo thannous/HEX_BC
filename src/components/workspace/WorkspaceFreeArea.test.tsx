@@ -1,0 +1,125 @@
+import { render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import {
+  Workspace,
+  WorkspaceFreeArea,
+  workspaceFreeArea,
+  WorkspacePanel,
+  WorkspaceTabs,
+} from "@/components/workspace";
+
+// Fictional sheets of a fictional affaire.
+const box = (left: number, top: number, width: number, height: number) =>
+  ({ left, top, right: left + width, bottom: top + height, width, height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+
+/** Lays the frame out as a browser would: jsdom has no layout, so each part gets the box the stylesheet gives it. */
+function layOut(boxes: Record<string, DOMRect>) {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const slot = this.getAttribute("data-workspace-slot");
+    if (slot && boxes[slot]) return boxes[slot];
+    if (this.hasAttribute("data-free-area-probe")) return boxes.canvas;
+    return box(0, 0, 0, 0);
+  });
+}
+
+function Frame({ narrow = false }: { narrow?: boolean }) {
+  return (
+    <Workspace
+      canvasLabel="Plan"
+      canvas={<div data-free-area-probe="" />}
+      top={<WorkspaceTabs label="Feuilles" tabs={[{ value: "a", label: "Plan RDC" }]} value="a" onValueChange={() => {}} />}
+      start={<WorkspacePanel title={narrow ? "Postes" : "Calques"}><p>Eau froide</p></WorkspacePanel>}
+      end={<WorkspacePanel title="Poste"><p>48,60 ml</p></WorkspacePanel>}
+      bottom={<div role="toolbar" aria-label="Outils du plan" />}
+    />
+  );
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("workspaceFreeArea", () => {
+  it("keeps the area between the side columns, under the top row and above the toolbar", () => {
+    // A 1440 × 900 canvas; jsdom reads no stylesheet, so the frame's inset is 0 here.
+    layOut({
+      canvas: box(0, 0, 1440, 900),
+      top: box(8, 8, 600, 40),
+      start: box(8, 56, 288, 836),
+      end: box(1112, 56, 320, 836),
+      bottom: box(560, 844, 320, 48),
+    });
+    render(<Frame />);
+    const area = workspaceFreeArea(document.querySelector<HTMLElement>("[data-free-area-probe]")!);
+    expect(area).toEqual({ x: 296, y: 48, width: 816, height: 796 });
+  });
+
+  it("stops above the bottom sheets of a narrow workspace", () => {
+    layOut({
+      canvas: box(0, 0, 800, 900),
+      top: box(8, 8, 400, 40),
+      start: box(8, 700, 388, 136),
+      end: box(404, 760, 388, 76),
+      bottom: box(240, 844, 320, 48),
+    });
+    render(<Frame narrow />);
+    const area = workspaceFreeArea(document.querySelector<HTMLElement>("[data-free-area-probe]")!);
+    expect(area).toEqual({ x: 0, y: 48, width: 800, height: 652 });
+  });
+
+  it("lays a document with its own frame on the free area", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const slot = this.getAttribute("data-workspace-slot");
+      if (slot === "top") return box(0, 0, 300, 40);
+      if (slot === "start") return box(0, 50, 200, 550);
+      return this.firstElementChild?.hasAttribute("data-workspace-free-area") ? box(0, 0, 1000, 600) : box(0, 0, 0, 0);
+    });
+    render(
+      <Workspace
+        canvasLabel="Plan"
+        canvas={<WorkspaceFreeArea><p>Page 2 du plan</p></WorkspaceFreeArea>}
+        top={<WorkspaceTabs label="Feuilles" tabs={[{ value: "a", label: "Plan RDC" }]} value="a" onValueChange={() => {}} />}
+        start={<WorkspacePanel title="Postes"><p>Eau froide</p></WorkspacePanel>}
+      />,
+    );
+    const document = screen.getByText("Page 2 du plan").parentElement!;
+    expect(document).toBeVisible();
+    expect(document.style.left).toBe("200px");
+    expect(document.style.top).toBe("40px");
+    expect(document.style.width).toBe("800px");
+    expect(document.style.height).toBe("560px");
+  });
+});
+
+describe("WorkspacePanel landmark", () => {
+  it("is a named region by default and an aside when it details the selection", () => {
+    render(
+      <Workspace
+        canvasLabel="Plan"
+        canvas={null}
+        start={<WorkspacePanel title="Postes"><p>Eau froide</p></WorkspacePanel>}
+        end={<WorkspacePanel title="Élément sélectionné" landmark="complementary"><p>Réseau EF</p></WorkspacePanel>}
+      />,
+    );
+    expect(screen.getByRole("region", { name: "Postes" })).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "Élément sélectionné" })).toHaveTextContent("Réseau EF");
+  });
+});
+
+describe("WorkspaceTabs without closing", () => {
+  it("names each tab by its own name and offers no close when the screen closes none", () => {
+    render(
+      <WorkspaceTabs
+        label="Feuilles du poste"
+        value="2"
+        onValueChange={() => {}}
+        tabs={[
+          { value: "2", label: "Plan RDC", name: "Plan RDC · page 2", icon: <span>p. 2</span> },
+          { value: "7", label: "Plan RDC", name: "Plan RDC · page 7", icon: <span>p. 7</span> },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: "Plan RDC · page 2" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Plan RDC · page 7" })).not.toHaveAttribute("aria-keyshortcuts");
+    expect(document.querySelector('[title^="Fermer"]')).toBeNull();
+  });
+});

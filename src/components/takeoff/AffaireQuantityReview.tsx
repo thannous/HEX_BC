@@ -1,14 +1,15 @@
 "use client";
 
-import { ArrowLeft, ChevronRight, Maximize, Minimize } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type SetStateAction } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type SetStateAction } from "react";
 import useSWR from "swr";
 
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { OneLine } from "@/components/ui/one-line";
+import { Workspace, WorkspaceNote } from "@/components/workspace";
 import { ItemDetailPlanPane, type ItemDetailPlanResolution } from "./item-detail/ItemDetailPlanPane";
 import { rememberItemDetailOpener } from "./item-detail/ItemDetailOpenerFocus";
 import type { TakeoffAnalysisPointProof } from "@/lib/takeoff/analysis-settings-contract";
@@ -18,15 +19,17 @@ import { fetchItemDetailPlan, ItemDetailPlanError } from "@/lib/takeoff/item-det
 import { itemDetailPlanErrorLabel } from "@/lib/takeoff/item-detail-labels";
 import { fetchItemLine, fetchItemTable } from "@/lib/takeoff/item-table-client";
 import { attestedTakeoffPlanHref, takeoffItemDetailHref } from "@/lib/takeoff/review-href";
-import shellStyles from "@/components/DashboardShell.module.css";
-import { usePageTrail } from "@/components/shell/page-trail";
+import { usePageTrail, type PageTrailItem } from "@/components/shell/page-trail";
 
 import styles from "./AtelierTypography.module.css";
 import { AtelierCountReview } from "./count-marks/AtelierCountReview";
 import { isRightRefusal } from "./item-detail/useCompletions";
 import { TakeoffVectorViewer, type TakeoffVectorViews } from "./review/TakeoffVectorViewer";
 import { ATELIER_COUNT_PARAM, ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierCountProof, atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation, firstAtelierCountProof,
-  readAtelierItemTableAddress, readAtelierOpeningItemId, returnToAtelierReview } from "./atelier-review-navigation";
+  readAtelierItemTableAddress, readAtelierOpeningItemId, returnToAtelierReview, type AtelierProof } from "./atelier-review-navigation";
+import { AtelierCompactTrail, AtelierPosteFrame, AtelierPosteLink, AtelierPostePanel, AtelierPostsTable, AtelierSheetTabs, AtelierStrip,
+  type AtelierSheet } from "./atelier/AtelierFrameParts";
+import { useAtelierLayout, useAtelierPanels } from "./atelier/atelier-layout";
 import { TakeoffToolViewContext } from "./takeoff-tool-view";
 import type { AtelierSdkPilotProps } from "./AtelierSdkPilot";
 
@@ -55,7 +58,7 @@ function WorkshopSourcePdf({ resolution, page, evidence, vectorState, atelierPro
   resolution: ItemDetailPlanResolution; page: number; evidence?: string | null; vectorState: "missing" | "unavailable";
 }) {
   return <section aria-label="PDF source de la preuve" data-workshop-plan className={styles.sourcePdf}>
-    <p role="status" className={styles.sourceEvidence}>
+    <p role="status" className={`typo-data ${styles.sourceEvidence}`}>
       {vectorState === "missing" ? "Aucune lecture vectorielle sur cette page." : "La lecture vectorielle n’a pas pu être chargée."}
       {evidence && <> · {evidence}</>}
       {vectorState === "missing" && <span className="block">{ATELIER_NO_LOCATION}</span>}
@@ -99,11 +102,6 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     return true;
   }, []);
   const hidden = rightsWithdrawn || isRightRefusal(error) || isRightRefusal(countError);
-  usePageTrail(hidden ? null : [
-    { label: "Affaires", href: "/dashboard/affaires" },
-    { label: name, href: `/dashboard/affaires/${projectId}` },
-    { label: workshop ? "Atelier de métré" : "Revue de l’affaire" },
-  ]);
   const resolution = useWorkshopProofPlan(projectId, viewerKey, !hidden && !fromAnalysis && workshop && selectedId && reading && selectedAnswer && (observation || countMode)
     ? { itemId: selectedId, jobId: selectedAnswer.jobId, answerId: selectedAnswer.answerId, answerRevision: selectedAnswer.revision, planKey: reading.planKey } : null);
   const workshopPlan = resolution.state === "ready" ? resolution.view.plan : null;
@@ -113,11 +111,12 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const openingItemId = readAtelierOpeningItemId(params);
   const returnToItems = openingItemId ? atelierItemsReturnHref(projectId, params.toString(),
     { itemId: openingItemId, offset: data?.page.offset ?? address.offset }) : null;
-  const [leftPanel, setLeftPanel] = useState<"posts" | "tools" | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
   const [unsavedCount, setUnsavedCount] = useState(false);
   const workspace = useRef<HTMLElement>(null);
+  // The workshop's panels: open by default as the width allows, then as the member leaves them (atelier-layout.ts).
+  const { panels, reset: resetPanels } = useAtelierPanels(useAtelierLayout(workspace, workshop));
   const ownsFullscreen = useRef(false);
   const fullscreenButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -132,12 +131,12 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     const nextVisit = visits.update(next);
     setVisit(nextVisit);
     if (!previous && nextVisit) {
-      setLeftPanel(null);
+      resetPanels();
       setFullscreenError(false);
     }
     if (replace) window.history.replaceState(null, "", "?" + next);
     else window.history.pushState(null, "", "?" + next);
-  }, [visits]);
+  }, [visits, resetPanels]);
   useLayoutEffect(() => {
     let lifetime = new AbortController();
     setScope(lifetime);
@@ -247,141 +246,160 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     }
   }
 
-  const loadMessage = error ? <p role="alert">Impossible de lire les postes de cette affaire.</p>
-    : <p role="status">Chargement des postes…</p>;
   function allowCountNavigation() {
     const blocked = Boolean(countMode && blocksNavigation.current?.());
     setUnsavedCount(blocked);
     return !blocked;
   }
+  function backToReview() {
+    if (!allowCountNavigation()) return;
+    navigateReview(returnToAtelierReview(query), false);
+    resetPanels();
+    setFullscreenError(false);
+  }
+  // The way back, in the middle of the trail: to the analyses, to the posts the workshop was opened from, or to the
+  // review. Each keeps unsaved count decisions; the review is this page at another address, so it moves itself.
+  const back: PageTrailItem | null = !workshop ? null
+    : fromAnalysis ? { label: "Analyses", href: atelierAnalysisReturnHref(projectId, query), name: "Revenir aux analyses" }
+    : returnToItems && openingItemId ? { label: "Postes", href: returnToItems, name: "Revenir aux postes", onNavigate: event => {
+      if (!allowCountNavigation()) { event.preventDefault(); return; }
+      rememberItemDetailOpener(projectId, openerViewerKey, new URL(returnToItems, window.location.origin).search, openingItemId, "label");
+    } }
+    : { label: "Revue", href: "?" + returnToAtelierReview(query), name: "Revenir à la revue de l’affaire", onNavigate: event => {
+      event.preventDefault();
+      backToReview();
+    } };
+  usePageTrail(hidden ? null : [
+    { label: "Affaires", href: "/dashboard/affaires" },
+    { label: name, href: `/dashboard/affaires/${projectId}` },
+    ...(back ? [back] : []),
+    { label: workshop ? "Atelier de métré" : "Revue de l’affaire" },
+  ]);
+
+  const loadMessage = error ? <p role="alert">Impossible de lire les postes de cette affaire.</p>
+    : <p role="status">Chargement des postes…</p>;
   if (hidden) return <p role="alert" className={styles.readingStatus}>L’accès à cet atelier de métré est indisponible.</p>;
-  if (workshop) return (
-    <section ref={workspace} aria-labelledby="titre-revue-atelier" data-layout="workbench" data-typography-workshop className={styles.workshop}
-      onKeyDown={event => {
-        if (event.key === "Escape" && !event.defaultPrevented && ownsFullscreen.current) {
-          event.preventDefault();
-          void document.exitFullscreen().catch(() => setFullscreenError(true));
+  if (workshop) {
+    // The sheets of the post: the pages its answers read (the count's pages in the count), the one shown selected.
+    const current = `${selectedAnswer?.answerId ?? "analyse"}:${page}`;
+    const sheetTargets = new Map<string, AtelierProof>();
+    const sheets: AtelierSheet[] = [];
+    if (fromAnalysis) {
+      if (proofPage) sheets.push({ value: current, plan: proofPage.name, page });
+    } else if (countMode && selected) {
+      for (const { answer, planName: plan } of selected.readings) {
+        if (!answer) continue;
+        for (const sheetPage of [...new Set([...answer.searchedPages, ...answer.unreadablePages])].sort((a, b) => a - b)) {
+          const target = atelierCountProof(selected, answer.answerId, sheetPage);
+          if (!target) continue;
+          sheetTargets.set(`${answer.answerId}:${sheetPage}`, target);
+          sheets.push({ value: `${answer.answerId}:${sheetPage}`, plan, page: sheetPage });
         }
-      }}>
-      {pilot}
-      <h1 id="titre-revue-atelier" ref={heading} tabIndex={-1} className="sr-only">Atelier de métré</h1>
-      <header className={`${shellStyles.contextBar} ${styles.header}`}>
-        <nav className={styles.breadcrumbs} aria-label="Fil d’Ariane de l’Atelier">
-          {/* From 64rem the shell's header names the parents (usePageTrail above): here they give way. */}
-          <Link href="/dashboard/affaires" className={styles.ancestor} data-repeated-by-header="">Affaires</Link>
-          <ChevronRight className={styles.ancestor} aria-hidden="true" data-repeated-by-header="" />
-          <Link href={`/dashboard/affaires/${projectId}`} className={styles.ancestor} title={name} data-repeated-by-header="">{name}</Link>
-          <ChevronRight className={styles.ancestor} aria-hidden="true" data-repeated-by-header="" />
-          {fromAnalysis ? (
-            <Link href={atelierAnalysisReturnHref(projectId, params.toString())} scroll={false} className={buttonVariants({ variant: "ghost", size: "sm" })}
-              aria-label="Revenir aux analyses">
-              <ArrowLeft className={styles.backIcon} aria-hidden="true" />Analyses
-            </Link>
-          ) : returnToItems && openingItemId ? (
-            <Link href={returnToItems} scroll={false} className={buttonVariants({ variant: "ghost", size: "sm" })} aria-label="Revenir aux postes"
-              onNavigate={event => {
-                if (!allowCountNavigation()) { event.preventDefault(); return; }
-                rememberItemDetailOpener(projectId, openerViewerKey, new URL(returnToItems, window.location.origin).search, openingItemId, "label");
-              }}>
-              <ArrowLeft className={styles.backIcon} aria-hidden="true" />Postes
-            </Link>
-          ) : (
-            <Button size="sm" variant="ghost" aria-label="Revenir à la revue de l’affaire" onClick={() => {
-              if (!allowCountNavigation()) return;
-              navigateReview(returnToAtelierReview(query), false);
-              setLeftPanel(null);
-              setFullscreenError(false);
-            }}>
-              <ArrowLeft className={styles.backIcon} aria-hidden="true" />Revue
-            </Button>
-          )}
-          <ChevronRight aria-hidden="true" />
-          <p aria-current="page">Atelier<span className={styles.contextLongLabel}> de métré</span></p>
-        </nav>
-        {planName && <p className={styles.sheet} title={planName} aria-label={`${planName} · page ${page}`}>
-          <span>{planName}</span><span>p. {page}</span>
-        </p>}
-        {countProof && workshopPlan?.planFileId && navigation ? <Button size="sm" variant="outline" aria-pressed={countMode}
-          onClick={() => {
-            if (!allowCountNavigation()) return;
-            if (!countMode) { navigation.openCount(countProof); return; }
-            const targets = tableSelection ? atelierProofs(tableSelection) : [];
-            const original = targets.find(({ answerId, page: targetPage }) => answerId === countProof.answerId && targetPage === page)
-              ?? targets.find(({ answerId }) => answerId === countProof.answerId);
-            if (!original || !navigation.open(original)) navigateReview(returnToAtelierReview(query), false);
-          }}>{countMode ? "Vue du plan" : "Comptage des symboles"}</Button> : null}
-        {(!fromAnalysis || proofPage) && <Button ref={fullscreenButton} size="sm" variant="outline" aria-label={fullscreen ? "Quitter le plein écran" : "Plein écran"}
-          className={styles.fullscreen} aria-pressed={fullscreen} title={fullscreen ? "Quitter le plein écran" : "Plein écran"} onClick={() => void toggleFullscreen()}>
-          {fullscreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
-          <span>{fullscreen ? "Quitter le plein écran" : "Plein écran"}</span>
-        </Button>}
-      </header>
-      {fullscreenError && <p role="status">Le plein écran est indisponible dans cette fenêtre.</p>}
-      {countMode && unsavedCount ? <p role="status" className={styles.readingStatus}>Enregistrez les décisions de comptage avant de quitter cette revue.</p> : null}
-      {fromAnalysis ? (analysisProof && proofPage ? <div className={styles.workspace}>
-        <TakeoffVectorViewer key={params.get(TAKEOFF_ANALYSIS_POINT_PARAM)} jobId={proofPage.jobId} planSetId={null} sourcePage={page}
-          sourcePlanFileId={proofPage.fileId} focusItemIds={proofPage.vectorItemIds} attestedPlan fill readOnly
-          renderSourcePdf={vectorState => <WorkshopSourcePdf page={page} vectorState={vectorState} resolution={{ state: "ready", view: {
-            plan: { key: proofPage.fileId, name: proofPage.name, planFileId: proofPage.fileId, generation: null,
-              contentSha256: null, pageCount: null, pagesRead: [page] },
-            reading: null, document: { kind: "attested", href: attestedTakeoffPlanHref(proofPage.jobId, proofPage.fileId) },
-          } }} />}
-          workshop={{ root: workspace, leftPanel, setLeftPanel, postLabel: analysisProof.label, posts: <p>{analysisProof.label}</p> }} />
-      </div> : <p role="status" className={styles.readingStatus}>{analysisProof
-        ? `${analysisProof.label} · ${analysisProof.unavailable ? "La feuille d’origine est indisponible." : "Aucun emplacement repéré pour ce poste."}`
-        : "Ce poste n’est plus disponible dans cette lecture."}</p>)
-      : error || !data ? loadMessage
-      : countItem && !countDetail ? <p role={countError ? "alert" : "status"} className={styles.readingStatus}>
-        {countError ? "Impossible de lire les plans du poste à compter." : "Chargement des plans du poste à compter…"}</p>
-      : countMode && selected && selectedAnswer && reading ? <div className={`${styles.workspace} ${styles.countWorkspace}`}>
-        <AtelierCountReview key={selected.itemId} projectId={projectId} line={selected} reading={reading} answer={selectedAnswer}
-          page={page} resolution={resolution} canReview={countDetail?.canReview ?? data.canReview} blocksNavigation={blocksNavigation} onRefused={countRefused}
-          proof={visitId === undefined ? undefined : { query, answerRevision: selectedAnswer.revision, visitId }}
-          confirmationHref={takeoffItemDetailHref({ projectId, itemId: selected.itemId, answerId: selectedAnswer.answerId,
-            jobId: selectedAnswer.jobId, planKey: reading.planKey, page, from: new URLSearchParams({ postePlan: reading.planKey }) }) + "#poste-detail-preuve"}
-          onPage={(answerId, nextPage) => {
-            const next = atelierCountProof(selected, answerId, nextPage);
-            if (next && (answerId === selectedAnswer.answerId || allowCountNavigation())) navigation?.openCount(next);
-          }} onSaved={() => { setUnsavedCount(false); void mutate(); if (countItem) void mutateCountDetail(); }} />
-      </div>
-      : resolution.state === "loading" ? <p role="status" className={styles.readingStatus}>Chargement du plan de la réponse…</p>
-      : resolution.state === "error" ? <p role="status" className={styles.readingStatus}>{resolution.message}</p>
-      : selected && selectedAnswer && observation && workshopPlan?.planFileId ? <div className={styles.workspace}>
-        <TakeoffVectorViewer key={`${proofKey}:${workshopPlan.planFileId}:${visitId ?? ""}`}
-          jobId={selectedAnswer.jobId} planSetId={null} sourcePage={page} sourcePlanFileId={workshopPlan.planFileId} sourceName={workshopPlan.name ?? undefined}
-          renderSourcePdf={vectorState => <WorkshopSourcePdf resolution={resolution} vectorState={vectorState} page={page} evidence={observation.evidence}
-            atelierProof={visitId === undefined ? undefined : { query, answerRevision: selectedAnswer.revision, visitId }}
-            workshopZoom={{ value: pdfZoomByProof.get(proofKey) ?? 1, set: setPdfZoom }} />}
-          workshop={{ root: workspace, leftPanel, setLeftPanel, postLabel: selected.label, answerRevision: selectedAnswer.revision, visitId,
-            vectorViews: vectorViewsByProof.get(proofKey) ?? EMPTY_VECTOR_VIEWS, setVectorViews, blocksNavigation, posts: <>
-          <p className={styles.caption}><span className={styles.narrowAffaire}>{name}<br /></span>{address.filter.sections?.join(" · ") || "Tous les lots"}{address.filter.gap === "review" && <> · <span className={styles.gap}>Écarts à arbitrer</span></>}</p>
-          <table aria-label="Postes affichés dans l’atelier" className={styles.table}>
-            <thead><tr><th>Poste</th><th>DPGF</th><th>Observé</th></tr></thead>
-            <tbody>{rows.map(row => {
-              const targets = atelierProofs(row, returnToItems && address.scope.kind === "plan" ? address.scope.planKey : undefined);
-              return <tr key={row.itemId} aria-current={row.itemId === selectedId ? "true" : undefined}>
-                <th scope="row">{targets.length === 0 ? row.label : targets.map((target, index) => {
-                  const marker = `${target.answerId}:${target.page}`;
-                  const key = marker;
-                  const label = targets.length > 1 ? `${row.label} · ${proofChoice(target.answerId, target.page, index)}` : row.label;
-                  return row.itemId === selectedId && target.answerId === selectedAnswer.answerId && target.page === page
-                    ? <span key={key}>{label}</span>
-                    : <Button key={key} variant="link" className={styles.postLink}
-                      onClick={() => navigation?.open(target)}>
-                      {label}
-                    </Button>;
-                })}</th>
-                <td>{row.reference ? row.reference.quantity + " " + (row.expectedUnit ?? "") : "—"}</td>
-                <td>{row.observed ? row.observed.quantity + " " + row.observed.unit + (row.observed.partial ? " (partiel)" : "") : "—"}</td>
-              </tr>;
-            })}</tbody>
-          </table>
-          </> }}
-          reviewQuery={query} proofSelection={{ id: params.get("preuve"), select: id => { navigation?.selectReceipt(id); } }} focusItemIds={selectedAnswer.observations.filter(entry => entry.page === page).flatMap(entry => entry.vectorItemId ? [entry.vectorItemId] : [])} attestedPlan fill />
-      </div> : <p role="status">{reading?.answer ? "La réponse ne désigne pas cette page." : "Aucune réponse de cette analyse pour ce poste."}{" "}
-        {returnToItems ? "Revenez aux postes pour choisir une autre lecture." : "Revenez à la revue pour choisir la feuille."}</p>}
-    </section>
-  );
+      }
+    } else if (tableSelection) {
+      atelierProofs(tableSelection, returnToItems && address.scope.kind === "plan" ? address.scope.planKey : undefined).forEach((target, index) => {
+        const value = `${target.answerId}:${target.page}`;
+        sheetTargets.set(value, target);
+        sheets.push({ value, page: target.page,
+          plan: (value === current ? planName : null) ?? data?.proofPlanNames?.[target.answerId] ?? `Feuille ${index + 1}` });
+      });
+    }
+    if (planName && !sheets.some(sheet => sheet.value === current)) sheets.unshift({ value: current, plan: planName, page });
+    const openSheet = (value: string) => {
+      const target = sheetTargets.get(value);
+      if (!target) return;
+      if (!countMode) navigation?.open(target);
+      else if (target.answerId === selectedAnswer?.answerId || allowCountNavigation()) navigation?.openCount(target);
+    };
+    const top = sheets.length > 0 ? <AtelierSheetTabs sheets={sheets} value={current} onSelect={openSheet} /> : undefined;
+    const topEnd = <AtelierStrip name={name}
+      count={countProof && workshopPlan?.planFileId && navigation ? { pressed: countMode, toggle: () => {
+        if (!allowCountNavigation()) return;
+        if (!countMode) { navigation.openCount(countProof); return; }
+        const targets = tableSelection ? atelierProofs(tableSelection) : [];
+        const original = targets.find(({ answerId, page: targetPage }) => answerId === countProof.answerId && targetPage === page)
+          ?? targets.find(({ answerId }) => answerId === countProof.answerId);
+        if (!original || !navigation.open(original)) navigateReview(returnToAtelierReview(query), false);
+      } } : null}
+      fullscreen={!fromAnalysis || proofPage ? { on: fullscreen, ref: fullscreenButton, toggle: () => void toggleFullscreen() } : null} />;
+    const notice = <>
+      {fullscreenError && <WorkspaceNote>Le plein écran est indisponible dans cette fenêtre.</WorkspaceNote>}
+      {countMode && unsavedCount ? <WorkspaceNote tone="warning">Enregistrez les décisions de comptage avant de quitter cette revue.</WorkspaceNote> : null}
+    </>;
+    // A state without a plan to show keeps the frame: the sheets, the strip and the note that says why.
+    const frame = (note: ReactNode) => <Workspace canvasLabel="Plan" canvas={null} top={top} topEnd={topEnd}
+      notice={<>{notice}{note}</>} />;
+    const poste = selected && !fromAnalysis ? <AtelierPostePanel line={selected} listOrigin={data?.listOrigin}
+      wholeAffaire={address.scope.kind !== "plan"} sheet={planName ? `${planName} · p. ${page}` : null} /> : undefined;
+    const posteHref = selected && selectedAnswer && reading ? takeoffItemDetailHref({ projectId, itemId: selected.itemId, answerId: selectedAnswer.answerId,
+      jobId: selectedAnswer.jobId, planKey: reading.planKey, page, from: new URLSearchParams({ postePlan: reading.planKey }) }) + "#poste-detail-preuve" : null;
+    const backLink = back?.href && <Link href={back.href} aria-label={back.name} scroll={false} onNavigate={back.onNavigate}>{back.label}</Link>;
+    return (
+      <section ref={workspace} aria-labelledby="titre-revue-atelier" data-layout="workbench" data-typography-workshop className={styles.workshop}
+        onKeyDown={event => {
+          if (event.key === "Escape" && !event.defaultPrevented && ownsFullscreen.current) {
+            event.preventDefault();
+            void document.exitFullscreen().catch(() => setFullscreenError(true));
+          }
+        }}>
+        {pilot}
+        <h1 id="titre-revue-atelier" ref={heading} tabIndex={-1} className="sr-only">Atelier de métré</h1>
+        <AtelierCompactTrail>
+          <Link href="/dashboard/affaires">Affaires</Link>
+          <span aria-hidden="true">/</span>
+          <Link href={`/dashboard/affaires/${projectId}`} title={name}><OneLine>{name}</OneLine></Link>
+          <span aria-hidden="true">/</span>
+          {backLink}
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">Atelier de métré</span>
+        </AtelierCompactTrail>
+        <div className={styles.stage}>
+          {fromAnalysis ? (analysisProof && proofPage
+            ? <TakeoffVectorViewer key={params.get(TAKEOFF_ANALYSIS_POINT_PARAM)} jobId={proofPage.jobId} planSetId={null} sourcePage={page}
+              sourcePlanFileId={proofPage.fileId} focusItemIds={proofPage.vectorItemIds} attestedPlan fill readOnly
+              renderSourcePdf={vectorState => <WorkshopSourcePdf page={page} vectorState={vectorState} resolution={{ state: "ready", view: {
+                plan: { key: proofPage.fileId, name: proofPage.name, planFileId: proofPage.fileId, generation: null,
+                  contentSha256: null, pageCount: null, pagesRead: [page] },
+                reading: null, document: { kind: "attested", href: attestedTakeoffPlanHref(proofPage.jobId, proofPage.fileId) },
+              } }} />}
+              workshop={{ root: workspace, panels, top, topEnd, notice, postLabel: analysisProof.label,
+                posts: <p className={styles.postsNote}>{analysisProof.label}</p> }} />
+            : frame(<WorkspaceNote>{analysisProof
+              ? `${analysisProof.label} · ${analysisProof.unavailable ? "La feuille d’origine est indisponible." : "Aucun emplacement repéré pour ce poste."}`
+              : "Ce poste n’est plus disponible dans cette lecture."}</WorkspaceNote>))
+          : error || !data ? frame(<WorkspaceNote role={error ? "alert" : "status"} tone={error ? "danger" : "neutral"}>
+            {error ? "Impossible de lire les postes de cette affaire." : "Chargement des postes…"}</WorkspaceNote>)
+          : countItem && !countDetail ? frame(<WorkspaceNote role={countError ? "alert" : "status"} tone={countError ? "danger" : "neutral"}>
+            {countError ? "Impossible de lire les plans du poste à compter." : "Chargement des plans du poste à compter…"}</WorkspaceNote>)
+          : countMode && selected && selectedAnswer && reading && posteHref ? <AtelierCountReview key={selected.itemId} projectId={projectId} line={selected} reading={reading} answer={selectedAnswer}
+            page={page} resolution={resolution} canReview={countDetail?.canReview ?? data.canReview} blocksNavigation={blocksNavigation} onRefused={countRefused}
+            proof={visitId === undefined ? undefined : { query, answerRevision: selectedAnswer.revision, visitId }}
+            confirmationHref={posteHref} frame={{ top, topEnd, notice, poste: poste && <AtelierPosteFrame panels={panels}>{poste}</AtelierPosteFrame> }}
+            onPage={(answerId, nextPage) => {
+              const next = atelierCountProof(selected, answerId, nextPage);
+              if (next && (answerId === selectedAnswer.answerId || allowCountNavigation())) navigation?.openCount(next);
+            }} onSaved={() => { setUnsavedCount(false); void mutate(); if (countItem) void mutateCountDetail(); }} />
+          : resolution.state === "loading" ? frame(<WorkspaceNote>Chargement du plan de la réponse…</WorkspaceNote>)
+          : resolution.state === "error" ? frame(<WorkspaceNote>{resolution.message}</WorkspaceNote>)
+          : selected && selectedAnswer && observation && workshopPlan?.planFileId ? <TakeoffVectorViewer key={`${proofKey}:${workshopPlan.planFileId}:${visitId ?? ""}`}
+            jobId={selectedAnswer.jobId} planSetId={null} sourcePage={page} sourcePlanFileId={workshopPlan.planFileId} sourceName={workshopPlan.name ?? undefined}
+            renderSourcePdf={vectorState => <WorkshopSourcePdf resolution={resolution} vectorState={vectorState} page={page} evidence={observation.evidence}
+              atelierProof={visitId === undefined ? undefined : { query, answerRevision: selectedAnswer.revision, visitId }}
+              workshopZoom={{ value: pdfZoomByProof.get(proofKey) ?? 1, set: setPdfZoom }} />}
+            workshop={{ root: workspace, panels, top, topEnd, notice, postLabel: selected.label, answerRevision: selectedAnswer.revision, visitId,
+              vectorViews: vectorViewsByProof.get(proofKey) ?? EMPTY_VECTOR_VIEWS, setVectorViews, blocksNavigation, poste,
+              posteFooter: posteHref ? <AtelierPosteLink href={posteHref} blocksNavigation={blocksNavigation} /> : undefined,
+              posts: <AtelierPostsTable rows={rows} selected={{ itemId: selected.itemId, answerId: selectedAnswer.answerId, page }}
+                sections={address.filter.sections} gapReview={address.filter.gap === "review"}
+                planKey={returnToItems && address.scope.kind === "plan" ? address.scope.planKey : undefined}
+                proofName={proofChoice} open={target => navigation?.open(target)} /> }}
+            reviewQuery={query} proofSelection={{ id: params.get("preuve"), select: id => { navigation?.selectReceipt(id); } }} focusItemIds={selectedAnswer.observations.filter(entry => entry.page === page).flatMap(entry => entry.vectorItemId ? [entry.vectorItemId] : [])} attestedPlan fill />
+          : frame(<WorkspaceNote>{reading?.answer ? "La réponse ne désigne pas cette page." : "Aucune réponse de cette analyse pour ce poste."}{" "}
+            {returnToItems ? "Revenez aux postes pour choisir une autre lecture." : "Revenez à la revue pour choisir la feuille."}</WorkspaceNote>)}
+        </div>
+      </section>
+    );
+  }
 
   return <main aria-labelledby="titre-revue-atelier" className="mx-auto w-full max-w-[96rem] space-y-6 px-4 py-4">
     {pilot}

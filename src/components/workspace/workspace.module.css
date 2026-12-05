@@ -160,6 +160,20 @@
   }
 }
 
+/* A document that keeps its own frame, laid on the canvas's free area (WorkspaceFreeArea). */
+.freeArea {
+  position: absolute;
+  inset: 0;
+}
+
+.freeAreaContent {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
 /* ---------- panel ---------- */
 
 .panel {

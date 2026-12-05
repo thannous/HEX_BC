@@ -1,9 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useMemo, type RefObject } from "react";
+import { useLayoutEffect, useMemo, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
+import { Workspace, workspaceContent, WorkspaceFreeArea, WorkspacePanel } from "@/components/workspace";
 import { CountMarksLayer } from "./CountMarksLayer";
 import { CountMarksPanel } from "./CountMarksPanel";
 import { CountMarksScope, useCountMarks } from "./CountMarksScope";
@@ -46,17 +47,30 @@ function CountReferenceComparison({ line }: { line: ItemDetailLine }) {
   const difference = verified - reference;
   const format = (count: number) => formatItemQuantity(count, line.expectedUnit);
   return (
-    <dl className="flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-b border-border bg-surface px-4 py-2 text-xs"
-      aria-label="Rapprochement du comptage avec la DPGF" data-testid="symbol-count-dpgf">
-      <div className="flex gap-1"><dt>Comptage vérifié</dt><dd className="font-medium">{format(verified)}</dd></div>
-      <div className="flex gap-1"><dt>Référence DPGF</dt><dd className="font-medium">{format(reference)}</dd></div>
-      <div className="flex gap-1"><dt>Écart</dt><dd className="font-medium">{difference > 0 ? "+" : ""}{format(difference)}</dd></div>
+    <dl className={styles.countComparison} aria-label="Rapprochement du comptage avec la DPGF" data-testid="symbol-count-dpgf">
+      <div><dt>Comptage vérifié</dt><dd className="typo-data">{format(verified)}</dd></div>
+      <div><dt>Référence DPGF</dt><dd className="typo-data">{format(reference)}</dd></div>
+      <div><dt>Écart</dt><dd className="typo-data">{difference > 0 ? "+" : ""}{format(difference)}</dd></div>
     </dl>
   );
 }
 
+/** The count's own panel in the end column: the count beside the DPGF, then the marks. It folds as the marks' list. */
+function CountPanel({ line, sent, confirmationHref }: { line: ItemDetailLine; sent: boolean; confirmationHref: string | null }) {
+  const marks = useCountMarks();
+  return <WorkspacePanel title="Comptage" collapsed={!marks?.panelOpen} onCollapsedChange={collapsed => marks?.setPanelOpen(!collapsed)}
+    bodyClassName={workspaceContent.body}>
+    <CountReferenceComparison line={line} />
+    <CountMarksPanel sent={sent} className={styles.countPanel} confirmationHref={confirmationHref} />
+  </WorkspacePanel>;
+}
+
+/**
+ * The count of the post's symbols in the workshop's frame: the plan of the sheet on the canvas (its own frame, laid on
+ * the free area), the workshop's top row and notes (`frame`), the post's panel and the count's in the end column.
+ */
 export function AtelierCountReview({ projectId, line, reading, answer, page, resolution, canReview, proof,
-  confirmationHref, blocksNavigation, onPage, onSaved, onRefused }: {
+  confirmationHref, blocksNavigation, onPage, onSaved, onRefused, frame }: {
   projectId: string;
   line: ItemDetailLine;
   reading: ItemDetailReading;
@@ -70,6 +84,7 @@ export function AtelierCountReview({ projectId, line, reading, answer, page, res
   onPage: (answerId: string, page: number) => void;
   onSaved: () => void;
   onRefused: (error: unknown) => boolean;
+  frame: { top?: ReactNode; topEnd?: ReactNode; notice?: ReactNode; poste?: ReactNode };
 }) {
   const { itemId } = line;
   const { answerId, jobId } = answer;
@@ -86,17 +101,16 @@ export function AtelierCountReview({ projectId, line, reading, answer, page, res
           onSaved={onSaved} onPage={(plan, next) => onPage(plan.answerId, next)} onRefused={onRefused}>
           <CountNavigationGuard blocksNavigation={blocksNavigation} />
           <CountSymbolReviewReader className={styles.countReader}>
-            <CountReferenceComparison line={line} />
-            <div className={styles.countPlan}>
-              <ItemDetailPlanPane resolution={resolution} page={page} pagesOfInterest={scopePages} requestedMissing={false} fitFrame
-                scopedPages frameClassName="min-h-0" atelierProof={proof} onPage={showPage} emptyMessage="Aucun plan n’est associé à ce poste."
-                tools={<><CountMarksTools /><CountSymbolSearchTools />
-                  <Link href={confirmationHref} className={buttonVariants({ variant: "outline", size: "xs" })}
-                    onNavigate={(event) => { if (blocksNavigation.current?.()) event.preventDefault(); }}>Ouvrir le poste de métré</Link></>}
-                layer={frame => <><CountMarksLayer frame={frame} /><CountSymbolSearchLayer frame={frame} /></>} />
-            </div>
-            <CountMarksPanel sent={reading.sent} className={styles.countPanel}
-              confirmationHref={canReview && !reading.sent ? confirmationHref : null} />
+            <Workspace canvasLabel="Plan" top={frame.top} topEnd={frame.topEnd} notice={frame.notice}
+              canvas={<WorkspaceFreeArea className={styles.countPlan}>
+                <ItemDetailPlanPane resolution={resolution} page={page} pagesOfInterest={scopePages} requestedMissing={false} fitFrame
+                  scopedPages frameClassName="min-h-0" atelierProof={proof} onPage={showPage} emptyMessage="Aucun plan n’est associé à ce poste."
+                  tools={<><CountMarksTools /><CountSymbolSearchTools />
+                    <Link href={confirmationHref} className={buttonVariants({ variant: "outline", size: "xs" })}
+                      onNavigate={(event) => { if (blocksNavigation.current?.()) event.preventDefault(); }}>Ouvrir le poste de métré</Link></>}
+                  layer={plan => <><CountMarksLayer frame={plan} /><CountSymbolSearchLayer frame={plan} /></>} />
+              </WorkspaceFreeArea>}
+              end={<>{frame.poste}<CountPanel line={line} sent={reading.sent} confirmationHref={canReview && !reading.sent ? confirmationHref : null} /></>} />
           </CountSymbolReviewReader>
         </CountSymbolSearchScope>
       </CountMarksScope>

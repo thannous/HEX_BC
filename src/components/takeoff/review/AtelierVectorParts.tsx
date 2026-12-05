@@ -1,0 +1,177 @@
+"use client";
+
+import { useState, type ReactNode, type RefObject } from "react";
+import { Hand, LoaderCircle, Maximize2, Minus, MousePointer2, Plus, Route, X } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
+import {
+  workspaceContent,
+  WorkspaceTool,
+  WorkspaceToolbar,
+  WorkspaceToolbarSeparator,
+  WorkspaceToolButton,
+  WorkspaceToolGroup,
+  WorkspacePanel,
+} from "@/components/workspace";
+import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
+
+import styles from "../AtelierTypography.module.css";
+
+// The parts of the vector viewer that the metering workshop lays out in its floating panels and toolbar
+// (TakeoffVectorViewer.tsx): the network toggles (the review's settings column shows them too), the inspector of the
+// picked element and the workshop's toolbar.
+
+type VectorItem = TakeoffVectorReadingResponse["pages"][number]["items"][number];
+export type VectorNetwork = { name: string; length: number; color: string };
+
+/** One handler for a toggle: React fires onClick and onChange for the same click, so Alt is read from the change's click. */
+const isolating = (event: { nativeEvent: Event }) => (event.nativeEvent as MouseEvent).altKey === true;
+
+/**
+ * The toggle of each network of the page and of its surfaces: a checkbox shows or hides it, Alt-click shows it alone.
+ * `atelier` draws them as the workshop's rows (a colour tick, the length in figures); the review keeps its list.
+ */
+export function VectorNetworkToggles({ networks, surfaces, surfaceArea, sources, hidden, disabled, toggle, surfacesName, surfaceColor, atelier }: {
+  networks: readonly VectorNetwork[];
+  surfaces: number;
+  surfaceArea: number;
+  sources: ReadonlyMap<string, string>;
+  hidden: ReadonlySet<string>;
+  disabled: boolean;
+  toggle: (name: string, isolate: boolean) => void;
+  surfacesName: string;
+  surfaceColor: string;
+  atelier: boolean;
+}) {
+  if (atelier) return <>
+    <div role="group" aria-label="Réseaux" className={styles.toggles}>
+      {networks.length === 0 ? <p className="text-xs text-muted-foreground">Aucun réseau mesuré sur cette page.</p> : null}
+      {networks.map((entry) => (
+        <label key={entry.name} className={`${workspaceContent.row} ${styles.toggle}`} title="Alt-clic : n’afficher que ce réseau">
+          <input type="checkbox" checked={!hidden.has(entry.name)} aria-label={`Afficher ${entry.name}`} disabled={disabled}
+            onChange={(event) => toggle(entry.name, isolating(event))} />
+          <span aria-hidden className={workspaceContent.tick} style={{ "--tick-color": entry.color } as React.CSSProperties} />
+          <span className={styles.toggleName}>{entry.name}</span>
+          <span className="typo-data">{entry.length.toFixed(2)} m</span>
+          {sources.get(entry.name) ? <span className={styles.toggleSource}>{sources.get(entry.name)}</span> : null}
+        </label>
+      ))}
+    </div>
+    {surfaces > 0 ? (
+      <div role="group" aria-label="Surfaces" className={styles.toggles}>
+        <label className={`${workspaceContent.row} ${styles.toggle}`} title="Alt-clic : n’afficher que les surfaces">
+          <input type="checkbox" checked={!hidden.has(surfacesName)} disabled={disabled} aria-label="Afficher les surfaces"
+            onChange={(event) => toggle(surfacesName, isolating(event))} />
+          <span aria-hidden className={`${workspaceContent.tick} ${styles.surfaceTick}`} style={{ "--tick-color": surfaceColor } as React.CSSProperties} />
+          <span className={styles.toggleName}>{surfacesName} ({surfaces})</span>
+          <span className="typo-data">{surfaceArea.toFixed(2)} m²</span>
+        </label>
+      </div>
+    ) : null}
+  </>;
+  return <>
+    <div role="group" aria-label="Réseaux" className="flex flex-col gap-1">
+      {networks.length === 0 ? <p className="text-xs text-muted-foreground">Aucun réseau mesuré sur cette page.</p> : null}
+      {networks.map((entry) => (
+        <label key={entry.name} className="flex flex-wrap items-center gap-x-2 text-sm" title="Alt-clic : n’afficher que ce réseau">
+          <input type="checkbox" checked={!hidden.has(entry.name)} aria-label={`Afficher ${entry.name}`}
+            disabled={disabled}
+            onChange={(event) => toggle(entry.name, isolating(event))} />
+          <span aria-hidden className="inline-block size-3 rounded-tag" style={{ background: entry.color }} />
+          <span className="font-medium">{entry.name}</span>
+          <span className="ml-auto tabular-nums text-muted-foreground">{entry.length.toFixed(2)} m</span>
+          {sources.get(entry.name) ? <span className="basis-full pl-6 text-xs text-muted-foreground">{sources.get(entry.name)}</span> : null}
+        </label>
+      ))}
+    </div>
+    {surfaces > 0 ? (
+      <div role="group" aria-label="Surfaces" className="flex flex-col gap-1">
+        <label className="flex items-center gap-2 text-sm" title="Alt-clic : n’afficher que les surfaces">
+          <input type="checkbox" checked={!hidden.has(surfacesName)} disabled={disabled} aria-label="Afficher les surfaces"
+            onChange={(event) => toggle(surfacesName, isolating(event))} />
+          <span aria-hidden className="inline-block size-3 rounded-tag border-2" style={{ borderColor: surfaceColor }} />
+          <span className="font-medium">{surfacesName} ({surfaces})</span>
+          <span className="ml-auto tabular-nums text-muted-foreground">
+            {surfaceArea.toFixed(2)} m²
+          </span>
+        </label>
+      </div>
+    ) : null}
+  </>;
+}
+
+/**
+ * The element picked on the plan, in the workshop's end column under the post: what it is and what it measures. An
+ * aside of its own (the member closes it, Escape too); its heading folds it like the other panels.
+ */
+export function AtelierInspector({ item, title, color, postLabel, sheet, metres, closeRef, onClose }: {
+  item: VectorItem;
+  title: string;
+  color: string | null;
+  postLabel: string | null;
+  sheet: string;
+  metres: (length: number) => string;
+  closeRef: RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
+}) {
+  const [folded, setFolded] = useState(false);
+  const { length_m: length, area_m2: area, dn } = item.geometry;
+  const details: DefinitionItem[] = [
+    ...(postLabel !== null ? [{ term: "Poste", value: postLabel, mono: false }] : []),
+    ...(length !== null ? [{ term: "Longueur du tracé", value: metres(length) }] : []),
+    ...(area !== null ? [{ term: "Surface du tracé", value: `${area.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} m²` }] : []),
+    ...(dn !== null ? [{ term: "Diamètre nominal", value: `DN ${dn}` }] : []),
+    { term: "Feuille", value: sheet, mono: false },
+  ];
+  return <WorkspacePanel title="Élément sélectionné" landmark="complementary" collapsed={folded} onCollapsedChange={setFolded}
+    bodyClassName={workspaceContent.body}
+    actions={<Button ref={closeRef} size="icon-sm" variant="ghost" aria-label="Replier l’inspecteur" onClick={onClose}><X aria-hidden /></Button>}>
+    <p className={styles.inspectedTitle}>
+      {color ? <span className={workspaceContent.tick} aria-hidden style={{ "--tick-color": color } as React.CSSProperties} /> : null}
+      {title}
+    </p>
+    <DefinitionList items={details} />
+  </WorkspacePanel>;
+}
+
+/** Marks the icon of a toolbar tool, to give it the focus back (the toolbar's buttons hold no ref of the screen). */
+export const ATELIER_TOOL_ATTRIBUTE = "data-atelier-tool";
+export function focusAtelierTool(root: HTMLElement | null, tool: "select" | "trace") {
+  root?.querySelector(`[${ATELIER_TOOL_ATTRIBUTE}="${tool}"]`)?.closest<HTMLElement>("button")?.focus({ preventScroll: true });
+}
+
+/**
+ * The workshop's toolbar, centred under the plan: the pointer's tools (select, pan, follow a pipe), then the zoom of
+ * the plan and what goes with it (the surfaces' report, the plan being drawn).
+ */
+export function AtelierPlanToolbar({ panMode, toolsDisabled, setPanMode, trace, zoom, zoomBy, resetZoom, fit, extra, rendering }: {
+  panMode: boolean | null;
+  toolsDisabled: boolean;
+  setPanMode: (pan: boolean) => void;
+  trace: { disabled: boolean; start: () => void } | null;
+  zoom: string;
+  zoomBy: (factor: number) => void;
+  resetZoom: () => void;
+  fit: () => void;
+  extra?: ReactNode;
+  rendering: boolean;
+}) {
+  return <WorkspaceToolbar label="Zoom du plan">
+    <WorkspaceToolGroup label="Outils de l’atelier" value={panMode === null ? null : panMode ? "pan" : "select"}
+      onValueChange={(value) => setPanMode(value === "pan")}>
+      <WorkspaceTool value="select" label="Sélectionner" disabled={toolsDisabled}
+        icon={<MousePointer2 aria-hidden {...{ [ATELIER_TOOL_ATTRIBUTE]: "select" }} />} />
+      <WorkspaceTool value="pan" label="Panoramique" disabled={toolsDisabled} icon={<Hand aria-hidden />} />
+    </WorkspaceToolGroup>
+    {trace && <WorkspaceToolButton label="Suivre cette conduite" disabled={trace.disabled} onClick={trace.start}
+      icon={<Route aria-hidden {...{ [ATELIER_TOOL_ATTRIBUTE]: "trace" }} />} />}
+    <WorkspaceToolbarSeparator />
+    <WorkspaceToolButton label="Zoom arrière" icon={<Minus aria-hidden />} onClick={() => zoomBy(1 / 1.25)} />
+    <WorkspaceToolButton label={`${zoom} · Rétablir le zoom à 100 %`} icon={<span className={styles.zoomValue}>{zoom}</span>} onClick={resetZoom} />
+    <WorkspaceToolButton label="Zoom avant" icon={<Plus aria-hidden />} onClick={() => zoomBy(1.25)} />
+    <WorkspaceToolButton label="Ajuster" icon={<Maximize2 aria-hidden />} onClick={fit} />
+    {extra}
+    {rendering ? <LoaderCircle aria-label="Rendu du plan" className={`${styles.rendering} animate-spin`} /> : null}
+  </WorkspaceToolbar>;
+}

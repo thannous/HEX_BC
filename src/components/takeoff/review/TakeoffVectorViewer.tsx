@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
-import { Hand, List, LoaderCircle, Maximize2, Minus, MousePointer2, Plus, Route, SlidersHorizontal, X } from "lucide-react";
+import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
 
 import type { PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
 import { receiptMatchesPage, resolveValidatedPipePath } from "./validated-pipe-path";
@@ -16,6 +16,8 @@ import { usePdfPage, type PdfPageFailure, type PdfPageSource } from "@/component
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { sameWorkspaceArea, Workspace, workspaceContent, WorkspaceFreeArea, workspaceFreeArea, WorkspaceNote, WorkspacePanel,
+  type WorkspaceArea } from "@/components/workspace";
 import { ATELIER_NO_LOCATION } from "@/lib/takeoff/atelier-proof";
 import { screenPointToVisible, zoomedBy } from "@/lib/takeoff/pdf-page-geometry";
 import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
@@ -29,7 +31,9 @@ import { pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
 import { COUNT_FORMAT } from "@/lib/format/fr";
 import styles from "../AtelierTypography.module.css";
+import type { AtelierPanelName, AtelierPanels } from "../atelier/atelier-layout";
 import { useTakeoffToolView } from "../takeoff-tool-view";
+import { AtelierInspector, AtelierPlanToolbar, focusAtelierTool, VectorNetworkToggles } from "./AtelierVectorParts";
 
 // Viewer of a takeoff job's vector reading (TI-662), in the takeoff review:
 // the plan page rendered by pdfjs in the browser, the centrelines of its
@@ -63,15 +67,24 @@ const SURFACE_COLOR = "var(--color-info)";
 
 type VectorPage = TakeoffVectorReadingResponse["pages"][number];
 type VectorItem = VectorPage["items"][number];
-type WorkshopPanel = "posts" | "tools" | null;
+/**
+ * The metering workshop around the viewer: it lays the plan on the canvas of a Workspace frame, under the workshop's
+ * own top row (`top`: the sheets of the post, `topEnd`: the affaire and its actions), with its notes (`notice`), the
+ * posts it shows, and the post's panel (`poste`, with its `posteFooter`). The panels' state is the workshop's (it lives
+ * across the posts and sheets the viewer is mounted again for).
+ */
 type Workshop = {
   root: RefObject<HTMLElement | null>;
-  leftPanel: WorkshopPanel;
-  setLeftPanel: (panel: WorkshopPanel) => void;
   postLabel: string;
   answerRevision?: string;
   visitId?: number | undefined;
   posts: ReactNode;
+  poste?: ReactNode;
+  posteFooter?: ReactNode;
+  panels: AtelierPanels;
+  top?: ReactNode;
+  topEnd?: ReactNode;
+  notice?: ReactNode;
   vectorViews?: TakeoffVectorViews;
   setVectorViews?: Dispatch<SetStateAction<TakeoffVectorViews>>;
   blocksNavigation?: RefObject<(() => boolean) | null>;
@@ -88,6 +101,7 @@ type FrameSize = { width: number; height: number };
 
 const FITTED: View = { zoom: 1, offset: { x: 0, y: 0 } };
 const EMPTY_FRAME: FrameSize = { width: 0, height: 0 };
+const EMPTY_AREA: WorkspaceArea = { x: 0, y: 0, width: 0, height: 0 };
 const zoomed = (view: View, factor: number): View => ({ ...view, zoom: zoomedBy(view.zoom, factor) });
 
 /** The views with one page's changed, a page never seen starting fitted. */
@@ -189,7 +203,6 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const views = workshop?.vectorViews ?? localViews;
   const setViews = workshop?.setVectorViews ?? setLocalViews;
   const frame = useRef<HTMLDivElement>(null);
-  const panelFootprint = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<PlanDrag | null>(null);
@@ -198,11 +211,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const pickedControl = useRef<SVGElement | null>(null);
   const inspectorClose = useRef<HTMLButtonElement>(null);
-  const postsControl = useRef<HTMLButtonElement>(null);
-  const toolsControl = useRef<HTMLButtonElement>(null);
-  const traceControl = useRef<HTMLButtonElement>(null);
   const returnToTraceControl = useRef(false);
-  const selectControl = useRef<HTMLButtonElement>(null);
   const [captureDraft, setCaptureDraft] = useState<(ScaleCapture & { pageId: string }) | null>(null);
   const [keyboardPoint, setKeyboardPoint] = useState<Point | null>(null);
   const [selection, setSelection] = useState<SurfaceSelection | null>(null);
@@ -342,27 +351,25 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       : Promise.resolve(attestedPlan ? attestedUrl : uploadUrl)),
   } : null), [attestedPlan, attestedUrl, hasPage, planFileId, planSetId, sourceKey, uploadUrl]);
 
-  const [frameMetrics, setFrameMetrics] = useState({ size: EMPTY_FRAME, fitSize: EMPTY_FRAME, panelsOverlap: false });
+  const [frameMetrics, setFrameMetrics] = useState({ size: EMPTY_FRAME, fitArea: EMPTY_AREA });
   const contextual = Boolean(workshop);
-  const panelsWouldOverlap = useCallback(() => {
-    const element = frame.current;
-    const footprint = panelFootprint.current;
-    return !!element && !!footprint && element.getBoundingClientRect().width < footprint.getBoundingClientRect().width;
-  }, []);
+  // In the workshop the plan lies on the whole canvas, under the floating panels: it is fitted in the part no panel
+  // covers (the free area), and stays where it is when a panel opens or closes. Elsewhere it fits its frame's width.
   const measureFrame = useCallback((element: HTMLDivElement, fitToFrame = false) => {
     const width = element.clientWidth;
     const height = contextual ? element.clientHeight : 0;
     if (!width || (contextual && !height)) return;
     const expanded = contextual && document.fullscreenElement?.contains(element);
-    const panelsOverlap = panelsWouldOverlap();
+    const area = contextual ? workspaceFreeArea(element) : { x: 0, y: 0, width, height };
+    if (!area.width || (contextual && !area.height)) return;
     setFrameMetrics(current => {
       const size = current.size.width === width && current.size.height === height ? current.size : { width, height };
-      // Fullscreen reveals more of the current view. An explicit fit or a first reading uses the actual frame.
-      const fitSize = !expanded || fitToFrame || !current.fitSize.width ? size : current.fitSize;
-      return size === current.size && fitSize === current.fitSize && panelsOverlap === current.panelsOverlap
-        ? current : { size, fitSize, panelsOverlap };
+      // Fullscreen reveals more of the current view. An explicit fit or a first reading uses the actual free area.
+      const fitArea = expanded && !fitToFrame && current.fitArea.width ? current.fitArea
+        : sameWorkspaceArea(current.fitArea, area) ? current.fitArea : area;
+      return size === current.size && fitArea === current.fitArea ? current : { size, fitArea };
     });
-  }, [contextual, panelsWouldOverlap]);
+  }, [contextual]);
   useLayoutEffect(() => {
     const element = frame.current;
     if (!element) return;
@@ -370,8 +377,6 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     measure();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     observer?.observe(element);
-    // Density or root text size can change the panel footprint even if the frame stays the same.
-    if (panelFootprint.current) observer?.observe(panelFootprint.current);
     window.addEventListener("resize", measure);
     if (contextual) document.addEventListener("fullscreenchange", measure);
     return () => {
@@ -380,13 +385,14 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       if (contextual) document.removeEventListener("fullscreenchange", measure);
     };
   }, [contextual, measureFrame, reading]);
-  const { width: frameWidth, height: frameHeight } = frameMetrics.fitSize;
+  const { fitArea } = frameMetrics;
+  const { width: frameWidth, height: frameHeight } = fitArea;
   const base = useMemo(() => (page ? { width: page.reading.size_pt[0], height: page.reading.size_pt[1] } : null), [page]);
   const fit = base && frameWidth > 0 ? Math.min(frameWidth / base.width,
     contextual && frameHeight > 0 ? frameHeight / base.height : Infinity) : 0.25;
   const origin = contextual && base ? {
-    x: Math.max(0, (frameWidth - base.width * fit) / 2),
-    y: Math.max(0, (frameHeight - base.height * fit) / 2),
+    x: fitArea.x + Math.max(0, (frameWidth - base.width * fit) / 2),
+    y: fitArea.y + Math.max(0, (frameHeight - base.height * fit) / 2),
   } : { x: 0, y: 0 };
   const pageOffset = { x: origin.x + offset.x, y: origin.y + offset.y };
   const scale = fit * zoom;
@@ -471,21 +477,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     if (inspectorOpen) inspectorClose.current?.focus({ preventScroll: true });
   }, [inspectorOpen, pickedItemId]);
 
+  const workshopRoot = workshop?.root;
   useLayoutEffect(() => {
     if (trace.active || !returnToTraceControl.current) return;
     returnToTraceControl.current = false;
-    traceControl.current?.focus({ preventScroll: true });
-  }, [trace.active]);
-
-  const leftPanel = workshop?.leftPanel;
-  const setLeftPanel = workshop?.setLeftPanel;
-  const { panelsOverlap } = frameMetrics;
-  useLayoutEffect(() => {
-    if (!setLeftPanel || !panelsOverlap || !leftPanel || !inspectorOpen) return;
-    // Keep the focused panel, otherwise keep the panel opened from the toolbar.
-    if (inspectorClose.current?.closest("aside")?.contains(document.activeElement)) setLeftPanel(null);
-    else setInspectorOpen(false);
-  }, [inspectorOpen, leftPanel, panelsOverlap, setLeftPanel]);
+    focusAtelierTool(workshopRoot?.current ?? null, "trace");
+  }, [trace.active, workshopRoot]);
 
   const readingStatus = error && !reading ? <p role="alert" className="text-sm text-danger">{error}</p>
     : !reading ? <p role="status" className="text-sm text-muted-foreground"><LoaderCircle className="mr-2 inline size-4 animate-spin" />Lecture vectorielle…</p>
@@ -598,23 +595,15 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const pickedItem = page?.items.find(item => item.takeoff_item_id === pickedItemId && !hidden.has(toggleOf(item)));
   const closeInspector = () => {
     setInspectorOpen(false);
-    const target = selectionMode && pickedControl.current?.isConnected ? pickedControl.current : selectControl.current;
-    target?.focus({ preventScroll: true });
-  };
-  const togglePanel = (panel: Exclude<WorkshopPanel, null>) => {
-    workshop?.setLeftPanel(workshop.leftPanel === panel ? null : panel);
-    if (panelsWouldOverlap()) setInspectorOpen(false);
-  };
-  const closePanel = (panel: Exclude<WorkshopPanel, null>) => {
-    workshop?.setLeftPanel(null);
-    const control = panel === "posts" ? postsControl : toolsControl;
-    control.current?.focus({ preventScroll: true });
+    if (selectionMode && pickedControl.current?.isConnected) pickedControl.current.focus({ preventScroll: true });
+    else focusAtelierTool(workshop?.root.current ?? null, "select");
   };
   const startTrace = () => {
     trace.start();
     setKeyboardPoint(null);
     setInspectorOpen(false);
-    workshop?.setLeftPanel("tools");
+    // The trace's panel lives in the settings: they open with it, and stay open on its receipt once it is validated.
+    workshop?.panels.set("settings", true);
     if (contextual) frame.current?.focus({ preventScroll: true });
   };
   const cancelTrace = () => {
@@ -626,7 +615,6 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     pickedControl.current = control;
     setPickedItemId(id);
     setInspectorOpen(true);
-    if (panelsWouldOverlap()) workshop?.setLeftPanel(null);
   };
   const targetGeometry = (target: EventTarget | null) =>
     selectionMode && target instanceof SVGElement ? target.closest<SVGElement>("[data-workshop-geometry]") : null;
@@ -723,325 +711,325 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const decisionCalls = decisions ? decisions.calls.batch + decisions.calls.dedicated : 0;
   const reviewCount = page?.reading.to_review ?? 0;
 
-  const toolsOpen = workshop?.leftPanel === "tools" || trace.active;
-  const postsOpen = workshop?.leftPanel === "posts";
   const canStartTrace = Boolean(trace.sheet?.retained && trace.sheet.scale_usable && trace.sheet.can_validate);
+  const shownItems = (page?.items ?? []).filter((item) => !hidden.has(toggleOf(item))).length;
+  const toggles = (atelier: boolean) => <VectorNetworkToggles networks={networks} surfaces={surfaces.length}
+    surfaceArea={surfaces.reduce((total, item) => total + (item.geometry.area_m2 ?? 0), 0)} sources={sources} hidden={hidden}
+    disabled={trace.active} toggle={toggle} surfacesName={SURFACES} surfaceColor={SURFACE_COLOR} atelier={atelier} />;
+  const settings = reading && <>
+    <label className="text-xs font-medium text-muted-foreground" htmlFor={`vector-page-${jobId}`}>Page lue</label>
+    <NativeSelect id={`vector-page-${jobId}`} size="sm" disabled={sourcePage !== undefined} value={pageId ?? ""} onChange={(event) => setPageId(event.target.value)}>
+      {reading.pages.map((entry) => (
+        <option key={entry.id} value={entry.id}>{entry.source_file_name ?? "Plan"} · page {entry.source_page}</option>
+      ))}
+    </NativeSelect>
+    {measurableOnPage.length > 0 && <div className="grid gap-1">
+      <label className="text-xs font-medium text-muted-foreground" htmlFor={`surface-deduction-item-${jobId}`}>Surface du poste</label>
+      <NativeSelect id={`surface-deduction-item-${jobId}`} size="sm" value={selectedSurface?.itemId ?? ""}
+        onChange={(event) => {
+          if (pageId) setSelection({ pageId, itemId: event.target.value || null, zoneId: null });
+        }}>
+        <option value="">Choisir une surface</option>
+        {measurableOnPage.map((surface) => <option key={surface.itemId} value={surface.itemId}>{surface.title}</option>)}
+      </NativeSelect>
+    </div>}
+    {selectedSurface && <SurfaceDeductionPanel key={selectedSurface.itemId} surface={selectedSurface} zoneId={zoneId}
+      canEdit={canEditSurface} reportTarget={selectedSurface.itemId === surfaceReportTarget?.surfaceId ? surfaceReportTarget : undefined}
+      editor={editor} selectZone={(id) => {
+        const zone = zones.find((candidate) => candidate.id === id);
+        if (zone) locateZone(selectedSurface, zone);
+      }}
+      reload={() => {
+        setNewReports(new Map());
+        editor.clear();
+        setReadRevision((value) => value + 1);
+      }} />}
+    <div className="flex flex-wrap gap-2">
+      <Badge variant={scaleStatus === "unverified" ? "warning" : "neutral"}>
+        Échelle {geometryDenominator ? `1/${formatDenominator(geometryDenominator)} ` : ""}{SCALE_LABELS[scaleStatus]}
+      </Badge>
+      {page?.reading.detection != null ? <Badge variant="info">Détection {Math.round(page.reading.detection * 100)} %</Badge> : null}
+    </div>
+    {pageScale?.zones && <section aria-label="Échelles des zones" className="grid gap-1 text-xs">
+      {pageScale.zones.map((part, i) => <p key={i}>
+        <strong>{part.title} · 1/{formatDenominator(part.denominator)}</strong>{" · "}
+        {part.status === "verified" ? `cote vérifiée (${part.cotes[0]?.value_m.toLocaleString("fr-FR")} m)`
+          : part.status === "dimension_mismatch" ? "cote contradictoire, longueurs écartées" : "cote manquante, longueurs écartées"}
+      </p>)}
+      {pageScale.crossings && pageScale.crossings.paths > 0 && <>
+        <p className="text-warning">{pageScale.crossings.paths === 1 ? "1 tracé traverse" : `${pageScale.crossings.paths} tracés traversent`} une limite d’échelle.
+          {" "}Longueur écartée du total. Reprenez chaque portion dans sa propre zone.</p>
+        <Button size="sm" variant="outline" aria-pressed={crossingsOnPage === pageId}
+          onClick={() => setCrossingsOnPage(crossingsOnPage === pageId ? null : pageId)}>Repérer les traversées sur le plan</Button>
+      </>}
+    </section>}
+    {scaleStatus === "unverified" ? (
+      <p className="text-xs text-warning">{calibration
+        ? pageScale?.reason === "ambiguous_scale" ? "Le détail ne possède pas de cadre d’échelle vérifiable. Les longueurs sont écartées."
+          : "Une cote contredit la calibration. Les longueurs et surfaces de cette feuille passent par la revue."
+        : <>Échelle non vérifiée ({pageScale?.reason ?? "raison inconnue"}) : ni longueur ni surface sur cette page.</>}</p>
+    ) : null}
+    {proofSelection && selectableReceipts.length > 0 && !trace.active && <label className="grid gap-1 text-xs font-medium">
+      {focus.size ? "Preuve du poste sur le plan" : "Parcours validés de la feuille"}
+      <NativeSelect size="sm" value={selectedReceipt?.id ?? ""} onChange={event => proofSelection.select(event.target.value)}>
+        <option value="" disabled>Choisir un parcours validé</option>
+        {selectableReceipts.map(receipt => <option key={receipt.id} value={receipt.id}>
+          {receipt.network} · {metres(receipt.length_m)} · {receipt.reason}
+        </option>)}
+      </NativeSelect>
+    </label>}
+    {!readOnly && page?.pipe_trace_sheet && <PipeTracePanel review={trace} pageNumber={page.source_page} startDisabled={!traceAvailable}
+      start={workshop ? undefined : startTrace} cancel={workshop ? cancelTrace : undefined}
+      validate={() => {
+        if (traceAvailable && plan.contentHash) {
+          if (proofSelection?.id) proofSelection.select("");
+          void trace.save(plan.contentHash);
+        }
+      }} />}
+    {page && calibration && <TakeoffScaleCheck key={page.id} scale={page.reading.scale} capture={capture}
+      canStart={Boolean(onCalibrationSaved)} disabled={calibrationDisabled || trace.active || editor.draft !== null || editor.pending
+        || !plan.contentHash || !plan.painted}
+      onStart={startCapture} onChange={setCapture} onSave={saveCalibration} />}
+    {decisions ? (
+      <p className="text-xs text-muted-foreground">
+        {isLocalModelPromptVersion(decisions.prompt_version)
+          ? <>ChatGPT local : {plural(decisionCalls, "demande")}</>
+          : <>Decisions : {plural(decisionCalls, "appel")}</>}, {plural(decisions.total_tokens, "jeton")}, {plural(decisions.answered, "réponse")}
+      </p>
+    ) : null}
+    {decisions?.stop ? <p role="status" className="text-xs text-warning">{decisions.stop.message}</p> : null}
+    {reviewCount > 0 ? <p className="text-xs text-muted-foreground">{plural(reviewCount, "groupe")} de tracés à revoir</p> : null}
+  </>;
+  const report = measured.length > 0 && <SurfaceDeductionsReport surfaces={measured} zoneHref={zoneHref} container={workshop?.root} locate={(surface, zone) => {
+    editor.clear();
+    setCapture(null);
+    trace.cancel();
+    locateZone(surface, zone);
+    onLocateSurface?.(surface.itemId);
+  }} />;
+  const proofStatus = visibleProof && <>
+    <strong className="inline-flex items-center gap-1">
+      <svg width="26" height="10" aria-hidden="true">
+        <path d="M3 5H23" stroke="var(--color-foreground)" strokeWidth="7" strokeLinecap="round" />
+        <path d="M3 5H23" stroke="var(--color-surface)" strokeWidth="2" strokeDasharray="5 7" />
+      </svg>Parcours validé · {metres(visibleProof.length_m)}
+    </strong>
+    <span>Réseau {visibleProof.network} détecté · {metres(networks.find(entry => entry.name === visibleProof.network)?.length ?? 0)}</span>
+  </>;
+  const unlocatedProof = proofSelection && !trace.active && ((proofSelection.id && !selectedReceipt && trace.receipts.length > 0)
+    || (selectedReceipt && pdfHash !== undefined && !confirmedPath))
+    ? (trace.more && !selectedReceipt ? "Chargez les parcours précédents pour retrouver cette preuve." : "Cette preuve ne peut pas être située sur la feuille affichée.")
+    : null;
+  const planFrame = (
+    <div ref={frame} data-workshop-frame={contextual || undefined} tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
+      aria-label={tracing ? "Pointage de la conduite sur le plan" : capture ? "Pointage de la cote sur le plan" : undefined}
+      className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
+      onKeyDown={onPointKey} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+      onPointerLeave={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
+      onClick={(event) => {
+        if (!drawMode || !canEditSurface) return;
+        const point = pointAt(event);
+        if (point) void editor.place(clampToPage(point));
+      }}>
+      {/* Where the plan is fitted: the part of the canvas the floating panels leave free. */}
+      {contextual && <span data-workshop-fit-area aria-hidden="true" className={styles.fitArea}
+        style={{ left: fitArea.x, top: fitArea.y, width: fitArea.width, height: fitArea.height }} />}
+      <div data-workshop-sheet={contextual || undefined} className="absolute left-0 top-0" style={{ transform: `translate(${pageOffset.x}px, ${pageOffset.y}px)` }}>
+        <canvas ref={canvas} aria-hidden className="block" />
+        <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
+        {base ? (
+          <svg aria-label="Géométrie mesurée" role={workshop ? "group" : "img"} className="absolute left-0 top-0" width={base.width * scale} height={base.height * scale}>
+            {pageScale?.zones?.map((part, i) => part.bounds_pt && <rect key={i} x={part.bounds_pt.x0 * scale} y={part.bounds_pt.y0 * scale}
+              width={(part.bounds_pt.x1 - part.bounds_pt.x0) * scale} height={(part.bounds_pt.y1 - part.bounds_pt.y0) * scale}
+              fill="none" stroke="var(--color-info)" strokeDasharray="6 3"><title>{part.title} · 1/{part.denominator}</title></rect>)}
+            {crossingsOnPage === pageId && pageScale?.crossings?.segments_pt.map((line, i) =>
+              <line key={i} data-scale-crossing="" x1={line.x0 * scale} y1={line.y0 * scale} x2={line.x1 * scale} y2={line.y1 * scale}
+                stroke="var(--color-warning)" strokeWidth={4} strokeDasharray="6 3"><title>Traversée à reprendre</title></line>)}
+            {zone && <rect x={zone.x0 * scale} y={zone.y0 * scale} width={(zone.x1 - zone.x0) * scale} height={(zone.y1 - zone.y0) * scale}
+              fill="var(--color-info)" fillOpacity={0.08} stroke="var(--color-info)" strokeDasharray="6 3" />}
+            {surfaces.map((item) => {
+              const picked = item.takeoff_item_id === selectedSurface?.itemId;
+              const focused = picked || focus.has(item.takeoff_item_id);
+              const { polygon_m: polygon, holes_m: holes } = item.geometry;
+              if ((!picked && hidden.has(SURFACES)) || !polygon) return null;
+              const appearance = {
+                ...geometryControl(item, pixelsPerMetre > 0 && polygon.length >= 6 && !hidden.has(SURFACES)),
+                "data-kind": "surface",
+                pointerEvents: selectionMode && pixelsPerMetre > 0 && polygon.length >= 6 ? "all" : undefined,
+                "data-focus": focused || undefined,
+                fill: focused ? SURFACE_COLOR : "none",
+                fillOpacity: 0.15,
+                stroke: SURFACE_COLOR,
+                strokeWidth: focused ? 4 : 2,
+                strokeDasharray: "6 3",
+                strokeOpacity: focus.size > 0 && !focused ? 0.35 : 1,
+              };
+              if (!holes?.length) {
+                return <polygon key={item.takeoff_item_id} {...appearance} points={polygon.map(toScreen).join(" ")} />;
+              }
+              const rings = [polygon, ...holes].map((ring) => outlinePath(polygonPoints(ring), toScreen));
+              return <path key={item.takeoff_item_id} {...appearance} fillRule="evenodd" d={rings.join(" ")} />;
+            })}
+            {(page?.items ?? []).filter((item) => item.geometry.kind === "network" && !hidden.has(networkLabel(item)))
+              // A focused line is drawn last, over the others.
+              .sort((left, right) => Number(focus.has(left.takeoff_item_id)) - Number(focus.has(right.takeoff_item_id))).map((item) => {
+                const localScale = item.geometry.scale_zone === undefined ? undefined : pageScale?.zones?.[item.geometry.scale_zone];
+                const position = localScale ? (metres: number) => metres * scale / pointsToMetres(1, localScale.denominator) : toScreen;
+                const control = geometryControl(item, contextual && (Boolean(localScale) || pixelsPerMetre > 0)
+                  && item.geometry.segments_m.some(([x0, y0, x1, y1]) => x0 !== x1 || y0 !== y1));
+                const hitPath = selectionMode && control.role === "button"
+                  ? item.geometry.segments_m.map(([x0, y0, x1, y1]) => `M${position(x0)} ${position(y0)}L${position(x1)} ${position(y1)}`).join(" ")
+                  : null;
+                return (
+                  <g key={item.takeoff_item_id} {...control} data-network={networkLabel(item)} data-focus={focus.has(item.takeoff_item_id) || undefined}
+                    stroke={colorOf.get(networkLabel(item)) ?? PALETTE[0]} strokeWidth={visibleProof ? 2 : focus.has(item.takeoff_item_id) ? 7 : 3} strokeLinecap="round"
+                    strokeOpacity={focus.size > 0 && !focus.has(item.takeoff_item_id) ? 0.35 : 1}>
+                    {hitPath && <path data-workshop-outline="" d={hitPath} aria-hidden="true" pointerEvents="none"
+                      fill="none" stroke="none" strokeDasharray="3 5" strokeWidth={11} />}
+                    {item.geometry.segments_m.map(([x0, y0, x1, y1], index) => (
+                      <line key={index} x1={position(x0)} y1={position(y0)} x2={position(x1)} y2={position(y1)} />
+                    ))}
+                    {hitPath && <path d={hitPath} aria-hidden="true" fill="none" stroke="transparent" strokeWidth={24} />}
+                  </g>
+                );
+              })}
+            {visibleProof && confirmedPath && <g aria-label={"Parcours validé · " + metres(visibleProof.length_m)} pointerEvents="none">
+              {confirmedPath.map(segment => {
+                const [x1, y1, x2, y2] = segment.segment_m.map(value => value * scale / pointsToMetres(1, visibleProof.scale.denominator));
+                const ends = { x1, y1, x2, y2 };
+                return <g key={segment.id} strokeLinecap="round">
+                  <line {...ends} stroke="var(--color-surface)" strokeWidth={11} />
+                  <line {...ends} data-validated-segment={segment.id} stroke="var(--color-foreground)" strokeWidth={7} />
+                  <line {...ends} stroke="var(--color-surface)" strokeWidth={2} strokeDasharray="5 7" />
+                </g>;
+              })}
+            </g>}
+            <PipeTraceHighlight review={trace} pixelsPerPoint={scale} />
+            <SurfaceDeductionPaths zones={zones} zoneId={zoneId} editor={editor} toScreen={toScreen} />
+            {capture && referenceLine && <line x1={referenceLine[0].x * scale} y1={referenceLine[0].y * scale}
+              x2={referenceLine[1].x * scale} y2={referenceLine[1].y * scale}
+              stroke="var(--color-info)" strokeWidth={3} strokeDasharray="4 2" />}
+            {[0, 2].map(start => {
+              const from = dimensionPoints[start], to = dimensionPoints[start + 1];
+              return from && to ? <line key={start} x1={from.x * scale} y1={from.y * scale} x2={to.x * scale} y2={to.y * scale}
+                stroke="var(--color-info)" strokeWidth={2} /> : null;
+            })}
+            {points.map((point, index) => <circle key={index} cx={point.x * scale} cy={point.y * scale} r={4}
+              fill="var(--color-info)" stroke="var(--color-surface)" />)}
+            {(pointing || tracing) && keyboardPoint && <circle cx={keyboardPoint.x * scale} cy={keyboardPoint.y * scale} r={6}
+              fill="none" stroke="var(--color-info)" strokeWidth={2} />}
+          </svg>
+        ) : null}
+        {selectedSurface && <SurfaceDeductionHandles key={selectedSurface.itemId} editor={editor}
+          toScreen={toScreen} pointAt={pointAt} clampToPage={clampToPage} />}
+      </div>
+    </div>
+  );
 
+  if (!workshop) return (
+    <section aria-label="Lecture vectorielle du plan" onKeyDown={(event) => {
+      if (event.key !== "Escape" || event.defaultPrevented || !trace.active || trace.pending) return;
+      event.stopPropagation();
+      cancelTrace();
+    }} className={fill
+      ? "grid h-full min-h-0 grid-cols-[16rem_1fr] gap-4 bg-surface p-4 max-xl:h-96 max-sm:grid-cols-1 max-sm:grid-rows-[8rem_minmax(0,1fr)]"
+      : "grid gap-4 rounded-control border border-border bg-surface p-4 lg:grid-cols-[18rem_1fr]"}>
+      {sourcePdf ?? <>
+        <div className={fill ? "flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto" : "flex min-w-0 flex-col gap-4"}>
+          {settings}
+          {toggles(false)}
+          <p className="text-xs text-muted-foreground" aria-live="polite">{shownItems} / {page?.items.length ?? 0} éléments affichés</p>
+        </div>
+        <div className={fill ? "flex min-h-0 min-w-0 flex-col gap-2" : "flex min-w-0 flex-col gap-2"}>
+          <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Zoom du plan">
+            <Button size="icon-sm" variant="outline" aria-label="Zoom arrière" onClick={() => changeView((view) => zoomed(view, 1 / 1.25))}><Minus className="size-4" /></Button>
+            <Button size="sm" variant="outline" onClick={() => changeView((view) => ({ ...view, zoom: 1 }))}>100 %</Button>
+            <Button size="icon-sm" variant="outline" aria-label="Zoom avant" onClick={() => changeView((view) => zoomed(view, 1.25))}><Plus className="size-4" /></Button>
+            <Button size="sm" variant="ghost" onClick={() => changeView(() => FITTED)}><Maximize2 className="mr-1 size-4" />Ajuster</Button>
+            {report}
+            {proofStatus && <p className="ml-2 flex flex-wrap items-center gap-2 text-sm" role="status">{proofStatus}</p>}
+            {unlocatedProof && <p role="status" className="ml-2 text-sm">{unlocatedProof}</p>}
+            {rendering ? <LoaderCircle aria-label="Rendu du plan" className="ml-2 size-4 animate-spin text-muted-foreground" /> : null}
+          </div>
+          {planFrame}
+          {planWarning || error ? <p className="text-xs text-warning">{planWarning || error}</p> : null}
+        </div>
+      </>}
+    </section>
+  );
+
+  // The workshop: the plan on the canvas, its posts and settings in the start column, the post and the picked element
+  // in the end column, the tools under the plan. Escape cancels a trace, else folds the panel it is pressed in, else
+  // closes the inspector; while the page is fullscreen the browser takes it to leave fullscreen.
+  const { panels } = workshop;
+  const panelProps = (name: AtelierPanelName, forced = false) => ({
+    collapsed: !(forced || panels.open[name]),
+    onCollapsedChange: (collapsed: boolean) => { if (!forced) panels.set(name, !collapsed); },
+  });
+  const planShown = Boolean(reading && !readingStatus && !sourcePdf);
   return (
-    <section data-workshop-viewer={contextual || undefined} aria-label="Lecture vectorielle du plan" onKeyDown={(event) => {
-      if (event.key !== "Escape" || event.defaultPrevented || (contextual && document.fullscreenElement)) return;
+    <section data-workshop-viewer aria-label="Lecture vectorielle du plan" className={styles.viewer} onKeyDown={(event) => {
+      if (event.key !== "Escape" || event.defaultPrevented || document.fullscreenElement) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const section = target?.closest<HTMLElement>("[data-workspace-slot] > section");
+      const name = section ? ATELIER_PANEL_BY_TITLE.get(section.querySelector("h2")?.textContent?.trim() ?? "") : undefined;
       if (trace.active && !trace.pending) {
         event.stopPropagation();
         cancelTrace();
-      } else if (workshop?.leftPanel && event.target instanceof Element && event.target.closest("#atelier-postes, #atelier-outils")) {
+      } else if (section && name && panels.open[name]) {
         event.stopPropagation();
-        closePanel(workshop.leftPanel);
+        panels.set(name, false);
+        section.querySelector<HTMLElement>("h2 button")?.focus({ preventScroll: true });
       } else if (inspectorOpen && pickedItem) {
         event.stopPropagation();
         closeInspector();
-      } else if (workshop?.leftPanel) {
-        event.stopPropagation();
-        closePanel(workshop.leftPanel);
       }
-    }} className={workshop ? styles.viewer : fill
-      ? "grid h-full min-h-0 grid-cols-[16rem_1fr] gap-4 bg-surface p-4 max-xl:h-96 max-sm:grid-cols-1 max-sm:grid-rows-[8rem_minmax(0,1fr)]"
-      : "grid gap-4 rounded-control border border-border bg-surface p-4 lg:grid-cols-[18rem_1fr]"}>
-      {workshop && <div className={styles.rail} role="group" aria-label="Outils de l’atelier">
-        <Button ref={postsControl} size="icon" variant="ghost" title="Postes affichés" aria-label="Postes affichés"
-          aria-controls="atelier-postes" aria-expanded={postsOpen} disabled={trace.active} onClick={() => togglePanel("posts")}><List aria-hidden /></Button>
-        {!readingStatus && reading && <>
-          <Button ref={selectControl} size="icon" variant="ghost" title="Sélectionner" aria-label="Sélectionner"
-            aria-pressed={selectionMode} disabled={trace.active || !!capture || !!editor.draft} onClick={() => setPanMode(false)}><MousePointer2 aria-hidden /></Button>
-          <Button size="icon" variant="ghost" title="Panoramique" aria-label="Panoramique"
-            aria-pressed={panMode && !trace.active} disabled={trace.active || !!capture || !!editor.draft} onClick={() => setPanMode(true)}><Hand aria-hidden /></Button>
-          {!readOnly && trace.sheet && <Button ref={traceControl} size="icon" variant="ghost" title="Suivre cette conduite" aria-label="Suivre cette conduite"
-            disabled={!traceAvailable || !canStartTrace || trace.active} onClick={startTrace}><Route aria-hidden /></Button>}
-          <Button ref={toolsControl} size="icon" variant="ghost" title="Réglages et preuves" aria-label="Réglages et preuves"
-            aria-controls="atelier-outils" aria-expanded={toolsOpen} disabled={trace.active} onClick={() => togglePanel("tools")}><SlidersHorizontal aria-hidden /></Button>
+    }}>
+      <Workspace canvasLabel="Plan" top={workshop.top} topEnd={workshop.topEnd}
+        notice={<>
+          {workshop.notice}
+          {readingStatus && <WorkspaceNote tone={error && !reading ? "danger" : "neutral"}>{readingStatus}</WorkspaceNote>}
+          {planShown && missingLocation && <WorkspaceNote role="status">{ATELIER_NO_LOCATION}</WorkspaceNote>}
+          {planShown && proofStatus && <WorkspaceNote role="status">{proofStatus}</WorkspaceNote>}
+          {planShown && unlocatedProof && <WorkspaceNote role="status">{unlocatedProof}</WorkspaceNote>}
+          {planShown && (planWarning || error) && <WorkspaceNote tone="warning">{planWarning || error}</WorkspaceNote>}
         </>}
-      </div>}
-      {workshop && <aside id="atelier-postes" aria-labelledby="titre-atelier-postes" hidden={!postsOpen} className={styles.posts}>
-        <div className={styles.panelHeader}>
-          <h2 id="titre-atelier-postes">Postes affichés</h2>
-          <Button size="icon" variant="ghost" aria-label="Replier les postes" onClick={() => closePanel("posts")}><X aria-hidden /></Button>
-        </div>
-        {workshop.posts}
-      </aside>}
-      {sourcePdf ?? (readingStatus ? <div className={styles.readingStatus}>{readingStatus}</div> : reading && <>
-      <div id={contextual ? "atelier-outils" : undefined} data-workshop-tools={contextual || undefined} data-tracing={contextual && trace.active || undefined}
-        hidden={contextual && !toolsOpen} className={workshop ? styles.tools : fill ? "flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto" : "flex min-w-0 flex-col gap-4"}>
-        {workshop && <div className={styles.panelHeader}>
-          <h2>Réglages et preuves</h2>
-          <Button size="icon" variant="ghost" aria-label="Replier les réglages et preuves" disabled={trace.active}
-            onClick={() => closePanel("tools")}><X aria-hidden /></Button>
-        </div>}
-        <label className="text-xs font-medium text-muted-foreground" htmlFor={`vector-page-${jobId}`}>Page lue</label>
-        <NativeSelect id={`vector-page-${jobId}`} size="sm" disabled={sourcePage !== undefined} value={pageId ?? ""} onChange={(event) => setPageId(event.target.value)}>
-          {reading.pages.map((entry) => (
-            <option key={entry.id} value={entry.id}>{entry.source_file_name ?? "Plan"} · page {entry.source_page}</option>
-          ))}
-        </NativeSelect>
-        {measurableOnPage.length > 0 && <div className="grid gap-1">
-          <label className="text-xs font-medium text-muted-foreground" htmlFor={`surface-deduction-item-${jobId}`}>Surface du poste</label>
-          <NativeSelect id={`surface-deduction-item-${jobId}`} size="sm" value={selectedSurface?.itemId ?? ""}
-            onChange={(event) => {
-              if (pageId) setSelection({ pageId, itemId: event.target.value || null, zoneId: null });
-            }}>
-            <option value="">Choisir une surface</option>
-            {measurableOnPage.map((surface) => <option key={surface.itemId} value={surface.itemId}>{surface.title}</option>)}
-          </NativeSelect>
-        </div>}
-        {selectedSurface && <SurfaceDeductionPanel key={selectedSurface.itemId} surface={selectedSurface} zoneId={zoneId}
-          canEdit={canEditSurface} reportTarget={selectedSurface.itemId === surfaceReportTarget?.surfaceId ? surfaceReportTarget : undefined}
-          editor={editor} selectZone={(id) => {
-            const zone = zones.find((candidate) => candidate.id === id);
-            if (zone) locateZone(selectedSurface, zone);
-          }}
-          reload={() => {
-            setNewReports(new Map());
-            editor.clear();
-            setReadRevision((value) => value + 1);
-          }} />}
-        <div className="flex flex-wrap gap-2">
-          <Badge variant={scaleStatus === "unverified" ? "warning" : "neutral"}>
-            Échelle {geometryDenominator ? `1/${formatDenominator(geometryDenominator)} ` : ""}{SCALE_LABELS[scaleStatus]}
-          </Badge>
-          {page?.reading.detection != null ? <Badge variant="info">Détection {Math.round(page.reading.detection * 100)} %</Badge> : null}
-        </div>
-        {pageScale?.zones && <section aria-label="Échelles des zones" className="grid gap-1 text-xs">
-          {pageScale.zones.map((part, i) => <p key={i}>
-            <strong>{part.title} · 1/{formatDenominator(part.denominator)}</strong>{" · "}
-            {part.status === "verified" ? `cote vérifiée (${part.cotes[0]?.value_m.toLocaleString("fr-FR")} m)`
-              : part.status === "dimension_mismatch" ? "cote contradictoire, longueurs écartées" : "cote manquante, longueurs écartées"}
-          </p>)}
-          {pageScale.crossings && pageScale.crossings.paths > 0 && <>
-            <p className="text-warning">{pageScale.crossings.paths === 1 ? "1 tracé traverse" : `${pageScale.crossings.paths} tracés traversent`} une limite d’échelle.
-              {" "}Longueur écartée du total. Reprenez chaque portion dans sa propre zone.</p>
-            <Button size="sm" variant="outline" aria-pressed={crossingsOnPage === pageId}
-              onClick={() => setCrossingsOnPage(crossingsOnPage === pageId ? null : pageId)}>Repérer les traversées sur le plan</Button>
-          </>}
-        </section>}
-        {scaleStatus === "unverified" ? (
-          <p className="text-xs text-warning">{calibration
-            ? pageScale?.reason === "ambiguous_scale" ? "Le détail ne possède pas de cadre d’échelle vérifiable. Les longueurs sont écartées."
-              : "Une cote contredit la calibration. Les longueurs et surfaces de cette feuille passent par la revue."
-            : <>Échelle non vérifiée ({pageScale?.reason ?? "raison inconnue"}) : ni longueur ni surface sur cette page.</>}</p>
-        ) : null}
-        {proofSelection && selectableReceipts.length > 0 && !trace.active && <label className="grid gap-1 text-xs font-medium">
-          {focus.size ? "Preuve du poste sur le plan" : "Parcours validés de la feuille"}
-          <NativeSelect size="sm" value={selectedReceipt?.id ?? ""} onChange={event => proofSelection.select(event.target.value)}>
-            <option value="" disabled>Choisir un parcours validé</option>
-            {selectableReceipts.map(receipt => <option key={receipt.id} value={receipt.id}>
-              {receipt.network} · {metres(receipt.length_m)} · {receipt.reason}
-            </option>)}
-          </NativeSelect>
-        </label>}
-        {!readOnly && page?.pipe_trace_sheet && <PipeTracePanel review={trace} pageNumber={page.source_page} startDisabled={!traceAvailable}
-          start={workshop ? undefined : startTrace} cancel={workshop ? cancelTrace : undefined}
-          validate={() => {
-            if (traceAvailable && plan.contentHash) {
-              if (proofSelection?.id) proofSelection.select("");
-              void trace.save(plan.contentHash);
-            }
-          }} />}
-        {page && calibration && <TakeoffScaleCheck key={page.id} scale={page.reading.scale} capture={capture}
-          canStart={Boolean(onCalibrationSaved)} disabled={calibrationDisabled || trace.active || editor.draft !== null || editor.pending
-            || !plan.contentHash || !plan.painted}
-          onStart={startCapture} onChange={setCapture} onSave={saveCalibration} />}
-        {decisions ? (
-          <p className="text-xs text-muted-foreground">
-            {isLocalModelPromptVersion(decisions.prompt_version)
-              ? <>ChatGPT local : {plural(decisionCalls, "demande")}</>
-              : <>Decisions : {plural(decisionCalls, "appel")}</>}, {plural(decisions.total_tokens, "jeton")}, {plural(decisions.answered, "réponse")}
-          </p>
-        ) : null}
-        {decisions?.stop ? <p role="status" className="text-xs text-warning">{decisions.stop.message}</p> : null}
-        {reviewCount > 0 ? <p className="text-xs text-muted-foreground">{plural(reviewCount, "groupe")} de tracés à revoir</p> : null}
-        <div role="group" aria-label="Réseaux" className="flex flex-col gap-1">
-          {networks.length === 0 ? <p className="text-xs text-muted-foreground">Aucun réseau mesuré sur cette page.</p> : null}
-          {networks.map((entry) => (
-            <label key={entry.name} className="flex flex-wrap items-center gap-x-2 text-sm" title="Alt-clic : n’afficher que ce réseau">
-              {/* One handler: React fires onClick and onChange for the same click, so Alt is read from the change's click. */}
-              <input type="checkbox" checked={!hidden.has(entry.name)} aria-label={`Afficher ${entry.name}`}
-                disabled={trace.active}
-                onChange={(event) => toggle(entry.name, (event.nativeEvent as MouseEvent).altKey === true)} />
-              <span aria-hidden className="inline-block size-3 rounded-tag" style={{ background: entry.color }} />
-              <span className="font-medium">{entry.name}</span>
-              <span className="ml-auto tabular-nums text-muted-foreground">{entry.length.toFixed(2)} m</span>
-              {sources.get(entry.name) ? <span className="basis-full pl-6 text-xs text-muted-foreground">{sources.get(entry.name)}</span> : null}
-            </label>
-          ))}
-        </div>
-        {surfaces.length > 0 ? (
-          <div role="group" aria-label="Surfaces" className="flex flex-col gap-1">
-            <label className="flex items-center gap-2 text-sm" title="Alt-clic : n’afficher que les surfaces">
-              <input type="checkbox" checked={!hidden.has(SURFACES)} disabled={trace.active} aria-label="Afficher les surfaces"
-                onChange={(event) => toggle(SURFACES, (event.nativeEvent as MouseEvent).altKey === true)} />
-              <span aria-hidden className="inline-block size-3 rounded-tag border-2" style={{ borderColor: SURFACE_COLOR }} />
-              <span className="font-medium">{SURFACES} ({surfaces.length})</span>
-              <span className="ml-auto tabular-nums text-muted-foreground">
-                {surfaces.reduce((total, item) => total + (item.geometry.area_m2 ?? 0), 0).toFixed(2)} m²
-              </span>
-            </label>
-          </div>
-        ) : null}
-        <p className="text-xs text-muted-foreground" aria-live="polite">
-          {(page?.items ?? []).filter((item) => !hidden.has(toggleOf(item))).length} / {page?.items.length ?? 0} éléments affichés
-        </p>
-      </div>
-      <div data-workshop-plan={contextual || undefined} className={fill ? "flex min-h-0 min-w-0 flex-col gap-2" : "flex min-w-0 flex-col gap-2"}>
-        {missingLocation && <p role="status" className="text-sm text-muted-foreground">{ATELIER_NO_LOCATION}</p>}
-        <div className="flex flex-wrap items-center gap-1" role="toolbar" aria-label="Zoom du plan">
-          <Button size="icon-sm" variant="outline" aria-label="Zoom arrière" onClick={() => changeView((view) => zoomed(view, 1 / 1.25))}><Minus className="size-4" /></Button>
-          <Button size="sm" variant="outline" aria-label={workshop ? `${percent(zoom)} · Rétablir le zoom à 100 %` : undefined}
-            onClick={() => changeView((view) => ({ ...view, zoom: 1 }))}>{workshop ? percent(zoom) : "100 %"}</Button>
-          <Button size="icon-sm" variant="outline" aria-label="Zoom avant" onClick={() => changeView((view) => zoomed(view, 1.25))}><Plus className="size-4" /></Button>
-          <Button size="sm" variant="ghost" onClick={() => {
-            if (contextual && frame.current) measureFrame(frame.current, true);
+        canvas={sourcePdf ? <WorkspaceFreeArea className={styles.document}>{sourcePdf}</WorkspaceFreeArea>
+          : planShown ? <div data-workshop-plan className={styles.plan}>{planFrame}</div> : null}
+        start={<>
+          <WorkspacePanel title={ATELIER_PANEL_TITLES.posts} {...panelProps("posts")}>{workshop.posts}</WorkspacePanel>
+          {planShown && <WorkspacePanel title={ATELIER_PANEL_TITLES.networks} {...panelProps("networks")}
+            count={<span aria-live="polite">{shownItems} / {page?.items.length ?? 0} éléments affichés</span>}>
+            <div className={workspaceContent.body}>{toggles(true)}</div>
+          </WorkspacePanel>}
+          {planShown && <WorkspacePanel title={ATELIER_PANEL_TITLES.settings} {...panelProps("settings", trace.active)}>
+            <div id="atelier-outils" data-workshop-tools data-tracing={trace.active || undefined} className={`${workspaceContent.body} ${styles.tools}`}>
+              {settings}
+            </div>
+          </WorkspacePanel>}
+        </>}
+        end={<>
+          {workshop.poste && <WorkspacePanel title={ATELIER_PANEL_TITLES.poste} footer={workshop.posteFooter} {...panelProps("poste")}>
+            {workshop.poste}
+          </WorkspacePanel>}
+          {planShown && inspectorOpen && pickedItem && <AtelierInspector key={pickedItem.takeoff_item_id} item={pickedItem} closeRef={inspectorClose} onClose={closeInspector}
+            title={pickedItem.geometry.kind === "surface" ? "Surface mesurée" : `Réseau ${networkLabel(pickedItem)}`}
+            color={pickedItem.geometry.kind === "surface" ? null : colorOf.get(networkLabel(pickedItem)) ?? PALETTE[0]}
+            postLabel={focus.has(pickedItem.takeoff_item_id) ? workshop.postLabel : null}
+            sheet={`${page?.source_file_name ?? sourceName} · p. ${page?.source_page}`} metres={metres} />}
+        </>}
+        bottom={planShown ? <AtelierPlanToolbar panMode={trace.active ? null : panMode} toolsDisabled={trace.active || !!capture || !!editor.draft}
+          setPanMode={setPanMode} trace={!readOnly && trace.sheet ? { disabled: !traceAvailable || !canStartTrace || trace.active, start: startTrace } : null}
+          zoom={percent(zoom)} zoomBy={(factor) => changeView((view) => zoomed(view, factor))} resetZoom={() => changeView((view) => ({ ...view, zoom: 1 }))}
+          fit={() => {
+            if (frame.current) measureFrame(frame.current, true);
             changeView(() => FITTED);
-          }}><Maximize2 className="mr-1 size-4" />Ajuster</Button>
-          {measured.length > 0 && <SurfaceDeductionsReport surfaces={measured} zoneHref={zoneHref} container={workshop?.root} locate={(surface, zone) => {
-            editor.clear();
-            setCapture(null);
-            trace.cancel();
-            locateZone(surface, zone);
-            onLocateSurface?.(surface.itemId);
-          }} />}
-          {visibleProof && <p className="ml-2 flex flex-wrap items-center gap-2 text-sm" role="status">
-            <strong className="inline-flex items-center gap-1">
-              <svg width="26" height="10" aria-hidden="true">
-                <path d="M3 5H23" stroke="var(--color-foreground)" strokeWidth="7" strokeLinecap="round" />
-                <path d="M3 5H23" stroke="var(--color-surface)" strokeWidth="2" strokeDasharray="5 7" />
-              </svg>Parcours validé · {metres(visibleProof.length_m)}
-            </strong>
-            <span>Réseau {visibleProof.network} détecté · {metres(networks.find(entry => entry.name === visibleProof.network)?.length ?? 0)}</span>
-          </p>}
-          {proofSelection && !trace.active && ((proofSelection.id && !selectedReceipt && trace.receipts.length > 0)
-            || (selectedReceipt && pdfHash !== undefined && !confirmedPath)) && <p role="status" className="ml-2 text-sm">
-            {trace.more && !selectedReceipt ? "Chargez les parcours précédents pour retrouver cette preuve." : "Cette preuve ne peut pas être située sur la feuille affichée."}</p>}
-          {rendering ? <LoaderCircle aria-label="Rendu du plan" className="ml-2 size-4 animate-spin text-muted-foreground" /> : null}
-        </div>
-        <div ref={frame} data-workshop-frame={contextual || undefined} tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
-          aria-label={tracing ? "Pointage de la conduite sur le plan" : capture ? "Pointage de la cote sur le plan" : undefined}
-          className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
-          onKeyDown={onPointKey} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-          onPointerLeave={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
-          onClick={(event) => {
-            if (!drawMode || !canEditSurface) return;
-            const point = pointAt(event);
-            if (point) void editor.place(clampToPage(point));
-          }}>
-          {contextual && <span ref={panelFootprint} data-workshop-panel-footprint aria-hidden="true" className={styles.panelFootprint} />}
-          <div className="absolute left-0 top-0" style={{ transform: `translate(${pageOffset.x}px, ${pageOffset.y}px)` }}>
-            <canvas ref={canvas} aria-hidden className="block" />
-            <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
-            {base ? (
-              <svg aria-label="Géométrie mesurée" role={workshop ? "group" : "img"} className="absolute left-0 top-0" width={base.width * scale} height={base.height * scale}>
-                {pageScale?.zones?.map((part, i) => part.bounds_pt && <rect key={i} x={part.bounds_pt.x0 * scale} y={part.bounds_pt.y0 * scale}
-                  width={(part.bounds_pt.x1 - part.bounds_pt.x0) * scale} height={(part.bounds_pt.y1 - part.bounds_pt.y0) * scale}
-                  fill="none" stroke="var(--color-info)" strokeDasharray="6 3"><title>{part.title} · 1/{part.denominator}</title></rect>)}
-                {crossingsOnPage === pageId && pageScale?.crossings?.segments_pt.map((line, i) =>
-                  <line key={i} data-scale-crossing="" x1={line.x0 * scale} y1={line.y0 * scale} x2={line.x1 * scale} y2={line.y1 * scale}
-                    stroke="var(--color-warning)" strokeWidth={4} strokeDasharray="6 3"><title>Traversée à reprendre</title></line>)}
-                {zone && <rect x={zone.x0 * scale} y={zone.y0 * scale} width={(zone.x1 - zone.x0) * scale} height={(zone.y1 - zone.y0) * scale}
-                  fill="var(--color-info)" fillOpacity={0.08} stroke="var(--color-info)" strokeDasharray="6 3" />}
-                {surfaces.map((item) => {
-                  const picked = item.takeoff_item_id === selectedSurface?.itemId;
-                  const focused = picked || focus.has(item.takeoff_item_id);
-                  const { polygon_m: polygon, holes_m: holes } = item.geometry;
-                  if ((!picked && hidden.has(SURFACES)) || !polygon) return null;
-                  const appearance = {
-                    ...geometryControl(item, pixelsPerMetre > 0 && polygon.length >= 6 && !hidden.has(SURFACES)),
-                    "data-kind": "surface",
-                    pointerEvents: selectionMode && pixelsPerMetre > 0 && polygon.length >= 6 ? "all" : undefined,
-                    "data-focus": focused || undefined,
-                    fill: focused ? SURFACE_COLOR : "none",
-                    fillOpacity: 0.15,
-                    stroke: SURFACE_COLOR,
-                    strokeWidth: focused ? 4 : 2,
-                    strokeDasharray: "6 3",
-                    strokeOpacity: focus.size > 0 && !focused ? 0.35 : 1,
-                  };
-                  if (!holes?.length) {
-                    return <polygon key={item.takeoff_item_id} {...appearance} points={polygon.map(toScreen).join(" ")} />;
-                  }
-                  const rings = [polygon, ...holes].map((ring) => outlinePath(polygonPoints(ring), toScreen));
-                  return <path key={item.takeoff_item_id} {...appearance} fillRule="evenodd" d={rings.join(" ")} />;
-                })}
-                {(page?.items ?? []).filter((item) => item.geometry.kind === "network" && !hidden.has(networkLabel(item)))
-                  // A focused line is drawn last, over the others.
-                  .sort((left, right) => Number(focus.has(left.takeoff_item_id)) - Number(focus.has(right.takeoff_item_id))).map((item) => {
-                    const localScale = item.geometry.scale_zone === undefined ? undefined : pageScale?.zones?.[item.geometry.scale_zone];
-                    const position = localScale ? (metres: number) => metres * scale / pointsToMetres(1, localScale.denominator) : toScreen;
-                    const control = geometryControl(item, contextual && (Boolean(localScale) || pixelsPerMetre > 0)
-                      && item.geometry.segments_m.some(([x0, y0, x1, y1]) => x0 !== x1 || y0 !== y1));
-                    const hitPath = selectionMode && control.role === "button"
-                      ? item.geometry.segments_m.map(([x0, y0, x1, y1]) => `M${position(x0)} ${position(y0)}L${position(x1)} ${position(y1)}`).join(" ")
-                      : null;
-                    return (
-                      <g key={item.takeoff_item_id} {...control} data-network={networkLabel(item)} data-focus={focus.has(item.takeoff_item_id) || undefined}
-                        stroke={colorOf.get(networkLabel(item)) ?? PALETTE[0]} strokeWidth={visibleProof ? 2 : focus.has(item.takeoff_item_id) ? 7 : 3} strokeLinecap="round"
-                        strokeOpacity={focus.size > 0 && !focus.has(item.takeoff_item_id) ? 0.35 : 1}>
-                        {hitPath && <path data-workshop-outline="" d={hitPath} aria-hidden="true" pointerEvents="none"
-                          fill="none" stroke="none" strokeDasharray="3 5" strokeWidth={11} />}
-                        {item.geometry.segments_m.map(([x0, y0, x1, y1], index) => (
-                          <line key={index} x1={position(x0)} y1={position(y0)} x2={position(x1)} y2={position(y1)} />
-                        ))}
-                        {hitPath && <path d={hitPath} aria-hidden="true" fill="none" stroke="transparent" strokeWidth={24} />}
-                      </g>
-                    );
-                  })}
-                {visibleProof && confirmedPath && <g aria-label={"Parcours validé · " + metres(visibleProof.length_m)} pointerEvents="none">
-                  {confirmedPath.map(segment => {
-                    const [x1, y1, x2, y2] = segment.segment_m.map(value => value * scale / pointsToMetres(1, visibleProof.scale.denominator));
-                    const ends = { x1, y1, x2, y2 };
-                    return <g key={segment.id} strokeLinecap="round">
-                      <line {...ends} stroke="var(--color-surface)" strokeWidth={11} />
-                      <line {...ends} data-validated-segment={segment.id} stroke="var(--color-foreground)" strokeWidth={7} />
-                      <line {...ends} stroke="var(--color-surface)" strokeWidth={2} strokeDasharray="5 7" />
-                    </g>;
-                  })}
-                </g>}
-                <PipeTraceHighlight review={trace} pixelsPerPoint={scale} />
-                <SurfaceDeductionPaths zones={zones} zoneId={zoneId} editor={editor} toScreen={toScreen} />
-                {capture && referenceLine && <line x1={referenceLine[0].x * scale} y1={referenceLine[0].y * scale}
-                  x2={referenceLine[1].x * scale} y2={referenceLine[1].y * scale}
-                  stroke="var(--color-info)" strokeWidth={3} strokeDasharray="4 2" />}
-                {[0, 2].map(start => {
-                  const from = dimensionPoints[start], to = dimensionPoints[start + 1];
-                  return from && to ? <line key={start} x1={from.x * scale} y1={from.y * scale} x2={to.x * scale} y2={to.y * scale}
-                    stroke="var(--color-info)" strokeWidth={2} /> : null;
-                })}
-                {points.map((point, index) => <circle key={index} cx={point.x * scale} cy={point.y * scale} r={4}
-                  fill="var(--color-info)" stroke="var(--color-surface)" />)}
-                {(pointing || tracing) && keyboardPoint && <circle cx={keyboardPoint.x * scale} cy={keyboardPoint.y * scale} r={6}
-                  fill="none" stroke="var(--color-info)" strokeWidth={2} />}
-              </svg>
-            ) : null}
-            {selectedSurface && <SurfaceDeductionHandles key={selectedSurface.itemId} editor={editor}
-              toScreen={toScreen} pointAt={pointAt} clampToPage={clampToPage} />}
-          </div>
-        </div>
-        {planWarning || error ? <p className="text-xs text-warning">{planWarning || error}</p> : null}
-      </div>
-      {workshop && inspectorOpen && pickedItem && <aside aria-labelledby="titre-atelier-inspecteur" className={styles.inspector}>
-        <div className={styles.panelHeader}>
-          <h2 id="titre-atelier-inspecteur">Élément sélectionné</h2>
-          <Button ref={inspectorClose} size="icon" variant="ghost" aria-label="Replier l’inspecteur" onClick={closeInspector}><X aria-hidden /></Button>
-        </div>
-        <p className={styles.inspectedTitle}>{pickedItem.geometry.kind === "surface" ? "Surface mesurée" : (
-          <><span className={styles.swatch} aria-hidden style={{ background: colorOf.get(networkLabel(pickedItem)) ?? PALETTE[0] }} />
-            Réseau {networkLabel(pickedItem)}</>
-        )}</p>
-        <dl>
-          {focus.has(pickedItem.takeoff_item_id) && <div><dt>Poste</dt><dd>{workshop.postLabel}</dd></div>}
-          {pickedItem.geometry.length_m !== null && <div><dt>Longueur du tracé</dt><dd className={styles.measure}>{metres(pickedItem.geometry.length_m)}</dd></div>}
-          {pickedItem.geometry.area_m2 !== null && <div><dt>Surface du tracé</dt><dd className={styles.measure}>{pickedItem.geometry.area_m2.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} m²</dd></div>}
-          {pickedItem.geometry.dn !== null && <div><dt>Diamètre nominal</dt><dd className={styles.measure}>DN {pickedItem.geometry.dn}</dd></div>}
-          <div><dt>Feuille</dt><dd>{page?.source_file_name ?? sourceName} · p. {page?.source_page}</dd></div>
-        </dl>
-      </aside>}
-      </>)}
+          }} extra={report || undefined} rendering={rendering} /> : undefined} />
     </section>
   );
 }
+
+const ATELIER_PANEL_TITLES: Record<AtelierPanelName, string> = {
+  posts: "Postes", networks: "Réseaux", settings: "Réglages et preuves", poste: "Poste",
+};
+const ATELIER_PANEL_BY_TITLE = new Map(Object.entries(ATELIER_PANEL_TITLES).map(([name, title]) => [title, name as AtelierPanelName]));

@@ -21,7 +21,8 @@ La direction « Papier & instruments » a deux registres. Un écran en choisit u
 | `DefinitionList` (`ui/definition-list`) | Le détail d'un chiffre ou d'une sélection : terme à gauche, valeur à droite. | `<DefinitionList items={[{ term: "Écart", value: "+2,60 ml", tone: "warning" }]} />` |
 | `OneLine` (`ui/one-line`) | Un nom de fichier ou un libellé long : une ligne, le texte entier en titre. | `<OneLine>{plan.fileName}</OneLine>` |
 | `.typo-meta`, `.typo-data` | La ligne méta (mono 11, capitales) ; les quantités, repères et sources (mono 12, tabulaire). | `<span className="typo-data">48,60 ml</span>` |
-| `.register-table` | Un tableau dans une carte : en-têtes méta, lignes d'une ligne, filets, colonnes alignées sur la marge de la carte. `data-figure` aligne un chiffre à droite, `data-sticky` fige une colonne. | `<table className="register-table" data-register="atelier">` |
+| `.register-table` | Un tableau dans une carte : en-têtes méta, lignes d'une ligne, filets, colonnes alignées sur la marge de la carte. `data-figure` aligne un chiffre à droite, `data-sticky` fige une colonne. Un en-tête de ligne (`th scope="row"`) garde le texte de sa ligne. | `<table className="register-table" data-register="atelier">` |
+| `WorkspaceFreeArea`, `workspaceFreeArea` | Un document ou un plan posé dans la part du canvas qu'aucune partie flottante ne couvre. | `<Workspace canvas={<WorkspaceFreeArea>{page}</WorkspaceFreeArea>} … />` |
 | `Workspace` et ses parties | L'écran d'outil : plan plein cadre, panneaux, onglets, bandeau, note, barre d'outils, contenu `workspaceContent`. | Voir [workspace.md](workspace.md) |
 
 ## La règle

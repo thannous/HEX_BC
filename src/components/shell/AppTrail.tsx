@@ -20,7 +20,8 @@ export function AppTrail({ items, currentIsLast = true }: Readonly<{ items: read
             <li key={`${index}-${item.label}`} className={styles.trailItem} data-current={current || undefined}>
               {index > 0 ? <span className={styles.trailSeparator} aria-hidden="true">/</span> : null}
               {item.href && !current ? (
-                <Link href={item.href} className={styles.trailLink} title={item.label}>{item.label}</Link>
+                <Link href={item.href} className={styles.trailLink} title={item.label} aria-label={item.name}
+                  onNavigate={item.onNavigate}>{item.label}</Link>
               ) : (
                 <span className={styles.trailText} aria-current={current ? "page" : undefined} title={item.label}>{item.label}</span>
               )}

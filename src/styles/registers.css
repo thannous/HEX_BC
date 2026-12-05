@@ -67,9 +67,20 @@
     color: var(--muted-foreground);
   }
 
-  .register-table td {
+  .register-table td,
+  .register-table tbody th {
     block-size: var(--register-table-row);
     border-block-start: var(--border-width-thin) solid var(--border-subtle);
+  }
+
+  /* A row's header (th scope="row") reads as its row, not as the meta line of the columns. */
+  .register-table tbody th {
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: var(--font-weight-medium);
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--foreground);
   }
 
   .register-table :is(th, td)[data-figure] {
@@ -101,17 +112,17 @@
 
   /* The hovered row is lighter than the selected one, so a selection stays visible under the pointer. */
   @media (hover: hover) {
-    .register-table > tbody > tr:hover > td {
+    .register-table > tbody > tr:hover > :is(td, th) {
       background: var(--muted);
     }
   }
 
-  .register-table > tbody > tr:is([aria-selected="true"], [data-selected]) > td {
+  .register-table > tbody > tr:is([aria-selected="true"], [data-selected]) > :is(td, th) {
     background: var(--secondary);
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .register-table td {
+    .register-table :is(td, tbody th) {
       transition: background-color 120ms ease;
     }
   }

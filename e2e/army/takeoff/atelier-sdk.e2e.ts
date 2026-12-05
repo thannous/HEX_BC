@@ -115,7 +115,7 @@ describe("Atelier TI-772", () => {
     await screen.getByRole("button", "Zoom avant", { exact: true }).click();
     await expect.poll(width).toBeGreaterThan(baseline);
     const zoomed = await width();
-    await screen.getByRole("button", "Revenir à la revue de l’affaire", { exact: true }).click();
+    await screen.getByRole("link", "Revenir à la revue de l’affaire", { exact: true }).click();
     await expect(screen.getByLabel("Quantités", { exact: true })).toHaveValue("review");
     await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent?.trim() ?? null)).toBe("Atelier de métré");
     await opener.press("Enter");
