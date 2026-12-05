@@ -115,14 +115,14 @@ describe("TakeoffItemListPanel", () => {
     // Every item from the template version the line above names, one of them with a reference past the first page.
     const fromTemplate = Array.from({ length: 30 }, (_, index) => ({ ...poste(`t${index}`, `Poste fictif ${index + 1}`),
       referenceQuantity: index === 28 ? 4 : null }));
-    card = await renderPanel(view({ current: { ...view().current!, items: fromTemplate } as AffaireItemListView["current"] }));
+    card = await renderPanel(view({ current: { ...view().current!, items: fromTemplate } as unknown as AffaireItemListView["current"] }));
     expect(within(card).getByText("Liste issue du gabarit Plomberie, version 2 (3 postes).")).toBeVisible();
     expect(headers(card)).toEqual(["Poste", "Section", "Unité", "Référence quantitative"]);
     expect(within(card).queryByText("Gabarit, version 2")).toBeNull();
     cleanup();
     // The same items under a line that names another version: the column says something the line does not.
     card = await renderPanel(view({ originLine: "Liste issue du gabarit Plomberie, version 3 (30 postes).",
-      current: { ...view().current!, items: fromTemplate } as AffaireItemListView["current"],
+      current: { ...view().current!, items: fromTemplate } as unknown as AffaireItemListView["current"],
       sources: { kind: "template", template: { key: "plomberie", version: 3, publicationId: null, publishedAt: null,
         publishedBy: null, title: "Plomberie" } } as AffaireItemListView["sources"] }));
     expect(headers(card)).toContain("Origine");
