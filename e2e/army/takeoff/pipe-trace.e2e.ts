@@ -159,8 +159,11 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     await browser.mouse.move(click.x, click.y);
     await browser.mouse.down();
     await browser.mouse.up();
-    // Cold and hot water are both near the click. The operator chooses the hot-water axis.
-    await panel.getByRole("button", /^Axe \d+ · ECS ·/).click();
+    // Cold and hot water run side by side there: when both are within reach of the click the operator chooses the
+    // hot-water axis; at a size of the plan where the click singles it out, the path is proposed at once.
+    const hotAxis = panel.getByRole("button", /^Axe \d+ · ECS ·/);
+    await expect(hotAxis.or(panel.getByText(/^ECS · .* proposés$/))).toBeVisible();
+    if (await hotAxis.count()) await hotAxis.click();
     await expect(panel).toContainText("6,55 m");
     // The independently dimensioned PDF draws 131 mm of hot water in its 1:50 detail.
     const highlighted = await browser.evaluate(({ selector, paperWidth }) => {
