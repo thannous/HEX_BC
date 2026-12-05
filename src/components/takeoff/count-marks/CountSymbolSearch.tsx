@@ -161,6 +161,8 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
       return;
     }
     marks?.cancelMode();
+    // The marks' panel says what the tool waits for, as it shows what the search found: it opens with the tool.
+    marks?.setPanelOpen(true);
     setOpenedExample(null);
     setError(null);
     setMode({ ...source, kind });
@@ -293,12 +295,23 @@ export function CountSymbolSearchTools() {
           </Button>
         </>
       ) : null}
-      {state.selecting ? <p className="basis-full text-xs text-muted-foreground" role="status">
-        {selecting ? "Tracez un rectangle serré autour du symbole sur la feuille." : "Encadrez la légende à écarter sur cette page."}
-      </p> : null}
       {state.busy ? <p className="text-xs text-muted-foreground" role="status">Recherche sur les feuilles retenues…</p> : null}
       {state.error ? <p className="basis-full text-xs text-danger" role="alert">{state.error}</p> : null}
     </>
+  );
+}
+
+/**
+ * What the rectangle waits for, said in the marks' panel the tool opens: not on the tool's card above the toolbar, whose
+ * growing would refit the plan under the gesture the tool asks for.
+ */
+export function CountSymbolSearchInstruction() {
+  const state = useCountSymbolSearch();
+  if (!state?.selecting) return null;
+  return (
+    <p className="shrink-0 border-b border-border px-4 py-2 text-xs text-foreground" role="status">
+      {state.selecting === "example" ? "Tracez un rectangle serré autour du symbole sur la feuille." : "Encadrez la légende à écarter sur cette page."}
+    </p>
   );
 }
 
@@ -493,7 +506,14 @@ function SymbolRectangle({ frame, kind, onAdd, onCancel }: {
 export function CountSymbolSearchLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const state = useCountSymbolSearch();
   const { centre } = frame;
-  const box = state?.openedExample && frame.painted && state.current?.page === frame.page && sameSymbolPage(state.current, state.openedExample)
+  // A page once drawn stays on screen while it is drawn again at another scale (a panel, a sheet or a card refits the
+  // plan; a zoom): its pixels are stretched to the new size meanwhile. The rectangle stays on it, so a drag begun then
+  // is not lost; another page, cleared until it is drawn, takes none.
+  const [drawnPage, setDrawnPage] = useState<number | null>(null);
+  const settledPage = frame.painted ? frame.page : drawnPage === frame.page ? drawnPage : null;
+  if (settledPage !== drawnPage) setDrawnPage(settledPage);
+  const drawn = settledPage === frame.page;
+  const box = state?.openedExample && drawn && state.current?.page === frame.page && sameSymbolPage(state.current, state.openedExample)
     ? state.openedExample.box : null;
   const focused = useRef<Box | null>(null);
   useEffect(() => {
@@ -503,7 +523,7 @@ export function CountSymbolSearchLayer({ frame }: { frame: ItemDetailPageFrame }
       focused.current = box;
     }
   }, [box, centre]);
-  if (!state?.current || state.current.page !== frame.page || !frame.painted) return null;
+  if (!state?.current || state.current.page !== frame.page || !drawn) return null;
   const example = state.selection.example;
   const exclusions = state.selection.exclusions.filter((area) => sameSymbolPage(state.current, area));
   return (

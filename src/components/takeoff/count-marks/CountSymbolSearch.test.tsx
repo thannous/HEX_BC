@@ -1,0 +1,117 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// The search by example's rectangle on the plan: the example and the legend framed by a drag over the sheet, on fictional
+// marks served by a reader double.
+
+import { CountMarksLayer } from "@/components/takeoff/count-marks/CountMarksLayer";
+import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
+import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
+import { CountSymbolSearchLayer, CountSymbolSearchScope, CountSymbolSearchTools } from "@/components/takeoff/count-marks/CountSymbolSearch";
+import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import type { ItemDetailReading } from "@/lib/takeoff/item-detail";
+import type { CountMarksReader } from "@/lib/takeoff/count-marks-client";
+import type { CountMarksView } from "@/lib/takeoff/count-marks-contracts";
+
+const PROJECT = "e0000000-0000-4000-8000-000000000001";
+const ANSWER = "a0000000-0000-4000-8000-000000000001";
+const ITEM = "b0000000-0000-4000-8000-000000000001";
+const JOB = "f0000000-0000-4000-8000-000000000001";
+const VIEWER = "c0000000-0000-4000-8000-000000000001";
+const SIZE = { width: 1000, height: 500 };
+
+const view: CountMarksView = {
+  answerId: ANSWER, page: 2, revision: 3,
+  geometry: { version: 1, view_box: [0, 0, 1000, 500], rotation: 0, user_unit: 1, width: 1000, height: 500, plan_file_id: JOB, plan_generation: null },
+  total: 0, loaded: 0, nextAfter: null, marks: [],
+  summary: { revision: 3, unit: "u", counted: true, proposed: 0, toAttribute: 0, retained: 0, removed: 0, pending: 0, reread: 0,
+    scopePages: 1, verifiedPages: 0, quantity: null, state: "to_check", pages: [] },
+  edit: { allowed: true, reason: null }, viewerId: VIEWER, names: {},
+};
+
+const reader = {
+  readPage: vi.fn(async () => view),
+  edit: vi.fn(),
+  readHistory: vi.fn(async () => ({ answerId: ANSWER, events: [], next: null, viewerId: VIEWER, names: {} })),
+  readTargets: vi.fn(async () => ({ answerId: ANSWER, targets: [] })),
+} as unknown as CountMarksReader;
+
+const answer: CountMarksAnswer = { answerId: ANSWER, jobId: JOB, scopePages: [2] };
+const readings = [{ planKey: "plan", sent: false, answer: { answerId: ANSWER, jobId: JOB, searchedPages: [2], unreadablePages: [] } }] as unknown as ItemDetailReading[];
+
+function frame(values: Partial<ItemDetailPageFrame> = {}): ItemDetailPageFrame {
+  return { page: 2, size: SIZE, geometry: { viewBox: [0, 0, 1000, 500], rotation: 0, userUnit: 1 }, scale: 1, offset: { x: 0, y: 0 },
+    frame: { width: 1000, height: 500 }, centre: vi.fn(), painted: true, ...values };
+}
+
+function Screen({ pageFrame }: { pageFrame: ItemDetailPageFrame }) {
+  return (
+    <CountMarksScope projectId={PROJECT} answer={answer} page={2} itemLabels={{}} reader={reader} defaultPanelOpen={false}>
+      <CountSymbolSearchScope projectId={PROJECT} itemId={ITEM} source={{ answerId: ANSWER, page: 2 }} readings={readings}
+        onSaved={() => {}} onPage={() => {}}>
+        <CountSymbolSearchTools />
+        <CountMarksLayer frame={pageFrame} />
+        <CountSymbolSearchLayer frame={pageFrame} />
+        <CountMarksPanel />
+      </CountSymbolSearchScope>
+    </CountMarksScope>
+  );
+}
+
+// The rectangle is drawn over the sheet: a pointer position is read against its box, here the sheet at the frame's scale.
+function sheetBox(element: Element, pageFrame: ItemDetailPageFrame) {
+  vi.spyOn(element, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, x: 0, y: 0, width: SIZE.width * pageFrame.scale,
+    height: SIZE.height * pageFrame.scale, right: SIZE.width * pageFrame.scale, bottom: SIZE.height * pageFrame.scale, toJSON: () => ({}) });
+}
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("the search by example's rectangle", () => {
+  // Written with the fix (redrawn detail): starting the tool grows its card above the toolbar, which refits the sheet; the
+  // sheet then drew itself again at its new scale and the rectangle left the plan meanwhile, so a drag begun then was lost
+  // and the rectangle came back empty, the example never framed.
+  it("keeps its rectangle on the sheet while the sheet draws itself again, and frames the example dragged meanwhile", async () => {
+    const drawn = frame();
+    const { rerender } = render(<Screen pageFrame={drawn} />);
+    const start = await screen.findByRole("button", { name: "Encadrer le symbole" });
+    fireEvent.click(start);
+    expect(screen.getByRole("group", { name: "Rectangle de l’exemple" })).toBeInTheDocument();
+
+    // Fitted again to the room the panels leave: the same page, drawn again at another scale.
+    const redrawing = frame({ scale: 0.9, painted: false });
+    rerender(<Screen pageFrame={redrawing} />);
+    const rectangle = screen.getByRole("group", { name: "Rectangle de l’exemple" });
+    sheetBox(rectangle, redrawing);
+    fireEvent.pointerDown(rectangle, { button: 0, isPrimary: true, pointerId: 1, clientX: 90, clientY: 45 });
+    rerender(<Screen pageFrame={frame({ scale: 0.9 })} />);
+    fireEvent.pointerUp(screen.getByRole("group", { name: "Rectangle de l’exemple" }), { button: 0, isPrimary: true, pointerId: 1, clientX: 135, clientY: 90 });
+
+    expect(screen.queryByRole("group", { name: "Rectangle de l’exemple" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Changer d’exemple" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Exclure une zone de légende" })).toBeInTheDocument();
+  });
+
+  // Written with the fix (redrawn detail): the marks' panel starts folded in the detail, and what the rectangle waits
+  // for was said on the tool's card, which grew by a line and refitted the plan under the gesture.
+  it("opens the marks' panel with the tool, which says what the rectangle waits for until it is drawn", async () => {
+    render(<Screen pageFrame={frame()} />);
+    const panel = await screen.findByTestId("reperes-panneau");
+    expect(panel).not.toBeVisible();
+    fireEvent.click(await screen.findByRole("button", { name: "Encadrer le symbole" }));
+    expect(panel).toBeVisible();
+    expect(within(panel).getByText("Tracez un rectangle serré autour du symbole sur la feuille.")).toHaveAttribute("role", "status");
+    fireEvent.keyDown(screen.getByRole("group", { name: "Rectangle de l’exemple" }), { key: "Escape" });
+    expect(within(panel).queryByText("Tracez un rectangle serré autour du symbole sur la feuille.")).not.toBeInTheDocument();
+  });
+
+  it("leaves the plan when the sheet shown is another page", async () => {
+    const { rerender } = render(<Screen pageFrame={frame()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Encadrer le symbole" }));
+    expect(screen.getByRole("group", { name: "Rectangle de l’exemple" })).toBeInTheDocument();
+    act(() => rerender(<Screen pageFrame={frame({ page: 7, painted: false })} />));
+    expect(screen.queryByRole("group", { name: "Rectangle de l’exemple" })).not.toBeInTheDocument();
+  });
+});
