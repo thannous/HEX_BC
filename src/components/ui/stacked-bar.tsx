@@ -63,3 +63,8 @@ export function StackedBar({ segments, label, className }: Readonly<{
     </div>
   )
 }
+
+/** The colour of a part, for a legend that lists the parts beside the bar. Decorative: the label names the part. */
+export function StackedBarSwatch({ tone, className }: Readonly<{ tone: StackedBarSegment["tone"]; className?: string }>) {
+  return <span aria-hidden="true" data-segment={tone} className={cn("inline-block size-2 shrink-0", TONE[tone], className)} />
+}

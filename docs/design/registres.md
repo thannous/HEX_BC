@@ -16,8 +16,13 @@ La direction « Papier & instruments » a deux registres. Un écran en choisit u
 |---|---|---|
 | `StateSign` (`ui/state-sign`) | Un état : validé, proposé, bloquant, saisie manuelle. Toujours à côté de son mot. | `<StateSign kind="proposed" />À valider` |
 | `Badge` (`ui/badge`) | Une étiquette d'état ou de catégorie : fond teinté, texte sombre de la même teinte. | `<Badge variant="warning">À trancher</Badge>` |
-| `KeyFigure` (`ui/key-figure`) | Le chiffre clé d'une carte ou d'un panneau, avec sa ligne méta, son unité et sa note. | `<KeyFigure size="atelier" label="Eau froide" value="48,60" unit="ml mesurés" />` |
-| `StackedBar` (`ui/stacked-bar`) | Les parts d'un total sur un filet de 6 px, nommé et décrit. | `<StackedBar label="Répartition" segments={[{ value: 26, tone: "ink", label: "Fournitures" }]} />` |
+| `KeyFigure` (`ui/key-figure`) | Le chiffre clé d'une carte ou d'un panneau, avec sa ligne méta, son unité et sa note ; `tone` s'il dit un état. | `<KeyFigure size="atelier" label="Eau froide" value="48,60" unit="ml mesurés" />` |
+| `KeyFigureGrid` (`ui/key-figure-grid`) | Les chiffres d'une période, filets entre eux. | `<KeyFigureGrid>{figures}</KeyFigureGrid>` |
+| `StackedBar` (`ui/stacked-bar`) | Les parts d'un total sur un filet de 6 px, nommé et décrit ; `StackedBarSwatch` pour sa légende. | `<StackedBar label="Répartition" segments={[{ value: 26, tone: "ink", label: "Fournitures" }]} />` |
+| `RegisterPageHeader` (`ui/register-page-header`) | L'en-tête d'une page de synthèse : méta, titre, étiquette, actions. | `<RegisterPageHeader meta="Administration" title="Suivi" />` |
+| `RegisterCard` (`ui/register-card`) | Une carte posée nommée par son titre, avec son fait et son pied ; `RegisterTableScroll` et `RegisterCardNote` pour son tableau ou sa phrase vide. | `<RegisterCard flush title="Réseaux" fact="8 postes">` |
+| `CellInput` (`ui/cell-input`) | Un champ lu comme une cellule de tableau. | `<CellInput aria-label="Unité" value={unit} />` |
+| `StickyActionBar` (`ui/sticky-action-bar`) | Les actions d'une longue page au pied de l'écran, l'état du travail à gauche. | `<StickyActionBar label="Publication" status={state}>` |
 | `DefinitionList` (`ui/definition-list`) | Le détail d'un chiffre ou d'une sélection : terme à gauche, valeur à droite. | `<DefinitionList items={[{ term: "Écart", value: "+2,60 ml", tone: "warning" }]} />` |
 | `OneLine` (`ui/one-line`) | Un nom de fichier ou un libellé long : une ligne, le texte entier en titre. | `<OneLine>{plan.fileName}</OneLine>` |
 | `.typo-meta`, `.typo-data` | La ligne méta (mono 11, capitales) ; les quantités, repères et sources (mono 12, tabulaire). | `<span className="typo-data">48,60 ml</span>` |
