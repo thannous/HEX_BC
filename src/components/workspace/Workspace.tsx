@@ -19,7 +19,11 @@ const NARROW_WORKSPACE_REM = 64;
 
 /** A bottom sheet under 64rem: how the frame folds it and opens it again, when the member last used it and whether a
  *  screen holds it as it is. */
-type WorkspaceSheet = { fold: () => void; unfold: () => void; usedAt: () => number; held: () => boolean };
+type WorkspaceSheet = {
+  fold: () => void; unfold: () => void; usedAt: () => number; held: () => boolean;
+  /** Marks the sheet used now (a hold that ends). */
+  touch?: () => void;
+};
 /** The sheets of a Workspace: those open, by the identity of their panel, and those the frame folded, with the sheet it
  *  folded each one for. The frame alone knows its folds: a sheet is never asked. */
 type WorkspaceSheets = {
@@ -83,8 +87,18 @@ export function useWorkspaceSheet(open: boolean, sheet: WorkspaceSheet) {
   const held = sheet.held();
   const latest = React.useRef({ sheet, open, narrow, mounted: true });
   React.useLayoutEffect(() => { latest.current = { ...latest.current, sheet, open, narrow }; });
-  // Before the passive cleanups below: a sheet that leaves the page counts as folded.
-  React.useLayoutEffect(() => () => { latest.current.mounted = false; }, []);
+  // Mounted again too (StrictMode's second mount, a Suspense boundary shown again): dev and production alike. Before
+  // the passive cleanups below: a sheet that leaves the page counts as folded.
+  React.useLayoutEffect(() => {
+    latest.current.mounted = true;
+    return () => { latest.current.mounted = false; };
+  }, []);
+  // A hold that ends leaves its sheet the one used last: its task just ended there (a trace drawn, a symbol found).
+  const heldBefore = React.useRef(held);
+  React.useEffect(() => {
+    if (heldBefore.current && !held) latest.current.sheet.touch?.();
+    heldBefore.current = held;
+  }, [held]);
   React.useEffect(() => {
     if (!narrow || !open || !sheets) return;
     const self: WorkspaceSheet = {
@@ -125,8 +139,11 @@ export function useWorkspaceSheet(open: boolean, sheet: WorkspaceSheet) {
     if (narrow || !sheets?.folded.delete(id)) return;
     latest.current.sheet.unfold();
   }, [narrow, sheets, id]);
-  // Gone from the page: the frame forgets its fold of it.
-  React.useEffect(() => () => { sheets?.folded.delete(id); }, [sheets, id]);
+  // Gone from the page while the frame had folded it: its fold ends with it, and the screen is told, so a fold of the
+  // frame never outlives what it was made for.
+  React.useEffect(() => () => {
+    if (sheets?.folded.delete(id)) latest.current.sheet.unfold();
+  }, [sheets, id]);
 }
 
 /**
@@ -145,6 +162,7 @@ export function useWorkspaceToolSheet(open: boolean, close: () => void, held = f
   }, [open]);
   useWorkspaceSheet(open, {
     fold: close, unfold: () => {}, usedAt: () => used.current, held: () => held,
+    touch: () => { used.current = nextSheetUse(); },
   });
 }
 
@@ -204,6 +222,13 @@ export function Workspace({
   usePageAlone(planOnly);
   useFocusLeavesHiddenParts(planOnly, toggleRef);
   const [sheets] = React.useState<WorkspaceSheets>(() => ({ open: new Map(), folded: new Map() }));
+  // The frame leaves (a viewer mounted again, another frame in its place): its folds end with it, every one told to its
+  // screen, before its sheets' own cleanups run (a deleted tree's cleanups run parent first).
+  React.useEffect(() => () => {
+    const folds = [...sheets.folded.values()];
+    sheets.folded.clear();
+    for (const fold of folds) fold.sheet.unfold();
+  }, [sheets]);
   const context = React.useMemo(() => ({ narrow, sheets }), [narrow, sheets]);
   const resizable = endResize && end && !narrow ? endResize : null;
   const widest = resizable ? widestEnd(layout, resizable.min) : null;

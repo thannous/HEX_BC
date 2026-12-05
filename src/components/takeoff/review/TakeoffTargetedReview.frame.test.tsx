@@ -190,8 +190,10 @@ describe("TakeoffTargetedReview under 64rem, one sheet at a time", () => {
     expect(decision).toHaveFocus();
     fireEvent.keyDown(decision, { key: "ArrowDown" });
     expect(selected()).toHaveTextContent("Réseau fictif B");
-    // Told once, from the panel that shows it.
-    expect(within(decision).getByRole("status")).toHaveTextContent("Ligne 2 sur 3 : Réseau fictif B");
+    // Told once, by the screen's own status, which no sheet folds.
+    const told = screen.getAllByRole("status").filter((status) => status.textContent === "Ligne 2 sur 3 : Réseau fictif B");
+    expect(told).toHaveLength(1);
+    expect(decision).not.toContainElement(told[0]);
 
     // E acts on the line « Décision » shows (the write mocked).
     fireEvent.keyDown(decision, { key: "e" });
@@ -232,7 +234,8 @@ describe("TakeoffTargetedReview under 64rem, one sheet at a time", () => {
     expect(list).toHaveFocus();
     fireEvent.keyDown(list, { key: "ArrowDown" });
     expect(selected()).toHaveTextContent("Réseau fictif B");
-    expect(within(screen.getByRole("complementary", { name: "Décision" })).getByRole("status")).toBeEmptyDOMElement();
+    // The list says its line itself: nothing else tells it.
+    expect(screen.queryAllByRole("status").filter((status) => status.textContent?.startsWith("Ligne 2 sur 3"))).toEqual([]);
   });
 
   // The frame's review, round 2: the frame folded « Décision » without its screen knowing, so choosing another line, or
@@ -319,9 +322,9 @@ describe("TakeoffTargetedReview, why the send waits", () => {
     expect(sendNote()).toHaveTextContent("Ce métré est accessible en lecture seule.");
     fireEvent.click(screen.getByRole("button", { name: "Plan seul" }));
     expect(screen.getByRole("button", { name: "Afficher l’interface" })).toBeInTheDocument();
+    // It warns: « Plan seul » keeps it beside the disabled send.
     expect(send).toBeVisible();
     expect(sendNote()).toBeVisible();
-    expect(sendNote()).toHaveAttribute("data-tone", "warning");
   });
 
   // Round 2 of the lot's review: passing states (loading, saving) flashed as warnings in « Plan seul ».
@@ -334,7 +337,8 @@ describe("TakeoffTargetedReview, why the send waits", () => {
     await screen.findByRole("region", { name: "Lecture vectorielle du plan" });
     await waitFor(() => expect(sendNote()).toHaveTextContent("Chargement du rapprochement DPGF…"));
     const note = sendNote();
-    expect(note).toHaveAttribute("data-tone", "neutral");
+    expect(note).toBeVisible();
+    // A passing state does not warn: « Plan seul » takes it away with the interface.
     fireEvent.click(screen.getByRole("button", { name: "Plan seul" }));
     expect(note).not.toBeVisible();
 
@@ -342,7 +346,7 @@ describe("TakeoffTargetedReview, why the send waits", () => {
     await act(async () => fail(new Error("indisponible")));
     await waitFor(() => expect(note).toHaveTextContent("Rapprochement DPGF indisponible : rechargez la revue avant l’application."));
     expect(sendNote()).toBe(note);
-    expect(note).toHaveAttribute("data-tone", "warning");
+    // Now it warns: « Plan seul » still on, it shows.
     expect(note).toBeVisible();
   });
 });

@@ -5,6 +5,7 @@ import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  useWorkspacePanels,
   Workspace,
   WorkspacePanel,
   WorkspaceNote,
@@ -208,11 +209,11 @@ describe("WorkspacePanel", () => {
   it("follows the screen when it controls the collapse", async () => {
     const user = userEvent.setup();
     function Controlled() {
-      const [collapsed, setCollapsed] = React.useState(true);
+      const panels = useWorkspacePanels(["details"], { details: false });
       return (
         <>
-          <button type="button" onClick={() => setCollapsed(false)}>Sélectionner un tuyau</button>
-          <WorkspacePanel title="Propriétés" collapsed={collapsed} onCollapsedChange={setCollapsed}>détails</WorkspacePanel>
+          <button type="button" onClick={() => panels.set("details", true)}>Sélectionner un tuyau</button>
+          <WorkspacePanel title="Propriétés" control={panels.control("details")}>détails</WorkspacePanel>
         </>
       );
     }
@@ -227,11 +228,12 @@ describe("WorkspacePanel", () => {
 
   it("keeps a locked panel as it is, its heading reachable and saying why it does not act", async () => {
     const user = userEvent.setup();
-    const onCollapsedChange = vi.fn();
+    const set = vi.fn();
+    const control = (choice: boolean) => ({ choice, frameFolded: false, opened: 0, set, frame: () => undefined });
     const reason = "Indisponible pendant le suivi d’une conduite.";
     const { rerender } = render(<>
-      <WorkspacePanel title="Réglages" collapsed={false} onCollapsedChange={onCollapsedChange} locked={reason}>réglages</WorkspacePanel>
-      <WorkspacePanel title="Postes" collapsed onCollapsedChange={onCollapsedChange} locked={reason}>postes</WorkspacePanel>
+      <WorkspacePanel title="Réglages" control={control(true)} locked={reason}>réglages</WorkspacePanel>
+      <WorkspacePanel title="Postes" control={control(false)} locked={reason}>postes</WorkspacePanel>
     </>);
     const settings = screen.getByRole("button", { name: "Réglages" });
     const posts = screen.getByRole("button", { name: "Postes" });
@@ -252,14 +254,14 @@ describe("WorkspacePanel", () => {
     expect(screen.getByText("réglages")).toBeVisible();
     expect(posts).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByText("postes")).not.toBeVisible();
-    expect(onCollapsedChange).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
 
-    rerender(<WorkspacePanel title="Postes" collapsed onCollapsedChange={onCollapsedChange}>postes</WorkspacePanel>);
+    rerender(<WorkspacePanel title="Postes" control={control(false)}>postes</WorkspacePanel>);
     const unlocked = screen.getByRole("button", { name: "Postes" });
     expect(unlocked).not.toHaveAttribute("aria-disabled");
     expect(unlocked).not.toHaveAccessibleDescription();
     await user.click(unlocked);
-    expect(onCollapsedChange).toHaveBeenCalledWith(false);
+    expect(set).toHaveBeenCalledWith(true);
   });
 });
 

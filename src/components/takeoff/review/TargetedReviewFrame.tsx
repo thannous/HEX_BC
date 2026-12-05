@@ -2,13 +2,16 @@
 
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useState, type ReactNode, type RefObject } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 
-import { useAtelierLayout, useFrameFolds, type AtelierLayout, type AtelierPanelName } from "@/components/takeoff/atelier/atelier-layout";
+import { useAtelierLayout, type AtelierLayout, type AtelierPanelName } from "@/components/takeoff/atelier/atelier-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { StateSign } from "@/components/ui/state-sign";
-import { Workspace, WorkspaceFreeArea, WorkspaceNote, WorkspacePanel, WorkspaceStrip, type WorkspaceEndResize, type WorkspacePanelChange } from "@/components/workspace";
+import {
+  useWorkspacePanels, Workspace, WorkspaceFreeArea, WorkspaceNote, WorkspacePanel, WorkspaceStrip, type WorkspaceEndResize,
+  type WorkspacePanelControl,
+} from "@/components/workspace";
 import { plural } from "@/lib/text/plural";
 
 import styles from "./targeted-review.module.css";
@@ -25,9 +28,12 @@ export const TARGETED_DECISION_TITLE = "Décision";
 export type TargetedPanelName = AtelierPanelName | "coverage";
 export type TargetedPanels = {
   layout: AtelierLayout;
+  /** Whether each panel shows open now (a fold of the frame included). */
   open: Record<TargetedPanelName, boolean>;
-  /** The member's or the screen's change, or the frame's (`change.byFrame`): see useFrameFolds. */
-  set: (panel: TargetedPanelName, open: boolean, change?: WorkspacePanelChange) => void;
+  /** The member's or the screen's choice: it opens a panel the frame folded. */
+  set: (panel: TargetedPanelName, open: boolean) => void;
+  /** The control to give the panel's WorkspacePanel; `held`: a task holds it so. */
+  control: (panel: TargetedPanelName, held?: boolean) => WorkspacePanelControl;
 };
 
 /** The lines and the decision side by side from 64rem; under it, the plan first, each panel a sheet on demand, one at a
@@ -50,21 +56,14 @@ const PANEL_NAMES = Object.keys(PANEL_DEFAULTS.wide) as TargetedPanelName[];
  */
 export function useTargetedPanels(root: RefObject<HTMLElement | null>, surfaceRequest: string | null, lineChosen: boolean): TargetedPanels {
   const layout = useAtelierLayout(root, true);
-  const [choices, setChoices] = useState<Partial<Record<TargetedPanelName, boolean>>>(() => surfaceRequest ? { settings: true } : {});
+  const defaults = { ...PANEL_DEFAULTS[layout], poste: PANEL_DEFAULTS[layout].poste && lineChosen };
+  const panels = useWorkspacePanels(PANEL_NAMES, defaults, surfaceRequest ? { settings: true } : {});
   const [namedSurface, setNamedSurface] = useState(surfaceRequest);
   if (surfaceRequest !== namedSurface) {
     setNamedSurface(surfaceRequest);
-    if (surfaceRequest) setChoices((current) => ({ ...current, settings: true }));
+    if (surfaceRequest) panels.set("settings", true);
   }
-  const [folds, note] = useFrameFolds<TargetedPanelName>();
-  const set = useCallback((panel: TargetedPanelName, open: boolean, change?: WorkspacePanelChange) => {
-    if (note(panel, open, change)) return;
-    setChoices((current) => current[panel] === open ? current : { ...current, [panel]: open });
-  }, [note]);
-  const defaults = { ...PANEL_DEFAULTS[layout], poste: PANEL_DEFAULTS[layout].poste && lineChosen };
-  const open = Object.fromEntries(PANEL_NAMES.map((name) => [name, !folds.has(name) && (choices[name] ?? defaults[name])])) as
-    Record<TargetedPanelName, boolean>;
-  return { layout, open, set };
+  return { layout, open: panels.open as Record<TargetedPanelName, boolean>, set: panels.set, control: panels.control };
 }
 
 /**
@@ -156,8 +155,7 @@ export function TargetedReviewWorkspace({ panels, strip, notice, lines, linesCou
   coverageCount: ReactNode; decision: ReactNode; canvas: ReactNode; endResize: WorkspaceEndResize;
 }>) {
   const panel = (name: TargetedPanelName) => ({
-    collapsed: !panels.open[name],
-    onCollapsedChange: (collapsed: boolean, change?: WorkspacePanelChange) => panels.set(name, !collapsed, change),
+    control: panels.control(name),
   });
   return (
     <Workspace canvasLabel="Plan" topEnd={strip} notice={notice} canvas={<TargetedReviewCanvasMessage>{canvas}</TargetedReviewCanvasMessage>}

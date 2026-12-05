@@ -10,7 +10,8 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { StackedBar } from "@/components/ui/stacked-bar";
 import { StateSign } from "@/components/ui/state-sign";
 import {
-  bareKeyMayDecide, useWorkspaceNarrow, Workspace, WorkspaceNote, WorkspacePanel, WorkspaceStrip, WorkspaceToolAction, workspaceContent,
+  bareKeyMayDecide, useWorkspaceNarrow, useWorkspacePanel, Workspace, WorkspaceNote, WorkspacePanel, WorkspaceStrip, WorkspaceToolAction,
+  workspaceContent,
 } from "@/components/workspace";
 import { useTakeoffLab } from "@/components/takeoff/lab/TakeoffLabShell";
 import { LabScreens, LabShellNote, LabStateStrip } from "@/components/takeoff/lab/LabTop";
@@ -131,6 +132,8 @@ export function LabVerdictsScreen() {
   const queue = useMemo(() => filtered.filter((element) => stateFilter === "todo" ? element.verdict === null && !skipped.has(element.id)
     : stateFilter === "good" ? element.verdict === "good" : stateFilter === "bad" ? element.verdict === "bad" : true), [filtered, stateFilter, skipped]);
   const current = queue.find((element) => element.id === currentId) ?? queue[0] ?? null;
+  // The member folds the answer for this element only; a fold of the frame stays the frame's from element to element.
+  const answer = useWorkspacePanel(!(current && foldedFor === current.id), (open) => setFoldedFor(open || !current ? null : current.id));
   const counts = useMemo(() => ({
     total: filtered.length,
     good: filtered.filter((element) => element.verdict === "good").length,
@@ -302,8 +305,7 @@ export function LabVerdictsScreen() {
         )}
         end={current ? (
           // Open whenever there is something to judge, at every width: the member may fold it for this element only.
-          <WorkspacePanel title="Réponse du modèle" bodyClassName={workspaceContent.flush} collapsed={foldedFor === current.id}
-            onCollapsedChange={(folded) => setFoldedFor(folded ? current.id : null)}>
+          <WorkspacePanel title="Réponse du modèle" bodyClassName={workspaceContent.flush} control={answer}>
             <article aria-label="Élément à juger" className="flex min-w-0 flex-col">
               <header className="flex flex-col gap-1 border-b border-border-subtle px-4 py-2">
                 <div className="flex min-w-0 items-center gap-2">

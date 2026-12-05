@@ -13,7 +13,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign } from "@/components/ui/state-sign";
 import { Textarea } from "@/components/ui/textarea";
-import { Workspace, WorkspaceNote, WorkspacePanel, WorkspaceToolButton, workspaceContent } from "@/components/workspace";
+import { useWorkspacePanels, Workspace, WorkspaceNote, WorkspacePanel, WorkspaceToolButton, workspaceContent } from "@/components/workspace";
 import { useTakeoffLab } from "@/components/takeoff/lab/TakeoffLabShell";
 import { LabScreens, LabShellNote, LabStateStrip } from "@/components/takeoff/lab/LabTop";
 import { LabField, LabHistoryPanel, LabStep } from "@/components/takeoff/lab/LabPanelParts";
@@ -44,6 +44,9 @@ function boxLabel(box: NormalizedBox) {
   return `Zone ${pct(box.width)} × ${pct(box.height)} % à (${pct(box.x)} %, ${pct(box.y)} %)`;
 }
 
+/** The one panel this screen opens itself: its results. */
+const RESULTS_PANEL = ["results"] as const;
+
 export function LabEssaiScreen() {
   const { state, refresh } = useTakeoffLab();
   const [documentId, setDocumentId] = useState(state.documents[0]?.id ?? "");
@@ -66,7 +69,8 @@ export function LabEssaiScreen() {
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [run, setRun] = useState<LabRun | null>(null);
   // The results' fold, once the member or a result decided it: a run just launched or shown opens them.
-  const [resultsFolded, setResultsFolded] = useState<boolean | undefined>(undefined);
+  // The results' panel: no choice at first (its default), the member's choice and the frame's fold apart.
+  const results = useWorkspacePanels(RESULTS_PANEL);
   const [history, setHistory] = useState<LabRunSummary[]>([]);
   const [resultsWidth, setResultsWidth] = useState(620);
   const pdfView = useLabPdfView();
@@ -204,7 +208,7 @@ export function LabEssaiScreen() {
       };
       const result = await labApi.launch(body);
       setRun(result);
-      setResultsFolded(false);
+      results.set("results", true);
       await Promise.all([refresh(), loadHistory()]);
     } catch (error) {
       setLaunchError(errorMessage(error));
@@ -216,7 +220,7 @@ export function LabEssaiScreen() {
   async function showRun(id: string) {
     try {
       setRun(await labApi.run(id));
-      setResultsFolded(false);
+      results.set("results", true);
     } catch (error) {
       setLaunchError(errorMessage(error));
     }
@@ -434,8 +438,7 @@ export function LabEssaiScreen() {
           <WorkspacePanel
             title="Résultats bruts"
             bodyClassName={workspaceContent.flush}
-            collapsed={resultsFolded}
-            onCollapsedChange={setResultsFolded}
+            control={results.control("results")}
             actions={run?.status === "stopped" ? <Badge variant="warning"><StateSign kind="proposed" />Arrêté</Badge> : null}
           >
             {run ? (
