@@ -2,10 +2,10 @@
 
 import { useCallback, useId, useRef, useState } from "react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { OneLine } from "@/components/ui/one-line";
 import {
   Sheet,
   SheetClose,
@@ -13,6 +13,7 @@ import {
   SheetDescription,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { Textarea } from "@/components/ui/textarea";
 import {
   detectAnomalies,
@@ -20,9 +21,14 @@ import {
 } from "@/components/takeoff/TakeoffReviewTable";
 import type { ReviewItem } from "@/components/takeoff/TakeoffReviewPage";
 import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
-import { CONFIDENCE_LEVEL_LABELS, CONFIDENCE_LEVEL_VARIANTS, lineConfidence } from "@/lib/takeoff/quantity-review-policy";
-import { ChevronLeftIcon, ChevronRightIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import { CONFIDENCE_LEVEL_LABELS, lineConfidence, type QuantityConfidenceLevel } from "@/lib/takeoff/quantity-review-policy";
+import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { toNonEmptyString } from "@/lib/value-guards";
+
+import "./review/takeoff-review-register.css";
+
+// The shape of the sign tells the confidence levels apart without their colour; the word beside it names the level.
+const CONFIDENCE_SIGN: Record<QuantityConfidenceLevel, StateSignKind> = { high: "validated", medium: "proposed", low: "blocking" };
 
 type EvidencePanelProps = {
   item: ReviewItem;
@@ -265,11 +271,11 @@ export function EvidencePanel({
         onKeyDown={handleKeyDown}
         className="gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
       >
-        <div className="flex items-start justify-between gap-2 border-b border-border px-4 py-4">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <SheetTitle className="text-sm font-semibold">Preuve de l’item</SheetTitle>
-              <span className="text-xs text-muted-foreground">
+        <div className="flex items-start justify-between gap-2 border-b border-border px-6 py-4">
+          <div className="grid min-w-0 gap-1">
+            <div className="review-card-heading justify-start">
+              <SheetTitle className="text-lg font-semibold tracking-section">Preuve de l’item</SheetTitle>
+              <span className="typo-data text-muted-foreground">
                 {itemIndex + 1}/{totalItems}
               </span>
             </div>
@@ -298,46 +304,35 @@ export function EvidencePanel({
           </div>
         </div>
 
-        <div className="flex-1 space-y-6 overflow-y-auto px-4 py-4">
-          <div>
-            <p className="text-xs font-medium uppercase text-muted-foreground">
-              Désignation
-            </p>
-            <p className="mt-1 break-words text-sm text-foreground">
+        <div className="review-sections flex-1 content-start overflow-y-auto px-6 py-6">
+          <section>
+            <h3 className="review-subtitle">Désignation</h3>
+            <p className="break-words text-sm text-foreground">
               {item.designation || <span className="italic text-muted-foreground">Vide</span>}
             </p>
-          </div>
+          </section>
 
-          <div>
-            <p className="text-xs font-medium uppercase text-muted-foreground">
-              Confiance
-            </p>
-            <div className="mt-2">
-              <Badge variant={CONFIDENCE_LEVEL_VARIANTS[confidence.level]} size="sm">
-                {CONFIDENCE_LEVEL_LABELS[confidence.level]}
-                {item.confidence === null ? " · non évaluée" : ""}
-              </Badge>
-            </div>
+          <section>
+            <h3 className="review-subtitle">Confiance</h3>
+            <span className="review-state text-sm">
+              <StateSign kind={CONFIDENCE_SIGN[confidence.level]} />
+              {CONFIDENCE_LEVEL_LABELS[confidence.level]}
+              {item.confidence === null ? " · non évaluée" : ""}
+            </span>
             {confidence.reasons.length > 0 ? (
-              <ul aria-label="Raisons du niveau de confiance" className="mt-2 list-disc space-y-1 pl-6 text-xs text-foreground-secondary">
+              <ul aria-label="Raisons du niveau de confiance" className="mt-2 list-disc space-y-1 pl-6 text-xs text-muted-foreground">
                 {confidence.reasons.map((reason) => <li key={reason}>{reason}</li>)}
               </ul>
             ) : null}
-          </div>
+          </section>
 
           {(item.source_file_name || item.source_page !== null || signedDocumentHref) && (
-            <div>
-              <p className="text-xs font-medium uppercase text-muted-foreground">
-                Source
-              </p>
-              <p className="mt-1 break-words text-sm text-muted-foreground">
-                {item.source_file_name && (
-                  <span>{item.source_file_name}</span>
-                )}
+            <section>
+              <h3 className="review-subtitle">Source</h3>
+              <p className="typo-data flex min-w-0 items-baseline gap-2 text-muted-foreground">
+                {item.source_file_name ? <OneLine>{item.source_file_name}</OneLine> : null}
                 {item.source_page !== null && (
-                  <span className="ml-1">
-                    page {item.source_page}
-                  </span>
+                  <span className="shrink-0">page {item.source_page}</span>
                 )}
               </p>
               {signedDocumentHref && (
@@ -345,42 +340,37 @@ export function EvidencePanel({
                   href={signedDocumentHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-2 inline-flex text-xs font-medium text-info hover:underline"
+                  className="mt-2 inline-flex text-sm font-medium text-primary underline-offset-4 hover:underline"
                 >
                   Ouvrir le document source
                   <span className="sr-only"> (nouvel onglet)</span>
                 </a>
               )}
-            </div>
+            </section>
           )}
 
           {anomalies.length > 0 && (
-            <div className="rounded-control border border-warning-border bg-warning-subtle p-4">
-              <p className="flex items-center gap-2 text-xs font-medium text-warning">
-                <TriangleAlertIcon aria-hidden="true" className="size-4" />
+            <section>
+              <h3 className="review-subtitle review-state">
+                <StateSign kind="proposed" />
                 Anomalies détectées
-              </p>
-              <ul className="mt-2 list-disc space-y-1 pl-6 text-xs text-foreground-secondary">
+              </h3>
+              <ul className="list-disc space-y-1 pl-6 text-xs text-muted-foreground">
                 {anomalies.map((a) => (
                   <li key={a}>{ANOMALY_LABELS[a]}</li>
                 ))}
               </ul>
-            </div>
+            </section>
           )}
 
-          <div>
+          <section>
             <div className="flex items-center justify-between gap-2">
               {isEditing && !readOnly ? (
-                <label
-                  htmlFor={evidenceInputId}
-                  className="text-xs font-medium uppercase text-muted-foreground"
-                >
+                <label htmlFor={evidenceInputId} className="review-subtitle">
                   Preuve
                 </label>
               ) : (
-                <p className="text-xs font-medium uppercase text-muted-foreground">
-                  Preuve
-                </p>
+                <h3 className="review-subtitle">Preuve</h3>
               )}
               {!readOnly && !isEditing && (
                 <Button variant="link" size="xs" onClick={handleStartEdit}>
@@ -455,15 +445,15 @@ export function EvidencePanel({
                   </div>
                 ) : null}
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs text-muted-foreground">
+                  <span className="typo-data text-muted-foreground">
                     {editValue.length}/2000
                   </span>
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={handleCancelEdit}>
+                  <div className="review-actions">
+                    <Button variant="ghost" size="sm" onClick={handleCancelEdit}>
                       Annuler
                     </Button>
                     <Button
-                      variant="primary"
+                      variant="outline"
                       size="sm"
                       disabled={hasInvalidSourcePage}
                       onClick={handleSaveEvidence}
@@ -473,50 +463,50 @@ export function EvidencePanel({
                   </div>
                 </div>
               </div>
+            ) : item.evidence ? (
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+                {item.evidence}
+              </p>
             ) : (
-              <div className="mt-2">
-                {item.evidence ? (
-                  <div className="whitespace-pre-wrap rounded-control border border-border bg-surface-subtle px-4 py-2 text-sm leading-relaxed text-foreground-secondary">
-                    {item.evidence}
-                  </div>
-                ) : (
-                  <p className="text-sm italic text-muted-foreground">
-                    Aucune preuve disponible.
-                  </p>
-                )}
-              </div>
+              <p className="text-sm italic text-muted-foreground">
+                Aucune preuve disponible.
+              </p>
             )}
-          </div>
+          </section>
         </div>
 
         {requiresLocalizedProof && !verificationReadiness.canVerify ? (
           <div
             id={verificationStatusId}
-            className="mx-4 mb-4 rounded-control border border-warning-border bg-warning-subtle px-4 py-2 text-xs text-foreground-secondary"
+            className="review-note flex items-start gap-2 border-t border-border px-6 py-4 text-foreground"
             role="status"
           >
-            <span className="font-semibold">
-              {item.is_verified ? "Validation à reprendre : " : "Validation impossible : "}
+            <StateSign kind="proposed" className="mt-1" />
+            <span>
+              <span className="font-semibold">
+                {item.is_verified ? "Validation à reprendre : " : "Validation impossible : "}
+              </span>
+              {verificationReadiness.message}
+              {" "}
+              Utilisez « Modifier la preuve et la page » pour compléter la source.
             </span>
-            {verificationReadiness.message}
-            {" "}
-            Utilisez « Modifier la preuve et la page » pour compléter la source.
           </div>
         ) : null}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-4">
-          <span className="text-micro text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-6 py-4">
+          <span className="typo-meta">
             ← → naviguer · Échap fermer
           </span>
 
           {item.is_verified ? (
-            <Badge variant={hasInvalidRecordedVerification ? "warning" : "info"} size="sm">
+            <span className="review-state text-sm">
+              <StateSign kind={hasInvalidRecordedVerification ? "proposed" : "validated"} />
               {hasInvalidRecordedVerification ? "Validation incomplète" : "Validé"}
-            </Badge>
+            </span>
           ) : readOnly ? null : (
             <Button
               variant="primary"
-              size="sm"
+              size="lg"
               onClick={() => onMarkVerified(item.id)}
               disabled={!canVerify}
               aria-describedby={!canVerify ? verificationStatusId : undefined}
