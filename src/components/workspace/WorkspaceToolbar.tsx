@@ -88,8 +88,10 @@ export function WorkspaceTool({ value, label, icon, shortcut, disabled }: Readon
   );
 }
 
-/** A one-off action of the toolbar: fit to view, undo… */
-export function WorkspaceToolButton({ label, icon, shortcut, disabled, onClick }: Readonly<ToolContentProps & {
+/** A one-off action of the toolbar: fit to view, undo… With `pressed`, a toggle the screen keeps (the assistant
+ *  shown or hidden): announced as pressed and drawn in ink while it is on. */
+export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, onClick }: Readonly<ToolContentProps & {
+  pressed?: boolean;
   onClick: () => void;
 }>) {
   return (
@@ -97,7 +99,7 @@ export function WorkspaceToolButton({ label, icon, shortcut, disabled, onClick }
       label={label}
       shortcut={shortcut}
       icon={icon}
-      trigger={<ToolbarButton disabled={disabled} onClick={onClick} className={styles.tool} />}
+      trigger={<ToolbarButton disabled={disabled} onClick={onClick} aria-pressed={pressed} className={styles.tool} />}
     />
   );
 }

@@ -6,17 +6,19 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
-/** House pills (the legacy `.status-badge` look): rounded, semibold, optional status dot. */
+/** The tag of the brand system: a tinted ground with the dark text of its hue (each pair at least 4.5:1),
+ *  tag radius, medium weight, optional status dot. */
 const badgeVariants = cva(
-  "inline-flex w-fit shrink-0 items-center justify-center gap-2 overflow-hidden rounded-full border font-semibold whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3",
+  "inline-flex w-fit shrink-0 items-center justify-center gap-2 overflow-hidden rounded-tag border font-medium whitespace-nowrap [&>svg]:pointer-events-none [&>svg]:size-3",
   {
     variants: {
       variant: {
         neutral: "border-transparent bg-muted text-foreground-secondary",
-        info: "border-transparent bg-info-light text-info",
+        // The info tint carries the brand blue, as the affaire status of the board.
+        info: "border-transparent bg-info-light text-brand-blue",
         success: "border-transparent bg-success-light text-success",
         warning: "border-transparent bg-warning-light text-warning",
-        danger: "border-transparent bg-danger-light text-danger",
+        danger: "border-transparent bg-danger-subtle text-danger",
         brand: "border-transparent bg-primary/10 text-primary",
         accent: "border-transparent bg-brand-accent/10 text-brand-accent-dark",
         outline: "border-border bg-surface text-foreground-secondary",

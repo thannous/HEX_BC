@@ -23,6 +23,11 @@ export type WorkspacePanelProps = {
   onCollapsedChange?: (collapsed: boolean) => void;
   /** Buttons beside the heading (filter, add…). They stay visible while the panel is collapsed. */
   actions?: React.ReactNode;
+  /** A count beside the title, « 2 / 4 »: it describes the collapse button without renaming it. When the count
+   *  is part of what the title says, put it in `title` instead. */
+  count?: React.ReactNode;
+  /** Pinned under the scrolling body and shown only while the panel is open: a decision bar, previous / next. */
+  footer?: React.ReactNode;
   headingLevel?: 2 | 3;
   className?: string;
   bodyClassName?: string;
@@ -85,12 +90,15 @@ export function WorkspacePanel({
   collapsed,
   onCollapsedChange,
   actions,
+  count,
+  footer,
   headingLevel = 2,
   className,
   bodyClassName,
   children,
 }: Readonly<WorkspacePanelProps>) {
   const headingId = React.useId();
+  const countId = React.useId();
   const stored = useStoredCollapsed(persistKey);
   const narrow = useWorkspaceNarrow();
   const [localChoice, setLocalChoice] = React.useState<boolean | null>(null);
@@ -98,6 +106,8 @@ export function WorkspacePanel({
   const choice = persistKey ? localChoice ?? stored : localChoice;
   const isCollapsed = collapsed ?? choice ?? (narrow || defaultCollapsed);
   const Heading = headingLevel === 2 ? "h2" : "h3";
+  // Zero is a count worth showing.
+  const hasCount = count !== undefined && count !== null && count !== false && count !== "";
 
   const onOpenChange = (open: boolean) => {
     const next = !open;
@@ -120,16 +130,18 @@ export function WorkspacePanel({
     >
       <div className={styles.panelHeader}>
         <Heading id={headingId} className={styles.panelHeading}>
-          <CollapsibleTrigger className={styles.panelToggle}>
+          <CollapsibleTrigger className={styles.panelToggle} aria-describedby={hasCount ? countId : undefined}>
             <span className={styles.panelTitle}>{title}</span>
             <ChevronDown aria-hidden="true" className={cn(styles.panelChevron, "size-4")} />
           </CollapsibleTrigger>
         </Heading>
+        {hasCount ? <span id={countId} className={styles.panelCount}>{count}</span> : null}
         {actions ? <div className={styles.panelActions}>{actions}</div> : null}
       </div>
       <CollapsiblePanel keepMounted className={cn(styles.panelBody, bodyClassName)}>
         {children}
       </CollapsiblePanel>
+      {footer ? <div className={styles.panelFooter} hidden={isCollapsed}>{footer}</div> : null}
     </Collapsible>
   );
 }

@@ -6,6 +6,7 @@
 @import "tw-animate-css";
 @import "../styles/shadcn-utilities.css";
 @import "../styles/tokens.css";
+@import "../styles/registers.css";
 @import "../styles/shadcn-bridge.css";
 @import "../styles/animations.css";
 @import "../styles/print.css";

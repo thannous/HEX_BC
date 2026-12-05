@@ -1,0 +1,51 @@
+"use client";
+
+import * as React from "react";
+
+import { cn } from "@/lib/utils";
+
+import { WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
+import styles from "./workspace.module.css";
+
+/**
+ * The floating strip of the `topEnd` slot: what the screen is (« Résidence des Tilleuls · Métré ») and its main
+ * action. A pane of the F6 cycle; with a label, a group named by it.
+ */
+export function WorkspaceStrip({ label, children, className }: Readonly<{
+  /** Muted line before the actions. It may hold the page heading: <h1>…</h1>. */
+  label?: React.ReactNode;
+  children?: React.ReactNode;
+  className?: string;
+}>) {
+  const labelId = React.useId();
+  return (
+    <div
+      role={label ? "group" : undefined}
+      aria-labelledby={label ? labelId : undefined}
+      tabIndex={-1}
+      className={cn(styles.strip, className)}
+      {...{ [WORKSPACE_PANE_ATTRIBUTE]: "" }}
+    >
+      {label ? <div id={labelId} className={styles.stripLabel}>{label}</div> : null}
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A small floating note about the document, for the `notice` slot: loading, unavailable, a notice with one
+ * button. A status by default; « alert » for what interrupts the work. Keep the note mounted and change its
+ * text, so assistive technologies announce the change.
+ */
+export function WorkspaceNote({ tone = "neutral", role = "status", children, className }: Readonly<{
+  tone?: "neutral" | "warning" | "danger";
+  role?: "status" | "alert";
+  children: React.ReactNode;
+  className?: string;
+}>) {
+  return (
+    <div role={role} data-tone={tone} className={cn(styles.note, className)}>
+      {children}
+    </div>
+  );
+}

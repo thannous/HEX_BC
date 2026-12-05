@@ -61,6 +61,10 @@
   --reserve-dialog-close: 3.5rem;
   --reserve-input-action: 6rem;
   --journey-number-size: 34px;
+  /* Stacked bar (src/components/ui/stacked-bar.tsx): a thin rule, its segments parted by a hairline gap
+     finer than the spacing scale. */
+  --stacked-bar-block-size: 6px;
+  --stacked-bar-gap: 2px;
 
   /* Application shell (src/components/shell): header, left rail, page sidebar, status bar.
      The offsets say what the shell takes on each edge; fixed and sticky layers start from them. */
@@ -90,7 +94,16 @@
   --workspace-inset: var(--space-2);
   --workspace-panel-width-start: 18rem;
   --workspace-panel-width-end: 20rem;
+  /* Between 64rem and 80rem the columns narrow so the drawing keeps a useful width. */
+  --workspace-panel-width-start-compact: 16rem;
+  --workspace-panel-width-end-compact: 18rem;
   --workspace-panel-heading-block-size: 2rem;
+  /* A line inside a panel (workspaceContent.row): the atelier row of the brand system. */
+  --workspace-row-block-size: 2.25rem;
+  /* The canvas ground: the table, dotted like squared paper. */
+  --workspace-ground: var(--background);
+  --workspace-ground-dot: var(--border-strong);
+  --workspace-ground-pitch: var(--space-4);
   --workspace-tab-max-inline-size: 14rem;
   --workspace-sheet-max-block-size: 45cqb;
 
@@ -132,6 +145,7 @@
   --font-size-3xl: 2.25rem;    /* 36px — display */
   --font-size-4xl: 3.25rem;    /* 52px — display (brand Display H1) */
   --font-size-micro: 0.6875rem; /* 11px — meta line (brand Meta) */
+  --font-size-figure: 2rem;    /* 32px — key figure of a tool panel (atelier) */
 
   /* Interface roles for screens that opt into the shared type scale. */
   --type-caption: var(--font-size-2xs);

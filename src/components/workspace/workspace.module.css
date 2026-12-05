@@ -9,7 +9,10 @@
   block-size: 100%;
   inline-size: 100%;
   overflow: hidden;
-  background: var(--surface-subtle);
+  /* The table ground, dotted like squared paper: what a canvas leaves uncovered reads as the work surface. */
+  background-color: var(--workspace-ground);
+  background-image: radial-gradient(var(--workspace-ground-dot) 1px, transparent 1px);
+  background-size: var(--workspace-ground-pitch) var(--workspace-ground-pitch);
 }
 
 /* The canvas keeps its own pointer, scroll and zoom: the workspace never scrolls it. */
@@ -32,10 +35,22 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas:
     "top top top"
-    "start . end"
+    "start notice end"
     "start bottom end";
   gap: var(--workspace-inset);
   padding: var(--workspace-inset);
+  pointer-events: none;
+}
+
+/* The tabs at the start, the strip at the end. When both no longer fit, the strip wraps under the tabs and
+   stays at the end. */
+.topRow {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: top;
+  align-items: start;
+  gap: var(--workspace-inset);
+  min-inline-size: 0;
   pointer-events: none;
 }
 
@@ -51,9 +66,23 @@
   pointer-events: auto;
 }
 
+/* The tab strip scrolls sideways, so it may shrink; below 12rem the strip wraps instead. */
 .top {
-  grid-area: top;
+  flex: 1 1 12rem;
   align-items: start;
+}
+
+.topEnd {
+  flex: none;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+
+/* Centred over the canvas, under the top row: only the note takes the pointer. */
+.notice {
+  grid-area: notice;
+  align-items: start;
+  justify-content: center;
 }
 
 .start,
@@ -78,16 +107,28 @@
   justify-content: center;
 }
 
+/* Between 64rem and 80rem the side columns narrow, so the drawing between them keeps a useful width. */
+@container (64rem <= width < 80rem) {
+  .start {
+    inline-size: var(--workspace-panel-width-start-compact);
+  }
+
+  .end {
+    inline-size: var(--workspace-panel-width-end-compact);
+  }
+}
+
 /* A workspace narrower than 64rem (a tablet, or a laptop with the shell sidebar open) turns its side panels
    into bottom sheets: side by side above the toolbar, each capped at a share of the height, and collapsed to
-   their heading at first (useWorkspaceNarrow). The sheet rows shrink before the tabs and the toolbar do. */
+   their heading at first (useWorkspaceNarrow). The sheet rows shrink before the tabs and the toolbar do. The
+   notice spans the width under the top row, above the sheets. */
 @container (width < 64rem) {
   .overlay {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) minmax(0, auto) auto;
     grid-template-areas:
       "top top"
-      ". ."
+      "notice notice"
       "start end"
       "bottom bottom";
   }
@@ -112,7 +153,7 @@
     grid-template-rows: auto minmax(0, 1fr) minmax(0, auto) minmax(0, auto) auto;
     grid-template-areas:
       "top"
-      "."
+      "notice"
       "start"
       "end"
       "bottom";
@@ -131,7 +172,8 @@
   background: var(--surface);
   border: var(--border-width-thin) solid var(--border);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-lg);
+  /* « Flottant »: hairline and the medium shadow, as every part laid over the drawing. */
+  box-shadow: var(--shadow-md);
   color: var(--foreground);
   font-size: var(--type-body);
 }
@@ -202,6 +244,16 @@
   gap: var(--space-1);
 }
 
+.panelCount {
+  flex: none;
+  padding-inline: var(--space-2);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
 .panelBody {
   flex: 1 1 auto;
   min-block-size: 0;
@@ -209,6 +261,157 @@
   overscroll-behavior: contain;
   padding: var(--space-2);
   border-block-start: var(--border-width-thin) solid var(--border-subtle);
+}
+
+/* Pinned under the scrolling body: a decision bar, a previous / next pair. */
+.panelFooter {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-block-start: var(--border-width-thin) solid var(--border-subtle);
+}
+
+.panelFooter[hidden] {
+  display: none;
+}
+
+/* ---------- panel content (workspaceContent) ----------
+   After .panelBody, so `bodyClassName={workspaceContent.body}` replaces its padding. */
+
+.contentBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.contentSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.contentSectionTitle {
+  margin: 0;
+  font-family: var(--font-body-family);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-snug);
+}
+
+.contentRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--workspace-row-block-size);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-compact);
+}
+
+/* Data and marks keep their width; the label (the first child after the tick) takes the rest on one line. */
+.contentRow > * {
+  flex: none;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+
+.contentRow > :is(.contentTick + *, :first-child:not(.contentTick)) {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:is(button, a).contentRow {
+  inline-size: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+:is(button, a).contentRow:hover:not(.contentRowSelected) {
+  background: var(--muted);
+}
+
+.contentRow.contentRowSelected {
+  background: var(--secondary);
+}
+
+.contentTick {
+  flex: none;
+  inline-size: 0.75rem;
+  block-size: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--tick-color, var(--muted-foreground));
+}
+
+/* ---------- top strip and notice ---------- */
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  padding: var(--space-1);
+  background: var(--surface);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-md);
+}
+
+.strip:focus-visible {
+  outline-offset: -2px;
+}
+
+.stripLabel {
+  min-inline-size: 0;
+  padding-inline: var(--space-2);
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A heading given as the label keeps the strip's quiet line. */
+.stripLabel > :is(h1, h2, h3) {
+  display: inline;
+  margin: 0;
+  font: inherit;
+}
+
+.note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-inline-size: 100%;
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-md);
+  color: var(--foreground);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-compact);
+}
+
+.note[data-tone="warning"] {
+  background: var(--warning-subtle);
+  border-color: var(--warning-border);
+  color: var(--warning);
+}
+
+.note[data-tone="danger"] {
+  background: var(--danger-subtle);
+  border-color: var(--danger-border);
+  color: var(--danger);
 }
 
 /* ---------- document tabs ---------- */
@@ -304,7 +507,7 @@
   background: var(--surface);
   border: var(--border-width-thin) solid var(--border);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-md);
 }
 
 .toolGroup {
@@ -333,7 +536,8 @@
   color: var(--foreground);
 }
 
-.tool[data-pressed] {
+/* The pressed tool is ink: the active tool of a group, or a tool button the screen marks pressed. */
+.tool:is([data-pressed], [aria-pressed="true"]) {
   background: var(--action-primary);
   color: var(--action-primary-foreground);
 }
@@ -364,16 +568,18 @@
   }
 }
 
+/* The brand's pace: 180 ms for a panel, 120 ms for a hover. */
 @media (prefers-reduced-motion: no-preference) {
   .panelChevron {
-    transition: rotate 150ms ease;
+    transition: rotate 180ms ease;
   }
 
   .panelToggle,
   .tabItem,
-  .tool {
+  .tool,
+  .contentRow {
     transition:
-      background-color 150ms ease,
-      color 150ms ease;
+      background-color 120ms ease,
+      color 120ms ease;
   }
 }

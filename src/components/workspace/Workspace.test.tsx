@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   Workspace,
   WorkspacePanel,
+  WorkspaceNote,
+  WorkspaceStrip,
   WorkspaceTabs,
   WorkspaceTool,
   WorkspaceToolbar,
@@ -293,6 +295,80 @@ describe("WorkspaceTabs closing", () => {
 
     await user.keyboard("{F6}");
     expect(screen.getByRole("button", { name: "Calques" })).toHaveFocus();
+  });
+});
+
+describe("Workspace slots of the register kit", () => {
+  function Metre() {
+    return (
+      <Workspace
+        canvasLabel="Plan"
+        canvas={<button type="button">Zone du plan</button>}
+        top={<WorkspaceTabs label="Plans ouverts" tabs={DOCUMENTS} value="rdc" onValueChange={() => {}} onClose={() => {}} />}
+        topEnd={
+          <WorkspaceStrip label="Résidence des Tilleuls · Métré">
+            <button type="button">Reporter au devis</button>
+          </WorkspaceStrip>
+        }
+        notice={<WorkspaceNote>Lecture du plan en cours</WorkspaceNote>}
+        start={
+          <WorkspacePanel
+            title="Postes mesurés"
+            count="2 / 4"
+            footer={<button type="button">Valider 48,60 ml</button>}
+          >
+            <button type="button">Eau froide · PER 16</button>
+          </WorkspacePanel>
+        }
+      />
+    );
+  }
+
+  it("renders the strip at the top end, named by its label, and the notice as a status", () => {
+    render(<Metre />);
+    const strip = screen.getByRole("group", { name: "Résidence des Tilleuls · Métré" });
+    expect(within(strip).getByRole("button", { name: "Reporter au devis" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Lecture du plan en cours");
+  });
+
+  it("puts the strip in the F6 cycle, after the tabs", async () => {
+    const user = userEvent.setup();
+    render(<Metre />);
+    await user.keyboard("{F6}{F6}");
+    expect(screen.getByRole("tab", { name: "Plan RDC" })).toHaveFocus();
+    await user.keyboard("{F6}");
+    expect(screen.getByRole("button", { name: "Reporter au devis" })).toHaveFocus();
+    await user.keyboard("{F6}");
+    expect(screen.getByRole("button", { name: "Postes mesurés" })).toHaveFocus();
+  });
+
+  it("shows a panel's count beside its title, without renaming the panel", () => {
+    render(<Metre />);
+    const toggle = screen.getByRole("button", { name: "Postes mesurés" });
+    expect(screen.getByText("2 / 4")).toBeVisible();
+    expect(toggle).toHaveAccessibleDescription("2 / 4");
+  });
+
+  it("hides a panel's footer with its collapsed body", async () => {
+    const user = userEvent.setup();
+    render(<Metre />);
+    expect(screen.getByRole("button", { name: "Valider 48,60 ml" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Postes mesurés" }));
+    expect(screen.queryByRole("button", { name: "Valider 48,60 ml" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Eau froide · PER 16" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Postes mesurés" }));
+    expect(screen.getByRole("button", { name: "Valider 48,60 ml" })).toBeVisible();
+  });
+
+  it("announces a pressed tool button", () => {
+    render(
+      <WorkspaceToolbar label="Outils du plan">
+        <WorkspaceToolButton label="Assistant" icon={<Maximize aria-hidden="true" />} pressed onClick={() => {}} />
+      </WorkspaceToolbar>,
+    );
+    expect(screen.getByRole("button", { name: "Assistant" })).toHaveAttribute("aria-pressed", "true");
   });
 });
 

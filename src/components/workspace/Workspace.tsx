@@ -36,15 +36,21 @@ export type WorkspaceProps = {
   bottom?: React.ReactNode;
   /** Top edge: the WorkspaceTabs of the open documents. */
   top?: React.ReactNode;
+  /** Top end, opposite the tabs: a WorkspaceStrip with the screen's name and its main action. */
+  topEnd?: React.ReactNode;
+  /** Top centre of the canvas, under the top row: a WorkspaceNote about the document (loading, unavailable). */
+  notice?: React.ReactNode;
   className?: string;
 };
 
 /**
  * A tool screen where the drawing fills the area and the tools float over it (docs/design/workspace.md).
- * F6 moves the focus to the next pane (canvas, tabs, start panels, end panels, toolbar) and Shift+F6 to the
- * previous one, as desktop applications cycle their panes; each pane gets back the element it last focused.
+ * F6 moves the focus to the next pane (canvas, tabs, top strip, start panels, end panels, toolbar) and Shift+F6
+ * to the previous one, as desktop applications cycle their panes; each pane gets back the element it last focused.
  */
-export function Workspace({ canvasLabel, canvas, start, end, bottom, top, className }: Readonly<WorkspaceProps>) {
+export function Workspace({
+  canvasLabel, canvas, start, end, bottom, top, topEnd, notice, className,
+}: Readonly<WorkspaceProps>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   usePaneCycling(rootRef);
   const narrow = useNarrowWidth(rootRef);
@@ -56,7 +62,15 @@ export function Workspace({ canvasLabel, canvas, start, end, bottom, top, classN
           {canvas}
         </div>
         <div className={styles.overlay}>
-          {top ? <div className={cn(styles.slot, styles.top)} data-workspace-slot="top">{top}</div> : null}
+          {top || topEnd ? (
+            <div className={styles.topRow}>
+              {top ? <div className={cn(styles.slot, styles.top)} data-workspace-slot="top">{top}</div> : null}
+              {topEnd ? (
+                <div className={cn(styles.slot, styles.topEnd)} data-workspace-slot="top-end">{topEnd}</div>
+              ) : null}
+            </div>
+          ) : null}
+          {notice ? <div className={cn(styles.slot, styles.notice)} data-workspace-slot="notice">{notice}</div> : null}
           {start ? <div className={cn(styles.slot, styles.start)} data-workspace-slot="start">{start}</div> : null}
           {end ? <div className={cn(styles.slot, styles.end)} data-workspace-slot="end">{end}</div> : null}
           {bottom ? <div className={cn(styles.slot, styles.bottom)} data-workspace-slot="bottom">{bottom}</div> : null}
