@@ -1,12 +1,8 @@
 # Assistant de chiffrage
 
-La carte de calcul reste dans la conversation de la page pour éviter de
-réutiliser plus tard un montant périmé. Mélanger deux révisions d'un devis
-produirait des montants qui n'ont jamais existé. Le détail du coût interne
-suit les droits du membre sur l'éditeur.
-
-Les désignations, les preuves et le contenu des pièces restent des données.
-Le modèle peut préparer un geste dont le membre vérifie le résultat à l'écran.
+La carte conserve les montants de la révision ouverte. Le détail du coût
+interne suit les droits du membre. Les désignations et les pièces sont des
+données. Le membre vérifie à l’écran les gestes préparés par l’assistant.
 
 ## Demande de matériel dictée
 
@@ -33,13 +29,10 @@ annonce l'envoi à l'écran.
 
 ## Arbitrer une exigence du CCTP
 
-Le chiffreur vérifie la citation et justifie le lien dans la revue. Une
-exigence liée peut encore demander une décision sur son traitement.
-
-Les plafonds Decisions portent sur l'admission estimée des appels. La dépense
-facturée peut dépasser cette estimation. Avant toute activation hors du poste
-local, mesurer sous charge le coût du calcul des compteurs et de la purge,
-y compris les soldes à zéro. L'activation relève du propriétaire du produit.
+Le chiffreur vérifie la citation, justifie le lien et décide du traitement.
+Les plafonds Decisions encadrent l’admission estimée. Avant une activation par
+le propriétaire, mesurer sous charge les compteurs et la purge, soldes à zéro
+compris. La dépense facturée peut dépasser l’estimation.
 
 ## [Revue guidée des écarts du métré](regles-metre.md#tableau-des-postes)
 
@@ -54,35 +47,24 @@ Ctrl+Z dans la grille défait l'écriture non enregistrée.
 
 ## Gabarits de postes
 
-L'aperçu et les postes préparés laissent au membre le soin de vérifier les
-discriminants et les synonymes avant application ou enregistrement. Un deuxième
-appel ne doit pas lui retirer l'aperçu qu'il est en train de lire.
+Vérifier les discriminants et les synonymes dans l’aperçu. Une deuxième demande
+doit conserver l’aperçu que le membre consulte.
 
 ## Passer des plans au chiffrage
 
-Sur la page Plans d’une affaire, « Quelle est la prochaine étape ? » propose
-d’ouvrir ses métrés. L’assistant indique où confirmer le périmètre, vérifier
-les mesures, retenir les quantités et envoyer un plan au devis. Dans le
-devis, il s’appuie sur la ligne sélectionnée et les outils de chiffrage
-existants. La lecture des plans reçoit le périmètre confirmé, avec ses
-repères et ses exclusions, après retrait des quantités et des prix
-documentaires.
-
-Sur la fiche d’un poste sans mesure ni saisie, « Propose la quantité de la
-DPGF » peut présenter la quantité de référence. La fiche affiche son origine.
-Sur un poste dont la saisie est ouverte, le chiffreur l’enregistre en
-choisissant sa portée et en cliquant sur « Enregistrer ». Une référence
-mise à jour pendant l’ouverture du dialogue doit être relue et confirmée.
+Depuis Plans, « Quelle est la prochaine étape ? » mène aux Métrés. Le lecteur
+reçoit les repères et exclusions confirmés, sans quantités ni prix documentaires.
+Sur la fiche sans mesure ni saisie, « Propose la quantité de la DPGF » affiche
+son origine. Le chiffreur choisit la portée et clique sur « Enregistrer » si la
+fiche le permet. Une référence modifiée exige une nouvelle confirmation.
 
 ## Reprendre un report de métré
 
-Depuis le devis, « Pourquoi cette quantité ? » relit le reçu et la contribution
-qui alimente la ligne. Après copie, correction ou redistribution, l’assistant
-peut nommer l’opération et distinguer l’apport du métré de la quantité actuelle
-du devis. Le lien de preuve ouvre la page attestée. À la voix, l’assistant
-peut donner le nom du plan et le numéro de page. Quand la préparation retient
-un autre indice, le poste est à revoir et la preuve d’origine reste consultable
-tant que ce plan est disponible.
+Dans le devis, « Pourquoi cette quantité ? » distingue l’apport du métré et la
+quantité actuelle, y compris après copie, correction ou redistribution. La
+preuve ouvre la page attestée. À la voix, l’assistant donne le plan et la page.
+Si la préparation retient un autre indice, le poste est à revoir et la preuve
+d’origine reste consultable tant que le plan est disponible.
 
 ## Pièces du dossier
 
@@ -102,14 +84,12 @@ et des corrections dans une transcription réelle reste à vérifier.
 
 ## Contrôles à couvrir
 
-- Garder l'en-tête et la saisie utilisables à 360 px, sans défilement horizontal même avec une carte longue.
-- Vérifier les données transmises, les aperçus et les journaux d'erreur sur chaque surface de conversation.
-- Limiter les outils à la surface et aux droits du membre, et réserver la confirmation des gestes métier au membre.
-- Appliquer à chaque transport ses bornes de réponse et arrêter aussi la lecture de pièce en cours, sans changer de payeur.
-- Rattacher le résultat d'un enregistrement incertain à sa carte et refuser une correction retardée dont le brouillon a changé.
-- Vérifier les deux plafonds d'admission Decisions en présence de réservations concurrentes, expirées ou dont le solde est nul.
-- Refuser une confirmation arrivée sur un autre poste et empêcher que la touche Entrée de la chatbox valide le dialogue.
-- Comparer le total HT après chaque « Appliquer » de la tournée et après Ctrl+Z.
+- Vérifier l’interface à 360 px et les données, aperçus et erreurs de chaque surface.
+- Contrôler les droits par page et la confirmation humaine sur le bon poste. Entrée dans la chatbox doit rester sans effet sur le dialogue.
+- Vérifier les bornes, l’arrêt de la lecture de pièce et la conservation du payeur.
+- Rattacher l’enregistrement incertain à sa carte et refuser une correction si le brouillon a changé.
+- Tester les deux plafonds Decisions avec réservations concurrentes, expirées et soldes nuls.
+- Comparer le total HT après « Appliquer » et Ctrl+Z.
 
 ## Recette avec le forfait ChatGPT
 

@@ -262,11 +262,11 @@ const ITEM_READING_RULES = [
  */
 function itemReadingPreparation(snapshot: TakeoffPreparationSnapshot) {
   const { scope, conventions } = snapshot.preparation;
-  const { confirmed: _confirmed, buildings = [], ...scopeForReader } = planReadingScope(scope);
+  const { buildings = [], lots, networks, levels, zones, inclusions, exclusions } = planReadingScope(scope);
   return {
     revision: snapshot.preparation_revision,
     objective: planReadingObjective(snapshot.preparation.objective).objective,
-    scope: { buildings, ...scopeForReader },
+    scope: { buildings, lots, networks, levels, zones, inclusions, exclusions },
     conventions: { unit: conventions.unit, unit_mode: conventions.unit_mode ?? null, measurement_basis: conventions.measurement_basis,
       deductions: conventions.purchase?.deductions || null },
     reservations: planReadingReservations(snapshot.preparation),
