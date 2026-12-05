@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { UiMode } from "@/lib/ui-mode";
+import { REFERENTIEL_TABS, TARIFS_TABS } from "@/lib/navigation/section-tabs";
 import { UUID_PATTERN } from "@/lib/value-guards";
 import { AsteriskIcon, BellIcon, BuildingIcon, ChartLineIcon, DatabaseIcon, FileTextIcon, FolderIcon, HouseIcon, LayersIcon, SettingsIcon, ShoppingCartIcon, SquareCheckBigIcon, WrenchIcon } from "lucide-react";
 
@@ -82,8 +83,10 @@ const ORDERS_ITEM: NavItem = {
   ),
 };
 
+// The section opens on its first tab (section-tabs.ts); navId keeps it current on every tab.
 const REFERENTIEL_ITEM: NavItem = {
-  href: "/dashboard/referentiel",
+  href: REFERENTIEL_TABS[0].href,
+  navId: "referentiel",
   label: "Référentiel",
   description: "Données métier partagées",
   icon: (
@@ -92,7 +95,8 @@ const REFERENTIEL_ITEM: NavItem = {
 };
 
 const TARIFS_ITEM: NavItem = {
-  href: "/dashboard/tarifs",
+  href: TARIFS_TABS[0].href,
+  navId: "tarifs",
   label: "Tarifs",
   description: "Grilles fournisseurs et indices",
   icon: (

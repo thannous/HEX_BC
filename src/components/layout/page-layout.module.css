@@ -1,0 +1,101 @@
+/* The page template (page-layout.tsx): heading and tabs, then the content and its optional panel. */
+
+.page {
+  container: page / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-inline-size: 0;
+}
+
+.page[data-page-width="reading"] { max-inline-size: var(--page-width-reading); }
+.page[data-page-width="form"] { max-inline-size: var(--page-width-form); }
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+/* The template spaces its parts; the heading keeps no margin of its own here. */
+.head > header { margin: 0; }
+
+.body {
+  display: grid;
+  gap: var(--space-6);
+  min-inline-size: 0;
+}
+
+.content { min-inline-size: 0; }
+.aside { min-inline-size: 0; }
+
+/* Beside the content once both fit: the content keeps at least 40rem next to the panel. */
+@container page (width >= 64rem) {
+  .body[data-has-aside="true"] {
+    grid-template-columns: minmax(0, 1fr) var(--shell-aside-width);
+    align-items: start;
+  }
+
+  .aside {
+    position: sticky;
+    inset-block-start: calc(var(--shell-top-offset) + var(--space-4));
+  }
+}
+
+/* ---------- tabs ---------- */
+
+/* The line under the row stays whole: it is drawn by the frame, outside the faded scroller. */
+.tabsFrame {
+  min-inline-size: 0;
+  border-block-end: 1px solid var(--border);
+}
+
+.tabs {
+  position: relative;
+  min-inline-size: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* A row wider than the screen fades at its end: more tabs follow. The room after the last tab clears the fade once
+     scrolled to its last tab; on a wide screen the fade falls on empty space. */
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--space-8)), transparent);
+}
+
+.tabList {
+  display: flex;
+  gap: var(--space-1);
+}
+
+/* Room past the last tab, inside the scrolled content, so the fade never covers it once scrolled to the end. */
+.tabList::after { content: ""; flex: none; inline-size: var(--space-8); }
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 2.75rem;
+  padding-inline: var(--space-2);
+  border-block-end: 2px solid transparent;
+  color: var(--muted-foreground);
+  font-size: var(--type-body);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  transition: color 150ms ease, border-color 150ms ease;
+}
+
+.tab:hover { color: var(--foreground); }
+.tab[aria-current="page"] { border-block-end-color: var(--brand-accent); color: var(--primary); }
+.tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+.tabCount {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-tag);
+  background: var(--muted);
+  color: var(--foreground-secondary);
+  font-size: var(--type-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab { transition: none; }
+}

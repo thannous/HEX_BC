@@ -9,6 +9,9 @@ import { useConfirm } from "@/components/feedback/confirm-provider";
 import { EmptyState, EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
+import { PageLayout } from "@/components/layout/page-layout";
+import { PageTabs } from "@/components/layout/page-tabs";
+import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/section-tabs";
 import { PageSection } from "@/components/layout/page-section";
 import { TableFilterBar } from "@/components/TableFilterBar";
 import type { SortOption } from "@/components/TableFilterBar";
@@ -253,12 +256,8 @@ export default function SitesPage() {
     ) : null;
 
   return (
-    <div className="animate-fade-in">
+    <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} />} header={
       <PageHeader
-        breadcrumbs={[
-          { label: "Référentiel", href: "/dashboard/referentiel" },
-          { label: "Chantiers" },
-        ]}
         title="Chantiers"
         description="Gérez les sites de livraison et leurs contacts."
         actions={
@@ -274,6 +273,7 @@ export default function SitesPage() {
           </Button>
         }
       />
+    }>
 
       {noActiveCompany ? (
         <Alert variant="warning" className="mb-6">
@@ -589,6 +589,6 @@ export default function SitesPage() {
           </table>
         </div>
       </PageSection>
-    </div>
+    </PageLayout>
   );
 }

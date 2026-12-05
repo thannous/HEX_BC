@@ -156,7 +156,6 @@ export function SupplierReferenceQueue({ initialImportBatchId }: Readonly<{ init
     <div className="animate-fade-in">
       <PageHeader
         breadcrumbs={[
-          { label: "Référentiel", href: "/dashboard/referentiel" },
           { label: "Produits", href: "/dashboard/products" },
           { label: "Références à vérifier" },
         ]}
