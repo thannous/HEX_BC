@@ -61,10 +61,29 @@ function proofActionLabel(item: ReviewItem, requiresLocalizedProof: boolean) {
 
 export type ValidationRow = { item: ReviewItem; issues: string[] };
 
+/** A line's source file and page, then what it rests on, on one line that ends in an ellipsis. */
+function ProofLine({ item }: { item: ReviewItem }) {
+  return (
+    <span className="review-proof-line">
+      {item.source_file_name ? (
+        <OneLine className="typo-data">
+          {item.source_page !== null ? `${item.source_file_name} · p. ${item.source_page}` : item.source_file_name}
+        </OneLine>
+      ) : (
+        <span className="typo-data shrink-0">{item.source_page !== null ? `p. ${item.source_page}` : "—"}</span>
+      )}
+      {item.evidence
+        ? <OneLine>{item.evidence}</OneLine>
+        : <span className="shrink-0 text-muted-foreground">Aucune preuve</span>}
+    </span>
+  );
+}
+
 /**
- * The lines of the validation review as a register table: one line each, the designation as the row's name, its
- * quantity as a figure, its confidence and issues as signs and words, then its source and proof on one line (the column
- * that scrolls under the actions first on a narrow page), and three quiet actions kept in view at the end.
+ * The lines of the validation review as a register table: one row each, the designation as the row's name, its
+ * quantity as a figure, its confidence and issues as signs and words, and three quiet actions
+ * kept in view at the end. Its source and proof are the designation's second line, so the table fits its card: its
+ * texts end in an ellipsis (their whole text in their title) rather than run under the actions.
  */
 export function ValidationItemsTable({
   label,
@@ -85,13 +104,12 @@ export function ValidationItemsTable({
 }) {
   return (
     <div className="review-table-scroll">
-      <table className="register-table" data-register="synthese" aria-label={label}>
+      <table className="register-table review-validation-table" data-register="synthese" aria-label={label}>
         <thead>
           <tr>
-            <th scope="col">Désignation</th>
+            <th scope="col">Désignation et preuve</th>
             <th scope="col" data-figure>Qté</th>
             <th scope="col">Confiance et signaux</th>
-            <th scope="col">Preuve</th>
             <th scope="col" data-sticky="end"><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
@@ -105,40 +123,29 @@ export function ValidationItemsTable({
             return (
               <tr key={item.id} aria-labelledby={designationId}>
                 {/* The row is named by its designation alone. */}
-                <th scope="row" id={designationId} className="review-cell-name">
-                  <OneLine className={item.is_excluded ? "text-muted-foreground line-through" : "font-medium"}>
-                    {item.designation || "(sans désignation)"}
-                  </OneLine>
+                <th scope="row" className="review-cell-name">
+                  <span id={designationId} className="block min-w-0">
+                    <OneLine className={item.is_excluded ? "text-muted-foreground line-through" : "font-medium"}>
+                      {item.designation || "(sans désignation)"}
+                    </OneLine>
+                  </span>
+                  {/* Its source file and page, then what it rests on: the designation's second line. */}
+                  <span className="text-xs text-muted-foreground"><ProofLine item={item} /></span>
                 </th>
                 <td data-figure>{item.quantity} {item.unit}</td>
                 <td className="review-cell-signals">
-                  {item._saving || item._error ? (
-                    <span role="status" className={item._error ? "text-danger" : "text-muted-foreground"}>
-                      {item._error ? item._error : "Sauvegarde en cours…"}
-                    </span>
-                  ) : (
-                    // The confidence word first, alone in its element; the line's other signals after it.
-                    <span className="review-state">
-                      <StateSign kind={blocking ? "blocking" : SIGN_OF_TONE[confidence.tone]} />
-                      <span>{confidence.label}</span>
-                      {signals.length > 0 ? <OneLine className="text-muted-foreground">{`· ${signals.join(" · ")}`}</OneLine> : null}
-                    </span>
-                  )}
-                </td>
-                <td className="review-cell-proof">
-                  <span className="flex min-w-0 items-baseline gap-2">
-                    {/* Its source file and page first, then what it rests on. */}
-                    {item.source_file_name ? (
-                      <OneLine className="typo-data">
-                        {item.source_page !== null ? `${item.source_file_name} · p. ${item.source_page}` : item.source_file_name}
-                      </OneLine>
-                    ) : (
-                      <span className="typo-data shrink-0">{item.source_page !== null ? `p. ${item.source_page}` : "—"}</span>
-                    )}
-                    {item.evidence
-                      ? <OneLine>{item.evidence}</OneLine>
-                      : <span className="text-muted-foreground">Aucune preuve</span>}
+                  {/* The confidence word first, alone in its element; the line's other signals after it. A save's state
+                      is said under them: the row keeps saying why it needs validation while it is saved. */}
+                  <span className="review-state">
+                    <StateSign kind={blocking ? "blocking" : SIGN_OF_TONE[confidence.tone]} />
+                    <span>{confidence.label}</span>
+                    {signals.length > 0 ? <OneLine className="text-muted-foreground">{`· ${signals.join(" · ")}`}</OneLine> : null}
                   </span>
+                  {item._saving || item._error ? (
+                    <span role="status" className={`block text-xs ${item._error ? "text-danger" : "text-muted-foreground"}`}>
+                      {item._error ? <OneLine>{item._error}</OneLine> : "Sauvegarde en cours…"}
+                    </span>
+                  ) : null}
                 </td>
                 <td data-sticky="end">
                   <span className="review-row-actions">

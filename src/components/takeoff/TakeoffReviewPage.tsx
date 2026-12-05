@@ -31,8 +31,9 @@ import {
 } from "@/components/takeoff/review/TakeoffReviewModeSwitch";
 import {
   TakeoffApplyReadinessBar,
-  TakeoffReviewErrorState,
-  TakeoffReviewLoadingState,
+  TakeoffReviewErrorHeader,
+  TakeoffReviewLoadingBody,
+  TakeoffReviewLoadingHeader,
 } from "@/components/takeoff/review/TakeoffReviewChrome";
 import { TAKEOFF_COMPARISON_DEFERRED, TAKEOFF_CROSS_JOB_COMPARISON_LABEL, takeoffApplyReadiness } from "@/lib/takeoff/apply-readiness";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
@@ -938,14 +939,15 @@ export default function TakeoffReviewPage({
     + items.filter(takeoffArrivalReview).length;
   const targetedReviewHref = takeoffReviewHref({ projectId, jobId, versionId, targeted: true });
 
-  if (loading) return <TakeoffReviewLoadingState projectId={projectId} projectName={projectName} />;
-  if (loadError) return <TakeoffReviewErrorState projectId={projectId} projectName={projectName} message={loadError} />;
-
+  // One frame for every state of the page: only the header and the body change, so the request's plans under the header
+  // are mounted from the first paint and stay so (their own read runs beside the job's, and survives a failed one).
   return (
     <div className="animate-fade-in min-w-0">
-      {itemListSend.element}
+      {loading || loadError ? null : itemListSend.element}
       <div>
-        <TakeoffReviewHeader
+        {loading ? <TakeoffReviewLoadingHeader projectId={projectId} projectName={projectName} />
+          : loadError ? <TakeoffReviewErrorHeader projectId={projectId} projectName={projectName} message={loadError} />
+          : <TakeoffReviewHeader
           projectId={projectId}
           projectName={projectName}
           fileName={jobFileName}
@@ -972,9 +974,11 @@ export default function TakeoffReviewPage({
           // Hidden while an edit is being saved: leaving would drop it.
           targetedReview={targetedReviewHref && targetedReviewCount > 0 && !hasAlreadyBeenApplied && !hasDirtyOrSaving
             ? { href: targetedReviewHref, count: targetedReviewCount } : null}
-        />
+        />}
         {plansNav}
       </div>
+
+      {loading ? <TakeoffReviewLoadingBody /> : loadError ? null : <>
 
       <div
         id="takeoff-review-mode-panel"
@@ -1144,6 +1148,7 @@ export default function TakeoffReviewPage({
           />
         );
       })()}
+      </>}
     </div>
   );
 }

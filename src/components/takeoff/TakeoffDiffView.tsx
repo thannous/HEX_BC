@@ -13,7 +13,6 @@ import type {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { OneLine } from "@/components/ui/one-line";
 import { StackedBar } from "@/components/ui/stacked-bar";
 import { StateSign } from "@/components/ui/state-sign";
 
@@ -161,11 +160,40 @@ function toUnifiedEntries(compare: TakeoffJobCompareResponse): UnifiedDiffEntry[
   return [...changed, ...added, ...removed, ...unchanged];
 }
 
-/** The changes of one row on one line: « Quantité : 22 → 24 ». */
-function deltaText(delta: TakeoffDiffField[]) {
-  return delta
-    .map((field) => `${field.label} : ${formatTextValue(field.before_value)} → ${formatTextValue(field.after_value)}`)
-    .join(" · ");
+/** How the two readings were paired, in the estimator's words. */
+const MATCH_STRATEGY_LABELS: Record<string, string> = {
+  designation_fuzzy: "par désignation",
+  designation_plus_page_fuzzy: "par désignation et page",
+};
+
+/** The fields a modified line changed, one side's values only: under that side's designation. */
+function ChangedFields({ delta, side }: { delta: TakeoffDiffField[]; side: "before" | "after" }) {
+  if (delta.length === 0) return null;
+  return (
+    <dl className="review-diff-fields">
+      {delta.map((field) => (
+        <div key={field.field}>
+          <dt>{field.label}</dt>
+          <dd>{formatTextValue(side === "before" ? field.before_value : field.after_value)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Every change of a modified line, one field per line: « Page source : 3 → 4 », wrapped, never cut. */
+function ChangeList({ delta }: { delta: TakeoffDiffField[] }) {
+  if (delta.length === 0) return <span className="text-muted-foreground">—</span>;
+  return (
+    <ul className="review-diff-changes" aria-label="Champs modifiés">
+      {delta.map((field) => (
+        <li key={field.field}>
+          <span className="text-muted-foreground">{field.label} :</span>{" "}
+          {formatTextValue(field.before_value)} → {formatTextValue(field.after_value)}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function DiffRow({
@@ -183,10 +211,10 @@ function DiffRow({
 }) {
   const selectable = isSelectableEntry(entry);
   const title = formatItemTitle(entry.baseItem ?? entry.otherItem);
-  const changes = deltaText(entry.delta);
+  const strategy = entry.matchStrategy ? MATCH_STRATEGY_LABELS[entry.matchStrategy] ?? entry.matchStrategy : null;
 
   return (
-    <tr>
+    <tr data-multiline={entry.delta.length > 0 ? "" : undefined}>
       {readOnly ? null : (
         <td>
           {selectable ? (
@@ -206,21 +234,29 @@ function DiffRow({
       </td>
       {mode === "inline" ? (
         <>
-          <th scope="row" className="review-cell-label"><OneLine>{title}</OneLine></th>
+          <th scope="row" className="review-cell-label"><span className="review-diff-text">{title}</span></th>
           <td data-figure="">{formatQuantity(entry.baseItem ?? entry.otherItem)}</td>
           <td className="typo-data text-muted-foreground">{formatPage(entry.baseItem ?? entry.otherItem)}</td>
-          <td>{changes ? <OneLine className="max-w-[22rem]">{changes}</OneLine> : <span className="text-muted-foreground">—</span>}</td>
+          <td className="review-diff-wrap"><ChangeList delta={entry.delta} /></td>
         </>
       ) : (
         <>
-          <th scope="row" className="review-cell-label"><OneLine>{formatItemTitle(entry.baseItem)}</OneLine></th>
+          <th scope="row" className="review-cell-label">
+            <span className="review-diff-text">{formatItemTitle(entry.baseItem)}</span>
+            {entry.baseItem ? <ChangedFields delta={entry.delta} side="before" /> : null}
+          </th>
           <td data-figure="">{formatQuantity(entry.baseItem)}</td>
-          <td className="review-cell-label"><OneLine>{formatItemTitle(entry.otherItem)}</OneLine></td>
+          <td className="review-cell-label">
+            <span className="review-diff-text">{formatItemTitle(entry.otherItem)}</span>
+            {entry.otherItem ? <ChangedFields delta={entry.delta} side="after" /> : null}
+          </td>
           <td data-figure="">{formatQuantity(entry.otherItem)}</td>
         </>
       )}
-      <td data-figure="" title={entry.matchStrategy ? `Rapprochement : ${entry.matchStrategy}` : undefined}>
+      <td data-figure="">
         {formatMatchScore(entry.matchScore)}
+        {/* How the readings were paired: a word of the row, in the meta style. */}
+        {strategy ? <span className="typo-meta block">{strategy}</span> : null}
       </td>
     </tr>
   );
@@ -329,7 +365,7 @@ export default function TakeoffDiffView({
       </section>
 
       <section className="review-card" data-flush="" aria-label="Lignes comparées">
-        <div className="review-filters items-center">
+        <div className="review-field-row items-center">
           <div className="flex items-center gap-2">
             <label className="text-sm text-muted-foreground" htmlFor="takeoff-diff-filter">
               Filtre

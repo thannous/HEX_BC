@@ -314,6 +314,12 @@ export function ValidationReviewPanel({
             <span className="review-card-fact typo-data">{plural(filteredItems.length, "ligne")}</span>
           </div>
           <p className="review-note">{readiness?.guidance ?? statusMessage}</p>
+          {/* At the head of the exceptions, as the gaps are one of them: reached before the tables at every width. */}
+          {onOpenDpgfExceptions ? (
+            <div className="review-actions">
+              <Button variant="outline" size="lg" onClick={onOpenDpgfExceptions}>Revoir les écarts DPGF</Button>
+            </div>
+          ) : null}
 
           {(hasDirtyOrSaving || hasSaveErrors) && (
             <p className={`review-state text-sm ${hasSaveErrors ? "text-danger" : "text-muted-foreground"}`} role="status">
@@ -422,7 +428,7 @@ export function ValidationReviewPanel({
           </div>
         </section>
 
-        {(onOpenDpgfExceptions || dpgfLoading || dpgfSummary || dpgfError) && (
+        {(dpgfLoading || dpgfSummary || dpgfError) && (
           <section className="review-card" aria-labelledby="validation-dpgf-heading">
             <div className="review-card-heading">
               <h2 id="validation-dpgf-heading">Rapprochement DPGF</h2>
@@ -445,11 +451,6 @@ export function ValidationReviewPanel({
                 { term: "À confirmer", value: dpgfSummary.to_confirm + dpgfSummary.significant_gaps,
                   tone: dpgfSummary.to_confirm + dpgfSummary.significant_gaps > 0 ? "warning" : "default" },
               ]} />
-            ) : null}
-            {onOpenDpgfExceptions ? (
-              <div className="review-actions">
-                <Button variant="outline" size="lg" onClick={onOpenDpgfExceptions}>Revoir les écarts DPGF</Button>
-              </div>
             ) : null}
           </section>
         )}

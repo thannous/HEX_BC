@@ -62,7 +62,7 @@ export function TakeoffPlanLocationsPanel({ jobId }: { jobId: string }) {
       {open ? <div id={regionId} className="grid gap-4">
       {isLoading && !data ? <p className="review-note" role="status">Lecture des cartouches…</p> : null}
       {error && !data ? (
-        <p role="status" className="review-state text-sm">
+        <p role="alert" className="review-state text-sm">
           <StateSign kind="proposed" />
           {error instanceof Error ? error.message : "Impossible de lire la localisation des plans."}
         </p>
