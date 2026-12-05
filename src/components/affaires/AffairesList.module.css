@@ -27,7 +27,9 @@
   line-height: var(--line-height-compact);
 }
 
-/* A pill's count reads as a figure beside its word, not as a second pill inside it. */
+/* A pill's count reads as a figure beside its word, not as a second pill inside it: mono, quieter than the word by its
+   colour (the muted text passes 4.5:1 on the pill's paper), never by an opacity that would drop it below. Pressed, it
+   takes the pill's ink text. */
 .filters button[aria-pressed] > span:not([aria-hidden]) {
   min-inline-size: 0;
   height: auto;
@@ -36,8 +38,11 @@
   font-family: var(--font-mono-family);
   font-size: var(--font-size-2xs);
   font-weight: var(--font-weight-medium);
+  color: var(--muted-foreground);
+}
+
+.filters button[aria-pressed="true"] > span:not([aria-hidden]) {
   color: inherit;
-  opacity: 0.7;
 }
 
 .filters :global(.table-filter-bar__search),
