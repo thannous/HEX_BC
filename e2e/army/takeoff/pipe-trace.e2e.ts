@@ -152,8 +152,8 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
       const matrix = line.getScreenCTM();
       if (!matrix) throw new Error("Détail hors écran.");
       const point = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(matrix);
-      // Nothing of the screen covers the axis: the click reaches the plan.
-      if (!svg.parentElement?.contains(document.elementFromPoint(point.x, point.y))) throw new Error("Axe ECS couvert par un panneau.");
+      // No panel of the screen covers the axis: the click reaches the plan's canvas.
+      if (!svg.closest('[role="region"]')?.contains(document.elementFromPoint(point.x, point.y))) throw new Error("Axe ECS couvert par un panneau.");
       return { x: point.x, y: point.y };
     }, map);
     await browser.mouse.move(click.x, click.y);
