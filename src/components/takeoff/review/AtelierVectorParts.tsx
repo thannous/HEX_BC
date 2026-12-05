@@ -17,6 +17,7 @@ import {
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 
 import styles from "../AtelierTypography.module.css";
+import type { AtelierPanelName, AtelierPanels } from "../atelier/atelier-layout";
 
 // The parts of the vector viewer that the metering workshop lays out in its floating panels and toolbar
 // (TakeoffVectorViewer.tsx): the network toggles (the review's settings column shows them too), the inspector of the
@@ -136,6 +137,21 @@ export function AtelierInspector({ item, title, color, postLabel, sheet, metres,
 }
 
 /** Marks the icon of a toolbar tool, to give it the focus back (the toolbar's buttons hold no ref of the screen). */
+/** What a pipe trace holds while it goes: its panel lives in the settings, kept open; a post's link would leave the
+ *  plan without the trace's guard, so the posts stay folded. Both headings say why instead of doing nothing. */
+const TRACE_HOLDS: Partial<Record<AtelierPanelName, "open" | "collapsed">> = { settings: "open", posts: "collapsed" };
+export const ATELIER_TRACE_LOCK = "Indisponible pendant le suivi de conduite : validez ou annulez d’abord le parcours.";
+
+/** A workshop panel's props from the member's choice, unless a trace going on holds it. */
+export function atelierPanelProps(name: AtelierPanelName, panels: AtelierPanels, tracing: boolean) {
+  const held = tracing ? TRACE_HOLDS[name] : undefined;
+  return {
+    collapsed: held ? held === "collapsed" : !panels.open[name],
+    locked: held ? ATELIER_TRACE_LOCK : undefined,
+    onCollapsedChange: (collapsed: boolean) => { if (!held) panels.set(name, !collapsed); },
+  };
+}
+
 export const ATELIER_TOOL_ATTRIBUTE = "data-atelier-tool";
 export function focusAtelierTool(root: HTMLElement | null, tool: "select" | "trace") {
   root?.querySelector(`[${ATELIER_TOOL_ATTRIBUTE}="${tool}"]`)?.closest<HTMLElement>("button")?.focus({ preventScroll: true });
