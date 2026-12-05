@@ -34,8 +34,9 @@ import {
   formatActivityPlan,
   isCoverageLow,
 } from "@/components/takeoff/takeoff-job-list-shared";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { OneLine } from "@/components/ui/one-line";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
 type RowProps = {
@@ -46,7 +47,8 @@ type RowProps = {
   onRelaunchPlan?: (jobId: string) => void;
 };
 
-const rowCell = "min-w-0 align-top wrap-anywhere max-md:block max-md:!border-0 max-md:!px-0 max-md:!py-0";
+// The register table's cells, but read rows: they wrap and grow, and on a phone each row is a card of blocks.
+const rowCell = "min-w-0 py-2 align-top whitespace-normal wrap-anywhere max-md:block max-md:h-auto max-md:!border-0 max-md:!px-0 max-md:!py-0";
 const disclosure = "w-fit cursor-pointer rounded-tag text-xs font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
 function TakeoffTrackingRow({ job, projectId, pendingAction, onAction, onRelaunchPlan }: RowProps) {
@@ -67,9 +69,9 @@ function TakeoffTrackingRow({ job, projectId, pendingAction, onAction, onRelaunc
       className="max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-4 max-md:gap-y-2 max-md:rounded-control max-md:border max-md:border-border max-md:p-4">
       <th scope="row" role="rowheader" className={`${rowCell} text-left font-normal max-md:col-span-2`}>
         <div className="space-y-1">
-          <p className="font-semibold text-foreground">
+          <OneLine as="p" className="font-medium text-foreground">
             {plans.length > 0 ? plans.map(formatActivityPlan).join(" · ") : "Fichier non renseigné"}
-          </p>
+          </OneLine>
           {job.estimateVersionId ? <p className="text-xs text-muted-foreground">Devis {job.versionLabel}</p> : null}
           {job.carriedOverFrom ? <p className="text-xs text-muted-foreground">Repris de {job.carriedOverFrom}</p> : null}
           <details className="text-xs text-muted-foreground">
@@ -272,14 +274,14 @@ export default function TakeoffJobsTable({
         </p>
       ) : (
         <div>
-          <table className="data-table table-fixed max-md:block" role="table" aria-label="Analyses de plans">
+          <table className="register-table table-fixed max-md:block" data-register="synthese" role="table" aria-label="Analyses de plans">
             <thead className="max-md:sr-only" role="rowgroup">
               <tr role="row">
                 <th scope="col" role="columnheader" className="w-[29%]">Plan ou fichier</th>
-                <th scope="col" role="columnheader" className="w-[26%]">État</th>
+                <th scope="col" role="columnheader" className="w-[23%]">État</th>
                 <th scope="col" role="columnheader">Résultat</th>
                 <th scope="col" role="columnheader" className="w-[13%]">Date de lancement</th>
-                <th scope="col" role="columnheader" className="w-[14%]">Actions</th>
+                <th scope="col" role="columnheader" className="w-[17%]">Actions</th>
               </tr>
             </thead>
             <tbody role="rowgroup" className="max-md:block max-md:space-y-4 max-md:p-4">
@@ -292,7 +294,7 @@ export default function TakeoffJobsTable({
             </tbody>
           </table>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border px-card py-section-y">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border-subtle px-card py-section-y">
             <p className="text-sm text-muted-foreground">
               {formatCount(data.pagination.total)} analyse{data.pagination.total > 1 ? "s" : ""}
             </p>
@@ -316,24 +318,24 @@ export default function TakeoffJobsTable({
                     </option>
                   ))}
                 </NativeSelect>
-                <button
-                  className={buttonVariants({ variant: "outline" })}
+                <Button
+                  variant="outline"
                   disabled={data.pagination.offset === 0}
                   onClick={() =>
                     onPageChange(Math.max(0, data.pagination.offset - pageSize))
                   }
                 >
                   Précédent
-                </button>
-                <button
-                  className={buttonVariants({ variant: "outline" })}
+                </Button>
+                <Button
+                  variant="outline"
                   disabled={
                     data.pagination.offset + pageSize >= data.pagination.total
                   }
                   onClick={() => onPageChange(data.pagination.offset + pageSize)}
                 >
                   Suivant
-                </button>
+                </Button>
               </div>
             ) : null}
           </div>

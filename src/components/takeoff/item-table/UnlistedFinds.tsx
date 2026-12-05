@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { OneLine } from "@/components/ui/one-line";
 import { sendFindDecision } from "@/lib/takeoff/item-table-client";
 import { ITEM_REVIEW_LIMITS } from "@/lib/takeoff/item-table";
 import { FIND_REASONS, type FindCommand, type FindsView, type UnlistedFind } from "@/lib/takeoff/unlisted-finds";
@@ -20,6 +21,30 @@ export function FindSource({ find, decision }: { find: UnlistedFind; decision?: 
       href={`/api/takeoff/jobs/${find.jobId}/vector-plans/${find.fileId}${query}#page=${find.page}`}>Voir le plan — page {find.page}</a>
   </div>;
 }
+
+const planHref = (find: UnlistedFind) => `/api/takeoff/jobs/${find.jobId}/vector-plans/${find.fileId}#page=${find.page}`;
+
+/** A find on two lines: its designation and its gestures, then where it was seen and what the reading saw, cut to one line. */
+function FindLine({ find, select, actions }: { find: UnlistedFind; select: ReactNode; actions: ReactNode }) {
+  return <li className="flex min-w-0 items-start gap-2 py-2">
+    {select}
+    <div className="min-w-0 flex-1">
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <strong className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{find.designation}</strong>
+        {actions}
+      </div>
+      <p className="flex min-w-0 items-baseline gap-2 text-sm text-muted-foreground">
+        <OneLine className="max-w-[45%] shrink-0">{`${find.planName} · page ${find.page}`}</OneLine>
+        <a className="shrink-0 text-primary underline underline-offset-2" target="_blank" rel="noreferrer"
+          aria-label={`Voir le plan — page ${find.page}`} href={planHref(find)}>Voir le plan</a>
+        <OneLine className="flex-1">{find.evidence}</OneLine>
+      </p>
+    </div>
+  </li>;
+}
+
+/** Finds shown before the rest is unfolded: enough to judge the list, not so many that the table of items moves away. */
+const FINDS_SHOWN = 5;
 
 type Editor = { kind: "add" | "dismiss"; finds: UnlistedFind[]; revision: number; key: string };
 type Section = Extract<FindCommand,{kind: "add"}>["entries"][number]["section"];
@@ -55,6 +80,7 @@ export function UnlistedFinds({ view, projectId, planKey, refresh, measure }: {
   const [error,setError] = useState("");
   const [message,setMessage] = useState("");
   const [added,setAdded] = useState<string[]>([]);
+  const [showAll,setShowAll] = useState(false);
   const justAdded = view.decisions.filter(d => d.itemId && added.includes(d.itemId) && inScope(d));
   const selectedFinds = finds.filter(find => selected.includes(coord(find)));
   function edit(kind: Editor["kind"], items: UnlistedFind[]) {
@@ -99,19 +125,22 @@ export function UnlistedFinds({ view, projectId, planKey, refresh, measure }: {
   }
   const truncated = view.notices.filter(n => n.truncated && inScope(n));
   if (!finds.length && !dismissed.length && !view.notices.some(inScope) && !message && !justAdded.length) return null;
-  return <section className="space-y-4 rounded-control border p-4" id="ouvrages-hors-liste" aria-labelledby="titre-hors-liste">
-    <h3 id="titre-hors-liste" className="font-semibold">Ouvrages vus sur le plan, hors liste ({finds.length})</h3>
+  // A ticked find stays shown when the list folds back, so the bulk gesture never acts on an unseen line.
+  const shown = showAll ? finds : finds.filter((find, index) => index < FINDS_SHOWN || selected.includes(coord(find)));
+  const folded = finds.length - shown.length;
+  return <section className="space-y-2 border-t border-border-subtle pt-6" id="ouvrages-hors-liste" aria-labelledby="titre-hors-liste">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 id="titre-hors-liste" className="text-md font-semibold">Ouvrages vus sur le plan, hors liste ({finds.length})</h3>
+      {view.canWrite && selectedFinds.length > 0 && <Button size="sm" variant="outline" onClick={() => edit("add",selectedFinds)}>Ajouter les {selectedFinds.length} ouvrages à la liste</Button>}
+    </div>
     {truncated.map((n,i) => <p key={i} className="text-sm text-warning">{n.planName} · la lecture a vu davantage d’ouvrages hors liste que ceux affichés.</p>)}
-    {view.canWrite && selectedFinds.length > 0 && <Button size="sm" onClick={() => edit("add",selectedFinds)}>Ajouter les {selectedFinds.length} ouvrages à la liste</Button>}
-    <ul className="divide-y">{finds.map(f => <li key={coord(f)} className="flex flex-wrap items-start justify-between gap-4 py-4">
-      <div className="flex min-w-0 gap-2">
-        {view.canWrite && <input type="checkbox" className="mt-1" aria-label={`Sélectionner l’ouvrage « ${f.designation} »`}
-          checked={selected.includes(coord(f))} onChange={e => setSelected(e.target.checked ? [...selected,coord(f)] : selected.filter(id => id !== coord(f)))} />}
-        <div className="min-w-0"><strong className="break-words text-sm">{f.designation}</strong><FindSource find={f} /></div>
-      </div>
-      {view.canWrite && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => edit("add",[f])}>Ajouter à la liste</Button>
-        <Button size="sm" variant="ghost" onClick={() => edit("dismiss",[f])}>Écarter</Button></div>}
-    </li>)}</ul>
+    <ul className="divide-y divide-border-subtle">{shown.map(f => <FindLine key={coord(f)} find={f}
+      select={view.canWrite ? <input type="checkbox" className="mt-2" aria-label={`Sélectionner l’ouvrage « ${f.designation} »`}
+        checked={selected.includes(coord(f))} onChange={e => setSelected(e.target.checked ? [...selected,coord(f)] : selected.filter(id => id !== coord(f)))} /> : null}
+      actions={view.canWrite ? <div className="flex shrink-0 gap-1"><Button size="xs" variant="outline" className="pointer-coarse:h-11" onClick={() => edit("add",[f])}>Ajouter à la liste</Button>
+        <Button size="xs" variant="ghost" className="pointer-coarse:h-11" onClick={() => edit("dismiss",[f])}>Écarter</Button></div> : null} />)}</ul>
+    {finds.length > FINDS_SHOWN && (folded > 0 || showAll) && <Button size="sm" variant="ghost" aria-expanded={showAll}
+      onClick={() => setShowAll(!showAll)}>{showAll ? "Replier la liste des ouvrages" : `Afficher ${folded > 1 ? `les ${folded} autres ouvrages` : "l’autre ouvrage"}`}</Button>}
     {dismissed.length > 0 && <details><summary className="cursor-pointer text-sm">{dismissed.length} écarté{dismissed.length > 1 ? "s" : ""}</summary>
       <ul className="divide-y">{dismissed.map(d => <li key={d.id} className="space-y-1 py-2"><strong>{d.designation}</strong>
         <FindSource find={d} decision={{ projectId, id: d.id }} />

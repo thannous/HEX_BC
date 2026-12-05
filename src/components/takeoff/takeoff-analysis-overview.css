@@ -1,7 +1,24 @@
+/* The top of the Métrés page in the synthesis register: the selected reading as the main card, the history
+   as a narrow list beside it from 64rem of content width (the page or the hub's narrower column), stacked below. */
 .takeoff-analysis-overview {
+  container-type: inline-size;
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-6);
   grid-template-columns: minmax(0, 1fr);
+}
+
+.takeoff-overview-band {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@container (min-width: 64rem) {
+  .takeoff-overview-band { display: flex; }
+  .takeoff-overview-band > .takeoff-reading-card { flex: 999 1 520px; }
+  .takeoff-overview-band > .takeoff-overview-history { flex: 1 1 300px; max-width: 360px; }
+  .takeoff-overview-band > .takeoff-overview-history:only-child { max-width: none; }
 }
 
 .takeoff-overview-card {
@@ -11,9 +28,9 @@
   align-content: start;
   justify-items: start;
   gap: var(--space-4);
-  padding: clamp(var(--space-4), 2vw, var(--space-6));
+  padding: var(--space-6);
   border: 1px solid var(--border);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-card);
   background: var(--surface);
 }
 
@@ -22,7 +39,7 @@
   width: 100%;
 }
 
-.takeoff-overview-card :is(h2, dt, dd, th, td) { overflow-wrap: anywhere; }
+.takeoff-overview-card h2 { overflow-wrap: anywhere; }
 
 .takeoff-overview-card-heading {
   display: flex;
@@ -33,77 +50,76 @@
 }
 
 .takeoff-overview-card-heading h2 {
-  font-size: clamp(var(--font-size-md), 1.65vw, var(--font-size-xl));
+  font-size: var(--font-size-lg);
   line-height: var(--line-height-snug);
-  font-weight: 650;
+  font-weight: 600;
+  letter-spacing: var(--tracking-section);
 }
 
-.takeoff-history-entry {
-  display: flex;
-  min-width: 0;
-  max-width: 100%;
-  min-height: 52px;
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-tag);
+.takeoff-overview-note {
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-reading);
+  color: var(--muted-foreground);
 }
 
-.takeoff-history-entry[aria-pressed="true"] {
-  border-color: var(--info);
-  background: var(--info-subtle);
-  color: var(--foreground);
-}
+/* Key figure, its bar and the sentence that says the bar in words. */
+.takeoff-reading-figure { display: grid; gap: var(--space-2); }
+.takeoff-reading-legend { font-size: var(--font-size-xs); line-height: var(--line-height-reading); color: var(--muted-foreground); }
+.takeoff-reading-legend .font-mono { font-size: var(--font-size-2xs); color: var(--foreground); }
 
 .takeoff-reading-progress {
   display: block;
   width: 100%;
+  height: 6px;
   appearance: none;
   overflow: hidden;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--muted);
+  background: var(--brand-sand);
 }
 
-.takeoff-reading-progress::-webkit-progress-bar { background: var(--muted); }
-.takeoff-reading-progress::-webkit-progress-value { background: var(--success); }
-.takeoff-reading-progress::-moz-progress-bar { background: var(--success); }
+.takeoff-reading-progress::-webkit-progress-bar { background: var(--brand-sand); }
+.takeoff-reading-progress::-webkit-progress-value { background: var(--brand-ink); }
+.takeoff-reading-progress::-moz-progress-bar { background: var(--brand-ink); }
 
-.takeoff-reading-facts {
+.takeoff-reading-facts { padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
+/* A long value (a file name) breaks rather than overflow, without shrinking its term to a letter. */
+.takeoff-reading-facts dd { overflow-wrap: break-word; }
+/* A fact's detail link sits after its value, on the same line when it fits. */
+.takeoff-reading-facts dd [data-slot="sheet-trigger"], .takeoff-reading-facts dd button { margin-left: var(--space-2); }
+
+/* History: one 44px line per reading — date, plans on one line, state. */
+.takeoff-history-list { display: grid; margin: 0 calc(var(--space-2) * -1); }
+.takeoff-history-entry {
   display: grid;
-  gap: var(--space-4);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border);
-}
-
-.takeoff-reading-facts > div {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: minmax(5.5rem, 0.9fr) minmax(0, 1.5fr);
-  align-items: baseline;
-  gap: var(--space-1) var(--space-4);
-}
-
-.takeoff-reading-facts dt { font-size: var(--font-size-xs); font-weight: 400; }
-.takeoff-reading-facts dd { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
-
-.takeoff-review-points { grid-column: 1 / -1; }
-
-.takeoff-review-points-table {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
   width: 100%;
-  border-collapse: collapse;
+  min-height: 44px;
+  height: auto;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-tag);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
   text-align: left;
-  font-size: var(--font-size-sm);
+  white-space: nowrap;
 }
+.takeoff-history-entry time { font-size: var(--font-size-2xs); color: var(--muted-foreground); }
+.takeoff-history-name { min-width: 0; color: var(--foreground); }
+.takeoff-history-state { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-2xs); }
+.takeoff-history-entry[aria-pressed="true"] { background: var(--brand-sand); }
+.takeoff-history-entry[aria-pressed="true"] .takeoff-history-name { font-weight: 500; }
 
-.takeoff-review-points-table :is(th, td) {
-  padding: var(--space-2) var(--space-2);
-  border-bottom: 1px solid var(--border);
-  vertical-align: top;
-}
+/* « Postes à vérifier »: a flush register table between the card's padded heading and foot. */
+.takeoff-review-points { padding-inline: 0; }
+.takeoff-review-points > :is(header, p, .takeoff-overview-card-foot) { padding-inline: var(--space-6); }
+/* The quantity, right-aligned, stands apart from the reason that follows it. */
+.takeoff-review-points [data-figure] { padding-inline-end: var(--space-6); }
 
-.takeoff-review-points-table th { font-weight: 500; }
-.takeoff-review-points-table thead th { color: var(--muted-foreground); }
-.takeoff-review-points-table td:nth-child(2) { white-space: nowrap; }
-
-@media (min-width: 900px) {
-  .takeoff-analysis-overview { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+@media (max-width: 639.98px) {
+  .takeoff-overview-card { padding: var(--space-4); }
+  .takeoff-review-points { padding-inline: 0; }
+  .takeoff-review-points > :is(header, p, .takeoff-overview-card-foot) { padding-inline: var(--space-4); }
+  .takeoff-review-points .register-table { --register-table-edge: var(--space-4); }
 }

@@ -6,6 +6,7 @@ import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { TakeoffPlanLocationDialog } from "@/components/takeoff/TakeoffPlanLocationDialog";
 import { Badge } from "@/components/ui/badge";
+import { OneLine } from "@/components/ui/one-line";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cancelTakeoffJob, isTakeoffApiError, resubmitTakeoffJob } from "@/lib/takeoff/client";
 import { formatTakeoffCompletionDate } from "@/lib/takeoff/completion-outcome";
@@ -119,10 +120,11 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
         return (
           <li key={unit.key} className="space-y-2 py-4 first:pt-0 last:pb-0" data-testid="takeoff-request-unit" data-state={unit.state}>
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="font-medium text-foreground [overflow-wrap:anywhere]">
+              <div className="min-w-0 flex-1">
+                {/* A plan file name keeps one line; the whole name is in its title. */}
+                <OneLine as="p" className="font-medium text-foreground">
                   {grouped ? `Analyse groupée de ${request.groupedPlans.length} plan${request.groupedPlans.length > 1 ? "s" : ""}` : name}
-                </p>
+                </OneLine>
                 {!grouped ? (
                   <p className="text-xs text-muted-foreground">{describeTakeoffRequestPages(unit.pages)}</p>
                 ) : null}
@@ -141,8 +143,9 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
               <ul className="space-y-1 text-sm" aria-label="Plans de l’analyse groupée">
                 {request.groupedPlans.map((plan, index) => (
                   <li key={plan.planFileId ?? `${index}:${plan.name}`} className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="min-w-0 [overflow-wrap:anywhere]">
-                      {plan.name} <span className="text-xs text-muted-foreground">· {describeTakeoffRequestPages(plan.pages)}</span>
+                    <span className="flex min-w-0 flex-1 items-baseline gap-1">
+                      <OneLine>{plan.name}</OneLine>
+                      <span className="shrink-0 text-xs text-muted-foreground"> · {describeTakeoffRequestPages(plan.pages)}</span>
                     </span>
                     {plan.planFileId && job?.planSetId ? (
                       <button type="button" className="journey-text-action min-h-11 sm:min-h-9"
@@ -172,8 +175,8 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
             <div className="flex flex-wrap gap-2">
               {reviewable ? (
                 <Link href={takeoffReviewHref({ projectId, jobId: unit.jobId, versionId: job.estimateVersionId })}
-                  className={buttonVariants({ variant: "outline", size: "sm" })}>
-                  {grouped ? "Ouvrir la revue" : `Revoir ${name}`}
+                  className={buttonVariants({ variant: "outline", size: "sm", className: "max-w-full" })}>
+                  <OneLine className="max-w-[20rem]">{grouped ? "Ouvrir la revue" : `Revoir ${name}`}</OneLine>
                 </Link>
               ) : null}
               {!grouped && unit.planFileId && job?.planSetId ? (
@@ -185,7 +188,7 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
               {/* A plan read against the list of items is sent item by item, from its own screen; today's formats
                   keep today's send, from their review. */}
               {!grouped && job?.canSendItems ? (
-                <Button type="button" size="sm" aria-label={`Envoyer ce plan au devis : « ${name} »`}
+                <Button type="button" variant="outline" size="sm" aria-label={`Envoyer ce plan au devis : « ${name} »`}
                   onClick={() => onSendItems({ jobId: unit.jobId, name })}>
                   Envoyer ce plan au devis
                 </Button>

@@ -1,0 +1,217 @@
+/* Numbered lists of the synthèse register (docs/design/registres.md): steps.tsx and numbered-items.tsx.
+   Both put a 24 px circle before each entry; sizes come from tokens.css. */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------- marker ---------- */
+
+.marker {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--step-marker-size);
+  block-size: var(--step-marker-size);
+  border: var(--border-width-thin) solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  color: var(--muted-foreground);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-dense);
+}
+
+/* As the board: the hairline ring above is an upcoming step (and a numbered item's rank); the current step is an
+   ink ring around an ink number; a done step is filled with ink, its check in paper. Fill against ring tells
+   them apart, with the current row's ground. */
+.marker[data-state="current"] {
+  background: var(--surface);
+  border-color: var(--action-primary);
+  color: var(--action-primary);
+}
+
+.marker[data-state="done"] {
+  background: var(--action-primary);
+  border-color: var(--action-primary);
+  color: var(--action-primary-foreground);
+}
+
+.marker[data-state="blocked"] {
+  background: var(--danger-subtle);
+  border-color: var(--danger-border);
+}
+
+/* ---------- steps ---------- */
+
+.step {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The row bleeds into the card's inset, so its circle lines up with the card's text and its hover ground has
+   room around it. */
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  inline-size: calc(100% + 2 * var(--space-2));
+  min-block-size: var(--register-row-synthese);
+  margin-inline: calc(-1 * var(--space-2));
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-compact);
+  text-align: start;
+  text-decoration: none;
+}
+
+.step[data-state="current"] > .header {
+  background: var(--background);
+}
+
+:is(button, a).header {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  :is(button, a).header:not(:disabled):hover {
+    background: var(--muted);
+  }
+}
+
+.header:disabled {
+  color: var(--muted-foreground);
+  cursor: default;
+}
+
+.text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.title {
+  font-weight: var(--font-weight-medium);
+}
+
+/* A step still ahead reads quieter, as the board's last steps. */
+.step[data-state="upcoming"] .title {
+  color: var(--muted-foreground);
+}
+
+.description {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chevron {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.header[aria-expanded="true"] .chevron {
+  rotate: 180deg;
+}
+
+/* Under the row, lined up with the title: bleed + circle + gap, less the bleed. */
+.progress,
+.content {
+  padding-inline-start: calc(var(--step-marker-size) + var(--space-4));
+}
+
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding-block: var(--space-1) var(--space-2);
+}
+
+/* Hatched like a ruler: the track in the strong hairline colour, the part done in the selection blue. */
+.progressTrack {
+  flex: 1 1 auto;
+  block-size: var(--step-progress-block-size);
+  background: repeating-linear-gradient(90deg, var(--border-strong) 0 2px, transparent 2px 5px);
+}
+
+.progressFill {
+  block-size: 100%;
+  background: repeating-linear-gradient(90deg, var(--info) 0 2px, var(--muted) 2px 5px);
+}
+
+.progressValue {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.content {
+  padding-block: var(--space-2) var(--space-6);
+}
+
+/* ---------- numbered items ---------- */
+
+.items {
+  gap: var(--space-4);
+}
+
+.item {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.item + .item {
+  padding-block-start: var(--space-4);
+  border-block-start: var(--border-width-thin) solid var(--border-subtle);
+}
+
+.itemBody {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.itemHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.itemTitle {
+  font-weight: var(--font-weight-medium);
+}
+
+.itemSentence {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .header {
+    transition: background-color 120ms ease;
+  }
+}

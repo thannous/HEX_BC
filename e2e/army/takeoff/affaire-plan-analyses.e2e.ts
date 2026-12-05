@@ -396,14 +396,14 @@ armyTest("TKPA02 la barre du métré avance avec les postes mesurés", {
   await expect(reading.getByRole("status").filter({ hasText: "0 mesuré · 12 à vérifier · 11 non mesurés" })).toBeVisible();
   await expect(progress).toHaveAttribute("value", "0");
   await expect(progress).toHaveAttribute("max", "23");
-  await expect(reading.getByText(/^0\s+%$/)).toBeVisible();
+  await expect(reading.getByText(/^0\s+\/\s+23$/)).toBeVisible();
   const emptyScreenshot = await app.screenshot("takeoff-measured-zero");
 
   await app.open(`/dashboard/affaires/${partial.projectId}/takeoff`);
   await expect(reading.getByRole("status").filter({ hasText: "1 mesuré · 2 à vérifier · 1 non mesuré" })).toBeVisible();
   await expect(progress).toHaveAttribute("value", "1");
   await expect(progress).toHaveAttribute("max", "4");
-  await expect(reading.getByText(/^25\s+%$/)).toBeVisible();
+  await expect(reading.getByText(/^1\s+\/\s+4$/)).toBeVisible();
   const partialScreenshot = await app.screenshot("takeoff-measured-partial");
 
   await recordEvidence(army, "TKPA02-part-mesuree", { screenshots: [emptyScreenshot, partialScreenshot] });

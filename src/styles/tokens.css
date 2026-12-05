@@ -65,6 +65,11 @@
      finer than the spacing scale. */
   --stacked-bar-block-size: 6px;
   --stacked-bar-gap: 2px;
+  /* Synthèse register (docs/design/registres.md): a row is a touch target; numbered lists (steps.tsx,
+     numbered-items.tsx) put a 24 px circle before each entry, and a running step a hatched bar under it. */
+  --register-row-synthese: 2.75rem;
+  --step-marker-size: 1.5rem;
+  --step-progress-block-size: 0.75rem;
 
   /* Application shell (src/components/shell): header, left rail, page sidebar, status bar.
      The offsets say what the shell takes on each edge; fixed and sticky layers start from them. */
@@ -172,6 +177,8 @@
 
   --tracking-display: -0.03em;
   --tracking-heading: -0.02em;
+  /* Section headings of the synthesis register (h2 18/600). */
+  --tracking-section: -0.01em;
   --tracking-tight: -0.02em;
   --tracking-wide: 0.01em;
   --tracking-wider: 0.06em;

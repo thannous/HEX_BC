@@ -53,6 +53,7 @@ import {
 } from "./TakeoffActivityNextStep";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { OneLine } from "@/components/ui/one-line";
 
 type Props = {
   projectId: string;
@@ -471,13 +472,18 @@ function TakeoffActivityCenterView({
     ? resolveErrorTitle(errorStatus)
     : nextStep?.title ?? (isSlowLoading ? "Le chargement prend plus de temps que prévu…" : "");
 
+  // One ink button per page: once the reading card of the overview is shown, its review is the primary action and the
+  // next step keeps its destination in outline; on an empty affaire or in preparation, the next step leads.
+  const readingShown = Boolean(analysisOverview) && (Boolean(lightData?.current) || hasAnalyses);
   function renderNextAction(action: TakeoffNextStepAction | null) {
     if (!action) return null;
-    const content = <>{action.label}<ArrowRight size={14} aria-hidden="true" /></>;
+    const variant = readingShown ? "outline" : "primary";
+    // A plan file name in the label keeps one line; the button's name stays the whole label.
+    const content = <><OneLine className="max-w-[24rem]">{action.label}</OneLine><ArrowRight size={14} aria-hidden="true" /></>;
     return action.kind === "href" ? (
-      <Link href={action.href} className={buttonVariants({ variant: "primary" })}>{content}</Link>
+      <Link href={action.href} className={buttonVariants({ variant, className: "max-w-full" })}>{content}</Link>
     ) : (
-      <Button variant="primary" onClick={() => setIsLaunchDialogOpen(true)}>
+      <Button variant={variant} className="max-w-full" onClick={() => setIsLaunchDialogOpen(true)}>
         {content}
       </Button>
     );
@@ -632,16 +638,16 @@ function TakeoffActivityCenterView({
               aria-label="Filtres des analyses"
               hidden={!filtersExpanded}
             >
-              <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-1">
                 <label
                   htmlFor="filter-version"
-                  className="text-xs font-semibold text-muted-foreground"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Version
                 </label>
                 <NativeSelect
                   id="filter-version"
-                  size="sm" className="h-11 w-full min-w-0 sm:h-9"
+                  size="sm" wrapperClassName="w-auto max-w-[14rem]" className="min-w-0 pointer-coarse:h-11"
                   value={selectedVersion}
                   onChange={(e) =>
                     updateParams({ version: e.target.value, offset: null })
@@ -656,16 +662,16 @@ function TakeoffActivityCenterView({
                 </NativeSelect>
               </div>
 
-              <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-1">
                 <label
                   htmlFor="filter-lot"
-                  className="text-xs font-semibold text-muted-foreground"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Lot
                 </label>
                 <NativeSelect
                   id="filter-lot"
-                  size="sm" className="h-11 w-full min-w-0 sm:h-9"
+                  size="sm" wrapperClassName="w-auto max-w-[14rem]" className="min-w-0 pointer-coarse:h-11"
                   value={selectedLot}
                   onChange={(e) =>
                     updateParams({ lot: e.target.value, offset: null })
@@ -679,16 +685,16 @@ function TakeoffActivityCenterView({
                 </NativeSelect>
               </div>
 
-              <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-1">
                 <label
                   htmlFor="filter-planSet"
-                  className="text-xs font-semibold text-muted-foreground"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Jeu de plans
                 </label>
                 <NativeSelect
                   id="filter-planSet"
-                  size="sm" className="h-11 w-full min-w-0 sm:h-9"
+                  size="sm" wrapperClassName="w-auto max-w-[14rem]" className="min-w-0 pointer-coarse:h-11"
                   value={selectedPlanSet}
                   onChange={(e) =>
                     updateParams({ planSet: e.target.value, offset: null })
@@ -703,16 +709,16 @@ function TakeoffActivityCenterView({
                 </NativeSelect>
               </div>
 
-              <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-1">
                 <label
                   htmlFor="filter-status"
-                  className="text-xs font-semibold text-muted-foreground"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Statut
                 </label>
                 <NativeSelect
                   id="filter-status"
-                  size="sm" className="h-11 w-full min-w-0 sm:h-9"
+                  size="sm" wrapperClassName="w-auto max-w-[14rem]" className="min-w-0 pointer-coarse:h-11"
                   value={selectedStatus}
                   onChange={(e) =>
                     updateParams({ status: e.target.value, offset: null })
@@ -726,16 +732,16 @@ function TakeoffActivityCenterView({
                 </NativeSelect>
               </div>
 
-              <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-1">
                 <label
                   htmlFor="filter-level"
-                  className="text-xs font-semibold text-muted-foreground"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Niveau
                 </label>
                 <NativeSelect
                   id="filter-level"
-                  size="sm" className="h-11 w-full min-w-0 sm:h-9"
+                  size="sm" wrapperClassName="w-auto max-w-[14rem]" className="min-w-0 pointer-coarse:h-11"
                   value={selectedLevel}
                   onChange={(e) =>
                     updateParams({ level: e.target.value, offset: null })
@@ -749,16 +755,16 @@ function TakeoffActivityCenterView({
                 </NativeSelect>
               </div>
 
-              <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-1">
                 <label
                   htmlFor="filter-period"
-                  className="text-xs font-semibold text-muted-foreground"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Période
                 </label>
                 <NativeSelect
                   id="filter-period"
-                  size="sm" className="h-11 w-full min-w-0 sm:h-9"
+                  size="sm" wrapperClassName="w-auto max-w-[14rem]" className="min-w-0 pointer-coarse:h-11"
                   value={selectedPeriod}
                   onChange={(e) =>
                     updateParams({ period: e.target.value, offset: null })

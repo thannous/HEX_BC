@@ -566,7 +566,7 @@ describe("TakeoffItemTable", () => {
     expect(client.fetchItemHistory).toHaveBeenCalledWith(FIXTURE_ITEM_PROJECT, fixtureItemId(1), { offset: 0, limit: 20 });
   });
 
-  it("says a missing value by a yellow cell, not by a message, and keeps orange for what blocks", async () => {
+  it("says a missing value by a yellow tag or cell, not by a message, and keeps orange for what blocks", async () => {
     client.fetchItemTable.mockResolvedValue(fixtureItemTable({
       items: [...ITEMS, fixturePoste(6, "Nourrice", { expectedUnit: null }),
         fixturePoste(7, "Évacuation EU", { origin: "dpgf", expectedUnit: "ml", referenceQuantity: 30, dpgfReference: "3.2.1" })],
@@ -578,7 +578,8 @@ describe("TakeoffItemTable", () => {
     }));
     renderTable();
     const nourrice = await screen.findByRole("row", { name: /Nourrice/ });
-    expect(within(nourrice).getByText("Unité à préciser").closest("td")).toHaveClass("bg-warning-subtle");
+    // The missing unit is a warning tag beside the family, so the row keeps its single line.
+    expect(within(nourrice).getByText("Unité à préciser")).toHaveAttribute("data-variant", "warning");
     expect(within(nourrice).queryByText("À préciser")).not.toBeInTheDocument();
 
     // A value typed takes the item's expected unit unless another is typed (shown as the field's placeholder).
@@ -604,6 +605,44 @@ describe("TakeoffItemTable", () => {
     expect(within(eu).getByText(/^Quantité à retenir : écart à la DPGF à vérifier \(\+6 ml, \+\d/)).toHaveClass("text-warning");
     expect(within(row("Évier")).getByText("Hypothèse")).toHaveClass("text-warning");
     expect(within(row("Vanne DN32")).getByText("Réseau, matière ou diamètre illisible.")).not.toHaveClass("text-warning");
+  });
+
+  it("shows the DPGF's columns and its gap filter only where a line carries a DPGF quantity", async () => {
+    const view = renderTable();
+    let sheet = await screen.findByRole("table", { name: "Postes du métré" });
+    let headers = within(sheet).getAllByRole("columnheader").map((header) => header.textContent?.trim());
+    expect(headers).toEqual(expect.arrayContaining(["Poste", "Mesuré sur plan", "Motifs", "Détail"]));
+    expect(headers).not.toContain("Prévu à la DPGF");
+    expect(headers).not.toContain("Écart");
+    // The unit is said beside the quantities or the family, never in a column of its own.
+    expect(headers).not.toContain("Unité");
+    expect(screen.queryByRole("combobox", { name: "Quantité à retenir : écart DPGF" })).toBeNull();
+    view.unmount();
+
+    client.fetchItemTable.mockResolvedValue(table({ items: [...ITEMS,
+      fixturePoste(7, "Évacuation EU", { origin: "dpgf", expectedUnit: "ml", referenceQuantity: 30, dpgfReference: "3.2.1" })] }));
+    renderTable();
+    sheet = await screen.findByRole("table", { name: "Postes du métré" });
+    await waitFor(() => expect(within(sheet).getByRole("row", { name: /Évacuation EU/ })).toBeInTheDocument());
+    headers = within(sheet).getAllByRole("columnheader").map((header) => header.textContent?.trim());
+    expect(headers).toEqual(expect.arrayContaining(["Prévu à la DPGF", "Écart"]));
+    expect(screen.getByRole("combobox", { name: "Quantité à retenir : écart DPGF" })).toBeInTheDocument();
+  });
+
+  it("keeps a row on one line and its reasons whole in the cell's title and in the line's detail", async () => {
+    renderTable();
+    const vanne = await screen.findByRole("row", { name: /Vanne DN32/ });
+    const reason = within(vanne).getByText("Réseau, matière ou diamètre illisible.");
+    expect(reason.closest("[title]")).toHaveAttribute("title", expect.stringContaining("Réseau, matière ou diamètre illisible."));
+
+    fireEvent.click(within(vanne).getByRole("button", { name: "Détail du poste « Vanne DN32 »" }));
+    const detail = await waitFor(() => {
+      const found = document.getElementById(`poste-detail-ligne-${fixtureItemId(4)}`);
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    expect(within(detail).getByText("Motifs")).toBeInTheDocument();
+    expect(within(detail).getByText("Réseau, matière ou diamètre illisible.", { selector: "li" })).toBeInTheDocument();
   });
 
   // TI-775: the plan measures, the DPGF compares after. The gap is the reading minus the DPGF, the same before and after the
