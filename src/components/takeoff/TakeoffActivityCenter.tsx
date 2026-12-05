@@ -347,7 +347,14 @@ function TakeoffActivityCenterView({
   const listData = refused ? undefined : listAnswer;
   const lightData = refused ? undefined : requestActivity.data;
   const pageError = summaryError ?? refusal;
-  const isSlowLoading = useDelayedLoadingIndicator(isSummaryLoading);
+  // Beside a reading card, which control leads (the step's card or the reading's review) waits for the reads that decide
+  // it: a card shown meanwhile could be withdrawn as they arrive, the page jumping and the focus lost with it. Only that
+  // waits: the facts and the way to the plans show at once, and a quiet line stands where the step will.
+  const answered = (data: unknown, error: unknown) => data !== undefined || error !== undefined;
+  const stepPending = Boolean(analysisOverview) && !pageError && (!answered(summaryAnswer, summaryError)
+    || !answered(requestActivity.data, requestActivity.error)
+    || (!linked && !answered(requestHistory.read.data, requestHistory.read.error)));
+  const isSlowLoading = useDelayedLoadingIndicator(isSummaryLoading || stepPending);
 
   // The page's first light answer may be older or newer than the list read beside it: an analysis the list shows queued,
   // running or awaiting its retry that the light answer does not is a transition, and both are read again (once per
@@ -499,9 +506,11 @@ function TakeoffActivityCenterView({
       })
     : null);
   // Always mounted, so a step that changes by itself (an analysis that ends) is announced.
+  const slowLine = "Le chargement prend plus de temps que prévu…";
+  const loadingLine = isSlowLoading ? slowLine : "Chargement des analyses…";
   const announcement = pageError
     ? resolveErrorTitle(errorStatus)
-    : nextStep?.title ?? (isSlowLoading ? "Le chargement prend plus de temps que prévu…" : "");
+    : (!stepPending && nextStep?.title) || (isSlowLoading ? slowLine : "");
 
   // The reading card's own derivation: the readings of the page of history in view (with the list's analyses launched
   // without a request), and the one the address selects, else the newest.
@@ -511,13 +520,6 @@ function TakeoffActivityCenterView({
     standaloneJobs);
   const shownReading = analysisOverview ? shownTakeoffReading(takeoffReadings({ current: lightData?.current ?? null,
     history: readingSources.olders, standaloneJobs: readingSources.standaloneJobs }), searchParams.get(TAKEOFF_ANALYSIS_PARAM)) : undefined;
-  // Beside a reading card, nothing of the step is shown until the reads that decide it have answered: a card (or its
-  // facts) shown meanwhile could be withdrawn as they arrive, the page jumping and the focus lost with it. What then
-  // comes takes its place once. Without a reading card the step's own loading line stays: it is never withdrawn.
-  const answered = (data: unknown, error: unknown) => data !== undefined || error !== undefined;
-  const stepPending = Boolean(analysisOverview) && !pageError && (!answered(summaryAnswer, summaryError)
-    || !answered(requestActivity.data, requestActivity.error)
-    || (!linked && !answered(requestHistory.read.data, requestHistory.read.error)));
   // One place says what to do now. The next step gives way only to a control on screen that goes where it goes: the
   // reading card's « Ouvrir la revue », one link to the same review of the same analysis. The card would then only repeat
   // it (its announcement stays mounted); in every other state it leads, under the page's header, and the reading's
@@ -603,11 +605,14 @@ function TakeoffActivityCenterView({
     <TakeoffPageStepClaims value={setStepClaims}>
     <div className="journey-page">
       {header}
-      {/* Always mounted, so a step that changes by itself is announced even when the card is not shown. */}
+      {/* Always mounted, so a step that changes by itself is announced even when the card is not shown. The page's one
+          live region: the loading lines below are seen, the slow one is announced here. */}
       <p className="sr-only" role="status">{announcement}</p>
-      {reviewIsNext || stepPending ? null : (
+      {reviewIsNext ? null : (
         <div className="journey-grid">
-          <JourneyPanel headingId="takeoff-next-heading" title="Métré de l’affaire">
+          {stepPending ? (
+            <p className="py-6 text-sm text-muted-foreground">{loadingLine}</p>
+          ) : <JourneyPanel headingId="takeoff-next-heading" title="Métré de l’affaire">
             {pageError ? (
               <JourneyNext
                 title={resolveErrorTitle(errorStatus)}
@@ -626,14 +631,10 @@ function TakeoffActivityCenterView({
               />
             ) : (
               <div className="journey-panel-body">
-                <p className="text-sm text-muted-foreground">
-                  {isSlowLoading
-                    ? "Le chargement prend plus de temps que prévu…"
-                    : "Chargement des analyses…"}
-                </p>
+                <p className="text-sm text-muted-foreground">{loadingLine}</p>
               </div>
             )}
-          </JourneyPanel>
+          </JourneyPanel>}
 
           <JourneyFacts label="Repères des métrés" facts={facts}>
             <div className="journey-facts-actions">{plansLink}</div>
@@ -695,7 +696,8 @@ function TakeoffActivityCenterView({
                   onClick={() => setFiltersExpanded((expanded) => !expanded)}
                 >
                   <SlidersHorizontalIcon aria-hidden="true" />
-                  Filtres
+                  {/* The list of items has its « Filtres » too: the name says whose, after the word read on screen. */}
+                  {"Filtres "}<span className="sr-only">des analyses</span>
                   {activeJobFilterCount > 0 ? ` (${activeJobFilterCount})` : ""}
                 </Button>
               ) : null}

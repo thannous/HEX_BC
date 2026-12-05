@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Minus, Plus } from "lucide-react";
-import { useState } from "react";
+import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { WorkspaceToolbar, WorkspaceToolbarSelect, WorkspaceToolButton } from "@/components/workspace";
+import { bareKeyMayDecide, Workspace, WorkspaceToolbar, WorkspaceToolbarSelect, WorkspaceToolButton } from "@/components/workspace";
 
 // The toolbar's reading that chooses among options: the page shown between its arrows, as the member meets it. Ways it
 // fails, written before the piece: a second tab stop in the toolbar; Left or Right on it changes the page instead of
@@ -16,7 +16,7 @@ const PAGES = [
 ];
 
 function Pages({ onChoose = () => undefined }: { onChoose?: (value: string) => void }) {
-  const [value, setValue] = useState("p1");
+  const [value, setValue] = React.useState("p1");
   const index = PAGES.findIndex((page) => page.value === value);
   return (
     <WorkspaceToolbar label="Outils du plan">
@@ -49,6 +49,29 @@ describe("WorkspaceToolbarSelect", () => {
     expect(choose).toHaveBeenCalledWith("p3");
     expect(screen.getByRole("combobox", { name: "Page lue" })).toHaveValue("p3");
     expect(screen.getByRole("combobox", { name: "Page lue" })).toHaveAccessibleDescription("page 2 · 3 / 3 pages lues");
+  });
+
+  // A letter on the select is the select's (it jumps to an option on some platforms): a screen's bare decision key
+  // typed there decides nothing.
+  it("never passes a decision letter typed on it to the screen", () => {
+    const decide = vi.fn();
+    function Screen() {
+      const root = React.useRef<HTMLDivElement>(null);
+      React.useEffect(() => {
+        const listener = (event: KeyboardEvent) => { if (event.key === "v" && bareKeyMayDecide(event, root.current)) decide(); };
+        document.addEventListener("keydown", listener);
+        return () => document.removeEventListener("keydown", listener);
+      }, []);
+      return <div ref={root}><Workspace canvasLabel="Plan" canvas={null} bottom={<Pages />} /></div>;
+    }
+    render(<Screen />);
+    const select = screen.getByRole("combobox", { name: "Page lue" });
+    fireEvent.keyDown(select, { key: "v" });
+    expect(decide).not.toHaveBeenCalled();
+    expect(select).toHaveValue("p1");
+    // The same letter from the work (here the canvas) decides.
+    fireEvent.keyDown(screen.getByRole("region", { name: "Plan" }), { key: "v" });
+    expect(decide).toHaveBeenCalledTimes(1);
   });
 
   it("is one stop of the toolbar's tab order, and leaves Left and Right to the toolbar", () => {

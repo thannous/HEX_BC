@@ -174,6 +174,27 @@ describe("TakeoffVectorViewer in a workshop, when the free area changes (F12)", 
     expect(fitArea()).toBe("100px");
   });
 
+  // Round 2 of the lot's review: every way a drag ends, not only the pointer let go, takes the area held meanwhile.
+  it.each([
+    ["the pointer cancelled", (plan: HTMLElement) => fireEvent.pointerCancel(plan, { pointerId: 1, isPrimary: true })],
+    ["the pointer leaving the plan", (plan: HTMLElement) => fireEvent.pointerOut(plan, { pointerId: 1, isPrimary: true, relatedTarget: document.body })],
+    ["a second finger", (plan: HTMLElement) => fireEvent.pointerDown(plan, { pointerId: 2, isPrimary: false, button: 0, clientX: 600, clientY: 400 })],
+    ["Ctrl + wheel", (plan: HTMLElement) => fireEvent.wheel(plan, { ctrlKey: true, deltaY: -100 })],
+  ])("takes the free area held during a drag once it ends by %s", async (_way, end) => {
+    stubReading([page(1, 1)]);
+    if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => undefined;
+    const { container } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    const plan = container.querySelector<HTMLElement>("[data-workshop-frame]")!;
+    const fitArea = () => container.querySelector<HTMLElement>("[data-workshop-fit-area]")!.style.left;
+    fireEvent.pointerDown(plan, { pointerId: 1, isPrimary: true, button: 0, clientX: 500, clientY: 400 });
+    await freeAreaFrom(100);
+    expect(fitArea()).toBe("300px");
+    act(() => { end(plan); });
+    await settle();
+    expect(fitArea()).toBe("100px");
+  });
+
   it("keeps the meaning of a page's view left on another page while the free area changed", async () => {
     stubReading([page(1, 1), page(2, 2, A4)]);
     render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);

@@ -98,13 +98,8 @@ armyTest("TKW01 a stored CSV publishes one success and applies exact quantities 
   expect(released.body.data.released).toBe(true);
   const before = await readEstimate(ui.browser, ids.versionId);
   await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
-  // Where a person reads the ends: when the tracking list only repeats « Analyse des plans », it waits behind its
-  // disclosure, opened first.
-  const ends = ui.screen.getByRole("list", "Fins d’analyse de l’affaire", { exact: true });
-  const fold = ui.screen.getByTestId("takeoff-tracking-repeat").getByRole("button", { name: /^Analyses? de cette demande/ });
-  await expect(ends.or(fold)).toBeVisible();
-  if (await fold.count()) await fold.click();
-  await expect(ends).toContainText(fileName);
+  // Seeded without a launch request, this job's tracking list never folds (it folds only beside the request it repeats).
+  await expect(ui.screen.getByRole("list", "Fins d’analyse de l’affaire", { exact: true })).toContainText(fileName);
   const reviewPath = `/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`;
   // The review is the next step: the reading card offers it and the next-step card is not repeated.
   const resultsLink = ui.screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true });
