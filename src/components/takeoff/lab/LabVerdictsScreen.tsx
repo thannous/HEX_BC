@@ -10,7 +10,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { StackedBar } from "@/components/ui/stacked-bar";
 import { StateSign } from "@/components/ui/state-sign";
 import {
-  useWorkspaceNarrow, Workspace, WorkspaceNote, WorkspacePanel, WorkspaceStrip, WorkspaceToolAction, WorkspaceToolbar, workspaceContent,
+  bareKeyMayDecide, useWorkspaceNarrow, Workspace, WorkspaceNote, WorkspacePanel, WorkspaceStrip, WorkspaceToolAction, workspaceContent,
 } from "@/components/workspace";
 import { useTakeoffLab } from "@/components/takeoff/lab/TakeoffLabShell";
 import { LabScreens, LabShellNote, LabStateStrip } from "@/components/takeoff/lab/LabTop";
@@ -24,7 +24,8 @@ import { pagePosition, usePageStatus } from "@/components/shell/page-status";
 
 type StateFilter = "todo" | "all" | "good" | "bad";
 
-const TEXT_INPUTS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
+/** What the line beside the decisions says until one is recorded: their keys, which the bar's hints hide on a phone. */
+const KEYS_HELP = "B : pas bon · S : passer · G : bon · Échap : annuler le dernier verdict";
 
 /** « 78 / 156 évalués · 17 bons · 61 pas bons · 77 à parcourir »: évalués = bons + pas bons; « Passer » only leaves « à parcourir ». */
 export function progressText(input: { total: number; good: number; bad: number; skipped: number }) {
@@ -44,17 +45,26 @@ function Filter({ id, label, children }: Readonly<{ id: string; label: string; c
 }
 
 /**
- * The verdict bar along the bottom: the four decisions, then the plan's tools while an element is shown. On a narrow
- * workspace the decisions keep the bar to themselves; the plan still zooms with the wheel and + / −.
+ * The verdict bar along the bottom: the four decisions, then the plan's tools while an element is shown, and right
+ * above it the line that says what was just recorded. On a narrow workspace the plan's tools fold behind « Outils du
+ * plan ». One toolbar in every case: a decision that has the focus keeps it when the last element goes or the width
+ * crosses 64rem.
  */
-function VerdictToolbar({ actions, plan }: Readonly<{
+function VerdictToolbar({ actions, status, plan }: Readonly<{
   actions: React.ReactNode;
+  status: React.ReactNode;
   plan: { view: LabPdfView; url: string | null; page: number } | null;
 }>) {
   const narrow = useWorkspaceNarrow();
-  if (!plan || narrow) return <WorkspaceToolbar label="Verdict">{actions}</WorkspaceToolbar>;
-  return <LabPdfToolbar label="Verdict" view={plan.view} url={plan.url} page={plan.page}>{actions}</LabPdfToolbar>;
+  return (
+    <LabPdfToolbar label="Verdict" view={plan?.view ?? NO_PLAN} url={plan?.url ?? null} page={plan?.page ?? 1}
+      plan={plan !== null} fold={narrow} status={status}>
+      {actions}
+    </LabPdfToolbar>
+  );
 }
+
+const NO_PLAN: LabPdfView = { zoom: null, fit: 1, pages: 0, setZoom: () => {}, zoomBy: () => {}, setFit: () => {}, setPages: () => {} };
 
 export function LabVerdictsScreen() {
   const fieldId = useId();
@@ -69,6 +79,8 @@ export function LabVerdictsScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [skipped, setSkipped] = useState<Set<string>>(() => new Set());
   const [currentId, setCurrentId] = useState<string | null>(null);
+  /** The element whose answer the member folded: the next one to judge opens with its answer on screen. */
+  const [foldedFor, setFoldedFor] = useState<string | null>(null);
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -187,16 +199,9 @@ export function LabVerdictsScreen() {
   // still « loading ») or judge the element just judged instead of the one on screen. Like the buttons, the
   // shortcuts wait while busy: a verdict's answer releases `saving` before React renders the next element.
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (busy || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
-    const target = event.target as HTMLElement | null;
-    if (target && (TEXT_INPUTS.has(target.tagName) || target.isContentEditable)) return;
-    // Only for the verdict screen itself: never behind a dialog, a sheet or the menu drawer, and Escape
-    // never while it may be closing a tooltip.
-    const main = document.getElementById("dashboard-main-content");
-    if (main?.hasAttribute("inert") || document.querySelector("[role=dialog], [role=alertdialog]")) return;
-    if (target && target !== document.body && target !== main && !root.current?.contains(target)) return;
-    // A tooltip's content is in the page from the start, hidden: only an open one takes the key.
-    if (event.key === "Escape" && document.querySelector("[data-slot=tooltip-content][data-open]")) return;
+    // From the work only: never from the lab's navigation or its state strip, a field, a dialog or the menu drawer
+    // (bareKeyMayDecide), and Escape never while it may be closing a tooltip.
+    if (busy || event.repeat || !bareKeyMayDecide(event, root.current)) return;
     const key = event.key.toLowerCase();
     if (key === "g") { event.preventDefault(); void judge("good"); }
     else if (key === "b") { event.preventDefault(); void judge("bad"); }
@@ -238,7 +243,7 @@ export function LabVerdictsScreen() {
       <Workspace
         canvasLabel="Zone jugée"
         canvas={current ? (
-          <LabPdfCanvas label="Zone jugée" url={url} page={shownPage} view={pdfView} region={current.crop?.box ?? null} />
+          <LabPdfCanvas url={url} page={shownPage} view={pdfView} region={current.crop?.box ?? null} />
         ) : (
           <div className="flex size-full items-center justify-center p-4">
             <WorkspaceNote>{empty}</WorkspaceNote>
@@ -291,11 +296,12 @@ export function LabVerdictsScreen() {
               </Filter>
             </WorkspaceStrip>
             {error ? <WorkspaceNote tone="danger" role="alert">{error}</WorkspaceNote> : null}
-            <p aria-live="polite" className="sr-only">{notice ?? ""}</p>
           </>
         )}
         end={current ? (
-          <WorkspacePanel title="Réponse du modèle" bodyClassName={workspaceContent.flush}>
+          // Open whenever there is something to judge, at every width: the member may fold it for this element only.
+          <WorkspacePanel title="Réponse du modèle" bodyClassName={workspaceContent.flush} collapsed={foldedFor === current.id}
+            onCollapsedChange={(folded) => setFoldedFor(folded ? current.id : null)}>
             <article aria-label="Élément à juger" className="flex min-w-0 flex-col">
               <header className="flex flex-col gap-1 border-b border-border-subtle px-4 py-2">
                 <div className="flex min-w-0 items-center gap-2">
@@ -333,7 +339,10 @@ export function LabVerdictsScreen() {
             </article>
           </WorkspacePanel>
         ) : undefined}
-        bottom={<VerdictToolbar actions={actions} plan={current ? { view: pdfView, url, page: shownPage } : null} />}
+        bottom={(
+          <VerdictToolbar actions={actions} plan={current ? { view: pdfView, url, page: shownPage } : null}
+            status={<WorkspaceNote>{notice ?? KEYS_HELP}</WorkspaceNote>} />
+        )}
       />
     </div>
   );

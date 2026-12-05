@@ -28,7 +28,6 @@ type Props = {
   region?: NormalizedBox | null;
   /** Drawn over the whole rendered page (vectors: an SVG in page points), never with `region`. */
   overlay?: React.ReactNode;
-  label: string;
   className?: string;
 };
 
@@ -37,7 +36,7 @@ type Props = {
  * (and the toolbar). « Ajuster » fits the page to the part of the canvas no panel covers, centred there; zoomed
  * or panned, the page runs under the tools.
  */
-export function LabPdfCanvas({ url, page, view, onDocument, box = null, cropMode = false, onBoxChange, region = null, overlay, label, className }: Props) {
+export function LabPdfCanvas({ url, page, view, onDocument, box = null, cropMode = false, onBoxChange, region = null, overlay, className }: Props) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [rendered, setRendered] = useState({ width: 0, height: 0 });
@@ -191,8 +190,9 @@ export function LabPdfCanvas({ url, page, view, onDocument, box = null, cropMode
   // Messages sit in the free part of the canvas, where the page would be.
   const freeStyle = { top: inset.top, right: inset.right, bottom: inset.bottom, left: inset.left };
   return (
-    // A group, not a region: the Workspace's canvas already names the plan as a region.
-    <div ref={viewport} role="group" aria-label={label} tabIndex={0}
+    // A group, not a region: the Workspace's canvas already names the plan as a region (the screen's canvasLabel); the
+    // group is its view, which the keys pan and zoom.
+    <div ref={viewport} role="group" aria-label="Vue du plan" aria-keyshortcuts="+ -" tabIndex={0}
       className={cn("relative size-full overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         cropMode ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing", className)}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}

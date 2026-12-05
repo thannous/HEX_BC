@@ -186,6 +186,7 @@ function BenchReports() {
       {reports && reports.length === 0 ? <p className="m-0 px-card py-2 text-sm text-muted-foreground">Aucun rapport takeoff-bench-* à côté de la sortie du labo.</p> : null}
       {reports && reports.length > 0 ? (
         <table className="register-table" data-register="synthese">
+          <caption className="sr-only">Rapports du banc</caption>
           <thead>
             <tr><th>Rapport</th><th>Commit</th><th>Couples (clés dans la tolérance)</th><th><span className="sr-only">Action</span></th></tr>
           </thead>
@@ -299,6 +300,7 @@ export function LabStatsScreen() {
           </div>
           <StatsCard title="Tableau des configurations" flush>
             <table className="register-table" data-register="synthese">
+              <caption className="sr-only">Tableau des configurations</caption>
               <thead>
                 <tr>
                   <th>Configuration</th><th>Tâche</th><th>Version du prompt</th><th data-figure="">% jugé bon</th><th data-figure="">n</th>

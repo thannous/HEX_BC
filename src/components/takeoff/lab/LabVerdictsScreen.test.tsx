@@ -27,7 +27,7 @@
 //    screen commits outside a discrete event, so for one task the screen is gone
 //    but a key still runs its last handlers: G sent a verdict for an element no
 //    longer shown, Échap undid the campaign's last verdict.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -162,6 +162,88 @@ describe("LabVerdictsScreen", () => {
 
     await screen.findAllByText(/Second élément/);
     expect(judgeMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Redesign review: the screen's root holds the whole Workspace, its top row included.
+  it("never judges or undoes from the lab's navigation or its state strip, and does from the plan", async () => {
+    campaignMock.mockResolvedValue({ campaign: "campagne-a", elements: [element(ID_A, "Élément de A")] });
+    render(<LabVerdictsScreen />);
+    await screen.findAllByText(/Élément de A/);
+
+    const stats = screen.getByRole("link", { name: "Stats" });
+    fireEvent.keyDown(stats, { key: "g" });
+    fireEvent.keyDown(stats, { key: "Escape" });
+    fireEvent.keyDown(screen.getByRole("group", { name: "Labo métré" }), { key: "b" });
+    expect(judgeMock).not.toHaveBeenCalled();
+    expect(undoMock).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(screen.getByRole("region", { name: "Zone jugée" }), { key: "g" });
+    await waitFor(() => expect(judgeMock).toHaveBeenCalledWith("campagne-a", ID_A, "good"));
+  });
+
+  it("keeps the focus on the decision pressed when the last element goes", async () => {
+    campaignMock.mockResolvedValue({ campaign: "campagne-a", elements: [element(ID_A, "Dernier élément")] });
+    render(<LabVerdictsScreen />);
+    await screen.findAllByText(/Dernier élément/);
+    const good = screen.getByRole("button", { name: /^Bon/ });
+    good.focus();
+    fireEvent.click(good);
+    await screen.findByText("Rien à parcourir dans cette sélection.");
+    expect(good).toBeInTheDocument();
+    expect(good).toHaveFocus();
+  });
+
+  it("says what was just recorded beside the decisions, and their keys until then", async () => {
+    campaignMock.mockResolvedValue({ campaign: "campagne-a", elements: [element(ID_A, "Premier élément"), element(ID_A2, "Second élément")] });
+    render(<LabVerdictsScreen />);
+    await screen.findAllByText(/Premier élément/);
+    // The line sits with the decisions' bar, where the eye is when a key is pressed.
+    const besideActions = within(screen.getByRole("toolbar", { name: "Verdict" }).parentElement!);
+    expect(besideActions.getByText("B : pas bon · S : passer · G : bon · Échap : annuler le dernier verdict")).toBeVisible();
+
+    fireEvent.keyDown(document.body, { key: "g" });
+    expect(await besideActions.findByText("Bon : verdict enregistré.")).toBeVisible();
+    fireEvent.keyDown(document.body, { key: "s" });
+    expect(await besideActions.findByText("Passé : reste non évalué.")).toBeVisible();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(await besideActions.findByText("Dernier verdict annulé.")).toBeVisible();
+  });
+
+  describe("on a workspace narrower than 64rem (a tablet in portrait)", () => {
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+        { x: 0, y: 0, top: 0, left: 0, right: 800, bottom: 1000, width: 800, height: 1000, toJSON: () => ({}) } as DOMRect);
+    });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it("keeps the plan's tools, folded in a group of the bar", async () => {
+      campaignMock.mockResolvedValue({ campaign: "campagne-a", elements: [element(ID_A, "Élément de A")] });
+      render(<LabVerdictsScreen />);
+      await screen.findAllByText(/Élément de A/);
+      expect(screen.queryByRole("button", { name: "Zoom avant" })).toBeNull();
+
+      const tools = screen.getByRole("button", { name: "Outils du plan" });
+      expect(tools).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(tools);
+      expect(tools).toHaveAttribute("aria-expanded", "true");
+      const plan = screen.getByRole("toolbar", { name: "Outils du plan" });
+      for (const name of ["Zoom arrière", "Zoom avant", "Ajuster"]) expect(within(plan).getByRole("button", { name })).toBeVisible();
+      expect(within(plan).getByRole("link", { name: "Ouvrir le PDF" })).toBeVisible();
+    });
+
+    it("shows the judged answer whenever a verdict is offered, even after the member folded it for the previous one", async () => {
+      campaignMock.mockResolvedValue({ campaign: "campagne-a", elements: [element(ID_A, "Premier élément"), element(ID_A2, "Second élément")] });
+      render(<LabVerdictsScreen />);
+      await screen.findAllByText(/Premier élément/);
+      const answer = () => screen.getByRole("button", { name: "Réponse du modèle" });
+      expect(answer()).toHaveAttribute("aria-expanded", "true");
+
+      fireEvent.click(answer());
+      expect(answer()).toHaveAttribute("aria-expanded", "false");
+      fireEvent.keyDown(document.body, { key: "b" });
+      await screen.findAllByText(/Second élément/);
+      expect(answer()).toHaveAttribute("aria-expanded", "true");
+    });
   });
 
   it("sends nothing for a key pressed right after the screen closed", async () => {
