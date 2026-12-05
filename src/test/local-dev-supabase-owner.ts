@@ -71,10 +71,15 @@ export function localDevStackDirectory(home: string) {
   return path.join(home, ".supabase", "mergeone-dev");
 }
 
-/** The pinned CLI hashes the canonical root, branch context and stack name. */
-export function localDevStackRegistryId(project: string) {
+/**
+ * The native registry id the pinned CLI gives a stack: sha256 over its
+ * canonical project root, branch context and stack name, each prefixed by its
+ * UTF-8 byte length as a 4-byte big-endian integer. A workdir outside any Git
+ * repository, started without a stack name, has the defaults below.
+ */
+export function nativeStackRegistryId(projectRoot: string, branchContext = "ordinary-workspace", stackName = "default") {
   const digest = createHash("sha256");
-  for (const field of [project, "ordinary-workspace", "default"]) {
+  for (const field of [projectRoot, branchContext, stackName]) {
     const bytes = Buffer.from(field, "utf8");
     const length = Buffer.alloc(4);
     length.writeUInt32BE(bytes.length);
@@ -82,6 +87,9 @@ export function localDevStackRegistryId(project: string) {
   }
   return digest.digest("hex");
 }
+
+/** The private development project lies outside any Git repository and uses the default stack. */
+export const localDevStackRegistryId = (project: string) => nativeStackRegistryId(project);
 
 /** Only a verified native host of the one private development project is exempt. */
 export function isLocalDevStackHost(project: string, registryId: string, home: string) {

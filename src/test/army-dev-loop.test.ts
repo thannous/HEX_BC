@@ -65,7 +65,12 @@
 //    until the port closes;
 // 20. a state whose recorded checkout no longer exists (moved or renamed) is
 //    called a copy, which steers the operator into deleting the only record
-//    of a native stack instead of recovering it.
+//    of a native stack instead of recovering it;
+// 21. the registry entry another session's `stack destroy` leaves behind (an
+//    empty data/, no state.json) is taken for this stack: every stop stays
+//    cleanup-failed until someone deletes other sessions' entries by hand.
+//    Its name, the CLI's hash of another root, proves it foreign; an entry
+//    named after this root's hash, or not named by a hash, still blocks (18).
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
@@ -82,11 +87,14 @@ import {
   DEV_LOOP_ITERATION_SCOPE,
   DEV_LOOP_STATE_SCHEMA,
   DEV_LOOP_SUPERVISOR_ENTRY,
+  findRegisteredStack,
+  inspectRegistry,
   listeningPorts,
   type LoopState,
   type LoopStateStore,
   markIterationArchive,
   ownsRecordedProject,
+  proveStackDestroyed,
   readLoopState,
   removeOwnedTemporaryDirectory,
   stackInputsDigest,
@@ -94,6 +102,7 @@ import {
   writeLoopState,
 } from "../../scripts/tester-army/dev-loop-state";
 import { buildSourceEvidence, buildSourceScopes, prepareArmyTypeScriptConfig } from "../../scripts/tester-army/local-recipe-common.mjs";
+import { nativeStackRegistryId } from "./local-dev-supabase-owner";
 
 const root = process.cwd();
 const temporary: string[] = [];
@@ -392,6 +401,49 @@ describe("TesterArmy dev loop", () => {
     fs.rmSync(path.join(workdir, "supabase/config.toml"));
     expect(ownsRecordedProject(state)).toBe(false);
     expect(ownsRecordedProject(loopState({ stack: undefined }))).toBe(false);
+  });
+
+  it("leaves the cleanup unproven for an unreadable registry entry only when its name can be this stack's", async () => {
+    // The loop's workdir, gone as at stop. The CLI records and hashes its resolved form (macOS /private/var).
+    const workdir = temporaryDirectory("miaouffrage-supabase-ci-");
+    fs.rmSync(workdir, { recursive: true });
+    const resolved = path.join(fs.realpathSync(os.tmpdir()), path.basename(workdir));
+    const stack = { projectId: "miaouffrage-ci-4242-abcd1234", rootDirectory: workdir, ports: [] };
+    const foreignId = nativeStackRegistryId("/fictional/other-session/miaouffrage-supabase-ci-other");
+    const registry = (entries: Record<string, string | null>) => {
+      const directory = temporaryDirectory("army-dev-loop-registry-");
+      for (const [name, state] of Object.entries(entries)) {
+        fs.mkdirSync(path.join(directory, name, "data"), { recursive: true });
+        if (state !== null) fs.writeFileSync(path.join(directory, name, "state.json"), state);
+      }
+      return directory;
+    };
+
+    // Leftovers of other roots, as other sessions' `stack destroy` leave them, beside the registry lock (21).
+    const shared = registry({ [foreignId]: null, [nativeStackRegistryId("/fictional/third-root")]: "{", [nativeStackRegistryId("/fictional/fourth-root")]: "{}" });
+    fs.writeFileSync(path.join(shared, "registry.lock"), "");
+    expect(inspectRegistry(workdir, shared)).toEqual({ registered: null, unreadable: [] });
+    expect(await proveStackDestroyed(stack, shared)).toEqual({ projectDirectoryRemoved: true, registryEntryRemoved: true, portsClosed: true, problems: [] });
+
+    // Named after this root's hash, in either form, or not named by a hash: it may be this stack (18).
+    for (const name of [nativeStackRegistryId(resolved), nativeStackRegistryId(workdir), "leftover-stack", foreignId.toUpperCase()]) {
+      expect(inspectRegistry(workdir, registry({ [name]: null, [foreignId]: null })).unreadable, name).toEqual([`${name} (state.json: ENOENT)`]);
+    }
+    const own = registry({ [nativeStackRegistryId(resolved)]: "{}", [foreignId]: null });
+    expect(await proveStackDestroyed(stack, own)).toMatchObject({
+      registryEntryRemoved: false, problems: [`native registry entry ${nativeStackRegistryId(resolved)} (state.json: no identity.projectRoot) is unreadable, so it may be this stack: cleanup unproven`],
+    });
+    // Without an absolute recorded root, no hash proves an entry foreign.
+    expect(inspectRegistry("miaouffrage-supabase-ci-relative", registry({ [foreignId]: null })).unreadable).toEqual([`${foreignId} (state.json: ENOENT)`]);
+
+    // The readable entry of this stack is still found among foreign leftovers.
+    const id = nativeStackRegistryId(resolved);
+    const found = registry({
+      [foreignId]: null,
+      [id]: JSON.stringify({ identity: { projectRoot: resolved, branchContext: "ordinary-workspace", stackName: "default" }, ports: [{ key: "api", port: 16001 }] }),
+    });
+    expect(findRegisteredStack(workdir, found)).toEqual({ id, directory: path.join(found, id), apiPort: 16001 });
+    expect(await proveStackDestroyed(stack, found)).toMatchObject({ registryEntryRemoved: false, problems: [`native registry entry ${id} remains (stack data kept)`] });
   });
 
   it("marks an iteration's raw SDK archive as a non-qualification run", () => {
