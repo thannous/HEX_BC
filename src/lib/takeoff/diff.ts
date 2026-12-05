@@ -84,7 +84,7 @@ const TAKEOFF_DIFF_FIELDS: readonly TakeoffFieldConfig[] = [
   },
   {
     field: "evidence",
-    label: "Evidence",
+    label: "Preuve",
     kind: "text",
   },
 ] as const;
