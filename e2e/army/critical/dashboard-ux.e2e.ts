@@ -113,27 +113,30 @@ armyTest("UX30 the header leaves the screen while the page scrolls down and come
     await expect.poll(async () => (await header()).onScreen).toBe(false);
     await browser.mouse.wheel(0, -start.height * 2);
     await expect.poll(async () => (await header()).onScreen).toBe(true);
-    if (viewport.name === "desktop") {
-      // In use, it stays: its account menu is open while the page scrolls down under it.
-      const account = screen.getByRole("button", /^Compte de /);
-      const scrolled = () => browser.evaluate(() => window.scrollY);
-      await account.tap();
-      await expect(account).toHaveAttribute("aria-expanded", "true");
-      const before = await scrolled();
-      await browser.mouse.move(viewport.width / 2, viewport.height / 2);
-      await browser.mouse.wheel(0, start.height * 2);
-      await expect.poll(async () => (await scrolled()) - before).toBeGreaterThanOrEqual(start.height);
-      // The scroll decides for the header on the frame after it: the header is read once that frame has passed.
-      await browser.evaluate(() => new Promise<null>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
-      expect((await header()).onScreen).toBe(true);
-      // Closed with the pointer, the menu leaves its button focused and nobody in the header: it gives way again.
-      await account.tap();
-      await expect(account).toHaveAttribute("aria-expanded", "false");
-      await browser.mouse.move(viewport.width / 2, viewport.height / 2);
-      await browser.mouse.wheel(0, start.height * 2);
-      await expect.poll(async () => (await header()).onScreen).toBe(false);
-    }
+    // In use, it stays: one of its own menus is open while the page scrolls down under it. On a wide screen the
+    // account is at the foot of the rail, out of the header: the header's menu there is the analyses' follow-up.
+    const menu = viewport.name === "desktop"
+      ? screen.getByRole("button", "Suivi des analyses", { exact: true })
+      : screen.getByRole("button", /^Compte de /);
+    const scrolled = () => browser.evaluate(() => window.scrollY);
+    // The wheel turns in the page's lower part, away from the menu's panel under the header.
+    const wheelAt = { x: viewport.width / 2, y: viewport.height * 0.75 };
+    await menu.tap();
+    await expect(menu).toHaveAttribute("aria-expanded", "true");
+    const before = await scrolled();
+    await browser.mouse.move(wheelAt.x, wheelAt.y);
+    await browser.mouse.wheel(0, start.height * 2);
+    await expect.poll(async () => (await scrolled()) - before).toBeGreaterThanOrEqual(start.height);
+    // The scroll decides for the header on the frame after it: the header is read once that frame has passed.
+    await browser.evaluate(() => new Promise<null>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
+    expect((await header()).onScreen).toBe(true);
+    // Closed with the pointer, the menu leaves its button focused and nobody in the header: it gives way again.
+    await menu.tap();
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+    await browser.mouse.move(wheelAt.x, wheelAt.y);
+    await browser.mouse.wheel(0, start.height * 2);
+    await expect.poll(async () => (await header()).onScreen).toBe(false);
     seen[viewport.name] = { headerHeight: start.height, scrollable: start.scrollable };
   }
-  await recordEvidence(army, "UX30-header-scroll", { leavesGoingDown: true, returnsGoingUp: true, seen });
+  await recordEvidence(army, "UX30-header-scroll", { leavesGoingDown: true, returnsGoingUp: true, staysWhileItsMenuIsOpen: true, seen });
 });

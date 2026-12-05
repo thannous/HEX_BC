@@ -12,7 +12,9 @@
 :root:not(.dark) .material-request-page::before {
   content: "";
   position: fixed;
-  inset: var(--shell-top-offset) 0 0 var(--shell-inline-start);
+  /* The column's bounds: from 64rem a gutter from the screen's edge, and the bottom band's top. */
+  inset: var(--shell-top-offset) var(--shell-gutter) var(--shell-bottom-offset) var(--shell-inline-start);
+  transition: inset-block-start var(--shell-header-slide) ease-out;
   z-index: -1;
   pointer-events: none;
   background: linear-gradient(145deg, color-mix(in oklab, var(--primary) 5%, var(--background)) 0%, var(--background) 75%);

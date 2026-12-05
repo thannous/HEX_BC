@@ -1,14 +1,21 @@
-/* Application shell. The header is at the top at every width: the logo, the page's trail, the links that
-   matter everywhere (new affaire, search, analyses, assistant, account). Scrolling the page down hides it, to
-   leave the whole height to the work; scrolling up brings it back. From 64rem the rail stands on the left
-   (one icon per space), the sidebar beside it (the space's pages), then the content column, ending with the
-   status bar. Under 64rem the rail and the sidebar fold into the header's « Menu » popover, and the trail stays
-   in the page. The offsets the shell takes (--shell-*) are resolved on :root in tokens.css. */
+/* Application shell. The work is at the centre and the shell stands around it. The header is at the top at every
+   width: the logo, the page's trail, the links that matter everywhere (new affaire, search, analyses, assistant).
+   Scrolling the page down hides it, to leave the whole height to the work; scrolling up brings it back.
 
+   From 64rem the shell's parts are cards laid on the ground (a hairline, no shadow: a shadow is for a tool that
+   floats over the work), a gutter around each: the header in a band at the top, the rail on the left (one icon per
+   space, the account at its foot), the sidebar beside it (the space's pages), and the status bar in a band at the
+   bottom. The page scrolls between the two bands, whose ground hides it: nothing shows through a gutter.
+
+   Under 64rem the cards are sheets from edge to edge: the header is a bar, the rail and the sidebar fold into its
+   « Menu » popover, the account stays in it, and the trail stays in the page. The offsets the shell takes
+   (--shell-*) are resolved on :root in tokens.css. */
+
+/* A column: the header, the page growing into the room left, then the status bar where it is in the flow (under
+   64rem). A page whose content fits the screen never scrolls, whatever the bars take. */
 .root {
-  /* How long the header takes to leave and to come back, the rail and the sidebar with it. */
-  --shell-header-slide: 160ms;
-
+  display: flex;
+  flex-direction: column;
   min-block-size: 100dvh;
 }
 
@@ -23,6 +30,7 @@
   inset-block-start: 0;
   z-index: var(--z-topbar);
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
   block-size: var(--shell-bar-height);
@@ -37,10 +45,6 @@
 
 /* Out of the screen, not out of the page: the keyboard still reaches it, and reaching it brings it back. */
 .root[data-header="hidden"] .header { translate: 0 -100%; }
-
-@media (prefers-reduced-motion: reduce) {
-  .root { --shell-header-slide: 0s; }
-}
 
 .brand {
   display: inline-flex;
@@ -83,7 +87,7 @@
 }
 
 .header :is(.compactMenu, .action),
-.navigation .railItem {
+.rail :is(.railItem, .action) {
   position: relative;
   display: inline-grid;
   place-items: center;
@@ -98,16 +102,16 @@
 }
 
 .header .action svg,
-.navigation .railItem svg { inline-size: 1.25rem; block-size: 1.25rem; }
+.rail :is(.railItem, .action) svg { inline-size: 1.25rem; block-size: 1.25rem; }
 
-.header :is(.compactMenu, .action):is(:hover, [aria-expanded="true"], [data-active="true"]),
-.navigation .railItem:hover {
+:is(.header, .rail) :is(.compactMenu, .action):is(:hover, [aria-expanded="true"], [data-active="true"]),
+.rail .railItem:hover {
   background: var(--muted);
   color: var(--foreground);
 }
 
 .header :is(.brand, .compactMenu, .action):focus-visible,
-.navigation .railItem:focus-visible {
+.rail :is(.railItem, .action):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
@@ -119,13 +123,31 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.header .account {
-  border: 1px solid var(--border-strong);
+.headerAccount { display: contents; }
+
+/* The account, in the header or at the rail's foot: the member's initials in a ring, inside a target as large as
+   its neighbours'. The ring takes the tint the other controls take as a whole. */
+:is(.header, .rail) .account {
   border-radius: var(--radius-pill);
   color: var(--foreground);
-  font-size: var(--type-caption);
-  font-weight: var(--font-weight-semibold);
 }
+
+:is(.header, .rail) .account:is(:hover, [aria-expanded="true"], [data-active="true"]) { background: transparent; }
+
+.accountMark {
+  display: grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border: var(--border-width-thin) solid currentColor;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+}
+
+.account:is(:hover, [aria-expanded="true"], [data-active="true"]) .accountMark { background: var(--muted); }
 
 .header .actions [data-testid="assistant-toggle"] {
   min-inline-size: var(--shell-control-size);
@@ -214,20 +236,20 @@
 
 /* ---------- rail (from 64rem) ---------- */
 
-.navigation { display: none; }
+.rail { display: none; }
 
-.navigation .railItem.active,
-.navigation .railItem[aria-current="page"] {
+.rail .railItem.active,
+.rail .railItem[aria-current="page"] {
   background: var(--secondary);
   color: var(--foreground);
 }
 
 /* The space on screen: a mark on the rail's edge as well as the tint, which alone is faint on paper. */
-.navigation .railItem.active::before {
+.rail .railItem.active::before {
   content: "";
   position: absolute;
   inset-block: 0.625rem;
-  inset-inline-start: calc(-1 * (var(--shell-rail-width) - 100%) / 2);
+  inset-inline-start: calc(-1 * (var(--shell-rail-width) - 2 * var(--border-width-thin) - 100%) / 2);
   inline-size: 0.1875rem;
   border-start-end-radius: var(--radius-pill);
   border-end-end-radius: var(--radius-pill);
@@ -254,7 +276,8 @@
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-4);
-  border-inline-end: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
   background: var(--surface);
   font-family: var(--font-geist), sans-serif;
 }
@@ -355,9 +378,18 @@
   container: dashboard / inline-size;
   display: flex;
   flex-direction: column;
+  /* The room the header and the status bar leave, at least (.root). */
+  flex: 1 0 auto;
   min-inline-size: 0;
-  min-block-size: calc(100dvh - var(--shell-bar-height));
-  margin-inline-start: var(--shell-inline-start);
+  /* From 64rem the page ends where the status bar's band starts, and keeps a gutter from the screen's edge. */
+  margin-inline: var(--shell-inline-start) var(--shell-gutter);
+  padding-block-end: var(--shell-bottom-offset);
+}
+
+/* A tool screen owns the height between the two bands: its panels scroll, never the page. */
+.tool {
+  block-size: calc(100dvh - var(--shell-bar-height) - var(--shell-bottom-offset) - var(--assistant-dock-reserve, 0px));
+  overflow: hidden;
 }
 
 .statusBar {
@@ -403,15 +435,31 @@
   font-size: var(--font-size-micro);
 }
 
-/* ---------- from 64rem: the trail in the header, rail on the left, sidebar beside it, status bar held at the bottom ---------- */
+/* ---------- from 64rem: the shell's parts are cards on the ground ---------- */
 
 @media (width >= 64rem) {
+  /* The header's band is the ground's, and the card is drawn in it: the page passes under the band whole. */
   .header {
+    padding-block: var(--shell-gutter);
     /* The logo stands over the rail's icons. */
-    padding-inline-start: calc((var(--shell-rail-width) - var(--shell-brand-mark-size)) / 2);
+    padding-inline: calc(var(--shell-gutter) + (var(--shell-rail-width) - var(--shell-brand-mark-size)) / 2) calc(var(--shell-gutter) + var(--space-2));
+    border: 0;
+    background: var(--background);
   }
 
-  .header .compactMenu { display: none; }
+  .header::before,
+  .statusBar::before {
+    content: "";
+    position: absolute;
+    inset: var(--shell-gutter);
+    z-index: -1;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+  }
+
+  .header .compactMenu,
+  .headerAccount { display: none; }
   .sidebarToggle { display: inline-grid !important; }
 
   .trail {
@@ -424,43 +472,74 @@
     border-inline-start: 1px solid var(--border);
   }
 
-  /* The rail and the sidebar follow the header: they take its height when it leaves. */
-  .navigation,
-  .sidebar { transition: inset-block-start var(--shell-header-slide) ease-out; }
-
-  .navigation {
+  /* The rail and the sidebar stand between the two bands. They follow the header: when it leaves they take its
+     room, a gutter from the top of the screen. */
+  .rail,
+  .sidebar {
     position: fixed;
-    inset-block: var(--shell-top-offset) 0;
-    inset-inline-start: 0;
+    inset-block: max(var(--shell-top-offset), var(--shell-gutter)) var(--shell-bottom-offset);
     z-index: var(--z-topbar);
+    transition: inset-block-start var(--shell-header-slide) ease-out;
+  }
+
+  .rail {
+    inset-inline-start: var(--shell-gutter);
+    display: flex;
+    flex-direction: column;
+    inline-size: var(--shell-rail-width);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    font-family: var(--font-geist), sans-serif;
+  }
+
+  .navigation,
+  .railFoot {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: var(--space-1);
-    inline-size: var(--shell-rail-width);
     padding-block: var(--space-2);
-    border-inline-end: 1px solid var(--border);
-    background: var(--surface);
-    font-family: var(--font-geist), sans-serif;
-    /* A short laptop screen scrolls the rail rather than hiding its last spaces. */
+  }
+
+  .navigation {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    /* A short laptop screen scrolls the spaces rather than hiding the account under them. */
     overflow-y: auto;
     scrollbar-width: none;
   }
 
+  .railFoot {
+    flex: none;
+    border-block-start: 1px solid var(--border);
+  }
+
   .sidebar {
-    position: fixed;
-    inset-block: var(--shell-top-offset) 0;
-    inset-inline-start: var(--shell-rail-width);
-    z-index: var(--z-topbar);
+    inset-inline-start: calc(var(--shell-rail-width) + 2 * var(--shell-gutter));
     inline-size: var(--shell-sidebar-width);
   }
 
   .root[data-sidebar="open"] .sidebar { display: flex; }
 
+  /* The status bar's band, like the header's: the ground's, the card drawn in it, the page ending above it. */
   .statusBar {
-    position: sticky;
+    position: fixed;
+    inset-inline: 0;
     inset-block-end: 0;
     z-index: var(--z-topbar);
+    block-size: var(--shell-bottom-offset);
+    padding-inline: calc(var(--shell-gutter) + var(--space-4));
+    border: 0;
+    background: var(--background);
+  }
+
+  .statusBar::before { border-radius: var(--radius-control); }
+
+  /* A tool screen is the one card of the page: the drawing, the grid. */
+  .tool {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
   }
 
   /* The page's own trail (data-repeated-by-header) gives way to the header's, and a bar that held nothing else

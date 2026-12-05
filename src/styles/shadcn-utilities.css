@@ -101,6 +101,12 @@
   }
 }
 
+/* A layer stuck under the shell's header (its top is counted from --shell-top-offset) follows the header as it
+   leaves and comes back, at the header's pace. */
+@utility follow-header {
+  transition: top var(--shell-header-slide) ease-out;
+}
+
 @utility no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;

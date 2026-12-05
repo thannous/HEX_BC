@@ -6,7 +6,7 @@ import { LogOutIcon } from "lucide-react";
 
 import { IconButton } from "@/components/ui/icon-button";
 
-export function SignOutButton({ className }: { className?: string }) {
+export function SignOutButton({ className, tooltipSide = "bottom" }: { className?: string; tooltipSide?: "bottom" | "right" }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
 
@@ -32,7 +32,7 @@ export function SignOutButton({ className }: { className?: string }) {
       loading={loading}
       onClick={() => void onClick()}
       className={className ?? "text-on-dark/60 hover:bg-on-dark/10 hover:text-on-dark focus-visible:outline-on-dark/50"}
-      tooltipSide="bottom"
+      tooltipSide={tooltipSide}
     />
   );
 }

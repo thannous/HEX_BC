@@ -298,6 +298,38 @@ export function DashboardShell({
     </div>
   ));
 
+  // The account: the header holds it under 64rem, the rail's foot from there. One of the two is shown at any width.
+  const accountMenu = (side: "bottom" | "right") => (
+    <Popover key={pathname}>
+      <PopoverTrigger
+        render={<Button variant="ghost" size="icon" />}
+        className={cn(styles.action, styles.account)}
+        aria-label={`Compte de ${displayName}, ${userInitials}`}
+        data-active={pathname === "/dashboard/profile" || undefined}
+      >
+        <span className={styles.accountMark} aria-hidden="true">{userInitials}</span>
+      </PopoverTrigger>
+      <PopoverContent side={side} align="end" className="w-[min(18rem,calc(100vw-1rem))]">
+        <PopoverTitle className="wrap-anywhere">{displayName}</PopoverTitle>
+        {tenantName && <p className="wrap-anywhere text-muted-foreground">{tenantName}</p>}
+        {isSidebarFlagIndicatorEnabled && <p className="text-muted-foreground">Fonctionnalités actives</p>}
+        <Link
+          href="/dashboard/profile"
+          prefetch={false}
+          aria-current={pathname === "/dashboard/profile" ? "page" : undefined}
+          className={cn(buttonVariants({ variant: "outline" }), styles.menuItem)}
+        >
+          Mon profil
+        </Link>
+        <Button variant="outline" role="switch" aria-checked={isExpert} className={styles.menuItem}
+          aria-label={isExpert ? "Mode Expert actif, basculer en Simplifié" : "Mode Simplifié actif, basculer en Expert"}
+          onClick={() => setMode(isExpert ? "simplified" : "expert")}>
+          {isExpert ? "Mode Expert" : "Mode Simplifié"}
+        </Button>
+      </PopoverContent>
+    </Popover>
+  );
+
   return (
     <PageNavigationProvider value={pageNavigationHost.publish}>
       <div
@@ -404,40 +436,20 @@ export function DashboardShell({
               <DeferredAnalysisProgress key={`${tenantId}:${profile.id}`} tenantId={tenantId} userId={profile.id} active={pathname === "/dashboard/notifications"} />
             ) : null}
             {assistant && <div ref={assistant.setHeaderTarget} className="contents empty:hidden" />}
-            <Popover key={pathname}>
-              <PopoverTrigger
-                render={<Button variant="ghost" size="icon" />}
-                className={cn(styles.action, styles.account)}
-                aria-label={`Compte de ${displayName}, ${userInitials}`}
-                data-active={pathname === "/dashboard/profile" || undefined}
-              >
-                {userInitials}
-              </PopoverTrigger>
-              <PopoverContent side="bottom" align="end" className="w-[min(18rem,calc(100vw-1rem))]">
-                <PopoverTitle className="wrap-anywhere">{displayName}</PopoverTitle>
-                {tenantName && <p className="wrap-anywhere text-muted-foreground">{tenantName}</p>}
-                {isSidebarFlagIndicatorEnabled && <p className="text-muted-foreground">Fonctionnalités actives</p>}
-                <Link
-                  href="/dashboard/profile"
-                  prefetch={false}
-                  aria-current={pathname === "/dashboard/profile" ? "page" : undefined}
-                  className={cn(buttonVariants({ variant: "outline" }), styles.menuItem)}
-                >
-                  Mon profil
-                </Link>
-                <Button variant="outline" role="switch" aria-checked={isExpert} className={styles.menuItem}
-                  aria-label={isExpert ? "Mode Expert actif, basculer en Simplifié" : "Mode Simplifié actif, basculer en Expert"}
-                  onClick={() => setMode(isExpert ? "simplified" : "expert")}>
-                  {isExpert ? "Mode Expert" : "Mode Simplifié"}
-                </Button>
-              </PopoverContent>
-            </Popover>
-            <SignOutButton className={styles.action} />
+            <span className={styles.headerAccount}>
+              {accountMenu("bottom")}
+              <SignOutButton className={styles.action} />
+            </span>
           </div>
         </header>
 
-        {/* The rail, from 64rem; under it the spaces are in the header's « Menu ». */}
-        <WorkspaceGlobalNavigation groups={navGroups} pathname={pathname} activeKey={activeGroup?.key ?? null} />
+        {/* The rail, from 64rem, the account at its foot; under it the spaces are in the header's « Menu ». */}
+        <WorkspaceGlobalNavigation
+          groups={navGroups}
+          pathname={pathname}
+          activeKey={activeGroup?.key ?? null}
+          foot={<>{accountMenu("right")}<SignOutButton className={styles.action} tooltipSide="right" /></>}
+        />
 
         {hasPageNavigation ? addressNavigation(navigation => (
           <AppSidebar navigation={navigation} tenantName={tenantName} />
@@ -455,7 +467,7 @@ export function DashboardShell({
           >
             {isToolWorkspace ? (
               // Tool mode: the screen owns the whole height between the shell bars; its panels scroll, never the page.
-              <div className="h-[calc(100dvh-var(--shell-bar-height)-var(--shell-bottom-offset)-var(--assistant-dock-reserve,0px))] overflow-hidden" data-layout="tool">
+              <div className={styles.tool} data-layout="tool">
                 {page}
               </div>
             ) : (
@@ -475,8 +487,9 @@ export function DashboardShell({
               </div>
             ) : null}
           </main>
-          <AppStatusBar tenantName={tenantName} appVersion={appVersion} appBuildId={appBuildId} onShowShortcuts={openShortcuts} />
         </div>
+        {/* After the column, not in it: the column is a size container, and from 64rem the bar is held to the screen. */}
+        <AppStatusBar tenantName={tenantName} appVersion={appVersion} appBuildId={appBuildId} onShowShortcuts={openShortcuts} />
 
         {shortcutsOpen ? (
           <KeyboardShortcutsModal

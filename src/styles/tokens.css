@@ -70,9 +70,13 @@
   /* The header's height: under 64rem, where its controls are touch targets, then from 64rem. */
   --shell-topbar-height: 3.5rem;
   --shell-header-height: 3rem;
-  /* The one of the two at this width, for a height that leaves the header its room. */
+  /* What the header takes at the top of the page at this width, for a height that leaves it its room. */
   --shell-bar-height: 0px;
   --shell-statusbar-height: 2rem;
+  /* The ground left around each part of the shell from 64rem, where they are cards laid on it. */
+  --shell-gutter: 0px;
+  /* How long the header takes to leave and to come back; what stands or sticks under it follows at that pace. */
+  --shell-header-slide: 160ms;
   /* Measures of the page template (page-layout.tsx): a document or detail, one column of fields. */
   --page-width-reading: 80rem;
   --page-width-form: 48rem;
@@ -297,9 +301,11 @@
 }
 
 /* The shell resolves its offsets on the root, so a layer portaled to <body> reads them too.
-   The header is at the top at every width, and leaves while the page scrolls down. Under 64rem the rail and the sidebar fold into its
-   « Menu » popover. From 64rem the rail stands on the left and the status bar stays at the bottom; the
-   sidebar opens from 80rem unless the screen is a workspace (data-sidebar="closed") or the member chose. */
+   The header is at the top at every width, and leaves while the page scrolls down. Under 64rem it is a bar from
+   edge to edge, and the rail and the sidebar fold into its « Menu » popover. From 64rem the shell's parts are cards
+   laid on the ground, a gutter around each: the header in a band at the top, the rail on the left, the sidebar
+   beside it from 80rem unless the screen is a workspace (data-sidebar="closed") or the member chose, and the
+   status bar in a band at the bottom. */
 @media (width < 64rem) {
   :root:has([data-app-shell]) {
     --shell-bar-height: var(--shell-topbar-height);
@@ -307,10 +313,12 @@
 }
 
 /* The top offset is what the header covers now, for what sticks or is fixed under it. What the browser scrolls
-   to (focus, anchors) always stops a header lower: scrolling up brings the header back over that place. */
+   to (focus, anchors) always stops a header lower: scrolling up brings the header back over that place. It also
+   stops above the bottom band, which never leaves. */
 :root:has([data-app-shell]) {
   --shell-top-offset: var(--shell-bar-height);
   scroll-padding-block-start: var(--shell-bar-height);
+  scroll-padding-block-end: var(--shell-bottom-offset);
 }
 
 /* Scrolling the page down hides the header (useHeaderHiddenOnScroll): what stuck under it takes its place. */
@@ -320,25 +328,33 @@
 
 @media (width >= 64rem) {
   :root:has([data-app-shell]) {
-    --shell-bar-height: var(--shell-header-height);
-    --shell-inline-start: var(--shell-rail-width);
-    --shell-bottom-offset: var(--shell-statusbar-height);
+    --shell-gutter: var(--space-2);
+    /* Each band is its card and the ground above and under it. */
+    --shell-bar-height: calc(var(--shell-header-height) + 2 * var(--shell-gutter));
+    --shell-bottom-offset: calc(var(--shell-statusbar-height) + 2 * var(--shell-gutter));
+    /* Where the page starts: after the rail, and after the sidebar when it stands, a gutter on each side of them. */
+    --shell-inline-start: calc(var(--shell-rail-width) + 2 * var(--shell-gutter));
   }
 
   :root:has([data-app-shell][data-sidebar="open"]) {
-    --shell-inline-start: calc(var(--shell-rail-width) + var(--shell-sidebar-width));
+    --shell-inline-start: calc(var(--shell-rail-width) + var(--shell-sidebar-width) + 3 * var(--shell-gutter));
   }
 
-  /* The typography workshop hides the status bar and owns the whole height. */
+  /* The typography workshop hides the status bar and owns the whole height, down to the gutter: from 64rem no card
+     touches an edge of the screen. */
   :root:has([data-app-shell] [data-typography-workshop]) {
-    --shell-bottom-offset: 0px;
+    --shell-bottom-offset: var(--shell-gutter);
   }
 }
 
 @media (width >= 80rem) {
   :root:has([data-app-shell][data-sidebar="auto"]) {
-    --shell-inline-start: calc(var(--shell-rail-width) + var(--shell-sidebar-width));
+    --shell-inline-start: calc(var(--shell-rail-width) + var(--shell-sidebar-width) + 3 * var(--shell-gutter));
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --shell-header-slide: 0s; }
 }
 
 /* Compact density profile */

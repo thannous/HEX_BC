@@ -1,4 +1,9 @@
-.affaire-workbench { background: var(--surface); margin: calc(-1 * var(--space-6)); min-width: 0; min-height: calc(100dvh - var(--shell-bar-height) - var(--shell-bottom-offset)); }
+/* The dossier's surface takes the whole column, over the padding the shell puts around a page (px-page, py-6, sm:py-8):
+   the page then ends where the status bar starts, with nothing left to scroll. */
+.affaire-workbench { background: var(--surface); margin: calc(-1 * var(--space-6)) calc(-1 * var(--inset-page)); min-width: 0; min-height: calc(100dvh - var(--shell-bar-height) - var(--shell-bottom-offset)); }
+@media (min-width: 40rem) { .affaire-workbench { margin-block: calc(-1 * var(--space-8)); } }
+/* From 64rem it is the page's card, between the shell's two bands. */
+@media (min-width: 64rem) { .affaire-workbench { border: 1px solid var(--border); border-radius: var(--radius-card); } }
 .affaire-workbench .affaire-compact-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); padding: var(--space-8) var(--space-8); border-bottom: 1px solid var(--border); }
 .affaire-compact-heading .affaire-heading-icon { display: grid; place-items: center; width: 58px; height: 58px; flex-shrink: 0; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-control); color: var(--primary); }
 .affaire-compact-heading h1 { font-size: var(--font-size-3xl); line-height: var(--line-height-tight); font-weight: 700; letter-spacing: var(--tracking-display); overflow-wrap: anywhere; min-width: 0; }
@@ -118,7 +123,6 @@
   .affaire-dossier-brief { border-left: 0; border-top: 1px solid var(--border); padding: var(--space-8) 0 0; }
 }
 @media (max-width: 767px) {
-  .affaire-workbench { margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-4)); }
   .affaire-workbench .affaire-compact-heading { padding: var(--space-6) var(--space-4); gap: var(--space-4); }
   .affaire-compact-heading h1 { font-size: var(--font-size-xl); flex: 1; }
   .affaire-compact-heading .affaire-heading-icon { width: 42px; height: 42px; }

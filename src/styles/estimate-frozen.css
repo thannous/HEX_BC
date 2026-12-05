@@ -87,6 +87,7 @@
     position: sticky;
     top: var(--shell-top-offset);
     align-self: start;
+    transition: top var(--shell-header-slide) ease-out;
   }
 }
 
@@ -164,6 +165,7 @@
   position: sticky;
   top: var(--shell-top-offset);
   z-index: 10;
+  transition: top var(--shell-header-slide) ease-out;
 }
 
 /* Totaux de la version : épinglés au bas de l'écran tant que le tableau est visible. */
@@ -262,10 +264,14 @@
   }
 }
 
-/* Une cellule atteinte au clavier ne s'arrête pas sous le pied de totaux. */
+/* Une cellule atteinte au clavier ne s'arrête pas sous le pied de totaux. The footer sticks on the shell's bottom
+   band, so its room counts from that band's offset. Same specificity as the shell's rule in tokens.css: this file is
+   imported after it and wins. */
 @media (min-width: 768px) {
-  html:has(.estimate-totals-footer) {
-    scroll-padding-bottom: 88px;
+  :root:has(.estimate-totals-footer) {
+    /* The totals footer's own room. */
+    --estimate-totals-footer-room: 5.5rem;
+    scroll-padding-block-end: calc(var(--shell-bottom-offset) + var(--estimate-totals-footer-room));
   }
 }
 
@@ -480,6 +486,7 @@
 .production-ribbon {
   position: sticky;
   top: var(--shell-top-offset);
+  transition: top var(--shell-header-slide) ease-out;
   z-index: var(--z-sticky);
   overflow: visible;
   border: 1px solid var(--slate-200);

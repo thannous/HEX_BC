@@ -35,7 +35,7 @@ export function ReviewProgressBar({
   const allReviewed = reviewedCount === totalCount && totalCount > 0;
 
   return (
-    <div className="sticky top-(--shell-top-offset) z-10 border-b border-border bg-surface px-4 py-4">
+    <div className="sticky top-(--shell-top-offset) follow-header z-10 border-b border-border bg-surface px-4 py-4">
       <p className="mb-2 text-sm font-medium text-foreground-secondary">
         Progression : {reviewedCount}/{totalCount} items revus
       </p>
