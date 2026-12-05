@@ -48,7 +48,7 @@ function SynonymsInput({ line, onChange }: { line: ItemTemplateLine; onChange: (
 /**
  * One line of the template as one row of its family's table, and its discriminants and synonyms folded in a row under
  * it: what the plan reader is told to tell this item from its neighbours, and the other names it goes by (TI-741).
- * Unfolded on a line the assistant prepared, to be checked.
+ * Unfolded on a line the assistant prepared, and marked on the line itself, to be checked.
  */
 function LineRows({ line, prepared, companyIds, onChange, onRemove }: {
   line: ItemTemplateLine;
@@ -62,11 +62,15 @@ function LineRows({ line, prepared, companyIds, onChange, onRemove }: {
   const named = QUALIFIERS.filter(([key]) => line.qualifiers[key]).length;
   const detailId = `detail-${line.id}`;
   return <>
-    <tr aria-label={`Poste ${line.id}`} className="group/line">
+    <tr aria-label={`Poste ${line.id}`}>
       <td data-sticky="start">
         {/* The designation is what tells two lines apart: whole at rest wherever the card can give it its width. */}
         <CellInput id={`designation-${line.id}`} aria-label={`Désignation du poste ${line.id}`} value={line.label}
           fit fitClassName={FIT_FROM} onChange={event => onChange({ label: event.target.value })} />
+        {/* On the line itself, so that it is read folded too: a prepared line is checked before it is saved. */}
+        {prepared && <p className="mb-1 flex items-center gap-2 text-xs font-medium whitespace-normal text-foreground">
+          <StateSign kind="proposed" />Préparé par l’assistant · à vérifier
+        </p>}
       </td>
       <td>
         <CellInput id={`unite-${line.id}`} className="typo-data" aria-label={`Unité du poste ${line.id}`} value={line.expectedUnit ?? ""}
@@ -86,17 +90,13 @@ function LineRows({ line, prepared, companyIds, onChange, onRemove }: {
         </Button>
       </td>
       <td className="text-end">
-        {/* At rest the line shows its content only; the pointer or the keyboard on the line brings its removal. */}
+        {/* Seen at rest: a control that a pen can press must be visible before it is pressed. */}
         <IconButton label={companyIds ? `Retirer le poste ${line.id}` : `Retirer ${line.label || "le poste"}`} icon={<X />}
-          onClick={onRemove}
-          className="[@media(hover:hover)]:opacity-0 group-focus-within/line:opacity-100 group-hover/line:opacity-100 focus-visible:opacity-100 motion-safe:transition-opacity motion-safe:duration-120" />
+          onClick={onRemove} />
       </td>
     </tr>
     <tr id={detailId} hidden={!open} aria-label={`Détail du poste ${line.id}`}>
       <td colSpan={5} className="whitespace-normal py-4">
-        {prepared && <p className="mb-2 flex items-center gap-2 text-sm font-medium">
-          <StateSign kind="proposed" />Préparé par l’assistant · à vérifier
-        </p>}
         <div className="grid gap-x-4 gap-y-2 sm:grid-cols-3">
           {QUALIFIERS.map(([key, label]) => <Field key={key}>
             <FieldLabel htmlFor={`${key}-${line.id}`}>{label}</FieldLabel>
@@ -116,6 +116,24 @@ function LineRows({ line, prepared, companyIds, onChange, onRemove }: {
       </td>
     </tr>
   </>;
+}
+
+/**
+ * Where two columns of families are cut on a wide screen, each family whole, the first ones in the first column: where
+ * the two columns hold the closest numbers of lines, so neither runs much longer than the other.
+ */
+function balancedCut(families: ItemTemplateDefinition["families"]) {
+  const total = families.reduce((sum, family) => sum + family.lines.length + 2, 0);
+  let cut = families.length;
+  if (families.length > 1) {
+    let best = Infinity;
+    for (let index = 1, before = 0; index < families.length; index += 1) {
+      before += families[index - 1]!.lines.length + 2;
+      const longest = Math.max(before, total - before);
+      if (longest < best) [best, cut] = [longest, index];
+    }
+  }
+  return cut;
 }
 
 /**
@@ -189,19 +207,13 @@ export function ItemTemplateFamilies({ definition, setDefinition, usedLineIds, p
       )}
     </RegisterCard>
   );
-  // Two columns of families on a wide screen, each family whole, the first ones in the first column: cut where the
-  // two columns hold the closest numbers of lines, so neither runs much longer than the other.
+  // The cut is chosen once for a set of families and kept while lines are added or removed: a card that changed column
+  // would move under the pen and, rendered in another parent, lose its open details and its typed new line.
   const families = definition.families;
-  const total = families.reduce((sum, family) => sum + family.lines.length + 2, 0);
-  let cut = families.length;
-  if (families.length > 1) {
-    let best = Infinity;
-    for (let index = 1, before = 0; index < families.length; index += 1) {
-      before += families[index - 1]!.lines.length + 2;
-      const longest = Math.max(before, total - before);
-      if (longest < best) [best, cut] = [longest, index];
-    }
-  }
+  const familyIds = families.map((family) => family.id).join("\n");
+  const [split, setSplit] = useState(() => ({ familyIds, cut: balancedCut(families) }));
+  if (split.familyIds !== familyIds) setSplit({ familyIds, cut: balancedCut(families) });
+  const cut = split.familyIds === familyIds ? split.cut : balancedCut(families);
   const columns = [families.slice(0, cut).map((family, index) => renderFamily(family, index)),
     families.slice(cut).map((family, index) => renderFamily(family, cut + index))].filter((column) => column.length > 0);
   return (

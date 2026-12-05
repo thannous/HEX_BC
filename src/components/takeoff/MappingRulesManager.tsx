@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { OneLine } from "@/components/ui/one-line";
 import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
 import { RegisterPageHeader } from "@/components/ui/register-page-header";
+import { StateSign } from "@/components/ui/state-sign";
 import {
   fetchEstimateAssemblies,
   type EstimateAssemblySummary,
@@ -88,6 +89,10 @@ function toErrorMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
+function assembliesErrorMessage(error: unknown) {
+  return toErrorMessage(error, "Impossible de charger les ouvrages pour l’action « Appliquer un ouvrage ».");
+}
+
 function formatDate(dateIso: string) {
   const parsed = new Date(dateIso);
   if (Number.isNaN(parsed.getTime())) return "-";
@@ -127,6 +132,13 @@ export function MappingRulesManager() {
   const [search, setSearch] = useState("");
   const [editorState, setEditorState] = useState<EditorState | null>(null);
   const [isEditorSubmitting, setIsEditorSubmitting] = useState(false);
+  // Whether the member changed anything in the open editor: a typed rule is not thrown away by Escape or an outside
+  // press without the question below; an untouched editor closes freely.
+  const [editorTouched, setEditorTouched] = useState(false);
+  const [askingDiscard, setAskingDiscard] = useState(false);
+  const [editorError, setEditorError] = useState<string | null>(null);
+  const keepTypingRef = useRef<HTMLButtonElement>(null);
+  const focusBeforeQuestion = useRef<HTMLElement | null>(null);
   const [isReordering, setIsReordering] = useState(false);
   const [busyRuleId, setBusyRuleId] = useState<string | null>(null);
   const [priorityDraftById, setPriorityDraftById] = useState<Record<string, string>>(
@@ -146,6 +158,11 @@ export function MappingRulesManager() {
   useEffect(() => {
     priorityDirtyByIdRef.current = priorityDirtyById;
   }, [priorityDirtyById]);
+
+  // The question takes the focus, so that Enter keeps typing and Tab reaches « Abandonner » next.
+  useEffect(() => {
+    if (askingDiscard) keepTypingRef.current?.focus();
+  }, [askingDiscard]);
 
   const {
     data: rules = EMPTY_RULES,
@@ -287,9 +304,21 @@ export function MappingRulesManager() {
     return Math.max(...sortedRules.map((rule) => rule.priority)) + 10;
   }, [sortedRules]);
 
+  const openEditor = useCallback((next: EditorState) => {
+    setEditorState(next);
+    setEditorTouched(false);
+    setAskingDiscard(false);
+    setEditorError(null);
+    setActionError(null);
+    setSuccessMessage(null);
+  }, []);
+
   const closeEditor = useCallback(() => {
     if (isEditorSubmitting) return;
     setEditorState(null);
+    setEditorTouched(false);
+    setAskingDiscard(false);
+    setEditorError(null);
   }, [isEditorSubmitting]);
 
   const handleEditorSubmit = useCallback(
@@ -297,6 +326,8 @@ export function MappingRulesManager() {
       if (!editorState) return;
 
       setActionError(null);
+      setEditorError(null);
+      setAskingDiscard(false);
       setSuccessMessage(null);
       setIsEditorSubmitting(true);
 
@@ -313,10 +344,12 @@ export function MappingRulesManager() {
         }
 
         setEditorState(null);
+        setEditorTouched(false);
         await mutate();
       } catch (error) {
-        setActionError(
-          toErrorMessage(error, "Impossible d'enregistrer la règle de mapping.")
+        // Said in the dialog, beside the confirmation just pressed: the page behind the backdrop cannot be read.
+        setEditorError(
+          toErrorMessage(error, "Impossible d’enregistrer la règle de mapping.")
         );
       } finally {
         setIsEditorSubmitting(false);
@@ -485,10 +518,16 @@ export function MappingRulesManager() {
     }
   }, [busyRuleId, confirm, isEditorSubmitting, isReordering, mutate]);
 
-  const openCreate = () => {
-    setEditorState({ mode: "create", rule: null });
-    setActionError(null);
-    setSuccessMessage(null);
+  const openCreate = () => openEditor({ mode: "create", rule: null });
+  const askBeforeDiscarding = () => {
+    if (isEditorSubmitting) return;
+    const active = document.activeElement;
+    focusBeforeQuestion.current = active instanceof HTMLElement ? active : null;
+    setAskingDiscard(true);
+  };
+  const keepTyping = () => {
+    setAskingDiscard(false);
+    focusBeforeQuestion.current?.focus();
   };
   const createDisabled = Boolean(editorState) || isEditorSubmitting || isReordering;
   const ruleCount = `${filteredRules.length} règle${filteredRules.length > 1 ? "s" : ""}${
@@ -521,12 +560,7 @@ export function MappingRulesManager() {
       ) : null}
       {assembliesLoadError ? (
         <Alert variant="danger">
-          <AlertDescription>
-            {toErrorMessage(
-              assembliesLoadError,
-              "Impossible de charger les ouvrages pour l’action « Appliquer un ouvrage »."
-            )}
-          </AlertDescription>
+          <AlertDescription>{assembliesErrorMessage(assembliesLoadError)}</AlertDescription>
         </Alert>
       ) : null}
       {actionError ? (
@@ -540,7 +574,8 @@ export function MappingRulesManager() {
         </Alert>
       ) : null}
 
-      <Dialog open={Boolean(editorState)} onOpenChange={(open) => { if (!open) closeEditor(); }}>
+      <Dialog open={Boolean(editorState)} onOpenChange={(open) => { if (!open) closeEditor(); }}
+        dismissible={!editorTouched && !isEditorSubmitting} onDismissAttempt={askBeforeDiscarding}>
         {editorState ? (
           <DialogContent size="lg">
             <DialogHeader>
@@ -551,6 +586,12 @@ export function MappingRulesManager() {
                 Configurez la correspondance de désignation et l’action d’enrichissement.
               </DialogDescription>
             </DialogHeader>
+            {assembliesLoadError ? (
+              // Repeated here: the action « Appliquer un ouvrage » offers no work while the list failed to load.
+              <Alert variant="danger">
+                <AlertDescription>{assembliesErrorMessage(assembliesLoadError)}</AlertDescription>
+              </Alert>
+            ) : null}
             <MappingRuleEditor
               key={editorState.mode === "edit" ? editorState.rule.id : "create"}
               mode={editorState.mode}
@@ -560,6 +601,23 @@ export function MappingRulesManager() {
               isSubmitting={isEditorSubmitting}
               onCancel={closeEditor}
               onSubmit={handleEditorSubmit}
+              onEdit={() => setEditorTouched(true)}
+              footerStatus={askingDiscard ? (
+                <div role="alert" className="flex flex-col gap-2">
+                  <p className="m-0 text-sm font-medium text-foreground">Abandonner la règle en cours ?</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button ref={keepTypingRef} size="sm" variant="outline" onClick={keepTyping}>
+                      Continuer la saisie
+                    </Button>
+                    <Button size="sm" variant="danger" onClick={closeEditor}>Abandonner</Button>
+                  </div>
+                </div>
+              ) : editorError ? (
+                <p role="alert" className="m-0 flex min-w-0 items-start gap-2 text-sm text-danger">
+                  <StateSign kind="blocking" className="mt-0.5" />
+                  <span className="min-w-0 break-words">{editorError}</span>
+                </p>
+              ) : null}
             />
           </DialogContent>
         ) : null}
@@ -602,14 +660,6 @@ export function MappingRulesManager() {
         ) : filteredRules.length === 0 ? (
           <p className="border-t border-border-subtle px-6 py-12 text-center text-sm text-muted-foreground">
             Aucune règle de mapping.
-            {sortedRules.length === 0 ? (
-              <>
-                {" "}
-                <Button variant="link" className="h-auto align-baseline" onClick={openCreate} disabled={createDisabled}>
-                  Nouvelle règle
-                </Button>
-              </>
-            ) : null}
           </p>
         ) : (
           <RegisterTableScroll label="Règles de mapping">
@@ -684,23 +734,16 @@ export function MappingRulesManager() {
                       <td className="max-w-64 font-medium">
                         <OneLine>{rule.name}</OneLine>
                       </td>
-                      <td className="max-w-72">
-                        <OneLine className="typo-data">{match}</OneLine>
-                      </td>
-                      <td className="max-w-80">
-                        <OneLine className="typo-data">{action}</OneLine>
-                      </td>
+                      {/* Read whole, wrapping: a pattern or an action cut to one line is a rule that cannot be checked. */}
+                      <td className="max-w-72 min-w-48 py-1 typo-data break-words whitespace-normal">{match}</td>
+                      <td className="max-w-80 min-w-48 py-1 typo-data break-words whitespace-normal">{action}</td>
                       <td className="typo-data">{formatDate(rule.created_at)}</td>
                       <td data-sticky="end">
                         <div className="flex justify-end gap-1">
                           <IconButton
                             label={`Modifier ${rule.name}`}
                             icon={<Pencil />}
-                            onClick={() => {
-                              setEditorState({ mode: "edit", rule });
-                              setActionError(null);
-                              setSuccessMessage(null);
-                            }}
+                            onClick={() => openEditor({ mode: "edit", rule })}
                             disabled={rowDisabled}
                           />
                           <IconButton
