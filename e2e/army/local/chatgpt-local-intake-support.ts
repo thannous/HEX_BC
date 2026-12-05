@@ -9,6 +9,7 @@ import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-ser
 import { confirmTakeoffPreparationForLaunch, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 import { apiRequest } from "../critical/fixtures";
 import { hydratedUi, signIn, waitForHydration } from "../critical/hydration-support";
+import { openPreparationStep } from "../critical/preparation-support";
 import { readOwnedIntakeLaunchDiagnostics, readOwnedPayerNoticeBasis } from "./automatic-start-support";
 import { querySql } from "./calculation-gate-support";
 import { callServerAction, serverActionId } from "./engine-v3-creators-support";
@@ -48,7 +49,8 @@ export async function saveDossierTakeoffFraming(ui: ReturnType<typeof hydratedUi
   const parameters = ui.screen.getByRole("link", "Paramètres du métré", { exact: true });
   await parameters.click(DEV_SERVER_WORK);
   const preparation = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
-  await expect(preparation.getByRole("heading", /^Plans à (?:lire|relancer)$/)).toBeVisible(DEV_SERVER_WORK);
+  await expect(preparation.getByRole("navigation", "Étapes de préparation du métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+  await openPreparationStep(preparation, "Ce que je veux mesurer");
   // Each change is saved before the next: a draft brought back to what was saved is not saved again.
   const saveState = ui.browser.locator("[data-save-state]");
   await preparation.getByRole("radio", /^Choisir les mesures/).check();

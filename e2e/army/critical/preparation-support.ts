@@ -19,16 +19,36 @@ export const LAUNCH_TAKEOFF = /^(?:Confirmer et lancer|Lancer) le métré$/;
 
 type Container = Awaited<ReturnType<typeof openTakeoffOptions>>;
 
-/** Opens the page's closed « Réglages avancés »; they may already be open, by the member or by themselves. */
-export async function openAdvancedSettings(page: Container) {
-  if (!(await page.getByRole("heading", "Réglages IA", { exact: true }).isVisible())) {
-    await page.getByText("Réglages avancés", { exact: true }).click();
-  }
-  await expect(page.getByRole("heading", "Réglages IA", { exact: true })).toBeVisible();
+export type PreparationStep = "Mes documents" | "Ce que je veux mesurer" | "Points à préciser" | "Vérifier et lancer";
+
+/** The page shows one of its four steps at a time: opens `title` unless it is already the current one. */
+export async function openPreparationStep(page: Container, title: PreparationStep) {
+  const step = page.getByRole("navigation", "Étapes de préparation du métré", { exact: true }).getByRole("button", new RegExp(`${title}$`));
+  if ((await step.getAttribute("aria-current")) !== "step") await step.click();
+  await expect(step).toHaveAttribute("aria-current", "step");
 }
 
-/** Opens the scope filters of the page under « Périmètre : … Restreindre ». */
+/** What each step's « Réglages avancés » holds, to tell them open. */
+const ADVANCED_MARKS: Partial<Record<PreparationStep, string>> = {
+  "Mes documents": "Pages et référence des plans",
+  "Ce que je veux mesurer": "Usages des quantités",
+  "Vérifier et lancer": "Réglages IA",
+};
+
+/**
+ * Opens a step's closed « Réglages avancés », by default the launch's (destination and AI settings); they may already
+ * be open, by the member or by themselves.
+ */
+export async function openAdvancedSettings(page: Container, step: PreparationStep = "Vérifier et lancer") {
+  await openPreparationStep(page, step);
+  const mark = page.getByRole("heading", ADVANCED_MARKS[step]!, { exact: true });
+  if (!(await mark.isVisible())) await page.getByText("Réglages avancés", { exact: true }).click();
+  await expect(mark).toBeVisible();
+}
+
+/** Opens the scope filters under « Périmètre : … Restreindre », in the step of what to measure. */
 export async function openScopeFilters(page: Container) {
+  await openPreparationStep(page, "Ce que je veux mesurer");
   const lots = page.getByLabel("Lots", { exact: true });
   if (!(await lots.isVisible())) await page.getByText("Restreindre", { exact: true }).click();
   await expect(lots).toBeVisible();
@@ -49,7 +69,7 @@ export async function openTakeoffOptions(ui: Ui) {
   const legacyDialog = ui.screen.getByRole("dialog", "Préparer le métré", { exact: true });
   await expect.poll(async () => await page.isVisible() || await legacyDialog.isVisible()).toBe(true);
   if (await page.isVisible()) {
-    await expect(page.getByRole("heading", /^Plans à (?:lire|relancer)$/)).toBeVisible();
+    await expect(page.getByRole("navigation", "Étapes de préparation du métré", { exact: true })).toBeVisible();
     return page;
   }
   const options = legacyDialog.getByRole("button", "Options du métré", { exact: true });
@@ -81,11 +101,13 @@ const PAGE_USAGES = { compare_dpgf: "Comparer les quantités à la DPGF", prepar
 export async function fillTakeoffPreparation(ui: Ui, input: PreparationInput) {
   const dialog = await openTakeoffOptions(ui);
   if (!(await takeoffPreparationPage(ui).isVisible())) return fillLegacyTakeoffPreparation(dialog, input);
+  await openPreparationStep(dialog, "Mes documents");
   for (const source of input.sources) {
     await dialog.getByLabel(`Utiliser ${source}`, { exact: true }).check();
   }
   // Only the chosen measure or usage, as the dialog's single objective.
   const objective = input.objective ?? "count";
+  await openPreparationStep(dialog, "Ce que je veux mesurer");
   await dialog.getByRole("radio", /^Choisir les mesures/).check();
   if (objective in PAGE_MEASURES) {
     const selected = PAGE_MEASURES[objective as keyof typeof PAGE_MEASURES];
@@ -95,7 +117,7 @@ export async function fillTakeoffPreparation(ui: Ui, input: PreparationInput) {
     }
   } else {
     for (const label of Object.values(PAGE_MEASURES)) await dialog.getByRole("checkbox", { name: label, exact: true }).uncheck();
-    await openAdvancedSettings(dialog);
+    await openAdvancedSettings(dialog, "Ce que je veux mesurer");
     await dialog.getByRole("checkbox", { name: PAGE_USAGES[objective as keyof typeof PAGE_USAGES], exact: true }).check();
   }
   for (const [value, label] of Object.entries(PAGE_USAGES)) {
@@ -108,10 +130,12 @@ export async function fillTakeoffPreparation(ui: Ui, input: PreparationInput) {
   await dialog.getByLabel("Zones", { exact: true }).fill(input.zones ?? "Zone 1");
   await dialog.getByLabel("Éléments à relever", { exact: true }).fill(input.inclusions ?? "Vannes repérées");
   await dialog.getByLabel("Exclusions", { exact: true }).fill(input.exclusions ?? "RDC, Zone 2");
-  // The choice of a measure sets its unit; a launch on a version names its reviewer among the advanced settings.
-  await openAdvancedSettings(dialog);
+  // The choice of a measure sets its unit, among the step's advanced settings; a launch on a version names its
+  // reviewer among the launch's.
+  await openAdvancedSettings(dialog, "Ce que je veux mesurer");
   const unit = dialog.getByLabel("Unité de restitution", { exact: true });
   if (input.unit && await unit.isVisible()) await unit.fill(input.unit);
+  await openAdvancedSettings(dialog);
   const reviewer = dialog.getByLabel("Responsable de la revue", { exact: true });
   if (await reviewer.isVisible()) await reviewer.fill("Réviseur ARMY");
   return dialog;

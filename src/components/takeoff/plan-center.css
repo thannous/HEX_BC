@@ -1,0 +1,64 @@
+/* The plan center in the synthesis register: the sets as a flush register table under the card's next step,
+   each set opening in place onto its files as nested rows. */
+.plan-center-table {
+  container-type: inline-size;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* The name column takes the free width and nothing more, so a long name is cut rather than widening the row. */
+.plan-center .plan-center-name { inline-size: 100%; max-inline-size: 0; }
+
+/* Short mono columns side by side need more air than the register's 8px to read as separate columns. */
+.plan-center tr > :is(th, td):not(:first-child) { padding-inline-start: var(--space-4); }
+.plan-center-date { font-family: var(--font-mono-family); font-size: var(--font-size-2xs); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+
+.plan-center-set { font-size: var(--font-size-sm); font-weight: 600; line-height: var(--line-height-compact); }
+.plan-center-set > button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.plan-center-set > button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-tag); }
+.plan-center-chevron { inline-size: 1rem; block-size: 1rem; flex-shrink: 0; color: var(--muted-foreground); }
+.plan-center-set > button[aria-expanded="true"] .plan-center-chevron { transform: rotate(90deg); }
+
+/* A file sits under its set: indented past the set's chevron, in the body weight. */
+.plan-center tr[data-nested] > .plan-center-name { padding-inline-start: calc(var(--register-table-edge) + var(--space-6)); }
+.plan-center-file-name { font-size: var(--font-size-xs); }
+
+.plan-center-state { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--font-size-xs); }
+.plan-center-actions { text-align: end; }
+.plan-center-actions > * + * { margin-inline-start: var(--space-1); }
+
+/* The opened set's own settings, upload zone and launch link: content, not a row to hover. */
+.plan-center tbody > tr[data-detail] > td { block-size: auto; white-space: normal; background: transparent; }
+.plan-center-detail, .plan-center-edit { display: grid; gap: var(--space-4); padding-block: var(--space-4); padding-inline-start: var(--space-6); }
+.plan-center-detail-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.plan-center-note { font-size: var(--font-size-2xs); line-height: var(--line-height-relaxed); color: var(--muted-foreground); }
+.plan-center-loading { padding: var(--space-4) var(--space-6) 0; }
+
+@container (max-width: 40rem) {
+  .plan-center .plan-center-optional { display: none; }
+  .plan-center tr > :is(th, td):not(:first-child) { padding-inline-start: var(--space-2); }
+  .plan-center-detail, .plan-center-edit { padding-inline-start: 0; }
+  .plan-center tr[data-nested] > .plan-center-name { padding-inline-start: calc(var(--register-table-edge) + var(--space-4)); }
+}
+
+@media (max-width: 639.98px) {
+  .plan-center { --register-table-edge: var(--space-4); }
+  .plan-center-loading { padding-inline: var(--space-4); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .plan-center-chevron { transition: transform 150ms ease-out; }
+}

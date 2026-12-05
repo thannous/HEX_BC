@@ -5,7 +5,7 @@ import { expect } from "e2e";
 import { ownEstimate, recordEvidence, type ArmyState } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "../critical/plans-support";
-import { fillTakeoffPreparation, LAUNCH_TAKEOFF, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
+import { fillTakeoffPreparation, LAUNCH_TAKEOFF, openAdvancedSettings, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
 import { querySql } from "./calculation-gate-support";
 import { callServerAction, captureScreen, confirmTakeoffPreparationViaAction, seedLegacyAffaire, createV3Version,
   openPolicy3, policySnapshot, seedSupplyLine, serverActionId, storedVersions, TAKEOFF_V3_REASON, versionInsertsLogged, type Ui,
@@ -55,6 +55,8 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
       const preparationEnabled = await prepare.isEnabled();
       await prepare.click();
       let dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
+      // The target version sits among the launch step's advanced settings.
+      await openAdvancedSettings(dialog);
       const proposal = {
         targetsV3: await dialog.getByLabel("Version cible", { exact: true }).inputValue() === versionId,
         reasonShown: (await dialog.getByText(TAKEOFF_V3_REASON, { exact: true }).count()) > 0,

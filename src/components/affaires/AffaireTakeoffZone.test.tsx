@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { useEffect, useState, type ComponentProps } from "react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
@@ -171,7 +171,7 @@ describe("AffaireTakeoffZone", () => {
     show(blocked({ coverage: { plansRetained: 1, plansOmitted: [],
       referencesOmitted: [{ name: "CCTP scanné.pdf", reason: "no_text" }],
       referencesWithheld: [{ name: "CCTP lot 9.pdf", passages: 3 }, { name: "CCTP lot 11.pdf", passages: 0, unreadPages: 4 }] } }));
-    expect(screen.getByText(/Pièces non lues : CCTP scanné\.pdf \(sans texte lisible/)).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Pièces non lues" })).getByText(/CCTP scanné\.pdf \(sans texte lisible/)).toBeInTheDocument();
     // Each line names only the pieces it counts something of.
     expect(screen.getByText(/Passages chiffrés du CCTP non transmis au lecteur de plans.* : CCTP lot 9\.pdf \(3\)\./)).toBeInTheDocument();
     expect(screen.getByText(/Pages du CCTP dont le texte n’a pas été lu en entier.* : CCTP lot 11\.pdf \(4\)\./)).toBeInTheDocument();

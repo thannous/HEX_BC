@@ -5,7 +5,7 @@ import { expect } from "e2e";
 import { localTakeoffFixture } from "../takeoff/fixtures";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence } from "./fixtures";
 import { createPlanSet, duplicateHubVersion, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { openAdvancedSettings, openTakeoffPreparation, takeoffZone } from "./preparation-support";
+import { openAdvancedSettings, openPreparationStep, openTakeoffPreparation, takeoffZone } from "./preparation-support";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-plans"], timeout: 180_000 };
 
@@ -34,6 +34,7 @@ armyTest("HUB04 the takeoff's zone opens its options on the retained plan set, w
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
   await expect(zone.getByText("Non démarré", { exact: true })).toBeVisible();
   const dialog = await openTakeoffPreparation(ui);
+  await openPreparationStep(dialog, "Mes documents");
   await expect(dialog.getByLabel("Jeu de plans à analyser", { exact: true })).toHaveValue(set.id);
   await openAdvancedSettings(dialog);
   await expect(dialog.getByLabel("Version cible", { exact: true })).toHaveValue(estimate.versionId);

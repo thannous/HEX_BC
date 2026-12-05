@@ -8,8 +8,8 @@ import { buildDeducedTakeoffPreparation, resolveDeducedPlanVersions } from "@/li
 import type { RelaunchPlanChoice } from "@/lib/takeoff/relaunch-plan-choice-server";
 import { FIXTURE_KEY_CONNECTION, fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
 
-// The page mode of the preparation (« Préparer le métré » on the affaire): one column, the launch button as the
-// confirmation. The wizard of the dialog keeps its own tests (TakeoffPreparationPanel.test.tsx).
+// The page mode of the preparation (« Préparer le métré » on the affaire): four numbered steps, « Ce métré » beside them,
+// the launch button as the confirmation. The wizard of the dialog keeps its own tests (TakeoffPreparationPanel.test.tsx).
 
 const readBriefNotice = vi.hoisted(() => vi.fn());
 const readPayment = vi.hoisted(() => vi.fn());
@@ -94,6 +94,10 @@ afterEach(cleanup);
 const props = { projectId: PROJECT_ID, planSetId: PLAN_SET_ID, estimateVersionId: null, asPage: true, analysisOnly: true };
 const advanced = () => screen.getByText("Réglages avancés").closest("details")!;
 const missing = () => screen.getByRole("list", { name: "Pour lancer le métré" });
+const steps = () => screen.findByRole("navigation", { name: "Étapes de préparation du métré" });
+const step = (title: string) => within(screen.getByRole("navigation", { name: "Étapes de préparation du métré" }))
+  .getByRole("button", { name: new RegExp(`${title}$`) });
+const summary = () => screen.getByRole("complementary", { name: "Ce métré" });
 
 describe("TakeoffPreparationPanel as a page", () => {
   it("launches the dossier's default preparation in one click, without any checkbox, and sends it fully confirmed", async () => {
@@ -101,18 +105,30 @@ describe("TakeoffPreparationPanel as a page", () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} onLaunch={onLaunch} />);
 
-    expect(await screen.findByRole("heading", { name: "Plans à lire" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Quantités à relever" })).toBeVisible();
+    // Nothing to complete: the preparation opens on its launch, every other step ready.
+    await steps();
+    expect(step("Vérifier et lancer")).toHaveAttribute("aria-current", "step");
+    for (const title of ["Mes documents", "Ce que je veux mesurer", "Points à préciser"]) {
+      expect(step(title)).toHaveAccessibleDescription(expect.stringContaining("Prêt"));
+    }
+    expect(within(summary()).getByText("Plans à lire").nextElementSibling).toHaveTextContent("1");
+    expect(within(summary()).getByText("Mesures").nextElementSibling).toHaveTextContent("Tout mesurer");
+    expect(screen.queryByRole("checkbox", { name: /Je confirme/ })).not.toBeInTheDocument();
+    // The dossier's preparation is shown before it is saved: the page says so and offers to save it.
+    expect(screen.getByText("Non enregistré")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Enregistrer maintenant" })).toBeEnabled();
+    expect(advanced()).not.toHaveAttribute("open");
+    expect(within(screen.getByRole("region", { name: "Lancement" })).getByText("1 plan · Tout mesurer")).toBeVisible();
+    expect(screen.getByText(/restent à vérifier dans la revue/)).toBeVisible();
+
+    await user.click(step("Ce que je veux mesurer"));
+    expect(screen.getByRole("heading", { name: "Quantités à relever" })).toHaveFocus();
     expect(screen.getByRole("radiogroup", { name: "Quantités à relever" })).toBeVisible();
     expect(screen.getByRole("radio", { name: /Tout mesurer/ })).toBeChecked();
     expect(screen.getByText(/Périmètre : tous les ouvrages des plans retenus/)).toBeVisible();
-    expect(screen.queryByRole("checkbox", { name: /Je confirme/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Enregistrer maintenant" })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Préparation (enregistrée|à enregistrer)/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
-    expect(advanced()).not.toHaveAttribute("open");
-    expect(screen.getByText("1 plan · Tout mesurer")).toBeVisible();
-    expect(screen.getByText(/restent à vérifier dans la revue/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Continuer" }));
+    expect(screen.getByRole("heading", { name: "Points à préciser" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Continuer" }));
     // Nothing is confirmed yet: the button stands for the confirmations.
     expect(evaluateTakeoffPreparation(stored, { requireExplicitConfirmations: true }).can_launch).toBe(false);
 
@@ -143,8 +159,11 @@ describe("TakeoffPreparationPanel as a page", () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} briefConfirmation={{ plans: [first, previous], notice: null, onReload: vi.fn(), onLaunch }} />);
 
-    expect(await screen.findByLabelText(`Utiliser ${previous.name}`)).toBeDisabled();
+    await steps();
+    await user.click(step("Mes documents"));
+    expect(screen.getByLabelText(`Utiliser ${previous.name}`)).toBeDisabled();
     expect(screen.getByText(/Déjà analysé/)).toBeVisible();
+    await user.click(step("Vérifier et lancer"));
     await user.click(screen.getByRole("button", { name: "Lancer le métré" }));
 
     await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(6, "count", [{ id: first.id, version: first.version }], null, undefined));
@@ -158,27 +177,31 @@ describe("TakeoffPreparationPanel as a page", () => {
   it("keeps the advanced settings closed by default and leads to a blocker they hold", async () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
-    await screen.findByRole("heading", { name: "Plans à lire" });
+    await steps();
+    await user.click(step("Ce que je veux mesurer"));
     expect(advanced()).not.toHaveAttribute("open");
     expect(screen.getByRole("checkbox", { name: "Préparer les quantités d’achat", hidden: true })).not.toBeVisible();
 
     await user.click(screen.getByText("Réglages avancés"));
     await user.click(screen.getByRole("checkbox", { name: "Préparer les quantités d’achat" }));
-    const purchase = screen.getByRole("group", { name: /Conventions d.achat/ });
+    expect(screen.getByRole("group", { name: /Conventions d.achat/ })).toBeVisible();
+    expect(step("Ce que je veux mesurer")).toHaveAccessibleDescription(expect.stringContaining("À compléter"));
+    await user.click(step("Vérifier et lancer"));
     expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
-    await user.click(screen.getByText("Réglages avancés"));
-    expect(advanced()).not.toHaveAttribute("open");
-    // The launch bar names what is missing and leads to it, opening the settings that hold it.
+    // « Ce métré » names what is missing and leads to it, opening the step and the settings that hold it.
     await user.click(within(missing()).getByRole("button", { name: /Les achats nécessitent/ }));
+    expect(step("Ce que je veux mesurer")).toHaveAttribute("aria-current", "step");
     expect(advanced()).toHaveAttribute("open");
-    await waitFor(() => expect(purchase).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("group", { name: /Conventions d.achat/ })).toHaveFocus());
   });
 
   it("opens the advanced settings by themselves on a blocker they hold", async () => {
     stored.objective = ["count", "prepare_purchase"];
     stored.conventions = { unit: null, unit_mode: "per_item", uncertainty_policy: "report_missing", measurement_basis: "documented", calibration: null, purchase: null, confirmed: false };
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
-    await screen.findByRole("heading", { name: "Plans à lire" });
+    // The preparation opens on the step that holds the blocker.
+    await steps();
+    expect(step("Ce que je veux mesurer")).toHaveAttribute("aria-current", "step");
     expect(advanced()).toHaveAttribute("open");
     expect(screen.getByRole("group", { name: /Conventions d.achat/ })).toBeVisible();
   });
@@ -187,7 +210,8 @@ describe("TakeoffPreparationPanel as a page", () => {
     stored.objective = ["count", "compare_dpgf"];
     stored.conventions = { unit: null, unit_mode: "per_item", uncertainty_policy: "report_missing", measurement_basis: "documented", calibration: null, purchase: null, confirmed: false };
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
-    await screen.findByRole("heading", { name: "Plans à lire" });
+    await steps();
+    await userEvent.setup().click(step("Ce que je veux mesurer"));
     expect(advanced()).toHaveAttribute("open");
     expect(screen.getByRole("checkbox", { name: "Comparer les quantités à la DPGF" })).toBeChecked();
     expect(screen.getByRole("radio", { name: /Choisir les mesures/ })).toBeChecked();
@@ -197,7 +221,8 @@ describe("TakeoffPreparationPanel as a page", () => {
   it("shows the plan scale next to a chosen length and blocks while the chosen calibration is incomplete", async () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
-    await screen.findByRole("heading", { name: "Plans à lire" });
+    await steps();
+    await user.click(step("Ce que je veux mesurer"));
     // « Tout mesurer » offers the scale without a basis to choose; counts alone need none.
     const offered = screen.getByRole("group", { name: "Échelle du plan" });
     expect(within(offered).getByText(/^Facultatif/)).toBeVisible();
@@ -206,15 +231,13 @@ describe("TakeoffPreparationPanel as a page", () => {
     await user.click(screen.getByRole("radio", { name: /Choisir les mesures/ }));
     expect(screen.queryByRole("group", { name: "Échelle du plan" })).not.toBeInTheDocument();
     expect(within(missing()).getByRole("button", { name: "Choisissez le résultat attendu du métré." })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
     await user.click(screen.getByRole("checkbox", { name: "Mesurer les longueurs" }));
     const scale = screen.getByRole("group", { name: "Échelle du plan" });
     expect(within(scale).getByRole("button", { name: "Vérifier l’échelle sur le plan" })).toBeVisible();
     // Read from the dossier's dimensions, a length the plan does not establish is reported: nothing blocks yet.
-    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
+    expect(screen.queryByRole("list", { name: "Pour lancer le métré" })).not.toBeInTheDocument();
 
     await user.selectOptions(within(scale).getByRole("combobox", { name: "Base de mesure" }), "calibrated");
-    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
     const item = within(missing()).getByRole("button", { name: /Renseignez une référence et une distance de calibration/ });
     await user.click(item);
     expect(scale).toHaveFocus();
@@ -225,8 +248,9 @@ describe("TakeoffPreparationPanel as a page", () => {
     await user.selectOptions(within(scale).getByRole("combobox", { name: "Unité de la référence" }), "m");
     await user.selectOptions(within(scale).getByRole("combobox", { name: "Unité de portée sur le plan" }), "pdf_points");
     await user.type(within(scale).getByRole("spinbutton", { name: /Portée mesurée sur le plan/ }), "144");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled());
-    expect(screen.queryByRole("list", { name: "Pour lancer le métré" })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Pour lancer le métré" })).not.toBeInTheDocument());
+    await user.click(step("Vérifier et lancer"));
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
   });
 
   it("names only the real blockers, each leading to its control, and never a confirmation", async () => {
@@ -234,18 +258,20 @@ describe("TakeoffPreparationPanel as a page", () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await screen.findByRole("heading", { name: "Plans à lire" });
+    expect(step("Mes documents")).toHaveAccessibleDescription(expect.stringContaining("À compléter"));
     const list = missing();
     expect(list.closest("[aria-live]")).toHaveAttribute("aria-live", "polite");
     expect(within(list).getAllByRole("listitem")).toHaveLength(1);
     expect(list).toHaveTextContent("Le cartouche de « Plan plomberie R+1.pdf » indique l’indice B, la préparation retient l’indice A. Choisissez l’indice à garder.");
     expect(list).not.toHaveTextContent(/Confirmez|Mes documents|Vérifier et lancer/);
-    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
 
+    await user.click(step("Vérifier et lancer"));
+    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
     await user.click(within(list).getByRole("button"));
     expect(screen.getByRole("heading", { name: "Plans à lire" })).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "Garder l’indice A" }));
     expect(screen.queryByRole("list", { name: "Pour lancer le métré" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
+    expect(step("Mes documents")).toHaveAccessibleDescription(expect.stringContaining("Prêt"));
   });
 
   it("keeps identical copies visible and asks to keep one, with the pages of each in the advanced settings", async () => {
@@ -258,9 +284,9 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(advanced()).toHaveAttribute("open");
     expect(screen.getByLabelText(`Pages de ${SOURCE.document_name}`)).toHaveValue("1");
     expect(screen.getByLabelText(`Pages de ${SECOND_PLAN.document_name}`)).toHaveValue("2");
-    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeDisabled();
+    expect(missing()).toHaveTextContent(/ont le même contenu/);
     await user.click(screen.getByLabelText(`Utiliser ${SECOND_PLAN.document_name}`));
-    expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
+    expect(screen.queryByRole("list", { name: "Pour lancer le métré" })).not.toBeInTheDocument();
     expect(screen.getByLabelText(`Pages de ${SOURCE.document_name}`)).toHaveValue("1");
   });
 
@@ -275,22 +301,27 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(screen.getByRole("button", { name: "Lancer le métré" })).toBeEnabled();
   });
 
-  it("shows a failed save in the launch bar only", async () => {
+  it("shows a failed save beside the steps, whatever the step, and says it beside the title", async () => {
     actions.save.mockRejectedValueOnce(new Error("Save failed"));
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
-    await screen.findByRole("heading", { name: "Plans à lire" });
+    await steps();
+    fireEvent.click(step("Ce que je veux mesurer"));
     fireEvent.click(screen.getByText("Restreindre"));
     fireEvent.change(screen.getByLabelText("Exclusions"), { target: { value: "RDC" } });
     const alert = await screen.findByRole("alert", {}, { timeout: 3000 });
     expect(alert).toHaveTextContent(/L.enregistrement a échoué/);
-    expect(screen.getByRole("region", { name: "Lancement" })).toContainElement(alert);
+    expect(summary()).toContainElement(alert);
     expect(screen.getByRole("button", { name: "Reprendre la dernière préparation" })).toBeVisible();
+    expect(screen.getByText("Non enregistré")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Enregistrer maintenant" })).toBeEnabled();
   });
 
-  it("names the exclusions in the collapsed scope", async () => {
+  it("names the exclusions in the collapsed scope and in its step", async () => {
     stored.scope = { ...stored.scope, exclusions: ["RDC"] };
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
-    await screen.findByRole("heading", { name: "Plans à lire" });
+    await steps();
+    expect(step("Ce que je veux mesurer")).toHaveAccessibleDescription(expect.stringContaining("tous les ouvrages des plans retenus, sauf RDC"));
+    await userEvent.setup().click(step("Ce que je veux mesurer"));
     expect(screen.getByText("Périmètre : tous les ouvrages des plans retenus, sauf RDC")).toBeVisible();
   });
 
@@ -303,22 +334,27 @@ describe("TakeoffPreparationPanel as a page", () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await user.click(await screen.findByRole("button", { name: "Retenir Plan rev B.pdf" }));
+    await user.click(step("Vérifier et lancer"));
     const launch = screen.getByRole("button", { name: "Lancer le métré" });
     await waitFor(() => expect(launch).toBeEnabled());
     await user.click(launch);
     await waitFor(() => expect(actions.confirm).toHaveBeenCalled());
-    expect(screen.getByRole("button", { name: "Retenir Plan rev A.pdf" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Ce sont deux plans distincts" })).toBeDisabled();
+    // The steps that hold the sources cannot be opened again until the launch settles.
+    expect(step("Mes documents")).toBeDisabled();
+    expect(step("Ce que je veux mesurer")).toBeDisabled();
   });
 
   it("opens the scope filters only when one is already set", async () => {
+    const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
-    await screen.findByRole("heading", { name: "Plans à lire" });
+    await steps();
+    await user.click(step("Ce que je veux mesurer"));
     expect(screen.getByText("Restreindre").closest("details")).not.toHaveAttribute("open");
     cleanup();
     stored.scope = { ...stored.scope, levels: ["R+1"] };
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
-    await screen.findByRole("heading", { name: "Plans à lire" });
+    await steps();
+    await user.click(step("Ce que je veux mesurer"));
     expect(screen.getByText("Restreindre").closest("details")).toHaveAttribute("open");
     expect(screen.getByText(/Périmètre : R\+1/)).toBeVisible();
   });
@@ -350,7 +386,8 @@ describe("TakeoffPreparationPanel as a page", () => {
     render(<TakeoffPreparationPanel {...props} analysisOnly={false} estimateVersionId={VERSION_ID} onLaunch={vi.fn()}
       destinationSummary="Un nouveau brouillon sera créé depuis V1 avant lancement."
       destinationControls={<label>Version cible<select defaultValue={VERSION_ID}><option value={VERSION_ID}>V2</option></select></label>} />);
-    await screen.findByRole("heading", { name: "Plans à lire" });
+    await steps();
+    expect(within(summary()).getByText("Destination").nextElementSibling).toHaveTextContent("Revue du devis");
     expect(screen.getByRole("combobox", { name: "Version cible", hidden: true })).not.toBeVisible();
     expect(within(screen.getByRole("region", { name: "Lancement" })).getByText("Destination : Un nouveau brouillon sera créé depuis V1 avant lancement.")).toBeVisible();
     fireEvent.click(screen.getByText("Réglages avancés"));
@@ -388,16 +425,22 @@ describe("TakeoffPreparationPanel as a page, for a relaunch", () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} planChoice="required" relaunchPlans={relaunchPlans} onRefreshRelaunchPlans={refresh} onLaunch={onLaunch} />);
 
-    expect(await screen.findByRole("heading", { name: "Plans à relancer" })).toBeVisible();
+    await steps();
+    expect(within(summary()).getByText("Plans à relancer").nextElementSibling).toHaveTextContent("2");
+    await user.click(step("Mes documents"));
+    expect(screen.getByRole("heading", { name: "Plans à relancer" })).toBeVisible();
     const second = screen.getByRole("checkbox", { name: /Plan plomberie R\+2\.pdf.*Non lu/ });
     expect(screen.getByRole("checkbox", { name: /Plan plomberie R\+1\.pdf.*Échec|Plan plomberie R\+1\.pdf.*échou/i })).toBeChecked();
     expect(second).toBeChecked();
+    await user.click(step("Vérifier et lancer"));
     await user.click(screen.getByRole("button", { name: "Relancer 2 plans avec mon forfait" }));
     expect(await screen.findByText(/La sélection a été actualisée/)).toBeVisible();
     expect(actions.confirm).not.toHaveBeenCalled();
     expect(onLaunch).not.toHaveBeenCalled();
+    await user.click(step("Mes documents"));
     expect(screen.getByRole("checkbox", { name: /Plan plomberie R\+1\.pdf/ })).not.toBeChecked();
 
+    await user.click(step("Vérifier et lancer"));
     await user.click(screen.getByRole("button", { name: "Relancer 1 plan avec mon forfait" }));
     await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(expect.any(Number), 1, [SECOND_PLAN.document_id]));
     expect(actions.confirm).toHaveBeenCalledWith(expect.objectContaining({ planFileIds: [SECOND_PLAN.document_id], requireExplicitConfirmations: true }));
@@ -410,10 +453,14 @@ describe("TakeoffPreparationPanel as a page, for a relaunch", () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} planChoice="required" relaunchPlans={{ ...relaunchPlans, defaultIds: [SOURCE.document_id] }}
       onRefreshRelaunchPlans={vi.fn().mockResolvedValue(relaunchPlans)} onLaunch={vi.fn()} />);
-    const second = await screen.findByRole("checkbox", { name: `Utiliser ${SECOND_PLAN.document_name}` });
+    await steps();
+    await user.click(step("Mes documents"));
+    const second = screen.getByRole("checkbox", { name: `Utiliser ${SECOND_PLAN.document_name}` });
     expect(second).not.toBeChecked();
     await user.click(second);
     expect(screen.getByRole("checkbox", { name: /Plan plomberie R\+2\.pdf/ })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Continuer" }));
+    await user.click(step("Vérifier et lancer"));
     expect(screen.getByRole("button", { name: "Relancer 2 plans avec mon forfait" })).toBeEnabled();
   });
 
@@ -422,8 +469,11 @@ describe("TakeoffPreparationPanel as a page, for a relaunch", () => {
     const single = { ...relaunchPlans, currentIds: [SOURCE.document_id], defaultIds: [SOURCE.document_id] };
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} planChoice="required" relaunchPlans={single} onRefreshRelaunchPlans={vi.fn()} onLaunch={vi.fn()} />);
-    await user.click(await screen.findByRole("checkbox", { name: /Plan plomberie R\+1\.pdf/ }));
+    await steps();
+    await user.click(step("Mes documents"));
+    await user.click(screen.getByRole("checkbox", { name: /Plan plomberie R\+1\.pdf/ }));
     expect(missing()).toHaveTextContent("Cochez au moins un plan à relancer.");
+    await user.click(step("Vérifier et lancer"));
     expect(screen.getByRole("button", { name: "Relancer 0 plan avec mon forfait" })).toBeDisabled();
   });
 });

@@ -8,7 +8,7 @@ import { expect } from "e2e";
 
 import { apiRequest, createEstimateViaWizard, readEstimate, recordEvidence, restrictCriticalBrowser, type ArmyState } from "../critical/fixtures";
 import { hydratedUi, signIn, waitForHydration } from "../critical/hydration-support";
-import { fillTakeoffPreparation, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
+import { fillTakeoffPreparation, openPreparationStep, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
 import { createPlanSet, ownedTakeoffJobs, readPlanFiles, uploadPlansUnderNames, uploadSamplePlan } from "../critical/plans-support";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
 import type { TakeoffJobDetailResponse } from "@/lib/takeoff/types";
@@ -132,8 +132,11 @@ if (!existsSync(liveProbePath)) test("LOCAL02 a legacy drafting choice converts 
     await browser.reload();
     // The reload keeps the page open: it rereads the aged row.
     const dialog = await openTakeoffPreparation({ ...ui, army });
+    await openPreparationStep(dialog, "Mes documents");
     await expect(dialog.getByText(/Préparation précédente adaptée/)).toBeVisible();
+    await openPreparationStep(dialog, "Ce que je veux mesurer");
     await expect(dialog.getByRole("radio", /^Tout mesurer/)).toBeChecked();
+    await openPreparationStep(dialog, "Vérifier et lancer");
     await expect(dialog.getByText("1 plan · Tout mesurer", { exact: true })).toBeVisible();
     await expect(dialog.getByLabel("Fournisseur IA", { exact: true })).toHaveCount(0);
     const transportStart = (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean).length;
