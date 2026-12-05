@@ -7475,7 +7475,7 @@
           {
             "name": "includeDpgfReference",
             "in": "query",
-            "description": "Joindre hasDpgfReference à la réponse : au moins un poste de la liste porte une quantité DPGF.",
+            "description": "Joindre hasDpgfReference à la réponse : vrai quand un poste au moins de la dernière révision de la liste porte une quantité DPGF, faux quand aucun n’en porte ou que l’affaire n’a pas de liste.",
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/GetAffaireTakeoffItemsIncludeDpgfReferenceParameter"
@@ -55378,7 +55378,7 @@
                 "description": "La révision enregistrée de la liste des postes ; nulle tant qu’aucune n’est enregistrée."
               },
               "hasDpgfReference": {
-                "description": "Présence d’une quantité de référence dans la révision, dans toute l’affaire, si demandée.",
+                "description": "Si demandée : vrai quand un poste au moins de la dernière révision de la liste porte une quantité DPGF, faux quand aucun n’en porte ou que l’affaire n’a pas de liste.",
                 "type": "boolean"
               },
               "listOrigin": {
