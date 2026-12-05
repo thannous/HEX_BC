@@ -150,3 +150,17 @@
     .register-table [data-unfold-below="36"] { display: revert; }
   }
 }
+
+/* The scroller of a register table with columns that stay in view keeps that room free when it brings a cell into view
+   (the keyboard's focus, the browser's search, a link to a row): the cell stops beside the sticky columns, not under
+   them. A sticky column is at its floor when its table scrolls; a table whose floors are wider says so on its scroller
+   with --register-sticky-start and --register-sticky-end. */
+@layer components {
+  :where(:has(> .register-table :is(th, td)[data-sticky="start"])) {
+    scroll-padding-inline-start: var(--register-sticky-start, 12rem);
+  }
+
+  :where(:has(> .register-table :is(th, td)[data-sticky="end"])) {
+    scroll-padding-inline-end: var(--register-sticky-end, 6rem);
+  }
+}

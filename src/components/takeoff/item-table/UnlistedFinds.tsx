@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { OneLine } from "@/components/ui/one-line";
 import { sendFindDecision } from "@/lib/takeoff/item-table-client";
 import { ITEM_REVIEW_LIMITS } from "@/lib/takeoff/item-table";
 import { FIND_REASONS, type FindCommand, type FindsView, type UnlistedFind } from "@/lib/takeoff/unlisted-finds";
@@ -25,8 +24,9 @@ export function FindSource({ find, decision }: { find: UnlistedFind; decision?: 
 const planHref = (find: UnlistedFind) => `/api/takeoff/jobs/${find.jobId}/vector-plans/${find.fileId}#page=${find.page}`;
 
 /**
- * A find on two lines: its designation and its gestures, then where it was seen and what the reading saw, cut to one
- * line. The plan's name is left out when every find comes from the one plan the page shows: its page is enough.
+ * A find: its designation and its gestures, then where it was seen, then what the reading saw, whole — it is what the
+ * person judges the find on, so it wraps rather than hide in a title. The plan's name is left out when every find comes
+ * from the one plan the page shows: its page is enough.
  */
 function FindLine({ find, select, actions, planShown }: { find: UnlistedFind; select: ReactNode; actions: ReactNode; planShown: boolean }) {
   return <li className="flex min-w-0 items-start gap-2 py-2">
@@ -36,15 +36,22 @@ function FindLine({ find, select, actions, planShown }: { find: UnlistedFind; se
         <strong className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{find.designation}</strong>
         {actions}
       </div>
-      <p className="flex min-w-0 items-baseline gap-2 text-sm text-muted-foreground">
-        {planShown ? <OneLine className="max-w-[45%] shrink-0">{`${find.planName} · page ${find.page}`}</OneLine>
-          : <span className="shrink-0">page {find.page}</span>}
+      <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
+        <span className="min-w-0 [overflow-wrap:anywhere]">{planShown ? `${find.planName} · page ${find.page}` : `page ${find.page}`}</span>
         <a className="shrink-0 text-primary underline underline-offset-2" target="_blank" rel="noreferrer"
           aria-label={`Voir le plan — page ${find.page}`} href={planHref(find)}>Voir le plan</a>
-        <OneLine className="flex-1">{find.evidence}</OneLine>
       </p>
+      <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{find.evidence}</p>
     </div>
   </li>;
+}
+
+/** In a dialog, the find is judged as on the page: where it was seen and what the reading saw, whole. */
+function FindSeen({ find }: { find: UnlistedFind }) {
+  return <div className="space-y-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+    <p>{find.planName} · page {find.page}</p>
+    <p>{find.evidence}</p>
+  </div>;
 }
 
 /** Finds shown before the rest is unfolded: enough to judge the list, not so many that the table of items moves away. */
@@ -57,6 +64,7 @@ function AdditionFields({ find, sections, index }: { find: UnlistedFind; section
   const [choice,setChoice] = useState("default");
   return <fieldset className="min-w-0 space-y-2 rounded-tag border p-4">
     <legend className="px-1 text-sm font-medium">{find.designation}</legend>
+    <FindSeen find={find} />
     <label className="block text-sm">Désignation<Input name={`label-${index}`} defaultValue={find.designation} required maxLength={4000} /></label>
     <div className="grid gap-2 sm:grid-cols-2">
       <label className="text-sm">Unité<Input name={`unit-${index}`} required maxLength={32} placeholder="u, m, m²…" /></label>
@@ -171,7 +179,8 @@ export function UnlistedFinds({ view, projectId, planKey, onePlanShown = false, 
         <form className="space-y-4" onSubmit={submit}>
           <div className="max-h-[55vh] space-y-2 overflow-y-auto">
             {editor.kind === "add" ? editor.finds.map((f,i) => <AdditionFields key={coord(f)} find={f} sections={view.sections} index={i} />)
-              : <><p>{editor.finds[0].designation}</p><label className="block text-sm">Motif<NativeSelect value={reason}
+              : <><p className="font-medium [overflow-wrap:anywhere]">{editor.finds[0].designation}</p>
+                <FindSeen find={editor.finds[0]} /><label className="block text-sm">Motif<NativeSelect value={reason}
                 onChange={e => setReason(e.target.value as typeof reason)}>{Object.entries(FIND_REASONS).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</NativeSelect></label>
                 {reason === "other" && <label className="block text-sm">Précisez le motif<Input name="detail" required maxLength={300} /></label>}</>}
           </div>

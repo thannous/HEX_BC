@@ -536,7 +536,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
   const sends = planScope ? planSends(pageLines, planScope.planKey) : [];
   const allOnPage = pageLines.length > 0 && pageLines.every(({ itemId }) => itemId in selection.items);
   const hasFilter = Object.keys(address.filter).length > 0 || address.scope.kind === "plan";
-  const showDpgf = itemTableShowsDpgf(pageLines, data?.listOrigin);
+  const showDpgf = itemTableShowsDpgf(data?.listOrigin, Boolean(address.filter.gap));
   const columns = itemTableColumns(canReview, showDpgf);
   const listHref = `${pathname}?${new URLSearchParams({ ...Object.fromEntries(searchParams), postes: "liste" })}#postes-a-mesurer`;
 
@@ -593,7 +593,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
             {finds?.notices.filter(n => listMismatchesPlan(n) && (address.scope.kind !== "plan" || address.scope.planKey === n.planKey)).map(n =>
               <p className="rounded-tag border p-2 text-sm" key={n.planKey}>{n.planName} · {n.missing} postes sur {n.total} non trouvés et {n.outside} ouvrages vus hors liste : cette liste ne correspond probablement pas à ce plan.{" "}
                 <a href="#ouvrages-hors-liste" className="underline">Voir les ouvrages hors liste</a></p>)}
-            <ItemTableFilters data={data} address={address} hasFilter={hasFilter} showDpgf={showDpgf} navigate={navigate} />
+            <ItemTableFilters data={data} address={address} hasFilter={hasFilter} navigate={navigate} />
 
             {!showResults ? (
               <p role="status" className="text-sm">

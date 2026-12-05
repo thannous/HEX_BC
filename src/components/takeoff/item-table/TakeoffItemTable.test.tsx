@@ -88,6 +88,14 @@ function renderTable(props: { signature?: string } = {}, toolViews: ReturnType<t
 }
 
 const row = (label: string) => screen.getByRole("row", { name: new RegExp(label) });
+/** A row's cell under a column, by the column's heading as read on screen (« Saisie » heads two cells). */
+const cellUnder = (label: string, header: string) => {
+  const headers = within(screen.getByRole("table", { name: "Postes du métré" })).getAllByRole("columnheader") as HTMLTableCellElement[];
+  const index = headers.findIndex((heading) => heading.textContent?.trim() === header);
+  expect(index).toBeGreaterThanOrEqual(0);
+  const column = headers.slice(0, index).reduce((sum, heading) => sum + heading.colSpan, 0);
+  return row(label).querySelectorAll("th, td")[column] as HTMLElement;
+};
 const refused = () => new TakeoffApiError("Accès refusé à cette affaire.", 403, null, null);
 /** The server's frozen selection of the items asked, from a read of the table. */
 const freezeFrom = (response: ItemTableResponse) => async (_project: string, _scope: unknown,
@@ -570,7 +578,7 @@ describe("TakeoffItemTable", () => {
     expect(client.fetchItemHistory).toHaveBeenCalledWith(FIXTURE_ITEM_PROJECT, fixtureItemId(1), { offset: 0, limit: 20 });
   });
 
-  it("says a missing value by a yellow tag or cell, not by a message, and keeps orange for what blocks", async () => {
+  it("says a missing value in words where it is read, asks for a unit only where none is known, and says what blocks under the designation", async () => {
     client.fetchItemTable.mockResolvedValue(fixtureItemTable({
       items: [...ITEMS, fixturePoste(6, "Nourrice", { expectedUnit: null }),
         fixturePoste(7, "Évacuation EU", { origin: "dpgf", expectedUnit: "ml", referenceQuantity: 30, dpgfReference: "3.2.1" })],
@@ -582,11 +590,10 @@ describe("TakeoffItemTable", () => {
     }));
     renderTable();
     const nourrice = await screen.findByRole("row", { name: /Nourrice/ });
-    // The missing unit is a warning tag beside the family, so the row keeps its single line; the label carries it too,
-    // shown once « Famille » folds (the stylesheet shows one of them).
+    // The missing unit is said beside the family and on the designation, which says it once « Famille » has folded (the
+    // stylesheet shows one of the two: the test of the folds).
     const tags = within(nourrice).getAllByText("Unité à préciser");
-    expect(tags.map((tag) => [tag.closest("th, td")?.getAttribute("data-fold") ?? tag.closest("th")?.className,
-      tag.getAttribute("data-variant")])).toEqual([["takeoff-item-label", "warning"], ["2", "warning"]]);
+    expect(tags.map((tag) => tag.closest("th, td"))).toEqual([within(nourrice).getByRole("rowheader"), cellUnder("Nourrice", "Famille")]);
     expect(within(nourrice).queryByText("À préciser")).not.toBeInTheDocument();
 
     // A value typed takes the item's expected unit unless another is typed (shown as the field's placeholder).
@@ -594,46 +601,64 @@ describe("TakeoffItemTable", () => {
     const expected = screen.getByRole("textbox", { name: "Unité saisie pour « Baignoire »" });
     expect(expected).toHaveValue("");
     expect(expected).toHaveAttribute("placeholder", "u");
-    expect(expected.closest("td")).not.toHaveClass("bg-warning-light");
+    expect(expected).not.toBeRequired();
     expect(screen.getByRole("button", { name: "Enregistrer les saisies (1)" })).toBeInTheDocument();
-    // Without an expected unit, a value typed without its unit turns the unit's cell yellow and is not counted.
+    // Without an expected unit, a value typed without its unit makes the unit required (its cell turns yellow) and is
+    // not counted.
     fireEvent.change(screen.getByRole("textbox", { name: "Quantité saisie pour « Nourrice »" }), { target: { value: "2" } });
     const unit = screen.getByRole("textbox", { name: "Unité saisie pour « Nourrice »" });
-    expect(unit.closest("td")).toHaveClass("bg-warning-light");
+    expect(unit).toBeRequired();
     expect(screen.getByRole("button", { name: "Enregistrer les saisies (1)" })).toBeInTheDocument();
     fireEvent.change(unit, { target: { value: "u" } });
-    expect(unit.closest("td")).not.toHaveClass("bg-warning-light");
+    expect(unit).not.toBeRequired();
     expect(screen.getByRole("button", { name: "Enregistrer les saisies (2)" })).toBeInTheDocument();
 
-    // The quantity to retain above 1 % of the DPGF and the anomaly keep the line out of the acceptance: orange, with the
-    // gap's figure; the reading's gap stays quiet; a remark stays quiet.
-    const eu = row("Évacuation EU");
-    expect(within(eu).getByText("6 ml de plus")).not.toHaveClass("text-warning");
-    expect(within(eu).getByText(/^Quantité à retenir : écart à la DPGF à vérifier \(\+6 ml, \+\d/)).toHaveClass("text-warning");
-    expect(within(row("Évier")).getByText("Hypothèse")).toHaveClass("text-warning");
-    expect(within(row("Vanne DN32")).getByText("Réseau, matière ou diamètre illisible.")).not.toHaveClass("text-warning");
+    // The quantity to retain above 1 % of the DPGF and the anomaly keep the line out of the acceptance: said in the
+    // reasons and, for when « Motifs » folds, under the designation with how many reasons more; a remark is not.
+    const blockedBy = (label: string) => within(row(label)).getByRole("rowheader");
+    expect(cellUnder("Évacuation EU", "Motifs")).toHaveTextContent(/Quantité à retenir : écart à la DPGF à vérifier \(\+6 ml, \+\d/);
+    expect(blockedBy("Évacuation EU")).toHaveTextContent(/Quantité à retenir : écart à la DPGF à vérifier \(\+6 ml, \+\d/);
+    expect(cellUnder("Évier", "Motifs")).toHaveTextContent("Hypothèse");
+    expect(blockedBy("Évier")).toHaveTextContent(/Hypothèse( · \d+ autres? motifs?)?$/);
+    expect(cellUnder("Vanne DN32", "Motifs")).toHaveTextContent("Réseau, matière ou diamètre illisible.");
+    expect(blockedBy("Vanne DN32")).toHaveTextContent(/^Vanne DN32/);
+    expect(blockedBy("Vanne DN32")).not.toHaveTextContent("illisible");
   });
 
-  it("shows the DPGF's columns and its gap filter only where a line carries a DPGF quantity", async () => {
+  // The columns follow the list, never the page: a page turned, filtered or scoped keeps them, whatever its lines hold.
+  it("shows the DPGF's columns by the list's origin or the gap filter, and always offers the gap filter", async () => {
+    const headings = async () => within(await screen.findByRole("table", { name: "Postes du métré" })).getAllByRole("columnheader")
+      .map((header) => header.textContent?.trim());
+    const gapFilter = () => screen.getByRole("combobox", { name: "Quantité à retenir : écart DPGF" });
+    // A gabarit's list, one of its lines carrying a DPGF quantity on this page: the page does not decide.
+    const withReference = [...ITEMS, fixturePoste(7, "Évacuation EU", { expectedUnit: "ml", referenceQuantity: 30, dpgfReference: "3.2.1" })];
+    client.fetchItemTable.mockResolvedValue(table({ listOrigin: "template", items: withReference }));
     const view = renderTable();
-    let sheet = await screen.findByRole("table", { name: "Postes du métré" });
-    let headers = within(sheet).getAllByRole("columnheader").map((header) => header.textContent?.trim());
+    await screen.findByRole("row", { name: /Évacuation EU/ });
+    const headers = await headings();
     expect(headers).toEqual(expect.arrayContaining(["Poste", "Mesuré sur plan", "Motifs", "Détail"]));
     expect(headers).not.toContain("Prévu à la DPGF");
     expect(headers).not.toContain("Écart");
     // The unit is said beside the quantities or the family, never in a column of its own.
     expect(headers).not.toContain("Unité");
-    expect(screen.queryByRole("combobox", { name: "Quantité à retenir : écart DPGF" })).toBeNull();
+    expect(gapFilter()).toHaveValue("");
     view.unmount();
 
-    client.fetchItemTable.mockResolvedValue(table({ items: [...ITEMS,
-      fixturePoste(7, "Évacuation EU", { origin: "dpgf", expectedUnit: "ml", referenceQuantity: 30, dpgfReference: "3.2.1" })] }));
+    // The same list filtered on the gap to the DPGF: its columns come with the filter.
+    searchParams = new URLSearchParams("posteGap=review");
     renderTable();
-    sheet = await screen.findByRole("table", { name: "Postes du métré" });
-    await waitFor(() => expect(within(sheet).getByRole("row", { name: /Évacuation EU/ })).toBeInTheDocument());
-    headers = within(sheet).getAllByRole("columnheader").map((header) => header.textContent?.trim());
-    expect(headers).toEqual(expect.arrayContaining(["Prévu à la DPGF", "Écart"]));
-    expect(screen.getByRole("combobox", { name: "Quantité à retenir : écart DPGF" })).toBeInTheDocument();
+    await screen.findByRole("row", { name: /Évacuation EU/ });
+    expect(await headings()).toEqual(expect.arrayContaining(["Prévu à la DPGF", "Écart"]));
+    expect(gapFilter()).toHaveValue("review");
+    cleanup();
+
+    // A DPGF's list on a page where no line carries a DPGF quantity keeps its columns.
+    searchParams = new URLSearchParams();
+    client.fetchItemTable.mockResolvedValue(table({ listOrigin: "dpgf" }));
+    renderTable();
+    await screen.findByRole("row", { name: /Lavabo/ });
+    expect(await headings()).toEqual(expect.arrayContaining(["Prévu à la DPGF", "Écart"]));
+    expect(gapFilter()).toBeInTheDocument();
   });
 
   it("folds its filters behind one button that counts the active ones, the folded group opening on demand", async () => {
@@ -652,35 +677,54 @@ describe("TakeoffItemTable", () => {
     expect(within(group).getByRole("combobox", { name: "Section" })).toHaveValue("Plomberie");
   });
 
-  it("offers the gestures on a selection only once rows are ticked", async () => {
+  it("shows the bulk decisions disabled at zero before a tick, so the first tick moves nothing under the pen", async () => {
     renderTable();
     const toolbar = await screen.findByRole("toolbar", { name: "Gestes sur la sélection" });
     expect(within(toolbar).getByTestId("poste-selection-count")).toHaveTextContent(/^0 poste sélectionné/);
-    expect(within(toolbar).getByRole("button", { name: /^Sélectionner les \d+ résultats du filtre$/ })).toBeInTheDocument();
-    expect(within(toolbar).queryByRole("button", { name: /^Accepter les mesurés sans anomalie/ })).toBeNull();
-    expect(within(toolbar).queryByRole("button", { name: /^Écarter la sélection/ })).toBeNull();
-    expect(within(toolbar).queryByRole("button", { name: /^Demander une nouvelle mesure/ })).toBeNull();
-    // Baignoire was not found anywhere: ticked alone, nothing can be accepted, the gesture stays shown and disabled.
+    expect(within(toolbar).getByRole("button", { name: /^Sélectionner les \d+ résultats du filtre$/ })).toBeEnabled();
+    const gestures = ["Accepter les mesurés sans anomalie (0)", "Écarter la sélection (0)", "Demander une nouvelle mesure (0)"];
+    for (const name of gestures) expect(within(toolbar).getByRole("button", { name })).toBeDisabled();
+    expect(within(toolbar).queryByRole("button", { name: "Vider la sélection" })).toBeNull();
+    // Baignoire was not found anywhere: ticked alone, nothing can be accepted, the gesture stays in place and disabled;
+    // it can be set aside.
     tick("Baignoire");
-    expect(await within(toolbar).findByRole("button", { name: "Accepter les mesurés sans anomalie (0)" })).toBeDisabled();
-    expect(within(toolbar).getByRole("button", { name: /^Écarter la sélection/ })).toBeInTheDocument();
-    expect(within(toolbar).getByRole("button", { name: "Vider la sélection" })).toBeInTheDocument();
+    expect(await within(toolbar).findByRole("button", { name: "Écarter la sélection (1)" })).toBeEnabled();
+    expect(within(toolbar).getByRole("button", { name: "Accepter les mesurés sans anomalie (0)" })).toBeDisabled();
+    expect(within(toolbar).getByRole("button", { name: "Vider la sélection" })).toBeEnabled();
   });
 
-  it("keeps a row on one line and its reasons whole in the cell's title and in the line's detail", async () => {
+  it("says a line's designation and its reasons whole in the line's detail", async () => {
+    const long = "Vanne d’arrêt fictive à boisseau sphérique, corps laiton, raccords à visser, DN32, avec purge et poignée papillon";
+    client.fetchItemTable.mockResolvedValue(table({ items: ITEMS.map((item, index) => index === 4 ? { ...item, label: long } : item) }));
     renderTable();
-    const vanne = await screen.findByRole("row", { name: /Vanne DN32/ });
-    const reason = within(vanne).getByText("Réseau, matière ou diamètre illisible.");
-    expect(reason.closest("[title]")).toHaveAttribute("title", expect.stringContaining("Réseau, matière ou diamètre illisible."));
+    const vanne = await screen.findByRole("row", { name: /Vanne d’arrêt fictive/ });
+    // The designation is read on its row (two lines on screen, then cut: a stylesheet's matter), and whole in the detail.
+    expect(within(vanne).getByRole("link", { name: long })).toBeVisible();
+    expect(cellUnder("Vanne d’arrêt fictive", "Motifs")).toHaveTextContent("Réseau, matière ou diamètre illisible.");
 
-    fireEvent.click(within(vanne).getByRole("button", { name: "Détail du poste « Vanne DN32 »" }));
+    fireEvent.click(within(vanne).getByRole("button", { name: `Détail du poste « ${long} »` }));
     const detail = await waitFor(() => {
       const found = document.getElementById(`poste-detail-ligne-${fixtureItemId(4)}`);
       expect(found).not.toBeNull();
       return found as HTMLElement;
     });
+    expect(detail).toHaveTextContent(`Désignation · ${long}`);
     expect(within(detail).getByText("Motifs")).toBeInTheDocument();
     expect(within(detail).getByText("Réseau, matière ou diamètre illisible.", { selector: "li" })).toBeInTheDocument();
+  });
+
+  it("opens what a cell's chevron holds under its words, the row growing, not its columns", async () => {
+    renderTable();
+    const vanne = await screen.findByRole("row", { name: /Vanne DN32/ });
+    const state = cellUnder("Vanne DN32", "État");
+    const opener = within(state).getByRole("button", { name: "1 plan incertain" });
+    expect(opener).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(opener);
+    expect(opener).toHaveAttribute("aria-expanded", "true");
+    const opened = document.getElementById(opener.getAttribute("aria-controls")!)!;
+    // In the same cell, after the cell's words (its width left out of the column's: seen in the browser).
+    expect(state).toContainElement(opened);
+    expect(within(vanne).getByRole("link", { name: /^Vérifier le plan/ })).toBeVisible();
   });
 
   it("folds the reasons first, then the family, before a designation is cut, each said elsewhere", async () => {
@@ -703,9 +747,14 @@ describe("TakeoffItemTable", () => {
     const widthOf = (selector: string) => queries.find(({ selectors }) => selectors.includes(selector))?.width;
     const scoped = (part: string) => `.takeoff-item-table[data-fold-profile="${profile}"] ${part}`;
     expect(widthOf(scoped('[data-fold="1"]'))).toBeGreaterThan(widthOf(scoped('[data-fold="2"]')) ?? Infinity);
-    // What the family said of a missing unit shows on the label as the family folds; the reasons stay whole in the
-    // line's detail (the test above).
+    // What the family said of a missing unit shows on the label as the family folds, and a blocking reason under the
+    // label as the reasons fold; the reasons stay whole in the line's detail (the test above).
     expect(widthOf(scoped('[data-unfold="2"]'))).toBe(widthOf(scoped('[data-fold="2"]')));
+    expect(widthOf(scoped('[data-unfold="1"]'))).toBe(widthOf(scoped('[data-fold="1"]')));
+    for (const each of ["review", "review-dpgf", "read", "read-dpgf"]) {
+      const of = (part: string) => widthOf(`.takeoff-item-table[data-fold-profile="${each}"] ${part}`);
+      expect(of('[data-unfold="1"]')).toBe(of('[data-fold="1"]'));
+    }
   });
 
   // TI-775: the plan measures, the DPGF compares after. The gap is the reading minus the DPGF, the same before and after the
@@ -776,10 +825,10 @@ describe("TakeoffItemTable", () => {
     const retainedGap = /Quantité à retenir : écart à la DPGF à vérifier/;
     // Read 10 m, corrected to 20 m: no gap on the reading, but the quantity to retain is 10 m over the DPGF.
     await waitFor(() => expect(cell("en hausse", "Écart")).toHaveTextContent(/^Aucun écartExaminer l’écart$/));
-    expect(within(row("en hausse")).getByText("Quantité à retenir : écart à la DPGF à vérifier (+10 m, +100 %)")).toHaveClass("text-warning");
+    expect(cellUnder("en hausse", "Motifs")).toHaveTextContent("Quantité à retenir : écart à la DPGF à vérifier (+10 m, +100 %)");
+    expect(within(row("en hausse")).getByRole("rowheader")).toHaveTextContent("Quantité à retenir : écart à la DPGF à vérifier (+10 m, +100 %)");
     // Read 20 m, corrected to 10 m: the reading is 10 m over the DPGF, said neutrally; nothing to retain is out of line.
     expect(cell("en baisse", "Écart")).toHaveTextContent(/^10 m de plus · \+100 %Examiner l’écart$/);
-    expect(within(cell("en baisse", "Écart")).getByText("10 m de plus", { exact: false }).closest(".text-warning")).toBeNull();
     expect(row("en baisse")).not.toHaveTextContent(retainedGap);
   });
 
@@ -798,7 +847,7 @@ describe("TakeoffItemTable", () => {
     // 12 u against 1 ens, 30 m against 10 m2: the guard still holds the line, and the screen says no figure between them.
     for (const label of ["Regards", "Chape"]) {
       await waitFor(() => expect(cell(label, "Écart")).toHaveTextContent(/^—Examiner l’écart$/));
-      expect(within(row(label)).getByText("Quantité à retenir : écart à la DPGF à vérifier", { exact: true })).toHaveClass("text-warning");
+      expect(cellUnder(label, "Motifs")).toHaveTextContent(/^Quantité à retenir : écart à la DPGF à vérifier$/);
       expect(row(label)).not.toHaveTextContent(/\+11 ens|\+20 m2|%/);
     }
   });
@@ -834,7 +883,7 @@ describe("TakeoffItemTable", () => {
     expect(cell("Mesuré sur plan")).toHaveTextContent(/^À vérifier$/);
     // No gap on a reading to verify; the quantity entered, 18 u against 4 u, is the one to examine.
     expect(cell("Écart")).toHaveTextContent(/^—Examiner l’écart$/);
-    expect(within(row("Robinet")).getByText("Quantité à retenir : écart à la DPGF à vérifier (+14 u, +350 %)")).toBeInTheDocument();
+    expect(cellUnder("Robinet", "Motifs")).toHaveTextContent("Quantité à retenir : écart à la DPGF à vérifier (+14 u, +350 %)");
   });
 
   it("says once that a list made from no DPGF has no quantity to compare, and never calls its item absent from the DPGF", async () => {

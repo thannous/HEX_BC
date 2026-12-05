@@ -90,6 +90,8 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
   const reasons = itemLineReasons(line);
   return (
     <div className="space-y-4 py-2" data-testid={`poste-detail-${line.itemId}`}>
+      {/* The row cuts a long designation at two lines; here it is whole. */}
+      <p className="text-sm [overflow-wrap:anywhere]"><span className="font-medium">Désignation</span> · {line.label}</p>
       {/* The row cuts its reasons to one line; here they are whole, those that block first in orange. */}
       {reasons.length ? (
         <div className="text-sm">

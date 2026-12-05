@@ -183,7 +183,9 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       const first = await comparisonCells(ui, [ids[PVC], ids[ROBINET]]);
       expect(first).toEqual(compared("13,7 ml de plus · +100 %", "13,7 ml"));
       // The quantity an acceptance would retain is out of line with the DPGF too: said apart, under its own name.
-      await expect(row(PVC)).toContainText("Quantité à retenir : écart à la DPGF à vérifier (+13,7 ml, +100 %)");
+      // Read where the width puts it: in « Motifs », or under the designation once « Motifs » has folded.
+      await expect(row(PVC).getByText("Quantité à retenir : écart à la DPGF à vérifier (+13,7 ml, +100 %)",
+        { exact: false, visible: true }).first()).toBeVisible();
 
       // A reload shows the same values.
       await ui.browser.reload();
