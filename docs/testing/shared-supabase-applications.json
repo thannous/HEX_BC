@@ -1671,6 +1671,19 @@
         "Le corps de public.retire_estimate_draft_lock_session correspond au fichier fusionné. La fonction est SECURITY DEFINER avec un search_path vide. authenticated et service_role ont EXECUTE. PUBLIC et anon en sont privés. Le corps refuse un auth.uid() nul avant toute écriture. Les vérifications se sont limitées à des lectures.",
         "Le projet a indiqué ACTIVE_HEALTHY avant et après. Le conseiller de sécurité a ajouté un avis pour la nouvelle table privée avec RLS sans politique et un avis pour la nouvelle fonction SECURITY DEFINER exécutable par authenticated. Les résultats précédents sont toujours présents. La migration indépendante 20261201083015_postgrest_schema_cache_load_timeout demeure en attente."
       ]
+    },
+    {
+      "date": "2026-12-05",
+      "title": "Devis · lignes recalculées au palier de marge (PR #981)",
+      "migrations": [
+        "20261205014804_estimate_v1_tiered_line_projection"
+      ],
+      "checks": [
+        "La PR #981 a été fusionnée dans main au commit 142b089f2. Les 4 328 octets du SQL correspondent au manifeste (SHA-256 9a278262149cb64d7ad6f436ac08861b347c0e95f2521e68ff10f45103646239). https://github.com/thannous/HEX_BC/pull/981",
+        "Le registre partagé est passé de 520 à 521 entrées. La version 20261205025841 contient un seul bloc SQL de même longueur et de même empreinte. L’empreinte des 520 entrées précédentes est inchangée.",
+        "Avant l’application, le texte remplacé figurait exactement une fois dans public.commit_estimate_batch, public.atomic_create_estimate_item et public.commit_generated_ouvrages. Après, les trois définitions contiennent le nouveau contrôle des devis à paliers. Propriétaire, SECURITY DEFINER, search_path et droits EXECUTE sont identiques au relevé préalable. Les vérifications se sont limitées à des lectures.",
+        "Le conseiller de sécurité donne les mêmes 183 résultats avant et après (45 INFO, 138 WARN)."
+      ]
     }
   ]
 }
