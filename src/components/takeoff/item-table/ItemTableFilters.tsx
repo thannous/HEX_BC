@@ -57,8 +57,9 @@ export function ItemTableFilters({ data, address, hasFilter, navigate }: {
     <div className="takeoff-item-filters-frame">
       <Button variant="outline" size="sm" className="takeoff-item-filters-toggle pointer-coarse:h-11" aria-expanded={open}
         aria-controls={groupId} onClick={() => setOpen(!open)}>
-        Filtres
-        {active > 0 ? <Badge variant="info" size="sm">{active} actif{active > 1 ? "s" : ""}</Badge> : null}
+        {/* The page has the analyses' « Filtres » too: the name says whose, after the word read on screen. */}
+        {"Filtres "}<span className="sr-only">des postes</span>
+        {active > 0 ? <>{" "}<Badge variant="info" size="sm">{active} actif{active > 1 ? "s" : ""}</Badge></> : null}
         <ChevronDown aria-hidden="true" className={open ? "rotate-180" : undefined} />
       </Button>
       <div id={groupId} className="takeoff-item-filters" data-open={open ? "" : undefined} role="group" aria-label="Filtres des postes">

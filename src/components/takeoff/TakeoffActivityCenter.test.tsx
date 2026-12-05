@@ -489,6 +489,8 @@ describe("TakeoffActivityCenter", () => {
       searchParams = new URLSearchParams("status=action_required");
       renderCenter({ requestActivity: closed, response: list([row()]), analysisOverview: true });
       expect(folded()).toBeNull();
+      // Its « Filtres » says whose they are: the list of items has its own on the same page.
+      expect(within(tracking()).getByRole("button", { name: "Filtres des analyses (1)" })).toHaveAttribute("aria-expanded");
     });
   });
 
