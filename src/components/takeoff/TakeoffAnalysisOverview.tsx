@@ -30,8 +30,6 @@ import { isTakeoffReadRefusal } from "./useTakeoffRequestActivity";
 
 import "./takeoff-analysis-overview.css";
 
-type Analysis = TakeoffReading;
-
 const historyDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
 const readingDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", timeZone: "Europe/Paris" });
 
@@ -68,7 +66,7 @@ function Details({ label, title, date, children }: { label: string; title: strin
   );
 }
 
-function MethodDetails({ analysis, settings }: { analysis: Analysis; settings: TakeoffAnalysisSettings }) {
+function MethodDetails({ analysis, settings }: { analysis: TakeoffReading; settings: TakeoffAnalysisSettings }) {
   return (
     <>
       {analysis.order ? <p className="font-medium">{analysis.order}</p> : null}
@@ -128,7 +126,7 @@ function ListDetails({ list, canManageTemplate }: { list: TakeoffAnalysisSetting
 }
 
 function ReviewAction({ projectId, analysis, exceptions = false, leads = true }: {
-  projectId: string; analysis: Analysis; exceptions?: boolean;
+  projectId: string; analysis: TakeoffReading; exceptions?: boolean;
   /** The review is the page's next step, so its one ink button; outline when the page's next step is another. */
   leads?: boolean;
 }) {
@@ -137,7 +135,7 @@ function ReviewAction({ projectId, analysis, exceptions = false, leads = true }:
   const label = exceptions ? "Voir tous les points" : "Ouvrir la revue";
   const variant = exceptions ? "link" : leads ? "primary" : "outline";
   const toReview = exceptions && analysis.readsList ? takeoffDpgfExceptionsHref : takeoffReviewHref;
-  const href = (job: Analysis["reviews"][number]) => toReview({ projectId, jobId: job.id, versionId: job.versionId });
+  const href = (job: TakeoffReading["reviews"][number]) => toReview({ projectId, jobId: job.id, versionId: job.versionId });
 
   if (reviews.length === 1) {
     return (
@@ -170,7 +168,7 @@ function ReviewAction({ projectId, analysis, exceptions = false, leads = true }:
 }
 
 /** The tone of an analysis as the sign before its state: done, still to look at, failed; a neutral state has none. */
-const TONE_SIGNS: Record<Analysis["tone"], StateSignKind | null> = {
+const TONE_SIGNS: Record<TakeoffReading["tone"], StateSignKind | null> = {
   success: "validated", info: "proposed", warning: "proposed", danger: "blocking", neutral: null,
 };
 
@@ -179,7 +177,7 @@ function Count({ value, one, many }: { value: number; one: string; many: string 
   return <><span className="font-mono">{COUNT_FORMAT.format(value)}</span> {value > 1 ? many : one}</>;
 }
 
-function ReviewProgress({ analysis, review }: { analysis: Analysis; review: TakeoffAnalysisReview | null }) {
+function ReviewProgress({ analysis, review }: { analysis: TakeoffReading; review: TakeoffAnalysisReview | null }) {
   const total = review ? review.measured + review.pending + review.notMeasured : 0;
   if (review && total > 0) {
     return (
@@ -219,7 +217,7 @@ function ReviewProgress({ analysis, review }: { analysis: Analysis; review: Take
 }
 
 function ReviewPoints({ projectId, analysis, query, review, pending, unavailable }: {
-  projectId: string; analysis: Analysis; query: string; review: TakeoffAnalysisReview | null; pending: boolean; unavailable: boolean;
+  projectId: string; analysis: TakeoffReading; query: string; review: TakeoffAnalysisReview | null; pending: boolean; unavailable: boolean;
 }) {
   const params = new URLSearchParams(query);
   const pointToRestore = params.get(TAKEOFF_ANALYSIS_PARAM) === takeoffAnalysisSelectionKey(analysis)
@@ -291,7 +289,7 @@ function ReviewPoints({ projectId, analysis, query, review, pending, unavailable
 }
 
 /** The settings of one analysis, read once: the reading card and its points share the request. */
-function useAnalysisSettings(projectId: string, viewerKey: string, analysis: Analysis) {
+function useAnalysisSettings(projectId: string, viewerKey: string, analysis: TakeoffReading) {
   const { data, error, mutate } = useSWR(
     ["takeoff-analysis-settings", viewerKey, projectId, analysis.kind, analysis.id, analysis.settingsRevision] as const,
     ([, , project, kind, id]) => callTakeoffApi(
@@ -304,7 +302,7 @@ function useAnalysisSettings(projectId: string, viewerKey: string, analysis: Ana
 }
 
 function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, reviewLeads }: {
-  projectId: string; viewerKey: string; analysis: Analysis; canManageTemplate: boolean; reviewLeads: boolean;
+  projectId: string; viewerKey: string; analysis: TakeoffReading; canManageTemplate: boolean; reviewLeads: boolean;
 }) {
   const { settings, error, mutate } = useAnalysisSettings(projectId, viewerKey, analysis);
   const source = settings?.list?.source;
@@ -360,25 +358,24 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
 }
 
 function SelectedPoints({ projectId, viewerKey, analysis, query }: {
-  projectId: string; viewerKey: string; analysis: Analysis; query: string;
+  projectId: string; viewerKey: string; analysis: TakeoffReading; query: string;
 }) {
   const { settings, error } = useAnalysisSettings(projectId, viewerKey, analysis);
   return <ReviewPoints projectId={projectId} analysis={analysis} query={query} review={settings?.review ?? null}
     pending={!settings && !error} unavailable={Boolean(error || settings?.reviewUnavailable)} />;
 }
 
-function historyName(analysis: Analysis) {
+function historyName(analysis: TakeoffReading) {
   return analysis.plans.length > 0 ? analysis.plans.map(({ name }) => name).join(" + ") : analysis.sourceName ?? "";
 }
 
-export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history, standaloneJobs, describeStatus,
+export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history, standaloneJobs,
   canManageTemplate, pageControls, loading, paginatedHistory, emptyAction, reviewLeads = true }: {
   projectId: string;
   viewerKey: string;
   current: TakeoffRequestActivity | null;
   history: TakeoffRequestActivity[];
   standaloneJobs: StandaloneJob[];
-  describeStatus: (request: TakeoffRequestActivity) => string;
   canManageTemplate: boolean;
   pageControls: ReactNode;
   loading: boolean;
@@ -389,13 +386,13 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
 }) {
   const query = useSearchParams()?.toString() ?? "";
   const selectedKey = new URLSearchParams(query).get(TAKEOFF_ANALYSIS_PARAM);
-  const analyses = takeoffReadings({ current, history, standaloneJobs, describeStatus });
+  const analyses = takeoffReadings({ current, history, standaloneJobs });
   const selected = shownTakeoffReading(analyses, selectedKey);
   const selection = selected ? takeoffAnalysisSelectionKey(selected) : undefined;
   const proofQuery = new URLSearchParams(query);
   // A return from a paginated history can reopen the exact analysis through its existing linked view.
   if (selected && paginatedHistory) proofQuery.set(selected.kind, selected.id);
-  const select = (analysis: Analysis) => {
+  const select = (analysis: TakeoffReading) => {
     const next = new URLSearchParams(query);
     next.set(TAKEOFF_ANALYSIS_PARAM, takeoffAnalysisSelectionKey(analysis));
     next.delete(TAKEOFF_ANALYSIS_POINT_PARAM);

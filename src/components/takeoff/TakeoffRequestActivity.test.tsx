@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -31,13 +32,21 @@ vi.mock("@/components/takeoff/TakeoffPlanLocationDialog", () => ({
 }));
 
 import { TakeoffRequestActivity } from "./TakeoffRequestActivity";
+import { useTakeoffRequestHistory } from "./TakeoffRequestActivityHistory";
+
+/** As the page renders it: the page holds the pages of history and hands them to the panel (TakeoffActivityCenter). */
+function Panel(props: Omit<ComponentProps<typeof TakeoffRequestActivity>, "history">) {
+  const history = useTakeoffRequestHistory({ viewerKey: props.viewerKey, projectId: props.projectId,
+    linked: props.linked !== null, includeStandaloneHistory: Boolean(props.overview) });
+  return <TakeoffRequestActivity {...props} history={history} />;
+}
 
 function renderActivity(data: TakeoffRequestActivityResponse | undefined,
   extra: { linked?: string | null; error?: unknown; checkedAt?: string | null } = {}) {
   const onChanged = vi.fn();
   const onShowLatest = vi.fn();
   const view = (next: TakeoffRequestActivityResponse | undefined) => (
-    <TakeoffRequestActivity projectId={FIXTURE_PROJECT} viewerKey="tenant:member"
+    <Panel projectId={FIXTURE_PROJECT} viewerKey="tenant:member"
       linked={extra.linked ? { view: "request", target: extra.linked } : null}
       live={{ data: next, error: extra.error, isLoading: false, refused: false, refreshMs: next?.live ? 5_000 : 0,
         checkedAt: extra.checkedAt, refresh: vi.fn() }}

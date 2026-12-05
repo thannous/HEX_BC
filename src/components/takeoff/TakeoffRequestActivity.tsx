@@ -33,7 +33,7 @@ import { describeTakeoffLaunchReasonWithKey } from "@/lib/takeoff/launch-request
 import { TakeoffAssumeControls } from "./TakeoffAssumeControls";
 import { TakeoffAnalysisOverview } from "./TakeoffAnalysisOverview";
 import { describeTakeoffRequestState, takeoffHistoryReadings } from "./TakeoffAnalysisOverviewReadings";
-import { useTakeoffRequestHistory, type TakeoffRequestHistory } from "./TakeoffRequestActivityHistory";
+import type { TakeoffRequestHistory } from "./TakeoffRequestActivityHistory";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
 import "./takeoff-request-activity.css";
@@ -359,20 +359,10 @@ type Props = {
 /**
  * The affaire's launch requests, in its activity: the latest execution, its plans as they are read, and the older
  * executions below. Readers see the states and open the reviews; only the member a decision allows sees an action. The
- * latest execution is the page's one poll; the older ones are read again only when it moves. The page that decides from
- * the reading card holds the pages of history (`history`); without it the panel holds its own.
+ * latest execution is the page's one poll; the older ones are read again only when it moves. The page holds the pages of
+ * history (`history`, useTakeoffRequestHistory): which reading the card shows decides its next step.
  */
-export function TakeoffRequestActivity({ history, ...props }: Props & { history?: TakeoffRequestHistory }) {
-  return history ? <RequestActivity {...props} history={history} /> : <RequestActivityOwnHistory {...props} />;
-}
-
-function RequestActivityOwnHistory(props: Props) {
-  const history = useTakeoffRequestHistory({ viewerKey: props.viewerKey, projectId: props.projectId, linked: props.linked !== null,
-    includeStandaloneHistory: Boolean(props.overview) });
-  return <RequestActivity {...props} history={history} />;
-}
-
-function RequestActivity({ projectId, viewerKey, live, history: requestHistory, linked, onShowLatest, onChanged, overview,
+export function TakeoffRequestActivity({ projectId, viewerKey, live, history: requestHistory, linked, onShowLatest, onChanged, overview,
   overviewOnly = false, afterOverview }: Props & { history: TakeoffRequestHistory }) {
   const { read: history, pages: historyPages, setPages: setHistoryPages, offset: historyOffset, standaloneOffset } = requestHistory;
   const [locating, setLocating] = useState<LocationTarget | null>(null);
@@ -437,7 +427,7 @@ function RequestActivity({ projectId, viewerKey, live, history: requestHistory, 
   ) : historyControls;
   const overviewPanel = overview ? (
     <TakeoffAnalysisOverview key={linked?.target ?? "latest"} projectId={projectId} viewerKey={viewerKey} current={current}
-      history={olders} describeStatus={describeTakeoffRequestState} loading={live.isLoading || (!linked && history.isLoading)}
+      history={olders} loading={live.isLoading || (!linked && history.isLoading)}
       pageControls={overviewControls} canManageTemplate={overview.canManageTemplate} standaloneJobs={overviewJobs} paginatedHistory={hasNewer}
       emptyAction={!linked && !hasNewer && live.data && history.data && !live.error && !history.error ? overview.emptyAction : null}
       reviewLeads={overview.reviewLeads} />

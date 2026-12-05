@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 // Lot 4, PR 5c, review of #499: the send of one plan by item on its real components, the network answering as the test
@@ -306,13 +307,21 @@ vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ assumeTakeoffLaunc
 
 import { TakeoffRequestActivity } from "@/components/takeoff/TakeoffRequestActivity";
 import { FIXTURE_PROJECT, fixtureActivityResponse, fixtureThreePlans } from "@/lib/takeoff/request-activity.test-fixtures";
+import { useTakeoffRequestHistory } from "@/components/takeoff/TakeoffRequestActivityHistory";
+
+/** As the page renders it: the page holds the pages of history and hands them to the panel (TakeoffActivityCenter). */
+function RequestPanel(props: Omit<ComponentProps<typeof TakeoffRequestActivity>, "history">) {
+  const history = useTakeoffRequestHistory({ viewerKey: props.viewerKey, projectId: props.projectId, linked: props.linked !== null,
+    includeStandaloneHistory: false });
+  return <TakeoffRequestActivity {...props} history={history} />;
+}
 
 it("withdraws the open preview when a fresh activity read removes the plan's write right", async () => {
   const activity = (writes: boolean) => {
     const request = fixtureThreePlans({ reader: !writes });
     request.order = "item_list";
     request.jobs[0].canSendItems = writes;
-    return <TakeoffRequestActivity projectId={FIXTURE_PROJECT} viewerKey="tenant:actor"
+    return <RequestPanel projectId={FIXTURE_PROJECT} viewerKey="tenant:actor"
       live={{ data: fixtureActivityResponse(request), error: undefined, refused: false, refreshMs: 0, refresh: vi.fn(), isLoading: false }}
       linked={null} onChanged={vi.fn()} onShowLatest={vi.fn()} />;
   };
@@ -481,7 +490,7 @@ it("withdraws an earlier request's send when the freshest read says the member n
     now.jobs[0].canSendItems = allowed;
     now.units!.units[0].jobId = replacementJob;
     now.units!.units[0].name = "Current plan";
-    return <TakeoffRequestActivity projectId={FIXTURE_PROJECT} viewerKey="tenant:actor"
+    return <RequestPanel projectId={FIXTURE_PROJECT} viewerKey="tenant:actor"
       live={{ data: { ...fixtureActivityResponse(now), observedAt: allowed ? "2026-11-22T10:00:00.000Z" : "2026-11-22T10:05:00.000Z" },
         error: undefined, refused: false, refreshMs: 0, refresh: vi.fn(), isLoading: false }}
       linked={null} onChanged={vi.fn()} onShowLatest={vi.fn()} />;
