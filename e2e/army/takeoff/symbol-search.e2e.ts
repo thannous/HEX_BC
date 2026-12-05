@@ -244,6 +244,8 @@ describe("Recherche de symboles par exemple", () => {
       await expect(send).toContainText("8 u · 25 %");
       const reconciliation = send.getByRole("checkbox", /vérifié le rapprochement/);
       if (await reconciliation.count()) await reconciliation.check();
+      // The confirmation names the items and the estimate, no longer the plan: the dialog shows which plan is sent.
+      await expect(send.getByText(name, { exact: true })).toBeVisible();
       await send.getByRole("button", /^Envoyer \d+ postes? dans /).click();
       await expect(browser).toHaveURL(new RegExp(`/dashboard/estimates/${destination.version}/edit`), { timeout: 60_000 });
       const persisted = (await readOwnedLines(fixture.projectId)).find(({ id }) => id === destination.line);
@@ -463,7 +465,7 @@ describe("Recherche de symboles par exemple", () => {
       await browser.mouse.move(missingPoint.x, missingPoint.y);
       await browser.mouse.down();
       await browser.mouse.up();
-      if (await marksPanel.getAttribute("aria-pressed") !== "true") await marksPanel.click();
+      if (await marksPanel.getAttribute("aria-expanded") !== "true") await marksPanel.click();
       await expect(grid).toContainText("Ajouté par vous");
       await grid.press("p");
       await screen.getByRole("button", "Enregistrer (5)", { exact: true }).click();

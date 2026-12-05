@@ -14,12 +14,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CountMarksLayer } from "@/components/takeoff/count-marks/CountMarksLayer";
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
 import { CountMarksScope, useCountMarks, type CountMarksAnswer, type CountMarksTarget } from "@/components/takeoff/count-marks/CountMarksScope";
-import { CountMarksTools } from "@/components/takeoff/count-marks/CountMarksTools";
+import { CountMarksToolbarTools } from "@/components/takeoff/count-marks/CountMarksTools";
+import { CountSymbolReviewProvider, useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import type { TakeoffCountMark, TakeoffCountMarkSummary } from "@/lib/takeoff/count-marks";
 import type { CountMarksReader } from "@/lib/takeoff/count-marks-client";
 import type { CountMarksEditRequest, CountMarksView } from "@/lib/takeoff/count-marks-contracts";
+import { WorkspaceToolbar } from "@/components/workspace";
+
+/** The marks' tools where the detail puts them: in the plan's toolbar. */
+const Tools = () => <WorkspaceToolbar label="Outils du plan"><CountMarksToolbarTools /></WorkspaceToolbar>;
 
 const PROJECT = "e0000000-0000-4000-8000-000000000001";
 const ANSWER = "a0000000-0000-4000-8000-000000000001";
@@ -98,7 +103,7 @@ function mount(reader: CountMarksReader, options: { page?: number; frame?: ItemD
   const result = render(
     <CountMarksScope projectId={PROJECT} answer={answer} page={options.page ?? 7} itemLabels={{ [OTHER_ITEM]: "Lavabo double" }}
       reader={reader}>
-      <div><CountMarksTools /><CountMarksLayer frame={pageFrame} /><CountMarksPanel /></div>
+      <div><Tools /><CountMarksLayer frame={pageFrame} /><CountMarksPanel /></div>
     </CountMarksScope>,
   );
   return { ...result, pageFrame };
@@ -507,7 +512,7 @@ describe("closing review of #485", () => {
     });
     const show = (answerId: string) => (
       <CountMarksScope projectId={PROJECT} answer={{ ...answer, answerId }} page={7} itemLabels={{}} reader={served.reader}>
-        <CountMarksTools /><CountMarksLayer frame={frame()} /><CountMarksPanel />
+        <Tools /><CountMarksLayer frame={frame()} /><CountMarksPanel />
       </CountMarksScope>
     );
     const shown = render(show(ANSWER));
@@ -785,7 +790,7 @@ describe("follow-ups of lot 5", () => {
       targets: [...targets, third] })) as CountMarksReader["readTargets"];
     // The detail gives no destination: the screen reads the reading's, once.
     render(<CountMarksScope projectId={PROJECT} answer={answer} page={7} itemLabels={{}} reader={served.reader}>
-      <CountMarksTools /><CountMarksLayer frame={frame()} /><CountMarksPanel />
+      <Tools /><CountMarksLayer frame={frame()} /><CountMarksPanel />
     </CountMarksScope>);
     const grid = await screen.findByTestId("reperes-liste");
     key(grid, "Home");
@@ -853,7 +858,7 @@ describe("follow-ups of lot 5", () => {
     }) as typeof steady;
     const show = (answerId: string, project = PROJECT) => (
       <CountMarksScope projectId={project} answer={{ ...answer, answerId }} page={7} itemLabels={{}} reader={served.reader}>
-        <CountMarksTools /><CountMarksLayer frame={frame()} /><CountMarksPanel />
+        <Tools /><CountMarksLayer frame={frame()} /><CountMarksPanel />
       </CountMarksScope>
     );
     const shown = render(show(ANSWER));
@@ -916,7 +921,7 @@ describe("review of #496", () => {
     return (
       <CountMarksScope projectId={PROJECT} answer={answer} page={values.page ?? 7} itemLabels={{}} reader={reader}
         readOnly={values.readOnly} onRefused={values.onRefused} showPage={values.showPage}>
-        <CountMarksTools /><CountMarksLayer frame={values.frame ?? frame({ page: values.page ?? 7 })} /><CountMarksPanel />
+        <Tools /><CountMarksLayer frame={values.frame ?? frame({ page: values.page ?? 7 })} /><CountMarksPanel />
       </CountMarksScope>
     );
   }
@@ -1041,7 +1046,7 @@ describe("review of #496", () => {
     }) as CountMarksReader["readTargets"];
     const mountFor = (answerId: string) => (
       <CountMarksScope projectId={PROJECT} answer={{ ...answer, answerId }} page={7} itemLabels={{}} reader={served.reader}>
-        <CountMarksTools /><CountMarksLayer frame={frame()} /><CountMarksPanel />
+        <Tools /><CountMarksLayer frame={frame()} /><CountMarksPanel />
       </CountMarksScope>
     );
     const shown = render(mountFor(ANSWER));
@@ -1408,5 +1413,43 @@ describe("the layer", () => {
     key(layer, "Escape");
     expect(layer).toHaveAttribute("data-mode", "idle");
     expect(screen.queryByTestId("reperes-session")).toBeNull();
+  });
+});
+
+// Written with the fix (review of the redrawn detail): the detail folds the marks' panel, and a guided symbol review that
+// crossed to another plan mounted the scope again on a new reader, folded, the review's keys and its next step behind it.
+describe("the marks' panel during a guided symbol review", () => {
+  it("opens when the scope mounts again on a review in progress, and stays folded without one", async () => {
+    const { reader } = double(view([mark(1)]));
+    // The review's queue as the guided review sets it (its own screen needs a symbol search this test does not run).
+    function Queue() {
+      const review = useCountSymbolReviewQueue();
+      return <>
+        <button type="button" onClick={() => review?.setQueue([{ answerId: ANSWER, page: 7, plan: {} as never }])}>Revue en cours</button>
+        <button type="button" onClick={() => review?.setQueue(null)}>Revue quittée</button>
+      </>;
+    }
+    const scope = (mounting: string) => (
+      <CountSymbolReviewProvider itemId={OTHER_ITEM}>
+        <Queue />
+        <CountMarksScope key={mounting} projectId={PROJECT} answer={answer} page={7} itemLabels={{}} reader={reader}
+          defaultPanelOpen={false}>
+          <Tools /><CountMarksPanel />
+        </CountMarksScope>
+      </CountSymbolReviewProvider>
+    );
+    const tool = () => screen.getByRole("button", { name: "Repères du poste" });
+    const { rerender } = render(scope("first"));
+    await screen.findByTestId("reperes-etat");
+    expect(tool()).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Revue en cours" }));
+    rerender(scope("on another reader"));
+    await screen.findByTestId("reperes-etat");
+    expect(tool()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("Repères du poste", { selector: "section" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Revue quittée" }));
+    rerender(scope("after the review"));
+    await screen.findByTestId("reperes-etat");
+    expect(tool()).toHaveAttribute("aria-expanded", "false");
   });
 });
