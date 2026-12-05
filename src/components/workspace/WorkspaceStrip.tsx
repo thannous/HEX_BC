@@ -37,14 +37,16 @@ export function WorkspaceStrip({ label, children, className }: Readonly<{
  * button. A status by default; « alert » for what interrupts the work. Keep the note mounted and change its
  * text, so assistive technologies announce the change.
  */
-export function WorkspaceNote({ tone = "neutral", role = "status", children, className }: Readonly<{
+export function WorkspaceNote({ tone = "neutral", role = "status", id, children, className }: Readonly<{
   tone?: "neutral" | "warning" | "danger";
   role?: "status" | "alert";
+  /** For a control the note describes (aria-describedby). */
+  id?: string;
   children: React.ReactNode;
   className?: string;
 }>) {
   return (
-    <div role={role} data-tone={tone} className={cn(styles.note, className)}>
+    <div id={id} role={role} data-tone={tone} className={cn(styles.note, className)}>
       {children}
     </div>
   );

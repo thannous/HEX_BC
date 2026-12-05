@@ -18,7 +18,7 @@ Une grille de zones recouvre le canvas, `--workspace-inset` pour marge et écart
 
 ## Coquille
 
-Dès 64rem, l'écran publie dans la barre d'état les faits connus du document affiché : `usePageStatus({ sheet, scale, format, page, activity })`, ou `PublishPageStatus` (serveur). Le plus profond gagne.
+Dès 64rem, l'écran publie dans la barre d'état les faits du document affiché : `usePageStatus({ sheet, scale, format, page, activity })`, ou `PublishPageStatus` (serveur). Le plus profond gagne.
 
 Avec l'assistant, le cadre offre une entrée à côté de la barre d'outils et, dès 64rem, une place au-dessus où il flotte sans rien réserver.
 
@@ -35,9 +35,9 @@ Le titre nomme la région et la replie. `landmark="complementary"` en fait un as
 
 ## Largeurs
 
-De 80rem, les colonnes mesurent 18rem et 20rem ; entre 64rem et 80rem, 16rem et 18rem (`--workspace-panel-width-*-compact`). Sous 64rem, les panneaux deviennent des feuilles au-dessus de la barre d'outils, côte à côte puis empilées sous 40rem, repliées au départ sauf choix déjà fait. La note y est pleine largeur. Le bandeau du haut passe sous les onglets, à droite, quand les deux ne tiennent plus sur une ligne.
+De 80rem, les colonnes mesurent 18rem et 20rem ; entre 64rem et 80rem, 16rem et 18rem (`--workspace-panel-width-*-compact`). Sous 64rem, les panneaux deviennent des feuilles au-dessus de la barre d'outils, côte à côte puis empilées sous 40rem, repliées sauf choix déjà fait, une ouverte à la fois. La note y est pleine largeur, le plan dessous. Le bandeau du haut passe sous les onglets, à droite, faute de place.
 
-Avec `endResize`, la colonne de droite prend dès 64rem la largeur gardée par l'écran (`value`, `min`), laissant au canvas au moins un tiers. Son séparateur se glisse, ou se règle aux flèches, Début et Fin.
+Avec `endResize`, la colonne de droite prend dès 64rem la largeur gardée par l'écran (`value`, `min`, `max`), laissant au canvas au moins un tiers. Son séparateur se glisse ou se règle aux flèches, Début et Fin.
 
 La zone libre du canvas se lit avec `workspaceFreeArea` ou `useWorkspaceFreeArea(ref)`, qui suit les panneaux ; `WorkspaceFreeArea` y pose un document à cadre propre.
 

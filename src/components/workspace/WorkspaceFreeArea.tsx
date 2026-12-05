@@ -28,7 +28,8 @@ function insetPixels(root: Element | null): number {
 /**
  * The part of a Workspace's canvas that no floating part covers, in the coordinates of `element` (an element that
  * fills the canvas): under the top row, above the toolbar, between the side columns, and above the bottom sheets of
- * a workspace narrower than 64rem. The note is left out: it comes and goes over the document.
+ * a workspace narrower than 64rem. The note is left out where it is a short line over the document; under its
+ * sheets, where it spans the width and stacks, the area starts below it, so the plan is not laid under it.
  */
 export function workspaceFreeArea(element: HTMLElement): WorkspaceArea {
   const bounds = element.getBoundingClientRect();
@@ -45,13 +46,21 @@ export function workspaceFreeArea(element: HTMLElement): WorkspaceArea {
   const toolbar = slotBox(root, "bottom");
   if (toolbar) bottom = Math.min(bottom, toolbar.top - inset);
   const middle = bounds.top + bounds.height / 2;
+  let sheets = false;
   for (const side of ["start", "end"] as const) {
     const column = slotBox(root, side);
     if (!column) continue;
     // A column starts in the upper half; a bottom sheet in the lower one.
-    if (column.top >= middle) bottom = Math.min(bottom, column.top - inset);
-    else if (side === "start") left = Math.max(left, column.right + inset);
+    if (column.top >= middle) {
+      sheets = true;
+      bottom = Math.min(bottom, column.top - inset);
+    } else if (side === "start") left = Math.max(left, column.right + inset);
     else right = Math.min(right, column.left - inset);
+  }
+  const notes = root?.querySelector(`[${SLOT}="notice"]`)?.children ?? [];
+  for (const note of sheets ? [...notes] : []) {
+    const box = note.getBoundingClientRect();
+    if (box.height > 0) top = Math.max(top, box.bottom + inset);
   }
   return {
     x: left - bounds.left,

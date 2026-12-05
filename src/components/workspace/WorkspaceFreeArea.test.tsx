@@ -5,6 +5,7 @@ import {
   Workspace,
   WorkspaceFreeArea,
   workspaceFreeArea,
+  WorkspaceNote,
   WorkspacePanel,
   WorkspaceTabs,
 } from "@/components/workspace";
@@ -64,6 +65,23 @@ describe("workspaceFreeArea", () => {
     render(<Frame narrow />);
     const area = workspaceFreeArea(document.querySelector<HTMLElement>("[data-free-area-probe]")!);
     expect(area).toEqual({ x: 0, y: 48, width: 800, height: 652 });
+  });
+
+  it("starts under the notes of a narrow workspace, where they span its width", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const slot = this.getAttribute("data-workspace-slot");
+      const boxes: Record<string, DOMRect> = { top: box(8, 8, 359, 40), start: box(8, 600, 359, 136), bottom: box(16, 744, 300, 48) };
+      if (slot && boxes[slot]) return boxes[slot];
+      if (this.hasAttribute("data-free-area-probe")) return box(0, 0, 375, 800);
+      if (this.textContent === "Échelle non vérifiée sur cette page.") return box(8, 56, 359, 54);
+      return box(0, 0, 0, 0);
+    });
+    render(<Workspace canvasLabel="Plan" canvas={<div data-free-area-probe="" />}
+      top={<WorkspaceTabs label="Feuilles" tabs={[{ value: "a", label: "Plan RDC" }]} value="a" onValueChange={() => {}} />}
+      notice={<WorkspaceNote tone="warning">Échelle non vérifiée sur cette page.</WorkspaceNote>}
+      start={<WorkspacePanel title="Postes"><p>Eau froide</p></WorkspacePanel>} bottom={<div role="toolbar" aria-label="Outils du plan" />} />);
+    const area = workspaceFreeArea(document.querySelector<HTMLElement>("[data-free-area-probe]")!);
+    expect(area).toEqual({ x: 0, y: 110, width: 375, height: 490 });
   });
 
   it("lays a document with its own frame on the free area", () => {
