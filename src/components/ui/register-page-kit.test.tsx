@@ -96,6 +96,15 @@ describe("CellInput", () => {
     expect(field).toHaveAttribute("title", "Tube cuivre Ø 28");
   });
 
+  it("holds its column to the whole value when fitted, with a copy assistive technologies do not read", () => {
+    const { container } = render(<CellInput fit aria-label="Désignation du poste cu-22" value="Tube cuivre Ø 22" onChange={() => undefined} />);
+    expect(screen.getByRole("textbox", { name: "Désignation du poste cu-22" })).toHaveValue("Tube cuivre Ø 22");
+    const copy = container.querySelector('[data-slot="cell-input-fit-copy"]');
+    expect(copy).toHaveAttribute("aria-hidden", "true");
+    expect(copy).toHaveTextContent("Tube cuivre Ø 22");
+    expect(screen.queryByText("Tube cuivre Ø 22")).toBe(copy);
+  });
+
   it("has no title when empty", () => {
     render(<CellInput aria-label="Unité" value="" onChange={() => undefined} />);
     expect(screen.getByRole("textbox", { name: "Unité" })).not.toHaveAttribute("title");

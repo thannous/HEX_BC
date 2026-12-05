@@ -23,6 +23,11 @@ function freshId(base: string, taken: Set<string>) {
   return id;
 }
 
+// Card width from which a designation holds its column at rest. Below it (a phone) the field truncates as a cell.
+const FIT_FROM = "hidden @min-[44rem]/family:block";
+// Width of the families' container from which two cards side by side still hold their designations whole.
+const TWO_COLUMNS_FROM = "@min-[90rem]/families:grid-cols-2";
+
 const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
 
 type Qualifiers = ItemTemplateLine["qualifiers"];
@@ -59,15 +64,16 @@ function LineRows({ line, prepared, companyIds, onChange, onRemove }: {
   return <>
     <tr aria-label={`Poste ${line.id}`} className="group/line">
       <td data-sticky="start">
+        {/* The designation is what tells two lines apart: whole at rest wherever the card can give it its width. */}
         <CellInput id={`designation-${line.id}`} aria-label={`Désignation du poste ${line.id}`} value={line.label}
-          onChange={event => onChange({ label: event.target.value })} />
+          fit fitClassName={FIT_FROM} onChange={event => onChange({ label: event.target.value })} />
       </td>
       <td>
         <CellInput id={`unite-${line.id}`} className="typo-data" aria-label={`Unité du poste ${line.id}`} value={line.expectedUnit ?? ""}
           onChange={event => onChange({ expectedUnit: event.target.value || null })} />
       </td>
       <td>
-        <CellInput id={`base-${line.id}`} aria-label={`Base de mesure du poste ${line.id}`} value={line.measurementBasis ?? ""}
+        <CellInput id={`base-${line.id}`} className="min-w-32" aria-label={`Base de mesure du poste ${line.id}`} value={line.measurementBasis ?? ""}
           onChange={event => onChange({ measurementBasis: event.target.value || null })} />
       </td>
       <td>
@@ -139,7 +145,7 @@ export function ItemTemplateFamilies({ definition, setDefinition, usedLineIds, p
       : { ...family, lines: [...family.lines, line] }) };
   });
   const renderFamily = (family: ItemTemplateDefinition["families"][number], familyIndex: number) => (
-    <RegisterCard key={family.id} flush title={family.title} fact={plural(family.lines.length, "poste")}
+    <RegisterCard key={family.id} flush className="@container/family" title={family.title} fact={plural(family.lines.length, "poste")}
       footer={<form className="flex w-full flex-wrap items-center gap-2" onSubmit={(event) => {
         event.preventDefault();
         const input = event.currentTarget.elements.namedItem("label") as HTMLInputElement;
@@ -151,13 +157,15 @@ export function ItemTemplateFamilies({ definition, setDefinition, usedLineIds, p
       </form>}>
       {family.lines.length === 0 ? <RegisterCardNote>Aucun poste : ajoutez le premier ci-dessous.</RegisterCardNote> : (
         <RegisterTableScroll label={`Postes de ${family.title}`}>
-          <table className="register-table min-w-[34rem] table-fixed" data-register="synthese">
+          {/* Auto layout: Poste and Base de mesure share the width, Base de mesure giving way first (its field has
+              no width of its own); Unité, the counts and the removal keep their content's width. */}
+          <table className="register-table min-w-[34rem]" data-register="synthese">
             <colgroup>
-              <col className="w-[44%]" />
+              <col />
               <col className="w-14" />
               <col />
-              <col className="w-27" />
-              <col className="w-15" />
+              <col className="w-px" />
+              <col className="w-px" />
             </colgroup>
             <thead>
               <tr>
@@ -197,8 +205,10 @@ export function ItemTemplateFamilies({ definition, setDefinition, usedLineIds, p
   const columns = [families.slice(0, cut).map((family, index) => renderFamily(family, index)),
     families.slice(cut).map((family, index) => renderFamily(family, cut + index))].filter((column) => column.length > 0);
   return (
-    <div className={cn("grid items-start gap-6", columns.length > 1 && "min-[88rem]:grid-cols-2")}>
-      {columns.map((column, index) => <div key={index} className="flex min-w-0 flex-col gap-6">{column}</div>)}
+    <div className="@container/families">
+      <div className={cn("grid items-start gap-6", columns.length > 1 && TWO_COLUMNS_FROM)}>
+        {columns.map((column, index) => <div key={index} className="flex min-w-0 flex-col gap-6">{column}</div>)}
+      </div>
     </div>
   );
 }
