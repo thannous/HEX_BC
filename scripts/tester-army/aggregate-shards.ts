@@ -28,8 +28,9 @@
 // critical and takeoff on a pull request (--ledger): the carry-over ledger of the run (carry-ledger.ts,
 // docs/testing/tester-army-ci.md, "Report des parcours prouvés"), red or green. A journey file is proven when
 // the unit that ran it left evidence whose identity and integrity check (manifest, inventory, scope, shard,
-// files, phases run), all units tested the same commit, and each of its journeys passed on its first attempt,
-// outside quarantine. The journeys the selection carried and did not run are passed on unchanged.
+// files, phases run, source and build unchanged in every phase), all units tested the same commit, and each of its
+// journeys passed on its first attempt, outside quarantine. The ledger records the run's attempt, tested tree and
+// runtime. The journeys the selection carried and did not run are passed on unchanged.
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -38,7 +39,7 @@ import { fileURLToPath } from "node:url";
 import { calcV3Scope } from "./calc-v3-phases.ts";
 import { durationWarnings, measuredSeconds } from "./file-durations.ts";
 import { journeyOutcomes, quarantineProblems } from "./journey-outcomes.ts";
-import { ledgerFor, type Ledger, type LedgerEntry, type LedgerSuite } from "./carry-ledger.ts";
+import { RUNTIME, ledgerFor, type Ledger, type LedgerEntry, type LedgerSuite } from "./carry-ledger.ts";
 
 import { makeSharedReceipt, sharedDiscovery, sharedFiles, verifySharedReceipt, type SharedReceipt, type SharedSource } from "./shared-journeys.ts";
 
@@ -111,6 +112,12 @@ type UnitRecord = {
   source?: SharedSource;
   /** False when its evidence failed an identity or integrity check, red journeys aside: it proves no journey. */
   verified?: boolean;
+  /**
+   * True when the e2e manifest of each of its phases records the source, and outside development the production
+   * build, unchanged during the run. A phase that failed that check keeps its report for diagnosis: without this,
+   * its passes would prove journeys.
+   */
+  intact?: boolean;
 };
 
 const SETUP = "e2e/army/critical/auth.setup.e2e.ts";
@@ -521,6 +528,12 @@ function checkUnit(input: AggregateInput, unit: Unit, directory: string, plan: P
       } catch (error) { broken(`${where}: ${String(error)}`); }
     }
     result.reports = wanted.flatMap((phase) => checkReport(directory, phase, where, problems, journeys, broken) ?? []);
+    result.intact = wanted.every((phase) => {
+      try {
+        const army = record(readJson(path.join(directory, phase, "manifest.json")));
+        return record(army.source).changedDuringRun === false && (phase === "development" || record(army.productionBuild).changedDuringRun === false);
+      } catch { return false; }
+    });
     const ran = result.reports.find((report) => report.path === `${wanted[0]}/report.json`)?.files ?? [];
     if (planned.length) {
       for (const file of planned) if (!ran.includes(file)) broken(`${where} did not run ${file}.`);
@@ -633,7 +646,8 @@ export function aggregateEvidence(input: AggregateInput): AggregateResult {
 /**
  * critical and takeoff: the journey files the run proved and those it planned or ran. Nothing is proven when the
  * units tested different sources or another commit than the tested one; otherwise each verified shard proves the
- * planned files (its own run's files for a whole-suite shard) that passed in its first phase's report.
+ * planned files (its own run's files for a whole-suite shard) that passed in its first phase's report, provided
+ * every phase of the shard kept its source and production build unchanged.
  */
 function provenFiles(input: AggregateInput, plan: Plan | undefined, records: UnitRecord[]): { proven: string[]; ran: string[] } {
   if (input.suite !== "critical" && input.suite !== "takeoff") return { proven: [], ran: [] };
@@ -641,7 +655,7 @@ function provenFiles(input: AggregateInput, plan: Plan | undefined, records: Uni
   const ran = sorted([...(plan?.files ?? []), ...shards.flatMap((unit) => unit.reports?.flatMap((report) => report.files) ?? [])]).filter((file) => file !== SETUP);
   const sources = new Set(shards.filter((unit) => unit.source).map((unit) => JSON.stringify(unit.source)));
   if (sources.size !== 1 || !input.revision || shards.some((unit) => !unit.source || unit.source.revision !== input.revision)) return { proven: [], ran };
-  const proven = shards.filter((unit) => unit.verified).flatMap((unit) => {
+  const proven = shards.filter((unit) => unit.verified && unit.intact).flatMap((unit) => {
     const planned = unit.journeyFiles?.length ? unit.journeyFiles : undefined;
     // A file red in any phase of the unit (the development phase of an unsharded run) is not proven.
     const failing = new Set((unit.reports ?? []).flatMap((report) => report.files.filter((file) => !report.passed.includes(file))));
@@ -652,24 +666,30 @@ function provenFiles(input: AggregateInput, plan: Plan | undefined, records: Uni
 
 /**
  * The carry-over ledger of a pull request's critical or takeoff check (carry-ledger.ts), or null when the selection
- * is not a pull request's with a base, head and number (forced by its label, not the merge commit, unreadable) or
- * was made for another commit than the tested one.
+ * is not a pull request's with a base, head, number, tested tree and runtime (forced by its label, not the merge
+ * commit, unreadable), was made for another commit than the tested one, or names another runtime than this job's
+ * (`runtime`: the runner the shards were given, read again here).
  */
-export function aggregateLedger(input: AggregateInput, result: Pick<AggregateResult, "proven" | "ran">, runId: number): Ledger | null {
-  if ((input.suite !== "critical" && input.suite !== "takeoff") || !Number.isSafeInteger(runId) || runId <= 0) return null;
+export function aggregateLedger(input: AggregateInput, result: Pick<AggregateResult, "proven" | "ran">,
+  run: { id: number; attempt: number; runtime: string | undefined }): Ledger | null {
+  if ((input.suite !== "critical" && input.suite !== "takeoff") || !Number.isSafeInteger(run.id) || run.id <= 0 ||
+    !Number.isSafeInteger(run.attempt) || run.attempt <= 0) return null;
   const selection = record(input.plan);
   const carry = record(selection.carryOver);
   const commit = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value);
+  const positive = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
   if (selection.schemaVersion !== "army-impact-selection-4" || selection.event !== "pull_request" || !commit(selection.base) ||
-    !commit(carry.head) || !Number.isSafeInteger(carry.pullRequest) || !input.revision || selection.head !== input.revision) return null;
+    !commit(carry.head) || !commit(carry.tree) || typeof carry.runtime !== "string" || !RUNTIME.test(carry.runtime) ||
+    carry.runtime !== run.runtime || !positive(carry.pullRequest) || !input.revision || selection.head !== input.revision) return null;
   const suite: LedgerSuite = input.suite;
   const carried: LedgerEntry[] = (Array.isArray(selection.carried) ? selection.carried : []).map(record).flatMap((entry) => {
     const at = record(entry.provenAt);
-    return entry.suite === suite && typeof entry.file === "string" && commit(at.base) && commit(at.head) && Number.isSafeInteger(at.runId)
-      ? [{ file: entry.file, suite, base: at.base, head: at.head, runId: at.runId as number, ...(commit(at.tree) ? { tree: at.tree } : {}) }] : [];
+    return entry.suite === suite && typeof entry.file === "string" && commit(at.base) && commit(at.head) && positive(at.runId) &&
+      positive(at.runAttempt) && commit(at.tree) && typeof at.runtime === "string" && RUNTIME.test(at.runtime)
+      ? [{ file: entry.file, suite, base: at.base, head: at.head, runId: at.runId, runAttempt: at.runAttempt, tree: at.tree, runtime: at.runtime }] : [];
   });
-  return ledgerFor({ suite, pullRequest: carry.pullRequest as number, runId, base: selection.base, head: carry.head,
-    tree: commit(carry.tree) ? carry.tree : null, proven: result.proven, ran: result.ran, carried });
+  return ledgerFor({ suite, pullRequest: carry.pullRequest, runId: run.id, runAttempt: run.attempt, base: selection.base, head: carry.head,
+    tree: carry.tree, runtime: carry.runtime, proven: result.proven, ran: result.ran, carried });
 }
 
 function summary(input: AggregateInput, result: AggregateResult): string {
@@ -747,7 +767,8 @@ function main() {
   // Red or green: what passed is proven, and a later push does not run it again unless its changes reach it. A
   // ledger that cannot be written only costs the next push its carry-over, never this check its verdict.
   try {
-    const ledger = ledgerFile ? aggregateLedger(input, result, Number(process.env.GITHUB_RUN_ID)) : null;
+    const ledger = ledgerFile ? aggregateLedger(input, result, { id: Number(process.env.GITHUB_RUN_ID),
+      attempt: Number(process.env.GITHUB_RUN_ATTEMPT), runtime: process.env.ARMY_RUNTIME }) : null;
     if (ledgerFile && ledger) {
       fs.mkdirSync(path.dirname(path.resolve(ledgerFile)), { recursive: true });
       fs.writeFileSync(ledgerFile, `${JSON.stringify(ledger, null, 2)}\n`);

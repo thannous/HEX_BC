@@ -5,8 +5,9 @@
 //
 // Three parts, each refusing rather than guessing:
 // - ledgerFor (aggregate-shards.ts): the files a run's verified evidence proved, plus what it carried itself;
-// - readLedger and trustedEntries (select-journeys.ts --carry): a ledger of another schema, suite or pull
-//   request is refused whole; an entry whose head is not the head its run tested is dropped;
+// - readLedger and trustedEntries (select-journeys.ts --carry): a ledger of another schema, suite, pull request or
+//   job, or from an attempt its run has since rerun, is refused whole; an entry whose head is not the head its run
+//   tested, or whose run was rerun since, is dropped;
 // - fetchLedgers (`node carry-ledger.ts fetch`, army-select): the ledger of the latest earlier run of the same
 //   pull request, through the GitHub API with the job's token. Any failure leaves nothing to carry, never a
 //   failed job: the selection by impact then runs as before.
@@ -17,34 +18,42 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const LEDGER_SCHEMA = "army-carry-ledger-1";
+export const LEDGER_SCHEMA = "army-carry-ledger-2";
 export type LedgerSuite = "critical" | "takeoff";
 export const LEDGER_SUITES: readonly LedgerSuite[] = ["critical", "takeoff"];
-/** One journey file proven by a run: the merge commit it ran on had `base` as first parent and `head` as second. */
 /**
- * One proven journey file. `tree` is the tree its run tested (the merge commit's): a later run trusts a tree it
- * rebuilds from base and head only when the rebuild gives this one. Absent, the later run compares base, head and
- * merge base separately.
+ * One journey file proven by a run. The merge commit it ran on had `base` as first parent, `head` as second and
+ * `tree` as tree; `runAttempt` is the attempt of the run that proved it, `runtime` the runner it ran on
+ * (select-journeys.ts --runtime). A later run carries it only when its rebuilt tree is `tree`, its run is still at
+ * that attempt and its runtime is the same.
  */
-export type LedgerEntry = { file: string; suite: LedgerSuite; base: string; head: string; runId: number; tree?: string };
+export type LedgerEntry = {
+  file: string; suite: LedgerSuite; base: string; head: string; runId: number; runAttempt: number; tree: string; runtime: string;
+};
 export type Ledger = {
   schemaVersion: typeof LEDGER_SCHEMA;
   suite: LedgerSuite;
   /** The pull request whose runs proved the entries. */
   pullRequest: number;
-  /** The run that wrote the ledger. */
+  /** The run, attempt and job (army-critical, army-takeoff) that wrote the ledger. */
   runId: number;
+  runAttempt: number;
+  job: string;
   entries: LedgerEntry[];
 };
-/** An earlier run of this workflow for the same pull request, as the GitHub API lists it. */
-export type EarlierRun = { id: number; headSha: string };
+/** An earlier run of this workflow for the same pull request, as the GitHub API lists it: its latest attempt. */
+export type EarlierRun = { id: number; headSha: string; attempt: number };
 
 /** The name of the artifact that holds a suite's ledger (army-critical-ledger, army-takeoff-ledger). */
 export const ledgerArtifact = (suite: LedgerSuite) => `army-${suite}-ledger`;
+/** The job that writes a suite's ledger. */
+export const ledgerJob = (suite: LedgerSuite) => `army-${suite}`;
 export const LEDGER_FILE = "ledger.json";
 
 const SHA = /^[0-9a-f]{40}$/u;
 const JOURNEY = /^e2e\/army\/[A-Za-z0-9_./-]+\.e2e\.ts$/u;
+/** A runtime fingerprint: printable, one line. */
+export const RUNTIME = /^[\x21-\x7e][\x20-\x7e]{0,199}$/u;
 const isRunId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {});
 
@@ -54,68 +63,78 @@ export function readLedger(value: unknown, suite: LedgerSuite, pullRequest: numb
   if (ledger.schemaVersion !== LEDGER_SCHEMA) throw new Error(`not a ${LEDGER_SCHEMA} ledger`);
   if (ledger.suite !== suite) throw new Error(`a ${String(ledger.suite)} ledger, not a ${suite} one`);
   if (ledger.pullRequest !== pullRequest) throw new Error(`the ledger of pull request ${String(ledger.pullRequest)}, not ${pullRequest}`);
-  if (!isRunId(ledger.runId) || !Array.isArray(ledger.entries)) throw new Error("the ledger has no run id or entry list");
-  const entries = ledger.entries.map((value, index) => {
+  if (!isRunId(ledger.runId) || !isRunId(ledger.runAttempt) || !Array.isArray(ledger.entries)) throw new Error("the ledger has no run id, attempt or entry list");
+  if (ledger.job !== ledgerJob(suite)) throw new Error(`the ledger was written by job ${String(ledger.job)}, not ${ledgerJob(suite)}`);
+  const entries = ledger.entries.map((value, index): LedgerEntry => {
     const entry = record(value);
     if (typeof entry.file !== "string" || !JOURNEY.test(entry.file) || entry.file.split("/").includes("..") || entry.suite !== suite ||
-      typeof entry.base !== "string" || !SHA.test(entry.base) || typeof entry.head !== "string" || !SHA.test(entry.head) || !isRunId(entry.runId) ||
-      (entry.tree !== undefined && (typeof entry.tree !== "string" || !SHA.test(entry.tree)))) {
+      typeof entry.base !== "string" || !SHA.test(entry.base) || typeof entry.head !== "string" || !SHA.test(entry.head) ||
+      !isRunId(entry.runId) || !isRunId(entry.runAttempt) || typeof entry.tree !== "string" || !SHA.test(entry.tree) ||
+      typeof entry.runtime !== "string" || !RUNTIME.test(entry.runtime)) {
       throw new Error(`ledger entry ${index + 1} is unreadable`);
     }
-    return withTree({ file: entry.file, suite, base: entry.base, head: entry.head, runId: entry.runId }, entry.tree as string | undefined);
+    return { file: entry.file, suite, base: entry.base, head: entry.head, runId: entry.runId, runAttempt: entry.runAttempt, tree: entry.tree, runtime: entry.runtime };
   });
   if (new Set(entries.map((entry) => entry.file)).size !== entries.length) throw new Error("the ledger lists a journey file twice");
-  return { schemaVersion: LEDGER_SCHEMA, suite, pullRequest, runId: ledger.runId, entries };
+  return { schemaVersion: LEDGER_SCHEMA, suite, pullRequest, runId: ledger.runId, runAttempt: ledger.runAttempt, job: ledger.job, entries };
 }
 
-const withTree = (entry: LedgerEntry, tree: string | null | undefined): LedgerEntry => (tree ? { ...entry, tree } : entry);
-
 /**
- * The entries a later run may rely on: each one's run must be an earlier run of this pull request, and its head
- * the head that run tested. The ledger itself must come from one of those runs. The code that wrote an entry is
- * then the code of its head: a later change to the selection or the aggregate is in the diff since that head,
- * which carries nothing.
+ * The entries a later run may rely on. The ledger must come from the latest attempt of an earlier run of this pull
+ * request: a rerun that did not replace it may have failed what it lists, so it is refused whole. Each entry's run
+ * must be an earlier run of the pull request, still at the entry's attempt, that tested the entry's head. The code
+ * that wrote an entry is then the code of its head: a later change to the selection or the aggregate is in the
+ * diff since that head, which carries nothing.
  */
 export function trustedEntries(ledger: Ledger, runs: readonly EarlierRun[]): { entries: LedgerEntry[]; dropped: string[] } {
-  const heads = new Map(runs.map((run) => [run.id, run.headSha]));
-  if (!heads.has(ledger.runId)) return { entries: [], dropped: [`the ledger comes from run ${ledger.runId}, not an earlier run of this pull request`] };
+  const byId = new Map(runs.map((run) => [run.id, run]));
+  const writer = byId.get(ledger.runId);
+  if (!writer) return { entries: [], dropped: [`the ledger comes from run ${ledger.runId}, not an earlier run of this pull request`] };
+  if (writer.attempt !== ledger.runAttempt) {
+    return { entries: [], dropped: [`the ledger comes from attempt ${ledger.runAttempt} of run ${ledger.runId}, which is at attempt ${writer.attempt}`] };
+  }
   const entries: LedgerEntry[] = [];
   const dropped: string[] = [];
   for (const entry of ledger.entries) {
-    if (heads.get(entry.runId) === entry.head) entries.push(entry);
-    else dropped.push(`${entry.file}: run ${entry.runId} did not test head ${entry.head}`);
+    const run = byId.get(entry.runId);
+    if (run?.headSha !== entry.head) dropped.push(`${entry.file}: run ${entry.runId} did not test head ${entry.head}`);
+    else if (run.attempt !== entry.runAttempt) dropped.push(`${entry.file}: proven by attempt ${entry.runAttempt} of run ${entry.runId}, now at attempt ${run.attempt}`);
+    else entries.push(entry);
   }
   return { entries, dropped };
 }
 
 /**
  * The ledger a check job leaves: the files its run proved (`proven`, from verified evidence, every journey passed
- * on its first attempt) at the run's base and head, then the entries the run carried and did not run, unchanged.
- * A file the run planned or ran is never carried forward: it is proven again, or it is not proven any more.
+ * on its first attempt) at the run's base, head, tree and runtime, then the entries the run carried and did not
+ * run, unchanged. A file the run planned or ran is never carried forward: it is proven again, or it is not proven
+ * any more.
  */
 export function ledgerFor(input: {
   suite: LedgerSuite;
   pullRequest: number;
   runId: number;
+  runAttempt: number;
   base: string;
   head: string;
-  /** The tree the run tested; null when unknown. */
-  tree?: string | null;
+  /** The tree the run tested (its merge commit's). */
+  tree: string;
+  runtime: string;
   proven: readonly string[];
   /** Every file the run planned or ran, proven or not. */
   ran: readonly string[];
   carried: readonly LedgerEntry[];
 }): Ledger {
   const ran = new Set([...input.ran, ...input.proven]);
-  const entries: LedgerEntry[] = [...new Set(input.proven)].sort()
-    .map((file) => withTree({ file, suite: input.suite, base: input.base, head: input.head, runId: input.runId }, input.tree));
+  const { suite, base, head, runId, runAttempt, tree, runtime } = input;
+  const entries: LedgerEntry[] = [...new Set(input.proven)].sort().map((file) => ({ file, suite, base, head, runId, runAttempt, tree, runtime }));
   const seen = new Set(entries.map((entry) => entry.file));
   for (const entry of input.carried) {
-    if (entry.suite !== input.suite || ran.has(entry.file) || seen.has(entry.file)) continue;
+    if (entry.suite !== suite || ran.has(entry.file) || seen.has(entry.file)) continue;
     seen.add(entry.file);
-    entries.push(withTree({ file: entry.file, suite: entry.suite, base: entry.base, head: entry.head, runId: entry.runId }, entry.tree));
+    entries.push({ ...entry });
   }
-  return { schemaVersion: LEDGER_SCHEMA, suite: input.suite, pullRequest: input.pullRequest, runId: input.runId,
+  return { schemaVersion: LEDGER_SCHEMA, suite, pullRequest: input.pullRequest, runId, runAttempt, job: ledgerJob(suite),
     entries: entries.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0)) };
 }
 
@@ -124,8 +143,8 @@ export const RUNS_FILE = "runs.json";
 /** The run each suite's ledger was downloaded from: a ledger that names another run is refused. */
 export const SOURCES_FILE = "sources.json";
 /**
- * The merge base of each base and head pair (the current one and every ledger entry's), by "<base> <head>". The
- * tested merge commit's tree depends on the merge base too: a path that only the merge base changed must count.
+ * The merge base of each base and head pair (the current one and every ledger entry's), by "<base> <head>": the
+ * selector rebuilds each tested tree from its pair and merge base (the checkout is too shallow to compute it).
  */
 export const MERGE_BASES_FILE = "merge-bases.json";
 export const pairKey = (pair: { base: string; head: string }) => `${pair.base} ${pair.head}`;
@@ -170,7 +189,7 @@ export async function fetchLedgers(input: {
     .filter((run) => isRunId(run.id) && (run.id as number) < input.runId && typeof run.head_sha === "string" && SHA.test(run.head_sha)
       && record(run.head_repository).full_name === input.headRepository
       && Array.isArray(run.pull_requests) && run.pull_requests.some((pr) => record(pr).number === input.pullRequest))
-    .map((run) => ({ id: run.id as number, headSha: run.head_sha as string }))
+    .map((run) => ({ id: run.id as number, headSha: run.head_sha as string, attempt: isRunId(run.run_attempt) ? run.run_attempt : 1 }))
     .sort((a, b) => b.id - a.id);
   fs.writeFileSync(path.join(input.out, RUNS_FILE), `${JSON.stringify(runs, null, 2)}\n`);
   log(`${runs.length} earlier run(s) of pull request ${input.pullRequest}.`);
@@ -180,7 +199,14 @@ export async function fetchLedgers(input: {
       const artifacts = await get(`/actions/runs/${run.id}/artifacts?name=${ledgerArtifact(suite)}&per_page=10`);
       const artifact = (Array.isArray(artifacts.artifacts) ? artifacts.artifacts : []).map(record)
         .find((entry) => entry.name === ledgerArtifact(suite) && entry.expired !== true && typeof entry.archive_download_url === "string");
-      if (!artifact) continue;
+      if (!artifact) {
+        // A rerun that left no ledger may have failed what an older run proved: nothing older is read.
+        if (run.attempt > 1) {
+          log(`${suite}: run ${run.id} is at attempt ${run.attempt} and left no ledger; nothing older is read.`);
+          break;
+        }
+        continue;
+      }
       const response = await fetcher(String(artifact.archive_download_url), { headers });
       if (!response.ok) throw new Error(`the ${suite} ledger of run ${run.id} did not download (${response.status})`);
       // The archive goes to a directory of its own; only its ledger.json is read, as JSON.
@@ -193,7 +219,7 @@ export async function fetchLedgers(input: {
       log(`${suite}: ledger of run ${run.id}.`);
       break;
     }
-    if (ledgers[suite] === undefined) log(`${suite}: no ledger among the earlier runs.`);
+    if (ledgers[suite] === undefined) log(`${suite}: no ledger read.`);
   }
   fs.writeFileSync(path.join(input.out, SOURCES_FILE), `${JSON.stringify(ledgers, null, 2)}\n`);
   // The merge bases, from the compare API: the checkout is two commits deep and cannot compute them.

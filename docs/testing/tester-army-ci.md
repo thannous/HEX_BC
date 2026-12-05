@@ -91,37 +91,24 @@ PR interne. Chaque push peut répéter les appels au modèle.
 
 ## Report des parcours prouvés
 
-Sur une pull request, `army-critical` et `army-takeoff` publient un ledger
-(`army-critical-ledger`, `army-takeoff-ledger`), même rouges. Il liste chaque
-fichier de parcours dont la preuve est intègre et dont chaque parcours est
-passé du premier coup, hors quarantaine. Chaque entrée porte la base et le head
-de la PR testés, l’arbre du commit de fusion testé et le run qui l’a prouvée.
-Les reports non relancés passent tels quels dans le ledger suivant.
+Sur une PR, `army-critical` et `army-takeoff` publient un ledger, même rouges.
+Un parcours y figure s’il est passé du premier coup, hors quarantaine, dans un
+shard dont la preuve, la source et le build sont restés intègres.
 
-Au push suivant, `army-select` lit le ledger du dernier run antérieur de la
-même PR. Il reconstruit avec `git merge-tree` l’arbre testé par chaque preuve,
-depuis sa base, son head et leur base de fusion, puis le compare à l’arbre
-courant. Une fusion de `main` dans la PR ne compte donc que ce qu’elle change
-dans l’arbre testé. Si une reconstruction ne reproduit pas l’arbre enregistré
-par la preuve ou celui du commit de fusion courant, il compare séparément la
-base, le head et la base de fusion.
-Le sélecteur classe ces chemins comme ceux de la PR. Un chemin partagé, un
-chemin inconnu ou un changement de la sélection, du runner ou du workflow
-annule les preuves plus anciennes. Un parcours prouvé que ces chemins
-n’atteignent pas ne tourne pas. Le filtre par modèle ne le juge pas. Le résumé
-de sélection le liste sous « Parcours reportés » avec son run de preuve.
+Au push suivant, `army-select` relit le ledger du dernier run de la PR et
+compare l’arbre testé par chaque preuve à l’arbre courant. Un parcours que ce
+diff n’atteint pas ne tourne pas. Le résumé de sélection le liste sous
+« Parcours reportés » avec son run de preuve. Rien n’est reporté dans ces cas :
 
-Une fusion de `main` qui touche un chemin partagé, comme la coquille de
-l’application, annule aussi les preuves. Pour garder les reports, fusionner
-`main` avant de corriger plutôt qu’entre deux corrections.
+- un chemin partagé, un chemin inconnu, un changement du sélecteur ou du workflow ;
+- un arbre testé qui ne se reconstruit pas à l’identique ;
+- un run relancé depuis sa preuve, ou un autre runner (`CI_LARGE_RUNNER`) ;
+- une erreur de lecture ou un délai dépassé.
 
-Une erreur de lecture, plus de 90 s d’API, un commit introuvable, un ledger
-d’une autre PR, d’une fork ou d’un autre schéma relancent la sélection par
-impact complète. Le label `army-full` ignore les ledgers. Pour vérifier un
-report, ouvrir le run de preuve cité dans le résumé de sélection. Full rejoue
-tous les parcours sur `main` après la fusion. Les phases calc-v3 ne sont pas reportées : leurs preuves sont des
-phases, et la phase `journeys` fournit le reçu des parcours partagés du même
-run.
+Une fusion de `main` qui touche un chemin partagé, comme la coquille, annule
+aussi les preuves : fusionner `main` avant une série de corrections. Le label
+`army-full` ignore les ledgers, et Full rejoue tout sur `main`. Les phases
+calc-v3 ne sont pas reportées.
 
 ## Check rouge sur une pull request
 

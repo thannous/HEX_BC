@@ -46,7 +46,7 @@ import { CRITICAL_JOURNEY_FILE, FULL_JOURNEY_FILE, FULL_ONLY_JOURNEY_FILE } from
 import { durationWarnings } from "./file-durations.ts";
 import { FULL_SELECTION, LOCAL_BUSINESS_SUITE, LOGIN_SETUP, TAKEOFF_JOURNEYS } from "./journey-selections.mjs";
 import {
-  LEDGER_SUITES, MERGE_BASES_FILE, RUNS_FILE, SOURCES_FILE, ledgerPath, pairKey, readLedger, trustedEntries, type EarlierRun, type LedgerEntry, type LedgerSuite,
+  LEDGER_SUITES, MERGE_BASES_FILE, RUNS_FILE, RUNTIME, SOURCES_FILE, ledgerPath, pairKey, readLedger, trustedEntries, type EarlierRun, type LedgerEntry, type LedgerSuite,
 } from "./carry-ledger.ts";
 
 export type ImpactRule = { id: string; note?: string; paths: string[]; journeys: string[] };
@@ -153,12 +153,14 @@ export type Selection = {
   /** The journey files proven earlier on this pull request that nothing changed since reaches: they do not run. */
   carried?: CarriedJourney[];
 };
-export type CarriedJourney = { file: string; suite: LedgerSuite; provenAt: { base: string; head: string; runId: number; tree?: string } };
+export type CarriedJourney = { file: string; suite: LedgerSuite; provenAt: Omit<LedgerEntry, "file" | "suite"> };
 export type CarryOver = {
   /** The pull request head the merge commit tested (its second parent): the head of this run's ledger entries. */
   head: string;
   /** The tree this run tests (the army-select checkout's): the tree of this run's ledger entries. */
   tree?: string;
+  /** The runner the shards of this run use (--runtime): the runtime of this run's ledger entries. */
+  runtime?: string;
   pullRequest: number | null;
   /** False: nothing was carried, and `reason` says why. */
   applied: boolean;
@@ -1027,11 +1029,11 @@ function readDecisionSuite(value: unknown): DecisionSuite | null {
  * The selection less some journey files, by suite (the decision model's exclusions, the carried journeys). It only
  * removes: a file the selection did not hold is ignored, the login setup always stays, and the remaining
  * journeys keep the rules of selectJourneys: the anchor beside anonymous journeys only, no critical journey at
- * all when nothing is left but an anchor the change does not reach itself. `phrase` words the reasons:
+ * all when nothing is left but an anchor the change does not reach itself (and `anchorStays` does not keep). `phrase` words the reasons:
  * `all` when every selected journey of a suite was removed, `some` otherwise. The caller re-plans the shards.
  */
 function withoutJourneys(map: ImpactMap, selection: Selection, critical: ReadonlySet<string>, takeoff: ReadonlySet<string>,
-  phrase: { all: (count: number) => string; some: (count: number) => string }) {
+  phrase: { all: (count: number) => string; some: (count: number) => string }, anchorStays = false) {
   const setup = map.suite.setup;
   let { mode, reason, files } = selection;
   // A full selection holds every journey of the suite.
@@ -1043,8 +1045,8 @@ function withoutJourneys(map: ImpactMap, selection: Selection, critical: Readonl
     const journeys = candidates.filter((file) => file !== setup && !removedSet.has(file));
     const anonymous = new Set(map.suite.anonymous);
     // The anchor alone proves nothing the change asked for: it only accompanies other journeys, unless the change
-    // itself reaches it.
-    const anchorReached = selection.changedPaths.some((decision) => decision.journeys?.includes(map.suite.anchor));
+    // itself reaches it or the caller keeps it (a carry-over that found no valid proof of it).
+    const anchorReached = anchorStays || selection.changedPaths.some((decision) => decision.journeys?.includes(map.suite.anchor));
     if (journeys.length === 0 || (journeys.every((journey) => journey === map.suite.anchor) && !anchorReached)) {
       mode = "none";
       files = [];
@@ -1125,13 +1127,8 @@ export function narrowSelection(input: { map: ImpactMap; selection: Selection; l
     takeoffShards: takeoffShards(setup, fullOnly, input.shards), decision };
 }
 
-/**
- * The paths changed since a ledger entry was proven: `git diff entry.base current.base` (the base branch moved),
- * `git diff entry.head current.head` (the pull request moved) and the diff of their merge bases (a merge of the
- * base branch into the pull request moves it). Each path of the tested merge commit is a function of those three
- * commits' versions of it. null: a commit or a merge base cannot be read, nothing is carried.
- */
-export type ChangedSince = (entry: { base: string; head: string; tree?: string }) => string[] | null;
+/** The paths whose content differs between the tree a proof tested and the tree tested now; null when not verifiable. */
+export type ChangedSince = (entry: { base: string; head: string; tree: string }) => string[] | null;
 
 /**
  * The selection less the journey files an earlier run of this pull request proved and that nothing changed since
@@ -1155,6 +1152,8 @@ export function carryOver(input: {
   unavailable?: string | null;
   /** Entries already refused while reading the ledgers. */
   dropped?: readonly string[];
+  /** The runner this run's shards use (--runtime); null when unknown, which carries nothing. */
+  runtime: string | null;
   changedSince: ChangedSince;
   shards?: ShardInput;
 }): Selection {
@@ -1166,20 +1165,26 @@ export function carryOver(input: {
   if (!selection.base) return stand("the selection has no base commit");
   if (/^(?:full suite forced|fail-safe)/u.test(selection.reason)) return stand(selection.reason);
   if (input.unavailable) return stand(input.unavailable);
+  if (!input.runtime) return stand("the runtime of this run is unknown");
   if (!input.entries.length) return stand("no proven journey file to carry");
   const cache = new Map<string, FileImpact>();
   const groups = new Map<string, LedgerEntry[]>();
   for (const entry of input.entries) {
-    const key = `${entry.base} ${entry.head} ${entry.tree ?? ""}`;
+    // Another runner is another environment: the same tree proves nothing there.
+    if (entry.runtime !== input.runtime) {
+      dropped.push(`${entry.file}: proven on runtime ${entry.runtime}, this run uses ${input.runtime}`);
+      continue;
+    }
+    const key = `${entry.base} ${entry.head} ${entry.tree}`;
     groups.set(key, [...(groups.get(key) ?? []), entry]);
   }
   const carried: CarriedJourney[] = [];
   for (const group of groups.values()) {
     const { base, head, tree } = group[0];
     const where = `${group.length} file(s) proven at head ${head.slice(0, 12)} on base ${base.slice(0, 12)}`;
-    const paths = input.changedSince(tree ? { base, head, tree } : { base, head });
+    const paths = input.changedSince({ base, head, tree });
     if (paths === null) {
-      dropped.push(`${where}: a commit cannot be fetched`);
+      dropped.push(`${where}: its tested tree cannot be rebuilt and verified`);
       continue;
     }
     const decisions = [...new Set(paths)].sort().map((file) => classifyPath(map, input.graph, file, "pull_request", cache));
@@ -1192,14 +1197,17 @@ export function carryOver(input: {
     for (const entry of group) {
       const journeys = entry.suite === "critical" ? map.suite.journeys : map.fullOnly.journeys;
       if (entry.file === map.suite.setup || !journeys.includes(entry.file)) dropped.push(`${entry.file}: not a ${entry.suite} journey of this tree`);
-      else if (!reached.has(entry.file)) carried.push({ file: entry.file, suite: entry.suite, provenAt: { base, head, runId: entry.runId, ...(tree ? { tree } : {}) } });
+      else if (!reached.has(entry.file)) carried.push({ file: entry.file, suite: entry.suite, provenAt: { base, head, runId: entry.runId, runAttempt: entry.runAttempt, tree, runtime: entry.runtime } });
     }
   }
   const of = (suite: LedgerSuite) => new Set(carried.filter((entry) => entry.suite === suite).map((entry) => entry.file));
+  // An anchor the selection holds and that is not carried has no valid proof: it runs, even alone.
+  const anchorStays = selection.mode !== "none" && !of("critical").has(map.suite.anchor) &&
+    (selection.mode === "full" || selection.files.includes(map.suite.anchor));
   const removal = withoutJourneys(map, selection, of("critical"), of("takeoff"), {
     all: (count) => `the ${count} selected were proven earlier on this pull request and nothing changed since reaches them`,
     some: (count) => `${count} carried over, proven earlier on this pull request and not reached since`,
-  });
+  }, anchorStays);
   // The anchor may come back beside anonymous journeys: what runs is not carried.
   const running = new Set([...removal.files, ...removal.fullOnly.files]);
   const kept = carried.filter((entry) => !running.has(entry.file)).sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
@@ -1216,22 +1224,23 @@ export function carryOver(input: {
 const COMMIT = /^[0-9a-f]{40}$/u;
 
 /**
- * ChangedSince on this checkout, fetching (one commit deep) what it lacks from origin; mergeBases by pairKey.
- * The paths are those whose content differs between the tree each run tested, rebuilt with `git merge-tree` from
- * its base, head and merge base, so a merge of the base branch into the pull request counts only what it changed in
- * the tested tree. A rebuild is trusted only when it reproduces a tree that was tested: this checkout's (the merge
- * commit GitHub built for this run) and the one the proof's ledger entry records. GitHub may merge otherwise (several
- * merge bases, another merge engine). Otherwise, or when a rebuild fails, the union of the base, head and merge base
- * diffs stands.
+ * ChangedSince on this checkout, mergeBases by pairKey: the paths whose content differs between the tree a proof
+ * tested and the tree this run tests, so that a merge of the base branch into the pull request counts only what it
+ * changed in the tested tree. `git merge-tree` rebuilds both from their base, head and merge base. A rebuild is
+ * trusted only when it reproduces a tree that was tested: this checkout's (the merge commit GitHub built for this
+ * run) and the one the proof's ledger entry records. GitHub may merge otherwise (several merge bases, another merge
+ * engine), and no diff of bases and heads can stand in for the tested trees: a rename on one side moves the other
+ * side's change to another path. Unverified, the proof carries nothing (null).
+ *
+ * What the checkout lacks is fetched from origin, one commit deep, until `deadline` (epoch ms): the selection is
+ * run twice (before and after the decision model), and one deadline bounds both. Past it, nothing more is fetched.
  */
-export function gitChangedSince(root: string, current: { base: string; head: string }, mergeBases: Readonly<Record<string, string>>): ChangedSince {
-  const present = (revision: string) => git(root, ["rev-parse", "--verify", "--quiet", `${revision}^{commit}`]).status === 0;
-  const diff = (from: string, to: string) => {
-    const result = git(root, ["diff", "--name-only", "--no-renames", "-z", from, to]);
-    return result.status === 0 ? result.stdout.toString("utf8").split("\0").filter(Boolean) : null;
-  };
+export function gitChangedSince(root: string, current: { base: string; head: string }, mergeBases: Readonly<Record<string, string>>,
+  deadline = Date.now() + 60_000): ChangedSince {
+  const local = (args: string[]) => git(root, args, 15_000);
+  const present = (revision: string) => local(["rev-parse", "--verify", "--quiet", `${revision}^{commit}`]).status === 0;
   const tree = (mergeBase: string, base: string, head: string) => {
-    const result = git(root, ["merge-tree", "--write-tree", "--no-messages", `--merge-base=${mergeBase}`, base, head]);
+    const result = local(["merge-tree", "--write-tree", "--no-messages", `--merge-base=${mergeBase}`, base, head]);
     const written = result.status === 0 ? result.stdout.toString("utf8").trim() : "";
     return COMMIT.test(written) ? written : null;
   };
@@ -1239,7 +1248,7 @@ export function gitChangedSince(root: string, current: { base: string; head: str
   const testedTree = (currentMergeBase: string) => {
     if (currentTree === undefined) {
       const rebuilt = tree(currentMergeBase, current.base, current.head);
-      const checkedOut = git(root, ["rev-parse", "--verify", "--quiet", "HEAD^{tree}"]);
+      const checkedOut = local(["rev-parse", "--verify", "--quiet", "HEAD^{tree}"]);
       currentTree = rebuilt !== null && checkedOut.status === 0 && checkedOut.stdout.toString("utf8").trim() === rebuilt ? rebuilt : null;
     }
     return currentTree;
@@ -1247,17 +1256,17 @@ export function gitChangedSince(root: string, current: { base: string; head: str
   return (entry) => {
     const provenMergeBase = mergeBases[pairKey(entry)];
     const currentMergeBase = mergeBases[pairKey(current)];
-    if (provenMergeBase === undefined || currentMergeBase === undefined) return null;
+    if (provenMergeBase === undefined || currentMergeBase === undefined || !COMMIT.test(entry.tree)) return null;
     const commits = [entry.base, entry.head, current.base, current.head, provenMergeBase, currentMergeBase];
     if (!commits.every((commit) => COMMIT.test(commit))) return null;
     const missing = [...new Set(commits.filter((commit) => !present(commit)))];
-    if (missing.length) git(root, ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", ...missing], 60_000);
+    const left = deadline - Date.now();
+    if (missing.length && left > 1_000) git(root, ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", ...missing], Math.min(60_000, left));
     if (!commits.every(present)) return null;
     const tested = testedTree(currentMergeBase);
-    const proven = tested === null || !entry.tree ? null : tree(provenMergeBase, entry.base, entry.head);
-    if (tested !== null && proven !== null && proven === entry.tree) return diff(proven, tested);
-    const since = [diff(entry.base, current.base), diff(entry.head, current.head), diff(provenMergeBase, currentMergeBase)];
-    return since.some((paths) => paths === null) ? null : [...new Set(since.flat() as string[])];
+    if (tested === null || tree(provenMergeBase, entry.base, entry.head) !== entry.tree) return null;
+    const result = local(["diff", "--name-only", "--no-renames", "-z", entry.tree, tested]);
+    return result.status === 0 ? result.stdout.toString("utf8").split("\0").filter(Boolean) : null;
   };
 }
 
@@ -1273,7 +1282,7 @@ export function loadCarryLedgers(directory: string, pullRequest: number | null):
   let runs: EarlierRun[];
   try {
     const value: unknown = JSON.parse(fs.readFileSync(path.join(directory, RUNS_FILE), "utf8"));
-    if (!Array.isArray(value) || !value.every((run) => Number.isSafeInteger(run?.id) && typeof run?.headSha === "string")) throw new Error("unreadable");
+    if (!Array.isArray(value) || !value.every((run) => Number.isSafeInteger(run?.id) && typeof run?.headSha === "string" && Number.isSafeInteger(run?.attempt))) throw new Error("unreadable");
     runs = value as EarlierRun[];
   } catch {
     return none("the earlier runs of this pull request could not be listed");
@@ -1342,6 +1351,10 @@ export type SelectionRequest = {
   pullRequest?: number | null;
   /** The directory of carry-ledger.ts fetch: the journeys proven earlier on the pull request and not reached since do not run. */
   carryDirectory?: string;
+  /** The runner the shards use (CI_LARGE_RUNNER or its default): a proof made on another runner is not carried. */
+  runtime?: string | null;
+  /** Epoch ms after which no commit is fetched for the carry-over (gitChangedSince). */
+  carryDeadline?: number;
   /** Tests: what changed since an entry, instead of git. */
   changedSince?: ChangedSince;
 };
@@ -1383,11 +1396,12 @@ export function selectFromRepository(root: string, request: SelectionRequest): S
       const byImpact = selection;
       const checkedOut = git(root, ["rev-parse", "--verify", "--quiet", "HEAD^{tree}"]);
       const testedTree = checkedOut.status === 0 ? checkedOut.stdout.toString("utf8").trim() : "";
+      const runtime = request.runtime ?? null;
       const withTestedTree = (chosen: Selection): Selection => COMMIT.test(testedTree) && chosen.carryOver
-        ? { ...chosen, carryOver: { ...chosen.carryOver, tree: testedTree } } : chosen;
+        ? { ...chosen, carryOver: { ...chosen.carryOver, tree: testedTree, ...(runtime ? { runtime } : {}) } } : chosen;
       try {
-        selection = carryOver({ map, graph, selection, head: request.prHead, pullRequest, ...read, shards,
-          changedSince: request.changedSince ?? gitChangedSince(root, { base: base ?? "", head: request.prHead }, mergeBases) });
+        selection = carryOver({ map, graph, selection, head: request.prHead, pullRequest, ...read, shards, runtime,
+          changedSince: request.changedSince ?? gitChangedSince(root, { base: base ?? "", head: request.prHead }, mergeBases, request.carryDeadline) });
         selection = withTestedTree(selection);
       } catch (error) {
         // The selection by impact stands, and still records the head for the ledgers.
@@ -1522,7 +1536,7 @@ function publish(args: string[], result: Selection | ShardPlan, files: string[],
 function main() {
   const args = process.argv.slice(2);
   const known = new Set(["--event", "--base", "--head", "--paths-file", "--report", "--force-full", "--plan", "--unsharded", "--decision",
-    "--pr-head", "--pull-request", "--carry"]);
+    "--pr-head", "--pull-request", "--carry", "--runtime"]);
   const seen = new Set<string>();
   for (let index = 0; index < args.length; index += 1) {
     if (!known.has(args[index]) || seen.has(args[index])) throw new Error(`Unknown or repeated argument ${args[index]}.`);
@@ -1531,12 +1545,12 @@ function main() {
     index += 1;
   }
   const usage = "Usage: node scripts/tester-army/select-journeys.ts --event pull_request|push|<other> " +
-    "[--base REV --head REV | --paths-file FILE] [--force-full REASON] [--pr-head SHA --pull-request N [--carry DIR]] [--decision FILE] [--report FILE]" +
+    "[--base REV --head REV | --paths-file FILE] [--force-full REASON] [--pr-head SHA --pull-request N [--runtime RUNNER] [--carry DIR]] [--decision FILE] [--report FILE]" +
     " | --plan full [--unsharded REASON] [--report FILE]";
   const planned = option(args, "--plan");
   if (planned !== undefined) {
     // The nightly full suite: no impact selection, only its shards.
-    if (planned !== "full" || ["--event", "--base", "--head", "--paths-file", "--force-full", "--decision", "--pr-head", "--pull-request", "--carry"]
+    if (planned !== "full" || ["--event", "--base", "--head", "--paths-file", "--force-full", "--decision", "--pr-head", "--pull-request", "--carry", "--runtime"]
       .some((name) => seen.has(name))) throw new Error(usage);
     const plan = planFullSuite(process.cwd(), { unsharded: option(args, "--unsharded") });
     publish(args, plan, plan.files, `shards=${JSON.stringify(shardMatrix(plan))}\ndevelopment=${plan.development}\n`,
@@ -1547,7 +1561,11 @@ function main() {
   const event = option(args, "--event");
   const prHead = option(args, "--pr-head");
   const pullRequest = option(args, "--pull-request");
-  if (!event || seen.has("--unsharded") || (prHead !== undefined) !== (pullRequest !== undefined) || (seen.has("--carry") && prHead === undefined) ||
+  const runtime = option(args, "--runtime");
+  // The deadline of the whole carry-over (seconds since the epoch), set once for the job by the step that reads the ledgers.
+  const deadline = Number(process.env.ARMY_CARRY_DEADLINE);
+  if (!event || seen.has("--unsharded") || (prHead !== undefined) !== (pullRequest !== undefined) ||
+    ((seen.has("--carry") || seen.has("--runtime")) && prHead === undefined) || (runtime !== undefined && !RUNTIME.test(runtime)) ||
     (prHead !== undefined && !COMMIT.test(prHead)) || (pullRequest !== undefined && !/^[1-9]\d{0,9}$/u.test(pullRequest))) throw new Error(usage);
   const result = selectFromRepository(process.cwd(), {
     event,
@@ -1559,6 +1577,8 @@ function main() {
     prHead: prHead ?? null,
     pullRequest: pullRequest === undefined ? null : Number(pullRequest),
     carryDirectory: option(args, "--carry"),
+    runtime: runtime ?? null,
+    ...(Number.isFinite(deadline) && deadline > 0 ? { carryDeadline: deadline * 1000 } : {}),
   });
   publish(args, result, [...result.files, ...result.fullOnly.files, ...result.shards.files, ...result.takeoffShards.files],
     `mode=${result.mode}\nfiles=${result.files.join(",")}\n` +

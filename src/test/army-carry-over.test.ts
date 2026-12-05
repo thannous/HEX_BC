@@ -7,13 +7,16 @@
 // demand, each pinned here, any of which would let a journey the change reaches go unrun:
 // 1. a path changed since the proof (on the base or on the pull request) reaches a journey, and it is carried;
 // 2. a shared path, an unknown path, or a change to the selection or the runner since the proof carries anything;
-// 3. a commit that cannot be fetched, a ledger of another schema, suite or pull request, an entry whose head is
-//    not the head its run tested, or a file that is no journey of the tree is carried all the same;
+// 3. a commit that cannot be fetched, a tested tree that cannot be rebuilt and verified (a rename on the pull
+//    request moves the base branch's change to another path), a ledger of another schema, suite, pull request or
+//    job, a ledger or entry of a run rerun since (its later attempt may have failed it), an entry whose head is not
+//    the head its run tested, made on another runner, or a file that is no journey of the tree is carried all the same;
 // 4. a forced (army-full) or fail-safe selection, a push or a selection without a base is reduced;
-// 5. the reduced plan loses the login setup or the anchor beside anonymous journeys, keeps a job for carried
-//    journeys, or runs a journey it also calls carried;
+// 5. the reduced plan loses the login setup, the anchor beside anonymous journeys or an anchor whose proof the
+//    changes since invalidated, keeps a job for carried journeys, or runs a journey it also calls carried;
 // 6. the decision model is asked about a carried journey, or its narrowing drops the carried list;
-// 7. the fetch of the ledger takes another pull request's, a later run's or another head repository's run.
+// 7. the fetch of the ledger takes another pull request's, a later run's or another head repository's run, or
+//    reads past a rerun that left no ledger.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -40,6 +43,8 @@ const anchor = map.suite.anchor;
 const [PROVEN_BASE, PROVEN_HEAD, BASE, HEAD, MERGE] = ["1", "2", "3", "4", "5"].map((digit) => digit.repeat(40));
 const RUN = 4_100;
 const PR = 77;
+const PROVEN_TREE = "8".repeat(40);
+const RUNTIME = "runner=ubuntu-24.04";
 
 let graph: SourceGraph;
 beforeAll(() => { graph = buildSourceGraph(root, map, repositoryFiles); });
@@ -58,12 +63,15 @@ const temporary = () => {
 /** A pull request's selection by impact for these paths. */
 const select = (paths: string[]) => selectJourneys({ map, graph, event: "pull_request", paths, base: BASE, head: MERGE, shards });
 /** What a green run of a full selection leaves: every journey of both suites, proven at PROVEN_BASE / PROVEN_HEAD. */
+/** Where and how an entry was proven, beside its file and suite. */
+const proof = { base: PROVEN_BASE, head: PROVEN_HEAD, runId: RUN, runAttempt: 1, tree: PROVEN_TREE, runtime: RUNTIME };
 const everyJourney = (overrides: Partial<LedgerEntry> = {}): LedgerEntry[] => [
-  ...map.suite.journeys.filter((file) => file !== setup).map((file) => ({ file, suite: "critical" as const, base: PROVEN_BASE, head: PROVEN_HEAD, runId: RUN, ...overrides })),
-  ...map.fullOnly.journeys.map((file) => ({ file, suite: "takeoff" as const, base: PROVEN_BASE, head: PROVEN_HEAD, runId: RUN, ...overrides })),
+  ...map.suite.journeys.filter((file) => file !== setup).map((file) => ({ file, suite: "critical" as const, ...proof, ...overrides })),
+  ...map.fullOnly.journeys.map((file) => ({ file, suite: "takeoff" as const, ...proof, ...overrides })),
 ];
-const carry = (selection: Selection, entries: readonly LedgerEntry[], since: string[] | null | ((entry: { base: string; head: string }) => string[] | null)) =>
-  carryOver({ map, graph, selection, head: HEAD, pullRequest: PR, entries, shards, changedSince: typeof since === "function" ? since : () => since });
+type Since = string[] | null | ((entry: { base: string; head: string; tree: string }) => string[] | null);
+const carry = (selection: Selection, entries: readonly LedgerEntry[], since: Since, runtime: string | null = RUNTIME) =>
+  carryOver({ map, graph, selection, head: HEAD, pullRequest: PR, entries, shards, runtime, changedSince: typeof since === "function" ? since : () => since });
 const covered = (plan: Selection["shards"]) => [...new Set(plan.shards.flatMap((shard) => shard.files))].sort();
 
 /** A path the app-shell rule names: it reaches every journey ("*"), so the pull request runs everything. */
@@ -93,7 +101,7 @@ describe("the journeys a pull request carries over", () => {
     expect(carried.shards.shards).toEqual([]);
     expect(carried.takeoffShards.shards).toEqual([]);
     expect(carried.carried?.map((entry) => entry.file).sort()).toEqual(everyJourney().map((entry) => entry.file).sort());
-    expect(carried.carried?.[0]).toEqual({ file: carried.carried![0].file, suite: expect.any(String), provenAt: { base: PROVEN_BASE, head: PROVEN_HEAD, runId: RUN } });
+    expect(carried.carried?.[0]).toEqual({ file: carried.carried![0].file, suite: expect.any(String), provenAt: proof });
     expect(carried.carryOver).toMatchObject({ head: HEAD, pullRequest: PR, applied: true, dropped: [] });
     expect(carried.reason).toContain("proven earlier on this pull request");
     // Nothing left to judge: the decision model is not asked.
@@ -126,7 +134,7 @@ describe("the journeys a pull request carries over", () => {
       ["the workflow", [".github/workflows/e2e-army-critical.yml"], "e2e-army-critical.yml changed since"],
       ["the lockfile", ["package-lock.json"], "package-lock.json changed since"],
       ["an unknown path", ["src/never-mapped/brand-new.ts"], "src/never-mapped/brand-new.ts changed since"],
-      ["an unreadable commit", null, "a commit cannot be fetched"],
+      ["an unverifiable tree", null, "its tested tree cannot be rebuilt and verified"],
     ];
     for (const [label, since, dropped] of cases) {
       const carried = carry(selection, everyJourney(), since);
@@ -147,12 +155,32 @@ describe("the journeys a pull request carries over", () => {
   });
 
   it("asks what changed since each recorded tested tree, and carries that tree on", () => {
-    const tree = "8".repeat(40);
-    const asked: Array<{ base: string; head: string; tree?: string }> = [];
+    const tree = "9".repeat(40);
+    const asked: Array<{ base: string; head: string; tree: string }> = [];
     const carried = carry(select([sharedPath]), [...everyJourney({ tree }).slice(0, 2), ...everyJourney().slice(2)],
       (entry) => { asked.push(entry); return []; });
-    expect(asked).toEqual([{ base: PROVEN_BASE, head: PROVEN_HEAD, tree }, { base: PROVEN_BASE, head: PROVEN_HEAD }]);
+    expect(asked).toEqual([{ base: PROVEN_BASE, head: PROVEN_HEAD, tree }, { base: PROVEN_BASE, head: PROVEN_HEAD, tree: PROVEN_TREE }]);
     expect(carried.carried?.filter((entry) => entry.provenAt.tree === tree)).toHaveLength(2);
+  });
+
+  it("carries nothing proven on another runner, nor anything when this run's runner is unknown", () => {
+    const other = carry(select([sharedPath]), [...everyJourney({ runtime: "runner=large-16" }).slice(0, 2), ...everyJourney().slice(2)], []);
+    expect(other.carried).toHaveLength(everyJourney().length - 2);
+    expect(other.carryOver?.dropped).toEqual([expect.stringContaining("proven on runtime runner=large-16"), expect.stringContaining("runner=large-16")]);
+    const unknown = carry(select([sharedPath]), everyJourney(), [], null);
+    expect(unknown).toMatchObject({ mode: "full", carried: [], carryOver: { applied: false, reason: "the runtime of this run is unknown" } });
+  });
+
+  it("runs the anchor, alone if need be, when the paths changed since invalidate its proof", () => {
+    // The pull request changed the lockfile (every journey) and the anchor, a run proved them all, then a push
+    // reverted the anchor alone: the diff since names the anchor, the pull request's own diff only the lockfile.
+    const selection = select(["package-lock.json"]);
+    expect(selection.mode).toBe("full");
+    const carried = carry(selection, everyJourney(), [anchor]);
+    expect(carried.mode).toBe("files");
+    expect(carried.files).toEqual([anchor, setup].sort());
+    expect(carried.carried?.map((entry) => entry.file)).not.toContain(anchor);
+    expect(covered(carried.shards)).toEqual(carried.files);
   });
 
   it("keeps the login setup, brings the anchor back beside anonymous journeys and never carries what runs", () => {
@@ -165,9 +193,9 @@ describe("the journeys a pull request carries over", () => {
     expect(covered(carried.shards)).toEqual(carried.files);
     // No proof for the setup or a file the tree does not hold: dropped, never carried.
     const odd = carry(select([sharedPath]), [
-      { file: setup, suite: "critical", base: PROVEN_BASE, head: PROVEN_HEAD, runId: RUN },
-      { file: "e2e/army/critical/removed-since.e2e.ts", suite: "critical", base: PROVEN_BASE, head: PROVEN_HEAD, runId: RUN },
-      { file: map.suite.journeys.find((file) => file !== setup)!, suite: "takeoff", base: PROVEN_BASE, head: PROVEN_HEAD, runId: RUN },
+      { file: setup, suite: "critical", ...proof },
+      { file: "e2e/army/critical/removed-since.e2e.ts", suite: "critical", ...proof },
+      { file: map.suite.journeys.find((file) => file !== setup)!, suite: "takeoff", ...proof },
     ], []);
     expect(odd.carried).toEqual([]);
     expect(odd.mode).toBe("full");
@@ -207,16 +235,21 @@ describe("the journeys a pull request carries over", () => {
 
 describe("the carry-over ledger", () => {
   const ledger = (overrides: Partial<Ledger> = {}, entries: unknown[] = everyJourney().filter((entry) => entry.suite === "critical")): unknown =>
-    ({ schemaVersion: LEDGER_SCHEMA, suite: "critical", pullRequest: PR, runId: RUN, entries, ...overrides });
+    ({ schemaVersion: LEDGER_SCHEMA, suite: "critical", pullRequest: PR, runId: RUN, runAttempt: 1, job: "army-critical", entries, ...overrides });
 
-  it("is refused whole for another schema, suite or pull request, or an unreadable entry", () => {
+  it("is refused whole for another schema, suite, pull request or job, or an unreadable entry", () => {
     const entry = everyJourney()[0];
     const refused: Array<[label: string, value: unknown, reason: string]> = [
-      ["nothing", null, "not a army-carry-ledger-1"],
-      ["another schema", ledger({ schemaVersion: "army-carry-ledger-0" as typeof LEDGER_SCHEMA }), "not a"],
+      ["nothing", null, "not a army-carry-ledger-2"],
+      ["another schema", ledger({ schemaVersion: "army-carry-ledger-1" as typeof LEDGER_SCHEMA }), "not a"],
+      ["another job", ledger({ job: "army-takeoff" }), "written by job army-takeoff"],
+      ["no attempt", ledger({ runAttempt: 0 }), "no run id, attempt"],
       ["another suite", ledger({ suite: "takeoff" }), "a takeoff ledger"],
       ["another pull request", ledger({ pullRequest: PR + 1 }), `pull request ${PR + 1}`],
       ["no run", ledger({ runId: 0 }), "no run id"],
+      ["no tree", ledger({}, [{ ...entry, tree: undefined }]), "entry 1 is unreadable"],
+      ["no runtime", ledger({}, [{ ...entry, runtime: "" }]), "entry 1 is unreadable"],
+      ["no entry attempt", ledger({}, [{ ...entry, runAttempt: undefined }]), "entry 1 is unreadable"],
       ["a short head", ledger({}, [{ ...entry, head: "abc" }]), "entry 1 is unreadable"],
       ["a path outside the journeys", ledger({}, [{ ...entry, file: "e2e/army/../../etc/x.e2e.ts" }]), "unreadable"],
       ["another suite's entry", ledger({}, [{ ...entry, suite: "takeoff" }]), "unreadable"],
@@ -225,23 +258,36 @@ describe("the carry-over ledger", () => {
     ];
     for (const [label, value, reason] of refused) expect(() => readLedger(value, "critical", PR), label).toThrow(reason);
     expect(readLedger(ledger(), "critical", PR).entries).toHaveLength(map.suite.journeys.length - 1);
-    expect(readLedger(ledger({}, [{ ...entry, tree: "3".repeat(40) }]), "critical", PR).entries).toEqual([{ ...entry, tree: "3".repeat(40) }]);
+    expect(readLedger(ledger({}, [entry]), "critical", PR).entries).toEqual([entry]);
   });
 
   it("trusts an entry only when its run is an earlier run of the pull request that tested its head", () => {
     const [first, second] = everyJourney();
     const read = readLedger(ledger({}, [first, { ...second, head: "9".repeat(40) }]), "critical", PR);
-    expect(trustedEntries(read, [{ id: RUN, headSha: PROVEN_HEAD }])).toEqual({ entries: [first], dropped: [expect.stringContaining(second.file)] });
-    expect(trustedEntries(read, [{ id: RUN + 1, headSha: PROVEN_HEAD }]).entries).toEqual([]);
+    expect(trustedEntries(read, [{ id: RUN, headSha: PROVEN_HEAD, attempt: 1 }])).toEqual({ entries: [first], dropped: [expect.stringContaining(second.file)] });
+    expect(trustedEntries(read, [{ id: RUN + 1, headSha: PROVEN_HEAD, attempt: 1 }]).entries).toEqual([]);
+  });
+
+  it("refuses a ledger or an entry whose run was rerun since: the later attempt may have failed what it lists", () => {
+    // Attempt 1 passed and left the ledger; attempt 2 failed a journey and was cancelled before replacing it.
+    const [first, second] = everyJourney();
+    const read = readLedger(ledger({}, [first]), "critical", PR);
+    expect(trustedEntries(read, [{ id: RUN, headSha: PROVEN_HEAD, attempt: 2 }]))
+      .toEqual({ entries: [], dropped: [`the ledger comes from attempt 1 of run ${RUN}, which is at attempt 2`] });
+    // A carried entry of an older run that was rerun since is dropped from a ledger otherwise current.
+    const older = { ...second, runId: RUN - 1, head: "6".repeat(40) };
+    const later = readLedger(ledger({ runId: RUN + 1 }, [first, older]), "critical", PR);
+    expect(trustedEntries(later, [{ id: RUN + 1, headSha: "7".repeat(40), attempt: 1 }, { id: RUN, headSha: PROVEN_HEAD, attempt: 1 },
+      { id: RUN - 1, headSha: "6".repeat(40), attempt: 3 }])).toEqual({ entries: [first], dropped: [expect.stringContaining("now at attempt 3")] });
   });
 
   it("records what the run proved at its own base and head, then the carried entries it did not run", () => {
     const [a, b, c] = everyJourney().filter((entry) => entry.suite === "critical").map((entry) => entry.file);
-    const old = { suite: "critical" as const, base: PROVEN_BASE, head: PROVEN_HEAD, runId: RUN, tree: "4".repeat(40) };
-    const written = ledgerFor({ suite: "critical", pullRequest: PR, runId: RUN + 5, base: BASE, head: HEAD, tree: "5".repeat(40), proven: [b], ran: [a, b],
-      carried: [{ file: a, ...old }, { file: c, ...old }, { file: c, ...old, suite: "takeoff" }] });
-    expect(written).toEqual({ schemaVersion: LEDGER_SCHEMA, suite: "critical", pullRequest: PR, runId: RUN + 5, entries: [
-      { file: b, suite: "critical", base: BASE, head: HEAD, runId: RUN + 5, tree: "5".repeat(40) }, { file: c, ...old },
+    const old = { suite: "critical" as const, ...proof };
+    const written = ledgerFor({ suite: "critical", pullRequest: PR, runId: RUN + 5, runAttempt: 2, base: BASE, head: HEAD, tree: "5".repeat(40), runtime: RUNTIME,
+      proven: [b], ran: [a, b], carried: [{ file: a, ...old }, { file: c, ...old }, { file: c, ...old, suite: "takeoff" }] });
+    expect(written).toEqual({ schemaVersion: LEDGER_SCHEMA, suite: "critical", pullRequest: PR, runId: RUN + 5, runAttempt: 2, job: "army-critical", entries: [
+      { file: b, suite: "critical", base: BASE, head: HEAD, runId: RUN + 5, runAttempt: 2, tree: "5".repeat(40), runtime: RUNTIME }, { file: c, ...old },
     ].sort((x, y) => x.file.localeCompare(y.file)) });
     // a ran and was not proven: neither its old proof nor a new one is kept.
     expect(written.entries.map((entry) => entry.file)).not.toContain(a);
@@ -249,17 +295,18 @@ describe("the carry-over ledger", () => {
 
   it("is read from the fetch directory by the selector, and a refused ledger leaves the selection by impact as it is", () => {
     const directory = temporary();
-    fs.writeFileSync(path.join(directory, RUNS_FILE), JSON.stringify([{ id: RUN, headSha: PROVEN_HEAD }]));
+    fs.writeFileSync(path.join(directory, RUNS_FILE), JSON.stringify([{ id: RUN, headSha: PROVEN_HEAD, attempt: 1 }]));
     fs.writeFileSync(path.join(directory, SOURCES_FILE), JSON.stringify({ critical: RUN, takeoff: RUN }));
     fs.writeFileSync(ledgerPath(directory, "critical"), JSON.stringify(ledger()));
-    fs.writeFileSync(ledgerPath(directory, "takeoff"), JSON.stringify(ledger({ suite: "takeoff" }, everyJourney().filter((entry) => entry.suite === "takeoff"))));
+    fs.writeFileSync(ledgerPath(directory, "takeoff"), JSON.stringify(ledger({ suite: "takeoff", job: "army-takeoff" }, everyJourney().filter((entry) => entry.suite === "takeoff"))));
     const request = { event: "pull_request", base: BASE, paths: [sharedPath], repositoryFiles, prHead: HEAD, pullRequest: PR, carryDirectory: directory,
-      changedSince: () => ["docs/README.md"] };
+      runtime: RUNTIME, changedSince: () => ["docs/README.md"] };
     const carried = selectFromRepository(root, request);
     expect(carried).toMatchObject({ mode: "none", fullOnly: { mode: "none" }, carryOver: { applied: true, pullRequest: PR } });
     expect(carried.carried).toHaveLength(everyJourney().length);
     // The tree this checkout tests goes with the selection, for the ledger entries of this run.
     expect(carried.carryOver?.tree).toBe(spawnSync("git", ["rev-parse", "HEAD^{tree}"], { cwd: root, encoding: "utf8" }).stdout.trim());
+    expect(carried.carryOver?.runtime).toBe(RUNTIME);
 
     fs.writeFileSync(ledgerPath(directory, "critical"), JSON.stringify(ledger({ pullRequest: PR + 1 })));
     const partly = selectFromRepository(root, request);
@@ -318,39 +365,43 @@ describe("the paths changed since a proof, on a checkout", () => {
     const proven = { base: m1, head: pr1, tree: provenTree };
     const current = { base: m2, head: pr2 };
     const mergeBases = { [pairKey(proven)]: c0, [pairKey(current)]: m2 };
-    const union = ["a.txt", "b.txt"];
     // The checkout is the tree GitHub tests for the current pair (pr2 already contains m2).
     expect(gitChangedSince(repository, current, mergeBases)(proven)).toEqual(["a.txt"]);
-    // A rebuild that is not the recorded tree (GitHub merged otherwise), or no recorded tree: the diffs stand.
-    expect(gitChangedSince(repository, current, mergeBases)({ ...proven, tree: run("rev-parse", "HEAD^{tree}") })?.sort()).toEqual(union);
-    expect(gitChangedSince(repository, current, mergeBases)({ base: m1, head: pr1 })?.sort()).toEqual(union);
-    // A checkout that is not the tree tested now leaves the rebuild untrusted too.
+    // A rebuild that is not the recorded tree (GitHub merged otherwise): not verified, nothing carried.
+    expect(gitChangedSince(repository, current, mergeBases)({ ...proven, tree: run("rev-parse", "HEAD^{tree}") })).toBeNull();
+    // No merge base for a pair: nothing carried.
+    expect(gitChangedSince(repository, current, { [pairKey(current)]: m2 })(proven)).toBeNull();
+    // A checkout that is not the tree tested now leaves the rebuild unverified too.
     run("checkout", "-q", "--detach", m1);
-    expect(gitChangedSince(repository, current, mergeBases)(proven)?.sort()).toEqual(union);
+    expect(gitChangedSince(repository, current, mergeBases)(proven)).toBeNull();
   });
 
-  it("counts what only the merge base changed when the tree is not rebuilt, and reads nothing without a merge base", () => {
-    // Only the fallback: the entries record no tree. A repository where the pull request head moved without
-    // changing its tree, and its merge base changed p: a merge of the base branch followed by a revert. Neither
-    // the base nor the head diff names p.
+  it("names the path a rename on the pull request moves the base branch's change to", () => {
+    // The pull request renames a.ts to b.ts; the base branch then changes a.ts. The merge applies that change to
+    // b.ts: the tested trees differ at b.ts, while the diffs of bases and heads name only a.ts.
     const { repository, run } = repositoryWithGit();
-    fs.writeFileSync(path.join(repository, "p.txt"), "Y\n");
-    run("add", "p.txt");
+    const lines = Array.from({ length: 20 }, (_, index) => `export const line${index} = ${index};`);
+    write(repository, "a.ts", `${lines.join("\n")}\n`);
+    run("add", ".");
     run("commit", "-q", "-m", "c0");
-    const older = run("rev-parse", "HEAD");
-    fs.writeFileSync(path.join(repository, "p.txt"), "X\n");
-    run("commit", "-q", "-am", "c1");
-    const base = run("rev-parse", "HEAD");
-    run("commit", "-q", "--allow-empty", "-m", "e1");
-    const provenHead = run("rev-parse", "HEAD");
-    run("commit", "-q", "--allow-empty", "-m", "e2");
-    const head = run("rev-parse", "HEAD");
-    const proven = { base, head: provenHead };
-    const current = { base, head };
-    const since = gitChangedSince(repository, current, { [pairKey(proven)]: base, [pairKey(current)]: older });
-    expect(since(proven)).toEqual(["p.txt"]);
-    expect(gitChangedSince(repository, current, { [pairKey(current)]: older })(proven)).toBeNull();
-    expect(gitChangedSince(repository, current, { [pairKey(proven)]: base, [pairKey(current)]: base })(proven)).toEqual([]);
+    const c0 = run("rev-parse", "HEAD");
+    run("checkout", "-q", "-b", "pr");
+    run("mv", "a.ts", "b.ts");
+    run("commit", "-q", "-m", "rename");
+    const pr1 = run("rev-parse", "HEAD");
+    run("checkout", "-q", "main");
+    write(repository, "a.ts", `${lines.map((line, index) => (index === 3 ? "export const line3 = 33;" : line)).join("\n")}\n`);
+    run("commit", "-q", "-am", "main changes a");
+    const m2 = run("rev-parse", "HEAD");
+    // The merge commit GitHub tests now: m2 with the pull request's head, unchanged since the proof.
+    run("checkout", "-q", "--detach", m2);
+    run("merge", "-q", "--no-edit", pr1);
+    expect(fs.readFileSync(path.join(repository, "b.ts"), "utf8")).toContain("line3 = 33");
+    const proven = { base: c0, head: pr1, tree: run("rev-parse", `${pr1}^{tree}`) };
+    const current = { base: m2, head: pr1 };
+    const since = gitChangedSince(repository, current, { [pairKey(proven)]: c0, [pairKey(current)]: c0 });
+    expect(since(proven)).toEqual(["b.ts"]);
+    expect(run("diff", "--name-only", c0, m2)).toBe("a.ts");
   });
 });
 
@@ -388,7 +439,7 @@ describe("the fetch of the ledger", () => {
         fs.mkdirSync(directory, { recursive: true });
         fs.writeFileSync(path.join(directory, "ledger.json"), JSON.stringify({ entries: [everyJourney()[0]] }));
       } });
-    expect(result.runs).toEqual([{ id: 497, headSha: "7".repeat(40) }, { id: 496, headSha: "6".repeat(40) }]);
+    expect(result.runs).toEqual([{ id: 497, headSha: "7".repeat(40), attempt: 1 }, { id: 496, headSha: "6".repeat(40), attempt: 1 }]);
     expect(result.ledgers).toEqual({ critical: 496 });
     expect(JSON.parse(fs.readFileSync(path.join(out, SOURCES_FILE), "utf8"))).toEqual({ critical: 496 });
     // The merge bases of the current pair and of every entry's pair.
@@ -400,6 +451,24 @@ describe("the fetch of the ledger", () => {
     // The expired archive is never downloaded, nor anything of the other pull request, the fork or the later run.
     expect(calls).not.toContain(`${api}/zip/497`);
     expect(calls.filter((url) => /runs\/(?:501|499|498)\//u.test(url))).toEqual([]);
+  });
+
+  it("reads nothing older than a rerun that left no ledger", async () => {
+    const out = temporary();
+    const calls: string[] = [];
+    const routes: Record<string, Route> = {
+      [`${api}/repos/${OWN}/actions/runs/500`]: { body: { workflow_id: 9 } },
+      [`${api}/repos/${OWN}/actions/workflows/9/runs?event=pull_request&branch=x&per_page=100`]: { body: runs([run(497, { run_attempt: 2 }), run(496)]) },
+      [`${api}/repos/${OWN}/actions/runs/497/artifacts?name=army-critical-ledger&per_page=10`]: { body: { artifacts: [] } },
+      [`${api}/repos/${OWN}/actions/runs/497/artifacts?name=army-takeoff-ledger&per_page=10`]: { body: { artifacts: [] } },
+    };
+    const logged: string[] = [];
+    const result = await fetchLedgers({ api, repository: OWN, token: "t", runId: 500, pullRequest: PR, headRepository: OWN, headRef: "x", out,
+      current: { base: BASE, head: HEAD }, fetcher: fetcher(routes, calls), log: (line) => logged.push(line) });
+    expect(result.runs[0]).toEqual({ id: 497, headSha: "7".repeat(40), attempt: 2 });
+    expect(result.ledgers).toEqual({});
+    expect(calls.filter((url) => url.includes("/runs/496/"))).toEqual([]);
+    expect(logged).toContain("critical: run 497 is at attempt 2 and left no ledger; nothing older is read.");
   });
 
   it("throws on an API failure, which the step reports as nothing to carry", async () => {
@@ -420,8 +489,18 @@ describe("the workflow around the ledger", () => {
     expect(step).toContain("timeout 120 \\\n");
     expect(step).toMatch(/\|\| \{ rm -f [^\n]*; echo "::notice/u);
     expect(step).toContain("timeout-minutes: 4");
+    expect(step).toContain('echo "ARMY_CARRY_DEADLINE=');
     for (const suite of ["critical", "takeoff"]) {
       expect(workflow).toContain(`\n          name: army-${suite}-ledger\n`);
     }
+    // A ledger that cannot be uploaded costs the next push its carry-over, never this check its verdict.
+    const uploads = workflow.split("- name: Retain the carry-over ledger\n").slice(1);
+    expect(uploads).toHaveLength(2);
+    for (const upload of uploads) expect(upload.slice(0, upload.indexOf("uses:"))).toContain("continue-on-error: true");
+    // The runner the shards get is the runtime the selection and the ledgers record.
+    expect(workflow).toContain("\nenv:\n  ARMY_RUNTIME: runner=${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}\n");
+    expect(workflow.match(/runs-on: \$\{\{ vars\.CI_LARGE_RUNNER \|\| 'ubuntu-24\.04' \}\}/gu)?.length).toBeGreaterThan(0);
+    expect(workflow).not.toMatch(/runs-on: \$\{\{ vars\.(?!CI_LARGE_RUNNER \|\| 'ubuntu-24\.04' \}\})/u);
+    expect(select).toContain('--runtime "$ARMY_RUNTIME"');
   });
 });

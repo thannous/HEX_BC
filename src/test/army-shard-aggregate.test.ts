@@ -96,6 +96,8 @@ type UnitOptions = {
   summary?: Record<string, number>;
   /** Other evidence files of the unit, by relative path. */
   files?: Record<string, string>;
+  /** The e2e manifest each phase retains beside its report: by default, source and build unchanged during the run. */
+  phaseManifest?: Record<string, unknown>;
 };
 
 /** Writes a unit's evidence as the runner does: phase reports, then the inventory, then manifest.json. */
@@ -120,6 +122,7 @@ function writeUnit(options: UnitOptions) {
     const summary = { discovered: results.length + unselected.length, selected: results.length, executed: results.length, passed: results.length,
       failed: 0, interrupted: 0, flaky: 0, skipped: 0, ...(options.summary ?? {}) };
     write(`${phase}/report.json`, `${JSON.stringify({ schemaVersion: 1, run: { exitCode: 0, errors: [], summary, results: [...results, ...unselected] } }, null, 2)}\n`);
+    write(`${phase}/manifest.json`, `${JSON.stringify(options.phaseManifest ?? { source: { changedDuringRun: false }, productionBuild: { changedDuringRun: false } })}\n`);
   }
   for (const { phase, status } of options.calcV3?.phases ?? []) {
     if (status === "passed") write(`${phase}/sdk/report.json`, JSON.stringify({ run: {
@@ -867,29 +870,37 @@ describe("TesterArmy carry-over ledger", () => {
   const BASE = "b".repeat(40);
   const PR_HEAD = "d".repeat(40);
   const RUN = 900;
-  const OLD = { base: "e".repeat(40), head: "f".repeat(40), runId: 800 };
+  const TREE = "1".repeat(40);
+  const RUNTIME = "runner=ubuntu-24.04";
+  const OLD = { base: "e".repeat(40), head: "f".repeat(40), runId: 800, runAttempt: 1, tree: "2".repeat(40), runtime: RUNTIME };
   const D = "e2e/army/critical/d.e2e.ts";
+  const carryOver = { head: PR_HEAD, tree: TREE, runtime: RUNTIME, pullRequest: 7, applied: true, reason: "test", dropped: [] };
   const prSelection = (overrides: Record<string, unknown> = {}) => criticalSelection({
-    base: BASE, head: REVISION, carryOver: { head: PR_HEAD, pullRequest: 7, applied: true, reason: "test", dropped: [] },
+    base: BASE, head: REVISION, carryOver,
     carried: [{ file: D, suite: "critical", provenAt: OLD }, { file: "e2e/army/takeoff/t.e2e.ts", suite: "takeoff", provenAt: OLD }], ...overrides,
   });
-  const entry = (file: string) => ({ file, suite: "critical", base: BASE, head: PR_HEAD, runId: RUN });
-  const ledgerOf = (input: AggregateInput) => aggregateLedger(input, aggregateEvidence(input), RUN);
+  const entry = (file: string) => ({ file, suite: "critical", base: BASE, head: PR_HEAD, runId: RUN, runAttempt: 2, tree: TREE, runtime: RUNTIME });
+  const ledgerOf = (input: AggregateInput, runtime: string | undefined = RUNTIME) =>
+    aggregateLedger(input, aggregateEvidence(input), { id: RUN, attempt: 2, runtime });
 
-  it("records every journey file a green run proved at its base and head, and passes the carried ones on", () => {
+  it("records every journey file a green run proved at its base, head, tree, runtime and attempt, and passes the carried ones on", () => {
     writeCriticalShards();
-    expect(ledgerOf(critical(prSelection()))).toEqual({ schemaVersion: "army-carry-ledger-1", suite: "critical", pullRequest: 7, runId: RUN,
+    expect(ledgerOf(critical(prSelection()))).toEqual({ schemaVersion: "army-carry-ledger-2", suite: "critical", pullRequest: 7, runId: RUN,
+      runAttempt: 2, job: "army-critical",
       entries: [entry(A), entry(B), entry(C), { file: D, suite: "critical", ...OLD }].sort((x, y) => x.file.localeCompare(y.file)) });
   });
 
-  it("records the tree the run tested, and keeps the tree of a carried proof", () => {
-    writeCriticalShards();
-    const tree = "1".repeat(40);
-    const oldTree = "2".repeat(40);
-    const selection = prSelection({ carryOver: { head: PR_HEAD, tree, pullRequest: 7, applied: true, reason: "test", dropped: [] },
-      carried: [{ file: D, suite: "critical", provenAt: { ...OLD, tree: oldTree } }] });
-    expect(ledgerOf(critical(selection))?.entries).toEqual([{ ...entry(A), tree }, { ...entry(B), tree }, { ...entry(C), tree },
-      { file: D, suite: "critical", ...OLD, tree: oldTree }].sort((x, y) => x.file.localeCompare(y.file)));
+  it("proves nothing from a shard whose source or production build changed during a phase, red as it is", () => {
+    for (const changed of [{ source: { changedDuringRun: true }, productionBuild: { changedDuringRun: false } },
+      { source: { changedDuringRun: false }, productionBuild: { changedDuringRun: true } }, { source: { changedDuringRun: false } }]) {
+      fs.rmSync(evidence, { recursive: true, force: true });
+      // The runner keeps the report of the phase it then fails: every journey of shard 1 passed in it.
+      writeCriticalShards(undefined, (index) => (index === 1
+        ? { phaseManifest: changed, extra: { status: "failed", phases: [{ phase: "critical", status: "failed", serverMode: "production", result: {} }] } } : {}));
+      const input = critical(prSelection());
+      expect(aggregateEvidence(input).status, JSON.stringify(changed)).toBe("failed");
+      expect(ledgerOf(input)?.entries.map((ledger) => ledger.file), JSON.stringify(changed)).toEqual([B, D].sort());
+    }
   });
 
   it("leaves out a journey that failed, passed only on its retry or ran in quarantine, and keeps the rest of a red run", () => {
@@ -937,15 +948,21 @@ describe("TesterArmy carry-over ledger", () => {
     expect(ledgerOf(input)?.entries).toEqual([{ file: D, suite: "critical", ...OLD }]);
   });
 
-  it("writes no ledger for a push, a selection without a pull request head or one made for another commit", () => {
+  it("writes no ledger for a push, a selection without a pull request head, tested tree or runtime, or one made for another commit or runner", () => {
     writeCriticalShards();
     for (const [label, selection] of [
       ["push", prSelection({ event: "push" })],
       ["forced", prSelection({ carryOver: undefined })],
       ["no base", prSelection({ base: null })],
       ["another commit", prSelection({ head: "c".repeat(40) })],
+      ["no tree", prSelection({ carryOver: { ...carryOver, tree: undefined } })],
+      ["no runtime", prSelection({ carryOver: { ...carryOver, runtime: undefined } })],
     ] as const) expect(ledgerOf(critical(selection)), label).toBeNull();
-    expect(aggregateLedger(critical(prSelection()), aggregateEvidence(critical(prSelection())), Number.NaN)).toBeNull();
+    // The runner the shards were given is read again by the aggregate job: another one writes nothing.
+    expect(ledgerOf(critical(prSelection()), "runner=large-16")).toBeNull();
+    expect(aggregateLedger(critical(prSelection()), aggregateEvidence(critical(prSelection())), { id: RUN, attempt: 1, runtime: undefined })).toBeNull();
+    expect(aggregateLedger(critical(prSelection()), aggregateEvidence(critical(prSelection())), { id: Number.NaN, attempt: 1, runtime: RUNTIME })).toBeNull();
+    expect(aggregateLedger(critical(prSelection()), aggregateEvidence(critical(prSelection())), { id: RUN, attempt: 0, runtime: RUNTIME })).toBeNull();
   });
 
   it("writes the ledger of a red run on the command line and hands its path to the workflow", () => {
@@ -956,7 +973,7 @@ describe("TesterArmy carry-over ledger", () => {
     const ledger = path.join(directory, "ledger", "ledger.json");
     const run = spawnSync(process.execPath, [AGGREGATOR, "critical", "--plan", selection, "--evidence", evidence, "--out", out,
       "--results", "army-select=success,army-critical-shard=failure", "--revision", REVISION, "--ledger", ledger], {
-      cwd: root, encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: "", GITHUB_RUN_ID: String(RUN) }, windowsHide: true,
+      cwd: root, encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: "", GITHUB_RUN_ID: String(RUN), GITHUB_RUN_ATTEMPT: "2", ARMY_RUNTIME: RUNTIME }, windowsHide: true,
     });
     expect(run.status).toBe(1);
     expect(fs.readFileSync(output, "utf8")).toContain(`ledger=${ledger}\n`);

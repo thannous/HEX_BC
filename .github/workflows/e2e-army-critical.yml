@@ -57,6 +57,11 @@ on:
 permissions:
   contents: read
 
+# The runner the shards get (their runs-on): a journey proven on another runner
+# is not carried over (select-journeys.ts --runtime, aggregate-shards.ts --ledger).
+env:
+  ARMY_RUNTIME: runner=${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
+
 concurrency:
   group: army-critical-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && 'main-push' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -172,6 +177,9 @@ jobs:
       # with this job's token (actions: read). Any failure, a fork's pull
       # request included, leaves nothing to carry: never a failed job.
       # The script gives up after 90 s; `timeout` bounds it even if it hangs.
+      # ARMY_CARRY_DEADLINE then bounds the whole carry-over: past it, the
+      # selector (run twice, before and after the decision model) fetches no
+      # commit and the proofs it cannot verify are not carried.
       - name: Read the carry-over ledger of this pull request's earlier runs
         id: carry
         if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'army-full')
@@ -183,6 +191,7 @@ jobs:
           PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
           PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
+          echo "ARMY_CARRY_DEADLINE=$(( $(date +%s) + 150 ))" >> "$GITHUB_ENV"
           PR_BASE_SHA="$(git rev-parse --verify --quiet 'HEAD^1' || true)" timeout 120 \
             node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/carry-ledger.ts fetch --out "$RUNNER_TEMP/army-carry" \
             || { rm -f "$RUNNER_TEMP/army-carry/critical.json" "$RUNNER_TEMP/army-carry/takeoff.json"; echo "::notice title=TesterArmy carry-over::Ledger not read; the selection by impact stands."; }
@@ -211,7 +220,7 @@ jobs:
               else
                 # The head and number the checks record in their ledger; the
                 # journeys an earlier run proved and nothing since reaches do not run.
-                args+=(--base "$(git rev-parse 'HEAD^1')" --head "$(git rev-parse HEAD)" --pr-head "$PR_HEAD_SHA" --pull-request "$PR_NUMBER")
+                args+=(--base "$(git rev-parse 'HEAD^1')" --head "$(git rev-parse HEAD)" --pr-head "$PR_HEAD_SHA" --pull-request "$PR_NUMBER" --runtime "$ARMY_RUNTIME")
                 if [[ -d "$RUNNER_TEMP/army-carry" ]]; then args+=(--carry "$RUNNER_TEMP/army-carry"); fi
               fi
               ;;
@@ -939,7 +948,10 @@ jobs:
       # A pull request's proven journeys, red run included: the next run of the
       # pull request reads them (army-select, "Read the carry-over ledger").
       - name: Retain the carry-over ledger
+        id: ledger_upload
         if: always() && steps.aggregate.outputs.ledger != ''
+        # Without it the next push carries nothing: never a red check.
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: army-critical-ledger
@@ -1063,7 +1075,10 @@ jobs:
           # A rerun replaces the artifact of the attempt before it: the name stays unique.
           overwrite: true
       - name: Retain the carry-over ledger
+        id: ledger_upload
         if: always() && steps.aggregate.outputs.ledger != ''
+        # Without it the next push carries nothing: never a red check.
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: army-takeoff-ledger
