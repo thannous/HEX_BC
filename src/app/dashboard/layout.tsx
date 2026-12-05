@@ -6,7 +6,7 @@ import { NavigationFeedbackProvider } from "@/components/navigation/NavigationFe
 import { CommandPaletteLoader } from "@/components/navigation/CommandPaletteLoader";
 import { UserProvider } from "@/lib/auth/user-context";
 import { readAiRequestDefaultSource } from "@/lib/ai/request-settings-server";
-import { WebVitalsReporter } from "@/components/performance/WebVitalsReporter";
+import { WebVitalsReporterLoader } from "@/components/performance/WebVitalsReporterLoader";
 import { isAssistantEnabled } from "@/lib/assistant/model";
 import { getSupabase, getUserContext } from "@/lib/auth/server";
 import { readActiveTenantMembership } from "@/lib/auth/tenant-context";
@@ -59,7 +59,7 @@ export default async function DashboardLayout({
         </AssistantDock>
       </NavigationFeedbackProvider>
       <CommandPaletteLoader />
-      <WebVitalsReporter buildId={appBuildId} />
+      <WebVitalsReporterLoader buildId={appBuildId} />
     </UserProvider>
   );
 }
