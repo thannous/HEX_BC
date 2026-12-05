@@ -206,11 +206,15 @@
 
 .sidebarNav { min-block-size: 0; overflow-y: auto; }
 .sidebarList { display: grid; gap: var(--space-1); }
+.sidebarItem { position: relative; }
+/* The page's link covers its whole row: one target, while its name stays the label alone. */
+.sidebarLink { color: inherit; outline: none; }
+.sidebarLink::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .sidebarItem:hover { background: var(--muted); }
 .sidebarItem[data-active="true"] { background: color-mix(in oklab, var(--primary) 8%, var(--surface)); }
 .sidebarItem[data-active="true"] .mark { background: var(--primary); color: var(--on-dark); }
 .sidebarItem[data-active="true"] .itemLabel { color: var(--primary); font-weight: var(--font-weight-semibold); }
-.sidebarItem:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.sidebarItem:has(.sidebarLink:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
 
 /* ---------- content column and status bar ---------- */
 

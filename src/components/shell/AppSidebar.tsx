@@ -35,23 +35,24 @@ export function AppSidebar({ group, pathname, tenantName }: {
           {group.items.map(item => {
             const descriptionId = item.description ? `app-sidebar-${(item.navId ?? item.href).replace(/[^a-z0-9]+/giu, "-")}` : undefined;
             return (
-              <li key={item.navId ?? item.href}>
-                <Link
-                  href={item.href}
-                  prefetch={false}
-                  aria-label={item.label}
-                  aria-describedby={descriptionId}
-                  aria-current={isDashboardNavPage(pathname, item.href, item.navId) ? "page" : undefined}
-                  data-active={isDashboardNavItemActive(pathname, item.href, item.navId) || undefined}
-                  title={item.title}
-                  className={styles.sidebarItem}
-                >
-                  <span className={styles.mark} aria-hidden="true">{item.icon}</span>
-                  <span className={styles.itemText}>
-                    <span className={styles.itemLabel}>{item.label}</span>
-                    {item.description ? <span id={descriptionId} className={styles.itemDescription}>{item.description}</span> : null}
-                  </span>
-                </Link>
+              // The link holds the page's name only, so its accessible name is its visible text; the line under it
+              // describes it. The link's area stretches over the whole row, which stays one target.
+              <li key={item.navId ?? item.href} className={styles.sidebarItem}
+                data-active={isDashboardNavItemActive(pathname, item.href, item.navId) || undefined}>
+                <span className={styles.mark} aria-hidden="true">{item.icon}</span>
+                <span className={styles.itemText}>
+                  <Link
+                    href={item.href}
+                    prefetch={false}
+                    aria-describedby={descriptionId}
+                    aria-current={isDashboardNavPage(pathname, item.href, item.navId) ? "page" : undefined}
+                    title={item.title}
+                    className={cn(styles.itemLabel, styles.sidebarLink)}
+                  >
+                    {item.label}
+                  </Link>
+                  {item.description ? <span id={descriptionId} className={styles.itemDescription}>{item.description}</span> : null}
+                </span>
               </li>
             );
           })}
