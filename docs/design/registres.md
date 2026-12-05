@@ -23,6 +23,7 @@ La direction « Papier & instruments » a deux registres. Un écran en choisit u
 | `.typo-meta`, `.typo-data` | La ligne méta (mono 11, capitales) ; les quantités, repères et sources (mono 12, tabulaire). | `<span className="typo-data">48,60 ml</span>` |
 | `.register-table` | Un tableau dans une carte : en-têtes méta, lignes d'une ligne, filets, colonnes alignées sur la marge de la carte. `data-figure` aligne un chiffre à droite, `data-sticky` fige une colonne. | `<table className="register-table" data-register="atelier">` |
 | `Workspace` et ses parties | L'écran d'outil : plan plein cadre, panneaux, onglets, bandeau, note, barre d'outils, contenu `workspaceContent`. | Voir [workspace.md](workspace.md) |
+| `WorkspaceNav`, `WorkspaceToolAction`, `endResize`, `useWorkspaceFreeArea` | Les écrans d'un outil en onglets-liens ; une décision en toutes lettres avec sa touche ; une colonne de résultats élargissable ; le document ajusté à la partie libre du canvas. | `<WorkspaceNav label="Écrans du labo" items={…} />`, `<WorkspaceToolAction shortcut="G" primary>Bon</WorkspaceToolAction>` |
 
 ## La règle
 

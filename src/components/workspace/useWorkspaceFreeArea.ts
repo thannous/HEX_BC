@@ -1,0 +1,96 @@
+"use client";
+
+import * as React from "react";
+
+/** How far the uncovered part of the canvas lies from each edge of the measured element, in pixels. */
+export type WorkspaceFreeArea = { top: number; right: number; bottom: number; left: number };
+
+type Box = { left: number; top: number; right: number; bottom: number };
+
+const area = (box: Box) => Math.max(0, box.right - box.left) * Math.max(0, box.bottom - box.top);
+
+/**
+ * Cuts `free` around `part` on the side that keeps the most room: a column beside the drawing takes its width, a
+ * row along the top (the tabs, a collapsed panel's heading) or along the bottom (the toolbar, the sheets) its height.
+ */
+function cutAround(free: Box, part: Box, gap: number): Box {
+  if (part.right <= free.left || part.left >= free.right || part.bottom <= free.top || part.top >= free.bottom) return free;
+  const candidates: Box[] = [
+    { ...free, right: Math.min(free.right, part.left - gap) },
+    { ...free, left: Math.max(free.left, part.right + gap) },
+    { ...free, bottom: Math.min(free.bottom, part.top - gap) },
+    { ...free, top: Math.max(free.top, part.bottom + gap) },
+  ];
+  return candidates.reduce((best, candidate) => (area(candidate) > area(best) ? candidate : best));
+}
+
+/** The floating parts of a Workspace: what its slots hold, not the slots (an empty cell covers nothing). */
+function floatingParts(root: Element): Element[] {
+  return [...root.querySelectorAll("[data-workspace-slot] > *")].filter((part) => (
+    part.getAttribute("role") !== "separator"
+    && (typeof (part as HTMLElement).checkVisibility !== "function" || (part as HTMLElement).checkVisibility())
+  ));
+}
+
+export function measureWorkspaceFreeArea(element: HTMLElement): WorkspaceFreeArea | null {
+  const bounds = element.getBoundingClientRect();
+  const root = element.closest("[data-workspace]");
+  if (!root || bounds.width === 0 || bounds.height === 0) return null;
+  const overlay = root.querySelector("[data-workspace-overlay]");
+  const gap = overlay ? Number.parseFloat(getComputedStyle(overlay).paddingInlineStart) || 0 : 0;
+  let free: Box = { left: bounds.left + gap, top: bounds.top + gap, right: bounds.right - gap, bottom: bounds.bottom - gap };
+  // The largest parts first: they decide the shape, the small ones only trim it.
+  const parts = floatingParts(root).map((part) => part.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0)
+    .sort((left, right) => area(right) - area(left));
+  for (const part of parts) free = cutAround(free, part, gap);
+  return {
+    top: Math.round(free.top - bounds.top),
+    right: Math.round(bounds.right - free.right),
+    bottom: Math.round(bounds.bottom - free.bottom),
+    left: Math.round(free.left - bounds.left),
+  };
+}
+
+const same = (left: WorkspaceFreeArea | null, right: WorkspaceFreeArea | null) => left !== null && right !== null
+  && left.top === right.top && left.right === right.right && left.bottom === right.bottom && left.left === right.left;
+
+/**
+ * The part of a Workspace's canvas that no floating part covers, as distances from the edges of `ref`'s element
+ * (an element filling the canvas): under the top row and its notes, above the toolbar, beside the open columns.
+ * A document laid out in it (fitted, centred) stays in view, and still runs under the tools once panned or zoomed.
+ * It follows the parts as they open, collapse, appear and resize; null until measured.
+ */
+export function useWorkspaceFreeArea(ref: React.RefObject<HTMLElement | null>): WorkspaceFreeArea | null {
+  const [free, setFree] = React.useState<WorkspaceFreeArea | null>(null);
+  React.useLayoutEffect(() => {
+    const element = ref.current;
+    const root = element?.closest("[data-workspace]");
+    if (!element || !root) return;
+    const measure = () => {
+      const next = measureWorkspaceFreeArea(element);
+      setFree((current) => (same(current, next) ? current : next));
+    };
+    const resize = new ResizeObserver(measure);
+    const observeParts = () => {
+      resize.disconnect();
+      resize.observe(element);
+      for (const part of floatingParts(root)) resize.observe(part);
+    };
+    // A part that appears or leaves (a note, a panel) changes the area without resizing anything observed.
+    const mutation = new MutationObserver((records) => {
+      if (records.some((record) => record.target instanceof Element && record.target.matches("[data-workspace-slot], [data-workspace-overlay], [data-workspace-overlay] > *"))) {
+        observeParts();
+        measure();
+      }
+    });
+    const overlay = root.querySelector("[data-workspace-overlay]");
+    if (overlay) mutation.observe(overlay, { childList: true, subtree: true });
+    observeParts();
+    measure();
+    return () => {
+      resize.disconnect();
+      mutation.disconnect();
+    };
+  }, [ref]);
+  return free;
+}

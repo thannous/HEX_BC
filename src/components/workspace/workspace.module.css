@@ -66,9 +66,10 @@
   pointer-events: auto;
 }
 
-/* The tab strip scrolls sideways, so it may shrink; below 12rem the strip wraps instead. */
+/* The tabs ask for their whole width, so the strip wraps under them before a tab is cut; only tabs wider than the
+   row itself shrink and scroll sideways. */
 .top {
-  flex: 1 1 12rem;
+  flex: 1 1 auto;
   align-items: start;
 }
 
@@ -78,11 +79,16 @@
   margin-inline-start: auto;
 }
 
-/* Centred over the canvas, under the top row: only the note takes the pointer. */
+/* Centred over the canvas, under the top row: only the notes take the pointer, stacked when there are several. */
 .notice {
   grid-area: notice;
-  align-items: start;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--workspace-inset);
+}
+
+.notice > * {
+  max-inline-size: 100%;
 }
 
 .start,
@@ -96,9 +102,43 @@
   inline-size: var(--workspace-panel-width-start);
 }
 
+/* --workspace-end-size: the width a screen keeps for a resizable end column (Workspace `endResize`). */
 .end {
+  position: relative;
   grid-area: end;
-  inline-size: var(--workspace-panel-width-end);
+  inline-size: var(--workspace-end-size, var(--workspace-panel-width-end));
+}
+
+/* Along the end column's start edge, in the gap between it and the canvas: a grip that turns to a Bleu line while
+   it is hovered, dragged or focused. */
+.endSeparator {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(-1 * var(--workspace-inset));
+  inline-size: var(--workspace-inset);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.endSeparator::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: 3px;
+  block-size: 2.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+  translate: -50% -50%;
+}
+
+.endSeparator:is(:hover, :active, :focus-visible)::after {
+  block-size: 100%;
+  background: var(--brand-blue);
+}
+
+.endSeparator:focus-visible {
+  outline: none;
 }
 
 .bottom {
@@ -114,7 +154,7 @@
   }
 
   .end {
-    inline-size: var(--workspace-panel-width-end-compact);
+    inline-size: var(--workspace-end-size, var(--workspace-panel-width-end-compact));
   }
 }
 
@@ -140,6 +180,10 @@
     justify-content: end;
   }
 
+  .endSeparator {
+    display: none;
+  }
+
   .overlay:not(:has(> .end)) > .start,
   .overlay:not(:has(> .start)) > .end {
     grid-column: 1 / -1;
@@ -157,6 +201,20 @@
       "start"
       "end"
       "bottom";
+  }
+
+  /* No keyboard to hint at on a phone: the worded actions keep their room (the key stays announced). */
+  .toolKey {
+    display: none;
+  }
+
+  /* Four worded actions fit a 390px phone without scrolling the toolbar: the words carry them, not the icons. */
+  .toolAction {
+    padding-inline: var(--space-2);
+  }
+
+  .toolAction svg {
+    display: none;
   }
 }
 
@@ -195,7 +253,8 @@
   min-inline-size: 0;
   margin: 0;
   font-family: var(--font-body-family);
-  font-size: var(--type-body);
+  /* The atelier register's panel title, Geist 13 / 600 (docs/design/registres.md). */
+  font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-snug);
 }
@@ -285,6 +344,11 @@
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-4);
+}
+
+/* Content that runs to the panel's edges: side-by-side columns, a register table with its own edge. */
+.contentBodyFlush {
+  padding: 0;
 }
 
 .contentSection {
@@ -436,8 +500,11 @@
   display: flex;
   gap: var(--space-1);
   min-inline-size: 0;
+  margin: 0;
+  padding: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  list-style: none;
   scrollbar-width: thin;
 }
 
@@ -455,7 +522,7 @@
   color: var(--foreground);
 }
 
-.tabItem:has([data-selected]) {
+.tabItem:has(:is([data-selected], [aria-current="page"])) {
   background: var(--secondary);
   color: var(--foreground);
 }
@@ -480,8 +547,14 @@
   outline-offset: -2px;
 }
 
-.tab[data-selected] {
+.tab:is([data-selected], [aria-current="page"]) {
   font-weight: var(--font-weight-medium);
+}
+
+/* WorkspaceNav: the screens of a tool, as links drawn like the document tabs. */
+a.tab {
+  min-block-size: 2rem;
+  text-decoration: none;
 }
 
 .tabLabel {
@@ -553,6 +626,71 @@
   pointer-events: none;
 }
 
+/* WorkspaceToolAction: a worded action of the toolbar (« Passer »), its key as a mono hint; the screen's primary
+   one in ink. */
+.toolAction {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 2.25rem;
+  padding-inline: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.toolAction:hover {
+  background: var(--muted);
+}
+
+.toolAction[data-primary] {
+  background: var(--action-primary);
+  color: var(--action-primary-foreground);
+}
+
+.toolAction[data-primary]:hover {
+  background: var(--action-primary-hover);
+}
+
+.toolAction[data-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.toolAction svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  pointer-events: none;
+}
+
+.toolKey {
+  padding-inline: var(--space-1);
+  border: var(--border-width-thin) solid currentColor;
+  border-radius: var(--radius-tag);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-regular);
+  opacity: 0.7;
+}
+
+/* WorkspaceToolbarText: a reading between tools, « Page 2 / 5 ». */
+.toolbarText {
+  flex: none;
+  padding-inline: var(--space-2);
+  color: var(--muted-foreground);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-2xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .toolbarSeparator {
   flex: none;
   align-self: stretch;
@@ -577,6 +715,7 @@
   .panelToggle,
   .tabItem,
   .tool,
+  .toolAction,
   .contentRow {
     transition:
       background-color 120ms ease,
