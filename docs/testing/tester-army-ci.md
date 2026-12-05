@@ -110,7 +110,8 @@ de sélection le liste sous « Parcours reportés » avec son run de preuve.
 Une erreur de lecture, plus de 90 s d’API, un commit introuvable, un ledger
 d’une autre PR, d’une fork ou d’un autre schéma relancent la sélection par
 impact complète. Le label
-`army-full` ignore les ledgers. Full rejoue tous les parcours sur `main` après
+`army-full` ignore les ledgers. Pour vérifier un report, ouvrir le run de
+preuve cité dans le résumé de sélection. Full rejoue tous les parcours sur `main` après
 la fusion. Les phases calc-v3 ne sont pas reportées : leurs preuves sont des
 phases, et la phase `journeys` fournit le reçu des parcours partagés du même
 run.
