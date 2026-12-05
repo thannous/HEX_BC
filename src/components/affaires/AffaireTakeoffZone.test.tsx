@@ -174,7 +174,8 @@ describe("AffaireTakeoffZone", () => {
       referencesOmitted: [{ name: "CCTP scanné.pdf", reason: "no_text" }],
       referencesWithheld: [{ name: "CCTP lot 9.pdf", passages: 3 }, { name: "CCTP lot 11.pdf", passages: 0, unreadPages: 4 }] } }));
     expect(screen.getByText("Plans retenus")).toBeInTheDocument();
-    expect(within(screen.getByRole("list", { name: "Pièces non lues" })).getByText(/CCTP scanné\.pdf \(sans texte lisible/)).toBeInTheDocument();
+    // Named in the zone, readable without a press (round 4 of the redesign's review: it hid behind « 1 pièce »).
+    expect(within(screen.getByRole("list", { name: "Pièces non lues" })).getByText(/CCTP scanné\.pdf \(sans texte lisible/)).toBeVisible();
     // Each line names only the pieces it counts something of.
     expect(screen.getByText(/Passages chiffrés du CCTP non transmis au lecteur de plans.* : CCTP lot 9\.pdf \(3\)\./)).toBeInTheDocument();
     expect(screen.getByText(/Pages du CCTP dont le texte n’a pas été lu en entier.* : CCTP lot 11\.pdf \(4\)\./)).toBeInTheDocument();

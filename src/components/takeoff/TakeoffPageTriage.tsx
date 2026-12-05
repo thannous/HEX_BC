@@ -122,18 +122,19 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
         </div>
         <div className="takeoff-prep-table table-scroll">
           <table aria-label={`Tri proposé pour ${source.document_name}`} className="register-table takeoff-triage-table">
+            {/* Level, zone and confidence are what the triage proposes from: never dropped for room (the table scrolls). */}
             <thead><tr>
-              <th scope="col">Page</th><th scope="col">Type</th><th scope="col" className="takeoff-prep-optional">Niveau</th>
-              <th scope="col" className="takeoff-prep-optional">Zone</th><th scope="col" data-figure className="takeoff-prep-optional">Confiance</th>
+              <th scope="col">Page</th><th scope="col">Type</th><th scope="col">Niveau</th>
+              <th scope="col">Zone</th><th scope="col" data-figure>Confiance</th>
               <th scope="col">Proposition</th><th scope="col">Statut</th><th scope="col" className="takeoff-prep-actions">Retenue</th>
             </tr></thead>
             <tbody>
               {triage.pages.map((page) => <tr key={page.page}>
                 <th scope="row" className="typo-data" aria-label={`Page ${page.page}`}>{page.page}</th>
                 <td className="takeoff-triage-text"><OneLine>{page.type ? TAKEOFF_PAGE_TYPE_LABELS[page.type] : "—"}</OneLine></td>
-                <td className="takeoff-triage-text takeoff-prep-optional"><OneLine>{page.level ?? "—"}</OneLine></td>
-                <td className="takeoff-triage-text takeoff-prep-optional"><OneLine>{page.zone ?? "—"}</OneLine></td>
-                <td data-figure className="takeoff-prep-optional">{page.confidence === null ? "—" : `${Math.round(page.confidence * 100)} %`}</td>
+                <td className="takeoff-triage-text"><OneLine>{page.level ?? "—"}</OneLine></td>
+                <td className="takeoff-triage-text"><OneLine>{page.zone ?? "—"}</OneLine></td>
+                <td data-figure>{page.confidence === null ? "—" : `${Math.round(page.confidence * 100)} %`}</td>
                 <td className="takeoff-triage-text"><OneLine>{`${PROPOSAL_LABELS[page.proposal]}${page.reason ? ` (${TAKEOFF_PAGE_TRIAGE_REVIEW_REASON_LABELS[page.reason]})` : ""}`}</OneLine></td>
                 <td><span className="takeoff-prep-state"><StateSign kind={STATUS_SIGNS[page.status]} /><OneLine>{STATUS_LABELS[page.status]}</OneLine></span></td>
                 <td className="takeoff-prep-actions"><input type="checkbox" className="size-4 align-middle" aria-label={`Retenir la page ${page.page} de ${source.document_name}`} checked={retained.has(page.page)} disabled={disabled || busy} onChange={(event) => update(source.document_id, (current) => setTakeoffSourcePageRetained(current, page.page, event.target.checked))} /></td>

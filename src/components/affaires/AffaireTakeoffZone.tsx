@@ -257,12 +257,10 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     ...(model.pieces.length > 0 ? [{ term: "Pièces concernées", mono: false, value: <ul aria-label="Pièces concernées" className="grid">
       {model.pieces.map((piece) => <li key={piece.id} className="min-w-0"><OneLine>{piece.name}</OneLine></li>)}
     </ul> }] : []),
-    ...(omitted.length > 0 ? [{ term: "Pièces non lues", mono: false, value: <details className="min-w-0">
-      <summary className="cursor-pointer">{omitted.length} pièce{omitted.length > 1 ? "s" : ""}</summary>
-      <ul aria-label="Pièces non lues" className="mt-1 grid text-xs text-muted-foreground">
-        {omitted.map((piece, index) => <li key={`${index}-${piece}`} className="min-w-0"><OneLine>{piece}</OneLine></li>)}
-      </ul>
-    </details> }] : []),
+    // Which piece was not read, and why, is read in the zone itself (as main said it), never behind a press.
+    ...(omitted.length > 0 ? [{ term: "Pièces non lues", mono: false, value: <ul aria-label="Pièces non lues" className="grid">
+      {omitted.map((piece, index) => <li key={`${index}-${piece}`} className="min-w-0"><OneLine>{piece}</OneLine></li>)}
+    </ul> }] : []),
   ];
   const withheldPassages = (coverage?.referencesWithheld ?? []).filter((piece) => piece.passages > 0);
   const unreadPages = (coverage?.referencesWithheld ?? []).filter((piece) => piece.unreadPages);

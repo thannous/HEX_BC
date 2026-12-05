@@ -697,7 +697,11 @@ if (!existsSync(liveProbePath)) test("AUTO05 a running dossier analysis refuses 
     await confirm.click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     await openPreparationStep(dialog, "Vérifier et lancer");
-    await expect(dialog).not.toContainText(PAYER_NOTICE);
+    // Beside the launch it offers, the page says who would pay, analysis running or not (as main does once its
+    // preparation has loaded; the absence read here before passed only while the page was still loading). What this
+    // journey proves is below: the confirmation is refused and engages nothing.
+    await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeVisible();
+    await expect(dialog).toContainText(PAYER_NOTICE);
     await dialog.getByRole("button", "Confirmer le brief sans lancer", { exact: true }).click();
     await expect(screen.getByText("Attendez la fin de l’analyse du dossier avant de confirmer.", { exact: true }).first()).toBeVisible(DEV_SERVER_WORK);
     expect(await readOwnedLaunchRequests(ids.projectId)).toEqual([]);
@@ -856,7 +860,11 @@ if (!existsSync(liveProbePath)) test("AUTO07 a member who stays on the affaire w
 
     await saveDossierTakeoffFraming(ui, actionManifest());
     // The brief reaches the page by the hub's own reads of the dossier; the member reviews it and confirms.
-    await expect(screen.getByText(/^1 pièce reçue · Brief à confirmer$/)).toBeVisible(DEV_SERVER_WORK);
+    // The dossier says it in its two cards, as main's « 1 pièce reçue · Brief à confirmer » did: one piece received, and
+    // the brief's tag turned from « À préparer » to « À confirmer » beside its title, without a reload. The count is a
+    // meta line, set in capitals.
+    await expect(screen.getByRole("region", "Brief de l’affaire", { exact: true })).toContainText(/^Brief de l’affaire\s*À confirmer/, DEV_SERVER_WORK);
+    await expect(screen.getByRole("region", "Pièces du dossier", { exact: true })).toContainText(/^Pièces du dossier\s*1 pièce\b/i);
     await screen.getByRole("button", "Revoir le brief", { exact: true }).click();
     await reviewBriefSections(screen);
     await screen.getByRole("button", "Confirmer le brief", { exact: true }).click();

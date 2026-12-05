@@ -8,7 +8,7 @@ import type { ApiKeyAccessState } from "@/lib/ai/access/contracts";
 import { apiRequest, createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
 import { hydratedUi, waitForHydration } from "../critical/hydration-support";
 import { createPlanSet, ownedTakeoffJobs, uploadSamplePlan } from "../critical/plans-support";
-import { openAdvancedSettings, takeoffZone } from "../critical/preparation-support";
+import { openAdvancedSettings, openPreparationStep, takeoffZone } from "../critical/preparation-support";
 import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, fictionalPlanPdf, releaseOwnedHost } from "./plan-dispatch-support";
 import { acceptOwnedTemplate, activateOwnedItemListOrder, deactivateOwnedItemListOrder, publishOwnedItemTemplate } from "./poste-reading-support";
 import { type WorkerOwner } from "./worker-support";
@@ -156,8 +156,11 @@ describe("Paid takeoff request settings", () => {
       await saveProfileKey(ui);
       await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
       const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
+      // The page's plans are chosen in its first step, « Mes documents »; who pays is said in its last, beside the launch.
+      await openPreparationStep(dialog, "Mes documents");
       await dialog.getByRole("checkbox", /Plan plomberie fictif/).check();
       await showOverride(dialog);
+      await openPreparationStep(dialog, "Vérifier et lancer");
       await expect(dialog.getByText(/Vous autorisez le métré à utiliser votre clé API OpenAI, avec un plafond de 25/)).toBeVisible();
       const screenshot = await app.screenshot("paidmetre02-brief");
 
@@ -215,8 +218,11 @@ describe("Paid takeoff request settings", () => {
       await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email);
       await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
       const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
+      // The page's plans are chosen in its first step; the launch is its last.
+      await openPreparationStep(brief, "Mes documents");
       await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
       await writeDecisionsControl(local.decisionsControl, { timeoutWriting: true });
+      await openPreparationStep(brief, "Vérifier et lancer");
       await brief.getByRole("button", "Lancer le métré", { exact: true }).click();
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId))[0],
         { timeout: 120_000 }).toMatchObject({ state: "closed", units_failed: 1 });
@@ -269,8 +275,11 @@ describe("Paid takeoff request settings", () => {
         await fictionalPlanPdf("Plan plomberie fictif", 1));
       await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
       const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
+      // The page's plans are chosen in its first step; the launch is its last.
+      await openPreparationStep(brief, "Mes documents");
       await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
       await writeDecisionsControl(local.decisionsControl, { timeoutWriting: true });
+      await openPreparationStep(brief, "Vérifier et lancer");
       await brief.getByRole("button", "Lancer le métré", { exact: true }).click();
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId))[0],
         { timeout: 120_000 }).toMatchObject({ state: "closed", units_failed: 1 });
@@ -354,7 +363,10 @@ describe("Paid takeoff request settings", () => {
       await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email);
       await (await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true)).click();
       const brief = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
+      // The page's plans are chosen in its first step; the launch is its last.
+      await openPreparationStep(brief, "Mes documents");
       await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
+      await openPreparationStep(brief, "Vérifier et lancer");
       await brief.getByRole("button", "Lancer le métré", { exact: true }).click();
       const requests = async () => (await readOwnedLaunchRequests(ids.projectId))
         .map((request) => [request.state, request.reason_code, request.payer_id, request.outcome]);
