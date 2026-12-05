@@ -324,7 +324,7 @@ export default async function ProcurementResetPage({
 
         {error ? <Alert variant="danger">{error}</Alert> : null}
 
-        <section aria-labelledby="procurement-reset-counts" className="space-y-3">
+        <section aria-labelledby="procurement-reset-counts" className="space-y-4">
           <h2 id="procurement-reset-counts" className="font-semibold text-foreground">
             Données qui seront supprimées
           </h2>
@@ -349,7 +349,7 @@ export default async function ProcurementResetPage({
                   return (
                     <li
                       key={`${order.reference}-${order.created_at}`}
-                      className="flex items-center justify-between gap-4 rounded-lg bg-surface-subtle px-3 py-2"
+                      className="flex items-center justify-between gap-4 rounded-control bg-surface-subtle px-4 py-2"
                     >
                       <span className="min-w-0 [overflow-wrap:anywhere] font-medium text-foreground">
                         {order.reference}
@@ -372,7 +372,7 @@ export default async function ProcurementResetPage({
                 {preview.suppliers.map((supplier) => (
                   <li
                     key={`${supplier.name}-${supplier.created_at}`}
-                    className="[overflow-wrap:anywhere] rounded-lg bg-surface-subtle px-3 py-2 font-medium text-foreground"
+                    className="[overflow-wrap:anywhere] rounded-control bg-surface-subtle px-4 py-2 font-medium text-foreground"
                   >
                     {supplier.name}
                   </li>
@@ -386,7 +386,7 @@ export default async function ProcurementResetPage({
 
         <section
           aria-labelledby="procurement-reset-danger"
-          className="rounded-lg border border-danger-border bg-danger-subtle p-4 sm:p-6"
+          className="rounded-control border border-danger-border bg-danger-subtle p-4 sm:p-6"
         >
           <h2 id="procurement-reset-danger" className="font-semibold text-danger">
             Suppression définitive
@@ -396,11 +396,11 @@ export default async function ProcurementResetPage({
             ne supprime pas les chantiers, les affaires, les devis clients, les
             produits ni les utilisateurs.
           </p>
-          <form action={resetProcurementData} className="mt-5 flex flex-col gap-2">
+          <form action={resetProcurementData} className="mt-6 flex flex-col gap-2">
             <FieldLabel htmlFor="procurement-reset-confirmation">
               Saisissez SUPPRIMER pour confirmer
             </FieldLabel>
-            <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="flex flex-col gap-4 sm:flex-row">
               <Input
                 id="procurement-reset-confirmation"
                 className="border-danger-border sm:max-w-xs"

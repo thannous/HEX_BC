@@ -77,7 +77,7 @@ function StatusReasonForm({
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <div className="grid gap-3">
+        <div className="grid gap-4">
           <label className="grid gap-1 text-sm">
             <span className="font-medium">Motif</span>
             <NativeSelect

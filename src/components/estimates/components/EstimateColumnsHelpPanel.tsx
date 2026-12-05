@@ -272,15 +272,15 @@ export function EstimateColumnsHelpPanel() {
           className="gap-0 bg-surface p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
           data-testid="estimate-columns-help-panel"
         >
-          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-5 sm:px-6">
+          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-6 py-6 sm:px-6">
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
+              <p className="text-xs font-semibold uppercase tracking-widest text-primary">
                 Guide du chiffrage
               </p>
               <SheetTitle className="mt-1 text-lg font-semibold text-foreground">
                 Aide des colonnes
               </SheetTitle>
-              <SheetDescription className="mt-2 max-w-md leading-5 text-muted-foreground">
+              <SheetDescription className="mt-2 max-w-md leading-reading text-muted-foreground">
                 Les explications sont regroupées ici pour garder les en-têtes
                 lisibles et laisser les valeurs et alertes prioritaires.
               </SheetDescription>
@@ -293,29 +293,29 @@ export function EstimateColumnsHelpPanel() {
             </SheetClose>
           </div>
 
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-surface-subtle px-5 py-5 sm:px-6">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-surface-subtle px-6 py-6 sm:px-6">
             {sections.map((section) => {
               const tone = HELP_TONE_STYLES[section.tone];
 
               return (
                 <section
-                  className={`rounded-lg border p-4 ${tone.card}`}
+                  className={`rounded-control border p-4 ${tone.card}`}
                   key={section.id}
                   aria-labelledby={`estimate-columns-help-${section.id}`}
                 >
                   <h3
-                    className={`text-xs font-bold uppercase tracking-[0.12em] ${tone.heading}`}
+                    className={`text-xs font-bold uppercase tracking-widest ${tone.heading}`}
                     id={`estimate-columns-help-${section.id}`}
                   >
                     {section.title}
                   </h3>
-                  <dl className="mt-3 divide-y divide-border">
+                  <dl className="mt-4 divide-y divide-border">
                     {section.items.map((item) => (
                       <div
-                        className="grid gap-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-[136px_minmax(0,1fr)] sm:gap-3"
+                        className="grid gap-1 py-4 first:pt-0 last:pb-0 sm:grid-cols-[136px_minmax(0,1fr)] sm:gap-4"
                         key={item.label}
                       >
-                        <dt className="flex flex-wrap items-start gap-1.5 font-semibold text-foreground">
+                        <dt className="flex flex-wrap items-start gap-2 font-semibold text-foreground">
                           <span>{item.label}</span>
                           <Badge
                             variant={tone.badge}
@@ -325,14 +325,14 @@ export function EstimateColumnsHelpPanel() {
                             {item.kind}
                           </Badge>
                         </dt>
-                        <dd className="text-sm leading-5 text-foreground-secondary">
+                        <dd className="text-sm leading-reading text-foreground-secondary">
                           {item.description}
                         </dd>
                       </div>
                     ))}
                   </dl>
                   {section.note ? (
-                    <p className="mt-3 border-t border-border pt-3 text-xs leading-5 text-muted-foreground">
+                    <p className="mt-4 border-t border-border pt-4 text-xs leading-reading text-muted-foreground">
                       {section.note}
                     </p>
                   ) : null}
@@ -341,41 +341,41 @@ export function EstimateColumnsHelpPanel() {
             })}
 
             <section
-              className="rounded-lg border border-primary bg-primary p-4 text-primary-foreground"
+              className="rounded-control border border-primary bg-primary p-4 text-primary-foreground"
               aria-labelledby="estimate-columns-help-example"
             >
               <h3
-                className="text-xs font-bold uppercase tracking-[0.12em] text-primary-foreground"
+                className="text-xs font-bold uppercase tracking-widest text-primary-foreground"
                 id="estimate-columns-help-example"
               >
                 Exemple de calcul du PU
               </h3>
               {isV3 ? (
                 <>
-                  <p className="mt-3 font-mono text-sm leading-6 text-primary-foreground">
+                  <p className="mt-4 font-mono text-sm leading-normal text-primary-foreground">
                     100 € × 1,017 × 1,30 + 1 h × 100 % × 1,10 × 50 € × 1,20 = 198,21 €
                   </p>
-                  <p className="mt-2 text-xs leading-5 text-primary-foreground">
+                  <p className="mt-2 text-xs leading-reading text-primary-foreground">
                     Ici : un tube à PR FO 100 €, K FO 1,017 (base 1,13 × volume 0,90), coefficient de vente
                     FO 1,30, 1 h MO / u à 50 €/h, majoration 100 %, K MO 1,10 et coefficient de
                     vente MO 1,20 : le PU est arrondi au centime une seule fois.
                   </p>
-                  <p className="mt-2 text-xs leading-5 text-primary-foreground">
+                  <p className="mt-2 text-xs leading-reading text-primary-foreground">
                     Les heures étant par unité, une Qté de 2 double la fourniture et la main
                     d’œuvre : h MO total = 2 h et prix total = 2 × 198,21 € = 396,42 €.
                   </p>
                 </>
               ) : (
               <>
-              <p className="mt-3 font-mono text-sm leading-6 text-primary-foreground">
+              <p className="mt-4 font-mono text-sm leading-normal text-primary-foreground">
                 (1 × 100 € × 1,20 + 1 h × 1,10 × 50 €) × 1,10 = 192,50 €
               </p>
-              <p className="mt-2 text-xs leading-5 text-primary-foreground">
+              <p className="mt-2 text-xs leading-reading text-primary-foreground">
                 Ici : Qté 1, PR FO 100 €, K FO 1,20, une heure de MO pour la
                 ligne à 50 €, majoration 100 %, K MO 1,10 et coefficient de
                 marge 1,10.
               </p>
-              <p className="mt-2 text-xs leading-5 text-primary-foreground">
+              <p className="mt-2 text-xs leading-reading text-primary-foreground">
                 h MO étant les heures totales de la ligne, une Qté de 2 double
                 la fourniture mais pas l’heure : (2 × 100 € × 1,20 + 1 h × 1,10
                 × 50 €) × 1,10 = 324,50 €, soit un PU de 162,25 €.

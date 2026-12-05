@@ -63,7 +63,7 @@ export function ManualLinkModal({
 
   const modeClass = (active: boolean) =>
     cn(
-      "flex-1 rounded-lg px-3 py-1.5 text-xs font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      "flex-1 rounded-control px-4 py-2 text-xs font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-ring",
       active
         ? "bg-surface text-foreground shadow-sm"
         : "text-muted-foreground hover:text-foreground-secondary"
@@ -80,8 +80,8 @@ export function ManualLinkModal({
           <DialogTitle>Lier manuellement des éléments de métré</DialogTitle>
         </DialogHeader>
         <DialogBody>
-          <div className="rounded-xl border border-border bg-surface-subtle p-4">
-            <p className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
+          <div className="rounded-card border border-border bg-surface-subtle p-4">
+            <p className="text-xs tracking-widest text-muted-foreground uppercase">
               Ligne DPGF
             </p>
             <p className="mt-1 text-sm font-semibold text-foreground">
@@ -92,7 +92,7 @@ export function ManualLinkModal({
             </p>
           </div>
 
-          <div className="flex gap-1 rounded-xl bg-muted p-1">
+          <div className="flex gap-1 rounded-card bg-muted p-1">
             <button
               type="button"
               aria-pressed={mode === "takeoff_items"}
@@ -115,10 +115,10 @@ export function ManualLinkModal({
             <div
               role="group"
               aria-label="Éléments de métré à lier"
-              className="max-h-[420px] space-y-3 overflow-y-auto pr-1"
+              className="max-h-[420px] space-y-4 overflow-y-auto pr-1"
             >
               {candidates.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-border bg-surface-subtle p-6 text-sm text-muted-foreground">
+                <div className="rounded-card border border-dashed border-border bg-surface-subtle p-6 text-sm text-muted-foreground">
                   Aucun élément de métré disponible pour un lien manuel.
                 </div>
               ) : (
@@ -129,7 +129,7 @@ export function ManualLinkModal({
                     <label
                       key={candidate.item_id}
                       className={cn(
-                        "flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition has-focus-visible:ring-2 has-focus-visible:ring-ring",
+                        "flex cursor-pointer items-start gap-4 rounded-card border p-4 transition has-focus-visible:ring-2 has-focus-visible:ring-ring",
                         checked
                           ? "border-info-border bg-info-subtle"
                           : "border-border bg-surface hover:bg-surface-subtle"
@@ -137,7 +137,7 @@ export function ManualLinkModal({
                     >
                       <input
                         type="checkbox"
-                        className="mt-0.5 size-4 shrink-0 accent-primary"
+                        className="mt-1 size-4 shrink-0 accent-primary"
                         checked={checked}
                         onChange={() => {
                           setSelectedIds((current) =>
@@ -183,7 +183,7 @@ export function ManualLinkModal({
               )}
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-4">
               <p id="manual-link-hypothesis-hint" className="text-sm text-muted-foreground">
                 Décrivez votre hypothèse de quantité ou de périmètre pour cette ligne. Elle sera
                 enregistrée comme décision « corriger manuellement » et apparaîtra dans le panneau
@@ -193,7 +193,7 @@ export function ManualLinkModal({
                 aria-label="Hypothèse manuelle"
                 aria-describedby="manual-link-hypothesis-hint manual-link-hypothesis-count"
                 autoComplete="off"
-                className="min-h-[160px] py-3"
+                className="min-h-[160px] py-4"
                 value={hypothesisText}
                 placeholder="Ex : La quantité DPGF semble inclure les réserves techniques non visibles sur les plans. Je retiens 120 m² en attendant confirmation du maître d'œuvre…"
                 onChange={(event) => setHypothesisText(event.target.value)}

@@ -7,6 +7,7 @@ import type { ItemTemplateEditorRequest, ItemTemplateWorkflow } from "@/lib/assi
 import type { AssistantScreen } from "@/lib/assistant/prompt";
 import type { WorkbookSnapshot } from "@/lib/assistant/session-context";
 import type { TakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
+import type { PricingRoundController } from "@/components/estimates/editor/pricing-round-controller";
 
 export type AssistantScope = { projectId: string; screen: AssistantScreen };
 /** The selected line of the estimate editor, with its designation for the composer's context chip. */
@@ -15,9 +16,9 @@ export type RegisteredEstimateSelection = EstimateSelection & { pathname: string
 /** What the estimate editor lets the assistant do on the page, from what it already holds. */
 export type EstimateTools = {
   versionId: string;
-  /** Lines that carry the « Prix manquant » quality flag. */
+  /** Lines to price: « Prix manquant » and « Non chiffrée » (TI-746). */
   missingPrices: number;
-  /** Applies the editor's « Prix manquant » filter and focuses the first of those lines. */
+  /** Applies the editor's filter of the lines to price and focuses the first of them. */
   showMissingPrices(): void;
   /** Shows a line of the draft in the grid, whatever hides it (collapsed section, search, quality filter), and focuses it. */
   showLine?(lineId: string): boolean;
@@ -30,6 +31,8 @@ export type RegisteredEstimateTools = EstimateTools & { pathname: string };
 export type Registration = { pathname: string; scope: AssistantScope };
 /** The guided review of the gaps of the takeoff page shown (TI-745): its views and its moves. */
 export type RegisteredTakeoffReview = { pathname: string; controller: TakeoffReviewController };
+/** The estimate editor's pricing round (TI-746): its lines to price, its proposals and the member's « Appliquer ». */
+export type RegisteredPricingRound = { pathname: string; controller: PricingRoundController };
 /**
  * What a page lets the assistant do with the item templates (TI-741): the takeoff page opens the preview of an
  * application, the templates page adds items to the editor it shows. Neither saves anything.
@@ -57,6 +60,8 @@ type DockContext = {
   registerEstimateTools?(value: RegisteredEstimateTools): () => void;
   /** Declares the takeoff page's guided review; the returned function withdraws it. */
   registerTakeoffReview?(value: RegisteredTakeoffReview): () => void;
+  /** Declares the estimate editor's pricing round; the returned function withdraws it. */
+  registerPricingRound?(value: RegisteredPricingRound): () => void;
   /** Declares what the page does with the item templates; the returned function withdraws it. */
   registerItemTemplatePage?(value: RegisteredItemTemplatePage): () => void;
   workbookControls: HTMLDivElement | null;

@@ -104,6 +104,21 @@ describe("useEstimateVisibility", () => {
     expect(result.current.itemById.has("line-2")).toBe(true);
   });
 
+  // TI-746, review 1 (M4): « Lignes à chiffrer » shows the « Prix manquant » lines and the « Non chiffrée » ones.
+  it("shows the « Non chiffrée » lines with the « Prix manquant » ones under « Lignes à chiffrer »", () => {
+    const items: EstimateItem[] = [
+      createItem({ id: "priced", position: 1, unit_price_ht_cents: 1_000 }),
+      createItem({ id: "missing", position: 2 }),
+      createItem({ id: "not-priced", position: 3, pricing_status: "not_priced" } as Partial<EstimateItem>),
+    ];
+    const { result } = renderHook(() => useEstimateVisibility({
+      items, qualityFilter: "to_price", qualityFlagsByItemId: { missing: ["missing_price"] }, marginMultiplier: 1, discountCents: 0,
+      taxRateBp: 2_000, laborRateById: new Map(), isLaborSplitEnabled: false,
+      sectionCalculation: { marginMode: "fixed", marginTiers: [], globalCoefficient: 1, discountMode: "simple", discountStepsBp: [], calcEngineVersion: 1 },
+    }));
+    expect([...result.current.visibleLineIds].sort()).toEqual(["missing", "not-priced"]);
+  });
+
   it("derives section totals from the stored calculation engine", () => {
     const items: EstimateItem[] = [
       createItem({

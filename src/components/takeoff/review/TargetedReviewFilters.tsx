@@ -74,7 +74,7 @@ export function TargetedReviewFilterBar({ filters, result, available, pricingPen
   const toggle = (facet: TargetedReviewFacet, value: string, checked: boolean) =>
     onChange({ ...filters, [facet]: checked ? [...filters[facet], value] : filters[facet].filter((entry) => entry !== value) });
   return (
-    <div role="group" aria-label="Filtrer les lignes" className="max-h-[50%] shrink-0 space-y-1.5 overflow-y-auto border-b border-border px-3 py-2">
+    <div role="group" aria-label="Filtrer les lignes" className="max-h-[50%] shrink-0 space-y-2 overflow-y-auto border-b border-border px-4 py-2">
       {/* The view (one choice) then the toggles, in one row that wraps; what they say and the reset follow at once. */}
       <div className="flex flex-wrap items-center gap-1">
         {VIEWS.map(([value, label]) => (
@@ -113,9 +113,9 @@ export function TargetedReviewFilterBar({ filters, result, available, pricingPen
         const chosen = filters[facet];
         const label = TARGETED_REVIEW_FACET_LABELS[facet];
         return (
-          <div key={facet} className="rounded-md border border-border-subtle">
+          <div key={facet} className="rounded-control border border-border-subtle">
             <button type="button" aria-expanded={open.has(facet)} aria-controls={open.has(facet) ? `targeted-review-${facet}` : undefined}
-              className="flex min-h-7 w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-xs font-medium text-foreground-secondary
+              className="flex min-h-7 w-full items-center gap-2 rounded-control px-2 py-1 text-left text-xs font-medium text-foreground-secondary
                 hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-ring"
               onClick={() => setOpen((previous) => new Set(previous.has(facet) ? [...previous].filter((entry) => entry !== facet) : [...previous, facet]))}>
               <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0 transition-transform motion-reduce:transition-none", open.has(facet) && "rotate-90")} />
@@ -127,12 +127,12 @@ export function TargetedReviewFilterBar({ filters, result, available, pricingPen
               ) : null}
             </button>
             {open.has(facet) ? (
-              <fieldset id={`targeted-review-${facet}`} className="space-y-0.5 px-2 pb-1.5">
+              <fieldset id={`targeted-review-${facet}`} className="space-y-1 px-2 pb-2">
                 <legend className="sr-only">{label}</legend>
                 {result.counts.facets[facet].map(({ value, count: lines }) => {
                   const checked = chosen.includes(value);
                   return (
-                    <label key={value} className={cn("flex min-h-7 cursor-pointer items-center gap-2 rounded px-1 text-xs",
+                    <label key={value} className={cn("flex min-h-7 cursor-pointer items-center gap-2 rounded-tag px-1 text-xs",
                       lines === 0 && !checked ? "text-muted-foreground" : "text-foreground")}>
                       <input type="checkbox" className="size-3.5 shrink-0 accent-primary" checked={checked}
                         onChange={(event) => toggle(facet, value, event.currentTarget.checked)} />

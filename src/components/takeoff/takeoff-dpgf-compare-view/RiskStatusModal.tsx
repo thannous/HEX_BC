@@ -50,8 +50,8 @@ export function RiskStatusModal({
           <DialogTitle>Statut explicite du risque</DialogTitle>
         </DialogHeader>
         <DialogBody>
-          <div className="rounded-xl border border-border bg-surface-subtle p-4">
-            <p className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
+          <div className="rounded-card border border-border bg-surface-subtle p-4">
+            <p className="text-xs tracking-widest text-muted-foreground uppercase">
               Signal ciblé
             </p>
             <p className="mt-2 text-sm font-semibold text-foreground">
@@ -68,7 +68,7 @@ export function RiskStatusModal({
               id="risk-review-note"
               name="risk_review_note"
               autoComplete="off"
-              className="min-h-[140px] py-3"
+              className="min-h-[140px] py-4"
               value={riskReviewNote}
               placeholder="Distinguer le fait observé, l’hypothèse retenue et la raison de l’arbitrage humain."
               onChange={(event) => onRiskReviewNoteChange(event.target.value)}

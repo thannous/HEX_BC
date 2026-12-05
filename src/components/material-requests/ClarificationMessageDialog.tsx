@@ -57,7 +57,7 @@ export function ClarificationMessageDialog({
             <Textarea
               readOnly
               aria-label="Message à envoyer"
-              className="min-h-40 px-3 py-2 text-sm"
+              className="min-h-40 px-4 py-2 text-sm"
               value={message}
               onFocus={(event) => event.currentTarget.select()}
             />

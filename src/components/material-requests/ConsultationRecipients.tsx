@@ -155,7 +155,7 @@ export function ConsultationMessageBlock({
         aria-label={`Message pour ${supplierName}`}
         aria-describedby={[problem ? problemId : null, leaks.length > 0 ? leakId : null].filter(Boolean).join(" ") || undefined}
         aria-invalid={problem ? true : undefined}
-        className="min-h-48 px-3 py-2 text-sm @xl:min-h-64"
+        className="min-h-48 px-4 py-2 text-sm @xl:min-h-64"
         value={shown}
         onChange={(event) => {
           const text = event.target.value;
@@ -172,8 +172,8 @@ export function ConsultationMessageBlock({
         <p id={problemId} className="text-sm font-medium text-danger">{problem}</p>
       ) : null}
       {leaks.length > 0 ? (
-        <p id={leakId} className="flex items-start gap-1.5 text-sm font-medium text-warning">
-          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        <p id={leakId} className="flex items-start gap-2 text-sm font-medium text-warning">
+          <TriangleAlert aria-hidden="true" className="mt-1 size-4 shrink-0" />
           {`Ce message en concurrence cite une référence connue : ${leaks.join(", ")}. Le concurrent pourrait savoir qui vous fournit ; vous pouvez tout de même l’envoyer.`}
         </p>
       ) : null}
@@ -421,7 +421,7 @@ export function ConsultationRecipients({
 
   return (
     <div className="@container min-w-0">
-      <div className="grid min-w-0 gap-3 @xl:grid-cols-[minmax(13rem,16rem)_minmax(0,1fr)] @xl:gap-4">
+      <div className="grid min-w-0 gap-4 @xl:grid-cols-[minmax(13rem,16rem)_minmax(0,1fr)] @xl:gap-4">
         <div className="min-w-0 space-y-2">
           <div
             role="tablist"
@@ -451,13 +451,13 @@ export function ConsultationRecipients({
                   onClick={() => setSelected(recipient.supplierId)}
                   onKeyDown={(event) => move(event, index)}
                   className={cn(
-                    "block w-full min-w-0 rounded-md border border-border bg-surface px-3 py-2.5 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    "block w-full min-w-0 rounded-control border border-border bg-surface px-4 py-2 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                     isActive && "border-primary bg-primary/5 hover:bg-primary/5",
                   )}
                 >
                   <span className="block min-w-0 break-words text-sm font-semibold text-foreground">{recipient.name}</span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">{`${kind} · ${lines}`}</span>
-                  <Badge variant={status.variant} size="sm" dot className="mt-1.5">
+                  <span className="mt-1 block text-xs text-muted-foreground">{`${kind} · ${lines}`}</span>
+                  <Badge variant={status.variant} size="sm" dot className="mt-2">
                     {status.label}
                   </Badge>
                 </button>
@@ -476,9 +476,9 @@ export function ConsultationRecipients({
               if (opening) setFocus("search");
               else setNotCreated(null);
             }}
-            className="flex w-full min-w-0 items-start gap-2 rounded-md border border-dashed border-border px-3 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="flex w-full min-w-0 items-start gap-2 rounded-control border border-dashed border-border px-4 py-2 text-left transition-colors hover:border-primary/40 hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
-            <Plus aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+            <Plus aria-hidden="true" className="mt-1 size-4 shrink-0 text-primary" />
             <span className="min-w-0">
               <span className="block text-sm font-semibold text-foreground">Mettre en concurrence</span>
               <span className="block text-xs text-muted-foreground">
@@ -487,7 +487,7 @@ export function ConsultationRecipients({
             </span>
           </button>
           {searching ? (
-            <div id={searchBlockId} className="min-w-0 space-y-1 rounded-md border border-border bg-surface-subtle p-3">
+            <div id={searchBlockId} className="min-w-0 space-y-1 rounded-control border border-border bg-surface-subtle p-4">
               <p className="text-xs text-muted-foreground">
                 Leur message ne donne aucune référence : seulement les désignations complètes.
               </p>
@@ -571,7 +571,7 @@ export function ConsultationRecipients({
               ) : (
                 <>
                   {needType.length > 0 ? (
-                    <ul className="space-y-0.5 text-sm font-medium text-warning">
+                    <ul className="space-y-1 text-sm font-medium text-warning">
                       {needType.map((line) => (
                         // Such a line has no type to be named by: the technician's words name it, when it has some.
                         <li key={line.id}>{`${line.original_text?.trim() ? lineTitle(line) : "Une ligne sans désignation"} : donnez-lui un type, à l’étape Lignes, avant de la mettre en concurrence.`}</li>

@@ -33,32 +33,32 @@ export function getFileIllustrationTone(fileName: string) {
   if (extension === "pdf") {
     return {
       label: "PDF",
-      accent: "text-red-600",
-      frame: "border-red-200 bg-red-50/90",
+      accent: "text-danger",
+      frame: "border-danger-border bg-danger-subtle/90",
     };
   }
 
   if (SPREADSHEET_EXTENSIONS.has(extension)) {
     return {
       label: "XLS",
-      accent: "text-emerald-700",
-      frame: "border-emerald-200 bg-emerald-50/90",
+      accent: "text-success",
+      frame: "border-success-border bg-success-subtle/90",
     };
   }
 
   if (TEXT_DOCUMENT_EXTENSIONS.has(extension)) {
     return {
       label: "DOC",
-      accent: "text-blue-700",
-      frame: "border-blue-200 bg-blue-50/90",
+      accent: "text-info",
+      frame: "border-info-border bg-info-subtle/90",
     };
   }
 
   if (IMAGE_EXTENSIONS.has(extension)) {
     return {
       label: "IMG",
-      accent: "text-fuchsia-700",
-      frame: "border-fuchsia-200 bg-fuchsia-50/90",
+      accent: "text-violet",
+      frame: "border-violet-border bg-violet-subtle/90",
     };
   }
 

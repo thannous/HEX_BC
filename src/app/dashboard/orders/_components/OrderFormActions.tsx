@@ -26,7 +26,7 @@ export function OrderFormActions({
   error,
 }: OrderFormActionsProps) {
   return (
-    <div className="no-print sticky bottom-0 z-10 -mx-3 mt-2 flex flex-col gap-3 border-t border-border bg-surface/95 px-3 py-3 backdrop-blur-sm sm:mx-0 sm:rounded-lg sm:border sm:px-4 sm:shadow-card">
+    <div className="no-print sticky bottom-0 z-10 -mx-4 mt-2 flex flex-col gap-4 border-t border-border bg-surface/90 px-4 py-4 backdrop-blur-sm sm:mx-0 sm:rounded-control sm:border sm:px-4 sm:shadow-card">
       {error ? <Alert variant="danger">{error}</Alert> : null}
       <div className="flex items-center justify-end gap-2">
         <Link href={cancelHref} className={buttonVariants({ variant: "outline", size: "lg", className: "hidden sm:inline-flex" })}>

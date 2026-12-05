@@ -122,7 +122,7 @@ export function AffaireHubPanelPending({ state, loading, failure, onRetry }: {
     );
   }
   if (state.status === "loading") {
-    return <Card role="status" className="p-4 text-sm text-muted-foreground">{loading}</Card>;
+    return <Card role="status" className="p-card text-sm text-muted-foreground">{loading}</Card>;
   }
   return null;
 }

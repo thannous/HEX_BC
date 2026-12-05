@@ -80,8 +80,8 @@ export function BriefTakeoffPreparation({
     setError(cause instanceof TakeoffActionError ? cause.message : "Impossible de confirmer le brief. Actualisez le dossier et réessayez.");
   });
 
-  return <div className="space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-subtle p-4">
+  return <div className="space-y-6">
+    <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-border bg-surface-subtle p-4">
       <div>
         <p className="text-sm font-semibold">Brief à confirmer</p>
         <p className="text-sm text-muted-foreground">{canConfirm

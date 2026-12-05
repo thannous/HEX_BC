@@ -253,7 +253,7 @@ export function CountSymbolSearchTools() {
       {example ? (
         <>
           <div className="px-1 text-xs">
-            <label className="flex min-h-7 w-fit items-center gap-1.5">
+            <label className="flex min-h-7 w-fit items-center gap-2">
               <input type="checkbox" checked={example.isEquipment ?? false} disabled={state.busy || Boolean(state.selecting)}
                 aria-describedby={legendHint} onChange={(event) => state.setExampleIsEquipment(event.target.checked)} />
               L’exemple est un équipement à compter
@@ -332,7 +332,7 @@ export function CountSymbolSearchSummary() {
     </Button>
   );
   return (
-    <section className="space-y-1 border-b border-border px-3 py-2 text-xs" aria-label="Recherche par exemple" data-testid="symbol-search-report">
+    <section className="space-y-1 border-b border-border px-4 py-2 text-xs" aria-label="Recherche par exemple" data-testid="symbol-search-report">
       {state.previousSearch ? <p role="status" className="font-medium text-warning" data-testid="symbol-search-stale">
         Recherche précédente · la sélection des feuilles ou des révisions a changé.
       </p> : state.result.stale === null ? <p role="status" className="text-muted-foreground">
@@ -343,7 +343,7 @@ export function CountSymbolSearchSummary() {
         {" · "}{(report.elapsedMs / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s
       </p>
       {priorityPlans.length ? (
-        <section className="rounded border border-border bg-surface-subtle px-2 py-1" aria-label="Feuilles à contrôler en priorité">
+        <section className="rounded-tag border border-border bg-surface-subtle px-2 py-1" aria-label="Feuilles à contrôler en priorité">
           <h3 className="font-medium">Feuilles à contrôler en priorité</h3>
           {priorityPlans.map(({ plan, pages }) => (
             <div key={plan.answerId} data-plan={plan.fileId} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">

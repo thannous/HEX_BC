@@ -23,7 +23,7 @@ function GroupIcon({ group }: { group: CommandGroup["key"] }) {
 
 function KeyHint({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="rounded border border-border bg-muted px-1 py-px font-mono text-micro text-foreground-secondary">
+    <kbd className="rounded-tag border border-border bg-muted px-1 py-px font-mono text-micro text-foreground-secondary">
       {children}
     </kbd>
   );
@@ -99,7 +99,7 @@ export function CommandPalette() {
       >
         <DialogTitle className="sr-only">Recherche rapide</DialogTitle>
 
-        <div className="flex items-center gap-3 border-b border-border py-2 pr-2 pl-4">
+        <div className="flex items-center gap-4 border-b border-border py-2 pr-2 pl-4">
           <SearchIcon aria-hidden="true" className="size-4.5 shrink-0 text-muted-foreground" />
           <input
             ref={inputRef}
@@ -127,7 +127,7 @@ export function CommandPalette() {
 
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
           {groups.length === 0 ? (
-            <p role="status" className="px-3 py-8 text-center text-sm text-muted-foreground">
+            <p role="status" className="px-4 py-8 text-center text-sm text-muted-foreground">
               Aucun résultat
             </p>
           ) : null}
@@ -139,7 +139,7 @@ export function CommandPalette() {
                   <div
                     id={labelId}
                     role="presentation"
-                    className="flex items-center gap-2 px-3 pt-2 pb-1 text-micro font-semibold tracking-wider text-muted-foreground uppercase"
+                    className="flex items-center gap-2 px-4 pt-2 pb-1 text-micro font-semibold tracking-wider text-muted-foreground uppercase"
                   >
                     <GroupIcon group={group.key} />
                     {group.label}
@@ -156,8 +156,8 @@ export function CommandPalette() {
                         aria-selected={isSelected}
                         data-command-index={idx}
                         className={cn(
-                          "flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-foreground transition-colors",
-                          isSelected ? "bg-brand-orange/10" : "hover:bg-muted"
+                          "flex w-full cursor-pointer items-center gap-4 rounded-control px-4 py-2 text-left text-sm text-foreground transition-colors",
+                          isSelected ? "bg-brand-accent/10" : "hover:bg-muted"
                         )}
                         // Keep focus in the combobox field while picking with the mouse.
                         onMouseDown={(event) => event.preventDefault()}
@@ -173,7 +173,7 @@ export function CommandPalette() {
                           </span>
                         ) : null}
                         {isSelected ? (
-                          <CornerDownLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-brand-orange-dark" />
+                          <CornerDownLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-brand-accent-dark" />
                         ) : null}
                       </div>
                     );
@@ -230,7 +230,7 @@ export function CommandPaletteTrigger({
     >
       <SearchIcon aria-hidden="true" />
       Recherche rapide
-      <kbd className="ml-auto rounded border border-border bg-muted px-1.5 py-0.5 text-micro font-medium">
+      <kbd className="ml-auto rounded-tag border border-border bg-muted px-2 py-1 text-micro font-medium">
         Ctrl K
       </kbd>
     </Button>

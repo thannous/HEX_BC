@@ -92,7 +92,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
       if (active.current) setSaving(false);
     }
   };
-  return <div className={cn("rounded-md border border-border p-2", fillHeight ? "flex min-h-48 flex-1 flex-col gap-2" : "space-y-2")}>
+  return <div className={cn("rounded-control border border-border p-2", fillHeight ? "flex min-h-48 flex-1 flex-col gap-2" : "space-y-2")}>
     <p role="status" className="text-xs">
       {multiplePages ? "Ce PDF contient plusieurs pages. Retenez la page à calibrer dans les options du métré." :
         plan.currentFailure ? "Cette page du PDF ne peut pas être affichée." : !plan.painted ? "Ouverture du plan…" :
@@ -110,7 +110,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
       <Button type="button" size="xs" variant="ghost" onClick={onClose}>Fermer le pointage</Button>
     </div>
     <div ref={viewport} role="region" aria-label="Vue du plan de calibration"
-      className={cn("overflow-auto rounded-md border border-border-subtle bg-surface-subtle p-1", fillHeight ? "min-h-0 flex-1" : "max-h-80")}>
+      className={cn("overflow-auto rounded-control border border-border-subtle bg-surface-subtle p-1", fillHeight ? "min-h-0 flex-1" : "max-h-80")}>
       <button type="button" aria-label={`Plan de calibration, page ${page}`}
         className="relative block cursor-crosshair focus-visible:outline-2 focus-visible:outline-primary"
         disabled={multiplePages || !plan.painted || saving} onClick={pick} onKeyDown={move}>

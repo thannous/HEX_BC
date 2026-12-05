@@ -12,10 +12,10 @@ export default function PortalNotFound() {
         <LinkIcon aria-hidden="true" className="size-7 text-muted-foreground" />
       </div>
       <h1 className="typo-h1 text-foreground">Lien de consultation invalide</h1>
-      <p className="mt-3 max-w-md text-muted-foreground">
+      <p className="mt-4 max-w-md text-muted-foreground">
         Ce lien est incomplet, a été désactivé ou n’existe pas.
       </p>
-      <ul className="mt-4 max-w-md list-disc space-y-2 pl-5 text-left text-sm text-foreground-secondary">
+      <ul className="mt-4 max-w-md list-disc space-y-2 pl-6 text-left text-sm text-foreground-secondary">
         <li>
           Vérifiez que l’adresse a été copiée en entier depuis l’e-mail reçu, ou
           cliquez directement sur le bouton de l’e-mail.

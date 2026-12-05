@@ -235,7 +235,7 @@ export function PastePreviewDialog({
         ) : null}
 
         {laborRole ? (
-          <div className="flex flex-wrap items-center gap-3" data-testid="paste-preview-labor-role">
+          <div className="flex flex-wrap items-center gap-4" data-testid="paste-preview-labor-role">
             <label htmlFor="paste-preview-labor-role-select" className="text-sm font-medium text-foreground">
               Rôle MO des lignes collées
             </label>
@@ -262,11 +262,11 @@ export function PastePreviewDialog({
 
         <div className="grid gap-4 xl:grid-cols-[360px_1fr]">
           <section
-            className="min-w-0 overflow-hidden rounded-lg border border-border"
+            className="min-w-0 overflow-hidden rounded-control border border-border"
             data-testid="paste-preview-mapping-section"
             aria-labelledby="paste-preview-mapping-title"
           >
-            <div className="border-b border-border px-4 py-3">
+            <div className="border-b border-border px-4 py-4">
               <h3 id="paste-preview-mapping-title" className="text-sm font-semibold text-foreground">
                 Mapping des colonnes
               </h3>
@@ -351,11 +351,11 @@ export function PastePreviewDialog({
           </section>
 
           <section
-            className="min-w-0 overflow-hidden rounded-lg border border-border"
+            className="min-w-0 overflow-hidden rounded-control border border-border"
             data-testid="paste-preview-rows-section"
             aria-labelledby="paste-preview-rows-title"
           >
-            <div className="border-b border-border px-4 py-3">
+            <div className="border-b border-border px-4 py-4">
               <h3 id="paste-preview-rows-title" className="text-sm font-semibold text-foreground">
                 Aperçu des lignes
               </h3>
@@ -379,7 +379,7 @@ export function PastePreviewDialog({
               />
             )}
 
-            <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
+            <div className="border-t border-border px-4 py-4 text-xs text-muted-foreground">
               {allRowsErrors.size === 0
                 ? "Aucune erreur de validation détectée dans l'aperçu."
                 : `${allRowsErrors.size} type(s) d'erreur détecté(s) dans cet aperçu.`}

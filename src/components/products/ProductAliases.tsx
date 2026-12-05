@@ -79,7 +79,7 @@ export function ProductAliases({ productId }: Readonly<{ productId: string }>) {
           {current.items.map((item) => (
             <li
               key={item.id}
-              className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-surface-subtle py-0.5 pr-0.5 pl-3 text-sm text-foreground"
+              className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-surface-subtle py-1 pr-1 pl-4 text-sm text-foreground"
             >
               <span className="min-w-0 break-words">{item.alias}</span>
               <Button

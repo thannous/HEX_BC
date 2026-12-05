@@ -32,7 +32,7 @@ export function ListPagination<Size extends number>({
   return (
     <nav
       aria-label={label}
-      className="flex flex-col gap-4 border-t border-border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+      className="flex flex-col gap-4 border-t border-border px-card py-section-y sm:flex-row sm:items-center sm:justify-between"
     >
       <div role="group" aria-label={`${itemsLabel} par page`} className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <span aria-hidden="true">Afficher</span>
@@ -43,7 +43,7 @@ export function ListPagination<Size extends number>({
             aria-pressed={pageSize === size}
             aria-label={`${size} par page`}
             className={cn(
-              "min-h-9 rounded-control px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+              "min-h-9 rounded-control px-4 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
               pageSize === size
                 ? "bg-foreground text-surface"
                 : "bg-muted text-foreground-secondary hover:bg-surface-subtle hover:text-foreground"

@@ -22,7 +22,7 @@ export function RejectedWorkbookEdits({ entries, exportable = false }: Readonly<
 
   if (!entries.length) return null;
   return (
-    <section aria-label="Corrections écartées du journal" className="space-y-2 rounded-md border border-border p-3 text-sm">
+    <section aria-label="Corrections écartées du journal" className="space-y-2 rounded-control border border-border p-4 text-sm">
       <p className="font-medium">{exportable ? "Corrections écartées du journal" : "Ces corrections ne seront pas reprises"}</p>
       <ul className="max-h-36 space-y-1 overflow-y-auto wrap-anywhere text-muted-foreground">
         {entries.slice(start, start + DECISIONS_PER_PAGE).map(({ address, value, reason }, index) => (

@@ -139,7 +139,7 @@ function DoubtfulCodes({ proposed, sourceByCell }: Readonly<{ proposed: Proposed
   }
 
   return (
-    <div className="space-y-2 rounded-md border border-border bg-surface-subtle p-3 text-sm">
+    <div className="space-y-2 rounded-control border border-border bg-surface-subtle p-4 text-sm">
       <p>
         {`${formatCount(values.length)} ${plural(values.length, "code proposé ressemble", "codes proposés ressemblent")} à une note plus qu’à un code (un espace, ou aucun chiffre).`}
       </p>
@@ -159,7 +159,7 @@ function DoubtfulCodes({ proposed, sourceByCell }: Readonly<{ proposed: Proposed
           {answers.map(({ value, kind, confidence }) => {
             const cells = cellsOf.get(value) ?? [];
             return (
-              <li key={value} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.5">
+              <li key={value} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
                 <span className="min-w-0 wrap-anywhere">
                   « <span className="font-medium">{value}</span> » : l’IA y lit {CODE_KIND_LABELS[kind]} ({confidenceLabel(confidence)}).
                 </span>
@@ -303,16 +303,16 @@ function WorkbookSupplierComparisons({ title, comparisons, onKeep }: Readonly<{
           Le catalogue garde un seul code par article et par fournisseur : gardez celui du produit, les autres cellules le reprennent dans l’aperçu.
         </p>
       ) : null}
-      <ul aria-label={title} className="grid gap-3 2xl:grid-cols-2">
+      <ul aria-label={title} className="grid gap-4 2xl:grid-cols-2">
         {comparisons.map((comparison) => {
           const { key, articleReference, supplierName, values } = comparison;
           const pair = `${articleReference} · ${supplierName}`;
           return (
-            <li key={key} aria-label={pair} className="space-y-2 rounded-md border border-border bg-surface p-3">
+            <li key={key} aria-label={pair} className="space-y-2 rounded-control border border-border bg-surface p-4">
               <p className="break-all text-sm font-medium">{pair}</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {values.map((value) => (
-                  <div key={value.supplier_sku} className="min-w-0 rounded border border-border px-2 py-1.5 text-xs">
+                  <div key={value.supplier_sku} className="min-w-0 rounded-tag border border-border px-2 py-2 text-xs">
                     <p className="text-muted-foreground">
                       {value.price_source_kind ? `Source de prix · ${PRICE_SOURCE_LABELS[value.price_source_kind]}` : "Référence produit"}
                     </p>
@@ -328,7 +328,7 @@ function WorkbookSupplierComparisons({ title, comparisons, onKeep }: Readonly<{
                       <Button
                         variant="outline"
                         size="xs"
-                        className="mt-1.5"
+                        className="mt-2"
                         disabled={busy}
                         aria-label={`Garder le code ${value.supplier_sku} pour ${pair}`}
                         onClick={() => onKeep(comparison, value.supplier_sku)}
@@ -383,7 +383,7 @@ function ProposedSupplierReferences({ proposed, sourceByCell, confirmed }: Reado
   }], { filename: confirmed ? "references-importees" : "references-a-importer" });
 
   return (
-    <section className="space-y-3">
+    <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="typo-h3">{title}</h3>
         <ReviewPager page={current} total={proposed.length} onSelect={setPage} />
@@ -397,7 +397,7 @@ function ProposedSupplierReferences({ proposed, sourceByCell, confirmed }: Reado
       <Button variant="outline" size="sm" leftIcon={<DownloadIcon aria-hidden="true" />} onClick={() => void exportList()}>
         Exporter la liste
       </Button>
-      <div className="overflow-x-auto rounded-md border border-border">
+      <div className="overflow-x-auto rounded-control border border-border">
         <table
           aria-label={confirmed ? "Références importées" : "Références proposées à l’import"}
           className="sheet-table w-full min-w-120 table-fixed text-left text-sm"
@@ -495,7 +495,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
 
   return (
     <tr>
-      <td colSpan={5} className="px-3 py-3">
+      <td colSpan={5} className="px-cell-x py-4">
         <div className="space-y-2">
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <div className="min-w-0">
@@ -511,7 +511,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
             <IgnoreButton subject={`le fournisseur ${group.label}`} dismissed={dismissed} onClick={onDismiss} />
           </div>
           {archivedAlias ? (
-            <div className="space-y-1.5 text-xs text-muted-foreground">
+            <div className="space-y-2 text-xs text-muted-foreground">
               <p>{`Ce nom est associé au fournisseur archivé « ${archivedAlias.supplier_name} ».`}</p>
               {archivedAlias.can_remove ? (
                 <Button
@@ -529,7 +529,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
             </div>
           ) : null}
           {!archivedAlias && first.candidates?.length ? (
-            <div className="space-y-1.5 text-xs text-muted-foreground">
+            <div className="space-y-2 text-xs text-muted-foreground">
               <p>Plusieurs fournisseurs actifs portent ce nom. Dites lequel le classeur désigne :</p>
               <div className="flex flex-wrap gap-2">
                 {first.candidates.map((candidate) => (
@@ -627,7 +627,7 @@ function SupplierGroup({ group, sourceByCell, directory, suggestion, dismissed, 
                 const cellKey = decisionCellKey(entry);
                 const cell = sourceByCell.get(cellKey);
                 return (
-                  <li key={cellKey} className="grid gap-1 break-words py-2 sm:grid-cols-[9rem_1fr_1fr_1fr] sm:gap-3">
+                  <li key={cellKey} className="grid gap-1 break-words py-2 sm:grid-cols-[9rem_1fr_1fr_1fr] sm:gap-4">
                     <CorrectionCell decision={entry} source={cell} />
                     <span>{cell?.article_reference || "Sans ID"}</span>
                     <EditableValue row={entry.row} column={cell?.supplier_name_column} empty="Sans nom" />
@@ -878,7 +878,7 @@ export function SupplierReferenceReview({
   const dismiss = (entries: readonly SupplierDecision[]) => onDismiss(entries.map(decisionCellKey), true);
 
   return (
-    <section aria-labelledby="costing-workbook-supplier-report" className="min-w-0 space-y-3">
+    <section aria-labelledby="costing-workbook-supplier-report" className="min-w-0 space-y-4">
       <h2 id="costing-workbook-supplier-report" className="sr-only">
         {report.confirmed ? "Résultat de l’import" : "Aperçu de l’import"}
       </h2>
@@ -915,7 +915,7 @@ export function SupplierReferenceReview({
         }}
       >
         {active === "to-create" ? (
-          <section aria-labelledby="costing-workbook-to-create-title" className="space-y-3">
+          <section aria-labelledby="costing-workbook-to-create-title" className="space-y-4">
             <h3 id="costing-workbook-to-create-title" className="typo-h3">
               {`${formatCount(toCreate.length)} ${plural(toCreate.length, "référence attend", "références attendent")} ${formatCount(articlesToCreate.length)} ${plural(articlesToCreate.length, "article à créer", "articles à créer")}`}
             </h3>
@@ -930,7 +930,7 @@ export function SupplierReferenceReview({
               {draftsWait.note}
             </span>
             <ReviewPager page={toCreatePage} total={articlesToCreate.length} onSelect={(page) => onReviewChange({ ...review, page })} />
-            <ul aria-label="Articles à créer d’abord" className="divide-y divide-border rounded-md border border-border px-3 text-sm">
+            <ul aria-label="Articles à créer d’abord" className="divide-y divide-border rounded-control border border-border px-4 text-sm">
               {articlesToCreate.slice(toCreateStart, toCreateStart + DECISIONS_PER_PAGE).map((group) => {
                 const source = sourceByCell.get(decisionCellKey(group.entries[0]));
                 const context = articleContext(source);
@@ -966,7 +966,7 @@ export function SupplierReferenceReview({
           />
         ) : null}
         {active === "aliases" ? (
-          <section aria-labelledby="costing-workbook-aliases-title" className="space-y-3">
+          <section aria-labelledby="costing-workbook-aliases-title" className="space-y-4">
             <h3 id="costing-workbook-aliases-title" className="typo-h3">
               {`${formatCount(aliases.length)} ${plural(aliases.length, "nom associé", "noms associés")} à un fournisseur`}
             </h3>
@@ -975,7 +975,7 @@ export function SupplierReferenceReview({
             </p>
             {aliasError ? <Alert variant="danger">{aliasError}</Alert> : null}
             {aliasWait.note}
-            <ul aria-label="Noms associés" className="divide-y divide-border rounded-md border border-border px-3 text-sm">
+            <ul aria-label="Noms associés" className="divide-y divide-border rounded-control border border-border px-4 text-sm">
               {aliases.map((alias) => (
                 <li key={alias.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
                   <span className="min-w-0 wrap-anywhere">
@@ -1024,7 +1024,7 @@ export function SupplierReferenceReview({
           </>
         ) : null}
         {(active === "all" || activeReason) && examinable.length > 0 ? (
-          <section aria-labelledby="costing-workbook-decisions-title" className="space-y-3">
+          <section aria-labelledby="costing-workbook-decisions-title" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 id="costing-workbook-decisions-title" aria-live="polite" className="text-sm font-semibold">
                 {formatCount(decisionCount) + " " + plural(decisionCount, "référence à examiner", "références à examiner")}
@@ -1093,10 +1093,10 @@ export function SupplierReferenceReview({
             ) : null}
             {activeReason === "supplier_not_found" && suggestionError ? <p role="alert" className="text-xs font-medium text-danger">{suggestionError}</p> : null}
             {activeReason === "supplier_not_found" && suggestionOutcome ? <SuggestionStatus {...suggestionOutcome} /> : null}
-            <div className="overflow-x-auto rounded-md border border-border bg-surface">
+            <div className="overflow-x-auto rounded-control border border-border bg-surface">
               <table aria-labelledby="costing-workbook-decisions-title" className="sheet-table w-full min-w-150 table-fixed text-left text-sm">
                 <thead className="border-b border-border text-xs">
-                  <tr className="[&>th]:px-3 [&>th]:py-2.5">
+                  <tr className="[&>th]:px-4 [&>th]:py-2">
                     <th scope="col" className="w-36">Cellule à vérifier</th>
                     <th scope="col">Article</th>
                     <th scope="col">Fournisseur</th>
@@ -1107,7 +1107,7 @@ export function SupplierReferenceReview({
                 <tbody className="divide-y divide-border">
                   {decisionCount === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-3 py-4 text-muted-foreground">
+                      <td colSpan={5} className="px-cell-x py-4 text-muted-foreground">
                         {search ? "Aucune référence ne correspond à la recherche." : "Aucune référence à examiner dans cette vue."}
                       </td>
                     </tr>
@@ -1136,7 +1136,7 @@ export function SupplierReferenceReview({
                     if (entries.length > 1) {
                       return (
                         <tr key={key}>
-                          <td colSpan={5} className="px-3 py-2.5">
+                          <td colSpan={5} className="px-cell-x py-2">
                             <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                               <details className="min-w-0 flex-1">
                                 <summary className="cursor-pointer font-medium">
@@ -1149,7 +1149,7 @@ export function SupplierReferenceReview({
                                     const cell = sourceByCell.get(cellKey);
                                     const contextAtCell = articleContext(cell);
                                     return (
-                                      <li key={cellKey} className="grid gap-1 break-words py-2 sm:grid-cols-[8rem_1fr_1fr_1fr] sm:gap-3">
+                                      <li key={cellKey} className="grid gap-1 break-words py-2 sm:grid-cols-[8rem_1fr_1fr_1fr] sm:gap-4">
                                         <CorrectionCell decision={occurrence} source={cell} />
                                         <EditableValue row={occurrence.row} column={cell?.article_column} mono empty="Sans ID" />
                                         <span>{cell?.supplier_name || "Sans nom"}</span>
@@ -1175,7 +1175,7 @@ export function SupplierReferenceReview({
                       );
                     }
                     return (
-                      <tr key={key} className={`align-top wrap-anywhere [&>td]:px-3 [&>td]:py-2.5 ${isDismissed ? "opacity-60" : ""}`}>
+                      <tr key={key} className={`align-top wrap-anywhere [&>td]:px-4 [&>td]:py-2 ${isDismissed ? "opacity-60" : ""}`}>
                         <td><CorrectionCell decision={entry} source={source} /></td>
                         <td>
                           <EditableValue row={entry.row} column={source?.article_column} empty="Sans ID" />

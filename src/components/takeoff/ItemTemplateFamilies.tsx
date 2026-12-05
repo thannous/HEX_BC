@@ -86,7 +86,7 @@ export function ItemTemplateFamilies({ definition, setDefinition, usedLineIds, p
   return (
     <>
       {definition.families.map((family, familyIndex) => (
-        <fieldset key={family.id} className="space-y-3 rounded-md border p-3">
+        <fieldset key={family.id} className="space-y-4 rounded-control border p-4">
           <legend className="px-1 text-sm font-semibold">{family.title}</legend>
           {family.lines.map((line, lineIndex) => (
             <div key={line.id} role="group" aria-label={`Poste ${line.id}`}

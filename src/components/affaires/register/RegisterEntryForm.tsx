@@ -59,8 +59,8 @@ export function RegisterEntryForm({
   }
 
   return (
-    <div className="mt-4 rounded-2xl border border-border bg-surface-subtle/80 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="mt-4 rounded-card border border-border bg-surface-subtle/80 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h3 className="text-sm font-semibold text-foreground">
             Ajouter un point manuel
@@ -71,20 +71,20 @@ export function RegisterEntryForm({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="rounded-full bg-surface px-2.5 py-1 text-xs text-muted-foreground">
+          <div className="rounded-full bg-surface px-2 py-1 text-xs text-muted-foreground">
             Création historisée
           </div>
           <button
             type="button"
-            className="rounded-lg border border-border bg-surface px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
+            className="rounded-control border border-border bg-surface px-4 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
             onClick={() => onToggleExpanded(false)}
           >
             Fermer
           </button>
         </div>
       </div>
-      <p className="mt-3 text-xs text-muted-foreground">{formHint}</p>
-      <div className="mt-3 grid gap-3 lg:grid-cols-6">
+      <p className="mt-4 text-xs text-muted-foreground">{formHint}</p>
+      <div className="mt-4 grid gap-4 lg:grid-cols-6">
         <label className="flex flex-col gap-1 text-xs text-muted-foreground lg:col-span-1">
           Type
           <NativeSelect
@@ -181,7 +181,7 @@ export function RegisterEntryForm({
             <label className="flex flex-col gap-1 text-xs text-muted-foreground lg:col-span-2">
               Référence exception
               <input
-                className="min-h-[44px] rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground-secondary sm:min-h-0"
+                className="min-h-[44px] rounded-control border border-border bg-surface px-2 py-2 text-xs text-foreground-secondary sm:min-h-0"
                 name="register-exception-ref"
                 autoComplete="off"
                 spellCheck={false}
@@ -193,7 +193,7 @@ export function RegisterEntryForm({
             <label className="flex flex-col gap-1 text-xs text-muted-foreground lg:col-span-2">
               Libellé exception
               <input
-                className="min-h-[44px] rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground-secondary sm:min-h-0"
+                className="min-h-[44px] rounded-control border border-border bg-surface px-2 py-2 text-xs text-foreground-secondary sm:min-h-0"
                 name="register-exception-label"
                 autoComplete="off"
                 placeholder="Ex. Réserve acoustique hall…"
@@ -204,12 +204,12 @@ export function RegisterEntryForm({
           </>
         ) : null}
       </div>
-      <div className="mt-3 grid gap-3 lg:grid-cols-6">
+      <div className="mt-4 grid gap-4 lg:grid-cols-6">
         <label className="flex flex-col gap-1 text-xs text-muted-foreground lg:col-span-4">
           Texte
           <textarea
             rows={3}
-            className="min-h-[44px] rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground-secondary sm:min-h-0"
+            className="min-h-[44px] rounded-control border border-border bg-surface px-2 py-2 text-xs text-foreground-secondary sm:min-h-0"
             name="register-text"
             placeholder="Décrivez le point à arbitrer, à confirmer ou la pièce attendue…"
             value={form.text}
@@ -219,7 +219,7 @@ export function RegisterEntryForm({
         <label className="flex flex-col gap-1 text-xs text-muted-foreground lg:col-span-2">
           Source documentaire (facultatif)
           <input
-            className="min-h-[44px] rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs text-foreground-secondary sm:min-h-0"
+            className="min-h-[44px] rounded-control border border-border bg-surface px-2 py-2 text-xs text-foreground-secondary sm:min-h-0"
             name="register-source"
             autoComplete="off"
             placeholder="Ex. note-client-v3.pdf…"
@@ -229,7 +229,7 @@ export function RegisterEntryForm({
         </label>
       </div>
       <p
-        className={`mt-3 text-xs ${
+        className={`mt-4 text-xs ${
           canCreateEntry
             ? "text-success"
             : scopeHelpMessage || form.text.trim().length > 0
@@ -240,7 +240,7 @@ export function RegisterEntryForm({
       >
         {formReadinessMessage}
       </p>
-      <div className="mt-3 flex justify-end">
+      <div className="mt-4 flex justify-end">
         <button
           type="button"
           className={buttonVariants({ variant: "primary", size: "md" })}

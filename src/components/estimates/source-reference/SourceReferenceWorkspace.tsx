@@ -58,14 +58,14 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
     <div className={reading.reviewStack}>
       {controller.storageError ? <Alert variant="danger"><p>{controller.storageError}</p>
         <p className="mt-2">Abandonner la reprise locale ne supprime aucune copie et n’annule aucune confirmation déjà enregistrée.</p>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-4 flex flex-wrap gap-2">
           <Button variant="outline" disabled={busy} onClick={() => void controller.refresh()}>Réessayer la reprise</Button>
           <Button variant="outline" disabled={busy} onClick={() => void controller.discardStoredIntent()}>Abandonner la reprise locale et actualiser</Button>
         </div>
       </Alert> : null}
       {controller.failure ? <Alert variant="danger">
         <p>{controller.failure.message}</p>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-4 flex flex-wrap gap-2">
           <Button variant="outline" disabled={busy} onClick={() => void controller.retry()}>Réessayer</Button>
           {(controller.intent.preparation || pendingConfirmation) && canPrepare ? <Button variant="outline" disabled={busy} onClick={() => void controller.newDecision()}>Abandonner cette intention et actualiser</Button> : null}
         </div>
@@ -78,7 +78,7 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
 
       <div className={reading.reviewPair}>
         <section aria-label="Référence actuelle" className={reading.reviewPanel}>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
             <h2 className={reading.panelTitle}>Référence actuelle</h2>
             <Button variant="ghost" disabled={busy} onClick={() => void controller.refresh()}>Actualiser la référence</Button>
           </div>
@@ -92,7 +92,7 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
         <section aria-label="Copie préparée" className={reading.reviewPanel}>
           <h2 className={reading.reviewTitle}>Copie préparée</h2>
           {controller.prepared ? <>
-            <p className="mb-3 text-sm font-medium text-primary">{controller.prepared.state === "verified" ? "Copie prête à consulter" : "Copie en attente de vérification"}</p>
+            <p className="mb-4 text-sm font-medium text-primary">{controller.prepared.state === "verified" ? "Copie prête à consulter" : "Copie en attente de vérification"}</p>
             <CopyFacts copy={controller.prepared} />
             {controller.prepared.state === "verified" ? <Button className="mt-4" variant="outline" disabled={busy} onClick={() => void controller.consult(controller.prepared!.copyId)}>Consulter la copie</Button> : null}
           </> : <p className="text-muted-foreground">{interruptedPreparation ? "Une préparation a été interrompue. Reprenez la même demande pour en vérifier le résultat." : "Choisissez un document CCTP pour préparer sa copie conservée."}</p>}
@@ -102,11 +102,11 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
 
       {documents.state === "error" ? <Alert variant="danger">
         <p>Les documents CCTP ne peuvent pas être chargés. La référence et son historique restent consultables.</p>
-        <Button className="mt-3" variant="outline" disabled={busy} onClick={() => router.refresh()}>Réessayer les documents</Button>
+        <Button className="mt-4" variant="outline" disabled={busy} onClick={() => router.refresh()}>Réessayer les documents</Button>
       </Alert> : documents.state === "readonly" ? <Alert>La consultation est disponible. Votre rôle ou le statut de ce chiffrage ne permet pas de préparer une nouvelle référence.</Alert> : <section aria-label="Documents CCTP du dossier" className={reading.reviewPanel}>
         <h2 className={reading.reviewTitle}>Documents CCTP du dossier</h2>
         <p className="mb-4 text-sm text-muted-foreground">Choisissez le document à conserver. Son nom et sa date de dépôt ne valent pas confirmation.</p>
-        {documents.items.length ? <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-end">
+        {documents.items.length ? <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end">
           <div className="w-full min-w-0 flex-1">
             <label htmlFor="source-reference-document" className="mb-2 block text-sm font-medium">Document CCTP</label>
             <NativeSelect id="source-reference-document" size="sm" value={documentId} disabled={busy || Boolean(pendingConfirmation) || interruptedPreparation}
@@ -128,22 +128,22 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
       </section>}
 
       {controller.viewer ? <section aria-label="Consultation du CCTP" className={reading.reviewPanel}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
           <h2 ref={viewerHeading} tabIndex={-1} className={reading.panelTitle}>Consultation du CCTP</h2>
           <Button variant="outline" onClick={controller.closeViewer}>Fermer la consultation</Button>
         </div>
-        <p className="mb-3 break-words text-sm">{controller.viewer.fileName} — copie conservée vérifiée</p>
-        <iframe src={controller.viewer.url} title="Copie conservée du CCTP" className="h-[65vh] min-h-80 w-full rounded-lg border border-border" />
-        <a href={controller.viewer.url} target="_blank" rel="noopener noreferrer" className={`${buttonVariants({ variant: "link" })} mt-3`}>Ouvrir la copie dans un nouvel onglet</a>
+        <p className="mb-4 break-words text-sm">{controller.viewer.fileName} — copie conservée vérifiée</p>
+        <iframe src={controller.viewer.url} title="Copie conservée du CCTP" className="h-[65vh] min-h-80 w-full rounded-control border border-border" />
+        <a href={controller.viewer.url} target="_blank" rel="noopener noreferrer" className={`${buttonVariants({ variant: "link" })} mt-4`}>Ouvrir la copie dans un nouvel onglet</a>
       </section> : null}
 
       {(controller.prepared || pendingConfirmation) ? <section aria-label="Confirmation de la référence" className={reading.reviewPanel}>
         <h2 className={reading.reviewTitle}>Confirmation de la référence</h2>
         {pendingConfirmation ? <Alert variant="warning"><p>Une confirmation attend son résultat. La reprise conserve exactement la copie, le motif et la révision de cette demande.</p>
           {controller.review.confirmationReceipt ? <p>Un reçu est disponible. Reprenez la confirmation pour récupérer son résultat.</p> : null}</Alert> : isCurrentCopy ? <Alert>Cette copie est déjà la référence actuelle.</Alert> : null}
-        <label className="mt-4 flex items-start gap-3 text-sm">
+        <label className="mt-4 flex items-start gap-4 text-sm">
           <input type="checkbox" checked={controller.humanReviewed} disabled={busy || !reviewedPreparedCopy || Boolean(pendingConfirmation) || !canPrepare || isCurrentCopy}
-            onChange={(event) => controller.setHumanReviewed(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-primary" />
+            onChange={(event) => controller.setHumanReviewed(event.target.checked)} className="mt-1 size-4 shrink-0 accent-primary" />
           <span>J’ai consulté cette copie</span>
         </label>
         <p className="mt-2 text-sm text-muted-foreground">La vérification du fichier confirme ses octets. Votre lecture et votre décision restent nécessaires.</p>
@@ -160,7 +160,7 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
         <h2 className={reading.reviewTitle}>Historique des références</h2>
         {history.length ? <ol className="divide-y divide-border">
           {history.map((entry) => <li key={entry.id} data-testid={`source-reference-event-${entry.id}`} className="py-4 first:pt-0">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{sourceReferenceDate(entry.occurredAt)} · {entry.actorName || "Auteur non renseigné"}</p>
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm">{entry.reason}</p>

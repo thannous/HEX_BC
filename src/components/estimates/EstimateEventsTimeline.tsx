@@ -78,8 +78,8 @@ export function EstimateEventsTimeline({
   onRefresh,
 }: EstimateEventsTimelineProps) {
   return (
-    <Card className="p-5 sm:p-8">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <Card className="p-card">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-sm font-semibold text-foreground">
             Historique des statuts
@@ -148,7 +148,7 @@ export function EstimateEventsTimeline({
       </div>
 
       {isLoading && events.length > 0 ? (
-        <p className="mt-3 text-sm text-muted-foreground" role="status">
+        <p className="mt-4 text-sm text-muted-foreground" role="status">
           Actualisation de l’historique en cours…
         </p>
       ) : null}

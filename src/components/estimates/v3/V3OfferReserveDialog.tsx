@@ -100,8 +100,8 @@ function OfferReserveForm({
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <div className="grid gap-3">
-          <p role="note" className="rounded-lg border border-warning-border bg-warning-subtle px-3 py-2 text-sm text-warning">
+        <div className="grid gap-4">
+          <p role="note" className="rounded-control border border-warning-border bg-warning-subtle px-4 py-2 text-sm text-warning">
             {OFFER_RESERVE_WARNING}
           </p>
           <fieldset className="grid gap-1 text-sm" disabled={disabled}>

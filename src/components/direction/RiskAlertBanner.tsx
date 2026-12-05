@@ -146,9 +146,9 @@ export function RiskAlertBanner({ alerts, compact = false }: Readonly<Props>) {
   return (
     <section
       aria-labelledby={headingId}
-      className={cn(
-        "min-w-0 rounded-lg border border-border bg-surface shadow-card",
-        compact ? "p-4" : "p-4 sm:p-5"
+      data-slot="card" className={cn(
+        "min-w-0 rounded-card border border-border bg-surface shadow-card",
+        compact ? "p-4" : "p-4 sm:p-6"
       )}
     >
       <div>
@@ -160,7 +160,7 @@ export function RiskAlertBanner({ alerts, compact = false }: Readonly<Props>) {
         </p>
       </div>
 
-      <div className={cn("mt-4 grid gap-3", !compact && "lg:grid-cols-2")}>
+      <div className={cn("mt-4 grid gap-4", !compact && "lg:grid-cols-2")}>
         {visibleAlerts.map((alert) => {
           const isEditing = editorKey === alert.alertKey;
           const href = buildAlertHref(alert);
@@ -172,7 +172,7 @@ export function RiskAlertBanner({ alerts, compact = false }: Readonly<Props>) {
               key={alert.alertKey}
               className="min-w-0 rounded-control border border-border bg-surface-subtle p-4"
             >
-              <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={LEVEL_VARIANT[alert.level]} size="sm">
@@ -194,7 +194,7 @@ export function RiskAlertBanner({ alerts, compact = false }: Readonly<Props>) {
                     <h3 className="text-sm font-semibold text-foreground">
                       {alert.label}
                     </h3>
-                    <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-foreground-secondary marker:text-subtle-foreground">
+                    <ul className="mt-2 list-disc space-y-1 pl-6 text-sm text-foreground-secondary marker:text-subtle-foreground">
                       {alert.reasons.map((reason) => (
                         <li key={reason} className="break-words">
                           {reason}
@@ -212,8 +212,8 @@ export function RiskAlertBanner({ alerts, compact = false }: Readonly<Props>) {
               {alert.jobId && alert.alertIds.length > 0 ? (
                 <div className="mt-4 border-t border-border pt-4">
                   {isEditing && nextStatus ? (
-                    <div className="space-y-3">
-                      <Field className="gap-1.5">
+                    <div className="space-y-4">
+                      <Field className="gap-2">
                         <FieldLabel
                           htmlFor={`${alert.alertKey}-note`}
                           className="text-xs font-semibold text-foreground-secondary"

@@ -259,7 +259,7 @@ export function ProductsTable({
                     <div className="font-medium text-foreground">
                       {[product.material, product.grade].filter(Boolean).join(" ") || "Non renseigné"}
                     </div>
-                    <div className="mt-0.5 text-xs text-muted-foreground">
+                    <div className="mt-1 text-xs text-muted-foreground">
                       {[product._supplyTypeName, product.product_type, product.dimensions, product.standard]
                         .filter(Boolean)
                         .join(" · ") || "Sans caractéristique"}
@@ -274,7 +274,7 @@ export function ProductsTable({
                         </span>
                       ) : null}
                     </div>
-                    <div className="mt-0.5 hidden text-xs text-muted-foreground md:block">
+                    <div className="mt-1 hidden text-xs text-muted-foreground md:block">
                       {referencePriceSourceLabel(product)}
                     </div>
                     <Button
@@ -300,7 +300,7 @@ export function ProductsTable({
                   <td>
                     <Badge
                       variant={freshnessVariant(product._priceStatus)}
-                      className="h-auto max-w-full whitespace-normal rounded-lg py-1 text-micro leading-tight sm:rounded-full sm:whitespace-nowrap sm:text-xs"
+                      className="h-auto max-w-full whitespace-normal rounded-control py-1 text-micro leading-tight sm:rounded-full sm:whitespace-nowrap sm:text-xs"
                     >
                       {freshnessLabel(product._priceStatus)}
                     </Badge>
@@ -313,7 +313,7 @@ export function ProductsTable({
                       >
                         <EllipsisIcon aria-hidden="true" className="size-4" />
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-48! p-1.5" sideOffset={4}>
+                      <DropdownMenuContent align="end" className="w-48! p-2" sideOffset={4}>
                         <DropdownMenuItem className="min-h-10 px-2" onSelect={() => onEdit(product)}>
                           <PencilIcon aria-hidden="true" />
                           Modifier

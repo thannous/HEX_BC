@@ -19,14 +19,14 @@ export function AiAccessCard() {
     <PageSection title="Accès IA">
       <div className="divide-y divide-border-subtle">
         {keyState || chatgpt ? (
-          <div className="pb-5">
+          <div className="pb-6">
             <AiAnalysisPreferencesCard keyState={keyState} chatgpt={chatgpt} onKeyStateChange={setKeyState} onChatGptChange={setChatGpt} />
           </div>
         ) : null}
-        <div className="pb-5">
+        <div className="pb-6">
           <ChatGptConnectionCard onOptionsChange={setChatGpt} selectedModel={chatgpt?.preferences?.model} />
         </div>
-        <div className="pt-5">
+        <div className="pt-6">
           <ApiKeyAccessEntry state={keyState} onStateChange={setKeyState} />
         </div>
       </div>

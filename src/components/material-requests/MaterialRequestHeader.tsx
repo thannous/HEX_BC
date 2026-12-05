@@ -124,7 +124,7 @@ function NoteField({
         id={id}
         rows={2}
         maxLength={2000}
-        className={cn(controlSurface, "w-full px-2 py-1.5 text-sm")}
+        className={cn(controlSurface, "w-full px-2 py-2 text-sm")}
         value={draft ?? value ?? ""}
         disabled={disabled}
         aria-invalid={error ? true : undefined}
@@ -218,7 +218,7 @@ function Proposal({
   return (
     <div
       className={cn(
-        "mt-2 rounded-control border px-2.5 py-2",
+        "mt-2 rounded-control border px-2 py-2",
         confirmed ? "border-success-border bg-success-subtle" : "border-warning-border bg-warning-light",
       )}
     >
@@ -300,7 +300,7 @@ export function MaterialRequestSummary({ editor, technicianName }: Readonly<{
     } : null,
   ];
   return (
-    <dl aria-label="Informations de la demande" className="flex min-w-0 flex-wrap items-start gap-x-5 gap-y-2 sm:gap-x-8">
+    <dl aria-label="Informations de la demande" className="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-2 sm:gap-x-8">
       {entries.map((entry) => entry ? (
         <div key={entry.name} className="min-w-0">
           <dt className="text-xs text-muted-foreground">{entry.name}</dt>
@@ -338,15 +338,15 @@ export function MaterialRequestHeader({
     .filter((technician) => technician.is_active || technician.id === request.technician_id)
     .map((technician) => ({ value: technician.id, label: technician.name }));
   return (
-    <section hidden={!open} aria-labelledby={`${ids}-heading`} className="mb-3 rounded-lg border border-border bg-surface p-3 sm:p-4">
-      <div className="flex items-center justify-between gap-3">
+    <section hidden={!open} aria-labelledby={`${ids}-heading`} className="mb-4 rounded-control border border-border bg-surface p-4 sm:p-4">
+      <div className="flex items-center justify-between gap-4">
         <h2 id={`${ids}-heading`} className="text-sm font-semibold text-foreground">Informations de la demande</h2>
         <Button type="button" variant="ghost" size="sm" aria-expanded={open} aria-controls={fieldsId} onClick={() => onOpenChange(false)}>
           <ChevronUp aria-hidden="true" />
           Replier
         </Button>
       </div>
-      <div id={fieldsId} tabIndex={-1} className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div id={fieldsId} tabIndex={-1} className="mt-2 grid grid-cols-2 gap-4 md:grid-cols-4">
         <div className="col-span-2">
           <label htmlFor={`${ids}-technician`} className={LABEL}>
             Technicien

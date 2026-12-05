@@ -28,7 +28,7 @@ type SubmissionSignal = EstimateApprovalSummary["submissionReadiness"]["blockers
 type ReasonApprovalStatus = EstimateApprovalSummary["reasons"][number]["approvalStatus"];
 
 const INLINE_LINK_CLASS =
-  "rounded-sm font-medium text-primary underline underline-offset-2 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "rounded-tag font-medium text-primary underline underline-offset-2 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 const EMPTY_ESTIMATE_MESSAGE = "Le devis doit contenir au moins une ligne pour être soumis.";
 
@@ -85,7 +85,7 @@ function SubmissionSignalList({
   tone: "danger" | "warning";
 }>) {
   return (
-    <div className="mt-3 space-y-3">
+    <div className="mt-4 space-y-4">
       {groups.map((group) => (
         <div key={group.category} className="space-y-2">
           <p
@@ -105,7 +105,7 @@ function SubmissionSignalList({
               return (
                 <li
                   key={entry.id}
-                  className={`rounded-lg border bg-surface px-3 py-3 ${
+                  className={`rounded-control border bg-surface px-4 py-4 ${
                     tone === "danger" ? "border-danger-border" : "border-warning-border"
                   }`}
                 >
@@ -116,7 +116,7 @@ function SubmissionSignalList({
                     {entry.message}
                   </p>
                   {action ? (
-                    <Link href={action.href} className={`mt-3 inline-flex text-xs ${INLINE_LINK_CLASS}`}>
+                    <Link href={action.href} className={`mt-4 inline-flex text-xs ${INLINE_LINK_CLASS}`}>
                       {action.label}
                     </Link>
                   ) : null}
@@ -183,8 +183,8 @@ export function EstimateApprovalSubmissionPanel({
   const alertGroups = groupSubmissionSignals(summary.submissionReadiness.alerts);
 
   return (
-    <section className="@container rounded-lg border border-border bg-surface-subtle p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section className="@container rounded-control border border-border bg-surface-subtle p-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1 basis-48">
           <h3 className="text-sm font-semibold text-foreground">
             Soumission à validation
@@ -221,8 +221,8 @@ export function EstimateApprovalSubmissionPanel({
           id={submitPanelId}
           className="mt-4 space-y-4 border-t border-border pt-4"
         >
-          <div className="grid gap-3 @sm:grid-cols-2">
-            <article className="rounded-lg border border-border bg-surface px-3 py-3">
+          <div className="grid gap-4 @sm:grid-cols-2">
+            <article className="rounded-control border border-border bg-surface px-4 py-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Couverture
               </p>
@@ -242,7 +242,7 @@ export function EstimateApprovalSubmissionPanel({
                 </p>
               ) : null}
             </article>
-            <article className="rounded-lg border border-border bg-surface px-3 py-3">
+            <article className="rounded-control border border-border bg-surface px-4 py-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Exceptions
               </p>
@@ -262,7 +262,7 @@ export function EstimateApprovalSubmissionPanel({
                 </p>
               ) : null}
             </article>
-            <article className="rounded-lg border border-border bg-surface px-3 py-3">
+            <article className="rounded-control border border-border bg-surface px-4 py-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Hypothèses ouvertes
               </p>
@@ -291,7 +291,7 @@ export function EstimateApprovalSubmissionPanel({
                 )}
               </p>
             </article>
-            <article className="rounded-lg border border-border bg-surface px-3 py-3">
+            <article className="rounded-control border border-border bg-surface px-4 py-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Marge
               </p>
@@ -314,8 +314,8 @@ export function EstimateApprovalSubmissionPanel({
           </div>
 
           <div className="grid gap-4">
-            <section className="rounded-lg border border-danger-border bg-danger-subtle p-4">
-              <div className="flex items-start justify-between gap-3">
+            <section className="rounded-control border border-danger-border bg-danger-subtle p-4">
+              <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <h4 className="text-sm font-semibold text-danger">
                     Points bloquants
@@ -331,14 +331,14 @@ export function EstimateApprovalSubmissionPanel({
               {summary.submissionReadiness.blockers.length > 0 ? (
                 <SubmissionSignalList projectId={projectId} groups={blockerGroups} tone="danger" />
               ) : (
-                <p className="mt-3 text-sm text-foreground-secondary">
+                <p className="mt-4 text-sm text-foreground-secondary">
                   Aucun point bloquant détecté.
                 </p>
               )}
             </section>
 
-            <section className="rounded-lg border border-warning-border bg-warning-subtle p-4">
-              <div className="flex items-start justify-between gap-3">
+            <section className="rounded-control border border-warning-border bg-warning-subtle p-4">
+              <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <h4 className="text-sm font-semibold text-warning">
                     Alertes
@@ -354,25 +354,25 @@ export function EstimateApprovalSubmissionPanel({
               {summary.submissionReadiness.alerts.length > 0 ? (
                 <SubmissionSignalList projectId={projectId} groups={alertGroups} tone="warning" />
               ) : (
-                <p className="mt-3 text-sm text-foreground-secondary">
+                <p className="mt-4 text-sm text-foreground-secondary">
                   Aucune alerte complémentaire.
                 </p>
               )}
             </section>
           </div>
 
-          <section className="rounded-lg border border-border bg-surface p-4">
+          <section className="rounded-control border border-border bg-surface p-4">
             <h4 className="text-sm font-semibold text-foreground">
               Règles déclenchées
             </h4>
             {summary.reasons.length > 0 ? (
-              <ul className="mt-3 space-y-2">
+              <ul className="mt-4 space-y-2">
                 {summary.reasons.map((reason) => {
                   const status = resolveReasonStatus(reason.approvalStatus);
                   return (
                     <li
                       key={`${reason.ruleId}-${reason.approvalId ?? "pending"}`}
-                      className="rounded-lg border border-border-subtle bg-surface-subtle px-3 py-3"
+                      className="rounded-control border border-border-subtle bg-surface-subtle px-4 py-4"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <p className="min-w-0 break-words text-sm font-semibold text-foreground">
@@ -390,13 +390,13 @@ export function EstimateApprovalSubmissionPanel({
                 })}
               </ul>
             ) : (
-              <p className="mt-3 text-sm text-muted-foreground">
+              <p className="mt-4 text-sm text-muted-foreground">
                 Aucune règle d&apos;approbation active sur cette version.
               </p>
             )}
           </section>
 
-          <div className="grid gap-3">
+          <div className="grid gap-4">
             {summary.availableReviewers.length > 0 ? (
               <div className="flex min-w-0 flex-col gap-2">
                 <FieldLabel htmlFor={reviewerId}>Validateur</FieldLabel>
@@ -419,7 +419,7 @@ export function EstimateApprovalSubmissionPanel({
                 </NativeSelect>
               </div>
             ) : (
-              <p className="rounded-lg border border-dashed border-border bg-surface px-3 py-3 text-sm text-foreground-secondary">
+              <p className="rounded-control border border-dashed border-border bg-surface px-4 py-4 text-sm text-foreground-secondary">
                 Aucun validateur (administrateur ou direction) n&apos;est disponible pour cette organisation.
               </p>
             )}

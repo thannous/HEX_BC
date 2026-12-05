@@ -376,7 +376,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     </section>
   );
 
-  return <main aria-labelledby="titre-revue-atelier" className="mx-auto w-full max-w-[96rem] space-y-5 px-4 py-4">
+  return <main aria-labelledby="titre-revue-atelier" className="mx-auto w-full max-w-[96rem] space-y-6 px-4 py-4">
     {pilot}
     <nav aria-label="Affaire" className="flex items-center gap-2 text-sm text-muted-foreground">
       <Link className="underline" href={`/dashboard/affaires/${projectId}`}>{name}</Link>
@@ -397,19 +397,19 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
               <option value="">Tous les postes</option><option value="review">Écarts à arbitrer</option>
             </NativeSelect></label>
         </div>
-        <div className="overflow-auto rounded-lg border border-border"><table aria-label="Quantités par lot et poste" className="w-full text-left text-sm">
-          <thead className="bg-muted text-muted-foreground"><tr>{["Lot et poste", "DPGF", "Quantité observée", "Décision", "Feuille"].map(title => <th className="p-3" key={title}>{title}</th>)}</tr></thead>
+        <div className="overflow-auto rounded-control border border-border"><table aria-label="Quantités par lot et poste" className="w-full text-left text-sm">
+          <thead className="bg-muted text-muted-foreground"><tr>{["Lot et poste", "DPGF", "Quantité observée", "Décision", "Feuille"].map(title => <th className="px-cell-x py-cell-y" key={title}>{title}</th>)}</tr></thead>
           <tbody>{rows.map(row => {
             const targets = atelierProofs(row);
             const firstCount = targets.length ? null : firstAtelierCountProof(row);
             return <tr key={row.itemId} className="border-t border-border">
-            <td className="p-3"><div className="text-xs text-muted-foreground">{row.sectionPath.join(" › ")}</div><strong>{row.label}</strong></td>
-            <td className="p-3">{row.reference ? row.reference.quantity + " " + (row.expectedUnit ?? "") : "—"}</td>
-            <td className="p-3">{row.observed ? row.observed.quantity + " " + row.observed.unit + (row.observed.partial ? " (partielle)" : "") : "—"}</td>
-            <td className="p-3">{row.decision === "pending" && row.gap?.requiresReview ? <Badge variant="warning">Écart à arbitrer</Badge> : row.retained ? (row.retained.partial ? "Quantité retenue partielle" : "Quantité retenue") : "—"}</td>
-            <td className="p-3">{targets.map((target, index) => {
+            <td className="px-cell-x py-cell-y"><div className="text-xs text-muted-foreground">{row.sectionPath.join(" › ")}</div><strong>{row.label}</strong></td>
+            <td className="px-cell-x py-cell-y">{row.reference ? row.reference.quantity + " " + (row.expectedUnit ?? "") : "—"}</td>
+            <td className="px-cell-x py-cell-y">{row.observed ? row.observed.quantity + " " + row.observed.unit + (row.observed.partial ? " (partielle)" : "") : "—"}</td>
+            <td className="px-cell-x py-cell-y">{row.decision === "pending" && row.gap?.requiresReview ? <Badge variant="warning">Écart à arbitrer</Badge> : row.retained ? (row.retained.partial ? "Quantité retenue partielle" : "Quantité retenue") : "—"}</td>
+            <td className="px-cell-x py-cell-y">{targets.map((target, index) => {
               const marker = `${target.answerId}:${target.page}`;
-              return <div key={marker} className="flex items-center gap-3">
+              return <div key={marker} className="flex items-center gap-4">
                 <span>{proofChoice(target.answerId, target.page, index)}</span>
                 <Button size="sm" variant="outline" ref={selectedId === row.itemId && params.get("repere") === marker ? opener : undefined}
                   onClick={() => navigation?.open(target)}>Atelier de métré</Button>

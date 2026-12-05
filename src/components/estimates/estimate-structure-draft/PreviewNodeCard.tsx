@@ -31,12 +31,12 @@ export function PreviewNodeCard({
   return (
     <details
       className={cn(
-        "rounded-lg border p-4",
+        "rounded-control border p-4",
         isDisabled ? "border-dashed border-border bg-surface-subtle" : "border-border bg-surface"
       )}
     >
       <summary
-        className="flex cursor-pointer list-none items-start gap-3 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="flex cursor-pointer list-none items-start gap-4 rounded-control outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         style={{ paddingLeft: `${(node.hierarchyLevel - 1) * 18}px` }}
       >
         <div className="min-w-0 flex-1">
@@ -66,9 +66,9 @@ export function PreviewNodeCard({
           <p className="mt-1 text-xs text-muted-foreground">{confidenceText(node)}</p>
         </div>
       </summary>
-      <div className="mt-3 grid gap-3 border-t border-border-subtle pt-3 md:grid-cols-3">
+      <div className="mt-4 grid gap-4 border-t border-border-subtle pt-4 md:grid-cols-3">
         <div>
-          <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+          <p className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
             Faits
           </p>
           <ul className="mt-2 space-y-1 text-sm text-foreground-secondary">
@@ -78,7 +78,7 @@ export function PreviewNodeCard({
           </ul>
         </div>
         <div>
-          <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+          <p className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
             Hypothèses
           </p>
           <ul className="mt-2 space-y-1 text-sm text-foreground-secondary">
@@ -90,7 +90,7 @@ export function PreviewNodeCard({
           </ul>
         </div>
         <div>
-          <p className="text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+          <p className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
             Inférences
           </p>
           <ul className="mt-2 space-y-1 text-sm text-foreground-secondary">
@@ -99,11 +99,11 @@ export function PreviewNodeCard({
             ))}
           </ul>
           {node.provenance.length > 0 ? (
-            <ul className="mt-3 flex flex-wrap gap-2">
+            <ul className="mt-4 flex flex-wrap gap-2">
               {node.provenance.map((entry) => (
                 <li
                   key={`${node.id}-${entry.type}-${entry.label}`}
-                  className="inline-flex items-center rounded-full border border-border bg-surface-subtle px-2 py-0.5 text-micro text-foreground-secondary"
+                  className="inline-flex items-center rounded-full border border-border bg-surface-subtle px-2 py-1 text-micro text-foreground-secondary"
                 >
                   {evidenceTypeLabel(entry.type)} · {entry.label}
                 </li>

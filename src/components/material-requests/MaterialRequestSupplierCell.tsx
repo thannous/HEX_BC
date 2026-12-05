@@ -48,14 +48,14 @@ function ReferenceDetails({
   const url = safeProductUrl(reference?.product_url);
   if (!sku && !url) return null;
   return (
-    <div className="min-w-0 space-y-0.5">
+    <div className="min-w-0 space-y-1">
       {sku && showSku ? <p className="break-all font-mono text-xs text-foreground-secondary">Réf. fournisseur : {sku}</p> : null}
       {url ? (
         <a
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+          className="inline-flex items-center gap-1 text-xs font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-ring"
         >
           <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
           Fiche chez {supplierName}
@@ -112,11 +112,11 @@ function NoProposal({
 }>) {
   if (!supplyTypeName) {
     return (
-      <div className="space-y-0.5 text-xs text-muted-foreground">
+      <div className="space-y-1 text-xs text-muted-foreground">
         <p>Aucun fournisseur proposé : l’article n’a pas de famille.</p>
         <Link
           href={`/dashboard/products?product_id=${encodeURIComponent(article.id)}`}
-          className="font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+          className="font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-ring"
         >
           Ouvrir la fiche de l’article
         </Link>
@@ -124,7 +124,7 @@ function NoProposal({
     );
   }
   return (
-    <div className="space-y-0.5 text-xs text-muted-foreground">
+    <div className="space-y-1 text-xs text-muted-foreground">
       <p>
         {onChooseTypeSupplier
           ? `Aucun fournisseur proposé : choisissez-en un ci-dessus, ou réglez le fournisseur privilégié de la famille « ${supplyTypeName} ».`
@@ -199,7 +199,7 @@ export function MaterialRequestSupplierCell({
         ...(reference?.supplier_sku ? [["Réf. fournisseur", reference.supplier_sku]] : []),
         ...(line.unit_price_ht_cents !== null ? [["Prix unitaire HT (devis retenu)", formatQuotedPrice(line.unit_price_ht_cents, line.price_per)]] : []),
       ];
-      return <div className="space-y-3"><dl className="space-y-3 text-sm">{values.map(([name, value]) => <div key={name} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-4"><dt className="text-muted-foreground">{name}</dt><dd className="min-w-0 break-words font-medium text-foreground">{value}</dd></div>)}</dl>{ownSupplier ? <ReferenceDetails reference={reference} supplierName={ownSupplier} showSku={false} /> : null}</div>;
+      return <div className="space-y-4"><dl className="space-y-4 text-sm">{values.map(([name, value]) => <div key={name} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-4"><dt className="text-muted-foreground">{name}</dt><dd className="min-w-0 break-words font-medium text-foreground">{value}</dd></div>)}</dl>{ownSupplier ? <ReferenceDetails reference={reference} supplierName={ownSupplier} showSku={false} /> : null}</div>;
     }
     return (
       <div className="min-w-0 space-y-1">
@@ -236,10 +236,10 @@ export function MaterialRequestSupplierCell({
     // a proposal takes the place of the select: one gesture retains it, and another supplier is chosen once unfolded.
     <div
       className={cn(
-        "min-w-0 space-y-1.5 sheet:space-y-1",
-        layout === "cell" && "sheet:[&>:not([data-slot=combobox])]:mx-2.5",
+        "min-w-0 space-y-2 sheet:space-y-1",
+        layout === "cell" && "sheet:[&>:not([data-slot=combobox])]:mx-2",
         !expanded && "space-y-0 sheet:space-y-0",
-        expanded && layout === "cell" && "sheet:pb-1.5",
+        expanded && layout === "cell" && "sheet:pb-2",
         // Unfolded in the sheet, a line parts the select from what is read under it.
         expanded && layout === "cell" && "sheet:[&>[data-slot=combobox]]:border-b sheet:[&>[data-slot=combobox]]:border-border",
         !expanded && shown && "[&>[data-slot=combobox]]:hidden",
@@ -278,7 +278,7 @@ export function MaterialRequestSupplierCell({
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`Compléter la fiche de ${created.name}`}
-            className="inline-flex items-center gap-1 font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+            className="inline-flex items-center gap-1 font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-ring"
           >
             <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
             Compléter sa fiche
@@ -291,11 +291,11 @@ export function MaterialRequestSupplierCell({
         <div
           className={cn(
             "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1",
-            expanded ? "rounded-md border border-dashed border-border-strong bg-surface-subtle px-2 py-1.5" : "min-h-9",
+            expanded ? "rounded-control border border-dashed border-border-strong bg-surface-subtle px-2 py-2" : "min-h-9",
           )}
         >
           <p className={cn("text-micro font-semibold uppercase text-muted-foreground", !expanded && "sr-only")}>Proposé</p>
-          <div id={proposalId} className={cn("min-w-0 space-y-0.5", expanded ? "col-span-2 row-start-2" : "contents")}>
+          <div id={proposalId} className={cn("min-w-0 space-y-1", expanded ? "col-span-2 row-start-2" : "contents")}>
             <p
               className={cn(
                 "font-medium leading-snug text-foreground",

@@ -37,7 +37,7 @@ export function ProductReferenceSuggestion({ enabled, value, identity, onUse }: 
   const suggestion = proposal?.reference ?? answer?.reference ?? null;
   const missing = proposal && !proposal.reference ? proposal.missing : [];
   return (
-    <div className="space-y-1.5 text-xs text-foreground-secondary">
+    <div className="space-y-2 text-xs text-foreground-secondary">
       <p>Une référence sera générée automatiquement si ce champ reste vide.</p>
       {shouldSuggest && suggestion ? (
         <div className="flex flex-wrap items-center gap-2">

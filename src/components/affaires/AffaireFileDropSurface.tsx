@@ -57,7 +57,7 @@ export function AffaireFileDropSurface({
 
       <div
         data-intake-dropzone-trigger={triggerId}
-        className={`${isSurfaceHidden ? "sr-only" : `rounded-xl border-2 border-dashed transition-colors ${
+        className={`${isSurfaceHidden ? "sr-only" : `rounded-card border-2 border-dashed transition-colors ${
           isUploading
             ? "border-primary/40 bg-primary/5"
             : dragActive
@@ -132,7 +132,7 @@ export function AffaireFileDropSurface({
               {AFFAIRE_INTAKE_ACCEPTED_FORMATS_LABEL} — {AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL} max par fichier
             </p>
             {!compact ? (
-              <p className="mt-1.5 text-xs font-medium text-primary">
+              <p className="mt-2 text-xs font-medium text-primary">
                 Les originaux DWG/DXF/RVT/IFC/FCStd sont conservés ; ajoutez un PDF ou un quantitatif pour leur exploitation.
               </p>
             ) : null}

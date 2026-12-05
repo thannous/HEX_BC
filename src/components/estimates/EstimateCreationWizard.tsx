@@ -206,8 +206,8 @@ export function EstimateCreationWizard({
             />
           )}
 
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-6">
-            <div className="flex items-center gap-3">
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-border-subtle pt-6">
+            <div className="flex items-center gap-4">
               {currentStep > 0 && (
                 <Button
                   variant="outline"
@@ -220,7 +220,7 @@ export function EstimateCreationWizard({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-3">
+            <div className="flex flex-wrap items-center justify-end gap-4">
               {!isLastStep && (
                 <Tooltip>
                   <TooltipTrigger

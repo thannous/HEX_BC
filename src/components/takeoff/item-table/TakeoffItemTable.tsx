@@ -105,10 +105,10 @@ function QuantityColumnHelp({ label, description }: { label: string; description
       {label}
       <Popover openOnHover delay={200}>
         <PopoverTrigger aria-label={`Définition de « ${label} »`}
-          className="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          className="inline-flex size-6 shrink-0 items-center justify-center rounded-tag text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
           <CircleHelp className="size-3.5" aria-hidden="true" />
         </PopoverTrigger>
-        <PopoverContent aria-label={label} className="max-w-[calc(100vw-2rem)] border border-border p-3 whitespace-normal">
+        <PopoverContent aria-label={label} className="max-w-[calc(100vw-2rem)] border border-border p-4 whitespace-normal">
           <PopoverDescription>{description}</PopoverDescription>
         </PopoverContent>
       </Popover>
@@ -580,7 +580,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
 
   const filterSelect = (id: string, labelText: string, value: string, options: Array<{ value: string; label: string }>,
     onChange: (value: string) => void) => (
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-2">
       <label htmlFor={id} className="text-xs font-semibold text-muted-foreground">{labelText}</label>
       <NativeSelect id={id} size="sm" className="h-11 w-full min-w-0 sm:h-9" value={value} onChange={(event) => onChange(event.target.value)}>
         {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -626,10 +626,10 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
 
   return (
     <JourneyPanel headingId="postes-du-metre" title="Postes du métré">
-      <div className="journey-panel-body space-y-3">
+      <div className="journey-panel-body space-y-4">
         <p className="sr-only" role="status">{notice?.text ?? ""}</p>
         {error && !data ? (
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-4">
             <p className="text-sm text-danger">{isTakeoffApiError(error) ? error.message : "Impossible de lire les postes du métré."}</p>
             <Button variant="outline" size="sm" onClick={() => void mutate()}>Réessayer</Button>
           </div>
@@ -647,7 +647,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
             {finds?.originLine && <p className="text-sm">{finds.originLine}{" "}
               <Link className="underline" href={`${pathname}?${new URLSearchParams({ ...Object.fromEntries(searchParams), postes: "liste" })}#postes-a-mesurer`}>Voir la liste des postes</Link></p>}
             {finds?.notices.filter(n => listMismatchesPlan(n) && (address.scope.kind !== "plan" || address.scope.planKey === n.planKey)).map(n =>
-              <p className="rounded border p-2 text-sm" key={n.planKey}>{n.planName} · {n.missing} postes sur {n.total} non trouvés et {n.outside} ouvrages vus hors liste : cette liste ne correspond probablement pas à ce plan.{" "}
+              <p className="rounded-tag border p-2 text-sm" key={n.planKey}>{n.planName} · {n.missing} postes sur {n.total} non trouvés et {n.outside} ouvrages vus hors liste : cette liste ne correspond probablement pas à ce plan.{" "}
                 <a href="#ouvrages-hors-liste" className="underline">Voir les ouvrages hors liste</a></p>)}
             <div className="journey-filters" role="group" aria-label="Filtres des postes">
               {filterSelect("poste-filtre-plan", "Plan", address.scope.kind === "plan" ? address.scope.planKey : "all",
@@ -781,7 +781,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
               <div className="table-scroll" role="region" aria-label="Tableau des postes" tabIndex={0}>
                 {/* A sheet of cells (the shared `data-table` rules): one line per item, one value per cell, a field alone
                     in its cell is the cell, a missing value is a yellow cell, orange only for what blocks. */}
-                <table className="data-table w-full whitespace-nowrap [&_td]:px-2.5 [&_th]:px-2.5" aria-label="Postes du métré">
+                <table className="data-table w-full whitespace-nowrap [&_td]:px-cell-x [&_th]:px-cell-x" aria-label="Postes du métré">
                   <thead>
                     <tr>
                       {canReview ? (

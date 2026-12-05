@@ -28,8 +28,8 @@ npm run supabase:migrations:restamp -- supabase/migrations/<fichier>.sql
 ## Appliquer sur une base partagée
 
 Après revue et fusion dans `main`, vérifier le projet cible sans afficher ses secrets. Pour une [opération soumise à accord](../AGENTS.md#actions-requiring-the-owners-go), vérifier que l'accord la couvre.
-Comparer l'historique de la cible à `main` et appliquer le SQL exact des migrations manquantes, dans l'ordre.
-Vérifier ensuite l'historique, les objets ciblés et les advisors de sécurité. Dans [l'index des applications partagées](../docs/testing/shared-supabase-applications.json), renseigner la date, le titre, les migrations appliquées par nom exact et les contrôles réellement exécutés dans `checks`.
+Comparer l'historique de la cible à `main`. Pour le projet partagé, consulter `sharedMigrationDecisions` dans [l'index des applications partagées](../docs/testing/shared-supabase-applications.json). Appliquer dans l'ordre le SQL exact des migrations manquantes retenues pour la cible.
+Vérifier ensuite l'historique, les objets ciblés et les advisors de sécurité. Dans ce même index, renseigner la date, le titre, les migrations appliquées par nom exact et les contrôles réellement exécutés dans `checks`.
 
 Les versions historiques courtes peuvent manquer même si leurs effets existent. Examiner le catalogue et l'historique effectifs avant d'appliquer explicitement les migrations nouvelles. Éviter de rejouer ou renommer les anciennes migrations et de forcer le rattrapage partagé avec `db push --include-all`.
 Sur une base entièrement neuve et autorisée, vérifier la cible liée et le plan avant `supabase db push`.

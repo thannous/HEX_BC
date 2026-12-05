@@ -78,8 +78,8 @@ export function ApprovalQueueCard({ item }: { item: ApprovalQueueItem }) {
 
   return (
     <article
-      className={cn(
-        "flex min-w-0 flex-col rounded-lg border border-border bg-surface p-4 shadow-card sm:p-5",
+      data-slot="card" className={cn(
+        "flex min-w-0 flex-col rounded-card border border-border bg-surface p-card shadow-card",
         borderClass
       )}
     >
@@ -112,7 +112,7 @@ export function ApprovalQueueCard({ item }: { item: ApprovalQueueItem }) {
           {item.versionLabel}
         </p>
 
-        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground-secondary">
+        <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground-secondary">
           <span className="tabular-nums">{formatEUR(item.amountHtCents)} HT</span>
           {marginPercent !== null && (
             <span className="tabular-nums">Marge {marginPercent} %</span>
@@ -125,7 +125,7 @@ export function ApprovalQueueCard({ item }: { item: ApprovalQueueItem }) {
         </div>
 
         {item.exceptionGroups.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-1.5">
+          <div className="mt-4 flex flex-wrap gap-2">
             {item.exceptionGroups.map((group) => (
               <Badge key={group.key} variant={EXCEPTION_GROUP_TONES[group.key]} size="sm">
                 {group.label} ({group.count})
@@ -135,7 +135,7 @@ export function ApprovalQueueCard({ item }: { item: ApprovalQueueItem }) {
         )}
 
         {item.syntheticAlerts.length > 0 && (
-          <div className="mt-3 rounded-control border border-border bg-surface-subtle p-3">
+          <div className="mt-4 rounded-control border border-border bg-surface-subtle p-4">
             <div className="flex flex-wrap items-center gap-2">
               <Badge
                 variant={
@@ -182,13 +182,13 @@ export function ApprovalQueueCard({ item }: { item: ApprovalQueueItem }) {
           </p>
         )}
 
-        <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary group-hover:underline">
+        <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-primary group-hover:underline">
           Ouvrir le dossier
           <ChevronRightIcon aria-hidden="true" size={14} />
         </span>
       </Link>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-border-subtle pt-4">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="text-micro text-muted-foreground">{item.requestAgeLabel}</span>
           {item.reviewerState && (

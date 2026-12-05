@@ -61,7 +61,7 @@ export function EstimateBulkSelectionBar({
 
   return (
     <div
-      className="flex flex-wrap items-center gap-2 rounded-xl border border-info-border bg-info-subtle px-3 py-2"
+      className="flex flex-wrap items-center gap-2 rounded-card border border-info-border bg-info-subtle px-4 py-2"
       role="group"
       data-testid="estimate-editor-bulk-selection-bar"
       aria-label="Actions sur les lignes sélectionnées"
@@ -117,7 +117,7 @@ export function EstimateBulkSelectionBar({
         >
           Modifier les attributs
         </summary>
-        <div className="absolute right-0 top-full z-40 mt-2 w-[min(360px,calc(100vw-32px))] space-y-3 rounded-xl border border-border bg-surface p-3 shadow-dropdown">
+        <div className="absolute right-0 top-full z-40 mt-2 w-[min(360px,calc(100vw-32px))] space-y-4 rounded-card border border-border bg-surface p-4 shadow-dropdown">
           <div>
             <label
               className="text-xs font-medium text-foreground-secondary"

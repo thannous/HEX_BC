@@ -146,8 +146,8 @@ function ProvisionalQuantityForm({
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <div className="grid gap-3">
-          <p role="note" className="rounded-lg border border-warning-border bg-warning-subtle px-3 py-2 text-sm text-warning">
+        <div className="grid gap-4">
+          <p role="note" className="rounded-control border border-warning-border bg-warning-subtle px-4 py-2 text-sm text-warning">
             {OFFER_PROVISIONAL_QUANTITY_WARNING}
           </p>
           <fieldset className="grid gap-1 text-sm" disabled={disabled}>
@@ -204,7 +204,7 @@ function ProvisionalQuantityForm({
           </label>
           <div className="grid gap-1 text-sm">
             <span className="font-medium">Phrase lue par le client</span>
-            <p className="rounded-lg border border-border bg-surface-subtle px-3 py-2" data-testid="estimate-v3-offer-provisional-mention">
+            <p className="rounded-control border border-border bg-surface-subtle px-4 py-2" data-testid="estimate-v3-offer-provisional-mention">
               {mention ?? "La ligne n'a pas de quantité : la phrase ne peut pas être écrite."}
             </p>
             <span className="text-xs text-muted-foreground">

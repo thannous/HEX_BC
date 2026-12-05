@@ -42,12 +42,12 @@ export function SelectionStep({
     filteredFlatNodeIds === null || filteredFlatNodeIds.size > 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]">
         <div
           role="group"
           aria-labelledby="estimate-structure-draft-lots-title"
-          className="min-w-0 rounded-lg border border-border p-4"
+          className="min-w-0 rounded-control border border-border p-4"
         >
           <h3
             id="estimate-structure-draft-lots-title"
@@ -69,11 +69,11 @@ export function SelectionStep({
             {draft.nodes.map((node) => (
               <label
                 key={node.id}
-                className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 hover:bg-surface-subtle"
+                className="flex cursor-pointer items-start gap-4 rounded-control border border-border p-4 hover:bg-surface-subtle"
               >
                 <input
                   type="checkbox"
-                  className="mt-0.5 size-4 shrink-0 cursor-pointer rounded-sm accent-primary"
+                  className="mt-1 size-4 shrink-0 cursor-pointer rounded-tag accent-primary"
                   checked={selectedRootIds.includes(node.id)}
                   onChange={() => onToggleRootSelection(node.id)}
                 />
@@ -107,7 +107,7 @@ export function SelectionStep({
 
         <section
           aria-labelledby="estimate-structure-draft-preview-title"
-          className="min-w-0 rounded-lg border border-border p-4"
+          className="min-w-0 rounded-control border border-border p-4"
         >
           <h3
             id="estimate-structure-draft-preview-title"
@@ -116,7 +116,7 @@ export function SelectionStep({
             Aperçu de l&apos;arborescence
           </h3>
           <div
-            className="mt-3 flex flex-wrap gap-2"
+            className="mt-4 flex flex-wrap gap-2"
             role="group"
             aria-label="Filtrer les nœuds"
           >
@@ -128,7 +128,7 @@ export function SelectionStep({
                   type="button"
                   aria-pressed={isActive}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    "inline-flex items-center gap-2 rounded-full border px-2 py-1 text-xs font-medium transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                     isActive ? chip.activeClass : chip.inactiveClass
                   )}
                   onClick={() => onToggleFilter(chip.key)}
@@ -139,9 +139,9 @@ export function SelectionStep({
               );
             })}
           </div>
-          <div className="mt-4 space-y-3">
+          <div className="mt-4 space-y-4">
             {!hasFilteredPreviewResults ? (
-              <p className="rounded-lg border border-dashed border-border-strong bg-surface-subtle p-4 text-sm text-muted-foreground">
+              <p className="rounded-control border border-dashed border-border-strong bg-surface-subtle p-4 text-sm text-muted-foreground">
                 Aucun nœud ne correspond aux filtres actifs.
                 Désactivez un filtre pour réafficher l&apos;aperçu.
               </p>

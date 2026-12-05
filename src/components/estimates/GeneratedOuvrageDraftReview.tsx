@@ -110,7 +110,7 @@ export function GeneratedOuvrageDraftReview({
       {/* Status announcement: the live region stays mounted so updates are announced. */}
       <div aria-live="polite" aria-atomic="true" className="empty:mb-0">
         {statusMessage ? (
-          <p className="rounded-lg border border-info-border bg-info-subtle px-3 py-2 text-sm text-info">
+          <p className="rounded-control border border-info-border bg-info-subtle px-4 py-2 text-sm text-info">
             {statusMessage}
           </p>
         ) : null}
@@ -119,7 +119,7 @@ export function GeneratedOuvrageDraftReview({
       <div
         role="region"
         aria-label="Propositions d'ouvrages"
-        className="relative max-h-[60vh] space-y-3 overflow-y-auto pr-1"
+        className="relative max-h-[60vh] space-y-4 overflow-y-auto pr-1"
       >
         {candidates.map((candidate) => (
           <GeneratedOuvrageCandidateCard

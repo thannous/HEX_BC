@@ -6,6 +6,7 @@ import { DownloadIcon, XIcon } from "lucide-react";
 
 import { LoadingState } from "@/components/layout/loading-state";
 import { Button } from "@/components/ui/button";
+import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import {
   Dialog,
   DialogClose,
@@ -99,7 +100,7 @@ function formatAddressList(value?: EmailAddress | EmailAddress[] | null) {
 function buildEmailHtmlDocument(html: string) {
   return `<!doctype html><html><head><meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'; font-src data:;" />
-<style>body{margin:0;padding:16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;background:#fff;}img{max-width:100%;height:auto;}</style>
+<style>body{margin:0;padding:16px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:${DESIGN_TOKENS.foreground};background:${DESIGN_TOKENS.paper};}img{max-width:100%;height:auto;}</style>
 </head><body>${html}</body></html>`;
 }
 
@@ -267,7 +268,7 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
           showCloseButton={false}
           className="h-[calc(100dvh-2rem)] gap-0 overflow-hidden p-0 sm:p-0"
         >
-          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
+          <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border px-card py-section-y">
             <div className="min-w-0 flex-1">
               <DialogTitle className="truncate">{devis.name}</DialogTitle>
               <DialogDescription className="truncate font-mono text-xs">{devis.originalFilename}</DialogDescription>
@@ -321,9 +322,9 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
 
                 {isEmail && emailPreview && !isPreviewLoading && !previewError ? (
                   <div className="w-full max-w-5xl space-y-4 self-start">
-                    <div className="rounded-lg border border-border bg-surface p-4 text-sm">
+                    <div className="rounded-control border border-border bg-surface p-4 text-sm">
                       <p className="text-base font-semibold text-foreground">{emailPreview.subject}</p>
-                      <dl className="mt-3 space-y-1 text-xs">
+                      <dl className="mt-4 space-y-1 text-xs">
                         {emailPreview.from ? (
                           <div className="flex flex-wrap gap-2">
                             <dt className="text-muted-foreground">De :</dt>
@@ -346,38 +347,38 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
                     </div>
 
                     {emailPreview.text ? (
-                      <div className="rounded-lg border border-border bg-surface p-5 text-sm text-foreground shadow-card">
+                      <div data-slot="card" className="rounded-card border border-border bg-surface p-card text-sm text-foreground shadow-card">
                         <pre className="whitespace-pre-wrap font-sans leading-relaxed">{emailPreview.text}</pre>
                       </div>
                     ) : emailPreview.html ? (
                       <iframe
                         title={devis.name}
-                        className="h-[70vh] w-full rounded-lg border border-border bg-surface shadow-card"
+                        className="h-[70vh] w-full rounded-card border border-border bg-surface shadow-card"
                         sandbox=""
                         referrerPolicy="no-referrer"
                         srcDoc={buildEmailHtmlDocument(emailPreview.html)}
                         onLoad={handleLoad}
                       />
                     ) : (
-                      <div className="rounded-lg border border-border bg-surface p-6 text-center text-sm text-muted-foreground">
+                      <div className="rounded-control border border-border bg-surface p-6 text-center text-sm text-muted-foreground">
                         Aucun contenu d’email à afficher.
                       </div>
                     )}
 
                     {emailPreview.attachments.length > 0 ? (
-                      <div className="rounded-lg border border-border bg-surface p-4 text-sm">
+                      <div className="rounded-control border border-border bg-surface p-4 text-sm">
                         <p className="text-sm font-semibold text-foreground">
                           Pièces jointes ({emailPreview.attachments.length})
                         </p>
-                        <ul className="mt-3 space-y-2">
+                        <ul className="mt-4 space-y-2">
                           {emailPreview.attachments.map((attachment) => (
                             <li
                               key={attachment.id}
-                              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-subtle px-3 py-2"
+                              className="flex flex-wrap items-center justify-between gap-4 rounded-control border border-border-subtle bg-surface-subtle px-4 py-2"
                             >
                               <div className="min-w-0">
                                 <p className="truncate text-sm text-foreground">{attachment.filename}</p>
-                                <p className="mt-0.5 text-xs text-muted-foreground">
+                                <p className="mt-1 text-xs text-muted-foreground">
                                   {attachment.mimeType}
                                   {attachment.size > 0 ? ` · ${formatAttachmentSize(attachment.size)}` : ""}
                                 </p>
@@ -413,15 +414,15 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
                     ) : null}
 
                     {activeAttachment && activeAttachmentUrl && isAttachmentPreviewable(activeAttachment) ? (
-                      <div className="rounded-lg border border-border bg-surface p-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="rounded-control border border-border bg-surface p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-4">
                           <p className="text-sm font-semibold text-foreground">Aperçu de la pièce jointe</p>
                           <Button variant="ghost" size="sm" onClick={() => setActiveAttachmentId(null)}>
                             Fermer
                           </Button>
                         </div>
                         <p className="mt-1 text-xs text-muted-foreground">{activeAttachment.filename}</p>
-                        <div className="mt-3 rounded-lg bg-surface">
+                        <div className="mt-4 rounded-control bg-surface">
                           {activeAttachment.mimeType.startsWith("image/") ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
@@ -433,7 +434,7 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
                             <iframe
                               src={`${activeAttachmentUrl}#toolbar=1&navpanes=0`}
                               title={activeAttachment.filename}
-                              className="h-[70vh] w-full rounded-lg bg-surface"
+                              className="h-[70vh] w-full rounded-control bg-surface"
                             />
                           )}
                         </div>
@@ -461,7 +462,7 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
                     src={`${devis.downloadUrl}#toolbar=1&navpanes=0`}
                     title={devis.name}
                     className={cn(
-                      "h-full w-full rounded-lg bg-surface",
+                      "h-full w-full rounded-control bg-surface",
                       (isPreviewLoading || previewError) && "hidden"
                     )}
                     onLoad={handleLoad}

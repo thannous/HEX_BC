@@ -131,7 +131,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, onClose, onR
         <DialogTitle>Enregistrer les quantités saisies</DialogTitle>
         <DialogDescription>{formatItemCount(pending?.rows.length ?? seen.length, "valeur", "valeurs")}. Une saisie sur un plan peut être envoyée avec ce plan si l’aperçu la retient. Un total de toute l’affaire ne part avec aucun plan.</DialogDescription>
       </DialogHeader>
-      {!pending && <fieldset disabled={busy} className="flex min-w-0 flex-col gap-3" onKeyDown={confirmOnEnter(() => { if (!replacements) void confirm(); })}>
+      {!pending && <fieldset disabled={busy} className="flex min-w-0 flex-col gap-4" onKeyDown={confirmOnEnter(() => { if (!replacements) void confirm(); })}>
         <Field>
           <FieldLabel htmlFor={scopeId}>Portée de la saisie</FieldLabel>
           <NativeSelect id={scopeId} value={selected} onChange={event => setChoice(event.target.value)}>

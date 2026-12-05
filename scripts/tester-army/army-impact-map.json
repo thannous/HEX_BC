@@ -1356,7 +1356,7 @@
     },
     {
       "id": "chatgpt-local-assistant",
-      "note": "Assistant conversationnel, voix et WebMCP : sélectionne les parcours ChatGPT local qui exercent l'assistant (ASSIST01-11, INTOCR02), dont les outils des gabarits de postes (ASSIST11).",
+      "note": "Assistant conversationnel, voix et WebMCP : sélectionne les parcours ChatGPT local qui exercent l'assistant (ASSIST01-12, INTOCR02), dont les outils des gabarits de postes (ASSIST11) et la tournée de chiffrage de l'éditeur (ASSIST12).",
       "paths": [
         "src/lib/assistant/**",
         "src/components/assistant/**",
@@ -1365,7 +1365,10 @@
         "src/components/takeoff/item-template-webmcp.ts",
         "src/components/takeoff/ItemTemplateReadTools.tsx",
         "src/components/takeoff/ApplyItemTemplateDialog.tsx",
-        "src/components/takeoff/PersonalItemTemplateEditor.tsx"
+        "src/components/takeoff/PersonalItemTemplateEditor.tsx",
+        "src/components/estimates/editor/EstimatePricingRound.tsx",
+        "src/components/estimates/editor/pricing-round-controller.ts",
+        "src/lib/estimates/pricing-round.ts"
       ],
       "journeys": [
         "e2e/army/local/chatgpt-local-assistant.e2e.ts",

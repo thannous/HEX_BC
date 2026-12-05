@@ -74,7 +74,7 @@ function SaleCoefficientFields({
   );
 }
 
-const NUMBER_INPUT_CLASS = cn(controlSurface, controlSizes.md, "w-full pr-9");
+const NUMBER_INPUT_CLASS = cn(controlSurface, controlSizes.md, "w-full pr-8");
 const PERCENT_SUFFIX_CLASS =
   "pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground";
 

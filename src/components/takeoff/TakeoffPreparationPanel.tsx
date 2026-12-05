@@ -252,7 +252,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, planSetId, 
   }
 
   // The steps read nothing on their own: what they show besides the draft is loaded with it (TI-720).
-  if (!draft || !effective || !support) return <div className="space-y-3 py-4" role="status">
+  if (!draft || !effective || !support) return <div className="space-y-4 py-4" role="status">
     <p className="text-sm text-muted-foreground">{error ?? "Chargement de la préparation…"}</p>
     {error && <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>Réessayer le chargement</Button>}
   </div>;
@@ -298,7 +298,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, planSetId, 
     {index === 0 && asPage && planSelection}
     {index === 3 && destinationControls}
     {(asPage || showOptions) && index === 3 && draft.destination.kind === "estimate_review" && estimateVersionId && draft.destination.estimate_version_id !== estimateVersionId &&
-      <div className="space-y-2 rounded-lg border border-border bg-surface-subtle p-3">
+      <div className="space-y-2 rounded-control border border-border bg-surface-subtle p-4">
         <p className="text-sm text-muted-foreground">La destination de la préparation diffère de la version cible sélectionnée.</p>
         <Button type="button" variant="outline" size="sm" onClick={() => updateDraft({ ...draft, destination: { ...draft.destination, estimate_version_id: estimateVersionId, confirmed: false } })}>Utiliser la version cible sélectionnée</Button>
       </div>}
@@ -314,7 +314,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, planSetId, 
   const review = <div className="space-y-4">
     <TakeoffLaunchPagesNotice versionId={draft.destination.estimate_version_id ?? estimateVersionId}
       sources={isRelaunch ? launchSources ?? [] : effective.sources} />
-    {readiness && <div className="space-y-3" aria-live="polite">
+    {readiness && <div className="space-y-4" aria-live="polite">
       {firstIncomplete >= 0 ? <Alert variant="warning"><AlertDescription>
         <p className="font-medium">Complétez le cadrage avant le lancement</p>
         <ul className="mt-2 list-disc space-y-1 pl-4 text-sm">
@@ -322,10 +322,10 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, planSetId, 
           {needsAnalysisDestination && <li>Sélectionnez « Analyse et revue uniquement » comme destination.</li>}
           {readiness.blockers.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}</li>)}
         </ul>
-        <Button type="button" variant="outline" size="sm" className="mt-3"
+        <Button type="button" variant="outline" size="sm" className="mt-4"
           disabled={locked} onClick={() => openStep(firstIncomplete)}>Compléter le cadrage</Button>
       </AlertDescription></Alert> : <Alert variant={readiness.reservations.length ? "warning" : preparationConfirmed ? "success" : "info"}><AlertDescription>{readinessLabel}</AlertDescription></Alert>}
-      {record?.confirmedAt && !briefConfirmation && <div className="space-y-1 rounded-lg border border-border p-3"><Button type="button" variant="outline" size="sm" disabled={locked || saveState === "saving"} onClick={() => void prepareNewAnalysis()}>Préparer une nouvelle analyse</Button><p className="text-xs text-muted-foreground">Conserve vos réponses et ouvre une nouvelle préparation.</p></div>}
+      {record?.confirmedAt && !briefConfirmation && <div className="space-y-1 rounded-control border border-border p-4"><Button type="button" variant="outline" size="sm" disabled={locked || saveState === "saving"} onClick={() => void prepareNewAnalysis()}>Préparer une nouvelle analyse</Button><p className="text-xs text-muted-foreground">Conserve vos réponses et ouvre une nouvelle préparation.</p></div>}
       {renewedRevision !== null && persistedRevision === renewedRevision && !preparationConfirmed && <p role="status" className="text-sm text-muted-foreground">Nouvelle préparation enregistrée. Vérifiez le récapitulatif puis confirmez le lancement.</p>}
       {readiness.reservations.length > 0 && <div className="text-sm"><p className="font-medium">Réserves conservées</p><ul className="mt-1 list-disc pl-4">{readiness.reservations.map((issue, index) => <li key={`${issue.code}-${index}`}>{issue.message}</li>)}</ul></div>}
     </div>}
@@ -334,7 +334,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, planSetId, 
     {isRelaunch && emptyChoice && <p role="status" className="text-sm text-muted-foreground">
       {availablePlans.length ? "Cochez au moins un plan à relancer." : "Aucun plan actif dans ce jeu de plans."}
     </p>}
-    {!launchDisabled && (!briefConfirmation || briefNotice) && <div className="space-y-3">
+    {!launchDisabled && (!briefConfirmation || briefNotice) && <div className="space-y-4">
       {asPage && <h4 className="text-sm font-semibold">Réglages IA</h4>}
       {asPage && !briefConfirmation && <>
         <p className="text-sm font-medium">{keyPayment ? "Analyse détaillée avec votre clé API OpenAI" : "Analyse détaillée avec votre forfait ChatGPT"}</p>
@@ -367,7 +367,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, planSetId, 
     : "Confirmer et lancer le métré";
   const launchButton = <Button type="button" disabled={!canLaunch} onClick={() => void launch()}>{launchLabel}</Button>;
 
-  return <div className="space-y-5">
+  return <div className="space-y-6">
     {!asPage && <div className="flex flex-wrap items-start justify-between gap-2">
       {step === 3 && <p className="text-sm font-medium">{keyPayment ? "Analyse détaillée avec votre clé API OpenAI" : "Analyse détaillée avec votre forfait ChatGPT"}</p>}
       <Button type="button" variant="outline" size="sm" className="ml-auto" disabled={locked} aria-expanded={showOptions} onClick={() => {
@@ -392,7 +392,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, planSetId, 
     {!asPage && showOptions && <nav aria-label="Étapes de préparation du métré" className="grid grid-cols-2 gap-1 sm:grid-cols-4">
       {STEPS.map((label, index) => <Button key={label} type="button" variant="ghost" disabled={locked} aria-current={step === index ? "step" : undefined}
         aria-label={`${index + 1}. ${label}`} aria-describedby={`${stepsId}-${index}`}
-        className={`block h-auto whitespace-normal rounded-lg px-2 py-2 text-left text-xs ${step === index ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-surface-subtle"}`} onClick={() => setStep(index)}>
+        className={`block h-auto whitespace-normal rounded-control px-2 py-2 text-left text-xs ${step === index ? "bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:bg-surface-subtle"}`} onClick={() => setStep(index)}>
         <span className="mr-1">{index + 1}.</span>{label}
         <span id={`${stepsId}-${index}`} className={`block ${blockerSteps.has(index) ? "text-warning" : "text-success"}`}>{blockerSteps.has(index) ? "À compléter" : "Prêt"}</span>
       </Button>)}
@@ -404,9 +404,9 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, planSetId, 
     </div>
     {!asPage && errorNotice}
     {record && record.changedSourceIds.length > 0 && <Alert variant="warning"><AlertDescription>Des documents ont changé depuis la dernière préparation. Vérifiez les sources concernées et les confirmations rouvertes ; les analyses précédentes sont conservées.</AlertDescription></Alert>}
-    {asPage ? <div className="grid items-start gap-5 xl:grid-cols-2">
+    {asPage ? <div className="grid items-start gap-6 xl:grid-cols-2">
       {SECTIONS.map((title, index) => <section key={title} aria-labelledby={`${stepsId}-section-${index}`}
-        className="min-w-0 space-y-4 rounded-xl border border-border bg-surface p-4 sm:p-5">
+        className="min-w-0 space-y-4 rounded-card border border-border bg-surface p-4 sm:p-6">
         <h3 id={`${stepsId}-section-${index}`} tabIndex={-1} className="scroll-mt-24 text-lg font-semibold outline-none">{title}</h3>
         {index === 1 && assistance}
         {renderStep(index)}
@@ -421,7 +421,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, planSetId, 
       {renderStep(step)}
       {showOptions && <div hidden={step !== 1}>{assistance}</div>}
       {step === 3 && review}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
         {showOptions && <Button type="button" variant="outline" disabled={locked || step === 0} onClick={() => setStep((value) => value - 1)}>Retour</Button>}
         {step < 3 ? <Button type="button" disabled={locked} onClick={() => setStep((value) => value + 1)}>Continuer</Button> : launchButton}
       </div>

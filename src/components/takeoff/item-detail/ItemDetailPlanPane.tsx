@@ -217,7 +217,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
 
   return (
     <section aria-label="Plan du poste" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-subtle">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-1.5">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2">
         <span ref={title} tabIndex={-1} className="min-w-0 truncate text-sm font-medium text-foreground" title={view?.plan.name}>
           {view?.plan.name ?? (resolution.state === "loading" ? "Plan…" : "Plan")}
         </span>
@@ -256,7 +256,7 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
         </div>
       </div>
       {requestedMissing ? (
-        <p role="status" className="shrink-0 border-b border-border bg-warning-light px-3 py-1.5 text-xs">
+        <p role="status" className="shrink-0 border-b border-border bg-warning-light px-4 py-2 text-xs">
           La page demandée n’existe pas sur ce plan : la première page est affichée.
         </p>
       ) : null}
@@ -264,13 +264,13 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => { drag.current = null; }}
         onPointerLeave={() => { drag.current = null; }}>
         <div className="absolute left-0 top-0" style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>
-          <canvas ref={canvas} aria-label={view ? `${view.plan.name}, page ${page}` : undefined} role="img" className="block bg-white shadow-sm" />
+          <canvas ref={canvas} aria-label={view ? `${view.plan.name}, page ${page}` : undefined} role="img" className="block bg-paper shadow-sm" />
           <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
           {layer && pageFrame ? layer(pageFrame) : null}
         </div>
         {message !== null ? (
           <div className="absolute inset-0 flex items-start justify-center p-6">
-            <div role="status" className="max-w-md space-y-1 rounded-md border border-border bg-surface p-4 text-sm shadow-sm">
+            <div role="status" className="max-w-md space-y-1 rounded-control border border-border bg-surface p-4 text-sm shadow-sm">
               <p className="font-medium text-foreground">
                 {message}
               </p>

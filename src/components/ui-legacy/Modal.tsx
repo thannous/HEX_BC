@@ -176,7 +176,7 @@ function Content({
       {open ? (
         <div
           data-ui-modal-root="true"
-          className="fixed inset-0 z-[100] flex items-center justify-center overscroll-contain bg-[rgb(2_6_23_/_0.45)] p-4"
+          className="fixed inset-0 z-(--z-dialog) flex items-center justify-center overscroll-contain bg-slate-950/50 p-4"
         >
           <button
             aria-hidden="true"
@@ -217,7 +217,7 @@ function Content({
               aria-labelledby={titleId}
               tabIndex={-1}
               className={cn(
-                "rounded-[18px] border border-border bg-surface p-6 shadow-modal",
+                "rounded-card border border-border bg-surface p-6 shadow-modal",
                 className
               )}
               onMouseDown={(event) => {
@@ -288,7 +288,7 @@ function Body({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
 
 function Footer({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn("mt-6 flex flex-wrap items-center justify-end gap-3", className)} {...props} />
+    <div className={cn("mt-6 flex flex-wrap items-center justify-end gap-4", className)} {...props} />
   );
 }
 
@@ -310,7 +310,7 @@ function Close({
       {...props}
       type={type}
       className={cn(
-        "font-body inline-flex h-11 min-w-11 items-center justify-center rounded-button-sm px-3 text-sm font-medium sm:h-8 sm:min-w-8",
+        "font-body inline-flex h-11 min-w-11 items-center justify-center rounded-control px-4 text-sm font-medium sm:h-8 sm:min-w-8",
         "text-slate-600 transition hover:bg-muted hover:text-foreground",
         className
       )}

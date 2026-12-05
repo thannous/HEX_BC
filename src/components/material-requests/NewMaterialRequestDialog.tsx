@@ -249,7 +249,7 @@ export function NewMaterialRequestDialog({
                 )}
               </div>
               {adding ? (
-                <div className="mt-2 flex flex-wrap items-end gap-2 rounded-lg border border-border bg-surface-subtle p-3">
+                <div className="mt-2 flex flex-wrap items-end gap-2 rounded-control border border-border bg-surface-subtle p-4">
                   <div className="min-w-40 flex-1">
                     <label htmlFor={`${ids}-name`} className="mb-1 block text-xs font-medium text-muted-foreground">
                       Nom du technicien
@@ -294,7 +294,7 @@ export function NewMaterialRequestDialog({
               </label>
               <Textarea
                 id={`${ids}-text`}
-                className="min-h-28 px-3 py-2 text-sm"
+                className="min-h-28 px-4 py-2 text-sm"
                 value={sourceText}
                 disabled={creating}
                 maxLength={MATERIAL_REQUEST_SOURCE_TEXT_MAX}
@@ -320,7 +320,7 @@ export function NewMaterialRequestDialog({
               </label>
               <div
                 className={cn(
-                  "rounded-lg border border-dashed px-3 py-4 text-center transition-colors",
+                  "rounded-control border border-dashed px-4 py-4 text-center transition-colors",
                   dragging ? "border-primary bg-primary/5" : "border-border bg-surface-subtle",
                 )}
                 onDragOver={(event) => {

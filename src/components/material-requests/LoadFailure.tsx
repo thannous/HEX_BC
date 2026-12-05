@@ -8,7 +8,7 @@ export function LoadFailure({ title, message, onRetry }: Readonly<{ title: strin
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription>
         <p>{message}</p>
-        <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>
+        <Button type="button" variant="outline" size="sm" className="mt-4" onClick={onRetry}>
           Réessayer
         </Button>
       </AlertDescription>

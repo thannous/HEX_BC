@@ -123,7 +123,7 @@ function EntryValueDialog({ line, initial, focusTitle, onClose, onConfirm }: {
           <DialogDescription>« {line.label} » : la valeur saisie est écrite à part de la lecture, qui reste consultable.</DialogDescription>
         </DialogHeader>
         <div
-          className="flex gap-3"
+          className="flex gap-4"
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             if (event.key === "Enter") {
@@ -322,7 +322,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
 
   if (refusal) {
     return (
-      <div className="space-y-3" data-testid="poste-detail-refus">
+      <div className="space-y-4" data-testid="poste-detail-refus">
         <Alert variant="danger">
           {isTakeoffApiError(refusal) ? refusal.message : "Accès refusé aux postes du métré."}
         </Alert>
@@ -334,7 +334,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
   }
   if (analysis && !initialItemId) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
         <h1 className="text-xl font-semibold">Revue du métré</h1>
         {reviewFindings}
         <p>Aucun poste de cette analyse ne figure dans la liste actuelle de l’affaire.</p>
@@ -345,7 +345,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
   const requestedProof = detail.kind === "detail" ? itemDetailCountProofKey(detail.address) : null;
   if (detail.kind !== "detail" || (requestedProof && requestedProof !== sentCountProofKey)) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
         <Alert variant="danger">{requestedProof ? "La preuve du comptage envoyé est indisponible."
           : "Ce lien ne désigne pas un poste de cette affaire."}</Alert>
         <Button variant="outline" size="sm" onClick={() => back(tableHref)}>Revenir aux postes</Button>

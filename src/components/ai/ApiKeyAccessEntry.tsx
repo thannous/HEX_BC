@@ -28,7 +28,7 @@ import { boundModelTest, formatUsd, formatUsdCeiling } from "@/lib/ai/access/ope
 const OPENAI_KEYS_URL = "https://platform.openai.com/api-keys";
 const OPENAI_USAGE_URL = "https://platform.openai.com/usage";
 
-const linkClass = "inline-flex min-h-11 items-center gap-2 rounded-sm text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const linkClass = "inline-flex min-h-11 items-center gap-2 rounded-tag text-sm font-medium text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 function testAnnouncement(model: string) {
   const bound = boundModelTest(model);
@@ -153,16 +153,16 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
       {state.status === "empty" && state.notice ? <Alert variant="warning" className="mt-4">{state.notice}</Alert> : null}
 
       {saved ? (
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 space-y-4">
           <p className="break-all font-mono text-sm font-medium text-foreground">OpenAI · •••• {saved.suffix} · {saved.placeLabel}</p>
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
             <div className="min-w-0">
               <dt className="text-xs text-muted-foreground">Dernier test</dt>
-              <dd className="mt-0.5 text-foreground">{saved.lastTest ? `Modèle testé le ${formatAccessDate(saved.lastTest.at)} · ${saved.lastTest.model}` : "Aucun test"}</dd>
+              <dd className="mt-1 text-foreground">{saved.lastTest ? `Modèle testé le ${formatAccessDate(saved.lastTest.at)} · ${saved.lastTest.model}` : "Aucun test"}</dd>
             </div>
             <div className="min-w-0">
               <dt className="text-xs text-muted-foreground">Dernière utilisation dans MergeOne</dt>
-              <dd className="mt-0.5 text-foreground">{saved.lastUsedAt ? formatAccessDate(saved.lastUsedAt) : "Jamais"}</dd>
+              <dd className="mt-1 text-foreground">{saved.lastUsedAt ? formatAccessDate(saved.lastUsedAt) : "Jamais"}</dd>
             </div>
           </dl>
         </div>
@@ -178,8 +178,8 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
       ) : null}
 
       {showForm ? (
-        <div className="mt-4 space-y-3">
-          <div className="space-y-1.5">
+        <div className="mt-4 space-y-4">
+          <div className="space-y-2">
             <FieldLabel htmlFor={`${id}-key`}>Clé API OpenAI</FieldLabel>
             <Input id={`${id}-key`} type="password" name="openai-api-key" autoComplete="off" spellCheck={false} placeholder="sk-…"
               value={candidate} disabled={busy} aria-describedby={`${id}-key-billing`}
@@ -190,7 +190,7 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
             </p>
           </div>
           {needsTest ? (
-            <div className="space-y-2 rounded-md border border-border-subtle bg-surface-subtle p-3">
+            <div className="space-y-2 rounded-control border border-border-subtle bg-surface-subtle p-4">
               <p className="text-sm text-foreground">
                 OpenAI n’a pas autorisé la liste des modèles avec cette clé : elle est peut-être restreinte, ou invalide. Le test annoncé ci-dessous le dira.
               </p>
@@ -209,9 +209,9 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
       ) : null}
 
       {saved && !replacing ? (
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 space-y-4">
           <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-            <div className="min-w-0 space-y-1.5">
+            <div className="min-w-0 space-y-2">
               <FieldLabel htmlFor={`${id}-model`}>Modèle à tester</FieldLabel>
               <ModelSelect id={`${id}-model`} models={models} value={selectedModel} onChange={setModel} disabled={busy} />
             </div>

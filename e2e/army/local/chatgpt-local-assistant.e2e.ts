@@ -10,10 +10,11 @@ import { expect, secrets } from "e2e";
 
 import { buildAffaireIntakeStoragePath, createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
 import type { CoverageWorkspace } from "@/lib/estimates/source-coverage-contracts";
+import { PRICING_ROUND_FREE_PRICE_REFUSAL } from "@/lib/assistant/pricing-round-contract";
 
 
 import {
-  apiRequest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence, restrictCriticalBrowser,
+  apiRequest, createEstimateViaWizard, createLineViaApi, expectEditorSavedByShortcut, readEstimate, recordEvidence, restrictCriticalBrowser,
 } from "../critical/fixtures";
 import { hydratedUi, signIn } from "../critical/hydration-support";
 import {
@@ -27,6 +28,7 @@ import {
   type ChatGptLiveProbe,
 } from "./chatgpt-local-journey-support";
 import { compileChatGptRoutes, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server-support";
+import { waitForAutoSave } from "../critical/wait-for-auto-save";
 import { querySql } from "./engine-v3-support";
 
 // Decisions proposals, the vectors lab, price reuse, material requests and the estimate assistant.
@@ -1640,6 +1642,217 @@ if (!existsSync(liveProbePath)) test("ASSIST11 l’agent liste, lit et ouvre l�
       projectId, template: own.data!.id, providerRequests: sent.length, listRevisionsBeforeClick: 0, listRevisionsAfterClick: 1,
       synonymsRead: read.postes[0].synonymes, provider: "fixture", liveModel: false, screenshots: [chatbox, webMcp],
     });
+  } finally {
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});
+
+// ASSIST12 (TI-746): the pricing round of the estimate editor, on three lines to price. The chatbox starts it and retains
+// an offer it read; WebMCP changes a K FO, switches a « Non chiffrée » line to « Inclus » with its reason, and prepares a
+// proposal the member ignores. Independent truth: the estimate API, read after each « Appliquer » and after Ctrl+Z.
+if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule chaque proposition avec le moteur, n’écrit qu’au clic « Appliquer » du membre et Ctrl+Z la défait", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
+}, async ({ app, screen, browser }) => {
+  await browser.addInitScript(() => {
+    type Tool = { name: string; execute(input: object, context: { signal: AbortSignal }): Promise<unknown> };
+    const tools = new Map<string, Tool>();
+    Object.defineProperty(document, "modelContext", { configurable: true, value: {
+      async registerTool(tool: Tool, { signal }: { signal: AbortSignal }) {
+        tools.set(tool.name, tool);
+        signal.addEventListener("abort", () => { if (tools.get(tool.name) === tool) tools.delete(tool.name); }, { once: true });
+      },
+    } });
+    Object.defineProperty(window, "__pricingRoundTool", {
+      value: (name: string, input: object) => tools.get(name)?.execute(input, { signal: new AbortController().signal }),
+    });
+  });
+  const call = async (name: string, input: object = {}) => JSON.parse(await browser.evaluate(async (serialized) => {
+    const args = JSON.parse(String(serialized)) as { name: string; input: object };
+    const run = (window as Window & { __pricingRoundTool?: (name: string, input: object) => Promise<unknown> }).__pricingRoundTool;
+    return JSON.stringify(await run?.(args.name, args.input) ?? null);
+  }, JSON.stringify({ name, input }))) as Record<string, unknown> | null;
+  const exact = { exact: true } as const;
+  const prefix = `ARMY-assistant-tournee-${Date.now()}`;
+  const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+  await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+  const ui = hydratedUi({ app, screen, browser }, localOrigin);
+  await restrictCriticalBrowser(browser, ui.app, army);
+  const ids = await createEstimateViaWizard(ui, { projectName: prefix, title: "Tournée de chiffrage" }, army);
+  expect((await readEstimate(browser, ids.versionId)).version.calc_engine_version).toBe(3);
+  // One priced line outside the round, then three lines to price in the grid's order.
+  const tube = await createLineViaApi(browser, ids.versionId, `${prefix} tube cuivre`, { quantity: 3, unit_price_ht_cents: 1250 });
+  const valve = await createLineViaApi(browser, ids.versionId, `${prefix} vanne sphère DN 50`, { quantity: 2, unit_price_ht_cents: 0 });
+  const sleeve = await createLineViaApi(browser, ids.versionId, `${prefix} fourreau traversée`,
+    { quantity: 4, unit_price_ht_cents: 0, pricing_status: "not_priced" });
+  const clamp = await createLineViaApi(browser, ids.versionId, `${prefix} collier support`, { quantity: 6, unit_price_ht_cents: 0 });
+  // The seeding API session hands the draft back: the editor opened next takes its own lease.
+  expect((await apiRequest(browser, "DELETE", `/api/estimates/${ids.versionId}/lock`)).status).toBe(200);
+  // The valve's catalogue: one supplier offer, in the line's unit.
+  const created = async <T,>(pathname: string, body: unknown) => {
+    const response = await apiRequest<Envelope<{ item: T }>>(browser, "POST", pathname, body);
+    expect([response.status, response.body.ok]).toEqual([201, true]);
+    return response.body.data.item;
+  };
+  const product = await created<{ id: string }>("/api/products", {
+    action: "create", item: { designation: valve.title, reference: `${prefix}-VS50`, unit: "U", unit_price_cents: 5000 } });
+  const supplierName = `${prefix} négoce`;
+  const supplier = await created<{ id: string }>("/api/suppliers", { action: "create", item: { name: supplierName, is_active: true } });
+  const offer = await created<{ id: string }>("/api/prices", { action: "create", item: { supplier_id: supplier.id, product_id: product.id,
+    supplier_sku: `${prefix}-VS50-N`, unit: "u", min_quantity: 1, unit_price_cents: 4200, currency: "EUR",
+    valid_from: new Date().toISOString().slice(0, 10) } });
+
+  type Line = Record<string, unknown> & { id: string };
+  const lineOf = (snapshot: Awaited<ReturnType<typeof readEstimate>>, id: string) => snapshot.items.find((item) => item.id === id) as unknown as Line;
+  const saved = (predicate: (snapshot: Awaited<ReturnType<typeof readEstimate>>) => boolean) =>
+    waitForAutoSave(ui, ids.versionId, predicate, army, { flush: true });
+  const assistant = screen.getByRole("region", "Assistant MergeOne", exact);
+  const conversation = browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]');
+  const chip = assistant.getByTestId("assistant-context-chip", { visible: true });
+  const field = assistant.getByRole("textbox", "Votre message à l’assistant", exact);
+  const write = async (question: string) => {
+    await field.fill(question);
+    await field.press("Enter");
+  };
+  const roundCard = (title: string) => assistant.getByRole("article", `Tournée de chiffrage · ${title}`, exact);
+  const proposalCard = (title: string) => assistant.getByRole("article", `Proposition · ${title}`, exact);
+  const cents = (text: string | null) => Math.round(Number((text ?? "").replace(/[^\d,-]/g, "").replace(",", ".")) * 100);
+  /** The engine's « after » of the proposal's estimate total, as the card shows it. */
+  const simulatedTotal = async (title: string) => cents((await proposalCard(title).getByRole("row").filter({ hasText: "Total HT du devis" })
+    .getByRole("cell").last().textContent())?.split("→")[1] ?? null);
+  const providerSteps = async () => (await readFile(transportLog, "utf8")).trim().split("\n").map((entry) => JSON.parse(entry) as Record<string, unknown>)
+    .filter((entry) => entry.task === "assistant-pricing-round");
+
+  if (!await preparePlanFixture()) throw new Error("ASSIST12 requires its own temporary ChatGPT fixture for its written requests.");
+  try {
+    await ui.app.open(`/dashboard/estimates/${ids.versionId}/edit`);
+    await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
+    await assistant.getByRole("tab", "Ce devis", exact).click(DEV_SERVER_WORK);
+    await expect(assistant.getByText("Forfait ChatGPT", exact)).toBeVisible(DEV_SERVER_WORK);
+    const before = await readEstimate(browser, ids.versionId);
+    const startTotal = before.version.total_ht_cents;
+
+    // The written request starts the round: the supplier preselection comes first, then the lines in the grid's order.
+    await write("ASSIST12-TOURNEE Lance la tournée de chiffrage.");
+    const opening = assistant.getByRole("article", "Tournée de chiffrage", exact);
+    await expect(opening.getByRole("button", "Présélection fournisseurs", exact)).toBeVisible(DEV_SERVER_WORK);
+    await expect(opening).toContainText("3 lignes");
+    await opening.getByRole("button", "Ligne suivante →", exact).click();
+    await expect(roundCard(valve.title)).toContainText("Ligne à chiffrer 1 / 3", DEV_SERVER_WORK);
+    await expect(chip).toHaveText(`Ligne · ${valve.title}`, DEV_SERVER_WORK);
+    // Review 1, finding 12: the round started by a written question filters the grid on « Lignes à chiffrer » (the
+    // simplified editor has no « Lignes affichées » select): the priced line is hidden, the lines to price are shown.
+    const tubeRow = screen.getByLabel(`Quantité pour ${tube.title}`, exact);
+    await expect(tubeRow).toHaveCount(0, DEV_SERVER_WORK);
+    await expect(screen.getByLabel(`Quantité pour ${clamp.title}`, exact)).toBeVisible();
+
+    // The offer read, retained by its identifier: the card shows the engine's simulation and nothing is written.
+    await write("ASSIST12-OFFRE Retiens l’offre la moins chère.");
+    await expect(proposalCard(valve.title)).toContainText(supplierName, DEV_SERVER_WORK);
+    await expect(proposalCard(valve.title)).toContainText("Rien n’est enregistré avant « Appliquer »");
+    const offerTotal = await simulatedTotal(valve.title);
+    expect(offerTotal).toBeGreaterThan(startTotal);
+    // The composer's Entrée applies nothing, and « Appliquer » never takes the focus.
+    await field.click();
+    await field.press("Enter");
+    await expect(proposalCard(valve.title).getByRole("button", "Appliquer", exact)).not.toBeFocused();
+    const unchanged = await readEstimate(browser, ids.versionId);
+    expect([unchanged.version.total_ht_cents, lineOf(unchanged, valve.id).selected_supplier_price_id ?? null]).toEqual([startTotal, null]);
+    const proposalScreenshot = await app.screenshot("assistant-pricing-round-offer");
+    await proposalCard(valve.title).getByRole("button", "Appliquer", exact).click();
+    await expect(roundCard(valve.title).getByRole("status")).toContainText("Ctrl+Z dans la grille la défait jusqu’à son enregistrement", DEV_SERVER_WORK);
+    const afterOffer = await saved((snapshot) => lineOf(snapshot, valve.id)?.selected_supplier_price_id === offer.id);
+    expect([afterOffer.version.total_ht_cents, lineOf(afterOffer, valve.id).unit_price_ht_cents]).toEqual([offerTotal, 4200]);
+
+    // WebMCP changes the K FO of the same line. The member applies it and, before its save, undoes it with Ctrl+Z in the
+    // grid (a saved write leaves the editor's history); applied again, it is saved with the simulated total.
+    const shownTotal = async () => cents(await screen.getByRole("button", /^Total HT : /).textContent());
+    const proposeKFo = async () => {
+      expect(await call("preparer_proposition_ligne", { changement: "k_fo", kFo: 1.2 })).toEqual({ message: expect.stringContaining("Rien n’est enregistré") });
+      await expect(proposalCard(valve.title)).toContainText(/K FO 1(,0+)? → 1,2/, DEV_SERVER_WORK);
+      return simulatedTotal(valve.title);
+    };
+    const kFoTotal = await proposeKFo();
+    expect(kFoTotal).toBeGreaterThan(offerTotal);
+    expect((await readEstimate(browser, ids.versionId)).version.total_ht_cents).toBe(offerTotal);
+    await proposalCard(valve.title).getByRole("button", "Appliquer", exact).click();
+    await expect.poll(shownTotal, DEV_SERVER_WORK).toBe(kFoTotal);
+    await expect(browser.locator(`[data-estimate-item-id="${valve.id}"]:focus-within`)).toHaveCount(1);
+    await browser.keyboard.press("ControlOrMeta+z");
+    await expect.poll(shownTotal, DEV_SERVER_WORK).toBe(offerTotal);
+    await expectEditorSavedByShortcut(ui);
+    const undone = await readEstimate(browser, ids.versionId);
+    expect([undone.version.total_ht_cents, Number(lineOf(undone, valve.id).k_fo), lineOf(undone, valve.id).selected_supplier_price_id])
+      .toEqual([offerTotal, 1, offer.id]);
+    expect(await proposeKFo()).toBe(kFoTotal);
+    await proposalCard(valve.title).getByRole("button", "Appliquer", exact).click();
+    const afterKFo = await saved((snapshot) => Number(lineOf(snapshot, valve.id)?.k_fo) === 1.2);
+    expect(afterKFo.version.total_ht_cents).toBe(kFoTotal);
+
+    // The next line, « Non chiffrée », switches to « Inclus » with its reason in one write; the total does not move.
+    expect(await call("ligne_suivante_a_chiffrer")).toMatchObject({ etape: "ligne", ligne: sleeve.id, position: 2, total: 3 });
+    expect(await call("preparer_proposition_ligne", { changement: "statut", statut: "inclus", motif: "compris_ailleurs" }))
+      .toEqual({ message: expect.stringContaining("Rien n’est enregistré") });
+    await expect(proposalCard(sleeve.title)).toContainText("Inclus", DEV_SERVER_WORK);
+    await proposalCard(sleeve.title).getByRole("button", "Appliquer", exact).click();
+    const included = await saved((snapshot) => lineOf(snapshot, sleeve.id)?.pricing_status === "included");
+    expect([included.version.total_ht_cents, lineOf(included, sleeve.id).status_reason]).toEqual([kFoTotal, { code: "included_elsewhere", note: null }]);
+
+    // The last line: a price said in euros is refused by the server, and the proposal prepared next is ignored.
+    expect(await call("ligne_suivante_a_chiffrer")).toMatchObject({ ligne: clamp.id, position: 3 });
+    await expect(chip).toHaveText(`Ligne · ${clamp.title}`, DEV_SERVER_WORK);
+    await write("ASSIST12-PRIX Mets 90 euros sur cette ligne.");
+    await expect(conversation).toContainText(`Refus : ${PRICING_ROUND_FREE_PRICE_REFUSAL}`, DEV_SERVER_WORK);
+    expect(await call("preparer_proposition_ligne", { changement: "statut", statut: "hors_lot", motif: "autre_lot" }))
+      .toEqual({ message: expect.stringContaining("Rien n’est enregistré") });
+    await proposalCard(clamp.title).getByRole("button", "Ignorer", exact).click(DEV_SERVER_WORK);
+    await expect(roundCard(clamp.title).getByRole("status")).toHaveText("Proposition ignorée : rien n’a été écrit.");
+    await expect(screen.getByTestId("estimate-page-toolbar-autosave-status")).toHaveText(/^(Sauvegardé|À jour)$/);
+    const last = await readEstimate(browser, ids.versionId);
+    expect([last.version.total_ht_cents, lineOf(last, clamp.id).pricing_status]).toEqual([kFoTotal, "priced"]);
+    expect(await call("ligne_suivante_a_chiffrer")).toMatchObject({ etape: "terminée" });
+
+    // Review 1, finding 12: the chip starts the round again and filters the grid once more. The first « Appliquer »
+    // showed its line, priced by then, so the grid had left the filter and shows the priced line.
+    await expect(tubeRow).toBeVisible(DEV_SERVER_WORK);
+    await assistant.getByRole("group", "Actions de la page", exact).getByRole("button", "1 ligne sans prix", exact).click(DEV_SERVER_WORK);
+    await expect(tubeRow).toHaveCount(0, DEV_SERVER_WORK);
+    await expect(screen.getByLabel(`Quantité pour ${clamp.title}`, exact)).toBeVisible();
+    expect(await call("ligne_suivante_a_chiffrer")).toMatchObject({ ligne: clamp.id, position: 1, total: 1 });
+
+    // Test plan, cases 12 and 13: another tab takes the draft's lock and saves another line after the simulation. The
+    // click checks the server again: an explicit refusal, nothing changed on the page or on the server.
+    expect(await call("preparer_proposition_ligne", { changement: "k_fo", kFo: 1.2 })).toEqual({ message: expect.stringContaining("Rien n’est enregistré") });
+    await expect(proposalCard(clamp.title)).toContainText(/K FO 1(,0+)? → 1,2/, DEV_SERVER_WORK);
+    const otherTab = { "x-estimate-draft-lock-session-id": randomUUID() };
+    expect([200, 201]).toContain((await apiRequest(browser, "PATCH", `/api/estimates/${ids.versionId}/lock?force=true`, undefined, otherTab)).status);
+    const elsewhere = await readEstimate(browser, ids.versionId);
+    const otherSave = await apiRequest(browser, "POST", `/api/estimates/${ids.versionId}/batch`, { operation_key: randomUUID(),
+      operations: [{ op: "update", id: tube.id, data: { quantity: 4 } }] }, { ...otherTab, "if-match": elsewhere.version.updated_at });
+    expect(otherSave.status).toBe(200);
+    const savedElsewhere = await readEstimate(browser, ids.versionId);
+    await proposalCard(clamp.title).getByRole("button", "Appliquer", exact).click();
+    // The page's lock renewal (every 40 s) may have seen the takeover first: the round is then read-only.
+    await expect(roundCard(clamp.title).getByRole("alert"))
+      .toHaveText(/^(Le devis a changé depuis la simulation : rien n’a été appliqué|Ce devis n’est pas modifiable par vous)/, DEV_SERVER_WORK);
+    // No « Appliqué » notice: a refusal replaces the card's status.
+    await expect(roundCard(clamp.title).getByRole("status")).toHaveCount(0);
+    const refused = await readEstimate(browser, ids.versionId);
+    expect([refused.version.updated_at, Number(lineOf(refused, tube.id).quantity), Number(lineOf(refused, clamp.id).k_fo)])
+      .toEqual([savedElsewhere.version.updated_at, 4, 1]);
+    // The first tab's next save: its renewal finds the lock taken, the editor turns read-only and saves nothing over it.
+    await expect(screen.getByTestId("estimate-editor-alert-draft-locked")).toBeVisible({ timeout: 90_000 });
+    expect((await readEstimate(browser, ids.versionId)).version.updated_at).toBe(savedElsewhere.version.updated_at);
+    expect([200, 204]).toContain((await apiRequest(browser, "DELETE", `/api/estimates/${ids.versionId}/lock`, undefined, otherTab)).status);
+
+    // What the model read and was told: no amount of the engine, and two written requests of the round only.
+    const sent = await providerSteps();
+    expect(sent.map(({ question, step }) => `${question}:${step}`)).toEqual([
+      "ASSIST12-TOURNEE:0", "ASSIST12-TOURNEE:1", "ASSIST12-OFFRE:0", "ASSIST12-OFFRE:1", "ASSIST12-OFFRE:2", "ASSIST12-PRIX:0", "ASSIST12-PRIX:1"]);
+    expect(JSON.stringify(sent.map(({ outputs }) => outputs))).not.toMatch(/total|montant/i);
+    await recordEvidence(army, "assistant-pricing-round", { ids, offerId: offer.id, lines: [valve.id, sleeve.id, clamp.id],
+      totalsHtCents: { start: startTotal, offer: offerTotal, kFo: kFoTotal, undone: undone.version.total_ht_cents, included: included.version.total_ht_cents },
+      providerRequests: sent.length, provider: "fixture", liveModel: false, screenshots: [proposalScreenshot] });
   } finally {
     if (fixtureStore) await rm(fixtureStore, { force: true });
     fixtureStore = undefined;

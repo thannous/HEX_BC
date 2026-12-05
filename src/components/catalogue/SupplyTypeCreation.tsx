@@ -125,7 +125,7 @@ export function NewSupplyTypePanel({
   const ids = creationIds(idPrefix);
   const button = BUTTON_PROPS[size];
   return (
-    <div id={ids.panel} className="flex flex-col gap-2 rounded-lg border border-border bg-surface-subtle p-3">
+    <div id={ids.panel} className="flex flex-col gap-2 rounded-control border border-border bg-surface-subtle p-4">
       <FieldLabel htmlFor={ids.field}>Nom de la nouvelle famille</FieldLabel>
       <div className={cn("flex gap-2", size === "md" && "flex-col sm:flex-row")}>
         <Input

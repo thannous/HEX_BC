@@ -68,10 +68,10 @@ export function GeneratedOuvrageFooterBar({
 
   return (
     <div className="mt-4 border-t border-border pt-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <p
           className={cn(
-            "max-w-2xl rounded-lg border px-3 py-2 text-sm",
+            "max-w-2xl rounded-control border px-4 py-2 text-sm",
             STATUS_TONE_CLASSES[statusTone]
           )}
         >

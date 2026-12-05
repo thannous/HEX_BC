@@ -67,8 +67,8 @@ function ProductDetails({ product, familyName }: { product: CatalogueItem; famil
   ].filter((entry): entry is [string, string] => entry[1] !== null);
 
   return (
-    <div className="space-y-5 px-4 pb-6">
-      <div className="rounded-lg border border-border bg-surface-subtle p-4">
+    <div className="space-y-6 px-4 pb-6">
+      <div className="rounded-control border border-border bg-surface-subtle p-4">
         <p className="font-medium text-foreground">{product.designation}</p>
         <p className="mt-1 text-sm text-muted-foreground">
           Prix de référence : {formatCurrency(product.unit_price_cents ?? 0, "EUR")}
@@ -77,7 +77,7 @@ function ProductDetails({ product, familyName }: { product: CatalogueItem; famil
           <p className="mt-2 text-sm font-medium text-warning">Article archivé</p>
         ) : null}
       </div>
-      <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-3 text-sm">
+      <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-4 text-sm">
         {details.map(([label, value]) => (
           <div className="contents" key={label}>
             <dt className="text-muted-foreground">{label}</dt>
@@ -220,7 +220,7 @@ export function EstimateArticleSheet({
             ) : null}
           </>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-6">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 px-4 pb-6">
             <div className="grid gap-2">
               <FieldLabel htmlFor="estimate-article-sheet-search">
                 Rechercher dans le catalogue
@@ -239,7 +239,7 @@ export function EstimateArticleSheet({
               <p className="text-sm text-muted-foreground">Aucun article trouvé.</p>
             ) : null}
             {suggestions.length > 0 ? (
-              <div className="min-h-0 overflow-y-auto rounded-lg border border-border">
+              <div className="min-h-0 overflow-y-auto rounded-control border border-border">
                 {suggestions.map((suggestion) => {
                   const candidate = articleSheetCandidate(suggestion);
                   const linePrice = alternativePriceForLineUnit(suggestion, lineUnit);
@@ -248,7 +248,7 @@ export function EstimateArticleSheet({
                     <button
                       type="button"
                       key={suggestion.product_id}
-                      className="flex w-full items-start justify-between gap-3 border-b border-border-subtle p-3 text-left outline-none last:border-b-0 hover:bg-surface-subtle focus-visible:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-60"
+                      className="flex w-full items-start justify-between gap-4 border-b border-border-subtle p-4 text-left outline-none last:border-b-0 hover:bg-surface-subtle focus-visible:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-60"
                       disabled={refusal !== null}
                       onClick={() => onAssociate(suggestion)}
                     >

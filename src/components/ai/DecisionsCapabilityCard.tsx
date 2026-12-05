@@ -70,7 +70,7 @@ export function DecisionsCapabilityCard() {
           </div>
         </Alert>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <p className="text-sm text-muted-foreground">Accès API distinct</p>
           <Badge
             variant={status === "available" ? "info" : "neutral"}
@@ -88,7 +88,7 @@ export function DecisionsCapabilityCard() {
         </div>
       )}
       {!failed && !loading && status === "available" ? (
-        <p className="mt-3 text-xs text-muted-foreground">
+        <p className="mt-4 text-xs text-muted-foreground">
           L’accès sera vérifié lors de la prochaine demande.
         </p>
       ) : null}

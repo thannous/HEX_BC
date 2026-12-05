@@ -34,6 +34,8 @@ import { AssistantLineCard } from "./AssistantLineCard";
 import { AssistantSendBlockersCard } from "./AssistantSendBlockersCard";
 import { AssistantTakeoffReviewCard } from "./AssistantTakeoffReviewCard";
 import { useTakeoffReviewState } from "./takeoff-review-state";
+import { AssistantPricingRoundCard } from "./AssistantPricingRoundCard";
+import { usePricingRoundView } from "./pricing-round-state";
 import { AnswerText } from "./AssistantPanel";
 import { ROUND_CONTROL, useAssistantVoice, type VoiceAnswer, type VoiceControls } from "./AssistantVoice";
 import { AssistantInteractionContext } from "./interaction-context";
@@ -109,7 +111,7 @@ function readMessages(key: string): Message[] {
   }
 }
 
-const userBubble = "w-fit max-w-[85%] space-y-1 self-end rounded-[12px] bg-(--workbook-composer-control) px-2.5 py-1.5 text-[13px] leading-[1.45]";
+const userBubble = "w-fit max-w-[85%] space-y-1 self-end rounded-control bg-(--workbook-composer-control) px-2 py-2 text-sm leading-reading";
 
 export default function AssistantSessionPanel({ context, userId, tenantId, visible, pathname, onHome, openHome, workbookSnapshot, onWorkbookExclusion, onWorkbookReliabilityZero, onVoiceActiveChange }: {
   context: AssistantSessionContext; userId: string; tenantId: string; visible: boolean; pathname: string;
@@ -132,6 +134,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const [entries, setEntries] = useState<CardEntry[]>([]);
   const [cctpCard, setCctpCard] = useState<CctpEntry | null>(null);
   const [takeoffCard, setTakeoffCard] = useState<TakeoffEntry | null>(null);
+  const [roundCard, setRoundCard] = useState<TakeoffEntry | null>(null);
   /** What the CCTP card of each estimate page showed: kept across its redraws, never stored in the tab. */
   const [cctpMemories] = useState(createCctpCardMemories);
   const [restored, setRestored] = useState(false);
@@ -169,6 +172,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     setEntries([]);
     setCctpCard(null);
     setTakeoffCard(null);
+    setRoundCard(null);
     cctpMemories.clear();
     explaining.current = null;
     setRestored(true);
@@ -183,11 +187,12 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     setEntries((current) => current.filter((entry) => entry.pathname === pathname));
     setCctpCard((current) => current?.pathname === pathname ? current : null);
     setTakeoffCard((current) => current?.pathname === pathname ? current : null);
+    setRoundCard((current) => current?.pathname === pathname ? current : null);
     if (explaining.current && explaining.current.pathname !== pathname) explaining.current = null;
   }, [pathname]);
   useEffect(() => {
     if (visible && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
-  }, [visible, messages, entries, cctpCard, takeoffCard, pending, voice.active, voice.activities]);
+  }, [visible, messages, entries, cctpCard, takeoffCard, roundCard, pending, voice.active, voice.activities]);
   useEffect(() => {
     if (visible) inputRef.current?.focus({ preventScroll: true });
   }, [visible]);
@@ -265,6 +270,8 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     }
     setPending({ text: "" });
     setError(null);
+    // The page's pricing round: a line it left before this question may be asked about again.
+    if (!toolSignal) round?.asked();
     let text = "";
     let finished = false;
     let accepted = false;
@@ -406,10 +413,31 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     showTakeoffCard();
   }, [takeoffState.reviewId]);
 
+  // The estimate editor's pricing round (TI-746): its card follows the last message each time the round moves to a line
+  // or shows a proposal, so the member reads it where the conversation is.
+  const round = interaction?.pricingRound ?? null;
+  const roundView = usePricingRoundView(round);
+  const roundAnchor = roundView ? [roundView.runId, roundView.step, roundView.lineId, roundView.proposal?.id].join("|") : null;
+  // A round already waiting when the panel first mounts (a proposal the browser's agent prepared) shows its card too.
+  const seenRound = useRef<string | null>(null);
+  const showRoundCard = useEffectEvent(() => {
+    setRoundCard({ id: crypto.randomUUID(), pathname, conversation, after: messages.at(-1)?.id ?? null });
+  });
+  useEffect(() => {
+    if (!roundAnchor || roundAnchor === seenRound.current) return;
+    seenRound.current = roundAnchor;
+    showRoundCard();
+  }, [roundAnchor]);
+
   function runAction(kind: AssistantActionChip["kind"]) {
     if (kind === "explain") void explainSelectedLine();
     else if (kind === "takeoff_review") void takeoff?.start();
-    else if (kind === "missing_prices") interaction?.estimateTools?.showMissingPrices();
+    // TI-746, decision 1: where the page has a pricing round, the chip starts it (its card, the preselection first, the
+    // grid filtered on « Lignes à chiffrer »); otherwise it filters the grid.
+    else if (kind === "missing_prices") {
+      if (round) round.start();
+      else interaction?.estimateTools?.showMissingPrices();
+    }
     else if (kind === "send_blockers") void readSendBlockers();
     else showCctpCard();
   }
@@ -451,9 +479,9 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     const question: Item = { key: entry.id + ":question", assistant: false,
       node: <div className={userBubble}><p className="whitespace-pre-wrap break-words">{entry.kind === "line" ? EXPLAIN_QUESTION : SEND_QUESTION}</p></div> };
     if (!entry.result) return [question, { key: entry.id, assistant: false,
-      node: <p className="text-[11.5px] text-muted-foreground">{entry.kind === "line" ? "Lecture du calcul enregistré…" : "Lecture du contrôle d’envoi…"}</p> }];
+      node: <p className="text-xs text-muted-foreground">{entry.kind === "line" ? "Lecture du calcul enregistré…" : "Lecture du contrôle d’envoi…"}</p> }];
     if (!entry.result.ok) return [question, { key: entry.id, assistant: true,
-      node: <p role="alert" className="text-[13px] leading-[1.45]">{entry.result.message}</p> }];
+      node: <p role="alert" className="text-sm leading-reading">{entry.result.message}</p> }];
     if (entry.kind === "send") return [question, { key: entry.id, assistant: true, node: (
       <AssistantSendBlockersCard reading={entry.result.reading}
         showLine={tools?.versionId === entry.versionId ? tools.showLine : undefined} />
@@ -481,23 +509,27 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
   const shownTakeoff = takeoff && takeoffCard?.pathname === pathname && takeoffCard.conversation === conversation ? takeoffCard : null;
   const takeoffItems = (placed: (after: string | null) => boolean): Item[] => shownTakeoff && placed(shownTakeoff.after)
     ? [{ key: shownTakeoff.id, assistant: true, node: <AssistantTakeoffReviewCard controller={takeoff!} /> }] : [];
+  const shownRound = round && roundCard?.pathname === pathname && roundCard.conversation === conversation ? roundCard : null;
+  const roundItems = (placed: (after: string | null) => boolean): Item[] => shownRound && placed(shownRound.after)
+    ? [{ key: shownRound.id, assistant: true, node: <AssistantPricingRoundCard controller={round!} /> }] : [];
   const items: Item[] = [...shownEntries.filter((entry) => entry.after === null || !shownIds.has(entry.after)).flatMap(entryItems),
-    ...cctpItems((after) => after === null || !shownIds.has(after)), ...takeoffItems((after) => after === null || !shownIds.has(after))];
+    ...cctpItems((after) => after === null || !shownIds.has(after)), ...takeoffItems((after) => after === null || !shownIds.has(after)),
+    ...roundItems((after) => after === null || !shownIds.has(after))];
   for (const message of messages) {
     items.push(message.role === "user" ? { key: message.id, assistant: false, node: (
       <div className={userBubble}>
         {message.fileNames?.length ? <ul aria-label="Fichiers joints" className="text-xs text-muted-foreground">
-          {message.fileNames.map((name, index) => <li key={index} className="flex items-center gap-1.5 break-all">
+          {message.fileNames.map((name, index) => <li key={index} className="flex items-center gap-2 break-all">
             <Paperclip aria-hidden="true" className="size-3 shrink-0" /> {name}
           </li>)}
         </ul> : null}
         <p className="whitespace-pre-wrap break-words">{message.text}</p>
       </div>
     ) } : { key: message.id, assistant: true, node: (
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         <AnswerText text={message.text} streaming={false} projectId={message.projectId} verified={Boolean(message.projectId)} />
         {/* While the session runs, its readings are listed live below the conversation. */}
-        {message.activities?.length && !voice.active ? <ul aria-label="Lectures de la voix" className="space-y-0.5 text-xs text-muted-foreground">
+        {message.activities?.length && !voice.active ? <ul aria-label="Lectures de la voix" className="space-y-1 text-xs text-muted-foreground">
           {message.activities.map((activity, index) => <li key={index}>{activity}</li>)}
         </ul> : null}
         {message.sources?.length ? <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -516,7 +548,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
       </div>
     ) });
     items.push(...shownEntries.filter((entry) => entry.after === message.id).flatMap(entryItems), ...cctpItems((after) => after === message.id),
-      ...takeoffItems((after) => after === message.id));
+      ...takeoffItems((after) => after === message.id), ...roundItems((after) => after === message.id));
   }
   // While the voice speaks, the conversation keeps only its latest answer or card.
   const lastAnswer = [...items].reverse().find((item) => item.assistant);
@@ -539,12 +571,12 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
         const dropped = Array.from(event.dataTransfer.files);
         if (dropped.length && !controller.current) addFiles(dropped);
       }}
-      className="mx-3 mb-3 mt-2.5 space-y-1 rounded-[16px] border border-(--workbook-composer-border) bg-(--workbook-composer-surface) px-2.5 py-2 text-(--workbook-composer-text) focus-within:border-(--workbook-composer-muted)">
+      className="mx-4 mb-4 mt-2 space-y-1 rounded-card border border-(--workbook-composer-border) bg-(--workbook-composer-surface) px-2 py-2 text-(--workbook-composer-text) focus-within:border-(--workbook-composer-muted)">
       <AssistantContextChip label={chip} />
       {files.length ? <>
-        <ul aria-label="Fichiers à envoyer" className="flex flex-wrap gap-1.5">
+        <ul aria-label="Fichiers à envoyer" className="flex flex-wrap gap-2">
           {files.map((file, index) => (
-            <li key={index} className="flex min-w-0 max-w-full items-center gap-1 rounded-lg bg-(--workbook-composer-control) pl-2 text-xs text-(--workbook-composer-text)">
+            <li key={index} className="flex min-w-0 max-w-full items-center gap-1 rounded-control bg-(--workbook-composer-control) pl-2 text-xs text-(--workbook-composer-text)">
               <span className="truncate">{assistantFileName(file.name)}</span>
               <IconButton type="button" size="icon-xs" label={`Retirer ${assistantFileName(file.name)}`} icon={<X aria-hidden="true" />}
                 className="shrink-0 text-(--workbook-composer-text) hover:bg-(--workbook-composer-surface) hover:text-(--workbook-composer-text)"
@@ -552,20 +584,20 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
             </li>
           ))}
         </ul>
-        <p className="px-0.5 text-[11.5px] text-(--workbook-composer-muted)">Les fichiers seront transmis à la source IA choisie avec ce message.</p>
+        <p className="px-1 text-xs text-(--workbook-composer-muted)">Les fichiers seront transmis à la source IA choisie avec ce message.</p>
       </> : null}
       <Textarea ref={inputRef} rows={1} value={input} onChange={(event) => setInput(event.target.value)}
         aria-label="Votre message à l’assistant"
         placeholder={context.kind === "workbook" && workbookSnapshot ? "Ex. Écarte les articles en acier galvanisé…" : "Écrivez votre message…"}
         maxLength={4000}
-        className="max-h-32 min-h-9 resize-none rounded-none border-0 bg-transparent px-0.5 pb-2 pt-1.5 text-[13px] leading-[1.45] text-(--workbook-composer-text) shadow-none placeholder:text-(--workbook-composer-muted) focus-visible:ring-0"
+        className="max-h-32 min-h-9 resize-none rounded-none border-0 bg-transparent px-1 pb-2 pt-2 text-sm leading-reading text-(--workbook-composer-text) shadow-none placeholder:text-(--workbook-composer-muted) focus-visible:ring-0"
         onKeyDown={(event) => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();
             event.currentTarget.form?.requestSubmit();
           }
         }} />
-      {error ? <p role="alert" className="px-0.5 text-[13px] text-(--workbook-composer-text)">{error}</p> : null}
+      {error ? <p role="alert" className="px-1 text-sm text-(--workbook-composer-text)">{error}</p> : null}
       {controls.notice}
       <div className="flex items-center gap-2">
         <input type="file" ref={fileInputRef} accept={ASSISTANT_FILE_ACCEPT} multiple hidden
@@ -576,7 +608,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
           }} />
         <IconButton type="button" size="icon" label="Joindre des fichiers" icon={<Paperclip aria-hidden="true" className="size-4" />}
           disabled={Boolean(pending)} onClick={() => fileInputRef.current?.click()} className={ROUND_CONTROL} />
-        <p className="min-w-0 flex-1 text-[11.5px] text-(--workbook-composer-muted)" role="status">
+        <p className="min-w-0 flex-1 text-xs text-(--workbook-composer-muted)" role="status">
           {availability ?? (selection?.source === "personal_api_key" ? "Clé API · " + formatUsdCeiling(ASSISTANT_KEY_CEILING) + " au plus par message"
             : selection?.source ? AI_REQUEST_SOURCE_LABELS[selection.source] : null)}
         </p>
@@ -596,7 +628,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
     <div ref={root} hidden={!visible} className="min-w-0">
       {voice.media}
       <div ref={scroller} hidden={voice.active && !shown.length && !voice.activities.length && !interaction?.materialCardOpen}
-        className={cn("flex max-h-[min(42dvh,28rem)] flex-col gap-2.5 overflow-y-auto px-[14px] pb-1 pt-3 text-[13px] leading-[1.45] text-foreground [--foreground:var(--workbook-composer-text)] [--muted-foreground:var(--workbook-composer-muted)] [--primary:var(--workbook-composer-send)]",
+        className={cn("flex max-h-[min(42dvh,28rem)] flex-col gap-2 overflow-y-auto px-4 pb-1 pt-4 text-sm leading-reading text-foreground [--foreground:var(--workbook-composer-text)] [--muted-foreground:var(--workbook-composer-muted)] [--primary:var(--workbook-composer-send)]",
           !shown.length && !pending && !voice.activities.length && !interaction?.materialCardOpen && "py-0")}
         aria-label="Conversation" role="log">
         {shown.map((item) => <div key={item.key} className="flex min-w-0 flex-col">{item.node}</div>)}
@@ -604,7 +636,7 @@ export default function AssistantSessionPanel({ context, userId, tenantId, visib
           {pending.text ? <AnswerText text={pending.text} streaming verified={false} /> : null}
           <p className="text-xs text-muted-foreground">{pending.activity ?? "L’assistant répond…"}</p>
         </div> : null}
-        {voice.activities.length ? <ul className="space-y-0.5 text-xs text-muted-foreground">
+        {voice.activities.length ? <ul className="space-y-1 text-xs text-muted-foreground">
           {voice.activities.map((activity, index) => <li key={index}>{activity}</li>)}
         </ul> : null}
         <div ref={materialCardSlot} className="empty:hidden" />

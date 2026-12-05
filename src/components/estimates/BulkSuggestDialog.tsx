@@ -60,7 +60,7 @@ export function BulkSuggestDialog({
           <Alert variant="info">Aucune suggestion éligible.</Alert>
         ) : (
           <div
-            className="table-scroll max-h-[420px] rounded-lg border border-border"
+            className="table-scroll max-h-[420px] rounded-control border border-border"
             role="region"
             aria-label="Suggestions à appliquer"
             tabIndex={0}
@@ -143,8 +143,8 @@ export function BulkSuggestDialog({
         )}
 
         {showProgress && isApplying ? (
-          <div className="rounded-lg border border-border bg-surface-subtle p-4">
-            <div className="flex items-center justify-between gap-3 text-sm">
+          <div className="rounded-control border border-border bg-surface-subtle p-4">
+            <div className="flex items-center justify-between gap-4 text-sm">
               <span id="bulk-suggest-progress-label" className="font-medium text-foreground">
                 Application des suggestions en cours…
               </span>
@@ -153,7 +153,7 @@ export function BulkSuggestDialog({
               </span>
             </div>
             <div
-              className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"
+              className="mt-4 h-2 w-full overflow-hidden rounded-full bg-muted"
               role="progressbar"
               aria-labelledby="bulk-suggest-progress-label"
               aria-valuemin={0}

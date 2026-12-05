@@ -117,7 +117,7 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
         const reviewable = unit.reviewable && job !== null;
         const busy = pending?.jobId === unit.jobId;
         return (
-          <li key={unit.key} className="space-y-2 py-3 first:pt-0 last:pb-0" data-testid="takeoff-request-unit" data-state={unit.state}>
+          <li key={unit.key} className="space-y-2 py-4 first:pt-0 last:pb-0" data-testid="takeoff-request-unit" data-state={unit.state}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="font-medium text-foreground [overflow-wrap:anywhere]">
@@ -255,7 +255,7 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
         </p>
       ) : null}
       {changed ? (
-        <div className="rounded-xl border border-warning-border bg-warning-light p-3 text-sm text-foreground-secondary" data-testid="takeoff-request-dossier-changed">
+        <div className="rounded-card border border-warning-border bg-warning-light p-4 text-sm text-foreground-secondary" data-testid="takeoff-request-dossier-changed">
           <p className="font-medium text-foreground">Dossier modifié depuis cette analyse</p>
           {changed.added.length ? <p>Plans ajoutés, non mesurés : {changed.added.map((plan) => `« ${plan.name} »`).join(", ")}.</p> : null}
           {changed.replaced.length ? <p>Plans remplacés : {changed.replaced.map((plan) => `« ${plan.name} »`).join(", ")}.</p> : null}
@@ -415,7 +415,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
     <section className="journey-panel" aria-labelledby="takeoff-request-heading" data-testid="takeoff-request-activity">
       <header className="journey-panel-heading">
         <h2 id="takeoff-request-heading">{linked ? "Analyse demandée" : "Analyse des plans"}</h2>
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-3">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-4">
           {observedAt && (failedRead || live.refreshMs > 0) ? (
             <p className={`text-xs ${failedRead ? "text-warning" : "text-muted-foreground"}`} data-testid="takeoff-request-freshness">
               {failedRead
@@ -429,7 +429,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
         </div>
       </header>
       {current ? (
-        <div className="journey-panel-body space-y-3" data-testid="takeoff-request-current" data-request-state={current.state}>
+        <div className="journey-panel-body space-y-4" data-testid="takeoff-request-current" data-request-state={current.state}>
           <div className="space-y-1">
             <p className="text-sm font-medium text-foreground">
               {describeTakeoffRequestOrigin(current)} · {describeRequestState(current)}
@@ -463,7 +463,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, linked, onS
                       <span className="block text-xs text-muted-foreground">{describeTakeoffRequestActivityCoverage(request)}</span>
                     ) : null}
                   </summary>
-                  <div className="mt-3 space-y-3">
+                  <div className="mt-4 space-y-4">
                     <RequestNotes projectId={projectId} request={request} onChanged={onChanged} />
                     <RequestUnits projectId={projectId} request={request} onLocate={setLocating}
                       onCommand={(command) => void runCommand(command)} onSendItems={setSending} pending={pending} />

@@ -39,9 +39,9 @@ export function InfoPopover({
         side="bottom"
         align="end"
         sideOffset={8}
-        className="max-h-[min(28rem,calc(100dvh-2rem))] w-80 max-w-[calc(100vw-2rem)] gap-3 overflow-y-auto p-4 motion-reduce:animate-none"
+        className="max-h-[min(28rem,calc(100dvh-2rem))] w-80 max-w-[calc(100vw-2rem)] gap-4 overflow-y-auto p-4 motion-reduce:animate-none"
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-4">
           <PopoverTitle className="pt-1 text-sm font-semibold">
             {title}
           </PopoverTitle>
@@ -54,7 +54,7 @@ export function InfoPopover({
             <XIcon className="size-4" aria-hidden="true" />
           </button>
         </div>
-        <div className="space-y-3 text-sm leading-relaxed text-muted-foreground">
+        <div className="space-y-4 text-sm leading-relaxed text-muted-foreground">
           {children}
         </div>
       </PopoverContent>

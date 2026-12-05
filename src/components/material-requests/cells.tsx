@@ -79,7 +79,7 @@ export function AlertSummary({
   if (alerts.length === 0) return null;
   return (
     <ul aria-label={`Points à régler, ligne ${position}`}
-      className={cn("space-y-0.5 text-xs", quietInSheet && alerts.every(quietInSheet) && "sheet:sr-only", className)}>
+      className={cn("space-y-1 text-xs", quietInSheet && alerts.every(quietInSheet) && "sheet:sr-only", className)}>
       {alerts.map((alert) => (
         <AlertWords key={alert.code} as="li" alert={alert}
           className={cn(!alert.blocking && "font-normal", quietInSheet?.(alert) && "sheet:sr-only")} />
@@ -122,7 +122,7 @@ export function CellMessages({
 }>) {
   if (alerts.length === 0 && !error) return null;
   return (
-    <div id={id} className={cn("space-y-0.5 text-xs leading-snug", quietAlerts && !error ? "sr-only" : "mt-1")}>
+    <div id={id} className={cn("space-y-1 text-xs leading-snug", quietAlerts && !error ? "sr-only" : "mt-1")}>
       {alerts.map((alert) => (
         <AlertWords key={alert.code} alert={alert} className={cn(quietAlerts && "sr-only")} />
       ))}
@@ -566,7 +566,7 @@ export function ToggleCell({
 
   return (
     <div>
-      <label className="flex items-center gap-1.5 text-xs text-foreground-secondary">
+      <label className="flex items-center gap-2 text-xs text-foreground-secondary">
         <input
           type="checkbox"
           className="size-4 accent-primary"

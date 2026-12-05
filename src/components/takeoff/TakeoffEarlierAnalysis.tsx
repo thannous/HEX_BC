@@ -91,7 +91,7 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
         )}
       />
       <JourneyPanel headingId="analyse-anterieure-faits" title={name}>
-        <div className="journey-panel-body space-y-3 text-sm">
+        <div className="journey-panel-body space-y-4 text-sm">
           <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
             <dt>État</dt><dd>{status(view.status)}</dd>
             <dt>Niveau</dt><dd>{view.level}</dd>
@@ -136,7 +136,7 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
         </div>
       </JourneyPanel>
       <JourneyPanel headingId="analyse-anterieure-tableaux" title={`Tableaux extraits (${view.tables.length})`}>
-        <div className="journey-panel-body space-y-3 overflow-x-auto text-sm">
+        <div className="journey-panel-body space-y-4 overflow-x-auto text-sm">
           {view.tables.length === 0 ? <p>Cette analyse n’a conservé aucun tableau.</p> : view.tables.map((table, index) => (
             <table key={index} className="w-full text-left">
               <caption className="text-left font-medium">{table.title ?? `Tableau ${index + 1}`}{table.page ? ` · page ${table.page}` : ""}</caption>
@@ -149,7 +149,7 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
       <JourneyPanel headingId="analyse-anterieure-avertissements" title={`Avertissements (${view.warnings.length + view.unreadableWarnings})`}>
         <div className="journey-panel-body text-sm">
           {view.warnings.length + view.unreadableWarnings === 0 ? <p>Cette analyse n’a conservé aucun avertissement.</p> : (
-            <ul className="list-disc space-y-1 pl-5">
+            <ul className="list-disc space-y-1 pl-6">
               {view.warnings.map((warning, index) => <li key={index}>{warning.message}</li>)}
               {view.unreadableWarnings > 0 ? (
                 <li>{view.unreadableWarnings} avertissement{view.unreadableWarnings > 1 ? "s" : ""} conservé{view.unreadableWarnings > 1 ? "s" : ""} dans un format que cette version ne lit pas.</li>

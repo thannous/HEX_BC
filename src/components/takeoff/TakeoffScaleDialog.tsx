@@ -49,7 +49,7 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply }: 
   return <Dialog open={open} onOpenChange={changeOpen}>
     <DialogTrigger render={<Button type="button" size="sm" variant="outline" />}>Vérifier l’échelle sur le plan</DialogTrigger>
     <DialogContent size={pointing ? "full" : "lg"}
-      className={pointing ? "h-dvh max-h-dvh max-w-none gap-3 rounded-none border-0 p-3 sm:max-w-none sm:p-4" : undefined}>
+      className={pointing ? "h-dvh max-h-dvh max-w-none gap-4 rounded-none border-0 p-4 sm:max-w-none sm:p-4" : undefined}>
       <DialogHeader className="shrink-0">
         <DialogTitle>Vérifier l’échelle du plan</DialogTitle>
         <DialogDescription className="wrap-anywhere">{target.name} · page {target.page}</DialogDescription>
@@ -64,7 +64,7 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply }: 
             {reference ? "Reprendre le pointage" : "Pointer la référence"}
           </Button>
         </div>}
-      <div className="grid shrink-0 grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="grid shrink-0 grid-cols-2 gap-4 sm:grid-cols-3">
         <label className="space-y-1">
           <span className="block font-medium">Longueur réelle de la référence</span>
           <Input inputMode="decimal" value={length} onChange={(event) => setLength(event.target.value)} />

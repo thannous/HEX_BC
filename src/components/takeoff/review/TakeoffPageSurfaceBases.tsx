@@ -43,7 +43,7 @@ export function TakeoffPageSurfaceBases({ items, busy, readOnly, onSave }: Reado
       {sheets.map(sheet => {
         const declaration = sheet.basis?.declaration;
         return (
-          <div key={sheet.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 py-2 text-sm">
+          <div key={sheet.id} className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-surface px-4 py-2 text-sm">
             <div className="min-w-0 break-words">
               <p className="font-medium">{sheet.label}</p>
               {declaration ? (
@@ -85,7 +85,7 @@ function SurfaceBasisDialog({ sheet, busy, onSave, onClose }: Readonly<{ sheet: 
           <DialogTitle>Base des surfaces imprimées</DialogTitle>
           <DialogDescription>{sheet.label} · La déclaration s’applique aux étiquettes qui n’indiquent pas leur base.</DialogDescription>
         </DialogHeader>
-        <form className="space-y-3" onSubmit={async event => {
+        <form className="space-y-4" onSubmit={async event => {
           event.preventDefault();
           if (busy || !pending.success) return;
           setError(null);

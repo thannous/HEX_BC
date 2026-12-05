@@ -54,7 +54,7 @@ export function ExcludedRows({ entries, hidden, journal, busy, onReinstate, chil
 
   return (
     <div className="space-y-2 text-sm">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {count > 0 ? (
           <>
             <p role="status" className="text-muted-foreground">
@@ -81,10 +81,10 @@ export function ExcludedRows({ entries, hidden, journal, busy, onReinstate, chil
       {open && count > 0 ? (
         <>
           <ReviewPager page={current} total={count} onSelect={setPage} />
-          <div className="max-h-72 overflow-auto rounded-md border border-border bg-surface">
+          <div className="max-h-72 overflow-auto rounded-control border border-border bg-surface">
             <table aria-label="Lignes écartées de l’import" className="sheet-table w-full min-w-120 text-left text-sm">
               <thead className="text-xs">
-                <tr className="[&>th]:px-3 [&>th]:py-1.5">
+                <tr className="[&>th]:px-4 [&>th]:py-2">
                   <th scope="col" className="w-20">Ligne Excel</th>
                   <th scope="col">Référence</th>
                   <th scope="col">Désignation</th>
@@ -94,7 +94,7 @@ export function ExcludedRows({ entries, hidden, journal, busy, onReinstate, chil
               </thead>
               <tbody className="divide-y divide-border">
                 {entries.slice(start, start + DECISIONS_PER_PAGE).map(({ row, reference, designation, hidden: fromFile }) => (
-                  <tr key={row} className="align-top wrap-anywhere [&>td]:px-3 [&>td]:py-1">
+                  <tr key={row} className="align-top wrap-anywhere [&>td]:px-4 [&>td]:py-1">
                     <td className="tabular-nums">{row}</td>
                     <td className="font-mono text-xs">{reference}</td>
                     <td>{designation}</td>

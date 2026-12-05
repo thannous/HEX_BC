@@ -283,7 +283,7 @@ export function SectionRow({
       ref={setNodeRef}
       style={style}
       className={`estimate-row ${isOuvrage ? "estimate-row--line estimate-row--ouvrage" : "estimate-row--section"}${
-        isHighlighted ? " animate-pulse ring-2 ring-emerald-400 rounded" : ""
+        isHighlighted ? " animate-pulse ring-2 ring-success rounded-tag" : ""
       }`}
       data-estimate-item-id={item.id}
       data-testid={isOuvrage ? "estimate-ouvrage-row" : "estimate-section-row"}
@@ -342,9 +342,9 @@ export function SectionRow({
               </button>
             ) : null}
             <div className="estimate-designation-meta">
-              {isOuvrage ? <span className="text-xs text-[var(--slate-500)]">Ouvrage</span> : null}
+              {isOuvrage ? <span className="text-xs text-slate-500">Ouvrage</span> : null}
               {itemNumber ? (
-                <span className="font-mono text-[11px] font-semibold text-[var(--slate-500)]">
+                <span className="font-mono text-micro font-semibold text-slate-500">
                   {itemNumber}
                 </span>
               ) : null}
@@ -469,7 +469,7 @@ export function SectionRow({
           trigger={
             <button
               type="button"
-              className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-current text-[9px] leading-none opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+              className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-current text-micro leading-none opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
               aria-label="Aide : total fournitures"
             >
               ?

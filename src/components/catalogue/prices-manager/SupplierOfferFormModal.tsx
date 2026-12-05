@@ -524,7 +524,7 @@ export function SupplierOfferFormModal({
         size="xl"
         className="max-h-[min(94dvh,calc(100dvh-2rem))] gap-0 overflow-hidden p-0 sm:max-w-5xl sm:p-0"
       >
-        <DialogHeader className="shrink-0 border-b border-border px-5 py-4 pr-14 sm:px-6 sm:py-5">
+        <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-(--reserve-dialog-close) sm:px-6 sm:py-6">
           <DialogTitle>
             {isEditing
               ? "Modifier l’offre fournisseur"
@@ -537,8 +537,8 @@ export function SupplierOfferFormModal({
         </DialogHeader>
 
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
-          <DialogBody className="min-h-0 flex-1 gap-5 overflow-y-auto px-5 py-5 sm:px-6">
-            <section className="rounded-lg border border-border p-4">
+          <DialogBody className="min-h-0 flex-1 gap-6 overflow-y-auto px-6 py-6 sm:px-6">
+            <section className="rounded-control border border-border p-4">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">
@@ -574,7 +574,7 @@ export function SupplierOfferFormModal({
               </div>
 
               {productMode === "existing" ? (
-                <Field className="gap-1.5">
+                <Field className="gap-2">
                   <FieldLabel
                     htmlFor="offer-product-id"
                     className="text-xs font-semibold text-foreground-secondary"
@@ -624,7 +624,7 @@ export function SupplierOfferFormModal({
                     value={productDraft.designation}
                     onChange={(value) => updateProduct("designation", value)}
                   />
-                  <label className="flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-foreground-secondary">
+                  <label className="flex min-w-0 flex-col gap-2 text-xs font-semibold text-foreground-secondary">
                     Famille
                     <NativeSelect
                       value={productDraft.supply_type_id}
@@ -677,7 +677,7 @@ export function SupplierOfferFormModal({
               )}
             </section>
 
-            <section className="rounded-lg border border-border p-4">
+            <section className="rounded-control border border-border p-4">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold text-foreground">
@@ -712,7 +712,7 @@ export function SupplierOfferFormModal({
               </div>
 
               {supplierMode === "existing" ? (
-                <Field className="gap-1.5">
+                <Field className="gap-2">
                   <FieldLabel
                     htmlFor="offer-supplier-id"
                     className="text-xs font-semibold text-foreground-secondary"
@@ -820,7 +820,7 @@ export function SupplierOfferFormModal({
                 </p>
               ) : null}
               {catalogItem ? (
-                <p className="mt-2 rounded-lg border border-info-border bg-info-subtle px-3 py-2 text-xs text-foreground">
+                <p className="mt-2 rounded-control border border-info-border bg-info-subtle px-4 py-2 text-xs text-foreground">
                   {isEditing
                     ? "La référence fournisseur et l’URL sont partagées par les tarifs de cet article chez ce fournisseur. Seul le tarif ouvert est modifié."
                     : "La référence fournisseur et l’URL de la fiche existante seront réutilisées. Pour les changer, ouvrez une offre depuis la liste."}
@@ -828,7 +828,7 @@ export function SupplierOfferFormModal({
               ) : null}
             </section>
 
-            <section className="rounded-lg border border-border p-4">
+            <section className="rounded-control border border-border p-4">
               <h3 className="text-sm font-semibold text-foreground">
                 3. Tarif
               </h3>
@@ -850,7 +850,7 @@ export function SupplierOfferFormModal({
                 />
                 {catalogItem ? (
                   <>
-                    <label className="flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-foreground-secondary">
+                    <label className="flex min-w-0 flex-col gap-2 text-xs font-semibold text-foreground-secondary">
                       Unité du devis
                       <NativeSelect
                         value={priceDraft.estimate_unit_code}
@@ -874,7 +874,7 @@ export function SupplierOfferFormModal({
                       value={priceDraft.units_per_purchase_unit}
                       onChange={(value) => updatePrice("units_per_purchase_unit", value)}
                     />
-                    <label className="flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-foreground-secondary">
+                    <label className="flex min-w-0 flex-col gap-2 text-xs font-semibold text-foreground-secondary">
                       {"Arrondi à l'unité d'achat"}
                       <NativeSelect
                         value={priceDraft.purchase_rounding}
@@ -890,7 +890,7 @@ export function SupplierOfferFormModal({
                   </>
                 ) : null}
                 {catalogItem && parseEuroToCents(priceDraft.unit_price_euros) === 0 ? (
-                  <label className="flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-foreground-secondary">
+                  <label className="flex min-w-0 flex-col gap-2 text-xs font-semibold text-foreground-secondary">
                     Offre à 0 €
                     <NativeSelect
                       value={priceDraft.zero_price_kind}
@@ -904,7 +904,7 @@ export function SupplierOfferFormModal({
                     </NativeSelect>
                   </label>
                 ) : null}
-                <label className="flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-foreground-secondary">
+                <label className="flex min-w-0 flex-col gap-2 text-xs font-semibold text-foreground-secondary">
                   Devise
                   <NativeSelect
                     value={priceDraft.currency}
@@ -938,7 +938,7 @@ export function SupplierOfferFormModal({
                 />
                 {isEditing ? (
                   <div>
-                    <label className="flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-foreground-secondary">
+                    <label className="flex min-w-0 flex-col gap-2 text-xs font-semibold text-foreground-secondary">
                       Transport
                       <NativeSelect
                         aria-label="Transport"
@@ -972,7 +972,7 @@ export function SupplierOfferFormModal({
             {formError ? <Alert variant="danger">{formError}</Alert> : null}
           </DialogBody>
 
-          <DialogFooter className="mt-0 shrink-0 border-t border-border px-5 py-4 sm:px-6">
+          <DialogFooter className="mt-0 shrink-0 border-t border-border px-6 py-4 sm:px-6">
             <Button variant="outline" size="lg" disabled={isSaving} onClick={handleClose}>
               Annuler
             </Button>
@@ -1012,7 +1012,7 @@ function TextField({
 }) {
   return (
     <label
-      className={`flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-foreground-secondary ${className}`}
+      className={`flex min-w-0 flex-col gap-2 text-xs font-semibold text-foreground-secondary ${className}`}
     >
       {label}
       <Input
@@ -1037,7 +1037,7 @@ function SelectField({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-foreground-secondary">
+    <label className="flex min-w-0 flex-col gap-2 text-xs font-semibold text-foreground-secondary">
       {label}
       <NativeSelect value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="u">Unité (u)</option>

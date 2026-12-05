@@ -29,20 +29,20 @@ export function MaterialRequestWorkbookSuppliers({ names, rights, options, choic
   const labelById = useMemo(() => new Map(options.map((option) => [option.id, option.label])), [options]);
   const comboboxOptions = useMemo(() => options.map(({ id: value, label, name }) => ({ value, label, keywords: [name] })), [options]);
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
         Ces noms ne correspondent à aucun fournisseur connu, ou à plusieurs. Associer un nom l’enregistre pour les prochains imports.
         Les lignes d’un nom laissé de côté sont importées sans fournisseur.
       </p>
       {rights.reason && <p className="text-sm">{rights.reason}</p>}
-      <ul className="space-y-3">
+      <ul className="space-y-4">
         {names.map((entry, index) => {
           const choice = choices.get(entry.name) ?? { kind: "leave" };
           const done = applied.get(entry.name);
           const actionId = `${id}-${index}-action`;
           const supplierId = `${id}-${index}-supplier`;
           return (
-            <li key={entry.name} className="space-y-2 rounded-md border border-border p-3">
+            <li key={entry.name} className="space-y-2 rounded-control border border-border p-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="font-medium break-words">« {entry.name} »</p>
                 <p className="text-xs text-muted-foreground">

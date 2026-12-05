@@ -139,7 +139,7 @@ export function DeliverySiteCreateModal({
           <DialogDescription>Ajoutez une adresse de livraison sans quitter le bon de commande.</DialogDescription>
         </DialogHeader>
 
-        <form className="flex min-h-0 flex-col gap-5" onSubmit={onSubmit}>
+        <form className="flex min-h-0 flex-col gap-6" onSubmit={onSubmit}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="modal-site-name">

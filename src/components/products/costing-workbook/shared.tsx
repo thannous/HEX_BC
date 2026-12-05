@@ -110,7 +110,7 @@ export function WorkbookReviewLayout({ groups, active, onSelect, children }: Rea
   return (
     <div className={visibleGroups.length ? "grid min-w-0 items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)]" : "min-w-0"}>
       {visibleGroups.length > 0 ? (
-        <aside aria-label="Vues de l’aperçu" className="min-w-0 space-y-2 rounded-lg border border-border bg-surface-subtle p-2">
+        <aside aria-label="Vues de l’aperçu" className="min-w-0 space-y-2 rounded-control border border-border bg-surface-subtle p-2">
           {visibleGroups.map((group, index) => (
             <div key={group[0].id} className={index > 0 ? "grid gap-1 border-t border-border pt-2" : "grid gap-1"}>
               {group.map(({ id, label, count, pending, tone }) => (
@@ -121,7 +121,7 @@ export function WorkbookReviewLayout({ groups, active, onSelect, children }: Rea
                   size="sm"
                   aria-pressed={id === active}
                   aria-describedby={`${menuId}-${id}`}
-                  className="flex h-auto min-w-0 justify-between gap-3 rounded-md border-0 px-2.5 py-2 text-left font-normal whitespace-normal text-foreground transition-none focus-visible:outline-offset-0 active:not-aria-[haspopup]:scale-100 aria-pressed:bg-primary/10 aria-pressed:font-semibold aria-pressed:text-primary hover:aria-pressed:text-primary"
+                  className="flex h-auto min-w-0 justify-between gap-4 rounded-control border-0 px-2 py-2 text-left font-normal whitespace-normal text-foreground transition-none focus-visible:outline-offset-0 active:not-aria-[haspopup]:scale-100 aria-pressed:bg-primary/10 aria-pressed:font-semibold aria-pressed:text-primary hover:aria-pressed:text-primary"
                   onClick={() => onSelect(id)}
                 >
                   <span>{label}</span>
@@ -138,7 +138,7 @@ export function WorkbookReviewLayout({ groups, active, onSelect, children }: Rea
           ))}
         </aside>
       ) : null}
-      <div className="min-w-0 space-y-4 rounded-lg border border-border bg-surface p-4 sm:p-5">
+      <div className="min-w-0 space-y-4 rounded-control border border-border bg-surface p-4 sm:p-6">
         {children}
       </div>
     </div>
@@ -220,7 +220,7 @@ export function WorkbookCell({ row, slot, column, field = `F${slot}_ref` }: Read
       <span>{`Ligne ${row} · ${field}`}</span>
       {address ? (
         <Button type="button" variant="link" size="xs" aria-label={`Copier la cellule Excel ${address}`} title={`Copier ${address}`} onClick={() => void copyCell()}
-          className="rounded font-mono font-normal underline-offset-auto transition-none select-text focus-visible:outline-offset-0 active:not-aria-[haspopup]:scale-100">
+          className="rounded-tag font-mono font-normal underline-offset-auto transition-none select-text focus-visible:outline-offset-0 active:not-aria-[haspopup]:scale-100">
           {address}<CopyIcon className="size-3" aria-hidden="true" />
         </Button>
       ) : null}
@@ -327,7 +327,7 @@ export function EditableValue({ row, column, empty = "—", className, mono = fa
       <Button ref={cellButton} variant="ghost" disabled={busy} aria-label={`Corriger la cellule ${address}`} aria-describedby={inputId}
         data-workbook-cell={workbookCellKey(row, column)}
         title={`Corriger ${address} dans l’aperçu`}
-        className={`block h-auto w-full rounded-sm p-0 font-normal whitespace-normal wrap-anywhere [text-align:inherit] hover:bg-primary/5 ${textClass}`}
+        className={`block h-auto w-full rounded-tag p-0 font-normal whitespace-normal wrap-anywhere [text-align:inherit] hover:bg-primary/5 ${textClass}`}
         onClick={() => setDraft(value)}
         onKeyDown={(event) => {
           if (event.key === "F2") {
@@ -351,7 +351,7 @@ export function EditableValue({ row, column, empty = "—", className, mono = fa
         disabled={busy}
         aria-label={`Corriger la cellule ${address}`}
         title={`Corriger ${address} dans l’aperçu`}
-        className="mt-0.5 size-5 rounded hover:text-primary"
+        className="mt-1 size-5 rounded-tag hover:text-primary"
         onClick={() => setDraft(value)}
       >
         <PencilIcon className="size-3" aria-hidden="true" />

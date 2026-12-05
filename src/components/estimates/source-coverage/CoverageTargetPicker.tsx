@@ -48,18 +48,18 @@ export function CoverageTargetPicker({ versionId, sectionOnly = false, disabled,
   useEffect(() => () => { request.current?.abort(); request.current = null; }, []);
   const changed = queryRef.current?.kind !== kind || queryRef.current?.search !== search.trim();
 
-  return <section aria-label={sectionOnly ? "Sélection du lot DPGF" : "Recherche de cibles"} className="space-y-3 rounded-lg border border-border p-4">
+  return <section aria-label={sectionOnly ? "Sélection du lot DPGF" : "Recherche de cibles"} className="space-y-4 rounded-control border border-border p-4">
     {!sectionOnly ? <label className="block space-y-1 text-sm"><span>Type de cible</span><NativeSelect value={kind} disabled={disabled || busy} onChange={(event) => { setKind(event.target.value as typeof kind); setResult(null); }}>
       <option value="line">Ligne</option><option value="component">Composant appliqué</option><option value="register">Registre</option>
     </NativeSelect></label> : null}
     <label className="block space-y-1 text-sm"><span>{sectionOnly ? "Recherche de lot DPGF" : "Recherche de cible"}</span><Input value={search} maxLength={200} disabled={disabled || busy} onChange={(event) => setSearch(event.target.value)} /></label>
     <Button type="button" variant="outline" disabled={disabled || busy} onClick={() => void load()}>{busy ? "Recherche en cours…" : sectionOnly ? "Rechercher les lots DPGF" : "Rechercher les cibles"}</Button>
     {failure ? <Alert variant="danger">{failure}</Alert> : null}
-    {!changed && result ? <div className="space-y-3">
+    {!changed && result ? <div className="space-y-4">
       {result.items.length === 0 ? <p className="text-sm text-muted-foreground">Aucune cible trouvée pour cette recherche.</p> : null}
-      {result.items.map((option) => <div key={option.id} data-testid={`coverage-target-${option.id}`} className="space-y-2 rounded-lg bg-muted/40 p-3">
+      {result.items.map((option) => <div key={option.id} data-testid={`coverage-target-${option.id}`} className="space-y-2 rounded-control bg-muted/40 p-4">
         {option.fact ? <CoverageFact fact={option.fact} /> : <p className="font-medium">{option.title}</p>}
-        {kind === "component" ? option.components.filter((fact) => fact.kind === "component").map((fact) => fact.kind === "component" ? <div key={`${fact.applicationId}:${fact.componentId}`} data-testid={`coverage-component-${fact.applicationId}-${fact.componentId}`} className="ml-3 space-y-2 border-l border-border pl-3">
+        {kind === "component" ? option.components.filter((fact) => fact.kind === "component").map((fact) => fact.kind === "component" ? <div key={`${fact.applicationId}:${fact.componentId}`} data-testid={`coverage-component-${fact.applicationId}-${fact.componentId}`} className="ml-4 space-y-2 border-l border-border pl-4">
           <CoverageFact fact={fact} /><Button type="button" size="sm" variant="outline" disabled={disabled || busy} onClick={() => onPick({ id: option.id, title: fact.title, fact })}>Lier ce composant</Button>
         </div> : null) : <Button type="button" size="sm" variant="outline" disabled={disabled || busy || (!sectionOnly && !option.fact)} onClick={() => onPick(option)}>{sectionOnly ? "Choisir ce lot DPGF" : "Lier cette cible"}</Button>}
       </div>)}

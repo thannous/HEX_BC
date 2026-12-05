@@ -220,7 +220,7 @@ export function AssemblyPicker({
         initialFocus={searchInputRef}
         className="gap-0 bg-surface p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-3xl"
       >
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-6">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-card py-section-y">
           <div className="min-w-0">
             <SheetTitle className="text-lg font-semibold">Ajouter un ouvrage</SheetTitle>
             <SheetDescription className="mt-1">
@@ -253,13 +253,13 @@ export function AssemblyPicker({
                 placeholder="Nom, référence ou composant"
               />
             </div>
-            <div className="max-h-[calc(100vh-220px)] overflow-auto px-2 pb-3">
+            <div className="max-h-[calc(100vh-220px)] overflow-auto px-2 pb-4">
               {isLoading ? (
                 <LoadingState className="py-4" />
               ) : loadError ? (
                 <Alert variant="danger" className="mx-2">{loadError.message}</Alert>
               ) : filteredAssemblies.length === 0 ? (
-                <p className="px-3 py-4 text-sm text-muted-foreground">
+                <p className="px-4 py-4 text-sm text-muted-foreground">
                   Aucun ouvrage trouvé.
                 </p>
               ) : (
@@ -270,7 +270,7 @@ export function AssemblyPicker({
                       key={assembly.id}
                       type="button"
                       aria-pressed={isSelected}
-                      className={`mb-2 w-full rounded-lg border px-3 py-2 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none ${
+                      className={`mb-2 w-full rounded-control border px-4 py-2 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none ${
                         isSelected
                           ? "border-primary bg-info-light"
                           : "border-border bg-surface hover:border-border-strong hover:bg-surface-subtle"
@@ -278,7 +278,7 @@ export function AssemblyPicker({
                       onClick={() => setSelectedAssemblyId(assembly.id)}
                     >
                       <span className="block font-medium text-foreground">{assembly.name}</span>
-                      <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                      <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         <span>
                           {assembly.itemCount} composant{assembly.itemCount > 1 ? "s" : ""}
                         </span>
@@ -318,10 +318,10 @@ export function AssemblyPicker({
                     ].map((metric) => (
                       <div
                         key={metric.label}
-                        className="rounded-lg border border-border bg-surface-subtle px-3 py-2"
+                        className="rounded-control border border-border bg-surface-subtle px-4 py-2"
                       >
                         <dt className="text-xs text-muted-foreground">{metric.label}</dt>
-                        <dd className="mt-0.5 font-semibold tabular-nums text-foreground">
+                        <dd className="mt-1 font-semibold tabular-nums text-foreground">
                           {metric.value}
                         </dd>
                       </div>
@@ -329,7 +329,7 @@ export function AssemblyPicker({
                   </dl>
 
                   <div
-                    className="mt-4 table-scroll rounded-lg border border-border"
+                    className="mt-4 table-scroll rounded-control border border-border"
                     role="region"
                     aria-label="Composants de l’ouvrage"
                     tabIndex={0}
@@ -367,16 +367,16 @@ export function AssemblyPicker({
 
             <div className="border-t border-border p-4">
               {actionError ? (
-                <Alert variant="danger" className="mb-3">{actionError}</Alert>
+                <Alert variant="danger" className="mb-4">{actionError}</Alert>
               ) : null}
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <Link
                   href="/dashboard/estimates/assemblies"
                   className={buttonVariants({ variant: "link", size: "sm" })}
                 >
                   Gérer la bibliothèque d&apos;ouvrages
                 </Link>
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-4">
                   <Button
                     variant="outline"
                     size="lg"

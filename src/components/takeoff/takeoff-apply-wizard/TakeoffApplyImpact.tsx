@@ -34,7 +34,7 @@ export function TakeoffApplyImpact({
   onRetry: () => void;
 }) {
   return (
-    <section aria-label={IMPACT_TITLE} className="space-y-3 rounded-xl border border-border bg-surface p-4">
+    <section aria-label={IMPACT_TITLE} className="space-y-4 rounded-card border border-border bg-surface p-4">
       <h3 className="text-sm font-semibold text-foreground">{IMPACT_TITLE}</h3>
 
       {/* Present from the first frame, so that each change of its text is announced. */}
@@ -48,7 +48,7 @@ export function TakeoffApplyImpact({
 
       {previewError ? (
         <Alert variant="danger">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="min-w-0">{previewError}</p>
             <Button type="button" variant="outline" size="sm" onClick={onRetry} disabled={isSubmitting}>
               Réessayer
@@ -59,7 +59,7 @@ export function TakeoffApplyImpact({
 
       {previewData ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <PreviewImpactCard
               label="Lignes retenues"
               value={previewData.summary.included_count}

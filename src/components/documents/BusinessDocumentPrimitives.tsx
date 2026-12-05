@@ -59,7 +59,7 @@ export function BusinessDocumentBrandHeader({
         className="h-16 w-auto object-contain sm:h-[100px] print:h-[80px]"
         priority
       />
-      <div className="w-full max-w-none rounded-lg border border-border bg-surface-subtle px-4 py-3 text-left text-sm sm:max-w-[220px] sm:text-right print:px-3 print:py-2 print:text-xs">
+      <div className="w-full max-w-none rounded-control border border-border bg-surface-subtle px-4 py-3 text-left text-sm sm:max-w-[220px] sm:text-right print:px-3 print:py-2 print:text-xs">
         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           Etablissement principal :
         </p>

@@ -19,6 +19,8 @@ EstimateItem,
 EstimateVersionRow,
 } from "@/lib/estimates/editor-items";
 import { withRederivedFoProvision } from "@/lib/estimates/fo-provision";
+import { toEngineItemWrite } from "@/lib/estimates/editor-engine";
+import { buildEstimateV3ItemUpdatePayload } from "@/lib/estimates/v3-editor";
 import type { EstimateV3EditorWriter } from "@/lib/estimates/v3-editor-writer";
 
 const mocks = vi.hoisted(() => ({
@@ -41,6 +43,7 @@ type HarnessProps = {
   isMutationBlocked?: boolean;
   reloadItemsResult?: EditorEstimateItem[];
   v3Writer?: EstimateV3EditorWriter;
+  buildItemUpdatePayload?: ControllerInput["buildItemUpdatePayload"];
 };
 
 function createDeferred<T>() {
@@ -254,6 +257,7 @@ function useItemsControllerHarness(
     pushHistoryCommand: dependencies.pushHistoryCommand,
     reloadItems,
     v3Writer: props.v3Writer,
+    ...(props.buildItemUpdatePayload ? { buildItemUpdatePayload: props.buildItemUpdatePayload } : {}),
   };
   const controller = useEstimateEditorItemsController(input);
 
@@ -383,6 +387,35 @@ describe("useEstimateEditorItemsController", () => {
         await kFoEdit.redo();
       });
       expect(result.current.items[0]).toMatchObject({ k_fo: 1.2, fo_price_origin: null, fo_provision: 1, k_fo_manual: true });
+    });
+
+    it("previews, without writing, the very write a patch then sends, and its undo restores the line (TI-746)", async () => {
+      const legacy = createItem("line-round", { supply_type_id: TUBE, fo_price_origin: null, fo_provision: 1, k_fo: 1.13, k_fo_manual: false });
+      let current: () => EditorEstimateItem[] = () => [];
+      const version = createVersion({ calc_engine_version: 3 });
+      const { result, dependencies } = renderController(
+        { version, initialItems: [legacy], v3Writer: createV3Writer(), buildItemUpdatePayload: buildEstimateV3ItemUpdatePayload },
+        mirrorDependencies(() => current()),
+      );
+      current = () => result.current.items;
+      const preview = result.current.actions.previewItemPatch(legacy.id, { k_fo: 1.2 });
+      // The K FO a member types becomes manual, in the simulation as in the write.
+      expect(preview?.data).toMatchObject({ k_fo: 1.2, k_fo_manual: true });
+      expect(dependencies.enqueueItemUpdate).not.toHaveBeenCalled();
+      expect(result.current.items[0]).toEqual(legacy);
+
+      await act(async () => {
+        await result.current.actions.patchItem(legacy.id, { k_fo: 1.2 }, { persist: true });
+      });
+      const [[, written]] = dependencies.enqueueItemUpdate.mock.calls;
+      expect(toEngineItemWrite(written, version)).toEqual(preview?.data);
+
+      const [command] = dependencies.pushHistoryCommand.mock.calls.at(-1) as [EstimateEditorHistoryCommand];
+      await act(async () => {
+        await command.undo();
+      });
+      expect(result.current.items[0]).toMatchObject({ k_fo: 1.13, k_fo_manual: false });
+      expect(dependencies.enqueueItemUpdate).toHaveBeenLastCalledWith(legacy.id, expect.objectContaining({ k_fo: 1.13, k_fo_manual: false }));
     });
   });
 

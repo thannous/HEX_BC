@@ -84,7 +84,7 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
 }>) {
   if (error) {
     return (
-      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 text-sm text-danger">
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-4 text-sm text-danger">
         <p className="min-w-0">{error}</p>
         <Button type="button" variant="outline" size="sm" onClick={onRetry} disabled={disabled}>Réessayer</Button>
       </div>
@@ -110,9 +110,9 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
   };
 
   return (
-    <section aria-label={PAGE_DECISIONS_TITLE} className="space-y-3 rounded-lg border border-warning-border bg-warning-subtle px-4 py-3">
-      <div className="flex items-start gap-3">
-        <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+    <section aria-label={PAGE_DECISIONS_TITLE} className="space-y-4 rounded-control border border-warning-border bg-warning-subtle px-4 py-4">
+      <div className="flex items-start gap-4">
+        <AlertTriangle aria-hidden="true" className="mt-1 size-4 shrink-0 text-warning" />
         <div className="space-y-1 text-sm">
           <h2 className="font-semibold text-foreground">{PAGE_DECISIONS_TITLE}</h2>
           <p className="text-foreground-secondary">
@@ -128,7 +128,7 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
           const reason = controls.get(`reason:${page.key}`);
           const keepBoth = decision?.options.find((option) => option.value === "keep_both");
           return (
-            <fieldset key={page.key} aria-label={`Page ${label}`} className="space-y-2 rounded-lg border border-border bg-background p-3">
+            <fieldset key={page.key} aria-label={`Page ${label}`} className="space-y-2 rounded-control border border-border bg-background p-4">
               <legend className="px-1 text-sm font-semibold text-foreground">{label}</legend>
               <p className="text-sm text-foreground-secondary">Déjà au devis par {earlierLabel(page.earlier_job_ids, jobs)}, {plural(page.lines.length, "ligne")}.</p>
               <div role="radiogroup" aria-label={`Mesure de ${label}`} className="flex flex-wrap gap-4 text-sm">
@@ -172,7 +172,7 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
                 <div key={entry.text} className="space-y-1 text-xs font-medium text-warning">
                   <p role="status">{entry.text}</p>
                   {entry.exits.length > 0 ? (
-                    <ul aria-label={`Pour débloquer ${label}`} className="list-disc space-y-0.5 pl-5">
+                    <ul aria-label={`Pour débloquer ${label}`} className="list-disc space-y-1 pl-6">
                       {entry.exits.map((exit) => <li key={exit}>{exit}</li>)}
                     </ul>
                   ) : null}
@@ -191,7 +191,7 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
             const removal = controls.get(`vanished:${entry.line.id}`);
             const removeOption = removal?.options.find((option) => option.value === "remove");
             return (
-              <li key={entry.line.id} aria-label={entry.line.title} className="space-y-1 rounded-md border border-border bg-background p-2">
+              <li key={entry.line.id} aria-label={entry.line.title} className="space-y-1 rounded-control border border-border bg-background p-2">
                 <div>
                   <span className="font-medium">{entry.line.title}</span> : {outcomeText(entry)}
                   {entry.state === "updated" ? <span className="text-muted-foreground"> — titre, prix et catégorie gardés</span> : null}

@@ -12,7 +12,7 @@ export function MaterialRequestWorkspace({ label, choices, children }: Readonly<
   children: ReactNode;
 }>) {
   return (
-    <div className="grid min-w-0 overflow-hidden rounded-lg border border-border bg-surface xl:grid-cols-[20rem_minmax(0,1fr)]">
+    <div className="grid min-w-0 overflow-hidden rounded-control border border-border bg-surface xl:grid-cols-[20rem_minmax(0,1fr)]">
       <ul role="list" aria-label={label} className="min-w-0 divide-y divide-border border-b border-border xl:border-r xl:border-b-0">
         {choices}
       </ul>
@@ -35,7 +35,7 @@ export function MaterialRequestWorkspaceChoice({ label, title, status, scope, sc
   return (
     <li className="min-w-0">
       <Button type="button" variant="ghost" size="sm" aria-label={label} aria-pressed={selected} onClick={onSelect}
-        className={cn("mr-workspace-choice block h-auto w-full min-w-0 rounded-none border-0 px-3 py-2 text-left font-normal whitespace-normal text-foreground hover:bg-surface-subtle focus-visible:outline-offset-[-3px]", selected && SELECTED_ROW)}>
+        className={cn("mr-workspace-choice block h-auto w-full min-w-0 rounded-none border-0 px-4 py-2 text-left font-normal whitespace-normal text-foreground hover:bg-surface-subtle focus-visible:-outline-offset-2", selected && SELECTED_ROW)}>
         <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <span className="min-w-0 break-words font-semibold">{title}</span>
           {status}

@@ -165,26 +165,26 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
           variants={brandPanelVariants}
           initial="hidden"
           animate="visible"
-          className="relative flex w-full flex-col justify-center overflow-hidden bg-gradient-to-br from-brand-blue to-brand-blue-dark px-6 py-10 text-white sm:px-12 sm:py-12 lg:min-h-screen lg:w-[45%] lg:px-16 lg:py-20"
+          className="relative flex w-full flex-col justify-center overflow-hidden bg-gradient-to-br from-brand-blue to-brand-blue-dark px-6 py-12 text-on-dark sm:px-12 sm:py-12 lg:min-h-screen lg:w-[45%] lg:px-12 lg:py-12"
         >
           <LoginPipeNetwork />
 
           {/* Dark scrim — improves text legibility over pipes */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 z-[1] bg-gradient-to-r from-brand-blue-dark/85 via-brand-blue-dark/60 to-brand-blue-dark/30"
+            className="absolute inset-0 z-0 bg-gradient-to-r from-brand-blue-dark/90 via-brand-blue-dark/60 to-brand-blue-dark/30"
           />
 
           <motion.div
             variants={brandContentVariants}
             initial="hidden"
             animate="visible"
-            className="relative z-10 [text-shadow:0_1px_6px_rgb(0_0_0/0.4)]"
+            className="relative z-10 text-shadow-lg text-shadow-slate-950/40"
           >
             {/* Brand — the page keeps a single h1: the form heading. */}
             <motion.p
               variants={brandItemVariants}
-              className="flex items-center gap-3 text-2xl sm:text-3xl lg:text-4xl"
+              className="flex items-center gap-4 text-2xl sm:text-3xl lg:text-4xl"
             >
               <TimaxMark className="size-10 text-xl lg:size-12 lg:text-2xl" />
               <TimaxWordmark />
@@ -192,7 +192,7 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
 
             <motion.p
               variants={brandItemVariants}
-              className="mt-3 text-sm font-medium text-white/85 sm:text-base lg:text-lg"
+              className="mt-4 text-sm font-medium text-on-dark/90 sm:text-base lg:text-lg"
             >
               Chiffrage BTP : affaires, métrés, devis et bons de commande
             </motion.p>
@@ -200,7 +200,7 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
             <motion.div
               variants={brandItemVariants}
               aria-hidden="true"
-              className="mt-6 h-1 w-16 rounded-full bg-gradient-to-r from-brand-orange-light to-brand-orange-light/40 lg:mt-8 lg:w-20"
+              className="mt-6 h-1 w-16 rounded-full bg-gradient-to-r from-brand-accent-light to-brand-accent-light/40 lg:mt-8 lg:w-20"
             />
 
             <ul className="mt-8 hidden space-y-4 lg:block">
@@ -208,9 +208,9 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
                 <motion.li
                   key={text}
                   variants={brandItemVariants}
-                  className="flex items-center gap-3 text-sm text-white/90"
+                  className="flex items-center gap-4 text-sm text-on-dark/90"
                 >
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/10">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-card bg-on-dark/10">
                     <Icon aria-hidden="true" className="size-5" />
                   </span>
                   <span>{text}</span>
@@ -224,7 +224,7 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
           Sans animation JS : le formulaire est visible et utilisable dès le HTML
           serveur, avant l'hydratation (le fondu est en CSS).
         */}
-        <div className="relative flex w-full flex-1 items-start justify-center overflow-hidden bg-surface-subtle px-4 py-10 sm:px-10 sm:py-12 lg:w-[55%] lg:items-center lg:px-16">
+        <div className="relative flex w-full flex-1 items-start justify-center overflow-hidden bg-surface-subtle px-4 py-12 sm:px-12 sm:py-12 lg:w-[55%] lg:items-center lg:px-12">
           <LoginPipeEcho />
 
           <div className="relative w-full max-w-md">
@@ -287,7 +287,7 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
               <div className="relative">
                 <Input
                   size="lg"
-                  className="h-12 bg-surface pr-24"
+                  className="h-12 bg-surface pr-(--reserve-input-action)"
                   autoComplete="current-password"
                   id="password"
                   name="password"
@@ -321,7 +321,7 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
                   animate="visible"
                   exit="exit"
                   role="alert"
-                  className="overflow-hidden rounded-control border border-danger-border bg-danger-subtle px-4 py-3 text-sm font-medium text-danger"
+                  className="overflow-hidden rounded-control border border-danger-border bg-danger-subtle px-4 py-4 text-sm font-medium text-danger"
                 >
                   {error}
                 </motion.p>
@@ -335,7 +335,7 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
             <p className="text-center text-sm text-muted-foreground">
               Pas de compte ?{" "}
               <Link
-                className="font-semibold text-primary underline-offset-4 transition-colors hover:text-brand-orange-dark hover:underline"
+                className="font-semibold text-primary underline-offset-4 transition-colors hover:text-brand-accent-dark hover:underline"
                 href="/signup"
               >
                 Créer un compte

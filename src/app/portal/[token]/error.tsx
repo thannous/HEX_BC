@@ -21,7 +21,7 @@ export default function PortalError({
   }, [error]);
 
   return (
-    <div className="py-10">
+    <div className="py-12">
       <ErrorState
         title="Ce devis n’a pas pu être affiché"
         description="Le service est momentanément indisponible. Réessayez dans quelques instants ou contactez votre interlocuteur."

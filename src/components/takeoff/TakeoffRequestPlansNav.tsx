@@ -64,7 +64,7 @@ export function TakeoffRequestPlansNav({ projectId, jobId, viewerKey }: { projec
           </p>
         ) : null}
         {previous || next ? (
-          <div className="flex flex-wrap justify-between gap-3 text-sm">
+          <div className="flex flex-wrap justify-between gap-4 text-sm">
             {previous ? <Link href={href(previous)} className="journey-text-action">Plan précédent : {previous.name}</Link> : <span />}
             {next ? <Link href={href(next)} className="journey-text-action">Plan suivant : {next.name}</Link> : null}
           </div>

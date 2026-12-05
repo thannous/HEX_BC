@@ -39,17 +39,17 @@ export default async function DashboardPage({ searchParams }: Readonly<{
     <div className="mx-auto w-full max-w-[1440px]">
       <h1 className="sr-only">Accueil</h1>
       <div className="mb-4 lg:hidden">{affaireAction}</div>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
         <DashboardAffaires data={data} query={query} />
         <aside aria-label="Votre espace de travail" className="grid items-start gap-4">
           <div className="hidden lg:block">{affaireAction}</div>
-          <section aria-labelledby="dashboard-shortcuts-heading" className="min-w-0 rounded-lg border border-border bg-surface p-4 shadow-xs sm:p-5">
+          <section aria-labelledby="dashboard-shortcuts-heading" data-slot="card" className="min-w-0 rounded-card border border-border bg-surface p-card shadow-xs">
             <h2 id="dashboard-shortcuts-heading" className="mb-2 text-base font-semibold text-foreground">Accès rapides</h2>
             <ul className="divide-y divide-border-subtle">
               {shortcuts.map(shortcut => {
                 const Icon = SHORTCUT_ICONS[shortcut.href as keyof typeof SHORTCUT_ICONS] ?? FolderIcon;
                 return <li key={shortcut.href}>
-                  <Link href={shortcut.href} prefetch={false} title={shortcut.description} className="group flex min-h-12 items-center gap-3 rounded-md py-2 text-sm font-medium text-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  <Link href={shortcut.href} prefetch={false} title={shortcut.description} className="group flex min-h-12 items-center gap-4 rounded-control py-2 text-sm font-medium text-foreground transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                     <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1">{shortcut.label}</span>
                     <ArrowRightIcon aria-hidden="true" className="size-4 shrink-0 text-subtle-foreground" />

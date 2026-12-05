@@ -105,7 +105,7 @@ export function SetAsideDialog({ scopeLabel, busy, onClose, total, eligible, ans
             réintégration reste possible et garde la trace. Une ligne déjà au devis n’est pas modifiée.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-3" onKeyDown={confirmOnEnter(confirm)}>
+        <div className="flex flex-col gap-4" onKeyDown={confirmOnEnter(confirm)}>
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-sm font-medium">Motif, choisi une fois pour la sélection</legend>
             {ITEM_SET_ASIDE_REASONS.map((value) => (
@@ -183,7 +183,7 @@ export function RemeasureDialog({ scopeLabel, busy, onClose, preview, loadError,
         {loadError ? <p className="text-sm text-danger" role="alert">{loadError}</p> : null}
         {!preview && !loadError ? <p className="text-sm text-muted-foreground" role="status">Préparation de la demande…</p> : null}
         {preview ? (
-          <div className="space-y-3 text-sm" data-testid="poste-remeasure-preview">
+          <div className="space-y-4 text-sm" data-testid="poste-remeasure-preview">
             <p>
               {viaKey ? `Clé API utilisée : ${preview.payer.name ? `celle de ${preview.payer.name}` : "la vôtre"}`
                 : `Forfait utilisé : ${preview.payer.name ? `celui de ${preview.payer.name}` : "le vôtre"}`} (vous confirmez la demande).
@@ -200,11 +200,11 @@ export function RemeasureDialog({ scopeLabel, busy, onClose, preview, loadError,
             ) : null}
             <div>
               <p className="font-medium">{formatItemCount(preview.plans.length, "plan lu", "plans lus")}</p>
-              <ul className="list-disc pl-5">{preview.plans.map((plan) => <li key={plan.key}>{plan.name}</li>)}</ul>
+              <ul className="list-disc pl-6">{preview.plans.map((plan) => <li key={plan.key}>{plan.name}</li>)}</ul>
             </div>
             <div>
               <p className="font-medium">{formatItemCount(preview.items.length, "poste mesuré", "postes mesurés")}</p>
-              <ul className="max-h-32 list-disc overflow-y-auto pl-5">{preview.items.map((item) => <li key={item.itemId}>{item.label}</li>)}</ul>
+              <ul className="max-h-32 list-disc overflow-y-auto pl-6">{preview.items.map((item) => <li key={item.itemId}>{item.label}</li>)}</ul>
             </div>
             {reading ? (
               <p data-testid="poste-remeasure-reading">

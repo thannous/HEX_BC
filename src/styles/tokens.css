@@ -1,21 +1,32 @@
 :root {
-  /* Core semantic colors — warmer neutrals */
-  --background: #eef1f5;
-  --foreground: #0f172a;
+  /* Brand system: cream canvas, charcoal ink, sand surfaces, MergeOne blue as the accent. */
+  --brand-canvas: #faf9f5;
+  --brand-ink: #141413;
+  --brand-ink-light: #30302e;
+  --brand-sand: #e8e6dc;
+
+  /* Core semantic colors */
+  --background: #f0eee6;
+  --foreground: var(--brand-ink);
 
   --primary: #1e3a5f;
-  --primary-foreground: #ffffff;
+  --primary-foreground: var(--brand-canvas);
+
+  /* Solid primary actions are ink; the blue stays the accent (links, selection, focus). */
+  --action-primary: var(--brand-ink);
+  --action-primary-hover: var(--brand-ink-light);
+  --action-primary-foreground: var(--brand-canvas);
 
   --dashboard-header-background: #1e3a5f;
   --dashboard-header-active: #37577b;
   --dashboard-header-unread: #f0aa53;
   --dashboard-context-action: #edf3fa;
 
-  --secondary: #f1f5f9;
-  --secondary-foreground: #334155;
+  --secondary: var(--brand-sand);
+  --secondary-foreground: #3d3d3a;
 
-  --muted: #f1f5f9;
-  --muted-foreground: #52627a;
+  --muted: #eeece4;
+  --muted-foreground: #5e5d59;
 
   --info: #1d4ed8;
   --info-foreground: #ffffff;
@@ -26,13 +37,13 @@
   --danger: #b91c1c;
   --danger-foreground: #ffffff;
 
-  --border-subtle: #f0f2f5;
-  --border: #e2e6ec;
-  --border-strong: #c9cfd8;
+  --border-subtle: #eceae2;
+  --border: #e0ddd2;
+  --border-strong: #c9c6ba;
   --ring: #1e3a5f;
 
-  --surface: #ffffff;
-  --surface-subtle: #f6f8fa;
+  --surface: var(--brand-canvas);
+  --surface-subtle: #f5f4ee;
 
   /* Workbook assistant */
   --workbook-composer-surface: #25372f;
@@ -48,24 +59,38 @@
   /* Assistant cards: 55 % of the control colour in the surface. */
   --workbook-composer-card: color-mix(in oklab, var(--workbook-composer-control) 55%, var(--workbook-composer-surface));
 
+  /* Layout reserves: room kept for a docked or absolutely placed element, not spacing steps. */
+  --assistant-panel-width: 420px;
+  --reserve-dialog-close: 3.5rem;
+  --reserve-input-action: 6rem;
+  --journey-number-size: 34px;
+
   /* Sidebar */
   --sidebar-width: 280px;
   --sidebar-collapsed-width: 72px;
 
   --border-width-thin: 1px;
 
-  /* Spacing scale */
+  /* Spacing scale of the brand system, base 4px: the only paddings, margins and gaps allowed.
+     Names follow the 4px multiple (Tailwind p-1, p-2, p-4, p-6, p-8, p-12). */
+  --space-0: 0px;
   --space-1: 4px;
   --space-2: 8px;
-  --space-3: 12px;
   --space-4: 16px;
   --space-6: 24px;
   --space-8: 32px;
   --space-12: 48px;
 
+  /* Radius scale of the brand system: tag, control, card, pill. */
+  --radius-tag: 6px;
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-pill: 9999px;
+
   /* Typography — V2 Major Third (1.25) */
   --font-body-family: var(--font-geist), "Inter", "Helvetica Neue", sans-serif;
-  --font-display-family: "General Sans", "Inter", "Helvetica Neue", sans-serif;
+  /* Editorial serif for titles and figures; Geist keeps the geometry of tables and controls. */
+  --font-display-family: var(--font-lora), Georgia, "Times New Roman", serif;
   --font-mono-family: var(--font-geist-mono), "JetBrains Mono", "Fira Code", monospace;
 
   --font-size-2xs: 0.75rem;    /* 12px — micro labels, captions */
@@ -76,7 +101,8 @@
   --font-size-xl: 1.375rem;    /* 22px — h2 */
   --font-size-2xl: 1.75rem;    /* 28px — h1 / KPI */
   --font-size-3xl: 2.25rem;    /* 36px — display */
-  --font-size-4xl: 3rem;       /* 48px — rare hero */
+  --font-size-4xl: 3.25rem;    /* 52px — display (brand Display H1) */
+  --font-size-micro: 0.6875rem; /* 11px — meta line (brand Meta) */
 
   /* Interface roles for screens that opt into the shared type scale. */
   --type-caption: var(--font-size-2xs);
@@ -108,50 +134,53 @@
   --tracking-wider: 0.06em;
   --tracking-widest: 0.08em;
 
-  /* Density — comfortable (default) */
+  /* Density — comfortable (default). Paddings and gaps stay on the spacing scale. */
   --density-row-h: 44px;
-  --density-cell-px: 16px;
-  --density-cell-py: 12px;
-  --density-gap: 24px;
-  --density-card-p: 24px;
+  --density-cell-px: var(--space-4);
+  --density-cell-py: var(--space-2);
+  --density-gap: var(--space-6);
+  --density-card-p: var(--space-6);
   --density-input-h: 40px;
 
-  /* Radius */
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
 
   /* Shadows — Stripe layered (5 levels + composites) */
-  --shadow-xs:  0 1px 2px rgb(15 23 42 / 0.06);
-  --shadow-sm:  0 1px 3px rgb(15 23 42 / 0.1), 0 1px 2px rgb(15 23 42 / 0.06);
-  --shadow-md:  0 4px 12px -2px rgb(15 23 42 / 0.1), 0 2px 4px -2px rgb(15 23 42 / 0.06);
-  --shadow-lg:  0 12px 28px -4px rgb(15 23 42 / 0.12), 0 4px 10px -2px rgb(15 23 42 / 0.05);
-  --shadow-xl:  0 24px 48px -8px rgb(15 23 42 / 0.16), 0 8px 16px -4px rgb(15 23 42 / 0.06);
-  --shadow-card:       0 0 0 1px rgb(15 23 42 / 0.06), var(--shadow-sm);
-  --shadow-card-hover: 0 0 0 1px rgb(30 58 95 / 0.15), 0 8px 20px -4px rgb(15 23 42 / 0.14), 0 4px 8px -2px rgb(15 23 42 / 0.06);
-  --shadow-dropdown:   0 0 0 1px rgb(15 23 42 / 0.1), var(--shadow-lg);
-  --shadow-modal:      0 0 0 1px rgb(15 23 42 / 0.12), var(--shadow-xl);
-  --shadow-primary-glow: 0 4px 14px -2px rgb(30 58 95 / 0.4);
+  /* Warm paper: flat surfaces, ink-tinted shadows kept soft. */
+  --shadow-xs:  0 1px 2px rgb(20 20 19 / 0.05);
+  --shadow-sm:  0 1px 3px rgb(20 20 19 / 0.07), 0 1px 2px rgb(20 20 19 / 0.04);
+  --shadow-md:  0 4px 12px -2px rgb(20 20 19 / 0.08), 0 2px 4px -2px rgb(20 20 19 / 0.05);
+  --shadow-lg:  0 12px 28px -4px rgb(20 20 19 / 0.1), 0 4px 10px -2px rgb(20 20 19 / 0.04);
+  --shadow-xl:  0 24px 48px -8px rgb(20 20 19 / 0.14), 0 8px 16px -4px rgb(20 20 19 / 0.05);
+  --shadow-card:       0 0 0 1px rgb(20 20 19 / 0.04), var(--shadow-xs);
+  --shadow-card-hover: 0 0 0 1px rgb(30 58 95 / 0.15), 0 8px 20px -4px rgb(20 20 19 / 0.1), 0 4px 8px -2px rgb(20 20 19 / 0.05);
+  --shadow-dropdown:   0 0 0 1px rgb(20 20 19 / 0.08), var(--shadow-lg);
+  --shadow-modal:      0 0 0 1px rgb(20 20 19 / 0.1), var(--shadow-xl);
+  --shadow-primary-glow: 0 1px 2px rgb(20 20 19 / 0.18);
+  /* Sticky bars pinned to the bottom edge cast upward. */
+  --shadow-up: 0 -4px 12px -2px rgb(20 20 19 / 0.08);
 
   /* Compatibility aliases for existing screens */
   --brand-blue: #1e3a5f;
   --brand-blue-light: #2d4a6f;
   --brand-blue-dark: #152a45;
+  /* The accent of the brand system: MergeOne blue where the reference uses terracotta. */
+  --brand-accent: var(--brand-blue);
+  --brand-accent-light: #9fb6d3;
+  --brand-accent-dark: var(--brand-blue-dark);
+  /* Orange of the business documents (estimate, purchase order) and the 4th chart series. */
   --brand-orange: #b45309;
-  --brand-orange-light: #f5945a;
-  --brand-orange-dark: #9a3f0f;
 
-  --slate-50: #f8fafc;
-  --slate-100: #f1f5f9;
-  --slate-200: #e2e8f0;
-  --slate-300: #cbd5e1;
-  --slate-400: #5b6d83;
-  --slate-500: #52627a;
-  --slate-600: #475569;
-  --slate-700: #334155;
-  --slate-800: #1e293b;
-  --slate-900: #0f172a;
-  --slate-950: #020617;
+  /* Warm neutrals from canvas to ink. Text steps (400 and up) stay AA on the canvas and the page. */
+  --slate-50: #f5f4ee;
+  --slate-100: #f0eee6;
+  --slate-200: #e8e6dc;
+  --slate-300: #d1cfc5;
+  --slate-400: #67665f;
+  --slate-500: #5e5d59;
+  --slate-600: #4d4c48;
+  --slate-700: #3d3d3a;
+  --slate-800: #262624;
+  --slate-900: #141413;
+  --slate-950: #0a0a09;
 
   --success-light: #d1fae5;
   --warning-light: #fef3c7;
@@ -173,6 +202,17 @@
   --info-subtle: #eff6ff;
   --info-border: #bfdbfe;
 
+  /* Paper: the white of plans, PDF pages, scans and signatures, never an interface surface. */
+  --paper: #ffffff;
+  /* Text and strokes laid on the blue header or an ink surface. */
+  --on-dark: var(--brand-canvas);
+  /* Secondary category hue (AI suggestions, alternative tracks) and the search highlight. */
+  --violet: #6d28d9;
+  --violet-subtle: #f3effd;
+  --violet-border: #d8cbf7;
+  --highlight: #fde68a;
+  /* Translucency scale for color-mix() and Tailwind /N modifiers: 5, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90. */
+
   /* Stacking scale of what stays in the page. UI SDK popups open in the top layer, above all of it. */
   --z-sticky: 30;
   --z-topbar: 50;
@@ -186,22 +226,58 @@
 /* Resolve these roles on the adopting screen so they follow its active density. */
 :where([data-layout="workbench"]) {
   --layout-page-inset: var(--space-4);
-  --layout-zone-gap: min(var(--space-3), var(--density-gap));
+  --layout-zone-gap: min(var(--space-4), var(--density-gap));
   --layout-panel-inset: min(var(--space-4), var(--density-card-p));
   --layout-row-block: min(var(--space-2), var(--density-cell-py));
   --layout-row-inline: min(var(--space-2), var(--density-cell-px));
-  --layout-panel-radius: var(--radius-lg);
+  --layout-panel-radius: var(--radius-card);
   --layout-component-radius: var(--radius-control);
   --layout-edge: var(--border-width-thin) solid var(--border);
+}
+
+/* Spacing roles (EightShapes: inset, stack, inline). Components name the role, never a raw step.
+   Declared on every density root so a compact subtree resolves them with its own density.
+   inset-cell   8 / 16 px comfortable, 4 / 8 px compact (Carbon data table)
+   cell-edge    24 px: first and last column of a table that sits inside a card
+   inset-card   24 px, 16 px compact or on a phone
+   section      16 px block: the header band of a section (inline: the card inset)
+   page         24 px gutter, 16 px on a phone */
+:root,
+[data-density] {
+  --inset-cell-y: var(--density-cell-py);
+  --inset-cell-x: var(--density-cell-px);
+  --inset-cell-edge: var(--space-6);
+  --inset-card: var(--density-card-p);
+  --inset-section-y: var(--space-4);
+  --inset-page: var(--space-6);
+}
+
+@media (max-width: 639px) {
+  :root,
+  [data-density] {
+    --inset-card: var(--space-4);
+    --inset-page: var(--space-4);
+  }
+}
+
+/* A table set flush in a card (its own child, or inside one or two scroll wrappers) lines its outer
+   columns up with the card's inset, so the first column starts under the card title. Unlayered so it
+   beats a cell's px-cell-x utility; wrapped in :where so any component or module rule still wins. */
+:where(:where([data-slot="card"]:not(.p-card) > table, [data-slot="card"]:not(.p-card) > div > table, [data-slot="card"]:not(.p-card) > div > div > table) > * > tr > :is(th, td):first-child) {
+  padding-inline-start: var(--inset-card);
+}
+
+:where(:where([data-slot="card"]:not(.p-card) > table, [data-slot="card"]:not(.p-card) > div > table, [data-slot="card"]:not(.p-card) > div > div > table) > * > tr > :is(th, td):last-child) {
+  padding-inline-end: var(--inset-card);
 }
 
 /* Compact density profile */
 [data-density="compact"] {
   --density-row-h: 36px;
-  --density-cell-px: 12px;
-  --density-cell-py: 8px;
-  --density-gap: 8px;
-  --density-card-p: 12px;
+  --density-cell-px: var(--space-2);
+  --density-cell-py: var(--space-1);
+  --density-gap: var(--space-2);
+  --density-card-p: var(--space-4);
   --density-input-h: 36px;
 }
 
@@ -266,18 +342,30 @@
   --color-danger-border: var(--danger-border);
   --color-info-subtle: var(--info-subtle);
   --color-info-border: var(--info-border);
-  /* Controls (buttons, inputs, selects) share the legacy .btn/.form-input radius. */
-  --radius-control: 10px;
-  /* 11px micro labels (replaces text-[11px]/[10px]; --font-size-2xs is already 12px). */
-  --text-micro: 0.6875rem;
+  /* 11px meta labels: the brand Meta size. */
+  --text-micro: var(--font-size-micro);
   --text-micro--line-height: var(--line-height-compact);
 
   --color-brand-blue: var(--brand-blue);
   --color-brand-blue-light: var(--brand-blue-light);
   --color-brand-blue-dark: var(--brand-blue-dark);
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-accent-light: var(--brand-accent-light);
+  --color-brand-accent-dark: var(--brand-accent-dark);
   --color-brand-orange: var(--brand-orange);
-  --color-brand-orange-light: var(--brand-orange-light);
-  --color-brand-orange-dark: var(--brand-orange-dark);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-ink-light: var(--brand-ink-light);
+  --color-brand-canvas: var(--brand-canvas);
+  --color-brand-sand: var(--brand-sand);
+  --color-action-primary: var(--action-primary);
+  --color-action-primary-hover: var(--action-primary-hover);
+  --color-action-primary-foreground: var(--action-primary-foreground);
+  --color-paper: var(--paper);
+  --color-on-dark: var(--on-dark);
+  --color-violet: var(--violet);
+  --color-violet-subtle: var(--violet-subtle);
+  --color-violet-border: var(--violet-border);
+  --color-highlight: var(--highlight);
 
   --font-sans: var(--font-body-family);
   --font-display: var(--font-display-family);
@@ -287,19 +375,36 @@
 
   --spacing-1: var(--space-1);
   --spacing-2: var(--space-2);
-  --spacing-3: var(--space-3);
   --spacing-4: var(--space-4);
   --spacing-6: var(--space-6);
   --spacing-8: var(--space-8);
   --spacing-12: var(--space-12);
 
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
-  /* Named radius for buttons/inputs (rounded-button-sm, rounded-button, rounded-button-lg) */
-  --radius-button-sm: 6px;
-  --radius-button: 8px;
-  --radius-button-lg: 10px;
+  /* Role keys: p-card, px-cell-x, py-cell-y, pl-cell-edge, py-section-y, px-page. */
+  --spacing-cell-x: var(--inset-cell-x);
+  --spacing-cell-y: var(--inset-cell-y);
+  --spacing-cell-edge: var(--inset-cell-edge);
+  --spacing-card: var(--inset-card);
+  --spacing-section-y: var(--inset-section-y);
+  --spacing-page: var(--inset-page);
+
+  /* The four brand radii are the only rounded-* utilities: rounded-tag, rounded-control,
+     rounded-card, rounded-full (pill), plus rounded-none. */
+  --radius-*: initial;
+  --radius-tag: var(--radius-tag);
+  --radius-control: var(--radius-control);
+  --radius-card: var(--radius-card);
+
+  /* Letter spacing and line height: named steps only. */
+  --tracking-display: var(--tracking-display);
+  --tracking-heading: var(--tracking-heading);
+  --leading-dense: var(--line-height-dense);
+  --leading-tight: var(--line-height-tight);
+  --leading-snug: var(--line-height-snug);
+  --leading-compact: var(--line-height-compact);
+  --leading-reading: var(--line-height-reading);
+  --leading-normal: var(--line-height-normal);
+  --leading-relaxed: var(--line-height-relaxed);
 
   /* Font sizes */
   --font-size-2xs: var(--font-size-2xs);
@@ -311,6 +416,7 @@
   --font-size-2xl: var(--font-size-2xl);
   --font-size-3xl: var(--font-size-3xl);
   --font-size-4xl: var(--font-size-4xl);
+  --font-size-micro: var(--font-size-micro);
 
   /* Tailwind text utilities */
   --text-xs: var(--font-size-2xs);
@@ -343,6 +449,7 @@
   --shadow-dropdown: var(--shadow-dropdown);
   --shadow-modal: var(--shadow-modal);
   --shadow-primary-glow: var(--shadow-primary-glow);
+  --shadow-up: var(--shadow-up);
 }
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -399,6 +506,11 @@
 }
 
 @layer base {
+  /* The page title is the brand Display: editorial serif. Section headings stay in the interface sans. */
+  h1 {
+    font-family: var(--font-display-family);
+  }
+
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
@@ -432,16 +544,16 @@
   .typo-display {
     font-family: var(--font-display-family);
     font-size: var(--font-size-3xl);
-    font-weight: var(--font-weight-black);
+    font-weight: var(--font-weight-medium);
     line-height: var(--line-height-dense);
-    letter-spacing: var(--tracking-display);
+    letter-spacing: var(--tracking-heading);
     font-feature-settings: "ss01" 1;
   }
 
   .typo-h1 {
     font-family: var(--font-display-family);
     font-size: var(--font-size-2xl);
-    font-weight: var(--font-weight-bold);
+    font-weight: var(--font-weight-semibold);
     line-height: var(--line-height-tight);
     letter-spacing: var(--tracking-heading);
     font-feature-settings: "ss01" 1;
@@ -500,15 +612,15 @@
     font-feature-settings: "cv01" 1;
   }
 
+  /* Meta line of the brand system: monospace capitals, widely tracked. */
   .typo-overline {
-    font-family: var(--font-body-family);
+    font-family: var(--font-mono-family);
     font-size: var(--font-size-2xs);
-    font-weight: var(--font-weight-semibold);
+    font-weight: var(--font-weight-medium);
     line-height: var(--line-height-reading);
     letter-spacing: var(--tracking-widest);
     text-transform: uppercase;
     color: var(--muted-foreground);
-    font-feature-settings: "cv01" 1;
   }
 
   .typo-caption {
@@ -533,7 +645,7 @@
   .typo-kpi-hero {
     font-family: var(--font-display-family);
     font-size: var(--font-size-3xl);
-    font-weight: var(--font-weight-black);
+    font-weight: var(--font-weight-semibold);
     line-height: var(--line-height-dense);
     letter-spacing: var(--tracking-display);
     font-feature-settings: "tnum" 1, "ss01" 1;
@@ -599,8 +711,8 @@
     justify-content: center;
     min-width: 32px;
     min-height: 32px;
-    padding: 8px;
-    border-radius: var(--radius-button);
+    padding: var(--space-2);
+    border-radius: var(--radius-control);
     color: var(--muted-foreground);
     transition:
       background-color 150ms ease,
@@ -620,7 +732,7 @@
   .icon-button[data-size="xs"] {
     min-width: 28px;
     min-height: 28px;
-    padding: 7px;
+    padding: var(--space-2);
   }
 
   @media (pointer: coarse) {
@@ -628,14 +740,14 @@
     .icon-button[data-size="xs"] {
       min-width: 44px;
       min-height: 44px;
-      padding: 12px;
+      padding: var(--space-4);
     }
   }
 }
 
 /* Optional semantic spacing helpers without overriding Tailwind scale names */
 .space-y-md > :not([hidden]) ~ :not([hidden]) {
-  margin-top: var(--space-3);
+  margin-top: var(--space-4);
 }
 
 .space-y-lg > :not([hidden]) ~ :not([hidden]) {

@@ -27,7 +27,7 @@ export function AssistantLineCard({ detail, versionId, compareSuppliers, askCctp
         <AssistantCardButton type="button" disabled={!askCctp} onClick={() => askCctp?.()}>Que dit le CCTP ?</AssistantCardButton>
       </>}>
       <AssistantCardRows rows={card.rows} />
-      {card.notes.map((note) => <p key={note} className="pt-1.5 text-[11.5px] text-(--workbook-composer-muted)">{note}</p>)}
+      {card.notes.map((note) => <p key={note} className="pt-2 text-xs text-(--workbook-composer-muted)">{note}</p>)}
     </AssistantCard>
   );
 }

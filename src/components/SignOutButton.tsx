@@ -31,7 +31,7 @@ export function SignOutButton({ className }: { className?: string }) {
       icon={<LogOutIcon aria-hidden="true" strokeWidth={1.75} className="size-4.5" />}
       loading={loading}
       onClick={() => void onClick()}
-      className={className ?? "text-white/60 hover:bg-white/10 hover:text-white focus-visible:outline-white/50"}
+      className={className ?? "text-on-dark/60 hover:bg-on-dark/10 hover:text-on-dark focus-visible:outline-on-dark/50"}
       tooltipSide="bottom"
     />
   );

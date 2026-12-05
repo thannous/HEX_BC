@@ -182,13 +182,13 @@ function BoundsDisplay({
             onClick={() => onSelectAction(action)}
             disabled={disabled}
             aria-pressed={isSelected}
-            className={`min-w-0 rounded-2xl border p-3 text-center transition hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:hover:translate-y-0 ${
+            className={`min-w-0 rounded-card border p-4 text-center transition hover:-translate-y-0.5 hover:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:hover:translate-y-0 ${
               isSelected
                 ? selectedAccent
                 : "border-border bg-surface"
             }`}
           >
-            <p className="text-micro uppercase tracking-[0.14em] text-muted-foreground">
+            <p className="text-micro uppercase tracking-widest text-muted-foreground">
               {label}
             </p>
             <p className={`mt-1 break-words text-sm font-semibold ${accent}`}>
@@ -203,7 +203,7 @@ function BoundsDisplay({
 
 function SourceItem({ source }: { source: TakeoffPriceSuggestionSource }) {
   return (
-    <article className="rounded-xl border border-border bg-surface p-3">
+    <article className="rounded-card border border-border bg-surface p-4">
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={SOURCE_KIND_VARIANT[source.source_kind]} size="sm">
           {SOURCE_KIND_LABELS[source.source_kind]}
@@ -506,10 +506,10 @@ function PriceSuggestionPanelContent({
         showCloseButton={false}
         className="min-w-0 gap-0 bg-surface p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
       >
-        <div className="flex shrink-0 items-start justify-between gap-2 border-b border-border px-4 py-3">
+        <div className="flex shrink-0 items-start justify-between gap-2 border-b border-border px-4 py-4">
           <div className="min-w-0">
             <SheetTitle className="text-sm font-semibold">Suggestion de prix</SheetTitle>
-            <SheetDescription className="mt-0.5 line-clamp-1 text-xs">
+            <SheetDescription className="mt-1 line-clamp-1 text-xs">
               {lineLabel}
             </SheetDescription>
           </div>
@@ -520,9 +520,9 @@ function PriceSuggestionPanelContent({
           />
         </div>
 
-        <div className="min-w-0 flex-1 space-y-5 overflow-y-auto px-4 py-4">
+        <div className="min-w-0 flex-1 space-y-6 overflow-y-auto px-4 py-4">
           {state.kind === "loading" ? (
-            <div className="flex flex-col items-center justify-center gap-3 py-12" role="status">
+            <div className="flex flex-col items-center justify-center gap-4 py-12" role="status">
               <span
                 aria-hidden="true"
                 className="size-6 animate-spin rounded-full border-2 border-border-strong border-t-foreground-secondary motion-reduce:animate-none"
@@ -540,7 +540,7 @@ function PriceSuggestionPanelContent({
               <Button
                 variant="outline"
                 size="sm"
-                className="mt-3"
+                className="mt-4"
                 onClick={() => void handleRecalculate()}
               >
                 Réessayer
@@ -552,7 +552,7 @@ function PriceSuggestionPanelContent({
             <Alert variant="warning">
               <AlertTitle>Confirmation à vérifier</AlertTitle>
               <AlertDescription>{state.message} Les actions restent bloquées jusqu’à la vérification de la suggestion.</AlertDescription>
-              <Button variant="outline" size="sm" className="mt-3"
+              <Button variant="outline" size="sm" className="mt-4"
                 loading={state.kind === "recovering"}
                 onClick={() => void handleRecoverRead()}>
                 Vérifier la suggestion
@@ -561,7 +561,7 @@ function PriceSuggestionPanelContent({
           ) : null}
 
           {state.kind === "empty" ? (
-            <div className="rounded-2xl border border-dashed border-border bg-surface-subtle p-6 text-center">
+            <div className="rounded-card border border-dashed border-border bg-surface-subtle p-6 text-center">
               <p className="text-sm font-medium text-foreground">
                 Aucune suggestion calculable pour cette ligne.
               </p>
@@ -576,7 +576,7 @@ function PriceSuggestionPanelContent({
             <>
               {isRecalculating ? (
                 <div
-                  className="flex items-center gap-2 rounded-xl border border-info-border bg-info-subtle px-3 py-2"
+                  className="flex items-center gap-2 rounded-card border border-info-border bg-info-subtle px-4 py-2"
                   role="status"
                 >
                   <span
@@ -588,7 +588,7 @@ function PriceSuggestionPanelContent({
               ) : null}
 
               {isReviewed ? (
-                <div className="rounded-xl border border-success-border bg-success-subtle px-3 py-2">
+                <div className="rounded-card border border-success-border bg-success-subtle px-4 py-2">
                   <p className="text-xs font-medium text-success">
                     Décision enregistrée : {ACTION_LABELS[suggestion.selected_action!]}
                   </p>
@@ -605,8 +605,8 @@ function PriceSuggestionPanelContent({
                 </div>
               ) : null}
 
-              <div className="rounded-2xl border border-border bg-surface-subtle p-4">
-                <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
+              <div className="rounded-card border border-border bg-surface-subtle p-4">
+                <p className="text-xs uppercase tracking-widest text-muted-foreground">
                   Prix actuel
                 </p>
                 <p className="mt-1 text-lg font-semibold text-foreground">
@@ -617,7 +617,7 @@ function PriceSuggestionPanelContent({
               </div>
 
               <div>
-                <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
                   Fourchette de prix
                 </p>
                 <div className="mt-2">
@@ -631,7 +631,7 @@ function PriceSuggestionPanelContent({
                   />
                 </div>
 
-                <div className="mt-3 space-y-1">
+                <div className="mt-4 space-y-1">
                   <div className="relative h-3 w-full overflow-hidden rounded-full bg-muted">
                     <div
                       className="absolute inset-y-0 rounded-full bg-gradient-to-r from-info via-success to-warning opacity-80"
@@ -667,10 +667,10 @@ function PriceSuggestionPanelContent({
               </div>
 
               <div>
-                <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
                   Confiance
                 </p>
-                <div className="mt-2 flex items-center gap-3">
+                <div className="mt-2 flex items-center gap-4">
                   <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                     <div
                       className={`h-full rounded-full transition-all duration-300 ${getConfidenceBarClass(suggestion.confidence_label)}`}
@@ -690,26 +690,26 @@ function PriceSuggestionPanelContent({
               </div>
 
               <div>
-                <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
                   Justification
                 </p>
-                <div className="mt-2 rounded-xl border border-border bg-surface-subtle px-3 py-2.5 text-sm leading-relaxed text-foreground-secondary whitespace-pre-wrap">
+                <div className="mt-2 rounded-card border border-border bg-surface-subtle px-4 py-2 text-sm leading-relaxed text-foreground-secondary whitespace-pre-wrap">
                   {suggestion.justification}
                 </div>
               </div>
 
               {suggestion.factors.length > 0 ? (
                 <div>
-                  <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                  <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
                     Facteurs
                   </p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {suggestion.factors.map((factor) => (
                       <div
                         key={factor.key}
-                        className="rounded-xl border border-border bg-surface px-3 py-2"
+                        className="rounded-card border border-border bg-surface px-4 py-2"
                       >
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-2">
                           <Badge variant="neutral" size="sm">
                             {EVIDENCE_KIND_LABELS[factor.kind] ?? factor.kind}
                           </Badge>
@@ -727,7 +727,7 @@ function PriceSuggestionPanelContent({
               ) : null}
 
               <div>
-                <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                <p className="text-xs font-medium uppercase tracking-widest text-muted-foreground">
                   Sources ({suggestion.sources.length})
                 </p>
                 <div className="mt-2 space-y-2">
@@ -744,7 +744,7 @@ function PriceSuggestionPanelContent({
               </div>
 
               {!isReviewed ? (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   <div className="flex flex-wrap gap-2">
                     <Button
                       variant={selectedAction === "keep_current" ? "primary" : "secondary"}
@@ -809,7 +809,7 @@ function PriceSuggestionPanelContent({
           ) : null}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-t border-border px-4 py-4">
           <span className="text-micro text-muted-foreground">
             Échap fermer
           </span>

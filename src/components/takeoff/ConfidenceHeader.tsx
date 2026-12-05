@@ -11,7 +11,7 @@ export function ConfidenceHeader({ globalConfidence, items }: { globalConfidence
   for (const item of included) counts[lineConfidence(item).level] += 1;
   const global = quantityConfidence(globalConfidence, []);
   return <section role="region" aria-label="Indicateurs de confiance du métré"
-    className="space-y-3 rounded-lg border border-border bg-surface px-5 py-4 text-sm">
+    className="space-y-4 rounded-control border border-border bg-surface px-6 py-4 text-sm">
     <h2 className="font-semibold">Confiance globale : {LABELS[global]}</h2>
     <p className="text-muted-foreground">Niveau estimé à partir de la lecture et des anomalies. Il ne représente pas un taux de justesse mesuré.</p>
     <dl className="flex flex-wrap gap-6">{(["high", "medium", "low"] as const).map(level =>

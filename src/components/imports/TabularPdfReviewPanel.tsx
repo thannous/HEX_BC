@@ -123,11 +123,11 @@ export function TabularPdfReviewPanel({
   return (
     <div
       className={cn(
-        "animate-fade-in rounded-lg border-2 p-4 sm:p-5",
+        "animate-fade-in rounded-control border-2 p-4 sm:p-6",
         reviewStateTone(reviewState)
       )}
     >
-      <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap sm:gap-4">
+      <div className="flex flex-wrap items-start gap-4 sm:flex-nowrap sm:gap-4">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-foreground">
             {fileName}
@@ -164,7 +164,7 @@ export function TabularPdfReviewPanel({
           const nativePlacement = zone.nativePlacement;
           const fieldId = `${placementId}-${index}`;
           return (
-            <div className="space-y-2 rounded-md border border-border-subtle bg-surface p-3"
+            <div className="space-y-2 rounded-control border border-border-subtle bg-surface p-4"
               key={zoneKey}>
               <div className="flex items-center justify-between gap-2">
                 <strong>Zone validée · page {zone.page} · {zone.method === "ocr" ? "scan" : "texte PDF"}</strong>
@@ -198,20 +198,20 @@ export function TabularPdfReviewPanel({
           <p className="text-sm">Sur une page relue, cochez les tableaux automatiques supplémentaires à importer en plus des zones validées.</p>}
       </div>
 
-      <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+      <dl className="mt-4 grid gap-4 sm:grid-cols-3">
         {[
           { label: "Tableaux proposés", value: summary.approvable_tables + zones.length },
           { label: "Tableaux rejetés", value: summary.rejected_tables },
           { label: "Lignes retenues", value: approvedRows },
         ].map((stat) => (
-          <div key={stat.label} className="rounded-lg border border-border-subtle bg-surface px-3 py-2">
+          <div key={stat.label} className="rounded-control border border-border-subtle bg-surface px-4 py-2">
             <dt className="text-micro uppercase tracking-wide text-muted-foreground">{stat.label}</dt>
             <dd className="mt-1 text-lg font-semibold text-foreground">{stat.value}</dd>
           </div>
         ))}
       </dl>
 
-      <div className="mt-4 space-y-3">
+      <div className="mt-4 space-y-4">
         {pdfReview.review.tables.map((table) => {
           const selected = isTableApproved(
             approvedTables,
@@ -224,12 +224,12 @@ export function TabularPdfReviewPanel({
             <label
               key={buildTableKey(table.source_page, table.table_index)}
               className={cn(
-                "block rounded-lg border bg-surface px-4 py-3",
+                "block rounded-control border bg-surface px-4 py-4",
                 selected ? "border-primary ring-1 ring-primary/20" : "border-border-subtle",
                 selectable ? "cursor-pointer" : "cursor-not-allowed opacity-80"
               )}
             >
-              <div className="flex items-start gap-3">
+              <div className="flex items-start gap-4">
                 <input
                   type="checkbox"
                   className="mt-1 size-4 accent-primary"
@@ -264,7 +264,7 @@ export function TabularPdfReviewPanel({
                           key={`${table.source_page}:${table.table_index}:${issue.code}`}
                           size="sm"
                           variant={issue.severity === "error" ? "danger" : "warning"}
-                          className="h-auto min-h-5 whitespace-normal py-0.5"
+                          className="h-auto min-h-5 whitespace-normal py-1"
                         >
                           {issue.message}
                         </Badge>
@@ -273,7 +273,7 @@ export function TabularPdfReviewPanel({
                   ) : null}
                   {table.sample_rows.length > 0 ? (
                     <div
-                      className="relative mt-2 overflow-x-auto rounded-md border border-border bg-surface-subtle"
+                      className="relative mt-2 overflow-x-auto rounded-control border border-border bg-surface-subtle"
                       role="region"
                       aria-label={`Exemple de lignes, page ${table.source_page}`}
                       tabIndex={0}
@@ -291,7 +291,7 @@ export function TabularPdfReviewPanel({
                               {row.map((cell, cellIndex) => (
                                 <td
                                   key={`${table.source_page}:${table.table_index}:sample:${rowIndex}:${cellIndex}`}
-                                  className="px-2 py-1.5"
+                                  className="px-cell-x py-cell-y"
                                 >
                                   {cell || "—"}
                                 </td>
@@ -310,7 +310,7 @@ export function TabularPdfReviewPanel({
       </div>
 
       {!order.ok && <p role="status" className="mt-4 text-sm text-warning">{order.error}</p>}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-border-subtle pt-4">
         <p className="text-xs text-foreground-secondary">
           {approvedCount > 0
             ? `${plural(approvedCount, "tableau retenu", "tableaux retenus")} avant mapping canonique.`

@@ -21,7 +21,7 @@ type ApplicationStepProps = {
   submitError: string | null;
 };
 
-const RADIO_CLASS = "mt-0.5 size-4 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed";
+const RADIO_CLASS = "mt-1 size-4 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed";
 
 export function ApplicationStep({
   hasExistingItems,
@@ -35,11 +35,11 @@ export function ApplicationStep({
   submitError,
 }: ApplicationStepProps) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div
         role="radiogroup"
         aria-labelledby="estimate-structure-apply-mode-title"
-        className="rounded-lg border border-border p-4"
+        className="rounded-control border border-border p-4"
       >
         <h3
           id="estimate-structure-apply-mode-title"
@@ -47,8 +47,8 @@ export function ApplicationStep({
         >
           Mode d&apos;application
         </h3>
-        <div className="mt-4 grid gap-3 md:grid-cols-2">
-          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-4 has-checked:border-primary/40 has-checked:bg-primary/5">
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <label className="flex cursor-pointer items-start gap-4 rounded-control border border-border p-4 has-checked:border-primary/40 has-checked:bg-primary/5">
             <input
               type="radio"
               className={RADIO_CLASS}
@@ -67,7 +67,7 @@ export function ApplicationStep({
           </label>
           <label
             className={cn(
-              "flex items-start gap-3 rounded-lg border border-border p-4 has-checked:border-primary/40 has-checked:bg-primary/5",
+              "flex items-start gap-4 rounded-control border border-border p-4 has-checked:border-primary/40 has-checked:bg-primary/5",
               hasExistingItems ? "cursor-not-allowed opacity-50" : "cursor-pointer"
             )}
           >
@@ -93,7 +93,7 @@ export function ApplicationStep({
 
       <section
         aria-labelledby="estimate-structure-overrides-title"
-        className="rounded-lg border border-border p-4"
+        className="rounded-control border border-border p-4"
       >
         <h3
           id="estimate-structure-overrides-title"
@@ -104,7 +104,7 @@ export function ApplicationStep({
         <p className="mt-1 text-sm text-muted-foreground">
           Fait : seules les cibles de fusion compatibles avec le parent final sont proposées.
         </p>
-        <div className="mt-4 space-y-3">
+        <div className="mt-4 space-y-4">
           {selectedNodes.map((node) => (
             <OverrideCard
               key={node.id}

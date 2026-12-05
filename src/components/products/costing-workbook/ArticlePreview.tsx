@@ -380,7 +380,7 @@ export function ArticlePreview({
   }], { filename: "ecarts-classeur-catalogue" });
 
   return (
-    <section aria-labelledby="costing-workbook-preview-title" className="min-w-0 space-y-3">
+    <section aria-labelledby="costing-workbook-preview-title" className="min-w-0 space-y-4">
       <h2 id="costing-workbook-preview-title" className="sr-only">Aperçu de l’import</h2>
       {columnWarnings.length > 0 && active !== "columns" ? (
         <Alert variant="warning">
@@ -424,11 +424,11 @@ export function ArticlePreview({
               ) : null}
             </ul>
             {codeMatches.length > 0 ? (
-              <section aria-label="Articles reconnus par leur code d’import" className="space-y-1 rounded-md border border-border px-3 py-2">
+              <section aria-label="Articles reconnus par leur code d’import" className="space-y-1 rounded-control border border-border px-4 py-2">
                 <p className="text-sm">
                   {`${formatCount(codeMatches.length)} ${plural(codeMatches.length, "ligne déjà au catalogue l’est", "lignes déjà au catalogue le sont")} par le code d’import d’un article renommé depuis. Un administrateur peut oublier ce code depuis la fiche de l’article.`}
                 </p>
-                <ul className="space-y-0.5">
+                <ul className="space-y-1">
                   {codeMatches.slice(0, CODE_MATCHES_SHOWN).map(({ row, code, product_id, reference, designation }) => (
                     <li key={row}>
                       <ImportedCodeMatch code={code} productId={product_id} reference={reference} designation={designation} />
@@ -451,7 +451,7 @@ export function ArticlePreview({
             ) : null}
             {proposedAll.length > 0 ? (
               <>
-                <div className="flex flex-wrap items-end gap-3">
+                <div className="flex flex-wrap items-end gap-4">
                   <label className="grid max-w-full gap-1 text-xs font-medium">
                     {inspection.layout === "costing" ? "Code famille du classeur" : "Famille du fichier"}
                     <NativeSelect size="sm" value={family} onChange={(event) => {
@@ -478,7 +478,7 @@ export function ArticlePreview({
                   </div>
                 </div>
                 {availableFindings.length > 0 ? (
-                  <div role="group" aria-label="Articles à vérifier" className="flex flex-wrap items-center gap-1.5">
+                  <div role="group" aria-label="Articles à vérifier" className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-muted-foreground">
                       {`${formatCount(toCheck)} ${plural(toCheck, "article à vérifier", "articles à vérifier")} :`}
                     </span>
@@ -489,7 +489,7 @@ export function ArticlePreview({
                         variant="ghost"
                         size="xs"
                         aria-pressed={finding === activeFinding}
-                        className="h-auto rounded-full border-border px-2.5 py-0.5 font-normal whitespace-normal text-foreground transition-none focus-visible:outline-offset-0 active:not-aria-[haspopup]:scale-100 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:font-semibold aria-pressed:text-primary hover:aria-pressed:text-primary"
+                        className="h-auto rounded-full border-border px-2 py-1 font-normal whitespace-normal text-foreground transition-none focus-visible:outline-offset-0 active:not-aria-[haspopup]:scale-100 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:font-semibold aria-pressed:text-primary hover:aria-pressed:text-primary"
                         onClick={() => filterBy(finding === activeFinding ? undefined : finding)}
                       >
                         {`${ARTICLE_FINDINGS[finding].label} · ${formatCount(findingCounts.get(finding) ?? 0)}`}
@@ -510,7 +510,7 @@ export function ArticlePreview({
                   }}
                 />
                 {units.size > 0 || unitSourceActive ? (
-                  <div className="flex flex-wrap items-end gap-3">
+                  <div className="flex flex-wrap items-end gap-4">
                     <label className="grid max-w-full gap-1 text-xs font-medium">
                       Unité dans le classeur
                       <NativeSelect size="sm" value={unitSourceActive ? sourceUnit : ""} onChange={(event) => {
@@ -575,7 +575,7 @@ export function ArticlePreview({
         ) : null}
 
         {active === "supply-types" ? (
-          <section aria-labelledby="costing-workbook-supply-types-title" className="space-y-3">
+          <section aria-labelledby="costing-workbook-supply-types-title" className="space-y-4">
             <div className="space-y-1">
               <h3 id="costing-workbook-supply-types-title" className="typo-h3">Familles des brouillons</h3>
               {families.some(([, group]) => !group.family) ? familyWait.note : null}
@@ -590,10 +590,10 @@ export function ArticlePreview({
                 Un administrateur les crée depuis la fiche d’un article, avec « Nouvelle famille ».
               </Alert>
             ) : null}
-            <div className="overflow-x-auto rounded-md border border-border">
+            <div className="overflow-x-auto rounded-control border border-border">
               <table aria-label="Familles proposées" className="sheet-table w-full min-w-120 text-left text-sm">
                 <thead className="border-b border-border text-xs">
-                  <tr className="[&>th]:px-3 [&>th]:py-2.5">
+                  <tr className="[&>th]:px-4 [&>th]:py-2">
                     <th scope="col">{inspection.layout === "costing" ? "Code famille lu dans le classeur" : "Famille lue dans le fichier"}</th>
                     <th scope="col" className="text-right">Brouillons</th>
                     <th scope="col">Famille de l’entreprise</th>
@@ -612,7 +612,7 @@ export function ArticlePreview({
                       else onSupplyTypeRows([{ rows: familyRows, supplyTypeId: value || null }]);
                     }
                     return (
-                      <tr key={key} className="align-middle [&>td]:px-3 [&>td]:py-2">
+                      <tr key={key} className="align-middle [&>td]:px-4 [&>td]:py-2">
                         <td><label htmlFor={selectId}>{familyLabel(family, kind)}</label></td>
                         <td className="text-right tabular-nums">{formatCount(familyRows.length)}</td>
                         <td>
@@ -654,7 +654,7 @@ export function ArticlePreview({
         ) : null}
 
         {active === "differences" ? (
-          <section aria-labelledby="costing-workbook-differences-title" className="space-y-3">
+          <section aria-labelledby="costing-workbook-differences-title" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 id="costing-workbook-differences-title" className="typo-h3">
                 {`${formatCount(differences.length)} ${plural(differences.length, "article du catalogue diffère", "articles du catalogue diffèrent")} du classeur`}
@@ -666,10 +666,10 @@ export function ArticlePreview({
               (« Examiner le prix »), où la décision est tracée.
             </p>
             <ExportButton label="Exporter les écarts" onExport={exportDifferences} />
-            <div className="overflow-x-auto rounded-md border border-border">
+            <div className="overflow-x-auto rounded-control border border-border">
               <table aria-labelledby="costing-workbook-differences-title" className="sheet-table w-full min-w-160 text-left text-sm">
                 <thead className="border-b border-border text-xs">
-                  <tr className="[&>th]:px-3 [&>th]:py-2.5">
+                  <tr className="[&>th]:px-4 [&>th]:py-2">
                     <th scope="col">Ligne Excel</th>
                     <th scope="col">Article</th>
                     <th scope="col" className="text-right">Prix du classeur</th>
@@ -683,7 +683,7 @@ export function ArticlePreview({
                     const priceDiffers = article.unit_price_cents > 0 && article.unit_price_cents !== unit_price_cents;
                     const unitDiffers = !article.unit_defaulted && foldText(article.unit) !== foldText(unit ?? "");
                     return (
-                      <tr key={row} className="align-top wrap-anywhere [&>td]:px-3 [&>td]:py-2.5">
+                      <tr key={row} className="align-top wrap-anywhere [&>td]:px-4 [&>td]:py-2">
                         <td className="tabular-nums">{row}</td>
                         <td>
                           <p className="font-mono text-xs">{article.reference}</p>
@@ -734,7 +734,7 @@ export function ArticlePreview({
               {pager}
             </div>
             <ExportButton label="Exporter les remarques" onExport={exportIssues} />
-            <ul aria-label="Remarques sur le classeur" className="divide-y divide-border rounded-md border border-border px-3 text-sm">
+            <ul aria-label="Remarques sur le classeur" className="divide-y divide-border rounded-control border border-border px-4 text-sm">
               {issues.slice(start, start + DECISIONS_PER_PAGE).map((issue, index) => (
                 <li key={`${issue.row}-${index}`} className="break-words py-2">
                   {`Ligne ${issue.row}${issue.reference ? ` · ${issue.reference}` : ""} : ${issue.message}`}

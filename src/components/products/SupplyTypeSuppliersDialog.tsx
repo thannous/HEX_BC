@@ -61,7 +61,7 @@ function SupplyTypeRow({
   };
 
   return (
-    <li className="space-y-1.5 px-3 py-2.5">
+    <li className="space-y-2 px-4 py-2">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="min-w-0 break-words text-sm font-medium text-foreground">{type.name}</p>
         <NativeSelect
@@ -152,7 +152,7 @@ export function SupplyTypeSuppliersDialog({
             </p>
           ) : null}
           {types.status === "ready" && types.items.length > 0 ? (
-            <ul aria-label="Familles" className="divide-y divide-border rounded-lg border border-border">
+            <ul aria-label="Familles" className="divide-y divide-border rounded-control border border-border">
               {types.items.map((type) => (
                 <SupplyTypeRow
                   key={type.id}

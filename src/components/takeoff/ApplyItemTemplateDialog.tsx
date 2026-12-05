@@ -64,7 +64,7 @@ function TemplateOptions({ options, selected, onSelect, disabled }: {
       const active = selected && selected.source.kind === option.source.kind && keyOf(selected.source) === key;
       return <li key={key}>
         <Button type="button" variant="outline" aria-pressed={Boolean(active)} aria-label={option.title}
-          className="h-auto min-h-12 w-full justify-start gap-3 whitespace-normal px-3 py-2 text-left aria-pressed:border-primary aria-pressed:bg-primary/5"
+          className="h-auto min-h-12 w-full justify-start gap-4 whitespace-normal px-4 py-2 text-left aria-pressed:border-primary aria-pressed:bg-primary/5"
           disabled={disabled} onClick={() => onSelect(option)}>
           <span className="min-w-0 flex-1 break-words">{option.title}</span>
           <span className="shrink-0 text-xs font-normal text-muted-foreground">Version {option.source.template_revision}</span>
@@ -78,7 +78,7 @@ function TemplateOptions({ options, selected, onSelect, disabled }: {
 function TemplatePreview({ preview }: { preview: ItemListTemplatePreview }) {
   const count = preview.sections.reduce((sum, section) => sum + section.lines.filter(line => line.change === "added").length, 0);
   return <>
-    <div className="rounded-control border bg-surface-subtle px-4 py-3">
+    <div className="rounded-control border bg-surface-subtle px-4 py-4">
       <p className="break-words font-semibold">{preview.source.title}</p>
       <p className="text-sm text-muted-foreground">{preview.source.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise"} · Version {preview.source.version}</p>
       <p className="mt-1 text-sm">{count} poste{count > 1 ? "s" : ""} à ajouter · {preview.retained_count} poste{preview.retained_count > 1 ? "s" : ""} de l’affaire à conserver</p>
@@ -278,7 +278,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
                 <TabsTrigger value="personal" disabled={pending}>Mes gabarits</TabsTrigger>
                 <TabsTrigger value="company" disabled={pending}>Entreprise</TabsTrigger>
               </TabsList>
-              <TabsContent value="personal" className="space-y-3 pt-2">
+              <TabsContent value="personal" className="space-y-4 pt-2">
                 {personal.length ? <TemplateOptions options={personal} selected={selected} disabled={pending}
                   onSelect={option => setSelectedKey(keyOf(option.source))} />
                   : <p className="text-muted-foreground">{options === null || unavailable.includes("personal") ? "Vos gabarits sont indisponibles." : "Vous n’avez pas encore de gabarit personnel."}</p>}

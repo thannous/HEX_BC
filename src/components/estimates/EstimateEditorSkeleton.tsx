@@ -25,7 +25,7 @@ const TABLE_COLUMN_WIDTHS = [32, 200, 60, 60, 50, 70, 70, 28] as const;
 
 function TableRowSkeleton({ height }: { height: number }) {
   return (
-    <div className="flex items-center gap-3 border-b border-border-subtle px-4 py-3">
+    <div className="flex items-center gap-4 border-b border-border-subtle px-4 py-4">
       {TABLE_COLUMN_WIDTHS.map((width, column) => (
         <Block
           key={column}
@@ -64,7 +64,7 @@ export function EstimateEditorSkeleton() {
       </ProductionRibbon>
 
       <Card className="mt-6 overflow-hidden" aria-hidden="true">
-        <div className="flex items-center gap-3 border-b border-border bg-surface-subtle px-4 py-3">
+        <div className="flex items-center gap-4 border-b border-border bg-surface-subtle px-4 py-4">
           {TABLE_COLUMN_WIDTHS.map((width, column) => (
             <Block
               key={column}

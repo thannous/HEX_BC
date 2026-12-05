@@ -15,14 +15,14 @@ export function ApprovalQueueSkeleton() {
         {Array.from({ length: 6 }).map((_, i) => (
           <div
             key={i}
-            className="space-y-3 rounded-lg border border-border bg-surface p-4 shadow-card sm:p-5"
+            data-slot="card" className="space-y-4 rounded-card border border-border bg-surface p-card shadow-card"
           >
             <div className="flex items-start justify-between">
               <Skeleton className="h-5 w-3/5" />
               <Skeleton className="h-5 w-10 rounded-full" />
             </div>
             <Skeleton className="h-4 w-2/5" />
-            <div className="flex gap-3">
+            <div className="flex gap-4">
               <Skeleton className="h-4 w-20" />
               <Skeleton className="h-4 w-16" />
               <Skeleton className="h-4 w-24" />

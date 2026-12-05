@@ -216,7 +216,7 @@ export function DashboardShell({
     >
       <a
         href="#dashboard-main-content"
-        className="sr-only fixed! left-3 top-3 z-[70] rounded-lg bg-surface px-4 py-3 font-semibold text-primary shadow-lg focus:not-sr-only focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-primary"
+        className="sr-only fixed! left-3 top-3 z-(--z-dialog) rounded-control bg-surface px-4 py-4 font-semibold text-primary shadow-lg focus:not-sr-only focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-primary"
       >
         Aller au contenu principal
       </a>
@@ -258,7 +258,7 @@ export function DashboardShell({
               <nav className="min-h-0 overflow-y-auto" aria-label="Menu principal">
                 {navGroups.map(group => (
                   <div key={group.key} className={styles.menuGroup}>
-                    {group.items.length > 1 && group.items[0]?.label !== group.label && <p className="px-3 font-semibold">{group.label}</p>}
+                    {group.items.length > 1 && group.items[0]?.label !== group.label && <p className="px-4 font-semibold">{group.label}</p>}
                     {group.items.map(item => {
                       const current = isDashboardNavPage(pathname, item.href, item.navId);
                       return (
@@ -342,7 +342,7 @@ export function DashboardShell({
           </div>
         ) : (
           <div hidden={showWorkbook}
-              className={`${styles.content} mx-auto w-full px-3 pb-6 sm:px-6 sm:pb-8 ${
+              className={`${styles.content} mx-auto w-full px-page pb-6 sm:pb-8 ${
                 isProductionWorkspace
                   ? "dashboard-workspace-content pt-0"
                   : "py-6 sm:py-8"
@@ -352,12 +352,12 @@ export function DashboardShell({
           </div>
         )}
         {hasAssistant && (showWorkbook || workbookVisited) ? (
-          <div hidden={!showWorkbook} className="mx-auto w-full px-3 py-6 sm:px-6 sm:py-8">
+          <div hidden={!showWorkbook} className="mx-auto w-full px-4 py-6 sm:px-6 sm:py-8">
             <WorkbookImportWorkspace visible={showWorkbook} />
           </div>
         ) : null}
         {!isToolWorkspace ? (
-            <footer className={cn("no-print mx-auto w-full px-3 pb-4 text-right text-micro font-medium tracking-wide text-subtle-foreground sm:px-6", styles.footer)}>
+            <footer className={cn("no-print mx-auto w-full px-4 pb-4 text-right text-micro font-medium tracking-wide text-subtle-foreground sm:px-6", styles.footer)}>
               <p
                 role="note"
                 aria-label={`Version de l'application ${appVersion}${

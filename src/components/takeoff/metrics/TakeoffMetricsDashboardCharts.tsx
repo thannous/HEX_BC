@@ -88,7 +88,7 @@ export function JobTrendChart({ trend }: { trend: TakeoffMetricsTrendPoint[] }) 
             y1={y}
             x2={chartWidth - 16}
             y2={y}
-            stroke="rgba(148, 163, 184, 0.25)"
+            className="stroke-border"
             strokeWidth="1"
           />
         );
@@ -155,7 +155,7 @@ export function TokenBreakdownBar({
   const outputWidth = (data.outputTokens / total) * barWidth;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <svg
         viewBox={`0 0 ${barWidth} ${barHeight}`}
         className="w-full"

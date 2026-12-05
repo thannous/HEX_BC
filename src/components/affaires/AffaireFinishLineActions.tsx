@@ -197,11 +197,11 @@ export function AffaireFinishLineActions({
   return (
     <div
       id="finish-line-output"
-      className="mt-4 rounded-2xl border border-border bg-surface-subtle/70 p-4 scroll-mt-24"
+      className="mt-4 rounded-card border border-border bg-surface-subtle/70 p-4 scroll-mt-24"
     >
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
             Documents et envoi
           </p>
         </div>
@@ -225,13 +225,13 @@ export function AffaireFinishLineActions({
       </div>
 
       {!currentVersion ? (
-        <div className="mt-4 rounded-xl border border-dashed border-border-strong bg-surface px-4 py-4">
+        <div className="mt-4 rounded-card border border-dashed border-border-strong bg-surface px-4 py-4">
           <p className="text-sm text-muted-foreground">
             Créez d&apos;abord une version de devis pour centraliser la sortie client.
           </p>
           <Link
             href={`/dashboard/estimates/new?projectId=${projectId}`}
-            className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary transition-colors hover:text-brand-blue-dark"
+            className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-primary transition-colors hover:text-brand-blue-dark"
           >
             Créer un devis
             <ArrowRightIcon aria-hidden="true" size={14} />
@@ -239,10 +239,10 @@ export function AffaireFinishLineActions({
         </div>
       ) : (
         <>
-          <div className="mt-4 grid gap-3 xl:grid-cols-3">
-            <article className="rounded-xl border border-border bg-surface p-4">
+          <div className="mt-4 grid gap-4 xl:grid-cols-3">
+            <article className="rounded-card border border-border bg-surface p-4">
               <p className="text-sm font-semibold text-foreground">PDF du devis</p>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+              <p className="mt-2 text-sm leading-normal text-muted-foreground">
                 {currentVersion.status === "draft"
                   ? `Préparez le PDF de la ${formatVersionLabel(currentVersion).toLowerCase()}, puis téléchargez-le une fois prêt.`
                   : `Téléchargez le PDF original de la ${formatVersionLabel(currentVersion).toLowerCase()} lorsqu’il est disponible.`}
@@ -273,14 +273,14 @@ export function AffaireFinishLineActions({
               </div>
               <Link
                 href={`/dashboard/estimates/${currentVersion.id}/print`}
-                className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary transition-colors hover:text-brand-blue-dark"
+                className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-primary transition-colors hover:text-brand-blue-dark"
               >
                 Voir la version imprimable
                 <ArrowRightIcon aria-hidden="true" size={14} />
               </Link>
               {pdfFeedback ? (
                 <p
-                  className={`mt-3 text-xs font-medium ${
+                  className={`mt-4 text-xs font-medium ${
                     pdfFeedback.tone === "error"
                       ? "text-danger"
                       : "text-success"
@@ -291,7 +291,7 @@ export function AffaireFinishLineActions({
               ) : null}
             </article>
 
-            <article className="rounded-xl border border-border bg-surface p-4">
+            <article className="rounded-card border border-border bg-surface p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm font-semibold text-foreground">
                   Email client
@@ -317,17 +317,17 @@ export function AffaireFinishLineActions({
                         : "En attente"}
                 </Badge>
               </div>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+              <p className="mt-2 text-sm leading-normal text-muted-foreground">
                 {sendActionState.note}
               </p>
               {submissionReadinessGroups.length > 0 ? (
-                <ul className="mt-3 flex flex-wrap gap-2" aria-label="Catégories de blocage pré-remise">
+                <ul className="mt-4 flex flex-wrap gap-2" aria-label="Catégories de blocage pré-remise">
                   {submissionReadinessGroups.map((group) => (
                     <li key={group.category}>
                       <Badge
                         variant={group.blockerCount > 0 ? "danger" : "warning"}
                         dot
-                        className="h-auto min-h-6 whitespace-normal py-0.5"
+                        className="h-auto min-h-6 whitespace-normal py-1"
                       >
                         {describeSubmissionReadinessGroup(group)}
                       </Badge>
@@ -351,7 +351,7 @@ export function AffaireFinishLineActions({
               {currentVersion.status === "draft" || currentVersion.status === "sent" ? (
                 <Link
                   href={`/dashboard/estimates/${currentVersion.id}`}
-                  className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary transition-colors hover:text-brand-blue-dark"
+                  className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-primary transition-colors hover:text-brand-blue-dark"
                 >
                   {currentVersion.status === "draft"
                     ? "Marquer envoyé sur la page du devis"
@@ -361,11 +361,11 @@ export function AffaireFinishLineActions({
               ) : null}
             </article>
 
-            <article className="rounded-xl border border-border bg-surface p-4">
+            <article className="rounded-card border border-border bg-surface p-4">
               <p className="text-sm font-semibold text-foreground">
                 Export BDC
               </p>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
+              <p className="mt-2 text-sm leading-normal text-muted-foreground">
                 Exporte la {formatVersionLabel(currentVersion).toLowerCase()} en BDC V1.1 sans quitter
                 l&apos;affaire.
               </p>
@@ -380,7 +380,7 @@ export function AffaireFinishLineActions({
                 </button>
               </div>
               {bdcError ? (
-                <p className="mt-3 text-xs font-medium text-danger" role="alert">
+                <p className="mt-4 text-xs font-medium text-danger" role="alert">
                   {bdcError}
                 </p>
               ) : null}

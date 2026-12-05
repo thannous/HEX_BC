@@ -110,7 +110,7 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
         </DialogHeader>
 
         {required.includes("dn_network") ? (
-          <FieldSet className="gap-3">
+          <FieldSet className="gap-4">
             <FieldLegend variant="label">{TAKEOFF_RULE_LABELS.dn_network}</FieldLegend>
             <p className="text-xs text-muted-foreground">Indiquez la gamme, le fabricant, le certificat et les conditions d’emploi qui justifient cette ligne.</p>
             <Field>
@@ -128,7 +128,7 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
         ) : null}
 
         {required.includes("scale_dimension") ? (
-          <FieldSet className="gap-3">
+          <FieldSet className="gap-4">
             <FieldLegend variant="label">{TAKEOFF_RULE_LABELS.scale_dimension}</FieldLegend>
             <p className="text-xs text-muted-foreground">Consultez la cote contradictoire sur le plan, puis indiquez la preuve utilisée pour retenir la quantité.</p>
             <Field>
@@ -145,7 +145,7 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
         ) : null}
 
         {required.includes("area_printed") ? (
-          <FieldSet className="gap-3">
+          <FieldSet className="gap-4">
             <FieldLegend variant="label">{TAKEOFF_RULE_LABELS.area_printed}</FieldLegend>
             {comparison ? (
               <p className="text-xs text-muted-foreground">
@@ -163,7 +163,7 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
             </Field>
             {comparison?.printed_basis ? (
               <p className="text-xs text-foreground-secondary">Base de la surface écrite · {RETAINED_SURFACE_BASES[comparison.printed_basis]}</p>
-            ) : <FieldSet className="gap-1.5">
+            ) : <FieldSet className="gap-2">
               <FieldLegend variant="label">Base de la surface écrite</FieldLegend>
               {Object.entries(RETAINED_SURFACE_BASES).map(([code, label]) => (
                 <label key={code} className="flex items-center gap-2 text-sm">
@@ -187,8 +187,8 @@ export function VerificationJustificationDialog({ item, busy, error, onClose, on
           </FieldSet>
         ) : null}
 
-        {error ? <Alert variant="danger" className="px-3 py-2 text-xs">{error}</Alert> : null}
-        {blocked && blocked !== error ? <Alert variant="warning" className="px-3 py-2 text-xs">{blocked}</Alert> : null}
+        {error ? <Alert variant="danger" className="px-4 py-2 text-xs">{error}</Alert> : null}
+        {blocked && blocked !== error ? <Alert variant="warning" className="px-4 py-2 text-xs">{blocked}</Alert> : null}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>Annuler</DialogClose>
           <Button disabled={busy || !accepted} onClick={() => { if (parsed.success && accepted) onConfirm(parsed.data); }}>Confirmer l’acceptation</Button>

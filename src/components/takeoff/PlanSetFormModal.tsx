@@ -75,7 +75,7 @@ export function PlanSetFormModal({
         </DialogClose>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <DialogBody>
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-2">
               <FieldLabel htmlFor="plan-set-name">Nom du jeu</FieldLabel>
               <Input
                 ref={nameInputRef}
@@ -89,7 +89,7 @@ export function PlanSetFormModal({
                 disabled={loading}
               />
             </div>
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-2">
               <FieldLabel htmlFor="plan-set-description">Description (optionnel)</FieldLabel>
               <Textarea
                 id="plan-set-description"

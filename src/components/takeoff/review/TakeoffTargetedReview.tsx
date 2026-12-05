@@ -108,7 +108,7 @@ const metres = (value: number) => `${new Intl.NumberFormat("fr-FR", { minimumFra
 
 /** A shortcut shown on its button; the button names it with aria-keyshortcuts, so it is not read twice. */
 function Kbd({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <kbd aria-hidden="true" className="ml-1.5 rounded border border-border bg-surface-subtle px-1 font-mono text-[10px] text-muted-foreground">{children}</kbd>;
+  return <kbd aria-hidden="true" className="ml-2 rounded-tag border border-border bg-surface-subtle px-1 font-mono text-micro text-muted-foreground">{children}</kbd>;
 }
 
 /**
@@ -672,7 +672,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   return (
     <div ref={rootRef} tabIndex={-1} className="flex h-full min-h-0 flex-col bg-surface-subtle focus:outline-none max-xl:overflow-y-auto">
       {itemListSend.element}
-      <header className="flex h-11 shrink-0 items-center gap-3 border-b border-border bg-surface px-4 max-sm:h-auto max-sm:min-h-11 max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-2">
+      <header className="flex h-11 shrink-0 items-center gap-4 border-b border-border bg-surface px-4 max-sm:h-auto max-sm:min-h-11 max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-2">
         <h1 className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <Target aria-hidden="true" className="size-4 text-primary" />
           Revue ciblée
@@ -681,7 +681,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           {job?.source_file_name ?? "Métré"}{job?.version_number ? ` · V${job.version_number}` : ""}{level ? ` · niveau ${level}` : ""}
         </span>
         {job ? (
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-2">
             <Badge size="sm" variant={counts.all - counts.uncertain > 0 ? "danger" : "success"}>
               {counts.all - counts.uncertain} rejetée{counts.all - counts.uncertain > 1 ? "s" : ""}
             </Badge>
@@ -727,7 +727,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       <div className="flex min-h-0 flex-1 max-xl:flex-none max-xl:flex-col">
         {leftOpen ? (
           <aside aria-label="Lignes à revoir" className="flex w-[340px] shrink-0 flex-col border-r border-border bg-surface max-xl:w-full max-xl:border-r-0 max-xl:border-b">
-            <div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-3">
+            <div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-4">
               <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Lignes à revoir</span>
               <IconButton label="Replier les lignes" size="icon-xs" variant="ghost" icon={<PanelLeftClose />} onClick={() => { setLeftOpen(false); rootRef.current?.focus(); }} />
             </div>
@@ -736,35 +736,35 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             {!readOnly ? <TargetedReviewBulkInclude displayed={displayedToInclude} estimated={estimatesToInclude}
               disabled={busy} fallbackFocus={() => listRef.current} onInclude={includeSelection} /> : null}
             {job && !versionId ? (
-              <p className="shrink-0 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
+              <p className="shrink-0 border-b border-border px-4 py-2 text-xs text-muted-foreground">
                 Un devis chiffré doit être rattaché au métré pour présélectionner des lignes.
               </p>
             ) : null}
             {keptLine ? (
-              <p role="status" className="shrink-0 border-b border-border bg-warning-light px-3 py-1.5 text-xs text-foreground-secondary">
+              <p role="status" className="shrink-0 border-b border-border bg-warning-light px-4 py-2 text-xs text-foreground-secondary">
                 {`« ${keptLine.item.designation} » ne correspond pas aux filtres : elle reste affichée ${
                   editingId === keptLine.item.id ? "pendant sa modification" : "tant qu’elle est ouverte"}.`}
               </p>
             ) : null}
             {!job ? (
-              <p className="flex items-center gap-2 px-3 py-3 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des lignes…</p>
+              <p className="flex items-center gap-2 px-4 py-4 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des lignes…</p>
             ) : pricingPending ? (
-              <p className="flex items-center gap-2 px-3 py-3 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des montants…</p>
+              <p className="flex items-center gap-2 px-4 py-4 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des montants…</p>
             ) : visible.length === 0 ? (
-              <p role="status" className="px-3 py-3 text-sm text-muted-foreground">
+              <p role="status" className="px-4 py-4 text-sm text-muted-foreground">
                 {counts.all === 0 ? "Aucune recommandation affichée. Vérifiez aussi la couverture du périmètre attendu." : "Aucune ligne pour ces filtres."}
               </p>
             ) : null}
             <ul ref={listRef} role="listbox" aria-label="Lignes à trancher" tabIndex={0} aria-keyshortcuts="ArrowUp ArrowDown E V F2 I"
               aria-activedescendant={current && !pricingPending ? `targeted-line-${current.item.id}` : undefined}
-              className="min-h-0 flex-1 divide-y divide-border-subtle overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring max-xl:max-h-72">
+              className="min-h-0 flex-1 divide-y divide-border-subtle overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-xl:max-h-72">
               {visible.map((line) => {
                 const selected = line.item.id === selectedId;
                 const first = line.rule_failures[0];
                 const hypothesis = isUndecidedHypothesis(line.item);
                 return (
                   <li key={line.item.id} id={`targeted-line-${line.item.id}`} role="option" aria-selected={selected}
-                    className={cn("cursor-pointer px-3 py-2 text-xs", selected ? "bg-primary/10" : "hover:bg-surface-subtle")}
+                    className={cn("cursor-pointer px-4 py-2 text-xs", selected ? "bg-primary/10" : "hover:bg-surface-subtle")}
                     onClick={() => { chooseReviewLine(line.item.id); setDraft(null); focusList(); }}>
                     <span className="flex items-start gap-2">
                       <span className="min-w-0 flex-1">
@@ -792,8 +792,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                 );
               })}
             </ul>
-            <div className="shrink-0 space-y-1.5 border-t border-border bg-surface p-3">
-              <p className="text-[11px] text-muted-foreground">
+            <div className="shrink-0 space-y-2 border-t border-border bg-surface p-4">
+              <p className="text-micro text-muted-foreground">
                 <Kbd>↑</Kbd><Kbd>↓</Kbd> ligne · <Kbd>E</Kbd> exclure · <Kbd>F2</Kbd> corriger · <Kbd>V</Kbd> accepter · <Kbd>Échap</Kbd> annuler
               </p>
               <Button className="w-full" size="lg" disabled={applyBlocker !== null} onClick={() => {
@@ -810,13 +810,13 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             </div>
           </aside>
         ) : (
-          <div className="flex w-10 shrink-0 flex-col items-center border-r border-border bg-surface pt-1 max-xl:w-full max-xl:items-end max-xl:border-r-0 max-xl:border-b max-xl:px-3">
+          <div className="flex w-10 shrink-0 flex-col items-center border-r border-border bg-surface pt-1 max-xl:w-full max-xl:items-end max-xl:border-r-0 max-xl:border-b max-xl:px-4">
             <IconButton label="Déplier les lignes" size="icon-xs" variant="ghost" icon={<PanelLeftOpen />} onClick={() => { setLeftOpen(true); requestFocusList(); }} />
           </div>
         )}
 
         <main aria-label="Plan et lecture vectorielle" className="flex min-w-0 flex-1 flex-col max-xl:flex-none">
-          <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-border bg-surface px-3 py-1.5 text-xs text-muted-foreground">
+          <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-border bg-surface px-4 py-2 text-xs text-muted-foreground">
             {current ? (
               <span className="min-w-0 truncate">
                 <span className="font-medium text-foreground">{current.item.designation}</span>
@@ -868,7 +868,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             <section aria-label="Décision sur la ligne"
               className="flex w-full min-w-0 shrink-0 flex-col bg-surface max-xl:border-t max-xl:border-border xl:w-(--decision-width)"
               style={{ "--decision-width": `${rightWidth}px` } as CSSProperties}>
-              <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3">
+              <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Décision</span>
                 <IconButton label="Replier le détail" size="icon-xs" variant="ghost" icon={<PanelRightClose />} className="ml-auto" onClick={() => { setRightOpen(false); focusList(); }} />
               </div>
@@ -899,12 +899,12 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                   partnerListed={(itemId) => review.lines.some((line) => line.item.id === itemId)}
                   partnerHref={targetedHref} />
               ) : (
-                <p className="px-3 py-3 text-sm text-muted-foreground">{job ? "Choisissez une ligne à revoir." : null}</p>
+                <p className="px-4 py-4 text-sm text-muted-foreground">{job ? "Choisissez une ligne à revoir." : null}</p>
               )}
             </section>
           </>
         ) : (
-          <div className="flex w-10 shrink-0 flex-col items-center border-l border-border bg-surface pt-1 max-xl:w-full max-xl:items-end max-xl:border-l-0 max-xl:border-t max-xl:px-3">
+          <div className="flex w-10 shrink-0 flex-col items-center border-l border-border bg-surface pt-1 max-xl:w-full max-xl:items-end max-xl:border-l-0 max-xl:border-t max-xl:px-4">
             <IconButton label="Déplier le détail" size="icon-xs" variant="ghost" icon={<PanelRightOpen />} onClick={() => { setRightOpen(true); focusList(); }} />
           </div>
         )}
@@ -1012,10 +1012,10 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
     && !item.rule_results?.some(failure => failure.code === "AREA_PRINTED_BASIS_TO_DECLARE" && failure.reason === reason));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3 text-sm max-xl:wrap-anywhere">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 text-sm max-xl:wrap-anywhere">
         <div className="space-y-1">
           <h2 className="text-base font-semibold text-foreground">{item.designation}</h2>
-          <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <Badge size="sm" variant={line.tier === "rejected" ? "danger" : "warning"}>{line.tier === "rejected" ? "Rejetée" : line.arrival ? "À inclure" : hypothesis ? "Hypothèse" : "Incertaine"}</Badge>
             {line.arrival ? <span>{TARGETED_REVIEW_CATEGORY_LABELS[line.arrival.category]}</span> : null}
             <span>Confiance {({ high: "élevée", medium: "moyenne", low: "faible" } as const)[confidence.level]}</span>
@@ -1023,7 +1023,7 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
             {item.is_verified ? <Badge size="sm" variant="info">Acceptée</Badge> : null}
           </p>
           {confidenceReasons.length > 0 ? (
-            <ul aria-label="Raisons du niveau de confiance" className="list-disc space-y-0.5 pl-5 text-xs text-foreground-secondary">
+            <ul aria-label="Raisons du niveau de confiance" className="list-disc space-y-1 pl-6 text-xs text-foreground-secondary">
               {confidenceReasons.map((reason) => <li key={reason}>{reason}</li>)}
             </ul>
           ) : null}
@@ -1093,13 +1093,13 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
           ))}
           <ul className="space-y-2">
             {line.rule_failures.map((failure) => (
-              <li key={failure.rule} className="rounded-md border border-danger-border bg-danger-light px-2 py-1.5">
-                <p className="flex flex-wrap items-center gap-1.5">
+              <li key={failure.rule} className="rounded-control border border-danger-border bg-danger-light px-2 py-2">
+                <p className="flex flex-wrap items-center gap-2">
                   <span className="font-medium text-foreground">{TAKEOFF_RULE_LABELS[failure.rule]}</span>
-                  {!fromMeasure && <code className="rounded bg-surface px-1 font-mono text-[11px] text-muted-foreground">{failure.code}</code>}
+                  {!fromMeasure && <code className="rounded-tag bg-surface px-1 font-mono text-micro text-muted-foreground">{failure.code}</code>}
                 </p>
-                <p className="mt-0.5 text-xs text-foreground-secondary">{failure.reason}</p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">{alternative ? "Lecture non retenue au devis." : failure.acceptable
+                <p className="mt-1 text-xs text-foreground-secondary">{failure.reason}</p>
+                <p className="mt-1 text-micro text-muted-foreground">{alternative ? "Lecture non retenue au devis." : failure.acceptable
                   ? acceptanceReasonRule(failure) ? "Accepter (V) exige un motif." : "Accepter (V) lève cet échec."
                   : failure.code === "DN_NETWORK_MATERIAL_BLOCKED" ? "Bloqué : V ne lève pas cet échec. Forçage administrateur uniquement."
                     : failure.code === "SCALE_DIMENSION_SCOPE_UNLOCATED" ? "Surface à situer sur le plan pour retenir la quantité."
@@ -1149,7 +1149,7 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
             {guidance.partners.length > 0 ? (
               <ul aria-label="Lignes des autres zones" className="space-y-1">
                 {guidance.partners.map((partner) => (
-                  <li key={partner.item_id} className="flex items-center gap-2 rounded-md border border-border px-2 py-1 text-xs">
+                  <li key={partner.item_id} className="flex items-center gap-2 rounded-control border border-border px-2 py-1 text-xs">
                     <Badge size="sm" variant="outline">{partner.zone ?? "Autre page"}</Badge>
                     <span className="min-w-0 flex-1 truncate" title={partner.designation}>{partner.designation}</span>
                     {partner.plan ? <Badge size="sm" variant="outline">{partner.plan === "enlarged" ? "Plan agrandi" : "Plan d’ensemble"}</Badge> : null}
@@ -1220,14 +1220,14 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
 
         {!fromMeasure && <details className="text-xs">
           <summary className="cursor-pointer text-muted-foreground">Résultats des règles (JSON)</summary>
-          <pre className="mt-1 max-h-64 overflow-auto rounded-md border border-border bg-surface-subtle p-2 font-mono text-[11px] leading-snug">
+          <pre className="mt-1 max-h-64 overflow-auto rounded-control border border-border bg-surface-subtle p-2 font-mono text-micro leading-snug">
             {JSON.stringify({ rule_results: item.rule_results ?? [], rules_stale: item.rules_stale ?? false, rules_evaluated_at: item.rules_evaluated_at ?? null }, null, 2)}
           </pre>
         </details>}
       </div>
 
-      <div className="shrink-0 space-y-2 border-t border-border bg-surface p-3">
-        {error ? <Alert variant="danger" className="px-3 py-2 text-xs">{error}</Alert> : null}
+      <div className="shrink-0 space-y-2 border-t border-border bg-surface p-4">
+        {error ? <Alert variant="danger" className="px-4 py-2 text-xs">{error}</Alert> : null}
         {readOnly ? <p className="text-xs text-muted-foreground">Ce métré est accessible en lecture seule.</p> : null}
         <div role="toolbar" aria-label="Décisions" className="flex flex-wrap gap-2">
           <Button size="sm" variant="danger" disabled={disabled} onClick={onExclude} aria-keyshortcuts="E">Exclure<Kbd>E</Kbd></Button>

@@ -237,7 +237,7 @@ export function OnlineBasket({ orderId }: Readonly<{ orderId: string }>) {
                   </label>
                 ))}
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-4">
                 <label className="space-y-1 text-sm">Port HT<Input inputMode="decimal" value={shipping} disabled={phase !== null} onChange={(event) => setShipping(event.target.value)} /></label>
                 <label className="space-y-1 text-sm">Remise HT<Input inputMode="decimal" value={discount} disabled={phase !== null} onChange={(event) => setDiscount(event.target.value)} /></label>
               </div>

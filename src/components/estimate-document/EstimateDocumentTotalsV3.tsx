@@ -19,7 +19,7 @@ export function EstimateDocumentTotalsV3({
 }: Readonly<{ footer: EstimateV3DocumentFooter; currency: SupportedEstimateCurrency }>) {
   return (
     <div className="mb-8 flex justify-end print:mb-4">
-      <dl className="w-full max-w-[360px] overflow-hidden rounded-xl border border-border" data-testid="estimate-v3-document-totals">
+      <dl className="w-full max-w-[360px] overflow-hidden rounded-card border border-border" data-testid="estimate-v3-document-totals">
         {buildEstimateV3FooterRows(footer, currency).map((row) =>
           row.emphasis === "net" ? (
             <div key={row.key} className="flex items-center justify-between gap-4 bg-brand-blue px-5 py-3 print-color-adjust">

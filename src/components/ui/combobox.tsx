@@ -211,11 +211,11 @@ function Combobox({
           aria-labelledby={ariaLabelledBy}
           aria-describedby={ariaDescribedBy}
           aria-invalid={ariaInvalid || undefined}
-          className={cn(controlSurface, controlSizes[size], "w-full pr-10", inputClassName)}
+          className={cn(controlSurface, controlSizes[size], "w-full pr-12", inputClassName)}
         />
         <ComboboxPrimitive.ComboboxTrigger
           aria-label="Afficher les suggestions"
-          className="absolute top-1/2 right-1.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+          className="absolute top-1/2 right-1.5 flex size-7 -translate-y-1/2 items-center justify-center rounded-control text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
         >
           {isLoading ? (
             <Loader2Icon aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
@@ -228,12 +228,12 @@ function Combobox({
       {/* UI SDK opens the list in the top layer: no z-index. */}
       <ComboboxPrimitive.ComboboxContent
         sideOffset={4}
-        className="max-h-[min(var(--available-height),18rem)] w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-dropdown duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 motion-reduce:animate-none"
+        className="max-h-[min(var(--available-height),18rem)] w-(--anchor-width) max-w-(--available-width) origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-control border border-border bg-popover p-1 text-popover-foreground shadow-dropdown duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 motion-reduce:animate-none"
       >
-        <ComboboxPrimitive.ComboboxStatus className="px-3 py-2 text-sm text-muted-foreground empty:hidden">
+        <ComboboxPrimitive.ComboboxStatus className="px-4 py-2 text-sm text-muted-foreground empty:hidden">
           {isLoading ? loadingMessage : null}
         </ComboboxPrimitive.ComboboxStatus>
-        <ComboboxPrimitive.ComboboxEmpty className="px-3 py-2 text-sm text-muted-foreground empty:hidden">
+        <ComboboxPrimitive.ComboboxEmpty className="px-4 py-2 text-sm text-muted-foreground empty:hidden">
           {(state) => (state.empty && !isLoading && creatable === null ? emptyMessage : null)}
         </ComboboxPrimitive.ComboboxEmpty>
         <ComboboxPrimitive.ComboboxList className="outline-none">
@@ -247,7 +247,7 @@ function Combobox({
                     value={item.value}
                     label={option?.label ?? item.value}
                     disabled={option?.disabled}
-                    className="relative flex cursor-default items-center gap-2 rounded-md py-2 pr-8 pl-3 text-sm text-foreground outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:text-subtle-foreground data-[highlighted]:bg-muted data-[selected]:font-medium"
+                    className="relative flex cursor-default items-center gap-2 rounded-control py-2 pr-8 pl-4 text-sm text-foreground outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:text-subtle-foreground data-[highlighted]:bg-muted data-[selected]:font-medium"
                   >
                     <span className="min-w-0 flex-1 break-words">{option?.label ?? item.value}</span>
                     <ComboboxPrimitive.ComboboxItemIndicator className="absolute right-2 flex size-4 items-center justify-center text-primary">
@@ -263,7 +263,7 @@ function Combobox({
                     onCreate?.(creatable)
                     setQuery("")
                   }}
-                  className="relative flex cursor-default items-center gap-2 rounded-md py-2 pr-3 pl-3 text-sm font-medium text-primary outline-none select-none data-[highlighted]:bg-muted"
+                  className="relative flex cursor-default items-center gap-2 rounded-control py-2 pr-4 pl-4 text-sm font-medium text-primary outline-none select-none data-[highlighted]:bg-muted"
                 >
                   <PlusIcon aria-hidden="true" className="size-4 shrink-0" />
                   <span className="min-w-0 flex-1 break-words">{createLabel(creatable)}</span>

@@ -71,11 +71,11 @@ export function EstimateChecklist({
 
   return (
     <aside
-      className="h-fit w-full rounded-lg border border-border bg-surface p-4 shadow-card xl:sticky xl:top-4"
+      data-slot="card" className="h-fit w-full rounded-card border border-border bg-surface p-card shadow-card xl:sticky xl:top-4"
       data-testid="estimate-checklist"
       aria-labelledby="estimate-finalization-title"
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h2
             id="estimate-finalization-title"
@@ -83,7 +83,7 @@ export function EstimateChecklist({
           >
             Finalisation
           </h2>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+          <p className="mt-1 text-xs leading-reading text-muted-foreground">
             Les points à traiter avant l’envoi du devis.
           </p>
         </div>
@@ -92,7 +92,7 @@ export function EstimateChecklist({
         </Badge>
       </div>
 
-      <div className="mt-4 flex items-baseline justify-between gap-3">
+      <div className="mt-4 flex items-baseline justify-between gap-4">
         <p className="text-sm font-semibold text-foreground">
           {checklist.completedCount}/{checklist.totalCount} critères validés
         </p>
@@ -140,13 +140,13 @@ export function EstimateChecklist({
       {primaryIssue ? (
         <div
           className={cn(
-            "mt-4 rounded-lg border p-3",
+            "mt-4 rounded-control border p-4",
             STATUS_PANEL_CLASSNAME[primaryIssue.status],
           )}
         >
           <p
             className={cn(
-              "text-xs font-semibold uppercase tracking-[0.12em]",
+              "text-xs font-semibold uppercase tracking-widest",
               STATUS_TEXT_CLASSNAME[primaryIssue.status],
             )}
           >
@@ -155,14 +155,14 @@ export function EstimateChecklist({
           <p className="mt-1 text-sm font-semibold text-foreground">
             {primaryIssue.label}
           </p>
-          <p className="mt-1 text-xs leading-5 text-foreground-secondary">
+          <p className="mt-1 text-xs leading-reading text-foreground-secondary">
             {primaryIssue.description}
           </p>
           <Button
             type="button"
             variant="outline"
             size="md"
-            className="mt-3 min-h-11 w-full"
+            className="mt-4 min-h-11 w-full"
             onClick={() => onCriterionClick(primaryIssue)}
           >
             {primaryIssue.targetItemId
@@ -173,8 +173,8 @@ export function EstimateChecklist({
       ) : null}
 
       {anomalyCount > 0 ? (
-        <div className="mt-3 rounded-lg border border-warning-border bg-warning-subtle p-3">
-          <div className="flex items-baseline justify-between gap-3">
+        <div className="mt-4 rounded-control border border-warning-border bg-warning-subtle p-4">
+          <div className="flex items-baseline justify-between gap-4">
             <p className="text-sm font-semibold text-foreground">
               {anomalyCount} {pluralize(anomalyCount, "anomalie")}
             </p>
@@ -191,7 +191,7 @@ export function EstimateChecklist({
             type="button"
             variant="outline"
             size="md"
-            className="mt-3 min-h-11 w-full"
+            className="mt-4 min-h-11 w-full"
             onClick={onShowAnomalies}
           >
             Afficher les lignes concernées
@@ -199,7 +199,7 @@ export function EstimateChecklist({
         </div>
       ) : null}
 
-      <p className="mt-4 rounded-lg bg-surface-subtle px-3 py-2 text-xs leading-5 text-muted-foreground">
+      <p className="mt-4 rounded-control bg-surface-subtle px-4 py-2 text-xs leading-reading text-muted-foreground">
         Le contrôle complet sera relancé lors de l’envoi.
       </p>
 
@@ -207,7 +207,7 @@ export function EstimateChecklist({
         type="button"
         variant="ghost"
         size="md"
-        className="mt-3 min-h-11 w-full justify-between"
+        className="mt-4 min-h-11 w-full justify-between"
         onClick={onToggleCollapsed}
         aria-expanded={!isCollapsed}
         aria-controls="estimate-finalization-criteria"
@@ -224,11 +224,11 @@ export function EstimateChecklist({
             <div
               key={criterion.key}
               className={cn(
-                "rounded-lg border px-3 py-2",
+                "rounded-control border px-4 py-2",
                 STATUS_PANEL_CLASSNAME[criterion.status],
               )}
             >
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <p
                     className={cn(
@@ -238,7 +238,7 @@ export function EstimateChecklist({
                   >
                     {criterion.label}
                   </p>
-                  <p className="mt-0.5 text-xs leading-5 text-foreground-secondary">
+                  <p className="mt-1 text-xs leading-reading text-foreground-secondary">
                     {criterion.description}
                   </p>
                 </div>

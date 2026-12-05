@@ -118,8 +118,8 @@ function EvidenceCard({
   evidence: TakeoffLineEvidence;
 }) {
   return (
-    <article className="rounded-xl border border-border bg-surface p-4 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <article className="rounded-card border border-border bg-surface p-4 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold text-foreground">{evidence.label}</p>
@@ -147,18 +147,18 @@ function EvidenceCard({
       </div>
 
       {evidence.note ? (
-        <p className="mt-3 text-sm leading-6 text-foreground-secondary">{evidence.note}</p>
+        <p className="mt-4 text-sm leading-normal text-foreground-secondary">{evidence.note}</p>
       ) : null}
 
       {(evidence.supersedes_evidence_id || evidence.replaced_by_evidence_id) ? (
-        <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
+        <div className="mt-4 flex flex-wrap gap-2 text-xs text-muted-foreground">
           {evidence.supersedes_evidence_id ? (
-            <span className="rounded-full bg-muted px-2.5 py-1">
+            <span className="rounded-full bg-muted px-2 py-1">
               Remplace {evidence.supersedes_evidence_id.slice(0, 8)}
             </span>
           ) : null}
           {evidence.replaced_by_evidence_id ? (
-            <span className="rounded-full bg-muted px-2.5 py-1">
+            <span className="rounded-full bg-muted px-2 py-1">
               Remplacée par {evidence.replaced_by_evidence_id.slice(0, 8)}
             </span>
           ) : null}
@@ -176,16 +176,16 @@ function EvidenceKindSection({
   entries: TakeoffLineEvidence[];
 }) {
   return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+    <section className="space-y-4">
+      <div className="flex items-center justify-between gap-4">
+        <h3 className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">
           {EVIDENCE_KIND_LABELS[kind]}s
         </h3>
         <Badge variant="neutral" size="sm">
           {entries.length}
         </Badge>
       </div>
-      <div className="space-y-3">
+      <div className="space-y-4">
         {entries.map((evidence) => (
           <EvidenceCard key={evidence.evidence_id} evidence={evidence} />
         ))}
@@ -312,12 +312,12 @@ export function TakeoffLineEvidencePanel({
         data-testid="takeoff-line-evidence-panel"
       >
         <div
-          className="border-b border-border bg-surface-subtle px-5 py-5 pr-14 sm:px-6 sm:pr-14"
+          className="border-b border-border bg-surface-subtle px-6 py-6 pr-(--reserve-dialog-close) sm:px-6 sm:pr-(--reserve-dialog-close)"
           data-testid="takeoff-line-evidence-panel-header"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
-              <p className="text-xs tracking-[0.14em] text-muted-foreground uppercase">
+              <p className="text-xs tracking-widest text-muted-foreground uppercase">
                 {surfaceLabel}
               </p>
               <SheetTitle className="mt-2 text-xl font-semibold break-words">
@@ -337,20 +337,20 @@ export function TakeoffLineEvidencePanel({
             </Button>
           </div>
 
-          <dl className="mt-4 grid gap-3 sm:grid-cols-3">
-            <div className="rounded-lg border border-border-subtle bg-surface p-3">
+          <dl className="mt-4 grid gap-4 sm:grid-cols-3">
+            <div className="rounded-control border border-border-subtle bg-surface p-4">
               <dt className="text-xs text-muted-foreground">Actives</dt>
               <dd className="mt-1 text-lg font-semibold text-foreground">
                 {panelData?.evidences.length ?? 0}
               </dd>
             </div>
-            <div className="rounded-lg border border-border-subtle bg-surface p-3">
+            <div className="rounded-control border border-border-subtle bg-surface p-4">
               <dt className="text-xs text-muted-foreground">Historique</dt>
               <dd className="mt-1 text-lg font-semibold text-foreground">
                 {panelData?.history.length ?? 0}
               </dd>
             </div>
-            <div className="rounded-lg border border-border-subtle bg-surface p-3">
+            <div className="rounded-control border border-border-subtle bg-surface p-4">
               <dt className="text-xs text-muted-foreground">Analyse</dt>
               <dd className="mt-1 font-mono text-sm font-semibold text-foreground">
                 {jobId.slice(0, 8)}
@@ -359,11 +359,11 @@ export function TakeoffLineEvidencePanel({
           </dl>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain bg-surface-subtle px-5 py-5 sm:px-6">
+        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain bg-surface-subtle px-6 py-6 sm:px-6">
           {isLoading && panelData === null ? (
             <div
               role="status"
-              className="rounded-xl border border-dashed border-border bg-surface p-5 text-sm text-muted-foreground"
+              className="rounded-card border border-dashed border-border bg-surface p-6 text-sm text-muted-foreground"
             >
               Chargement des preuves détaillées…
             </div>
@@ -372,7 +372,7 @@ export function TakeoffLineEvidencePanel({
           {error ? <Alert variant="danger">{error}</Alert> : null}
 
           {hasNoEvidence ? (
-            <div className="rounded-xl border border-dashed border-border bg-surface p-5 text-sm text-muted-foreground">
+            <div className="rounded-card border border-dashed border-border bg-surface p-6 text-sm text-muted-foreground">
               Aucune preuve détaillée n&apos;est disponible pour cette ligne.
             </div>
           ) : null}
@@ -380,7 +380,7 @@ export function TakeoffLineEvidencePanel({
           {panelData !== null ? (
             <>
               <section className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                   <h3 className="text-base font-semibold text-foreground">
                     Preuves actives
                   </h3>
@@ -388,7 +388,7 @@ export function TakeoffLineEvidencePanel({
                     Les faits, hypothèses et inférences encore validés pour la ligne.
                   </p>
                 </div>
-                <div className="space-y-5">
+                <div className="space-y-6">
                   {EVIDENCE_KIND_ORDER.map((kind) =>
                     activeEvidenceByKind[kind].length > 0 ? (
                       <EvidenceKindSection
@@ -399,7 +399,7 @@ export function TakeoffLineEvidencePanel({
                     ) : null
                   )}
                   {panelData.evidences.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-border bg-surface p-5 text-sm text-muted-foreground">
+                    <div className="rounded-card border border-dashed border-border bg-surface p-6 text-sm text-muted-foreground">
                       Aucune preuve active.
                     </div>
                   ) : null}
@@ -407,7 +407,7 @@ export function TakeoffLineEvidencePanel({
               </section>
 
               <section className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                   <h3 className="text-base font-semibold text-foreground">
                     Historique
                   </h3>
@@ -416,11 +416,11 @@ export function TakeoffLineEvidencePanel({
                   </p>
                 </div>
                 {panelData.history.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-border bg-surface p-5 text-sm text-muted-foreground">
+                  <div className="rounded-card border border-dashed border-border bg-surface p-6 text-sm text-muted-foreground">
                     Aucun historique sur cette ligne.
                   </div>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="space-y-4">
                     {panelData.history.map((evidence) => (
                       <EvidenceCard key={evidence.evidence_id} evidence={evidence} />
                     ))}

@@ -99,7 +99,7 @@ const CONFIDENCE_LABELS: Record<VersionZeroReviewLine["confidenceLabel"], string
 
 /** Native checkbox kept for keyboard and Playwright `check()`. */
 const NATIVE_CHECKBOX_CLASS =
-  "size-4 shrink-0 cursor-pointer rounded-sm accent-primary disabled:cursor-not-allowed disabled:opacity-50";
+  "size-4 shrink-0 cursor-pointer rounded-tag accent-primary disabled:cursor-not-allowed disabled:opacity-50";
 
 function confidenceText(value: number) {
   return `${Math.round(value * 100)}\u00a0%`;
@@ -341,9 +341,9 @@ export function VersionZeroDraftDialog({
         className="max-h-[92dvh] gap-0 overflow-hidden p-0 sm:max-w-6xl sm:p-0"
         data-testid="version-zero-draft-dialog"
       >
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-5 py-4 sm:px-6 sm:py-5">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-6 py-4 sm:px-6 sm:py-6">
           <DialogHeader className="min-w-0 flex-1 gap-2 pr-0">
-            <Badge variant="warning" className="tracking-[0.18em] uppercase">
+            <Badge variant="warning" className="tracking-widest uppercase">
               IA – à revoir
             </Badge>
             <DialogTitle>Version zéro assistée</DialogTitle>
@@ -362,7 +362,7 @@ export function VersionZeroDraftDialog({
           </Button>
         </div>
 
-        <DialogBody className="relative min-h-0 flex-1 gap-0 overflow-y-auto px-5 py-5 sm:px-6">
+        <DialogBody className="relative min-h-0 flex-1 gap-0 overflow-y-auto px-6 py-6 sm:px-6">
           {errorMessage ? (
             <Alert variant="danger" className="mb-4">
               {errorMessage}
@@ -370,10 +370,10 @@ export function VersionZeroDraftDialog({
           ) : null}
 
           {!review ? (
-            <div className="space-y-5">
+            <div className="space-y-6">
               <section
                 aria-labelledby="version-zero-generation-title"
-                className="rounded-lg border border-border bg-surface-subtle p-5"
+                className="rounded-control border border-border bg-surface-subtle p-6"
               >
                 <div className="space-y-1">
                   <h3
@@ -395,7 +395,7 @@ export function VersionZeroDraftDialog({
                         <label
                           key={lot}
                           className={cn(
-                            "flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm",
+                            "flex cursor-pointer items-center gap-4 rounded-control border px-4 py-2 text-sm",
                             checked
                               ? "border-success-border bg-success-subtle text-success"
                               : "border-border bg-surface text-foreground-secondary"
@@ -424,7 +424,7 @@ export function VersionZeroDraftDialog({
                     <EstimateDraftAiSettings settings={aiSettings} locked={isBusy || isMutationBlocked} />
                   </div>
                 ) : null}
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
                   <p className="text-sm text-muted-foreground">
                     Provenance : brief confirmé
                     {summary?.confirmedBriefId ? ` (${summary.confirmedBriefId})` : ""}.
@@ -450,8 +450,8 @@ export function VersionZeroDraftDialog({
               </section>
             </div>
           ) : (
-            <div className="space-y-5">
-              <dl className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
+            <div className="space-y-6">
+              <dl className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
                 <StatTile label="Lignes" value={review.draft.counts.lines} />
                 <StatTile
                   label="En attente"
@@ -475,7 +475,7 @@ export function VersionZeroDraftDialog({
                 <Alert variant="info">La structure a été déduite des sources disponibles.</Alert>
               ) : null}
               {review.draft.summaryText ? (
-                <p className="rounded-lg border border-border bg-surface-subtle px-4 py-3 text-sm text-foreground-secondary">
+                <p className="rounded-control border border-border bg-surface-subtle px-4 py-4 text-sm text-foreground-secondary">
                   Inférence : {review.draft.summaryText}
                 </p>
               ) : null}
@@ -491,7 +491,7 @@ export function VersionZeroDraftDialog({
                     type="button"
                     aria-pressed={filter === filterKey}
                     className={cn(
-                      "rounded-full border px-3 py-1.5 text-sm transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      "rounded-full border px-4 py-2 text-sm transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                       filter === filterKey
                         ? "border-primary bg-primary/10 font-medium text-primary"
                         : "border-border bg-surface text-foreground-secondary hover:bg-surface-subtle"
@@ -505,8 +505,8 @@ export function VersionZeroDraftDialog({
 
               <div className="space-y-4">
                 {visibleLots.map((lot) => (
-                  <Card key={lot.id} className="p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+                  <Card key={lot.id} className="p-card">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-lg font-semibold text-foreground">
@@ -528,11 +528,11 @@ export function VersionZeroDraftDialog({
                     </div>
 
                     {lot.riskSignals.length > 0 ? (
-                      <div className="mt-3 flex flex-wrap gap-2">
+                      <div className="mt-4 flex flex-wrap gap-2">
                         {lot.riskSignals.map((signal) => (
                           <span
                             key={signal}
-                            className="rounded-full border border-danger-border bg-danger-subtle px-2.5 py-1 text-xs text-danger"
+                            className="rounded-full border border-danger-border bg-danger-subtle px-2 py-1 text-xs text-danger"
                           >
                             Risque : {signal}
                           </span>
@@ -540,7 +540,7 @@ export function VersionZeroDraftDialog({
                       </div>
                     ) : null}
 
-                    <div className="mt-4 space-y-3">
+                    <div className="mt-4 space-y-4">
                       {lot.lines.map((line) => {
                         const edits = editingByLineId[line.id] ?? {
                           title: line.effective.title,
@@ -555,9 +555,9 @@ export function VersionZeroDraftDialog({
                         return (
                           <article
                             key={line.id}
-                            className="rounded-lg border border-border bg-surface-subtle p-4"
+                            className="rounded-control border border-border bg-surface-subtle p-4"
                           >
-                            <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center justify-between gap-4">
                               <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <h4 className="font-semibold text-foreground">
@@ -613,8 +613,8 @@ export function VersionZeroDraftDialog({
                               </div>
                             </div>
 
-                            <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                              <div className="space-y-1.5">
+                            <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                              <div className="space-y-2">
                                 <FieldLabel htmlFor={`version-zero-title-${line.id}`}>
                                   Libellé
                                 </FieldLabel>
@@ -635,7 +635,7 @@ export function VersionZeroDraftDialog({
                                   }
                                 />
                               </div>
-                              <div className="space-y-1.5">
+                              <div className="space-y-2">
                                 <FieldLabel htmlFor={`version-zero-description-${line.id}`}>
                                   Description
                                 </FieldLabel>
@@ -656,7 +656,7 @@ export function VersionZeroDraftDialog({
                                   }
                                 />
                               </div>
-                              <div className="space-y-1.5">
+                              <div className="space-y-2">
                                 <FieldLabel htmlFor={`version-zero-quantity-${line.id}`}>
                                   Quantité
                                 </FieldLabel>
@@ -678,7 +678,7 @@ export function VersionZeroDraftDialog({
                                   }
                                 />
                               </div>
-                              <div className="space-y-1.5">
+                              <div className="space-y-2">
                                 <FieldLabel htmlFor={`version-zero-unit-${line.id}`}>
                                   Unité
                                 </FieldLabel>
@@ -701,8 +701,8 @@ export function VersionZeroDraftDialog({
                               </div>
                             </div>
 
-                            <div className="mt-4 grid gap-3 lg:grid-cols-2">
-                              <div className="rounded-lg border border-border bg-surface p-3 text-sm text-foreground-secondary">
+                            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                              <div className="rounded-control border border-border bg-surface p-4 text-sm text-foreground-secondary">
                                 <p className="font-medium text-foreground">Faits</p>
                                 <ul className="mt-2 space-y-1">
                                   {line.facts.map((entry) => (
@@ -710,7 +710,7 @@ export function VersionZeroDraftDialog({
                                   ))}
                                 </ul>
                               </div>
-                              <div className="rounded-lg border border-border bg-surface p-3 text-sm text-foreground-secondary">
+                              <div className="rounded-control border border-border bg-surface p-4 text-sm text-foreground-secondary">
                                 <p className="font-medium text-foreground">Hypothèses / inférences</p>
                                 <ul className="mt-2 space-y-1">
                                   {[...line.hypotheses, ...line.inferences].map((entry) => (
@@ -721,11 +721,11 @@ export function VersionZeroDraftDialog({
                             </div>
 
                             {line.missingSignals.length > 0 ? (
-                              <div className="mt-3 flex flex-wrap gap-2">
+                              <div className="mt-4 flex flex-wrap gap-2">
                                 {line.missingSignals.map((signal) => (
                                   <span
                                     key={signal}
-                                    className="rounded-full border border-warning-border bg-warning-subtle px-2.5 py-1 text-xs text-warning"
+                                    className="rounded-full border border-warning-border bg-warning-subtle px-2 py-1 text-xs text-warning"
                                   >
                                     Manquant : {signal}
                                   </span>
@@ -740,7 +740,7 @@ export function VersionZeroDraftDialog({
                 ))}
               </div>
 
-              <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface py-4">
+              <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-4 border-t border-border bg-surface py-4">
                 <p className="text-sm text-muted-foreground">
                   Fait : la matérialisation reste bloquée tant qu&apos;il reste des lignes en attente.
                 </p>
@@ -772,7 +772,7 @@ function StatTile({
   valueClassName?: string;
 }) {
   return (
-    <Card className="p-4">
+    <Card className="p-card">
       <dt className="text-xs tracking-wide text-muted-foreground uppercase">{label}</dt>
       <dd className={cn("mt-1 text-2xl font-semibold text-foreground tabular-nums", valueClassName)}>
         {value}

@@ -24,7 +24,7 @@ export function MarginTiersExplanation({
     : 1.2;
 
   return (
-    <div className="my-3 space-y-2 text-sm text-foreground-secondary">
+    <div className="my-4 space-y-2 text-sm text-foreground-secondary">
       <p>
         Le coût total HT des lignes, avant marge, détermine le seuil atteint.
         Le coefficient de ce seuil s’applique à l’ensemble des lignes du devis.

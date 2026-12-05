@@ -233,8 +233,8 @@ function SupplierGroupCard({
     );
 
   return (
-    <div role="group" aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-lg border border-border bg-surface p-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+    <div role="group" aria-labelledby={headingId} className="min-w-0 space-y-4 rounded-control border border-border bg-surface p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h3 id={headingId} className="min-w-0 break-words text-base font-semibold text-foreground">
           {group.supplierName}
         </h3>
@@ -303,7 +303,7 @@ function SupplierGroupCard({
           )}
         </>
       ) : (
-        <ul className="list-disc space-y-0.5 pl-5 text-sm text-foreground">
+        <ul className="list-disc space-y-1 pl-6 text-sm text-foreground">
           {pending.map((line) => (
             <li key={line.id} className="break-words">{lineTitle(line)}</li>
           ))}
@@ -350,7 +350,7 @@ function QuoteFiles({
   };
 
   return (
-    <div className="min-w-0 space-y-1.5">
+    <div className="min-w-0 space-y-2">
       {/* Without a file, said on the title's own line. */}
       <p className="text-sm text-foreground">
         <span className="font-semibold">Pièces du devis</span>
@@ -364,7 +364,7 @@ function QuoteFiles({
                 href={materialRequestFileUrl(editor.projectId, editor.requestId, file.id)}
                 // Served as an attachment: the browser saves it under its own name and opens it from there.
                 download={file.file_name}
-                className="inline-flex min-w-0 items-center gap-1 break-all text-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+                className="inline-flex min-w-0 items-center gap-1 break-all text-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <FileText aria-hidden="true" className="size-4 shrink-0" />
                 {file.file_name}
@@ -530,15 +530,15 @@ function QuotePriceEntry({
       // tint of its cell (a halo around the field in a card). A quote only asked for expects no price yet.
       title={missing ? "Prix à renseigner." : undefined}
       className={cn(
-        "min-w-0 space-y-1 md:sheet-cell md:space-y-0 md:p-0! md:[&_p]:px-3 md:[&_p]:pb-1.5",
-        missing && "rounded-md bg-warning-light max-md:-m-1.5 max-md:p-1.5 md:rounded-none",
+        "min-w-0 space-y-1 md:sheet-cell md:space-y-0 md:p-0! md:[&_p]:px-4 md:[&_p]:pb-2",
+        missing && "rounded-control bg-warning-light max-md:-m-2 max-md:p-2 md:rounded-none",
       )}
     >
       {/* From 768 px the column « PU HT » names it: the label stays for a card and for a screen reader. */}
       <label htmlFor={inputId} className="block text-xs text-muted-foreground md:sr-only">
         Prix unitaire HT
       </label>
-      <div className="flex min-w-0 items-start gap-1.5 md:items-stretch md:gap-0">
+      <div className="flex min-w-0 items-start gap-2 md:items-stretch md:gap-0">
         <div className="min-w-0 flex-1">
           <CentsField
             id={inputId}
@@ -690,7 +690,7 @@ function QuoteCard({
     <article
       aria-labelledby={titleId}
       className={cn(
-        "mr-quote-card min-w-0 bg-surface p-3 sm:p-4",
+        "mr-quote-card min-w-0 bg-surface p-4 sm:p-4",
         quote.status === "closed" && "bg-surface-subtle",
       )}
     >
@@ -706,17 +706,17 @@ function QuoteCard({
       <p className="text-xs text-muted-foreground">{quoteDates(quote)}</p>
 
       <div>
-      <div aria-hidden="true" className="hidden grid-cols-[minmax(0,1fr)_5rem_minmax(0,0.8fr)_minmax(8rem,1fr)_8rem] rounded-t-lg border border-border bg-surface-subtle text-xs font-medium text-muted-foreground md:grid [&>*]:px-3 [&>*]:py-1.5 [&>*+*]:border-l [&>*+*]:border-border">
+      <div aria-hidden="true" className="hidden grid-cols-[minmax(0,1fr)_5rem_minmax(0,0.8fr)_minmax(8rem,1fr)_8rem] rounded-t-control border border-border bg-surface-subtle text-xs font-medium text-muted-foreground md:grid [&>*]:px-4 [&>*]:py-2 [&>*+*]:border-l [&>*+*]:border-border">
         <span>Ligne / Désignation</span><span>Quantité</span><span>Référence</span><span>PU HT</span><span className="text-right">Montant HT</span>
       </div>
       {/* One row per line and grid lines between the columns, as in the lines sheet; a card per line below 768 px. */}
-      <ul className="divide-y divide-border border-b border-border bg-surface md:rounded-b-lg md:border-x">
+      <ul className="divide-y divide-border border-b border-border bg-surface md:rounded-b-control md:border-x">
         {quote.lines.map((entry, index) => {
           const line = linesById.get(entry.line_id);
           const amount = amounts[index];
           const sku = line && quote.with_references && line.supplier_id === quote.supplier_id ? editor.supplierReferenceOf(line.id)?.supplier_sku : null;
           return (
-            <li key={entry.line_id} className="grid min-w-0 gap-x-3 gap-y-1.5 px-3 py-3 md:min-h-9 md:grid-cols-[minmax(0,1fr)_5rem_minmax(0,0.8fr)_minmax(8rem,1fr)_8rem] md:items-stretch md:gap-0 md:p-0 md:[&>*]:content-center md:[&>*]:px-3 md:[&>*]:py-1 md:[&>*+*]:border-l md:[&>*+*]:border-border">
+            <li key={entry.line_id} className="grid min-w-0 gap-x-4 gap-y-2 px-4 py-4 md:min-h-9 md:grid-cols-[minmax(0,1fr)_5rem_minmax(0,0.8fr)_minmax(8rem,1fr)_8rem] md:items-stretch md:gap-0 md:p-0 md:[&>*]:content-center md:[&>*]:px-4 md:[&>*]:py-1 md:[&>*+*]:border-l md:[&>*+*]:border-border">
               <div className="min-w-0">
                 <p className="break-words text-sm font-medium text-foreground md:font-normal">
                   {line ? lineTitle(line) : "Ligne retirée de la demande"}
@@ -761,7 +761,7 @@ function QuoteCard({
       </div>
 
       {editable ? (
-        <div className="grid min-w-0 gap-3 sm:grid-cols-3">
+        <div className="grid min-w-0 gap-4 sm:grid-cols-3">
           <label className="block min-w-0 space-y-1">
             <span className="block text-xs text-muted-foreground">Port HT</span>
             <CentsField
@@ -799,14 +799,14 @@ function QuoteCard({
           </label>
         </div>
       ) : quote.amount_ht_cents !== null || quote.notes ? (
-        <div className="space-y-0.5 text-sm text-foreground">
+        <div className="space-y-1 text-sm text-foreground">
           {quote.amount_ht_cents !== null ? <p className="flex flex-wrap justify-between gap-2 font-semibold"><span>Montant annoncé :</span><span>{formatEUR(quote.amount_ht_cents)} HT</span></p> : null}
           {quote.notes ? <p className="break-words">Remarques : {quote.notes}</p> : null}
         </div>
       ) : null}
       {gapText ? (
-        <div className="flex flex-wrap items-start gap-3 rounded-lg border border-warning-border bg-warning-subtle p-3 text-sm text-warning">
-          <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+        <div className="flex flex-wrap items-start gap-4 rounded-control border border-warning-border bg-warning-subtle p-4 text-sm text-warning">
+          <TriangleAlert aria-hidden="true" className="mt-1 size-5 shrink-0" />
           <div className="min-w-0 flex-1"><p className="font-semibold">{gap !== null && gap > 0 ? "+" : ""}{formatEUR(gap ?? 0)} d’écart</p><p className="sr-only">{gapText}</p></div>
           {editable && gap !== null ? (
             <Button type="button" size="sm" variant="outline" loading={busy === "charge"} disabled={busy !== null} onClick={() => void countGap()}>
@@ -818,7 +818,7 @@ function QuoteCard({
       <div className="mr-quote-files"><QuoteFiles editor={editor} quotes={quotes} quote={quote} editable={editable} visible={visible} /></div>
 
       {editable ? (
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             {quote.status === "requested" ? (
               <Button
@@ -868,7 +868,7 @@ function QuoteCard({
             </p>
           ) : null}
           {confirmingGap && gapText && blocker === null ? (
-            <div role="alert" className="space-y-2 rounded-md border border-warning-border bg-warning-subtle p-2 text-sm text-foreground">
+            <div role="alert" className="space-y-2 rounded-control border border-warning-border bg-warning-subtle p-2 text-sm text-foreground">
               <p>
                 {hasCharges
                   ? `Le devis annonce ${formatEUR(quote.amount_ht_cents ?? 0)} HT ; ses lignes, port et remise compris, font ${formatEUR(quoteTotal ?? 0)} HT. Le bon de commande reprendra les lignes, le port et la remise, sans cet écart.`
@@ -901,7 +901,7 @@ function QuoteCard({
       ) : null}
 
       <details className="border-t border-border pt-2 text-xs">
-        <summary className="cursor-pointer font-medium text-foreground-secondary focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring">
+        <summary className="cursor-pointer font-medium text-foreground-secondary focus-visible:rounded-tag focus-visible:outline-2 focus-visible:outline-ring">
           Message envoyé
         </summary>
         <p className="mt-1 whitespace-pre-line break-words text-foreground">{quote.message}</p>
@@ -957,12 +957,12 @@ export function MaterialRequestConsultation({ editor, quotes, affaireName, headi
     return withCharges(quote, amounts.every((amount) => amount !== null) ? amounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0) : null);
   };
   return (
-    <section aria-labelledby={headingId} className="min-w-0 space-y-3">
+    <section aria-labelledby={headingId} className="min-w-0 space-y-4">
       <h2 id={headingId} className="sr-only">Dossier fournisseur</h2>
       {quotes.status === "loading" ? <p role="status" className="text-sm text-muted-foreground">Chargement des devis…</p> : null}
       {quotes.status === "error" ? <div className="flex flex-wrap items-center gap-2 text-sm"><p>Les devis n’ont pas pu être chargés.</p><Button type="button" variant="outline" size="sm" aria-label="Recharger les devis" onClick={quotes.retry}>Réessayer</Button></div> : null}
       {quotes.status === "ready" && choices.length === 0 && without.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+        <p className="rounded-control border border-dashed border-border p-4 text-sm text-muted-foreground">
           {data.lines.length === 0 ? "Aucune ligne à faire chiffrer." : "Aucune consultation envoyée."}
         </p>
       ) : null}
@@ -1008,9 +1008,9 @@ export function MaterialRequestConsultation({ editor, quotes, affaireName, headi
             </div>
           );
         })}
-        {groups.filter((group) => group.lines.length > 0 && group.lines.every((line) => line.price_quote_id)).map((group) => <div key={`priced:${group.supplierId}`} hidden={activeSupplierId !== group.supplierId} role="group" aria-label={group.supplierName} className="border-t border-border px-6 py-3 text-sm text-muted-foreground">Toutes ses lignes ont leur prix retenu.</div>)}
+        {groups.filter((group) => group.lines.length > 0 && group.lines.every((line) => line.price_quote_id)).map((group) => <div key={`priced:${group.supplierId}`} hidden={activeSupplierId !== group.supplierId} role="group" aria-label={group.supplierName} className="border-t border-border px-6 py-4 text-sm text-muted-foreground">Toutes ses lignes ont leur prix retenu.</div>)}
       </MaterialRequestWorkspace> : null}
-      {without.length > 0 ? <div className="rounded-lg border border-dashed border-border p-4"><p className="text-sm font-medium">{canWrite ? "Sans fournisseur : choisissez-le sur la ligne, à l’étape Lignes." : "Sans fournisseur :"}</p><ul className="mt-2 list-disc pl-5 text-sm">{without.map((line) => <li key={line.id}>{lineTitle(line)}</li>)}</ul>{canWrite && onGoToLines ? <Button type="button" variant="link" size="sm" onClick={onGoToLines}>Choisir les fournisseurs, à l’étape Lignes</Button> : null}</div> : null}
+      {without.length > 0 ? <div className="rounded-control border border-dashed border-border p-4"><p className="text-sm font-medium">{canWrite ? "Sans fournisseur : choisissez-le sur la ligne, à l’étape Lignes." : "Sans fournisseur :"}</p><ul className="mt-2 list-disc pl-6 text-sm">{without.map((line) => <li key={line.id}>{lineTitle(line)}</li>)}</ul>{canWrite && onGoToLines ? <Button type="button" variant="link" size="sm" onClick={onGoToLines}>Choisir les fournisseurs, à l’étape Lignes</Button> : null}</div> : null}
     </section>
   );
 }

@@ -113,7 +113,7 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
   const requestCount = Math.ceil(proposed.length / COSTING_WORKBOOK_SUGGESTION_LIMITS.articles);
 
   return (
-    <section aria-labelledby="costing-workbook-duplicates-title" className="space-y-3">
+    <section aria-labelledby="costing-workbook-duplicates-title" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="costing-workbook-duplicates-title" className="typo-h3">
           {search
@@ -162,11 +162,11 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
         </p>
       ) : null}
       {found.length > 0 ? (
-        <ul aria-label="Doublons possibles" className="divide-y divide-border rounded-md border border-border">
+        <ul aria-label="Doublons possibles" className="divide-y divide-border rounded-control border border-border">
           {found.slice(start, start + DECISIONS_PER_PAGE).map(({ row, article, item }) => {
             const chosen = item.suggestion?.product_id ?? null;
             return (
-              <li key={row} className="space-y-2 px-3 py-3 text-sm">
+              <li key={row} className="space-y-2 px-4 py-4 text-sm">
                 <p className="wrap-anywhere">
                   <span className="text-xs text-muted-foreground">{`Ligne ${row} · `}</span>
                   <span className="font-mono text-xs">{article.reference}</span> {article.designation}
@@ -176,13 +176,13 @@ export function ArticleDuplicates({ proposed, idColumn, search, onSearch }: Read
                     {`L’IA n’y reconnaît aucun de ces articles (${confidenceLabel(item.suggestion.confidence)}).`}
                   </p>
                 ) : null}
-                <ul className="space-y-1.5">
+                <ul className="space-y-2">
                   {item.candidates.map((candidate) => {
                     const suggested = candidate.product_id === chosen;
                     const sure = suggested && (item.suggestion?.source === "match" || (item.suggestion?.confidence ?? 0) >= RETAINED_CONFIDENCE);
                     return (
-                      <li key={candidate.product_id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 rounded border border-border px-2 py-1.5">
-                        <div className="min-w-0 space-y-0.5">
+                      <li key={candidate.product_id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 rounded-tag border border-border px-2 py-2">
+                        <div className="min-w-0 space-y-1">
                           <p className="wrap-anywhere">
                             <span className="font-mono text-xs">{candidate.reference ?? "Sans référence"}</span> {candidate.designation}
                             {suggested ? (

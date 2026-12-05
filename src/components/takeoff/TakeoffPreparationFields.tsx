@@ -107,8 +107,8 @@ function PagesField({ name, pages, onChange }: { name: string; pages: number[]; 
 }
 
 export function PreparationConfirmation({ label, accessibleLabel, checked, onChange }: { label: string; accessibleLabel?: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return <label className="flex items-start gap-2 rounded-lg border border-border bg-surface-subtle p-3 text-sm">
-    <input type="checkbox" aria-label={accessibleLabel} className="mt-0.5 size-4" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+  return <label className="flex items-start gap-2 rounded-control border border-border bg-surface-subtle p-4 text-sm">
+    <input type="checkbox" aria-label={accessibleLabel} className="mt-1 size-4" checked={checked} onChange={(event) => onChange(event.target.checked)} />
     <span>{label}</span>
   </label>;
 }
@@ -230,7 +230,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
     {revisionPairs.map(([left, right]) => {
       const previous = draft.plan_revision_decisions?.find((decision) => samePair(decision, left, right) &&
         decision.left.content_hash === left.content_hash && decision.right.content_hash === right.content_hash)?.choice;
-      return <fieldset key={`${left.document_id}:${right.document_id}`} className="space-y-3 rounded-lg border border-warning p-3">
+      return <fieldset key={`${left.document_id}:${right.document_id}`} className="space-y-4 rounded-control border border-warning p-4">
       <legend className="px-1 text-sm font-semibold">Quelle version retenir ?</legend>
       {[left, right].map((source) => <div key={source.document_id} className="space-y-1 text-sm">
         <p>{source.document_name}{source.revision ? ` · indice ${source.revision}` : " · indice inconnu"}</p>
@@ -244,17 +244,17 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
       const unavailable = Boolean(briefPlans && source.kind === "plan" && (!plan || plan.state === "analysed" || plan.state === "in_progress"));
       const active = !unavailable && (source.active || (asPage && source.alternate_of !== undefined &&
         retainedSources.some(({ document_id }) => document_id === source.document_id)));
-      return <div key={source.document_id} className="space-y-3 rounded-lg border border-border p-3">
+      return <div key={source.document_id} className="space-y-4 rounded-control border border-border p-4">
       <label className="flex items-start gap-2 text-sm font-medium">
-        <input type="checkbox" className="mt-0.5 size-4" checked={active} disabled={unavailable || unresolved.some((pair) => pair.includes(source))} onChange={(event) => changeSource(source.document_id, { active: event.target.checked })} aria-label={`Utiliser ${source.document_name}`} />
+        <input type="checkbox" className="mt-1 size-4" checked={active} disabled={unavailable || unresolved.some((pair) => pair.includes(source))} onChange={(event) => changeSource(source.document_id, { active: event.target.checked })} aria-label={`Utiliser ${source.document_name}`} />
         <span className="min-w-0 break-words">{source.document_name}{source.revision && <span className="ml-2 text-xs font-normal text-muted-foreground">Indice {source.revision}</span>}</span>
       </label>
       {plan && <p className="text-xs text-muted-foreground">{PLAN_READING_LABELS[plan.state]}</p>}
       {unavailable && !plan && <p className="text-xs text-muted-foreground">Indisponible pour le lancement depuis le brief.</p>}
       {active && sourceRole(source.kind) && <p className="pl-6 text-xs text-muted-foreground">{sourceRole(source.kind)}</p>}
-      {draft.provenance && getUnresolvedRevisionReading(source) && <div className="space-y-1 rounded-lg border border-warning p-2 text-sm">
+      {draft.provenance && getUnresolvedRevisionReading(source) && <div className="space-y-1 rounded-control border border-warning p-2 text-sm">
         <p>Le cartouche indique l’indice {source.plan_identity?.revision}, la préparation retient l’indice {source.revision}.</p>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-4">
           <button type="button" className="font-medium text-primary underline" onClick={() => changeSource(source.document_id, { revision_reading_settled: source.plan_identity?.revision ?? undefined })}>Garder l’indice {source.revision}</button>
           <button type="button" className="font-medium text-primary underline" onClick={() => changeSource(source.document_id, { revision: source.plan_identity?.revision ?? null, revision_reading_settled: source.plan_identity?.revision ?? undefined })}>Retenir l’indice {source.plan_identity?.revision}</button>
         </div>
@@ -288,7 +288,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
   const measureAll = draft.objective === "measure_all";
   const defaultScope = scope.inclusions.length === 1 && scope.inclusions[0] === DEFAULT_DOSSIER_SCOPE_INCLUSION;
 
-  if (step === 1) return <div className="space-y-3">
+  if (step === 1) return <div className="space-y-4">
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium">Objectifs du métré</legend>
       <div className="flex flex-wrap gap-2">
@@ -314,9 +314,9 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
           const detail = asPage && value === "extract_quantities"
             ? "Lit les quantités déjà indiquées sur la pièce, par exemple 6 vannes ou 12 m de tube."
             : TAKEOFF_OBJECTIVE_DETAILS[value];
-          return <label key={value} htmlFor={choiceId} className={asPage ? "flex cursor-pointer items-start gap-2 rounded-lg border border-border p-3 text-sm has-checked:border-primary has-checked:bg-surface-subtle"
-            : "flex cursor-pointer items-start gap-2 py-1.5 text-sm has-checked:font-medium"}>
-            <input id={choiceId} type="checkbox" className="mt-0.5 size-4 shrink-0" checked={checked}
+          return <label key={value} htmlFor={choiceId} className={asPage ? "flex cursor-pointer items-start gap-2 rounded-control border border-border p-4 text-sm has-checked:border-primary has-checked:bg-surface-subtle"
+            : "flex cursor-pointer items-start gap-2 py-2 text-sm has-checked:font-medium"}>
+            <input id={choiceId} type="checkbox" className="mt-1 size-4 shrink-0" checked={checked}
               aria-labelledby={`${choiceId}-label`} aria-describedby={`${choiceId}-help`}
               onChange={(event) => {
                 const next = TAKEOFF_SPECIFIC_OBJECTIVES.filter((candidate) =>
@@ -331,13 +331,13 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
               </span>
               {!asPage && checked && qualification && <span className="block text-xs font-normal text-muted-foreground" aria-hidden="true">{qualification}</span>}
             </span>
-            {asPage && <span className="shrink-0 rounded border border-border bg-muted px-1.5 py-0.5 text-xs">{OPERATIONS[value].unit}</span>}
+            {asPage && <span className="shrink-0 rounded-tag border border-border bg-muted px-2 py-1 text-xs">{OPERATIONS[value].unit}</span>}
           </label>;
         })}
       </div>
       {measureAll && <p className="text-xs text-muted-foreground">Comptages à vérifier un par un. Longueurs et surfaces à relire.</p>}
     </fieldset>
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-2">
       <ListField label="Réseaux" values={scope.networks} onChange={(values) => changeScope("networks", values)} placeholder="Ex. Eau froide, Eau chaude sanitaire" />
       <ListField label="Éléments à relever" values={!asPage && defaultScope ? [] : scope.inclusions} onChange={(values) => changeScope("inclusions", values)} placeholder="Ex. Vannes d’arrêt, Conduites Ø 20" multiline />
     </div>
@@ -347,7 +347,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
         {[scope.levels, scope.zones, scope.exclusions, scope.lots, scope.buildings ?? []].some((values) => values.length > 0) &&
           <span className="font-normal text-muted-foreground"> · filtres renseignés</span>}
       </summary>
-      <div className="grid gap-3 pt-2 sm:grid-cols-2">
+      <div className="grid gap-4 pt-2 sm:grid-cols-2">
         <ListField label="Niveaux" values={scope.levels} onChange={(values) => changeScope("levels", values)} placeholder="Ex. RDC, R+1" />
         <ListField label="Zones" values={scope.zones} onChange={(values) => changeScope("zones", values)} placeholder="Ex. Z2" />
         <ListField label="Lots" values={scope.lots} onChange={(values) => changeScope("lots", values)} placeholder="Ex. Plomberie" />
@@ -364,7 +364,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
 
   const manualCalibrationFields = <>
       <label htmlFor={`${id}-calibration-source`} className="block space-y-1 text-sm"><span>Plan de calibration</span><NativeSelect id={`${id}-calibration-source`} value={calibration?.document_id ?? ""} onChange={(event) => changeCalibrationSource({ document_id: event.target.value || null })}><option value="">Choisir une pièce active</option>{draft.sources.filter((source) => source.active && source.kind === "plan").map((source) => <option key={source.document_id} value={source.document_id}>{source.document_name}</option>)}</NativeSelect></label>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <OptionalNumber label="Page de calibration" min={1} value={calibration?.page ?? null} onChange={(value) => changeCalibrationSource({ page: value })} />
         <OptionalNumber label="Longueur de référence" value={draft.conventions.calibration?.reference_length ?? null} onChange={(value) => changeCalibration({ reference_length: value })} />
         <label className="block space-y-1 text-sm"><span>Unité de la référence</span><NativeSelect value={draft.conventions.calibration?.reference_unit ?? ""} onChange={(event) => changeCalibration({ reference_unit: event.target.value as "m" | "cm" | "mm" || null })}><option value="">À préciser</option><option value="m">Mètres</option><option value="cm">Centimètres</option><option value="mm">Millimètres</option></NativeSelect></label>
@@ -377,7 +377,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
 
   if (step === 2) return <div className="space-y-4">
     {draft.conventions.unit_mode === "per_item" && <p className="text-sm text-muted-foreground">L’unité est déterminée par ouvrage à partir des preuves du dossier.</p>}
-    {draft.objective !== "measure_all" && <div className="grid gap-3 sm:grid-cols-2">
+    {draft.objective !== "measure_all" && <div className="grid gap-4 sm:grid-cols-2">
       {draft.conventions.unit_mode !== "per_item" && <label htmlFor={`${id}-unit`} className="space-y-1 text-sm font-medium"><span>Unité de restitution</span><Input id={`${id}-unit`} value={draft.conventions.unit ?? ""} onChange={(event) => changeConventions({ unit: event.target.value || null })} placeholder="u, m, m²…" /></label>}
       <label htmlFor={`${id}-basis`} className="space-y-1 text-sm font-medium"><span>Base de mesure</span><NativeSelect id={`${id}-basis`} value={draft.conventions.measurement_basis} onChange={(event) => changeConventions({ measurement_basis: event.target.value as TakeoffPreparation["conventions"]["measurement_basis"], calibration: null })}>
         <option value="unknown">Inconnue</option><option value="documented">Quantités ou comptage documentaire</option><option value="dimensioned">Cotes explicites sur le plan</option><option value="calibrated">Échelle par calibration</option>
@@ -395,7 +395,7 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
           ? "Chaque quantité déduite porte son hypothèse à vérifier." : "Une quantité impossible à établir est signalée pour vérification."}</small>
       </label>
     )}
-    {asPage && (hasGeometry || draft.objective === "measure_all") && <fieldset className="space-y-3 rounded-lg border border-border p-3">
+    {asPage && (hasGeometry || draft.objective === "measure_all") && <fieldset className="space-y-4 rounded-control border border-border p-4">
       <legend className="px-1 text-sm font-medium">Échelle du plan</legend>
       {scaleTarget ? <>
         <p className="text-sm text-muted-foreground">Pointez une distance connue dans la vue à mesurer. Si la page contient plusieurs échelles, utilisez les cotes des vues concernées.</p>
@@ -413,12 +413,12 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
                 measured_span_unit: "pdf_points", reference_line: reference.referenceLine } } });
           }} />
       </> : <p className="text-sm text-muted-foreground">Pour vérifier l’échelle, retenez un plan et une page dans « Documents ».</p>}
-      {draft.conventions.measurement_basis === "calibrated" && <details className="space-y-3 text-sm">
+      {draft.conventions.measurement_basis === "calibrated" && <details className="space-y-4 text-sm">
         <summary className="cursor-pointer font-medium">Saisir une référence déjà mesurée</summary>
         {manualCalibrationFields}
       </details>}
     </fieldset>}
-    {!asPage && draft.conventions.measurement_basis === "calibrated" && <fieldset className="space-y-3 rounded-lg border border-border p-3"><legend className="px-1 text-sm font-medium">Calibration du plan</legend>
+    {!asPage && draft.conventions.measurement_basis === "calibrated" && <fieldset className="space-y-4 rounded-control border border-border p-4"><legend className="px-1 text-sm font-medium">Calibration du plan</legend>
       {manualCalibrationFields}
       {calibration?.reference_line && <p role="status" className="text-xs">Première cote pointée sur cette révision. Portée de {Number(calibration.measured_span).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} points PDF.</p>}
       {canPointCalibration && !pointingCalibration && <Button type="button" size="sm" variant="outline" onClick={() => setPointingCalibration(true)}>
@@ -432,14 +432,14 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
         }} onClose={() => setPointingCalibration(false)} />}
       <p className="text-xs text-muted-foreground">Pointez la première cote sur le PDF pour l’identifier dans le lecteur de la revue. La calibration s’applique à cette page et à sa révision.</p>
     </fieldset>}
-    {objectives.includes("prepare_purchase") && <fieldset className="space-y-3 rounded-lg border border-border p-3"><legend className="px-1 text-sm font-medium">Conventions d&apos;achat</legend>
+    {objectives.includes("prepare_purchase") && <fieldset className="space-y-4 rounded-control border border-border p-4"><legend className="px-1 text-sm font-medium">Conventions d&apos;achat</legend>
       <label className="block space-y-1 text-sm"><span>Déductions</span><Input value={draft.conventions.purchase?.deductions ?? ""} onChange={(event) => changeConventions({ purchase: { deductions: event.target.value, waste_percent: draft.conventions.purchase?.waste_percent ?? null, rounding: draft.conventions.purchase?.rounding ?? "", packaging: draft.conventions.purchase?.packaging ?? "" } })} /></label>
       <OptionalNumber label="Pertes (%)" value={draft.conventions.purchase?.waste_percent ?? null} onChange={(value) => changeConventions({ purchase: { deductions: draft.conventions.purchase?.deductions ?? "", waste_percent: value, rounding: draft.conventions.purchase?.rounding ?? "", packaging: draft.conventions.purchase?.packaging ?? "" } })} />
       <label className="block space-y-1 text-sm"><span>Arrondi d&apos;achat</span><Input value={draft.conventions.purchase?.rounding ?? ""} onChange={(event) => changeConventions({ purchase: { deductions: draft.conventions.purchase?.deductions ?? "", waste_percent: draft.conventions.purchase?.waste_percent ?? null, rounding: event.target.value, packaging: draft.conventions.purchase?.packaging ?? "" } })} /></label>
       <label className="block space-y-1 text-sm"><span>Conditionnement</span><Input value={draft.conventions.purchase?.packaging ?? ""} onChange={(event) => changeConventions({ purchase: { deductions: draft.conventions.purchase?.deductions ?? "", waste_percent: draft.conventions.purchase?.waste_percent ?? null, rounding: draft.conventions.purchase?.rounding ?? "", packaging: event.target.value } })} /></label>
     </fieldset>}
     <TakeoffPreparationQuestionInput draft={draft} onChange={onChange} />
-    {orderTakeoffPreparationQuestions(draft.unknowns, orderedQuestionIds).map((unknown) => <fieldset key={unknown.id} className="space-y-2 rounded-lg border border-border p-3"><legend className="px-1 text-sm font-medium">{unknown.question}</legend>
+    {orderTakeoffPreparationQuestions(draft.unknowns, orderedQuestionIds).map((unknown) => <fieldset key={unknown.id} className="space-y-2 rounded-control border border-border p-4"><legend className="px-1 text-sm font-medium">{unknown.question}</legend>
       <p className="text-xs text-muted-foreground">{unknown.impact === "blocking" ? "Réponse requise pour l'objectif choisi." : "Une réserve motivée et attribuée peut être conservée."}{unknown.source_document_id ? ` Source : ${draft.sources.find((source) => source.document_id === unknown.source_document_id)?.document_name ?? unknown.source_document_id}${unknown.page ? `, page ${unknown.page}` : ""}.` : ""}</p>
       {(() => {
         // The sources the launch sends (`effectiveSources`): a piece kept out of it tells the reader nothing.
@@ -462,9 +462,9 @@ export function TakeoffPreparationFields({ draft, onChange, step, asPage = false
 
   return <div className="space-y-4">
     {showOptions && <label htmlFor={`${id}-destination`} className="block space-y-1 text-sm font-medium"><span>Destination des résultats</span><NativeSelect id={`${id}-destination`} value={draft.destination.kind} onChange={(event) => onChange({ ...draft, destination: { ...draft.destination, kind: event.target.value as TakeoffPreparation["destination"]["kind"], estimate_version_id: event.target.value === "estimate_review" ? estimateVersionId : null, confirmed: false } })}><option value="analysis_only">Analyse et revue uniquement</option>{(!analysisOnly || draft.destination.kind === "estimate_review") && <option value="estimate_review" disabled={analysisOnly}>Propositions pour le devis après revue</option>}</NativeSelect></label>}
-    {analysisOnly && draft.destination.kind === "estimate_review" && <div className="space-y-2 rounded-lg border border-warning-border bg-warning-subtle p-3 text-sm"><p>Cette préparation visait une version de devis. L’analyse se fait désormais sans devis : la version qui reçoit les quantités se choisit à leur envoi.</p><button type="button" className="font-medium underline" onClick={() => onChange({ ...draft, destination: { ...draft.destination, kind: "analysis_only", estimate_version_id: null, confirmed: false } })}>Analyser sans devis</button></div>}
+    {analysisOnly && draft.destination.kind === "estimate_review" && <div className="space-y-2 rounded-control border border-warning-border bg-warning-subtle p-4 text-sm"><p>Cette préparation visait une version de devis. L’analyse se fait désormais sans devis : la version qui reçoit les quantités se choisit à leur envoi.</p><button type="button" className="font-medium underline" onClick={() => onChange({ ...draft, destination: { ...draft.destination, kind: "analysis_only", estimate_version_id: null, confirmed: false } })}>Analyser sans devis</button></div>}
     {draft.provenance && <p className="text-sm text-muted-foreground">Préparation déduite du dossier.</p>}
-    <dl className="grid gap-3 rounded-lg border border-border bg-surface-subtle p-3 text-sm sm:grid-cols-2">
+    <dl className="grid gap-4 rounded-control border border-border bg-surface-subtle p-4 text-sm sm:grid-cols-2">
       <div>
         <dt className="text-muted-foreground">Résultat attendu</dt>
         <dd className="mt-1">

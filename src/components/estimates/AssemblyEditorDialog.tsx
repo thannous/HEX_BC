@@ -76,7 +76,7 @@ const COST_TYPE_OPTIONS: Array<{ value: AssemblyCostType; label: string }> = [
 /** Compact grid cells: borderless table look from `lg`, stacked fields below. */
 const CELL_INPUT_CLASS =
   "px-2 lg:h-10 lg:rounded-none lg:border-0 lg:focus-visible:ring-2 lg:focus-visible:ring-inset lg:focus-visible:ring-primary";
-const CELL_SELECT_CLASS = `${CELL_INPUT_CLASS} pr-7`;
+const CELL_SELECT_CLASS = `${CELL_INPUT_CLASS} pr-8`;
 const CELL_NUMBER_CLASS = `${CELL_INPUT_CLASS} text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`;
 const FO_TINT_CLASS = "border-info-border bg-info-subtle focus-visible:border-info";
 const MO_TINT_CLASS = "border-warning-border bg-warning-subtle focus-visible:border-warning";
@@ -680,7 +680,7 @@ export function AssemblyEditorDialog({
       }}
     >
       <DialogContent size="full" className="gap-0 overflow-hidden p-0 sm:max-w-6xl sm:p-0">
-        <DialogHeader className="shrink-0 border-b border-border px-4 py-3 pr-14 sm:px-5">
+        <DialogHeader className="shrink-0 border-b border-border px-card py-section-y pr-(--reserve-dialog-close)">
           <DialogTitle>{modalTitle}</DialogTitle>
           <DialogDescription>
             Définissez les composants, leurs coûts et le temps de main-d’œuvre.
@@ -689,10 +689,10 @@ export function AssemblyEditorDialog({
 
         <form
           id="assembly-editor-form"
-          className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4 sm:p-5"
+          className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-4 sm:p-6"
           onSubmit={handleSubmit}
         >
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             <div className="grid gap-2 md:col-span-2">
               <FieldLabel htmlFor="assembly-name">Nom de l&apos;ouvrage *</FieldLabel>
               <Input
@@ -731,7 +731,7 @@ export function AssemblyEditorDialog({
             </div>
           </div>
 
-          <dl className="grid gap-2 rounded-lg border border-border bg-surface-subtle px-3 py-2 sm:grid-cols-3">
+          <dl className="grid gap-2 rounded-control border border-border bg-surface-subtle px-4 py-2 sm:grid-cols-3">
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Coût direct estimé
@@ -762,7 +762,7 @@ export function AssemblyEditorDialog({
 
           <div
             data-testid="assembly-items-grid"
-            className="relative overflow-x-auto rounded-lg border border-border bg-surface"
+            className="relative overflow-x-auto rounded-control border border-border bg-surface"
             role="region"
             aria-label="Lignes de l’ouvrage"
             tabIndex={0}
@@ -793,7 +793,7 @@ export function AssemblyEditorDialog({
                   <section
                     key={item.key}
                     data-testid="assembly-item-row"
-                    className="grid gap-3 bg-surface p-3 sm:grid-cols-2 lg:min-w-[1100px] lg:grid-cols-[minmax(240px,1fr)_90px_52px_72px_82px_96px_64px_72px_112px_64px_90px_64px] lg:items-stretch lg:gap-0 lg:p-0 lg:[&>div]:min-w-0 lg:[&>div]:border-r lg:[&>div]:border-border"
+                    className="grid gap-4 bg-surface p-4 sm:grid-cols-2 lg:min-w-[1100px] lg:grid-cols-[minmax(240px,1fr)_90px_52px_72px_82px_96px_64px_72px_112px_64px_90px_64px] lg:items-stretch lg:gap-0 lg:p-0 lg:[&>div]:min-w-0 lg:[&>div]:border-r lg:[&>div]:border-border"
                     aria-labelledby={`${rowPrefix}-title`}
                   >
                     <h3
@@ -1014,13 +1014,13 @@ export function AssemblyEditorDialog({
             </Button>
           </div>
 
-          <section className="rounded-lg border border-border bg-surface-subtle p-3">
-            <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <section className="rounded-control border border-border bg-surface-subtle p-4">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
               <div>
                 <h3 className="text-sm font-semibold text-foreground">
                   Sous-ouvrages
                 </h3>
-                <p className="mt-0.5 text-xs text-muted-foreground">
+                <p className="mt-1 text-xs text-muted-foreground">
                   Références vivantes dans la bibliothèque d&apos;ouvrages, limitées à deux niveaux.
                 </p>
               </div>
@@ -1035,7 +1035,7 @@ export function AssemblyEditorDialog({
             </div>
 
             {members.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-border-strong bg-surface px-3 py-4 text-sm text-muted-foreground">
+              <p className="rounded-control border border-dashed border-border-strong bg-surface px-4 py-4 text-sm text-muted-foreground">
                 Aucun sous-ouvrage. Vous pouvez composer cet ouvrage à partir
                 d&apos;ouvrages existants de la bibliothèque.
               </p>
@@ -1062,7 +1062,7 @@ export function AssemblyEditorDialog({
                   return (
                     <div
                       key={member.key}
-                      className="grid gap-2 rounded-lg border border-border bg-surface p-3 md:grid-cols-[minmax(240px,1fr)_120px_140px_auto] md:items-end"
+                      className="grid gap-2 rounded-control border border-border bg-surface p-4 md:grid-cols-[minmax(240px,1fr)_120px_140px_auto] md:items-end"
                     >
                       <div className="grid gap-2">
                         <FieldLabel htmlFor={`assembly-member-${index}`}>
@@ -1126,7 +1126,7 @@ export function AssemblyEditorDialog({
                       </div>
                       <div className="grid gap-2">
                         <span className="text-sm font-medium">Coût intégré</span>
-                        <output className="flex h-(--density-input-h) items-center justify-end rounded-control bg-surface-subtle px-3 font-semibold tabular-nums text-foreground ring-1 ring-inset ring-border">
+                        <output className="flex h-(--density-input-h) items-center justify-end rounded-control bg-surface-subtle px-4 font-semibold tabular-nums text-foreground ring-1 ring-inset ring-border">
                           {formatEUR(memberCost)}
                         </output>
                       </div>
@@ -1149,7 +1149,7 @@ export function AssemblyEditorDialog({
           {validationError ? <Alert variant="danger">{validationError}</Alert> : null}
         </form>
 
-        <DialogFooter className="mt-0 shrink-0 border-t border-border px-4 py-3 sm:px-5">
+        <DialogFooter className="mt-0 shrink-0 border-t border-border px-card py-section-y">
           <Button variant="outline" size="lg" onClick={onClose} disabled={isSubmitting}>
             Annuler
           </Button>

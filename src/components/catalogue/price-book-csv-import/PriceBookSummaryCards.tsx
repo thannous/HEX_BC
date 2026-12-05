@@ -18,9 +18,9 @@ export function PriceBookSummaryCards({
   ];
 
   return (
-    <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {cards.map((card) => (
-        <div key={card.label} className="rounded-lg border border-border bg-surface-subtle px-4 py-3">
+        <div key={card.label} className="rounded-control border border-border bg-surface-subtle px-4 py-4">
           <dt className="text-micro uppercase tracking-wide text-muted-foreground">{card.label}</dt>
           <dd className={cn("mt-1 text-base font-semibold", card.tone)}>{formatNumber(card.value)}</dd>
         </div>

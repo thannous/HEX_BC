@@ -446,7 +446,7 @@ export default function EstimatesPage() {
               />
             </div>
             {metrics.totalHtByCurrency.length > 0 ? (
-              <div className="mt-1 space-y-0.5">
+              <div className="mt-1 space-y-1">
                 {metrics.totalHtByCurrency.map((bucket) => (
                   <p
                     key={`kpi-total-ht-${bucket.currency}`}
@@ -620,15 +620,15 @@ export default function EstimatesPage() {
                   <tr>
                     <td colSpan={visibleColumnCount} className="py-12 text-center">
                       {isLoading ? (
-                        <div className="flex flex-col items-center gap-3">
-                          <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--slate-200)] border-t-[var(--brand-blue)]"></div>
-                          <span className="text-[var(--slate-500)]">
+                        <div className="flex flex-col items-center gap-4">
+                          <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand-blue"></div>
+                          <span className="text-slate-500">
                             Chargement...
                           </span>
                         </div>
                       ) : (
-                        <div className="flex flex-col items-center gap-3">
-                          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--slate-100)]">
+                        <div className="flex flex-col items-center gap-4">
+                          <div className="flex h-14 w-14 items-center justify-center rounded-full bg-slate-100">
                             <svg
                               xmlns="http://www.w3.org/2000/svg"
                               width="24"
@@ -647,10 +647,10 @@ export default function EstimatesPage() {
                             </svg>
                           </div>
                           <div>
-                            <p className="font-medium text-[var(--slate-700)]">
+                            <p className="font-medium text-slate-700">
                               Aucun chiffrage
                             </p>
-                            <p className="mt-1 text-sm text-[var(--slate-500)]">
+                            <p className="mt-1 text-sm text-slate-500">
                               {emptyDescription}
                             </p>
                           </div>
@@ -687,7 +687,7 @@ export default function EstimatesPage() {
                               {estimate.projectName}
                             </Link>
                             {title !== estimate.projectName ? (
-                              <span className="text-xs text-[var(--slate-500)]">
+                              <span className="text-xs text-slate-500">
                                 {title}
                               </span>
                             ) : null}
@@ -713,11 +713,11 @@ export default function EstimatesPage() {
                               {statusLabel(estimate.status)}
                             </span>
                             {expState === "expired" ? (
-                              <span className="inline-flex items-center rounded-full bg-error-light px-2 py-0.5 text-[10px] font-semibold text-danger">
+                              <span className="inline-flex items-center rounded-full bg-error-light px-2 py-1 text-micro font-semibold text-danger">
                                 Expiré
                               </span>
                             ) : expState === "expiring_soon" ? (
-                              <span className="inline-flex items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-700">
+                              <span className="inline-flex items-center rounded-full bg-warning-light px-2 py-1 text-micro font-semibold text-warning">
                                 Expire bientôt
                               </span>
                             ) : null}
@@ -778,19 +778,19 @@ export default function EstimatesPage() {
 
         <div className="md:hidden">
           {isLoading ? (
-            <div className="flex flex-col items-center gap-3 py-12">
-              <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--slate-200)] border-t-[var(--brand-blue)]"></div>
-              <span className="text-[var(--slate-500)]">Chargement...</span>
+            <div className="flex flex-col items-center gap-4 py-12">
+              <div className="h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-brand-blue"></div>
+              <span className="text-slate-500">Chargement...</span>
             </div>
           ) : paginatedEstimates.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 py-12">
-              <p className="font-medium text-[var(--slate-700)]">Aucun chiffrage</p>
-              <p className="text-sm text-[var(--slate-500)]">
+            <div className="flex flex-col items-center gap-4 py-12">
+              <p className="font-medium text-slate-700">Aucun chiffrage</p>
+              <p className="text-sm text-slate-500">
                 {emptyDescription}
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-[var(--slate-200)]">
+            <div className="divide-y divide-slate-200">
               {paginatedEstimates.map((estimate) => {
                 const title = estimate.title?.trim() || estimate.projectName?.trim() || "—";
                 const projectMeta =
@@ -802,32 +802,34 @@ export default function EstimatesPage() {
                 return (
                   <div
                     key={estimate.versionId}
-                    className="px-4 py-4 cursor-pointer transition-colors hover:bg-[var(--slate-50)]"
-                    style={{
-                      ...(mobileExpState === "expired" ? { backgroundColor: "rgba(239, 68, 68, 0.05)" } : {}),
-                      ...(mobileExpState === "expiring_soon" ? { backgroundColor: "rgba(249, 115, 22, 0.05)" } : {}),
-                    }}
+                    className={`px-4 py-4 cursor-pointer transition-colors ${
+                      mobileExpState === "expired"
+                        ? "bg-danger/5"
+                        : mobileExpState === "expiring_soon"
+                          ? "bg-warning/5"
+                          : "hover:bg-slate-50"
+                    }`}
                     onClick={(e) => {
                       const target = e.target as HTMLElement;
                       if (target.closest("a, button")) return;
                       router.push(`/dashboard/estimates/${estimate.versionId}`);
                     }}
                   >
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0 flex-1">
                         <Link
                           href={`/dashboard/estimates/${estimate.versionId}`}
-                          className="block truncate font-semibold text-[var(--slate-800)]"
+                          className="block truncate font-semibold text-slate-800"
                           onClick={(e) => e.stopPropagation()}
                         >
                           {estimate.projectName}
                         </Link>
                         {projectMeta ? (
-                          <p className="truncate text-xs text-[var(--slate-500)]">
+                          <p className="truncate text-xs text-slate-500">
                             {projectMeta}
                           </p>
                         ) : null}
-                        <p className="mt-0.5 truncate text-sm text-[var(--slate-600)]">
+                        <p className="mt-1 truncate text-sm text-slate-600">
                           {title}
                         </p>
                       </div>
@@ -836,29 +838,29 @@ export default function EstimatesPage() {
                           {statusLabel(estimate.status)}
                         </span>
                         {mobileExpState === "expired" ? (
-                          <span className="inline-flex items-center rounded-full bg-error-light px-2 py-0.5 text-[10px] font-semibold text-danger">
+                          <span className="inline-flex items-center rounded-full bg-error-light px-2 py-1 text-micro font-semibold text-danger">
                             Expiré
                           </span>
                         ) : mobileExpState === "expiring_soon" ? (
-                          <span className="inline-flex items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-700">
+                          <span className="inline-flex items-center rounded-full bg-warning-light px-2 py-1 text-micro font-semibold text-warning">
                             Expire bientôt
                           </span>
                         ) : null}
                       </div>
                     </div>
                     <div className={styles.mobileFooter}>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                         <div className="flex items-center gap-2">
                           <span className={styles.amount}>
                             {formatCurrency(estimate.totalHtCents, currency)}
                           </span>
                           {showDeviseColumn ? (
-                            <span className="rounded-full bg-[var(--slate-100)] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-[var(--slate-600)]">
+                            <span className="rounded-full bg-slate-100 px-2 py-1 font-mono text-micro font-semibold uppercase tracking-wide text-slate-600">
                               {currency}
                             </span>
                           ) : null}
                         </div>
-                        <div className="flex items-center gap-2 text-[var(--slate-500)]">
+                        <div className="flex items-center gap-2 text-slate-500">
                           <span>{formatDate(estimate.updatedAt)}</span>
                           <span className="font-mono text-xs">V{estimate.versionNumber}</span>
                         </div>
@@ -909,8 +911,8 @@ export default function EstimatesPage() {
                 &lsaquo;
               </Button>
             </div>
-            <div className="flex items-center gap-3">
-              <label className="text-xs font-semibold text-[var(--slate-500)]" htmlFor="estimates-page-size">
+            <div className="flex items-center gap-4">
+              <label className="text-xs font-semibold text-slate-500" htmlFor="estimates-page-size">
                 Par page
               </label>
               <NativeSelect
@@ -929,7 +931,7 @@ export default function EstimatesPage() {
                   <option key={v} value={v}>{v}</option>
                 ))}
               </NativeSelect>
-              <span className="text-xs text-[var(--slate-500)]">
+              <span className="text-xs text-slate-500">
                 Page {currentPage} / {totalPages}
               </span>
             </div>

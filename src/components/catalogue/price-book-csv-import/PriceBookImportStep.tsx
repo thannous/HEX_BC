@@ -22,7 +22,7 @@ export function PriceBookImportStep({
   onSubmitImport,
 }: Readonly<PriceBookImportStepProps>) {
   return (
-    <div className="rounded-lg border border-border bg-surface-subtle p-4">
+    <div className="rounded-control border border-border bg-surface-subtle p-4">
       <h3 className="text-sm font-semibold text-foreground">Étape 4 — Importer</h3>
       <p className="mt-1 text-xs text-muted-foreground">
         Vous pouvez importer les lignes prêtes maintenant, même si des corrections restent à faire.
@@ -41,7 +41,7 @@ export function PriceBookImportStep({
       </div>
 
       {importSummary ? (
-        <p className="mt-3 text-xs text-foreground-secondary" role="status">
+        <p className="mt-4 text-xs text-foreground-secondary" role="status">
           Importées : {formatNumber(importSummary.imported)} · Ignorées (hors périmètre) :{" "}
           {formatNumber(importSummary.ignored)} · À corriger : {formatNumber(importSummary.toFix)} ·
           Déjà existantes : {formatNumber(importSummary.duplicatesSkipped)}

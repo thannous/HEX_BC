@@ -61,7 +61,7 @@ function RequestRow({ projectId, request }: Readonly<{ projectId: string; reques
     <li>
       <Link
         href={materialRequestHref(projectId, request.id)}
-        className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        className="flex items-center gap-4 px-4 py-4 transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-foreground">
@@ -71,7 +71,7 @@ function RequestRow({ projectId, request }: Readonly<{ projectId: string; reques
             {request.is_urgent ? <Badge variant="danger">Urgent</Badge> : null}
             {stage ? <Badge variant={stage.variant}>{stage.label}</Badge> : null}
           </p>
-          <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
             <span className={done ? "font-medium text-success" : undefined}>{validationProgress(request)}</span>
             <OrderingProgress request={request} />
             {request.needed_on ? <span>Pour le {formatDateOnly(request.needed_on)}</span> : null}
@@ -121,7 +121,7 @@ export function MaterialRequestsList({ projectId }: Readonly<{ projectId: string
 
   return (
     <section aria-labelledby={headingId} className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <h2 id={headingId} className="typo-h3 text-foreground">
             Demandes de matériel
@@ -150,7 +150,7 @@ export function MaterialRequestsList({ projectId }: Readonly<{ projectId: string
         <>
           <ul
             aria-label="Demandes de matériel"
-            className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface"
+            className="divide-y divide-border overflow-hidden rounded-control border border-border bg-surface"
           >
             {list.items.map((request) => (
               <RequestRow key={request.id} projectId={projectId} request={request} />

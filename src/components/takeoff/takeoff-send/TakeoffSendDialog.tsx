@@ -235,7 +235,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
             {loading ? <Alert variant="info">Calcul de l’aperçu de l’envoi…</Alert> : null}
             {current?.error ? (
               <Alert variant="danger">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-4">
                   <p className="min-w-0">{current.error}</p>
                   <Button type="button" variant="outline" size="sm" onClick={() => readAgain()}>Réessayer</Button>
                 </div>
@@ -256,7 +256,7 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
                 disabled={submitting} />
             ) : null}
           </div>
-          {submitError ? <Alert variant="danger" className="mt-3">{submitError}</Alert> : null}
+          {submitError ? <Alert variant="danger" className="mt-4">{submitError}</Alert> : null}
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={submitting}>Annuler</Button>
@@ -309,7 +309,7 @@ function SendPreviewBody({ data, headline, disabled, onDestinationChange, onSect
   const added = data.lines.filter((line) => line.target.kind === "existing_line");
   return (
     <>
-      <section aria-labelledby="takeoff-send-destination" className="space-y-3 rounded-xl border border-border bg-surface-subtle p-4">
+      <section aria-labelledby="takeoff-send-destination" className="space-y-4 rounded-card border border-border bg-surface-subtle p-4">
         <h3 id="takeoff-send-destination" className="text-sm font-semibold text-foreground">Destination</h3>
         {data.destinations.length > 1 ? (
           <div>
@@ -361,10 +361,10 @@ function SendPreviewBody({ data, headline, disabled, onDestinationChange, onSect
           <p className="text-sm text-muted-foreground">
             Ce que l’envoi écrit, tel quel : une longueur arrondie au mètre, des longueurs identiques réunies en une ligne.
           </p>
-          <ul aria-label="Lignes du devis après l’envoi" className="divide-y divide-border rounded-lg border border-border text-sm">
+          <ul aria-label="Lignes du devis après l’envoi" className="divide-y divide-border rounded-control border border-border text-sm">
             {data.estimate_lines.map((line, index) => (
               <li key={`${line.change}-${index}`} aria-label={line.title}
-                className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2">
+                className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2">
                 <span className="min-w-0">
                   <strong className={line.change === "removed" ? "line-through" : undefined}>{line.title}</strong>
                   <span className="text-muted-foreground"> · {CHANGE_LABELS[line.change]}</span>
@@ -395,9 +395,9 @@ function SendPreviewBody({ data, headline, disabled, onDestinationChange, onSect
             {plural(added.length, "ligne s’ajoute", "lignes s’ajoutent")} à une ligne déjà mesurée par un autre métré : sa quantité augmente, son prix ne change pas.
           </p>
         ) : null}
-        <ul aria-label="Lignes envoyées" className="divide-y divide-border rounded-lg border border-border text-sm">
+        <ul aria-label="Lignes envoyées" className="divide-y divide-border rounded-control border border-border text-sm">
           {data.lines.map((line) => (
-            <li key={line.takeoff_item_id} className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2">
+            <li key={line.takeoff_item_id} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2">
               <span className="min-w-0">
                 <strong>{line.designation}</strong>
                 {line.renamed_from ? <span className="text-muted-foreground"> (renommée depuis « {line.renamed_from} »)</span> : null}
@@ -428,7 +428,7 @@ function SendPreviewBody({ data, headline, disabled, onDestinationChange, onSect
       {data.reservations.length > 0 ? (
         <section aria-labelledby="takeoff-send-reservations" className="space-y-2">
           <h3 id="takeoff-send-reservations" className="text-sm font-semibold text-foreground">Réserves</h3>
-          <ul className="list-disc space-y-1 pl-5 text-sm">
+          <ul className="list-disc space-y-1 pl-6 text-sm">
             {data.reservations.map((reservation) => (
               <li key={reservation.takeoff_item_id}>{reservation.designation} : {RESERVATION_LABELS[reservation.kind]}</li>
             ))}
@@ -464,7 +464,7 @@ function PlanScope({ scope }: { scope: TakeoffSendPlanScope }) {
     ? plural(scope.uncompared.outside_request, "analyse lancée hors demande", "analyses lancées hors demande") : null]
     .filter((part): part is string => part !== null);
   return (
-    <section aria-labelledby="takeoff-send-plan-scope" className="space-y-2 rounded-xl border border-border p-4">
+    <section aria-labelledby="takeoff-send-plan-scope" className="space-y-2 rounded-card border border-border p-4">
       <h3 id="takeoff-send-plan-scope" className="text-sm font-semibold text-foreground">Envoi du plan « {name} »</h3>
       <p className="text-sm text-muted-foreground">
         Seules les lignes retenues de ce plan partent ; les autres plans de la demande s’envoient chacun depuis leur revue.
@@ -482,7 +482,7 @@ function PlanScope({ scope }: { scope: TakeoffSendPlanScope }) {
             À vérifier : le niveau lu sur {scope.level_contradictions.length > 1 ? "ces pages contredit" : "cette page contredit"} la
             localisation saisie. Chaque page est comparée sous son propre niveau.
           </p>
-          <ul aria-label="Niveaux contradictoires" className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
+          <ul aria-label="Niveaux contradictoires" className="mt-1 list-disc space-y-1 pl-6 text-muted-foreground">
             {scope.level_contradictions.map((page) => (
               <li key={`${page.source_file_name ?? ""}-${page.source_page}`}>
                 {page.source_file_name ? `« ${page.source_file_name} », ` : ""}p. {page.source_page} : niveau lu « {page.read_level} »,
@@ -497,7 +497,7 @@ function PlanScope({ scope }: { scope: TakeoffSendPlanScope }) {
           <p className="text-muted-foreground">
             Comparé avec {scope.compared.length > 1 ? "les plans déjà lus" : "le plan déjà lu"} :
           </p>
-          <ul aria-label="Plans comparés" className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
+          <ul aria-label="Plans comparés" className="mt-1 list-disc space-y-1 pl-6 text-muted-foreground">
             {scope.compared.map((plan) => (
               <li key={plan.job_id}>
                 « {plan.plan_name ?? "sans nom"} »{[readOn(plan.read_at), COMPARED_REQUEST_LABELS[plan.request]]
@@ -513,7 +513,7 @@ function PlanScope({ scope }: { scope: TakeoffSendPlanScope }) {
             {plural(scope.unread.length, "plan de la demande n’est pas encore lu", "plans de la demande ne sont pas encore lus")} :
             les contrôles entre plans ne couvrent pas leur lecture à venir.
           </p>
-          <ul aria-label="Plans non lus" className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
+          <ul aria-label="Plans non lus" className="mt-1 list-disc space-y-1 pl-6 text-muted-foreground">
             {scope.unread.map((plan, index) => (
               <li key={`${plan.plan_name ?? ""}-${index}`}>
                 « {plan.plan_name ?? "sans nom"} » : {UNREAD_LABELS[plan.state]}

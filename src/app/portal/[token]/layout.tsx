@@ -12,7 +12,7 @@ export default function PortalLayout({
   return (
     <div className="flex min-h-screen flex-col bg-muted">
       <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4 sm:px-6 sm:py-4">
           <span className="text-sm font-medium text-muted-foreground">
             Portail client
           </span>

@@ -64,9 +64,9 @@ export function FilterDateRange({ config, value, onChange, onClear }: FilterDate
   };
 
   const presetButtonClass =
-    "flex-1 whitespace-nowrap rounded-lg border border-border bg-surface px-2.5 py-2 text-xs font-medium text-foreground-secondary transition-colors hover:border-primary hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+    "flex-1 whitespace-nowrap rounded-control border border-border bg-surface px-2 py-2 text-xs font-medium text-foreground-secondary transition-colors hover:border-primary hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
   const dateInputClass =
-    "h-10 w-full rounded-lg border border-border bg-surface px-2.5 text-[13px] text-foreground transition-colors focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+    "h-10 w-full rounded-control border border-border bg-surface px-2 text-sm text-foreground transition-colors focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
   return (
     <div className="filter-pill-container">
@@ -83,7 +83,7 @@ export function FilterDateRange({ config, value, onChange, onClear }: FilterDate
         <PopoverContent
           align="start"
           aria-label={config.label}
-          className="w-80 max-w-[calc(100vw-2rem)] gap-3 p-3"
+          className="w-80 max-w-[calc(100vw-2rem)] gap-4 p-4"
         >
           <div className="flex gap-2">
             <button
@@ -113,7 +113,7 @@ export function FilterDateRange({ config, value, onChange, onClear }: FilterDate
             <div className="flex-1">
               <label
                 htmlFor={fromId}
-                className="mb-1.5 block text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+                className="mb-2 block text-micro font-semibold tracking-wider text-muted-foreground uppercase"
               >
                 {config.placeholderFrom ?? "Du"}
               </label>
@@ -125,13 +125,13 @@ export function FilterDateRange({ config, value, onChange, onClear }: FilterDate
                 onChange={(e) => onChange({ ...value, from: e.target.value })}
               />
             </div>
-            <div className="pb-2.5 text-subtle-foreground">
+            <div className="pb-2 text-subtle-foreground">
               <ArrowRightIcon aria-hidden="true" size={16} />
             </div>
             <div className="flex-1">
               <label
                 htmlFor={toId}
-                className="mb-1.5 block text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+                className="mb-2 block text-micro font-semibold tracking-wider text-muted-foreground uppercase"
               >
                 {config.placeholderTo ?? "Au"}
               </label>
@@ -148,7 +148,7 @@ export function FilterDateRange({ config, value, onChange, onClear }: FilterDate
           {hasValue && (
             <button
               type="button"
-              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex w-full items-center gap-2 rounded-control px-4 py-2 text-sm font-medium text-primary transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onClick={() => {
                 onClear();
                 setIsOpen(false);
