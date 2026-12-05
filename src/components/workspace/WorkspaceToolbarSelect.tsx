@@ -30,7 +30,7 @@ export function WorkspaceToolbarSelect({ label, value, options, onValueChange, c
 }>) {
   const readingId = React.useId();
   return (
-    <span className={cn(styles.toolbarText, "relative inline-flex min-h-9 flex-none items-center gap-1.5 rounded-control",
+    <span className={cn(styles.toolbarText, "relative inline-flex min-h-9 flex-none items-center gap-2 rounded-control",
       "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-ring hover:bg-muted hover:text-foreground",
       "pointer-coarse:min-h-11")}>
       <span id={readingId} aria-hidden="true">{children}</span>
