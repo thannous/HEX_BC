@@ -41,7 +41,7 @@ describe("the post's panel of the workshop", () => {
     render(<AtelierPostePanel line={measured({ reference: { quantity: 10, dpgfReference: "3.1.2" },
       gap: { requiresReview: true } as ItemTableResponseLine["gap"] })} listOrigin="dpgf" wholeAffaire sheet={null} />);
     expect(details()).toEqual({ "Mesuré sur plan": "12 u", "Prévu à la DPGF": "10 u", Écart: "2 u de plus · +20 %" });
-    expect(screen.getByText("2 u de plus · +20 %")).toHaveClass("text-warning");
+    expect(screen.getByText("2 u de plus · +20 %")).toHaveAttribute("data-tone", "warning");
   });
 
   it("says no gap for a post read on one plan, another perimeter than the DPGF's", () => {
