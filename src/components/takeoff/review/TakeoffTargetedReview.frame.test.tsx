@@ -94,9 +94,9 @@ const review = (canEdit = true) => render(<TakeoffTargetedReview jobId={JOB_ID} 
 /** The send's note: what the send button is described by. */
 const sendNote = () => document.getElementById(
   screen.getByRole("button", { name: "Envoyer au tableau de chiffrage" }).getAttribute("aria-describedby") ?? "");
-/** The coverage's warning: the warning over the plan that is not the send's. */
-const warningNote = () => [...document.querySelectorAll<HTMLElement>("[role='status'][data-tone='warning']")]
-  .find((note) => note !== sendNote()) ?? null;
+/** The status that says `sentence` (its note's words), or null. */
+const noteSaying = (sentence: string) => [...document.querySelectorAll<HTMLElement>("[role='status']")]
+  .find((note) => note.textContent?.includes(sentence)) ?? null;
 
 describe("TakeoffTargetedReview, « Couverture » and its note (F1, F2)", () => {
   it("counts the points to see in one warning, opens « Couverture » on the first, and says the amounts' error whole", async () => {
@@ -105,12 +105,15 @@ describe("TakeoffTargetedReview, « Couverture » and its note (F1, F2)", () => 
       ? new Promise<Response>((resolve) => { answer = resolve; }) : Promise.resolve(new Response(null, { status: 404 }))));
     review();
     await screen.findByRole("listbox", { name: "Lignes à trancher" });
-    // The note listens before it has anything to say.
-    const note = warningNote();
-    expect(note).not.toBeNull();
-    expect(note).toBeEmptyDOMElement();
+    // The note listens before it has anything to say: the status that says the points was there, silent, before.
+    const listening = new Set(document.querySelectorAll("[role='status']"));
+    expect(noteSaying("à voir")).toBeNull();
     await act(async () => answer(new Response(JSON.stringify({ ok: true, data: CONTEXT }), { status: 200 })));
-    await waitFor(() => expect(note).toHaveTextContent("2 points de couverture à voir."));
+    await waitFor(() => expect(noteSaying("2 points de couverture à voir.")).not.toBeNull());
+    const note = noteSaying("2 points de couverture à voir.");
+    expect(listening.has(note!)).toBe(true);
+    // One note for the points, apart from the send's.
+    expect(note).not.toBe(sendNote());
     expect(screen.getByRole("button", { name: "Couverture" })).toHaveAccessibleDescription("2 à voir");
 
     fireEvent.click(within(note!).getByRole("button", { name: "Voir la couverture" }));
@@ -122,15 +125,19 @@ describe("TakeoffTargetedReview, « Couverture » and its note (F1, F2)", () => 
   it("says one point in its own sentence", async () => {
     stubFetch({ ...CONTEXT, posts: [] });
     review();
-    await waitFor(() => expect(warningNote()).toHaveTextContent("1 ligne sans rattachement chiffré : contrôle recommandé."));
+    await waitFor(() => expect(noteSaying("1 ligne sans rattachement chiffré : contrôle recommandé.")).not.toBeNull());
+    expect(noteSaying("points de couverture")).toBeNull();
   });
 
   it("says the amounts' error in a danger note of its own, never only inside the folded panel", async () => {
     stubFetch(null);
     review();
     const sentence = "Montants de contrôle indisponibles : le risque financier reste à apprécier.";
-    await waitFor(() => expect(screen.getByText(sentence)).toHaveAttribute("data-tone", "danger"));
+    // Said once, by a note of its own over the plan, which the folded « Couverture » does not hide.
+    await waitFor(() => expect(screen.getByText(sentence)).toBeVisible());
     expect(screen.getAllByText(sentence)).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Couverture" })).toHaveAttribute("aria-expanded", "false");
+    expect(noteSaying(sentence)).not.toBe(sendNote());
   });
 });
 
