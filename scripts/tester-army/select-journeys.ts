@@ -1406,7 +1406,9 @@ export function selectFromRepository(root: string, request: SelectionRequest): S
         : loadCarryLedgers(request.carryDirectory, pullRequest);
       const { mergeBases, ...read } = ledgers;
       const byImpact = selection;
-      const checkedOut = git(root, ["rev-parse", "--verify", "--quiet", "HEAD^{tree}"]);
+      // This run's own tested tree, recorded for its ledger even when the carry-over fails: a local read, bounded on
+      // its own so it never holds the selection past its deadline by much.
+      const checkedOut = git(root, ["rev-parse", "--verify", "--quiet", "HEAD^{tree}"], 5_000);
       const testedTree = checkedOut.status === 0 ? checkedOut.stdout.toString("utf8").trim() : "";
       const runtime = request.runtime ?? null;
       const withTestedTree = (chosen: Selection): Selection => COMMIT.test(testedTree) && chosen.carryOver
