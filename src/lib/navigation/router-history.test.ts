@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { rememberRouterEntry, writeRouterHistory } from "./router-history";
+import { markRouterEntry, writeRouterHistory } from "./router-history";
 
 const TREE = "__PRIVATE_NEXTJS_INTERNALS_TREE";
 type RouterState = { __NA?: boolean; [TREE]?: unknown } | null;
@@ -68,7 +68,7 @@ describe("the affaire hub's history writes", () => {
   beforeEach(() => {
     uninstall = installRouterPatch();
     routerShows(`${HUB}?view=dossier`, hubTree, "replace");
-    rememberRouterEntry();
+    markRouterEntry();
   });
   afterEach(() => uninstall());
 
@@ -92,17 +92,27 @@ describe("the affaire hub's history writes", () => {
     expect(await traverse(-2, purchasesTree)).toEqual({ renders: hubTree });
     expect(window.location.pathname).toBe(HUB);
     expect(window.location.hash).toBe("#brief");
-    expect(await traverse(1, purchasesTree)).toEqual({ renders: hubTree });
+    expect(await traverse(1, hubTree)).toEqual({ renders: hubTree });
     expect(window.location.search).toBe("?view=estimate");
+  });
+
+  it("bring the hub back from another page after an anchor the page completed on its hashchange", async () => {
+    await nativeHashNavigation("register");
+    markRouterEntry();
+    routerShows(`${HUB}/demandes-materiel`, purchasesTree, "push");
+
+    expect(await traverse(-1, purchasesTree)).toEqual({ renders: hubTree });
+    expect(window.location.hash).toBe("#register");
   });
 
   it("keep the route tree the router wrote, in the entry and in the one written from it", async () => {
     writeRouterHistory("push", `${HUB}?view=submission`);
-    expect(window.history.state).toEqual({ __NA: true, [TREE]: hubTree });
+    routerShows(`${HUB}/demandes-materiel`, purchasesTree, "push");
+    expect(await traverse(-1, purchasesTree)).toEqual({ renders: hubTree });
     expect(await traverse(-1, hubTree)).toEqual({ renders: hubTree });
   });
 
-  it("leave an entry to the router's reload when the page's tree is not known, never to another page's tree", async () => {
+  it("never give an entry of a page another page's tree", async () => {
     // An entry of another page the router has not written yet, set without its patch.
     History.prototype.replaceState.call(window.history, null, "", "/dashboard/autre-page");
     writeRouterHistory("push", "/dashboard/autre-page?onglet=2");
@@ -111,11 +121,13 @@ describe("the affaire hub's history writes", () => {
     expect(await traverse(-1, purchasesTree)).toEqual({ reloads: true });
   });
 
-  it("replace the address in place without adding an entry", () => {
+  it("replace the address in place without adding an entry", async () => {
+    await nativeHashNavigation("intake");
     const length = window.history.length;
     writeRouterHistory("replace", `${HUB}?view=dossier#brief`);
     expect(window.history.length).toBe(length);
     expect(window.location.hash).toBe("#brief");
-    expect(window.history.state).toEqual({ __NA: true, [TREE]: hubTree });
+    routerShows(`${HUB}/demandes-materiel`, purchasesTree, "push");
+    expect(await traverse(-1, purchasesTree)).toEqual({ renders: hubTree });
   });
 });

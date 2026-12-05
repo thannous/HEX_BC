@@ -102,7 +102,7 @@ import { usePageNavigation } from "@/components/shell/page-navigation";
 import { AFFAIRE_SECTION_LABELS, affairePurchasingHref, affaireShowsTakeoff } from "@/lib/affaires/sections";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 import { affaireSectionShowsPanel, type AffaireHubPanel } from "@/lib/affaires/hub-panels";
-import { rememberRouterEntry, writeRouterHistory } from "@/lib/navigation/router-history";
+import { markRouterEntry, writeRouterHistory } from "@/lib/navigation/router-history";
 import { AffaireHubPanelPending, useAffaireHubPanel } from "./AffaireHubPanelRead";
 
 export { DpgfSourceCard, getEstimateMarginSettingsHref } from "./AffaireHubSections";
@@ -548,7 +548,7 @@ export function AffaireHub({
     if (activeSection === "overview" || activeSection === "submission") setJourneyRequested(true);
   }, [activeSection]);
   // The route tree the router wrote for the hub, for the entries it has not written (router-history.ts).
-  useEffect(() => { rememberRouterEntry(); }, []);
+  useEffect(() => { markRouterEntry(); }, [documentSearchParams]);
   const selectSection = useCallback((section: AffaireWorkbenchSection) => {
     setActiveSection(section);
     setDetailsOpen(false);
@@ -786,6 +786,7 @@ export function AffaireHub({
   const focusedHubQuery = documentSearchParams.toString();
   useEffect(() => {
     const revealLinkedSurface = () => {
+      markRouterEntry();
       const url = new URL(window.location.href);
       const { hash, searchParams: params } = url;
       const section = affaireSectionFromLocation(params, hash);
