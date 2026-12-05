@@ -1,133 +1,30 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
-import { ArrowRight, Calculator, Check, FileText, Folder, House, Info, Plus, Ruler, Send, ShoppingCart, TriangleAlert } from "lucide-react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
+import { ArrowRight, Check, FileText, Info, Plus } from "lucide-react";
 
 import { reclassifyAffaireDocument } from "@/app/dashboard/affaires/_actions/intake";
-import { NavigationLink } from "@/components/navigation/NavigationFeedback";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
+import type { PageNavigation } from "@/components/shell/page-navigation";
+import { Button } from "@/components/ui/button";
+import { AffaireSectionRow } from "./AffaireSectionRow";
 import { SupplierDocumentsHint } from "./SupplierDocumentsHint";
 import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, type AffaireIntakeDocumentKind } from "@/lib/affaires/intake";
 import { canClassifyDossierDocument, dossierDocumentAiConfidence, dossierDocumentState, type DossierDocument } from "@/lib/affaires/document-triage";
 import { IntakePlanRevision } from "./IntakePlanRevision";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import type { AffaireRegisterEntry, AffaireRegisterSummary } from "@/lib/affaires/register";
-import type { AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 
 export { affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 
-const WORKBENCH_CONTROL = "affaire-workbench-control h-auto min-h-11 min-w-11 gap-2 rounded-none border-x-0 border-t-0 border-b-2 px-2 text-base font-medium whitespace-nowrap";
-const PURCHASING_DESCRIPTION = "Demandes de matériel, coût des fournitures";
-
-function workbenchScrollOffset(rail: HTMLElement, control: HTMLElement | null) {
-  if (!control) return 0;
-  const left = rail.getBoundingClientRect().left + rail.clientLeft;
-  const right = left + rail.clientWidth;
-  const rect = control.getBoundingClientRect();
-  return rect.left < left ? rect.left - left : Math.max(0, rect.right - right);
-}
-
-function revealWorkbenchControl(rail: HTMLElement, control: HTMLElement | null) {
-  const offset = workbenchScrollOffset(rail, control);
-  // Scroll only the rail so the page keeps its position on deep links and history navigation.
-  if (offset) rail.scrollLeft += offset;
-}
-
-const sections = [
-  { id: "overview", label: "Vue d’ensemble", icon: House },
-  { id: "dossier", label: "Dossier", icon: Folder },
-  { id: "takeoff", label: "Métrés", icon: Ruler },
-  { id: "estimate", label: "Chiffrage", icon: Calculator },
-  { id: "register", label: "Points à traiter", icon: TriangleAlert },
-  { id: "submission", label: "Remise", icon: Send },
-] as const;
-
-export function AffaireWorkbench({ active, onSelect, criticalCount, showTakeoff, purchasingHref, onNavigateToPurchasing, children }: {
-  active: AffaireWorkbenchSection;
-  onSelect: (section: AffaireWorkbenchSection) => void;
-  criticalCount: number;
-  showTakeoff?: boolean;
-  /**
-   * The affaire's purchasing page (TI-691: its material requests and its supply cost): a link, since it leaves the
-   * workbench. The owner could not find it behind « Chiffrage › Plus » (2026-11-14).
-   */
-  purchasingHref?: string;
-  onNavigateToPurchasing?: (event: { preventDefault: () => void }) => void;
+/** The hub's frame: the affaire's sections, then what the current one shows. */
+export function AffaireWorkbench({ navigation, children }: {
+  navigation: PageNavigation;
   children: ReactNode;
 }) {
-  const railRef = useRef<HTMLElement>(null);
-  const previousActive = useRef(active);
-  const registerDescriptionId = useId();
-  const purchasingDescriptionId = useId();
-  const hasCriticalCount = criticalCount > 0;
-
-  useEffect(() => {
-    const rail = railRef.current;
-    if (!rail) return;
-    const sectionChanged = previousActive.current !== active;
-    previousActive.current = active;
-    const current = rail.querySelector<HTMLElement>('[aria-current="page"]');
-    const focused = rail.querySelector<HTMLElement>(".affaire-workbench-control:focus-visible");
-    revealWorkbenchControl(rail, sectionChanged ? current : focused ?? current);
-    // When history changes sections, keep keyboard focus reachable if the old control scrolled out.
-    if (sectionChanged && current && Math.abs(workbenchScrollOffset(rail, focused)) > 1) {
-      current.focus({ preventScroll: true });
-    }
-
-    let width = rail.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (width === rail.clientWidth) return;
-      width = rail.clientWidth;
-      const focused = rail.querySelector<HTMLElement>(".affaire-workbench-control:focus-visible");
-      revealWorkbenchControl(rail, focused ?? current);
-    });
-    observer.observe(rail);
-    return () => observer.disconnect();
-  }, [active, criticalCount, showTakeoff, purchasingHref]);
-
   return (
     <div className="affaire-workbench-frame">
       <div className="affaire-workbench-layout">
-        <nav
-          ref={railRef}
-          className="affaire-workbench-nav"
-          aria-label="Navigation de l'affaire"
-          onFocus={(event) => {
-            revealWorkbenchControl(event.currentTarget, event.target.closest<HTMLElement>(".affaire-workbench-control"));
-          }}
-        >
-          {sections.filter(({ id }) => id !== "takeoff" || showTakeoff).map(({ id, label, icon: Icon }) => (
-            <Button
-              key={id}
-              type="button"
-              variant="ghost"
-              className={WORKBENCH_CONTROL}
-              aria-current={active === id ? "page" : undefined}
-              aria-describedby={id === "register" && hasCriticalCount ? registerDescriptionId : undefined}
-              onClick={() => onSelect(id)}
-            >
-              <Icon aria-hidden="true" className={cn("size-4", id === "register" && hasCriticalCount && "text-warning")} />
-              {label}
-              {id === "register" && hasCriticalCount ? <span className="affaire-workbench-count" aria-hidden="true">{criticalCount}</span> : null}
-            </Button>
-          ))}
-          {hasCriticalCount ? <span id={registerDescriptionId} hidden>{criticalCount} {criticalCount === 1 ? "point critique" : "points critiques"}</span> : null}
-          {purchasingHref ? (
-            <Tooltip>
-              <TooltipTrigger
-                aria-describedby={purchasingDescriptionId}
-                render={<NavigationLink href={purchasingHref} onNavigate={onNavigateToPurchasing} className={buttonVariants({ variant: "ghost", className: WORKBENCH_CONTROL })} />}
-              >
-                <ShoppingCart aria-hidden="true" />
-                Achats
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{PURCHASING_DESCRIPTION}</TooltipContent>
-              <span id={purchasingDescriptionId} hidden>{PURCHASING_DESCRIPTION}</span>
-            </Tooltip>
-          ) : null}
-        </nav>
+        <AffaireSectionRow navigation={navigation} />
         <div className="affaire-workbench-content" id="affaire-workbench-content">{children}</div>
       </div>
     </div>

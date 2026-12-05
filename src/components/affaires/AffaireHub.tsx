@@ -87,7 +87,6 @@ import {
   type CockpitExecuteActionEventDetail,
 } from "@/lib/cockpit/events";
 import { XIcon } from "lucide-react";
-import { materialRequestsHref } from "@/components/material-requests/format";
 
 import { IntakeAnalysisLaunch } from "./IntakeAnalysisLaunch";
 import { AffaireDossierOverview, AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSection } from "./AffaireWorkbench";
@@ -96,20 +95,17 @@ import { IntakeUploadFeedback, useIntakeUploadFeedback } from "./IntakeUploadFee
 import { useAffaireDossier } from "./useAffaireDossier";
 import { useHubCockpitSuggestions, type HubCockpitInput } from "./useHubCockpitSuggestions";
 import "./AffaireWorkbench.css";
+import {
+  affairePageNavigation, rememberAffaireCriticalCount, throughPreparationExit, useRememberedAffaireCriticalCount,
+} from "./affaire-page-navigation";
+import { usePageNavigation } from "@/components/shell/page-navigation";
+import { AFFAIRE_SECTION_LABELS, affairePurchasingHref, affaireShowsTakeoff } from "@/lib/affaires/sections";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 import { affaireSectionShowsPanel, type AffaireHubPanel } from "@/lib/affaires/hub-panels";
 import { AffaireHubPanelPending, useAffaireHubPanel } from "./AffaireHubPanelRead";
 
 export { DpgfSourceCard, getEstimateMarginSettingsHref } from "./AffaireHubSections";
 
-const sectionLabels: Record<AffaireWorkbenchSection, string> = {
-  overview: "Vue d’ensemble",
-  dossier: "Dossier",
-  takeoff: "Métrés",
-  estimate: "Chiffrage",
-  register: "Points à traiter",
-  submission: "Remise",
-};
 
 const AffaireDocumentsDrawer = dynamic(
   () => import("./AffaireDocumentsDrawer").then((module) => module.AffaireDocumentsDrawer),
@@ -568,6 +564,31 @@ export function AffaireHub({
   const registerPreparationExit = useCallback((exit: typeof preparationExit.current) => {
     preparationExit.current = exit;
   }, []);
+  // The affaire's sections, in the shell's sidebar where it shows and in the page's own rail elsewhere: one list, and
+  // the unsaved takeoff preparation may hold back any switch, a section's or the purchasing page's.
+  const selectGuardedSection = useCallback((section: AffaireWorkbenchSection) => {
+    throughPreparationExit(preparationExit.current, () => selectSection(section));
+  }, [selectSection]);
+  const projectId = summary.project.id;
+  const openPurchasing = useCallback(() => {
+    if (!preparationExit.current) return false;
+    void preparationExit.current(() => router.push(affairePurchasingHref(projectId)));
+  }, [router, projectId]);
+  // The affaire's other pages show the count the hub last read; while the hub has not read it, it shows that one too.
+  const rememberedCriticalCount = useRememberedAffaireCriticalCount(projectId);
+  const knownCriticalCount = registerSummary ? registerSummary.criticalOpenCount : undefined;
+  const criticalOpenCount = knownCriticalCount ?? rememberedCriticalCount;
+  useEffect(() => {
+    if (knownCriticalCount !== undefined) rememberAffaireCriticalCount(projectId, knownCriticalCount);
+  }, [knownCriticalCount, projectId]);
+  const showTakeoffSection = affaireShowsTakeoff({ takeoffEnabled, readOnlyReview: isReadOnlyReview, active: activeSection });
+  const affaireNavigation = useMemo(() => affairePageNavigation({
+    route: { projectId, onHub: true, current: activeSection, currentIsPage: true }, showTakeoff: showTakeoffSection,
+    title: summary.project.name, subtitle: summary.project.clientName || null, criticalCount: criticalOpenCount,
+    onSelect: selectGuardedSection, onPurchasing: openPurchasing,
+  }), [activeSection, criticalOpenCount, openPurchasing, projectId, selectGuardedSection, showTakeoffSection,
+    summary.project.clientName, summary.project.name]);
+  usePageNavigation(affaireNavigation);
   const takeoffDetailsRequested = documentSearchParams.get("metreDetails") === "1";
   const takeoffOptionsRequested = takeoffEnabled && liveDossier && !isReadOnlyReview && documentSearchParams.get("metreOptions") === "1";
   const requestedPlanSet = documentSearchParams.get("launchPlanSet");
@@ -1122,7 +1143,7 @@ export function AffaireHub({
           items={[
             { label: "Affaires", href: "/dashboard/affaires" },
             { label: summary.project.name, href: `/dashboard/affaires/${summary.project.id}` },
-            { label: sectionLabels[activeSection] },
+            { label: AFFAIRE_SECTION_LABELS[activeSection] },
           ]}
         />
       </div>
@@ -1209,21 +1230,7 @@ export function AffaireHub({
       )}
 
       <IntakeUploadFeedback feedback={uploadFeedback} />
-      <AffaireWorkbench
-        active={activeSection}
-        onSelect={(section) => {
-          if (preparationExit.current) void preparationExit.current(() => selectSection(section));
-          else selectSection(section);
-        }}
-        criticalCount={registerSummary?.criticalOpenCount ?? 0}
-        showTakeoff={takeoffEnabled && (!isReadOnlyReview || activeSection === "takeoff")}
-        purchasingHref={materialRequestsHref(summary.project.id)}
-        onNavigateToPurchasing={(event) => {
-          if (!preparationExit.current) return;
-          event.preventDefault();
-          void preparationExit.current(() => router.push(materialRequestsHref(summary.project.id)));
-        }}
-      >
+      <AffaireWorkbench navigation={affaireNavigation}>
         {!isReadOnlyReview && <div ref={setProjectEditorTarget} className="mb-6" hidden={!editingProject} />}
         {activeSection === "takeoff" && !takeoffOptionsRequested ? (
           !needsTakeoffContent ? takeoffContent : <p className="text-sm text-muted-foreground" role="status">

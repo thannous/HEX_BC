@@ -12,50 +12,17 @@
   margin-inline: var(--space-6);
 }
 
+/* A flex box, not a grid: where the shell's sidebar shows the sections the rail is display: none, and the dossier then
+   takes the whole frame, with no empty column or gap left for the rail. */
 .affaire-workbench-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   gap: var(--space-6);
 }
 
-.affaire-workbench-nav {
-  display: flex;
-  min-width: 0;
-  font-family: var(--font-geist, sans-serif);
-  gap: var(--space-1);
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scrollbar-width: thin;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-}
-
-.affaire-workbench-nav .affaire-workbench-control:hover {
-  background: var(--surface-subtle);
-}
-
-.affaire-workbench-nav .affaire-workbench-control:focus-visible {
-  outline-offset: -3px;
-}
-
-.affaire-workbench-nav .affaire-workbench-control[aria-current="page"] {
-  border-bottom-color: var(--primary);
-  color: var(--primary);
-}
-
-.affaire-workbench-count {
-  min-width: 1.25rem;
-  padding-inline: var(--space-1);
-  border-radius: var(--radius-tag);
-  background: var(--muted);
-  color: var(--foreground-secondary);
-  text-align: center;
-  font-size: var(--font-size-xs);
-  font-variant-numeric: tabular-nums;
-}
-
 .affaire-workbench-content {
+  flex: 1;
   min-width: 0;
   padding-block: var(--space-6) var(--space-8);
 }
@@ -63,24 +30,26 @@
 /* Leave 57.5rem for the dossier, takeoff and pricing after the navigation and gap. */
 @container affaire-workbench (min-width: 72rem) {
   .affaire-workbench-layout {
-    grid-template-columns: 13rem minmax(0, 1fr);
-    align-items: start;
+    flex-direction: row;
+    align-items: flex-start;
   }
 
-  .affaire-workbench-nav {
+  .affaire-workbench-layout > .affaire-workbench-nav {
+    flex: none;
+    width: 13rem;
     flex-direction: column;
     overflow: visible;
     border-block-end: 0;
     border-inline-end: 1px solid var(--border);
   }
 
-  .affaire-workbench-nav .affaire-workbench-control {
+  .affaire-workbench-layout > .affaire-workbench-nav .affaire-workbench-control {
     justify-content: flex-start;
     border-block-end-width: 0;
     border-inline-start: 2px solid transparent;
   }
 
-  .affaire-workbench-nav .affaire-workbench-control[aria-current="page"] {
+  .affaire-workbench-layout > .affaire-workbench-nav .affaire-workbench-control[aria-current="page"] {
     border-inline-start-color: var(--primary);
     background: var(--surface-subtle);
   }

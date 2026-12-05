@@ -37,21 +37,27 @@ test("affaire workbench separates dossier, pricing and review without losing dee
     }));
   }
   await expect(screen.getByRole("status", "Chargement en cours…", { exact: true })).not.toBeVisible();
+  // One « Navigation de l'affaire » at a time: the shell's sidebar where it shows, the page's own rail elsewhere.
   const navigation = screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
-  const railTop = await browser.evaluate(() => {
-    const rail = document.querySelector(".affaire-workbench-nav")!;
-    return Math.round(rail.getBoundingClientRect().top + window.scrollY);
+  const railBounds = () => browser.evaluate(() => {
+    const visible = [...document.querySelectorAll('nav[aria-label="Navigation de l\'affaire"]')].filter((nav) => nav.checkVisibility());
+    const bounds = visible[0]?.getBoundingClientRect();
+    // The sidebar is held in place; the page's rail moves with the page.
+    const scroll = visible[0]?.closest("#app-sidebar") ? 0 : window.scrollY;
+    return { count: visible.length, top: Math.round((bounds?.top ?? 0) + scroll), right: bounds?.right ?? 0 };
   });
+  const { count, top: railTop } = await railBounds();
+  expect(count).toBe(1);
   await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
   await expect(screen.getByRole("textbox", /^Nom du projet/)).toBeVisible();
-  await expect.poll(() => browser.evaluate(() => {
-    const rail = document.querySelector(".affaire-workbench-nav")!.getBoundingClientRect();
-    const projectName = document.getElementById("details-project-name")!.getBoundingClientRect();
-    return { railTop: Math.round(rail.top + window.scrollY), editorBesideRail: projectName.left >= rail.right };
-  })).toEqual({ railTop, editorBesideRail: true });
+  await expect.poll(async () => {
+    const rail = await railBounds();
+    const projectNameLeft = await browser.evaluate(() => document.getElementById("details-project-name")!.getBoundingClientRect().left);
+    return { railTop: rail.top, editorBesideRail: projectNameLeft >= rail.right };
+  }).toEqual({ railTop, editorBesideRail: true });
   await screen.getByRole("button", "Annuler", { exact: true }).click();
   await expect(screen.getByRole("button", "Modifier la fiche", { exact: true })).toBeVisible();
-  await navigation.getByRole("button", "Dossier", { exact: true }).click();
+  await navigation.getByRole("link", "Dossier", { exact: true }).click();
   await expect(screen.getByRole("heading", "Préparer le dossier", { exact: true })).toBeVisible();
   const documentButton = screen.getByRole("button", "ARMY-CCTP-reference.txt", { exact: true });
   await expect(documentButton).toBeVisible();
@@ -63,7 +69,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(drawer).not.toBeVisible();
   // Opening a document leaves its deep link in the history. Start this separate
   // dossier/brief history check from an explicit dossier navigation.
-  await navigation.getByRole("button", "Dossier", { exact: true }).click();
+  await navigation.getByRole("link", "Dossier", { exact: true }).click();
   await expect(browser).toHaveURL(new RegExp(`${projectId}\\?view=dossier$`));
   const brief = screen.getByRole("region", "Brief affaire", { exact: true });
   await expect(brief).not.toBeVisible();
@@ -84,7 +90,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await browser.forward();
   await expect(brief).not.toBeVisible();
   await screen.getByRole("button", "Revoir le brief", { exact: true }).click();
-  await navigation.getByRole("button", "Chiffrage", { exact: true }).click();
+  await navigation.getByRole("link", "Chiffrage", { exact: true }).click();
   await expect(screen.getByRole("heading", "Résumé financier", { exact: true })).toBeVisible();
   await expect(brief).not.toBeVisible();
   await browser.reload();
@@ -98,7 +104,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(brief).toBeVisible();
   await browser.setViewport({ width: 390, height: 844 });
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await navigation.getByRole("button", "Dossier", { exact: true }).click();
+  await navigation.getByRole("link", "Dossier", { exact: true }).click();
   await expect(screen.getByRole("button", "Revoir le brief", { exact: true })).toBeVisible();
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect.poll(() => browser.evaluate(() => {
@@ -116,12 +122,12 @@ test("affaire workbench separates dossier, pricing and review without losing dee
     const active = current.getBoundingClientRect();
     return active.left >= bounds.left - 1 && active.right <= bounds.left + rail.clientWidth + 1;
   });
-  const dossier = navigation.getByRole("button", "Dossier", { exact: true });
-  const submission = navigation.getByRole("button", "Remise", { exact: true });
-  await navigation.getByRole("button", "Vue d’ensemble", { exact: true }).focus();
+  const dossier = navigation.getByRole("link", "Dossier", { exact: true });
+  const submission = navigation.getByRole("link", "Remise", { exact: true });
+  await navigation.getByRole("link", "Vue d’ensemble", { exact: true }).focus();
   await browser.keyboard.press("Tab");
   await browser.keyboard.press("Enter");
-  await navigation.getByRole("button", "Points à traiter", { exact: true }).focus();
+  await navigation.getByRole("link", "Points à traiter", { exact: true }).focus();
   await browser.keyboard.press("Tab");
   await browser.keyboard.press("Enter");
   await expect(submission).toHaveAttribute("aria-current", "page");
@@ -170,7 +176,15 @@ test("affaire workbench moves the navigation beside the dossier when there is ro
 
   const navigation = screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
   const purchases = navigation.getByRole("link", "Achats", { exact: true });
-  await navigation.getByRole("button", "Remise", { exact: true }).focus();
+  const visibleNavigations = () => browser.evaluate(() =>
+    [...document.querySelectorAll('nav[aria-label="Navigation de l\'affaire"]')].filter((nav) => nav.checkVisibility())
+      .map((nav) => (nav.closest("#app-sidebar") ? "sidebar" : "page")));
+  // On a wide screen the shell's sidebar lists the sections and the page's own rail gives way; once the member hides
+  // the sidebar, the rail is back. Either way there is exactly one.
+  await expect.poll(visibleNavigations).toEqual(["sidebar"]);
+  await screen.getByRole("button", "Masquer les pages", { exact: true }).click();
+  await expect.poll(visibleNavigations).toEqual(["page"]);
+  await navigation.getByRole("link", "Remise", { exact: true }).focus();
   await browser.keyboard.press("Tab");
   await expect(purchases).toBeFocused();
   await expect(purchases).toHaveAttribute("href", `/dashboard/affaires/${projectId}/demandes-materiel`);
@@ -191,11 +205,12 @@ test("affaire workbench moves the navigation beside the dossier when there is ro
   });
   expect(threshold, "the workbench declares its side-by-side container query").toBeGreaterThan(0);
   const layout = () => browser.evaluate(() => {
-    const navigation = document.querySelectorAll('nav[aria-label="Navigation de l\'affaire"]');
+    const navigation = [...document.querySelectorAll('nav[aria-label="Navigation de l\'affaire"]')].filter((nav) => nav.checkVisibility());
     const rail = navigation[0];
     const frame = document.querySelector(".affaire-workbench-frame");
     const content = document.getElementById("affaire-workbench-content");
-    const link = rail?.querySelector("a");
+    // The purchasing link the member focused stays in view, whatever the rail scrolled past.
+    const link = rail?.querySelector('a[href$="/demandes-materiel"]');
     if (navigation.length !== 1 || !rail || !frame || !content || !link) return null;
 
     const railBounds = rail.getBoundingClientRect();
@@ -244,7 +259,8 @@ test("affaire workbench moves the navigation beside the dossier when there is ro
   await browser.setViewport({ width: 390, height: 844 });
   await expect.poll(async () => (await layout())?.view).toEqual(expected(false));
   expect(await browser.evaluate(() => {
-    const rail = document.querySelector('nav[aria-label="Navigation de l\'affaire"]')!.getBoundingClientRect();
+    const rail = [...document.querySelectorAll('nav[aria-label="Navigation de l\'affaire"]')]
+      .find((nav) => nav.checkVisibility())!.getBoundingClientRect();
     return rail.left > 0 && rail.right < innerWidth && document.documentElement.scrollWidth <= innerWidth;
   })).toBe(true);
   await expect(purchases).toBeFocused();

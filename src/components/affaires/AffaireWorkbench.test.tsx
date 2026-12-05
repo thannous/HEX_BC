@@ -2,12 +2,26 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AffaireDossierOverview, AffaireWorkbench, affaireSectionFromLocation } from "@/components/affaires/AffaireWorkbench";
+import { AffaireDossierOverview, AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/components/affaires/AffaireWorkbench";
+import { affairePageNavigation } from "@/components/affaires/affaire-page-navigation";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 
-const { reclassify, refresh } = vi.hoisted(() => ({ reclassify: vi.fn(), refresh: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const { reclassify, refresh, followed } = vi.hoisted(() => ({ reclassify: vi.fn(), refresh: vi.fn(), followed: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }), usePathname: () => "/" }));
+// A plain click runs the link's onNavigate, as Next's link does; a click it does not prevent is a navigation.
+vi.mock("@/components/navigation/NavigationFeedback", () => ({
+  NavigationLink: ({ prefetch, onNavigate, ...props }: React.ComponentProps<"a"> & { prefetch?: boolean; onNavigate?: (event: { preventDefault: () => void }) => void }) => (
+    <a data-prefetch={String(prefetch)} {...props} onClick={(event) => {
+      event.preventDefault();
+      let prevented = false;
+      onNavigate?.({ preventDefault: () => { prevented = true; } });
+      if (!prevented) followed(props.href);
+    }} />
+  ),
+}));
+
+const PROJECT = "0b9f3c2e-6a51-4d8e-9f7a-2c1d4e5f6a7b";
 vi.mock("@/app/dashboard/affaires/_actions/intake", () => ({ reclassifyAffaireDocument: reclassify }));
 
 function document(id: string, overrides: Partial<DossierDocument> = {}): DossierDocument {
@@ -81,49 +95,66 @@ describe("dossier selection validation", () => {
   });
 });
 
-describe("affaire navigation", () => {
-  it("selects Métrés between Dossier and Chiffrage", async () => {
-    const onSelect = vi.fn();
-    render(<AffaireWorkbench active="overview" onSelect={onSelect} criticalCount={0} showTakeoff>{null}</AffaireWorkbench>);
+function navigation(active: AffaireWorkbenchSection, onSelect: (section: AffaireWorkbenchSection) => void, { criticalCount = 0, showTakeoff = false } = {}) {
+  return affairePageNavigation({ route: { projectId: PROJECT, onHub: true, current: active, currentIsPage: true }, showTakeoff, title: "Affaire fictive", criticalCount, onSelect });
+}
 
-    const navigation = within(screen.getByRole("navigation", { name: "Navigation de l'affaire" }));
-    const dossier = navigation.getByRole("button", { name: "Dossier" });
-    const takeoff = navigation.getByRole("button", { name: "Métrés" });
-    const estimate = navigation.getByRole("button", { name: "Chiffrage" });
+describe("affaire navigation", () => {
+  it("selects Métrés between Dossier and Chiffrage in place of following its link", async () => {
+    const onSelect = vi.fn();
+    render(<AffaireWorkbench navigation={navigation("overview", onSelect, { showTakeoff: true })}>{null}</AffaireWorkbench>);
+
+    const rail = within(screen.getByRole("navigation", { name: "Navigation de l'affaire" }));
+    const dossier = rail.getByRole("link", { name: "Dossier" });
+    const takeoff = rail.getByRole("link", { name: "Métrés" });
+    const estimate = rail.getByRole("link", { name: "Chiffrage" });
+    expect(takeoff).toHaveAttribute("href", `/dashboard/affaires/${PROJECT}?view=takeoff`);
     await userEvent.click(takeoff);
     expect(onSelect).toHaveBeenCalledWith("takeoff");
+    expect(followed).not.toHaveBeenCalled();
     expect(dossier.nextElementSibling).toBe(takeoff);
     expect(takeoff.nextElementSibling).toBe(estimate);
   });
 
-  it("omits the takeoff section when it is unavailable", () => {
-    render(<AffaireWorkbench active="overview" onSelect={vi.fn()} criticalCount={0}>{null}</AffaireWorkbench>);
+  it("omits the takeoff section when it is unavailable and ends with the purchasing link", () => {
+    render(<AffaireWorkbench navigation={navigation("overview", vi.fn())}>{null}</AffaireWorkbench>);
 
-    const navigation = within(screen.getByRole("navigation", { name: "Navigation de l'affaire" }));
-    expect(navigation.queryByRole("button", { name: "Métrés" })).not.toBeInTheDocument();
+    const rail = within(screen.getByRole("navigation", { name: "Navigation de l'affaire" }));
+    expect(rail.queryByRole("link", { name: "Métrés" })).not.toBeInTheDocument();
+    const links = rail.getAllByRole("link");
+    expect(links.at(-1)).toHaveAccessibleName("Achats");
+    expect(links.at(-1)).toHaveAttribute("href", `/dashboard/affaires/${PROJECT}/demandes-materiel`);
+  });
+
+  it("announces the critical points on « Points à traiter »", () => {
+    render(<AffaireWorkbench navigation={navigation("register", vi.fn(), { criticalCount: 2 })}>{null}</AffaireWorkbench>);
+
+    const register = within(screen.getByRole("navigation", { name: "Navigation de l'affaire" })).getByRole("link", { name: /^Points à traiter/ });
+    expect(register).toHaveAttribute("aria-current", "page");
+    expect(register).toHaveAccessibleDescription("2 points critiques");
   });
 
   it("keeps the focused control visible when the count and available destinations change in the same section", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
-    const { rerender } = render(<AffaireWorkbench active="dossier" onSelect={onSelect} criticalCount={0}>{null}</AffaireWorkbench>);
+    const { rerender } = render(<AffaireWorkbench navigation={navigation("dossier", onSelect)}>{null}</AffaireWorkbench>);
     const rail = screen.getByRole("navigation", { name: "Navigation de l'affaire" });
-    const dossier = within(rail).getByRole("button", { name: "Dossier" });
-    const submission = within(rail).getByRole("button", { name: "Remise" });
+    const dossier = within(rail).getByRole("link", { name: "Dossier" });
+    const submission = within(rail).getByRole("link", { name: "Remise" });
     Object.defineProperty(rail, "clientWidth", { value: 300 });
     vi.spyOn(rail, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 44));
     vi.spyOn(dossier, "getBoundingClientRect").mockImplementation(() => new DOMRect(100 - rail.scrollLeft, 0, 80, 44));
     vi.spyOn(submission, "getBoundingClientRect").mockImplementation(() => new DOMRect(550 - rail.scrollLeft, 0, 80, 44));
-    for (const control of within(rail).getAllByRole("button")) {
+    for (const control of within(rail).getAllByRole("link").slice(0, -1)) {
       await user.tab();
       expect(control).toHaveFocus();
     }
     expect(rail.scrollLeft).toBe(330);
 
-    rerender(<AffaireWorkbench active="dossier" onSelect={onSelect} criticalCount={1} showTakeoff>{null}</AffaireWorkbench>);
+    rerender(<AffaireWorkbench navigation={navigation("dossier", onSelect, { criticalCount: 1, showTakeoff: true })}>{null}</AffaireWorkbench>);
 
     expect(dossier).toHaveAttribute("aria-current", "page");
-    expect(within(rail).getByRole("button", { name: "Métrés" })).toBeVisible();
+    expect(within(rail).getByRole("link", { name: "Métrés" })).toBeVisible();
     expect(submission).toHaveFocus();
     expect(rail.scrollLeft).toBe(330);
   });

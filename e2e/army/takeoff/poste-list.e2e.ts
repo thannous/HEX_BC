@@ -147,12 +147,12 @@ describe("Aperçu des postes à mesurer", () => {
     const { client, projectId } = await bareAffaire(`${army.runPrefix}-POSTE-gabarit`);
     await app.open(`/dashboard/affaires/${projectId}`);
     const navigation = screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
-    const takeoff = navigation.getByRole("button", "Métrés", { exact: true });
+    const takeoff = navigation.getByRole("link", "Métrés", { exact: true });
     await takeoff.click();
     await expect(ui.browser).toHaveURL(new RegExp(`/dashboard/affaires/${projectId}\\?view=takeoff$`));
     await expect(takeoff).toHaveAttribute("aria-current", "page");
-    await expect(navigation.getByRole("button", "Dossier", { exact: true })).toBeVisible();
-    await expect(navigation.getByRole("button", "Chiffrage", { exact: true })).toBeVisible();
+    await expect(navigation.getByRole("link", "Dossier", { exact: true })).toBeVisible();
+    await expect(navigation.getByRole("link", "Chiffrage", { exact: true })).toBeVisible();
     await expect(screen.getByRole("link", "Ajouter des plans", { exact: true }))
       .toHaveAttribute("href", `/dashboard/affaires/${projectId}/plans`);
     const details = screen.getByRole("link", "Détails du métré", { exact: true });

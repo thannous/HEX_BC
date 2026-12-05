@@ -20,6 +20,14 @@ export function resolveTakeoffEnabledStatus(input: {
   return "ready";
 }
 
+/**
+ * Whether the takeoff module may be on, from the flag the browser reads after hydration: a navigation keeps Métrés
+ * until the flag says it is off, so its list does not grow under the member's pointer when the flag arrives.
+ */
+export function takeoffMayBeEnabled(flag: { status: TakeoffEnabledStatus; enabled: boolean }) {
+  return flag.status !== "ready" || flag.enabled;
+}
+
 export function useTakeoffEnabled() {
   const featureFlag = useFeatureFlag(TAKEOFF_MODULE_ENABLED_FLAG_KEY);
   const status = resolveTakeoffEnabledStatus({

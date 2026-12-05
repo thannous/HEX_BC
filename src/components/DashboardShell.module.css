@@ -215,6 +215,30 @@
 .sidebarItem[data-active="true"] .mark { background: var(--primary); color: var(--on-dark); }
 .sidebarItem[data-active="true"] .itemLabel { color: var(--primary); font-weight: var(--font-weight-semibold); }
 .sidebarItem:has(.sidebarLink:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
+.sidebarItem .itemText { flex: 1; }
+
+/* A count at the end of a row (points to handle): it asks for attention. */
+.count {
+  flex: none;
+  min-inline-size: 1.5rem;
+  margin-inline-start: auto;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-tag);
+  background: var(--warning-subtle);
+  color: var(--foreground);
+  font-size: var(--type-caption);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+  text-align: center;
+}
+
+/* The header's lines before the page names its subject: their room is kept, so nothing moves when they arrive. */
+.pendingLine {
+  inline-size: 70%;
+  border-radius: var(--radius-tag);
+  background: linear-gradient(var(--muted), var(--muted)) center / 100% 70% no-repeat;
+}
+.pendingLine + .pendingLine { inline-size: 45%; }
 
 /* ---------- content column and status bar ---------- */
 
@@ -314,6 +338,16 @@
 
 @media (width >= 80rem) {
   .root[data-sidebar="auto"] .sidebar { display: flex; }
+}
+
+/* A page's own list of its sections (data-repeated-by-sidebar) gives way wherever the sidebar shows them: the same
+   states and widths as the sidebar's rules above, so exactly one of the two is ever there. */
+@media (width >= 64rem) {
+  .root[data-page-navigation][data-sidebar="open"] [data-repeated-by-sidebar] { display: none !important; }
+}
+
+@media (width >= 80rem) {
+  .root[data-page-navigation][data-sidebar="auto"] [data-repeated-by-sidebar] { display: none !important; }
 }
 
 /* ---------- compact menu ---------- */

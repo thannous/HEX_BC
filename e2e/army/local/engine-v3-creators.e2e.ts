@@ -343,7 +343,7 @@ armyTest("V3C07 « Créer l'affaire » from the onboarding creates the affaire a
     await recordEvidence(army, "v3c07", { owner, projectName, outcome, versions, observed });
     expect(observed).toEqual({ alert: null, projects: 1, versions: [V3_BLANK], createdAffaireOpened: true, policyUnchanged: true });
     const overview = screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
-      .getByRole("button", "Vue d’ensemble", { exact: true });
+      .getByRole("link", "Vue d’ensemble", { exact: true });
     await expect(overview).toHaveAttribute("aria-current", "page");
     await expect(screen.getByRole("link", "Continuer en manuel", { exact: true }))
       .toHaveAttribute("href", `/dashboard/estimates/${versions[0]!.id}/edit?entry=manual`);

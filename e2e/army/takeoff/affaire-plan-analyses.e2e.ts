@@ -435,7 +435,7 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
 
   await app.open(`/dashboard/affaires/${seeded.projectId}`);
   await waitForHydration(browser);
-  await screen.getByRole("button", "Métrés", { exact: true }).click();
+  await screen.getByRole("navigation", "Navigation de l'affaire", { exact: true }).getByRole("link", "Métrés", { exact: true }).click();
 
   await link(pipe).click();
   await expect(screen.getByLabel(`${PIPE_SHEET.name} · page 2`, { exact: true })).toBeVisible();

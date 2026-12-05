@@ -885,18 +885,18 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await expect(page.getByRole("link", { name: "Ouvrir l’ancien parcours" })).toHaveCount(0);
     // The action bar and its link to the affaire's takeoffs belong to « Chiffrage ».
     const navigation = page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true });
-    await navigation.getByRole("button", { name: "Chiffrage", exact: true }).click();
+    await navigation.getByRole("link", { name: "Chiffrage", exact: true }).click();
     const affaireTakeoffLink = page.getByRole("link", { name: "Ouvrir les métrés", exact: true });
     await expect(affaireTakeoffLink).toBeVisible();
     await expect(affaireTakeoffLink).toHaveAttribute("href", `/dashboard/affaires/${projectId}?view=takeoff`);
 
     // The Métrés tab keeps the affaire's navigation visible after a version has been created.
-    const metres = navigation.getByRole("button", { name: "Métrés", exact: true });
+    const metres = navigation.getByRole("link", { name: "Métrés", exact: true });
     await metres.click();
     await expect(page.browser).toHaveURL(`/dashboard/affaires/${projectId}?view=takeoff`);
     await expect(page.getByRole("heading", { name: "Métrés", exact: true })).toBeVisible();
     await expect(metres).toHaveAttribute("aria-current", "page");
-    await expect(navigation.getByRole("button", { name: "Chiffrage", exact: true })).toBeVisible();
+    await expect(navigation.getByRole("link", { name: "Chiffrage", exact: true })).toBeVisible();
     const firstTakeoff = page.getByRole("link", { name: "Préparer le métré", exact: true });
     await expect(firstTakeoff).toBeVisible();
     await firstTakeoff.click();

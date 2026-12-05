@@ -117,7 +117,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await ui.locator(`main a[href="${dossierHref}"]`).first().click();
     await expect(browser).toHaveURL(dossierHref);
     await waitForHydration(browser);
-    await screen.getByRole("button", "Métrés", { exact: true }).click();
+    await screen.getByRole("navigation", "Navigation de l'affaire", { exact: true }).getByRole("link", "Métrés", { exact: true }).click();
     await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
     await expect(browser).toHaveURL(/revue=affaire/);
     const lot = screen.getByLabel("Lot", { exact: true });
