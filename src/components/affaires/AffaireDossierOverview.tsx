@@ -156,7 +156,7 @@ export function AffaireDossierOverview({ workspace, clientName, registerSummary,
                   const editable = !isReadOnly && workspace?.canManageDocuments && canClassifyDossierDocument(document);
                   const selected = Boolean(editable && selection.includes(document.documentId));
                   return (
-                    <tr key={document.documentId} aria-selected={canManage ? selected : undefined}>
+                    <tr key={document.documentId} data-selected={canManage && selected ? "" : undefined}>
                       {canManage ? <td className="affaire-piece-check">
                         <input type="checkbox" aria-label={`Sélectionner ${document.fileName}`}
                           checked={selected} disabled={pending || !editable}

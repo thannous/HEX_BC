@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -28,14 +28,18 @@ const ALERT: DirectionSyntheticAlert = {
   reasons: ["Écart de 30 % sur les gaines."], status: "to_process", alertIds: ["a-1", "a-2"], lotLabels: [],
 };
 
-function showOnHub(alert: DirectionSyntheticAlert) {
-  render(<AffairePilotagePanel
+function hub(alert: DirectionSyntheticAlert) {
+  return <AffairePilotagePanel
     projectId="projet-1" projectName="Résidence fictive"
     intakeWorkspace={{ documents: [], missingPieces: [], briefDraft: null } as never}
     dpgfSource={null} plansSummary={null} approvalSummary={null} registerSummary={null}
     currentVersion={{ id: "version-1", status: "draft", versionNumber: 1 }} lineCount={0}
     directionAlerts={[alert]}
-  />);
+  />;
+}
+
+function showOnHub(alert: DirectionSyntheticAlert) {
+  render(hub(alert));
   return within(screen.getByRole("list", { name: "Points à traiter" })).getByRole("listitem");
 }
 
@@ -102,6 +106,35 @@ describe("an alert decided on the affaire's page", () => {
     await waitFor(() => expect(within(point).getByRole("button", { name: "Remettre à traiter" })).toHaveFocus());
   });
 
+  it("offers every other move from a decided alert, each decision with its note", async () => {
+    let point = showOnHub({ ...ALERT, status: "assumed" });
+    expect(within(point).getAllByRole("button").map((button) => button.textContent)).toEqual(["Remettre à traiter", "Fausse alerte"]);
+    await userEvent.click(within(point).getByRole("button", { name: "Fausse alerte" }));
+    await userEvent.type(within(point).getByRole("textbox", { name: "Note de décision" }), "Gaines déjà au devis.");
+    await userEvent.click(within(point).getByRole("button", { name: "Confirmer" }));
+    expect(updateStatus).toHaveBeenLastCalledWith(expect.objectContaining({ status: "false_positive", reviewNote: "Gaines déjà au devis." }));
+
+    cleanup();
+    point = showOnHub({ ...ALERT, status: "false_positive" });
+    expect(within(point).getAllByRole("button").map((button) => button.textContent)).toEqual(["Remettre à traiter", "Assumer"]);
+    await userEvent.click(within(point).getByRole("button", { name: "Assumer" }));
+    expect(within(point).getByRole("button", { name: "Confirmer" })).toBeDisabled();
+  });
+
+  it("keeps the focus on the alert once its decision is saved and it comes back with its new moves", async () => {
+    const { rerender } = render(hub(ALERT));
+    const point = () => within(screen.getByRole("list", { name: "Points à traiter" })).getByRole("listitem");
+    await userEvent.click(within(point()).getByRole("button", { name: "Assumer" }));
+    await userEvent.type(within(point()).getByRole("textbox", { name: "Note de décision" }), "Hypothèse validée.");
+    await userEvent.click(within(point()).getByRole("button", { name: "Confirmer" }));
+    await waitFor(() => expect(within(point()).getByRole("button", { name: "Assumer" })).toHaveFocus());
+
+    // The page reads the alert again: « Assumer » is gone, the focus stays on the alert's first control.
+    rerender(hub({ ...ALERT, status: "assumed" }));
+    await waitFor(() => expect(within(point()).getByRole("button", { name: "Remettre à traiter" })).toHaveFocus());
+    expect(within(point()).getByText("Assumée")).toBeVisible();
+  });
+
   it("only links to the review when the alert has no job or no alert to update", () => {
     const point = showOnHub({ ...ALERT, alertKey: "projet-1:version-1:discount-unavailable", jobId: null, alertIds: [] });
     expect(within(point).getByRole("link", { name: "Ouvrir la revue" })).toBeVisible();
@@ -110,6 +143,13 @@ describe("an alert decided on the affaire's page", () => {
 });
 
 describe("the direction dashboard's banner", () => {
+  it("offers the same moves as the affaire, in its own words", () => {
+    render(<RiskAlertBanner alerts={[ALERT, { ...ALERT, alertKey: "projet-2:version-1:quantity-gap", status: "assumed" }]} />);
+    const [toHandle, assumed] = within(screen.getByRole("region", { name: "Alertes de portefeuille" })).getAllByRole("article");
+    expect(within(toHandle).getAllByRole("button").map((button) => button.textContent)).toEqual(["Marquer comme assumée", "Marquer comme fausse alerte"]);
+    expect(within(assumed).getAllByRole("button").map((button) => button.textContent)).toEqual(["Marquer à traiter", "Marquer comme fausse alerte"]);
+  });
+
   it("decides through the same editing: note required, then the call", async () => {
     render(<RiskAlertBanner alerts={[ALERT]} />);
     const banner = screen.getByRole("region", { name: "Alertes de portefeuille" });

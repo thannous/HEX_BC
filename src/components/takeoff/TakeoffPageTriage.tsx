@@ -100,16 +100,17 @@ export function TakeoffPageTriage({ projectId, draft, availability, onChange, sa
       <div className="min-w-0 space-y-1">
         <p className="text-sm font-medium">Tri des pages</p>
         <p className="takeoff-prep-note">Decisions propose le type, le niveau et la zone de chaque page des plans actifs, pour n’analyser que les pages utiles. Rien n’est retiré sans votre acceptation ; une page incertaine reste retenue « À vérifier ». Consommation API Decisions distincte du forfait ChatGPT.</p>
+        {/* In the page from the start, even empty, so its first message is announced; under the note, it takes no room. */}
+        <div aria-live="polite" className="space-y-1 text-sm">
+          {blocked && <p className="text-muted-foreground">{blocked}</p>}
+          {progress && <p role="status" className="text-muted-foreground">Tri des pages : document {progress.index} sur {progress.total} · {progress.name}</p>}
+          {messages.map((message) => <p key={message} className="text-muted-foreground">{message}</p>)}
+          {error && <p className="text-warning">{error} Aucune autre IA n’est sollicitée.</p>}
+        </div>
       </div>
       <button type="button" className={buttonVariants({ variant: "outline", className: "h-10 shrink-0" })} disabled={disabled || busy || blocked !== null} onClick={() => void propose()}>
         {busy ? "Tri des pages en cours…" : "Proposer le tri des pages"}
       </button>
-    </div>
-    <div aria-live="polite" className="space-y-1 text-sm empty:hidden">
-      {blocked && <p className="text-muted-foreground">{blocked}</p>}
-      {progress && <p role="status" className="text-muted-foreground">Tri des pages : document {progress.index} sur {progress.total} · {progress.name}</p>}
-      {messages.map((message) => <p key={message} className="text-muted-foreground">{message}</p>)}
-      {error && <p className="text-warning">{error} Aucune autre IA n’est sollicitée.</p>}
     </div>
     {triaged.map((source) => {
       const triage = source.page_triage!;

@@ -59,6 +59,18 @@ describe("TakeoffPageTriage", () => {
     expect(accepted.sources[0].pages).toEqual([2, 3]);
   });
 
+  it("has its live region in the page before its first message, which it then announces", async () => {
+    const value = { ...draft(), processing: { level: "C" as const, provider: "chatgpt" as const } };
+    render(<TakeoffPageTriage projectId="p" draft={{ ...value, sources: value.sources.map((source) => ({ ...source, page_triage: null })) }}
+      availability={{ status: "available", message: "Tri disponible.", model: "gpt-6-luna", max_pages: 60 }}
+      onChange={vi.fn()} save={vi.fn().mockResolvedValue(3)} adopt={vi.fn()} disabled={false} onBusyChange={vi.fn()} />);
+    const live = screen.getByRole("region", { name: "Tri des pages" }).querySelector("[aria-live='polite']");
+    expect(live).toBeInTheDocument();
+    expect(live).toBeEmptyDOMElement();
+    await userEvent.click(screen.getByRole("button", { name: "Proposer le tri des pages" }));
+    expect(await within(live as HTMLElement).findByText(/Le tri des pages a échoué/)).toBeInTheDocument();
+  });
+
   it("turns a page the estimator unticks into his own correction", async () => {
     const onChange = show(draft(true));
     expect(screen.getByText("Tri accepté")).toBeInTheDocument();

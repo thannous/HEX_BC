@@ -11,7 +11,7 @@ import { localClient } from "../takeoff/native-ui";
 import { buildVectorPlanPdf, CALIBRATION_DIMENSIONS, calibrationDimensionEnd, VECTOR_PLAN } from "../takeoff/vector-plan-fixture";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openTakeoffPreparation, saveTakeoffPreparation } from "./preparation-support";
+import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openStepContent, openTakeoffPreparation, saveTakeoffPreparation } from "./preparation-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 type PreparationRow = {
@@ -191,7 +191,7 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
     // the foot of the steps, whichever is open.
     const assistance = dialog.getByText("Assistance au cadrage", { exact: true });
     await expect(assistance).toBeVisible();
-    await dialog.getByText("Réglages avancés", { exact: true }).click();
+    await openStepContent(dialog, "Vérifier et lancer").getByText("Réglages avancés", { exact: true }).click();
     await expect(dialog.getByRole("heading", "Réglages IA", { exact: true })).toBeHidden();
     await openPreparationStep(dialog, "Ce que je veux mesurer");
     await dialog.getByText("Restreindre", { exact: true }).click();

@@ -71,14 +71,25 @@ async function readHub(ui: Ui, projectId: string) {
   await expect(ui.screen.getByText("Chargement de l’historique des versions…", { exact: true })).toHaveCount(0, { timeout: 60_000 });
   const cards = await ui.browser.evaluate((cards) => {
     const text = (node: Element | null | undefined) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
-    const headingOf = (title: string) => Array.from(document.querySelectorAll("h2")).find((node) => text(node) === title) ?? null;
+    // The hub keeps its sections mounted out of sight: a card counts wherever it sits, but once. The overview's pilotage
+    // titles its own points « Points à traiter » too: they never answer for the register's card, and a card found twice
+    // is reported as such, so the exact expectation below fails instead of reading either one.
+    const headingsOf = (title: string) => Array.from(document.querySelectorAll("h2"))
+      .filter((node) => text(node) === title && node.id !== "affaire-pilotage-points");
+    const headingOf = (title: string) => {
+      const found = headingsOf(title);
+      return found.length === 1 ? found[0] : null;
+    };
     const sectionOf = (title: string) => headingOf(title)?.closest("section") ?? null;
     const margin = sectionOf("Analyse de marge");
     const notice = margin?.querySelector("[data-testid=\"margin-evolution-v3-notice\"]");
     const versions = sectionOf("Versions");
     const links = Array.from(document.querySelectorAll("main a"));
     return {
-      cards: cards.filter((title) => headingOf(title) !== null),
+      cards: cards.flatMap((title) => {
+        const count = headingsOf(title).length;
+        return count === 0 ? [] : count === 1 ? [title] : [`${title} ×${count}`];
+      }),
       margin: margin ? {
         notice: notice ? text(notice) : null,
         kpis: text(margin).includes("Marge globale"),

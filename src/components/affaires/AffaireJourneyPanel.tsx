@@ -5,8 +5,7 @@ import { NavigationLink as Link } from "@/components/navigation/NavigationFeedba
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 
-import { canDecideDirectionAlert, DirectionAlertNoteForm, useDirectionAlertDecision, type DirectionAlertDecision } from "@/components/direction/DirectionAlertDecision";
-import { directionAlertHref } from "@/components/direction/RiskAlertBanner";
+import { useDirectionAlertDecision } from "@/components/direction/DirectionAlertDecision";
 import { JourneyPanel } from "@/components/journey/JourneyPage";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -18,7 +17,8 @@ import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
 import type { AffaireRegisterSummary } from "@/lib/affaires/register";
 import type { CockpitSurfaceId } from "@/lib/cockpit/suggestions";
 import { formatEUR } from "@/lib/money";
-import { buildPilotageExceptions, type PilotageAction, type PilotageExceptionSeverity } from "./AffairePilotagePanel.logic";
+import { buildPilotageExceptions, type PilotageAction } from "./AffairePilotagePanel.logic";
+import { AffaireDirectionAlertsPanel, directionAlertPoint, SEVERITY_TAGS, useDirectionAlertFocus } from "./AffaireDirectionAlerts";
 import { buildAffaireJourney, type JourneyInput, type JourneyStage } from "./AffaireJourneyPanel.model";
 import { AffaireFinishLineActions } from "./AffaireFinishLineActions";
 import { AffaireOrderDraftsPanel } from "./AffaireOrderDraftsPanel";
@@ -39,16 +39,9 @@ type Props = JourneyInput & {
   marginPercent?: number | null;
   /** The direction's takeoff alerts on this affaire: points to handle like the others. */
   directionAlerts?: DirectionSyntheticAlert[];
+  /** Each new count brings the first alert still to process into view, with the focus (the hub's alerts line). */
+  focusAlertsRequest?: number;
 };
-
-/** A point's severity said in words, with the colour of the state it tells. */
-const SEVERITY_TAGS: Record<PilotageExceptionSeverity, ReactNode> = {
-  critical: <Badge variant="danger">Bloquant</Badge>,
-  warning: <Badge variant="warning">À trancher</Badge>,
-  info: <Badge variant="neutral">À noter</Badge>,
-};
-
-const ALERT_STATUS_LABELS = { assumed: "Assumée", false_positive: "Fausse alerte" } as const;
 
 const MARGIN = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
@@ -73,34 +66,6 @@ function JourneyAction({ action, onOpenSurface }: { action: PilotageAction; onOp
   return onOpenSurface ? <Button variant="link" size="sm" onClick={() => onOpenSurface(action.surfaceId)}>{action.label}<ArrowRight aria-hidden="true" /></Button> : null;
 }
 
-/**
- * A direction alert's own point: its review, and its decision as quiet actions while it can be decided. A decision
- * opens its note under the point; the status editing itself is the direction's (DirectionAlertDecision).
- */
-function directionAlertPoint(alert: DirectionSyntheticAlert, decision: DirectionAlertDecision): NumberedItem {
-  const editingStatus = decision.editingStatus(alert);
-  const decidable = canDecideDirectionAlert(alert);
-  const key = (status: string) => `${alert.alertKey}:${status}`;
-  return {
-    id: alert.alertKey,
-    title: alert.label,
-    sentence: alert.reasons.join(" "),
-    tag: alert.status === "to_process" ? SEVERITY_TAGS[alert.level] : <Badge variant="neutral">{ALERT_STATUS_LABELS[alert.status]}</Badge>,
-    action: <div className="affaire-point-actions">
-      <JourneyLink href={directionAlertHref(alert)}>Ouvrir la revue</JourneyLink>
-      {decidable && !editingStatus ? alert.status === "to_process" ? <>
-        <Button variant="link" size="sm" ref={decision.triggerRef(key("assumed"))} disabled={decision.isPending}
-          onClick={() => decision.open(alert, "assumed", key("assumed"))}>Assumer</Button>
-        <Button variant="link" size="sm" ref={decision.triggerRef(key("false_positive"))} disabled={decision.isPending}
-          onClick={() => decision.open(alert, "false_positive", key("false_positive"))}>Fausse alerte</Button>
-      </> : <Button variant="link" size="sm" ref={decision.triggerRef(key("to_process"))} disabled={decision.isPending}
-          onClick={() => decision.reset(alert, key("to_process"))}>Remettre à traiter</Button> : null}
-    </div>,
-    content: decidable && editingStatus ? <DirectionAlertNoteForm alert={alert} decision={decision}
-      confirmLabel="Confirmer" confirmVariant="outline" /> : undefined,
-  };
-}
-
 /** The open stage: what to do now in a sentence, its one ink action, then what else it offers. */
 function StageContent({ title, sentence, action, secondary, children }: {
   title: string;
@@ -123,6 +88,7 @@ export function AffairePilotagePanel(props: Props) {
   const { projectId, projectName, intakeWorkspace, registerSummary, currentVersion, onOpenDocuments, onOpenSurface, studyContent } = props;
   const hash = useSyncExternalStore(subscribeHash, readHash, emptyHash);
   const alertDecision = useDirectionAlertDecision();
+  useDirectionAlertFocus(props.workspaceView === "submission" ? [] : props.directionAlerts ?? [], props.focusAlertsRequest ?? 0);
   const journey = buildAffaireJourney({ ...props, revealPurchases: hash === "#finish-line-orders" });
   const scope = `${projectId}:${currentVersion?.id ?? "none"}:${journey.current}`;
   const [selection, setSelection] = useState<{ scope: string; hash: string; stage: JourneyStage | null } | null>(null);
@@ -183,6 +149,8 @@ export function AffairePilotagePanel(props: Props) {
 
   if (props.workspaceView === "submission") {
     return <section className="affaire-journey space-y-6" aria-label="Remise et commandes">
+      {/* The alerts are no less to handle at the remise: the same points, decided in the same way. */}
+      <AffaireDirectionAlertsPanel alerts={props.directionAlerts ?? []} />
       {journey.canShowOutput ? <div className="journey-panel journey-panel-body">{stageContent("remise")}</div> : null}
       {journey.showPurchases ? stageContent("achats") : currentVersion ? <JourneyLink href="#finish-line-orders">{(props.finishLineSummary?.readyToOrder.counts?.totalSupplierLines ?? 0) > 0 ? "Préparer les achats de cette version" : "Consulter les commandes existantes"}</JourneyLink> : null}
     </section>;

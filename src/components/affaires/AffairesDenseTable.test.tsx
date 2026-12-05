@@ -87,7 +87,7 @@ describe("the table of affaires", () => {
       },
       dpgfSource: null,
     });
-    render(<AffairesDenseTable items={[draft, sent]} emptyVariant="filtered" {...handlers} />);
+    render(<AffairesDenseTable items={[draft, sent]} emptyVariant="filtered" expert {...handlers} />);
 
     expect(screen.getAllByRole("checkbox")).toHaveLength(1);
     await userEvent.click(screen.getByRole("checkbox", { name: "Sélectionner l'affaire Résidence des Tilleuls" }));
@@ -105,6 +105,38 @@ describe("the table of affaires", () => {
     expect(screen.getByRole("link", { name: "Éditer le chiffrage" })).toHaveAttribute("href", "/dashboard/estimates/v-draft/edit");
     expect(screen.getByRole("button", { name: "Replier les détails de l’affaire Résidence des Tilleuls" }))
       .toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps the margin, the line count, the accepted total and the DPGF file to the expert mode", async () => {
+    fetchDetails.mockResolvedValue({
+      summary: {
+        currentVersion: { id: "v-sent", versionNumber: 3, status: "sent", totalHtCents: 9900, marginPercent: 18.5 },
+        acceptedVersion: { id: "v-accepted", versionNumber: 2, totalHtCents: 8800 },
+        lineCount: 12,
+      },
+      dpgfSource: { filename: "dpgf-fictive.xlsx", sourceFormat: "xlsx", rowCount: 40, importStatus: "done",
+        mappingStatus: "partial", importedAt: "2026-12-01T10:00:00.000Z" },
+    });
+    const unfold = async () => {
+      await userEvent.click(screen.getByRole("button", { name: "Déplier les détails de l’affaire Groupe scolaire du Parc" }));
+      return screen.findByRole("navigation", { name: "Actions rapides de Groupe scolaire du Parc" });
+    };
+    const terms = () => screen.getAllByRole("term").map((term) => term.textContent);
+
+    const { unmount } = render(<AffairesDenseTable items={[draft, sent]} emptyVariant="filtered" {...handlers} />);
+    await unfold();
+    expect(terms()).toEqual(["Versions", "Total HT", "Version courante", "Version acceptée"]);
+    expect(screen.getByRole("table")).not.toHaveTextContent(/18\.5|dpgf-fictive|Partiel|88,00/);
+    expect(screen.getByText("V2")).toBeVisible();
+    expect(screen.getByText("DPGF importée")).toBeVisible();
+    unmount();
+
+    render(<AffairesDenseTable items={[draft, sent]} emptyVariant="filtered" expert {...handlers} />);
+    await unfold();
+    expect(terms()).toEqual(expect.arrayContaining(["Marge", "Lignes", "Fichier", "Import", "Mapping"]));
+    expect(screen.getByText("18.5 %")).toBeVisible();
+    expect(screen.getByText("Partiel")).toBeVisible();
+    expect(screen.getByText(/^V2 · 88,00/)).toBeVisible();
   });
 
   it("shows the manager's queue only when it is given, and filters with it", async () => {

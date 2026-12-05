@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useId, useMemo } from "react";
 
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
 import { takeoffExceptionsLinkHref } from "@/lib/takeoff/review-link";
 
-import { canDecideDirectionAlert, DirectionAlertNoteForm, useDirectionAlertDecision } from "./DirectionAlertDecision";
+import { canDecideDirectionAlert, DirectionAlertDecisionActions, DirectionAlertNoteForm, useDirectionAlertDecision } from "./DirectionAlertDecision";
 
 type Props = {
   alerts: DirectionSyntheticAlert[];
@@ -74,9 +74,6 @@ export function RiskAlertBanner({ alerts }: Readonly<Props>) {
         {visibleAlerts.map((alert) => {
           const editingStatus = decision.editingStatus(alert);
           const href = directionAlertHref(alert);
-          const assumedTriggerKey = `${alert.alertKey}:assumed`;
-          const falsePositiveTriggerKey = `${alert.alertKey}:false_positive`;
-          const resetTriggerKey = `${alert.alertKey}:to_process`;
 
           return (
             <article
@@ -130,33 +127,7 @@ export function RiskAlertBanner({ alerts }: Readonly<Props>) {
                     />
                   ) : (
                     <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        ref={decision.triggerRef(resetTriggerKey)}
-                        disabled={decision.isPending}
-                        onClick={() => decision.reset(alert, resetTriggerKey)}
-                      >
-                        Marquer à traiter
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        ref={decision.triggerRef(assumedTriggerKey)}
-                        disabled={decision.isPending}
-                        onClick={() => decision.open(alert, "assumed", assumedTriggerKey)}
-                      >
-                        Marquer comme assumée
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        ref={decision.triggerRef(falsePositiveTriggerKey)}
-                        disabled={decision.isPending}
-                        onClick={() => decision.open(alert, "false_positive", falsePositiveTriggerKey)}
-                      >
-                        Marquer comme fausse alerte
-                      </Button>
+                      <DirectionAlertDecisionActions alert={alert} decision={decision} tone="outline" />
                     </div>
                   )}
                 </div>

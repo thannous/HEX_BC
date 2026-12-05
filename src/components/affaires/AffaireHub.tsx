@@ -50,6 +50,7 @@ import { IntakeWorkspace } from "./IntakeWorkspace";
 import { AffaireTakeoffZone } from "./AffaireTakeoffZone";
 import { MarginAnalysisWidget } from "./MarginAnalysisWidget";
 import { AffaireHubHeader } from "./AffaireHubHeader";
+import { AffaireDirectionAlertsLine, AffaireDirectionAlertsPanel } from "./AffaireDirectionAlerts";
 import { toSiteContactDrafts } from "./AffaireProjectDetailsCard";
 import { PlansMetresCard } from "./PlansMetresCard";
 import {
@@ -568,6 +569,12 @@ export function AffaireHub({
   const selectGuardedSection = useCallback((section: AffaireWorkbenchSection) => {
     throughPreparationExit(preparationExit.current, () => selectSection(section));
   }, [selectSection]);
+  // The alerts line of the other sections opens the overview on its alerts; each opening is a new request.
+  const [alertsFocusRequest, setAlertsFocusRequest] = useState(0);
+  const openDirectionAlerts = useCallback(() => throughPreparationExit(preparationExit.current, () => {
+    selectSection("overview");
+    setAlertsFocusRequest((request) => request + 1);
+  }), [selectSection]);
   const projectId = summary.project.id;
   const openPurchasing = useCallback(() => {
     if (!preparationExit.current) return false;
@@ -1158,6 +1165,10 @@ export function AffaireHub({
         onEditingChange={setEditingProject}
         editPortalTarget={projectEditorTarget}
       />
+      {/* The sections that show no alert say them in one line; the overview (and the remise) list them. */}
+      {(isFreshStartState ? activeSection !== "overview" && activeSection !== "dossier" : activeSection !== "overview" && activeSection !== "submission")
+        ? <AffaireDirectionAlertsLine alerts={directionSignals?.alerts ?? []} href={`/dashboard/affaires/${summary.project.id}?view=overview`}
+          onOpen={openDirectionAlerts} /> : null}
 
       {shouldShowAffaireCreatedOnboardingBanner({
         showOnboardingBanner,
@@ -1284,12 +1295,13 @@ export function AffaireHub({
             </div>
           ) : null}
           <div hidden={isFreshStartState ? activeSection !== "overview" && activeSection !== "dossier" : activeSection !== "overview" && activeSection !== "submission"}>
-          {isFreshStartState ? (
+          {isFreshStartState ? (<>
             <AffaireEmptyDossierStep
               projectId={summary.project.id}
               manualEstimateHref={summary.currentVersion ? `/dashboard/estimates/${summary.currentVersion.id}/edit?entry=manual` : `/dashboard/estimates/new?projectId=${summary.project.id}`}
             />
-          ) : journeyRequested ? (
+            <AffaireDirectionAlertsPanel alerts={directionSignals?.alerts ?? []} focusRequest={alertsFocusRequest} />
+          </>) : journeyRequested ? (
             <div>
               <AffairePilotagePanel
                 workspaceView={activeSection === "submission" ? "submission" : "overview"}
@@ -1314,6 +1326,7 @@ export function AffaireHub({
                 totalHtCents={summary.currentVersion?.totalHtCents ?? null}
                 marginPercent={isExpert ? summary.currentVersion?.marginPercent ?? null : null}
                 directionAlerts={directionSignals?.alerts}
+                focusAlertsRequest={alertsFocusRequest}
                 structureMode={summary.structureMode ?? null}
                 finishLineSummary={finishLineSummary ?? null}
                 takeoffEnabled={takeoffEnabled}

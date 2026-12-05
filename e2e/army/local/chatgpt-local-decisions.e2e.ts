@@ -15,7 +15,7 @@ import {
   restrictCriticalBrowser,
 } from "../critical/fixtures";
 import { hydratedUi, signIn, waitForHydration } from "../critical/hydration-support";
-import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
+import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openScopeFilters, openStepContent, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
 import { createPlanSet, ownedTakeoffJobs, readPlanFiles, uploadSamplePlan } from "../critical/plans-support";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
 import {
@@ -242,7 +242,7 @@ if (!existsSync(liveProbePath)) test("DEC01 Decisions classifications are visibl
   await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
   // The assistance sits at the foot of the steps: closing the advanced settings or moving to another step keeps its
   // proposal, and sends nothing.
-  await dialog.getByText("Réglages avancés", { exact: true }).click();
+  await openStepContent(dialog, "Vérifier et lancer").getByText("Réglages avancés", { exact: true }).click();
   await openPreparationStep(dialog, "Mes documents");
   await expect(classifications.getByText("Plans · À confirmer", { exact: true })).toBeVisible();
   await openAdvancedSettings(dialog);

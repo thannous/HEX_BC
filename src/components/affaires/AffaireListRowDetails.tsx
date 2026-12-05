@@ -31,15 +31,23 @@ const MAPPING_STATUS: Record<string, { label: string; variant: BadgeVariant }> =
   unmapped: { label: "Non mappé", variant: "neutral" },
 };
 
-/** The detail of one affaire under its row: its figures, its DPGF and the ways into it. */
+/**
+ * The detail of one affaire under its row: its figures, its DPGF and the ways into it. The simple mode reads what an
+ * affaire's card always told it (versions, total, which version is current or accepted, whether a DPGF is imported);
+ * the margin, the line count, the accepted total and the DPGF's file stay with the expert mode.
+ */
 export function AffaireListRowDetails({
   data,
   projectId,
+  projectName,
   versionCount,
+  expert,
 }: Readonly<{
   data: AffaireDenseExpandData;
   projectId: string;
+  projectName: string;
   versionCount: number;
+  expert: boolean;
 }>) {
   const { summary, dpgfSource } = data;
   const current = summary.currentVersion;
@@ -47,14 +55,19 @@ export function AffaireListRowDetails({
 
   const figures: DefinitionItem[] = [{ term: "Versions", value: versionCount }];
   if (current) {
-    figures.push(
-      { term: "Total HT", value: formatEUR(current.totalHtCents) },
-      { term: "Marge", value: current.marginPercent === null ? "indisponible" : `${current.marginPercent.toFixed(1)} %` },
-      { term: "Lignes", value: summary.lineCount },
-      { term: "Version courante", value: `V${current.versionNumber} · ${VERSION_STATUS_LABEL[current.status] ?? current.status}` },
-    );
+    figures.push({ term: "Total HT", value: formatEUR(current.totalHtCents) });
+    if (expert) {
+      figures.push(
+        { term: "Marge", value: current.marginPercent === null ? "indisponible" : `${current.marginPercent.toFixed(1)} %` },
+        { term: "Lignes", value: summary.lineCount },
+      );
+    }
+    figures.push({ term: "Version courante", value: `V${current.versionNumber} · ${VERSION_STATUS_LABEL[current.status] ?? current.status}` });
     if (accepted) {
-      figures.push({ term: "Version acceptée", value: `V${accepted.versionNumber} · ${formatEUR(accepted.totalHtCents)}` });
+      figures.push({
+        term: "Version acceptée",
+        value: expert ? `V${accepted.versionNumber} · ${formatEUR(accepted.totalHtCents)}` : `V${accepted.versionNumber}`,
+      });
     }
   }
 
@@ -74,22 +87,24 @@ export function AffaireListRowDetails({
       </section>
       <section aria-labelledby={`affaire-${projectId}-dpgf`}>
         <h3 id={`affaire-${projectId}-dpgf`} className="typo-meta">Source DPGF</h3>
-        {dpgfSource ? (
+        {dpgfSource && !expert ? (
+          <p className={styles.detailsNote}>DPGF importée</p>
+        ) : dpgfSource ? (
           <DefinitionList
             items={[
               { term: "Fichier", value: dpgfSource.filename, mono: false },
               { term: "Format", value: dpgfSource.sourceFormat },
               { term: "Lignes source", value: dpgfSource.rowCount },
-              {
+              ...(importStatus ? [{
                 term: "Import",
                 mono: false,
-                value: (
-                  <span className={styles.detailsBadges}>
-                    {importStatus ? <Badge variant={importStatus.variant} size="sm">{importStatus.label}</Badge> : null}
-                    {mappingStatus ? <Badge variant={mappingStatus.variant} size="sm">{mappingStatus.label}</Badge> : null}
-                  </span>
-                ),
-              },
+                value: <Badge variant={importStatus.variant} size="sm">{importStatus.label}</Badge>,
+              }] : []),
+              ...(mappingStatus ? [{
+                term: "Mapping",
+                mono: false,
+                value: <Badge variant={mappingStatus.variant} size="sm">{mappingStatus.label}</Badge>,
+              }] : []),
               { term: "Importé le", value: formatAffaireListDate(dpgfSource.importedAt) },
             ]}
           />
@@ -97,7 +112,7 @@ export function AffaireListRowDetails({
           <p className={styles.detailsNote}>Aucune DPGF importée</p>
         )}
       </section>
-      <nav aria-label="Actions rapides" className={styles.detailsLinks}>
+      <nav aria-label={`Actions rapides de ${projectName}`} className={styles.detailsLinks}>
         <h3 className="typo-meta">Actions rapides</h3>
         <Link href={`/dashboard/affaires/${projectId}`} className="journey-text-action">
           Ouvrir l’affaire<ArrowRightIcon size={14} aria-hidden="true" />

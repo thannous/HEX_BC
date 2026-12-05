@@ -11,15 +11,20 @@
   border-radius: var(--radius-card);
   background: var(--surface);
 }
-/* Assistance sits at the card's foot, under the four steps. */
-.takeoff-prep-card > [data-slot="steps"] + * { margin-top: var(--space-4); }
+/* Assistance sits at the card's foot, under the steps and the open one. */
+.takeoff-prep-assist { margin-top: var(--space-6); }
+/* One sentence with its sign: what holds the launch above the steps, a triage to answer beside the launch. */
+.takeoff-prep-sign-line { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-size-sm); line-height: var(--line-height-relaxed); }
+.takeoff-prep-held { margin-bottom: var(--space-4); }
+/* The sign stands as tall as one line of text, its drawing centred on the sentence's first line. */
+.takeoff-prep-sign-line > [data-slot="state-sign"] { block-size: 1lh; }
 
 @media (min-width: 80rem) {
   .takeoff-prep { grid-template-columns: minmax(0, 1fr) 18rem; }
   .takeoff-prep-aside { position: sticky; top: var(--space-6); }
 }
 
-.takeoff-prep-step { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.takeoff-prep-step, .takeoff-prep-step-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0; }
 .takeoff-prep-heading { font-size: var(--font-size-md); font-weight: 600; line-height: var(--line-height-snug); outline: none; scroll-margin-top: 6rem; }
 .takeoff-prep-note { font-size: var(--font-size-xs); line-height: var(--line-height-relaxed); color: var(--muted-foreground); }
 
@@ -91,6 +96,4 @@
   .takeoff-prep-card, .takeoff-prep-aside { padding: var(--space-4); }
   .takeoff-prep-launch-button, .takeoff-prep-launch-button > button { width: 100%; min-height: 44px; }
   .takeoff-prep-measures { padding-left: var(--space-4); }
-  /* The table takes back the step's indent under its number. */
-  .takeoff-prep-step > .takeoff-prep-table { margin-inline-start: calc(-1 * (var(--step-marker-size) + var(--space-4) + var(--space-2))); }
 }
