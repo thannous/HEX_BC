@@ -114,8 +114,9 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     </Link>
   ) : null;
 
+  // The header lays its actions out itself (a row that wraps, under the title on a narrow page): no row of our own.
   const actions = (
-    <div className="journey-page-actions">
+    <>
       <Link href={`/dashboard/affaires/${projectId}/takeoff?revue=affaire`} className={buttonVariants({ variant: "outline", size: "sm" })}>Revue de l’affaire</Link>
       {embedded && <Link href={`${affairePath}?${details ? overviewAddress : detailsAddress}`}
         className={buttonVariants({ variant: "link", size: "sm" })}>
@@ -123,7 +124,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       </Link>}
       {listLink}
       {parameters}
-    </div>
+    </>
   );
 
   const hasPlans = (plansSummary?.planFileCount ?? 0) > 0;
