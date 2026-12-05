@@ -8,7 +8,7 @@ import { useCountMarks, type CountMarksContextValue, type CountMarksTarget } fro
 import { CountSymbolCandidate, CountSymbolEvidence } from "@/components/takeoff/count-marks/CountSymbolCandidate";
 import { CountSymbolLegendReview, CountSymbolReview } from "@/components/takeoff/count-marks/CountSymbolReview";
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
-import { CountSymbolSearchSummary, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
+import { CountSymbolSearchInstruction, CountSymbolSearchSummary, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { CountMarksHistory } from "@/components/takeoff/count-marks/CountMarksHistory";
 import { COUNT_MARKS_PANEL_ID } from "@/components/takeoff/count-marks/CountMarksTools";
 import { Alert } from "@/components/ui/alert";
@@ -622,6 +622,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
     <section ref={panel} id={COUNT_MARKS_PANEL_ID} aria-label="Repères du poste" hidden={!marks.panelOpen}
       className={cn("flex max-h-[28rem] shrink-0 flex-col border-t border-border bg-surface", className)} data-testid="reperes-panneau">
       <p role="status" aria-live="polite" className="sr-only" data-testid="reperes-annonce">{marks.announcement}</p>
+      <CountSymbolSearchInstruction />
       <CountSymbolReview enabled={tab === "list" && marks.panelOpen} />
       {marks.status === "refused" ? (
         <p ref={refusal} tabIndex={-1} className="px-4 py-2 text-sm text-danger" data-testid="reperes-refus">
