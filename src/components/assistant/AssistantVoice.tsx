@@ -100,6 +100,11 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
     fallback.current = returnFocus;
   });
   const interaction = useContext(AssistantInteractionContext);
+  // The page's pricing round (TI-746): a line it left before a spoken question may be asked about again.
+  const roundAsked = useRef(() => {});
+  useEffect(() => {
+    roundAsked.current = () => interaction?.pricingRound?.asked();
+  });
   const versionId = voiceEstimateVersion(input.scope);
   const selectedLineId = versionId && interaction
     ? interaction.selection?.versionId === versionId ? interaction.selection.lineId : null
@@ -194,7 +199,7 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
         answer.current({ id: written.id, text: written.text, activities: fresh ? next.activities.slice(-fresh) : [] });
       }
       setState({ id: current.id, view: next });
-    }, interaction?.showWorkflow);
+    }, interaction?.showWorkflow, () => roundAsked.current());
     if (current.started) current.connection = attempt;
   }
 

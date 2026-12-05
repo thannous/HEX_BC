@@ -1,7 +1,8 @@
 "use client";
 
 import { searchArticleSheet, articleSheetCandidate } from "../article-sheet-search";
-import { canWriteEstimateWorkflows, type EstimateTenantRole } from "@/lib/estimates/write-role";
+import type { EstimateTenantRole } from "@/lib/estimates/write-role";
+import { editorHasPendingChanges, editorIsWritable } from "./editor-write-state";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { formatDecimalInput, parseQuantity } from "@/lib/numeric-input/parsers";
 import type { ColumnKey } from "@/hooks/useColumnVisibility";
@@ -74,11 +75,7 @@ function editing() {
   return Boolean(field?.closest('textarea, select, [contenteditable]:not([contenteditable=false])'));
 }
 
-function pending(meta: Props["meta"]) {
-  const { hasPendingChanges, autoSaveStatus } = meta.toolbarProps;
-  return hasPendingChanges || autoSaveStatus === "saving" || autoSaveStatus === "pending"
-    || meta.drawerProps.hasUnsavedSettings || meta.drawerProps.isSavingSettings;
-}
+const pending = editorHasPendingChanges;
 
 const awaitingSave = { erreur: "Attendez l’enregistrement des modifications du devis." };
 
@@ -91,10 +88,7 @@ function untilAbort<T>(request: Promise<T>, signal: AbortSignal) {
   });
 }
 
-function writable({ meta, role }: Props) {
-  return canWriteEstimateWorkflows(role) && meta.editorTableProps.isReadOnly === false && !meta.editorTableProps.projectIsArchived &&
-    meta.toolbarProps.status === "draft" && !meta.drawerProps.isSaveBlocked;
-}
+const writable = ({ meta, role }: Props) => editorIsWritable(meta, role);
 
 async function searchWhileIdle(versionId: string, title: string, signal: AbortSignal,
   lookup: { current: AbortController | null }) {

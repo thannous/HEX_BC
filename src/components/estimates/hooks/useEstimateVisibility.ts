@@ -12,6 +12,7 @@ import type {
 } from "@/lib/estimate-quality";
 import { getParentKey } from "@/lib/estimates/editor-item-tree";
 import type { EstimateQualityFilter } from "@/lib/estimates/editor-quality-filter";
+import { isPricingRoundLine } from "@/lib/estimates/pricing-round";
 import type { EstimateSectionCalculation } from "@/lib/estimates/editor-table-types";
 import type { Database } from "@/types/database";
 
@@ -51,10 +52,12 @@ function buildItemsByParentMap(items: EstimateItem[]) {
 
 function matchesQualityFilter(
   qualityFlags: EstimateQualityFlagKey[],
-  filter: EstimateQualityFilter
+  filter: EstimateQualityFilter,
+  item: EstimateItem
 ) {
   if (filter === "all_lines") return true;
   if (filter === "with_anomalies") return qualityFlags.length > 0;
+  if (filter === "to_price") return isPricingRoundLine(item, qualityFlags);
   return qualityFlags.includes(filter);
 }
 
@@ -127,7 +130,7 @@ export function useEstimateVisibility({
     items.forEach((item) => {
       if (item.item_type !== "line") return;
       const qualityFlags = qualityFlagsByItemId[item.id] ?? [];
-      if (matchesQualityFilter(qualityFlags, qualityFilter)) {
+      if (matchesQualityFilter(qualityFlags, qualityFilter, item)) {
         visible.add(item.id);
       }
     });

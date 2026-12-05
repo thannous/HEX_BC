@@ -98,8 +98,10 @@ afterEach(() => {
 
 const comparisonTool = "comparer_offres_fournisseurs";
 
-function supplierOffer(name: string, price: number, conditions: object = {}) {
-  return { supplier_price_id: name, supplier_name: name, supplier_reference: name + "-1",
+// Production offer identifiers are UUIDs (TI-746, review 1, findings 11 and 14): the bound is measured with them.
+const offerId = (name: string) => `5f0c7a1e-0d4b-4c3a-9e2f-${Array.from(name).reduce((sum, letter) => sum * 31 + letter.charCodeAt(0), 7).toString(16).slice(-12).padStart(12, "0")}`;
+function supplierOffer(name: string, price: number, conditions: object = {}, reference = name + "-1") {
+  return { supplier_price_id: offerId(name), supplier_name: name, supplier_reference: reference,
     unit: "m²", currency: "EUR", adjusted_unit_price_cents: price, unit_price_cents: price, ...conditions };
 }
 
@@ -120,17 +122,17 @@ it("compare la ligne implicite en lecture seule et chiffre l’économie sur le 
   const { fetcher } = comparisonFixture([
     supplierOffer("Lot", 50, { min_quantity: 150 }), supplierOffer("Nord", 200), supplierOffer("Sud", 350),
     supplierOffer("Barres", 40, { unit: "barre" }),
-  ], "Sud");
+  ], offerId("Sud"));
   const result = await run(comparisonTool);
   const eur = (value: string) => value + "\u00a0€";
   expect(result).toEqual({ ligne, libelle: "Sol", quantite: 80, unite: "m²",
-    offre_retenue: { fournisseur: "Sud", reference: "Sud-1", pu_ht: eur("3,20") },
-    moins_chere: { fournisseur: "Nord", reference: "Nord-1" }, economie_ht: eur("96,00"),
+    offre_retenue: { fournisseur: "Sud", ref: "Sud-1", pu_ht: eur("3,20") },
+    moins_chere: { fournisseur: "Nord", ref: "Nord-1" }, economie_ht: eur("96,00"),
     lignes: [
-      { fournisseur: "Nord", reference: "Nord-1", pu_ht: eur("2,00"), unite: "m²", montant_ht: eur("160,00"), applicable: true },
-      { fournisseur: "Sud", reference: "Sud-1", pu_ht: eur("3,50"), unite: "m²", montant_ht: eur("280,00"), applicable: true },
-      { fournisseur: "Lot", reference: "Lot-1", pu_ht: eur("0,50"), unite: "m²", montant_ht: null, applicable: false, motif: "Minimum 150 m²" },
-      { fournisseur: "Barres", reference: "Barres-1", pu_ht: eur("0,40"), unite: "barre", montant_ht: null, applicable: false, motif: "Unité différente du devis" },
+      { offre: offerId("Nord"), fournisseur: "Nord", ref: "Nord-1", pu_ht: eur("2,00"), total_ht: eur("160,00") },
+      { offre: offerId("Sud"), fournisseur: "Sud", ref: "Sud-1", pu_ht: eur("3,50"), total_ht: eur("280,00") },
+      { offre: offerId("Lot"), fournisseur: "Lot", ref: "Lot-1", pu_ht: eur("0,50"), total_ht: null, applicable: false, motif: "Minimum 150 m²" },
+      { offre: offerId("Barres"), fournisseur: "Barres", ref: "Barres-1", pu_ht: eur("0,40"), unite: "barre", total_ht: null, applicable: false, motif: "Unité différente du devis" },
     ], autres: 0, indication: "Aucun choix enregistré. Le chiffreur choisit dans le comparateur." });
   expect(fetcher).toHaveBeenCalledExactlyOnceWith(`/api/estimates/${version}/supplier-comparisons`,
     expect.objectContaining({ method: "POST", body: JSON.stringify({ item_ids: [ligne] }), signal: expect.any(AbortSignal) }));
@@ -144,6 +146,17 @@ it("borne les offres et ne chiffre aucune économie sans offre retenue", async (
   expect(JSON.stringify(result).length).toBeLessThanOrEqual(1500);
 });
 
+it("garde au moins huit offres réelles, avec leur identifiant, sous la borne", async () => {
+  const names = ["Cedeo", "Rexel", "Point P", "Frans Bonhomme", "Sanitaire Pro", "Brossette", "Richardson", "Descours"];
+  comparisonFixture(names.map((name, index) => supplierOffer(name, 1_250 + index * 37, { updated_at: "2026-11-20T08:00:00Z" },
+    `${name.slice(0, 3).toUpperCase()}-${458_721 + index}-DN${20 + index * 5}`)));
+  Object.assign(meta.editorTableProps.items[0], { title: "Tube multicouche fictif Ø20 en couronne de 100 m, posé sous fourreau" });
+  const result = await run(comparisonTool, { ligne }) as { lignes: { offre: string }[]; autres: number };
+  expect(result.lignes.length).toBeGreaterThanOrEqual(8);
+  expect(result.lignes.map(({ offre }) => offre)).toEqual(names.map(offerId));
+  expect(JSON.stringify(result).length).toBeLessThanOrEqual(1500);
+});
+
 it("refuse une ligne en création avant de demander ses prix", async () => {
   const { fetcher } = comparisonFixture([supplierOffer("Est", 200)]);
   Object.assign(meta.editorTableProps.items[0], { _pendingCreate: true });
@@ -152,7 +165,7 @@ it("refuse une ligne en création avant de demander ses prix", async () => {
 });
 
 it("demande de recharger si le coût enregistré diffère des 3,20 € affichés", async () => {
-  comparisonFixture([supplierOffer("Nord", 200), supplierOffer("Sud", 320)], "Sud", 250);
+  comparisonFixture([supplierOffer("Nord", 200), supplierOffer("Sud", 320)], offerId("Sud"), 250);
   expect(await run(comparisonTool, { ligne })).toEqual({ ligne, libelle: "Sol", erreur: expect.stringMatching(/rechargez/i) });
 });
 
@@ -191,7 +204,7 @@ it("compare une ligne v3 sans unit_code dans l’unité vide du panneau", async 
   Object.assign(meta, { v3Grid: { lines: new Map() } });
   meta.editorTableProps.items[0].unit_code = null;
   expect(await run(comparisonTool, { ligne })).toMatchObject({ unite: "u",
-    moins_chere: { fournisseur: "Barres" }, lignes: [{ unite: "barre", applicable: true, montant_ht: "32,00\u00a0€" }] });
+    moins_chere: { fournisseur: "Barres" }, lignes: [{ unite: "barre", total_ht: "32,00\u00a0€" }] });
 });
 
 it("refuse la comparaison d’une ligne v3 sans unit_code quand le serveur lui lit une unité", async () => {
@@ -202,12 +215,12 @@ it("refuse la comparaison d’une ligne v3 sans unit_code quand le serveur lui l
 });
 
 it("arrondit montant et économie comme le moteur du devis : au pair avant la v3, au demi supérieur en v3", async () => {
-  comparisonFixture([supplierOffer("Nord", 299), supplierOffer("Sud", 320)], "Sud", 320, token, 1.5);
-  expect(await run(comparisonTool, { ligne })).toMatchObject({ economie_ht: "0,32\u00a0€", lignes: [{ montant_ht: "4,48\u00a0€" }, {}] });
+  comparisonFixture([supplierOffer("Nord", 299), supplierOffer("Sud", 320)], offerId("Sud"), 320, token, 1.5);
+  expect(await run(comparisonTool, { ligne })).toMatchObject({ economie_ht: "0,32\u00a0€", lignes: [{ total_ht: "4,48\u00a0€" }, {}] });
   Object.assign(meta, { v3Grid: { lines: new Map() } });
-  comparisonFixture([supplierOffer("Nord", 299), supplierOffer("Sud", 320)], "Sud", 320, token, 1.5, null);
+  comparisonFixture([supplierOffer("Nord", 299), supplierOffer("Sud", 320)], offerId("Sud"), 320, token, 1.5, null);
   meta.editorTableProps.items[0].unit_code = null;
-  expect(await run(comparisonTool, { ligne })).toMatchObject({ economie_ht: "0,31\u00a0€", lignes: [{ montant_ht: "4,49\u00a0€" }, {}] });
+  expect(await run(comparisonTool, { ligne })).toMatchObject({ economie_ht: "0,31\u00a0€", lignes: [{ total_ht: "4,49\u00a0€" }, {}] });
 });
 
 it("raccourcit la liste des huit noms longs et compte les offres au-delà de 1 500 caractères", async () => {

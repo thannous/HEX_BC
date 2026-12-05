@@ -38,6 +38,8 @@ Une confirmation déjà partie reste affichée jusqu’à son reçu, car fermer 
 
 Le plan mesure, la DPGF compare après la lecture (TI-775). Deux écarts ne se confondent pas. « Écart » est le relevé des plans moins la quantité prévue : il ne change pas avec la décision du chiffreur et n’existe qu’entre unités que le référentiel code pareil. L’écart qui retient un poste de l’acceptation en masse est celui de la quantité à retenir : il s’appelle partout « Quantité à retenir : écart à la DPGF à vérifier », filtre compris, et ne donne son chiffre que dans une unité comparable à celle de la DPGF. « Voir page N » ouvre la même page depuis le tableau et le détail, jamais celle d’une réponse écartée. Une liste qui ne vient pas d’une DPGF le dit, pour que le chiffreur n’attende pas de comparaison.
 
+Préremplissage par l’assistant dans la revue guidée des écarts. Une quantité n'est préremplie que si la demande dit un seul nombre, simple et non nié : « Non, saisis 40 » donne 40, et, limite, « Ne saisis pas, attends : 40 » aussi. Aucun motif n'est prérempli si sa phrase porte une négation, ou la suivante quand elle répond à sa question (« C'est un doublon ? Non. »), ni si un autre motif est cité. Le métreur vérifie la valeur ou le motif affiché avant de confirmer.
+
 ### Liens vers une analyse et analyses antérieures (lot 4)
 
 La couverture d’une ancienne analyse dont la liste demandée n’a pas été conservée reste inconnue. Les marques de navigation de la revue assistée ne constituent pas une validation humaine.

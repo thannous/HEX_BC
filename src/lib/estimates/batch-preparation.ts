@@ -11,6 +11,7 @@ import type { EstimateBatchPreview } from "@/lib/estimates/batch-contracts";
 import { projectEstimateBatchPreview, type BatchPreviewSnapshot } from "@/lib/estimates/batch-preview";
 import { resolveEstimateEngineVersion } from "@/lib/estimates/calc-engine-version";
 import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
+import { ESTIMATE_AMOUNT_OVERFLOW, ESTIMATE_V3_INPUT_INVALID, ESTIMATE_V3_STORED_INCOHERENT } from "@/lib/estimates/engine-v3/errors";
 import { ApiError, badRequest, conflict, estimateAnalysisOutOfScope, internalError, notFound } from "@/lib/http/api-response";
 import {
   assertLinePlacementAllowed, assertSectionPlacementAllowed, assertSectionSubtreePlacementAllowed,
@@ -41,6 +42,11 @@ import {
   type EstimateCalculationDependencies,
 } from "@/lib/estimates/version-totals";
 import type { Database } from "@/types/database";
+
+/** What the engine refuses in a starting state (a role of another owner, an input or amount out of bounds). */
+const ENGINE_REFUSALS: ReadonlySet<string> = new Set([
+  "ESTIMATE_LABOR_ROLE_OWNER_MISMATCH", ESTIMATE_V3_INPUT_INVALID, ESTIMATE_AMOUNT_OVERFLOW, ESTIMATE_V3_STORED_INCOHERENT,
+]);
 
 type Item = Database["public"]["Tables"]["estimate_items"]["Row"];
 type Version = Database["public"]["Tables"]["estimate_versions"]["Row"];
@@ -785,8 +791,9 @@ export async function prepareEstimateBatch(input: {
       try {
         before = await readBefore(initialLines, prepared.calculationContext);
       } catch (error) {
-        // The real lot may repair an invalid starting state. Its final calculation already passed.
-        if (!(error instanceof ApiError) || error.status >= 500) throw error;
+        // The real lot may repair a starting state the engine refuses. Its final calculation already passed. Any other
+        // failure (a read, a timeout) stays an error to retry, never stored amounts.
+        if (!(error instanceof ApiError) || error.status !== 400 || !ENGINE_REFUSALS.has(error.code)) throw error;
         before = { basis: "stored", totalHt: version.total_ht_cents,
           lines: new Map(initialLines.map(({ id, pu_ht_cents, line_total_ht_cents }) =>
             [id, { pu_ht_cents, line_total_ht_cents }])) };

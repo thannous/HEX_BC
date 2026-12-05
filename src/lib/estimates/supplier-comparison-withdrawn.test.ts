@@ -84,9 +84,11 @@ describe("suggested prices of a supplier withdrawn from the article", () => {
     expect(answer).toMatchObject({ offre_retenue: { fournisseur: "Fournisseur Retiré" },
       moins_chere: { fournisseur: "Fournisseur Gardé" }, economie_ht: "20,00\u00a0€",
       lignes: [
-        { fournisseur: "Fournisseur Gardé", applicable: true, montant_ht: "60,00\u00a0€" },
-        { fournisseur: "Fournisseur Retiré", applicable: false, motif: "Fournisseur retiré de l’article", montant_ht: null },
+        { fournisseur: "Fournisseur Gardé", total_ht: "60,00\u00a0€" },
+        { fournisseur: "Fournisseur Retiré", applicable: false, motif: "Fournisseur retiré de l’article", total_ht: null },
       ] });
+    // An applicable offer says nothing more: only an offer that may not be retained carries « applicable: false ».
+    expect("lignes" in answer && answer.lignes[0]).not.toHaveProperty("applicable");
   });
 
   it.each([
