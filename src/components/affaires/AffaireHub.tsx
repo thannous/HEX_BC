@@ -102,6 +102,7 @@ import { usePageNavigation } from "@/components/shell/page-navigation";
 import { AFFAIRE_SECTION_LABELS, affairePurchasingHref, affaireShowsTakeoff } from "@/lib/affaires/sections";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 import { affaireSectionShowsPanel, type AffaireHubPanel } from "@/lib/affaires/hub-panels";
+import { markRouterEntry, writeRouterHistory } from "@/lib/navigation/router-history";
 import { AffaireHubPanelPending, useAffaireHubPanel } from "./AffaireHubPanelRead";
 
 export { DpgfSourceCard, getEstimateMarginSettingsHref } from "./AffaireHubSections";
@@ -546,6 +547,8 @@ export function AffaireHub({
   useEffect(() => {
     if (activeSection === "overview" || activeSection === "submission") setJourneyRequested(true);
   }, [activeSection]);
+  // The route tree the router wrote for the hub, for the entries it has not written (router-history.ts).
+  useEffect(() => { markRouterEntry(); }, [documentSearchParams]);
   const selectSection = useCallback((section: AffaireWorkbenchSection) => {
     setActiveSection(section);
     setDetailsOpen(false);
@@ -557,7 +560,7 @@ export function AffaireHub({
     }
     url.hash = "";
     if (section === "takeoff") setShowImportFlow(false);
-    window.history.pushState(null, "", url);
+    writeRouterHistory("push", url);
   }, []);
   const takeoffTabRequested = documentSearchParams.get("view") === "takeoff";
   const preparationExit = useRef<((navigate: () => void) => Promise<void>) | null>(null);
@@ -621,7 +624,7 @@ export function AffaireHub({
     const section = affaireSectionFromLocation(url.searchParams, url.hash) === "estimate" ? "estimate" : "takeoff";
     url.searchParams.set("view", section);
     url.hash = AFFAIRE_TAKEOFF_ZONE_ID;
-    if (url.href !== window.location.href) window.history.pushState(null, "", url);
+    if (url.href !== window.location.href) writeRouterHistory("push", url);
     setShowImportFlow(false);
     setDetailsOpen(false);
     setActiveSection(section);
@@ -783,6 +786,7 @@ export function AffaireHub({
   const focusedHubQuery = documentSearchParams.toString();
   useEffect(() => {
     const revealLinkedSurface = () => {
+      markRouterEntry();
       const url = new URL(window.location.href);
       const { hash, searchParams: params } = url;
       const section = affaireSectionFromLocation(params, hash);
@@ -790,7 +794,7 @@ export function AffaireHub({
       if (hash === `#${AFFAIRE_TAKEOFF_ZONE_ID}` || (section === "takeoff" && params.get("metreOptions") === "1")) {
         if (section === "takeoff" && params.get("view") !== "takeoff") {
           params.set("view", "takeoff");
-          window.history.replaceState(null, "", url);
+          writeRouterHistory("replace", url);
         }
         setShowImportFlow(false);
         setDetailsOpen(false);
@@ -1097,14 +1101,14 @@ export function AffaireHub({
     setDetailsOpen(true);
     const url = new URL(window.location.href);
     url.hash = "brief";
-    window.history.replaceState(null, "", url);
+    writeRouterHistory("replace", url);
     requestAnimationFrame(() => document.getElementById("brief")?.scrollIntoView({ block: "start" }));
   };
   const openDocument = (documentId: string) => {
     const url = new URL(window.location.href);
     url.searchParams.set("intakeDocument", documentId);
     url.hash = "intake";
-    window.history.pushState(null, "", url);
+    writeRouterHistory("push", url);
     openDocuments();
   };
 
@@ -1116,7 +1120,7 @@ export function AffaireHub({
       if (url.origin !== window.location.origin || url.pathname !== window.location.pathname) return;
       if (url.hash === "#intake" && !isFreshStartState) {
         event.preventDefault();
-        if (url.href !== window.location.href) window.history.pushState(null, "", url);
+        if (url.href !== window.location.href) writeRouterHistory("push", url);
         openDocuments();
         return;
       }
@@ -1541,7 +1545,7 @@ export function AffaireHub({
               setActiveSection("dossier");
               const params = new URLSearchParams(documentSearchParams.toString());
               for (const key of ["intakeDocument", "briefBlock", "briefEntry"]) params.delete(key);
-              window.history.replaceState(null, "", `/dashboard/affaires/${summary.project.id}${params.size ? `?${params}` : ""}#brief`);
+              writeRouterHistory("replace", `/dashboard/affaires/${summary.project.id}${params.size ? `?${params}` : ""}#brief`);
             }
           }}
           projectId={summary.project.id}
