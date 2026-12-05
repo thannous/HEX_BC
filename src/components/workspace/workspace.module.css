@@ -1,0 +1,379 @@
+/* Tool workspace (docs/design/workspace.md). The drawing or document fills the area and the tools float
+   over it: a grid of overlay areas lies on the canvas, and an empty area lets the pointer through to it.
+   Sizes come from the --workspace-* tokens of tokens.css. */
+
+.root {
+  position: relative;
+  isolation: isolate;
+  container-type: size;
+  block-size: 100%;
+  inline-size: 100%;
+  overflow: hidden;
+  background: var(--surface-subtle);
+}
+
+/* The canvas keeps its own pointer, scroll and zoom: the workspace never scrolls it. */
+.canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.canvas:focus-visible {
+  outline-offset: -2px;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "top top top"
+    "start . end"
+    "start bottom end";
+  gap: var(--workspace-inset);
+  padding: var(--workspace-inset);
+  pointer-events: none;
+}
+
+/* Only what a slot holds takes the pointer; the slot boxes and the free cells leave it to the canvas. */
+.slot {
+  display: flex;
+  min-block-size: 0;
+  min-inline-size: 0;
+  pointer-events: none;
+}
+
+.slot > * {
+  pointer-events: auto;
+}
+
+.top {
+  grid-area: top;
+  align-items: start;
+}
+
+.start,
+.end {
+  flex-direction: column;
+  gap: var(--workspace-inset);
+}
+
+.start {
+  grid-area: start;
+  inline-size: var(--workspace-panel-width-start);
+}
+
+.end {
+  grid-area: end;
+  inline-size: var(--workspace-panel-width-end);
+}
+
+.bottom {
+  grid-area: bottom;
+  align-items: end;
+  justify-content: center;
+}
+
+/* A workspace narrower than 64rem (a tablet, or a laptop with the shell sidebar open) turns its side panels
+   into bottom sheets: side by side above the toolbar, each capped at a share of the height, and collapsed to
+   their heading at first (useWorkspaceNarrow). The sheet rows shrink before the tabs and the toolbar do. */
+@container (width < 64rem) {
+  .overlay {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, auto) auto;
+    grid-template-areas:
+      "top top"
+      ". ."
+      "start end"
+      "bottom bottom";
+  }
+
+  .start,
+  .end {
+    inline-size: auto;
+    max-block-size: var(--workspace-sheet-max-block-size);
+    justify-content: end;
+  }
+
+  .overlay:not(:has(> .end)) > .start,
+  .overlay:not(:has(> .start)) > .end {
+    grid-column: 1 / -1;
+  }
+}
+
+/* A phone stacks the two sheets. */
+@container (width < 40rem) {
+  .overlay {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, auto) minmax(0, auto) auto;
+    grid-template-areas:
+      "top"
+      "."
+      "start"
+      "end"
+      "bottom";
+  }
+}
+
+/* ---------- panel ---------- */
+
+.panel {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  /* Panels sharing a column shrink their bodies, never below their heading. */
+  min-block-size: calc(var(--workspace-panel-heading-block-size) + 2 * var(--space-1) + 2 * var(--border-width-thin));
+  overflow: hidden;
+  background: var(--surface);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-lg);
+  color: var(--foreground);
+  font-size: var(--type-body);
+}
+
+.panel:focus-visible {
+  outline-offset: -2px;
+}
+
+.panelHeader {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+}
+
+.panelHeading {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  font-family: var(--font-body-family);
+  font-size: var(--type-body);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-snug);
+}
+
+.panelToggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  min-block-size: var(--workspace-panel-heading-block-size);
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.panelToggle:hover {
+  background: var(--muted);
+}
+
+.panelTitle {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panelChevron {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.panelToggle[data-closed] .panelChevron {
+  rotate: -90deg;
+}
+
+.panelActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.panelBody {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2);
+  border-block-start: var(--border-width-thin) solid var(--border-subtle);
+}
+
+/* ---------- document tabs ---------- */
+
+.tabs {
+  display: flex;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding: var(--space-1);
+  background: var(--surface);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-md);
+}
+
+.tabs:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Too many documents: the strip scrolls sideways, and the selected tab scrolls into view. */
+.tabList {
+  display: flex;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.tabItem {
+  display: flex;
+  flex: none;
+  align-items: center;
+  max-inline-size: var(--workspace-tab-max-inline-size);
+  border-radius: var(--radius-tag);
+  color: var(--muted-foreground);
+}
+
+.tabItem:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.tabItem:has([data-selected]) {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--type-body);
+  cursor: pointer;
+}
+
+/* The strip scrolls, so it would clip a ring drawn outside the tab. */
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab[data-selected] {
+  font-weight: var(--font-weight-medium);
+}
+
+.tabLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tabClose {
+  margin-inline-end: var(--space-1);
+  color: inherit;
+}
+
+/* ---------- toolbar ---------- */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-inline-size: 100%;
+  padding: var(--space-1);
+  overflow-x: auto;
+  background: var(--surface);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-lg);
+}
+
+.toolGroup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.tool {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 2.25rem;
+  min-block-size: 2.25rem;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.tool:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.tool[data-pressed] {
+  background: var(--action-primary);
+  color: var(--action-primary-foreground);
+}
+
+.tool[data-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.tool svg {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  pointer-events: none;
+}
+
+.toolbarSeparator {
+  flex: none;
+  align-self: stretch;
+  inline-size: var(--border-width-thin);
+  margin-block: var(--space-1);
+  background: var(--border);
+}
+
+@media (pointer: coarse) {
+  .tool {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panelChevron {
+    transition: rotate 150ms ease;
+  }
+
+  .panelToggle,
+  .tabItem,
+  .tool {
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
+  }
+}
