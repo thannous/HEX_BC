@@ -86,8 +86,6 @@ type Props = {
   measureRetention?: ReactNode;
   /** « Mesurer ce poste », under the quantities. */
   measure?: ReactNode;
-  /** What frames the analysis under review (« Cadre de cette analyse »). */
-  frame?: string | null;
   showPosteDecision: boolean;
   /** Accepting is the screen's next step (the ink button); a review has its own, the send. */
   primaryAccept: boolean;
@@ -273,7 +271,7 @@ function methodLabels(observations: ReadonlyArray<{ method: string | null }>) {
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage,
-    decide, entryScopeActions, measureRetention, measure, frame, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", analysisReview, proof = null }, heading) {
+    decide, entryScopeActions, measureRetention, measure, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", analysisReview, proof = null }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -541,8 +539,6 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
               plans={Object.fromEntries(line.readings.map(({ planKey, planName }) => [planKey, planName]))} />
           )}
         </Fold>
-
-        {frame ? <Fold title="Cadre de cette analyse"><p className="text-muted-foreground">{frame}</p></Fold> : null}
       </div>
 
       {analysisReview ? (

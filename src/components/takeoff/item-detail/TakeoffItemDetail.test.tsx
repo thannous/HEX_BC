@@ -1034,20 +1034,22 @@ describe("the counted marks of the item", () => {
     expect(evidence().queryAllByText(/^Accepté/)).toEqual([]);
   });
 
-  it("shows and hides « Repères du poste » by its tool, the tool saying whether the panel is shown", async () => {
+  it("shows and hides « Repères du poste » by its tool, the disclosure of that panel", async () => {
     marksRoutes("c0000000-0000-4000-8000-000000000010");
     open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 2 }));
     await settle();
     const tool = screen.getByRole("button", { name: "Repères du poste" });
     const panel = () => screen.getByLabelText("Repères du poste", { selector: "section" });
-    expect(tool).toHaveAttribute("aria-pressed", "false");
+    expect(tool).toHaveAttribute("aria-controls", panel().id);
+    expect(tool).not.toHaveAttribute("aria-pressed");
+    expect(tool).toHaveAttribute("aria-expanded", "false");
     expect(panel()).not.toBeVisible();
     fireEvent.click(tool);
-    expect(tool).toHaveAttribute("aria-pressed", "true");
+    expect(tool).toHaveAttribute("aria-expanded", "true");
     expect(panel()).toBeVisible();
     expect(within(panel()).getByTestId("reperes-liste")).toBeVisible();
     fireEvent.click(tool);
-    expect(tool).toHaveAttribute("aria-pressed", "false");
+    expect(tool).toHaveAttribute("aria-expanded", "false");
     expect(panel()).not.toBeVisible();
   });
 
@@ -1391,8 +1393,8 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
       listRevision: null, method: null, versionId: null,
       initial: { ...page, evidence: {}, withdrawnCount: 0, notFoundCount: 0, firstNotFoundItemId: null, firstFoundItemId: ITEMS.basin } };
   }
-  /** The elements drawn in ink: the screen's one next step. */
-  const inks = () => [...document.querySelectorAll<HTMLElement>(".bg-action-primary")];
+  /** The buttons drawn in ink (the primary variant): the screen's one next step. */
+  const inks = () => screen.getAllByRole("button").filter((button) => button.dataset.variant === "primary");
 
   it("keeps the list of items reachable in a review whose analysis found ten works outside the list", async () => {
     const finds = (
@@ -1454,13 +1456,13 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
       // The WC read on the ground floor where the basin's first symbol is: the same plan, at the same page.
       const basinFirst = DETAIL_READINGS[0]!.answer!.observations[0]!;
       const readings = [...DETAIL_READINGS, { ...DETAIL_READINGS[0]!, itemId: ITEMS.scan, decision: null, decisionRevision: 0,
-        answer: fixtureAnswer("measured", 2, { jobId: JOB_RDC, searchedPages: [basinFirst.page],
+        answer: fixtureAnswer("measured", 2, { jobId: JOB_RDC, searchedPages: [basinFirst.page!],
           observations: [{ ...basinFirst, observationId: "o-rdc-wc", quantity: 2, evidence: "Symbole WC, sanitaires hommes" }] }) }];
       const toolViews = createTakeoffToolViewStore();
       open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), { readings }, undefined, toolViews, { analysis: await rdcReview({ readings }) });
       await settle();
       await layout();
-      const sheet = () => screen.getByRole("img", { name: /^Plan RDC, page \d+$/ });
+      const sheet = () => screen.getByRole<HTMLCanvasElement>("img", { name: /^Plan RDC, page \d+$/ });
       const drawnWidth = () => Number.parseFloat(sheet().style.width);
       const fitted = drawnWidth();
       expect(fitted).toBeGreaterThan(0);
@@ -1494,6 +1496,58 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
       widths.mockRestore();
       heights.mockRestore();
     }
+  });
+
+  // Written with the fix (review of the redrawn detail): Escape was read only in the panel's body, so its heading (where
+  // the panel's own button leaves the focus) no longer came back to the table as the evidence did on main.
+  it("comes back to the table with Escape from the « Poste » panel's heading too", async () => {
+    const { onBack } = open(address({}));
+    await settle();
+    const heading = screen.getByRole("button", { name: "Poste" });
+    heading.focus();
+    fireEvent.keyDown(heading, { key: "Escape" });
+    expect(onBack).toHaveBeenCalledTimes(1);
+    // Escape in another panel is that panel's: the folded marks' list, the analysis frame, nothing goes back from there.
+    fireEvent.keyDown(screen.getByRole("button", { name: "Postes" }), { key: "Escape", shiftKey: true });
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  // Written with the fix (review of the redrawn detail): the screen gave the list the focus in a folded « Postes », where
+  // the list is hidden: the keyboard was left on nothing, the item keys dead.
+  it("opens a folded « Postes » before giving its list the focus, its keys then working", async () => {
+    const { setAddress } = open(address({}), { outside: [OUTSIDE_ITEM] });
+    await settle();
+    const postes = screen.getByRole("button", { name: "Postes" });
+    fireEvent.click(postes);
+    expect(postes).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listbox", { name: "Postes" })).toBeNull();
+    await setAddress(address({ itemId: ITEMS.outside }));
+    await settle();
+    expect(selected()).toContain("Clapet coupe-feu");
+    expect(postes).toHaveAttribute("aria-expanded", "true");
+    expect(list()).toBeVisible();
+    expect(document.activeElement).toBe(list());
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    await settle();
+    expect(selected()).toContain("Lavabo céramique");
+    // The member may still fold it.
+    fireEvent.click(postes);
+    expect(postes).toHaveAttribute("aria-expanded", "false");
+  });
+
+  // Written with the fix (review of the redrawn detail): « Cadre de cette analyse » had moved into the « Poste » panel,
+  // which a review does not show for an item its analysis did not find; on main the frame was read under any item.
+  it("keeps « Cadre de cette analyse » reachable in a review whatever the item shown", async () => {
+    const review = await rdcReview();
+    const allNotFound = { ...review, method: "Lecture fictive", initial: { ...review.initial, notFoundCount: review.initial.page.total,
+      firstNotFoundItemId: ITEMS.basin, firstFoundItemId: null } };
+    open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { analysis: allNotFound });
+    await settle();
+    expect(screen.queryByRole("button", { name: "Poste" })).toBeNull();
+    const frame = screen.getByRole("button", { name: "Cadre de cette analyse" });
+    expect(frame).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(frame);
+    expect(screen.getByText(/^Lecture par poste · Lecture fictive/)).toBeVisible();
   });
 
   it("takes the plans as tabs: the arrows move between them, choosing one opens it through the address", async () => {

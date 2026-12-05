@@ -42,7 +42,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
-import { Workspace, WorkspaceNote, WorkspacePanel, workspaceContent } from "@/components/workspace";
+import { Workspace, WORKSPACE_PANE_ATTRIBUTE, WorkspaceNote, WorkspacePanel, workspaceContent } from "@/components/workspace";
 import { useWorkspaceFreeArea } from "@/components/takeoff/workshop/useWorkspaceFreeArea";
 import { cn } from "@/lib/utils";
 import { itemDetailHref, ITEM_TABLE_PARAM_PREFIX, itemTablePageOffset, itemTableReturnHref, type ItemDetailAddress } from "@/lib/takeoff/item-detail-address";
@@ -576,9 +576,13 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   }, [key, line, offeredKey, countScope]);
   useEffect(() => () => tellShown(null), []);
 
-  const onEvidenceKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Escape" || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.nativeEvent.isComposing
-      || isItemDetailFieldTarget(event.target)) return;
+  // Escape comes back to the table from the whole « Poste » panel, its heading and its tag included, as from the list
+  // (Enter gives the evidence the focus). Read from the page, so a dialog opened from the panel keeps its own Escape.
+  const onPosteKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+      || event.nativeEvent.isComposing || isItemDetailFieldTarget(event.target) || !(event.target instanceof Element)) return;
+    const pane = event.target.closest(`[${WORKSPACE_PANE_ATTRIBUTE}]`);
+    if (!pane?.querySelector(`#${COUNT_CONFIRMATION_TARGET}`)) return;
     event.preventDefault();
     back();
   };
@@ -611,12 +615,23 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
 
   // A guided review owns the focus when it opens another plan in the filtered reader.
   const guidingSymbols = Boolean(useCountSymbolReviewQueue()?.queue?.length);
+  // The list holds the item keys: a folded « Postes » opens before the screen gives it the focus, else the focus would
+  // land on a hidden list and the keyboard be left nowhere. The member may fold it again.
+  const [postesCollapsed, setPostesCollapsed] = useState(false);
+  const [focusList, setFocusList] = useState(false);
   const focusPostes = useEffectEvent(() => {
-    if (!guidingSymbols) list.current?.focus({ preventScroll: true });
+    if (guidingSymbols) return;
+    setPostesCollapsed(false);
+    setFocusList(true);
   });
   useEffect(() => {
     if (!analysis && load.state === "ready") focusPostes();
   }, [analysis, load.state]);
+  useEffect(() => {
+    if (!focusList || postesCollapsed) return;
+    setFocusList(false);
+    list.current?.focus({ preventScroll: true });
+  }, [focusList, postesCollapsed]);
 
   useEffect(() => {
     if (!analysis || document.activeElement !== list.current) return;
@@ -749,7 +764,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const showItem = !blocked && !hideItem;
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-layout="workbench" data-typography-workshop="">
+    <div className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-layout="workbench" data-typography-workshop=""
+      onKeyDown={onPosteKey}>
       <p role="status" aria-live="polite" className="sr-only">
         {notice || (line && !hideItem ? `${line.label} : ${ITEM_STATE_LABELS[line.state]}` : "")}
       </p>
@@ -815,8 +831,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 position={position && !hideItem ? position : null} action={analysis ? reviewAction : null}
                 reading={analysis ? [choice.kind === "reading" && choice.current ? choice.reading.location : null, formatItemDetailDate(analysis.at)]
                   .filter(Boolean).join(" · ") : null} />}
-              start={blocked ? null : <>
+              start={<>{blocked ? null : <>
                 <ItemDetailPostesPanel rows={rows} itemId={itemId} list={list} onListKey={onListKey} onOpen={openItem}
+                  collapsed={postesCollapsed} onCollapsedChange={setPostesCollapsed}
                   count={toDecide > 0 ? `${toDecide} à décider` : listTotal !== null ? String(listTotal) : null}
                   loading={load.state === "loading"} showList={visibleLines.length > 0 || !analysis}
                   note={analysis && analysis.initial.withdrawnCount > 0 ? analysis.initial.withdrawnCount === 1 ? "1 poste retiré de la liste"
@@ -834,11 +851,16 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 {reviewFindings}
                 <CountMarksPanel key={itemId} sent={!!sentJob} confirmationHref={confirmationHref} className={styles.marksPanel} />
               </>}
+                {/* What frames the review, read whatever the item shown (a not-found one, a refused one), as on its page. */}
+                {analysis ? <WorkspacePanel title="Cadre de cette analyse" defaultCollapsed bodyClassName={workspaceContent.body}>
+                  <p className="text-sm text-muted-foreground">{["Lecture par poste", analysis.method, analysis.listSource,
+                    analysis.listRevision === null ? null : `Liste des postes · révision ${analysis.listRevision}`].filter(Boolean).join(" · ")}</p>
+                </WorkspacePanel> : null}
+              </>}
               end={showItem && line ? <>
                 <WorkspacePanel title="Poste" collapsed={posteCollapsed} onCollapsedChange={setPosteCollapsed} bodyClassName={styles.ownBody}
                   actions={posteTag ? <Badge variant={posteTag.variant}>{posteTag.label}</Badge> : null}>
-                  {/* Escape comes back to the table from the evidence too (its heading takes the focus with Enter). */}
-                  <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" onKeyDown={onEvidenceKey} className="flex min-h-0 flex-1 flex-col">
+                  <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
                     <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
                       entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
                         line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused}
@@ -870,8 +892,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                         : <><p role="alert">{decisionMessage}</p>
                           <Button size="xs" variant="outline" onClick={() => void measure.mutate()}>Relire la mesure</Button></>)}
                       analysisReview={analysis ? { evidence: historical, detailsHref: itemDetailHref(projectId, address, tableQuery) } : undefined}
-                      frame={analysis ? ["Lecture par poste", analysis.method, analysis.listSource,
-                        analysis.listRevision === null ? null : `Liste des postes · révision ${analysis.listRevision}`].filter(Boolean).join(" · ") : null}
                       documentState={documentState} names={names} outsideFilter={!found && outside !== null}
                       listOrigin={fresh[itemId]?.listOrigin ?? (outside?.line.itemId === itemId ? outside.listOrigin : context?.listOrigin) ?? null}
                       wholeAffaire={!analysis && tableScope.kind === "affaire"}
