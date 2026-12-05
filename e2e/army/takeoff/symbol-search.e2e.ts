@@ -244,7 +244,7 @@ describe("Recherche de symboles par exemple", () => {
       await expect(send).toContainText("8 u · 25 %");
       const reconciliation = send.getByRole("checkbox", /vérifié le rapprochement/);
       if (await reconciliation.count()) await reconciliation.check();
-      await send.getByRole("button", new RegExp(`^Envoyer « ${name}`)).click();
+      await send.getByRole("button", /^Envoyer \d+ postes? dans /).click();
       await expect(browser).toHaveURL(new RegExp(`/dashboard/estimates/${destination.version}/edit`), { timeout: 60_000 });
       const persisted = (await readOwnedLines(fixture.projectId)).find(({ id }) => id === destination.line);
       expect(persisted?.quantity).toBe(10);

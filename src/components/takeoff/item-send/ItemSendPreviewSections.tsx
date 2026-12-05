@@ -120,7 +120,7 @@ export function ItemSendBreakdownChoice({ value, disabled, onChange }: {
     // Laid out as a row of the definition list above it: the term at the start (a floated legend still names the group),
     // the choices at the end, beside it while they fit.
     <fieldset className="m-0 min-w-0 border-0 p-0">
-      <legend className="float-left me-4 p-0 text-sm leading-8 text-muted-foreground">Découpage</legend>
+      <legend className="float-left me-4 flex h-8 items-center p-0 text-sm text-muted-foreground">Découpage</legend>
       <div className="flex flex-wrap justify-end gap-x-4">
         {ITEM_SEND_BREAKDOWNS.map((breakdown) => (
           <label key={breakdown} className="flex min-h-8 items-center gap-2 text-sm">
@@ -258,7 +258,7 @@ function NotSentGroups({ entries }: { entries: Preview["not_sent"] }) {
     <ul aria-label="Postes non envoyés" className="m-0 flex list-none flex-col p-0 text-sm">
       {[...groups.values()].map((group) => {
         const [first] = group;
-        const sign = <StateSign kind={NOT_SENT_SIGNS[first.reason]} className="mt-0.5" />;
+        const sign = <StateSign kind={NOT_SENT_SIGNS[first.reason]} className="mt-1" />;
         return (
           <li key={`${first.reason}-${first.message}`} className="border-t border-border-subtle py-2 first:border-t-0 first:pt-0">
             {group.length === 1 ? (

@@ -1,8 +1,8 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
-
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { NumberedItems, type NumberedItem } from "@/components/ui/numbered-items";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -109,28 +109,20 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
     onDraftChange(next);
   };
 
-  return (
-    <section aria-label={PAGE_DECISIONS_TITLE} className="space-y-4 rounded-control border border-warning-border bg-warning-subtle px-4 py-4">
-      <div className="flex items-start gap-4">
-        <AlertTriangle aria-hidden="true" className="mt-1 size-4 shrink-0 text-warning" />
-        <div className="space-y-1 text-sm">
-          <h2 className="font-semibold text-foreground">{PAGE_DECISIONS_TITLE}</h2>
-          <p className="text-foreground-secondary">
-            Ces pages sont déjà au devis par un autre métré. {resolution.introduction.text}
-          </p>
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <h3 className="text-sm font-semibold">Pages remesurées</h3>
-        {resolution.pages.map(({ page, choice, label, advice, recommended }) => {
-          const decision = controls.get(`page:${page.key}`);
-          const reason = controls.get(`reason:${page.key}`);
-          const keepBoth = decision?.options.find((option) => option.value === "keep_both");
-          return (
-            <fieldset key={page.key} aria-label={`Page ${label}`} className="space-y-2 rounded-control border border-border bg-background p-4">
-              <legend className="px-1 text-sm font-semibold text-foreground">{label}</legend>
-              <p className="text-sm text-foreground-secondary">Déjà au devis par {earlierLabel(page.earlier_job_ids, jobs)}, {plural(page.lines.length, "ligne")}.</p>
+  // The decisions to make before the send: one numbered point per page measured again, its choices under its sentence.
+  const pagePoints: NumberedItem[] = resolution.pages.map(({ page, choice, label, advice, recommended }) => {
+    const decision = controls.get(`page:${page.key}`);
+    const reason = controls.get(`reason:${page.key}`);
+    const keepBoth = decision?.options.find((option) => option.value === "keep_both");
+    const settled = advice.length === 0 && (choice.decision === "replace" || (choice.decision === "keep_both" && !!choice.reason));
+    return {
+      id: page.key,
+      title: label,
+      tag: advice.length > 0 ? <Badge variant="danger">Bloquant</Badge>
+        : settled ? <Badge variant="success">Tranché</Badge> : <Badge variant="warning">À trancher</Badge>,
+      sentence: `Déjà au devis par ${earlierLabel(page.earlier_job_ids, jobs)}, ${plural(page.lines.length, "ligne")}.`,
+      action: (
+            <fieldset aria-label={`Page ${label}`} className="m-0 flex w-full min-w-0 flex-col gap-2 border-0 p-0 pt-1">
               <div role="radiogroup" aria-label={`Mesure de ${label}`} className="flex flex-wrap gap-4 text-sm">
                 <label className="flex items-center gap-2">
                   <input type="radio" name={`takeoff-page-${page.key}`} value="replace" checked={choice.decision === "replace"} disabled={disabled}
@@ -179,19 +171,30 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
                 </div>
               ))}
             </fieldset>
-          );
-        })}
+      ),
+    };
+  });
+
+  return (
+    <section aria-label={PAGE_DECISIONS_TITLE} className="flex min-w-0 flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h3 className="m-0 text-xs font-semibold text-foreground">{PAGE_DECISIONS_TITLE}</h3>
+        <p className="m-0 text-sm text-muted-foreground">
+          Ces pages sont déjà au devis par un autre métré. {resolution.introduction.text}
+        </p>
       </div>
 
-      <div className="space-y-2">
-        <h3 className="text-sm font-semibold">Lignes du devis sur ces pages</h3>
-        <ul aria-label="Lignes du devis sur ces pages" className="space-y-2 text-sm">
+      <NumberedItems label="Pages remesurées" items={pagePoints} />
+
+      <div className="flex flex-col gap-2">
+        <h4 className="m-0 text-xs font-semibold text-foreground">Lignes du devis sur ces pages</h4>
+        <ul aria-label="Lignes du devis sur ces pages" className="m-0 flex list-none flex-col p-0 text-sm">
           {resolution.lines.map((entry) => {
             const take = controls.get(`take:${entry.line.id}`);
             const removal = controls.get(`vanished:${entry.line.id}`);
             const removeOption = removal?.options.find((option) => option.value === "remove");
             return (
-              <li key={entry.line.id} aria-label={entry.line.title} className="space-y-1 rounded-control border border-border bg-background p-2">
+              <li key={entry.line.id} aria-label={entry.line.title} className="space-y-1 border-t border-border-subtle py-2 first:border-t-0">
                 <div>
                   <span className="font-medium">{entry.line.title}</span> : {outcomeText(entry)}
                   {entry.state === "updated" ? <span className="text-muted-foreground"> — titre, prix et catégorie gardés</span> : null}
@@ -256,8 +259,8 @@ export function TakeoffPageDecisionsPanel({ proposal, error, loading, draft, dis
         ) : null}
       </div>
 
-      <div className="space-y-2">
-        <h3 className="text-sm font-semibold">Lignes du nouveau métré</h3>
+      <div className="flex flex-col gap-2">
+        <h4 className="m-0 text-xs font-semibold text-foreground">Lignes du nouveau métré</h4>
         <ul aria-label="Lignes du nouveau métré" className="space-y-1 text-sm">
           {resolution.newLines.map((entry) => {
             const pair = controls.get(`pair:${entry.newLine.id}`);

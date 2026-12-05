@@ -305,7 +305,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   await ui.app.open(full);
   const openSend = async () => {
     await ui.screen.getByRole("button", "Envoyer au tableau de chiffrage", { exact: true }).click();
-    const dialog = ui.screen.getByRole("dialog", "Envoyer au tableau de chiffrage", { exact: true });
+    const dialog = ui.screen.getByRole("dialog", "Envoyer le métré au devis", { exact: true });
     await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
     return dialog;
   };
@@ -349,7 +349,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   const revised = await apiRequest<{ data: { succeeded: number } }>(ui.browser, "PATCH", `/api/takeoff/jobs/${jobId}/items`, {
     items: [{ item_id: line.id, updated_at: line.updated_at, fields: { evidence: "Valve row, page 1 (repère revu)" } }] });
   expect(revised.status).toEqual(200);
-  await dialog.getByRole("button", "Créer le brouillon et envoyer", { exact: true }).click();
+  await dialog.getByRole("button", /^Créer le devis et y envoyer \d+ lignes?$/).click();
   await expect(dialog.getByText(/depuis l’aperçu/).first()).toBeVisible({ timeout: 30_000 });
   expect(await state()).toEqual(["0", "0", "0"]);
   expect(await defaults()).toEqual(defaultsBefore);
@@ -369,7 +369,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
     end $$;
     create trigger ${refusal} before insert on public.takeoff_send_receipts for each row execute function public.${refusal}();`);
   try {
-    await dialog.getByRole("button", "Créer le brouillon et envoyer", { exact: true }).click();
+    await dialog.getByRole("button", /^Créer le devis et y envoyer \d+ lignes?$/).click();
     await expect(dialog.getByText("Le devis ou les métrés qu’il porte ont changé depuis l’aperçu : vérifiez le nouvel aperçu puis confirmez.",
       { exact: true })).toBeVisible({ timeout: 30_000 });
     expect(await querySql(`select is_called from public.${refusal}_seq;`)).toEqual(["t"]);
@@ -382,7 +382,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
 
   // Confirmed on the new preview: the first draft uses engine 3, with its section and two unpriced lines.
   await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
-  await dialog.getByRole("button", "Créer le brouillon et envoyer", { exact: true }).click();
+  await dialog.getByRole("button", /^Créer le devis et y envoyer \d+ lignes?$/).click();
   await expect(ui.browser).toHaveURL(/\/dashboard\/estimates\/[0-9a-f-]{36}\/edit/, { timeout: 60_000 });
   expect(await state()).toEqual(["1", "2", "1"]);
   const [created] = await querySql(`select jsonb_build_object('version', v.id, 'number', v.version_number, 'status', v.status,

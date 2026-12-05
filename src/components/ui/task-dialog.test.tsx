@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { OneLine } from "@/components/ui/one-line";
-import { TaskDialogContent, TaskOutcome, TaskSection } from "@/components/ui/task-dialog";
+import { TaskDialogContent, TaskOutcome, TaskReason, TaskSection } from "@/components/ui/task-dialog";
 
 // Fictional plans and figures.
 
@@ -48,6 +48,18 @@ describe("TaskDialogContent", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Réponse perdue.");
     fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("says a reason that holds the confirmation back in words, its sign left to the eye", () => {
+    render(
+      <Dialog open onOpenChange={() => undefined}>
+        <TaskDialogContent title="Envoyer au devis" bodyLabel="Aperçu" footerNoteId="why"
+          footerNote={<TaskReason kind="blocking">Aucune ligne retenue à envoyer.</TaskReason>}
+          actions={<Button disabled aria-describedby="why">Envoyer</Button>} />
+      </Dialog>,
+    );
+    expect(screen.getByText("Aucune ligne retenue à envoyer.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Envoyer" })).toHaveAccessibleDescription("Aucune ligne retenue à envoyer.");
   });
 });
 

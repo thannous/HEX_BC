@@ -7,6 +7,7 @@ import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-
 import { DialogContent } from "@/components/ui/dialog"
 import { KeyFigure, type KeyFigureProps } from "@/components/ui/key-figure"
 import { StackedBar, type StackedBarSegment } from "@/components/ui/stacked-bar"
+import { StateSign, type StateSignKind } from "@/components/ui/state-sign"
 import { cn } from "@/lib/utils"
 
 type TaskDialogContentProps = Omit<React.ComponentProps<typeof DialogContent>, "title" | "children" | "size"> & {
@@ -21,7 +22,7 @@ type TaskDialogContentProps = Omit<React.ComponentProps<typeof DialogContent>, "
   name?: string
   /** Names the scrolling body, a region reachable by keyboard so that it scrolls without a pointer. */
   bodyLabel: string
-  bodyProps?: Omit<React.ComponentProps<"div">, "role" | "aria-label" | "tabIndex" | "children">
+  bodyProps?: Omit<React.ComponentProps<"div">, "role" | "aria-label" | "tabIndex" | "children"> & { [data: `data-${string}`]: string | undefined }
   /** One muted line at the start of the footer: why the confirmation is disabled, or the reassurance before it. */
   footerNote?: React.ReactNode
   footerNoteId?: string
@@ -51,7 +52,7 @@ export function TaskDialogContent({ title, meta, name, bodyLabel, bodyProps, foo
         className,
       )}
     >
-      <div data-slot="task-dialog-header" className="flex min-w-0 flex-col gap-1 border-b border-border-subtle px-6 pt-6 pb-4 pe-14">
+      <div data-slot="task-dialog-header" className="flex min-w-0 flex-col gap-1 border-b border-border-subtle px-6 pt-6 pb-4 pe-12">
         <DialogPrimitive.DialogTitle className="m-0 truncate font-sans text-lg leading-snug font-semibold tracking-heading text-foreground">
           {title}
         </DialogPrimitive.DialogTitle>
@@ -106,12 +107,12 @@ export function TaskOutcome({ label, figure, segments, barLabel, details, childr
     <section aria-label={label} data-slot="task-outcome" className={cn("@container", className)}>
       {/* The figure needs less room than the destination and its choices. */}
       <div className="grid gap-x-8 gap-y-4 @min-[30rem]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-4">
           <KeyFigure size="atelier" {...figure} />
           {segments && shownParts > 1 ? <StackedBar label={barLabel ?? label} segments={segments} /> : null}
         </div>
         {details || children ? (
-          <div className="flex min-w-0 flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-4">
             {details ? <DefinitionList items={details} /> : null}
             {children}
           </div>
@@ -119,6 +120,14 @@ export function TaskOutcome({ label, figure, segments, barLabel, details, childr
       </div>
     </section>
   )
+}
+
+/**
+ * A reason said in the footer's note, beside the confirmation it holds back: its state sign, then its words, in a span of
+ * their own so that the words read alone.
+ */
+export function TaskReason({ kind, children }: Readonly<{ kind: StateSignKind; children: React.ReactNode }>) {
+  return <><StateSign kind={kind} /><span>{children}</span></>
 }
 
 /** A titled part of a task dialog's body: « Ce qui part », « Ce qui ne part pas ». Geist 13/600 title, its count beside. */
@@ -130,7 +139,7 @@ export function TaskSection({ id, title, count, children, className, ...props }:
   className?: string
 } & Omit<React.HTMLAttributes<HTMLElement>, "title" | "id">>) {
   return (
-    <section aria-labelledby={id} data-slot="task-section" className={cn("flex min-w-0 flex-col gap-3", className)} {...props}>
+    <section aria-labelledby={id} data-slot="task-section" className={cn("flex min-w-0 flex-col gap-2", className)} {...props}>
       <h3 id={id} className="m-0 flex items-baseline gap-2 text-xs font-semibold text-foreground">
         {title}
         {count !== undefined ? <span className="typo-meta">{count}</span> : null}

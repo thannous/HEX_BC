@@ -347,7 +347,7 @@ armyTest("TKQ06 confirming all estimated quantities sends them to the estimate a
 
   const dialog = await openTakeoffSend(ui, target.parent_id!, candidate.designation);
   const sent = ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobId}/apply`);
-  await dialog.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true }).click();
+  await dialog.getByRole("button", TAKEOFF_SEND_CONFIRM).click();
   const response = await sent;
   expect(response.status).toBe(200);
   await expect(dialog).toBeHidden();

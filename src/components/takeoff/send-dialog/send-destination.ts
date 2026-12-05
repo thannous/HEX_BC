@@ -2,6 +2,12 @@
 // brouillon », « V2 B — Lot plomberie · brouillon ». The outcome shows the version and its status apart; a button names
 // the version by its number and variant only, so that it stays short.
 
+/**
+ * The accessible name of the dialogs that send a whole takeoff (TakeoffSendDialog, TakeoffApplyWizard): their object,
+ * which the short visible title « Envoyer au devis » leaves out.
+ */
+export const TAKEOFF_SEND_NAME = "Envoyer le métré au devis";
+
 const DRAFT_SUFFIX = " · brouillon";
 
 export type SendVersion = {

@@ -19,7 +19,7 @@ import {
   apiRequest, armyTest, createEstimateViaWizard, createLineViaApi, ownEstimate, readEstimate, recordEvidence, type ArmyState, type ArmyUi,
 } from "../critical/fixtures";
 import {
-  TAKEOFF_SEND, TAKEOFF_SEND_CONFIRM, applyOwnedTakeoff, expectLandedOnTakeoffLine, localTakeoffFixture, openTakeoffSend,
+  TAKEOFF_SEND_CONFIRM, TAKEOFF_SEND_DIALOG, applyOwnedTakeoff, expectLandedOnTakeoffLine, localTakeoffFixture, openTakeoffSend,
   type TakeoffSeedItem,
 } from "./fixtures";
 import { localSqlTransport } from "./generated-prerequisites";
@@ -391,7 +391,7 @@ commit;`);
       await expect(line.getByRole("status")).toContainText(fall);
       await expect(line).toContainText("40 → 30 (−10)");
       const screenshot = await ui.app.screenshot("ti682-dpgf-fall");
-      const confirm = wizard.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true });
+      const confirm = wizard.getByRole("button", TAKEOFF_SEND_CONFIRM);
       await expect(confirm).toBeEnabled();
       const [response] = await Promise.all([ui.browser.waitForResponse(`**/api/takeoff/jobs/${ids.jobId}/apply`), confirm.click()]);
       if (response.status !== 200) problem("the wizard's confirmation of the fall is refused", await response.json());
@@ -862,7 +862,7 @@ commit;`);
     await expect(target.getByRole("list", "Composition de EF cuivre DN 22", { exact: true })).toContainText("Ce métré : 10,2 (cumul-dpgf.pdf, page 2 : 10,2)");
     await expect(wizard.getByRole("region", "Pages déjà au devis", { exact: true })).toHaveCount(0);
     const confirmation = await ui.app.screenshot("ti682-dpgf-confirmation");
-    const confirm = wizard.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true });
+    const confirm = wizard.getByRole("button", TAKEOFF_SEND_CONFIRM);
     await expect(confirm).toBeEnabled();
     const [response] = await Promise.all([browser.waitForResponse(`**/api/takeoff/jobs/${second.jobId}/apply`), confirm.click()]);
     expect(response.status, "the confirmation applies").toBe(200);
@@ -980,7 +980,7 @@ from public.estimate_items item where item.version_id = '${versionId}' and item.
       + "le métré en lisant aussi ces autres pages, puis remplacez ces pages ensemble : la mesure précédente sort alors entière. Sinon, gardez "
       + `les deux mesures de ${file}, page 1 : la page comptera deux fois sur cette ligne, à corriger à la main.`;
     await expect(region).toContainText(advice);
-    await expect(stuck.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true })).toBeDisabled();
+    await expect(stuck.getByRole("button", TAKEOFF_SEND_CONFIRM)).toBeDisabled();
     const named = await ui.app.screenshot("ti716-dpgf-part-unknown-named");
     await stuck.getByRole("button", "Annuler", { exact: true }).click();
     await expect(stuck).toBeHidden();
@@ -995,7 +995,7 @@ from public.estimate_items item where item.version_id = '${versionId}' and item.
     const target = wizard.getByRole("region", "Lignes DPGF", { exact: true }).getByRole("group", "Ligne DPGF EF cuivre DN 22", { exact: true });
     await expect(target).toContainText("EF cuivre DN 22 : 25 → 22 (−3)");
     const together = await ui.app.screenshot("ti716-dpgf-pages-replaced-together");
-    const confirm = wizard.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true });
+    const confirm = wizard.getByRole("button", TAKEOFF_SEND_CONFIRM);
     await expect(confirm).toBeEnabled();
     const [response] = await Promise.all([browser.waitForResponse(`**/api/takeoff/jobs/${bothPages.jobId}/apply`), confirm.click()]);
     expect(response.status, "the pages replaced together apply").toBe(200);
@@ -1089,11 +1089,11 @@ from public.estimate_items item where item.version_id = '${versionId}' and item.
       + "puisage » (6 u), que ce métré n’alimente pas. Une ligne DPGF ne reçoit une mesure que par le rapprochement, qui garde au moins sa "
       + "quantité du DPGF : la base refuse cette fusion.");
     await expect(region).toContainText("Reliez cette ligne à la ligne DPGF dans le rapprochement : elle l’alimentera, sa quantité du DPGF gardée.");
-    await expect(stuck.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true })).toBeDisabled();
+    await expect(stuck.getByRole("button", TAKEOFF_SEND_CONFIRM)).toBeDisabled();
     const named = await ui.app.screenshot("ti723-dpgf-merge-named");
     await region.getByRole("link", "Ouvrir le rapprochement DPGF", { exact: true }).click();
     await expect(ui.screen.getByRole("heading", "Comparaison DPGF explicable", { exact: true })).toBeVisible();
-    await expect(ui.screen.getByRole("dialog", TAKEOFF_SEND, { exact: true })).toHaveCount(0);
+    await expect(ui.screen.getByRole("dialog", TAKEOFF_SEND_DIALOG, { exact: true })).toHaveCount(0);
 
     // The way out: the takeoff line linked to the DPGF line in the reconciliation.
     await ui.screen.getByRole("region", "Lignes DPGF", { exact: true }).getByRole("button", /Robinet de puisage/).click();
@@ -1111,7 +1111,7 @@ from public.estimate_items item where item.version_id = '${versionId}' and item.
     await expect(wizard.getByRole("region", "Fusion sur une ligne DPGF", { exact: true })).toHaveCount(0);
     const target = wizard.getByRole("region", "Lignes DPGF", { exact: true }).getByRole("group", "Ligne DPGF Robinet de puisage", { exact: true });
     await expect(target).toContainText("Robinet de puisage : 6 → 7 (+1)");
-    const confirm = wizard.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true });
+    const confirm = wizard.getByRole("button", TAKEOFF_SEND_CONFIRM);
     await expect(confirm).toBeEnabled();
     const [response] = await Promise.all([browser.waitForResponse(`**/api/takeoff/jobs/${takeoff.jobId}/apply`), confirm.click()]);
     expect(response.status, "linked by the reconciliation, the application applies").toBe(200);

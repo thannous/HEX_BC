@@ -13,7 +13,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { NumberedItems } from "@/components/ui/numbered-items";
 import { OneLine } from "@/components/ui/one-line";
 import { StateSign } from "@/components/ui/state-sign";
-import { TaskDialogContent, TaskOutcome, TaskSection } from "@/components/ui/task-dialog";
+import { TaskDialogContent, TaskOutcome, TaskReason, TaskSection } from "@/components/ui/task-dialog";
 import { releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
 import { ensureTakeoffApplyDraftLock } from "@/lib/takeoff/apply-draft-lock";
 import { takeoffItemSendLandingHref } from "@/lib/takeoff/apply-landing";
@@ -410,17 +410,17 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
     : submitting ? "Envoi en cours : rien d’autre n’est possible avant sa réponse."
       // A lost answer may have written: its own message says so, the reassurance would contradict it.
       : submitError ? null
-      : current?.error ? <><StateSign kind="blocking" />L’aperçu n’a pas pu être calculé.</>
-        : loading ? "Calcul de l’aperçu de l’envoi…"
-          : current?.disagree ? <><StateSign kind="blocking" />Relisez l’aperçu avant de confirmer.</>
-            : data?.blocked ? itemSendBlockedNote(data.blocked)
-              : data && data.invalid_page_decisions.length > 0 ? <><StateSign kind="blocking" />Une décision de page est refusée : corrigez-la.</>
-                : choicesOpen > 0 ? <><StateSign kind="proposed" />{plural(choicesOpen, "choix", "choix")} à faire avant l’envoi.</>
-                  : measuresUnchecked ? <><StateSign kind="proposed" />Cochez le rapprochement vérifié pour envoyer.</>
-                    : typing.size > 0 ? "Enregistrement de la note…"
-                      : redistributing ? "Redistribution en cours…"
-                        : data && !data.confirmable ? <><StateSign kind="proposed" />L’envoi n’est pas encore possible.</>
-                          : "Rien n’est écrit dans un devis avant votre confirmation.";
+        : current?.error ? <TaskReason kind="blocking">L’aperçu n’a pas pu être calculé.</TaskReason>
+          : loading ? "Calcul de l’aperçu de l’envoi…"
+            : current?.disagree ? <TaskReason kind="blocking">Relisez l’aperçu avant de confirmer.</TaskReason>
+              : data?.blocked ? itemSendBlockedNote(data.blocked)
+                : data && data.invalid_page_decisions.length > 0 ? <TaskReason kind="blocking">Une décision de page est refusée : corrigez-la.</TaskReason>
+                  : choicesOpen > 0 ? <TaskReason kind="proposed">{plural(choicesOpen, "choix", "choix")} à faire avant l’envoi.</TaskReason>
+                    : measuresUnchecked ? <TaskReason kind="proposed">Cochez le rapprochement vérifié pour envoyer.</TaskReason>
+                      : typing.size > 0 ? "Enregistrement de la note…"
+                        : redistributing ? "Redistribution en cours…"
+                          : data && !data.confirmable ? <TaskReason kind="proposed">L’envoi n’est pas encore possible.</TaskReason>
+                            : "Rien n’est écrit dans un devis avant votre confirmation.";
   const noteId = `item-send-note-${jobId}`;
   const choicePoints = data && (!data.blocked || data.blocked.reason === "no_line") ? [...asked, ...chosen] : [];
   const pageDecisionPoints = data && (!data.blocked || data.blocked.reason === "no_line") ? pagePoints : [];
@@ -433,7 +433,7 @@ function TakeoffItemSendScreen({ open, jobId, planName, viewerKey, onOpenChange,
         footerNote={note} footerNoteId={noteId}
         footerAlert={submitError ? (
           <p role="alert" data-testid="item-send-error" className="m-0 flex items-start gap-2 text-sm text-danger">
-            <StateSign kind="blocking" className="mt-0.5" /><span>{submitError}</span>
+            <StateSign kind="blocking" className="mt-1" /><span>{submitError}</span>
           </p>
         ) : null}
         actions={<>

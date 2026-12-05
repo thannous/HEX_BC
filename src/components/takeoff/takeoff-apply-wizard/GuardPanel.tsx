@@ -25,6 +25,7 @@ import {
 import { confidenceColor, formatConfidencePercent } from "./shared";
 import { buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { StateSign } from "@/components/ui/state-sign";
 import { cn } from "@/lib/utils";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -151,11 +152,12 @@ export function GuardPanel({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-card border border-warning bg-warning-light p-4">
-        <p className="flex items-center gap-2 text-sm font-semibold text-warning">
-          <span aria-hidden="true">&#9888;</span> Lignes à trancher
+      {/* Said in words with its sign, like the other points of the send: no tinted box around a decision. */}
+      <div>
+        <p className="m-0 flex items-center gap-2 text-sm font-semibold text-foreground">
+          <StateSign kind="blocking" /> Lignes à trancher
         </p>
-        <p className="mt-2 text-sm text-foreground-secondary">
+        <p className="mt-1 text-sm text-muted-foreground">
           {guardResult.blocked_items.length} item
           {guardResult.blocked_items.length > 1 ? "s sont bloqués" : " est bloqué"} :
           preuve absente, page source introuvable, restriction technique
@@ -226,8 +228,8 @@ export function GuardPanel({
       </div>
 
       {guardResult.medium_items.length > 0 && (
-        <div className="rounded-card border border-info bg-info-light p-4">
-          <p className="text-xs font-semibold text-info">
+        <div className="border-t border-border-subtle pt-4">
+          <p className="m-0 text-xs font-semibold text-foreground">
             Contrôle recommandé (non bloquant)
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -253,8 +255,8 @@ export function GuardPanel({
       )}
 
       {isAdmin && !blocked.some(needsEquippedSurfaceBeforeSend) && (
-        <div className="rounded-card border border-danger bg-error-light p-4">
-          <p className="text-xs font-semibold text-danger">
+        <div className="border-t border-border-subtle pt-4">
+          <p className="m-0 text-xs font-semibold text-danger">
             Forcer l&apos;application
           </p>
           <p className="mt-1 text-xs text-muted-foreground">

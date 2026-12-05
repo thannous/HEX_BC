@@ -48,7 +48,7 @@ describe("Quantité vérifiée d’un poste sur un plan", () => {
       await expect(preview).toContainText("Comptage vérifié");
       await expect(preview).toContainText("1 u");
       const receiptPreview = await app.screenshot("poste-comptage-apercu");
-      await dialog.getByRole("button", `Créer le devis et y envoyer « ${name} »`, { exact: true }).click();
+      await dialog.getByRole("button", /^Créer le devis et y envoyer \d+ postes?$/).click();
       await expect(ui.browser).toHaveURL(/\/dashboard\/estimates\/[0-9a-f-]{36}\/edit\?focusItemId=[0-9a-f-]{36}$/, { timeout: 60_000 });
       const lines = (await readOwnedLines(seeded.projectId)).filter((row) => row.item_type === "line");
       expect(lines).toHaveLength(1);
