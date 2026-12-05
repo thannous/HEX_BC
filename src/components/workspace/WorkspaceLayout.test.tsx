@@ -395,6 +395,58 @@ describe("Workspace sheets as the workspace turns", () => {
     expect(toggle("Postes")).toHaveAttribute("aria-expanded", "true");
   });
 
+  // Fifth review: mounted again (another post, another sheet of the plan), the frame kept open the sheet last in tree order,
+  // not the one the member was working in: a post picked from « Postes » left « Poste » open in its place.
+  it("keeps open the sheet used last when its frame is mounted again, whichever comes first in the tree", async () => {
+    tablet({ current: 820 });
+    const user = userEvent.setup();
+    function Workshop({ sheet }: Readonly<{ sheet: string }>) {
+      const panels = useWorkspacePanels(["postes", "poste"], { postes: false, poste: false });
+      return <Workspace key={sheet} canvasLabel={sheet} canvas={null}
+        start={<WorkspacePanel title="Postes" control={panels.control("postes")}>postes</WorkspacePanel>}
+        end={<WorkspacePanel title="Poste" control={panels.control("poste")}>poste</WorkspacePanel>} />;
+    }
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    for (const strict of [false, true]) {
+      const frame = (sheet: string) => strict ? <React.StrictMode><Workshop sheet={sheet} /></React.StrictMode>
+        : <Workshop sheet={sheet} />;
+      for (const [first, last] of [["Poste", "Postes"], ["Postes", "Poste"]] as const) {
+        const why = `${last} used last${strict ? ", StrictMode" : ""}`;
+        const { rerender, unmount } = render(frame("Feuille 1"));
+        await user.click(toggle(first));
+        await user.click(toggle(last));
+        expect(toggle(first), why).toHaveAttribute("aria-expanded", "false");
+        rerender(frame("Feuille 2"));
+        expect(toggle(last), why).toHaveAttribute("aria-expanded", "true");
+        expect(toggle(first), why).toHaveAttribute("aria-expanded", "false");
+        // A press inside the folded one's place makes it the sheet used last: it is the one a third frame keeps.
+        await user.click(toggle(first));
+        rerender(frame("Feuille 3"));
+        expect(toggle(first), why).toHaveAttribute("aria-expanded", "true");
+        expect(toggle(last), why).toHaveAttribute("aria-expanded", "false");
+        unmount();
+      }
+    }
+  });
+
+  it("keeps the order of use of saved panels without a screen across a frame mounted again", async () => {
+    tablet({ current: 820 });
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    const Frame = ({ sheet }: Readonly<{ sheet: string }>) => <Workspace key={sheet} canvasLabel={sheet} canvas={null}
+      start={<WorkspacePanel title="Calques" persistKey="essai-ordre-calques">calques</WorkspacePanel>}
+      end={<WorkspacePanel title="Propriétés" persistKey="essai-ordre-proprietes">propriétés</WorkspacePanel>} />;
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    const { rerender } = render(<Frame sheet="Feuille 1" />);
+    await user.click(toggle("Propriétés"));
+    await user.click(toggle("Calques"));
+    expect(toggle("Propriétés")).toHaveAttribute("aria-expanded", "false");
+    rerender(<Frame sheet="Feuille 2" />);
+    expect(toggle("Calques")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Propriétés")).toHaveAttribute("aria-expanded", "false");
+    window.localStorage.clear();
+  });
+
   // A again: a folded panel that leaves the page (« Réseaux » while the source PDF shows) takes its fold with it.
   it("tells the screen when a panel it folded leaves the page", async () => {
     tablet({ current: 820 });

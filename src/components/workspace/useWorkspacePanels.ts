@@ -2,6 +2,8 @@
 
 import * as React from "react";
 
+import { nextSheetUse } from "./Workspace";
+
 /**
  * How a screen controls a WorkspacePanel: the one open state the panel shows, which the screen knows, made of the
  * member's (or the screen's) choice and of the frame's own fold, kept apart. Only useWorkspacePanels and
@@ -12,9 +14,11 @@ export type WorkspacePanelControl = {
   readonly choice: boolean | undefined;
   /** Folded by the frame, under 64rem, to keep one sheet open: never a choice, and it ends with the frame. */
   readonly frameFolded: boolean;
-  /** How many times the member or the screen asked it open: each ask makes it the sheet used last, even when it was
-   *  already chosen open (the frame had folded it). */
-  readonly opened: number;
+  /** When the member last opened or touched the panel, or the screen asked it open: kept by the screen, so the sheet
+   *  used last stays the one open when a frame is mounted again (another post, another sheet). 0: never used. */
+  readonly usedAt: () => number;
+  /** Marks the panel used now (a press or a focus inside it, a hold that ends). */
+  readonly use: () => void;
   /** A choice of the member (the heading) or of the screen: it ends the frame's fold. */
   readonly set: (open: boolean) => void;
   /** The frame's fold, and its undo. */
@@ -55,12 +59,15 @@ export function useWorkspacePanels<Name extends string>(
 ): WorkspacePanels<Name> {
   const [choices, setChoices] = React.useState<Partial<Record<Name, boolean>>>(initial);
   const [folds, setFolds] = React.useState<ReadonlySet<Name>>(() => new Set());
-  const [opened, setOpened] = React.useState<Partial<Record<Name, number>>>({});
+  // The order of use, with the choices rather than in a panel: a frame mounted again elects the sheet used last, not the
+  // last in tree order. Read when the frame elects, never drawn: a use re-renders nothing.
+  const uses = React.useRef<Partial<Record<Name, number>>>({});
+  const use = React.useCallback((name: Name) => { uses.current[name] = nextSheetUse(); }, []);
   const set = React.useCallback((name: Name, open: boolean) => {
+    if (open) use(name);
     setFolds((current) => withFold(current, name, false));
     setChoices((current) => current[name] === open ? current : { ...current, [name]: open });
-    if (open) setOpened((current) => ({ ...current, [name]: (current[name] ?? 0) + 1 }));
-  }, []);
+  }, [use]);
   const forget = React.useCallback((name: Name) => {
     setChoices((current) => {
       if (!(name in current)) return current;
@@ -80,7 +87,8 @@ export function useWorkspacePanels<Name extends string>(
   const control = (name: Name, held?: boolean): WorkspacePanelControl => ({
     choice: held ?? choiceOf(name),
     frameFolded: held === undefined && folds.has(name),
-    opened: opened[name] ?? 0,
+    usedAt: () => uses.current[name] ?? 0,
+    use: () => use(name),
     set: (value) => set(name, value),
     frame: (folded) => frame(name, folded),
   });
@@ -97,15 +105,22 @@ export type WorkspacePanelState = {
   /** How many times the panel was asked open, already open or not. */
   readonly asks: number;
   readonly set: (open: boolean) => void;
+  /** The panel's order of use, kept with its choice (see WorkspacePanelControl). */
+  readonly usedAt: () => number;
+  readonly use: () => void;
 };
 
 /** The shared choice of one panel, for a screen's scope; give it to useWorkspacePanel where the panel is drawn. */
 export function useWorkspacePanelState(initial: boolean): WorkspacePanelState {
   const [state, setState] = React.useState({ open: initial, asks: 0 });
+  const used = React.useRef(0);
+  const use = React.useCallback(() => { used.current = nextSheetUse(); }, []);
   const set = React.useCallback((open: boolean) => {
+    if (open) use();
     setState((current) => open ? { open, asks: current.asks + 1 } : current.open ? { ...current, open } : current);
-  }, []);
-  return { open: state.open, asks: state.asks, set };
+  }, [use]);
+  const usedAt = React.useCallback(() => used.current, []);
+  return { open: state.open, asks: state.asks, set, usedAt, use };
 }
 
 /**
@@ -122,7 +137,8 @@ export function useWorkspacePanel(state: WorkspacePanelState): WorkspacePanelCon
   return {
     choice: state.open,
     frameFolded,
-    opened: state.asks,
+    usedAt: state.usedAt,
+    use: state.use,
     set: state.set,
     frame: setFrameFolded,
   };

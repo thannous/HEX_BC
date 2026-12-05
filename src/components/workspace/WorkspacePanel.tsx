@@ -44,6 +44,8 @@ export type WorkspacePanelProps = {
 };
 
 const STORAGE_PREFIX = "workspace-panel-collapsed:";
+// When each saved panel was last used, for this page's life: its choice outlives a frame mounted again, so does its order.
+const persistedUses = new Map<string, number>();
 const STORAGE_EVENT = "workspace-panel-storage";
 
 function readStored(key: string): string | null {
@@ -123,9 +125,16 @@ export function WorkspacePanel({
   const isCollapsed = frameFolded || (chosenOpen === undefined ? narrow || defaultCollapsed : !chosenOpen);
   const panelRef = React.useRef<HTMLDivElement>(null);
   const toggleRef = React.useRef<HTMLButtonElement>(null);
-  // When the member last opened or touched the panel, or the screen opened it: the sheet used last is the one kept.
+  // When the member last opened or touched the panel, or the screen asked it open: the sheet used last is the one kept.
+  // Kept by the screen's control, or for a saved panel by its key, so a frame mounted again elects the sheet used last;
+  // otherwise here (such a panel's choice does not outlive it either).
   const used = React.useRef(0);
-  const touch = () => { used.current = nextSheetUse(); };
+  const touch = () => {
+    if (control) control.use();
+    else if (persistKey) persistedUses.set(persistKey, nextSheetUse());
+    else used.current = nextSheetUse();
+  };
+  const usedAt = () => control ? control.usedAt() : persistKey ? persistedUses.get(persistKey) ?? 0 : used.current;
   const Heading = headingLevel === 2 ? "h2" : "h3";
   // Zero is a count worth showing.
   const hasCount = count !== undefined && count !== null && count !== false && count !== "";
@@ -142,11 +151,6 @@ export function WorkspacePanel({
     if (persistKey) setLocalChoice(writeStored(persistKey, next) ? null : next);
     else setLocalChoice(next);
   };
-  // Asked open by the screen (or opened at first by its choice): the sheet used last.
-  const opened = control?.opened ?? 0;
-  React.useEffect(() => {
-    if (screenChoice === true) used.current = nextSheetUse();
-  }, [screenChoice, opened]);
   useWorkspaceSheet(!isCollapsed, {
     fold: () => {
       if (locked) return;
@@ -160,7 +164,7 @@ export function WorkspacePanel({
       if (control) control.frame(false);
       else setOwnFrameFold(false);
     },
-    usedAt: () => used.current,
+    usedAt,
     held: () => Boolean(locked),
     touch,
   });

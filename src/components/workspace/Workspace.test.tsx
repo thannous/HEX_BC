@@ -229,7 +229,7 @@ describe("WorkspacePanel", () => {
   it("keeps a locked panel as it is, its heading reachable and saying why it does not act", async () => {
     const user = userEvent.setup();
     const set = vi.fn();
-    const control = (choice: boolean) => ({ choice, frameFolded: false, opened: 0, set, frame: () => undefined });
+    const control = (choice: boolean) => ({ choice, frameFolded: false, usedAt: () => 0, use: () => undefined, set, frame: () => undefined });
     const reason = "Indisponible pendant le suivi d’une conduite.";
     const { rerender } = render(<>
       <WorkspacePanel title="Réglages" control={control(true)} locked={reason}>réglages</WorkspacePanel>
