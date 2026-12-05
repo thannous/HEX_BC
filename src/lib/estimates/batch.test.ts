@@ -22,7 +22,7 @@ import { persistAtomicEstimateItem } from "@/lib/estimates/atomic-item-creation"
 import { executeEstimateBatch } from "@/lib/estimates/batch";
 import { POST } from "@/app/api/estimates/[versionId]/batch/route";
 import { PATCH as PATCH_ITEMS } from "@/app/api/estimates/[versionId]/items/route";
-import { parseEstimateBatchResponse } from "@/lib/estimates/batch-contracts";
+import { parseEstimateBatchResponse, type EstimateBatchPreview } from "@/lib/estimates/batch-contracts";
 import type { BatchOperationInput } from "@/lib/estimates/schemas";
 import { getAuthenticatedContext } from "@/lib/estimates/server-context";
 
@@ -947,6 +947,52 @@ describe("executeEstimateBatch", () => {
       expect(db.forbiddenWrite).not.toHaveBeenCalled();
       expect(db.rows.estimate_items.find((item) => item.id === OTHER_ID)).toMatchObject({ item_type: "line", line_total_ht_cents: 550 });
       expect([result.lines, result.totalHt]).toEqual([{ [ITEM_ID]: 550, [OTHER_ID]: 550 }, before.version.total_ht_cents]);
+    });
+
+    it("previews a line converted into a section as a line that leaves the draft", async () => {
+      tiered();
+      Object.assign(db.version, { max_section_depth: 2 });
+      const result = await executeEstimateBatch(VERSION_ID, [{ op: "update", id: OTHER_ID, data: { item_type: "section" } }],
+        { ...OPTIONS, dryRun: true });
+      expect(result.committed).toBe(false);
+      const preview = (result as { preview: EstimateBatchPreview }).preview;
+      // The converted line has no amount after the batch; the remaining line, back at 1.3 (500 < 1 000), is a tier effect
+      // the preview counts in the total only, as for any edit.
+      expect(preview.lines).toEqual([
+        { item_id: OTHER_ID, before: expect.objectContaining({ line_total_ht_cents: 550 }), after: null },
+      ]);
+      expect(preview.total_ht_cents).toEqual({ before: 1100, after: 650 });
+      expect(db.commit).not.toHaveBeenCalled();
+    });
+
+    it("previews an empty section converted into a line with no amount before it", async () => {
+      tiered();
+      const EMPTY_ID = "abababab-abab-4bab-8bab-abababababab";
+      Object.assign(db.version, { max_section_depth: 2 });
+      db.rows.estimate_items.push({ ...section(), id: EMPTY_ID, parent_id: SECTION_ID, position: 3, title: "Sous-section" });
+      const result = await executeEstimateBatch(VERSION_ID,
+        [{ op: "update", id: EMPTY_ID, data: { item_type: "line", unit_price_ht_cents: 300 } }], { ...OPTIONS, dryRun: true });
+      expect(result.committed).toBe(false);
+      const preview = (result as { preview: EstimateBatchPreview }).preview;
+      // 500 + 500 + 300 stays above the 1 000 threshold: the new line is priced at 1.1, the others keep their amounts.
+      expect(preview.lines).toEqual([{ item_id: EMPTY_ID, before: { pu_ht_cents: null, line_total_ht_cents: null },
+        after: expect.objectContaining({ pu_ht_cents: 330, line_total_ht_cents: 330 }) }]);
+      expect(preview.total_ht_cents).toEqual({ before: 1100, after: 1430 });
+      expect(db.commit).not.toHaveBeenCalled();
+    });
+
+    it("leaves out of the preview a section that is no line at the end of the batch", async () => {
+      tiered();
+      const EMPTY_ID = "abababab-abab-4bab-8bab-abababababab";
+      Object.assign(db.version, { max_section_depth: 2 });
+      db.rows.estimate_items.push({ ...section(), id: EMPTY_ID, parent_id: SECTION_ID, position: 3, title: "Sous-section" });
+      const result = await executeEstimateBatch(VERSION_ID, [
+        { op: "update", id: EMPTY_ID, data: { item_type: "line", unit_price_ht_cents: 300 } },
+        { op: "update", id: EMPTY_ID, data: { item_type: "section" } },
+      ], { ...OPTIONS, dryRun: true });
+      const preview = (result as { preview: EstimateBatchPreview }).preview;
+      expect(preview.lines).toEqual([]);
+      expect(preview.total_ht_cents).toEqual({ before: 1100, after: 1100 });
     });
 
     it("refuses an engine 3 conversion inside a batch, before anything is written", async () => {

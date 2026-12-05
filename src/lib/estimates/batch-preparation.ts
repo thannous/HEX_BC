@@ -334,6 +334,8 @@ export async function prepareEstimateBatch(input: {
   ]);
   const initialLines = input.dryRun ? sortedBatchLines(items.values()) : undefined;
   const deletedPreviewLines = input.dryRun ? new Set<string>() : undefined;
+  const initialSectionIds = new Set(input.dryRun
+    ? [...items.values()].filter((item) => item.item_type === "section").map((item) => item.id) : []);
 
   if (aidPolicyRes.error) throw unavailable();
   if (preferences.error) throw unavailable();
@@ -729,7 +731,11 @@ export async function prepareEstimateBatch(input: {
         // Derived values in old client buffers are never a pricing authority.
         for (const field of DERIVED_FIELDS) next[field] = current[field];
         // The same conversion defaults as commit_estimate_batch, so the projection prices what the database stores.
-        if (converting && targetType === "section") Object.assign(next, CONVERTED_SECTION_CLEARED);
+        if (converting && targetType === "section") {
+          Object.assign(next, CONVERTED_SECTION_CLEARED);
+          // Its amounts leave the draft as a deleted line's do: the preview shows them with no amount after.
+          deletedPreviewLines?.add(current.id);
+        }
         if (converting && targetType === "line") {
           Object.assign(next, { quantity: next.quantity ?? 1, unit_price_ht_cents: next.unit_price_ht_cents ?? 0,
             tax_rate_bp: next.tax_rate_bp ?? version.tax_rate_bp ?? DEFAULT_TAX_RATE_BP, k_fo: next.k_fo ?? 1,
@@ -832,7 +838,7 @@ export async function prepareEstimateBatch(input: {
             [id, { pu_ht_cents, line_total_ht_cents }])) };
       }
       prepared.preview = projectEstimateBatchPreview({
-        lineIds: new Set([...changedLineIds, ...deletedPreviewLines]),
+        lineIds: new Set([...changedLineIds, ...deletedPreviewLines]), formerSectionIds: initialSectionIds,
         itemUpdates: prepared.itemUpdates, createdIds,
         before,
         afterCost: readAfterCost(), totalHtAfter: prepared.versionPatch.total_ht_cents,

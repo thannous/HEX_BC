@@ -9,7 +9,9 @@
 -- the projection of the lines and the footer are written in one transaction, and a refused batch writes nothing:
 -- - line -> section: only structural keys (parent_id, position, title, aid) may come with it; the line inputs and
 --   stored amounts are cleared and the majorations set back to 1, as estimate_items_item_type_payload_check requires
---   of a section, and the new section must fit under the version depth;
+--   of a section, and the new section must fit under the version depth as validate_estimate_item_hierarchy_depth
+--   counts it (chapter ancestors only, ouvrage composition limited to three levels); the subtree check of a moved
+--   section stays for sections that already were one;
 -- - section -> line: only a section without children; the line takes quantity 1, purchase price 0, the version tax
 --   rate, K FO 1, 0 h and K MO 1 unless the operation gives them, and the line nature of a created line. Its amounts
 --   are 0 until the projection of the same batch writes them (the new line is a written line: it must be projected).
@@ -49,6 +51,25 @@ begin
          item.labor_role_atelier_id:=null; item.h_mo_chantier:=null; item.labor_role_chantier_id:=null;
          item.labor_role_id:=null; item.category_id:=null; item.supply_type_id:=null; item.product_id:=null;
          item.selected_supplier_price_id:=null; item.h_mo_majoration:=1; item.k_mo_atelier:=1; item.k_mo_chantier:=1;
+         -- The new section's depth as validate_estimate_item_hierarchy_depth counts it: chapter ancestors only (an
+         -- ouvrage section of a kit metier is no chapter), and three levels of ouvrage composition at most. Refused
+         -- here by name rather than by the trigger's exception.
+         with recursive parents as (
+           select p.id,p.parent_id,p.item_type,p.source_metadata,array[p.id] as path,false as cycle
+           from public.estimate_items p where p.id=item.parent_id and p.version_id=p_version_id and p.tenant_id=target_tenant
+           union all
+           select p.id,p.parent_id,p.item_type,p.source_metadata,a.path||p.id,p.id=any(a.path)
+           from public.estimate_items p join parents a on p.id=a.parent_id
+           where p.version_id=p_version_id and p.tenant_id=target_tenant and not a.cycle
+         ) select count(*),count(*) filter(where not coalesce(source_metadata @> '{"kit_metier":true}'::jsonb,false)),
+             coalesce(bool_or(cycle or id=item.id or item_type<>'section'),false)
+           into parent_depth,depth,hierarchy_invalid from parents;
+         if hierarchy_invalid or item.parent_id is not null and parent_depth=0
+           or depth+(case when coalesce(item.source_metadata @> '{"kit_metier":true}'::jsonb,false) then 0 else 1 end)>coalesce(v.max_section_depth,3)
+           or parent_depth-depth+(case when coalesce(item.source_metadata @> '{"kit_metier":true}'::jsonb,false) then 1 else 0 end)>3
+             and parent_depth>3 then
+           perform private.estimate_batch_error('INVALID_INPUT');
+         end if;
        elsif item.item_type='line' and old_item.item_type='section' then
          item.quantity:=coalesce(item.quantity,1); item.unit_price_ht_cents:=coalesce(item.unit_price_ht_cents,0);
          item.tax_rate_bp:=coalesce(item.tax_rate_bp,v.tax_rate_bp,2000); item.k_fo:=coalesce(item.k_fo,1);
@@ -56,12 +77,7 @@ begin
        end if;$new$),
     ('public.commit_estimate_batch(uuid,uuid,timestamptz,uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb)'::regprocedure, 1,
       $old$if op->>'op'='update' and item.item_type='section' and item.parent_id is distinct from old_item.parent_id then$old$,
-      $new$if op->>'op'='update' and item.item_type='section' and (item.parent_id is distinct from old_item.parent_id or old_item.item_type='line') then$new$),
-    ('public.commit_estimate_batch(uuid,uuid,timestamptz,uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb)'::regprocedure, 1,
-      $old$          if hierarchy_invalid then perform private.estimate_batch_error('INVALID_INPUT'); end if;
-          with recursive subtree as ($old$,
-      $new$          if hierarchy_invalid or old_item.item_type='line' and parent_depth+1>coalesce(v.max_section_depth,3) then perform private.estimate_batch_error('INVALID_INPUT'); end if;
-          with recursive subtree as ($new$),
+      $new$if op->>'op'='update' and item.item_type='section' and old_item.item_type='section' and item.parent_id is distinct from old_item.parent_id then$new$),
     ('public.commit_estimate_batch(uuid,uuid,timestamptz,uuid,jsonb,jsonb,jsonb,jsonb,jsonb,jsonb)'::regprocedure, 1,
       $old$if op->>'op'='create' then item.line_nature:=$old$,
       $new$if op->>'op'='create' or old_item.item_type='section' then item.line_nature:=$new$),

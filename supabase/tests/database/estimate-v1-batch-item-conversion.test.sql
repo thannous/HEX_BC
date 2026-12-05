@@ -54,6 +54,41 @@ from (values (301, 101, 1), (302, 101, 2), (311, 102, 1), (321, 103, 1)) fixture
 -- The line converted below carries a labor majoration, which a section may not keep.
 update public.estimate_items set h_mo_majoration = 1.25 where id = pg_temp.fx(302);
 
+-- 105: a fixed draft limited to two chapter levels, lot 205 > kit ouvrage 215 > line 325 (550).
+insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version, margin_mode,
+  margin_multiplier, tax_rate_bp, max_section_depth, total_ht_cents, total_tax_cents, total_ttc_cents)
+values (pg_temp.fx(105), current_setting('test.tenant_id')::uuid, pg_temp.fx(10), 5, 1, 'fixed', 1, 0, 2, 550, 0, 550);
+insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title, source_metadata)
+values (pg_temp.fx(205), current_setting('test.tenant_id')::uuid, pg_temp.fx(105), null, 'section', 1, 'Lot fictif', '{}'),
+  (pg_temp.fx(215), current_setting('test.tenant_id')::uuid, pg_temp.fx(105), pg_temp.fx(205), 'section', 1,
+    'Ouvrage fictif', '{"kit_metier":true}');
+insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title, description,
+  quantity, unit_price_ht_cents, tax_rate_bp, k_fo, h_mo, k_mo, pu_ht_cents, line_total_ht_cents, line_tax_cents,
+  line_total_ttc_cents, line_nature)
+values (pg_temp.fx(325), current_setting('test.tenant_id')::uuid, pg_temp.fx(105), pg_temp.fx(215), 'line', 1,
+  'Ligne fictive', 'u', 1, 550, 0, 1, 0, 1, 550, 550, 0, 550, 'supply_only');
+
+-- 106: a fixed draft limited to two chapter levels. Lot 206 > chapter 216 > kit ouvrage 226 > line 326: the new
+-- section would sit at chapter level 3. Lot 207 > kit ouvrages 217 > 227 > 237 > kit line 327: the line's ouvrage
+-- section would be a fourth level of ouvrage composition.
+insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version, margin_mode,
+  margin_multiplier, tax_rate_bp, max_section_depth, total_ht_cents, total_tax_cents, total_ttc_cents)
+values (pg_temp.fx(106), current_setting('test.tenant_id')::uuid, pg_temp.fx(10), 6, 1, 'fixed', 1, 0, 2, 1100, 0, 1100);
+insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title, source_metadata)
+select pg_temp.fx(fixture.id), current_setting('test.tenant_id')::uuid, pg_temp.fx(106),
+  case when fixture.parent is null then null else pg_temp.fx(fixture.parent) end, 'section', fixture.position,
+  'Section fictive', case when fixture.kit then '{"kit_metier":true}' else '{}' end::jsonb
+from (values (206, null, 1, false), (216, 206, 1, false), (226, 216, 1, true),
+  (207, null, 2, false), (217, 207, 1, true), (227, 217, 1, true), (237, 227, 1, true))
+  fixture(id, parent, position, kit)
+order by fixture.id % 10, fixture.id;
+insert into public.estimate_items (id, tenant_id, version_id, parent_id, item_type, position, title, description,
+  quantity, unit_price_ht_cents, tax_rate_bp, k_fo, h_mo, k_mo, pu_ht_cents, line_total_ht_cents, line_tax_cents,
+  line_total_ttc_cents, line_nature, source_metadata)
+select pg_temp.fx(fixture.line), current_setting('test.tenant_id')::uuid, pg_temp.fx(106), pg_temp.fx(fixture.parent),
+  'line', 1, 'Ligne fictive', 'u', 1, 550, 0, 1, 0, 1, 550, 550, 0, 550, 'supply_only', fixture.metadata::jsonb
+from (values (326, 226, '{}'), (327, 237, '{"kit_metier":true}')) fixture(line, parent, metadata);
+
 -- 104: an engine 3 draft (section 204, line 324 at 0), written as its own writer does.
 insert into public.estimate_versions (id, tenant_id, project_id, version_number, calc_engine_version, title,
   sale_coefficient_fo, sale_coefficient_mo, gross_ht_cents, discount_applied_cents, commercial_rounding_cents)
@@ -71,7 +106,7 @@ select set_config('miaouffrage.estimate_v3_writer', '', true);
 insert into public.draft_locks (version_id, user_id, tenant_id, expires_at, session_id)
 select pg_temp.fx(fixture.id), pg_temp.fx(1), current_setting('test.tenant_id')::uuid,
   statement_timestamp() + interval '30 minutes', pg_temp.fx(700)
-from (values (101), (102), (103), (104)) fixture(id);
+from (values (101), (102), (103), (104), (105), (106)) fixture(id);
 
 create function pg_temp.money(n integer, amount integer) returns jsonb language sql immutable as $$
   select jsonb_build_object('id', pg_temp.fx(n), 'pu_ht_cents', amount, 'line_total_ht_cents', amount,
@@ -158,6 +193,22 @@ select results_eq(
   $$values ('line', 1::numeric, 300, 0, 1::numeric, 0::numeric, 1::numeric, 'supply_only', 300, 850)$$,
   'the converted line takes the line defaults, its projection and the footer'
 );
+
+-- An ouvrage section of a kit metier is no chapter: under lot > ouvrage, the new section is at chapter level 2 of 2.
+select is(pg_temp.convert(105, 325, '{"item_type":"section"}', '[]'::jsonb, 0),
+  'true', 'a line of a kit ouvrage becomes a section when its chapter depth fits');
+select results_eq(
+  $$select item_type::text, parent_id, (select total_ht_cents from public.estimate_versions where id = pg_temp.fx(105))
+    from public.estimate_items where id = pg_temp.fx(325)$$,
+  $$values ('section', pg_temp.fx(215), 0)$$,
+  'the converted section stays in its ouvrage and the footer drops its amount'
+);
+
+-- A kit ouvrage hides no chapter: the chapters above it still count, and so do the ouvrage levels.
+select is(pg_temp.convert(106, 326, '{"item_type":"section"}', '[]'::jsonb, 550),
+  'false:ESTIMATE_BATCH_INVALID_INPUT', 'a section under two chapters and a kit ouvrage exceeds two chapter levels');
+select is(pg_temp.convert(106, 327, '{"item_type":"section"}', '[]'::jsonb, 550),
+  'false:ESTIMATE_BATCH_INVALID_INPUT', 'a kit line under three kit ouvrages does not become a fourth ouvrage level');
 
 -- An update that repeats the item's current type is an ordinary edit, on engine 1 as on engine 3; only engine 1
 -- changes a type in place.

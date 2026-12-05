@@ -77671,7 +77671,7 @@
                             }
                           ]
                         },
-                        "description": "Lignes créées ou modifiées dans l’ordre de leur première prise en compte, puis lignes uniquement supprimées dans l’ordre de parcours des suppressions. Les sections, réordonnancements seuls et effets de réallocation seuls sont exclus."
+                        "description": "Lignes créées ou modifiées dans l’ordre de leur première prise en compte, puis lignes uniquement supprimées dans l’ordre de parcours des suppressions. Les sections, réordonnancements seuls et effets de réallocation seuls sont exclus. Un élément converti y figure : une section devenue ligne avec des montants avant nuls, une ligne devenue section avec un après nul."
                       },
                       "total_ht_cents": {
                         "type": "object",
