@@ -401,6 +401,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
     return <TakeoffPreparationPage projectId={projectId} draft={draft} sources={displayedSources} availableSources={availableSources}
       onChange={updateDraft} locked={locked} analysisOnly={analysisOnly} estimateVersionId={estimateVersionId} orderedQuestionIds={orderedQuestionIds}
       saveState={saveState === "saved" && !persistedRevision ? "pending" : saveState} briefPlans={briefConfirmation?.plans}
+      unsaved={saveState === "saved" && !persistedRevision} onSaveNow={() => void saveOptions().catch(() => undefined)}
       documentControls={documentControls} destinationControls={destinationControls}
       planChoice={choosePlans ? { relaunch: isRelaunch, planIds: availablePlans.map((plan) => plan.document_id), chosen, describe: describeRelaunchPlan,
         unavailable: (id) => Boolean(relaunchPlans && !relaunchPlans.currentIds.includes(id)), onChoose: choosePlan } : undefined}

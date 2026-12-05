@@ -6,8 +6,10 @@ import Link from "next/link";
 import { TakeoffCalibrationReferencePicker } from "@/components/takeoff/TakeoffCalibrationReferencePicker";
 import { TakeoffPreparationSourcePreview } from "@/components/takeoff/TakeoffPreparationSourcePreview";
 import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPreparationQuestionInput";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NumberedItems } from "@/components/ui/numbered-items";
 import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/native-select";
 import { reconcileTakeoffPageTriageStatuses } from "@/lib/takeoff/page-triage";
@@ -257,6 +259,54 @@ export function PreparationUnknownFields({ draft, onChange, projectId, available
     <label className="block space-y-1 text-sm"><span>Décision pour {unknown.question}</span><NativeSelect value={unknown.status} onChange={(event) => update(unknown.id, { status: event.target.value as typeof unknown.status })}><option value="open">À préciser</option><option value="answered">Réponse confirmée</option>{unknown.impact === "reservation" && <option value="accepted">Réserve acceptée</option>}<option value="excluded">Exclu explicitement du périmètre</option></NativeSelect></label>
     {unknown.source_document_id && availableSources.some((source) => source.document_id === unknown.source_document_id) && <TakeoffPreparationSourcePreview projectId={projectId} documentId={unknown.source_document_id} name={draft.sources.find((source) => source.document_id === unknown.source_document_id)?.document_name ?? "la pièce concernée"} page={unknown.page} />}
   </fieldset>)}</>;
+}
+
+const UNKNOWN_TAGS: Record<TakeoffPreparation["unknowns"][number]["status"], { label: string; variant: "warning" | "success" | "neutral" }> = {
+  open: { label: "À trancher", variant: "warning" },
+  answered: { label: "Répondu", variant: "success" },
+  accepted: { label: "Réserve acceptée", variant: "neutral" },
+  excluded: { label: "Exclu", variant: "neutral" },
+};
+
+/**
+ * The points to clarify of the page, as numbered items: the question on one line with its state in words, why it
+ * matters in one sentence, then its answer, owner and decision. Same fields and names as `PreparationUnknownFields`.
+ */
+export function PreparationUnknownItems({ draft, onChange, projectId, availableSources, orderedQuestionIds, effectiveSources = draft.sources }: {
+  draft: TakeoffPreparation; onChange: (draft: TakeoffPreparation) => void; projectId: string;
+  availableSources: PreparationSourceOption[]; orderedQuestionIds: string[];
+  effectiveSources?: TakeoffPreparation["sources"];
+}) {
+  const update = (id: string, patch: Partial<TakeoffPreparation["unknowns"][number]>) =>
+    onChange({ ...draft, unknowns: draft.unknowns.map((item) => item.id === id ? { ...item, ...patch } : item) });
+  return <NumberedItems label="Points à préciser" items={orderTakeoffPreparationQuestions(draft.unknowns, orderedQuestionIds).map((unknown) => {
+    const tag = UNKNOWN_TAGS[unknown.status];
+    const sourceName = unknown.source_document_id
+      ? draft.sources.find((source) => source.document_id === unknown.source_document_id)?.document_name ?? unknown.source_document_id : null;
+    const reach = planReadingReservationReach(effectiveSources, unknown);
+    return {
+      id: unknown.id,
+      title: unknown.question,
+      tag: <Badge variant={tag.variant}>{tag.label}</Badge>,
+      sentence: <>{unknown.impact === "blocking" ? "Réponse requise pour l'objectif choisi." : "Une réserve motivée et attribuée peut être conservée."}
+        {sourceName ? ` Source : ${sourceName}${unknown.page ? `, page ${unknown.page}` : ""}.` : ""}
+        {reach === "told" ? null : <span className="mt-1 block text-warning">{RESERVATION_NOT_TOLD[reach]}</span>}</>,
+      action: <div className="mt-2 grid w-full gap-2 sm:grid-cols-2">
+        <label className="block space-y-1 text-sm sm:col-span-2"><span className="sr-only">Réponse à {unknown.question}</span>
+          <Textarea className="min-h-16" placeholder="Réponse" value={unknown.answer ?? ""} onChange={(event) => update(unknown.id, { answer: event.target.value || null, status: "open" })} /></label>
+        <label className="block space-y-1 text-sm"><span className="sr-only">Responsable de {unknown.question}</span>
+          <Input placeholder="Responsable" value={unknown.responsible ?? ""} onChange={(event) => update(unknown.id, { responsible: event.target.value || null, status: "open" })} /></label>
+        <label className="block space-y-1 text-sm"><span className="sr-only">Décision pour {unknown.question}</span>
+          <NativeSelect value={unknown.status} onChange={(event) => update(unknown.id, { status: event.target.value as typeof unknown.status })}>
+            <option value="open">À préciser</option><option value="answered">Réponse confirmée</option>
+            {unknown.impact === "reservation" && <option value="accepted">Réserve acceptée</option>}
+            <option value="excluded">Exclu explicitement du périmètre</option>
+          </NativeSelect></label>
+        {unknown.source_document_id && availableSources.some((source) => source.document_id === unknown.source_document_id)
+          && <div className="sm:col-span-2"><TakeoffPreparationSourcePreview projectId={projectId} documentId={unknown.source_document_id} name={sourceName ?? "la pièce concernée"} page={unknown.page} /></div>}
+      </div>,
+    };
+  })} />;
 }
 
 /** The four steps of the preparation dialog (the affaire's page lays the preparation out in TakeoffPreparationPage). */

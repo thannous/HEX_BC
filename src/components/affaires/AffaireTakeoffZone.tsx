@@ -16,6 +16,9 @@ import { useToast } from "@/components/feedback/toast-provider";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
+import { OneLine } from "@/components/ui/one-line";
+import { PreparationHeaderSlot } from "@/components/takeoff/preparation-header-slot";
 import { AFFAIRE_TAKEOFF_ZONE_ID } from "@/lib/affaires/hub-panels";
 import type { AffaireDossierState, AffaireIntakeBriefDraft, BriefReviewSection } from "@/lib/affaires/intake";
 import type { AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
@@ -33,7 +36,7 @@ import { cn } from "@/lib/utils";
 const TONE_BADGE: Record<AffaireTakeoffZoneTone, NonNullable<BadgeProps["variant"]>> = {
   neutral: "neutral", info: "info", progress: "brand", success: "success", warning: "warning", danger: "danger",
 };
-const ACTION_CLASS = "min-h-11 max-sm:w-full sm:min-h-9";
+const ACTION_CLASS = "min-h-11 max-sm:w-full sm:min-h-10";
 
 const OMITTED_PLAN: Record<string, string> = {
   alternate: "autre version retenue", identical_copy: "copie identique", unsupported_format: "format non lu",
@@ -78,6 +81,12 @@ type AffaireTakeoffZoneProps = {
   onChanged: () => void;
 };
 
+/** « Terminée le 21 nov. » reads as a dated fact; anything else (« 2 plans lus sur 3 ») as the analysis's progress. */
+function factOf(fact: string): DefinitionItem {
+  const dated = /^(.+?) le (.+)$/.exec(fact);
+  return dated ? { term: dated[1], value: dated[2] } : { term: "Avancement", value: fact };
+}
+
 async function readZone(projectId: string) {
   return unwrapTakeoffActionResult(await readAffaireTakeoffZoneAction({ projectId }));
 }
@@ -109,6 +118,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   const initialData = useMemo(() => ownData(props.initialData), [ownData, props.initialData]);
   const optionsOpen = Boolean(props.initialOptionsOpen && canOperate);
   const preparationTitle = useRef<HTMLHeadingElement>(null);
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const savePreparation = useRef<(() => Promise<number | null>) | null>(null);
   const [preparing, setPreparing] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -179,16 +189,21 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     : options.mode === "request" ? { kind: "request", predecessorJobId: options.predecessorJobId, planDispatch: shown?.planDispatch }
     : { kind: "save_only", reason: options.reason };
   if (optionsOpen) return (
-    <section id={AFFAIRE_TAKEOFF_ZONE_ID} aria-labelledby="affaire-takeoff-preparation-title" className="mx-auto w-full max-w-2xl space-y-6">
+    <section id={AFFAIRE_TAKEOFF_ZONE_ID} aria-labelledby="affaire-takeoff-preparation-title" className="w-full min-w-0 space-y-6">
       <header className="space-y-1">
-        <Button type="button" variant="link" className="h-auto! min-h-11 px-0 sm:min-h-0" disabled={preparing} loading={leaving}
+        <Button type="button" variant="link" className="h-auto! min-h-11 px-0 text-muted-foreground hover:text-foreground sm:min-h-0" disabled={preparing} loading={leaving}
           onClick={() => void leavePreparation(props.onOptionsClose)}>
           <ArrowLeftIcon aria-hidden="true" />Retour aux métrés
         </Button>
-        <h2 id="affaire-takeoff-preparation-title" ref={preparationTitle} tabIndex={-1}
-          className="scroll-mt-24 text-2xl font-semibold tracking-tight outline-none sm:text-3xl">Préparer le métré</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <h2 id="affaire-takeoff-preparation-title" ref={preparationTitle} tabIndex={-1}
+            className="scroll-mt-24 text-lg font-semibold tracking-tight outline-none">Préparer le métré</h2>
+          {/* The preparation below portals its save state here. */}
+          <span ref={setHeaderSlot} className="min-w-0" />
+        </div>
       </header>
       {leaveError && <Alert variant="danger"><AlertDescription>{leaveError}</AlertDescription></Alert>}
+      <PreparationHeaderSlot.Provider value={headerSlot}>
       {props.briefDraft?.status === "a_confirmer" ? <BriefTakeoffPreparation
         projectId={projectId}
         profileId={props.viewerProfileId}
@@ -227,6 +242,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       /> : <p role="status" className="text-sm text-muted-foreground">
         {error ? "Impossible de charger l’état du métré." : shown ? "Ajoutez des plans au dossier pour préparer le métré." : "Chargement de la préparation…"}
       </p>}
+      </PreparationHeaderSlot.Provider>
     </section>
   );
   if (!model) return null;
@@ -235,6 +251,19 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     ...coverage.plansOmitted.map((piece) => `${piece.name} (${OMITTED_PLAN[piece.reason]})`),
     ...coverage.referencesOmitted.map((piece) => `${piece.name} (${OMITTED_REFERENCE[piece.reason]})`),
   ] : [];
+  const facts: DefinitionItem[] = [
+    ...model.facts.map(factOf),
+    ...(coverage ? [{ term: "Plans retenus", value: coverage.plansRetained }] : []),
+    ...(model.pieces.length > 0 ? [{ term: "Pièces concernées", mono: false, value: <ul aria-label="Pièces concernées" className="grid">
+      {model.pieces.map((piece) => <li key={piece.id} className="min-w-0"><OneLine>{piece.name}</OneLine></li>)}
+    </ul> }] : []),
+    ...(omitted.length > 0 ? [{ term: "Pièces non lues", mono: false, value: <details className="min-w-0">
+      <summary className="cursor-pointer">{omitted.length} pièce{omitted.length > 1 ? "s" : ""}</summary>
+      <ul aria-label="Pièces non lues" className="mt-1 grid text-xs text-muted-foreground">
+        {omitted.map((piece, index) => <li key={`${index}-${piece}`} className="min-w-0"><OneLine>{piece}</OneLine></li>)}
+      </ul>
+    </details> }] : []),
+  ];
   const withheldPassages = (coverage?.referencesWithheld ?? []).filter((piece) => piece.passages > 0);
   const unreadPages = (coverage?.referencesWithheld ?? []).filter((piece) => piece.unreadPages);
 
@@ -243,27 +272,18 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       id={AFFAIRE_TAKEOFF_ZONE_ID}
       aria-labelledby="affaire-takeoff-zone-title"
       tabIndex={-1}
-      data-slot="card" className="scroll-mt-24 rounded-card border border-border bg-surface p-card shadow-card outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      data-slot="card" className="scroll-mt-24 rounded-card border border-border bg-surface p-6 outline-none focus-visible:ring-2 focus-visible:ring-primary max-sm:p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="affaire-takeoff-zone-title" className="text-sm font-semibold text-foreground">Métré de l’affaire</h2>
+        <h2 id="affaire-takeoff-zone-title" className="text-lg font-semibold tracking-tight text-foreground">Métré de l’affaire</h2>
         <Badge variant={TONE_BADGE[model.tone]}>{model.status}</Badge>
       </div>
-      <div aria-live="polite" className="mt-2 space-y-2">
+      <div aria-live="polite" className="mt-4 space-y-4">
         {model.message ? (
           <p className="text-sm text-foreground-secondary">{(model.gesture && gestureViaKey ? model.messageWithKey : null) ?? model.message}</p>
         ) : null}
-        {model.pieces.length > 0 ? (
-          <ul aria-label="Pièces concernées" className="list-disc space-y-1 pl-6 text-sm text-foreground-secondary">
-            {model.pieces.map((piece) => <li key={piece.id}>{piece.name}</li>)}
-          </ul>
-        ) : null}
-        {model.facts.length > 0 || coverage ? (
-          <p className="text-xs text-muted-foreground">
-            {[...model.facts, ...(coverage ? [`${coverage.plansRetained} plan${coverage.plansRetained > 1 ? "s" : ""} retenu${coverage.plansRetained > 1 ? "s" : ""}`] : [])].join(" · ")}
-          </p>
-        ) : null}
-        {omitted.length > 0 ? <p className="text-xs text-muted-foreground">Pièces non lues : {omitted.join(", ")}.</p> : null}
+        {/* Values may be lists of file names: their column shrinks and each name keeps one line. */}
+        {facts.length > 0 ? <DefinitionList items={facts} className="border-t border-border-subtle pt-4 [&_dd]:min-w-0" /> : null}
         {withheldPassages.length > 0 ? (
           <p className="text-xs text-muted-foreground">
             Passages chiffrés du CCTP non transmis au lecteur de plans, gardés pour la comparaison : {withheldPassages
@@ -277,14 +297,15 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
           </p>
         ) : null}
         {model.dossierChange ? (
-          <div className="rounded-control border border-warning-border bg-warning-subtle p-4 text-sm">
-            <p className="font-medium text-foreground">Dossier modifié depuis l’analyse</p>
-            <ul className="mt-1 space-y-1 text-foreground-secondary">
+          <div className="border-t border-border-subtle pt-4 text-sm">
+            <p className="flex flex-wrap items-center gap-2 font-medium text-foreground"><Badge variant="warning">À noter</Badge>Dossier modifié depuis l’analyse</p>
+            <ul className="mt-2 space-y-1 text-foreground-secondary">
               {model.dossierChange.added.length > 0 ? <li>Ajoutés : {model.dossierChange.added.map((piece) => piece.name).join(", ")}</li> : null}
               {model.dossierChange.replaced.length > 0 ? <li>Remplacés : {model.dossierChange.replaced.map((piece) => piece.name).join(", ")}</li> : null}
               {model.dossierChange.removed.length > 0 ? <li>Retirés : {model.dossierChange.removed.map((piece) => piece.name).join(", ")}</li> : null}
             </ul>
             <p className="mt-1 text-xs text-muted-foreground">L’analyse ne change pas d’elle-même : relancez-la depuis les options du métré pour en tenir compte.</p>
+            {dialogMode ? <Button type="button" variant="link" className="h-auto! min-h-11 px-0 sm:min-h-0" onClick={props.onOpenOptions}>Relancer depuis les options</Button> : null}
           </div>
         ) : null}
         {model.notice ? (
@@ -315,21 +336,22 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
                 refresh();
               }} />
           ) : null}
-          {model.reviews.map((review) => (
-            <Link key={review.key} href={review.href} className={cn(buttonVariants({ variant: model.gesture ? "outline" : "primary", size: "md" }), ACTION_CLASS)}>
+          {/* One next action in ink: the gesture when there is one, else the first review. */}
+          {model.reviews.map((review, index) => (
+            <Link key={review.key} href={review.href} className={cn(buttonVariants({ variant: model.gesture || index > 0 ? "outline" : "primary", size: "md" }), ACTION_CLASS)}>
               {review.label}
             </Link>
           ))}
-          {dialogMode ? (
-            <Button variant="outline" size="md" className={ACTION_CLASS} onClick={props.onOpenOptions}>
-              <SlidersHorizontalIcon aria-hidden="true" />
-              Options du métré
-            </Button>
-          ) : null}
           {model.links.map((link) => (
             <ZoneLink key={link.key} link={link} onReviewBrief={props.onReviewBrief} onOpenDocuments={props.onOpenDocuments}
               onAddDocuments={props.onAddDocuments} />
           ))}
+          {dialogMode ? (
+            <Button variant="link" size="md" className="min-h-11 px-2 text-muted-foreground hover:text-foreground sm:min-h-10" onClick={props.onOpenOptions}>
+              <SlidersHorizontalIcon aria-hidden="true" />
+              Options du métré
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </section>
