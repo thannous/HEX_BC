@@ -109,7 +109,8 @@ armyTest("SC05 register validation and reopening invalidate only linked provisio
   const c = await context(ui, "register"); const prepared = await establishS1(c);
   const transition = async (text: string, action: "validate" | "reopen") => {
     await c.app.open(`/dashboard/affaires/${c.scenario.projectId}?versionId=${c.scenario.versionId}#register`);
-    const card = c.screen.getByRole("article").filter({ hasText: text });
+    // A point is the register table's group of rows (its row, then its detail), as affaire-register.e2e.ts reads it.
+    const card = c.screen.getByTestId("register-entry").filter({ hasText: text });
     // The compact register reveals the existing workflow actions on demand.
     await card.getByRole("button", "Traiter " + text, { exact: true }).click();
     await card.getByRole("button", action === "validate" ? "Marquer comme traité Le point est considéré comme levé ou accepté." : "Rouvrir le point Le point redevient actif dans le registre.", { exact: true }).tap();

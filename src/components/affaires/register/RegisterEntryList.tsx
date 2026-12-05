@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { type MouseEvent, useId, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -57,8 +57,18 @@ function BoundedValue({ children }: Readonly<{ children: string }>) {
 }
 
 /**
+ * Whether a press on a point's row is meant to open it: not a press its own control already handles, nor the end of a
+ * text selection in the row.
+ */
+function opensFromRow(event: MouseEvent<HTMLTableRowElement>) {
+  if (event.target instanceof Element && event.target.closest("a, button, input, select, textarea, label")) return false;
+  return window.getSelection()?.isCollapsed !== false;
+}
+
+/**
  * One point: its row (the sentence first, its type, its impact, the action that opens it), then its detail under it.
- * Both rows form one group, so the point is read and found as a whole.
+ * Both rows form one group, so the point is read and found as a whole. A press anywhere on the row opens the point, with
+ * a pen as with a mouse; the keyboard and assistive technologies keep its one named control.
  */
 function RegisterEntryRows({
   entry,
@@ -76,6 +86,7 @@ function RegisterEntryRows({
   onToggle: () => void;
 }>) {
   const detailsId = useId();
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const isPendingEntry = isMutationPending && pendingEntryId === entry.id;
   const impact = getRegisterEntryImpact(entry);
   const statusPanel = getEntryStatusPanel(entry);
@@ -84,7 +95,16 @@ function RegisterEntryRows({
 
   return (
     <tbody data-testid="register-entry" data-blocking={impact.blocking || undefined}>
-      <tr aria-current={focused ? "true" : undefined}>
+      <tr
+        aria-current={focused ? "true" : undefined}
+        className="affaire-register-row"
+        onClick={(event) => {
+          if (!opensFromRow(event)) return;
+          // As if the control had been pressed: the keyboard goes on from the point opened.
+          toggleRef.current?.focus({ preventScroll: true });
+          onToggle();
+        }}
+      >
         <th scope="row" className="affaire-register-point">
           {/* Two lines at most while closed: the columns said elsewhere fold first, and the whole sentence is in the
               title and in the opened point. */}
@@ -98,9 +118,10 @@ function RegisterEntryRows({
         <td data-fold-below="36" id={detailsId + "-impact"}><ImpactLabel impact={impact} /></td>
         <td className="text-end">
           <Button
+            ref={toggleRef}
             variant="ghost"
             size="sm"
-            className="gap-1 px-2"
+            className="gap-1 px-2 pointer-coarse:h-11 pointer-coarse:min-w-11"
             aria-label={verb + " " + entry.text}
             aria-describedby={detailsId + "-kind " + detailsId + "-impact"}
             aria-expanded={expanded}
