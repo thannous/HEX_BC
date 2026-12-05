@@ -808,12 +808,14 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
         ) : null}
       </>}
       // What the sending to the estimate table asks for once nothing blocks it (what blocks it is the note over the
-      // plan); a plan sent item by item has its own note instead.
+      // plan). An affaire without a version reads where its comparison happens whether or not something blocks: that
+      // holds either way. A plan sent item by item has its own note instead.
       foot={itemListSend.itemList || (applyBlocker && versionId) ? null : (
         <p className="m-0 text-xs text-muted-foreground">
-          {!versionId && <strong className="font-medium text-foreground-secondary">{TAKEOFF_CROSS_JOB_COMPARISON_LABEL}</strong>}
-          {applyBlocker ? null : <>{!versionId && " · "}{versionId ? "Choisissez la section et vérifiez l’aperçu d’impact ; contrôlez aussi le périmètre attendu."
-            : `${TAKEOFF_COMPARISON_DEFERRED} L’aperçu de l’envoi choisit la destination et y vérifie les doublons entre métrés.`}</>}
+          {versionId ? "Choisissez la section et vérifiez l’aperçu d’impact ; contrôlez aussi le périmètre attendu." : <>
+            <strong className="font-medium text-foreground-secondary">{TAKEOFF_CROSS_JOB_COMPARISON_LABEL}</strong>
+            {` · ${TAKEOFF_COMPARISON_DEFERRED} L’aperçu de l’envoi choisit la destination et y vérifie les doublons entre métrés.`}
+          </>}
         </p>
       )} />
   );
