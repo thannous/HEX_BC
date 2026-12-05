@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { unprocessableEntity } from "@/lib/http/api-response";
-import { normalizeTakeoffDpgfUnit } from "@/lib/takeoff/dpgf-compare";
+import { normalizeTakeoffDpgfUnit } from "@/lib/takeoff/dpgf-unit";
 import { readRuleInputs } from "@/lib/takeoff/rules/contracts";
 import { readPageSurfaceMeasure } from "@/lib/takeoff/page-surface-basis";
 import { isSquareMetres, requiresEquippedSurface, type EquippedSurfaceSource } from "@/lib/takeoff/quantity-policy";

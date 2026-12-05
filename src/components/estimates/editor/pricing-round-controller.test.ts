@@ -143,7 +143,7 @@ describe("the pricing round", () => {
     const { controller, view, state, editor, written } = setup();
     state.writable = false;
     controller.next();
-    expect(view()).toMatchObject({ readOnly: true, canPreselect: false, step: "line", lineId: MISSING });
+    expect(view()).toMatchObject({ readOnly: true, step: "line", lineId: MISSING });
     expect(await controller.prepare(MISSING, { type: "k_fo", kFo: 1.15 })).toBe(PRICING_ROUND_REFUSALS.readOnly);
     expect(editor.simulate).not.toHaveBeenCalled();
     // An estimate issued after the simulation: « Appliquer » writes nothing.

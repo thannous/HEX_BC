@@ -75,8 +75,6 @@ function editing() {
   return Boolean(field?.closest('textarea, select, [contenteditable]:not([contenteditable=false])'));
 }
 
-const pending = editorHasPendingChanges;
-
 const awaitingSave = { erreur: "Attendez l’enregistrement des modifications du devis." };
 
 function untilAbort<T>(request: Promise<T>, signal: AbortSignal) {
@@ -209,7 +207,7 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
   const text = (max: number) => z.string().min(1).max(max).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u).trim().min(1).regex(/^[^=+@-]/u);
   function ready() {
     const { meta } = read();
-    return writable(read()) && Boolean(meta.getVersionToken()) && !pending(meta) && !editing();
+    return writable(read()) && Boolean(meta.getVersionToken()) && !editorHasPendingChanges(meta) && !editing();
   }
   return [
     ...(editable ? [
@@ -292,12 +290,12 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
     tool("lire_blocages_envoi", "Lire ce qui bloque l’envoi du devis : envoi possible ou non, blocages (avec la possibilité ou non de les forcer) et avertissements. Avec inclure_lignes, indiquer les lignes concernées.", z.strictObject({ inclure_lignes: z.boolean().optional() }), true, async ({ inclure_lignes }, signal) => {
       for (let attempt = 0; attempt < 3; attempt++) {
         if (!read().canReadSendControl) return { erreur: "Accès au contrôle refusé." };
-        if (pending(read().meta) || editing()) return awaitingSave;
+        if (editorHasPendingChanges(read().meta) || editing()) return awaitingSave;
         const token = read().meta.getVersionToken();
         if (!token) return { erreur: "Version du devis indisponible." };
         const gating = await untilAbort(fetchEstimateSendGating(versionId, signal), signal);
         if (!read().canReadSendControl) return { erreur: "Accès au contrôle refusé." };
-        if (pending(read().meta) || editing()) return awaitingSave;
+        if (editorHasPendingChanges(read().meta) || editing()) return awaitingSave;
         if (token !== read().meta.getVersionToken()) continue;
         if (gating.draft === false) return { brouillon: false, envoi_possible: false };
         const reload = { erreur: "Rechargez le devis pour consulter la version enregistrée." };
@@ -367,7 +365,7 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
     lineTool("comparer_offres_fournisseurs", "Comparer les offres fournisseurs pour cette ligne, trouver la moins chère applicable et l’économie HT sur la quantité du devis.", true, async (item, signal) => {
       const unavailable = { erreur: "Comparaison fournisseurs indisponible." };
       if (!read().canReadSendControl || !read().comparableLine?.current?.(item)) return { erreur: "Comparaison indisponible : vérifiez l’accès au devis, l’enregistrement de la ligne ou une conversion en cours." };
-      if (pending(read().meta) || editing()) return awaitingSave;
+      if (editorHasPendingChanges(read().meta) || editing()) return awaitingSave;
       const meta = read().meta;
       const token = meta.getVersionToken();
       if (!token) return unavailable;
@@ -382,7 +380,7 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
       }
       const latest = read().meta;
       if (!read().canReadSendControl || comparison.item_id !== item.id) return unavailable;
-      if (pending(latest) || editing()) return awaitingSave;
+      if (editorHasPendingChanges(latest) || editing()) return awaitingSave;
       const current = lines().find(row => row.id === item.id);
       if (!current || !read().comparableLine?.current?.(current) || latest.getVersionToken() !== token ||
         current.quantity !== quantity || current.title !== title || current.selected_supplier_price_id !== retained ||
@@ -451,9 +449,9 @@ function build(openStructure: (value: StructureProposal) => void, lookup: { curr
         }))), { version_precedente: payload.data.previousVersionId, libelle_version: payload.data.previousVersionLabel.slice(0, 100), ecart_ht: money(payload.data.changelog.summary.deltaHtCents), ecart_ttc: money(payload.data.changelog.summary.deltaTtcCents) });
       }),
     lineTool("ouvrir_metre_ligne", "Ouvrir le plan du poste rapproché de cette ligne DPGF.", false, async ({ id: ligne }, signal, stillSelected) => {
-      if (pending(read().meta)) return awaitingSave;
+      if (editorHasPendingChanges(read().meta)) return awaitingSave;
       const result = await untilAbort(readEstimateLineTakeoffPlan(versionId, ligne), signal);
-      if (pending(read().meta)) return awaitingSave;
+      if (editorHasPendingChanges(read().meta)) return awaitingSave;
       if (!result.ok) return { erreur: result.error.slice(0, 200) };
       if (!stillSelected() || signal.aborted || editing() || location.pathname !== `/dashboard/estimates/${versionId}/edit`) return { erreur: "Navigation interrompue." };
       navigate(result.href);
@@ -482,7 +480,7 @@ export function EstimatePageTools(props: Props) {
   const lookup = useRef<AbortController | null>(null);
   const active = useRef<ProposalSession | null>(null);
   useLayoutEffect(() => {
-    if (lookup.current && (!editable || pending(meta))) lookup.current.abort();
+    if (lookup.current && (!editable || editorHasPendingChanges(meta))) lookup.current.abort();
     if (active.current && !active.current.valid()) active.current.finish();
   });
   useLayoutEffect(() => () => active.current?.finish(), []);

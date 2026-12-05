@@ -221,17 +221,6 @@ export async function updateAffaireBrief(input: {
   } as const;
 }
 
-/**
- * Who pays for the affaire's automatic takeoff, read when the brief's confirmation dialog opens, for this member and the
- * brief as it is now (readBriefConfirmationPayerNotice). Throws when it cannot be read: the dialog then says so.
- */
-export async function previewAffaireBriefTakeoff(input: { projectId: string; plans: BriefPlanSelection; choice: BriefTakeoffChoice }) {
-  const { context, project } = await requireAffaireAccess(input.projectId, "read");
-  const { readBriefTakeoffFraming } = await import("@/lib/takeoff/launch-dossier-server");
-  const result = await readBriefTakeoffFraming(context, project.id, input.plans, input.choice);
-  return result.ready ? { ready: true as const, preparationRevision: result.framing.preparationRevision } : result;
-}
-
 export async function readAffaireBriefChoices(input: { projectId: string; paymentChoice?: TakeoffPaymentChoice }) {
   const { context, project } = await requireAffaireAccess(input.projectId, "read");
   const [{ readBriefConfirmationPayerNotice }, { readBriefPlanOptions }, { headers }] = await Promise.all([

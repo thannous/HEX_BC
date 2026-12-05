@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { compareOffersForLine } from "@/components/estimates/supplier-comparison-amounts";
 import {
   PRICING_ROUND_K_FO_MAX, PRICING_ROUND_REASONS, PRICING_ROUND_STATUSES, pricingRoundReasonLabel, pricingRoundStatusLabel,
   type PricingRoundReason, type PricingRoundStatus,
@@ -160,6 +161,14 @@ function saysKFo(question: Question, kFo: number) {
 export type SaidOffer = {
   id: string; supplierName: string; reference: string | null; linePriceCents: number; applicable: boolean; cheapest: boolean;
 };
+
+/** The offers a request may name, from the comparator's rows of the line: one list for every channel. */
+export function saidOffers({ offers, cheapest }: ReturnType<typeof compareOffersForLine>): SaidOffer[] {
+  return offers.map((row) => ({
+    id: row.offer.supplier_price_id, supplierName: row.offer.supplier_name, reference: row.offer.supplier_reference ?? null,
+    linePriceCents: row.linePrice.priceCents, applicable: !row.ineligibility, cheapest: row === cheapest,
+  }));
+}
 
 /**
  * The change a request prepares, from the tool's input, or why nothing is prepared. Each value is taken only when the

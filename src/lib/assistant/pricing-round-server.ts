@@ -9,7 +9,7 @@ import { supplierOfferZeroPriceLabel } from "@/lib/estimates/supplier-offer-pric
 import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
 
 import { AssistantToolError } from "./loop";
-import type { SaidOffer } from "./pricing-round-contract";
+import { saidOffers } from "./pricing-round-contract";
 
 /** Offers a read returns to the model, and the characters they may weigh: enough to name one. */
 const OFFERS = 8;
@@ -45,13 +45,11 @@ export async function readAssistantLineOffers(member: Member, versionId: string,
   const comparison = comparisons.find(({ item_id }) => item_id === lineId);
   if (!comparison) throw new AssistantToolError("Cette ligne n’a pas d’offres à comparer.");
   const currency = version.currency?.trim() || "EUR";
-  const { offers, cheapest } = compareOffersForLine(comparison.alternatives, {
+  const compared = compareOffersForLine(comparison.alternatives, {
     currency, quantity: comparison.quantity, unit: comparison.unit, isV3: resolveEstimateEngineVersion(version) === 3,
   });
-  const said: SaidOffer[] = offers.map((row) => ({
-    id: row.offer.supplier_price_id, supplierName: row.offer.supplier_name, reference: row.offer.supplier_reference,
-    linePriceCents: row.linePrice.priceCents, applicable: !row.ineligibility, cheapest: row === cheapest,
-  }));
+  const { offers, cheapest } = compared;
+  const said = saidOffers(compared);
   const ordered = [...offers.filter((row) => !row.ineligibility), ...offers.filter((row) => row.ineligibility)];
   const rows = ordered.slice(0, OFFERS).map(({ offer, ineligibility, linePrice }) => ({
     offre: offer.supplier_price_id,

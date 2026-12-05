@@ -132,6 +132,22 @@ export async function resolveAssistantTakeoff(member: AssistantPageMember, proje
 }
 
 /**
+ * The page tools of one question, on every channel: the takeoff, templates and pricing rights the page scope opens are
+ * read together (each falls back to no tool on a refused read), then `buildAssistantPageTools` builds the tools on them.
+ */
+export async function prepareAssistantPageTools(
+  scope: { takeoffProjectId?: string; takeoffItemId?: string | null; templates?: AssistantTemplatesScope; selection?: AssistantPageSelection },
+  options: Omit<Parameters<typeof buildAssistantPageTools>[0], "selection" | "takeoff" | "templates" | "pricing">,
+) {
+  const [takeoff, templates, pricing] = await Promise.all([
+    resolveAssistantTakeoff(options.member, scope.takeoffProjectId, scope.takeoffItemId ?? null),
+    resolveAssistantTemplates(options.member, scope.templates),
+    resolveAssistantPricing(options.member, scope.selection, options.projectId),
+  ]);
+  return buildAssistantPageTools({ ...options, selection: scope.selection, takeoff, templates, pricing });
+}
+
+/**
  * The page tools of one answer, by voice or in writing, and the rules that go with them. Each tool exists only
  * under its condition, re-checks the active member before it runs, and reads with the member's own rights:
  * - lire_ligne_selectionnee reads the one selected line through `readLine`, the conversation's own line read, which
