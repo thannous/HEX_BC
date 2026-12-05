@@ -41,7 +41,20 @@ export function useTakeoffReviewContext(jobId: string, items: readonly TakeoffJo
 
 /** The lines of the posts the review recommends checking (TI-681). */
 export function importantReviewItemIds(context: TakeoffReviewContext | null) {
-  return context?.posts.filter(post => post.recommend_review !== false || (post.impact_cents ?? 0) > 0).flatMap(post => post.item_ids) ?? [];
+  return reviewPostsToCheck(context).flatMap(post => post.item_ids);
+}
+
+/** The estimate's posts the review recommends checking, with their amounts. */
+export function reviewPostsToCheck(context: TakeoffReviewContext | null) {
+  return context?.posts.filter(post => post.recommend_review !== false || (post.impact_cents ?? 0) > 0) ?? [];
+}
+
+/** The lines whose two readings (vector, model) disagree, one per comparison group. */
+export function reviewSourceGaps(items: readonly TakeoffJobItem[]) {
+  return [...new Map(items.filter(item => !item.is_excluded).flatMap(item => {
+    const comparison = quantitySourceComparison(item.metadata);
+    return comparison?.delta ? [[comparison.group, { item, comparison }] as const] : [];
+  })).values()];
 }
 
 export function TakeoffReviewPolicyPanel({ items, providerMeta, context, error, onFocusItem, hasDestination = true }: {
@@ -52,15 +65,12 @@ export function TakeoffReviewPolicyPanel({ items, providerMeta, context, error, 
     const parsed = takeoffPreparationSchema.safeParse((asRecord((asRecord(providerMeta) ?? {}).preparation_snapshot) ?? {}).preparation);
     return takeoffScopeCoverage(parsed.success ? parsed.data : null, items);
   }, [items, providerMeta]);
-  const highlighted = context?.posts.filter(post => post.recommend_review !== false || (post.impact_cents ?? 0) > 0) ?? [];
-  const sourceGaps = [...new Map(items.filter(item => !item.is_excluded).flatMap(item => {
-    const comparison = quantitySourceComparison(item.metadata);
-    return comparison?.delta ? [[comparison.group, { item, comparison }] as const] : [];
-  })).values()];
+  const highlighted = reviewPostsToCheck(context);
+  const sourceGaps = reviewSourceGaps(items);
   return <section aria-label="Contrôle ciblé et couverture" className="min-w-0 space-y-4 break-words text-sm">
     {hasDestination ? <p>Contrôle recommandé dès 1 000 € HT ou 1 % du lot. Une anomalie reste signalée sous ce seuil. Vous pouvez poursuivre malgré les avertissements de quantité.</p> : <p>{TAKEOFF_COMPARISON_DEFERRED} Les règles portent sur les mesures de ce métré.</p>}
     {error ? <p role="status" className="text-warning">{error}</p> : null}
-    {context?.unlinked_item_ids.length ? <p className="text-warning">{context.unlinked_item_ids.length} élément(s) sans rattachement chiffré : enjeu financier inconnu, contrôle recommandé.</p> : null}
+    {context?.unlinked_item_ids.length ? <p data-review-policy="unlinked" className="text-warning">{context.unlinked_item_ids.length} élément(s) sans rattachement chiffré : enjeu financier inconnu, contrôle recommandé.</p> : null}
     {sourceGaps.length ? <ul aria-label="Écarts entre les lectures" className="space-y-2">{sourceGaps.map(({ item, comparison }) =>
       <li key={comparison.group}>
         <strong>Écart de lecture : {item.designation}</strong> · vectoriel {comparison.vector} {comparison.unit},

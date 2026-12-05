@@ -13,19 +13,21 @@ import { ExclusionReasonDialog } from "@/components/takeoff/review/ExclusionReas
 import { QuantityEntryDialog } from "@/components/takeoff/review/QuantityEntryDialog";
 import { TakeoffPageSurfaceBases } from "@/components/takeoff/review/TakeoffPageSurfaceBases";
 import { TakeoffPagesAlreadyInEstimateBanner, pagesToShow, useTakeoffJobPageContributions } from "@/components/takeoff/review/TakeoffPagesAlreadyInEstimate";
-import { TakeoffReviewPolicyPanel, importantReviewItemIds, useTakeoffReviewContext } from "@/components/takeoff/review/TakeoffReviewPolicyPanel";
-import { TakeoffRulesRecovery } from "@/components/takeoff/review/TakeoffRulesRecovery";
+import { TakeoffReviewPolicyPanel, importantReviewItemIds, reviewPostsToCheck, reviewSourceGaps, useTakeoffReviewContext,
+} from "@/components/takeoff/review/TakeoffReviewPolicyPanel";
+import { TakeoffRulesRecoveryNote, useTakeoffRulesRecovery } from "@/components/takeoff/review/TakeoffRulesRecovery";
 import { SEND_CONTEXT_CHANGED_LABEL, TakeoffSendContextNotice, sendContextChangedItemIds } from "@/components/takeoff/review/TakeoffSendContextNotice";
 import { TakeoffUnmeasuredQuantities, takeoffUnmeasuredQuantityMessages } from "@/components/takeoff/review/TakeoffUnmeasuredQuantities";
 import { TargetedReviewBulkInclude, type IncludeReviewResult } from "@/components/takeoff/review/TargetedReviewBulkInclude";
 import { TargetedReviewDecision } from "@/components/takeoff/review/TargetedReviewDecision";
 import { TargetedReviewFilterBar } from "@/components/takeoff/review/TargetedReviewFilters";
 import {
-  TargetedReviewCoverageDisclosure, TargetedReviewSend, TargetedReviewStrip, TargetedReviewWarning, TargetedReviewWorkspace, useTargetedPanels,
+  TARGETED_COVERAGE_TITLE, TARGETED_DECISION_TITLE, TARGETED_LINES_TITLE, TargetedReviewCoverageNote, TargetedReviewSend, TargetedReviewStrip,
+  TargetedReviewWorkspace, targetedCoverageCount, useTargetedPanels, type TargetedCoveragePoint,
 } from "@/components/takeoff/review/TargetedReviewFrame";
 import { TargetedReviewLines } from "@/components/takeoff/review/TargetedReviewLines";
 import { hasToEnter, parseQuantity, replaceAddress, reviewQuantityInput, type TargetedLine } from "@/components/takeoff/review/targeted-review-entry";
-import { useTargetedItemListSend } from "@/components/takeoff/review/useTargetedItemListSend";
+import { useItemListSend } from "@/components/takeoff/item-send/useItemListSend";
 import { useTakeoffApplyConfirm, useTakeoffLowConfidenceThreshold } from "@/components/takeoff/review/useTakeoffReviewSupport";
 import { VerificationJustificationDialog } from "@/components/takeoff/review/VerificationJustificationDialog";
 import { Alert } from "@/components/ui/alert";
@@ -61,6 +63,7 @@ import { TAKEOFF_ITEM_BATCH_MAX, type TakeoffItemBulkSelection, type TakeoffItem
   type TakeoffJobItem } from "@/lib/takeoff/types";
 import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { isUnselectedVectorReading } from "@/lib/takeoff/vectors/alternatives";
+import { plural } from "@/lib/text/plural";
 import { asRecord } from "@/lib/value-guards";
 
 import styles from "./targeted-review.module.css";
@@ -69,8 +72,9 @@ import styles from "./targeted-review.module.css";
 // detail: only the lines the apply guard rejects or finds uncertain (lib/takeoff/targeted-review.ts), one decision at a
 // time, each saved at once and read back with the rule state of its partners (PATCH rule_states). At the left, the
 // lines and their filters (TI-701, D13: the view, « Gros montants », « Hypothèses », « Non chiffré », network or lot,
-// level or zone, plan and revision; kept in the address), and the coverage. On the table, the plan and its vector
-// reading (TI-662, level C), the line in focus. At the right, its reasons, the Z1/Z2 duplicate (length counted twice,
+// level or zone, plan and revision; kept in the address), and under them « Couverture », its points told by one note
+// over the plan. On the table, the plan and its vector reading (TI-662, level C), the line in focus. At the right, as
+// wide as the member keeps it, its reasons, the Z1/Z2 duplicate (length counted twice,
 // the other zone's line) and its decisions: exclude (E, with a reason), correct (direct entry or F2), accept (V),
 // include (I), enter a quantity the plan cannot show (with what it rests on, TI-686 D12: QuantityEntryDialog). The
 // sending is the strip's one action. Level C lays all of it in the vector reading's own frame (its workshop), which
@@ -91,6 +95,20 @@ const TakeoffVectorViewer = lazy(() => import("@/components/takeoff/review/Takeo
 
 type Job = TakeoffJobDetailResponse["job"];
 const SEND_STATUS_ID = "targeted-review-send-status";
+const DECISION_WIDTH = { initial: 420, min: 340, max: 720 };
+const NO_LOCATION = "Aucun emplacement repéré pour cette ligne sur cette page.";
+
+/** Scrolls a line into view, clear of the filters pinned above the rows (« nearest » alone leaves it under them). */
+function revealLine(id: string) {
+  const row = document.getElementById(`targeted-line-${id}`);
+  if (!row) return;
+  row.scrollIntoView?.({ block: "nearest" });
+  const filters = row.closest("[data-targeted-lines]")?.querySelector("[data-targeted-filters]");
+  const hidden = filters ? filters.getBoundingClientRect().bottom - row.getBoundingClientRect().top : 0;
+  let scroller = row.parentElement;
+  while (scroller && scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement;
+  if (hidden > 0 && scroller) scroller.scrollTop -= hidden;
+}
 
 export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = true, viewerKey = "" }: Readonly<{
   jobId: string; versionId: string | null; projectId: string; canEdit?: boolean;
@@ -143,15 +161,25 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const [pendingEntry, setPendingEntry] = useState<{ itemId: string; quantity: number; done: string; expectedEvaluation?: string | null; reductionTarget?: QuantityReductionTarget } | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const panels = useTargetedPanels(rootRef, searchParams.get("surface"));
+  const panels = useTargetedPanels(rootRef, searchParams.get("surface") ? searchParams.toString() : null);
   const setPanel = panels.set;
+  // The decision column's width, kept from line to line (main's « Largeur du détail »).
+  const [decisionWidth, setDecisionWidth] = useState(DECISION_WIDTH.initial);
+  const endResize = { label: "Largeur du détail", value: decisionWidth, min: DECISION_WIDTH.min, max: DECISION_WIDTH.max, onChange: setDecisionWidth };
   const [providerMeta, setProviderMeta] = useState<Record<string, unknown> | null>(null);
   const [unmeasuredQuantities, setUnmeasuredQuantities] = useState<string[]>([]);
   const listRef = useRef<HTMLUListElement | null>(null);
-  // The list mounts again when the reading's frame takes over from the review's own: it takes back a focus nothing holds.
+  const shownLine = useRef<string | null>(null);
+  // The list mounts again when the reading's frame takes over from the review's own: it takes back a focus nothing
+  // holds, without scrolling (the browser would bring the list's top under the pinned filters, its first lines with it),
+  // and shows the line in focus (an address's line, on a cold load, is chosen while the reading still loads) once the
+  // frame has laid its panels out.
   const attachList = useCallback((node: HTMLUListElement | null) => {
     listRef.current = node;
-    if (node && (document.activeElement === null || document.activeElement === document.body)) node.focus();
+    if (!node) return;
+    if (document.activeElement === null || document.activeElement === document.body) node.focus({ preventScroll: true });
+    const frame = requestAnimationFrame(() => { if (shownLine.current) revealLine(shownLine.current); });
+    return () => cancelAnimationFrame(frame);
   }, []);
   const quantityRef = useRef<HTMLInputElement>(null);
   // TI-682 lot D: the pages of this takeoff another takeoff already brought into the estimate (a warning, no decision).
@@ -189,7 +217,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // The keys act from the list once the lines are there.
   const loaded = job !== null;
   useEffect(() => {
-    if (loaded) listRef.current?.focus();
+    if (loaded) listRef.current?.focus({ preventScroll: true });
   }, [loaded]);
 
   const level = job?.level ?? null;
@@ -261,9 +289,10 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       ?? visible[Math.min(position.index, visible.length - 1)]?.item.id ?? null;
     if (next !== selectedId) setSelectedId(next);
   }
-  // Keep the focused line in view when the job loads or the user moves the selection.
+  // Keep the focused line in view when the job loads or the user moves the selection (and when the list mounts again).
   useEffect(() => {
-    if (selectedId) document.getElementById(`targeted-line-${selectedId}`)?.scrollIntoView?.({ block: "nearest" });
+    shownLine.current = selectedId;
+    if (selectedId) revealLine(selectedId);
   }, [job, selectedId]);
   // A filter can move focus. Commit both to the same address before paint so an immediate reload opens the visible line.
   useLayoutEffect(() => {
@@ -414,7 +443,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     }
   };
 
-  const focusList = () => listRef.current?.focus();
+  // The selected line is kept in view by revealLine: the focus itself never scrolls the list.
+  const focusList = () => listRef.current?.focus({ preventScroll: true });
   const requestFocusList = () => setTimeout(focusList, 0);
   // The field takes the focus once the entry has rendered (an effect, never an animation frame: a page the browser
   // does not paint would hold it). Until then (entryFocus set), the keys typed on the list go to the entry. The
@@ -583,7 +613,13 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   }, []);
   const apply = useTakeoffApplyConfirm({ jobId, versionId, onApplied: handleApplied });
   // A plan read against the list of items is sent item by item (lot 4): today's send refuses it, so it is not offered.
-  const itemListSend = useTargetedItemListSend({ projectId, jobId, viewerKey, onSent: handleApplied });
+  const itemListSend = useItemListSend({ projectId, jobId, viewerKey, onSent: handleApplied });
+  // One recovery for the screen, above the reading's Suspense: the loading frame's note and the reading's are the same
+  // state, so a recompute under way is never offered a second time (F7).
+  const recovery = useTakeoffRulesRecovery({ jobId, items, disabled: readOnly || busy,
+    beginRevision: () => ++mutationRevision.current,
+    getRevision: () => mutationRevision.current,
+    onRefreshed: (detail) => { setItems(detail.items.data); setLineErrors({}); setDpgfRead((value) => value + 1); } });
   // Opened before the job was known as read against the list: today's send, which refuses it, is closed.
   useEffect(() => { if (itemListSend.itemList) setWizardOpen(false); }, [itemListSend.itemList]);
 
@@ -606,6 +642,21 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     takeoffReviewHref({ projectId, jobId: otherJobId, versionId, targeted: true, line: itemId });
   const focusIds = current ? [current.item.id, ...(guidance?.partners ?? []).filter((partner) => partner.job_id === jobId).map((partner) => partner.item_id)] : [];
 
+  // « Voir la couverture »: the panel opens (in a narrow frame, over the others), its heading takes the focus and the
+  // point the note named scrolls into view, once the panel is drawn open.
+  const [coverageRequest, setCoverageRequest] = useState<{ target: string; count: number } | null>(null);
+  const showCoverage = (target: string) => {
+    setPanel("coverage", true);
+    setCoverageRequest((previous) => ({ target, count: (previous?.count ?? 0) + 1 }));
+  };
+  useEffect(() => {
+    if (!coverageRequest) return;
+    const panel = [...rootRef.current?.querySelectorAll<HTMLElement>("[data-workspace-slot=start] > section") ?? []]
+      .find((section) => section.querySelector("h2")?.textContent?.trim() === TARGETED_COVERAGE_TITLE);
+    panel?.querySelector<HTMLElement>("h2 button")?.focus({ preventScroll: true });
+    panel?.querySelector(coverageRequest.target)?.scrollIntoView?.({ block: "nearest" });
+  }, [coverageRequest]);
+
   if (loadError) {
     return (
       <div className="flex h-full items-start justify-center overflow-auto p-8">
@@ -621,18 +672,45 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       send={<TargetedReviewSend itemList={itemListSend.itemList} canSendItems={itemListSend.canSend} blocked={applyBlocker !== null}
         statusId={SEND_STATUS_ID} onSendItems={itemListSend.open} onSendTable={() => { apply.setError(null); setWizardOpen(true); }} />} />
   );
-  const showCoverage = () => panels.set("coverage", true);
-  const pagesInEstimateCount = pagesToShow(pagesInEstimate.data, items, applied).pages.length;
   const sendContext = reviewContext.context?.send_context;
+  // What « Couverture » holds that the member should see, each with its sentence and its place in the panel.
+  const pagesShown = pagesToShow(pagesInEstimate.data, items, applied);
+  const unlinked = reviewContext.context?.unlinked_item_ids.length ?? 0;
+  const sourceGaps = reviewSourceGaps(items).length;
+  const postsToCheck = reviewPostsToCheck(reviewContext.context).length;
+  const pagesPoint = '[data-coverage-point="pages"]';
+  const coveragePoints: TargetedCoveragePoint[] = [
+    ...(sendContext?.changed ? [{ key: "send", sentence: `${SEND_CONTEXT_CHANGED_LABEL}.`, target: '[data-coverage-point="send"]' }] : []),
+    ...(pagesShown.pages.length > 0 ? [{ key: "pages", target: pagesPoint, sentence: pagesShown.pages.length > 1
+      ? `${pagesShown.pages.length} pages de ce métré sont déjà au devis.` : "1 page de ce métré est déjà au devis." }]
+      : pagesShown.unidentified > 0 ? [{ key: "unidentified", target: pagesPoint, sentence:
+        `${plural(pagesShown.unidentified, "ligne")} de ce métré sans plan ni page : non comparée${pagesShown.unidentified > 1 ? "s" : ""}.` }]
+        : []),
+    ...(pagesInEstimate.error ? [{ key: "pages-error", target: pagesPoint, sentence: "Vérification des pages déjà au devis indisponible." }] : []),
+    ...(unmeasuredQuantities.length > 0 ? [{ key: "unmeasured", target: '[data-coverage-point="unmeasured"]', sentence:
+      unmeasuredQuantities.length > 1 ? `${unmeasuredQuantities.length} quantités à vérifier.` : "1 quantité à vérifier." }] : []),
+    ...(unlinked > 0 ? [{ key: "unlinked", target: '[data-review-policy="unlinked"]',
+      sentence: `${plural(unlinked, "ligne sans rattachement chiffré", "lignes sans rattachement chiffré")} : contrôle recommandé.` }] : []),
+    ...(sourceGaps > 0 ? [{ key: "gaps", target: '[aria-label="Écarts entre les lectures"]',
+      sentence: `${plural(sourceGaps, "écart", "écarts")} entre les lectures vectorielle et ChatGPT.` }] : []),
+    ...(postsToCheck > 0 ? [{ key: "posts", target: '[aria-label="Postes à contrôler"]',
+      sentence: `${plural(postsToCheck, "poste du devis à contrôler", "postes du devis à contrôler")}.` }] : []),
+  ];
+  const coverageCount = targetedCoverageCount(coveragePoints);
+  // A blocker that names the complete review links to it, at every width (the strip's link leaves a phone).
+  const blockerInReview = applyBlocker?.endsWith("dans la revue complète.") === true;
   const notice = <>
     {itemListSend.itemList ? (
-      <WorkspaceNote>
-        <span data-testid="item-send-review-notice">
-          {itemListSend.applied ? "Ce plan a été lu contre la liste des postes ; ses postes retenus sont envoyés au devis."
-            : "Ce plan a été lu contre la liste des postes : il s’envoie au devis poste par poste."}
-        </span>
+      <WorkspaceNote><span data-testid="item-send-review-notice">{itemListSend.notice}</span></WorkspaceNote>
+    ) : (
+      // What stops the send, wherever its button is: announced when it changes, empty (and out of sight) once nothing does.
+      <WorkspaceNote id={SEND_STATUS_ID} tone="neutral" className={styles.quiet}>
+        {applyBlocker ? <>
+          <span className="min-w-0">{applyBlocker}</span>
+          {blockerInReview ? <Link className="shrink-0 underline underline-offset-4" href={reviewHref}>Ouvrir la revue complète</Link> : null}
+        </> : null}
       </WorkspaceNote>
-    ) : null}
+    )}
     {returnReview && retainedLine ? (
       <WorkspaceNote>
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -651,40 +729,29 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
         </span>
       </WorkspaceNote>
     ) : null}
-    {/* Empty, the note is hidden (targeted-review.module.css): the recovery shows itself only with something to recover. */}
-    <WorkspaceNote className={styles.recovery}>
-      <TakeoffRulesRecovery jobId={jobId} items={items} disabled={readOnly || busy}
-        beginRevision={() => ++mutationRevision.current}
-        getRevision={() => mutationRevision.current}
-        onRefreshed={(detail) => { setItems(detail.items.data); setLineErrors({}); setDpgfRead((value) => value + 1); }} />
-    </WorkspaceNote>
-    {pagesInEstimateCount > 0 ? (
-      <TargetedReviewWarning onShow={showCoverage}>
-        {pagesInEstimateCount > 1 ? `${pagesInEstimateCount} pages de ce métré sont déjà au devis.` : "1 page de ce métré est déjà au devis."}
-      </TargetedReviewWarning>
-    ) : null}
-    {sendContext?.changed ? <TargetedReviewWarning onShow={showCoverage}>{SEND_CONTEXT_CHANGED_LABEL}</TargetedReviewWarning> : null}
-    {unmeasuredQuantities.length > 0 ? (
-      <TargetedReviewWarning onShow={showCoverage}>
-        {unmeasuredQuantities.length > 1 ? `${unmeasuredQuantities.length} quantités à vérifier.` : "1 quantité à vérifier."}
-      </TargetedReviewWarning>
-    ) : null}
+    {recovery.shown ? <WorkspaceNote><TakeoffRulesRecoveryNote recovery={recovery} /></WorkspaceNote> : null}
+    <TargetedReviewCoverageNote points={coveragePoints} onShow={showCoverage} />
+    {reviewContext.error ? <WorkspaceNote tone="danger">{reviewContext.error}</WorkspaceNote> : null}
   </>;
 
+  // Its bands' headings under the panel's own: h3.
   const coverage = (
     <div className={styles.coverage}>
-      <TakeoffSendContextNotice context={sendContext} items={items} />
+      <div data-coverage-point="send"><TakeoffSendContextNotice context={sendContext} items={items} headingLevel={3} /></div>
       {job ? (
-        <TakeoffPagesAlreadyInEstimateBanner read={pagesInEstimate} items={items} applied={applied}
-          jobHref={(earlier) => takeoffReviewHref({ projectId, jobId: earlier.id, versionId: earlier.estimate_version_id })} />
+        <div data-coverage-point="pages">
+          <TakeoffPagesAlreadyInEstimateBanner read={pagesInEstimate} items={items} applied={applied} headingLevel={3}
+            jobHref={(earlier) => takeoffReviewHref({ projectId, jobId: earlier.id, versionId: earlier.estimate_version_id })} />
+        </div>
       ) : null}
-      <TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} />
-      <TakeoffReviewPolicyPanel items={items} providerMeta={providerMeta} context={reviewContext.context} error={reviewContext.error}
+      <div data-coverage-point="unmeasured"><TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} /></div>
+      {/* The amounts' error is a note of its own over the plan. */}
+      <TakeoffReviewPolicyPanel items={items} providerMeta={providerMeta} context={reviewContext.context} error={null}
         hasDestination={versionId !== null} onFocusItem={focusPlanItem} />
     </div>
   );
 
-  const lines = (inFrame: boolean) => (
+  const lines = (
     <TargetedReviewLines lines={visible} selectedId={selectedId} keptId={filtered.kept} saving={saving} contextChangedIds={contextChangedIds}
       detailScaleIds={detailScaleIds} listRef={attachList} onListKeyDown={onListKeyDown}
       status={!job ? "job" : pricingPending ? "pricing" : visible.length > 0 ? null : counts.all === 0 ? "empty" : "filtered"}
@@ -692,10 +759,10 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
         chooseReviewLine(itemId); setDraft(null); focusList();
         if (panels.layout === "overlay") panels.set("poste", true);
       }}
+      filters={<TargetedReviewFilterBar filters={filters} result={filtered} available={available} pricingPending={pricingPending}
+        large={pricing.large} largeToReview={facts.filter((line) => line.large).length} lots={lots} onChange={setFilters} />}
       tools={<>
         <TakeoffPageSurfaceBases items={items} busy={busy} readOnly={readOnly} onSave={saveSurfaceBasis} />
-        <TargetedReviewFilterBar filters={filters} result={filtered} available={available} pricingPending={pricingPending}
-          large={pricing.large} largeToReview={facts.filter((line) => line.large).length} lots={lots} onChange={setFilters} />
         {!readOnly ? <TargetedReviewBulkInclude displayed={displayedToInclude} estimated={estimatesToInclude}
           disabled={busy} fallbackFocus={() => listRef.current} onInclude={includeSelection} /> : null}
         {job && !versionId ? (
@@ -708,19 +775,15 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           </p>
         ) : null}
       </>}
-      // Where the sending to the estimate table stands; a plan sent item by item has its note instead.
-      foot={itemListSend.itemList ? null : (
-        <p id={SEND_STATUS_ID} role="status" className="m-0 text-xs text-muted-foreground">
-          {!versionId && <><strong className="font-medium text-foreground-secondary">{TAKEOFF_CROSS_JOB_COMPARISON_LABEL}</strong>{" · "}</>}
-          {applyBlocker ?? (versionId ? "Choisissez la section et vérifiez l’aperçu d’impact ; contrôlez aussi le périmètre attendu."
-            : `${TAKEOFF_COMPARISON_DEFERRED} L’aperçu de l’envoi choisit la destination et y vérifie les doublons entre métrés.`)}
+      // What the sending to the estimate table asks for once nothing blocks it (what blocks it is the note over the
+      // plan); a plan sent item by item has its own note instead.
+      foot={itemListSend.itemList || (applyBlocker && versionId) ? null : (
+        <p className="m-0 text-xs text-muted-foreground">
+          {!versionId && <strong className="font-medium text-foreground-secondary">{TAKEOFF_CROSS_JOB_COMPARISON_LABEL}</strong>}
+          {applyBlocker ? null : <>{!versionId && " · "}{versionId ? "Choisissez la section et vérifiez l’aperçu d’impact ; contrôlez aussi le périmètre attendu."
+            : `${TAKEOFF_COMPARISON_DEFERRED} L’aperçu de l’envoi choisit la destination et y vérifie les doublons entre métrés.`}</>}
         </p>
-      )}
-      coverage={inFrame ? (
-        <TargetedReviewCoverageDisclosure open={panels.open.coverage} onOpenChange={(open) => panels.set("coverage", open)}>
-          {coverage}
-        </TargetedReviewCoverageDisclosure>
-      ) : undefined} />
+      )} />
   );
 
   const decision = (
@@ -752,10 +815,11 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       partnerHref={targetedHref} />
   );
 
+  const linesCount = job && !pricingPending ? visible.length : null;
   const ownFrame = (canvas: string | null, withLines: boolean) => (
-    <TargetedReviewWorkspace panels={panels} strip={strip} notice={notice} linesCount={job && !pricingPending ? visible.length : null}
-      lines={withLines ? lines(false) : <p className="m-0 text-sm text-muted-foreground">Chargement des lignes…</p>}
-      coverage={coverage} decision={decision} canvas={canvas} />
+    <TargetedReviewWorkspace panels={panels} strip={strip} notice={notice} linesCount={linesCount} endResize={endResize}
+      lines={withLines ? lines : <p className="m-0 text-sm text-muted-foreground">Chargement des lignes…</p>}
+      coverage={coverage} coverageCount={coverageCount} decision={decision} canvas={canvas} />
   );
 
   return (
@@ -769,7 +833,9 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
               surfaceId: postSurfaceId, answerId: returnReview.answer_id, contributionId: returnRow.id,
             } : undefined}
             reviewQuery={writeTargetedReviewFilters(new URLSearchParams(searchParams.toString()), filters).toString()}
-            surfaceLabels={items} focusRevision={focusRevision} onLocateSurface={(itemId) => focusPlanItem(itemId, true)}
+            surfaceLabels={items} focusRevision={focusRevision}
+            // A zone located from the surfaces' report shows its deductions, which live in the settings.
+            onLocateSurface={(itemId) => { focusPlanItem(itemId, true); setPanel("settings", true); }}
             calibrationDisabled={busy}
             onCalibrationSaved={!readOnly ? async () => {
               const detail = await fetchTakeoffJobWithAllItems(jobId);
@@ -778,7 +844,11 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
               setDpgfRead(value => value + 1);
             } : undefined}
             workshop={{ root: rootRef, postLabel: current?.item.designation ?? "", panels, topEnd: strip, notice,
-              posts: lines(true), poste: decision }} />
+              posts: lines, poste: decision, endResize, noLocation: NO_LOCATION,
+              names: { posts: { title: TARGETED_LINES_TITLE, count: linesCount ?? undefined },
+                poste: { title: TARGETED_DECISION_TITLE, landmark: "complementary" } },
+              startPanels: [{ title: TARGETED_COVERAGE_TITLE, count: coverageCount, collapsed: !panels.open.coverage,
+                onCollapsedChange: (collapsed) => setPanel("coverage", !collapsed), children: coverage }] }} />
         </Suspense>
       ) : ownFrame(job ? "Pas de lecture vectorielle pour ce niveau : la preuve se trouve dans le panneau de décision." : null, true)}
 

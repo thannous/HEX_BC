@@ -71,6 +71,21 @@ describe("the post's sheets", () => {
     await user.click(within(sheets).getByRole("tab", { name: "Plan RDC · page 7" }));
     expect(onSelect).toHaveBeenCalledWith("a:7");
   });
+
+  // ATELIER02: a stale bookmark names a page the answer does not designate; selecting a neighbour opened another sheet.
+  it("selects no sheet, and opens none, for a sheet the address names that is none of the post's", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(<AtelierSheetTabs value="a:1" onSelect={onSelect} sheets={[
+      { value: "a:2", plan: "Plan RDC", page: 2 }, { value: "a:7", plan: "Plan RDC", page: 7 },
+    ]} />);
+    const sheets = screen.getByRole("tablist", { name: "Feuilles du poste" });
+    for (const tab of within(sheets).getAllByRole("tab")) expect(tab).toHaveAttribute("aria-selected", "false");
+    await act(async () => undefined);
+    expect(onSelect).not.toHaveBeenCalled();
+    await user.click(within(sheets).getByRole("tab", { name: "Plan RDC · page 2" }));
+    expect(onSelect).toHaveBeenCalledWith("a:2");
+  });
 });
 
 describe("the workshop's panels", () => {

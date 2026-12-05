@@ -7,13 +7,19 @@ import { useCallback, useState, type ReactNode, type RefObject } from "react";
 import { useAtelierLayout, type AtelierLayout, type AtelierPanelName } from "@/components/takeoff/atelier/atelier-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Workspace, WorkspaceFreeArea, WorkspaceNote, WorkspacePanel, WorkspaceStrip } from "@/components/workspace";
+import { StateSign } from "@/components/ui/state-sign";
+import { Workspace, WorkspaceFreeArea, WorkspaceNote, WorkspacePanel, WorkspaceStrip, type WorkspaceEndResize } from "@/components/workspace";
 import { plural } from "@/lib/text/plural";
 
 import styles from "./targeted-review.module.css";
 
 // The targeted review's frame: the strip with its one sending action, the notes over the plan, its panels' state, and
 // the Workspace it lays itself out in when the plan's own frame (the vector reading's workshop) is not there.
+
+/** The review's panels, named alike in both of its frames. */
+export const TARGETED_LINES_TITLE = "Lignes à revoir";
+export const TARGETED_COVERAGE_TITLE = "Couverture";
+export const TARGETED_DECISION_TITLE = "Décision";
 
 /** The review's panels: the workshop's own (the lines in `posts`, the decision in `poste`) and the coverage. */
 export type TargetedPanelName = AtelierPanelName | "coverage";
@@ -23,26 +29,29 @@ export type TargetedPanels = {
   set: (panel: TargetedPanelName, open: boolean) => void;
 };
 
-/** The lines and the decision side by side from 64rem; under it, the lines alone over the plan, the decision on demand. */
+/** The lines and the decision side by side from 64rem; under it, the plan first, each panel a sheet on demand, one at a
+ *  time (the frame's rule for its sheets). */
 const PANEL_DEFAULTS: Record<AtelierLayout, Record<TargetedPanelName, boolean>> = {
   wide: { posts: true, poste: true, networks: false, settings: false, coverage: false },
   columns: { posts: true, poste: true, networks: false, settings: false, coverage: false },
-  overlay: { posts: true, poste: false, networks: false, settings: false, coverage: false },
+  overlay: { posts: false, poste: false, networks: false, settings: false, coverage: false },
 };
 const PANEL_NAMES = Object.keys(PANEL_DEFAULTS.wide) as TargetedPanelName[];
 
 /**
  * The member's choices, panel by panel, over the defaults of the workspace's width. An address that names a surface
  * (a link from the item, from the surfaces' report) comes for its deductions: the settings, where they live, open, on
- * arrival and each time the address names another surface.
+ * arrival and each time a navigation names a surface again (`surfaceRequest`: the address as the router read it, which
+ * an in-place write leaves as it was, so a link naming the same surface again is a new request). The screen opens them
+ * itself when the surfaces' report locates a zone without a navigation.
  */
-export function useTargetedPanels(root: RefObject<HTMLElement | null>, surfaceId: string | null): TargetedPanels {
+export function useTargetedPanels(root: RefObject<HTMLElement | null>, surfaceRequest: string | null): TargetedPanels {
   const layout = useAtelierLayout(root, true);
-  const [choices, setChoices] = useState<Partial<Record<TargetedPanelName, boolean>>>(() => surfaceId ? { settings: true } : {});
-  const [namedSurface, setNamedSurface] = useState(surfaceId);
-  if (surfaceId !== namedSurface) {
-    setNamedSurface(surfaceId);
-    if (surfaceId) setChoices((current) => ({ ...current, settings: true }));
+  const [choices, setChoices] = useState<Partial<Record<TargetedPanelName, boolean>>>(() => surfaceRequest ? { settings: true } : {});
+  const [namedSurface, setNamedSurface] = useState(surfaceRequest);
+  if (surfaceRequest !== namedSurface) {
+    setNamedSurface(surfaceRequest);
+    if (surfaceRequest) setChoices((current) => ({ ...current, settings: true }));
   }
   const set = useCallback((panel: TargetedPanelName, open: boolean) => {
     setChoices((current) => current[panel] === open ? current : { ...current, [panel]: open });
@@ -55,7 +64,7 @@ export function useTargetedPanels(root: RefObject<HTMLElement | null>, surfaceId
 /**
  * The step forward for this job, the screen's one ink: a plan read against the affaire's list of items is sent item by
  * item (« Envoyer ce plan au devis », offered only to whom may send it); any other job goes to the estimate table,
- * in ink once nothing blocks it, quiet and disabled while something does (the status under the lines says what).
+ * in ink once nothing blocks it, quiet and disabled while something does (the send's note over the plan says what).
  */
 export function TargetedReviewSend({ itemList, canSendItems, blocked, statusId, onSendItems, onSendTable }: Readonly<{
   itemList: boolean; canSendItems: boolean; blocked: boolean; statusId: string; onSendItems: () => void; onSendTable: () => void;
@@ -85,41 +94,60 @@ export function TargetedReviewStrip({ job, counts, pendingRetention, reviewHref,
       <Link href={metresHref} className={buttonVariants({ variant: "ghost", size: "sm", className: "order-first shrink-0" })}>
         <ArrowLeft aria-hidden="true" className="size-4" /><span className="max-xl:sr-only">Métrés</span>
       </Link>
+      {/* Under 48rem the lines' panel counts the lines and the send's note what blocks; the post to retain stays named. */}
       {counts ? (
         <span className={styles.counts}>
           <Badge size="sm" variant={counts.rejected > 0 ? "danger" : "neutral"}>{plural(counts.rejected, "rejetée")}</Badge>
           <Badge size="sm" variant={counts.uncertain > 0 ? "warning" : "neutral"}>{plural(counts.uncertain, "incertaine")}</Badge>
-          {pendingRetention ? <Badge size="sm" variant="warning">1 poste à retenir</Badge> : null}
         </span>
       ) : null}
+      {pendingRetention ? <Badge size="sm" variant="warning" className="shrink-0">1 poste à retenir</Badge> : null}
+      {/* A phone reaches the complete review from the send's note when a blocker names it. */}
       <Link href={reviewHref} className={buttonVariants({ variant: "ghost", size: "sm", className: "shrink-0 max-sm:hidden" })}>Revue complète</Link>
       {send}
     </WorkspaceStrip>
   );
 }
 
-/** A warning about the job told in one line, its detail in « Couverture »: « Voir » opens it. */
-export function TargetedReviewWarning({ children, onShow }: Readonly<{ children: ReactNode; onShow: () => void }>) {
+/** A thing « Couverture » holds that the member should see: its sentence, and where it lies in the panel. */
+export type TargetedCoveragePoint = { key: string; sentence: string; target: string };
+
+/** The count of the coverage's points, for its panel's heading: the sign of a thing to see, and their number. */
+export function targetedCoverageCount(points: readonly TargetedCoveragePoint[]): ReactNode {
+  return points.length > 0 ? <span className="inline-flex items-center gap-1"><StateSign kind="proposed" />{points.length} à voir</span> : undefined;
+}
+
+/**
+ * The coverage's one warning over the plan: its point's own sentence, or how many there are, and « Voir la couverture »
+ * (the panel opens, its heading takes the focus, the point named scrolls into view). Mounted before its first message,
+ * so a point that arrives later is announced; empty, it takes no room (targeted-review.module.css).
+ */
+export function TargetedReviewCoverageNote({ points, onShow }: Readonly<{
+  points: readonly TargetedCoveragePoint[]; onShow: (target: string) => void;
+}>) {
+  const [first] = points;
   return (
-    <WorkspaceNote tone="warning">
-      <span className="min-w-0">{children}</span>
-      <Button size="xs" variant="ghost" className="shrink-0" onClick={onShow}>Voir</Button>
+    <WorkspaceNote tone="warning" className={styles.quiet}>
+      {first ? <>
+        <span className="min-w-0">{points.length > 1 ? `${points.length} points de couverture à voir.` : first.sentence}</span>
+        <Button size="xs" variant="ghost" className="shrink-0" onClick={() => onShow(first.target)}>Voir la couverture</Button>
+      </> : null}
     </WorkspaceNote>
   );
 }
 
 /** The plan's place when no vector reading lies there: one muted sentence in what the panels leave free. */
-export function TargetedReviewCanvasMessage({ children }: Readonly<{ children: ReactNode }>) {
+function TargetedReviewCanvasMessage({ children }: Readonly<{ children: ReactNode }>) {
   return <WorkspaceFreeArea className={styles.canvasMessage}><p className="m-0">{children}</p></WorkspaceFreeArea>;
 }
 
 /**
  * The review's own frame, for a level without vector reading (and while the reading's frame loads): the lines and the
- * coverage at the left, the decision at the right, the canvas left to a sentence.
+ * coverage at the left, the decision at the right (as wide as the member keeps it), the canvas left to a sentence.
  */
-export function TargetedReviewWorkspace({ panels, strip, notice, lines, linesCount, coverage, decision, canvas }: Readonly<{
+export function TargetedReviewWorkspace({ panels, strip, notice, lines, linesCount, coverage, coverageCount, decision, canvas, endResize }: Readonly<{
   panels: TargetedPanels; strip: ReactNode; notice: ReactNode; lines: ReactNode; linesCount: number | null; coverage: ReactNode;
-  decision: ReactNode; canvas: ReactNode;
+  coverageCount: ReactNode; decision: ReactNode; canvas: ReactNode; endResize: WorkspaceEndResize;
 }>) {
   const panel = (name: TargetedPanelName) => ({
     collapsed: !panels.open[name],
@@ -127,24 +155,11 @@ export function TargetedReviewWorkspace({ panels, strip, notice, lines, linesCou
   });
   return (
     <Workspace canvasLabel="Plan" topEnd={strip} notice={notice} canvas={<TargetedReviewCanvasMessage>{canvas}</TargetedReviewCanvasMessage>}
+      endResize={endResize}
       start={<>
-        <WorkspacePanel title="Lignes à revoir" count={linesCount ?? undefined} {...panel("posts")}>{lines}</WorkspacePanel>
-        <WorkspacePanel title="Couverture" {...panel("coverage")}>{coverage}</WorkspacePanel>
+        <WorkspacePanel title={TARGETED_LINES_TITLE} count={linesCount ?? undefined} {...panel("posts")}>{lines}</WorkspacePanel>
+        <WorkspacePanel title={TARGETED_COVERAGE_TITLE} count={coverageCount} {...panel("coverage")}>{coverage}</WorkspacePanel>
       </>}
-      end={<WorkspacePanel title="Décision" landmark="complementary" {...panel("poste")}>{decision}</WorkspacePanel>} />
-  );
-}
-
-/** The coverage inside the lines' panel, where the reading's frame lays out no panel of the review's own. */
-export function TargetedReviewCoverageDisclosure({ open, onOpenChange, children }: Readonly<{
-  open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode;
-}>) {
-  return (
-    <details className={styles.coverageDisclosure} open={open} onToggle={(event) => {
-      if (event.currentTarget.open !== open) onOpenChange(event.currentTarget.open);
-    }}>
-      <summary className={styles.coverageSummary}>Couverture</summary>
-      <div className="pt-2">{children}</div>
-    </details>
+      end={<WorkspacePanel title={TARGETED_DECISION_TITLE} landmark="complementary" {...panel("poste")}>{decision}</WorkspacePanel>} />
   );
 }

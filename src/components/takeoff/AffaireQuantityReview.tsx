@@ -244,13 +244,15 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     }
   }
 
-  function allowCountNavigation() {
-    const blocked = Boolean(countMode && blocksNavigation.current?.());
+  // Every way out of the sheet shown (its tabs, the posts, the trail's way back, the count's switch) goes through one
+  // guard: unsaved count decisions, or on the plan a trace, a scale check or a deduction under way, hold it (F9).
+  function allowLeave() {
+    const blocked = Boolean(blocksNavigation.current?.());
     setUnsavedCount(blocked);
     return !blocked;
   }
   function backToReview() {
-    if (!allowCountNavigation()) return;
+    if (!allowLeave()) return;
     navigateReview(returnToAtelierReview(query), false);
     resetPanels();
     setFullscreenError(false);
@@ -260,7 +262,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   const back: PageTrailItem | null = !workshop ? null
     : fromAnalysis ? { label: "Analyses", href: atelierAnalysisReturnHref(projectId, query), name: "Revenir aux analyses" }
     : returnToItems && openingItemId ? { label: "Postes", href: returnToItems, name: "Revenir aux postes", onNavigate: event => {
-      if (!allowCountNavigation()) { event.preventDefault(); return; }
+      if (!allowLeave()) { event.preventDefault(); return; }
       rememberItemDetailOpener(projectId, openerViewerKey, new URL(returnToItems, window.location.origin).search, openingItemId, "label");
     } }
     : { label: "Revue", href: "?" + returnToAtelierReview(query), name: "Revenir à la revue de l’affaire", onNavigate: event => {
@@ -304,8 +306,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     const openSheet = (value: string) => {
       const target = sheetTargets.get(value);
       if (!target) return;
-      if (!countMode) navigation?.open(target);
-      else if (target.answerId === selectedAnswer?.answerId || allowCountNavigation()) navigation?.openCount(target);
+      if (!countMode) { if (allowLeave()) navigation?.open(target); }
+      else if (target.answerId === selectedAnswer?.answerId || allowLeave()) navigation?.openCount(target);
     };
     const top = sheets.length > 0 ? <AtelierSheetTabs sheets={sheets} value={current} onSelect={openSheet} /> : undefined;
     // From the count, « Vue du plan » opens the sheet the answer observed the post on, this page first. An answer that
@@ -315,14 +317,15 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       ?? countTargets.find(({ answerId }) => answerId === countProof?.answerId);
     const topEnd = <AtelierStrip name={name}
       count={countProof && workshopPlan?.planFileId && navigation && (!countMode || planView) ? { pressed: countMode, toggle: () => {
-        if (!allowCountNavigation()) return;
+        if (!allowLeave()) return;
         if (!countMode) navigation.openCount(countProof);
         else if (planView) navigation.open(planView);
       } } : null}
       fullscreen={!fromAnalysis || proofPage ? { on: fullscreen, ref: fullscreenButton, toggle: () => void toggleFullscreen() } : null} />;
     const notice = <>
       {fullscreenError && <WorkspaceNote>Le plein écran est indisponible dans cette fenêtre.</WorkspaceNote>}
-      {countMode && unsavedCount ? <WorkspaceNote tone="warning">Enregistrez les décisions de comptage avant de quitter cette revue.</WorkspaceNote> : null}
+      {unsavedCount ? <WorkspaceNote tone="warning">{countMode ? "Enregistrez les décisions de comptage avant de quitter cette revue."
+        : "Validez ou annulez d’abord ce qui est en cours sur le plan (suivi de conduite, contrôle d’échelle ou déduction)."}</WorkspaceNote> : null}
     </>;
     // A state without a plan to show keeps the frame: the sheets, the strip and the note that says why.
     const frame = (note: ReactNode) => <Workspace canvasLabel="Plan" canvas={null} top={top} topEnd={topEnd}
@@ -376,7 +379,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
               footer={<AtelierPosteLink href={posteHref} blocksNavigation={blocksNavigation} />}>{poste}</AtelierPosteFrame> }}
             onPage={(answerId, nextPage) => {
               const next = atelierCountProof(selected, answerId, nextPage);
-              if (next && (answerId === selectedAnswer.answerId || allowCountNavigation())) navigation?.openCount(next);
+              if (next && (answerId === selectedAnswer.answerId || allowLeave())) navigation?.openCount(next);
             }} onSaved={() => { setUnsavedCount(false); void mutate(); if (countItem) void mutateCountDetail(); }} />
           : resolution.state === "loading" ? frame(<WorkspaceNote>Chargement du plan de la réponse…</WorkspaceNote>)
           : resolution.state === "error" ? frame(<WorkspaceNote>{resolution.message}</WorkspaceNote>)
@@ -391,7 +394,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
               posts: <AtelierPostsTable rows={rows} selected={{ itemId: selected.itemId, answerId: selectedAnswer.answerId, page }}
                 sections={address.filter.sections} gapReview={address.filter.gap === "review"}
                 planKey={returnToItems && address.scope.kind === "plan" ? address.scope.planKey : undefined}
-                proofName={proofChoice} open={target => navigation?.open(target)} /> }}
+                proofName={proofChoice} open={target => { if (allowLeave()) navigation?.open(target); }} /> }}
             reviewQuery={query} proofSelection={{ id: params.get("preuve"), select: id => { navigation?.selectReceipt(id); } }} focusItemIds={selectedAnswer.observations.filter(entry => entry.page === page).flatMap(entry => entry.vectorItemId ? [entry.vectorItemId] : [])} attestedPlan fill />
           : frame(<WorkspaceNote>{reading?.answer ? "La réponse ne désigne pas cette page." : "Aucune réponse de cette analyse pour ce poste."}{" "}
             {returnToItems ? "Revenez aux postes pour choisir une autre lecture." : "Revenez à la revue pour choisir la feuille."}</WorkspaceNote>)}

@@ -5,15 +5,23 @@ import { Button } from "@/components/ui/button";
 import { fetchTakeoffJobWithAllItems, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client";
 import type { TakeoffJobDetailResponse } from "@/lib/takeoff/types";
 
-/** Job-level recovery, independent of quantity editing. Persisted stale lines continue to block application. */
-export function TakeoffRulesRecovery({ jobId, items, disabled, beginRevision, getRevision, onRefreshed }: {
+type RecoveryInput = {
   jobId: string;
   items: ReadonlyArray<Pick<TakeoffJobDetailResponse["items"]["data"][number], "rules_stale" | "rule_results">>;
   disabled: boolean;
   beginRevision: () => number;
   getRevision: () => number;
   onRefreshed: (detail: TakeoffJobDetailResponse) => void;
-}) {
+};
+
+export type TakeoffRulesRecoveryState = ReturnType<typeof useTakeoffRulesRecovery>;
+
+/**
+ * Job-level recovery, independent of quantity editing. Persisted stale lines continue to block application. The state
+ * (a recompute under way) lives where this hook is called: a screen that shows the note in two places, one after the
+ * other (a loading frame, then the plan's own), calls it once above both, so the second never offers a second POST.
+ */
+export function useTakeoffRulesRecovery({ jobId, items, disabled, beginRevision, getRevision, onRefreshed }: RecoveryInput) {
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +30,6 @@ export function TakeoffRulesRecovery({ jobId, items, disabled, beginRevision, ge
   const canRefresh = !disabled && items.some((item) => item.rule_results?.some((result) =>
     result.status === "fail" && !result.details?.reduction_target &&
     (result.code === "ZONE_OVERLAP_DUPLICATE" || result.code === "ZONE_COVERAGE_NOT_ON_ENLARGED_PLAN")));
-  if (!pending && !canRefresh && !busy && !error) return null;
   async function recover() {
     if (running.current) return;
     running.current = true;
@@ -46,10 +53,22 @@ export function TakeoffRulesRecovery({ jobId, items, disabled, beginRevision, ge
       setBusy(false);
     }
   }
+  return { shown: pending || canRefresh || busy || error !== null, pending, busy, error, disabled, recover };
+}
+
+/** The recovery's note: what stands, and « Recalculer les règles ». Nothing while there is nothing to recover. */
+export function TakeoffRulesRecoveryNote({ recovery }: { recovery: TakeoffRulesRecoveryState }) {
+  const { shown, pending, busy, error, disabled, recover } = recovery;
+  if (!shown) return null;
   return <span className="flex flex-wrap items-center gap-2 text-xs" role="status">
     {(error || busy || pending) && <span>{error ?? (busy ? "Recalcul en cours…" : "Règles à recalculer")}</span>}
     <Button size="sm" variant="secondary" disabled={disabled || busy} onClick={() => { void recover(); }}>
       Recalculer les règles
     </Button>
   </span>;
+}
+
+/** The recovery with its own state, for a screen that shows it in one place. */
+export function TakeoffRulesRecovery(props: RecoveryInput) {
+  return <TakeoffRulesRecoveryNote recovery={useTakeoffRulesRecovery(props)} />;
 }

@@ -49,6 +49,16 @@
   min-block-size: 100%;
 }
 
+/* The filters stay above the rows they filter while the rows scroll (a phone's short sheet included). */
+.filters {
+  position: sticky;
+  top: calc(-1 * var(--space-2));
+  z-index: 1;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0;
+  padding: var(--space-2);
+  background: var(--surface);
+}
+
 .list {
   flex: 1 0 auto;
   margin: 0 calc(-1 * var(--space-2));
@@ -180,18 +190,6 @@
 
 /* ---------- the coverage ---------- */
 
-/* The coverage inside the lines' panel, where the plan's own frame offers no second panel: a disclosure at the end. */
-.coverageDisclosure {
-  border-block-start: var(--border-width-thin) solid var(--border-subtle);
-  padding-block-start: var(--space-2);
-}
-
-.coverageSummary {
-  cursor: pointer;
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-semibold);
-}
-
 .coverage {
   display: flex;
   flex-direction: column;
@@ -200,7 +198,15 @@
   overflow-wrap: anywhere;
 }
 
-/* The rules' recovery note: the recovery renders nothing while there is nothing to recover, and its note goes with it. */
-.recovery:empty {
-  display: none;
+/* A note mounted before its first message (a live region: the coverage's, the send's): empty, it leaves the flow and
+   shows nothing, yet stays where a screen reader listens. Doubled, so it wins over the note's own padding and border. */
+.quiet.quiet:empty {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

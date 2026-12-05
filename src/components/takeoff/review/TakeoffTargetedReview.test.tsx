@@ -747,6 +747,8 @@ describe("TakeoffTargetedReview", () => {
     const table = await screen.findByRole("button", { name: "Envoyer au tableau de chiffrage" });
     expect(table).toBeDisabled();
     expect(table).toHaveAccessibleDescription(/Ce métré est accessible en lecture seule\./);
+    // Why it waits is read over the plan, wherever the button is, not only in the lines' panel.
+    expect(screen.getAllByText("Ce métré est accessible en lecture seule.").some((text) => text.closest("[role='status']"))).toBe(true);
     expect(screen.queryByRole("button", { name: "Envoyer ce plan au devis" })).not.toBeInTheDocument();
     unmount();
 
@@ -755,7 +757,8 @@ describe("TakeoffTargetedReview", () => {
     requestActivity.current = activity(true);
     const sendable = render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
     await screen.findByRole("listbox", { name: "Lignes à trancher" });
-    expect(screen.getByTestId("item-send-review-notice")).toHaveTextContent("Ce plan a été lu contre la liste des postes");
+    expect(screen.getByTestId("item-send-review-notice")).toHaveTextContent(
+      "Ce plan a été lu contre la liste des postes : il s’envoie au devis poste par poste, depuis cet écran ou le tableau des postes.");
     expect(screen.getByRole("button", { name: "Envoyer ce plan au devis" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Envoyer au tableau de chiffrage" })).not.toBeInTheDocument();
     sendable.unmount();
@@ -779,9 +782,13 @@ describe("TakeoffTargetedReview", () => {
     await open();
     const note = (await screen.findByText("1 page de ce métré est déjà au devis.")).closest<HTMLElement>("[role='status']")!;
     expect(screen.getByRole("region", { name: "Pages déjà au devis", hidden: true })).not.toBeVisible();
-    fireEvent.click(within(note).getByRole("button", { name: "Voir" }));
+    fireEvent.click(within(note).getByRole("button", { name: "Voir la couverture" }));
     const banner = screen.getByRole("region", { name: "Pages déjà au devis" });
     expect(banner).toBeVisible();
+    // « Couverture » opens, its heading holds the focus, and counts what it holds to see.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Couverture" })).toHaveFocus());
+    expect(screen.getByRole("button", { name: "Couverture" })).toHaveAccessibleDescription("1 à voir");
+    expect(within(banner).getByRole("heading", { level: 3, name: "Pages déjà au devis" })).toBeInTheDocument();
     expect(banner).toHaveTextContent("plan.pdf, page 1 : déjà au devis par le métré du 10/11/2026 (plan.pdf), 2 lignes");
     expect(within(banner).getByRole("link", { name: "Ouvrir le métré" })).toHaveAttribute("href",
       `/dashboard/affaires/44444444-4444-4444-8444-444444444444/takeoff/${earlier}/review?versionId=${earlierVersion}`);
