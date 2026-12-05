@@ -364,18 +364,13 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
     : `Portée : plan « ${active?.line.readings.find(({ planKey }) => planKey === scope.planKey)?.planName ?? "choisi"} »`}`;
 
   return (
-    <div className="space-y-2">
-      {notice ? (
-        <p role="status" data-testid="poste-detail-decision"
-          className={`text-sm ${notice.tone === "danger" ? "text-danger" : notice.tone === "success" ? "text-success" : ""}`}>
-          {notice.text}
-        </p>
-      ) : null}
+    // The whole height between the shell's bars, from either address (the table's detail, the analysis's review).
+    <div className="flex h-full min-h-0 flex-1 flex-col">
       {/* A move inside replaces the address natively (history.replaceState), which the router's search parameters follow:
           no navigation, no server render per arrow. */}
       <TakeoffItemDetail viewerKey={viewerKey} projectId={projectId} address={detail.address} reader={reader} tableQuery={query} onBack={back}
         onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
-        confirming={pending !== null || saving > 0}
+        confirming={pending !== null || saving > 0} decisionNotice={notice}
         analysis={analysis} hrefForAddress={analysis ? reviewHref : undefined} reviewFindings={reviewFindings}
         openNonFound={openNonFound}
         reviewAction={analysis ? <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}

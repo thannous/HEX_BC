@@ -138,6 +138,9 @@ describe("Correction d’un apport de plan au devis", () => {
       await openDetail();
       await expect(detail).toContainText("Déjà envoyé");
       await expect(screen.getByRole("img", `${name}, page 2`, { exact: true })).toBeVisible({ timeout: 30_000 });
+      // « Repères du poste » is a tool of the plan's toolbar: its panel shows once the tool is pressed.
+      const marksTool = screen.getByRole("button", "Repères du poste", { exact: true });
+      if (await marksTool.getAttribute("aria-pressed") !== "true") await marksTool.click();
       const grid = screen.getByRole("grid", "Repères du poste sur la page");
       await detail.getByTestId("repere-ligne").first().click();
       await grid.press("Delete");

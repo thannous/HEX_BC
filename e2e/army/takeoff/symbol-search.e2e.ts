@@ -463,7 +463,7 @@ describe("Recherche de symboles par exemple", () => {
       await browser.mouse.move(missingPoint.x, missingPoint.y);
       await browser.mouse.down();
       await browser.mouse.up();
-      if (await marksPanel.getAttribute("aria-expanded") !== "true") await marksPanel.click();
+      if (await marksPanel.getAttribute("aria-pressed") !== "true") await marksPanel.click();
       await expect(grid).toContainText("Ajouté par vous");
       await grid.press("p");
       await screen.getByRole("button", "Enregistrer (5)", { exact: true }).click();
@@ -859,7 +859,9 @@ describe("Recherche de symboles par exemple", () => {
     await screen.getByRole("link", "Confirmer le comptage du poste sur ce plan", { exact: true }).click();
     await expect(browser).toHaveURL(new RegExp(`[?&]postePlan=${plan.planKey}(?:&|#|$)`));
     await expect(screen.getByRole("img", `${name}, page 7`, { exact: true })).toBeVisible();
-    await expect(ui.locator('[data-testid="poste-detail-evidence-panel"]')).toHaveAttribute("data-narrow-collapsed", "false");
+    // The confirmation opens the « Poste » panel, at every width (a narrow workspace folds it into a sheet otherwise).
+    await expect(screen.getByRole("button", "Poste", { exact: true })).toHaveAttribute("aria-expanded", "true");
+    await expect(ui.locator('[data-testid="poste-detail-evidence-panel"]')).toBeVisible();
     await screen.getByRole("button", "Retenir le comptage vérifié (10 u)", { exact: true }).click();
     await expect(screen.getByText("Comptage vérifié retenu · 10 u", { exact: true })).toBeVisible();
     const confirmed = await app.screenshot("symbole-revue-quantite-confirmee");

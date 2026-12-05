@@ -1,0 +1,78 @@
+"use client";
+
+import { useCallback, useState } from "react";
+
+/** What the floating parts of a workspace cover on each edge of its canvas, in pixels. */
+export type WorkspaceInsets = { top: number; right: number; bottom: number; left: number };
+
+const NONE: WorkspaceInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+/** The breathing room kept between the drawing fitted in the free area and the parts around it. */
+const GAP = 8;
+
+const same = (left: WorkspaceInsets, right: WorkspaceInsets) =>
+  left.top === right.top && left.right === right.right && left.bottom === right.bottom && left.left === right.left;
+
+function measure(root: HTMLElement): WorkspaceInsets {
+  const box = root.getBoundingClientRect();
+  if (box.width === 0 || box.height === 0) return NONE;
+  const insets = { ...NONE };
+  for (const slot of root.querySelectorAll<HTMLElement>("[data-workspace-slot]")) {
+    const name = slot.dataset.workspaceSlot ?? "";
+    // A note sits on the drawing on purpose: it never pushes the drawing away.
+    if (name === "notice") continue;
+    // A side column runs down the whole height; under 64rem the same slot is a band of sheets above the toolbar.
+    const column = slot.getBoundingClientRect().height > box.height / 2;
+    for (const part of slot.children) {
+      const rect = part.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      if (name.startsWith("top")) insets.top = Math.max(insets.top, rect.bottom - box.top + GAP);
+      else if (name === "bottom" || !column) insets.bottom = Math.max(insets.bottom, box.bottom - rect.top + GAP);
+      else if (name === "start") insets.left = Math.max(insets.left, rect.right - box.left + GAP);
+      else if (name === "end") insets.right = Math.max(insets.right, box.right - rect.left + GAP);
+    }
+  }
+  return insets;
+}
+
+/**
+ * The part of a workspace's canvas its floating parts leave free (the tabs and strip at the top, the side panels, the
+ * toolbar, the bottom sheets under 64rem), followed as panels open, close, appear or go: a drawing fitted there is
+ * never under a panel. The returned ref goes on an element of the canvas; the workspace around it is measured, and a
+ * workspace mounted again is measured again.
+ */
+export function useWorkspaceFreeArea(): [(node: HTMLElement | null) => (() => void) | undefined, WorkspaceInsets] {
+  const [insets, setInsets] = useState(NONE);
+  const ref = useCallback((node: HTMLElement | null) => {
+    const root = node?.closest<HTMLElement>("[data-workspace]");
+    if (!root || typeof ResizeObserver === "undefined") return undefined;
+    const update = () => setInsets((current) => {
+      const next = measure(root);
+      return same(current, next) ? current : next;
+    });
+    // A part hidden or collapsed changes size, which the size observer reports.
+    const sizes = new ResizeObserver(update);
+    // A slot or a part appears or leaves (a panel shown only for some items): its size is watched from then on.
+    const parts = new MutationObserver(() => watch());
+    const watch = () => {
+      sizes.disconnect();
+      parts.disconnect();
+      sizes.observe(root);
+      const slots = root.querySelectorAll<HTMLElement>("[data-workspace-slot]");
+      // The slots' parents (the overlay, the top row) gain or lose a slot as its content comes and goes.
+      for (const parent of new Set([root.lastElementChild, ...[...slots].map((slot) => slot.parentElement)])) {
+        if (parent) parts.observe(parent, { childList: true });
+      }
+      for (const slot of slots) {
+        parts.observe(slot, { childList: true });
+        for (const part of slot.children) sizes.observe(part);
+      }
+      update();
+    };
+    watch();
+    return () => {
+      sizes.disconnect();
+      parts.disconnect();
+    };
+  }, []);
+  return [ref, insets];
+}

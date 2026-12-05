@@ -138,6 +138,8 @@ describe("Détail du poste", () => {
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
       await expect(evidence).toContainText("Mesuré · 1 u");
       await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
+      // What is known of the bytes shown sits in the panel's « Source » disclosure, folded at first.
+      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Source")').click();
       await expect(evidence).toContainText("Octets lus par cette analyse, servis et vérifiés (empreinte conforme).");
       shots.measured = await app.screenshot("poste-detail-measured");
 
@@ -153,7 +155,9 @@ describe("Détail du poste", () => {
       // 3. An uncertain item and an absence: the candidate and the unreadable page; the pages searched, no point.
       await option(LABELS[1]).click();
       await expect(evidence.getByRole("heading", LABELS[1], { exact: true })).toBeVisible();
-      await expect(evidence).toContainText("Incertain");
+      // The reading's outcome names the plan's tab; the panel leads with what is provisional.
+      await expect(screen.getByRole("tablist", "Plans du poste", { exact: true }).getByRole("tab", /· Incertain$/))
+        .toHaveAttribute("aria-selected", "true");
       await expect(evidence).toContainText("Quantité provisoire partielle · 1 u");
       await expect(evidence).toContainText("Pages illisibles : 7");
       shots.uncertain = await app.screenshot("poste-detail-uncertain");
@@ -269,7 +273,8 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default) val
     await retry.click();
     await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(retry).toHaveCount(0);
-    await expect(pane.getByText("plan-1.pdf", { exact: true })).toBeFocused();
+    // « Réessayer » goes once the plan is read: the keyboard waits on the plan's region.
+    await expect(pane).toBeFocused();
     expect(reads).toHaveLength(3);
     expect(new Set(reads.map((url) => new URL(url).searchParams.get("poste")))).toEqual(new Set([seeded.itemIds[0]]));
     const shown = await app.screenshot("poste-detail-plan-relu");

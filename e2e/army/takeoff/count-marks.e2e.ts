@@ -308,7 +308,7 @@ describe("Propositions de repères", () => {
     await app.open(detail + "&page=2");
     await waitForHydration(ui.browser);
     const panel = screen.getByRole("button","Repères du poste", { exact: true });
-    if (await panel.getAttribute("aria-expanded") !== "true") await panel.click();
+    if (await panel.getAttribute("aria-pressed") !== "true") await panel.click();
     const list = screen.getByRole("grid","Repères du poste sur la page");
     const agreed = list.getByRole("row", /Deux lectures concordantes/);
     await expect(agreed).toContainText("Lecture par tuile n° 1 v1 · non qualifié");
@@ -326,7 +326,7 @@ describe("Propositions de repères", () => {
     await expect(ui.locator('[data-testid="reperes-proposes"]')).toContainText("5000");
     await app.open(detail + "&page=2");
     await waitForHydration(ui.browser);
-    if (await panel.getAttribute("aria-expanded") !== "true") await panel.click();
+    if (await panel.getAttribute("aria-pressed") !== "true") await panel.click();
     await expect(list).toContainText("Retenu");
     await expect(list.getByRole("row", /Lecture par tuile n° 2/)).toHaveCount(0);
     const view = (page: number, more = "") => apiRequest<Envelope<MarksView & { nextAfter: string | null }>>(ui.browser,
@@ -347,7 +347,7 @@ describe("Propositions de repères", () => {
     await app.open(detail + "&page=7");
     await waitForHydration(ui.browser);
     await expect(screen.getByRole("img", "plan-1.pdf, page 7", { exact: true })).toBeVisible({ timeout: 30_000 });
-    if (await panel.getAttribute("aria-expanded") !== "true") await panel.click();
+    if (await panel.getAttribute("aria-pressed") !== "true") await panel.click();
     await expect(ui.locator('[data-testid="reperes-charges"]')).toContainText("5000 au total");
     const openMs = Math.round(performance.now() - openStart);
     expect(seeded.publicationMs).toBeGreaterThan(0);

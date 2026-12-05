@@ -25,6 +25,10 @@ import { cn } from "@/lib/utils";
  * without a vector reading. The PDF stays loaded by the identity of its bytes: a page turned renders, it does not load. One page at a time; zoom with the buttons or Ctrl/⌘ + wheel, pan by dragging; the pages worth
  * turning to (the observations', the pages searched) in a list. When the bytes cannot be shown the plan is named with
  * what is known of it, never replaced by another copy.
+ *
+ * `useItemDetailPlan` holds the page, its zoom and its pan; its pieces (the frame, the page list, the zoom, the message)
+ * are laid where a screen wants them: `ItemDetailPlanPane` stacks them in one column, a workspace scatters them over its
+ * floating parts.
  */
 
 export type ItemDetailPlanResolution =
@@ -34,7 +38,12 @@ export type ItemDetailPlanResolution =
   | { state: "error"; message: string; retry?: () => void }
   | { state: "ready"; view: ItemDetailPlanView };
 
-type View = { zoom: number; offset: { x: number; y: number } };
+/** What the floating parts of a workspace cover on each edge of the frame, in pixels: the plan fits in what is left. */
+export type ItemDetailPlanInsets = { top: number; right: number; bottom: number; left: number };
+
+/** The fit a view was zoomed or panned from: kept once the member moved the plan, so a panel opening does not move it. */
+type Basis = { fit: number; x: number; y: number };
+type View = { zoom: number; offset: { x: number; y: number }; basis?: Basis };
 /** A reading that ran to its end: a failed or stopped job also records when it ended, never when it read the plan. */
 const READ_TO_THE_END = new Set(["completed", "applied"]);
 const FITTED: View = { zoom: 1, offset: { x: 0, y: 0 } };
@@ -70,28 +79,31 @@ export function itemDetailPlanPdfSource(view: ItemDetailPlanView | null): { key:
   return null;
 }
 
-export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOfInterest, onPage, onDocumentState, emptyMessage,
-  tools, layer, toolQuery, toolIdentity, fitFrame = false, frameClassName, scopedPages = false, atelierProof, workshopZoom }: {
+type PlanOptions = {
   toolQuery?: string;
   toolIdentity?: TakeoffToolPlanIdentity;
   resolution: ItemDetailPlanResolution;
   page: number;
-  requestedMissing: boolean;
   pagesOfInterest: readonly number[];
   onPage?: (page: number) => void;
   onDocumentState?: (state: ItemDetailDocumentState) => void;
   emptyMessage: string;
   /** Fit and centre the whole page within the available frame. */
   fitFrame?: boolean;
-  frameClassName?: string;
+  /**
+   * Fit and centre the whole page within what the floating parts leave free. While the view is fitted it follows them;
+   * once the member zoomed or panned, the plan stays where they put it.
+   */
+  insets?: ItemDetailPlanInsets;
   scopedPages?: boolean;
   atelierProof?: { query: string; answerRevision: string; visitId: number };
   workshopZoom?: { value: number; set: (zoom: number) => void };
-  /** Commands of the caller in the plan's toolbar, after the zoom. */
-  tools?: ReactNode;
-  /** What the caller draws over the page, once it is drawn, in the page's own frame (it zooms and pans with it). */
-  layer?: (frame: ItemDetailPageFrame) => ReactNode;
-}) {
+};
+
+const NO_INSETS: ItemDetailPlanInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, onDocumentState, emptyMessage, toolQuery,
+  toolIdentity, fitFrame = false, insets, scopedPages = false, atelierProof, workshopZoom }: PlanOptions) {
   const view = resolution.state === "ready" ? resolution.view : null;
   const bytes = itemDetailPlanPdfSource(view);
   // The latest address of these bytes, read when they are loaded: a new resolution of the same copy loads nothing again.
@@ -115,8 +127,6 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const [shownView, setShownView] = useState<{ key: string; view: View; fittedByUser?: boolean }>({ key: viewKey, view: { ...FITTED, zoom: reviewZoom } });
   const current = shownView.key === viewKey ? shownView.view : { ...FITTED, zoom: reviewZoom };
   const fittedByUser = shownView.key === viewKey && !!shownView.fittedByUser;
-  const change = (next: (value: View) => View, adjusted?: boolean) =>
-    setShownView({ key: viewKey, view: next(current), fittedByUser: adjusted });
   useLayoutEffect(() => {
     if (shownView.key === viewKey) keepReviewZoom?.(shownView.view.zoom);
   }, [keepReviewZoom, shownView.key, shownView.view.zoom, viewKey]);
@@ -136,13 +146,28 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   // The plan's size is known once its page is read; until then the canvas is not drawn.
   const [size, setSize] = useState<{ key: string; width: number; height: number } | null>(null);
   const pageSizeAtScaleOne = size?.key === viewKey ? size : null;
+  const free = insets ?? NO_INSETS;
+  const freeWidth = Math.max(0, frameWidth - free.left - free.right);
+  const freeHeight = Math.max(0, frameSize.height - free.top - free.bottom);
+  const contained = fitFrame || insets !== undefined;
   const widthFit = pageSizeAtScaleOne ? (frameWidth > 0 ? frameWidth / pageSizeAtScaleOne.width : 0.25) : 0;
-  const fit = fitFrame && pageSizeAtScaleOne && frameSize.height > 0
-    ? Math.min(widthFit, frameSize.height / pageSizeAtScaleOne.height)
-    : widthFit;
-  const scale = fit * current.zoom;
-  const centreX = fitFrame && pageSizeAtScaleOne ? (frameWidth - pageSizeAtScaleOne.width * scale) / 2 : 0;
-  const centreY = fitFrame && pageSizeAtScaleOne ? (frameSize.height - pageSizeAtScaleOne.height * scale) / 2 : 0;
+  const liveBasis: Basis = {
+    fit: contained && pageSizeAtScaleOne && freeHeight > 0 && freeWidth > 0
+      ? Math.min(freeWidth / pageSizeAtScaleOne.width, freeHeight / pageSizeAtScaleOne.height) : widthFit,
+    x: free.left + freeWidth / 2,
+    y: free.top + freeHeight / 2,
+  };
+  const basis = current.basis ?? liveBasis;
+  const scale = basis.fit * current.zoom;
+  const centreX = contained && pageSizeAtScaleOne ? basis.x - (pageSizeAtScaleOne.width * scale) / 2 : 0;
+  const centreY = contained && pageSizeAtScaleOne ? basis.y - (pageSizeAtScaleOne.height * scale) / 2 : 0;
+  // Only a workspace keeps the member's view when its panels move; the stacked pane follows its frame as before.
+  const latestBasis = useRef(liveBasis);
+  latestBasis.current = liveBasis;
+  const keepBasis = useCallback((value: View): View => (insets !== undefined && !value.basis && pageSizeAtScaleOne
+    ? { ...value, basis: latestBasis.current } : value), [insets, pageSizeAtScaleOne]);
+  const change = (next: (value: View) => View, adjusted?: boolean) =>
+    setShownView({ key: viewKey, view: adjusted ? next(current) : keepBasis(next(current)), fittedByUser: adjusted });
   const offset = useMemo(() => ({ x: current.offset.x + centreX, y: current.offset.y + centreY }), [current.offset, centreX, centreY]);
   const reader = usePdfPage({ source, page: source ? page : null, scale, canvas, detailCanvas, frame, offset });
   const currentFailure = reader.currentFailure;
@@ -163,12 +188,12 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
       event.preventDefault();
       setShownView((value) => {
         const view = value.key === viewKey ? value.view : { ...FITTED, zoom: reviewZoom };
-        return { key: viewKey, view: { ...view, zoom: zoomedBy(view.zoom, event.deltaY < 0 ? 1.15 : 1 / 1.15) } };
+        return { key: viewKey, view: keepBasis({ ...view, zoom: zoomedBy(view.zoom, event.deltaY < 0 ? 1.15 : 1 / 1.15) }) };
       });
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [reviewZoom, viewKey]);
+  }, [keepBasis, reviewZoom, viewKey]);
 
   const pageCount = reader.pageCount ?? view?.plan.pageCount ?? null;
   const pageChoices = [...new Set([...pagesOfInterest, page])].sort((left, right) => left - right);
@@ -197,60 +222,146 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
   const pageSize = reader.size;
   const centre = useCallback((point: PdfPoint) => {
     if (!pageSize || !(scale > 0)) return;
-    const offset = { x: frameSize.width / 2 - point.x * pageSize.width * scale - centreX,
-      y: frameSize.height / 2 - point.y * pageSize.height * scale - centreY };
-    setShownView((value) => ({ key: viewKey, view: { zoom: value.key === viewKey ? value.view.zoom : reviewZoom, offset } }));
-  }, [centreX, centreY, frameSize, pageSize, reviewZoom, scale, viewKey]);
+    // A workspace brings the point to the middle of what its panels leave free, not under a panel.
+    const target = insets !== undefined ? { x: basis.x, y: basis.y } : { x: frameSize.width / 2, y: frameSize.height / 2 };
+    const offset = { x: target.x - point.x * pageSize.width * scale - centreX, y: target.y - point.y * pageSize.height * scale - centreY };
+    setShownView((value) => ({ key: viewKey, view: keepBasis({ zoom: value.key === viewKey ? value.view.zoom : reviewZoom, offset,
+      basis: value.key === viewKey ? value.view.basis : undefined }) }));
+  }, [basis.x, basis.y, centreX, centreY, frameSize, insets, keepBasis, pageSize, reviewZoom, scale, viewKey]);
   const { painted } = reader;
   const attestedAnswerId = view?.document.kind === "attested" ? view.reading?.answer?.answerId : undefined;
   const drawing = useMemo(() => attestedAnswerId ? { answerId: attestedAnswerId, canvas } : undefined, [attestedAnswerId]);
   const pageFrame = useMemo<ItemDetailPageFrame | null>(() => (pageSize && scale > 0 && !currentFailure
     ? { page, size: pageSize, geometry: reader.geometry, scale, offset, frame: frameSize, centre, painted, drawing, fittedByUser } : null),
   [centre, offset, fittedByUser, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale]);
-  const onPointerDown = (event: ReactPointerEvent) => {
-    drag.current = { x: event.clientX - current.offset.x, y: event.clientY - current.offset.y };
-  };
-  const onPointerMove = (event: ReactPointerEvent) => {
-    const start = drag.current;
-    if (start) change((value) => ({ ...value, offset: { x: event.clientX - start.x, y: event.clientY - start.y } }));
+  const pointer = {
+    onPointerDown: (event: ReactPointerEvent) => {
+      drag.current = { x: event.clientX - current.offset.x, y: event.clientY - current.offset.y };
+    },
+    onPointerMove: (event: ReactPointerEvent) => {
+      const start = drag.current;
+      if (start) change((value) => ({ ...value, offset: { x: event.clientX - start.x, y: event.clientY - start.y } }));
+    },
+    onPointerUp: () => { drag.current = null; },
+    onPointerLeave: () => { drag.current = null; },
   };
 
+  return {
+    resolution, view, page, pageCount, pageChoices, pagesOfInterest, previous, next, onPage, rendering, message, unavailable,
+    canvas, detailCanvas, frame, title, offset, pageFrame, pointer,
+    zoomOut: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1 / 1.25) })),
+    zoomReset: () => change((value) => ({ ...value, zoom: 1 })),
+    zoomIn: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1.25) })),
+    fit: () => change(() => FITTED, true),
+  };
+}
+
+export type ItemDetailPlan = ReturnType<typeof useItemDetailPlan>;
+
+/** The page drawn and what is laid over it: it takes the pointer (drag pans, Ctrl/⌘ + wheel zooms). */
+export function ItemDetailPlanFrame({ plan, layer, className, children }: {
+  plan: ItemDetailPlan;
+  /** What the caller draws over the page, once it is drawn, in the page's own frame (it zooms and pans with it). */
+  layer?: (frame: ItemDetailPageFrame) => ReactNode;
+  className?: string;
+  /** What sits on the frame, not on the page (a message). */
+  children?: ReactNode;
+}) {
+  const { view, page, offset, pageFrame } = plan;
+  return (
+    <div ref={plan.frame} data-testid="poste-detail-plan" className={cn("relative min-h-[20rem] flex-1 cursor-grab overflow-hidden", className)}
+      {...plan.pointer}>
+      <div className="absolute left-0 top-0" style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>
+        <canvas ref={plan.canvas} aria-label={view ? `${view.plan.name}, page ${page}` : undefined} role="img" className="block bg-paper shadow-sm" />
+        <canvas ref={plan.detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
+        {layer && pageFrame ? layer(pageFrame) : null}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** The pages worth turning to, with the previous and next ones. */
+export function ItemDetailPlanPages({ plan, className }: { plan: ItemDetailPlan; className?: string }) {
+  const { onPage, view, previous, next, page, pageChoices, pagesOfInterest, pageCount } = plan;
+  if (!view || !onPage) return null;
+  return (
+    <nav aria-label="Pages du plan" className={cn("flex items-center gap-1", className)}>
+      <Button size="icon-xs" variant="ghost" aria-label="Page précédente" disabled={previous === undefined}
+        onClick={() => { if (previous !== undefined) onPage(previous); }}>
+        <ChevronLeft className="size-4" />
+      </Button>
+      <label className="sr-only" htmlFor="poste-detail-page">Page affichée</label>
+      <NativeSelect id="poste-detail-page" size="sm" className="w-28" value={String(page)} onChange={(event) => onPage(Number(event.target.value))}>
+        {pageChoices.map((choice) => (
+          <option key={choice} value={choice}>{`Page ${choice}`}{pagesOfInterest.includes(choice) ? " ●" : ""}</option>
+        ))}
+      </NativeSelect>
+      <span className="whitespace-nowrap text-xs text-muted-foreground">{pageCount ? `sur ${pageCount}` : ""}</span>
+      <Button size="icon-xs" variant="ghost" aria-label="Page suivante" disabled={next === undefined}
+        onClick={() => { if (next !== undefined) onPage(next); }}>
+        <ChevronRight className="size-4" />
+      </Button>
+    </nav>
+  );
+}
+
+/**
+ * Why the page is not shown (no plan, an error, a copy not served), with « Réessayer » after a failure that may pass and
+ * what is known of an unavailable plan. `onRetry` says where the keyboard waits while the plan is read again.
+ */
+export function ItemDetailPlanMessage({ plan, onRetry }: { plan: ItemDetailPlan; onRetry?: () => void }) {
+  const { message, resolution, view, unavailable } = plan;
+  if (message === null) return null;
+  return (
+    <>
+      <p className="font-medium text-foreground">{message}</p>
+      {resolution.state === "error" && resolution.retry ? (
+        <Button size="xs" variant="outline" className="mt-2" onClick={() => {
+          onRetry?.();
+          resolution.retry?.();
+        }}>Réessayer</Button>
+      ) : null}
+      {view && unavailable ? (
+        <p className="text-xs text-muted-foreground">
+          {view.plan.name}{view.plan.generation ? ` · génération ${view.plan.generation}` : ""}
+          {view.reading?.finishedAt && READ_TO_THE_END.has(view.reading.status)
+            ? ` · lu le ${formatItemDetailDate(view.reading.finishedAt)}` : ""}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/** The plan in one column: its name, pages and zoom above the frame (the atelier's proof and count review). */
+export function ItemDetailPlanPane({ tools, layer, frameClassName, requestedMissing, ...options }: PlanOptions & {
+  requestedMissing: boolean;
+  frameClassName?: string;
+  /** Commands of the caller in the plan's toolbar, after the zoom. */
+  tools?: ReactNode;
+  /** What the caller draws over the page, once it is drawn, in the page's own frame (it zooms and pans with it). */
+  layer?: (frame: ItemDetailPageFrame) => ReactNode;
+}) {
+  const plan = useItemDetailPlan(options);
+  const { view, resolution, rendering, message } = plan;
   return (
     <section aria-label="Plan du poste" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-subtle">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2">
-        <span ref={title} tabIndex={-1} className="min-w-0 truncate text-sm font-medium text-foreground" title={view?.plan.name}>
+        <span ref={plan.title} tabIndex={-1} className="min-w-0 truncate text-sm font-medium text-foreground" title={view?.plan.name}>
           {view?.plan.name ?? (resolution.state === "loading" ? "Plan…" : "Plan")}
         </span>
-        {view && onPage ? (
-          <nav aria-label="Pages du plan" className="flex items-center gap-1">
-            <Button size="icon-xs" variant="ghost" aria-label="Page précédente" disabled={previous === undefined}
-              onClick={() => { if (previous !== undefined) onPage(previous); }}>
-              <ChevronLeft className="size-4" />
-            </Button>
-            <label className="sr-only" htmlFor="poste-detail-page">Page affichée</label>
-            <NativeSelect id="poste-detail-page" size="sm" className="w-28" value={String(page)} onChange={(event) => onPage(Number(event.target.value))}>
-              {pageChoices.map((choice) => (
-                <option key={choice} value={choice}>{`Page ${choice}`}{pagesOfInterest.includes(choice) ? " ●" : ""}</option>
-              ))}
-            </NativeSelect>
-            <span className="whitespace-nowrap text-xs text-muted-foreground">{pageCount ? `sur ${pageCount}` : ""}</span>
-            <Button size="icon-xs" variant="ghost" aria-label="Page suivante" disabled={next === undefined}
-              onClick={() => { if (next !== undefined) onPage(next); }}>
-              <ChevronRight className="size-4" />
-            </Button>
-          </nav>
-        ) : null}
+        <ItemDetailPlanPages plan={plan} />
         <div role="toolbar" aria-label="Zoom du plan" className="ml-auto flex min-w-0 flex-wrap items-center gap-1">
-          <Button size="icon-xs" variant="outline" aria-label="Zoom arrière" onClick={() => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1 / 1.25) }))}>
+          <Button size="icon-xs" variant="outline" aria-label="Zoom arrière" onClick={plan.zoomOut}>
             <Minus className="size-4" />
           </Button>
-          <Button size="xs" variant="outline" onClick={() => change((value) => ({ ...value, zoom: 1 }))}>100 %</Button>
-          <Button size="icon-xs" variant="outline" aria-label="Zoom avant" onClick={() => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1.25) }))}>
+          <Button size="xs" variant="outline" onClick={plan.zoomReset}>100 %</Button>
+          <Button size="icon-xs" variant="outline" aria-label="Zoom avant" onClick={plan.zoomIn}>
             <Plus className="size-4" />
           </Button>
-          <Button size="xs" variant="ghost" onClick={() => change(() => FITTED, true)}><Maximize2 className="mr-1 size-4" />Ajuster</Button>
+          <Button size="xs" variant="ghost" onClick={plan.fit}><Maximize2 className="mr-1 size-4" />Ajuster</Button>
           {tools}
-          {fitFrame ? <span className="ml-1 size-4 shrink-0">
+          {options.fitFrame ? <span className="ml-1 size-4 shrink-0">
             {rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}
           </span> : rendering ? <Spinner aria-label="Rendu du plan" className="ml-1 size-4" /> : null}
         </div>
@@ -260,41 +371,19 @@ export function ItemDetailPlanPane({ resolution, page, requestedMissing, pagesOf
           La page demandée n’existe pas sur ce plan : la première page est affichée.
         </p>
       ) : null}
-      <div ref={frame} data-testid="poste-detail-plan" className={cn("relative min-h-[20rem] flex-1 cursor-grab overflow-hidden", frameClassName)}
-        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={() => { drag.current = null; }}
-        onPointerLeave={() => { drag.current = null; }}>
-        <div className="absolute left-0 top-0" style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>
-          <canvas ref={canvas} aria-label={view ? `${view.plan.name}, page ${page}` : undefined} role="img" className="block bg-paper shadow-sm" />
-          <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
-          {layer && pageFrame ? layer(pageFrame) : null}
-        </div>
+      <ItemDetailPlanFrame plan={plan} layer={layer} className={frameClassName}>
         {message !== null ? (
           <div className="absolute inset-0 flex items-start justify-center p-6">
             <div role="status" className="max-w-md space-y-1 rounded-control border border-border bg-surface p-4 text-sm shadow-sm">
-              <p className="font-medium text-foreground">
-                {message}
-              </p>
-              {resolution.state === "error" && resolution.retry ? (
-                // The button goes with the error: the keyboard waits on the plan's name, read when the plan is.
-                <Button size="xs" variant="outline" className="mt-2" onClick={() => {
-                  title.current?.focus({ preventScroll: true });
-                  resolution.retry?.();
-                }}>Réessayer</Button>
-              ) : null}
-              {view && unavailable ? (
-                <p className="text-xs text-muted-foreground">
-                  {view.plan.name}{view.plan.generation ? ` · génération ${view.plan.generation}` : ""}
-                  {view.reading?.finishedAt && READ_TO_THE_END.has(view.reading.status)
-                    ? ` · lu le ${formatItemDetailDate(view.reading.finishedAt)}` : ""}
-                </p>
-              ) : null}
+              {/* The button goes with the error: the keyboard waits on the plan's name, read when the plan is. */}
+              <ItemDetailPlanMessage plan={plan} onRetry={() => plan.title.current?.focus({ preventScroll: true })} />
             </div>
           </div>
         ) : null}
         {resolution.state === "loading" ? (
           <p className="absolute left-3 top-3 flex items-center gap-2 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement du plan…</p>
         ) : null}
-      </div>
+      </ItemDetailPlanFrame>
     </section>
   );
 }

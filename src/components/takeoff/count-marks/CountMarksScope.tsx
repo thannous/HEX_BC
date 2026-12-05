@@ -242,7 +242,7 @@ export function useCountMarks() {
 const newKey = () => crypto.randomUUID();
 
 export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiven, reader: given, onSaved, readOnly = false, revisionVersion, sentRevision,
-  onRefused, showPage, symbolSearchItemId, children }: {
+  onRefused, showPage, symbolSearchItemId, defaultPanelOpen = true, children }: {
   projectId: string;
   answer: CountMarksAnswer | null;
   page: number;
@@ -268,6 +268,8 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   /** Shows another page of the plan (the question of a refusal names marks of the refused gesture's page). */
   showPage?: (page: number) => void;
   symbolSearchItemId?: string;
+  /** Whether the panel of the marks starts open: a workspace keeps it folded until its tool or a gesture opens it. */
+  defaultPanelOpen?: boolean;
   children: ReactNode;
 }) {
   const reader = useMemo(() => given ?? createCountMarksReader(projectId), [given, projectId]);
@@ -306,7 +308,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const [historyVersion, setHistoryVersion] = useState(0);
   const [refused, setRefused] = useState(false);
   const [dialog, setDialog] = useState<CountMarksDialog>(null);
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(defaultPanelOpen);
   // The items a mark of this answer may be given to: the other items of its reading, read from the server when the member
   // first asks to give one (whatever the table of items shows).
   const [destinations, setDestinations] = useState<Record<string, CountMarksTarget[]>>({});

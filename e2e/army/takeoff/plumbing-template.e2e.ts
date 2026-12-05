@@ -564,11 +564,13 @@ describe("Gabarits personnels de postes", () => {
       await waitForHydration(browser);
       await screen.getByRole("link", `Détail de « ${label} » sur le plan`, exact).click();
       await expect(screen.getByRole("img", `${planName}, page 2`, exact)).toBeVisible({ timeout: 30_000 });
-      const proofToggle = detail.getByRole("button", "Preuve", exact);
-      if (await proofToggle.count() && await proofToggle.getAttribute("aria-expanded") === "false") {
-        await proofToggle.click();
-      }
+      // A narrow workspace folds the « Poste » panel into a sheet: it is opened when folded.
+      const posteToggle = detail.getByRole("button", "Poste", exact);
+      if (await posteToggle.getAttribute("aria-expanded") === "false") await posteToggle.click();
       await expect(evidence.getByRole("heading", label, exact)).toBeVisible();
+      // What is known of the bytes shown is in the panel's « Source » disclosure.
+      const source = browser.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Source")');
+      if (!await evidence.getByText("Octets lus par cette analyse", { exact: false }).isVisible()) await source.click();
       await expect(evidence.getByText("Octets lus par cette analyse, servis et vérifiés (empreinte conforme).",
         { exact: false })).toBeVisible();
     };
