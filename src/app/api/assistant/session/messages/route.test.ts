@@ -3,9 +3,10 @@ import { z } from "zod";
 
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(), access: vi.fn(), model: vi.fn(), session: vi.fn(), readLine: vi.fn(), readCctp: vi.fn(), prepareMaterial: vi.fn(),
-  takeoffRight: vi.fn(),
+  takeoffRight: vi.fn(), takeoffEnabled: vi.fn(),
 }));
 vi.mock("@/lib/assistant/takeoff-review-server", () => ({ readAssistantTakeoffRight: mocks.takeoffRight, readAssistantTakeoffGaps: vi.fn() }));
+vi.mock("@/lib/takeoff/feature-flags", async (original) => ({ ...await original<object>(), isTakeoffEnabled: mocks.takeoffEnabled }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: mocks.authenticate }));
 vi.mock("@/lib/assistant/conversation", async (original) => ({ ...await original<object>(), resolveAssistantAccess: mocks.access }));
 vi.mock("@/lib/assistant/model", async (original) => ({ ...await original<object>(), createAssistantModel: mocks.model }));
@@ -48,6 +49,7 @@ beforeEach(() => {
   vi.stubEnv("CI", "");
   vi.stubEnv("VERCEL", "");
   mocks.authenticate.mockResolvedValue(member);
+  mocks.takeoffEnabled.mockResolvedValue(true);
   mocks.access.mockResolvedValue({ source: "chatgpt_plan", preferences: { model: "fixture-model", reasoningEffort: null } });
   mocks.readCctp.mockResolvedValue(report);
   mocks.session.mockImplementation(async (context: { kind: string }) => context.kind === "materials"
@@ -81,13 +83,32 @@ it("opens the CCTP review read for the open estimate of the conversation's affai
   script = { call: ["revoir_exigences_cctp", {}], answer: ({ items }) => `${(items as unknown[]).length} exigence sans lien.` };
   const sent = await events(await ask({ content: "Que reste-t-il à couvrir du CCTP ?", context: { kind: "estimate", versionId },
     page: "estimate", selectedLineId: null }));
-  expect(offered).toEqual(["lire_ligne_devis", "lire_ligne_selectionnee", "revoir_exigences_cctp"]);
+  expect(offered).toEqual(["lire_ligne_devis", "lire_page_assistant", "lire_ligne_selectionnee", "revoir_exigences_cctp"]);
   expect(instructions).toContain("appelle revoir_exigences_cctp");
   expect(mocks.readCctp).toHaveBeenCalledExactlyOnceWith(member, versionId, {}, projectId, expect.any(AbortSignal));
   expect(sent.filter(({ type }) => type === "workflow")).toEqual([{
     type: "workflow", id: expect.any(String), workflow: { kind: "cctp", versionId, report, openFirst: false },
   }]);
   expect(sent.at(-1)).toMatchObject({ type: "done", error: null, message: { content: "1 exigence sans lien.", status: "complete" } });
+});
+
+it("keeps guide links for the open page and strips a destination the guide did not offer", async () => {
+  script = { call: ["lire_page_assistant", {}], answer: ({ lien }) => `${lien} [[page:prix|Lien inventé]]` };
+  const context = { kind: "project", projectId, screen: { screen: "affaire" } };
+  const sent = await events(await ask({ content: "Que faire après avoir vérifié ces plans ?", context, page: "affairePlans" }));
+  expect(instructions).toContain("appelle lire_page_assistant");
+  expect(sent.at(-1)).toMatchObject({ type: "done", error: null,
+    message: { content: "[[page:metre|Métrés de l’affaire]] Lien inventé (source non vérifiée)", status: "complete" } });
+});
+
+it("guides the member without a Métrés link when their tenant has no takeoff module", async () => {
+  mocks.takeoffEnabled.mockResolvedValue(false);
+  script = { call: ["lire_page_assistant", {}], answer: ({ description }) => String(description) };
+  const sent = await events(await ask({ content: "Comment démarrer ?", page: "project",
+    context: { kind: "project", projectId, screen: { screen: "affaire" } } }));
+  expect(sent.at(-1)).toMatchObject({ type: "done", error: null, message: {
+    content: "Vérifiez les pièces de l’affaire avant d’ouvrir un devis.", status: "complete",
+  } });
 });
 
 it("stages one material draft checked against the member's question, never against the model's words", async () => {
@@ -100,7 +121,7 @@ it("stages one material draft checked against the member's question, never again
   const args = { intention: "nouvelle_demande", lines: [{ productType: "Coude", quantity: 12, dimension: "DN 50" }] };
   script = { call: ["preparer_demande_materiel", args], answer: ({ message }) => String(message) };
   const sent = await events(await ask({ content, context: { kind: "materials", projectId }, page: "materials", materialDraftOnPage: true }));
-  expect(offered).toEqual(["preparer_demande_materiel"]);
+  expect(offered).toEqual(["lire_page_assistant", "preparer_demande_materiel"]);
   expect(mocks.prepareMaterial).toHaveBeenCalledExactlyOnceWith(member, projectId, args, content);
   expect(sent.filter(({ type }) => type === "workflow").map(({ workflow }) => workflow)).toEqual([{ kind: "material", projectId, draft }]);
 });

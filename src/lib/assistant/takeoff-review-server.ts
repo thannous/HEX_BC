@@ -1,9 +1,11 @@
 import "server-only";
 
+import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
+import { itemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
 import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS } from "@/lib/takeoff/item-table-labels";
-import { readAffaireItemTable, readItemReviewRight, type ItemTableQuery } from "@/lib/takeoff/item-table-server";
+import { loadItemLines, readAffaireItemTable, readItemReviewRight, type ItemTableQuery } from "@/lib/takeoff/item-table-server";
 
 import { AssistantToolError } from "./loop";
 
@@ -21,6 +23,15 @@ const normalizeSection = (value: string) => value.trim().normalize("NFD").replac
 export async function readAssistantTakeoffRight(context: Pick<AuthenticatedTenantContext, "tenantId">, projectId: string) {
   if (!await isTakeoffEnabled(context.tenantId)) return null;
   return readItemReviewRight(projectId);
+}
+
+/** Read the DPGF amount from the affaire under the current member’s rights. The model supplies neither an item nor a quantity. */
+export async function readAssistantTakeoffDpgf(projectId: string, itemId: string) {
+  const access = await requireAffaireAccess(projectId, "read");
+  const { lines: [line] } = await loadItemLines(access, { scope: { kind: "affaire" }, itemIds: [itemId] });
+  const proposal = line ? itemDpgfProposal(line) : null;
+  if (!proposal || !line) throw new AssistantToolError("Aucune quantité DPGF disponible à proposer sur ce poste sans mesure ni saisie.");
+  return { proposal, canEnter: line.eligibility.enter_quantity.eligible };
 }
 
 /**
