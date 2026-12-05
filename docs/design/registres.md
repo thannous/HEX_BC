@@ -16,7 +16,7 @@ La direction « Papier & instruments » a deux registres. Un écran en choisit u
 |---|---|
 | `StateSign` (`ui/state-sign`) | Un état : validé, proposé, bloquant, saisie manuelle. Toujours à côté de son mot. |
 | `Badge` (`ui/badge`) | Une étiquette d'état ou de catégorie : fond teinté, texte sombre de la même teinte. |
-| `KeyFigure` (`ui/key-figure`) | Le chiffre clé d'une carte ou d'un panneau, avec sa ligne méta, son unité et sa note ; `tone` s'il dit un état. |
+| `KeyFigure` (`ui/key-figure`) | Le chiffre clé d'une carte ou d'un panneau, avec sa ligne méta, son unité et sa note ; `tone` s'il dit un état. Sans chiffre (`null` ou « — »), un tiret discret, unité à côté. |
 | `KeyFigureGrid` (`ui/key-figure-grid`) | Les chiffres d'une période, filets entre eux. |
 | `StackedBar` (`ui/stacked-bar`) | Les parts d'un total sur un filet de 6 px, nommé et décrit ; `StackedBarSwatch` pour sa légende. |
 | `RegisterPageHeader` (`ui/register-page-header`) | L'en-tête d'une page de synthèse : méta, titre, étiquette, actions. |
