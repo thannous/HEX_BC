@@ -310,6 +310,15 @@
   rotate: -90deg;
 }
 
+/* A locked panel keeps its state: its heading stays reachable but does not invite a press. */
+.panelToggle[data-disabled] {
+  cursor: not-allowed;
+}
+
+.panelToggle[data-disabled] .panelChevron {
+  opacity: 0.5;
+}
+
 .panelActions {
   display: flex;
   flex: none;
@@ -625,6 +634,12 @@ a.tab {
 
 /* The pressed tool is ink: the active tool of a group, or a tool button the screen marks pressed. */
 .tool:is([data-pressed], [aria-pressed="true"]) {
+  background: var(--action-primary);
+  color: var(--action-primary-foreground);
+}
+
+/* A tool that opens a panel is a disclosure, not a toggle: ink too while its panel is open. */
+.tool[aria-expanded="true"] {
   background: var(--action-primary);
   color: var(--action-primary-foreground);
 }

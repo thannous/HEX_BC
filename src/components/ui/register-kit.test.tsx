@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { Button } from "@/components/ui/button";
 import { DefinitionList } from "@/components/ui/definition-list";
 import { KeyFigure } from "@/components/ui/key-figure";
 import { OneLine } from "@/components/ui/one-line";
@@ -74,6 +75,20 @@ describe("DefinitionList", () => {
     expect(list.tagName).toBe("DL");
     expect(within(list).getAllByRole("definition")).toHaveLength(3);
     expect(within(list).getByRole("link", { name: "P-201, p. 2" })).toBeInTheDocument();
+  });
+
+  it("tells each value's tone as data, the value to check apart from the others", () => {
+    render(<DefinitionList items={[{ term: "Mesuré", value: "48,60 ml" }, { term: "Écart", value: "+2,60 ml", tone: "warning" }]} />);
+    expect(screen.getAllByRole("definition").map((value) => [value.textContent, value.dataset.tone]))
+      .toEqual([["48,60 ml", "default"], ["+2,60 ml", "warning"]]);
+  });
+});
+
+describe("Button", () => {
+  it("tells its variant as data: the screen's ink action is read without its classes", () => {
+    render(<><Button>Envoyer</Button><Button variant="outline">Annuler</Button></>);
+    expect(screen.getByRole("button", { name: "Envoyer" })).toHaveAttribute("data-variant", "primary");
+    expect(screen.getByRole("button", { name: "Annuler" })).toHaveAttribute("data-variant", "outline");
   });
 });
 

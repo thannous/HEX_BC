@@ -221,6 +221,39 @@ describe("WorkspacePanel", () => {
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
+
+  it("keeps a locked panel as it is, its heading reachable and saying why it does not act", async () => {
+    const user = userEvent.setup();
+    const onCollapsedChange = vi.fn();
+    const reason = "Indisponible pendant le suivi d’une conduite.";
+    const { rerender } = render(<>
+      <WorkspacePanel title="Réglages" collapsed={false} onCollapsedChange={onCollapsedChange} locked={reason}>réglages</WorkspacePanel>
+      <WorkspacePanel title="Postes" collapsed onCollapsedChange={onCollapsedChange} locked={reason}>postes</WorkspacePanel>
+    </>);
+    const settings = screen.getByRole("button", { name: "Réglages" });
+    const posts = screen.getByRole("button", { name: "Postes" });
+    for (const toggle of [settings, posts]) {
+      expect(toggle).toHaveAttribute("aria-disabled", "true");
+      expect(toggle).toHaveAccessibleDescription(reason);
+    }
+    await user.tab();
+    expect(settings).toHaveFocus();
+    await user.click(settings);
+    await user.keyboard("{Enter}");
+    await user.click(posts);
+    expect(settings).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("réglages")).toBeVisible();
+    expect(posts).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("postes")).not.toBeVisible();
+    expect(onCollapsedChange).not.toHaveBeenCalled();
+
+    rerender(<WorkspacePanel title="Postes" collapsed onCollapsedChange={onCollapsedChange}>postes</WorkspacePanel>);
+    const unlocked = screen.getByRole("button", { name: "Postes" });
+    expect(unlocked).not.toHaveAttribute("aria-disabled");
+    expect(unlocked).not.toHaveAccessibleDescription();
+    await user.click(unlocked);
+    expect(onCollapsedChange).toHaveBeenCalledWith(false);
+  });
 });
 
 describe("WorkspaceTabs", () => {
@@ -369,6 +402,30 @@ describe("Workspace slots of the register kit", () => {
       </WorkspaceToolbar>,
     );
     expect(screen.getByRole("button", { name: "Assistant" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("announces a tool that opens a panel as the disclosure of that panel, not as pressed", async () => {
+    const user = userEvent.setup();
+    function Panelled() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <>
+          <WorkspaceToolbar label="Outils du plan">
+            <WorkspaceToolButton label="Repères" icon={<Maximize aria-hidden="true" />} expanded={open} controls="reperes"
+              onClick={() => setOpen(!open)} />
+          </WorkspaceToolbar>
+          <section id="reperes" aria-label="Repères" hidden={!open}>Liste des repères</section>
+        </>
+      );
+    }
+    render(<Panelled />);
+    const tool = screen.getByRole("button", { name: "Repères" });
+    expect(tool).toHaveAttribute("aria-expanded", "false");
+    expect(tool).not.toHaveAttribute("aria-pressed");
+    expect(document.getElementById(tool.getAttribute("aria-controls")!)).not.toBeVisible();
+    await user.click(tool);
+    expect(tool).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(tool.getAttribute("aria-controls")!)).toBeVisible();
   });
 });
 

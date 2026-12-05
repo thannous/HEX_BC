@@ -21,6 +21,9 @@ export type WorkspacePanelProps = {
   /** Controls the collapse from the screen, e.g. to open the properties when something is selected. */
   collapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
+  /** Keeps the panel as it is, open or collapsed, and says why, e.g. while a task on the plan needs it so: its
+   *  heading button stays reachable, announced disabled, with this reason as its description and tooltip. */
+  locked?: string;
   /** Buttons beside the heading (filter, add…). They stay visible while the panel is collapsed. */
   actions?: React.ReactNode;
   /** A count beside the title, « 2 / 4 »: it describes the collapse button without renaming it. When the count
@@ -92,6 +95,7 @@ export function WorkspacePanel({
   defaultCollapsed = false,
   collapsed,
   onCollapsedChange,
+  locked,
   actions,
   count,
   footer,
@@ -103,6 +107,7 @@ export function WorkspacePanel({
 }: Readonly<WorkspacePanelProps>) {
   const headingId = React.useId();
   const countId = React.useId();
+  const lockId = React.useId();
   const stored = useStoredCollapsed(persistKey);
   const narrow = useWorkspaceNarrow();
   const [localChoice, setLocalChoice] = React.useState<boolean | null>(null);
@@ -112,6 +117,7 @@ export function WorkspacePanel({
   const Heading = headingLevel === 2 ? "h2" : "h3";
   // Zero is a count worth showing.
   const hasCount = count !== undefined && count !== null && count !== false && count !== "";
+  const describedBy = [hasCount ? countId : null, locked ? lockId : null].filter(Boolean).join(" ") || undefined;
 
   const onOpenChange = (open: boolean) => {
     const next = !open;
@@ -126,6 +132,7 @@ export function WorkspacePanel({
     <Collapsible
       open={!isCollapsed}
       onOpenChange={onOpenChange}
+      disabled={Boolean(locked)}
       render={landmark === "complementary" ? <aside /> : <section />}
       aria-labelledby={headingId}
       tabIndex={-1}
@@ -134,12 +141,13 @@ export function WorkspacePanel({
     >
       <div className={styles.panelHeader}>
         <Heading id={headingId} className={styles.panelHeading}>
-          <CollapsibleTrigger className={styles.panelToggle} aria-describedby={hasCount ? countId : undefined}>
+          <CollapsibleTrigger className={styles.panelToggle} aria-describedby={describedBy} title={locked || undefined}>
             <span className={styles.panelTitle}>{title}</span>
             <ChevronDown aria-hidden="true" className={cn(styles.panelChevron, "size-4")} />
           </CollapsibleTrigger>
         </Heading>
         {hasCount ? <span id={countId} className={styles.panelCount}>{count}</span> : null}
+        {locked ? <span id={lockId} hidden>{locked}</span> : null}
         {actions ? <div className={styles.panelActions}>{actions}</div> : null}
       </div>
       <CollapsiblePanel keepMounted className={cn(styles.panelBody, bodyClassName)}>
