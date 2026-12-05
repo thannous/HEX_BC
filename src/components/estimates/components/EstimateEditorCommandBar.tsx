@@ -3,7 +3,7 @@
 import { MissingPriceOutline, type MissingPriceOutlineProps } from "@/components/estimates/components/MissingPriceOutline";
 import { EstimateColumnOrderControls } from "@/components/estimates/components/EstimateColumnOrderControls";
 import { EstimateBulkSelectionBar, type BulkMoveDestination, type EstimateCategory, type LaborRole } from "@/components/estimates/components/EstimateBulkSelectionBar";
-import { positionToolbarPanel } from "./position-toolbar-panel";
+import { positionToolbarPanel, TOOLBAR_PANEL_ROOM_CLASS } from "./position-toolbar-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -96,7 +96,7 @@ const DISPLAY_PANEL_ID = "estimate-editor-display-panel";
 const CONTROLS_PANEL_ID = "estimate-editor-controls-panel";
 /** Menus opened from the right-hand end of the toolbar (the search field takes the free width): aligned to their button's right edge. */
 const RIGHT_PANEL_CLASS =
-  "absolute right-0 top-full z-40 mt-2 max-h-[min(620px,calc(100vh-120px))] w-[min(380px,calc(100vw-32px))] overflow-y-auto rounded-card border border-border bg-surface p-4 shadow-dropdown";
+  `absolute right-0 top-full z-40 mt-2 ${TOOLBAR_PANEL_ROOM_CLASS} w-[min(380px,calc(100vw-32px))] overflow-y-auto rounded-card border border-border bg-surface p-4 shadow-dropdown`;
 const SECTION_STACK_CLASS =
   "[&>section+section]:mt-4 [&>section+section]:border-t [&>section+section]:border-border [&>section+section]:pt-4";
 
