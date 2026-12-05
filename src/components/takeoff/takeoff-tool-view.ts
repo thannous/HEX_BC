@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect } from "react";
 
 import type { ItemTemplatePreviewTarget } from "@/lib/assistant/item-template-contract";
+import type { ItemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
 import type { ItemListTemplatePreview } from "@/lib/takeoff/item-list-template-contracts";
 import type { ItemSetAsideReason } from "@/lib/takeoff/item-table";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
@@ -25,7 +26,7 @@ export type TakeoffToolDecision = { shown: true } | { shown: false; pending: boo
 export const TAKEOFF_TOOL_GESTURES = ["accept_measured", "set_aside", "enter_quantity"] as const;
 export type TakeoffToolGesture = (typeof TAKEOFF_TOOL_GESTURES)[number];
 /** A value a confirmation starts with: the dialog ignores one it does not offer (a reason off its list, a quantity not whole). */
-export type TakeoffToolPrefill = { reason?: ItemSetAsideReason; quantity?: number };
+export type TakeoffToolPrefill = { reason?: ItemSetAsideReason; quantity?: number; dpgf?: ItemDpgfProposal };
 
 /**
  * Where the detail stands in its list, the frozen filtered queue of the table: the item's place (from 0) and the list's

@@ -1697,6 +1697,19 @@
         "Avant l’application, chacun des huit textes remplacés figurait exactement une fois dans private.canonical_estimate_batch_operations et public.commit_estimate_batch. Après, les deux définitions acceptent item_type et la section convertie reçoit une majoration de 1. Propriétaire, SECURITY DEFINER, search_path et droits EXECUTE sont identiques au relevé préalable. Les vérifications se sont limitées à des lectures.",
         "Le conseiller de sécurité donne les mêmes 183 résultats avant et après (45 INFO, 138 WARN)."
       ]
+    },
+    {
+      "date": "2026-12-05",
+      "title": "Métré · confirmation de la référence DPGF (PR #991)",
+      "migrations": [
+        "20261205115406_confirm_takeoff_dpgf_reference"
+      ],
+      "checks": [
+        "La PR #991 a été fusionnée dans main au commit 016847abb. Les 5 607 octets du SQL correspondent au manifeste (SHA-256 58f4099609a2d96ce29078905bd18221f85126e9f0f41329e87def34d3e873dc). https://github.com/thannous/HEX_BC/pull/991",
+        "Le registre partagé est passé de 522 à 523 entrées. La version 20261205125613 contient le SQL fusionné en un bloc de même longueur et de même empreinte. Les empreintes des 522 entrées précédentes sont identiques.",
+        "Le propriétaire, SECURITY DEFINER, search_path et les droits EXECUTE de public.review_takeoff_items sont identiques au relevé préalable. La fonction publique vérifie la référence DPGF et les repères vérifiés. Le corps du rédacteur existe à l’identique dans private.write_takeoff_item_review et seul son propriétaire peut l’exécuter.",
+        "Les avis de sécurité renvoyés par le connecteur Supabase étaient identiques avant et après l’application (1 INFO, 3 WARN)."
+      ]
     }
   ]
 }

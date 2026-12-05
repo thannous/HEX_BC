@@ -35,6 +35,7 @@ import {
 import type { Poste } from "@/lib/takeoff/poste-list";
 import { readPlanAgainstItemList } from "@/lib/takeoff/poste-reading";
 import { controlledPosteCall } from "@/lib/takeoff/poste-reading.test-fixtures";
+import { applyTakeoffPreparationProposal } from "@/lib/takeoff/preparation-assistance";
 import { loadPlanReadingReferences } from "@/lib/takeoff/preparation-reference-loader";
 import { TakeoffExchangeSchema } from "@/lib/takeoff/schemas";
 
@@ -57,19 +58,33 @@ type Cctp = { form: "pdf" | "text"; figures?: CctpFigures };
  * The job's plan and the written pieces of a preparation that retained a DPGF in CSV, an annex in text (the forms an
  * adapter recopies into its request as text) and a CCTP, loaded as the worker loads them.
  */
-async function sourceFile(cctp: Cctp) {
+async function sourceFile(cctp: Cctp, proposedCount?: number) {
   const plan = await fictionalPlan(2);
   const dossier = fictionalDossier({ tenantId: TENANT, projectId: PROJECT, planSetId: "plan-set" },
     { plan, pieces: [await fictionalDpgf("csv"), fictionalAnnex(), await fictionalCctp(cctp.form, cctp.figures)] });
   const preparationSnapshot = fictionalPreparationSnapshot(dossier.sources);
+  if (proposedCount !== undefined) {
+    const { preparation } = preparationSnapshot;
+    const cctpSource = preparation.sources.find(({ kind }) => kind === "cctp")!;
+    const proposal = [`${proposedCount} bouches de soufflage`, "Bouches de soufflage DN 125", "184 m de tube", "2 480 €",
+      `${proposedCount} bouches de soufflage en Z2`, "2 480 € en R+1", "184 m de tube en Zone 2 Nord",
+      "Zone 24m de tube en PVC", "Dans la zone 6u pour les gaines", `Dans le bâtiment ${proposedCount} bouches de soufflage`];
+    const accepted = applyTakeoffPreparationProposal({ ...preparation,
+      scope: { ...preparation.scope, levels: ["R+1 à R+3", "R+1 et R+2"], zones: ["Z2", "Z2 et Z3"],
+        exclusions: ["Zone 2 Nord", "Locaux techniques du R+1"], confirmed: false },
+    }, { id: "portee-cvc", field: "scope.inclusions", values: proposal, source_document_ids: [cctpSource.document_id],
+      explanation: "Périmètre fictif proposé à partir du CCTP", status: "proposed" });
+    preparationSnapshot.preparation = { ...accepted, scope: { ...accepted.scope, confirmed: true } };
+    expect(preparationSnapshot.preparation.scope.inclusions).toEqual(expect.arrayContaining(proposal));
+  }
   const worker = createSupabaseFake({ tables: dossier.tables, storage: { [AFFAIRE_INTAKE_BUCKET]: dossier.download } });
   return { fileName: "Plan RDC.pdf", mimeType: "application/pdf", bytes: Uint8Array.from(plan).buffer, preparationSnapshot,
     readingReferences: await loadPlanReadingReferences({ supabase: worker.client as never, job: JOB, snapshot: preparationSnapshot }) };
 }
 
 /** Each call a reading makes, as it hands it to its job's provider. */
-async function readerCalls(path: "free extraction" | "reading by items", cctp: Cctp) {
-  const source = await sourceFile(cctp);
+async function readerCalls(path: "free extraction" | "reading by items", cctp: Cctp, proposedCount?: number) {
+  const source = await sourceFile(cctp, proposedCount);
   const calls: StructuredCallOptions<unknown>[] = [];
   if (path === "free extraction") {
     await processLevelCChunks({ supabase: {} as never, job: JOB, sourceFile: source, schemaVersion: "v1", model: "controlled",
@@ -146,6 +161,24 @@ describe("the request each provider adapter builds for a reading (M653-02)", () 
       expect(sent.texts.join("\n").split(CCTP_PRESCRIPTION)).toHaveLength(2);
       expect(sent.texts.join("\n").match(/Contenu du document \(text\/plain\)/gu)).toHaveLength(1);
     });
+  });
+
+  it.each(PATHS)("the %s through %s keeps the same request when a confirmed scope proposal changes its planned count", async (path, _adapter, request) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T10:00:00.000Z") });
+    try {
+      const [first] = await readerCalls(path, { form: "pdf" }, 24);
+      const [second] = await readerCalls(path, { form: "pdf" }, 31);
+      const before = await request(first);
+      const after = await request(second);
+      for (const hidden of ["31 bouches de soufflage", "184 m de tube", "2 480 €", "Zone 24m de tube", "zone 6u pour les gaines"]) {
+        expect(after.text).not.toContain(hidden);
+      }
+      for (const shown of ['"levels":["R+1 à R+3","R+1 et R+2"]', '"zones":["Z2","Z2 et Z3"]',
+        '"exclusions":["Zone 2 Nord","Locaux techniques du R+1"]', "Bouches de soufflage DN 125"]) expect(after.text).toContain(shown);
+      expect({ texts: after.texts, files: after.files }).toEqual({ texts: before.texts, files: before.files });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // The decisive test at each adapter: the CCTP's planned quantity and its price change, and the request does not.

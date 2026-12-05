@@ -1,5 +1,7 @@
 "use client";
 
+import { itemDpgfProposal, sameItemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
+
 import Link from "next/link";
 import useSWR from "swr";
 import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
@@ -533,6 +535,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     },
     prepare(requested, prefill) {
       if (!line || !onGesture || confirming || !offer(requested).offered) return false;
+      if (prefill?.dpgf && (requested !== "enter_quantity" || !sameItemDpgfProposal(prefill.dpgf, itemDpgfProposal(line)))) return false;
       onGesture({ gesture: requested, line, initial: null, key, prefill: prefill ?? {} });
       return true;
     },

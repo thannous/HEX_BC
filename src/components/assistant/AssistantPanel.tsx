@@ -28,7 +28,7 @@ import { AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings, type AiRequestSetti
 import { readAssistantStream, splitAssistantText } from "@/lib/assistant/client-stream";
 import { assistantContextChip } from "@/lib/assistant/dock-presentation";
 import { ASSISTANT_TAKEOFF_DECISION_TOOL } from "@/lib/assistant/takeoff-decision-contract";
-import { assistantPageForPath } from "@/lib/assistant/page-context";
+import { assistantPageDestinationLink, assistantPageForPath, assistantPageTool } from "@/lib/assistant/page-context";
 import { voiceWorkflowEventSchema } from "@/lib/assistant/voice-contract";
 import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import type { AssistantActivity, AssistantMessage } from "@/lib/assistant/threads-server";
@@ -80,8 +80,8 @@ const NEW_THREAD = "";
  * answer read. While the answer is written, or if it could not be saved, they
  * stay plain text.
  */
-export function AnswerText({ text, streaming, projectId, verified, planProof }: {
-  text: string; streaming: boolean; projectId?: string; verified: boolean; planProof?: boolean;
+export function AnswerText({ text, streaming, projectId, verified, planProof, pageGuide }: {
+  text: string; streaming: boolean; projectId?: string; verified: boolean; planProof?: boolean; pageGuide?: boolean;
 }) {
   return (
     <p className="whitespace-pre-wrap break-words text-sm leading-reading text-foreground">
@@ -99,6 +99,11 @@ export function AnswerText({ text, streaming, projectId, verified, planProof }: 
               {part.label}
             </Link>
           );
+        }
+        if (part.type === "navigation") {
+          if (!verified || !projectId || !pageGuide) return part.label;
+          const { href, label } = assistantPageDestinationLink(projectId, part.destination);
+          return <Link key={`${href}-${index}`} href={href} className="font-medium text-primary underline underline-offset-2">{label}</Link>;
         }
         if (!verified || !projectId || (part.type === "plan" && !planProof)) return part.label;
         const document = part.type === "document";
@@ -531,7 +536,8 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
             <ActivityList activity={voice.active && message.id.startsWith(VOICE_ANSWER) ? [] : message.activity} />
             {message.content ? (
               <AnswerText text={message.content} streaming={false} projectId={projectId} verified={!message.id.startsWith(LOCAL)}
-                planProof={message.activity.some(({ name, ok }) => ok && name === ASSISTANT_TAKEOFF_DECISION_TOOL)} />
+                planProof={message.activity.some(({ name, ok }) => ok && name === ASSISTANT_TAKEOFF_DECISION_TOOL)}
+                pageGuide={message.activity.some(({ name, ok }) => ok && name === assistantPageTool.name)} />
             ) : null}
             {message.status === "interrupted" ? (
               <p className="text-xs text-muted-foreground">

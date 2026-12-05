@@ -2,6 +2,8 @@ import { takeoffPaymentChoiceSchema } from "./payment-choice";
 import { markCoverageSchema, countMarkScheduleSchema } from "./count-mark-schedule";
 import { z } from "zod";
 
+import { itemDpgfProposalSchema } from "./item-dpgf-proposal";
+
 import { chatGptReasoningEffortSchema } from "@/lib/ai/chatgpt-model-preferences";
 import { ITEM_AGGREGATE_STATES, ITEM_ANSWER_OUTCOMES } from "@/lib/takeoff/item-answer-aggregation";
 import {
@@ -309,7 +311,8 @@ export const itemReviewCommandSchema = z.discriminatedUnion("gesture", [
   z.object({ ...commandBase, gesture: z.literal("enter_quantity"),
     values: z.array(z.object({ item_id: uuid, quantity: positiveQuantity, unit: entryUnit }).strict()).min(1).max(ITEM_REVIEW_LIMITS.items)
       .describe("Une valeur et une unité par poste, saisies séparément : jamais un nombre recopié sur tous."),
-    entry: quantityEntrySchema.describe("Catégorie choisie une fois pour la sélection, et sa note.") }).strict(),
+    entry: quantityEntrySchema.describe("Catégorie choisie une fois pour la sélection, et sa note."),
+    dpgf_proposal: itemDpgfProposalSchema.optional() }).strict(),
   z.object({ ...commandBase, gesture: z.literal("include_entry"), targets: z.array(itemReviewTargetSchema).length(1) }).strict(),
 ]);
 

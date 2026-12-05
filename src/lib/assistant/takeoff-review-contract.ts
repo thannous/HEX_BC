@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { itemDpgfProposalSchema } from "@/lib/takeoff/item-dpgf-proposal";
 import { ITEM_SET_ASIDE_REASONS, type ItemSetAsideReason } from "@/lib/takeoff/item-table";
 import { ITEM_SET_ASIDE_REASON_LABELS } from "@/lib/takeoff/item-table-labels";
 
@@ -70,7 +71,14 @@ export const takeoffReviewReadTool = {
   }),
 };
 
+export const takeoffDpgfProposalTool = {
+  name: "proposer_quantite_dpgf",
+  description: "Relit la quantité de référence DPGF du poste affiché sans mesure ni saisie. Présente la source DPGF et prépare la confirmation de la saisie quand la fiche le permet. N’enregistre aucune quantité.",
+  input: z.strictObject({}),
+};
+
 const prefillSchema = z.strictObject({
+  dpgf: itemDpgfProposalSchema.optional(),
   reason: z.enum(ITEM_SET_ASIDE_REASONS).optional(),
   quantity: z.number().int().positive().max(TAKEOFF_REVIEW_QUANTITY_MAX).optional(),
 });

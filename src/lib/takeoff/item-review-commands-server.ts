@@ -92,6 +92,11 @@ function assertCommandShape(command: ItemReviewCommand) {
     if (new Set(valued).size !== valued.length || valued.length !== ids.length || valued.some((id) => !ids.includes(id))) {
       invalid("Chaque poste de la sélection reçoit sa propre valeur, saisie à part.");
     }
+    const proposed = command.dpgf_proposal;
+    if (proposed && (ids.length !== 1 || command.entry.category !== "dpgf_cctp"
+      || command.values[0].quantity !== proposed.quantity || command.values[0].unit !== proposed.unit)) {
+      invalid("Confirmez la quantité DPGF d’un seul poste avec sa valeur et son unité.");
+    }
     const error = quantityEntryError(command.entry);
     if (error) invalid(error);
   }
@@ -177,9 +182,14 @@ export async function runItemReviewCommand(projectId: string, received: ItemRevi
       skipped,
       ...(command.gesture === "accept_measured" && command.quantity_choice ? { quantity_choice: command.quantity_choice } : {}),
       ...(command.gesture === "set_aside" ? { reason: command.reason, ...(command.note?.trim() ? { note: command.note.trim() } : {}) } : {}),
-      ...(command.gesture === "enter_quantity" ? { values: command.values, entry: command.entry } : {}),
+      ...(command.gesture === "enter_quantity" ? { values: command.values, entry: command.entry,
+        ...(command.dpgf_proposal ? { dpgf_proposal: command.dpgf_proposal } : {}) } : {}),
     },
   });
+  if (error?.message?.trim() === "TAKEOFF_DPGF_REFERENCE_CHANGED") {
+    throw conflict("La référence DPGF a changé ou le poste a reçu une quantité. Relisez le poste avant de confirmer.",
+      { stale: itemIds.map((itemId) => ({ itemId, label: labels.get(itemId) ?? null })) }, "TAKEOFF_DPGF_REFERENCE_CHANGED");
+  }
   if (error) reviewFailure(error);
   const answer = asRecord(data) ?? {};
   if (answer.outcome === "stale") {
