@@ -104,8 +104,8 @@
 .register-table tr[data-multiline] > :is(th, td) { padding-block: var(--space-2); vertical-align: top; }
 .register-table :is(th, td):has(> .review-diff-text, > .review-diff-changes) { white-space: normal; }
 .review-diff-text { display: block; min-width: 8rem; overflow-wrap: anywhere; }
-.review-diff-changes { display: grid; gap: 2px; min-width: 14rem; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
-.review-diff-fields { display: grid; gap: 2px; margin: var(--space-1) 0 0; font-size: var(--font-size-xs); }
+.review-diff-changes { display: grid; gap: var(--space-1); min-width: 14rem; margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.review-diff-fields { display: grid; gap: var(--space-1); margin: var(--space-1) 0 0; font-size: var(--font-size-xs); }
 .review-diff-fields > div { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); min-width: 0; }
 .review-diff-fields dt { color: var(--muted-foreground); }
 .review-diff-fields dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
