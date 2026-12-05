@@ -93,6 +93,21 @@ afterEach(() => {
 });
 
 describe("LabVerdictsScreen", () => {
+  // The second review: « Plan seul » was offered over a canvas that held only a sentence.
+  it("offers « Plan seul » only while a result's plan is shown", async () => {
+    campaignMock.mockResolvedValue({ campaign: "campagne-a", elements: [] });
+    const { unmount } = render(<LabVerdictsScreen />);
+    await waitFor(() => expect(campaignMock).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole("region", { name: "Zone jugée" })).toHaveTextContent(/\S/));
+    expect(screen.queryByRole("button", { name: "Plan seul" })).not.toBeInTheDocument();
+    unmount();
+
+    campaignMock.mockResolvedValue({ campaign: "campagne-a", elements: [element(ID_A, "Élément de A")] });
+    render(<LabVerdictsScreen />);
+    await screen.findAllByText(/Élément de A/);
+    expect(screen.getByRole("button", { name: "Plan seul" })).toBeInTheDocument();
+  });
+
   it("does not judge or undo while the selected campaign is still loading", async () => {
     const campaignB = deferred<LabCampaign>();
     campaignMock.mockImplementation((name: string) => name === "campagne-a"

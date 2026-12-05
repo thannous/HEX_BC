@@ -413,6 +413,8 @@ export function LabEssaiScreen() {
   return (
     <Workspace
       canvasLabel="Plan de l’essai"
+      // No document chosen, the canvas is only a sentence: no « Plan seul » over it.
+      planOnly={url !== null}
       canvas={(
         <LabPdfCanvas url={url} page={page} view={pdfView}
           onDocument={(value) => { pdf.current = value; setPlanLoaded(value !== null); }}
