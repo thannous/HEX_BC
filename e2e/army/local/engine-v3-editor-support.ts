@@ -21,14 +21,20 @@ import type { V3Owner } from "./engine-v3-persistence-support";
 
 export type Ui = { app: App; screen: Screen; browser: Browser };
 
-/** In the compact grid, pricing controls move into the line details menu. */
-export async function openLineStateControl(ui: Ui, title: string, label: "Taux de TVA" | "Statut de chiffrage") {
-  const control = ui.screen.getByRole("combobox", `${label} pour ${title}`, { exact: true, visible: true });
+/**
+ * A line's pricing control: inline while its designation cell is wider than 700 px, in the line details menu below
+ * (estimate-frozen.css, container estimate-designation). At 1280 px the shell's rail already brings the cell below.
+ */
+export async function revealLineControl(ui: Pick<Ui, "screen">, title: string, control: Locator) {
   if (!(await control.isVisible())) {
     await ui.screen.getByRole("button", `Details de la ligne ${title}`, { exact: true }).click();
   }
   await expect(control).toBeVisible();
   return control;
+}
+
+export async function openLineStateControl(ui: Ui, title: string, label: "Taux de TVA" | "Statut de chiffrage") {
+  return revealLineControl(ui, title, ui.screen.getByRole("combobox", `${label} pour ${title}`, { exact: true, visible: true }));
 }
 export type Envelope<T> = { ok: boolean; data: T; error?: { code: string; message: string } };
 

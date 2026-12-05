@@ -3,7 +3,8 @@
 import { useSyncExternalStore } from "react";
 
 const MOBILE_VIEWPORT_QUERY = "(max-width: 767px)";
-const WIDE_VIEWPORT_QUERY = "(min-width: 1280px)";
+// In rem, like the CSS breakpoints it mirrors (Tailwind xl, the shell sidebar): they agree at any root font size.
+const WIDE_VIEWPORT_QUERY = "(width >= 80rem)";
 
 function createMediaQueryStore(query: string) {
   return {

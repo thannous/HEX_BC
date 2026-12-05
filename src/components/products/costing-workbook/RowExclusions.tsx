@@ -427,7 +427,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
     </AlertDialog>
     <Dialog open={visible && open} onOpenChange={setOpen}>
       {dock ? (dock.workbookControls ? createPortal(composer, dock.workbookControls) : null) : (
-        <div className="pointer-events-none sticky bottom-0 z-20 mt-4 px-2 pb-[max(var(--space-4),env(safe-area-inset-bottom))] sm:px-6">
+        <div className="pointer-events-none sticky bottom-(--shell-bottom-offset) z-20 mt-4 px-2 pb-[max(var(--space-4),env(safe-area-inset-bottom))] sm:px-6">
           {composer}
         </div>
       )}

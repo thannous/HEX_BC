@@ -382,9 +382,8 @@ describe("Gabarits personnels de postes", () => {
     await browser.setViewport({ width: 390, height: 844 });
     await expect(personalTemplateLink(ui, copied)).toBeVisible();
     await expect(personalTemplateLink(ui, created)).toBeVisible();
-    expect(await browser.evaluate(() => ({
-      width: document.documentElement.clientWidth, content: document.documentElement.scrollWidth,
-    }))).toEqual({ width: 390, content: 390 });
+    // On a phone the list does not scroll sideways.
+    expect(await browser.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     const phone = await app.screenshot("ti741-gabarits-gestion-390");
     await personalTemplateLink(ui, created).click();
     const designation = line.getByRole("textbox", /^Désignation du poste /);

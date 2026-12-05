@@ -163,11 +163,22 @@ armyTest("PS53901 an article without price stays a visible missing cost until th
     await expect(notice).toHaveText("Total provisoire et incomplet : 1 fourniture sans coût.");
     const poseScreenshot = await app.screenshot("PS53901-pose-seule-editor");
     const resizeDesignation = screen.getByRole("button", "Ajuster la largeur de la colonne Désignation", { exact: true });
-    for (let step = 0; step < 6; step++) await resizeDesignation.press("Shift+ArrowLeft");
-    const designationWidth = await browser.evaluate((id) =>
-      document.querySelector(`[data-estimate-item-id="${id}"] [data-estimate-column="designation"]`)?.getBoundingClientRect().width ?? null,
+    // Narrow the designation by keyboard until the column refuses to shrink further: the natures still fit there.
+    const designationWidth = () => browser.evaluate((id) =>
+      document.querySelector(`[data-estimate-item-id="${id}"] [data-estimate-column="designation"]`)?.getBoundingClientRect().width ?? 0,
     mixed.id);
-    expect(designationWidth).toBe(220);
+    const initialWidth = await designationWidth();
+    let narrowest = initialWidth;
+    for (let step = 0; step < 40; step++) {
+      await resizeDesignation.press("Shift+ArrowLeft");
+      const width = await designationWidth();
+      if (width >= narrowest) break;
+      narrowest = width;
+    }
+    expect(narrowest).toBeGreaterThan(0);
+    expect(narrowest).toBeLessThan(initialWidth);
+    await resizeDesignation.press("Shift+ArrowLeft");
+    expect(await designationWidth()).toBe(narrowest);
     await checkVisibleNatures();
     await resizeDesignation.dblclick();
     await browser.setViewport(originalViewport);

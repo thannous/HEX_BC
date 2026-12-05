@@ -924,7 +924,7 @@ export function CostingWorkbookImport({
         className="min-w-0 gap-4"
       >
         {/* Pinned from a laptop's width: the tabs, the file read, the main action and one line of status. */}
-        <div className="space-y-2 border-b border-border bg-background pb-2 lg:sticky lg:top-15 lg:z-10 lg:pt-2">
+        <div className="space-y-2 border-b border-border bg-background pb-2 lg:sticky lg:top-(--shell-top-offset) lg:z-10 lg:pt-2">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <TabsList aria-label="Type d’import" variant="line" className="h-auto! max-w-full flex-wrap justify-start p-0">
               <TabsTrigger value="articles" disabled={locked && supplierMode} aria-describedby={waitingFor} className="min-h-9 px-4">

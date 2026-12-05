@@ -227,9 +227,10 @@ commit;`);
     const { clientWidth, scrollWidth } = document.documentElement;
     const visibleOverflow = scrollWidth > clientWidth ? [...document.querySelectorAll(".takeoff-overview-card")]
       .map((card) => ({ heading: card.querySelector("h2")?.textContent ?? "", width: card.clientWidth, content: card.scrollWidth })) : [];
-    return { clientWidth, scrollWidth, visibleOverflow };
+    return { fits: scrollWidth <= clientWidth, clientWidth, scrollWidth, visibleOverflow };
   });
-  expect(mobileWidth).toEqual({ clientWidth: 390, scrollWidth: 390, visibleOverflow: [] });
+  // On a phone the page does not scroll sideways and no card overflows.
+  expect(mobileWidth, JSON.stringify(mobileWidth)).toMatchObject({ fits: true, visibleOverflow: [] });
   await ui.browser.setViewport({ width: 1280, height: 800 });
   const reviewA = takeoffReviewHref({ projectId, jobId: jobs.a });
   await expect(ui.screen.getByRole("link", `Revoir ${NAMES.a}`).first()).toHaveAttribute("href", reviewA);

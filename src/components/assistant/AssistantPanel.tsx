@@ -27,6 +27,7 @@ import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings, type AiRequestSettingsValue } from "@/lib/ai/request-settings";
 import { readAssistantStream, splitAssistantText } from "@/lib/assistant/client-stream";
 import { assistantContextChip } from "@/lib/assistant/dock-presentation";
+import { ASSISTANT_TAKEOFF_DECISION_TOOL } from "@/lib/assistant/takeoff-decision-contract";
 import { assistantPageForPath } from "@/lib/assistant/page-context";
 import { voiceWorkflowEventSchema } from "@/lib/assistant/voice-contract";
 import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
@@ -79,7 +80,9 @@ const NEW_THREAD = "";
  * answer read. While the answer is written, or if it could not be saved, they
  * stay plain text.
  */
-export function AnswerText({ text, streaming, projectId, verified }: { text: string; streaming: boolean; projectId?: string; verified: boolean }) {
+export function AnswerText({ text, streaming, projectId, verified, planProof }: {
+  text: string; streaming: boolean; projectId?: string; verified: boolean; planProof?: boolean;
+}) {
   return (
     <p className="whitespace-pre-wrap break-words text-sm leading-reading text-foreground">
       {splitAssistantText(text, streaming).map((part, index) => {
@@ -97,15 +100,18 @@ export function AnswerText({ text, streaming, projectId, verified }: { text: str
             </Link>
           );
         }
-        if (!verified || !projectId) return part.label;
+        if (!verified || !projectId || (part.type === "plan" && !planProof)) return part.label;
+        const document = part.type === "document";
+        const href = document ? affaireIntakeFileUrl(projectId, part.documentId, "preview")
+          : `/api/takeoff/jobs/${part.jobId}/vector-plans/${part.fileId}`;
         return (
           <a
-            key={`${part.documentId}-${part.page}-${index}`}
-            href={`${affaireIntakeFileUrl(projectId, part.documentId, "preview")}#page=${part.page}`}
+            key={`${href}-${part.page}-${index}`}
+            href={`${href}#page=${part.page}`}
             target="_blank"
             rel="noopener noreferrer"
             className="font-medium text-primary underline underline-offset-2"
-            data-testid="assistant-document-link"
+            data-testid={document ? "assistant-document-link" : "assistant-plan-link"}
           >
             {part.label}
           </a>
@@ -464,7 +470,7 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
       id="assistant-panel"
       aria-label="Assistant de chiffrage"
       className={embedded ? cn("flex max-h-[min(62dvh,38rem)] min-h-0 w-full flex-col bg-surface text-sm leading-reading text-foreground", DOCK_THEME)
-        : "fixed bottom-0 right-0 top-[60px] z-40 flex w-full flex-col border-l border-border bg-surface shadow-xl lg:w-(--assistant-panel-width)"}
+        : "fixed bottom-(--shell-bottom-offset) right-0 top-(--shell-top-offset) z-40 flex w-full flex-col border-l border-border bg-surface shadow-xl lg:w-(--assistant-panel-width)"}
       onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) onClose(); }}
       data-testid="assistant-panel"
     >
@@ -524,7 +530,8 @@ export default function AssistantPanel({ scope, activeThreadId, onActiveThreadCh
             {/* While the session runs, its readings are listed live below the conversation. */}
             <ActivityList activity={voice.active && message.id.startsWith(VOICE_ANSWER) ? [] : message.activity} />
             {message.content ? (
-              <AnswerText text={message.content} streaming={false} projectId={projectId} verified={!message.id.startsWith(LOCAL)} />
+              <AnswerText text={message.content} streaming={false} projectId={projectId} verified={!message.id.startsWith(LOCAL)}
+                planProof={message.activity.some(({ name, ok }) => ok && name === ASSISTANT_TAKEOFF_DECISION_TOOL)} />
             ) : null}
             {message.status === "interrupted" ? (
               <p className="text-xs text-muted-foreground">

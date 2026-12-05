@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { launchPreparedPlanSet } from "../takeoff/prepared-takeoff";
-import { fictionalSendPlanPdf, seedItemSendAffaire } from "../takeoff/poste-send-support";
+import { fictionalSendPlanPdf, readOwnedLines, seedItemSendAffaire, seedRetainDestination } from "../takeoff/poste-send-support";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -1853,6 +1853,128 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     await recordEvidence(army, "assistant-pricing-round", { ids, offerId: offer.id, lines: [valve.id, sleeve.id, clamp.id],
       totalsHtCents: { start: startTotal, offer: offerTotal, kFo: kFoTotal, undone: undone.version.total_ht_cents, included: included.version.total_ht_cents },
       providerRequests: sent.length, provider: "fixture", liveModel: false, screenshots: [proposalScreenshot] });
+  } finally {
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});
+
+// The existing confirmation writes the receipt. The assistant reads it and links the exact PDF it names.
+if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste depuis un nouveau fil et signale la révision du plan", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
+}, async ({ app, screen, browser }) => {
+  if (!await preparePlanFixture()) throw new Error("ASSIST13 needs its own ChatGPT fixture.");
+  const name = `ARMY-assistant-report-${Date.now()}`;
+  const label = "Bouches de soufflage";
+  const original = "P-101-ventilation-indice-B.pdf";
+  const replacement = "P-101-ventilation-indice-C.pdf";
+  const work = DEV_SERVER_WORK;
+  const ui = hydratedUi({ app, screen, browser }, localOrigin);
+  try {
+    await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+    const { client, userId } = await localClient();
+    const tenant = await client.rpc("current_tenant_id");
+    expect(tenant.error).toBeNull();
+    const owner = { tenantId: String(tenant.data), userId, email: fixtureEmail, uiMode: "simplified" as const };
+    const seeded = await seedItemSendAffaire(owner, {
+      name, labels: [label], dpgfLabels: [label], referenceQuantities: { [label]: 24 }, pages: [6],
+      initiallyDistinct: [original, replacement],
+      plans: [
+        { name: original, revision: "B", pdf: await fictionalSendPlanPdf("Ventilation indice B"),
+          measures: { [label]: { quantity: 28, page: 6 } } },
+        { name: replacement, revision: "C", pdf: await fictionalSendPlanPdf("Ventilation indice C"), measures: {} },
+      ],
+    });
+    const [plan, nextPlan] = seeded.plans;
+    const item = seeded.items[label];
+    const { version, line } = await seedRetainDestination(seeded.projectId, item, owner.tenantId, owner.userId, 24, { label });
+    const takeoff = `/dashboard/affaires/${seeded.projectId}/takeoff`;
+    await compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-item-detail");
+    await ui.app.open(takeoff);
+    await screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click(work);
+    await screen.getByRole("button", "Retenir cette mesure", { exact: true }).click(work);
+    const retain = screen.getByRole("dialog", "Retenir cette mesure", { exact: true });
+    await retain.getByRole("checkbox", /écart/).check(work);
+    await retain.getByRole("button", "Retenir cette mesure", { exact: true }).click(work);
+    await expect(screen.getByText("Retenu sur ce plan · 28 u", { exact: true })).toBeVisible(work);
+    await ui.app.open(takeoff);
+    await screen.getByRole("button", `Envoyer ce plan au devis : « ${original} »`, { exact: true }).click(work);
+    const send = screen.getByRole("dialog", `Envoyer le plan « ${original} » au devis`, { exact: true });
+    await expect(send.getByTestId(`item-send-line-${item}-dpgf`)).toContainText("28 u", work);
+    await send.getByRole("button", `Envoyer « ${original} » dans V1 · brouillon`, { exact: true }).click(work);
+    await expect(browser).toHaveURL(new RegExp(`/dashboard/estimates/${version}/edit\\?focusItemId=${line}$`), work);
+    expect((await readOwnedLines(seeded.projectId)).find(({ id }) => id === line)?.quantity).toBe(28);
+    await browser.locator(`[role="gridcell"]:has(input:enabled[aria-label="Quantité pour ${label}"])`).click(work);
+
+    const panel = await openProjectAssistant(screen);
+    const message = panel.getByTestId("assistant-message-assistant");
+    const citation = message.getByRole("link", `${original}, p. 6`, { exact: true });
+    const proofUrl = `/api/takeoff/jobs/${plan.jobId}/vector-plans/${plan.fileId}#page=6`;
+    const ask = async (step: string, state: string) => {
+      await panel.getByTestId("assistant-input").fill(`ASSIST13-${step} Pourquoi 28 ?`);
+      await expect(panel.getByTestId("assistant-send")).toBeEnabled(work);
+      await panel.getByTestId("assistant-send").click();
+      await expect(message).toHaveAttribute("data-status", "complete", work);
+      await expect(message).toContainText(`DPGF 24. Mesuré 28. Retenu 28. Le report s’appuie sur la mesure confirmée. Source ${state}.`, work);
+      await expect(citation).toHaveAttribute("href", proofUrl);
+    };
+    await ask("B", "actuelle");
+    await expect(panel.getByTestId("assistant-thread-select")).not.toHaveValue("", work);
+    const previous = await browser.evaluate(() => (document.querySelector('[data-testid="assistant-thread-select"]') as HTMLSelectElement).value);
+
+    const choosePlanRevision = (choice: "right" | "distinct") => {
+      const revisions = JSON.stringify([{ left: { document_id: plan.fileId, content_hash: plan.digest },
+        right: { document_id: nextPlan.fileId, content_hash: nextPlan.digest }, choice }]);
+      return querySql(`update public.takeoff_preparations
+        set draft = jsonb_set(draft, '{plan_revision_decisions}', '${revisions}'::jsonb), revision = revision + 1,
+            confirmed_snapshot = null, confirmed_at = null, confirmed_by = null
+        where project_id = '${seeded.projectId}';`);
+    };
+    const newThread = async () => {
+      await panel.getByTestId("assistant-new-thread").click(work);
+      await expect(message).toHaveCount(0);
+    };
+    // Save the preparation's revision choice without sending a new reading to the estimate.
+    await choosePlanRevision("right");
+    await newThread();
+    await ask("C", "à revoir");
+    await expect(message).toContainText(`Le plan ${replacement} est retenu dans la préparation.`);
+    await expect(panel.getByTestId("assistant-thread-select")).not.toHaveValue(previous);
+    const shot = await app.screenshot("assistant-reprise-metre-indice-c");
+
+    // Headless Chromium downloads inline PDFs instead of loading its viewer in the new tab.
+    const proof = await browser.waitForDownload(() => citation.click(), work);
+    const sha256 = createHash("sha256").update(await readFile(proof.absolutePath)).digest("hex");
+    expect(sha256).toBe(plan.digest);
+
+    await choosePlanRevision("distinct");
+    const sent = await client.from("takeoff_item_send_parts").select("receipt_id,answer_id,decision_revision")
+      .eq("project_id", seeded.projectId).eq("version_id", version).eq("item_id", item).eq("job_id", plan.jobId)
+      .eq("state", "live").single();
+    if (sent.error || sent.data.decision_revision === null) throw new Error("The test needs a confirmed measured report.");
+    const part = sent.data;
+    // The test arranges a historical report whose original answer has since been set aside.
+    await querySql(`update public.takeoff_item_answer_decisions set kind = 'set_aside', reason = 'duplicate', revision = revision + 1
+      where project_id = '${seeded.projectId}' and answer_id = '${part.answer_id}';`);
+    await newThread();
+    await ask("ECARTE", "à revoir");
+    await expect(message).not.toContainText(replacement);
+
+    // Test the sent entry separately, with the original acceptance and a real amendment through the app API.
+    await querySql(`update public.takeoff_item_answer_decisions set kind = 'accepted', reason = null, revision = ${part.decision_revision}
+      where project_id = '${seeded.projectId}' and answer_id = '${part.answer_id}';`);
+    const update = await apiRequest(browser, "POST", `/api/takeoff/jobs/${plan.jobId}/item-send/revision`, {
+      action: "entry", version_id: version, receipt_id: part.receipt_id, answer_id: part.answer_id,
+      intent_id: randomUUID(), expected_revision: 0, entry: { quantity: 30, unit: "u", category: "site_survey" },
+    });
+    expect(update).toMatchObject({ status: 200, body: { ok: true, data: { action: "entry", replayed: false } } });
+    await newThread();
+    await ask("SAISIE", "à revoir");
+    await expect(message).not.toContainText(replacement);
+    expect((await readOwnedLines(seeded.projectId)).find(({ id }) => id === line)?.quantity).toBe(28);
+    await recordEvidence({ runPrefix: name, projectName: name, ownedEstimates: [] },
+      "assistant-reprise-metre", { screenshot: shot, sha256, page: 6, dpgf: 24, measured: 28, retained: 28,
+        replacement: "à revoir", setAside: "à revoir", editedEntry: { quantity: 30, source: "à revoir" } });
   } finally {
     if (fixtureStore) await rm(fixtureStore, { force: true });
     fixtureStore = undefined;
