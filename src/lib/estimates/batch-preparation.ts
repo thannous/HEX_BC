@@ -28,6 +28,8 @@ import {
 } from "@/lib/estimates/hierarchy";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { resolveEstimateLineNature, resolvePromotedEstimateLineNature } from "@/lib/estimates/line-nature";
+import { DEFAULT_TAX_RATE_BP } from "@/lib/estimates/constants";
+import { ESTIMATE_V3_ITEM_CONVERSION_REASON } from "@/lib/estimates/v3-editor";
 import {
   DEFAULT_ESTIMATE_ITEM_AID_REGEX_PATTERN, ESTIMATE_ITEM_AID_REGEX_FEATURE_FLAG_KEY,
   parseEstimateItemAidRegexPattern, type BatchOperationInput,
@@ -102,6 +104,16 @@ const LINE_FIELDS = new Set([
   "line_total_ht_cents", "line_tax_cents", "line_total_ttc_cents", ...V3_ITEM_INPUT_KEYS,
 ]);
 const DERIVED_FIELDS = ["pu_ht_cents", "line_total_ht_cents", "line_tax_cents", "line_total_ttc_cents"] as const;
+/** What a line converted into a section carries, as commit_estimate_batch writes it (estimate_items_item_type_payload_check). */
+const CONVERTED_SECTION_CLEARED = {
+  h_mo_majoration: 1, k_mo_atelier: 1, k_mo_chantier: 1,
+  line_nature: null, description: null, quantity: null, unit_price_ht_cents: null, tax_rate_bp: null, k_fo: null,
+  h_mo: null, k_mo: null, h_mo_atelier: null, labor_role_atelier_id: null, h_mo_chantier: null,
+  labor_role_chantier_id: null, labor_role_id: null, category_id: null, supply_type_id: null,
+  product_id: null, selected_supplier_price_id: null, pu_ht_cents: null, line_total_ht_cents: null, line_tax_cents: null,
+  line_total_ttc_cents: null,
+} satisfies Partial<Item>;
+const STRUCTURAL_FIELDS = new Set(["parent_id", "position", "title", "aid", "item_type"]);
 
 function allocationLineId(batchIdentity: string, operationIndex: number) {
   const bytes = createHash("sha256").update(batchIdentity).update(String(operationIndex)).digest();
@@ -322,6 +334,8 @@ export async function prepareEstimateBatch(input: {
   ]);
   const initialLines = input.dryRun ? sortedBatchLines(items.values()) : undefined;
   const deletedPreviewLines = input.dryRun ? new Set<string>() : undefined;
+  const initialSectionIds = new Set(input.dryRun
+    ? [...items.values()].filter((item) => item.item_type === "section").map((item) => item.id) : []);
 
   if (aidPolicyRes.error) throw unavailable();
   if (preferences.error) throw unavailable();
@@ -694,10 +708,21 @@ export async function prepareEstimateBatch(input: {
         const current = items.get(operation.id);
         if (!current) throw notFound("Élément de chiffrage introuvable.");
         const rawPatch = normalizeStoredItemNumerics(Object.fromEntries(Object.entries(operation.data).filter(([key]) => key !== "assembly_quantity")));
-        if (current.item_type === "section" && Object.keys(rawPatch).some((key) => LINE_FIELDS.has(key))) {
+        const targetType = operation.data.item_type ?? current.item_type;
+        const converting = targetType !== current.item_type;
+        if (converting) {
+          // Engine 3 deletes then recreates the item in one batch (lot 3.2): a v3 item never changes type in place.
+          if (perUnitLabor) throw conflict(ESTIMATE_V3_ITEM_CONVERSION_REASON, undefined, "ESTIMATE_V3_ITEM_CONVERSION_UNAVAILABLE");
+          if (operation.data.assembly_quantity !== undefined) throw badRequest("Une conversion ne change pas la quantité d’un ouvrage.");
+          if (targetType === "line" && (childrenIdsByParent.get(current.id)?.size ?? 0) > 0) {
+            throw badRequest("Une section avec enfants ne peut pas être convertie en ligne.");
+          }
+        }
+        if (converting ? targetType === "section" && Object.keys(rawPatch).some((key) => !STRUCTURAL_FIELDS.has(key))
+          : current.item_type === "section" && Object.keys(rawPatch).some((key) => LINE_FIELDS.has(key))) {
           throw badRequest("Les champs de ligne ne sont pas applicables à une section.");
         }
-        const patch = engineItemWrite(rawPatch, current.item_type);
+        const patch = engineItemWrite(rawPatch, targetType);
         if (perUnitLabor && "k_fo" in rawPatch && !("k_fo_manual" in rawPatch)) patch.k_fo_manual = true;
         validateAid(patch);
         await references(patch, current.source_job_id);
@@ -705,11 +730,24 @@ export async function prepareEstimateBatch(input: {
           ? await resolveFoPrice({ ...current, ...patch }, current) : { ...current, ...patch };
         // Derived values in old client buffers are never a pricing authority.
         for (const field of DERIVED_FIELDS) next[field] = current[field];
+        // The same conversion defaults as commit_estimate_batch, so the projection prices what the database stores.
+        if (converting && targetType === "section") {
+          Object.assign(next, CONVERTED_SECTION_CLEARED);
+          // Its amounts leave the draft as a deleted line's do: the preview shows them with no amount after.
+          deletedPreviewLines?.add(current.id);
+        }
+        if (converting && targetType === "line") {
+          Object.assign(next, { quantity: next.quantity ?? 1, unit_price_ht_cents: next.unit_price_ht_cents ?? 0,
+            tax_rate_bp: next.tax_rate_bp ?? version.tax_rate_bp ?? DEFAULT_TAX_RATE_BP, k_fo: next.k_fo ?? 1,
+            h_mo: next.h_mo ?? 0, k_mo: next.k_mo ?? 1 });
+        }
         // A sparse patch may keep the same type while changing its price origin.
         // Load that type's provision before deriving the TS projection, as SQL does.
         await references(next, current.source_job_id);
         if (next.item_type === "line") {
-          next.line_nature = resolvePromotedEstimateLineNature(current, patch);
+          next.line_nature = converting
+            ? resolveEstimateLineNature({ ...next, line_nature: patch.line_nature ?? null })
+            : resolvePromotedEstimateLineNature(current, patch);
           if (supplyTypeChanged(current.supply_type_id, next.supply_type_id) ||
               !sameFoPriceOrigin(current.fo_price_origin, next.fo_price_origin) ||
               poseOnlyChanged(current.line_nature, next.line_nature)) {
@@ -800,7 +838,7 @@ export async function prepareEstimateBatch(input: {
             [id, { pu_ht_cents, line_total_ht_cents }])) };
       }
       prepared.preview = projectEstimateBatchPreview({
-        lineIds: new Set([...changedLineIds, ...deletedPreviewLines]),
+        lineIds: new Set([...changedLineIds, ...deletedPreviewLines]), formerSectionIds: initialSectionIds,
         itemUpdates: prepared.itemUpdates, createdIds,
         before,
         afterCost: readAfterCost(), totalHtAfter: prepared.versionPatch.total_ht_cents,

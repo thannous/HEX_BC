@@ -97,36 +97,10 @@ describe("estimate item creation plans", () => {
 });
 
 describe("estimate section update plans", () => {
-  it("clears every historical line field on conversion while preserving identity and provenance", () => {
-    const original = item({
-      h_mo_atelier: 1, k_mo_atelier: 1.2, labor_role_atelier_id: "atelier",
-      h_mo_chantier: 2, k_mo_chantier: 1.3, labor_role_chantier_id: "chantier",
-    });
-    const patch = prepareEstimateSectionUpdate({
-      input: { id: original.id, item_type: "section" },
-      aidRegex: AID_REGEX, convertingLineToSection: true,
-    });
-    const converted = { ...original, ...patch };
-    expect(converted).toMatchObject({
-      id: "line", item_type: "section", parent_id: "lot", position: 2, title: "Tube acier", aid: "A.1",
-      line_nature: null, description: null, quantity: null, unit_price_ht_cents: null,
-      tax_rate_bp: null, k_fo: null, h_mo: null, h_mo_majoration: null, k_mo: null,
-      h_mo_atelier: null, k_mo_atelier: null, labor_role_atelier_id: null,
-      h_mo_chantier: null, k_mo_chantier: null, labor_role_chantier_id: null,
-      pu_ht_cents: null, labor_role_id: null, category_id: null, supply_type_id: null,
-      product_id: null, selected_supplier_price_id: null,
-      line_total_ht_cents: null, line_tax_cents: null, line_total_ttc_cents: null,
-      source_provider: "takeoff", source_job_id: "job", source_file_name: "lot.pdf",
-      source_page: 4, source_metadata: { extraction: "measured" },
-    });
-    expect(original.item_type).toBe("line");
-    expect(original.quantity).toBe(2);
-  });
-
   it.each([{ quantity: 0 }, { description: null }, { labor_role_atelier_id: null }, { product_id: null }])(
     "rejects a supplied line-only field even if it is empty: %j", (lineFields) => {
       expect(publicError(() => prepareEstimateSectionUpdate({
-        input: { id: "section", ...lineFields }, aidRegex: AID_REGEX, convertingLineToSection: false,
+        input: { id: "section", ...lineFields }, aidRegex: AID_REGEX,
       }))).toMatchObject({ status: 400, code: "BAD_REQUEST", message: "Les champs de ligne ne sont pas autorises pour une section." });
     },
   );
