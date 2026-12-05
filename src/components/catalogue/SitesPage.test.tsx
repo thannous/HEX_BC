@@ -20,6 +20,7 @@ const { filters, context } = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth/user-context", () => ({
   useUserContext: () => ({ tenantId: context.tenantId }),
+  useOptionalUserContext: () => null,
 }));
 vi.mock("@/lib/supabase/client", () => ({
   createSupabaseBrowserClient: () => ({

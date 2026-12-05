@@ -26,7 +26,7 @@ import { useTakeoffEnabled } from "@/hooks/useTakeoffEnabled";
 import { useIsWideViewport } from "@/hooks/useIsTablet";
 import { useUiMode } from "@/hooks/useUiMode";
 import { buildNavGroups } from "@/lib/navigation/build-nav-groups";
-import { isDashboardNavItemActive, isDashboardNavPage } from "@/lib/navigation/dashboard-nav-active";
+import { activeDashboardNavItem, isDashboardNavPage } from "@/lib/navigation/dashboard-nav-active";
 import { hasOwnNavigationRoute, isProductionWorkspaceRoute, isToolWorkspaceRoute } from "@/lib/navigation/dashboard-navigation-mode";
 import { cn } from "@/lib/utils";
 import { PanelLeftCloseIcon, PanelLeftOpenIcon, SearchIcon } from "lucide-react";
@@ -218,8 +218,8 @@ export function DashboardShell({
   );
 
 
-  const activeGroup = navGroups.find(group =>
-    group.items.some(item => isDashboardNavItemActive(pathname, item.href, item.navId))) ?? null;
+  const activeItem = activeDashboardNavItem(navGroups.flatMap(group => group.items), pathname);
+  const activeGroup = navGroups.find(group => activeItem && group.items.includes(activeItem)) ?? null;
   // A space with one page has nothing for the sidebar to list that the rail does not already lead to.
   const sidebarGroup = activeGroup && activeGroup.items.length > 1 ? activeGroup : null;
   const sidebarState = sidebarChoice ??
@@ -306,7 +306,7 @@ export function DashboardShell({
                           prefetch={false}
                           className={cn(buttonVariants({ variant: "ghost" }), styles.menuItem)}
                           aria-current={current ? "page" : undefined}
-                          data-active={isDashboardNavItemActive(pathname, item.href, item.navId) || undefined}
+                          data-active={item === activeItem || undefined}
                           title={item.title}
                           onClick={() => closeMenu(current)}
                         >

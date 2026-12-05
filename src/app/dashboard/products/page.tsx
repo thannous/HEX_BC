@@ -11,6 +11,9 @@ import { fetchApi } from "@/components/catalogue/api";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
+import { PageLayout } from "@/components/layout/page-layout";
+import { PageTabs } from "@/components/layout/page-tabs";
+import { REFERENTIEL_TABS, REFERENTIEL_TABS_LABEL } from "@/lib/navigation/section-tabs";
 import { ServerTableFilterBar } from "@/components/TableFilterBar";
 import type {
   FilterConfig,
@@ -535,13 +538,8 @@ export default function ProductsPage() {
   }
 
   return (
-    <div className="animate-fade-in">
+    <PageLayout className="animate-fade-in" tabs={<PageTabs label={REFERENTIEL_TABS_LABEL} tabs={REFERENTIEL_TABS} section="referentiel" />} header={
       <PageHeader
-        className="sm:mb-6"
-        breadcrumbs={[
-          { label: "Référentiel", href: "/dashboard/referentiel" },
-          { label: "Produits" },
-        ]}
         title="Produits & prix de référence"
         meta={
           <Badge variant="outline" className="font-mono">
@@ -570,6 +568,7 @@ export default function ProductsPage() {
           </div>
         }
       />
+    }>
 
       <div className="mb-6 space-y-4 empty:hidden">
         {isOpeningProduct ? (
@@ -797,6 +796,6 @@ export default function ProductsPage() {
           }}
         />
       ) : null}
-    </div>
+    </PageLayout>
   );
 }

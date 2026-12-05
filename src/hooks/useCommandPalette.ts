@@ -39,8 +39,6 @@ export type CommandGroup = {
 const NAVIGATION_KEYWORDS_BY_HREF: Readonly<Record<string, string[]>> = {
   "/dashboard/affaires": ["affaire", "project", "projet", "chiffrage", "devis"],
   "/dashboard/orders": ["order", "commande", "bon"],
-  "/dashboard/referentiel": ["referentiel", "produit", "catalogue", "fournisseur"],
-  "/dashboard/tarifs": ["tarif", "prix", "price", "indice"],
   "/dashboard/admin": ["admin", "parametres", "settings", "tenant"],
   "/dashboard/analytics": ["analytics", "tableau", "bord", "dashboard", "kpi", "statistiques"],
   "/dashboard/profile": ["profile", "profil", "compte"],
@@ -48,6 +46,8 @@ const NAVIGATION_KEYWORDS_BY_HREF: Readonly<Record<string, string[]>> = {
 
 const NAVIGATION_KEYWORDS_BY_NAVID: Readonly<Record<string, string[]>> = {
   takeoff: ["takeoff", "metre", "plan", "extraction"],
+  referentiel: ["referentiel", "produit", "catalogue", "ouvrage", "fournisseur", "chantier"],
+  tarifs: ["tarif", "prix", "price", "indice"],
 };
 
 const PROFILE_NAV_ITEM: CommandItem = {
