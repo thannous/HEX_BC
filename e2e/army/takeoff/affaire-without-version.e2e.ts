@@ -120,7 +120,8 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   const decision = ui.screen.getByRole("region", "Décision sur la ligne");
   await expect(decision.getByRole("heading", "ARMY worker pipe", { exact: true })).toBeVisible();
   await expect(decision.getByText("Pipe row, page 1", { exact: true })).toBeVisible();
-  await expect(decision.getByText("· p. 1", { exact: true })).toBeVisible();
+  // The page is one of the decision's facts.
+  await expect(decision.getByText("p. 1", { exact: true })).toBeVisible();
   const targetedScreenshot = await ui.app.screenshot("takeoff-affaire-targeted-review");
   await decision.getByRole("button", /^Inclure/).click();
   await expect(ui.screen.getByText("Ligne incluse", { exact: true })).toBeVisible();

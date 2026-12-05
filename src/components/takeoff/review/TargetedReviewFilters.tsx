@@ -74,18 +74,19 @@ export function TargetedReviewFilterBar({ filters, result, available, pricingPen
   const toggle = (facet: TargetedReviewFacet, value: string, checked: boolean) =>
     onChange({ ...filters, [facet]: checked ? [...filters[facet], value] : filters[facet].filter((entry) => entry !== value) });
   return (
-    <div role="group" aria-label="Filtrer les lignes" className="max-h-[50%] shrink-0 space-y-2 overflow-y-auto border-b border-border px-4 py-2">
-      {/* The view (one choice) then the toggles, in one row that wraps; what they say and the reset follow at once. */}
-      <div className="flex flex-wrap items-center gap-1">
+    <div role="group" aria-label="Filtrer les lignes" className="space-y-2">
+      {/* The view (one choice) then the toggles, quiet words in one hairline frame that wraps, the chosen ones on sand;
+          what they say and the reset follow at once. */}
+      <div className="flex flex-wrap items-center gap-1 rounded-control border border-border-subtle p-1">
         {VIEWS.map(([value, label]) => (
-          <Button key={value} size="xs" variant={filters.view === value ? "secondary" : "ghost"} aria-pressed={filters.view === value}
-            onClick={() => onChange({ ...filters, view: value })}>
+          <Button key={value} size="xs" variant="ghost" aria-pressed={filters.view === value}
+            className="aria-pressed:bg-secondary aria-pressed:text-foreground" onClick={() => onChange({ ...filters, view: value })}>
             {label} {count(result.counts.view[value])}
           </Button>
         ))}
         {FLAGS.filter(([flag]) => available[flag]).map(([flag, label]) => (
-          <Button key={flag} size="xs" variant={filters[flag] ? "secondary" : "outline"} aria-pressed={filters[flag]}
-            onClick={() => onChange({ ...filters, [flag]: !filters[flag] })}>
+          <Button key={flag} size="xs" variant="ghost" aria-pressed={filters[flag]}
+            className="aria-pressed:bg-secondary aria-pressed:text-foreground" onClick={() => onChange({ ...filters, [flag]: !filters[flag] })}>
             {label} {count(result.counts[flag])}
           </Button>
         ))}

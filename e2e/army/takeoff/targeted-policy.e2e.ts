@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "e2e";
 import { apiRequest, armyTest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence } from "../critical/fixtures";
+import { waitForHydration } from "../critical/hydration-support";
 import { TAKEOFF_SEND_CONFIRM, applyOwnedTakeoff, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend } from "./fixtures";
 import { createEmptyTakeoffPreparation } from "../../../src/lib/takeoff/preparation";
 import { launchWorkerVectorUpload, startOwnedWorker } from "./worker-support";
@@ -54,6 +55,9 @@ armyTest("TKQ01 targeted quantity review rounds whole priced lines once and expo
   expect(detail.body.data.items.data.every(item => !item.is_verified)).toBe(true);
   const path = `/dashboard/affaires/${ids.projectId}/takeoff/${seed.jobId}/review/targeted?versionId=${ids.versionId}`;
   await ui.app.open(path);
+  await waitForHydration(ui.browser);
+  // The coverage is folded beside the lines: open it, then its policy.
+  await ui.screen.getByText("Couverture", { exact: true }).click();
   await ui.screen.getByText("Couverture des bâtiments, étages, zones et réseaux", { exact: true }).click();
   await expect(ui.screen.getByText("Étage · R+1", { exact: true })).toBeVisible();
   await expect(ui.screen.getByText("Non analysé", { exact: true })).toBeVisible();
@@ -265,13 +269,14 @@ armyTest("TKQ04 the targeted review filters by large amounts and one network, ke
   await expected();
   await expect(filters.getByText(LARGE_AMOUNTS, { exact: true })).toBeVisible();
 
-  // On a phone the filters stay in view and usable: the list widens again, then narrows back.
+  // On a phone the filters stay in view and usable: the lines' sheet over the plan holds them whole, then the list widens
+  // again and narrows back.
   await ui.browser.setViewport({ width: 390, height: 844 });
   const phoneLayout = await ui.browser.evaluate(() => {
     const box = document.querySelector("[role='group'][aria-label='Filtrer les lignes']")!.getBoundingClientRect();
-    return { left: box.left >= 0, right: box.right <= window.innerWidth, top: box.top >= 0 && box.top < window.innerHeight / 2 };
+    return { left: box.left >= 0, right: box.right <= window.innerWidth, top: box.top >= 0, bottom: box.bottom <= window.innerHeight };
   });
-  expect(phoneLayout).toEqual({ left: true, right: true, top: true });
+  expect(phoneLayout).toEqual({ left: true, right: true, top: true, bottom: true });
   await filters.getByRole("checkbox", "EU · Eaux usées 1", { exact: true }).check();
   await expect(list.getByRole("option")).toHaveCount(2);
   const phone = await ui.app.screenshot("ti701-targeted-filters-390");

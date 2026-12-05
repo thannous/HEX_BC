@@ -6,6 +6,7 @@ import type { TakeoffActivityCenterResponse, TakeoffJobActionResponse, TakeoffJo
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 
 import { apiRequest, armyTest, createLineViaApi, readEstimate, recordEvidence } from "../critical/fixtures";
+import { waitForHydration } from "../critical/hydration-support";
 import { ownedEstimateContext, querySql } from "../local/calculation-gate-support";
 import { TAKEOFF_SEND, TAKEOFF_SEND_CONFIRM, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend } from "./fixtures";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
@@ -1019,6 +1020,9 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
   await expect(panel).toContainText("Surface à situer sur le plan pour retenir la quantité.");
   await expect(panel.getByRole("button", /^Accepter/)).toBeDisabled();
   await app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review/targeted?versionId=${ids.versionId}&line=${length.id}`);
+  await waitForHydration(browser);
+  // The calibration's control lives in the workshop's « Réglages et preuves » panel, folded on arrival.
+  await viewer.getByRole("button", "Réglages et preuves", { exact: true }).click();
   await expect(control.getByText("Dans la tolérance", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(control.getByText("Hors tolérance", { exact: true })).toBeVisible();
   await expect(panel).toContainText("SCALE_DIMENSION_MISMATCH");

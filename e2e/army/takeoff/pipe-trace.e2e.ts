@@ -83,6 +83,8 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     await expect.poll(async () => (await history()).length).toBe(1);
     await app.open(href);
     await waitForHydration(browser);
+    // The validated runs live in the workshop's « Réglages et preuves » panel, folded on arrival.
+    await viewer.getByRole("button", "Réglages et preuves", { exact: true }).click();
     const historyPanel = viewer.getByRole("region", "Parcours validés", { exact: true });
     await expect(historyPanel.getByRole("listitem")).toHaveCount(1);
     await expect(historyPanel).toContainText(`EF · ${second} m`);
@@ -122,11 +124,15 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     const href = `/dashboard/affaires/${affaire.projectId}/takeoff/${plan.jobId}/review/targeted`;
     const viewer = screen.getByRole("region", "Lecture vectorielle du plan", { exact: true });
     const panel = viewer.getByRole("region", "Suivi de conduite", { exact: true });
+    // The zones' scales and the validated runs live in the workshop's « Réglages et preuves » panel, folded on arrival;
+    // the trace starts from the plan's toolbar.
+    const settings = viewer.getByRole("button", "Réglages et preuves", { exact: true });
     await app.open(href);
     await waitForHydration(browser);
+    await settings.click();
     await expect(viewer.getByRole("region", "Échelles des zones")).toContainText("DÉTAIL A · 1/50");
     await viewer.getByRole("button", "Zoom avant", { exact: true }).click();
-    await panel.getByRole("button", "Suivre cette conduite").click();
+    await viewer.getByRole("button", "Suivre cette conduite", { exact: true }).click();
     const click = await browser.evaluate(selector => {
       const svg = document.querySelector<SVGSVGElement>(selector)!;
       const frame = [...svg.querySelectorAll("rect")].find(r => r.querySelector("title")?.textContent?.includes("1/50"));
@@ -162,6 +168,8 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     const historyPanel = viewer.getByRole("region", "Parcours validés");
     await expect(historyPanel).toContainText("6,55 m");
     await app.open(href);
+    await waitForHydration(browser);
+    await settings.click();
     await expect(viewer.getByRole("region", "Parcours validés")).toContainText("1/50 · DÉTAIL A");
     const history = await apiRequest<{data: {receipts: PipeTraceReceipt[]}}>(browser, "GET",
       `/api/takeoff/jobs/${plan.jobId}/vector-pages/${sheet.pageId}/pipe-traces`);
