@@ -64,11 +64,51 @@ export function assistantPageForPath(pathname: string): AssistantPage | undefine
   return assistantPageForContext(context);
 }
 
+export const assistantPageDestinations = {
+  affaire: { path: "", label: "Ouvrir l’affaire" },
+  plans: { path: "/plans", label: "Plans de l’affaire" },
+  metre: { path: "/takeoff", label: "Métrés de l’affaire" },
+  prix: { path: "/prices", label: "Prix fournisseurs de l’affaire" },
+} as const;
+export type AssistantPageDestination = keyof typeof assistantPageDestinations;
+
+export function assistantPageDestinationLink(projectId: string, destination: AssistantPageDestination) {
+  const { path, label } = assistantPageDestinations[destination];
+  return { href: `/dashboard/affaires/${projectId}${path}`, label };
+}
+
+const pageGuidance: Partial<Record<AssistantPage, { description: string; next?: AssistantPageDestination }>> = {
+  home: { description: "Retrouvez vos affaires récentes. Cliquez sur le nom d’une affaire pour l’ouvrir ou utilisez les accès rapides pour rejoindre un espace de travail." },
+  affaires: { description: "Ouvrez l’affaire concernée pour retrouver ses pièces, ses métrés et ses devis." },
+  project: { description: "Vérifiez les pièces et le périmètre de l’affaire, puis contrôlez les plans qui doivent servir au métré.", next: "plans" },
+  affairePlans: { description: "Vérifiez le nom, l’indice et les pages des plans du dossier. Poursuivez dans les métrés pour choisir les plans à lire et confirmer le périmètre.", next: "metre" },
+  takeoff: { description: "Préparez le périmètre, les plans et les postes à mesurer. Après la lecture, ouvrez la fiche du poste pour vérifier la mesure, la preuve et l’écart à la DPGF. Retenez la quantité avant d’envoyer le plan vers le devis." },
+  takeoff_review: { description: "Contrôlez la preuve sur le plan, les écarts et les postes à revoir. Retournez dans les métrés pour préparer une nouvelle lecture ou poursuivre le report vers le devis.", next: "metre" },
+  estimate: { description: "Sélectionnez une ligne pour relire son report de métré et sa preuve. Utilisez la tournée de chiffrage pour traiter les lignes sans prix, puis vérifiez les blocages avant l’envoi.", next: "prix" },
+  affairePrices: { description: "Vérifiez les offres fournisseurs de l’affaire et leur fraîcheur. Revenez dans l’affaire pour rouvrir le devis et retenir une offre sur la ligne correspondante.", next: "affaire" },
+  estimateSources: { description: "Vérifiez les pièces et pages CCTP retenues comme références du devis, puis ouvrez la revue des exigences." },
+  estimateRequirements: { description: "Pour chaque exigence, vérifiez la citation et le lien avec le chiffrage, puis confirmez son traitement à l’écran." },
+  estimateDiff: { description: "Comparez les versions du devis et ouvrez les sections dont le total HT a changé pour comprendre l’écart." },
+  estimates: { description: "Ouvrez la version du devis dont vous voulez vérifier le prix, les quantités ou les sources." },
+  templates: { description: "Ouvrez un gabarit pour vérifier ses postes, leurs unités et leurs synonymes. Prévisualisez son application depuis les postes à mesurer de l’affaire." },
+  materials: { description: "Vérifiez les lignes de la demande de matériel et celles qui restent à commander." },
+  catalogue: { description: "Cherchez un article par référence ou désignation, puis ouvrez sa fiche." },
+  prices: { description: "Filtrez les tarifs par article ou fournisseur et vérifiez la fraîcheur des offres." },
+  suppliers: { description: "Consultez les fournisseurs actifs et ouvrez leur fiche depuis le répertoire." },
+  orders: { description: "Filtrez les commandes par référence ou statut, puis ouvrez la commande pour vérifier les lignes et son suivi." },
+  workbook: { description: "Choisissez le classeur et l’onglet, puis vérifiez l’aperçu et les lignes à écarter avant de confirmer l’import." },
+  approvals: { description: "Ouvrez un devis soumis pour vérifier ses exceptions et prendre la décision dans la file de validation." },
+};
+
+/** A page hint can refine an authenticated context. It cannot change the affaire or the type of screen. */
+export function assistantGuidePage(context: AssistantSessionContext, hint?: AssistantPage) {
+  const page = assistantPageForContext(context);
+  if (page === "project" && (hint === "affairePlans" || hint === "affairePrices")) return hint;
+  if (page === "estimate" && (hint === "estimateDiff" || hint === "estimateSources" || hint === "estimateRequirements")) return hint;
+  if (!page && hint && Object.hasOwn(sectionLabels, hint)) return hint;
+  return page;
+}
+
 export function assistantPageInfo(page: AssistantPage) {
-  return {
-    page: pageLabels[page],
-    ...(page === "home" ? {
-      description: "Retrouvez vos affaires récentes. Cliquez sur le nom d’une affaire pour l’ouvrir ou utilisez les accès rapides pour rejoindre un espace de travail.",
-    } : {}),
-  };
+  return { page: pageLabels[page], ...pageGuidance[page] };
 }

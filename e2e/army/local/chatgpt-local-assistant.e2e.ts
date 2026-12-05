@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { readOwnedEntries } from "../takeoff/item-table-support";
 import { launchPreparedPlanSet } from "../takeoff/prepared-takeoff";
 import { fictionalSendPlanPdf, readOwnedLines, seedItemSendAffaire, seedRetainDestination } from "../takeoff/poste-send-support";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -1975,6 +1976,66 @@ if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste de
     await recordEvidence({ runPrefix: name, projectName: name, ownedEstimates: [] },
       "assistant-reprise-metre", { screenshot: shot, sha256, page: 6, dpgf: 24, measured: 28, retained: 28,
         replacement: "à revoir", setAside: "à revoir", editedEntry: { quantity: 30, source: "à revoir" } });
+  } finally {
+    if (fixtureStore) await rm(fixtureStore, { force: true });
+    fixtureStore = undefined;
+  }
+});
+
+if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et soumet une quantité DPGF à confirmation", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
+}, async ({ app, screen, browser }) => {
+  if (!await preparePlanFixture()) throw new Error("ASSIST14 needs its own ChatGPT fixture.");
+  const name = `ARMY-assistant-guidage-${Date.now()}`;
+  const label = "Bouches de soufflage";
+  const work = DEV_SERVER_WORK;
+  const ui = hydratedUi({ app, screen, browser }, localOrigin);
+  try {
+    await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+    const { client, userId } = await localClient();
+    const tenant = await client.rpc("current_tenant_id");
+    expect(tenant.error).toBeNull();
+    const owner = { tenantId: String(tenant.data), userId, email: fixtureEmail, uiMode: "simplified" as const };
+    const { projectId, items } = await seedItemSendAffaire(owner, {
+      name, labels: [label], dpgfLabels: [label], referenceQuantities: { [label]: 24 },
+      plans: [{ name: "Ventilation.pdf", pdf: await fictionalSendPlanPdf("Ventilation"), measures: {} }],
+    });
+    const affaire = `/dashboard/affaires/${projectId}`;
+    await compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-item-detail");
+    await ui.app.open(`${affaire}/plans`);
+    const panel = await openProjectAssistant(screen);
+    const ask = async (question: string) => {
+      await panel.getByTestId("assistant-input").fill(question);
+      await expect(panel.getByTestId("assistant-send")).toBeEnabled(work);
+      await panel.getByTestId("assistant-send").click(work);
+    };
+    await ask("ASSIST14-PLANS Quelle est la prochaine étape ?");
+    const next = panel.getByRole("link", "Métrés de l’affaire", { exact: true });
+    await expect(next).toHaveAttribute("href", `${affaire}/takeoff`, work);
+    await next.click(work);
+    await expect(browser).toHaveURL(new URL(`${affaire}/takeoff`, localOrigin).href, work);
+    await expect(panel).toBeVisible(work);
+    await ask("ASSIST14-METRE Que puis-je faire sur cette page ?");
+    await expect(panel.getByTestId("assistant-message-assistant").last()).toContainText("Préparez le périmètre", work);
+    await panel.getByTestId("assistant-close").click(work);
+    await screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click(work);
+    await openProjectAssistant(screen);
+    await ask("ASSIST14-DPGF Propose la quantité de la DPGF pour ce poste.");
+    const value = screen.getByRole("dialog", "Saisir une quantité", { exact: true });
+    await expect(value.getByText(/^Source DPGF/)).toBeVisible(work);
+    await expect(value.getByLabel("Quantité", { exact: true })).toHaveValue("24");
+    expect(await readOwnedEntries(projectId)).toEqual([]);
+    const shot = await app.screenshot("assistant-proposition-dpgf");
+    await value.getByRole("button", "Continuer", { exact: true }).click(work);
+    const confirm = screen.getByRole("dialog", "Enregistrer les quantités saisies", { exact: true });
+    await expect(confirm.getByLabel("Ce qui fonde ces quantités")).toHaveValue("dpgf_cctp", work);
+    expect(await readOwnedEntries(projectId)).toEqual([]);
+    await confirm.getByRole("button", "Enregistrer", { exact: true }).click(work);
+    await expect(screen.getByTestId("poste-detail-decision")).toContainText("Poste saisi", work);
+    expect(await readOwnedEntries(projectId)).toEqual([{ item_id: items[label], quantity: 24, unit: "u", category: "dpgf_cctp",
+      note: expect.stringMatching(/^Source DPGF/), included: true }]);
+    await recordEvidence({ runPrefix: name, projectName: name, ownedEstimates: [] }, "assistant-guidage-dpgf",
+      { screenshot: shot, page: "plans", next: "métré", proposedQuantity: 24, source: "DPGF", humanConfirmed: true });
   } finally {
     if (fixtureStore) await rm(fixtureStore, { force: true });
     fixtureStore = undefined;

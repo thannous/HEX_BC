@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { takeoffLevelSchema } from "@/lib/takeoff/schemas";
 import {
-  planReadingObjective, planReadingPreparation, planReadingReferenceNames, planReadingReservations, type PlanReadingReference,
+  planReadingObjective, planReadingPreparation, planReadingReferenceNames, planReadingReservations, planReadingScope, type PlanReadingReference,
 } from "@/lib/takeoff/plan-reading-inputs";
 import type { TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import type { PosteExchangeManifest } from "@/lib/takeoff/poste-exchange";
@@ -258,15 +258,15 @@ const ITEM_READING_RULES = [
  * objective as a reading is asked it, the scope and its restrictions, the units, basis and deductions, and the
  * reservations a reading is told — `planReadingReservations` — with their questions and answers as the members wrote
  * them); no identifier, no person, no document reference (a calibration names a document's page, a reservation its
- * author and its piece). A member's own text goes as written.
+ * author and its piece). Free-text scope passes the same rule as the free extraction.
  */
 function itemReadingPreparation(snapshot: TakeoffPreparationSnapshot) {
   const { scope, conventions } = snapshot.preparation;
+  const { confirmed: _confirmed, buildings = [], ...scopeForReader } = planReadingScope(scope);
   return {
     revision: snapshot.preparation_revision,
     objective: planReadingObjective(snapshot.preparation.objective).objective,
-    scope: { buildings: scope.buildings ?? [], lots: scope.lots, networks: scope.networks, levels: scope.levels, zones: scope.zones,
-      inclusions: scope.inclusions, exclusions: scope.exclusions },
+    scope: { buildings, ...scopeForReader },
     conventions: { unit: conventions.unit, unit_mode: conventions.unit_mode ?? null, measurement_basis: conventions.measurement_basis,
       deductions: conventions.purchase?.deductions || null },
     reservations: planReadingReservations(snapshot.preparation),

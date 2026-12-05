@@ -24,8 +24,9 @@ const confirmedTarget = z.object({
 });
 const receiptResult = z.object({ lines: z.array(writtenLine) });
 const receiptPlan = z.object({ targets: z.array(confirmedTarget) });
-const NO_RECEIPT = { report: null, message: "Aucun report direct par poste vérifiable pour cette ligne." };
-const OTHER_RECEIPT = { report: null, message: "Pour ce report repris après l’envoi initial, consultez la provenance dans la revue du métré." };
+const revisionResult = z.object({ lines: z.array(z.object({ estimate_item_id: z.uuid(), quantity_after: z.number().nullable() })) });
+const redistributionResult = z.object({ destinations: z.array(z.object({ target_id: z.uuid(), line_id: z.uuid(), quantity: z.number() })) });
+const NO_RECEIPT = { report: null, message: "Aucun report par poste vérifiable pour cette ligne." };
 
 const readError = (error: Parameters<typeof mapSupabaseError>[0]) =>
   mapSupabaseError(error, "Impossible de relire le report du métré.");
@@ -35,6 +36,7 @@ export async function readAssistantTakeoffDecision(
   projectId: string,
   { versionId, lineId }: z.infer<typeof assistantTakeoffDecisionInput>,
   documents: AssistantDocumentLedger,
+  output: "voice" | undefined = undefined,
 ) {
   versionId = versionId.toLowerCase();
   lineId = lineId.toLowerCase();
@@ -52,7 +54,7 @@ export async function readAssistantTakeoffDecision(
   const [line, target] = await Promise.all([
     supabase.from("estimate_items").select("quantity,unit_code")
       .eq("tenant_id", tenantId).eq("version_id", versionId).eq("item_type", "line").eq("id", lineId).maybeSingle(),
-    supabase.from("takeoff_item_send_targets").select("id,item_id")
+    supabase.from("takeoff_item_send_targets").select("id,item_id,unit_code")
       .match(scope).eq("version_id", versionId).eq("estimate_item_id", lineId).maybeSingle(),
   ]);
   if (line.error) throw readError(line.error);
@@ -62,7 +64,7 @@ export async function readAssistantTakeoffDecision(
 
   // Expose the most recent report still feeding the line, and the proof of its contribution.
   const part = await supabase.from("takeoff_item_send_parts")
-    .select("receipt_id,job_id,answer_id,plan_logical_id,pages,kind,decision_revision,entry_revision,marks_revision")
+    .select("receipt_id,job_id,answer_id,plan_logical_id,pages,kind,decision_revision,entry_revision,marks_revision,quantity,unit")
     .match(scope).eq("version_id", versionId).eq("target_id", target.data.id).eq("item_id", target.data.item_id)
     .eq("state", "live").order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle();
   if (part.error) throw readError(part.error);
@@ -70,19 +72,17 @@ export async function readAssistantTakeoffDecision(
   const contribution = part.data;
   const itemId = target.data.item_id;
 
-  const receipt = await supabase.from("takeoff_item_send_receipts").select("write_plan,result,created_at,command_kind")
-    .match(scope).eq("version_id", versionId).eq("id", contribution.receipt_id).maybeSingle();
-  if (receipt.error) throw readError(receipt.error);
-  if (!receipt.data) return NO_RECEIPT;
-  if (receipt.data.command_kind !== "send") return OTHER_RECEIPT;
-  const result = receiptResult.safeParse(receipt.data.result);
-  const plan = receiptPlan.safeParse(receipt.data.write_plan);
-  const written = result.success ? result.data.lines.find((entry) => entry.estimate_item_id === lineId && entry.item_id === itemId) : null;
-  const reported = plan.success && written ? plan.data.targets.find((entry) => entry.key === written.target_key && entry.item_id === itemId) : null;
-  if (!reported) return NO_RECEIPT;
-  const quantities = reported.quantity;
-
-  const [actual, proof, selectRevision, otherParts] = await Promise.all([
+  const [receipt, redistribution, correction, actual, proof, selectRevision, otherParts] = await Promise.all([
+    supabase.from("takeoff_item_send_receipts").select("id,write_plan,result,created_at,command_kind")
+      .match(scope).eq("version_id", versionId).eq("id", contribution.receipt_id).maybeSingle(),
+    supabase.from("takeoff_item_send_receipts").select("id,result,created_at")
+      .match(scope).eq("version_id", versionId).eq("command_kind", "redistribute")
+      .contains("result", { destinations: [{ target_id: target.data.id, line_id: lineId }] })
+      .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("takeoff_item_send_receipts").select("id,result,created_at")
+      .match(scope).eq("version_id", versionId).eq("command_kind", "revise")
+      .contains("result", { lines: [{ estimate_item_id: lineId, item_id: itemId }] })
+      .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
     loadItemLines({ project, context }, { scope: { kind: "plan", planKey: contribution.plan_logical_id }, itemIds: [itemId] }),
     resolveItemDetailPlan(project.id, {
       itemId, jobId: contribution.job_id, planKey: contribution.plan_logical_id, source: null,
@@ -95,7 +95,24 @@ export async function readAssistantTakeoffDecision(
       .match(scope).eq("version_id", versionId).eq("target_id", target.data.id).eq("state", "live")
       .neq("answer_id", contribution.answer_id).limit(1),
   ]);
-  if (otherParts.error) throw readError(otherParts.error);
+  for (const result of [receipt, redistribution, correction, otherParts]) if (result.error) throw readError(result.error);
+  if (!receipt.data) return NO_RECEIPT;
+
+  const moved = redistributionResult.safeParse(redistribution.data?.result).data?.destinations.find((destination) =>
+    destination.target_id === target.data!.id && destination.line_id === lineId);
+  const revised = revisionResult.safeParse(correction.data?.result).data?.lines.find((entry) => entry.estimate_item_id === lineId);
+  const operations = [{ id: receipt.data.id, date: receipt.data.created_at, type: receipt.data.command_kind === "copy" ? "copie"
+    : receipt.data.command_kind === "revise" ? "correction" : "report", quantity: null as number | null }];
+  if (moved && redistribution.data) operations.push({ id: redistribution.data.id, date: redistribution.data.created_at,
+    type: "redistribution", quantity: moved.quantity });
+  if (revised && correction.data) operations.push({ id: correction.data.id, date: correction.data.created_at,
+    type: "correction", quantity: revised.quantity_after });
+  const latest = operations.sort((left, right) => Date.parse(right.date) - Date.parse(left.date) || right.id.localeCompare(left.id))[0];
+  const written = latest.type === "report" ? receiptResult.safeParse(receipt.data.result).data?.lines.find((entry) =>
+    entry.estimate_item_id === lineId && entry.item_id === itemId) : undefined;
+  const reported = written ? receiptPlan.safeParse(receipt.data.write_plan).data?.targets.find((entry) =>
+    entry.key === written.target_key && entry.item_id === itemId) : undefined;
+  const quantities = reported?.quantity;
 
   const fileId = proof?.plan.planFileId ?? null;
   const source = fileId
@@ -126,26 +143,35 @@ export async function readAssistantTakeoffDecision(
     proof?.reading?.answer?.scopePages.includes(value) && (proof.plan.pageCount === null || value <= proof.plan.pageCount));
   await assertEstimateVersionUnchanged({ supabase, version: version.data });
 
-  const citation = fileId && page !== undefined && proof?.document.kind === "attested"
+  const attestedPage = contribution.kind !== "entered" && fileId && page !== undefined && proof?.document.kind === "attested";
+  const citation = output !== "voice" && attestedPage && fileId && page !== undefined && proof
     ? documents.recordPlanProof({ jobId: contribution.job_id, fileId, page, name: proof.plan.name })
     : null;
   let cause = "Le report s’appuie sur la mesure confirmée.";
-  if (contribution.kind === "entered") cause = "Le report a repris une quantité saisie par le métreur.";
+  if (contribution.kind === "entered") {
+    const entry = currentLine?.entry;
+    const cameFromDpgf = entry?.revision === contribution.entry_revision && entry?.category === "dpgf_cctp"
+      && /^Source DPGF(?: ·|$)/u.test(entry.note ?? "");
+    cause = cameFromDpgf ? "Le report reprend une quantité confirmée dont l’origine indiquée est la DPGF."
+      : "Le report a repris une quantité saisie par le métreur.";
+  }
   if (contribution.kind === "verified_count") cause = "Le report s’appuie sur les repères vérifiés et confirmés.";
-  if (quantities.reference === quantities.retained && quantities.reference > quantities.measured) {
+  if (quantities && quantities.reference === quantities.retained && quantities.reference > quantities.measured) {
     cause = "La référence DPGF a été retenue lors du report.";
   }
-  if (quantities.kept_entry) cause = "Saisie du devis conservée lors du report.";
+  if (quantities?.kept_entry) cause = "Saisie du devis conservée lors du report.";
 
-  const sourceCurrent = citation && copyCurrent === true && reading?.answer && otherParts.data?.length === 0;
+  const sourceCurrent = attestedPage && copyCurrent === true && reading?.answer && otherParts.data?.length === 0;
   return {
-    report: { date: receipt.data.created_at, unite: reported.unit_code, dpgf: quantities.reference,
-      mesure: contribution.kind === "entered" ? null : quantities.measured,
-      retenue: quantities.retained, quantite_ecrite: reported.quantity_after, motif: cause },
+    report: { date: latest.date, operation: latest.type,
+      unite: reported?.unit_code ?? target.data.unit_code, dpgf: quantities?.reference ?? null,
+      mesure: contribution.kind === "entered" ? null : quantities?.measured ?? null,
+      retenue: quantities?.retained ?? null, quantite_ecrite: latest.quantity ?? reported?.quantity_after ?? null,
+      motif: cause, apport: { quantite: contribution.quantity, unite: contribution.unit, nature: contribution.kind } },
     devis: { quantite_actuelle: line.data.quantity, unite: line.data.unit_code },
     source: {
       etat: reviewRequired ? "à revoir" : sourceCurrent ? "actuelle" : "à vérifier",
-      plan: proof?.plan.name.slice(0, 140) ?? null, page: page ?? null, citation,
+      plan: proof?.plan.name.slice(0, 140) ?? null, page: attestedPage ? page : null, citation,
       remplacement: replacement ? { plan: replacement.document_name.slice(0, 140), indice: replacement.revision } : null,
     },
   };

@@ -117,7 +117,7 @@ export async function prepareSessionTools(
       instructions: buildAssistantInstructions({
         project: { name: project.name, reference: project.reference, clientName: project.client_name },
         screen: projectScope.screen, today, output,
-      }) + "\nPour les questions de navigation, appelle aide_mergeone et réponds à partir de son résultat.",
+      }) + "\nPour trouver une rubrique en dehors de la page ouverte, appelle aide_mergeone.",
     };
   }
 

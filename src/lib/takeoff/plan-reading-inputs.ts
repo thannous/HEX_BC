@@ -259,6 +259,25 @@ export function planReadingObjective(objective: TakeoffObjective) {
   };
 }
 
+// A place such as « R+1 » or « Zone 2 » identifies where to read, including when it is an exclusion.
+const LEVEL_IDENTIFIER = String.raw`R\s*[+-]\s*\d{1,2}`;
+const NUMBERED_LOCATION = String.raw`(?:bâtiment|niveau|étage|zone|sous-sol)\s+(?:[a-z]\s*)?[+-]?\d{1,3}[a-z]?(?:\s+(?:nord|sud|est|ouest))?`;
+const SCOPE_LOCATION = new RegExp(String.raw`^(?:${LEVEL_IDENTIFIER}(?:\s+à\s+${LEVEL_IDENTIFIER})?|Z\d{1,3}[a-z]?|${NUMBERED_LOCATION})$`, "iu");
+
+/** A confirmed scope can include a proposal drawn from the dossier. Retain the same passages as from the CCTP. */
+export function planReadingScope(scope: TakeoffPreparation["scope"]) {
+  const passages = (values: string[]) => values.flatMap((value) => {
+    const label = value.trim();
+    const transmitted = SCOPE_LOCATION.test(label) ? label : prescriptionPassage(label);
+    return transmitted ? [transmitted] : [];
+  });
+  return {
+    ...(scope.buildings ? { buildings: passages(scope.buildings) } : {}),
+    lots: passages(scope.lots), networks: passages(scope.networks), levels: passages(scope.levels), zones: passages(scope.zones),
+    inclusions: passages(scope.inclusions), exclusions: passages(scope.exclusions), confirmed: scope.confirmed,
+  };
+}
+
 /**
  * The preparation as the free extraction's prompt may serialize it, an allow-list: the objective as a reading is asked
  * it, the member's scope, conventions and profile, the reservations a reading is told, and the pieces it receives:
@@ -278,7 +297,7 @@ export function planReadingPreparation(snapshot: TakeoffPreparationSnapshot, ref
     revision: snapshot.preparation_revision,
     ...planReadingObjective(preparation.objective),
     fromDossier: Boolean(preparation.provenance),
-    scope: preparation.scope,
+    scope: planReadingScope(preparation.scope),
     conventions: {
       ...preparation.conventions,
       calibration: calibration && (calibration.document_id === null

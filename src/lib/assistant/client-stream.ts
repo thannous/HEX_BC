@@ -1,5 +1,6 @@
+import type { AssistantPageDestination } from "./page-context";
 import type { AssistantStreamEvent } from "@/lib/assistant/conversation";
-import { DOCUMENT_CITATION_SOURCE, PLAN_CITATION_SOURCE, UUID_PATTERN as UUID } from "@/lib/assistant/document-citations";
+import { DOCUMENT_CITATION_SOURCE, PAGE_GUIDE_CITATION_SOURCE, PLAN_CITATION_SOURCE, UUID_PATTERN as UUID } from "@/lib/assistant/document-citations";
 
 /** Reads the answer's server-sent events as they arrive. A truncated last event is dropped: the stream was cut. */
 export async function readAssistantStream(response: Response, onEvent: (event: AssistantStreamEvent) => void) {
@@ -29,10 +30,11 @@ export type AssistantTextPart =
   | { type: "text"; value: string }
   | { type: "line"; versionId: string; id: string; label: string }
   | { type: "document"; documentId: string; page: number; label: string }
-  | { type: "plan"; jobId: string; fileId: string; page: number; label: string };
+  | { type: "plan"; jobId: string; fileId: string; page: number; label: string }
+  | { type: "navigation"; destination: AssistantPageDestination; label: string };
 
 const LINE_CITATION = `\\[\\[ligne:(${UUID})/(${UUID})\\|([^\\]\\n]{1,160})\\]\\]`;
-const CITATION = new RegExp(`${LINE_CITATION}|${DOCUMENT_CITATION_SOURCE}|${PLAN_CITATION_SOURCE}`, "gi");
+const CITATION = new RegExp(`${LINE_CITATION}|${DOCUMENT_CITATION_SOURCE}|${PLAN_CITATION_SOURCE}|${PAGE_GUIDE_CITATION_SOURCE}`, "gi");
 
 /**
  * An answer as text, line citations (`[[ligne:<versionId>/<lineId>|<label>]]`:
@@ -56,7 +58,9 @@ export function splitAssistantText(text: string, streaming: boolean): AssistantT
       ? { type: "line", versionId: match[1], id: match[2]!, label: match[3]!.trim() }
       : match[4] !== undefined
         ? { type: "document", documentId: match[4], page: Number(match[5]), label: match[6]!.trim() }
-        : { type: "plan", jobId: match[7]!, fileId: match[8]!, page: Number(match[9]), label: match[10]!.trim() });
+        : match[7] !== undefined
+          ? { type: "plan", jobId: match[7], fileId: match[8]!, page: Number(match[9]), label: match[10]!.trim() }
+          : { type: "navigation", destination: match[11]!.toLowerCase() as AssistantPageDestination, label: match[12]!.trim() });
     cursor = match.index + match[0].length;
   }
   if (cursor < visible.length) parts.push({ type: "text", value: visible.slice(cursor) });

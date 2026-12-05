@@ -13,7 +13,7 @@ import { fetchFrozenItemSelection, itemReviewStaleLines, sendItemReviewCommand }
 import type { ItemReviewResult, ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 import { formatItemCount, formatEntryQuantity, ITEM_INELIGIBILITY_LABELS } from "@/lib/takeoff/item-table-labels";
 import { noteText } from "@/lib/takeoff/rules/verification";
-import { HYPOTHESIS_NOTE, QUANTITY_ENTRY_CATEGORIES, quantityEntryError, type QuantityEntryCategory } from "@/lib/takeoff/quantity-entry";
+import { HYPOTHESIS_NOTE, QUANTITY_ENTRY_CATEGORIES, quantityEntryError, type QuantityEntry, type QuantityEntryCategory } from "@/lib/takeoff/quantity-entry";
 import { EntryBatchResult, type EntryBatch } from "./EntryBatchResult";
 import { confirmOnEnter } from "./ItemTableGestureDialogs";
 import { PARIS_DATE_TIME_FORMAT as date } from "@/lib/format/fr";
@@ -21,8 +21,8 @@ import { PARIS_DATE_TIME_FORMAT as date } from "@/lib/format/fr";
 const CATEGORIES = Object.keys(QUANTITY_ENTRY_CATEGORIES) as QuantityEntryCategory[];
 type Value = { line: ItemTableResponseLine; quantity: number; unit: string };
 
-export function EntryDialog({ projectId, viewScope, values, resume, onClose, onRefused, onFinished }: {
-  projectId: string; viewScope: ItemTableScope; values: Value[]; resume?: EntryBatch; onClose: () => void;
+export function EntryDialog({ projectId, viewScope, values, resume, initialEntry, onClose, onRefused, onFinished }: {
+  projectId: string; viewScope: ItemTableScope; values: Value[]; resume?: EntryBatch; initialEntry?: QuantityEntry; onClose: () => void;
   onRefused: (error: unknown) => boolean;
   onFinished: (result: ItemReviewResult, batch: EntryBatch, failure?: unknown) => void;
 }) {
@@ -68,8 +68,8 @@ export function EntryDialog({ projectId, viewScope, values, resume, onClose, onR
   const scopeId = useId();
   const categoryId = useId();
   const noteId = useId();
-  const [category, setCategory] = useState<QuantityEntryCategory | "">("");
-  const [note, setNote] = useState("");
+  const [category, setCategory] = useState<QuantityEntryCategory | "">(initialEntry?.category ?? "");
+  const [note, setNote] = useState(initialEntry?.note ?? "");
   const text = noteText(note);
   const entry = category ? { category, ...(text ? { note: text } : {}) } : null;
   const invalid = entry && quantityEntryError(entry);

@@ -322,6 +322,16 @@ globalThis.fetch = async (input, init) => {
         : `${read.postes.length} postes lus. ${result.postes_a_ajouter} postes à ajouter. ${result.message}`;
       return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);
     }
+    if (question.startsWith("ASSIST14-")) {
+      const dpgf = question.startsWith("ASSIST14-DPGF");
+      const tool = dpgf ? "proposer_quantite_dpgf" : "lire_page_assistant";
+      if (outputs.length === 0) return call(tool, {});
+      const [result] = outputs;
+      if (dpgf) assert.equal(result.source, "DPGF", JSON.stringify(result));
+      const text = dpgf ? `${result.source} ${result.quantite} ${result.unite}. ${result.message}`
+        : [result.page, result.description, result.lien].filter(Boolean).join(" ");
+      return sse([{ type: "response.output_text.delta", output_index: 0, content_index: 0, delta: text }, completed]);
+    }
     // ASSIST13: follow the editor's selected line, then answer only from the confirmed report and its proof.
     if (question.startsWith("ASSIST13-")) {
       assert(rules.includes("appelle lire_arbitrage_metre"), "The tool's guidance must reach the model.");

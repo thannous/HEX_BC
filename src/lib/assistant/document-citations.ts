@@ -1,3 +1,5 @@
+import { assistantPageDestinations, type AssistantPageDestination } from "./page-context";
+
 /** What one answer may read of the affaire's documents: per read and over the whole answer (one user turn). */
 export const DOCUMENT_READ_LIMITS = {
   /** Pages of a PDF sent before the next model request, by one read or several. */
@@ -27,23 +29,24 @@ export const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 export const DOCUMENT_CITATION_SOURCE = `\\[\\[doc:(${UUID_PATTERN})/([1-9][0-9]{0,4})\\|([^\\[\\]|\\n]{1,160})\\]\\]`;
 
 export const PLAN_CITATION_SOURCE = `\\[\\[plan:(${UUID_PATTERN})/(${UUID_PATTERN})/([1-9][0-9]{0,4})\\|([^\\[\\]|\\n]{1,160})\\]\\]`;
+export const PAGE_GUIDE_CITATION_SOURCE = `\\[\\[page:(${Object.keys(assistantPageDestinations).join("|")})\\|([^\\[\\]|\\n]{1,160})\\]\\]`;
 
 /**
  * Anything the model wrote that looks like a document citation, however
  * malformed: no bracket or bar inside, so that nested ones resolve from the
  * innermost out, and an unterminated one counts up to the end of its line.
  */
-const CITATION_CANDIDATE = /\[\[(doc|plan):([^[\]|\n]{0,200})\|([^[\]|\n]{0,200})(\]\]|(?=\n)|$)/gi;
+const CITATION_CANDIDATE = /\[\[(doc|plan|page):([^[\]|\n]{0,200})\|([^[\]|\n]{0,200})(\]\]|(?=\n)|$)/gi;
 /**
  * A citation of a shape the candidate does not take (a bar or a bracket in its
  * label, no label, a label too long): its opening up to its closing `]]` on the
  * same line, a closing followed by one more `]` being the end of a label's own
  * bracket, or else up to the end of the line.
  */
-const LEFTOVER = /\[\[(?:doc|plan):([^\n]*?)(?:\]\](?!\])|(?=\n)|$)/i;
+const LEFTOVER = /\[\[(?:doc|plan|page):([^\n]*?)(?:\]\](?!\])|(?=\n)|$)/i;
 /** Openings or references of other citations inside a leftover's text: they go, its words stay. */
-const INNER_REFERENCE = /\[{0,2}(?:doc|plan):[^\s|[\]]*\|?/gi;
-const ANY_OPENING = /\[\[(?:doc|plan):/i;
+const INNER_REFERENCE = /\[{0,2}(?:doc|plan|page):[^\s|[\]]*\|?/gi;
+const ANY_OPENING = /\[\[(?:doc|plan|page):/i;
 /** Far beyond any answer: a guard, so that the cleaning ends whatever was written. */
 const MAX_PASSES = 1_000;
 const VALID_REFERENCE = new RegExp(`^(${UUID_PATTERN})/([1-9][0-9]{0,4})$`, "i");
@@ -66,6 +69,7 @@ type Pages = { pages: number; bytes: number };
 export class AssistantDocumentLedger {
   private readonly names = new Map<string, string>();
   private readonly verifiedPlans = new Map<string, string>();
+  private readonly guideLinks = new Map<string, string>();
   private readonly seenPages = new Map<string, Set<number>>();
   private unsent: Array<{ documentId: string; pages: number[] }> = [];
   private inFlight: Array<{ documentId: string; pages: number[] }> = [];
@@ -74,6 +78,12 @@ export class AssistantDocumentLedger {
   private sent: Pages = { pages: 0, bytes: 0 };
 
   constructor(private readonly limits: DocumentReadLimits = DOCUMENT_READ_LIMITS) {}
+
+  recordGuideLink(destination: AssistantPageDestination) {
+    const citation = `[[page:${destination}|${assistantPageDestinations[destination].label}]]`;
+    this.guideLinks.set(destination, citation);
+    return citation;
+  }
 
   /** What the answer has left to read. */
   budget(limits: DocumentReadLimits = this.limits) {
@@ -159,8 +169,10 @@ export class AssistantDocumentLedger {
       const page = Number(valid?.[2]);
       const visible = label.trim();
       // Only a complete citation can be kept: an unterminated one is the model's text, not a source.
-      const citation = kind.toLowerCase() === "plan" ? this.verifiedPlans.get(reference.trim().toLowerCase())
-        : documentId && this.seenPages.get(documentId)?.has(page) ? `[[doc:${documentId}/${page}|${this.names.get(documentId)}, p. ${page}]]` : null;
+      const linkKey = reference.trim().toLowerCase();
+      const citation = kind.toLowerCase() === "page" ? this.guideLinks.get(linkKey)
+        : kind.toLowerCase() === "plan" ? this.verifiedPlans.get(linkKey)
+          : documentId && this.seenPages.get(documentId)?.has(page) ? `[[doc:${documentId}/${page}|${this.names.get(documentId)}, p. ${page}]]` : null;
       if (closing === "]]" && citation) {
         kept.push(citation);
         // What a kept citation held besides its own label (a refused or a kept citation) stays visible before it.
@@ -185,7 +197,7 @@ export class AssistantDocumentLedger {
       current = current.replace(LEFTOVER, leftover);
     }
     // None is left unchecked at the end: an opening still there (past the guard) is no longer one.
-    while (ANY_OPENING.test(current)) current = current.replace(/\[\[(doc|plan):/gi, "$1:");
+    while (ANY_OPENING.test(current)) current = current.replace(/\[\[(doc|plan|page):/gi, "$1:");
     return current.replace(KEPT, (_match, index: string) => kept[Number(index)] ?? "");
   }
 }
