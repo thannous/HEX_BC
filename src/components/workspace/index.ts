@@ -17,4 +17,4 @@ export {
   WorkspaceToolGroup,
   WorkspaceToolLink,
 } from "./WorkspaceToolbar";
-export { measureWorkspaceFreeArea, useWorkspaceFreeArea, type WorkspaceFreeArea } from "./useWorkspaceFreeArea";
+export { measureWorkspaceFreeArea, useWorkspaceFreeArea, type WorkspaceFreeInsets } from "./useWorkspaceFreeArea";

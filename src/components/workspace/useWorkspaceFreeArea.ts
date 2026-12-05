@@ -3,7 +3,7 @@
 import * as React from "react";
 
 /** How far the uncovered part of the canvas lies from each edge of the measured element, in pixels. */
-export type WorkspaceFreeArea = { top: number; right: number; bottom: number; left: number };
+export type WorkspaceFreeInsets = { top: number; right: number; bottom: number; left: number };
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
@@ -32,7 +32,7 @@ function floatingParts(root: Element): Element[] {
   ));
 }
 
-export function measureWorkspaceFreeArea(element: HTMLElement): WorkspaceFreeArea | null {
+export function measureWorkspaceFreeArea(element: HTMLElement): WorkspaceFreeInsets | null {
   const bounds = element.getBoundingClientRect();
   const root = element.closest("[data-workspace]");
   if (!root || bounds.width === 0 || bounds.height === 0) return null;
@@ -51,7 +51,7 @@ export function measureWorkspaceFreeArea(element: HTMLElement): WorkspaceFreeAre
   };
 }
 
-const same = (left: WorkspaceFreeArea | null, right: WorkspaceFreeArea | null) => left !== null && right !== null
+const same = (left: WorkspaceFreeInsets | null, right: WorkspaceFreeInsets | null) => left !== null && right !== null
   && left.top === right.top && left.right === right.right && left.bottom === right.bottom && left.left === right.left;
 
 /**
@@ -60,8 +60,8 @@ const same = (left: WorkspaceFreeArea | null, right: WorkspaceFreeArea | null) =
  * A document laid out in it (fitted, centred) stays in view, and still runs under the tools once panned or zoomed.
  * It follows the parts as they open, collapse, appear and resize; null until measured.
  */
-export function useWorkspaceFreeArea(ref: React.RefObject<HTMLElement | null>): WorkspaceFreeArea | null {
-  const [free, setFree] = React.useState<WorkspaceFreeArea | null>(null);
+export function useWorkspaceFreeArea(ref: React.RefObject<HTMLElement | null>): WorkspaceFreeInsets | null {
+  const [free, setFree] = React.useState<WorkspaceFreeInsets | null>(null);
   React.useLayoutEffect(() => {
     const element = ref.current;
     const root = element?.closest("[data-workspace]");
