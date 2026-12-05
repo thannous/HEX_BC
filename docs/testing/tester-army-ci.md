@@ -99,8 +99,11 @@ de la PR testés et le run qui l’a prouvée. Les reports non relancés passent
 tels quels dans le ledger suivant.
 
 Au push suivant, `army-select` lit le ledger du dernier run antérieur de la
-même PR. Il compare la base, le head et leur base de fusion de chaque preuve
-aux commits courants.
+même PR. Il reconstruit avec `git merge-tree` l’arbre testé par chaque preuve,
+depuis sa base, son head et leur base de fusion, puis le compare à l’arbre
+courant. Une fusion de `main` dans la PR ne compte donc que ce qu’elle change
+dans l’arbre testé. Si la reconstruction ne reproduit pas le commit de fusion
+courant, il compare séparément la base, le head et la base de fusion.
 Le sélecteur classe ces chemins comme ceux de la PR. Un chemin partagé, un
 chemin inconnu ou un changement de la sélection, du runner ou du workflow
 annule les preuves plus anciennes. Un parcours prouvé que ces chemins

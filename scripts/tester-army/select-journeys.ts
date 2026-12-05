@@ -1213,12 +1213,32 @@ export function carryOver(input: {
 
 const COMMIT = /^[0-9a-f]{40}$/u;
 
-/** ChangedSince on this checkout, fetching (one commit deep) what it lacks from origin; mergeBases by pairKey. */
+/**
+ * ChangedSince on this checkout, fetching (one commit deep) what it lacks from origin; mergeBases by pairKey.
+ * The paths are those whose content differs between the tree each run tested, rebuilt with `git merge-tree` from
+ * its base, head and merge base, so a merge of the base branch into the pull request counts only what it changed in
+ * the tested tree. The rebuild is trusted only when it reproduces this checkout's tree (the merge commit GitHub
+ * built for this run); otherwise, or when a rebuild fails, the union of the base, head and merge base diffs stands.
+ */
 export function gitChangedSince(root: string, current: { base: string; head: string }, mergeBases: Readonly<Record<string, string>>): ChangedSince {
   const present = (revision: string) => git(root, ["rev-parse", "--verify", "--quiet", `${revision}^{commit}`]).status === 0;
   const diff = (from: string, to: string) => {
     const result = git(root, ["diff", "--name-only", "--no-renames", "-z", from, to]);
     return result.status === 0 ? result.stdout.toString("utf8").split("\0").filter(Boolean) : null;
+  };
+  const tree = (mergeBase: string, base: string, head: string) => {
+    const result = git(root, ["merge-tree", "--write-tree", "--no-messages", `--merge-base=${mergeBase}`, base, head]);
+    const written = result.status === 0 ? result.stdout.toString("utf8").trim() : "";
+    return COMMIT.test(written) ? written : null;
+  };
+  let currentTree: string | null | undefined;
+  const testedTree = (currentMergeBase: string) => {
+    if (currentTree === undefined) {
+      const rebuilt = tree(currentMergeBase, current.base, current.head);
+      const checkedOut = git(root, ["rev-parse", "--verify", "--quiet", "HEAD^{tree}"]);
+      currentTree = rebuilt !== null && checkedOut.status === 0 && checkedOut.stdout.toString("utf8").trim() === rebuilt ? rebuilt : null;
+    }
+    return currentTree;
   };
   return (entry) => {
     const provenMergeBase = mergeBases[pairKey(entry)];
@@ -1229,6 +1249,9 @@ export function gitChangedSince(root: string, current: { base: string; head: str
     const missing = [...new Set(commits.filter((commit) => !present(commit)))];
     if (missing.length) git(root, ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", ...missing], 60_000);
     if (!commits.every(present)) return null;
+    const tested = testedTree(currentMergeBase);
+    const proven = tested === null ? null : tree(provenMergeBase, entry.base, entry.head);
+    if (tested !== null && proven !== null) return diff(proven, tested);
     const since = [diff(entry.base, current.base), diff(entry.head, current.head), diff(provenMergeBase, currentMergeBase)];
     return since.some((paths) => paths === null) ? null : [...new Set(since.flat() as string[])];
   };

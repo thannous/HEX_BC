@@ -267,13 +267,54 @@ describe("the carry-over ledger", () => {
 });
 
 describe("the paths changed since a proof, on a checkout", () => {
-  it("counts what only the merge base changed, and reads nothing without a merge base", () => {
-    // A repository where the pull request head moved without changing its tree, and its merge base changed p:
-    // a merge of the base branch followed by a revert. Neither the base nor the head diff names p.
+  const repositoryWithGit = () => {
     const repository = temporary();
     const run = (...args: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args],
       { cwd: repository, encoding: "utf8" }).stdout.trim();
-    run("init", "-q");
+    run("init", "-q", "-b", "main");
+    return { repository, run };
+  };
+  const write = (repository: string, file: string, text: string) => fs.writeFileSync(path.join(repository, file), text);
+
+  it("counts only what a merge of the base branch changed in the tested tree", () => {
+    // The proof ran on base m1 with head pr1. The base branch then changed a (m2), and the pull request merged it
+    // (pr2). The tested tree changed only a, though the head diff and the merge base diff also name b.
+    const { repository, run } = repositoryWithGit();
+    write(repository, "a.txt", "1\n");
+    write(repository, "b.txt", "1\n");
+    run("add", ".");
+    run("commit", "-q", "-m", "c0");
+    const c0 = run("rev-parse", "HEAD");
+    run("checkout", "-q", "-b", "pr");
+    write(repository, "pr.txt", "1\n");
+    run("add", "pr.txt");
+    run("commit", "-q", "-m", "pr1");
+    const pr1 = run("rev-parse", "HEAD");
+    run("checkout", "-q", "main");
+    write(repository, "b.txt", "2\n");
+    run("commit", "-q", "-am", "m1");
+    const m1 = run("rev-parse", "HEAD");
+    write(repository, "a.txt", "2\n");
+    run("commit", "-q", "-am", "m2");
+    const m2 = run("rev-parse", "HEAD");
+    run("checkout", "-q", "pr");
+    run("merge", "-q", "--no-edit", "main");
+    const pr2 = run("rev-parse", "HEAD");
+    const proven = { base: m1, head: pr1 };
+    const current = { base: m2, head: pr2 };
+    const mergeBases = { [pairKey(proven)]: c0, [pairKey(current)]: m2 };
+    // The checkout is the tree GitHub tests for the current pair (pr2 already contains m2).
+    expect(gitChangedSince(repository, current, mergeBases)(proven)).toEqual(["a.txt"]);
+    // A checkout that is not that tree leaves the rebuild untrusted: the base, head and merge base diffs stand.
+    run("checkout", "-q", "--detach", m1);
+    expect(gitChangedSince(repository, current, mergeBases)(proven)?.sort()).toEqual(["a.txt", "b.txt"]);
+  });
+
+  it("counts what only the merge base changed when the tree is not rebuilt, and reads nothing without a merge base", () => {
+    // A repository where the pull request head moved without changing its tree, and its merge base changed p:
+    // a merge of the base branch followed by a revert. Neither the base nor the head diff names p. The checkout
+    // (c0) is not the tested tree, so the diffs stand.
+    const { repository, run } = repositoryWithGit();
     fs.writeFileSync(path.join(repository, "p.txt"), "Y\n");
     run("add", "p.txt");
     run("commit", "-q", "-m", "c0");
@@ -287,6 +328,7 @@ describe("the paths changed since a proof, on a checkout", () => {
     const head = run("rev-parse", "HEAD");
     const proven = { base, head: provenHead };
     const current = { base, head };
+    run("checkout", "-q", "--detach", older);
     const since = gitChangedSince(repository, current, { [pairKey(proven)]: base, [pairKey(current)]: older });
     expect(since(proven)).toEqual(["p.txt"]);
     expect(gitChangedSince(repository, current, { [pairKey(current)]: older })(proven)).toBeNull();
