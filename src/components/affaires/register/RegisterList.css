@@ -24,4 +24,11 @@
 .affaire-register-history td { vertical-align: top; padding-block: var(--space-2); }
 .affaire-register-history .affaire-register-event { inline-size: 100%; max-inline-size: 0; min-inline-size: 12rem; white-space: normal; }
 .affaire-register-event-entry { display: block; color: var(--muted-foreground); overflow-wrap: anywhere; }
-.affaire-register-history .affaire-register-author { max-inline-size: 12rem; white-space: normal; overflow-wrap: anywhere; }
+/* An author's name wraps inside a column of its own width: an identifier with no space never shrinks it to a letter. */
+.affaire-register-history .affaire-register-author { white-space: normal; overflow-wrap: anywhere; }
+.affaire-register-history td.affaire-register-author { inline-size: 12rem; min-inline-size: 12rem; }
+/* Under 36rem the date and author columns fold into the event's cell: it is then the row's first and last visible cell
+   and keeps the card's edge that registers.css gives only to a :first-child or :last-child. */
+@container (max-width: 35.99rem) {
+  .affaire-register-history :is(thead th:nth-child(2), .affaire-register-event) { padding-inline: var(--register-table-edge); }
+}
