@@ -7,7 +7,23 @@
    reading list under its name and make only that row taller. */
 .takeoff-request-units .takeoff-request-unit-plan { inline-size: 100%; max-inline-size: 0; min-inline-size: 12rem; white-space: normal; }
 
-/* Why a plan stopped or waits, opened from its state: a muted line under the row, read rather than scanned. */
+/* Why a plan failed, under its signed state in the same cell: muted, wrapped within a bounded width rather than cut or
+   widening the column, so its row grows only by what it has to say. */
+.takeoff-request-units .takeoff-request-unit-reason {
+  display: block;
+  max-inline-size: 22rem;
+  margin-block-start: var(--space-1);
+  white-space: normal;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-compact);
+  color: var(--muted-foreground);
+}
+.register-table > tbody > tr > td.takeoff-request-unit-state:has(> .takeoff-request-unit-reason) {
+  block-size: auto;
+  padding-block: var(--space-2);
+}
+
+/* What more a plan has to say (a retry, the resume decision), opened from its state: a muted line under the row. */
 .register-table > tbody > tr.takeoff-request-unit-detail > td {
   block-size: auto;
   padding-block: var(--space-2) var(--space-4);

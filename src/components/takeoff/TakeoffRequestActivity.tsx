@@ -8,6 +8,7 @@ import { Fragment, useId, useState, type ComponentProps, type ReactNode } from "
 import { TakeoffPlanLocationDialog } from "@/components/takeoff/TakeoffPlanLocationDialog";
 import { Disclosure } from "@/components/ui/disclosure";
 import { OneLine } from "@/components/ui/one-line";
+import { RegisterTableScroll } from "@/components/ui/register-card";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cancelTakeoffJob, isTakeoffApiError, resubmitTakeoffJob } from "@/lib/takeoff/client";
@@ -116,7 +117,7 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
   const grouped = units.format === "grouped";
 
   return (
-    <div className="takeoff-request-units table-scroll">
+    <RegisterTableScroll label={grouped ? "Liste de l’analyse groupée" : "Liste des plans de l’analyse"} className="takeoff-request-units">
       {/* The register's table: one line per plan, the plan's name cut to one line (whole in its title), the state as a
           sign and its word, the date in mono and the row's gestures as quiet buttons. What a plan has more to say (why it
           stopped, the plans of a grouped reading) wraps under its name. */}
@@ -140,11 +141,12 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
             const reviewable = unit.reviewable && job !== null;
             const busy = pending?.jobId === unit.jobId;
             const sign = UNIT_SIGNS[unit.state];
+            // Why a plan stopped is said in its row; what more there is to know (a retry, the resume decision) opens.
             const notes = [
               unit.state === "queued" && unit.retryAt ? `Nouvelle tentative à partir du ${formatTakeoffCompletionDate(unit.retryAt)}.` : null,
               unit.state === "succeeded" && job && !job.applied && job.itemCount === 0
                 ? "La lecture n’a retenu aucune ligne : la revue reste consultable, rien n’est à envoyer au devis." : null,
-              failure, resume,
+              resume,
             ].filter((note): note is string => Boolean(note));
             const detailId = `${rowsId}-${unit.key}`;
             const detailOpen = openDetails.has(unit.key);
@@ -176,10 +178,8 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                   ) : null}
                 </th>
                 <td className="typo-data text-muted-foreground">{grouped ? "—" : describeTakeoffRequestPages(unit.pages)}</td>
-                <td>
-                  {/* Why the plan stopped or waits is the state's own sentence: its title, and a muted line the row
-                      opens under it, so that no row grows. */}
-                  <span className="inline-flex items-center gap-2" title={notes.length > 0 ? notes.join(" ") : undefined}>
+                <td className="takeoff-request-unit-state">
+                  <span className="inline-flex items-center gap-2">
                     {sign ? <StateSign kind={sign} /> : null}
                     {describeTakeoffRequestUnitState(unit, job)}
                     {notes.length > 0 ? (
@@ -196,6 +196,9 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                       </Button>
                     ) : null}
                   </span>
+                  {/* Why the plan stopped, under its signed state without pressing anything: the reason a failed plan
+                      gives, wrapped rather than cut. */}
+                  {failure ? <span className="takeoff-request-unit-reason">{failure}</span> : null}
                 </td>
                 <td className="typo-data text-muted-foreground">
                   {/* The analysis's own last transition (created, started, ended), never a renewal of its lease. */}
@@ -223,7 +226,7 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                     {!grouped && job?.canSendItems ? (
                       <Button type="button" variant="ghost" size="sm" className="pointer-coarse:h-11"
                         aria-label={`Envoyer ce plan au devis : « ${name} »`} onClick={() => onSendItems({ jobId: unit.jobId, name })}>
-                        Envoyer au devis
+                        Envoyer ce plan au devis
                       </Button>
                     ) : null}
                     {!grouped && job?.canRedistributeItems ? (
@@ -262,7 +265,7 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
           })}
         </tbody>
       </table>
-    </div>
+    </RegisterTableScroll>
   );
 }
 
