@@ -12,6 +12,25 @@ attendre l’état qui prouve son achèvement avant d’asserter une disparition
 Garder l’agrégateur MergeOne pour les suites authentifiées. La fusion native
 peut reconstruire des traces malgré `trace: off`.
 
+## Asserter un comportement, jamais des pixels recopiés
+
+Un parcours affirme ce que l’utilisateur peut faire ou voir. Il ne recopie
+aucune largeur, position, taille de police, couleur ni seuil en pixels : un
+changement de tokens d’espacement ou de typographie ne doit casser aucun
+parcours tant que rien ne casse pour l’utilisateur.
+
+- Lire la géométrie seulement pour agir (cliquer un point du plan, glisser) ou
+  pour une vérification relative : pas de défilement horizontal
+  (`scrollWidth <= clientWidth`), élément dans le viewport, non recouvert,
+  ordre de deux éléments, volet plus étroit que son conteneur.
+- Pour un seuil de mise en page, lire sa source de vérité dans la page (règle
+  `@media` ou `@container` de la feuille de style, propriété personnalisée,
+  élément que le composant mesure lui-même) et placer le viewport juste de part
+  et d’autre (seuil − 1, seuil + 1). Exemples : `affaire-workbench.e2e.ts`,
+  `atelier-revue-affaire.e2e.ts` (ATELIER01).
+- Les budgets de `e2e/army/performance` sont des contrats de temps : ils ne
+  relèvent pas de cette règle.
+
 ## Workflows
 
 Avant un déploiement manuel, vérifier `quality-gate` sur le commit à déployer.

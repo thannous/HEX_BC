@@ -31,6 +31,28 @@ function setPlanFrameWidth(width: number | null) {
   return null;
 }
 
+// Both panels stay open while the frame is at least as wide as the viewer's own panel footprint (the two panels and
+// their insets, sized by the density): the viewer compares the frame with it, so the journey reads it there too.
+function panelThreshold() {
+  const footprint = document.querySelector<HTMLElement>('[data-workshop-frame] > span[aria-hidden="true"]');
+  const width = footprint?.getBoundingClientRect().width ?? 0;
+  return width > 0 ? Math.ceil(width) : null;
+}
+
+// With its panels closed the plan is the page: it spans the viewer from the tool rail to the edge, in a full column.
+function planFillsViewer() {
+  const viewer = document.querySelector<HTMLElement>("[data-workshop-viewer]")!;
+  const rail = viewer.querySelector('[role="group"][aria-label="Outils de l’atelier"]')!.getBoundingClientRect();
+  const frame = viewer.querySelector("[data-workshop-frame]")!.getBoundingClientRect();
+  const bounds = viewer.getBoundingClientRect();
+  const column = viewer.parentElement!.clientWidth;
+  return {
+    besideRail: frame.left >= rail.right - 1 && frame.left - rail.right <= 2,
+    toEdge: bounds.right - frame.right <= 2,
+    fullColumn: bounds.width >= column - 2,
+  };
+}
+
 function panelLayout() {
   const [frame, posts, inspector] = ["[data-workshop-frame]", "#atelier-postes", '[aria-labelledby="titre-atelier-inspecteur"]'].map(selector => {
     const element = document.querySelector<HTMLElement>(selector);
@@ -204,8 +226,10 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await resizeFitted(width, height);
       const closed = await planState();
       expect(closed.scrollWidth).toBe(width);
-      expect(closed.width).toBeGreaterThan(width - 150);
-      expect(closed.top).toBeLessThan(width === 320 ? height * 0.27 : 200);
+      // The plan fills the viewer beside its tool rail, the viewer fills its column, and the plan starts in the upper
+      // half of the screen and ends inside it.
+      expect(await browser.evaluate(planFillsViewer)).toEqual({ besideRail: true, toEdge: true, fullColumn: true });
+      expect(closed.top).toBeLessThan(height / 2);
       expect(closed.top + closed.height).toBeLessThanOrEqual(height + 1);
       expect(closed.feuille).toBe("2");
       expect(closed.mount).toBe("original");
@@ -278,11 +302,17 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       document.querySelector("[data-workshop-viewer]")!.closest("[data-density]")!.setAttribute("data-density", value);
       return null;
     }, density);
+    const readThreshold = async () => {
+      const threshold = await browser.evaluate(panelThreshold);
+      expect(threshold, "the viewer measures its panel footprint").toBeGreaterThan(0);
+      return threshold!;
+    };
     const boundaries = [];
-    // Both panels (17 + 18 rem) and the zone gap on each side: 16 px comfortable, 8 px compact.
-    for (const [density, threshold] of [["comfortable", 592], ["compact", 576]] as const) {
+    // One pixel each side of the density's own threshold: one panel at a time below it, both above it.
+    for (const density of ["comfortable", "compact"] as const) {
       await setDensity(density);
-      await setFrameWidth(560);
+      const threshold = await readThreshold();
+      await setFrameWidth(threshold - 1);
       await activateGeometry();
       await openPosts.click();
       await expectFocus("Postes affichés");
@@ -313,14 +343,16 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await waitFitted();
     await recordEvidence(army, "ATELIER01-panneaux-seuil", boundaries);
     for (const { density, threshold, openLeft, openRight, fits, shrink } of boundaries) {
-      expect(openLeft.frame?.width).toBe(560);
+      expect(openLeft.frame?.width).toBe(threshold - 1);
       expect(openLeft.posts).toBeTruthy();
-      expect(openLeft.inspector, `${density}: Posts opened at 560px; gap was ${openLeft.gap}px`).toBeNull();
+      expect(openLeft.inspector, `${density}: Posts opened below the threshold; gap was ${openLeft.gap}px`).toBeNull();
       expect(openRight.frame?.width).toBe(threshold - 1);
       expect(openRight.posts, `${density}: inspector opened; gap was ${openRight.gap}px`).toBeNull();
       expect(openRight.inspector).toBeTruthy();
       expect(fits.frame?.width).toBe(threshold + 1);
-      expect(fits.gap).toBe(1);
+      expect(fits.posts).toBeTruthy();
+      expect(fits.inspector).toBeTruthy();
+      expect(fits.gap, `${density}: both panels open side by side without overlapping`).toBeGreaterThanOrEqual(0);
       expect(shrink.frame?.width).toBe(threshold - 1);
       expect(shrink.posts).toBeNull();
       expect(shrink.inspector).toBeTruthy();
@@ -329,16 +361,22 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       expect([openRight.selected, fits.selected, shrink.selected]).toEqual(Array(3).fill(openLeft.selected));
     }
 
-    await setFrameWidth(580);
+    // Between the two thresholds both panels fit in compact density, and the comfortable one closes the inspector.
+    const [comfortableThreshold, compactThreshold] = boundaries.map(({ threshold }) => threshold);
+    expect(compactThreshold).toBeLessThan(comfortableThreshold - 1);
+    const between = Math.floor((compactThreshold + comfortableThreshold) / 2);
+    await setFrameWidth(between);
     await activateGeometry();
     await openPosts.click();
     const compact = await browser.evaluate(panelLayout);
     await setDensity("comfortable");
     await expect(inspector).toBeHidden();
     const comfortable = await browser.evaluate(panelLayout);
-    await recordEvidence(army, "ATELIER01-densite", { compact, comfortable });
-    expect(compact.frame?.width).toBe(580);
-    expect(compact.gap).toBe(4);
+    await recordEvidence(army, "ATELIER01-densite", { compactThreshold, comfortableThreshold, compact, comfortable });
+    expect(compact.frame?.width).toBe(between);
+    expect(compact.posts).toBeTruthy();
+    expect(compact.inspector).toBeTruthy();
+    expect(compact.gap).toBeGreaterThanOrEqual(0);
     expect(comfortable.frame).toEqual(compact.frame);
     expect(comfortable.posts).toBeTruthy();
     expect(comfortable.focused).toBe("Postes affichés");
@@ -521,20 +559,24 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         expect(Math.abs(enlarged.width * 2 - normal.width)).toBeLessThanOrEqual(2);
         expect(enlarged.scrollWidth).toBe(enlarged.width);
         expect(enlarged.pinch).toBe(1);
-        // One pixel each side of the comfortable threshold (592 px, as above).
-        await page.evaluate(setPlanFrameWidth, 593);
+        // One pixel each side of the comfortable threshold, read again at this zoom.
+        const zoomedThreshold = await page.evaluate(panelThreshold);
+        expect(zoomedThreshold, "the viewer measures its panel footprint").toBeGreaterThan(0);
+        await page.evaluate(setPlanFrameWidth, zoomedThreshold! + 1);
         await page.getByRole("button", { name: new RegExp("^Réseau EF · " + pipe) }).press("Enter");
         const zoomedPosts = page.getByRole("button", { name: "Postes affichés", exact: true });
         const zoomedInspector = page.getByRole("button", { name: "Replier l’inspecteur", exact: true });
         await zoomedPosts.click();
         const widePanels = await page.evaluate(panelLayout);
-        expect(widePanels.frame?.width).toBe(593);
-        expect(widePanels.gap).toBe(1);
+        expect(widePanels.frame?.width).toBe(zoomedThreshold! + 1);
+        expect(widePanels.posts).toBeTruthy();
+        expect(widePanels.inspector).toBeTruthy();
+        expect(widePanels.gap).toBeGreaterThanOrEqual(0);
         await zoomedInspector.focus();
-        await page.evaluate(setPlanFrameWidth, 591);
+        await page.evaluate(setPlanFrameWidth, zoomedThreshold! - 1);
         await page.locator("#atelier-postes").waitFor({ state: "hidden" });
         const narrowPanels = await page.evaluate(panelLayout);
-        expect(narrowPanels.frame?.width).toBe(591);
+        expect(narrowPanels.frame?.width).toBe(zoomedThreshold! - 1);
         expect(narrowPanels.posts).toBeNull();
         expect(narrowPanels.inspector).toBeTruthy();
         expect(narrowPanels.focused).toBe("Replier l’inspecteur");
@@ -551,7 +593,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         expect(Math.abs(image.width - enlarged.width * enlarged.dpr)).toBeLessThanOrEqual(2);
         expect(Math.abs(image.height - enlarged.height * enlarged.dpr)).toBeLessThanOrEqual(2);
         await writeFile(destination, png);
-        await recordEvidence(army, "ATELIER01-zoom-navigateur", { zoom, normal, enlarged, widePanels, narrowPanels, planZoom: 1.25, image, destination });
+        await recordEvidence(army, "ATELIER01-zoom-navigateur", { zoom, normal, enlarged, zoomedThreshold, widePanels, narrowPanels, planZoom: 1.25, image, destination });
       } finally {
         await context.close();
       }
@@ -655,8 +697,15 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         return [role, { px: parseFloat(style.fontSize), family: style.fontFamily, weight: style.fontWeight,
           lineHeight: style.lineHeight, numbers: style.fontVariantNumeric }];
       }));
-      const summaryPx = parseFloat(getComputedStyle(document.documentElement).fontSize) *
-        parseFloat(getComputedStyle(root).getPropertyValue("--type-summary-title"));
+      // The atelier's type scale, as its tokens resolve on its root: what each kind of text must use.
+      const scale = Object.fromEntries(([["caption", "caption"], ["table", "table"], ["body", "body"], ["action", "action"],
+        ["panel", "panel-title"], ["screen", "screen-title"], ["summary", "summary-title"]] as const).map(([role, token]) => {
+        const probe = root.appendChild(document.createElement("span"));
+        probe.style.fontSize = `var(--type-${token})`;
+        const px = parseFloat(getComputedStyle(probe).fontSize);
+        probe.remove();
+        return [role, px];
+      }));
       const visibleText = Array.from(root.querySelectorAll<HTMLElement>("*")).filter(el =>
         !el.closest("svg,canvas,option") && el.getClientRects().length > 0 &&
         Array.from(el.childNodes).some(node => node.nodeType === Node.TEXT_NODE && Boolean(node.textContent?.trim())));
@@ -664,16 +713,23 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       const visibleFamilies = [...new Set(visibleText.map(el => getComputedStyle(el).fontFamily))];
       const actionSizes = [...new Set(Array.from(root.querySelectorAll("button")).filter(button =>
         button.getClientRects().length > 0 && Boolean(button.textContent?.trim())).map(button => parseFloat(getComputedStyle(button).fontSize)))];
-      return { sizes, summaryPx, visibleSizes, visibleFamilies, actionSizes,
+      return { sizes, scale, visibleSizes, visibleFamilies, actionSizes,
         externalFonts: visibleText.filter(el => !getComputedStyle(el).fontFamily.toLowerCase().includes("geist")).map(el => el.tagName + "." + el.className),
         loadedFonts: Array.from(document.fonts).filter(face => face.status === "loaded").map(face => face.family) };
     });
     await recordEvidence(army, "ATELIER01-typographie", typography);
+    // Each kind of text uses its step of the scale, the steps rise from caption to summary title, and nothing visible
+    // in the atelier is drawn at a size outside the scale.
+    const { scale } = typography;
     expect(Object.fromEntries(Object.entries(typography.sizes).map(([role, sample]) => [role, sample.px])))
-      .toEqual({ caption: 12, table: 13, body: 14, action: 14, panel: 18, screen: 22 });
-    expect(typography.summaryPx).toBe(28);
-    expect(typography.actionSizes).toEqual([14]);
-    expect(typography.visibleSizes).toEqual([12, 13, 14, 18, 22]);
+      .toEqual({ caption: scale.caption, table: scale.table, body: scale.body, action: scale.action, panel: scale.panel, screen: scale.screen });
+    expect(scale.caption).toBeLessThan(scale.table);
+    expect(scale.table).toBeLessThan(scale.body);
+    expect(scale.body).toBeLessThan(scale.panel);
+    expect(scale.panel).toBeLessThan(scale.screen);
+    expect(scale.screen).toBeLessThan(scale.summary);
+    expect(typography.actionSizes).toEqual([scale.action]);
+    expect(typography.visibleSizes).toEqual([...new Set([scale.caption, scale.table, scale.body, scale.panel, scale.screen])].sort((a, b) => a - b));
     expect(typography.visibleFamilies.every(family => family.toLowerCase().includes("geist"))).toBe(true);
     expect(typography.loadedFonts.some(family => family.toLowerCase().includes("geist"))).toBe(true);
     expect(typography.sizes.table.numbers).toContain("tabular-nums");

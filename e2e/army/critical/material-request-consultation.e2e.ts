@@ -445,21 +445,25 @@ armyTest(
       const row = document.querySelector('[aria-label="Lignes de la demande"] > li');
       const toggle = row?.querySelector(":scope > button[aria-expanded]");
       if (!row || !toggle) return null;
-      const offset = toggle.getBoundingClientRect().left - row.getBoundingClientRect().left;
+      const box = toggle.getBoundingClientRect();
+      // The chevron comes first on the line: nothing else shown on it starts to its left.
+      const others = [...row.children].filter((element) => element !== toggle)
+        .map((element) => element.getBoundingClientRect()).filter((rect) => rect.width > 0 && rect.height > 0);
       return {
-        toggleOnLeft: offset >= 0 && offset < 24,
-        selectionWidth: parseFloat(getComputedStyle(row).gridTemplateColumns.split(" ")[1]),
+        toggleOnLeft: box.left >= row.getBoundingClientRect().left && others.every((rect) => rect.left >= box.left),
+        // The line keeps a selection column, beside the chevron, only while its lines can still be selected.
+        selectionColumn: parseFloat(getComputedStyle(row).gridTemplateColumns.split(" ")[1]) > 0,
       };
     });
     await expect(screen.getByRole("checkbox", "Tout sélectionner", { exact: true })).toBeVisible();
-    await expect.poll(firstLineLayout).toEqual({ toggleOnLeft: true, selectionWidth: 36 });
+    await expect.poll(firstLineLayout).toEqual({ toggleOnLeft: true, selectionColumn: true });
     const draftLinesScreenshot = await app.screenshot("material-request-draft-lines-chevron");
     await screen.getByRole("button", "Valider les lignes sans alerte (2)", { exact: true }).tap();
     await expect.poll(async () => (await read()).lines.map((line) => line.status), { timeout: 30_000 }).toEqual([
       "validated", "validated",
     ]);
     await expect(screen.getByRole("checkbox", "Tout sélectionner", { exact: true })).toHaveCount(0);
-    await expect.poll(firstLineLayout).toEqual({ toggleOnLeft: true, selectionWidth: 0 });
+    await expect.poll(firstLineLayout).toEqual({ toggleOnLeft: true, selectionColumn: false });
     const validatedLinesScreenshot = await app.screenshot("material-request-validated-lines-chevron");
     await openStep(2);
     await expect(retain).toBeEnabled({ timeout: 30_000 });
