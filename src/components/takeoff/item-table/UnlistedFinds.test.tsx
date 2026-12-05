@@ -1,0 +1,69 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { FindsView, UnlistedFind } from "@/lib/takeoff/unlisted-finds";
+
+vi.mock("@/lib/takeoff/item-table-client", () => ({ sendFindDecision: vi.fn() }));
+
+import { UnlistedFinds } from "./UnlistedFinds";
+
+const JOB = "00000000-0000-4000-8000-000000000001";
+const PLAN = "00000000-0000-4000-8000-000000000002";
+const FILE = "00000000-0000-4000-8000-000000000003";
+
+const find = (index: number): UnlistedFind => ({ jobId: JOB, index, planKey: PLAN, fileId: FILE, documentId: null,
+  planName: "Plan fictif niveau 1.pdf", page: index + 1, designation: `Ouvrage fictif ${index + 1}`,
+  evidence: `Symbole repéré près de la gaine ${index + 1}` });
+
+const view = (count: number, canWrite = true): FindsView => ({ canWrite, revisionId: null, revision: 1, originLine: null,
+  sections: [], finds: Array.from({ length: count }, (_, index) => find(index)), decisions: [], notices: [] });
+
+function renderFinds(count: number, canWrite = true) {
+  return render(<UnlistedFinds view={view(count, canWrite)} projectId="project" planKey={null}
+    refresh={async () => undefined} measure={() => undefined} />);
+}
+
+const items = () => within(screen.getByRole("region", { name: /Ouvrages vus sur le plan, hors liste/ })).getAllByRole("listitem");
+
+afterEach(cleanup);
+
+describe("UnlistedFinds", () => {
+  it("shows the first five finds and unfolds the rest on demand", () => {
+    renderFinds(8);
+    expect(screen.getByRole("heading", { name: "Ouvrages vus sur le plan, hors liste (8)" })).toBeInTheDocument();
+    expect(items()).toHaveLength(5);
+    expect(screen.queryByText("Ouvrage fictif 6")).toBeNull();
+
+    const more = screen.getByRole("button", { name: "Afficher les 3 autres ouvrages" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(more);
+    expect(items()).toHaveLength(8);
+    const fold = screen.getByRole("button", { name: "Replier la liste des ouvrages" });
+    expect(fold).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(fold);
+    expect(items()).toHaveLength(5);
+  });
+
+  it("never folds away a ticked find, so the bulk gesture acts only on finds in sight", () => {
+    renderFinds(7);
+    fireEvent.click(screen.getByRole("button", { name: "Afficher les 2 autres ouvrages" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Sélectionner l’ouvrage « Ouvrage fictif 7 »" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replier la liste des ouvrages" }));
+    expect(screen.getByText("Ouvrage fictif 7")).toBeInTheDocument();
+    expect(screen.queryByText("Ouvrage fictif 6")).toBeNull();
+    expect(screen.getByRole("button", { name: "Afficher l’autre ouvrage" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ajouter les 1 ouvrages à la liste" })).toBeInTheDocument();
+  });
+
+  it("offers no fold for five finds or fewer, and keeps the plan, its page and what was seen reachable", () => {
+    renderFinds(5);
+    expect(items()).toHaveLength(5);
+    expect(screen.queryByRole("button", { name: /Afficher|Replier/ })).toBeNull();
+    const first = items()[0];
+    // Cut to one line on screen, whole in `title`.
+    expect(within(first).getByText("Plan fictif niveau 1.pdf · page 1")).toHaveAttribute("title", "Plan fictif niveau 1.pdf · page 1");
+    expect(within(first).getByText("Symbole repéré près de la gaine 1")).toHaveAttribute("title", "Symbole repéré près de la gaine 1");
+    expect(within(first).getByRole("link", { name: "Voir le plan — page 1" }).getAttribute("href"))
+      .toBe(`/api/takeoff/jobs/${JOB}/vector-plans/${FILE}#page=1`);
+  });
+});

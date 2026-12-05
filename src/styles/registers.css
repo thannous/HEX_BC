@@ -57,7 +57,8 @@
     padding-inline-end: var(--register-table-edge);
   }
 
-  .register-table th {
+  /* Column headers only: a row's own header (th scope="row") reads as a body cell. */
+  .register-table thead th {
     block-size: var(--register-table-head);
     font-family: var(--font-mono-family);
     font-size: var(--font-size-micro);
@@ -67,9 +68,13 @@
     color: var(--muted-foreground);
   }
 
-  .register-table td {
+  .register-table tbody :is(th, td) {
     block-size: var(--register-table-row);
     border-block-start: var(--border-width-thin) solid var(--border-subtle);
+  }
+
+  .register-table tbody th {
+    font-weight: inherit;
   }
 
   .register-table :is(th, td)[data-figure] {
@@ -101,17 +106,18 @@
 
   /* The hovered row is lighter than the selected one, so a selection stays visible under the pointer. */
   @media (hover: hover) {
-    .register-table > tbody > tr:hover > td {
+    .register-table > tbody > tr:hover > :is(th, td) {
       background: var(--muted);
     }
   }
 
-  .register-table > tbody > tr:is([aria-selected="true"], [data-selected]) > td {
+  /* Selected, or the row the address points to (aria-current): both on Sable. */
+  .register-table > tbody > tr:is([aria-selected="true"], [data-selected], [aria-current="true"]) > :is(th, td) {
     background: var(--secondary);
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    .register-table td {
+    .register-table tbody :is(th, td) {
       transition: background-color 120ms ease;
     }
   }

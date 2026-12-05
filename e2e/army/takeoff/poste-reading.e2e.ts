@@ -245,7 +245,7 @@ armyTest("TKPR04 les indices provisoires restent hors des totaux et le motif ouv
     await ui.browser.setViewport({ width: 1440, height: 900 });
     await ui.app.open(href);
     await waitForHydration(ui.browser);
-    await row(WC).getByText("2 plans incertains", { exact: true }).click();
+    await row(WC).getByRole("button", "2 plans incertains", { exact: true }).click();
     await expect(row(WC).getByText("Quantité provisoire partielle · 3 u", { exact: true })).toBeVisible();
     await expect(row(WC).getByText("Quantité provisoire partielle · 6 u", { exact: true })).toBeVisible();
     await expect(row(WC).getByText("9 u", { exact: true })).toHaveCount(0);
@@ -264,10 +264,13 @@ armyTest("TKPR04 les indices provisoires restent hors des totaux et le motif ouv
     await ui.browser.setViewport({ width: 390, height: 844 });
     await ui.app.open(`${href}?postePlan=${planA}`);
     await waitForHydration(ui.browser);
+    // In a plan's scope the uncertain plan folds behind its chevron too, so the closed row keeps one line.
+    await row(WC).getByRole("button", "1 plan incertain", { exact: true }).click();
     await expect(row(WC).getByText("Quantité provisoire partielle · 3 u", { exact: true })).toBeVisible();
     await expect(row(ROBINET)).not.toContainText("Diamètre illisible sous la légende R2.");
     await row(ROBINET).getByRole("button", `Détail du poste « ${ROBINET} »`, { exact: true }).click();
     await expect(ui.screen.getByTestId(`poste-detail-${ids[ROBINET]}`)).toContainText("Diamètre illisible sous la légende R2.");
+    await row(ROBINET).getByRole("button", "1 plan incertain", { exact: true }).click();
     await row(ROBINET).getByRole("link", "Vérifier le plan · page 2", { exact: true }).click();
     await expect(ui.screen.getByRole("img", "plan-a.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
     await recordEvidence(ui.army, "poste-uncertain-v3", { calls: 2, viewportWidths: [1440, 390], totals, verifiedPage: 2 });

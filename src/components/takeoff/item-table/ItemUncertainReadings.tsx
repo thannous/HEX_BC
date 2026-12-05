@@ -5,6 +5,8 @@ import { formatItemCount } from "@/lib/takeoff/item-table-labels";
 import { describeItemUncertainty } from "@/lib/takeoff/item-uncertainty";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 
+import { CellDisclosure } from "./CellDisclosure";
+
 export function ItemUncertainReadings({ line, projectId, planKey, query, canReview }: {
   line: ItemTableResponseLine;
   projectId: string;
@@ -31,23 +33,22 @@ export function ItemUncertainReadings({ line, projectId, planKey, query, canRevi
     );
   };
 
+  // One plan in a plan's scope, every uncertain plan otherwise: behind one chevron so the closed row stays one line.
+  const own = planKey ? summary(plans[0]) : null;
+  if (planKey && !own) return null;
   return (
-    <div className="mt-1 max-w-[18rem] min-w-28 whitespace-normal text-xs text-muted-foreground">
-      {planKey ? summary(plans[0]) : (
-        <details>
-          <summary className="cursor-pointer underline-offset-2 hover:underline">
-            {formatItemCount(plans.length, "plan incertain", "plans incertains")}
-          </summary>
-          <ul className="mt-1 space-y-2">
-            {plans.map((reading) => (
-              <li key={reading.planKey}>
-                <p className="font-medium text-foreground">{reading.planName}</p>
-                {summary(reading)}
-              </li>
-            ))}
-          </ul>
-        </details>
+    <CellDisclosure summary={formatItemCount(plans.length, "plan", "plans")}
+      label={formatItemCount(plans.length, "plan incertain", "plans incertains")}>
+      {planKey ? own : (
+        <ul className="space-y-2">
+          {plans.map((reading) => (
+            <li key={reading.planKey}>
+              <p className="font-medium text-foreground">{reading.planName}</p>
+              {summary(reading)}
+            </li>
+          ))}
+        </ul>
       )}
-    </div>
+    </CellDisclosure>
   );
 }

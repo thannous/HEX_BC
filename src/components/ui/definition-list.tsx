@@ -17,12 +17,15 @@ const TONE: Record<NonNullable<DefinitionItem["tone"]>, string> = {
   danger: "text-danger",
 }
 
-/** Terms and their values on two columns, the value at the end: the detail of a figure, of a selection. */
+/**
+ * Terms and their values on two columns, the value at the end: the detail of a figure, of a selection. A long value
+ * wraps in its column; a term keeps at least its longest word, so a narrow card never stacks it letter by letter.
+ */
 export function DefinitionList({ items, className }: Readonly<{ items: DefinitionItem[]; className?: string }>) {
   return (
     <dl
       data-slot="definition-list"
-      className={cn("m-0 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-2 text-sm", className)}
+      className={cn("m-0 grid grid-cols-[minmax(min-content,1fr)_minmax(0,auto)] items-baseline gap-x-4 gap-y-2 text-sm", className)}
     >
       {items.map((item, index) => (
         // Terms are nodes, not keys: their place is their identity.

@@ -1,5 +1,7 @@
-import { cleanup,fireEvent,render,screen } from "@testing-library/react";
+import { cleanup,fireEvent,render,screen,within } from "@testing-library/react";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
+
+import { buttonVariants } from "@/components/ui/button";
 
 import type { TakeoffRequestActivityResponse } from "@/lib/takeoff/request-activity-contracts";
 import { fixtureActivityResponse, fixtureJob, fixtureThreePlans } from "@/lib/takeoff/request-activity.test-fixtures";
@@ -50,6 +52,9 @@ vi.mock("./TakeoffApplicationHistoryTab", () => ({
   default: () => <div>Historique</div>,
 }));
 
+// The reading card has its own tests (TakeoffAnalysisOverview.test.tsx); here only its presence matters.
+vi.mock("./TakeoffAnalysisOverview", () => ({ TakeoffAnalysisOverview: () => <p>Lecture affichée</p> }));
+
 // The table of items has its own tests (item-table/TakeoffItemTable.test.tsx).
 vi.mock("./item-table/TakeoffItemTable", () => ({ TakeoffItemTable: () => null }));
 
@@ -86,6 +91,8 @@ function renderCenter(input?: {
   secondaryPlanFileCount?: number;
   defaultPlanSetId?: string | null;
   requestActivity?: TakeoffRequestActivityResponse;
+  /** The synthesis page's reading card above the activity (its own tests: TakeoffAnalysisOverview.test.tsx). */
+  analysisOverview?: boolean;
 }) {
   useSWRMock.mockImplementation((key: unknown[] | null) => key?.[0] === "takeoff-request-activity" ? {
     // The launch requests of the affaire: none here (TakeoffRequestActivity.test.tsx covers them).
@@ -145,6 +152,7 @@ function renderCenter(input?: {
             }
           : null
       }
+      analysisOverview={input?.analysisOverview ? { canManageTemplate: false } : undefined}
     />
   );
 }
@@ -267,6 +275,23 @@ describe("TakeoffActivityCenter", () => {
     // An older request named by a link leaves the step to the affaire's own latest state.
     renderCenter({ requestActivity: fixtureActivityResponse(fixtureThreePlans(), { view: "job", currentIsLatest: false }) });
     expect(screen.queryByRole("heading", { name: "Premiers plans prêts à revoir" })).toBeNull();
+  });
+
+  // One ink button per page: the reading card's review leads once it is shown, the next step keeps its destination in
+  // outline; without the card (the affaire hub's own variants) the next step stays the primary action.
+  it("leaves the primary action to the reading card once it is shown", () => {
+    const step = () => {
+      const heading = screen.getByRole("heading", { name: "Premiers plans prêts à revoir" });
+      const scope = heading.closest("section, [role='region'], div") as HTMLElement;
+      return within(scope.parentElement as HTMLElement).getAllByRole("link").find((link) => link.className.includes("max-w-full"));
+    };
+    const requestActivity = fixtureActivityResponse(fixtureThreePlans());
+    renderCenter({ requestActivity });
+    expect(step()?.className).toBe(buttonVariants({ variant: "primary", className: "max-w-full" }));
+    cleanup();
+    renderCenter({ requestActivity, analysisOverview: true });
+    expect(screen.getByText("Lecture affichée")).toBeInTheDocument();
+    expect(step()?.className).toBe(buttonVariants({ variant: "outline", className: "max-w-full" }));
   });
 
   // Lot 3 PR 4 stopped the list of analyses polling on its own (it was read every 20 s while a row waited); the light

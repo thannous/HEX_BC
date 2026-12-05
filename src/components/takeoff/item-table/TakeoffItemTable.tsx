@@ -1,37 +1,22 @@
 "use client";
 
-import { canChooseEntryScope } from "@/lib/takeoff/item-entry-choice";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { READING_ITEM_STATE, UNKNOWN_ITEM_STATE, useTakeoffToolView, type TakeoffToolViews } from "@/components/takeoff/takeoff-tool-view";
-import { RevisionQuantities } from "@/components/takeoff/contribution-revision/RevisionQuantities";
 import { useContributionRevisions } from "@/components/takeoff/contribution-revision/useContributionRevisions";
 import useSWR from "swr";
-import { FindSource, UnlistedFinds } from "./UnlistedFinds";
+import { UnlistedFinds } from "./UnlistedFinds";
 import { FindMeasureDialog, type FindMeasureSelection } from "./FindMeasureDialog";
 import { listMismatchesPlan } from "@/lib/takeoff/unlisted-finds";
-import { ChevronDown, CircleHelp } from "lucide-react";
 
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
-import { atelierProofHref, atelierProofs } from "@/lib/takeoff/atelier-proof";
-import { itemTableLineDetailHref } from "@/lib/takeoff/item-detail-address";
-import {
-  describeItemGap,
-  describeItemGapPercent,
-  describeItemReference,
-  hasItemGapToExamine,
-  ITEM_COMPARISON_LABELS,
-  itemComparison,
-  itemProofPage,
-} from "@/lib/takeoff/item-comparison";
-import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
+import { ITEM_COMPARISON_LABELS } from "@/lib/takeoff/item-comparison";
 import { isTakeoffReadRefusal } from "../useTakeoffRequestActivity";
 import { useTakeoffPaymentSettings } from "../useTakeoffPaymentSettings";
 import { TAKEOFF_PAYMENT_SETTINGS_CHANGED, type TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
-import { ITEM_AGGREGATE_STATES } from "@/lib/takeoff/item-answer-aggregation";
-import { ITEM_LINE_DECISIONS, type ItemSetAsideReason, type ItemTableScope } from "@/lib/takeoff/item-table";
+import { type ItemSetAsideReason, type ItemTableScope } from "@/lib/takeoff/item-table";
 import {
   fetchFrozenItemSelection,
   fetchItemTable,
@@ -50,16 +35,7 @@ import {
   type ItemReviewResult,
   type ItemTableResponseLine,
 } from "@/lib/takeoff/item-table-contracts";
-import {
-  formatItemCount,
-  formatItemQuantity,
-  ITEM_DECISION_LABELS,
-  ITEM_INELIGIBILITY_LABELS,
-  ITEM_RETAINED_GAP_FILTER,
-  ITEM_STATE_LABELS,
-  itemLineReasonLabel,
-  itemReasonBlocks,
-} from "@/lib/takeoff/item-table-labels";
+import { formatItemCount, ITEM_INELIGIBILITY_LABELS } from "@/lib/takeoff/item-table-labels";
 import { itemTableAddressParams, readItemTableAddress, withItemTableParams, type ItemTableAddress } from "@/lib/takeoff/item-table-query";
 import {
   emptyItemSelection,
@@ -77,9 +53,7 @@ import { EntryScopeActions } from "./EntryScopeActions";
 import { EntryDialog } from "@/components/takeoff/item-table/EntryDialog";
 import { JourneyPanel } from "@/components/journey/JourneyPage";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Popover, PopoverContent, PopoverDescription, PopoverTrigger } from "@/components/ui/popover";
 
 import {
   AcceptMeasuredDialog,
@@ -88,8 +62,10 @@ import {
   SetAsideDialog,
 } from "./ItemTableGestureDialogs";
 import { ItemTableLineDetail } from "./ItemTableLineDetail";
-import { ItemUncertainReadings } from "./ItemUncertainReadings";
-import { rememberItemDetailOpener } from "@/components/takeoff/item-detail/ItemDetailOpenerFocus";
+import { ItemTableFilters } from "./ItemTableFilters";
+import { ItemSelectionToolbar } from "./ItemSelectionToolbar";
+import { ItemTableHead, ItemTableRow, itemTableColumns, itemTableShowsDpgf, parseDecimal } from "./ItemTableRow";
+import "./takeoff-item-table.css";
 import { useCompletions, type Completion } from "@/components/takeoff/item-detail/useCompletions";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
@@ -98,23 +74,6 @@ const TakeoffItemSendDialog = dynamic(
   { ssr: false },
 );
 const readingDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
-
-function QuantityColumnHelp({ label, description }: { label: string; description: string }) {
-  return (
-    <span className="inline-flex items-center gap-1">
-      {label}
-      <Popover openOnHover delay={200}>
-        <PopoverTrigger aria-label={`Définition de « ${label} »`}
-          className="inline-flex size-6 shrink-0 items-center justify-center rounded-tag text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-          <CircleHelp className="size-3.5" aria-hidden="true" />
-        </PopoverTrigger>
-        <PopoverContent aria-label={label} className="max-w-[calc(100vw-2rem)] border border-border p-4 whitespace-normal">
-          <PopoverDescription>{description}</PopoverDescription>
-        </PopoverContent>
-      </Popover>
-    </span>
-  );
-}
 
 /**
  * In a plan's scope, the analyses of that plan whose answers the page shows (usually one; a new measure of some items
@@ -142,8 +101,6 @@ function planSends(lines: readonly ItemTableResponseLine[], planKey: string) {
  */
 
 const PREFIX = "poste";
-/** The line an address focuses, marked as the sheets of the application mark the line shown beside them. */
-const FOCUSED_ROW = "bg-primary/5 shadow-[inset_3px_0_0_var(--color-primary)]";
 type Gesture = "accept" | "set_aside" | "reinstate" | "entry" | "remeasure";
 type Draft = { quantity: string; unit: string; needsRead?: boolean };
 type Notice = { tone: "success" | "info" | "danger"; text: string };
@@ -196,11 +153,6 @@ function storeDrafts(key: string, scopeKey: string, drafts: StoredDrafts) {
   } catch {
     /* storage unavailable: the values live as long as the page */
   }
-}
-
-function parseDecimal(text: string) {
-  const value = Number(text.trim().replace(/\s/g, "").replace(",", "."));
-  return text.trim() && Number.isFinite(value) && value > 0 ? value : null;
 }
 
 const newIntent = () => crypto.randomUUID();
@@ -578,23 +530,14 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
     return copy;
   });
 
-  const filterSelect = (id: string, labelText: string, value: string, options: Array<{ value: string; label: string }>,
-    onChange: (value: string) => void) => (
-    <div className="flex min-w-0 flex-col gap-2">
-      <label htmlFor={id} className="text-xs font-semibold text-muted-foreground">{labelText}</label>
-      <NativeSelect id={id} size="sm" className="h-11 w-full min-w-0 sm:h-9" value={value} onChange={(event) => onChange(event.target.value)}>
-        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-      </NativeSelect>
-    </div>
-  );
-
   const pageLines = data?.page.lines ?? [];
   const planScope = address.scope.kind === "plan" ? address.scope : null;
   const planName = planScope ? plans.find(({ key: planKey }) => planKey === planScope.planKey)?.name ?? "choisi" : null;
   const sends = planScope ? planSends(pageLines, planScope.planKey) : [];
   const allOnPage = pageLines.length > 0 && pageLines.every(({ itemId }) => itemId in selection.items);
   const hasFilter = Object.keys(address.filter).length > 0 || address.scope.kind === "plan";
-  const columns = canReview ? 15 : 12;
+  const showDpgf = itemTableShowsDpgf(pageLines, data?.listOrigin);
+  const columns = itemTableColumns(canReview, showDpgf);
 
   // An access removed: the table, its detail, its history and its dialogs are withdrawn, whatever was read before.
   const refused = [error, revisions.error].find(isTakeoffReadRefusal) ?? refusal;
@@ -643,48 +586,13 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
         ) : (
           <>
             {findRead.error && <p role="alert" className="text-sm">Impossible de lire les ouvrages hors liste.{" "}
-              <button className="underline" onClick={() => void findRead.mutate()}>Réessayer</button></p>}
+              <Button variant="link" size="sm" className="h-auto p-0" onClick={() => void findRead.mutate()}>Réessayer</Button></p>}
             {finds?.originLine && <p className="text-sm">{finds.originLine}{" "}
               <Link className="underline" href={`${pathname}?${new URLSearchParams({ ...Object.fromEntries(searchParams), postes: "liste" })}#postes-a-mesurer`}>Voir la liste des postes</Link></p>}
             {finds?.notices.filter(n => listMismatchesPlan(n) && (address.scope.kind !== "plan" || address.scope.planKey === n.planKey)).map(n =>
               <p className="rounded-tag border p-2 text-sm" key={n.planKey}>{n.planName} · {n.missing} postes sur {n.total} non trouvés et {n.outside} ouvrages vus hors liste : cette liste ne correspond probablement pas à ce plan.{" "}
                 <a href="#ouvrages-hors-liste" className="underline">Voir les ouvrages hors liste</a></p>)}
-            <div className="journey-filters" role="group" aria-label="Filtres des postes">
-              {filterSelect("poste-filtre-plan", "Plan", address.scope.kind === "plan" ? address.scope.planKey : "all",
-                [{ value: "all", label: "Tous les plans" }, ...data.facets.plans.map(({ key: planKey, name, count }) =>
-                  ({ value: planKey, label: `${name} (${count})` }))],
-                (value) => navigate({ scope: value === "all" ? { kind: "affaire" } : { kind: "plan", planKey: value }, offset: 0 }))}
-              {filterSelect("poste-filtre-etat", "État", address.filter.states?.[0] ?? "all",
-                [{ value: "all", label: "Tous les états" }, ...ITEM_AGGREGATE_STATES.map((state) =>
-                  ({ value: state, label: `${ITEM_STATE_LABELS[state]} (${data.facets.states[state] ?? 0})` }))],
-                (value) => navigate({ filter: { ...address.filter, states: value === "all" ? undefined : [value as typeof ITEM_AGGREGATE_STATES[number]] }, offset: 0 }))}
-              {filterSelect("poste-filtre-section", "Section", address.filter.sections?.[0] ?? "",
-                [{ value: "", label: "Toutes" }, ...(data.facets.sections ?? []).map(({ value, count }) =>
-                  ({ value, label: `${value} (${count})` }))],
-                (value) => navigate({ filter: { ...address.filter, sections: value ? [value] : undefined }, offset: 0 }))}
-              {filterSelect("poste-filtre-famille", "Famille", address.filter.families?.[0] ?? "all",
-                [{ value: "all", label: "Toutes les familles" }, ...data.facets.families.map(({ value, count }) =>
-                  ({ value, label: `${value} (${count})` }))],
-                (value) => navigate({ filter: { ...address.filter, families: value === "all" ? undefined : [value] }, offset: 0 }))}
-              {filterSelect("poste-filtre-lieu", "Localisation", address.filter.locations?.[0] ?? "all",
-                [{ value: "all", label: "Toutes les localisations" }, ...data.facets.locations.map(({ value, label: text, count }) =>
-                  ({ value, label: `${text} (${count})` }))],
-                (value) => navigate({ filter: { ...address.filter, locations: value === "all" ? undefined : [value] }, offset: 0 }))}
-              {filterSelect("poste-filtre-decision", "Décision", address.filter.decisions?.[0] ?? "all",
-                [{ value: "all", label: "Toutes les décisions" }, ...ITEM_LINE_DECISIONS.map((decision) =>
-                  ({ value: decision, label: `${ITEM_DECISION_LABELS[decision]} (${data.facets.decisions[decision] ?? 0})` }))],
-                (value) => navigate({ filter: { ...address.filter, decisions: value === "all" ? undefined : [value as typeof ITEM_LINE_DECISIONS[number]] }, offset: 0 }))}
-              {filterSelect("poste-filtre-ecart", ITEM_RETAINED_GAP_FILTER.label, address.filter.gap ?? "",
-                [{ value: "", label: "Tous" }, { value: "review", label: ITEM_RETAINED_GAP_FILTER.review }],
-                (value) => navigate({ filter: { ...address.filter, gap: value === "review" ? value : undefined }, offset: 0 }))}
-              {hasFilter ? (
-                <div className="flex items-end">
-                  <Button variant="ghost" size="sm" onClick={() => navigate({ scope: { kind: "affaire" }, filter: {}, offset: 0 })}>
-                    Réinitialiser
-                  </Button>
-                </div>
-              ) : null}
-            </div>
+            <ItemTableFilters data={data} address={address} hasFilter={hasFilter} showDpgf={showDpgf} navigate={navigate} />
 
             {!showResults ? (
               <p role="status" className="text-sm">
@@ -692,42 +600,13 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
               </p>
             ) : <>
             {canReview ? (
-              <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Gestes sur la sélection">
-                <span className="text-sm" data-testid="poste-selection-count">
-                  {formatItemCount(counts.total, "poste sélectionné", "postes sélectionnés")} · {label}
-                </span>
-                {data.page.total > 0 ? (
-                  <Button variant="ghost" size="sm" onClick={() => void selectFilter()}>
-                    Sélectionner les {formatItemCount(data.page.total, "résultat", "résultats")} du filtre
-                  </Button>
-                ) : null}
-                {counts.total > 0 ? (
-                  <Button variant="ghost" size="sm" onClick={() => updateSelection(emptyItemSelection(address.scope))}>
-                    Vider la sélection
-                  </Button>
-                ) : null}
-                <Button size="sm" disabled={counts.accept_measured === 0 || busy}
-                  onClick={() => setDialog({ gesture: "accept", intentKey: newIntent() })}>
-                  Accepter les mesurés sans anomalie ({counts.accept_measured})
-                </Button>
-                <Button size="sm" variant="outline" disabled={counts.set_aside === 0 || busy}
-                  onClick={() => setDialog({ gesture: "set_aside", intentKey: newIntent() })}>
-                  Écarter la sélection ({counts.set_aside})
-                </Button>
-                <Button size="sm" variant="outline" disabled={counts.remeasure === 0 || busy} onClick={() => void openRemeasure()}>
-                  Demander une nouvelle mesure ({counts.remeasure})
-                </Button>
-                {counts.reinstate > 0 ? (
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDialog({ gesture: "reinstate", intentKey: newIntent() })}>
-                    Réintégrer ({counts.reinstate})
-                  </Button>
-                ) : null}
-                {entryValues.length > 0 ? (
-                  <Button size="sm" variant="secondary" disabled={busy} onClick={() => setDialog({ gesture: "entry", intentKey: newIntent(), screen: screenKey })}>
-                    Enregistrer les saisies ({entryValues.length})
-                  </Button>
-                ) : null}
-              </div>
+              <ItemSelectionToolbar counts={counts} scopeLabel={label} filterTotal={data.page.total} entries={entryValues.length}
+                busy={busy} onSelectFilter={() => void selectFilter()} onClear={() => updateSelection(emptyItemSelection(address.scope))}
+                onAccept={() => setDialog({ gesture: "accept", intentKey: newIntent() })}
+                onSetAside={() => setDialog({ gesture: "set_aside", intentKey: newIntent() })}
+                onRemeasure={() => void openRemeasure()}
+                onReinstate={() => setDialog({ gesture: "reinstate", intentKey: newIntent() })}
+                onEntry={() => setDialog({ gesture: "entry", intentKey: newIntent(), screen: screenKey })} />
             ) : (
               <p className="text-sm text-muted-foreground">Un opérateur du métré de l’affaire peut revoir ces postes.</p>
             )}
@@ -740,7 +619,7 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                   </p>
                 ) : null}
                 {canReview ? sends.filter(({ sent }) => !sent).map((send) => (
-                  <Button key={send.jobId} size="sm" variant="secondary"
+                  <Button key={send.jobId} size="sm" variant="outline"
                     onClick={() => setSending({ jobId: send.jobId, planName: planName ?? "", scope: scopeKey })}>
                     Envoyer ce plan au devis{sends.length > 1 ? ` (lecture du ${readingDate.format(new Date(send.readAt))})` : ""}
                   </Button>
@@ -778,227 +657,33 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
                 <p className="text-sm text-muted-foreground">{data.page.lines.some(({ reference }) => reference)
                   ? ITEM_COMPARISON_LABELS.noDpgfListWithReferences : ITEM_COMPARISON_LABELS.noDpgfList}</p>
               ) : null}
-              <div className="table-scroll" role="region" aria-label="Tableau des postes" tabIndex={0}>
-                {/* A sheet of cells (the shared `data-table` rules): one line per item, one value per cell, a field alone
-                    in its cell is the cell, a missing value is a yellow cell, orange only for what blocks. */}
-                <table className="data-table w-full whitespace-nowrap [&_td]:px-cell-x [&_th]:px-cell-x" aria-label="Postes du métré">
-                  <thead>
-                    <tr>
-                      {canReview ? (
-                        <th scope="col" className="w-9">
-                          <input type="checkbox" aria-label="Sélectionner les postes de la page" checked={allOnPage}
-                            onChange={(event) => {
-                              let next = selection;
-                              for (const line of pageLines) next = toggleItemSelection(next, line, event.target.checked);
-                              updateSelection(next);
-                            }} />
-                        </th>
-                      ) : null}
-                      <th scope="col" className="w-[23%] min-w-48">Poste</th>
-                      <th scope="col">Famille</th>
-                      <th scope="col">Unité</th>
-                      <th scope="col" className="w-36">État</th>
-                      <th scope="col">Plans</th>
-                      <th scope="col">
-                        <QuantityColumnHelp label={ITEM_COMPARISON_LABELS.measured}
-                          description="Quantité relevée sur les plans par l’analyse, avant revue, avec la page de sa preuve. La DPGF n’intervient pas dans cette mesure." />
-                      </th>
-                      <th scope="col">
-                        <QuantityColumnHelp label={ITEM_COMPARISON_LABELS.reference}
-                          description="Quantité prévue par la DPGF pour ce poste. Elle sert après la mesure, pour comparer." />
-                      </th>
-                      <th scope="col">
-                        <QuantityColumnHelp label={ITEM_COMPARISON_LABELS.gap}
-                          description="Mesuré sur plan moins prévu à la DPGF, pour le même poste, dans la même unité, une fois tous ses plans lus. Il ne change pas avec votre décision." />
-                      </th>
-                      <th scope="col">
-                        <QuantityColumnHelp label={ITEM_COMPARISON_LABELS.retained}
-                          description="Quantité prise en compte après revue : une mesure acceptée, un comptage vérifié ou une saisie manuelle. Les quantités déjà envoyées au devis s’affichent en dessous, par version." />
-                      </th>
-                      {/* The value and its unit are typed apart, each a cell, under one heading. */}
-                      {canReview ? (
-                        <th scope="colgroup" colSpan={2} className="w-40">
-                          <QuantityColumnHelp label="Saisie"
-                            description="Quantité et unité à renseigner manuellement. Une fois la saisie prise en compte, la quantité apparaît dans « Retenu »." />
-                        </th>
-                      ) : null}
-                      <th scope="col" className="w-[16%] min-w-40">Motifs</th>
-                      <th scope="col">Décision</th>
-                      <th scope="col"><span className="sr-only">Détail</span></th>
-                    </tr>
-                  </thead>
+              <div className="takeoff-item-table-scroll table-scroll" role="region" aria-label="Tableau des postes" tabIndex={0}>
+                {/* The register's table: one line of 44px per item, figures in mono on the right, a missing value said in
+                    words, orange only for what blocks; the label and the detail stay in view when the table scrolls. */}
+                <table className="register-table takeoff-item-table" data-register="synthese" aria-label="Postes du métré">
+                  <ItemTableHead canReview={canReview} showDpgf={showDpgf} allOnPage={allOnPage} onSelectPage={(checked) => {
+                    let next = selection;
+                    for (const line of pageLines) next = toggleItemSelection(next, line, checked);
+                    updateSelection(next);
+                  }} />
                   <tbody>
                     {pageLines.map((line) => {
                       const draft = drafts[line.itemId];
                       if (reconciliation.blocked(line.itemId)) return <tr key={line.itemId}><th scope="row">{line.label}</th>
                         <td colSpan={columns - 1}>{UNKNOWN_ITEM_STATE}{draft && ` · Brouillon : ${draft.quantity} ${draft.unit || line.expectedUnit || ""}`}</td></tr>;
-                      const sourceFind = sourceByItem.get(line.itemId);
-                      const focused = line.itemId === focusId;
-                      const detailHref = itemTableLineDetailHref(projectId, line, searchParams);
-                      const proofs = atelierProofs(line, planScope?.planKey);
-                      const proof = proofs.find(({ hasVectorReference }) => hasVectorReference) ?? proofs[0];
-                      // « Voir page N »: the page the detail opens too (itemProofPage), never on an answer set aside.
-                      const shownPage = itemProofPage(line.readings.filter(({ planKey }) => !planScope || planKey === planScope.planKey));
-                      const counted = shownPage && !shownPage.observation ? shownPage.reading : null;
-                      const shownProof = shownPage?.observation ? { reading: shownPage.reading, observation: shownPage.observation } : null;
-                      const proofPage = shownPage?.page ?? null;
-                      const comparison = itemComparison(line, { listOrigin: data.listOrigin, wholeAffaire: !planScope });
-                      const reference = describeItemReference(comparison.reference);
-                      const proofHref = counted?.answer ? takeoffItemDetailHref({ projectId, itemId: line.itemId, planKey: counted.planKey,
-                        jobId: counted.answer.jobId, answerId: counted.answer.answerId, page: shownPage!.page, from: searchParams })
-                        : proof ? atelierProofHref(projectId, proof, searchParams.toString()) : detailHref;
-                      const pageHref = shownProof?.reading.answer ? atelierProofHref(projectId, { itemId: line.itemId,
-                        answerId: shownProof.reading.answer.answerId, page: shownProof.observation.page,
-                        hasVectorReference: Boolean(shownProof.observation.vectorItemId) }, searchParams.toString()) : proofHref;
                       const open = expanded[line.itemId] === true;
-                      const entryOpen = canReview && canChooseEntryScope(line);
-                      const typedQuantity = draft?.quantity ?? "";
-                      const typedUnit = draft?.unit ?? "";
-                      const quantityUnreadable = typedQuantity.trim() !== "" && parseDecimal(typedQuantity) === null;
-                      // The item's expected unit is the entry's unit unless another is typed: a cell without either is missing.
-                      const unitMissing = typedQuantity.trim() !== "" && !typedUnit.trim() && !line.expectedUnit;
-                      const reasons = [...new Map(line.reasons.map((reason) => [itemLineReasonLabel(reason, line), itemReasonBlocks(reason)]))];
                       return (
                         <Fragment key={line.itemId}>
-                          <tr id={`poste-ligne-${line.itemId}`} data-testid={`poste-${line.itemId}`} aria-current={focused ? "true" : undefined}
-                            className={`[&>th]:py-1 [&>td]:py-1 ${focused ? FOCUSED_ROW : ""}`}>
-                            {canReview ? (
-                              <td className="w-9">
-                                <input type="checkbox" aria-label={`Sélectionner le poste « ${line.label} »`}
-                                  checked={line.itemId in selection.items}
-                                  onChange={(event) => updateSelection(toggleItemSelection(selection, line, event.target.checked))} />
-                              </td>
-                            ) : null}
-                            <th scope="row" className="text-left font-medium">
-                              <Link href={proofHref} prefetch={false} data-poste-label-link=""
-                                onNavigate={() => rememberItemDetailOpener(projectId, viewerKey, searchParams, line.itemId, "label")}
-                                className="block text-left whitespace-normal underline underline-offset-2 [overflow-wrap:anywhere]">
-                                {line.label}
-                              </Link>
-                              {sourceFind && <details className="mt-1 max-w-56 text-sm"><summary className="cursor-pointer">Vu sur le plan</summary>
-                                <FindSource find={sourceFind} />
-                                {canReview && <Button size="sm" variant="outline" onClick={() => measureAdded(sourceFind.planKey,sourceFind.planName,[line.itemId])}>
-                                  Mesurer ce poste sur le plan</Button>}</details>}
-                            </th>
-                            <td className="text-muted-foreground">
-                              {/* The item's own section; its whole path (the filter's family) on hover. */}
-                              <span className="block max-w-[9rem] truncate" title={line.family ?? undefined}>{line.sectionPath.at(-1)}</span>
-                            </td>
-                            <td className={line.expectedUnit ? undefined : "bg-warning-subtle"} title={line.expectedUnit ? undefined : "Unité à préciser"}>
-                              {line.expectedUnit ?? <span className="sr-only">Unité à préciser</span>}
-                            </td>
-                            <td>
-                              {ITEM_STATE_LABELS[line.state]}
-                              <ItemUncertainReadings line={line} projectId={projectId} planKey={planScope?.planKey ?? null}
-                                query={searchParams} canReview={canReview} />
-                            </td>
-                            <td className="tabular-nums">
-                              {line.coverage.expected > 0 ? `${line.coverage.answered}/${line.coverage.expected}` : null}
-                            </td>
-                            <td className="tabular-nums">
-                              {comparison.measured.kind === "value" ? (
-                                <>{formatItemQuantity(comparison.measured.quantity, comparison.measured.unit)}
-                                  {comparison.measured.partial ? <span className="text-muted-foreground"> partiel</span> : null}
-                                  {proofPage !== null ? (
-                                    <Link href={pageHref} prefetch={false} className="block text-xs underline underline-offset-2"
-                                      aria-label={`Voir page ${proofPage} : « ${line.label} »`}
-                                      onNavigate={() => rememberItemDetailOpener(projectId, viewerKey, searchParams, line.itemId, "label")}>
-                                      Voir page {proofPage}
-                                    </Link>
-                                  ) : null}</>
-                              ) : comparison.measured.kind === "to_verify" ? (
-                                <span className="font-medium text-warning">{ITEM_COMPARISON_LABELS.toVerify}</span>
-                              ) : line.state === "not_found" ? "—" : null}
-                            </td>
-                            <td className="tabular-nums">
-                              {comparison.reference.kind === "value" ? (
-                                <>{comparison.reference.dpgfReference
-                                  ? <span className="text-muted-foreground">{comparison.reference.dpgfReference} · </span> : null}
-                                  {reference}</>
-                              ) : reference ? <span className="whitespace-normal text-muted-foreground">{reference}</span> : null}
-                            </td>
-                            <td className="tabular-nums">
-                              {/* The reading's gap, said neutrally: what alerts is the quantity to retain, in the reasons. */}
-                              {comparison.gap ? (
-                                <>
-                                  {describeItemGap(comparison.gap)}
-                                  {describeItemGapPercent(comparison.gap)
-                                    ? <span className="text-muted-foreground"> · {describeItemGapPercent(comparison.gap)}</span> : null}
-                                </>
-                              ) : comparison.reference.kind === "value" ? "—" : null}
-                              {hasItemGapToExamine(line, comparison) ? (
-                                <Link href={detailHref} prefetch={false} className="block text-xs underline underline-offset-2"
-                                  aria-label={`${ITEM_COMPARISON_LABELS.examine} de « ${line.label} »`}
-                                  onNavigate={() => rememberItemDetailOpener(projectId, viewerKey, searchParams, line.itemId)}>
-                                  {ITEM_COMPARISON_LABELS.examine}
-                                </Link>
-                              ) : null}
-                            </td>
-                            <td className="tabular-nums">
-                              {line.retained ? (
-                                <>{formatItemQuantity(line.retained.quantity, line.retained.unit)}
-                                  {line.retained.source !== "measured" || line.retained.partial ? (
-                                    <span className="text-muted-foreground">
-                                      {line.retained.source === "entered" ? " saisi" : line.retained.source === "verified_count" ? " comptage vérifié" : line.retained.source === "mixed"
-                                        ? (line.readings.some(({ quantityDecision, decision }) => quantityDecision?.source === "verified_count" && decision?.kind === "accepted")
-                                          ? " dont comptage vérifié" : " mesuré et saisi") : ""}
-                                      {line.retained.partial ? " partiel" : ""}
-                                    </span>
-                                  ) : null}</>
-                              ) : line.decision === "pending" ? ITEM_COMPARISON_LABELS.toDecide : null}
-                              {line.readings.filter(r=>r.sent && r.answer).flatMap(r=>revisions.data?.[r.answer!.jobId]?.flatMap(v=>{
-                                const item=v.items.find(i=>i.item_id===line.itemId);
-                                return item?[<RevisionQuantities key={`${r.answer!.jobId}/${v.version_id}`} item={item} version={v.version_number}/>]:[];
-                              })??[])}
-                              {revisions.error && line.readings.some(r=>r.sent) && <span>Impossible de lire les apports du devis.</span>}
-                            </td>
-                            {canReview ? (
-                              <td className="w-24">
-                                {entryOpen ? (
-                                  <Input size="sm" inputMode="decimal" className="w-20" aria-label={`Quantité saisie pour « ${line.label} »`}
-                                    aria-invalid={quantityUnreadable || undefined}
-                                    value={typedQuantity} onChange={(event) => setDraft(line, { quantity: event.target.value })} />
-                                ) : null}
-                              </td>
-                            ) : null}
-                            {canReview ? (
-                              <td className={`w-16 ${unitMissing ? "bg-warning-light" : ""}`}>
-                                {entryOpen ? (
-                                  <Input size="sm" className="w-14" aria-label={`Unité saisie pour « ${line.label} »`}
-                                    required={unitMissing || undefined} value={typedUnit} placeholder={line.expectedUnit ?? undefined} maxLength={16}
-                                    onChange={(event) => setDraft(line, { unit: event.target.value })} />
-                                ) : null}
-                              </td>
-                            ) : null}
-                            <td>
-                              <span className="block whitespace-normal [overflow-wrap:anywhere]">
-                                {reasons.map(([text, blocks], index) => (
-                                  <Fragment key={text}>
-                                    {index > 0 ? <span className="text-muted-foreground"> · </span> : null}
-                                    <span className={blocks ? "font-medium text-warning" : "text-muted-foreground"}>{text}</span>
-                                  </Fragment>
-                                ))}
-                              </span>
-                            </td>
-                            <td>{line.decision === "none" ? null : ITEM_DECISION_LABELS[line.decision]}</td>
-                            <td className="whitespace-nowrap">
-                              {/* The item on its plan, the second depth of the review; the way back restores this page. */}
-                              <Link data-poste-detail-link="" prefetch={false} className="mr-1 text-xs underline underline-offset-2"
-                                aria-label={`Détail de « ${line.label} » sur le plan`} href={detailHref}
-                                onNavigate={() => rememberItemDetailOpener(projectId, viewerKey, searchParams, line.itemId)}>
-                                Détail
-                              </Link>
-                              <Button variant="ghost" size="icon-xs" aria-expanded={open} aria-controls={`poste-detail-ligne-${line.itemId}`}
-                                aria-label={`Détail du poste « ${line.label} »`}
-                                onClick={() => setExpanded((current) => ({ ...current, [line.itemId]: !open }))}>
-                                <ChevronDown aria-hidden="true"
-                                  className={`transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : "-rotate-90"}`} />
-                              </Button>
-                            </td>
-                          </tr>
+                          <ItemTableRow line={line} projectId={projectId} viewerKey={viewerKey} query={searchParams}
+                            planKey={planScope?.planKey ?? null} listOrigin={data.listOrigin} canReview={canReview} showDpgf={showDpgf}
+                            selected={line.itemId in selection.items} focused={line.itemId === focusId} open={open} draft={draft}
+                            revisions={revisions} sourceFind={sourceByItem.get(line.itemId)}
+                            onSelect={(checked) => updateSelection(toggleItemSelection(selection, line, checked))}
+                            onToggle={() => setExpanded((current) => ({ ...current, [line.itemId]: !open }))}
+                            onDraft={(change) => setDraft(line, change)} onMeasureFind={measureAdded} />
                           {open ? (
-                            <tr id={`poste-detail-ligne-${line.itemId}`}>
-                              <td colSpan={columns} className="whitespace-normal">
+                            <tr id={`poste-detail-ligne-${line.itemId}`} className="takeoff-item-detail-row">
+                              <td colSpan={columns}>
                                 {canReview && <EntryScopeActions key={screenKey + line.itemId} projectId={projectId} viewerKey={viewerKey}
                                   line={line} filtered={address.scope.kind === "plan"} version={historyVersion}
                                   onRefused={withdrawOnRefusal} onRefresh={uncertain => uncertain

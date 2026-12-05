@@ -172,6 +172,8 @@
 
   --tracking-display: -0.03em;
   --tracking-heading: -0.02em;
+  /* Section headings of the synthesis register (h2 18/600). */
+  --tracking-section: -0.01em;
   --tracking-tight: -0.02em;
   --tracking-wide: 0.01em;
   --tracking-wider: 0.06em;
