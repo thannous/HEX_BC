@@ -78,6 +78,8 @@
 
 /* The label takes the room left by the figures, and keeps enough to be read before the table scrolls. */
 .dpgf-rows .dpgf-label-cell { width: 100%; max-width: 0; min-width: 12rem; }
+/* Under the label: how the line was linked, then the first cause of its risk, cut on one line. */
+.dpgf-row-meta { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; margin-top: var(--space-1); }
 
 /* The review aside: one card whose sections sit on hairlines. Each section is a direct child (the journey reads the
    persisted proofs as one of them). */

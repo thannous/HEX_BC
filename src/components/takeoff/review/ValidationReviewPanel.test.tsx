@@ -153,4 +153,41 @@ describe("ValidationReviewPanel", () => {
     expect(confidenceBadges("Vanne DN 20")).toEqual(["Confiance faible"]);
     expect(confidenceBadges("Vanne DN 25")).toEqual(["Confiance moyenne"]);
   });
+
+  // The independent review of the redrawn review: a save's state took the place of the line's confidence and signals,
+  // so a line being saved, or whose save failed, no longer said why it needed validation. Written before the fix.
+  it("keeps saying a line's confidence and signals while it is saved and when its save failed", () => {
+    render(
+      <ValidationReviewPanel
+        items={[
+          makeItem({ id: "saving", designation: "Tube cuivre 14", confidence: 0.42, evidence: null, is_verified: false, _saving: true }),
+          makeItem({ id: "failed", designation: "Tube cuivre 16", confidence: 0.42, evidence: null, is_verified: false,
+            _error: "Sauvegarde non confirmée." }),
+        ]}
+      />
+    );
+    const saving = screen.getByRole("row", { name: "Tube cuivre 14" });
+    expect(within(saving).getByText("Confiance faible")).toBeVisible();
+    expect(within(saving).getByText(/Aucune preuve liée/)).toBeVisible();
+    expect(within(saving).getByRole("status")).toHaveTextContent("Sauvegarde en cours…");
+    const failed = screen.getByRole("row", { name: "Tube cuivre 16" });
+    expect(within(failed).getByText("Confiance faible")).toBeVisible();
+    expect(within(failed).getByText(/Aucune preuve liée/)).toBeVisible();
+    expect(within(failed).getByRole("status")).toHaveTextContent("Sauvegarde non confirmée.");
+  });
+
+  // The same review: « Revoir les écarts DPGF » had moved to the end of the aside, under both tables below 64rem.
+  it("offers the DPGF gaps before the tables of lines", () => {
+    render(
+      <ValidationReviewPanel
+        items={[makeItem({ id: "excluded", designation: "Tube cuivre 18", is_excluded: true }),
+          makeItem({ id: "low", designation: "Tube cuivre 20", confidence: 0.3, is_verified: false })]}
+        onOpenDpgfExceptions={vi.fn()}
+      />
+    );
+    const action = screen.getByRole("button", { name: "Revoir les écarts DPGF" });
+    for (const table of screen.getAllByRole("table")) {
+      expect(action.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
 });

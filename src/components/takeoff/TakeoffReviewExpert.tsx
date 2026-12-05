@@ -246,7 +246,7 @@ export function TakeoffReviewExpert({
         )
       ) : activeTab === "compare" ? (
         <>
-          <div className="review-filters">
+          <div className="review-field-row">
             <div className="flex min-w-0 flex-col gap-1">
               <FieldLabel htmlFor="takeoff-compare-job-select">Extraction à comparer</FieldLabel>
               <NativeSelect

@@ -20,40 +20,47 @@ function trail(projectId: string, projectName: string | null) {
   ];
 }
 
-export function TakeoffReviewLoadingState({ projectId, projectName }: { projectId: string; projectName: string | null }) {
+/**
+ * The page's header while the job is read. The page renders it in the place of the loaded header, so what follows the
+ * header (the request's plans) stays mounted from the first paint whatever the state.
+ */
+export function TakeoffReviewLoadingHeader({ projectId, projectName }: { projectId: string; projectName: string | null }) {
   return (
-    <div className="animate-fade-in">
-      <JourneyPageHeader breadcrumbs={trail(projectId, projectName)} meta={projectName ?? undefined}
-        title={TAKEOFF_REVIEW_TITLE} stage="Étude" context="Chargement de l’extraction…" />
-      <div className="review-card" role="status" aria-label="Chargement de la revue">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <Skeleton key={i} className="h-4" style={{ width: `${60 + (i % 3) * 15}%` }} />
-        ))}
-      </div>
+    <JourneyPageHeader breadcrumbs={trail(projectId, projectName)} meta={projectName ?? undefined}
+      title={TAKEOFF_REVIEW_TITLE} stage="Étude" context="Chargement de l’extraction…" />
+  );
+}
+
+/** The review's place while the job is read. */
+export function TakeoffReviewLoadingBody() {
+  return (
+    <div className="review-card" role="status" aria-label="Chargement de la revue">
+      {Array.from({ length: 6 }).map((_, i) => (
+        <Skeleton key={i} className="h-4" style={{ width: `${60 + (i % 3) * 15}%` }} />
+      ))}
     </div>
   );
 }
 
-export function TakeoffReviewErrorState({ projectId, projectName, message }: {
+/** The page's header when the job could not be read: why, and the way back to the affaire's métrés. */
+export function TakeoffReviewErrorHeader({ projectId, projectName, message }: {
   projectId: string;
   projectName: string | null;
   message: string;
 }) {
   return (
-    <div className="animate-fade-in">
-      <JourneyPageHeader
-        breadcrumbs={trail(projectId, projectName)}
-        meta={projectName ?? undefined}
-        title={TAKEOFF_REVIEW_TITLE}
-        stage="Étude"
-        context={<span role="alert">{message}</span>}
-        actions={(
-          <Link href={`/dashboard/affaires/${projectId}/takeoff`} className={buttonVariants({ variant: "outline", size: "lg" })}>
-            Métrés de l’affaire
-          </Link>
-        )}
-      />
-    </div>
+    <JourneyPageHeader
+      breadcrumbs={trail(projectId, projectName)}
+      meta={projectName ?? undefined}
+      title={TAKEOFF_REVIEW_TITLE}
+      stage="Étude"
+      context={<span role="alert">{message}</span>}
+      actions={(
+        <Link href={`/dashboard/affaires/${projectId}/takeoff`} className={buttonVariants({ variant: "outline", size: "lg" })}>
+          Métrés de l’affaire
+        </Link>
+      )}
+    />
   );
 }
 

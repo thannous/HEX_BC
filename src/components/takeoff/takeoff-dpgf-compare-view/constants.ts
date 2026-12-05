@@ -51,6 +51,16 @@ export const RISK_SEVERITY_LABELS: Record<TakeoffRiskSeverity, string> = {
   critical: "Critique",
 };
 
+/**
+ * The sign beside each risk word: a critical risk blocks, a warning is to verify, an information has nothing to settle
+ * (the neutral dash).
+ */
+export const RISK_SEVERITY_SIGN: Record<TakeoffRiskSeverity, StateSignKind> = {
+  info: "manual",
+  warning: "proposed",
+  critical: "blocking",
+};
+
 export const RISK_SEVERITY_VARIANT: Record<
   TakeoffRiskSeverity,
   "info" | "warning" | "danger"

@@ -269,15 +269,18 @@ function CategoryTag({ category }: { category: string | null }) {
 function SourceReference({
   sourceFileName,
   sourcePage,
+  fileAbove = false,
 }: {
   sourceFileName: string | null;
   sourcePage: number | null;
+  /** The file is said once above the table, for every line: the cell keeps the page. */
+  fileAbove?: boolean;
 }) {
   if (!sourceFileName && sourcePage === null) {
     return (
       <span className="text-xs text-muted-foreground">
         <span aria-hidden="true">—</span>
-        <span className="sr-only">Source non localisée</span>
+        <span className="sr-only">{fileAbove ? "Page non localisée" : "Source non localisée"}</span>
       </span>
     );
   }
@@ -287,6 +290,38 @@ function SourceReference({
       {sourcePage !== null && <span className="shrink-0">p. {sourcePage}</span>}
     </span>
   );
+}
+
+/** What every line says alike, for a column that would repeat it on each row: undefined when the lines differ. */
+type SharedFacts = {
+  category: string | null | undefined;
+  file: string | null | undefined;
+  page: number | null | undefined;
+};
+
+/**
+ * The facts « Catégorie » and « Source » would repeat, read from the lines themselves. A column whose every cell is
+ * empty or says the same thing is not shown and what it repeated is said once above the table; a file name shared by
+ * every line leaves the source cells their page alone.
+ */
+function readSharedFacts(items: readonly ReviewItem[]): SharedFacts {
+  const one = <T,>(values: Set<T>) => (values.size === 1 ? [...values][0] : undefined);
+  const file = one(new Set(items.map((item) => item.source_file_name)));
+  return {
+    category: one(new Set(items.map(getCategory))),
+    file,
+    page: file === undefined ? undefined : one(new Set(items.map((item) => item.source_page))),
+  };
+}
+
+/** The head line of the table: what every line shares, said once. */
+function sharedFactsLine(shared: SharedFacts) {
+  const facts: string[] = [];
+  const page = shared.page === undefined || shared.page === null ? null : `p. ${shared.page}`;
+  if (shared.file) facts.push(`Source : ${shared.file}${page ? ` · ${page}` : ""}`);
+  else if (shared.file === null && page) facts.push(`Source : ${page}`);
+  if (shared.category) facts.push(`Catégorie : ${shared.category}`);
+  return facts.join(" · ");
 }
 
 function SortableHeader({
@@ -355,6 +390,11 @@ export default function TakeoffReviewTable({
     }
     return Array.from(cats).sort();
   }, [items]);
+
+  const shared = useMemo(() => readSharedFacts(items), [items]);
+  const showCategory = shared.category === undefined;
+  const showSource = shared.page === undefined;
+  const sharedLine = sharedFactsLine(shared);
 
   const allPages = useMemo(() => {
     const pages = new Set<number>();
@@ -537,13 +577,9 @@ export default function TakeoffReviewTable({
       />
 
       <section className="review-card" data-flush="">
-        {!readOnly && <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <p className="review-note">
-            Raccourcis : <kbd className="typo-data rounded-tag border border-border px-1">E</kbd> exclure/inclure,{" "}
-            <kbd className="typo-data rounded-tag border border-border px-1">V</kbd> vérifier,{" "}
-            <kbd className="typo-data rounded-tag border border-border px-1">P</kbd> preuve
-          </p>
-          {selectedCount > 0 && (
+        {sharedLine || (!readOnly && selectedCount > 0) ? <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {sharedLine ? <p className="typo-data min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{sharedLine}</p> : <span />}
+          {!readOnly && selectedCount > 0 && (
             <div className="review-actions">
               <span className="text-sm font-medium text-foreground">
                 {filteredSelectedCount} sélectionné{filteredSelectedCount > 1 ? "s" : ""}
@@ -559,7 +595,7 @@ export default function TakeoffReviewTable({
               </Button>
             </div>
           )}
-        </div>}
+        </div> : null}
 
       <div
         className="review-table-scroll"
@@ -587,8 +623,8 @@ export default function TakeoffReviewTable({
               <th>Unité</th>
               <SortableHeader field="confidence" label="Confiance" {...sortHeaderProps} />
               <th>Alertes</th>
-              <SortableHeader field="category" label="Catégorie" {...sortHeaderProps} />
-              <th>Source</th>
+              {showCategory ? <SortableHeader field="category" label="Catégorie" {...sortHeaderProps} /> : null}
+              {showSource ? <th>{shared.file === undefined ? "Source" : "Page"}</th> : null}
               <th>Statut</th>
               <th data-sticky="end"><span className="sr-only">Actions</span></th>
             </tr>
@@ -596,7 +632,7 @@ export default function TakeoffReviewTable({
           <tbody>
             {filteredItems.length === 0 ? (
               <tr>
-                <td colSpan={10} className="text-center text-sm text-muted-foreground">
+                <td colSpan={8 + Number(showCategory) + Number(showSource)} className="text-center text-sm text-muted-foreground">
                   Aucun item ne correspond aux filtres.
                 </td>
               </tr>
@@ -608,14 +644,10 @@ export default function TakeoffReviewTable({
                 // the targeted review, where it is entered with what it rests on (TI-686 D12), which includes it.
                 const quantityToEnter = isUndecidedHypothesis(item)
                   && (item.rule_results ?? []).some((result) => result.rule === "non_observable" && result.status === "fail");
-                // The row's state is said in its « Statut » cell (sign and word), not by a tinted row.
-                const status: { kind: StateSignKind; word: string } = item._error
-                  ? { kind: "blocking", word: "Erreur d’enregistrement" }
-                  : isExcluded
-                    ? { kind: "manual", word: "Exclu" }
-                    : item.is_verified
-                      ? { kind: "validated", word: "Vérifié" }
-                      : { kind: "proposed", word: "Inclus" };
+                // The row's state is said in its « Statut » cell, not by a tinted row: whether the line is included, then
+                // whether it is verified (a line can be both excluded and verified), then a failed save beside them,
+                // which hides neither.
+                const inclusion: StateSignKind = isExcluded ? "manual" : item.is_verified ? "validated" : "proposed";
 
                 return (
                   <tr
@@ -725,23 +757,35 @@ export default function TakeoffReviewTable({
                       <AnomalyDetails anomalies={anomalies} designation={item.designation} />
                     </td>
 
-                    <td>
-                      <CategoryTag category={getCategory(item)} />
-                    </td>
+                    {showCategory ? (
+                      <td>
+                        <CategoryTag category={getCategory(item)} />
+                      </td>
+                    ) : null}
 
-                    <td>
-                      <SourceReference
-                        sourceFileName={item.source_file_name}
-                        sourcePage={item.source_page}
-                      />
-                    </td>
+                    {showSource ? (
+                      <td>
+                        <SourceReference
+                          sourceFileName={shared.file === undefined ? item.source_file_name : null}
+                          sourcePage={item.source_page}
+                          fileAbove={shared.file !== undefined}
+                        />
+                      </td>
+                    ) : null}
 
                     <td>
                       <span className="flex min-w-0 items-center gap-2">
                         <span className="review-state">
-                          <StateSign kind={status.kind} />
-                          {status.word}
+                          <StateSign kind={inclusion} />
+                          {isExcluded ? "Exclu" : "Inclus"}
+                          {item.is_verified ? <span>· Vérifié</span> : null}
                         </span>
+                        {item._error ? (
+                          <span className="review-state text-danger">
+                            <StateSign kind="blocking" />
+                            Erreur d’enregistrement
+                          </span>
+                        ) : null}
                         {isExcluded && item.exclusion_reason ? (
                           <OneLine className="max-w-[14rem] text-xs text-muted-foreground">
                             {`Motif : ${exclusionReasonText(item.exclusion_reason)}`}
@@ -779,6 +823,13 @@ export default function TakeoffReviewTable({
           </tbody>
         </table>
       </div>
+      {readOnly ? null : (
+        <p className="typo-meta">
+          Raccourcis : <kbd className="typo-data rounded-tag border border-border px-1">E</kbd> exclure/inclure,{" "}
+          <kbd className="typo-data rounded-tag border border-border px-1">V</kbd> vérifier,{" "}
+          <kbd className="typo-data rounded-tag border border-border px-1">P</kbd> preuve
+        </p>
+      )}
       </section>
     </div>
   );

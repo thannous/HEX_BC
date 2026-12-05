@@ -26,7 +26,8 @@
 /* A card that holds a register table: the table runs to the card's edge, the rest keeps the card's inset. */
 .review-card[data-flush] { padding-inline: 0; }
 .review-card[data-flush] > :not(.review-table-scroll, table) { padding-inline: var(--space-6); }
-/* Relative, so a visually hidden header measures against the scroll box, not the page. */
+/* Relative, so a visually hidden header (sr-only is absolutely positioned) measures against the scroll box: a hidden
+   header in a right-hand column would otherwise widen the whole page past the viewport. */
 .review-table-scroll { position: relative; min-width: 0; overflow-x: auto; }
 
 /* Title 18/600 and its fact at the end of the line. */
@@ -191,10 +192,14 @@
 .review-filters > button[aria-pressed="true"] { background: var(--brand-sand); color: var(--foreground); }
 .review-filters > button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
-/* Long texts of a row on one line, cut at a width that leaves room for the figures. */
-.review-cell-name [data-slot="one-line"] { max-width: 14rem; }
-.review-cell-proof [data-slot="one-line"] { max-width: 10rem; }
-.review-cell-signals [data-slot="one-line"] { max-width: 12rem; }
+/* The validation table fits its card: the designation (with its proof under it) and the signals share the room the
+   quantity and the actions leave, and their texts end in an ellipsis, so nothing runs under the actions kept in view. */
+.review-validation-table tbody :is(th, td) { padding-block: var(--space-1); }
+.review-validation-table .review-cell-name { width: 55%; max-width: 0; }
+.review-validation-table .review-cell-signals { width: 45%; max-width: 0; }
+.review-cell-signals > .review-state { display: flex; max-width: 100%; }
+.review-cell-signals > .review-state > :not([data-slot="one-line"]) { flex-shrink: 0; }
+.review-proof-line { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
 .review-row-actions { display: flex; justify-content: flex-end; gap: var(--space-1); }
 
 /* The confidence card: its reading and its figures side by side from 64rem, stacked below. */

@@ -662,7 +662,7 @@ export function TakeoffTableView({
 
   return (
     <div className="grid gap-6">
-      <div className="review-filters items-center">
+      <div className="review-field-row items-center">
         <Input
           type="search"
           size="sm"

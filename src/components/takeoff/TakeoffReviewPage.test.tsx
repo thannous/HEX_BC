@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const navigation = vi.hoisted(() => ({
@@ -145,5 +146,40 @@ describe("TakeoffReviewPage, refreshing the DPGF comparison (TI-721)", () => {
     expect(await screen.findByRole("button", { name: /seconde relecture/ })).toBeVisible();
     await waitFor(() => expect(screen.queryByText(/actualisation…/)).toBeNull());
     expect(screen.queryByRole("button", { name: /première relecture/ })).toBeNull();
+  });
+});
+
+// The independent review of the redrawn review: the page returned its loading and error states before rendering the
+// request's plans, so « Plan 1 sur 3 de cette analyse », the next plan and the missing ones were gone while the job was
+// read and when its read failed, and their own read waited for the job's. Written before the fix.
+describe("TakeoffReviewPage, the plans of the request", () => {
+  const plans = { mounts: 0 };
+  function PlansOfTheRequest() {
+    useEffect(() => { plans.mounts += 1; }, []);
+    return <nav aria-label="Plans de cette analyse">Plan 1 sur 3 de cette analyse</nav>;
+  }
+
+  it("shows them from the first paint, while the job is read, and keeps the same ones once it is", async () => {
+    plans.mounts = 0;
+    let answer: (job: TakeoffJobDetailResponse) => void = () => undefined;
+    vi.mocked(fetchTakeoffJob).mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    vi.mocked(fetchAllTakeoffDpgfComparison).mockResolvedValue(comparison("Mur"));
+    render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} plansNav={<PlansOfTheRequest />} />);
+
+    expect(screen.getByRole("status", { name: "Chargement de la revue" })).toBeVisible();
+    expect(screen.getByRole("navigation", { name: "Plans de cette analyse" })).toHaveTextContent("Plan 1 sur 3 de cette analyse");
+    answer(JOB);
+    await waitFor(() => expect(screen.queryByRole("status", { name: "Chargement de la revue" })).toBeNull());
+    expect(screen.getByRole("navigation", { name: "Plans de cette analyse" })).toBeVisible();
+    expect(plans.mounts).toBe(1);
+  });
+
+  it("keeps them above the error when the job cannot be read", async () => {
+    vi.mocked(fetchTakeoffJob).mockRejectedValue(new Error("lecture refusée"));
+    render(<TakeoffReviewPage projectId="project" jobId={JOB_ID} versionId={VERSION_ID} plansNav={<PlansOfTheRequest />} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Impossible de charger les lignes.");
+    expect(screen.getByRole("navigation", { name: "Plans de cette analyse" })).toHaveTextContent("Plan 1 sur 3 de cette analyse");
+    expect(screen.getByRole("link", { name: "Métrés de l’affaire" })).toBeVisible();
   });
 });
