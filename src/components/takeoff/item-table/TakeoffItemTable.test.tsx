@@ -1,4 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import postcss from "postcss";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fixtureTakeoffPaymentOptions, FIXTURE_KEY_CONNECTION, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
@@ -578,8 +582,11 @@ describe("TakeoffItemTable", () => {
     }));
     renderTable();
     const nourrice = await screen.findByRole("row", { name: /Nourrice/ });
-    // The missing unit is a warning tag beside the family, so the row keeps its single line.
-    expect(within(nourrice).getByText("Unité à préciser")).toHaveAttribute("data-variant", "warning");
+    // The missing unit is a warning tag beside the family, so the row keeps its single line; the label carries it too,
+    // shown once « Famille » folds (the stylesheet shows one of them).
+    const tags = within(nourrice).getAllByText("Unité à préciser");
+    expect(tags.map((tag) => [tag.closest("th, td")?.getAttribute("data-fold") ?? tag.closest("th")?.className,
+      tag.getAttribute("data-variant")])).toEqual([["takeoff-item-label", "warning"], ["2", "warning"]]);
     expect(within(nourrice).queryByText("À préciser")).not.toBeInTheDocument();
 
     // A value typed takes the item's expected unit unless another is typed (shown as the field's placeholder).
@@ -674,6 +681,31 @@ describe("TakeoffItemTable", () => {
     });
     expect(within(detail).getByText("Motifs")).toBeInTheDocument();
     expect(within(detail).getByText("Réseau, matière ou diamètre illisible.", { selector: "li" })).toBeInTheDocument();
+  });
+
+  it("folds the reasons first, then the family, before a designation is cut, each said elsewhere", async () => {
+    renderTable();
+    const sheet = await screen.findByRole("table", { name: "Postes du métré" });
+    const profile = sheet.getAttribute("data-fold-profile");
+    // The columns that fold, by rank, as the stylesheet reads them.
+    const headers = within(sheet).getAllByRole("columnheader");
+    expect(headers.filter((header) => header.dataset.fold).map((header) => [header.dataset.fold, header.textContent?.trim()]))
+      .toEqual([["2", "Famille"], ["1", "Motifs"]]);
+    // Each of this table's ranks folds at a width of its frame, the reasons at a wider one than the family.
+    const css = postcss.parse(readFileSync(join(process.cwd(), "src/components/takeoff/item-table/takeoff-item-table.css"), "utf8"));
+    const queries: { width: number; selectors: string[] }[] = [];
+    css.walkAtRules("container", (rule) => {
+      const width = /max-width: ([\d.]+)rem/.exec(rule.params)?.[1];
+      const selectors: string[] = [];
+      rule.walkRules((inner) => { selectors.push(inner.selector); });
+      if (width) queries.push({ width: Number(width), selectors });
+    });
+    const widthOf = (selector: string) => queries.find(({ selectors }) => selectors.includes(selector))?.width;
+    const scoped = (part: string) => `.takeoff-item-table[data-fold-profile="${profile}"] ${part}`;
+    expect(widthOf(scoped('[data-fold="1"]'))).toBeGreaterThan(widthOf(scoped('[data-fold="2"]')) ?? Infinity);
+    // What the family said of a missing unit shows on the label as the family folds; the reasons stay whole in the
+    // line's detail (the test above).
+    expect(widthOf(scoped('[data-unfold="2"]'))).toBe(widthOf(scoped('[data-fold="2"]')));
   });
 
   // TI-775: the plan measures, the DPGF compares after. The gap is the reading minus the DPGF, the same before and after the

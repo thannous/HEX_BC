@@ -85,7 +85,9 @@ export function ItemTableHead({ canReview, showDpgf, allOnPage, onSelectPage }: 
           </th>
         ) : null}
         <th scope="col" data-sticky="start" className="takeoff-item-label">Poste</th>
-        <th scope="col">Famille</th>
+        {/* « Famille » and « Motifs » are said elsewhere (the filters, the line's detail): they fold first when the label
+            would be cut (takeoff-item-table.css). */}
+        <th scope="col" data-fold="2">Famille</th>
         <th scope="col">État</th>
         <th scope="col" data-figure>Plans</th>
         <th scope="col" data-figure className="takeoff-item-quantity">
@@ -115,12 +117,20 @@ export function ItemTableHead({ canReview, showDpgf, allOnPage, onSelectPage }: 
               description="Quantité et unité à renseigner manuellement. Une fois la saisie prise en compte, la quantité apparaît dans « Retenu »." />
           </th>
         ) : null}
-        <th scope="col">Motifs</th>
+        <th scope="col" data-fold="1">Motifs</th>
         <th scope="col">Décision</th>
         <th scope="col" data-sticky="end"><span className="sr-only">Détail</span></th>
       </tr>
     </thead>
   );
+}
+
+/**
+ * Which columns the table carries, so its stylesheet knows below which width its folding columns leave the label too
+ * narrow: the review adds the tick and the entry, the DPGF its two figures.
+ */
+export function itemTableFoldProfile(canReview: boolean, showDpgf: boolean) {
+  return `${canReview ? "review" : "read"}${showDpgf ? "-dpgf" : ""}`;
 }
 
 /** How many cells a line spans, for the rows that stand for a whole line (its detail, its unknown state). */
@@ -203,6 +213,8 @@ export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listO
             className="min-w-0 truncate font-medium text-primary underline underline-offset-2">
             {line.label}
           </Link>
+          {/* Shown only once « Famille » has folded, so a missing unit is never hidden with it. */}
+          {line.expectedUnit === null ? <Badge variant="warning" size="sm" className="shrink-0" data-unfold="2">Unité à préciser</Badge> : null}
           {sourceFind ? (
             <CellDisclosure summary="Vu sur le plan">
               <FindSource find={sourceFind} />
@@ -216,7 +228,7 @@ export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listO
           ) : null}
         </span>
       </th>
-      <td className="text-muted-foreground">
+      <td className="text-muted-foreground" data-fold="2">
         {/* The item's own section; its whole path (the filter's family) on hover. */}
         <span className="inline-flex max-w-[7rem] items-center gap-1">
           <span className="truncate" title={line.family ?? undefined}>{line.sectionPath.at(-1)}</span>
@@ -307,8 +319,8 @@ export function ItemTableRow({ line, projectId, viewerKey, query, planKey, listO
           ) : null}
         </td>
       ) : null}
-      <td>
-        {/* One line: the full list in `title` and in the line's detail. */}
+      <td data-fold="1">
+        {/* One line: the full list in `title` and in the line's detail, which the row's chevron opens when this folds. */}
         <span className="block max-w-[8rem] truncate" title={reasonText || undefined}>
           {reasons.map(([text, blocks], index) => (
             <Fragment key={text}>

@@ -91,6 +91,9 @@ const TABS = [
 
 type TabKey = (typeof TABS)[number]["key"];
 
+/** An analysis read to its end, with nothing left to follow in the tracking list. */
+const SETTLED_JOB = new Set<string>(["completed", "applied"]);
+
 const FILTER_KEYS = ["version", "lot", "planSet", "status", "level", "period"] as const;
 const JOB_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -115,6 +118,19 @@ function AnalysisCompletionList({ label, completions }: { label: string; complet
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The tracking list, behind a closed disclosure when it would only say again what « Analyse des plans » says. */
+function TrackingRepeatFold({ folded, count, children }: { folded: boolean; count: number; children: ReactNode }) {
+  if (!folded) return <>{children}</>;
+  return (
+    <details data-testid="takeoff-tracking-repeat">
+      <summary className="journey-panel-body cursor-pointer text-sm text-muted-foreground">
+        {count > 1 ? `Voir les ${count} analyses de cette demande` : "Voir l’analyse de cette demande"}
+      </summary>
+      {children}
+    </details>
   );
 }
 
@@ -485,6 +501,17 @@ function TakeoffActivityCenterView({
   const stepReview = nextStep?.action?.kind === "href" ? /\/takeoff\/([^/?#]+)\/review(?:[?#]|$)/.exec(nextStep.action.href)?.[1] : undefined;
   const reviewIsNext = readingShown && !pageError && !linked && showTracking && leading !== null
     && (!selectedReading || selectedReading === leading.key) && stepReview !== undefined && leading.jobs.includes(stepReview);
+  // The tracking list says nothing « Analyse des plans » does not when it holds only the analyses of the request that
+  // card shows, settled and read without fault: a closed request, nothing in progress, every analysis of it read (no
+  // failure to relaunch, no blocking exception, no earlier attempt), on one page, with at most its own end. Its table then
+  // folds behind a closed disclosure; any filter, a selected analysis, an older or a standalone analysis shows it again.
+  const trackingRepeats = activeTab === "jobs" && !selectedJob && !hasActiveJobFilters && !linked && pageOffset === 0
+    && endsOffset === 0 && currentRequest?.state === "closed" && listData !== undefined && listData.jobs.length > 0
+    && listData.counters.technicalJobs === 0 && listData.counters.blockingExceptionsJobs === 0
+    && listData.pagination.total === listData.jobs.length
+    && listData.jobs.every((job) => job.launchRequestId === currentRequest.id && SETTLED_JOB.has(job.technicalStatusRaw)
+      && job.exceptionCount === 0 && !job.previousAttempts?.length)
+    && !listData.analysisCompletionsHasOlder && listData.analysisCompletions.length <= 1;
   function renderNextAction(action: TakeoffNextStepAction | null) {
     if (!action) return null;
     // The card is shown only when its step is not the reading's review: its action is then the page's one ink button.
@@ -859,7 +886,7 @@ function TakeoffActivityCenterView({
                 </div>
               </>
             ) : activeTab === "jobs" ? (
-              <>
+              <TrackingRepeatFold folded={trackingRepeats} count={listData?.jobs.length ?? 0}>
                 {hasAnalyses || hasActiveJobFilters || sharedCompletions.length === 0 ? (
               listData ? (
                 listData.jobs.length === 0 && hasActiveJobFilters ? (
@@ -928,7 +955,7 @@ function TakeoffActivityCenterView({
                     ) : null}
                   </>
                 ) : null}
-              </>
+              </TrackingRepeatFold>
             ) : null}
             {activeTab === "exceptions" && (
               <div className="journey-panel-body">
