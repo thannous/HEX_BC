@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 
 import { ClaimTakeoffPageStep } from "./TakeoffActivityCenterStep";
+import { RevealOnHash } from "@/components/ui/reveal-on-hash";
 import { SLOW_LOADING_DELAY_MS } from "@/hooks/useDelayedLoadingIndicator";
 import type { TakeoffLatestJobContext } from "./TakeoffActivityNextStep";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
@@ -56,17 +57,12 @@ vi.mock("./TakeoffApplicationHistoryTab", () => ({
   default: () => <div>Historique</div>,
 }));
 
-// The reading card has its own tests (TakeoffAnalysisOverview.test.tsx); here only its presence matters, and whether
-// the shown reading's settings have answered (the page waits for them before showing what is under its step).
-const overviewProps = vi.hoisted(() => ({ last: null as null | { reviewLeads?: boolean }, settingsHeld: false }));
-vi.mock("./TakeoffAnalysisOverview", () => ({
-  TakeoffAnalysisOverview: (props: { reviewLeads?: boolean }) => {
-    overviewProps.last = props;
-    return <p>Lecture affichée</p>;
-  },
-  useAnalysisSettings: (_project: string, _viewer: string, analysis: unknown) =>
-    ({ settings: analysis && !overviewProps.settingsHeld ? {} : undefined, error: undefined, mutate: vi.fn() }),
-}));
+// The reading card has its own tests (TakeoffAnalysisOverview.test.tsx); here only its presence matters.
+const overviewProps = vi.hoisted(() => ({ last: null as null | { reviewLeads?: boolean } }));
+vi.mock("./TakeoffAnalysisOverview", () => ({ TakeoffAnalysisOverview: (props: { reviewLeads?: boolean }) => {
+  overviewProps.last = props;
+  return <p>Lecture affichée</p>;
+} }));
 
 // The table of items has its own tests (item-table/TakeoffItemTable.test.tsx).
 vi.mock("./item-table/TakeoffItemTable", () => ({ TakeoffItemTable: () => null }));
@@ -202,7 +198,6 @@ describe("TakeoffActivityCenter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     searchParams = new URLSearchParams();
-    overviewProps.settingsHeld = false;
   });
 
   afterEach(() => {
@@ -237,6 +232,21 @@ describe("TakeoffActivityCenter", () => {
     expect(screen.queryByRole("list", { name: "Fins d’analyse de l’affaire" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Voir toutes les analyses" }));
     expect(routerPushMock).toHaveBeenCalledWith("/dashboard/affaires/project-1/takeoff", { scroll: false });
+  });
+
+  // « Voir toutes les analyses » leaves with the analysis it closes: the keyboard goes to the list it opens, while the
+  // list is read again and when it has answered.
+  it("gives the keyboard to the analyses' list once « Voir toutes les analyses » has closed the analysis", () => {
+    searchParams = new URLSearchParams(`job=${FAILED_JOB_ID}`);
+    const failure = { eventId: "event-2", outcome: "failure" as const, finishedAt: "2026-11-19T08:00:00.000Z", failureReason: null };
+    const input = { response: { ...EMPTY_RESPONSE, analysisCompletions: [failure] }, listResponse: { ...EMPTY_RESPONSE, analysisCompletions: [failure] } };
+    const view = renderCenter(input);
+    const button = screen.getByRole("button", { name: "Voir toutes les analyses" });
+    button.focus();
+    fireEvent.click(button);
+    searchParams = new URLSearchParams();
+    view.settle(input);
+    expect(screen.getByRole("heading", { name: "Suivi des analyses" })).toHaveFocus();
   });
 
   it("says so when the job a link names is not visible", () => {
@@ -341,6 +351,8 @@ describe("TakeoffActivityCenter", () => {
     };
     // The step's card says the step, and its action gives way to the reading card's « Ouvrir la revue », which leads.
     const reviewLeads = () => {
+      // Named once on the page, as its card's heading; the card has no control of its own.
+      expect(screen.getAllByRole("heading", { name: "Premiers plans prêts à revoir" })).toHaveLength(1);
       expect(step()).toBeVisible();
       const card = screen.getByRole("region", { name: "Métré de l’affaire" });
       expect(within(card).queryByRole("link")).toBeNull();
@@ -487,25 +499,40 @@ describe("TakeoffActivityCenter", () => {
     ] as const)("keeps what it showed while the reads were pending, and the focus in it, when %s", (_, outcome) => {
       if (outcome === "step") searchParams = new URLSearchParams(`lectureAnalyse=request%3A${older.id}`);
       const settled = { requestActivity, response: withJobs, historyActivity: historyWithOlder, analysisOverview: true };
-      overviewProps.settingsHeld = true;
       const view = renderCenter({ ...settled, pending: ["history"] });
       const card = screen.getByRole("region", { name: "Métré de l’affaire" });
       const facts = screen.getByRole("complementary", { name: "Repères des métrés" });
       const plans = within(facts).getByRole("link", { name: "Gérer les plans" });
       plans.focus();
-      // The step's reads answer; the shown reading's settings still on their way.
       view.settle(settled);
       expect(screen.getByRole("region", { name: "Métré de l’affaire" })).toBe(card);
       expect(screen.getByRole("complementary", { name: "Repères des métrés" })).toBe(facts);
-      expect(plans).toHaveFocus();
-      // Then the settings.
-      overviewProps.settingsHeld = false;
-      view.settle(settled);
-      expect(screen.getByRole("region", { name: "Métré de l’affaire" })).toBe(card);
       expect(within(facts).getByRole("link", { name: "Gérer les plans" })).toBe(plans);
       expect(plans).toHaveFocus();
       if (outcome === "review") reviewLeads();
       else leads();
+    });
+
+    // What the server sent is readable at once, and an address naming the list brings it into view and focus, while the
+    // reads that decide the step are still on their way: nothing under the step waits for them.
+    it("shows the list and reaches the part the address names while the step's reads are pending", () => {
+      window.history.replaceState(null, "", "/dashboard/affaires/project-1/takeoff?postes=liste#postes-a-mesurer");
+      const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+      try {
+        renderCenter({ analysisOverview: true, pending: ["summary", "current", "history"], itemList: (
+          <section id="postes-a-mesurer" tabIndex={-1} aria-label="Postes à mesurer">
+            <p>Poste fictif à mesurer</p>
+            <RevealOnHash targetId="postes-a-mesurer" focusId="postes-a-mesurer" />
+          </section>
+        ) });
+        const list = screen.getByRole("region", { name: "Postes à mesurer" });
+        expect(within(list).getByText("Poste fictif à mesurer")).toBeVisible();
+        expect(list).toHaveFocus();
+        expect(scroll.mock.contexts).toContain(list);
+      } finally {
+        scroll.mockRestore();
+        window.history.replaceState(null, "", "/");
+      }
     });
 
     it("keeps its own loading line without a reading card, where nothing replaces it", () => {

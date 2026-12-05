@@ -83,6 +83,9 @@
 .takeoff-reading-progress::-moz-progress-bar { background: var(--brand-ink); }
 
 .takeoff-reading-facts { padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
+/* The values take the room the terms leave, whatever they say: a value read after the first paint ends where « — » did,
+   and the facts do not slide sideways as the settings arrive. */
+.takeoff-reading-facts { grid-template-columns: minmax(min-content, max-content) minmax(0, 1fr); }
 /* A long value (a file name) breaks rather than overflow, without shrinking its term to a letter. */
 .takeoff-reading-facts dd { overflow-wrap: break-word; }
 /* A fact's detail link sits after its value, on the same line when it fits. */
@@ -123,3 +126,10 @@
   .takeoff-review-points > :is(header, p, .takeoff-overview-card-foot) { padding-inline: var(--space-4); }
   .takeoff-review-points .register-table { --register-table-edge: var(--space-4); }
 }
+
+/* While their reads answer, the reading card and its points hold the room they take once read (a card of its figure,
+   bar and four facts; three points, the most a reading shows), and the history its first entry's: what comes under
+   them (the lists of the page) is not pushed down as they fill. */
+.takeoff-reading-card[data-pending] { min-height: 24.5rem; }
+.takeoff-review-points[data-pending] { min-height: 18.625rem; }
+.takeoff-overview-history[data-pending] { min-height: 10.5rem; }

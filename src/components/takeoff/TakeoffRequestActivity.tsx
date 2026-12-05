@@ -392,7 +392,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
   if (live.refused) {
     return (
       <section className="journey-panel" aria-labelledby="takeoff-request-heading" data-testid="takeoff-request-refused">
-        <header className="journey-panel-heading"><h2 id="takeoff-request-heading">Analyse des plans</h2></header>
+        <header className="journey-panel-heading"><h2 id="takeoff-request-heading" tabIndex={-1} className="outline-none">Analyse des plans</h2></header>
         <div className="journey-panel-body">
           <p className="text-sm text-muted-foreground" role="alert">
             {isTakeoffApiError(live.error) && live.error.message ? live.error.message : "Vous n’avez plus accès au métré de cette affaire."}
@@ -427,7 +427,10 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
   ) : historyControls;
   const overviewPanel = overview ? (
     <TakeoffAnalysisOverview key={linked?.target ?? "latest"} projectId={projectId} viewerKey={viewerKey} current={current}
-      history={olders} loading={live.isLoading || (!linked && history.isLoading)}
+      // Loading until a read has answered, the server's first render included: the card holds its room from the first
+      // paint instead of saying « Aucune analyse enregistrée. » before anything was read.
+      history={olders} loading={(live.data === undefined && live.error === undefined)
+        || (!linked && history.data === undefined && history.error === undefined)}
       pageControls={overviewControls} canManageTemplate={overview.canManageTemplate} standaloneJobs={overviewJobs} paginatedHistory={hasNewer}
       emptyAction={!linked && !hasNewer && live.data && history.data && !live.error && !history.error ? overview.emptyAction : null}
       reviewLeads={overview.reviewLeads} />
@@ -437,7 +440,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
   if (!current && olders.length === 0) {
     const notice = live.error && linkedRequestId ? (
       <section className="journey-panel" aria-labelledby="takeoff-request-heading">
-        <header className="journey-panel-heading"><h2 id="takeoff-request-heading">Analyse demandée</h2></header>
+        <header className="journey-panel-heading"><h2 id="takeoff-request-heading" tabIndex={-1} className="outline-none">Analyse demandée</h2></header>
         <div className="journey-panel-body space-y-2">
           <p className="text-sm text-muted-foreground">{isTakeoffApiError(live.error) ? live.error.message : "Impossible de lire cette analyse."}</p>
           <button type="button" className="journey-text-action min-h-11 sm:min-h-9" onClick={onShowLatest}>Voir la dernière analyse de l’affaire</button>
@@ -445,7 +448,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
       </section>
     ) : linkedRequestId && live.data ? (
       <section className="journey-panel" aria-labelledby="takeoff-request-heading">
-        <header className="journey-panel-heading"><h2 id="takeoff-request-heading">Analyse demandée</h2></header>
+        <header className="journey-panel-heading"><h2 id="takeoff-request-heading" tabIndex={-1} className="outline-none">Analyse demandée</h2></header>
         <div className="journey-panel-body space-y-2">
           <p className="text-sm text-muted-foreground">Cette analyse n’est pas visible avec votre profil, ou elle n’existe plus.</p>
           <button type="button" className="journey-text-action min-h-11 sm:min-h-9" onClick={onShowLatest}>Voir la dernière analyse de l’affaire</button>
@@ -476,7 +479,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
   const requestPanel = (
     <section className="journey-panel" aria-labelledby="takeoff-request-heading" data-testid="takeoff-request-activity">
       <header className="journey-panel-heading">
-        <h2 id="takeoff-request-heading">{linked ? "Analyse demandée" : "Analyse des plans"}</h2>
+        <h2 id="takeoff-request-heading" tabIndex={-1} className="outline-none">{linked ? "Analyse demandée" : "Analyse des plans"}</h2>
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-4">
           {observedAt && (failedRead || live.refreshMs > 0) ? (
             <p className={`text-xs ${failedRead ? "text-warning" : "text-muted-foreground"}`} data-testid="takeoff-request-freshness">

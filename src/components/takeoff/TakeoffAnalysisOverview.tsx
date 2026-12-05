@@ -244,7 +244,8 @@ function ReviewPoints({ projectId, analysis, query, review, pending, unavailable
   }, [pointToRestore, review]);
 
   return (
-    <section className="takeoff-overview-card takeoff-review-points" aria-labelledby="takeoff-review-points-heading">
+    <section className="takeoff-overview-card takeoff-review-points" aria-labelledby="takeoff-review-points-heading"
+      data-pending={pending ? "" : undefined}>
       <header className="takeoff-overview-card-heading">
         <h2 id="takeoff-review-points-heading">Postes à vérifier</h2>
         {review ? <Badge variant={review.pending > 0 ? "warning" : "neutral"}>
@@ -288,13 +289,10 @@ function ReviewPoints({ projectId, analysis, query, review, pending, unavailable
   );
 }
 
-/**
- * The settings of one analysis, read once: the reading card, its points and the page that waits for them before showing
- * the card share the request. Without an analysis, nothing is read.
- */
-export function useAnalysisSettings(projectId: string, viewerKey: string, analysis: TakeoffReading | undefined) {
-  const { data, error, mutate } = useSWR(analysis
-    ? ["takeoff-analysis-settings", viewerKey, projectId, analysis.kind, analysis.id, analysis.settingsRevision] as const : null,
+/** The settings of one analysis, read once: the reading card and its points share the request. */
+function useAnalysisSettings(projectId: string, viewerKey: string, analysis: TakeoffReading) {
+  const { data, error, mutate } = useSWR(
+    ["takeoff-analysis-settings", viewerKey, projectId, analysis.kind, analysis.id, analysis.settingsRevision] as const,
     ([, , project, kind, id]) => callTakeoffApi(
       `/api/takeoff/activity-center/analysis-settings?${new URLSearchParams({ project_id: project, kind, id })}`,
       { method: "GET" }, takeoffAnalysisSettingsSchema, "Impossible de lire les réglages de cette analyse.", TAKEOFF_READ_REQUEST_TIMEOUT_MS,
@@ -317,25 +315,29 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
   const engine = settings?.engines.join(" · ") || settings?.models.join(" · ");
 
   return (
-    <section className="takeoff-overview-card takeoff-reading-card" aria-labelledby="takeoff-selected-heading">
+    <section className="takeoff-overview-card takeoff-reading-card" aria-labelledby="takeoff-selected-heading"
+      data-pending={!settings && !error ? "" : undefined}>
       <header className="takeoff-overview-card-heading">
-        <h2 id="takeoff-selected-heading">Lecture du {readingDate.format(new Date(analysis.createdAt))}</h2>
+        <h2 id="takeoff-selected-heading" tabIndex={-1} className="outline-none">
+          Lecture du {readingDate.format(new Date(analysis.createdAt))}
+        </h2>
         <Badge variant={analysis.tone}>{analysis.status}</Badge>
       </header>
       <ReviewProgress analysis={analysis} review={settings?.review ?? null} />
       <DefinitionList className="takeoff-reading-facts" items={[
+        // The two facts that gain a link once read hold that line's height before it: the card does not move.
         { term: "Méthode", mono: false, value: (
-          <>
+          <span className="block min-h-7">
             {methodSummary || (settings ? "Non renseignée" : "—")}
             {settings ? (
               <Details label="Voir la méthode du métré" title="Méthode du métré" date={analysis.createdAt}>
                 <MethodDetails analysis={analysis} settings={settings} />
               </Details>
             ) : null}
-          </>
+          </span>
         ) },
         { term: "Gabarit", mono: false, value: (
-          <>
+          <span className="block min-h-7">
             {listSummary ? `${listSummary} · liste rév. ${settings?.list?.revision}` : settings ? "Aucun gabarit renseigné" : "—"}
             {settings ? (
               <Details label={source?.kind === "dpgf" ? "Voir la source des postes" : "Voir le gabarit utilisé"}
@@ -343,7 +345,7 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
                 <ListDetails list={settings.list} canManageTemplate={canManageTemplate} />
               </Details>
             ) : null}
-          </>
+          </span>
         ) },
         plans > 0 ? { term: "Plans retenus", value: `${plans} plan${plans === 1 ? "" : "s"}` }
           : { term: "Plans retenus", mono: false, value: analysis.sourceName ?? "Périmètre non renseigné" },
@@ -407,8 +409,17 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
       {/* The reading is the work; the history only picks which reading, so it stays beside it, narrower. */}
       <div className="takeoff-overview-band">
         {selected ? <SelectedReading key={selection} projectId={projectId} viewerKey={viewerKey} analysis={selected}
-          canManageTemplate={canManageTemplate} reviewLeads={reviewLeads} /> : null}
-        <section className="takeoff-overview-card takeoff-overview-history" aria-labelledby="takeoff-overview-history">
+          canManageTemplate={canManageTemplate} reviewLeads={reviewLeads} /> : loading ? (
+          // While the readings are read, the room of the card they will fill: what comes under it is not pushed down.
+          <section className="takeoff-overview-card takeoff-reading-card" aria-labelledby="takeoff-selected-heading" data-pending="">
+            <header className="takeoff-overview-card-heading">
+              <h2 id="takeoff-selected-heading" tabIndex={-1} className="outline-none">Lecture</h2>
+            </header>
+            <p className="takeoff-overview-note">Chargement de la lecture…</p>
+          </section>
+        ) : null}
+        <section className="takeoff-overview-card takeoff-overview-history" aria-labelledby="takeoff-overview-history"
+          data-pending={loading && analyses.length === 0 ? "" : undefined}>
           <header className="takeoff-overview-card-heading"><h2 id="takeoff-overview-history">Historique</h2></header>
           {analyses.length > 0 ? (
             <>
@@ -447,7 +458,12 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
         </section>
       </div>
       {selected ? <SelectedPoints key={selection} projectId={projectId} viewerKey={viewerKey} analysis={selected}
-        query={proofQuery.toString()} /> : null}
+        query={proofQuery.toString()} /> : loading ? (
+        <section className="takeoff-overview-card takeoff-review-points" aria-labelledby="takeoff-review-points-heading" data-pending="">
+          <header className="takeoff-overview-card-heading"><h2 id="takeoff-review-points-heading">Postes à vérifier</h2></header>
+          <p className="takeoff-overview-note">Chargement des postes…</p>
+        </section>
+      ) : null}
     </div>
   );
 }
