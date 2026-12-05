@@ -1978,7 +1978,8 @@ if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste de
     );
     expect(copy.status).toBe(201);
     const copiedVersion = copy.body.data.version_id;
-    const copiedLine = (await readOwnedLines(seeded.projectId)).find(({ version_id }) => version_id === copiedVersion);
+    const copiedLine = (await readOwnedLines(seeded.projectId)).find(({ version_id, item_type, title }) =>
+      version_id === copiedVersion && item_type === "line" && title === label);
     expect(copiedLine?.quantity).toBe(28);
     await ui.app.open(`/dashboard/estimates/${copiedVersion}/edit`);
     await browser.locator(`[role="gridcell"]:has(input:enabled[aria-label="Quantité pour ${label}"])`).click(work);
