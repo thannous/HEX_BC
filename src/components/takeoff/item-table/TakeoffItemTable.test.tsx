@@ -681,10 +681,10 @@ describe("TakeoffItemTable", () => {
   it("folds its filters behind one button that counts the active ones, the folded group opening on demand", async () => {
     searchParams = new URLSearchParams("posteSection=Plomberie&posteGap=review");
     renderTable();
-    // Named for the list, the word read on screen first: the analyses' « Filtres » on the same page is another button.
-    const toggle = await screen.findByRole("button", { name: "Filtres des postes 2 actifs" });
+    // Named by its whole visible label, then whose: the analyses' « Filtres » on the same page is another button.
+    const toggle = await screen.findByRole("button", { name: "Filtres 2 actifs, postes du métré" });
     // An active filter is never at work unseen: the button says how many.
-    expect(toggle).toHaveTextContent(/^Filtres.*2 actifs$/);
+    expect(toggle).toHaveTextContent(/^Filtres 2 actifs/);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     const group = screen.getByRole("group", { name: "Filtres des postes" });
     expect(toggle).toHaveAttribute("aria-controls", group.id);

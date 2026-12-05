@@ -123,7 +123,7 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await expect(screen.getByText("Aucune analyse ne correspond à ces filtres.", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Réinitialiser les filtres", { exact: true }).click();
   await expect(browser).toHaveURL(takeoffPath);
-  await expect(screen.getByRole("button", /^Filtres des analyses/)).toBeFocused();
+  await expect(screen.getByRole("button", /^Filtres\b.*, suivi des analyses$/)).toBeFocused();
   await expect(screen.getByText("Aucune analyse ne correspond à ces filtres.", { exact: true })).toHaveCount(0);
 
   // Once an analysis exists, the plans lead to the métrés instead of a second launch.

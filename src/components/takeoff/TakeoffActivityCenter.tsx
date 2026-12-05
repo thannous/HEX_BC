@@ -696,9 +696,11 @@ function TakeoffActivityCenterView({
                   onClick={() => setFiltersExpanded((expanded) => !expanded)}
                 >
                   <SlidersHorizontalIcon aria-hidden="true" />
-                  {/* The list of items has its « Filtres » too: the name says whose, after the word read on screen. */}
-                  {"Filtres "}<span className="sr-only">des analyses</span>
+                  Filtres
                   {activeJobFilterCount > 0 ? ` (${activeJobFilterCount})` : ""}
+                  {/* The list of items has its « Filtres » too: the name says whose after the whole label read on
+                      screen, so a voice command saying what it reads still reaches it. */}
+                  <span className="sr-only">, suivi des analyses</span>
                 </Button>
               ) : null}
             </div>
