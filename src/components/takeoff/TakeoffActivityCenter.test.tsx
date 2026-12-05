@@ -4,7 +4,7 @@ import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 import { buttonVariants } from "@/components/ui/button";
 
 import type { TakeoffRequestActivityResponse } from "@/lib/takeoff/request-activity-contracts";
-import { FIXTURE_REQUEST, fixtureActivityResponse, fixtureJob, fixtureThreePlans } from "@/lib/takeoff/request-activity.test-fixtures";
+import { FIXTURE_REQUEST, fixtureActivityJob, fixtureActivityResponse, fixtureJob, fixtureRequest, fixtureThreePlans, fixtureUnit } from "@/lib/takeoff/request-activity.test-fixtures";
 import type { TakeoffActivityCenterResponse } from "@/lib/takeoff/types";
 
 const useSWRMock = vi.hoisted(() => vi.fn());
@@ -325,6 +325,52 @@ describe("TakeoffActivityCenter", () => {
       renderCenter({ analysisOverview: true });
       expect(overviewProps.last?.reviewLeads).toBe(false);
       expect(screen.getByRole("region", { name: "Métré de l’affaire" })).toBeInTheDocument();
+    });
+  });
+
+  describe("the tracking list beside « Analyse des plans »", () => {
+    // One plan read to its end in a closed request: « Analyse des plans » already says its plan, state and date.
+    const closed = fixtureActivityResponse(fixtureRequest(
+      [fixtureUnit("a", 1, { state: "succeeded", reviewable: true, updatedAt: "2026-11-21T09:05:00.000Z" })],
+      [fixtureActivityJob("a", { itemCount: 3 })], { state: "closed", outcome: "success", closedAt: "2026-11-21T09:05:00.000Z" }));
+    const row = (overrides: Record<string, unknown> = {}) => ({ jobId: fixtureJob("a"), launchRequestId: FIXTURE_REQUEST,
+      technicalStatusRaw: "completed", exceptionCount: 0, createdAt: "2026-11-21T09:00:05.000Z", ...overrides });
+    const list = (jobs: Record<string, unknown>[], extra: Partial<TakeoffActivityCenterResponse> = {}) => ({ ...EMPTY_RESPONSE,
+      pagination: { limit: 20, offset: 0, total: jobs.length }, jobs, ...extra }) as unknown as TakeoffActivityCenterResponse;
+    const tracking = () => screen.getByRole("region", { name: "Suivi des analyses" });
+    const folded = () => within(tracking()).queryByTestId("takeoff-tracking-repeat");
+
+    it("folds the list behind a closed disclosure when it only repeats the request's plans", () => {
+      renderCenter({ requestActivity: closed, response: list([row()]), analysisOverview: true });
+      const disclosure = folded();
+      expect(disclosure).not.toBeNull();
+      expect(disclosure).not.toHaveAttribute("open");
+      expect(within(disclosure!).getByText("Voir l’analyse de cette demande")).toBeInTheDocument();
+      // The list is still there, one gesture away; the heading and the tabs stay.
+      expect(within(disclosure!).getByText(fixtureJob("a"))).toBeInTheDocument();
+      expect(within(tracking()).getByRole("tablist", { name: "Vues du suivi des analyses" })).toBeInTheDocument();
+    });
+
+    it.each([
+      ["a failed analysis to relaunch", [row({ technicalStatusRaw: "failed" })], {}],
+      ["an earlier attempt", [row({ previousAttempts: [{ jobId: fixtureJob("b"), createdAt: "2026-11-20T09:00:00.000Z", statusLabel: "Échec" }] })], {}],
+      ["an exception", [row({ exceptionCount: 1 })], {}],
+      ["an analysis of another request", [row(), row({ jobId: fixtureJob("b"), launchRequestId: null })], {}],
+      ["an analysis in progress", [row()], { counters: { technicalJobs: 1, usableJobs: 0, blockingExceptionsJobs: 0 } }],
+      ["older ends", [row()], { analysisCompletionsHasOlder: true }],
+    ] as const)("shows the list when it says more: %s", (_, jobs, extra) => {
+      renderCenter({ requestActivity: closed, response: list([...jobs], extra), analysisOverview: true });
+      expect(folded()).toBeNull();
+      expect(within(tracking()).getByText(fixtureJob("a"))).toBeVisible();
+    });
+
+    it("shows the list while the request is still read, and under a filter", () => {
+      renderCenter({ requestActivity: fixtureActivityResponse(fixtureThreePlans()), response: list([row()]), analysisOverview: true });
+      expect(folded()).toBeNull();
+      cleanup();
+      searchParams = new URLSearchParams("status=action_required");
+      renderCenter({ requestActivity: closed, response: list([row()]), analysisOverview: true });
+      expect(folded()).toBeNull();
     });
   });
 

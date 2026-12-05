@@ -64,7 +64,7 @@ import {
 import { ItemTableLineDetail } from "./ItemTableLineDetail";
 import { ItemTableFilters } from "./ItemTableFilters";
 import { ItemSelectionToolbar } from "./ItemSelectionToolbar";
-import { ItemTableHead, ItemTableRow, itemTableColumns, itemTableShowsDpgf, parseDecimal } from "./ItemTableRow";
+import { ItemTableHead, ItemTableRow, itemTableColumns, itemTableFoldProfile, itemTableShowsDpgf, parseDecimal } from "./ItemTableRow";
 import "./takeoff-item-table.css";
 import { useCompletions, type Completion } from "@/components/takeoff/item-detail/useCompletions";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
@@ -657,7 +657,8 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
               <div className="takeoff-item-table-scroll table-scroll" role="region" aria-label="Tableau des postes" tabIndex={0}>
                 {/* The register's table: one line of 44px per item, figures in mono on the right, a missing value said in
                     words, orange only for what blocks; the label and the detail stay in view when the table scrolls. */}
-                <table className="register-table takeoff-item-table" data-register="synthese" aria-label="Postes du métré">
+                <table className="register-table takeoff-item-table" data-register="synthese" aria-label="Postes du métré"
+                  data-fold-profile={itemTableFoldProfile(canReview, showDpgf)}>
                   <ItemTableHead canReview={canReview} showDpgf={showDpgf} allOnPage={allOnPage} onSelectPage={(checked) => {
                     let next = selection;
                     for (const line of pageLines) next = toggleItemSelection(next, line, checked);

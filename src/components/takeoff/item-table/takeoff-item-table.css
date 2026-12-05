@@ -27,6 +27,35 @@
 /* The label takes what the other columns leave, down to a readable floor; beyond, the table scrolls in its card. */
 .takeoff-item-table .takeoff-item-label { inline-size: 100%; max-inline-size: 0; min-inline-size: 9rem; }
 
+/* The designation is read first and its diameter tells the rows apart: columns said elsewhere fold before it is cut.
+   The table's frame is the container; a cell marked data-fold="1" folds first (« Motifs », whole in the line's detail),
+   data-fold="2" next (« Famille », said by the filters; the unit stays in the entry). What a folded column must not
+   hide shows elsewhere with data-unfold="<rank>". The widths keep about 22rem for the label (a 45-character
+   designation) beside the other columns of each set: data-fold-profile says which (review: tick and entry; dpgf: its
+   two figures). Another table reuses the mechanism with its own profiles and widths. */
+.takeoff-item-table-scroll { container-type: inline-size; }
+.takeoff-item-table [data-unfold] { display: none; }
+@container (max-width: 97.99rem) {
+  .takeoff-item-table[data-fold-profile="review-dpgf"] [data-fold="1"] { display: none; }
+}
+@container (max-width: 89.99rem) {
+  .takeoff-item-table[data-fold-profile="review-dpgf"] [data-fold="2"] { display: none; }
+  .takeoff-item-table[data-fold-profile="review-dpgf"] [data-unfold="2"] { display: inline-flex; }
+}
+@container (max-width: 86.99rem) {
+  .takeoff-item-table[data-fold-profile="read-dpgf"] [data-fold="1"] { display: none; }
+}
+@container (max-width: 83.99rem) {
+  .takeoff-item-table[data-fold-profile="review"] [data-fold="1"] { display: none; }
+}
+@container (max-width: 75.99rem) {
+  .takeoff-item-table[data-fold-profile="review"] [data-fold="2"] { display: none; }
+  .takeoff-item-table[data-fold-profile="review"] [data-unfold="2"] { display: inline-flex; }
+}
+@container (max-width: 72.99rem) {
+  .takeoff-item-table[data-fold-profile="read"] [data-fold="1"] { display: none; }
+}
+
 /* The chosen colour of a selection rings what has the keyboard's focus in the table. */
 .takeoff-item-table :is(a, input[type="checkbox"]):focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
 
