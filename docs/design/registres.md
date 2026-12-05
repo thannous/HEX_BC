@@ -16,21 +16,21 @@ La direction « Papier & instruments » a deux registres. Un écran en choisit u
 |---|---|
 | `StateSign` (`ui/state-sign`) | Un état : validé, proposé, bloquant, saisie manuelle. Toujours à côté de son mot. |
 | `Badge` (`ui/badge`) | Une étiquette d'état ou de catégorie : fond teinté, texte sombre de la même teinte. |
-| `KeyFigure` (`ui/key-figure`) | Le chiffre clé d'une carte ou d'un panneau, avec sa ligne méta, son unité et sa note ; `tone` s'il dit un état. Sans chiffre (`null` ou « — »), un tiret discret, unité à côté. |
+| `KeyFigure` (`ui/key-figure`) | Le chiffre clé d'une carte ou d'un panneau, avec sa ligne méta, son unité et sa note ; `tone` s'il dit un état. Sans chiffre, un tiret discret, unité à côté. |
 | `KeyFigureGrid` (`ui/key-figure-grid`) | Les chiffres d'une période, filets entre eux. |
-| `StackedBar` (`ui/stacked-bar`) | Les parts d'un total sur un filet de 6 px, nommé et décrit ; `StackedBarSwatch` pour sa légende. |
+| `StackedBar` (`ui/stacked-bar`) | Les parts d'un total sur un filet, nommé et décrit ; `StackedBarSwatch` pour sa légende. |
 | `RegisterPageHeader` (`ui/register-page-header`) | L'en-tête d'une page de synthèse : méta, titre, étiquette, actions. |
 | `JourneySectionHeader` (`journey/JourneyPage`) | Une section sous ce titre : h2 Geist 22 / 600, étiquette, une ligne de faits, actions. |
 | `RegisterCard` (`ui/register-card`) | Une carte posée nommée par son titre (sans titre sous un en-tête de section), avec son fait et son pied ; `RegisterTableScroll` et `RegisterCardNote` pour son tableau ou sa phrase vide. |
 | `CellInput` (`ui/cell-input`) | Un champ lu comme une cellule de tableau. |
 | `StickyActionBar` (`ui/sticky-action-bar`) | Les actions d'une longue page au pied de l'écran, l'état du travail à gauche. |
-| `TaskDialogContent` (`ui/task-dialog`) | Le cadre d'une tâche en dialogue : 720 px au plus, feuille pleine hauteur sous 640 px ; titre et ligne méta figés, corps seul défilant, pied avec la note à gauche et les actions à droite, une seule à l'encre. |
+| `TaskDialogContent` (`ui/task-dialog`) | Le cadre d'une tâche en dialogue : titre et ligne méta figés, corps seul défilant, pied avec la note à gauche et les actions à droite, une seule à l'encre. |
 | `TaskOutcome`, `TaskSection`, `TaskReason` (`ui/task-dialog`) | Dans ce cadre : le résultat d'abord, les parties titrées avec leur compte, la raison qui retient la confirmation. |
 | `DefinitionList` (`ui/definition-list`) | Le détail d'un chiffre ou d'une sélection : terme à gauche, valeur à droite ; une valeur longue (un nom de fichier en `OneLine`) prend la place que les termes laissent une fois sur une ligne. |
 | `Steps` (`ui/steps`) | Des étapes numérotées : texte, à choisir (`mode="select"`) ou à déplier (`mode="expand"`), état, étiquette, barre hachurée de l'étape en cours. |
 | `NumberedItems` (`ui/numbered-items`) | Des points numérotés à traiter ou à préciser : titre, étiquette, phrase, action, et ce qu'un point ouvre sous son action (`content` : une note à saisir, un détail) sur toute la largeur du point. |
 | `OneLine` (`ui/one-line`) | Un nom de fichier ou un libellé long : une ligne, le texte entier en titre. |
-| `Disclosure` (`ui/disclosure`) | Ce qu'une page garde replié (un historique, des plans écartés) : une ligne discrète de 44 px, chevron, libellé et compte, le contenu sous un filet. Jamais `details`. |
+| `Disclosure` (`ui/disclosure`) | Ce qu'une page garde replié (un historique, des plans écartés) : une ligne discrète, chevron, libellé et compte, le contenu sous un filet. Jamais `details`. |
 | `RevealOnHash` (`ui/reveal-on-hash`) | La partie qu'une adresse nomme (`#id`) quand elle arrive après le saut du navigateur : amenée en vue une fois la page posée, le focus sur elle. |
 | `.typo-meta`, `.typo-data` | La ligne méta (mono 11, capitales) ; les quantités, repères et sources (mono 12, tabulaire). |
 | `.register-table` | Un tableau dans une carte : en-têtes méta, lignes d'une ligne, filets, colonnes alignées sur la marge de la carte. `data-figure` aligne un chiffre à droite, `data-sticky` fige une colonne, `data-fold-below` (cadre `.register-table-frame`) replie une colonne secondaire ; un en-tête de ligne (`th scope="row"`) se lit comme une cellule, et la ligne visée par l'adresse (`aria-current="true"`) est sur Sable comme une ligne sélectionnée. |

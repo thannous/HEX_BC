@@ -55,14 +55,6 @@
 /* Controls of this language that carry no focus style of their own (house buttons and fields do). */
 .journey-text-action:focus-visible, .journey-view-switch > button:focus-visible, .journey-help > summary:focus-visible, .journey-rail button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 
-.journey-issues { margin-top: var(--space-6); }
-.journey-issue { display: flex; align-items: flex-start; gap: var(--space-4); border: 1px solid var(--warning-border); background: var(--warning-subtle); border-radius: var(--radius-tag); padding: var(--space-4); }
-.journey-issue strong, .journey-additional-issue strong { font-size: var(--font-size-2xs); font-weight: 600; }
-.journey-issue p, .journey-additional-issue p { color: var(--muted-foreground); font-size: var(--font-size-2xs); line-height: var(--line-height-relaxed); margin: var(--space-1) 0; }
-.journey-issue-dot { width: 6px; height: 6px; border-radius: var(--radius-pill); background: var(--warning); margin-top: var(--space-2); flex-shrink: 0; }
-.journey-issue-dot.journey-critical { background: var(--danger); }
-.journey-additional-issue { padding: var(--space-4) 0; border-top: 1px solid var(--border); }
-
 .journey-number { display: grid; place-items: center; flex-shrink: 0; width: var(--journey-number-size); height: var(--journey-number-size); border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: var(--font-size-2xs); }
 .journey-number.journey-done { background: var(--success-subtle); color: var(--success); border-color: transparent; }
 .journey-number.journey-current { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
