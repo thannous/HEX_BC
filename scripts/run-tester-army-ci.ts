@@ -881,7 +881,8 @@ async function releaseLoopState() {
   const proof = await proveLoopClosed(loopState.current);
   manifest.devLoopCleanup = {
     project: stack?.projectId ?? null, projectDirectoryRemoved: proof.projectDirectoryRemoved,
-    registryEntryRemoved: proof.registryEntryRemoved, portsClosed: proof.portsClosed, appPortClosed: proof.appPortClosed,
+    registryEntryRemoved: proof.registryEntryRemoved, registryLeftoversRemoved: proof.leftoversRemoved,
+    portsClosed: proof.portsClosed, appPortClosed: proof.appPortClosed,
   };
   if (proof.problems.length === 0) {
     loopState.release();
