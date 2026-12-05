@@ -150,7 +150,9 @@ describe("AffaireTakeoffZone", () => {
     expect(await screen.findByText("L’état du métré n’a pas pu être lu. Réessayez dans un instant.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Prendre en charge|Options du métré/ })).not.toBeInTheDocument();
     expect(document.body.textContent).not.toContain("Plan confidentiel indice C");
-    expect(document.body.textContent).not.toMatch(/plan retenu/);
+    // Nothing of its coverage either: neither the count of plans retained nor an omitted plan's reason (« retenue »).
+    expect(screen.queryByText("Plans retenus")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/retenu/i);
   });
 
   it("keeps preparation open after a failed save and leaves after a successful retry", async () => {
@@ -171,6 +173,7 @@ describe("AffaireTakeoffZone", () => {
     show(blocked({ coverage: { plansRetained: 1, plansOmitted: [],
       referencesOmitted: [{ name: "CCTP scanné.pdf", reason: "no_text" }],
       referencesWithheld: [{ name: "CCTP lot 9.pdf", passages: 3 }, { name: "CCTP lot 11.pdf", passages: 0, unreadPages: 4 }] } }));
+    expect(screen.getByText("Plans retenus")).toBeInTheDocument();
     expect(within(screen.getByRole("list", { name: "Pièces non lues" })).getByText(/CCTP scanné\.pdf \(sans texte lisible/)).toBeInTheDocument();
     // Each line names only the pieces it counts something of.
     expect(screen.getByText(/Passages chiffrés du CCTP non transmis au lecteur de plans.* : CCTP lot 9\.pdf \(3\)\./)).toBeInTheDocument();
