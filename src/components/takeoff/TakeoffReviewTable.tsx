@@ -13,6 +13,7 @@ import { ArrowDownIcon, ArrowUpIcon, FileTextIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { OneLine } from "@/components/ui/one-line";
+import { sharedRegisterValue } from "@/components/ui/register-columns";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import {
   Popover,
@@ -305,12 +306,11 @@ type SharedFacts = {
  * every line leaves the source cells their page alone.
  */
 function readSharedFacts(items: readonly ReviewItem[]): SharedFacts {
-  const one = <T,>(values: Set<T>) => (values.size === 1 ? [...values][0] : undefined);
-  const file = one(new Set(items.map((item) => item.source_file_name)));
+  const file = sharedRegisterValue(items.map((item) => item.source_file_name));
   return {
-    category: one(new Set(items.map(getCategory))),
+    category: sharedRegisterValue(items.map(getCategory)),
     file,
-    page: file === undefined ? undefined : one(new Set(items.map((item) => item.source_page))),
+    page: file === undefined ? undefined : sharedRegisterValue(items.map((item) => item.source_page)),
   };
 }
 

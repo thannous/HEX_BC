@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AffaireItemListView } from "@/lib/takeoff/item-list-server";
@@ -101,6 +101,31 @@ describe("TakeoffItemListPanel", () => {
     expect(within(table).getByRole("row", { name: /^Robinet de puisage/ })).toHaveTextContent(/Ajouté par Camille Martin le /);
     expect(within(table).getByRole("row", { name: /Ø 20 mm/ })).toHaveTextContent("Gabarit, version 2");
     expect(within(card).getByRole("region", { name: "Liste des postes à mesurer" })).toContainElement(table);
+  });
+
+  // The register's rule for columns, read over the whole list: a column that says nothing, or only what the line above
+  // the table says, is not shown; a mixed list keeps it.
+  it("shows « Référence quantitative » and « Origine » only when they tell the list's items apart", async () => {
+    const headers = (card: HTMLElement) => within(within(card).getByRole("table", { name: "Postes à mesurer" }))
+      .getAllByRole("columnheader").map((header) => header.textContent);
+    // No item carries a reference; a template's items and one added by hand.
+    let card = await renderPanel(view());
+    expect(headers(card)).toEqual(["Poste", "Section", "Unité", "Origine"]);
+    cleanup();
+    // Every item from the template version the line above names, one of them with a reference past the first page.
+    const fromTemplate = Array.from({ length: 30 }, (_, index) => ({ ...poste(`t${index}`, `Poste fictif ${index + 1}`),
+      referenceQuantity: index === 28 ? 4 : null }));
+    card = await renderPanel(view({ current: { ...view().current!, items: fromTemplate } as unknown as AffaireItemListView["current"] }));
+    expect(within(card).getByText("Liste issue du gabarit Plomberie, version 2 (3 postes).")).toBeVisible();
+    expect(headers(card)).toEqual(["Poste", "Section", "Unité", "Référence quantitative"]);
+    expect(within(card).queryByText("Gabarit, version 2")).toBeNull();
+    cleanup();
+    // The same items under a line that names another version: the column says something the line does not.
+    card = await renderPanel(view({ originLine: "Liste issue du gabarit Plomberie, version 3 (30 postes).",
+      current: { ...view().current!, items: fromTemplate } as unknown as AffaireItemListView["current"],
+      sources: { kind: "template", template: { key: "plomberie", version: 3, publicationId: null, publishedAt: null,
+        publishedBy: null, title: "Plomberie" } } as AffaireItemListView["sources"] }));
+    expect(headers(card)).toContain("Origine");
   });
 
   it("keeps every action of a saved list in outline: the page's next step is the reading's", async () => {

@@ -631,10 +631,11 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
   const access = await requireAffaireAccess(projectId, "read");
   const [{ list, origin: listOrigin }, facets, canReview] = await Promise.all([latestListRow(access), readFacets(access, query.scope),
     reviewerRight(access)]);
-  const [{ filter, itemIds, checkRevision }, referencePresent] = await Promise.all([
-    sectionFilter(access, query.scope, list, facets, query.filter, sectionFacet),
-    options?.includeDpgfReference ? hasDpgfReference(access, list) : undefined,
-  ]);
+  // The list's DPGF fact needs only the list: read beside the rows, never before them, and awaited with the page's last
+  // reads (a failure of an earlier read leaves it handled).
+  const referenceRead = options?.includeDpgfReference ? hasDpgfReference(access, list) : undefined;
+  referenceRead?.catch(() => undefined);
+  const { filter, itemIds, checkRevision } = await sectionFilter(access, query.scope, list, facets, query.filter, sectionFacet);
   // The root sections go only to a client that asks for them: one from before this facet refuses a property it does
   // not know, and would keep showing a page it can no longer refresh.
   const knownFacets: ItemTableFacets = { states: facets.states, decisions: facets.decisions, families: facets.families,
@@ -654,11 +655,12 @@ export async function readAffaireItemTable(projectId: string, query: ItemTableQu
   const offset = byGap ? (focusIndex >= 0 ? Math.floor(focusIndex / query.limit) * query.limit
     : query.offset < matching.length ? query.offset : 0) : rows[0]?.page_offset ?? 0;
   const lines = byGap ? matching.slice(offset, offset + query.limit) : matching;
-  const [detailPlans, names, proofPlanNames] = await Promise.all([
+  const [detailPlans, names, proofPlanNames, referencePresent] = await Promise.all([
     detail && canReview && list && lines.some((line) => line.coverage.answered === 0)
       ? readFirstMeasurePlans(access.context, access.project.id) : plans,
     memberNames(access.context.supabase as unknown as Client, lines),
     options?.includeProofPlanNames ? itemProofPlanNames(access, rows, lines) : undefined,
+    referenceRead,
   ]);
   return {
     projectId: access.project.id,

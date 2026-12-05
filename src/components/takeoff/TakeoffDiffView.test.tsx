@@ -26,7 +26,7 @@ describe("TakeoffDiffView", () => {
     expect(within(row).getByText("Modification")).toBeVisible();
     const changes = within(row).getByRole("list", { name: "Champs modifiés" });
     expect(changes).toHaveTextContent("Page source : 3 → 4");
-    expect(changes).toHaveTextContent(`Evidence : Cote 12,50 m sur le plan → ${other.evidence}`);
+    expect(changes).toHaveTextContent(`Preuve : Cote 12,50 m sur le plan → ${other.evidence}`);
     expect(within(row).getByText("par désignation")).toBeVisible();
   });
 
@@ -39,7 +39,7 @@ describe("TakeoffDiffView", () => {
       return sides;
     }, [[], []]);
     const terms = within(row).getAllByRole("term").map((term) => term.textContent);
-    expect(terms).toEqual(["Page source", "Evidence", "Page source", "Evidence"]);
+    expect(terms).toEqual(["Page source", "Preuve", "Page source", "Preuve"]);
     expect(current.map((value) => value.textContent)).toEqual(["3", "Cote 12,50 m sur le plan"]);
     expect(compared.map((value) => value.textContent)).toEqual(["4", other.evidence]);
   });

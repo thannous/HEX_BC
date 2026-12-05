@@ -681,10 +681,10 @@ describe("TakeoffItemTable", () => {
   it("folds its filters behind one button that counts the active ones, the folded group opening on demand", async () => {
     searchParams = new URLSearchParams("posteSection=Plomberie&posteGap=review");
     renderTable();
-    // Named for the list, the word read on screen first: the analyses' « Filtres » on the same page is another button.
-    const toggle = await screen.findByRole("button", { name: "Filtres des postes 2 actifs" });
+    // Named by its whole visible label, then whose: the analyses' « Filtres » on the same page is another button.
+    const toggle = await screen.findByRole("button", { name: "Filtres 2 actifs, postes du métré" });
     // An active filter is never at work unseen: the button says how many.
-    expect(toggle).toHaveTextContent(/^Filtres.*2 actifs$/);
+    expect(toggle).toHaveTextContent(/^Filtres 2 actifs/);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     const group = screen.getByRole("group", { name: "Filtres des postes" });
     expect(toggle).toHaveAttribute("aria-controls", group.id);
@@ -1167,7 +1167,7 @@ it("shows a whole-affaire entry and its priority per poste before confirming the
   client.sendItemReviewCommand.mockResolvedValue({ outcome: "applied", applied: [], skipped: [] });
   renderTable();
   fireEvent.change(await screen.findByLabelText("Quantité saisie pour « Baignoire »"), { target: { value: "4" } });
-  fireEvent.click(screen.getByText("Enregistrer les saisies (1)"));
+  fireEvent.click(screen.getByRole("button", { name: "Enregistrer les saisies (1)" }));
   const dialog = within(await screen.findByRole("dialog"));
   await dialog.findByRole("option", { name: "Plan RDC" });
   fireEvent.change(dialog.getByLabelText("Portée de la saisie"), { target: { value: RDC } });
@@ -1205,7 +1205,7 @@ it.each(["stale", "lost"])("reports all three typed postes when the middle comma
   for (const [index, name] of labels.entries()) {
     fireEvent.change(await screen.findByLabelText(`Quantité saisie pour « ${name} »`), { target: { value: String(index + 2) } });
   }
-  fireEvent.click(screen.getByText("Enregistrer les saisies (3)"));
+  fireEvent.click(screen.getByRole("button", { name: "Enregistrer les saisies (3)" }));
   const dialog = within(await screen.findByRole("dialog"));
   fireEvent.change(dialog.getByLabelText("Portée de la saisie"), { target: { value: "individual" } });
   fireEvent.change(dialog.getByLabelText("Ce qui fonde ces quantités"), { target: { value: "site_survey" } });
@@ -1234,7 +1234,7 @@ it("publishes only the masked row while the outcome of its entry is being read",
   client.fetchItemTable.mockResolvedValue(data);
   renderTable({}, toolViews);
   fireEvent.change(await screen.findByLabelText("Quantité saisie pour « Baignoire »"), { target: { value: "7" } });
-  fireEvent.click(screen.getByText("Enregistrer les saisies (1)"));
+  fireEvent.click(screen.getByRole("button", { name: "Enregistrer les saisies (1)" }));
   const dialog = within(await screen.findByRole("dialog"));
   fireEvent.change(dialog.getByLabelText("Portée de la saisie"), { target: { value: "affaire" } });
   fireEvent.change(dialog.getByLabelText("Ce qui fonde ces quantités"), { target: { value: "site_survey" } });
@@ -1257,7 +1257,7 @@ it("rereads an uncertain draft on another page by id and withholds entry until t
   client.fetchItemTable.mockResolvedValue({ ...all, page: { ...all.page, lines: all.page.lines.filter(l => l !== hidden) } });
   view.rerenderWith({ signature: "second" });
   await waitFor(() => expect(screen.queryByLabelText("Quantité saisie pour « Baignoire »")).toBeNull());
-  fireEvent.click(screen.getByText("Enregistrer les saisies (1)"));
+  fireEvent.click(screen.getByRole("button", { name: "Enregistrer les saisies (1)" }));
   const dialog = within(await screen.findByRole("dialog"));
   fireEvent.change(dialog.getByLabelText("Portée de la saisie"), { target: { value: "affaire" } });
   fireEvent.change(dialog.getByLabelText("Ce qui fonde ces quantités"), { target: { value: "site_survey" } });
@@ -1266,9 +1266,9 @@ it("rereads an uncertain draft on another page by id and withholds entry until t
   fireEvent.click(dialog.getByText("Annuler"));
   const retry = await screen.findByRole("button", { name: "Relire Baignoire" });
   expect(client.fetchItemLine).toHaveBeenCalledWith(FIXTURE_ITEM_PROJECT, hidden.itemId);
-  expect(screen.queryByText("Enregistrer les saisies (1)")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Enregistrer les saisies (1)" })).toBeNull();
   fireEvent.click(retry);
-  expect(await screen.findByText("Enregistrer les saisies (1)")).toBeVisible();
+  expect(await screen.findByRole("button", { name: "Enregistrer les saisies (1)" })).toBeVisible();
   expect(client.fetchItemLine).toHaveBeenCalledTimes(2);
   expect(screen.getByText(/Après relecture · Aucune saisie/)).toBeVisible();
   client.sendItemReviewCommand.mockResolvedValueOnce({ outcome: "applied", applied: [{ itemId: hidden.itemId, label: hidden.label, answers: 1 }], skipped: [] });
@@ -1285,7 +1285,7 @@ it("explains why the plan with an earlier uncertain answer cannot be selected du
   client.fetchItemTable.mockResolvedValue(data);
   renderTable();
   fireEvent.change(await screen.findByLabelText("Quantité saisie pour « Vanne DN32 »"), { target: { value: "2" } });
-  fireEvent.click(screen.getByText("Enregistrer les saisies (1)"));
+  fireEvent.click(screen.getByRole("button", { name: "Enregistrer les saisies (1)" }));
   const dialog = within(await screen.findByRole("dialog"));
   expect(dialog.queryByRole("option", { name: "Plan RDC" })).toBeNull();
   expect(dialog.getByText("Plan RDC · Lecture en cours")).toBeVisible();
@@ -1310,7 +1310,7 @@ it("shows both colleagues' entries on another plan before replacing either in a 
   for (const name of ["Baignoire", "Vanne DN32"]) {
     fireEvent.change(await screen.findByLabelText(`Quantité saisie pour « ${name} »`), { target: { value: "4" } });
   }
-  fireEvent.click(screen.getByText("Enregistrer les saisies (2)"));
+  fireEvent.click(screen.getByRole("button", { name: "Enregistrer les saisies (2)" }));
   const dialog = within(await screen.findByRole("dialog"));
   await dialog.findByRole("option", { name: "Plan R+1" });
   fireEvent.change(dialog.getByLabelText("Portée de la saisie"), { target: { value: R1 } });
@@ -1337,7 +1337,7 @@ it("keeps the individual plan list when a draft's last eligible destination disa
   client.fetchItemTable.mockResolvedValue(changed);
   first.rerenderWith({ signature: "b" });
   await waitFor(() => expect(screen.queryByLabelText("Quantité saisie pour « Vanne DN32 »")).toBeNull());
-  fireEvent.click(screen.getByText("Enregistrer les saisies (2)"));
+  fireEvent.click(screen.getByRole("button", { name: "Enregistrer les saisies (2)" }));
   const dialog = within(await screen.findByRole("dialog"));
   const option = dialog.getByRole("option", { name: "Chaque valeur sur son plan" }) as HTMLOptionElement;
   fireEvent.change(dialog.getByLabelText("Portée de la saisie"), { target: { value: option.value } });

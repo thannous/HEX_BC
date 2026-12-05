@@ -288,10 +288,13 @@ function ReviewPoints({ projectId, analysis, query, review, pending, unavailable
   );
 }
 
-/** The settings of one analysis, read once: the reading card and its points share the request. */
-function useAnalysisSettings(projectId: string, viewerKey: string, analysis: TakeoffReading) {
-  const { data, error, mutate } = useSWR(
-    ["takeoff-analysis-settings", viewerKey, projectId, analysis.kind, analysis.id, analysis.settingsRevision] as const,
+/**
+ * The settings of one analysis, read once: the reading card, its points and the page that waits for them before showing
+ * the card share the request. Without an analysis, nothing is read.
+ */
+export function useAnalysisSettings(projectId: string, viewerKey: string, analysis: TakeoffReading | undefined) {
+  const { data, error, mutate } = useSWR(analysis
+    ? ["takeoff-analysis-settings", viewerKey, projectId, analysis.kind, analysis.id, analysis.settingsRevision] as const : null,
     ([, , project, kind, id]) => callTakeoffApi(
       `/api/takeoff/activity-center/analysis-settings?${new URLSearchParams({ project_id: project, kind, id })}`,
       { method: "GET" }, takeoffAnalysisSettingsSchema, "Impossible de lire les réglages de cette analyse.", TAKEOFF_READ_REQUEST_TIMEOUT_MS,

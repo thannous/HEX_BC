@@ -612,7 +612,7 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     // Under about 60rem of card the filters wait behind « Filtres » (takeoff-item-table.css): open them as a person
     // would; wider, the button is not shown and the filters are.
     const showFilters = async () => {
-      const toggle = screen.getByRole("region", "Postes du métré", { exact: true }).getByRole("button", /^Filtres des postes/);
+      const toggle = screen.getByRole("region", "Postes du métré", { exact: true }).getByRole("button", /^Filtres\b.*, postes du métré$/);
       if (await toggle.count() && await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
     };
     // 1. The old item links still open the scoped table and explain the destination.
