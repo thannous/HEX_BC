@@ -6,6 +6,8 @@ import * as XLSX from "xlsx";
 import { expect, type Screen } from "e2e";
 
 import { COSTING_WORKBOOK_SHEET } from "@/lib/catalogue/costing-workbook";
+
+import { readWidthThreshold } from "../stylesheet-threshold-support";
 import type { CostingWorkbookImportReport, CostingWorkbookSupplierReferenceReport } from "@/lib/catalogue/costing-workbook-contract";
 import type { CostingWorkbookSuggestionsRequest } from "@/lib/catalogue/costing-workbook-suggestions-contract";
 import type { CatalogueImportBatchPage } from "@/lib/catalogue/import-review-contract";
@@ -1567,40 +1569,13 @@ armyTest(
     await expect(page.getByText("2 lignes écartées de l’import", { exact: true })).toBeVisible();
 
     // The block is pinned from the width where its `lg:sticky` utility applies, read from the page's stylesheet.
-    const pinnedFrom = await browser.evaluate(() => {
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const minWidth = (condition: string) => {
-        const match = condition.match(/(?:min-width:|width\s*>=)\s*([\d.]+)(rem|px)/);
-        return match ? Number(match[1]) * (match[2] === "rem" ? rem : 1) : null;
-      };
-      // The utility's media query either wraps its rule or is nested in it.
-      const find = (rules: CSSRuleList, media: string | null, matched: boolean): number | null => {
-        for (const rule of rules) {
-          const ownMatch = matched || (rule instanceof CSSStyleRule && rule.selectorText.includes("lg\\:sticky"));
-          const ownMedia = rule instanceof CSSMediaRule ? rule.conditionText : media;
-          if (ownMatch && ownMedia && minWidth(ownMedia) !== null) return minWidth(ownMedia);
-          if ("cssRules" in rule) {
-            const found = find((rule as CSSGroupingRule).cssRules, ownMedia, ownMatch);
-            if (found !== null) return found;
-          }
-        }
-        return null;
-      };
-      for (const sheet of document.styleSheets) {
-        try {
-          const found = find(sheet.cssRules, null, false);
-          if (found !== null) return found;
-        } catch { /* a cross-origin sheet has no rules to read */ }
-      }
-      return null;
-    });
-    expect(pinnedFrom, "the pinned block's breakpoint is in the stylesheet").toBeGreaterThan(0);
+    const pinnedFrom = await readWidthThreshold(browser, { selector: "lg\\:sticky" }, "min");
     const measures: Record<string, Awaited<ReturnType<typeof layout>>> = {};
-    for (const [width, height] of [[1280, 800], [pinnedFrom!, 768], [pinnedFrom! - 1, 768], [390, 844]] as const) {
+    for (const [width, height] of [[1280, 800], [pinnedFrom, 768], [pinnedFrom - 1, 768], [390, 844]] as const) {
       await browser.setViewport({ width, height });
       const measure = await layout();
       measures[`${width}x${height}`] = measure;
-      if (width >= pinnedFrom!) {
+      if (width >= pinnedFrom) {
         // Pinned from that width: the main action stays in view, and ten rows at least fit under it.
         expect(measure.pinned).not.toBeNull();
         expect(measure.importButtonInView).toBe(true);

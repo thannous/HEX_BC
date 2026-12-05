@@ -931,7 +931,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
             const point = pointAt(event);
             if (point) void editor.place(clampToPage(point));
           }}>
-          {contextual && <span ref={panelFootprint} aria-hidden="true" className={styles.panelFootprint} />}
+          {contextual && <span ref={panelFootprint} data-workshop-panel-footprint aria-hidden="true" className={styles.panelFootprint} />}
           <div className="absolute left-0 top-0" style={{ transform: `translate(${pageOffset.x}px, ${pageOffset.y}px)` }}>
             <canvas ref={canvas} aria-hidden className="block" />
             <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />

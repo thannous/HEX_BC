@@ -124,19 +124,20 @@ armyTest("UI04 legacy utility styling and frozen FO MO header contrast remain ac
   await polished(ui);
   await expect(ui.screen.getByTestId("estimate-editor-table")).toBeVisible();
   // The utility class on a legacy `.btn` still wins: the button takes the background the utility gives on its own.
-  const cascade = () => ui.browser.evaluate(() => {
-    const node = document.querySelector('[data-testid="cascade-button"]');
-    if (!node) return null;
-    const probe = document.body.appendChild(document.createElement("span"));
-    probe.className = "bg-red-700";
-    const utility = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    return { button: getComputedStyle(node).backgroundColor, utility };
-  });
+  let cascade: { utilityClass: string; button: string; utility: string } | null = null;
   await expect.poll(async () => {
-    const colors = await cascade();
-    return colors !== null && colors.utility !== "rgba(0, 0, 0, 0)" && colors.button === colors.utility;
-  }).toBe(true);
+    cascade = await ui.browser.evaluate(() => {
+      const node = document.querySelector('[data-testid="cascade-button"]');
+      const utilityClass = node && [...node.classList].find((name) => name.startsWith("bg-"));
+      if (!node || !utilityClass) return null;
+      const probe = document.body.appendChild(document.createElement("span"));
+      probe.className = utilityClass;
+      const utility = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return { utilityClass, button: getComputedStyle(node).backgroundColor, utility };
+    });
+    return cascade !== null && cascade.utility !== "rgba(0, 0, 0, 0)" && cascade.button === cascade.utility;
+  }, { message: "the button takes its background utility's color" }).toBe(true);
   const samples = [];
   for (const width of [1600, 1280]) {
     await ui.browser.setViewport({ width, height: 1000 });
@@ -149,5 +150,5 @@ armyTest("UI04 legacy utility styling and frozen FO MO header contrast remain ac
     expect(violations).toEqual([]);
     samples.push({ width, labels, violations });
   }
-  await recordEvidence(ui.army, "frozen-header-contrast", { samples, cascade: await cascade() });
+  await recordEvidence(ui.army, "frozen-header-contrast", { samples, cascade });
 });
