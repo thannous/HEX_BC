@@ -25,7 +25,9 @@ export type WorkspaceTabsProps = {
   /** The document the canvas shows. */
   value: string | null;
   onValueChange: (value: string) => void;
-  /** Called after the selection moved away from a closed selected tab; the screen removes it from `tabs`. */
+  /** Delete or the close button asks to close a tab. The screen removes it from `tabs`, or keeps it (unsaved
+   *  work, a confirmation): nothing moves until the tab is gone. A selected tab that leaves `tabs` hands the
+   *  selection to its neighbour through `onValueChange`. */
   onClose: (value: string) => void;
   /** Accessible text of a close button, « Fermer » + the tab by default. */
   closeLabel?: (tab: WorkspaceDocumentTab) => string;
@@ -37,7 +39,9 @@ const defaultCloseLabel = (tab: WorkspaceDocumentTab) => `Fermer « ${tab.label}
 /**
  * The open documents of a Workspace, along its top edge. A tab list that switches the canvas in place:
  * the arrows move between tabs, Enter or Space shows the focused one (opening a plan takes time), Delete
- * or the tab's close button closes it, and the focus moves to its neighbour. Too many tabs scroll sideways.
+ * or the tab's close button asks to close it, and the focus moves to its neighbour (the canvas after the last
+ * one). Too many tabs scroll sideways. The close button is for the pointer only (see below): a screen used
+ * with a touch screen reader also offers closing in its own menu.
  */
 export function WorkspaceTabs({
   label,
@@ -49,34 +53,55 @@ export function WorkspaceTabs({
   className,
 }: Readonly<WorkspaceTabsProps>) {
   const tabRefs = React.useRef(new Map<string, HTMLElement>());
+  const stripRef = React.useRef<HTMLDivElement>(null);
+  const previousTabs = React.useRef(tabs);
+  // The tab whose close was asked while it held the focus.
   const pendingFocus = React.useRef<string | null>(null);
 
   React.useLayoutEffect(() => {
-    const target = pendingFocus.current;
-    if (target === null) return;
+    const before = previousTabs.current;
+    previousTabs.current = tabs;
+    const present = (candidate: string) => tabs.some((tab) => tab.value === candidate);
+    const neighbourOf = (gone: string) => {
+      const index = before.findIndex((tab) => tab.value === gone);
+      const after = before.slice(index + 1).find((tab) => present(tab.value));
+      const prior = before.slice(0, Math.max(index, 0)).reverse().find((tab) => present(tab.value));
+      return after ?? prior ?? null;
+    };
+    if (value !== null && !present(value)) {
+      const neighbour = neighbourOf(value);
+      if (neighbour) onValueChange(neighbour.value);
+    }
+    const closed = pendingFocus.current;
     pendingFocus.current = null;
-    tabRefs.current.get(target)?.focus();
+    // A refused close leaves the tab, and the focus, where they are.
+    if (closed === null || present(closed)) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    const neighbour = neighbourOf(closed);
+    const fallback = stripRef.current?.closest("[data-workspace]")?.querySelector<HTMLElement>(`[${WORKSPACE_PANE_ATTRIBUTE}]`);
+    (neighbour ? tabRefs.current.get(neighbour.value) : fallback)?.focus();
+    // Selection follows `tabs` only: onValueChange is the screen's setter, value is read at that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabs]);
 
   const close = (tab: WorkspaceDocumentTab) => {
     if (tab.closable === false) return;
-    const index = tabs.findIndex((candidate) => candidate.value === tab.value);
-    const neighbour = tabs[index + 1] ?? tabs[index - 1] ?? null;
     const active = document.activeElement;
     // The focus leaves a closed tab for its neighbour; anywhere else (another tab, the canvas) it stays put.
-    const loses = active === null || active === document.body || tabRefs.current.get(tab.value)?.contains(active);
-    if (neighbour && loses) pendingFocus.current = neighbour.value;
-    if (tab.value === value && neighbour) onValueChange(neighbour.value);
+    const holdsFocus = active === null || active === document.body || tabRefs.current.get(tab.value)?.contains(active);
+    pendingFocus.current = holdsFocus ? tab.value : null;
     onClose(tab.value);
   };
 
   return (
-    <div className={cn(styles.tabs, className)} {...{ [WORKSPACE_PANE_ATTRIBUTE]: "" }}>
+    <div ref={stripRef} className={cn(styles.tabs, className)} {...{ [WORKSPACE_PANE_ATTRIBUTE]: "" }}>
       <Tabs
         value={value}
         activation="manual"
-        onValueChange={(next) => {
-          if (next !== null) onValueChange(next);
+        onValueChange={(next, details) => {
+          // A removed selected tab is followed by its neighbour above, not by the list's own pick.
+          if (next !== null && details.reason !== "item-removed") onValueChange(next);
         }}
         className="contents"
       >

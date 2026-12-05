@@ -23,7 +23,7 @@ const DOCUMENTS: WorkspaceDocumentTab[] = [
   { value: "coupe", label: "Coupe AA" },
 ];
 
-function Screen({ onFit = () => {} }: { onFit?: () => void }) {
+function Screen({ onFit = () => {}, keep = [] }: { onFit?: () => void; keep?: string[] }) {
   const [tabs, setTabs] = React.useState(DOCUMENTS);
   const [document, setDocument] = React.useState<string | null>("rdc");
   const [tool, setTool] = React.useState("select");
@@ -37,7 +37,9 @@ function Screen({ onFit = () => {} }: { onFit?: () => void }) {
           tabs={tabs}
           value={document}
           onValueChange={setDocument}
-          onClose={(value) => setTabs((current) => current.filter((tab) => tab.value !== value))}
+          onClose={(value) => {
+            if (!keep.includes(value)) setTabs((current) => current.filter((tab) => tab.value !== value));
+          }}
         />
       }
       start={
@@ -66,7 +68,7 @@ function Screen({ onFit = () => {} }: { onFit?: () => void }) {
 
 afterEach(() => {
   window.localStorage.clear();
-  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("Workspace", () => {
@@ -145,22 +147,39 @@ describe("WorkspacePanel", () => {
     expect(screen.getByRole("textbox", { name: "Étage" })).toHaveValue("R+2");
   });
 
-  it("starts collapsed on a narrow screen unless the member opened it", () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query === "(width < 64rem)",
-      media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
+  it("starts collapsed in a narrow workspace unless the member opened it", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 600, 800));
     window.localStorage.setItem("workspace-panel-collapsed:test.open", "false");
     render(
-      <>
-        <WorkspacePanel title="Calques">liste</WorkspacePanel>
-        <WorkspacePanel title="Propriétés" persistKey="test.open">détails</WorkspacePanel>
-      </>,
+      <Workspace
+        canvasLabel="Plan"
+        canvas={null}
+        start={<WorkspacePanel title="Calques">liste</WorkspacePanel>}
+        end={<WorkspacePanel title="Propriétés" persistKey="test.open">détails</WorkspacePanel>}
+      />,
     );
     expect(screen.getByRole("button", { name: "Calques" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: "Propriétés" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("follows the screen when it controls the collapse", async () => {
+    const user = userEvent.setup();
+    function Controlled() {
+      const [collapsed, setCollapsed] = React.useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setCollapsed(false)}>Sélectionner un tuyau</button>
+          <WorkspacePanel title="Propriétés" collapsed={collapsed} onCollapsedChange={setCollapsed}>détails</WorkspacePanel>
+        </>
+      );
+    }
+    render(<Controlled />);
+    const toggle = screen.getByRole("button", { name: "Propriétés" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(screen.getByRole("button", { name: "Sélectionner un tuyau" }));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 });
 
@@ -204,6 +223,38 @@ describe("WorkspaceTabs", () => {
     expect(screen.queryByRole("tab", { name: "Coupe AA" })).not.toBeInTheDocument();
     expect(canvasButton).toHaveFocus();
     expect(screen.getByRole("tab", { name: "Plan RDC" })).toHaveAttribute("aria-keyshortcuts", "Delete");
+  });
+});
+
+describe("WorkspaceTabs closing", () => {
+  it("keeps a tab the screen refuses to close, with the focus and the document where they were", async () => {
+    const user = userEvent.setup();
+    render(<Screen keep={["rdc"]} />);
+    await user.click(screen.getByRole("tab", { name: "Plan RDC" }));
+
+    await user.keyboard("{Delete}");
+    expect(screen.getByRole("tab", { name: "Plan RDC" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Plan RDC" })).toHaveAttribute("aria-selected", "true");
+
+    // Closing another tab later does not pull the focus back to the refused one's neighbour.
+    const canvasButton = screen.getByRole("button", { name: /Zone du plan/ });
+    await user.click(canvasButton);
+    await user.click(screen.getByTitle("Fermer « Plan R+1 »"));
+    expect(screen.queryByRole("tab", { name: "Plan R+1" })).not.toBeInTheDocument();
+    expect(canvasButton).toHaveFocus();
+  });
+
+  it("gives the focus to the canvas after the last tab, and F6 then skips the empty strip", async () => {
+    const user = userEvent.setup();
+    render(<Screen />);
+    await user.click(screen.getByRole("tab", { name: "Plan RDC" }));
+
+    await user.keyboard("{Delete}{Delete}{Delete}");
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    expect(screen.getByRole("region", { name: "Plan" })).toContainElement(document.activeElement as HTMLElement);
+
+    await user.keyboard("{F6}");
+    expect(screen.getByRole("button", { name: "Calques" })).toHaveFocus();
   });
 });
 

@@ -6,15 +6,17 @@ import { ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-import { WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
+import { useWorkspaceNarrow, WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
 import styles from "./workspace.module.css";
 
 export type WorkspacePanelProps = {
   /** The heading: it names the panel's region and its collapse button. */
   title: string;
-  /** Saves the member's collapse choice in this browser under this key, e.g. "takeoff-review.layers". */
+  /** Saves the member's collapse choice in this browser under this key, e.g. "takeoff-review.layers".
+   *  Ignored while `collapsed` controls the panel: the screen then keeps the state. */
   persistKey?: string;
-  /** Collapsed when nothing was chosen yet. Under 64rem a panel always starts collapsed. */
+  /** Collapsed when nothing was chosen yet. In a Workspace narrower than 64rem, a panel without a choice
+   *  (saved, or made since the page opened) starts collapsed. */
   defaultCollapsed?: boolean;
   /** Controls the collapse from the screen, e.g. to open the properties when something is selected. */
   collapsed?: boolean;
@@ -29,8 +31,6 @@ export type WorkspacePanelProps = {
 
 const STORAGE_PREFIX = "workspace-panel-collapsed:";
 const STORAGE_EVENT = "workspace-panel-storage";
-// The breakpoint where the side panels become bottom sheets (workspace.module.css).
-const NARROW_QUERY = "(width < 64rem)";
 
 function readStored(key: string): string | null {
   try {
@@ -58,14 +58,7 @@ function subscribeStorage(onChange: () => void) {
   };
 }
 
-function subscribeNarrow(onChange: () => void) {
-  const query = window.matchMedia(NARROW_QUERY);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
-
 const serverNull = () => null;
-const serverFalse = () => false;
 
 /** The collapse choice saved for this key: true, false, or null when none (or no key). */
 function useStoredCollapsed(key: string | undefined): boolean | null {
@@ -75,10 +68,6 @@ function useStoredCollapsed(key: string | undefined): boolean | null {
     serverNull,
   );
   return raw === null ? null : raw === "true";
-}
-
-function useNarrowWorkspace(): boolean {
-  return React.useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW_QUERY).matches, serverFalse);
 }
 
 /**
@@ -100,7 +89,7 @@ export function WorkspacePanel({
 }: Readonly<WorkspacePanelProps>) {
   const headingId = React.useId();
   const stored = useStoredCollapsed(persistKey);
-  const narrow = useNarrowWorkspace();
+  const narrow = useWorkspaceNarrow();
   const [localChoice, setLocalChoice] = React.useState<boolean | null>(null);
   const choice = persistKey ? stored : localChoice;
   const isCollapsed = collapsed ?? choice ?? (narrow || defaultCollapsed);

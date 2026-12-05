@@ -78,12 +78,13 @@
   justify-content: center;
 }
 
-/* Under 64rem, as the shell turns its rail into a top bar, the side panels become bottom sheets: side by side
-   above the toolbar, each capped at a share of the height, and collapsed to their heading at first. */
-@media (width < 64rem) {
+/* A workspace narrower than 64rem (a tablet, or a laptop with the shell sidebar open) turns its side panels
+   into bottom sheets: side by side above the toolbar, each capped at a share of the height, and collapsed to
+   their heading at first (useWorkspaceNarrow). The sheet rows shrink before the tabs and the toolbar do. */
+@container (width < 64rem) {
   .overlay {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, auto) auto;
     grid-template-areas:
       "top top"
       ". ."
@@ -105,10 +106,10 @@
 }
 
 /* A phone stacks the two sheets. */
-@media (width < 40rem) {
+@container (width < 40rem) {
   .overlay {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, auto) minmax(0, auto) auto;
     grid-template-areas:
       "top"
       "."
@@ -269,6 +270,11 @@
   font: inherit;
   font-size: var(--type-body);
   cursor: pointer;
+}
+
+/* The strip scrolls, so it would clip a ring drawn outside the tab. */
+.tab:focus-visible {
+  outline-offset: -2px;
 }
 
 .tab[data-selected] {

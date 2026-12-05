@@ -12,17 +12,17 @@ Le plan ou le document occupe toute la zone, et les outils flottent par-dessus d
 | `end` | Propriétés et détails de la sélection | `WorkspacePanel` |
 | `bottom` | La barre d'outils, centrée entre les panneaux | `WorkspaceToolbar` |
 
-Une grille de zones recouvre le canvas avec `--workspace-inset` comme marge et comme écart. Les parties flottantes ne se chevauchent donc jamais, et une zone vide laisse passer le pointeur vers le canvas.
+Une grille de zones recouvre le canvas avec `--workspace-inset` comme marge et comme écart. Les parties flottantes ne se chevauchent donc jamais, et une zone vide laisse passer le pointeur vers le canvas. Placer les panneaux directement dans leur emplacement : un conteneur pleine hauteur masquerait le canvas.
 
 ## Clavier
 
 - F6 passe au volet suivant (canvas, onglets, panneaux de gauche, panneaux de droite, barre d'outils) et Maj+F6 au précédent. Chaque volet retrouve l'élément qui y avait le focus.
-- Dans les onglets, les flèches déplacent le focus, Entrée ou Espace ouvre le document, et Suppr le ferme. Le focus passe alors à l'onglet voisin.
+- Dans les onglets, les flèches déplacent le focus et Entrée ou Espace ouvre le document. Suppr ou la croix demande la fermeture : l'écran retire l'onglet, ou le garde s'il doit d'abord confirmer. Le focus passe ensuite à l'onglet voisin, ou au canvas après le dernier. La croix ne sert qu'au pointeur : un écran utilisé avec un lecteur d'écran tactile propose aussi la fermeture dans son propre menu.
 - La barre d'outils occupe un seul arrêt de tabulation et ses outils se parcourent avec les flèches. L'outil actif reste enfoncé, et l'infobulle montre son raccourci sans le lier : l'écran le lie lui-même.
 
 ## Panneaux
 
-Le titre nomme la région et sert de bouton pour la replier. Le corps défile seul et reste monté une fois replié. Avec `persistKey`, le choix est conservé dans ce navigateur. Sous 64rem, les panneaux latéraux deviennent des feuilles posées au-dessus de la barre d'outils, côte à côte puis empilées sur un téléphone. Ils démarrent repliés, sauf choix enregistré.
+Le titre nomme la région et sert de bouton pour la replier. Le corps défile seul et reste monté une fois replié. Avec `persistKey`, le choix est conservé dans ce navigateur. Quand l'espace mesure moins de 64rem (tablette, ou portable dont la barre latérale de la coquille est ouverte), les panneaux latéraux deviennent des feuilles posées au-dessus de la barre d'outils, côte à côte puis empilées sous 40rem. Ils démarrent repliés, sauf choix déjà fait.
 
 ## Adopter l'espace sur un écran
 
