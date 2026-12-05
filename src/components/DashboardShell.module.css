@@ -124,7 +124,9 @@
 
 .brandRail { display: none; }
 
-@media (width < 30rem) {
+/* The compact top bar cannot wrap: below 36rem the wordmark gives way, so « Menu » and the five actions
+   keep their room (the full bar needs about 520 px). */
+@media (width < 36rem) {
   .rail { gap: var(--space-1); padding-inline: var(--space-2); }
   .brandName { display: none; }
 }
