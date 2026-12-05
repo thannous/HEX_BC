@@ -120,6 +120,14 @@ const CHARACTERISTICS: readonly RegExp[] = [
   `(?<![\\d.,/])\\d{1,3}/\\d{1,3}(?![\\d/])${NOT_A_QUANTITY}`,
 ].map((source) => new RegExp(source, "g"));
 
+// A spelled-out location needs a boundary. This keeps « bâtiment 24 bouches » subject to the quantity check.
+const SCOPE_NUMBER = `\\d{1,3}${NOT_A_QUANTITY}[a-z]?`;
+const SCOPE_NOUN = "(?:batiment|niveau|etage|zone|sous-sol)";
+const LOCATION_BOUNDARY = "(?=$|\\s*[,.;:()!?/«»\"]|\\s+(?:nord|sud|est|ouest|et|ou|a|au|aux|du|des|de|dans|en|hors|sauf|vers|sur|sous|avec|sans|seulement)(?![a-z0-9]))";
+const NUMBERED_SCOPE_LOCATION = new RegExp(
+  `${START}(?:r\\s*[+-]\\s*\\d{1,2}|z${SCOPE_NUMBER}|${SCOPE_NOUN}\\s+(?:[a-z]\\s*)?[+-]?${SCOPE_NUMBER}${LOCATION_BOUNDARY})(?![a-z0-9])${NOT_A_QUANTITY}`, "g",
+);
+
 /** The numbering that opens a title or a list item: « 3.2.1 », « 3. », « 4) ». Never transmitted. */
 const NUMBERING = /^(?:\d{1,2}(?:\.\d{1,2}){1,4}\.?|\d{1,2}[.)])\s+(?=\p{L})/u;
 const OPENS_WITH_UNIT = new RegExp(`^(?:${QUANTITY_UNIT}|${CHARACTERISTIC_UNIT})`);
@@ -155,6 +163,19 @@ export function hasPassageContent(passage: string) {
  * or was not read whole.
  */
 export function prescriptionPassage(passage: string, next?: string | null, previous?: string): string | null {
+  return filterTechnicalPassage(passage, { next, previous });
+}
+
+/** Read the confirmed scope as written, allowing location identifiers wherever they qualify a restriction. */
+export function scopePassage(passage: string): string | null {
+  return filterTechnicalPassage(passage, { scope: true });
+}
+
+function filterTechnicalPassage(passage: string, { next, previous, scope }: {
+  next?: string | null;
+  previous?: string;
+  scope?: boolean;
+}) {
   const whole = passage.trim();
   const untitled = whole.replace(NUMBERING, "");
   // What follows the numbering is a unit: it was a number, not a numbering (« 3.5 m de tube », « 2.5 mm d'épaisseur »).
@@ -166,6 +187,7 @@ export function prescriptionPassage(passage: string, next?: string | null, previ
   const endsOnAllowance = (text: string) => ENDS_ON_ALLOWANCE.test(text) && !PERCENTAGE.test(text);
   if (PERCENTAGE.test(read) && previous !== undefined && endsOnAllowance(fold(previous))) return null;
   if (next !== undefined && /\p{N}/u.test(read) && endsOnAllowance(read) && (next === null || PERCENTAGE.test(fold(next)))) return null;
-  const left = CHARACTERISTICS.reduce((text, characteristic) => text.replace(characteristic, "¤"), read);
+  const scoped = scope ? read.replace(NUMBERED_SCOPE_LOCATION, "¤") : read;
+  const left = CHARACTERISTICS.reduce((text, characteristic) => text.replace(characteristic, "¤"), scoped);
   return /\p{N}/u.test(left) ? null : written;
 }

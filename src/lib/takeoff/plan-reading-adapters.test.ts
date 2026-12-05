@@ -66,9 +66,12 @@ async function sourceFile(cctp: Cctp, proposedCount?: number) {
   if (proposedCount !== undefined) {
     const { preparation } = preparationSnapshot;
     const cctpSource = preparation.sources.find(({ kind }) => kind === "cctp")!;
-    const proposal = [`${proposedCount} bouches de soufflage`, "Bouches de soufflage DN 125", "184 m de tube", "2 480 €"];
+    const proposal = [`${proposedCount} bouches de soufflage`, "Bouches de soufflage DN 125", "184 m de tube", "2 480 €",
+      `${proposedCount} bouches de soufflage en Z2`, "2 480 € en R+1", "184 m de tube en Zone 2 Nord",
+      "Zone 24m de tube en PVC", "Dans la zone 6u pour les gaines", `Dans le bâtiment ${proposedCount} bouches de soufflage`];
     const accepted = applyTakeoffPreparationProposal({ ...preparation,
-      scope: { ...preparation.scope, levels: ["R+1 à R+3"], zones: ["Z2"], exclusions: ["Zone 2 Nord"], confirmed: false },
+      scope: { ...preparation.scope, levels: ["R+1 à R+3", "R+1 et R+2"], zones: ["Z2", "Z2 et Z3"],
+        exclusions: ["Zone 2 Nord", "Locaux techniques du R+1"], confirmed: false },
     }, { id: "portee-cvc", field: "scope.inclusions", values: proposal, source_document_ids: [cctpSource.document_id],
       explanation: "Périmètre fictif proposé à partir du CCTP", status: "proposed" });
     preparationSnapshot.preparation = { ...accepted, scope: { ...accepted.scope, confirmed: true } };
@@ -167,8 +170,11 @@ describe("the request each provider adapter builds for a reading (M653-02)", () 
       const [second] = await readerCalls(path, { form: "pdf" }, 31);
       const before = await request(first);
       const after = await request(second);
-      for (const hidden of ["31 bouches de soufflage", "184 m de tube", "2 480 €"]) expect(after.text).not.toContain(hidden);
-      for (const shown of ["Bouches de soufflage DN 125", "R+1 à R+3", "Z2", '"exclusions":["Zone 2 Nord"]']) expect(after.text).toContain(shown);
+      for (const hidden of ["31 bouches de soufflage", "184 m de tube", "2 480 €", "Zone 24m de tube", "zone 6u pour les gaines"]) {
+        expect(after.text).not.toContain(hidden);
+      }
+      for (const shown of ['"levels":["R+1 à R+3","R+1 et R+2"]', '"zones":["Z2","Z2 et Z3"]',
+        '"exclusions":["Zone 2 Nord","Locaux techniques du R+1"]', "Bouches de soufflage DN 125"]) expect(after.text).toContain(shown);
       expect({ texts: after.texts, files: after.files }).toEqual({ texts: before.texts, files: before.files });
     } finally {
       vi.useRealTimers();

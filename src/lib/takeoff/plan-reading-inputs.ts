@@ -1,5 +1,5 @@
 import type { StructuredCallFile } from "@/lib/ai/structured-call";
-import { hasPassageContent, prescriptionPassage } from "@/lib/takeoff/plan-reading-passages";
+import { hasPassageContent, prescriptionPassage, scopePassage } from "@/lib/takeoff/plan-reading-passages";
 import type {
   TakeoffObjective, TakeoffPreparation, TakeoffPreparationSnapshot, TakeoffPreparationSource, TakeoffPreparationUnknown,
 } from "@/lib/takeoff/preparation";
@@ -259,16 +259,10 @@ export function planReadingObjective(objective: TakeoffObjective) {
   };
 }
 
-// A place such as « R+1 » or « Zone 2 » identifies where to read, including when it is an exclusion.
-const LEVEL_IDENTIFIER = String.raw`R\s*[+-]\s*\d{1,2}`;
-const NUMBERED_LOCATION = String.raw`(?:bâtiment|niveau|étage|zone|sous-sol)\s+(?:[a-z]\s*)?[+-]?\d{1,3}[a-z]?(?:\s+(?:nord|sud|est|ouest))?`;
-const SCOPE_LOCATION = new RegExp(String.raw`^(?:${LEVEL_IDENTIFIER}(?:\s+à\s+${LEVEL_IDENTIFIER})?|Z\d{1,3}[a-z]?|${NUMBERED_LOCATION})$`, "iu");
-
 /** A confirmed scope can include a proposal drawn from the dossier. Retain the same passages as from the CCTP. */
 export function planReadingScope(scope: TakeoffPreparation["scope"]) {
   const passages = (values: string[]) => values.flatMap((value) => {
-    const label = value.trim();
-    const transmitted = SCOPE_LOCATION.test(label) ? label : prescriptionPassage(label);
+    const transmitted = scopePassage(value);
     return transmitted ? [transmitted] : [];
   });
   return {
