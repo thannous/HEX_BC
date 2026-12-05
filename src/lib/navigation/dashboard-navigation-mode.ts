@@ -26,6 +26,17 @@ const OWN_NAVIGATION_ROUTE_PATTERNS = [
   /^\/dashboard\/estimates\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/|$)/i,
 ];
 
+// The affaire's takeoff page and the review workspaces under it hold the plan viewer at the screen's full width and
+// height: the shell's sidebar starts closed there, and the affaire's row of sections stays out of the page. The
+// sections stay one click away, behind the sidebar's toggle and in the compact menu.
+const PLAN_VIEWER_ROUTE_PATTERNS = [
+  /^\/dashboard\/affaires\/[^/]+\/takeoff(?:\/|$)/,
+];
+
+export function isPlanViewerRoute(pathname: string): boolean {
+  return PLAN_VIEWER_ROUTE_PATTERNS.some((pattern) => pattern.test(pathname));
+}
+
 export function hasOwnNavigationRoute(pathname: string): boolean {
   return OWN_NAVIGATION_ROUTE_PATTERNS.some((pattern) => pattern.test(pathname));
 }

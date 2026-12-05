@@ -1,13 +1,12 @@
 "use client";
 
-import { Fragment, useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { ArrowRight, Check, FileText, Info, Plus } from "lucide-react";
 
 import { reclassifyAffaireDocument } from "@/app/dashboard/affaires/_actions/intake";
-import { NavigationLink } from "@/components/navigation/NavigationFeedback";
-import { pageNavigationLinkHandler, type PageNavigation } from "@/components/shell/page-navigation";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { PageNavigation } from "@/components/shell/page-navigation";
+import { Button } from "@/components/ui/button";
+import { AffaireSectionRow } from "./AffaireSectionRow";
 import { SupplierDocumentsHint } from "./SupplierDocumentsHint";
 import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, type AffaireIntakeDocumentKind } from "@/lib/affaires/intake";
 import { canClassifyDossierDocument, dossierDocumentAiConfidence, dossierDocumentState, type DossierDocument } from "@/lib/affaires/document-triage";
@@ -17,105 +16,15 @@ import type { AffaireRegisterEntry, AffaireRegisterSummary } from "@/lib/affaire
 
 export { affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 
-const WORKBENCH_CONTROL = "affaire-workbench-control h-auto min-h-11 min-w-11 gap-2 rounded-none border-x-0 border-t-0 border-b-2 px-2 text-base font-medium whitespace-nowrap";
-
-function workbenchScrollOffset(rail: HTMLElement, control: HTMLElement | null) {
-  if (!control) return 0;
-  const left = rail.getBoundingClientRect().left + rail.clientLeft;
-  const right = left + rail.clientWidth;
-  const rect = control.getBoundingClientRect();
-  return rect.left < left ? rect.left - left : Math.max(0, rect.right - right);
-}
-
-function revealWorkbenchControl(rail: HTMLElement, control: HTMLElement | null) {
-  const offset = workbenchScrollOffset(rail, control);
-  // Scroll only the rail so the page keeps its position on deep links and history navigation.
-  if (offset) rail.scrollLeft += offset;
-}
-
-/**
- * The affaire's sections inside the page, from the navigation the hub hands the shell (affaire-page-navigation.tsx):
- * the same links, in the same order. Wherever the shell's sidebar shows them, this rail gives way
- * (`data-repeated-by-sidebar`), so there is one « Navigation de l'affaire » at a time.
- */
+/** The hub's frame: the affaire's sections, then what the current one shows. */
 export function AffaireWorkbench({ navigation, children }: {
   navigation: PageNavigation;
   children: ReactNode;
 }) {
-  const railRef = useRef<HTMLElement>(null);
-  const active = navigation.items.find((item) => item.current)?.id ?? null;
-  const previousActive = useRef(active);
-  const baseId = useId();
-
-  useEffect(() => {
-    const rail = railRef.current;
-    if (!rail) return;
-    const sectionChanged = previousActive.current !== active;
-    previousActive.current = active;
-    const current = rail.querySelector<HTMLElement>('[aria-current="page"]');
-    const focused = rail.querySelector<HTMLElement>(".affaire-workbench-control:focus-visible");
-    revealWorkbenchControl(rail, sectionChanged ? current : focused ?? current);
-    // When history changes sections, keep keyboard focus reachable if the old control scrolled out.
-    if (sectionChanged && current && Math.abs(workbenchScrollOffset(rail, focused)) > 1) {
-      current.focus({ preventScroll: true });
-    }
-
-    let width = rail.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (width === rail.clientWidth) return;
-      width = rail.clientWidth;
-      const focused = rail.querySelector<HTMLElement>(".affaire-workbench-control:focus-visible");
-      revealWorkbenchControl(rail, focused ?? current);
-    });
-    observer.observe(rail);
-    return () => observer.disconnect();
-  }, [active, navigation]);
-
   return (
     <div className="affaire-workbench-frame">
       <div className="affaire-workbench-layout">
-        <nav
-          ref={railRef}
-          className="affaire-workbench-nav"
-          aria-label={navigation.label}
-          data-repeated-by-sidebar
-          onFocus={(event) => {
-            revealWorkbenchControl(event.currentTarget, event.target.closest<HTMLElement>(".affaire-workbench-control"));
-          }}
-        >
-          {navigation.items.map((item) => {
-            const countId = item.count ? `${baseId}-${item.id}-count` : undefined;
-            const descriptionId = item.description ? `${baseId}-${item.id}-description` : undefined;
-            const linkProps = {
-              href: item.href,
-              prefetch: false,
-              className: buttonVariants({ variant: "ghost", className: WORKBENCH_CONTROL }),
-              "aria-current": item.current ? "page" as const : undefined,
-              "aria-describedby": [countId, descriptionId].filter(Boolean).join(" ") || undefined,
-              "data-attention": item.count ? "" : undefined,
-              onNavigate: pageNavigationLinkHandler(item),
-            };
-            const content = (
-              <>
-                {item.icon}
-                {item.label}
-                {item.count ? <span className="affaire-workbench-count" aria-hidden="true">{item.count}</span> : null}
-              </>
-            );
-            return (
-              <Fragment key={item.id}>
-                {item.description ? (
-                  <Tooltip>
-                    <TooltipTrigger render={<NavigationLink {...linkProps} />}>{content}</TooltipTrigger>
-                    <TooltipContent side="bottom">{item.description}</TooltipContent>
-                  </Tooltip>
-                ) : <NavigationLink {...linkProps}>{content}</NavigationLink>}
-                {countId ? <span id={countId} hidden>{item.countLabel ?? item.count}</span> : null}
-                {descriptionId ? <span id={descriptionId} hidden>{item.description}</span> : null}
-              </Fragment>
-            );
-          })}
-        </nav>
+        <AffaireSectionRow navigation={navigation} />
         <div className="affaire-workbench-content" id="affaire-workbench-content">{children}</div>
       </div>
     </div>

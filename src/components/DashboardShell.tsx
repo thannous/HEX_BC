@@ -29,7 +29,7 @@ import { useIsWideViewport } from "@/hooks/useIsTablet";
 import { useUiMode } from "@/hooks/useUiMode";
 import { buildNavGroups } from "@/lib/navigation/build-nav-groups";
 import { activeDashboardNavItem, isDashboardNavPage } from "@/lib/navigation/dashboard-nav-active";
-import { hasOwnNavigationRoute, isProductionWorkspaceRoute, isToolWorkspaceRoute } from "@/lib/navigation/dashboard-navigation-mode";
+import { hasOwnNavigationRoute, isPlanViewerRoute, isProductionWorkspaceRoute, isToolWorkspaceRoute } from "@/lib/navigation/dashboard-navigation-mode";
 import { cn } from "@/lib/utils";
 import type { PageNavigation } from "@/components/shell/page-navigation";
 import { PanelLeftCloseIcon, PanelLeftOpenIcon, SearchIcon } from "lucide-react";
@@ -242,7 +242,7 @@ export function DashboardShell({
   );
   const hasSidebar = hasPageNavigation || sidebarGroup !== null;
   const sidebarState = sidebarChoice ??
-    (isToolWorkspace || isProductionWorkspace || hasOwnNavigationRoute(pathname) ? "closed" : "auto");
+    (isToolWorkspace || isProductionWorkspace || isPlanViewerRoute(pathname) || hasOwnNavigationRoute(pathname) ? "closed" : "auto");
   const sidebarOpen = sidebarState === "open" || (sidebarState === "auto" && isWideViewport);
 
   // The space's pages in the compact menu, less those the page's own navigation already names.

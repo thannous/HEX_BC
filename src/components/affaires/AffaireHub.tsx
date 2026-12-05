@@ -95,7 +95,9 @@ import { IntakeUploadFeedback, useIntakeUploadFeedback } from "./IntakeUploadFee
 import { useAffaireDossier } from "./useAffaireDossier";
 import { useHubCockpitSuggestions, type HubCockpitInput } from "./useHubCockpitSuggestions";
 import "./AffaireWorkbench.css";
-import { affairePageNavigation, throughPreparationExit } from "./affaire-page-navigation";
+import {
+  affairePageNavigation, rememberAffaireCriticalCount, throughPreparationExit, useRememberedAffaireCriticalCount,
+} from "./affaire-page-navigation";
 import { usePageNavigation } from "@/components/shell/page-navigation";
 import { AFFAIRE_SECTION_LABELS, affairePurchasingHref, affaireShowsTakeoff } from "@/lib/affaires/sections";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
@@ -572,7 +574,13 @@ export function AffaireHub({
     if (!preparationExit.current) return false;
     void preparationExit.current(() => router.push(affairePurchasingHref(projectId)));
   }, [router, projectId]);
-  const criticalOpenCount = registerSummary?.criticalOpenCount ?? 0;
+  // The affaire's other pages show the count the hub last read; while the hub has not read it, it shows that one too.
+  const rememberedCriticalCount = useRememberedAffaireCriticalCount(projectId);
+  const knownCriticalCount = registerSummary ? registerSummary.criticalOpenCount : undefined;
+  const criticalOpenCount = knownCriticalCount ?? rememberedCriticalCount;
+  useEffect(() => {
+    if (knownCriticalCount !== undefined) rememberAffaireCriticalCount(projectId, knownCriticalCount);
+  }, [knownCriticalCount, projectId]);
   const showTakeoffSection = affaireShowsTakeoff({ takeoffEnabled, readOnlyReview: isReadOnlyReview, active: activeSection });
   const affaireNavigation = useMemo(() => affairePageNavigation({
     route: { projectId, onHub: true, current: activeSection, currentIsPage: true }, showTakeoff: showTakeoffSection,
