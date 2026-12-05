@@ -120,7 +120,7 @@ export function AffaireDossierOverview({ workspace, clientName, registerSummary,
         actions={workspace ? <>
           <span className="typo-meta">{plural(documents.length, "pièce", "pièces")}</span>
           <Button variant="outline" size="lg" onClick={readOnlyPieces ? onOpenDocuments : onAddDocuments}>
-            <Plus aria-hidden="true" />{readOnlyPieces ? "Consulter les pièces" : "Ajouter des pièces"}
+            {readOnlyPieces ? null : <Plus aria-hidden="true" />}{readOnlyPieces ? "Consulter les pièces" : "Ajouter des pièces"}
           </Button>
         </> : null}
       >
