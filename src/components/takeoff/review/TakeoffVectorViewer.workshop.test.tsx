@@ -118,6 +118,25 @@ async function freeAreaFrom(left: number) {
   await settle();
 }
 const fitOf = (size: number[], left: number) => Math.min((1200 - left) / size[0], 800 / size[1]);
+/** The plan as shown: its size and where it sits in the frame. */
+const shown = (container: HTMLElement) => {
+  const drawing = screen.getByRole("group", { name: "Géométrie mesurée" });
+  return { width: geometryWidth(), height: rounded(Number(drawing.getAttribute("height"))), offset: sheetOffset(container) };
+};
+/** Fitted in the free area that starts `left` pixels into the frame: the whole plan within it, and « Ajuster » changes
+ *  nothing. */
+async function expectFittedFrom(container: HTMLElement, left: number) {
+  const before = shown(container);
+  const edge = 0.001;
+  expect(before.offset.x).toBeGreaterThanOrEqual(left - edge);
+  expect(before.offset.y).toBeGreaterThanOrEqual(-edge);
+  expect(before.offset.x + before.width).toBeLessThanOrEqual(1200 + edge);
+  expect(before.offset.y + before.height).toBeLessThanOrEqual(800 + edge);
+  fireEvent.click(screen.getByRole("button", { name: /^Ajuster/ }));
+  await settle();
+  expect(shown(container)).toEqual(before);
+}
+
 describe("TakeoffVectorViewer in a workshop, when the free area changes (F12)", () => {
   it("fits a fitted plan again in the new free area", async () => {
     stubReading([page(1, 1)]);
@@ -195,17 +214,21 @@ describe("TakeoffVectorViewer in a workshop, when the free area changes (F12)", 
     // The fitted plan does not move under the member's finger while the free area changes; once the drag ends, a plan
     // still fitted fits itself in what the panels now leave free. Ctrl + wheel zooms it: it is no longer fitted, and
     // the next « Ajuster » fits it there.
+    const fitted = shown(container);
     fireEvent.pointerDown(plan, { pointerId: 1, isPrimary: true, button: 0, clientX: 500, clientY: 400 });
     await freeAreaFrom(100);
-    expect(geometryWidth()).toBe(rounded(A3[0] * fitOf(A3, 300)));
+    expect(shown(container)).toEqual(fitted);
     act(() => { end(plan); });
     await settle();
     if (way === "Ctrl + wheel") {
-      expect(geometryWidth()).toBeGreaterThan(rounded(A3[0] * fitOf(A3, 300)));
+      expect(shown(container).width).toBeGreaterThan(fitted.width);
       fireEvent.click(screen.getByRole("button", { name: /^Ajuster/ }));
       await settle();
+    } else {
+      // Fitted again in the wider area: larger than it was.
+      expect(shown(container).width).toBeGreaterThan(fitted.width);
     }
-    expect(geometryWidth()).toBe(rounded(A3[0] * fitOf(A3, 100)));
+    await expectFittedFrom(container, 100);
   });
 
   it("keeps the meaning of a page's view left on another page while the free area changed", async () => {
