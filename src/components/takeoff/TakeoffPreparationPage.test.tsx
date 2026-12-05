@@ -328,7 +328,7 @@ describe("TakeoffPreparationPanel as a page", () => {
       destinationControls={<label>Version cible<select defaultValue={VERSION_ID}><option value={VERSION_ID}>V2</option></select></label>} />);
     await screen.findByRole("heading", { name: "Plans à lire" });
     expect(screen.getByRole("combobox", { name: "Version cible", hidden: true })).not.toBeVisible();
-    expect(within(screen.getByRole("region", { name: "Lancement" })).getByText("Un nouveau brouillon sera créé depuis V1 avant lancement.")).toBeVisible();
+    expect(within(screen.getByRole("region", { name: "Lancement" })).getByText("Destination : Un nouveau brouillon sera créé depuis V1 avant lancement.")).toBeVisible();
     fireEvent.click(screen.getByText("Réglages avancés"));
     expect(screen.getByRole("combobox", { name: "Version cible" })).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Destination des résultats" })).toHaveValue("estimate_review");

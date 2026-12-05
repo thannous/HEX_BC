@@ -421,7 +421,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
       launch={{
         summary: describeTakeoffPageLaunch(selectedPlanCount, effective.objective),
         payer, button: launchButton,
-        destination: !analysisOnly && destinationSummary ? <p>{destinationSummary}</p> : null,
+        destination: !analysisOnly && destinationSummary ? <p>Destination : {destinationSummary}</p> : null,
         payment: paymentAtLaunch ? <>{paymentSummary}{paymentFields}</> : null,
         notices: <>{pagesNotice}{statusNotices}{reservations}</>,
         errors: errorNotice,
