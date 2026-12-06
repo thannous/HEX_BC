@@ -637,7 +637,7 @@ describe("Déductions de surface sur le plan", () => {
       await expect(pricing.getByRole("img", "Projection 3D des ouvrages mesurés")).toBeVisible();
       const metreFile = await browser.waitForDownload(() => pricing.getByRole("button", "Exporter le métré pour un agent du poste").click());
       const metre = JSON.parse(await readFile(await resolveDownload(metreFile), "utf8"));
-      expect(metre.data.items).toContainEqual(expect.objectContaining({ id: target.vectorId, label, area_m2: 94 }));
+      expect(metre.data.items.find((entry: { id: string }) => entry.id === target.vectorId)).toMatchObject({ label, area_m2: 94 });
       await pricing.getByLabel("Outil", { exact: true }).selectOption({ value: "commande" });
       await pricing.getByLabel("Surface nette", { exact: true }).selectOption({ value: target.vectorId });
       const calculate = pricing.getByRole("button", "Calculer les quantités");
