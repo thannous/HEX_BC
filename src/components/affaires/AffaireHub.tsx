@@ -587,13 +587,16 @@ export function AffaireHub({
   useEffect(() => {
     if (knownCriticalCount !== undefined) rememberAffaireCriticalCount(projectId, knownCriticalCount);
   }, [knownCriticalCount, projectId]);
+  // The dossier's pieces, as the hub already holds them: the affaire's column counts them beside « Dossier ».
+  const affaireDocumentCount = intakeWorkspace?.documents.filter((document) => !document.isBeingDeleted).length;
   const showTakeoffSection = affaireShowsTakeoff({ takeoffEnabled, readOnlyReview: isReadOnlyReview, active: activeSection });
   const affaireNavigation = useMemo(() => affairePageNavigation({
     route: { projectId, onHub: true, current: activeSection, currentIsPage: true }, showTakeoff: showTakeoffSection,
     title: summary.project.name, subtitle: summary.project.clientName || null, criticalCount: criticalOpenCount,
+    documentCount: affaireDocumentCount, versionNumber: summary.currentVersion?.versionNumber ?? null,
     onSelect: selectGuardedSection, onPurchasing: openPurchasing,
-  }), [activeSection, criticalOpenCount, openPurchasing, projectId, selectGuardedSection, showTakeoffSection,
-    summary.project.clientName, summary.project.name]);
+  }), [activeSection, affaireDocumentCount, criticalOpenCount, openPurchasing, projectId, selectGuardedSection, showTakeoffSection,
+    summary.currentVersion?.versionNumber, summary.project.clientName, summary.project.name]);
   usePageNavigation(affaireNavigation);
   const takeoffDetailsRequested = documentSearchParams.get("metreDetails") === "1";
   const takeoffOptionsRequested = takeoffEnabled && liveDossier && !isReadOnlyReview && documentSearchParams.get("metreOptions") === "1";

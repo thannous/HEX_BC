@@ -15,31 +15,28 @@ import { SignOutButton } from "@/components/SignOutButton";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import { useUserContext } from "@/lib/auth/user-context";
 import { AnalysisProgressIndicator } from "@/components/dashboard/AnalysisProgressIndicator";
-import { WorkspaceGlobalNavigation } from "@/components/dashboard/WorkspaceGlobalNavigation";
+import { APP_RAIL_ID, AppRail } from "@/components/shell/AppRail";
 import { APP_SIDEBAR_ID, AppSidebar, PageNavigationMenuGroup, spaceNavigation } from "@/components/shell/AppSidebar";
-import { AppTrail } from "@/components/shell/AppTrail";
 import { PageAloneProvider, usePageAloneHost } from "@/components/shell/page-alone";
 import { PageNavigationProvider, usePageNavigationHost } from "@/components/shell/page-navigation";
 import { PageStatusProvider, usePageStatusHost } from "@/components/shell/page-status";
 import { PageTrailProvider, usePageTrailHost, type PageTrailItem } from "@/components/shell/page-trail";
-import { useHeaderHiddenOnScroll } from "@/components/shell/useHeaderHiddenOnScroll";
+import { AppTrail } from "@/components/shell/AppTrail";
 import { AddressNavigation, hasAddressNavigation } from "@/components/shell/page-navigation-from-address";
 import { AppStatusBar } from "@/components/shell/AppStatusBar";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFeatureFlag } from "@/hooks/useFeatureFlag";
 import { useIsApplePlatform } from "@/hooks/useIsApplePlatform";
 import { takeoffMayBeEnabled, useTakeoffEnabled } from "@/hooks/useTakeoffEnabled";
-import { useIsWideViewport } from "@/hooks/useIsTablet";
+import { useIsNarrowViewport } from "@/hooks/useIsTablet";
 import { useUiMode } from "@/hooks/useUiMode";
 import { buildNavGroups } from "@/lib/navigation/build-nav-groups";
 import { activeDashboardNavItem, isDashboardNavPage } from "@/lib/navigation/dashboard-nav-active";
 import { hasOwnNavigationRoute, isPlanViewerRoute, isProductionWorkspaceRoute, isToolWorkspaceRoute } from "@/lib/navigation/dashboard-navigation-mode";
 import { cn } from "@/lib/utils";
 import type { PageNavigation } from "@/components/shell/page-navigation";
-import { PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 
 import styles from "./DashboardShell.module.css";
 
@@ -81,7 +78,9 @@ const WorkbookImportWorkspace = dynamic(() => import("@/components/products/cost
 
 const ANALYSIS_PROGRESS_START_DELAY_MS = 500;
 
-function DeferredAnalysisProgress({ tenantId, userId, active }: { tenantId: string; userId: string; active: boolean }) {
+function DeferredAnalysisProgress({ tenantId, userId, active, side }: {
+  tenantId: string; userId: string; active: boolean; side: "top" | "right";
+}) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -97,7 +96,7 @@ function DeferredAnalysisProgress({ tenantId, userId, active }: { tenantId: stri
     };
   }, []);
 
-  return <AnalysisProgressIndicator tenantId={tenantId} userId={userId} active={active} pollingEnabled={ready} />;
+  return <AnalysisProgressIndicator tenantId={tenantId} userId={userId} active={active} pollingEnabled={ready} side={side} />;
 }
 
 /** Opens the quick search the way its shortcut does: CommandPaletteLoader listens to Ctrl/⌘+K. */
@@ -106,7 +105,7 @@ function openCommandPalette() {
 }
 
 const NEW_AFFAIRE_HREF = "/dashboard/affaires/new";
-// These pages carry « Nouvelle affaire » as their own main action: the header does not repeat it there.
+// These pages carry « Nouvelle affaire » as their own main action: the rail and the « Menu » do not repeat it there.
 const PAGES_OFFERING_NEW_AFFAIRE = new Set(["/dashboard", "/dashboard/affaires", NEW_AFFAIRE_HREF]);
 
 function buildInitials(value: string) {
@@ -131,7 +130,7 @@ export function DashboardShell({
   appVersion: string;
   children: React.ReactNode;
   displayName: string;
-  /** Active organisation, shown next to the product name. */
+  /** Active organisation, in the account's menu and under a space's name in its sidebar. */
   tenantName?: string | null;
 }>) {
   const pathname = usePathname();
@@ -152,9 +151,10 @@ export function DashboardShell({
   const tenantRole = profile?.tenant_role ?? null;
   const [compactMenuOpen, setCompactMenuOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  // null follows the screen: open from 80rem, closed on a workspace. A choice holds until the member changes it.
-  const [sidebarChoice, setSidebarChoice] = useState<"open" | "closed" | null>(null);
-  const isWideViewport = useIsWideViewport();
+  // From 64rem the member may fold the rail and the sidebar, to leave the page alone with the status band. The choice
+  // holds from page to page.
+  const [columnsFolded, setColumnsFolded] = useState(false);
+  const isNarrowViewport = useIsNarrowViewport();
   const isApplePlatform = useIsApplePlatform();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuCloseButtonRef = useRef<HTMLButtonElement>(null);
@@ -253,12 +253,10 @@ export function DashboardShell({
     <AddressNavigation member={addressMember} registrations={pageNavigationHost.registrations}>{children}</AddressNavigation>
   );
   const hasSidebar = hasPageNavigation || sidebarGroup !== null;
-  // The header's trail: the one the page handed over, or, until it has (and on a page that has none), where the
-  // address stands in the navigation.
+  // The status bar's trail, from 64rem: the trail the page handed over, or, until it has (and on a page that has none),
+  // where the address stands in the navigation. Shell state, rendered beside the page and not around it: the page's
+  // tree never re-renders for it.
   const pageTrailHost = usePageTrailHost();
-  const shellRef = useRef<HTMLDivElement>(null);
-  const headerRef = useRef<HTMLElement>(null);
-  useHeaderHiddenOnScroll(shellRef, headerRef, pathname);
   const navigationTrail = useMemo<PageTrailItem[]>(() => {
     if (!activeItem) return [];
     const onPage = isDashboardNavPage(pathname, activeItem.href, activeItem.navId);
@@ -269,6 +267,9 @@ export function DashboardShell({
     return [...space, { label: activeItem.label, ...(onPage ? {} : { href: activeItem.href }) }];
   }, [activeGroup, activeItem, pathname]);
   const navigationTrailEndsOnPage = navigationTrail.at(-1)?.href === undefined;
+  const trail = pageTrailHost.trail
+    ? <AppTrail items={pageTrailHost.trail} />
+    : <AppTrail items={navigationTrail} currentIsLast={navigationTrailEndsOnPage} />;
   // The facts of the document on screen, for the status bar: handed over the same way, through a channel that never changes.
   const pageStatusHost = usePageStatusHost();
   // A tool screen in « Plan seul » asks for the whole screen: the shell's parts step aside (data-page-alone).
@@ -281,9 +282,12 @@ export function DashboardShell({
     </PageTrailProvider>
   );
   const canCreateAffaire = (tenantRole === "admin" || tenantRole === "engineer") && !PAGES_OFFERING_NEW_AFFAIRE.has(pathname);
-  const sidebarState = sidebarChoice ??
-    (isToolWorkspace || isProductionWorkspace || isPlanViewerRoute(pathname) || hasOwnNavigationRoute(pathname) ? "closed" : "auto");
-  const sidebarOpen = sidebarState === "open" || (sidebarState === "auto" && isWideViewport);
+  // The sidebar follows the screen: open from 80rem, from 64rem for a page with its own navigation (the affaire, whose
+  // sections live there and not in the page), closed on a workspace. The fold of the columns hides it with the rail.
+  const sidebarState =
+    isToolWorkspace || isProductionWorkspace || isPlanViewerRoute(pathname) || hasOwnNavigationRoute(pathname) ? "closed" : "auto";
+  // Folding the columns is a wide screen's: under 64rem the rail is the bottom bar, and stays.
+  const columnsHidden = columnsFolded && !isNarrowViewport;
 
   // The space's pages in the compact menu, less those the page's own navigation already names.
   const spaceMenuGroups = (hiddenLabels: ReadonlySet<string>) => navGroups.map(group => (
@@ -310,49 +314,120 @@ export function DashboardShell({
     </div>
   ));
 
-  // The account: the header holds it under 64rem, the rail's foot from there. One of the two is shown at any width.
-  const accountMenu = (side: "bottom" | "right") => (
+  // The account: what it says and offers, in the rail's popover from 64rem and inline in the « Menu » under 64rem.
+  const onProfile = pathname === "/dashboard/profile";
+  const accountDetails = (title: React.ReactNode, onNavigate?: () => void) => (
+    <>
+      {title}
+      {tenantName && <p className="wrap-anywhere text-muted-foreground">{tenantName}</p>}
+      {isSidebarFlagIndicatorEnabled && <p className="text-muted-foreground">Fonctionnalités actives</p>}
+      <Link
+        href="/dashboard/profile"
+        prefetch={false}
+        aria-current={onProfile ? "page" : undefined}
+        className={cn(buttonVariants({ variant: "outline" }), styles.menuItem)}
+        onClick={onNavigate}
+      >
+        Mon profil
+      </Link>
+      <Button variant="outline" role="switch" aria-checked={isExpert} className={styles.menuItem}
+        aria-label={isExpert ? "Mode Expert actif, basculer en Simplifié" : "Mode Simplifié actif, basculer en Expert"}
+        onClick={() => setMode(isExpert ? "simplified" : "expert")}>
+        {isExpert ? "Mode Expert" : "Mode Simplifié"}
+      </Button>
+    </>
+  );
+
+  const accountMenu = (
     <Popover key={pathname}>
       <PopoverTrigger
-        render={<Button variant="ghost" size="icon" />}
-        className={cn(styles.action, styles.account)}
+        render={<Button variant="ghost" />}
+        className={cn(styles.action, styles.account, styles.wideOnly)}
         aria-label={`Compte de ${displayName}, ${userInitials}`}
-        data-active={pathname === "/dashboard/profile" || undefined}
+        data-active={onProfile || undefined}
       >
         <span className={styles.accountMark} aria-hidden="true">{userInitials}</span>
+        <span className={styles.railLabel} aria-hidden="true">{displayName}</span>
       </PopoverTrigger>
-      <PopoverContent side={side} align="end" className="w-[min(18rem,calc(100vw-1rem))]">
-        <PopoverTitle className="wrap-anywhere">{displayName}</PopoverTitle>
-        {tenantName && <p className="wrap-anywhere text-muted-foreground">{tenantName}</p>}
-        {isSidebarFlagIndicatorEnabled && <p className="text-muted-foreground">Fonctionnalités actives</p>}
-        <Link
-          href="/dashboard/profile"
-          prefetch={false}
-          aria-current={pathname === "/dashboard/profile" ? "page" : undefined}
-          className={cn(buttonVariants({ variant: "outline" }), styles.menuItem)}
-        >
-          Mon profil
-        </Link>
-        <Button variant="outline" role="switch" aria-checked={isExpert} className={styles.menuItem}
-          aria-label={isExpert ? "Mode Expert actif, basculer en Simplifié" : "Mode Simplifié actif, basculer en Expert"}
-          onClick={() => setMode(isExpert ? "simplified" : "expert")}>
-          {isExpert ? "Mode Expert" : "Mode Simplifié"}
-        </Button>
+      <PopoverContent side="right" align="end" className="w-[min(18rem,calc(100vw-1rem))]">
+        {accountDetails(<PopoverTitle className="wrap-anywhere">{displayName}</PopoverTitle>)}
       </PopoverContent>
     </Popover>
   );
+
+  // Under 64rem, the bottom bar's « Menu », opening upward: the new affaire, the page's sections and its way back,
+  // the spaces, the account and the sign-out, each inline (no popover in a popover).
+  const compactMenu = navGroups.length > 0 ? (
+    <Popover
+      open={compactMenuOpen}
+      onOpenChange={(open, { reason }) => {
+        restoreFocusOnCloseRef.current = reason === "escape-key" || reason === "trigger-press";
+        setCompactMenuOpen(open);
+      }}
+    >
+      <PopoverTrigger
+        ref={menuButtonRef}
+        render={<Button variant="ghost" />}
+        className={cn(styles.action, styles.compactMenu)}
+        aria-label="Ouvrir le menu principal"
+      >
+        <span className={styles.railLabel}>Menu</span>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="end"
+        id="dashboard-compact-menu"
+        initialFocus={menuCloseButtonRef}
+        finalFocus={() => restoreFocusOnCloseRef.current ? menuButtonRef.current : false}
+        className="w-[min(22rem,calc(100vw-1rem))] max-h-(--available-height) gap-1 overflow-hidden border border-border"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <PopoverTitle className={styles.menuTitle}>
+            <span className={styles.wordmark}>MergeOne</span>
+            <span className="sr-only"> — Menu</span>
+          </PopoverTitle>
+          <Button ref={menuCloseButtonRef} variant="ghost" className="min-h-11" onClick={() => closeMenu(true)}>
+            Fermer le menu
+          </Button>
+        </div>
+        <div className="grid min-h-0 gap-2 overflow-y-auto">
+          {canCreateAffaire ? (
+            <Link href={NEW_AFFAIRE_HREF} prefetch={false} className={cn(buttonVariants({ variant: "ghost" }), styles.menuItem)}
+              onClick={() => closeMenu(false)}>
+              <PlusIcon strokeWidth={1.75} aria-hidden="true" />
+              <span>Nouvelle affaire</span>
+            </Link>
+          ) : null}
+          <nav aria-label="Menu principal">
+            {/* The page's sections come first: under 64rem the sidebar is folded into this menu. A space page
+                named like one of them gives way, and the page's item is then the only one marked. */}
+            {hasPageNavigation ? addressNavigation(navigation => (
+              <>
+                <PageNavigationMenuGroup navigation={navigation} onClose={closeMenu} onSwitched={focusSwitchedSection} />
+                {spaceMenuGroups(new Set(navigation.items.map(item => item.label)))}
+              </>
+            )) : spaceMenuGroups(new Set())}
+          </nav>
+          <section aria-label="Compte" className={cn(styles.menuGroup, "border-t border-border pt-2")}>
+            {accountDetails(<p className="px-4 font-semibold wrap-anywhere">{displayName}</p>, () => closeMenu(onProfile))}
+            <SignOutButton className={cn("justify-start", styles.menuItem)} labelClassName="" />
+          </section>
+        </div>
+      </PopoverContent>
+    </Popover>
+  ) : null;
 
   return (
     <PageNavigationProvider value={pageNavigationHost.publish}>
       <div
         className={cn("bg-background", styles.root)}
-        ref={shellRef}
         data-app-shell
         data-sidebar={hasSidebar ? sidebarState : "closed"}
         data-page-navigation={hasPageNavigation ? "" : undefined}
         data-tool-workspace={isToolWorkspace || undefined}
         data-production-workspace={isProductionWorkspace || undefined}
         data-page-alone={pageAloneHost.alone || undefined}
+        data-columns={columnsHidden ? "folded" : undefined}
         data-navigation-mode="workspace"
       >
         <a
@@ -362,111 +437,30 @@ export function DashboardShell({
           Aller au contenu principal
         </a>
 
-        <header ref={headerRef} aria-label="MergeOne" className={cn("no-print", styles.header)} data-dashboard-header>
-          <Link href="/dashboard" prefetch={false} className={styles.brand}>
-            <span className={styles.brandName}>MergeOne</span>
-            <span className="sr-only"> — Accueil</span>
-          </Link>
-          {hasSidebar ? (
-            <IconButton
-              label={sidebarOpen ? "Masquer les pages" : "Afficher les pages"}
-              icon={sidebarOpen ? <PanelLeftCloseIcon strokeWidth={1.75} aria-hidden="true" /> : <PanelLeftOpenIcon strokeWidth={1.75} aria-hidden="true" />}
-              className={cn(styles.action, styles.sidebarToggle)}
-              aria-expanded={sidebarOpen}
-              aria-controls={APP_SIDEBAR_ID}
-              onClick={() => setSidebarChoice(sidebarOpen ? "closed" : "open")}
-              tooltipSide="bottom"
-            />
-          ) : null}
-          {pageTrailHost.trail
-            ? <AppTrail items={pageTrailHost.trail} />
-            : <AppTrail items={navigationTrail} currentIsLast={navigationTrailEndsOnPage} />}
-          {navGroups.length > 0 && (
-            <Popover
-              open={compactMenuOpen}
-              onOpenChange={(open, { reason }) => {
-                restoreFocusOnCloseRef.current = reason === "escape-key" || reason === "trigger-press";
-                setCompactMenuOpen(open);
-              }}
-            >
-              <PopoverTrigger
-                ref={menuButtonRef}
-                render={<Button variant="ghost" />}
-                className={styles.compactMenu}
-                aria-label="Ouvrir le menu principal"
-              >
-                <span>Menu</span>
-              </PopoverTrigger>
-              <PopoverContent
-                align="end"
-                id="dashboard-compact-menu"
-                initialFocus={menuCloseButtonRef}
-                finalFocus={() => restoreFocusOnCloseRef.current ? menuButtonRef.current : false}
-                className="w-[min(22rem,calc(100vw-1rem))] max-h-(--available-height) gap-1 overflow-hidden border border-border"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <PopoverTitle className="text-base font-semibold">Navigation principale</PopoverTitle>
-                  <Button ref={menuCloseButtonRef} variant="ghost" className="min-h-11" onClick={() => closeMenu(true)}>
-                    Fermer le menu
-                  </Button>
-                </div>
-                <nav className="min-h-0 overflow-y-auto" aria-label="Menu principal">
-                  {/* The page's sections come first: under 64rem the sidebar is folded into this menu. A space page
-                      named like one of them gives way, and the page's item is then the only one marked. */}
-                  {hasPageNavigation ? addressNavigation(navigation => (
-                    <>
-                      <PageNavigationMenuGroup navigation={navigation} onClose={closeMenu} onSwitched={focusSwitchedSection} />
-                      {spaceMenuGroups(new Set(navigation.items.map(item => item.label)))}
-                    </>
-                  )) : spaceMenuGroups(new Set())}
-                </nav>
-              </PopoverContent>
-            </Popover>
-          )}
-
-          <div className={styles.actions}>
-            {canCreateAffaire ? (
-              <Link href={NEW_AFFAIRE_HREF} prefetch={false} className={cn(buttonVariants({ variant: "ghost" }), styles.action, styles.headerLink)}>
-                <PlusIcon strokeWidth={1.75} aria-hidden="true" />
-                <span>Nouvelle affaire</span>
-              </Link>
-            ) : null}
-            <Tooltip type="label">
-              <TooltipTrigger
-                render={<Button variant="ghost" />}
-                className={cn(styles.action, styles.search)}
-                aria-keyshortcuts="Control+K Meta+K"
-                data-shortcut={isApplePlatform ? "⌘K" : "Ctrl K"}
-                onClick={openCommandPalette}
-              >
-                <SearchIcon strokeWidth={1.75} aria-hidden="true" />
-                <span className={styles.searchLabel}>Recherche rapide</span>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" className={styles.searchTooltip}>Recherche rapide</TooltipContent>
-            </Tooltip>
-            {profile && tenantId && tenantRole ? (
-              <DeferredAnalysisProgress key={`${tenantId}:${profile.id}`} tenantId={tenantId} userId={profile.id} active={pathname === "/dashboard/notifications"} />
-            ) : null}
-            {assistant && <div ref={assistant.setHeaderTarget} className="contents empty:hidden" />}
-            <span className={styles.headerAccount}>
-              {accountMenu("bottom")}
-              <SignOutButton className={styles.action} />
-            </span>
-          </div>
-        </header>
-
-        {/* The rail, from 64rem, the account at its foot; under it the spaces are in the header's « Menu ». */}
-        <WorkspaceGlobalNavigation
+        {/* The rail: from 64rem a card on the left, under 64rem the bar along the bottom edge (AppRail). */}
+        <AppRail
           groups={navGroups}
           pathname={pathname}
           activeKey={activeGroup?.key ?? null}
-          foot={<>{accountMenu("right")}<SignOutButton className={styles.action} tooltipSide="right" /></>}
+          folded={columnsHidden}
+          foldControls={hasSidebar ? `${APP_RAIL_ID} ${APP_SIDEBAR_ID}` : APP_RAIL_ID}
+          onFold={() => setColumnsFolded(!columnsHidden)}
+          newAffaireHref={canCreateAffaire ? NEW_AFFAIRE_HREF : null}
+          search={{ shortcut: isApplePlatform ? "⌘K" : "Ctrl K", onOpen: openCommandPalette }}
+          analyses={profile && tenantId && tenantRole ? (
+            <DeferredAnalysisProgress key={`${tenantId}:${profile.id}`} tenantId={tenantId} userId={profile.id}
+              active={pathname === "/dashboard/notifications"} side={isNarrowViewport ? "top" : "right"} />
+          ) : null}
+          assistantTarget={assistant?.setShellTarget ?? null}
+          account={accountMenu}
+          signOut={<SignOutButton className={cn(styles.action, styles.wideOnly)} labelClassName={styles.railLabel} />}
+          menu={compactMenu}
         />
 
         {hasPageNavigation ? addressNavigation(navigation => (
-          <AppSidebar navigation={navigation} tenantName={tenantName} />
+          <AppSidebar navigation={navigation} tenantName={tenantName} hidden={columnsHidden} />
         )) : sidebarGroup ? (
-          <AppSidebar navigation={spaceNavigation(sidebarGroup, pathname)} tenantName={tenantName} />
+          <AppSidebar navigation={spaceNavigation(sidebarGroup, pathname)} tenantName={tenantName} hidden={columnsHidden} />
         ) : null}
 
         <div className={styles.column}>
@@ -501,8 +495,8 @@ export function DashboardShell({
           </main>
         </div>
         {/* After the column, not in it: the column is a size container, and from 64rem the bar is held to the screen. */}
-        <AppStatusBar tenantName={tenantName} appVersion={appVersion} appBuildId={appBuildId} onShowShortcuts={openShortcuts}
-          status={pageStatusHost.status} />
+        <AppStatusBar appVersion={appVersion} appBuildId={appBuildId} onShowShortcuts={openShortcuts}
+          status={pageStatusHost.status} trail={trail} />
 
         {shortcutsOpen ? (
           <KeyboardShortcutsModal

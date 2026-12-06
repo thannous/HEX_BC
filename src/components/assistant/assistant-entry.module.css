@@ -97,8 +97,8 @@
 }
 
 /* Where the pill floats: the page's width at the bottom, above the status bar and above the page's own bottom band
-   (`--assistant-band-top`, page-bottom-room.ts). Only the pill takes the pointer. Under 64rem the header's button opens
-   the assistant; on a tool screen (its frame offers the assistant a place) the entry beside the toolbar does. */
+   (`--assistant-band-top`, page-bottom-room.ts). Only the pill takes the pointer. Under 64rem the bottom bar's button
+   opens the assistant; on a tool screen (its frame offers the assistant a place) the entry beside the toolbar does. */
 .pillRoom {
   display: none;
 }

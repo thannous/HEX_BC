@@ -544,7 +544,7 @@ armyTest("LEP03 automatic title save reaches the saved badge and survives leave 
         trigger: "title edit and blur only", readConflictCount, actual: observed, badge: await status.textContent(),
       });
     }
-    // The trail the member sees: the shell's header's from 64rem, the ribbon's own below.
+    // The trail the member sees: the shell status bar's from 64rem, the ribbon's own below.
     const breadcrumb = screen.getByRole("navigation", /^Fil d'Ariane/).getByRole("link").last();
     await breadcrumb.click();
     await expect(browser).not.toHaveURL(`/dashboard/estimates/${ids.versionId}/edit`);

@@ -4,7 +4,7 @@
   50% { transform: scaleY(1); }
 }
 
-/* Where the assistant floats over a page (everywhere but a tool route, whose frame gives it a place or whose header
+/* Where the assistant floats over a page (everywhere but a tool route, whose frame gives it a place or whose rail
    button opens it), the page keeps room for it under its last line: what it covers now, measured on the root as
    `--assistant-room` (page-bottom-room.ts), capped at the panel opened on one question. Until it is measured, from
    64rem, the pill's room; a frame shown on the page takes it away (one kept mounted under `hidden` does not count). */

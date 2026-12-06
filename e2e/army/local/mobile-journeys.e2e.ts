@@ -38,7 +38,7 @@ armyTest("MB01 mobile navigation reaches affaires and restores focus after closi
   expect(await browser.evaluate(() => window.innerWidth)).toBe(390);
   const open = screen.getByRole("button", "Ouvrir le menu principal", { exact: true });
   await open.tap();
-  const menu = screen.getByRole("dialog", "Navigation principale", { exact: true });
+  const menu = screen.getByRole("dialog", "MergeOne — Menu", { exact: true });
   await menu.getByRole("link", "Affaires", { exact: true }).tap();
   await expect(browser).toHaveURL("/dashboard/affaires");
   await expect(screen.getByRole("heading", "Affaires", { level: 1, exact: true })).toBeVisible();

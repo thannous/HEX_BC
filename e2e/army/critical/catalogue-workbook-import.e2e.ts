@@ -1241,7 +1241,7 @@ armyTest(
       supplier_sku: "NS-32", reference_needs_review: true, is_active: false,
     });
 
-    // The trail is the shell header's from 64rem and the page's own below: one is shown at any width.
+    // The trail is the shell status bar's from 64rem and the page's own below: one is shown at any width.
     const productsBreadcrumb = screen.getByRole("navigation", "Fil d'Ariane", { exact: true })
       .getByRole("link", "Produits", { exact: true });
     await expect(productsBreadcrumb).toHaveAttribute("href", "/dashboard/products?size=100");

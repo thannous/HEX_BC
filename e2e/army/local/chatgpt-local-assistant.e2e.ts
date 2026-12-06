@@ -466,7 +466,8 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     await ui.browser.setViewport({ width: 1280, height: 800 });
     await ui.browser.reload();
     const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
-    const toggle = screen.getByTestId("assistant-toggle");
+    // From 64rem the assistant's entry is at the rail's foot.
+    const toggle = screen.getByRole("banner", "MergeOne", { exact: true }).getByTestId("assistant-toggle");
     await expect(toggle).toBeVisible(DEV_SERVER_WORK);
     await expect(assistant).toBeHidden();
     await ui.browser.keyboard.press("Control+j");
@@ -2135,9 +2136,14 @@ if (!existsSync(liveProbePath)) test("ASSIST15 la pilule ouvre l’assistant et 
 
   await ui.browser.setViewport({ width: 390, height: 844 });
   await expect(pill).toBeHidden();
-  const toggle = screen.getByTestId("assistant-toggle");
+  // On a phone the assistant's entry is in the bottom bar, and the open sheet stands above the bar, which stays in reach.
+  const toggle = screen.getByRole("banner", "MergeOne", { exact: true }).getByTestId("assistant-toggle");
   await toggle.click();
   await expect(assistant.getByTestId("assistant-input")).toBeVisible(DEV_SERVER_WORK);
+  await expect(toggle).toBeVisible();
+  const sheetBottom = (await assistant.boundingBox())!;
+  const bar = (await screen.getByRole("banner", "MergeOne", { exact: true }).boundingBox())!;
+  expect(sheetBottom.y + sheetBottom.height, "the sheet ends where the bottom bar starts").toBeLessThanOrEqual(bar.y + 1);
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await app.screenshot("assistant-sheet-390");
   await assistant.getByRole("button", "Réduire l’assistant", { exact: true }).click();

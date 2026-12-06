@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 
 /**
  * A page's own navigation, handed to the shell as data: the shell shows it in its sidebar, with the look of every
- * sidebar, and as the first group of its compact menu. A page that splits into sections (the affaire, later the tool
+ * sidebar, and as the first group of its « Menu ». A page that splits into sections (the affaire, later the tool
  * workspaces) registers it with `usePageNavigation`; the in-page list it keeps for narrow screens carries
  * `data-repeated-by-sidebar`, which hides it wherever the sidebar shows the same items.
  */
@@ -21,6 +21,11 @@ export type PageNavigationItem = {
   /** A number shown at the end of the row (points to handle, unread…), read out through `countLabel`. */
   count?: number;
   countLabel?: string;
+  /** A neutral figure at the end of the row (the dossier's pieces, the version), read out through `metaLabel`. */
+  meta?: string;
+  metaLabel?: string;
+  /** Stands apart from the items above it, under a hairline (an affaire's purchasing, after its sections). */
+  separated?: boolean;
   /** One line under the label, saying what the item holds. */
   description?: string;
   /** The item's tooltip, when its label is shortened. */
@@ -39,6 +44,17 @@ export type PageNavigation = {
   title?: string;
   /** The header's second line; the organisation when absent. */
   subtitle?: string | null;
+  /**
+   * The way back to the list the subject belongs to (« Toutes les affaires »), above the sidebar's header box and at the
+   * top of the page's group in the « Menu ». Read from the address or the server's data only, so it never changes
+   * after hydration.
+   */
+  back?: { label: string; href: string };
+  /**
+   * The navigation of one subject (an affaire), as the board draws it: its name and client as plain text, then its
+   * sections as plain rows, their descriptions read out but not shown. Without it, the header box of a space.
+   */
+  subject?: boolean;
   /** The names are not known yet (read from the address before the page registers): their room is kept. */
   pending?: boolean;
   icon?: ReactNode;

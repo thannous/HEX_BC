@@ -3,10 +3,11 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 /**
- * A page's trail of parent pages, handed to the shell as data: from 64rem the shell's header shows it beside the
- * logo, and the page's own copy, marked `data-repeated-by-header`, gives way. Under 64rem the header has no room
- * for it and the page keeps its trail. As for a page's navigation (page-navigation.tsx), the page hands the trail
- * over through a setter that never changes, so its own tree never re-renders, nor rehydrates, when it does.
+ * A page's trail of parent pages, handed to the shell as data: from 64rem the shell's status bar shows it after the
+ * product's name, and the page's own copy, marked `data-repeated-by-header` (the name it kept from the header that
+ * once showed it), gives way. Under 64rem the status bar is at the page's end and the page keeps its trail. As for a
+ * page's navigation (page-navigation.tsx), the page hands the trail over through a setter that never changes, so its
+ * own tree never re-renders, nor rehydrates, when it does.
  */
 export type PageTrailItem = {
   label: string;

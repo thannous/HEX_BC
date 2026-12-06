@@ -1,7 +1,6 @@
 import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 
-import { readWidthThreshold } from "../stylesheet-threshold-support";
 
 // The owned runner seeds a dossier with a real document and brief. Navigation
 // must expose the requested domain without exposing all the other domains or
@@ -182,7 +181,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   expect(await sameDocument()).toBe(true);
 });
 
-test("affaire workbench moves the navigation beside the dossier when there is room", {
+test("affaire workbench keeps its sections in the affaire's column from 64rem and in one row on a phone", {
   session: "army",
   tags: ["critical", "local", "affaire-workbench"],
   trace: "off",
@@ -208,20 +207,20 @@ test("affaire workbench moves the navigation beside the dossier when there is ro
   const visibleNavigations = () => browser.evaluate(() =>
     [...document.querySelectorAll('nav[aria-label="Navigation de l\'affaire"]')].filter((nav) => nav.checkVisibility())
       .map((nav) => (nav.closest("#app-sidebar") ? "sidebar" : "page")));
-  // On a wide screen the shell's sidebar lists the sections and the page's own rail gives way; once the member hides
-  // the sidebar, the rail is back. Either way there is exactly one.
+  // From 64rem the affaire's column lists the sections and the page's own row never shows, whether the member folds
+  // the columns or not: « Déplier les colonnes » brings the column back, never a second list in the page.
   await expect.poll(visibleNavigations).toEqual(["sidebar"]);
-  await screen.getByRole("button", "Masquer les pages", { exact: true }).click();
-  await expect.poll(visibleNavigations).toEqual(["page"]);
+  await screen.getByRole("button", "Replier les colonnes", { exact: true }).click();
+  await expect.poll(visibleNavigations).toEqual([]);
+  await screen.getByRole("button", "Déplier les colonnes", { exact: true }).click();
+  await expect.poll(visibleNavigations).toEqual(["sidebar"]);
   await navigation.getByRole("link", "Remise", { exact: true }).focus();
   await browser.keyboard.press("Tab");
   await expect(purchases).toBeFocused();
   await expect(purchases).toHaveAttribute("href", `/dashboard/affaires/${projectId}/demandes-materiel`);
 
-  // The navigation stands beside the dossier once the workbench frame reaches the width of its container query
-  // (AffaireWorkbench.css); below, it is one scrollable row above the dossier. The threshold is read from that rule,
-  // and the frame width from the page, so the journey follows the shell's rail, gutters and spacing tokens.
-  const threshold = await readWidthThreshold(browser, { containerName: "affaire-workbench" }, "min");
+  // Under 64rem the page's own row is the way through the sections (besides the shell's « Menu »): one scrollable row
+  // above the dossier, inside the screen, its targets 44 px.
   const layout = () => browser.evaluate(() => {
     const navigation = [...document.querySelectorAll('nav[aria-label="Navigation de l\'affaire"]')].filter((nav) => nav.checkVisibility());
     const rail = navigation[0];
@@ -254,27 +253,12 @@ test("affaire workbench moves the navigation beside the dossier when there is ro
   const expected = (columns: boolean) => ({
     columns, fullRow: !columns, narrowColumn: columns, oneRow: !columns, insideViewport: true, linkVisible: true, targets44: true,
   });
-  // Set the viewport so that the frame (viewport minus the shell around it) is `frameWidth` wide.
-  const frameAt = async (frameWidth: number) => {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const current = await layout();
-      expect(current).not.toBeNull();
-      if (Math.round(current!.frameWidth) === Math.round(frameWidth)) return;
-      await browser.setViewport({ width: Math.round(frameWidth + current!.viewport - current!.frameWidth), height: 900 });
-    }
-    expect(Math.round((await layout())?.frameWidth ?? 0)).toBe(Math.round(frameWidth));
-  };
-  for (const [frameWidth, columns] of [
-    [threshold - 1, false],
-    [threshold, true],
-    [threshold + 1, true],
-  ] as const) {
-    await frameAt(frameWidth);
-    await expect.poll(async () => (await layout())?.view).toEqual(expected(columns));
-    await expect(purchases).toBeFocused();
-  }
   // A phone keeps the navigation as one row inside the screen, clear of its edges.
   await browser.setViewport({ width: 390, height: 844 });
+  await expect.poll(visibleNavigations).toEqual(["page"]);
+  await navigation.getByRole("link", "Remise", { exact: true }).focus();
+  await browser.keyboard.press("Tab");
+  await expect(purchases).toBeFocused();
   await expect.poll(async () => (await layout())?.view).toEqual(expected(false));
   expect(await browser.evaluate(() => {
     const rail = [...document.querySelectorAll('nav[aria-label="Navigation de l\'affaire"]')]

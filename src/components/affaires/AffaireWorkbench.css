@@ -8,8 +8,9 @@
   min-width: 0;
 }
 
-/* A flex box, not a grid: where the shell's sidebar shows the sections the rail is display: none, and the dossier then
-   takes the whole frame, with no empty column or gap left for the rail. */
+/* A flex box, not a grid: from 64rem the affaire's column in the shell holds the sections and this row is
+   display: none, and the dossier then takes the whole frame, with no empty column or gap left for it. Under 64rem it
+   is one scrollable row above the dossier. */
 .affaire-workbench-layout {
   display: flex;
   flex-direction: column;
@@ -20,34 +21,6 @@
 .affaire-workbench-content {
   flex: 1;
   min-width: 0;
-}
-
-/* Leave 57.5rem for the dossier, takeoff and pricing after the navigation and gap. */
-@container affaire-workbench (min-width: 72rem) {
-  .affaire-workbench-layout {
-    flex-direction: row;
-    align-items: flex-start;
-  }
-
-  .affaire-workbench-layout > .affaire-workbench-nav {
-    flex: none;
-    width: 13rem;
-    flex-direction: column;
-    overflow: visible;
-    border-block-end: 0;
-    border-inline-end: 1px solid var(--border);
-  }
-
-  .affaire-workbench-layout > .affaire-workbench-nav .affaire-workbench-control {
-    justify-content: flex-start;
-    border-block-end-width: 0;
-    border-inline-start: 2px solid transparent;
-  }
-
-  .affaire-workbench-layout > .affaire-workbench-nav .affaire-workbench-control[aria-current="page"] {
-    border-inline-start-color: var(--primary);
-    background: var(--surface-subtle);
-  }
 }
 
 .affaire-workbench [hidden] { display: none !important; }

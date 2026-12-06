@@ -25,7 +25,7 @@ function ToolScreen() {
 
 // The shell's header, where the assistant puts its own toggle.
 function Header() {
-  return <div ref={useDashboardAssistant()?.setHeaderTarget} />;
+  return <div ref={useDashboardAssistant()?.setShellTarget} />;
 }
 
 function withAssistant() {

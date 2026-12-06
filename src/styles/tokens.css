@@ -93,21 +93,23 @@
   --step-marker-size: 1.5rem;
   --step-progress-block-size: 0.75rem;
 
-  /* Application shell (src/components/shell): header, left rail, page sidebar, status bar.
+  /* Application shell (src/components/shell): the rail (a bar along the bottom edge under 64rem), the page sidebar,
+     the status bar. There is no header: the top of the screen is the page's.
      The offsets say what the shell takes on each edge; fixed and sticky layers start from them. */
   --shell-rail-width: 4rem;
+  /* The rail opened to its full form, over the page (its labels beside its icons). */
+  --shell-rail-full-width: 15rem;
+  /* How long a mouse rests on the rail before it opens to its full form, and how long it stays once the mouse left:
+     a pointer crossing it on its way to the page opens nothing. */
+  --shell-rail-open-delay: 150ms;
+  --shell-rail-close-delay: 250ms;
   --shell-sidebar-width: 16rem;
   --shell-aside-width: 20rem;
-  /* The header's height: under 64rem, where its controls are touch targets, then from 64rem. */
-  --shell-topbar-height: 3.5rem;
-  --shell-header-height: 3rem;
-  /* What the header takes at the top of the page at this width, for a height that leaves it its room. */
-  --shell-bar-height: 0px;
+  /* The bottom bar under 64rem: its 44 px targets and a little room around them, the safe area added below. */
+  --shell-bottombar-height: 3.5rem;
   --shell-statusbar-height: 2rem;
   /* The ground left around each part of the shell from 64rem, where they are cards laid on it. */
   --shell-gutter: 0px;
-  /* How long the header takes to leave and to come back; what stands or sticks under it follows at that pace. */
-  --shell-header-slide: 160ms;
   /* Measures of the page template (page-layout.tsx): a document or detail, one column of fields. */
   --page-width-reading: 80rem;
   --page-width-form: 48rem;
@@ -346,43 +348,36 @@
 }
 
 /* The shell resolves its offsets on the root, so a layer portaled to <body> reads them too.
-   The header is at the top at every width, and leaves while the page scrolls down. Under 64rem it is a bar from
-   edge to edge, and the rail and the sidebar fold into its « Menu » popover. From 64rem the shell's parts are cards
-   laid on the ground, a gutter around each: the header in a band at the top, the rail on the left, the sidebar
-   beside it from 80rem unless the screen is a workspace (data-sidebar="closed") or the member chose, and the
-   status bar in a band at the bottom. */
+   Nothing covers the top of the screen at any width: it is the page's, and what sticks there sticks to the screen's
+   edge (--shell-top-offset stays 0, kept for those layers to say what they stick under). Under 64rem the rail is a bar
+   along the bottom edge, the sidebar folds into its « Menu », and the status bar ends the page above the bar. From
+   64rem the shell's parts are cards laid on the ground, a gutter around each: the rail on the left from the top
+   gutter to the bottom band, the sidebar beside it from 80rem (from 64rem for a page with its own navigation) unless
+   the screen is a workspace (data-sidebar="closed"), and the status bar in a band at the bottom. The member may fold the rail and the sidebar
+   (data-columns="folded"): the page then starts a gutter from the screen's edge. */
 @media (width < 64rem) {
   :root:has([data-app-shell]) {
-    --shell-bar-height: var(--shell-topbar-height);
+    --shell-bottom-offset: calc(var(--shell-bottombar-height) + env(safe-area-inset-bottom, 0px));
   }
 }
 
-/* The top offset is what the header covers now, for what sticks or is fixed under it. What the browser scrolls
-   to (focus, anchors) always stops a header lower: scrolling up brings the header back over that place. It also
-   stops above the bottom band, which never leaves, and above the assistant floating there (its room, capped at the
-   panel opened on one question: assistant.css). */
+/* What the browser scrolls to (focus, anchors) stops above what holds the bottom edge, the bar or the band, and above
+   the assistant floating there (its room, capped at the panel opened on one question: assistant.css). */
 :root:has([data-app-shell]) {
-  --shell-top-offset: var(--shell-bar-height);
-  scroll-padding-block-start: var(--shell-bar-height);
   scroll-padding-block-end: calc(var(--shell-bottom-offset) + var(--assistant-room-shown, 0px));
-}
-
-/* Scrolling the page down hides the header (useHeaderHiddenOnScroll): what stuck under it takes its place. */
-:root:has([data-app-shell][data-header="hidden"]) {
-  --shell-top-offset: 0px;
 }
 
 @media (width >= 64rem) {
   :root:has([data-app-shell]) {
     --shell-gutter: var(--space-2);
-    /* Each band is its card and the ground above and under it. */
-    --shell-bar-height: calc(var(--shell-header-height) + 2 * var(--shell-gutter));
+    /* The band is its card and the ground above and under it. */
     --shell-bottom-offset: calc(var(--shell-statusbar-height) + 2 * var(--shell-gutter));
     /* Where the page starts: after the rail, and after the sidebar when it stands, a gutter on each side of them. */
     --shell-inline-start: calc(var(--shell-rail-width) + 2 * var(--shell-gutter));
   }
 
-  :root:has([data-app-shell][data-sidebar="open"]) {
+  /* A page with its own navigation opens its column from 64rem (DashboardShell.module.css). */
+  :root:has([data-app-shell][data-page-navigation][data-sidebar="auto"]) {
     --shell-inline-start: calc(var(--shell-rail-width) + var(--shell-sidebar-width) + 3 * var(--shell-gutter));
   }
 }
@@ -393,8 +388,11 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root { --shell-header-slide: 0s; }
+/* The left columns folded: only the page and the status band are left, the page a gutter from the screen's edge. */
+@media (width >= 64rem) {
+  :root:has([data-app-shell][data-sidebar][data-columns="folded"]) {
+    --shell-inline-start: var(--shell-gutter);
+  }
 }
 
 /* Compact density profile */

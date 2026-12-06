@@ -214,7 +214,7 @@ export function AtelierPosteLink({ href, blocksNavigation }: { href: string; blo
     onNavigate={(event) => { if (blocksNavigation.current?.()) event.preventDefault(); }}>Ouvrir le poste de métré</Link>;
 }
 
-/** The trail of a small screen, where the shell's header does not show it (data-repeated-by-header). */
+/** The trail of a small screen, where the shell's status bar does not show it (data-repeated-by-header). */
 export function AtelierCompactTrail({ children }: { children: ReactNode }) {
   return <nav aria-label="Fil d’Ariane de l’Atelier" className={styles.compactTrail} data-repeated-by-header="">{children}</nav>;
 }

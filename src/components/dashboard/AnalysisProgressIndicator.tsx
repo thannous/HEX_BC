@@ -55,8 +55,10 @@ function newCompletions(previous: AnalysisProgress, current: AnalysisProgress) {
   });
 }
 
-export function AnalysisProgressIndicator({ tenantId, userId, active = false, pollingEnabled = true }: {
+export function AnalysisProgressIndicator({ tenantId, userId, active = false, pollingEnabled = true, side = "bottom" }: {
   tenantId: string; userId: string; active?: boolean; pollingEnabled?: boolean;
+  /** Where the list opens from its button: beside the rail from 64rem, above the bottom bar under it. */
+  side?: "top" | "right" | "bottom";
 }) {
   const storageKey = `mergeone:analysis-progress:completions:${tenantId}:${userId}`;
   const toast = useToast();
@@ -180,6 +182,7 @@ export function AnalysisProgressIndicator({ tenantId, userId, active = false, po
   const isReading = feed.head?.data.affaires.some(({ lines }) => lines.some((line) => line.state === "reading")) ?? false;
 
   return <AnalysisProgressPopover
+    side={side}
     affaires={affaires}
     hasUnread={hasUnread}
     active={active}

@@ -66,10 +66,11 @@ type DockContext = {
   registerItemTemplatePage?(value: RegisteredItemTemplatePage): () => void;
   workbookControls: HTMLDivElement | null;
   workbookActive: boolean;
-  setHeaderTarget(value: HTMLDivElement | null): void;
+  /** Where the shell's rail lays the assistant's entry, at its foot from 64rem and in the bottom bar under it. */
+  setShellTarget(value: HTMLDivElement | null): void;
   /**
    * A tool screen's frame (Workspace) offers the dock its place over the canvas, above the toolbar and between the
-   * panels, and a place beside the toolbar for the assistant's entry. Both are stable setters, as `setHeaderTarget`:
+   * panels, and a place beside the toolbar for the assistant's entry. Both are stable setters, as `setShellTarget`:
    * the dock lays itself there after mount, and the page's tree never renders again for it.
    */
   setWorkspacePlace(value: HTMLElement | null): void;

@@ -974,8 +974,9 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     const selectModeViaUi = async (mode: "simplified" | "expert") => {
       const viewport = await page.browser.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
       try {
+        // Under 64rem the account is in the bottom bar's « Menu », inline.
         await page.browser.setViewport({ width: 900, height: 800 });
-        const trigger = page.getByRole("button", { name: /^Compte de / });
+        const trigger = page.getByRole("button", { name: "Ouvrir le menu principal", exact: true });
         await trigger.click();
         const account = page.getByRole("dialog").filter({ has: page.getByRole("link", { name: "Mon profil", exact: true }) });
         await expect(account).toBeVisible();
