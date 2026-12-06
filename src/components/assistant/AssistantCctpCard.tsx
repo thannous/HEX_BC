@@ -130,7 +130,7 @@ function SuggestionMeter({ suggestion }: { suggestion: Extract<CctpSuggestion, {
                 {cctpTreatmentLabels[treatment]}{line ? <> · ligne « {line.title} » <span className="sr-only">({percent.format(line.probability)})</span></> : null}
               </dt>
               <dd aria-hidden="true" className="h-1.5 overflow-hidden rounded-tag bg-(--workbook-composer-control)">
-                <i className="block h-full rounded-tag bg-(--workbook-composer-send)" style={{ width: `${Math.round(probability * 100)}%` }} />
+                <i className="block h-full rounded-tag bg-(--workbook-composer-accent)" style={{ width: `${Math.round(probability * 100)}%` }} />
               </dd>
               <dd className="typo-data m-0 text-end text-(--workbook-composer-muted)">{percent.format(probability)}</dd>
             </div>

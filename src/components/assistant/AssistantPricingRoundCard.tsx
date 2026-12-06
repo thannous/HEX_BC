@@ -78,8 +78,9 @@ export function AssistantPricingRoundCard({ controller }: { controller: PricingR
       </AssistantCard>
     );
   }
+  // As on the board: the line's name as the title, the round in the meta line; the card is still named a proposal.
   return (
-    <AssistantCard label={`Proposition · ${proposal.title}`} title={`Proposition · ${proposal.title}`} meta={meta} position={position}
+    <AssistantCard label={`Proposition · ${proposal.title}`} title={proposal.title} meta={LABEL} position={position}
       footer={<>
         <AssistantCardButton tone="ink" type="button" disabled={view.busy !== null} data-agent-confirm="Applique la proposition au devis"
           onClick={() => void controller.apply(proposal.id)}>Appliquer</AssistantCardButton>

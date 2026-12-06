@@ -1,17 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUp, Paperclip, Square, X } from "lucide-react";
+import { Paperclip } from "lucide-react";
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 
 import { loadAssistantThread } from "@/app/dashboard/_actions/assistant";
-import { AssistantAiSettingsMenu, assistantTurnSettings, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
+import { assistantTurnSettings, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
 import { Spinner } from "@/components/ui/spinner";
-import { Textarea } from "@/components/ui/textarea";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings } from "@/lib/ai/request-settings";
 import { readAssistantStream } from "@/lib/assistant/client-stream";
@@ -22,7 +20,7 @@ import { assistantPageForPath, assistantPageTool } from "@/lib/assistant/page-co
 import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import { ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSessionContext, type WorkbookSnapshot } from "@/lib/assistant/session-context";
 import {
-  ASSISTANT_FILE_ACCEPT, ASSISTANT_FILE_FORMAT_MESSAGE, ASSISTANT_FILE_LIMIT_MESSAGE, ASSISTANT_MAX_FILE_BYTES, ASSISTANT_MAX_FILES,
+  ASSISTANT_FILE_FORMAT_MESSAGE, ASSISTANT_FILE_LIMIT_MESSAGE, ASSISTANT_MAX_FILE_BYTES, ASSISTANT_MAX_FILES,
   assistantFileName, assistantFileType,
 } from "@/lib/assistant/session-files";
 import { ASSISTANT_TAKEOFF_DECISION_TOOL } from "@/lib/assistant/takeoff-decision-contract";
@@ -33,10 +31,11 @@ import { assistantWorkflowScope } from "@/lib/assistant/workflow-contract";
 import { isZeroReliabilityCriterion } from "@/lib/catalogue/workbook-reliability-filter";
 import { cn } from "@/lib/utils";
 
-import { ActivityList, AnswerText } from "./AssistantAnswer";
-import { AssistantActionChips, AssistantContextLabel } from "./AssistantChips";
-import { AssistantConversationHeader } from "./AssistantConversationHeader";
-import { ROUND_CONTROL, useAssistantVoice, type VoiceAnswer, type VoiceControls } from "./AssistantVoice";
+import { AnswerSources, AnswerText, FailedReadings, ReadingLine, USER_BUBBLE } from "./AssistantAnswer";
+import { AssistantActionChips } from "./AssistantChips";
+import { AssistantComposer } from "./AssistantComposer";
+import { AssistantConversationHeader, CONVERSATION_LOG_ID } from "./AssistantConversationHeader";
+import { useAssistantVoice, type VoiceAnswer } from "./AssistantVoice";
 import { useConversationCards } from "./conversation-cards";
 import { AssistantInteractionContext } from "./interaction-context";
 import { useAssistantThreads } from "./use-assistant-threads";
@@ -100,16 +99,21 @@ function savedMessage(message: AssistantMessage, projectId: string): Conversatio
   };
 }
 
-const userBubble = "w-fit max-w-[85%] space-y-1 self-end rounded-control bg-(--workbook-composer-control) px-2 py-2 text-sm leading-reading";
+/** Whether a card's anchor names a card shown: it lists their ids, parted by « | ». */
+const holdsCard = (anchor: string) => /[^|,+]/.test(anchor);
 
 /**
  * The assistant's one conversation, anchored in what the member works on. Inside an affaire (its pages, its estimates,
  * its material requests) it is saved with the affaire, the same on all its pages, and the server reads its history; out
- * of an affaire the tab keeps it. The composer's label says what the next message is about: the page's selection, the
+ * of an affaire the tab keeps it. The field's label says what the next message is about: the page's selection, the
  * screen, the affaire, or nothing (MergeOne's help); the member removes it to widen the question.
+ *
+ * It opens on one question: the last answer held to a few lines above the field. It shows the whole conversation when
+ * the member asks for it, or when what arrived cannot be read in a line: a card, a refusal that asks for a gesture.
+ * Folded, it opens again on one question.
  */
 export default function AssistantConversation({ context, userId, tenantId, visible, covered, pathname, onHome, openHome, workbookSnapshot,
-  onWorkbookExclusion, onWorkbookReliabilityZero, onCollapse, headerActions, docked }: {
+  onWorkbookExclusion, onWorkbookReliabilityZero, onCollapse, onAnswered, headerActions, docked, narrow }: {
   /** The page's context: its registration, else its address. */
   context: AssistantSessionContext; userId: string; tenantId: string;
   /** The chatbox is open on a page that has it. */
@@ -122,9 +126,14 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   onWorkbookExclusion(snapshot: WorkbookSnapshot, criterion: string): void;
   onWorkbookReliabilityZero(snapshot: WorkbookSnapshot): boolean;
   onCollapse(): void;
+  /** A written answer ended: the dock says so on its folded entry when the member is elsewhere. */
+  onAnswered?(): void;
   /** What the page adds to the header: the workbook's way in and out. */
   headerActions?: ReactNode;
+  /** Over a tool screen's canvas. */
   docked: boolean;
+  /** A bottom sheet, under 64rem. */
+  narrow?: boolean;
 }) {
   const storageKey = "mergeone:assistant:v1:" + userId + ":" + tenantId;
   const shared = useAssistantAiSettings();
@@ -154,11 +163,17 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const scroller = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const labelButton = useRef<HTMLButtonElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const registerCardSlot = interaction?.materialCardSlot;
   const materialCardSlot = useCallback((element: HTMLElement | null) => registerCardSlot?.(element), [registerCardSlot]);
   const shown = visible && !covered;
+  // The whole conversation, or one question. Folded, the panel opens again on one question.
+  const [expanded, setExpanded] = useState(false);
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (wasVisible !== visible) {
+    setWasVisible(visible);
+    if (!visible) setExpanded(false);
+  }
 
   // What the next message is about: the label shown, most precise first. A removal holds until the page, its selection
   // or the labels it offers change.
@@ -247,9 +262,6 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   }, [messages, restored, store, storageKey]);
   // Leaving the chatbox stops the answer being written.
   useEffect(() => () => controller.current?.abort(), []);
-  useEffect(() => {
-    if (shown && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
-  }, [shown, messages, cards.anchor, draft, failure, voice.active, voice.activities]);
   useEffect(() => {
     if (shown) inputRef.current?.focus({ preventScroll: true });
   }, [shown]);
@@ -431,6 +443,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
           const ceiling = part.message?.errorCode === "AI_KEY_CEILING";
           if (part.error) setFailure({ ...part.error, retryable: true });
           setAnnouncement(part.error?.message ?? (ceiling ? ASSISTANT_CEILING_MESSAGE : "Réponse terminée."));
+          onAnswered?.();
           const refused = part.error?.message ?? (ceiling ? ASSISTANT_CEILING_MESSAGE : null);
           outcome = refused ? { erreur: refused } : answer.trim()
             ? { reponse: answer.slice(0, 60_000), liens: part.sources ?? [] }
@@ -513,44 +526,42 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const firstQuestion = messages.find((message) => message.role === "user");
   const title = savedTitle ?? (firstQuestion ? assistantThreadTitle(firstQuestion.text) : NEW_CONVERSATION);
 
-  type Item = { key: string; assistant: boolean; node: ReactNode };
+  type Item = { key: string; assistant: boolean; node: ReactNode; answer?: boolean };
   const cardItems = cards.items({ canAsk, askAside });
   const shownIds = new Set(messages.map(({ id }) => id));
   const items: Item[] = [...cardItems.filter(({ after }) => after === null || !shownIds.has(after))];
+  // The whole conversation, or one question: then the last answer only, held to a few lines.
+  const forced = covered || Boolean(interaction?.materialCardOpen);
+  const full = forced || expanded;
   for (const message of messages) {
     items.push(message.role === "user" ? { key: message.id, assistant: false, node: (
-      <div className={userBubble} data-testid="assistant-message-user">
-        {message.fileNames?.length ? <ul aria-label="Fichiers joints" className="text-xs text-muted-foreground">
+      <div className={USER_BUBBLE} data-testid="assistant-message-user">
+        {message.fileNames?.length ? <ul aria-label="Fichiers joints" className="m-0 flex list-none flex-col gap-1 p-0 text-xs text-(--workbook-composer-muted)">
           {message.fileNames.map((name, index) => <li key={index} className="flex items-center gap-2 break-all">
             <Paperclip aria-hidden="true" className="size-3 shrink-0" /> {name}
           </li>)}
         </ul> : null}
-        <p className="whitespace-pre-wrap break-words">{message.text}</p>
+        <p className="m-0 whitespace-pre-wrap break-words">{message.text}</p>
       </div>
-    ) } : { key: message.id, assistant: true, node: (
-      <div className="space-y-2" data-testid="assistant-message-assistant" data-status={message.status ?? "complete"}>
-        {/* While the voice session runs, its readings are listed live below the conversation. */}
-        {message.voice ? message.activities?.length && !voice.active ? <ul aria-label="Lectures de la voix" className="space-y-1 text-xs text-muted-foreground">
-          {message.activities.map((reading, index) => <li key={index}>{reading}</li>)}
-        </ul> : null : <ActivityList activity={message.activity ?? []} />}
+    ) } : { key: message.id, assistant: true, answer: true, node: (
+      <div className="flex min-w-0 flex-col gap-1 px-2" data-testid="assistant-message-assistant" data-status={message.status ?? "complete"}>
         {message.text ? <AnswerText text={message.text} streaming={false} projectId={message.projectId}
-          verified={Boolean(message.projectId) && !message.local} planProof={message.planProof} pageGuide={message.pageGuide} /> : null}
-        {message.sources?.length ? <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          {message.sources.map(({ href, label: source }) => <li key={href}>
-            <Link href={href} className="text-xs font-medium text-primary underline underline-offset-2">{source}</Link>
-          </li>)}
-        </ul> : null}
+          verified={Boolean(message.projectId) && !message.local} planProof={message.planProof} pageGuide={message.pageGuide}
+          className={full ? undefined : "line-clamp-4"} /> : null}
+        {message.sources?.length ? <AnswerSources sources={message.sources} /> : null}
+        {/* Once answered, only a reading that failed stays said; the voice's readings leave with its session. */}
+        {message.voice ? null : <FailedReadings activity={message.activity ?? []} />}
         {workbookAction?.messageId === message.id && workbookAction.snapshot === workbookSnapshot ? (
           <Button type="button" variant="outline" size="sm"
-            className="mt-1 whitespace-normal rounded-full border-(--workbook-composer-border) bg-(--workbook-composer-control) text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text)"
+            className="mt-1 self-start whitespace-normal rounded-full border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text)"
             onClick={() => onWorkbookExclusion(workbookAction.snapshot, workbookAction.criterion)}>
             Préparer l’analyse du classeur
           </Button>
         ) : null}
-        {message.status === "interrupted" ? <p className="text-xs text-muted-foreground">
+        {message.status === "interrupted" ? <p className="m-0 text-xs text-(--workbook-composer-muted)">
           {message.errorCode === "AI_KEY_CEILING" ? ASSISTANT_CEILING_MESSAGE : "Réponse interrompue."}
         </p> : null}
-        {message.status === "failed" && !failure ? <p className="text-xs text-muted-foreground">Cette réponse n’a pas abouti.</p> : null}
+        {message.status === "failed" && !failure ? <p className="m-0 text-xs text-(--workbook-composer-muted)">Cette réponse n’a pas abouti.</p> : null}
       </div>
     ) });
     items.push(...cardItems.filter(({ after }) => after === message.id));
@@ -559,102 +570,62 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const lastAnswer = items.findLast((item) => item.assistant);
   const shownItems = voice.active ? (lastAnswer ? [lastAnswer] : []) : items;
   const failureShown = failure ?? (threads.failure ? { code: "LOAD_FAILED", message: threads.failure, retryable: false } : null);
-  const empty = !shownItems.length && !pending && !loading && !failureShown && !voice.activities.length && !interaction?.materialCardOpen;
+  // One question shows the last written answer, unless one is being written: then its reading, then its words.
+  const compactKey = full || draft ? null : shownItems.findLast((item) => item.answer)?.key ?? null;
+  const visibleItems = full ? shownItems : shownItems.filter(({ key }) => key === compactKey);
+  const voiceReading = voice.activities.at(-1);
+  const empty = !visibleItems.length && !draft && !loading && !failureShown && !voiceReading && !interaction?.materialCardOpen && !canRetry;
 
-  const availability = directWorkbookFilter ? "Filtre direct sur le fichier Excel."
+  // What arrived and cannot be read in a line opens the whole conversation: a card drawn, a refusal to act on.
+  const [seenAnchor, setSeenAnchor] = useState(cards.anchor);
+  if (seenAnchor !== cards.anchor) {
+    setSeenAnchor(cards.anchor);
+    if (holdsCard(cards.anchor)) setExpanded(true);
+  }
+  const [seenFailure, setSeenFailure] = useState(failureShown?.message ?? null);
+  if (seenFailure !== (failureShown?.message ?? null)) {
+    setSeenFailure(failureShown?.message ?? null);
+    if (failureShown) setExpanded(true);
+  }
+  useEffect(() => {
+    if (shown && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+  }, [shown, full, messages, cards.anchor, draft, failure, voice.active, voice.activities]);
+
+  const problem = directWorkbookFilter ? "Filtre direct sur le fichier Excel."
     : options ? ready ? null : "Choisissez une source et un modèle disponibles dans Réglages IA."
     : shared?.error ?? "Chargement des réglages IA…";
-
-  const composer = (controls: VoiceControls) => (
-    <form hidden={controls.active} onSubmit={(event) => void send(event)}
-      onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes("Files")) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = controller.current ? "none" : "copy";
-      }}
-      onDrop={(event) => {
-        if (!event.dataTransfer.types.includes("Files")) return;
-        event.preventDefault();
-        const dropped = Array.from(event.dataTransfer.files);
-        if (dropped.length && !controller.current) addFiles(dropped);
-      }}
-      className="mx-4 mb-4 mt-2 space-y-1 rounded-card border border-(--workbook-composer-border) bg-(--workbook-composer-surface) px-2 py-2 text-(--workbook-composer-text) focus-within:border-(--workbook-composer-muted)">
-      {label ? <AssistantContextLabel key={label.level} label={label.label} onRemove={removeLabel} buttonRef={labelButton} /> : null}
-      {files.length ? <>
-        <ul aria-label="Fichiers à envoyer" className="flex flex-wrap gap-2">
-          {files.map((file, index) => (
-            <li key={index} className="flex min-w-0 max-w-full items-center gap-1 rounded-control bg-(--workbook-composer-control) pl-2 text-xs text-(--workbook-composer-text)">
-              <span className="truncate">{assistantFileName(file.name)}</span>
-              <IconButton type="button" size="icon-xs" label={`Retirer ${assistantFileName(file.name)}`} icon={<X aria-hidden="true" />}
-                className="shrink-0 text-(--workbook-composer-text) hover:bg-(--workbook-composer-surface) hover:text-(--workbook-composer-text)"
-                onClick={() => { setFiles((current) => current.filter((_, position) => position !== index)); setError(null); }} />
-            </li>
-          ))}
-        </ul>
-        <p className="px-1 text-xs text-(--workbook-composer-muted)">Les fichiers seront transmis à la source IA choisie avec ce message.</p>
-      </> : null}
-      <Textarea ref={inputRef} rows={1} value={input} onChange={(event) => setInput(event.target.value)}
-        aria-label="Votre message à l’assistant" data-testid="assistant-input"
-        placeholder={turnContext.kind === "workbook" && workbookSnapshot ? "Ex. Écarte les articles en acier galvanisé…" : "Écrivez votre message…"}
-        maxLength={4000}
-        className="max-h-32 min-h-9 resize-none rounded-none border-0 bg-transparent px-1 pb-2 pt-2 text-sm leading-reading text-(--workbook-composer-text) shadow-none placeholder:text-(--workbook-composer-muted) focus-visible:ring-0"
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            event.currentTarget.form?.requestSubmit();
-          }
-        }} />
-      {error ? <p role="alert" className="px-1 text-sm text-(--workbook-composer-text)">{error}</p> : null}
-      {controls.notice}
-      <div className="flex items-center gap-2">
-        <input type="file" ref={fileInputRef} accept={ASSISTANT_FILE_ACCEPT} multiple hidden
-          onChange={(event) => {
-            const selectedFiles = Array.from(event.currentTarget.files ?? []);
-            event.currentTarget.value = "";
-            if (selectedFiles.length && !controller.current) addFiles(selectedFiles);
-          }} />
-        <IconButton type="button" size="icon" label="Joindre des fichiers" icon={<Paperclip aria-hidden="true" className="size-4" />}
-          disabled={pending} onClick={() => fileInputRef.current?.click()} className={ROUND_CONTROL} />
-        <p className="min-w-0 flex-1 text-xs text-(--workbook-composer-muted)" role="status">
-          {availability ?? (aiChoice?.source === "personal_api_key" ? "Clé API · " + formatUsdCeiling(ASSISTANT_KEY_CEILING) + " au plus par message"
-            : aiChoice?.source ? AI_REQUEST_SOURCE_LABELS[aiChoice.source] : null)}
-        </p>
-        <AssistantAiSettingsMenu docked />
-        {controls.mic}
-        {pending ? <IconButton label="Arrêter la réponse" icon={<Square aria-hidden="true" className="size-3.5 fill-current" />} size="icon"
-          variant="ghost" className={ROUND_CONTROL} onClick={() => controller.current?.abort()} data-testid="assistant-stop" />
-          : <Button type="submit" size="icon" disabled={!directWorkbookFilter && (!canAsk || (!input.trim() && !files.length))} aria-label="Envoyer"
-            data-testid="assistant-send"
-            className="size-[34px] shrink-0 rounded-full border border-(--workbook-composer-send) bg-(--workbook-composer-send) text-(--workbook-composer-send-text) shadow-none hover:bg-(--workbook-composer-send-hover)">
-            <ArrowUp aria-hidden="true" className="size-4" />
-          </Button>}
-      </div>
-    </form>
-  );
+  const source = !options || !aiChoice?.source ? null : aiChoice.source === "personal_api_key"
+    ? "Clé API · " + formatUsdCeiling(ASSISTANT_KEY_CEILING) + " au plus par message" : AI_REQUEST_SOURCE_LABELS[aiChoice.source];
+  // A placeholder that fits the screen: the workbook's import excludes lines, a tool screen measures and checks, a phone
+  // keeps it short.
+  const placeholder = turnContext.kind === "workbook" && workbookSnapshot ? "Ex. Écarte les articles en acier galvanisé…"
+    : narrow ? "Votre message…" : docked ? "Demander une mesure, une vérification…" : "Écrivez votre message…";
 
   return (
-    <div hidden={!visible} className="min-w-0">
+    <div hidden={!visible} className="flex min-h-0 min-w-0 flex-col">
       <AssistantConversationHeader title={title} busy={pending} canStartNew={messages.length > 0 || threadId !== null}
         conversations={saved ? { threads: threads.threads, threadId, select: threads.select, remove: deleteThread } : null}
-        onNew={startNew} actions={headerActions} onCollapse={onCollapse} hidden={voice.active} docked={docked} />
-      <div ref={root} hidden={covered} className="min-w-0">
+        onNew={startNew} actions={headerActions} expanded={forced ? null : expanded} onExpand={setExpanded} onCollapse={onCollapse}
+        hidden={voice.active} docked={docked} />
+      <div ref={root} hidden={covered} className="flex min-h-0 min-w-0 flex-col gap-2 p-2">
         {voice.media}
         {/* Announced once per answer: the streamed text itself would be read word by word. */}
         <p className="sr-only" role="status">{announcement}</p>
-        <div ref={scroller} hidden={voice.active && !shownItems.length && !voice.activities.length && !interaction?.materialCardOpen}
-          className={cn("flex max-h-[min(42dvh,28rem)] flex-col gap-2 overflow-y-auto px-4 pb-1 pt-4 text-sm leading-reading text-foreground [--foreground:var(--workbook-composer-text)] [--muted-foreground:var(--workbook-composer-muted)] [--primary:var(--workbook-composer-send)]",
-            empty && "py-0")}
+        {/* An empty log takes no room: nothing in it shows, and it gives back the gap above it. */}
+        <div ref={scroller} id={CONVERSATION_LOG_ID}
+          className={cn("flex min-w-0 flex-col gap-2 text-sm leading-reading text-foreground [--foreground:var(--workbook-composer-text)] [--muted-foreground:var(--workbook-composer-muted)] [--primary:var(--workbook-composer-accent)]",
+            full ? "max-h-[min(60dvh,32rem)] min-h-0 overflow-y-auto overscroll-contain" : "overflow-hidden", empty && "-mb-2")}
           aria-label="Conversation" role="log">
-          {loading ? <div className="flex justify-center py-6"><Spinner aria-label="Chargement de la conversation" /></div> : null}
-          {shownItems.map((item) => <div key={item.key} className="flex min-w-0 flex-col">{item.node}</div>)}
-          {draft && !voice.active ? <div className="space-y-2" aria-live="off" data-testid="assistant-draft">
-            <ActivityList activity={draft.activity} running={draft.running} />
-            {draft.text ? <AnswerText text={draft.text} streaming projectId={saved?.projectId} verified={false} />
-              : draft.running ? null : <p className="text-xs text-muted-foreground">L’assistant répond…</p>}
+          {loading ? <div className="flex justify-center py-4"><Spinner aria-label="Chargement de la conversation" /></div> : null}
+          {shownItems.map((item) => (
+            <div key={item.key} hidden={!full && item.key !== compactKey} className="flex min-w-0 flex-col">{item.node}</div>
+          ))}
+          {draft && !voice.active ? <div className="flex min-w-0 flex-col gap-1 px-2" aria-live="off" data-testid="assistant-draft">
+            {draft.text ? <AnswerText text={draft.text} streaming projectId={saved?.projectId} verified={false}
+              className={full ? undefined : "line-clamp-4"} /> : null}
+            {draft.running ? <ReadingLine text={draft.running + "…"} /> : draft.text ? null : <ReadingLine text="L’assistant répond…" />}
           </div> : null}
-          {voice.activities.length ? <ul className="space-y-1 text-xs text-muted-foreground">
-            {voice.activities.map((activity, index) => <li key={index}>{activity}</li>)}
-          </ul> : null}
+          {voiceReading ? <div className="px-2"><ReadingLine text={voiceReading} /></div> : null}
           {failureShown && !voice.active ? (
             <Alert variant="danger" data-testid="assistant-error">
               <AlertDescription>
@@ -666,7 +637,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
             </Alert>
           ) : null}
           {canRetry ? (
-            <Button type="button" variant="outline" size="sm" disabled={!ready} onClick={retry} data-testid="assistant-retry" className="self-start">
+            <Button type="button" variant="outline" size="sm" disabled={!ready} onClick={retry} data-testid="assistant-retry" className="self-start max-lg:h-11">
               Réessayer
             </Button>
           ) : null}
@@ -674,7 +645,12 @@ export default function AssistantConversation({ context, userId, tenantId, visib
         </div>
         {voice.active ? null : <AssistantActionChips chips={cards.chips} onAction={cards.run} busy={cards.busy} />}
         {voice.bar}
-        {composer(voice)}
+        <AssistantComposer voice={voice} label={label} onRemoveLabel={removeLabel} labelButtonRef={labelButton}
+          input={input} onInput={setInput} inputRef={inputRef} placeholder={placeholder}
+          files={files} onAddFiles={addFiles} onRemoveFile={(index) => { setFiles((current) => current.filter((_, position) => position !== index)); setError(null); }}
+          error={error} pending={pending} canSend={directWorkbookFilter || (canAsk && Boolean(input.trim() || files.length))}
+          onSubmit={(event) => void send(event)} onStop={() => controller.current?.abort()} droppable={() => !controller.current}
+          source={source} problem={problem} />
       </div>
     </div>
   );

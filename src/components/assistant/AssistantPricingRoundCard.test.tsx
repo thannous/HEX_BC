@@ -45,7 +45,7 @@ describe("the pricing round's card", () => {
     expect(card).toHaveTextContent(/Total de la ligne(net de remise et d’arrondi)+— → 1\s622,40\s€/);
     expect(card).toHaveTextContent(/Total HT du devis.*4\s391,40\s€ → 6\s013,80\s€/);
     expect(card).toHaveTextContent("Rien n’est enregistré avant « Appliquer »");
-    expect(screen.getByText("Ligne à chiffrer")).toHaveTextContent("Ligne à chiffrer 1 / 1");
+    expect(screen.getByText("Tournée de chiffrage")).toHaveTextContent("Tournée de chiffrage 1 / 1");
     expect(screen.getByRole("button", { name: "Appliquer" })).not.toHaveFocus();
   });
 
@@ -87,8 +87,10 @@ describe("the pricing round's card", () => {
     await act(() => controller.prepare(LINE, { type: "k_fo", kFo: 1.15 }));
     const actions = screen.getAllByRole("button").map((button) => [button.textContent, button.dataset.variant]);
     expect(actions).toEqual([["Appliquer", "primary"], ["Ignorer", "outline"], ["Ligne suivante →", "ghost"]]);
-    expect(screen.getByRole("heading")).toHaveTextContent("Proposition · Vanne à sphère DN 50");
-    expect(screen.getByTitle("Proposition · Vanne à sphère DN 50")).toBeVisible();
+    // As on the board: the line's name as the title, the round in the meta line; the card is still named a proposal.
+    expect(screen.getByRole("heading")).toHaveTextContent(/^Vanne à sphère DN 50$/);
+    expect(screen.getByTitle("Vanne à sphère DN 50")).toBeVisible();
+    expect(screen.getByRole("article", { name: "Proposition · Vanne à sphère DN 50" })).toBeInTheDocument();
   });
 
   it("ignores a proposal without writing", async () => {

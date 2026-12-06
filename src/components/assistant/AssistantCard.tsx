@@ -125,7 +125,7 @@ export function AssistantCardEnd({ children }: { children: ReactNode }) {
   return <p className="m-0 py-2 text-(--workbook-composer-muted) @min-[24rem]:ms-auto">{children}</p>;
 }
 
-const INLINE = "text-(--workbook-composer-send) underline underline-offset-2 outline-none hover:text-(--workbook-composer-send-hover) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const INLINE = "text-(--workbook-composer-accent) underline underline-offset-2 outline-none hover:text-(--workbook-composer-accent-hover) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 /** A link inside a card's text: a line named under its flag, a register. */
 export function AssistantCardInlineLink({ className, ...props }: ComponentProps<typeof Link>) {

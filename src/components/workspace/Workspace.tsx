@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import { usePageAlone } from "@/components/shell/page-alone";
+import { useIsNarrowViewport } from "@/hooks/useIsTablet";
 import { cn } from "@/lib/utils";
 
 import { usePlanOnlyKey, WorkspacePlanOnlyToggle } from "./WorkspacePlanOnly";
@@ -295,7 +296,11 @@ export function Workspace({
             </div>
           ) : null}
           {assistant ? (
-            <div ref={assistant.place} className={styles.assistantPlace} data-workspace-assistant="" />
+            // A slot of its own: under 64rem the room the assistant's sheet holds counts among the floating parts.
+            <div ref={assistant.place} className={styles.assistantPlace} data-workspace-assistant="" data-workspace-slot="assistant">
+              <div className={styles.assistantRoom} />
+              <AssistantSheet />
+            </div>
           ) : null}
         </div>
       </div>
@@ -323,6 +328,23 @@ function useFocusLeavesHiddenParts(planOnly: boolean, toggleRef: React.RefObject
 function useAssistantPlaces() {
   const assistant = useDashboardAssistant();
   return assistant ? { place: assistant.setWorkspacePlace, entry: assistant.setWorkspaceEntry } : null;
+}
+
+const noOpenChange = () => () => {};
+const folded = () => false;
+
+/**
+ * Under 64rem the open assistant is one of the frame's sheets: it follows their rule, one open at a time. Opening it
+ * folds the sheet open, folding it brings that sheet back, and opening a panel folds the assistant. From 64rem it floats
+ * over the canvas and folds nothing. It renders nothing.
+ */
+function AssistantSheet() {
+  const assistant = useDashboardAssistant();
+  const open = React.useSyncExternalStore(assistant?.subscribeOpen ?? noOpenChange, assistant?.isOpen ?? folded, folded);
+  const narrowWindow = useIsNarrowViewport();
+  const fold = React.useCallback(() => assistant?.fold?.(), [assistant]);
+  useWorkspaceToolSheet(open && narrowWindow, fold);
+  return null;
 }
 
 type LayoutWidths = { narrow: boolean; width: number; start: number; inset: number };

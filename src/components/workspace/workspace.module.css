@@ -352,8 +352,8 @@
 }
 
 /* ---------- the assistant's places (only when the dashboard has an assistant) ----------
-   Its entry beside the toolbar, where its place over the canvas exists (from 64rem): under it the header's button
-   opens the assistant, and the toolbar keeps the room. In « Plan seul » the header leaves, so the entry shows. */
+   Its entry beside the toolbar, from 64rem: under it the header's button opens the assistant, and the toolbar keeps
+   the room. In « Plan seul » the header leaves, so the entry shows. */
 .bottom > .assistantEntry {
   display: none;
   grid-column: 3;
@@ -367,20 +367,7 @@
   --workspace-entry-room: var(--workspace-corner-min-size);
 }
 
-/* The chatbox's place over the canvas, from 64rem: under the notes, above the toolbar (or the sheets), between the
-   panels. It holds nothing and takes no pointer: the chatbox lays itself over it (DashboardAssistantWorkspace). */
-.assistantPlace {
-  display: none;
-  pointer-events: none;
-}
-
 @media (width >= 64rem) {
-  .assistantPlace {
-    display: block;
-    grid-area: assistant;
-    min-block-size: 0;
-  }
-
   .bottom > .assistantEntry {
     display: flex;
   }
@@ -388,41 +375,67 @@
   .bottom:has(> .assistantEntry) {
     --workspace-entry-room: var(--workspace-corner-min-size);
   }
+}
 
-  /* The place takes the free row of each of the frame's three layouts, in the same order and with the same weight as
-     the layouts themselves, so the narrowest frame (a sidebar open beside it) still stacks its sheets. */
+/* The assistant's place over the canvas: under the notes, above the toolbar (or the sheets), between the panels. It
+   takes no pointer: the panel lays itself over it (DashboardAssistantWorkspace). From 64rem it reserves nothing and
+   the plan never moves. Under 64rem the panel is a sheet among the frame's sheets: the room it holds (`.assistantRoom`,
+   sized by the dock while it is open) is a floating part like theirs, and the plan is fitted above it. */
+.assistantPlace {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  grid-area: assistant;
+  min-block-size: 0;
+  pointer-events: none;
+}
+
+.assistantRoom {
+  display: none;
+  pointer-events: none;
+}
+
+@media (width < 64rem) {
+  .assistantRoom {
+    display: block;
+    flex: none;
+    block-size: var(--assistant-sheet-block-size, 0px);
+  }
+}
+
+/* The place takes the free row of each of the frame's three layouts, in the same order and with the same weight as the
+   layouts themselves, so the narrowest frame (a sidebar open beside it) still stacks its sheets. */
+.overlay:has(> .assistantPlace) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "top top top"
+    "start notice end"
+    "start assistant end"
+    "start bottom end";
+}
+
+@container (width < 64rem) {
   .overlay:has(> .assistantPlace) {
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) minmax(0, auto) auto;
     grid-template-areas:
-      "top top top"
-      "start notice end"
-      "start assistant end"
-      "start bottom end";
+      "top top"
+      "notice notice"
+      "assistant assistant"
+      "start end"
+      "bottom bottom";
   }
+}
 
-  @container (width < 64rem) {
-    .overlay:has(> .assistantPlace) {
-      grid-template-rows: auto auto minmax(0, 1fr) minmax(0, auto) auto;
-      grid-template-areas:
-        "top top"
-        "notice notice"
-        "assistant assistant"
-        "start end"
-        "bottom bottom";
-    }
-  }
-
-  @container (width < 40rem) {
-    .overlay:has(> .assistantPlace) {
-      grid-template-rows: auto auto minmax(0, 1fr) minmax(0, auto) minmax(0, auto) auto;
-      grid-template-areas:
-        "top"
-        "notice"
-        "assistant"
-        "start"
-        "end"
-        "bottom";
-    }
+@container (width < 40rem) {
+  .overlay:has(> .assistantPlace) {
+    grid-template-rows: auto auto minmax(0, 1fr) minmax(0, auto) minmax(0, auto) auto;
+    grid-template-areas:
+      "top"
+      "notice"
+      "assistant"
+      "start"
+      "end"
+      "bottom";
   }
 }
 

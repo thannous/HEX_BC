@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { useEffect, useRef, type ComponentProps, type ContextType } from "react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -364,5 +365,78 @@ describe("the tab's conversation, outside an affaire", () => {
     expect(await screen.findByText("Choisissez une source et un modèle disponibles dans Réglages IA.")).toBeVisible();
     await userEvent.setup().type(field(), "Bonjour");
     expect(screen.getByRole("button", { name: "Envoyer" })).toBeDisabled();
+  });
+});
+
+describe("the panel's two sizes", () => {
+  const bubble = (text: string) => screen.getByText(text, { selector: "[data-testid=assistant-message-user] p" });
+
+  it("opens on one question, shows the whole conversation when asked, and opens on one question again once folded", async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(lastShown, JSON.stringify({ [projectId]: first }));
+    const { rerender } = render(<Conversation />);
+    // The last answer above the field; the question before it waits in the conversation.
+    expect(await screen.findByText("Le total est de 100,00 €.")).toBeVisible();
+    expect(bubble("Quel est le total ?")).not.toBeVisible();
+    const whole = screen.getByRole("button", { name: "Toute la conversation" });
+    expect(whole).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(whole);
+    expect(whole).toHaveAttribute("aria-expanded", "true");
+    expect(bubble("Quel est le total ?")).toBeVisible();
+    expect(screen.getByText("Le total est de 100,00 €.")).toBeVisible();
+
+    rerender(<Conversation visible={false} />);
+    rerender(<Conversation />);
+    expect(screen.getByRole("button", { name: "Toute la conversation" })).toHaveAttribute("aria-expanded", "false");
+    expect(bubble("Quel est le total ?")).not.toBeVisible();
+  });
+
+  it("shows the whole conversation on its own when a refusal asks for a gesture", async () => {
+    const user = userEvent.setup();
+    ask.mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: "AI_AUTH_REQUIRED", message: "Reconnectez votre compte ChatGPT." } }),
+      { status: 401, headers: { "content-type": "application/json" } }));
+    render(<Conversation />);
+    await write(user, "Quel est le total ?");
+    expect(await screen.findByTestId("assistant-error")).toHaveTextContent("Reconnectez votre compte ChatGPT.");
+    expect(screen.getByRole("button", { name: "Toute la conversation" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "Ouvrir Mon profil" })).toBeVisible();
+  });
+
+  it("names the reading while it runs, and keeps only a reading that failed once answered", async () => {
+    const user = userEvent.setup();
+    let stream: ReadableStreamDefaultController<Uint8Array> | null = null;
+    const events = new NodeReadableStream<Uint8Array>({ start(controller) { stream = controller; } });
+    const send = async (event: unknown) => stream!.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+    ask.mockResolvedValueOnce(new Response(events as ReadableStream<Uint8Array>));
+    render(<Conversation />);
+    await write(user, "Quel est le total ?");
+    expect(await screen.findByText("L’assistant répond…")).toBeVisible();
+
+    await act(() => send({ type: "tool_started", callId: "c1", name: "lire_devis", activity: "Lecture du devis" }));
+    expect(await screen.findByText("Lecture du devis…")).toBeVisible();
+    expect(screen.queryByText("L’assistant répond…")).not.toBeInTheDocument();
+
+    await act(async () => {
+      await send({ type: "tool_finished", callId: "c1", ok: true });
+      await send({ type: "done", error: null, message: { ...message("r5", "assistant", "Le total est de 100,00 €."), activity: [
+        { name: "lire_devis", activity: "Lecture du devis", ok: true },
+        { name: "lire_piece", activity: "Lecture d’une pièce du dossier", ok: false },
+      ] } });
+      stream!.close();
+    });
+    expect(await screen.findByText("Le total est de 100,00 €.")).toBeVisible();
+    expect(screen.queryByTestId("assistant-reading")).not.toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Lectures refusées" })).toHaveTextContent(/^Lecture d’une pièce du dossier \(refusée\)$/);
+    expect(screen.queryByText(/Lecture du devis/)).not.toBeInTheDocument();
+  });
+
+  it("says the source and its cost under the field, opens « Réglages IA » from it, and gives the keys' hint", async () => {
+    const user = userEvent.setup();
+    render(<Conversation />);
+    const source = await screen.findByRole("button", { name: /^Clé API · .+ au plus par message · Réglages IA$/ });
+    expect(screen.getByText("Entrée envoie · Maj Entrée, à la ligne")).toBeInTheDocument();
+    await user.click(source);
+    expect(await screen.findByRole("dialog", { name: "Réglages IA" })).toBeVisible();
   });
 });

@@ -42,26 +42,38 @@
   --surface: var(--brand-canvas);
   --surface-subtle: #f5f4ee;
 
-  /* The assistant's chatbox and the workbook's composer: a floating panel of the atelier register, paper and ink. The
-     accent (its sparkle, its counts, its links and its send button) is the brand's blue: the screen under it keeps its
-     one ink action. Text pairs, WCAG AA: text 17.5:1 on the surface, 15.6:1 on a control, 16.4:1 on a card; muted
-     6.3:1, 5.6:1 and 5.9:1; accent 10.9:1 on the surface, its text 10.9:1 on it (13.8:1 on hover). */
+  /* The assistant's panel and the workbook's composer: a floating panel of the atelier register, the canvas paper with
+     a hairline, its field white. Its one ink control at rest is the round send button (and the voice's stop); a card
+     adds at most its own ink action (--action-primary). The accent, the brand's blue, is for what points somewhere:
+     links, sources, the dot of an answer waiting. Text pairs, WCAG AA: text 17.5:1 on the surface, 15.6:1 on a control,
+     18.9:1 on the field; muted 6.3:1, 5.6:1 and 6.7:1; accent 10.9:1 on the surface, 12.0:1 on the field; the send
+     button's text 17.5:1 on ink (16.0:1 on hover). */
   --workbook-composer-surface: var(--surface);
   --workbook-composer-control: var(--muted);
+  --workbook-composer-field: #ffffff;
   --workbook-composer-border: var(--border);
   --workbook-composer-text: var(--foreground);
   --workbook-composer-muted: var(--muted-foreground);
-  --workbook-composer-send: var(--brand-accent);
-  --workbook-composer-send-hover: var(--brand-blue-dark);
-  --workbook-composer-send-text: var(--on-dark);
+  --workbook-composer-accent: var(--brand-accent);
+  --workbook-composer-accent-hover: var(--brand-blue-dark);
   /* A figure the member changed, in an assistant card. */
-  --workbook-composer-send-soft: color-mix(in oklab, var(--workbook-composer-send) 22%, transparent);
-  /* Assistant cards: paper with a hairline, as the board's « fiche »; their bands are parted by a finer rule. A card's
-     one writing gesture is the ink action (--action-primary): the accent stays for its links and figures. */
+  --workbook-composer-accent-soft: color-mix(in oklab, var(--workbook-composer-accent) 22%, transparent);
+  --workbook-composer-send: var(--action-primary);
+  --workbook-composer-send-hover: var(--action-primary-hover);
+  --workbook-composer-send-text: var(--action-primary-foreground);
+  /* Assistant cards: the panel's paper with a hairline, as the board's « fiche »; their bands are parted by a finer
+     rule. */
   --workbook-composer-card: var(--workbook-composer-surface);
   --workbook-composer-rule: var(--border-subtle);
-  /* A card's lines stop at a comfortable measure in a wider panel: the panel's width on the tool screens. */
-  --assistant-card-max-inline-size: 35rem;
+  /* The assistant's panel is at most this wide (the board's 560 px), and its cards' lines stop there. */
+  --assistant-panel-max-inline-size: 35rem;
+  --assistant-card-max-inline-size: var(--assistant-panel-max-inline-size);
+  /* The room a page's end keeps under its last line for the assistant at rest: its panel opened on one question (header,
+     a short answer, the page's actions, the field and its status line) and the ground around it. Constant, so the page
+     neither grows nor moves when the assistant opens or folds. */
+  --assistant-page-end-room: 17rem;
+  /* Under 64rem a 44 px target around the 24 px tag of the field's label: what it overhangs above and under the tag. */
+  --assistant-tag-target-overhang: calc((2.75rem - 1.5rem) / 2);
 
   /* Layout reserves: room kept for a docked or absolutely placed element, not spacing steps. */
   --reserve-dialog-close: 3.5rem;
@@ -271,6 +283,8 @@
 
   /* Stacking scale of what stays in the page. UI SDK popups open in the top layer, above all of it. */
   --z-sticky: 30;
+  /* The assistant floating over the page: above what sticks, under the header and the drawers. */
+  --z-assistant: 40;
   --z-topbar: 50;
   --z-drawer: 60;
   --z-dialog: 100;
@@ -341,11 +355,12 @@
 
 /* The top offset is what the header covers now, for what sticks or is fixed under it. What the browser scrolls
    to (focus, anchors) always stops a header lower: scrolling up brings the header back over that place. It also
-   stops above the bottom band, which never leaves. */
+   stops above the bottom band, which never leaves, and above the assistant floating there (--assistant-scroll-room,
+   set while it floats over the page). */
 :root:has([data-app-shell]) {
   --shell-top-offset: var(--shell-bar-height);
   scroll-padding-block-start: var(--shell-bar-height);
-  scroll-padding-block-end: var(--shell-bottom-offset);
+  scroll-padding-block-end: calc(var(--shell-bottom-offset) + var(--assistant-scroll-room, 0px));
 }
 
 /* Scrolling the page down hides the header (useHeaderHiddenOnScroll): what stuck under it takes its place. */
@@ -566,6 +581,7 @@
   --foreground: #f8fafc;
 
   --dashboard-context-action: var(--surface-subtle);
+  --workbook-composer-field: var(--surface-subtle);
   --primary: #e2e8f0;
   --primary-foreground: #0f172a;
 

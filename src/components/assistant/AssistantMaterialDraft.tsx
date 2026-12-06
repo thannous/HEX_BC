@@ -29,7 +29,7 @@ const FIELDS: ReadonlyArray<MaterialLineField | "quantity"> = [
   { key: "dimension", label: "Dimension", max: 80 },
 ];
 /** The ui controls drawn in the chatbox's colours. */
-const COMPOSER_CONTROLS = "[--border:var(--workbook-composer-border)] [--input:var(--workbook-composer-border)] [--border-strong:var(--workbook-composer-muted)] [--surface:var(--workbook-composer-surface)] [--surface-subtle:var(--workbook-composer-control)] [--foreground:var(--workbook-composer-text)] [--muted-foreground:var(--workbook-composer-muted)] [--subtle-foreground:var(--workbook-composer-muted)] [--primary:var(--workbook-composer-send)] [--destructive:var(--workbook-composer-text)] [--danger:var(--workbook-composer-text)]";
+const COMPOSER_CONTROLS = "[--border:var(--workbook-composer-border)] [--input:var(--workbook-composer-border)] [--border-strong:var(--workbook-composer-muted)] [--surface:var(--workbook-composer-surface)] [--surface-subtle:var(--workbook-composer-control)] [--foreground:var(--workbook-composer-text)] [--muted-foreground:var(--workbook-composer-muted)] [--subtle-foreground:var(--workbook-composer-muted)] [--primary:var(--workbook-composer-accent)] [--destructive:var(--workbook-composer-text)] [--danger:var(--workbook-composer-text)]";
 const control = "h-8 px-2 text-sm";
 /** A select keeps room on its end for its chevron. */
 const selectControl = "h-8 ps-2 pe-8 text-sm";
@@ -423,7 +423,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                         <span className="min-w-0 break-words @max-[28rem]:hidden">{row.line.dimension}</span>
                         <span className="typo-data whitespace-nowrap text-end">
                           {struck ? <s className="me-2 text-(--workbook-composer-muted)">{struck}</s> : null}
-                          <span className={cn(struck && "rounded-tag bg-(--workbook-composer-send-soft) px-2")}>{row.quantity || "—"}</span>
+                          <span className={cn(struck && "rounded-tag bg-(--workbook-composer-accent-soft) px-2")}>{row.quantity || "—"}</span>
                         </span>
                         <span className="min-w-0 break-words">{row.line.unit}</span>
                       </button>

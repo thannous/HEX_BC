@@ -1,6 +1,6 @@
 "use client";
 
-import { History, Minus, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, History, Maximize2, Minimize2, Plus, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import {
@@ -12,13 +12,17 @@ import { IconButton } from "@/components/ui/icon-button";
 import type { AssistantThread } from "@/lib/assistant/threads-server";
 import { cn } from "@/lib/utils";
 
-const HEADER_CONTROL = "text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text)";
+/** The conversation's log, which the header's « Toute la conversation » shows whole or folds to its last answer. */
+export const CONVERSATION_LOG_ID = "mergeone-assistant-conversation";
+const HEADER_CONTROL ="text-(--workbook-composer-muted) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text) max-lg:size-11";
 
 /**
- * The chatbox's header: the conversation's title, the affaire's conversations (absent outside an affaire), a new
- * conversation, what the page adds (the workbook's way in and out) and the fold. The chatbox's name is its region's.
+ * The panel's header, in both its sizes: the conversation's title (a title, not a product's name), the affaire's
+ * conversations (absent outside an affaire), a new conversation, what the page adds (the workbook's way in and out),
+ * the whole conversation or back to one question, and the fold. The panel's name is its region's.
  */
-export function AssistantConversationHeader({ title, conversations, busy, canStartNew, onNew, actions, onCollapse, hidden, docked }: {
+export function AssistantConversationHeader({ title, conversations, busy, canStartNew, onNew, actions, expanded, onExpand, onCollapse,
+  hidden, docked }: {
   title: string;
   conversations: {
     threads: AssistantThread[]; threadId: string | null;
@@ -31,6 +35,9 @@ export function AssistantConversationHeader({ title, conversations, busy, canSta
   canStartNew: boolean;
   onNew(): void;
   actions?: ReactNode;
+  /** The whole conversation is shown, else the last answer above the field; null when the panel offers no choice. */
+  expanded: boolean | null;
+  onExpand(expanded: boolean): void;
   onCollapse(): void;
   hidden: boolean;
   docked: boolean;
@@ -38,12 +45,12 @@ export function AssistantConversationHeader({ title, conversations, busy, canSta
   const [confirming, setConfirming] = useState(false);
   const threadId = conversations?.threadId ?? null;
   return (
-    <header hidden={hidden} className={cn("flex min-w-0 items-center gap-1 border-b border-(--workbook-composer-border) py-1 pe-2 ps-4 text-(--workbook-composer-text)",
-      docked && "sticky top-0 z-10 bg-(--workbook-composer-surface)")}>
-      <p className="me-auto min-w-0 truncate font-semibold" title={title}>{title}</p>
+    <header hidden={hidden} className={cn("flex min-w-0 shrink-0 items-center gap-1 py-1 pe-1 ps-4 text-(--workbook-composer-text)",
+      expanded && "border-b border-(--workbook-composer-rule)", docked && "sticky top-0 z-10 bg-(--workbook-composer-surface)")}>
+      <p className={cn("m-0 me-auto min-w-0 truncate", expanded ? "font-semibold" : "text-xs text-(--workbook-composer-muted)")} title={title}>{title}</p>
       {conversations ? (
         <DropdownMenu onOpenChange={(open) => { if (!open) setConfirming(false); }}>
-          <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label="Conversations de l’affaire"
+          <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Conversations de l’affaire"
             disabled={busy} className={HEADER_CONTROL} data-testid="assistant-conversations" />}>
             <History aria-hidden="true" />
           </DropdownMenuTrigger>
@@ -73,10 +80,15 @@ export function AssistantConversationHeader({ title, conversations, busy, canSta
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
-      <IconButton label="Nouvelle conversation" icon={<Plus aria-hidden="true" />} disabled={busy || !canStartNew} onClick={onNew}
+      <IconButton size="icon" label="Nouvelle conversation" icon={<Plus aria-hidden="true" />} disabled={busy || !canStartNew} onClick={onNew}
         className={HEADER_CONTROL} data-testid="assistant-new-thread" />
       {actions}
-      <IconButton label="Réduire l’assistant" icon={<Minus aria-hidden="true" />} onClick={onCollapse} className={HEADER_CONTROL} />
+      {expanded === null ? null : (
+        <IconButton size="icon" label="Toute la conversation" aria-expanded={expanded} aria-controls={CONVERSATION_LOG_ID}
+          icon={expanded ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />} onClick={() => onExpand(!expanded)}
+          className={HEADER_CONTROL} data-testid="assistant-expand" />
+      )}
+      <IconButton size="icon" label="Réduire l’assistant" icon={<ChevronDown aria-hidden="true" />} onClick={onCollapse} className={HEADER_CONTROL} />
     </header>
   );
 }

@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
+import { loadAssistantAiOptions } from "@/app/dashboard/_actions/assistant";
 import { RowExclusions } from "@/components/products/costing-workbook/RowExclusions";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -137,6 +138,45 @@ it("answers Ctrl+J beside an open sheet that leaves the page usable, and leaves 
   await user.keyboard("{Control>}j{/Control}");
   expect(chatbox()).not.toBeVisible();
   unmount();
+});
+
+it("floats folded as a pill on a page without a tool frame, and says on it, in words, that an answer waits", async () => {
+  const user = userEvent.setup();
+  const preferences = { model: "fixture-model", reasoningEffort: null };
+  vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: { defaultSource: "personal_api_key", keyConnectionId: "fixture-key",
+    sources: { personal_api_key: { available: true, message: "", preferences,
+      models: [{ id: preferences.model, name: "Fixture", reasoningEfforts: [], defaultReasoningEffort: null }] } } } });
+  let answer: (response: Response) => void = () => {};
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((done) => { answer = done; })));
+  // A member of its own: the AI options the other tests read stay theirs.
+  render(<DashboardAssistantWorkspace userId="fixture-member" tenantId="fixture-tenant"><WorkbookPage loaded={false} /></DashboardAssistantWorkspace>);
+  const pill = screen.getByRole("button", { name: "Demander à l’assistant" });
+  expect(pill).toHaveAttribute("aria-expanded", "false");
+
+  await user.click(pill);
+  const chatbox = screen.getByRole("region", { name: "Assistant MergeOne" });
+  expect(chatbox).toBeVisible();
+  expect(pill).not.toBeVisible();
+  const field = within(chatbox).getByRole("textbox", { name: "Votre message à l’assistant" });
+  await user.type(field, "Quels articles sont en double ?");
+  await waitFor(() => expect(within(chatbox).getByRole("button", { name: "Envoyer" })).toBeEnabled());
+  await user.type(field, "{Enter}");
+  expect(await within(chatbox).findByText("L’assistant répond…")).toBeVisible();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(pill).toHaveFocus());
+
+  // The answer ends while the assistant is folded: its pill and the header's button say so, until it opens.
+  await act(async () => answer(new Response(`data: ${JSON.stringify({ type: "done", error: null, message: {
+    id: "r1", role: "assistant", status: "complete", content: "Deux articles.", activity: [], errorCode: null, createdAt: "2026-12-01T10:00:00.000Z",
+  } })}\n\n`)));
+  await waitFor(() => expect(pill).toHaveAccessibleDescription("Une réponse attend"));
+  expect(screen.getByTestId("assistant-toggle")).toHaveAccessibleDescription("Une réponse attend");
+  await user.click(pill);
+  expect(within(chatbox).getByText("Deux articles.")).toBeVisible();
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(pill).toHaveFocus());
+  expect(pill).not.toHaveAccessibleDescription();
+  vi.unstubAllGlobals();
 });
 
 it("opens the analysis of the workbook from the page's own button, the assistant closed (lot 4b)", async () => {

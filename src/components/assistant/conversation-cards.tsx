@@ -7,6 +7,7 @@ import { assistantActionChips, type AssistantActionChip } from "@/lib/assistant/
 import type { EstimateLineDetail } from "@/lib/assistant/line-card";
 import type { SendBlockersReading } from "@/lib/estimates/send-blockers";
 
+import { ReadingLine, USER_BUBBLE } from "./AssistantAnswer";
 import { AssistantCctpCard } from "./AssistantCctpCard";
 import { AssistantLineCard } from "./AssistantLineCard";
 import { AssistantPricingRoundCard } from "./AssistantPricingRoundCard";
@@ -21,7 +22,6 @@ const EXPLAIN_QUESTION = "Explique le calcul de cette ligne";
 const READ_FAILED = "Le calcul de cette ligne n’a pas pu être lu.";
 const SEND_QUESTION = "Qu’est-ce qui bloque l’envoi ?";
 const SEND_READ_FAILED = "Le contrôle d’envoi n’a pas pu être lu.";
-const userBubble = "w-fit max-w-[85%] space-y-1 self-end rounded-control bg-(--workbook-composer-control) px-2 py-2 text-sm leading-reading";
 
 /**
  * A card asked from the page's action (a line calculation, what blocks the send): the question bubble and its card.
@@ -202,9 +202,9 @@ export function useConversationCards({ userId, tenantId, pathname, conversation,
   function items({ canAsk, askAside }: { canAsk: boolean; askAside(question: string): void }): ConversationCardItem[] {
     const entryItems = (entry: CardEntry): ConversationCardItem[] => {
       const question: ConversationCardItem = { key: entry.id + ":question", assistant: false, after: entry.after,
-        node: <div className={userBubble}><p className="whitespace-pre-wrap break-words">{entry.kind === "line" ? EXPLAIN_QUESTION : SEND_QUESTION}</p></div> };
+        node: <div className={USER_BUBBLE}><p className="m-0 whitespace-pre-wrap break-words">{entry.kind === "line" ? EXPLAIN_QUESTION : SEND_QUESTION}</p></div> };
       if (!entry.result) return [question, { key: entry.id, assistant: false, after: entry.after,
-        node: <p className="text-xs text-muted-foreground">{entry.kind === "line" ? "Lecture du calcul enregistré…" : "Lecture du contrôle d’envoi…"}</p> }];
+        node: <div className="px-2"><ReadingLine text={entry.kind === "line" ? "Lecture du calcul enregistré…" : "Lecture du contrôle d’envoi…"} /></div> }];
       if (!entry.result.ok) return [question, { key: entry.id, assistant: true, after: entry.after,
         node: <p role="alert" className="text-sm leading-reading">{entry.result.message}</p> }];
       if (entry.kind === "send") return [question, { key: entry.id, assistant: true, after: entry.after, node: (

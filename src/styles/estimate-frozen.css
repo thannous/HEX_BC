@@ -176,7 +176,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2) var(--space-6);
-  margin-top: var(--space-2);
+  /* The room a page keeps for the assistant floating over it stands before the band it floats above (assistant.css). */
+  margin-top: calc(var(--space-2) + var(--assistant-page-end, 0px));
   padding: 0 0 0 var(--space-4);
   border: 1px solid var(--slate-200);
   border-radius: var(--radius-control);
@@ -271,7 +272,7 @@
   :root:has(.estimate-totals-footer) {
     /* The totals footer's own room. */
     --estimate-totals-footer-room: 5.5rem;
-    scroll-padding-block-end: calc(var(--shell-bottom-offset) + var(--estimate-totals-footer-room));
+    scroll-padding-block-end: calc(var(--shell-bottom-offset) + var(--estimate-totals-footer-room) + var(--assistant-scroll-room, 0px));
   }
 }
 

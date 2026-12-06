@@ -370,6 +370,9 @@ it("reads what blocks the send at the click, once per gesture, and draws its car
   vi.mocked(readEstimateSendBlockersFromPage).mockReturnValue(new Promise((done) => { resolve = done; }));
   render(<Panel interaction={base({ estimateTools: { ...tools(), sendBlockers: { count: 2 } } })} />);
   const actions = screen.getByRole("group", { name: "Actions de la page" });
+  // Three actions in the row, nearest to the selection first: the send's check waits behind « +1 ».
+  expect(within(actions).queryByRole("button", { name: "Ce qui bloque l’envoi 2" })).not.toBeInTheDocument();
+  await user.click(within(actions).getByRole("button", { name: "1 autre action" }));
   const chip = within(actions).getByRole("button", { name: "Ce qui bloque l’envoi 2" });
 
   await user.click(chip);
@@ -402,7 +405,9 @@ it("shows the send chip without a count until the editor has read the check, and
   const user = userEvent.setup();
   vi.mocked(readEstimateSendBlockersFromPage).mockRejectedValue(new TypeError("Failed to fetch"));
   render(<Panel interaction={base({ estimateTools: { ...tools(), sendBlockers: { count: null } } })} />);
-  const chip = within(screen.getByRole("group", { name: "Actions de la page" })).getAllByRole("button").at(-1)!;
+  const actions = screen.getByRole("group", { name: "Actions de la page" });
+  await user.click(within(actions).getByRole("button", { name: "1 autre action" }));
+  const chip = within(actions).getAllByRole("button").at(-2)!;
   expect(chip).toHaveTextContent(/^Ce qui bloque l’envoi$/);
 
   // The preload could not be read: the click reads the check itself and says, in the conversation, that it failed.
@@ -463,8 +468,8 @@ it("adds a written answer of the voice to the conversation once, keeps only it w
   await waitFor(() => expect(screen.getByRole("button", { name: "Réduire l’assistant" })).toBeVisible());
   expect(log).toHaveTextContent("Question écrite");
   expect(within(log).getAllByText("Offre à 84 euros préparée.")).toHaveLength(1);
-  // Its readings stay with it once the session is over.
-  expect(within(log).getByRole("list", { name: "Lectures de la voix" })).toHaveTextContent("Lecture de la ligne sélectionnée");
+  // Its readings were said, one line at a time, while it spoke: none stays once the session is over.
+  expect(log).not.toHaveTextContent("Lecture de la ligne sélectionnée");
   expect(JSON.parse(sessionStorage.getItem(storageKey)!)).toContainEqual(expect.objectContaining({ text: "Offre à 84 euros préparée.", voice: true }));
 
   await user.type(screen.getByRole("textbox", { name: "Votre message à l’assistant" }), "Et ensuite ?{Enter}");
@@ -512,6 +517,7 @@ it("reads a line's calculation once at a time, whatever the clicks during the re
   vi.mocked(readSelectedEstimateLineFromPage).mockReturnValue(new Promise((done) => { resolve = done; }));
   render(<Panel interaction={base({ estimateTools: { ...tools(), sendBlockers: { count: 2 } } })} />);
   const explain = screen.getByRole("button", { name: "Expliquer ce calcul" });
+  await user.click(screen.getByRole("button", { name: "1 autre action" }));
   const send = screen.getByRole("button", { name: "Ce qui bloque l’envoi 2" });
   // From the keyboard: the chip keeps the focus and says it is busy, without becoming disabled.
   explain.focus();

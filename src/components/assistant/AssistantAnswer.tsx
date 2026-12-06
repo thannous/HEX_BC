@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Check, X } from "lucide-react";
+import { X } from "lucide-react";
 
-import { Spinner } from "@/components/ui/spinner";
 import { affaireIntakeFileUrl } from "@/lib/affaires/intake";
 import { splitAssistantText } from "@/lib/assistant/client-stream";
 import { assistantPageDestinationLink } from "@/lib/assistant/page-context";
 import type { AssistantActivity } from "@/lib/assistant/threads-server";
+import { cn } from "@/lib/utils";
 
 /**
  * An answer with its citations. A cited line opens in the estimate it belongs
@@ -17,11 +17,12 @@ import type { AssistantActivity } from "@/lib/assistant/threads-server";
  * answer read. While the answer is written, or if it was kept on screen without
  * the server's word, they stay plain text.
  */
-export function AnswerText({ text, streaming, projectId, verified, planProof, pageGuide }: {
+export function AnswerText({ text, streaming, projectId, verified, planProof, pageGuide, className }: {
   text: string; streaming: boolean; projectId?: string; verified: boolean; planProof?: boolean; pageGuide?: boolean;
+  className?: string;
 }) {
   return (
-    <p className="whitespace-pre-wrap break-words text-sm leading-reading text-foreground">
+    <p className={cn("m-0 whitespace-pre-wrap break-words text-sm leading-reading text-foreground", className)}>
       {splitAssistantText(text, streaming).map((part, index) => {
         if (part.type === "text") return part.value;
         if (part.type === "line") {
@@ -63,23 +64,49 @@ export function AnswerText({ text, streaming, projectId, verified, planProof, pa
   );
 }
 
-/** The reads an answer made, each with whether it succeeded, and the one running while it is written. */
-export function ActivityList({ activity, running, label }: { activity: AssistantActivity[]; running?: string | null; label?: string }) {
-  if (activity.length === 0 && !running) return null;
+/** The user's question in the conversation: a Sable block at the end side. */
+export const USER_BUBBLE = "flex w-fit max-w-[85%] flex-col gap-1 self-end rounded-control bg-(--workbook-composer-control) p-2 text-sm leading-reading text-(--workbook-composer-text)";
+
+/**
+ * While the assistant reads: one quiet line naming the reading (« Lecture du devis… »), else that it answers. It takes
+ * the place of a list of readings: once the answer is there, nothing of it stays (`FailedReadings` keeps what failed).
+ */
+export function ReadingLine({ text }: { text: string }) {
   return (
-    <ul aria-label={label} className="space-y-1 text-xs text-muted-foreground" data-testid="assistant-activity">
-      {activity.map((entry, index) => (
+    <p className="m-0 flex min-w-0 items-center gap-2 text-xs text-(--workbook-composer-muted)" data-testid="assistant-reading">
+      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-(--workbook-composer-muted)" />
+      <span className="min-w-0 truncate">{text}</span>
+    </p>
+  );
+}
+
+/** The readings of an answer that failed, said under it once answered; those that worked leave no trace. */
+export function FailedReadings({ activity }: { activity: readonly AssistantActivity[] }) {
+  const failed = activity.filter((entry) => !entry.ok);
+  if (!failed.length) return null;
+  return (
+    <ul aria-label="Lectures refusées" className="m-0 flex list-none flex-col gap-1 p-0 text-xs text-(--workbook-composer-muted)"
+      data-testid="assistant-activity">
+      {failed.map((entry, index) => (
         <li key={`${entry.name}-${index}`} className="flex items-center gap-2">
-          {entry.ok ? <Check aria-hidden="true" className="size-3" /> : <X aria-hidden="true" className="size-3" />}
-          <span>{entry.activity}{entry.ok ? "" : " (refusée)"}</span>
+          <X aria-hidden="true" className="size-3 shrink-0" />
+          <span>{entry.activity} (refusée)</span>
         </li>
       ))}
-      {running ? (
-        <li className="flex items-center gap-2">
-          <Spinner className="size-3" aria-label="En cours" />
-          <span>{running}…</span>
-        </li>
-      ) : null}
+    </ul>
+  );
+}
+
+/** The sources under an answer, in the figures' type (mono 12): each opens the document at its page. */
+export function AnswerSources({ sources }: { sources: readonly { href: string; label: string }[] }) {
+  if (!sources.length) return null;
+  return (
+    <ul aria-label="Sources" className="m-0 flex list-none flex-wrap items-center gap-x-4 gap-y-1 p-0">
+      {sources.map(({ href, label }) => <li key={href} className="min-w-0">
+        <Link href={href} className="typo-data text-(--workbook-composer-accent) underline underline-offset-2 hover:text-(--workbook-composer-accent-hover) max-lg:inline-flex max-lg:min-h-11 max-lg:items-center">
+          {label}
+        </Link>
+      </li>)}
     </ul>
   );
 }

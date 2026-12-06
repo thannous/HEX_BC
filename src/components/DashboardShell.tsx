@@ -475,7 +475,7 @@ export function DashboardShell({
             id="dashboard-main-content"
             tabIndex={-1}
             data-density={density}
-            className="min-w-0 min-h-0 flex-1 pb-[var(--assistant-dock-reserve,0px)] focus:outline-none"
+            className="min-w-0 min-h-0 flex-1 focus:outline-none"
           >
             {isToolWorkspace ? (
               // Tool mode: the screen owns the whole height between the shell bars; its panels scroll, never the page.

@@ -1,5 +1,18 @@
-/* The active voice control of the chatbox: its five bars rise and fall while the assistant speaks. */
+/* The active voice control of the assistant: its bars rise and fall while the assistant speaks. */
 @keyframes assistant-voice-wave {
   0%, 100% { transform: scaleY(0.45); }
   50% { transform: scaleY(1); }
+}
+
+/* Where the assistant floats over a page (everywhere but a tool screen's canvas, whose frame gives it a place), the
+   page's end keeps room for it at rest, so that its last line can be read above the pill or the panel opened on one
+   question. The room is constant: the page neither grows nor scrolls when the assistant opens or folds. A page with a
+   band stuck to its bottom (a sticky action bar, the estimate's totals) keeps the room above that band, which the
+   assistant floats over. */
+:root:has([data-assistant-floating]):not(:has([data-workspace])) {
+  --assistant-page-end: var(--assistant-page-end-room);
+}
+
+#dashboard-main-content:not(:has([data-page-bottom-band])) {
+  padding-block-end: var(--assistant-page-end, 0px);
 }

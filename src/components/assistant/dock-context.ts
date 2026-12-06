@@ -75,6 +75,13 @@ type DockContext = {
   setWorkspacePlace(value: HTMLElement | null): void;
   setWorkspaceEntry(value: HTMLElement | null): void;
   setWorkbookStatus(value: WorkbookStatus | null): void;
+  /**
+   * Whether the assistant is open, followed without a new context value (a tool screen's frame under 64rem counts it
+   * among its sheets), and how the frame folds it, the focus left where it is.
+   */
+  subscribeOpen?(listener: () => void): () => void;
+  isOpen?(): boolean;
+  fold?(): void;
   /** Opens the assistant on the analysis of the workbook the import page holds. */
   openWorkbook(): void;
 };

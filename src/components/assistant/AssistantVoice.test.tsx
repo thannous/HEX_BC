@@ -226,13 +226,12 @@ it("ends the running session and clears its bar when its key changes, keeping th
   expect(screen.queryByRole("button", { name: "Arrêter la voix" })).not.toBeInTheDocument();
 });
 
-it("keeps voice disabled without a key and explains it on hover", async () => {
-  const user = userEvent.setup();
-  render(<Conversation options={planOnly} />);
-  expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeDisabled();
-  await user.hover(screen.getByTestId("assistant-voice-unavailable"));
-  expect(await screen.findByRole("tooltip")).toHaveTextContent("La voix est disponible uniquement avec une clé API OpenAI.");
+it("shows no microphone when the source does not allow the voice: without an API key", () => {
+  const { rerender } = render(<Conversation options={planOnly} />);
+  expect(screen.queryByRole("button", { name: "Démarrer la voix" })).not.toBeInTheDocument();
   expect(connectAssistantVoice).not.toHaveBeenCalled();
+  rerender(<Conversation options={withKey} />);
+  expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeEnabled();
 });
 
 it("never shows a stopped session again when its page comes back", async () => {

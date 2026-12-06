@@ -39,3 +39,16 @@ export function useIsWideViewport(): boolean {
     getServerSnapshot,
   );
 }
+
+// Where the shell and the tool frame turn their side parts into sheets and bars (the shell's 64rem).
+const NARROW_VIEWPORT_QUERY = "(width < 64rem)";
+const narrowViewportStore = createMediaQueryStore(NARROW_VIEWPORT_QUERY);
+
+/** Whether the window is narrower than 64rem; false on the server. */
+export function useIsNarrowViewport(): boolean {
+  return useSyncExternalStore(
+    narrowViewportStore.subscribe,
+    narrowViewportStore.getSnapshot,
+    getServerSnapshot,
+  );
+}
