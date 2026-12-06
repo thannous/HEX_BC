@@ -159,8 +159,8 @@ if (!existsSync(liveProbePath)) test("ASSIST04 the assistant reads a dossier PDF
     const answer = panel.getByTestId("assistant-message-assistant");
     await expect(answer).toHaveAttribute("data-status", "complete", DEV_SERVER_WORK);
     await expect(answer).toContainText("Le CCTP impose du cuivre écroui DN20 CCTP-ARMY.pdf, p. 2.");
-    await expect(answer.getByTestId("assistant-activity")).toContainText("Liste des pièces du dossier");
-    await expect(answer.getByTestId("assistant-activity")).toContainText("Lecture d’une pièce du dossier");
+    // Once answered, the readings that worked leave no trace under the answer; a refused one stays said (below).
+    await expect(answer.getByTestId("assistant-activity")).toHaveCount(0);
     // The page it read is a link under the document's own name; the page it never read is plain text, marked as such.
     const citation = answer.getByTestId("assistant-document-link");
     await expect(citation).toHaveCount(1);

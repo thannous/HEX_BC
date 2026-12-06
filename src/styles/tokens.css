@@ -46,8 +46,8 @@
      a hairline, its field white. Its one ink control at rest is the round send button (and the voice's stop); a card
      adds at most its own ink action (--action-primary). The accent, the brand's blue, is for what points somewhere:
      links, sources, the dot of an answer waiting. Text pairs, WCAG AA: text 17.5:1 on the surface, 15.6:1 on a control,
-     18.9:1 on the field; muted 6.3:1, 5.6:1 and 6.7:1; accent 10.9:1 on the surface, 12.0:1 on the field; the send
-     button's text 17.5:1 on ink (16.0:1 on hover). */
+     18.4:1 on the field; muted 6.3:1, 5.6:1 and 6.6:1; accent 10.9:1 on the surface (13.8:1 on hover), 11.5:1 on the
+     field; the send button's text 17.5:1 on ink (12.6:1 on hover). */
   --workbook-composer-surface: var(--surface);
   --workbook-composer-control: var(--muted);
   --workbook-composer-field: #ffffff;

@@ -3311,7 +3311,8 @@
 
 .estimate-editor-workspace .estimate-totals-footer {
   gap: var(--space-2) var(--space-4);
-  margin-top: var(--space-4);
+  /* With the room the page keeps for the assistant, before the band it floats above (assistant.css). */
+  margin-top: calc(var(--space-4) + var(--assistant-page-end, 0px));
   padding-inline-start: var(--space-4);
   border-radius: var(--radius-card);
   box-shadow: none;

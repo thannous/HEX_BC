@@ -385,9 +385,10 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     await ui.app.open(`/dashboard/estimates/${ids.versionId}/edit`);
     const question = "Quel est le total de ce devis ?";
     const panel = await openProjectAssistant(screen);
+    // The status line under the field: the source as a quiet button, named after it, that opens « Réglages IA ».
     const settings = screen.getByRole("region", "Assistant MergeOne", { exact: true })
-      .getByRole("button", "Réglages IA", { exact: true });
-    // Source, model and effort share the chatbox's one round settings menu.
+      .getByRole("button", /^(?:.+ · )?Réglages IA$/);
+    // Source, model and effort share the assistant's one settings menu.
     await settings.click();
     const settingsMenu = screen.getByRole("dialog", "Réglages IA", { exact: true });
     await expect(settingsMenu.getByLabel("Source d’IA", { exact: true })).toHaveValue("chatgpt_plan", DEV_SERVER_WORK);
@@ -399,8 +400,10 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     const answer = panel.getByTestId("assistant-message-assistant");
     await expect(answer).toContainText(`Le total HT du devis est de ${total}.`, DEV_SERVER_WORK);
     await expect(answer).toHaveAttribute("data-status", "complete");
-    await expect(answer.getByTestId("assistant-activity")).toContainText("Lecture du devis");
-    await expect(answer.getByTestId("assistant-activity")).toContainText("Lecture des lignes du devis");
+    // Once answered, the readings that worked leave no trace (what they were is saved, read below).
+    await expect(answer.getByTestId("assistant-activity")).toHaveCount(0);
+    // The panel opened on one question: the whole conversation shows the question above its answer.
+    await panel.getByRole("button", "Toute la conversation", { exact: true }).click();
     await expect(panel.getByTestId("assistant-message-user")).toHaveText(question);
     // The page behind the docked panel stays usable: the editor's own toolbar still answers.
     await expect(screen.getByTestId("estimate-page-toolbar-more-actions-button")).toBeEnabled();
@@ -581,7 +584,7 @@ if (!existsSync(liveProbePath)) test("ASSIST02 takeoff review reads its job and 
     const answer = panel.getByTestId("assistant-message-assistant");
     await expect(answer).toContainText("Tuyauterie cuivre DN20 : 12.5 m", DEV_SERVER_WORK);
     await expect(answer).toHaveAttribute("data-status", "complete");
-    await expect(answer.getByTestId("assistant-activity")).toContainText("Lecture du métré");
+    await expect(answer.getByTestId("assistant-activity")).toHaveCount(0);
     const screenshot = await app.screenshot("assistant-takeoff-answer");
     await ui.app.open(`/dashboard/estimates/${other.versionId}/edit`);
     await openProjectAssistant(screen);
@@ -737,9 +740,8 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     await ui.app.open("/dashboard/affaires");
     await screen.getByTestId("assistant-toggle").click();
     await expect(assistant.getByText("Forfait ChatGPT", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-    await expect(start).toBeDisabled();
-    await assistant.getByTestId("assistant-voice-unavailable").hover();
-    await expect(screen.getByRole("tooltip")).toHaveText("La voix est disponible uniquement avec une clé API OpenAI.");
+    // Without an API key the source does not allow the voice: no microphone.
+    await expect(start).toHaveCount(0);
     expect(sources).toEqual([]);
 
     const readPage = () => browser.evaluate(async () => await (window as Window & {
