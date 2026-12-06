@@ -15,7 +15,8 @@ import {
 } from "@/lib/assistant/threads-server";
 import { ApiError, conflict } from "@/lib/http/api-response";
 
-type Result<T> = { ok: true; data: T } | { ok: false; message: string };
+/** `gone`: what was asked for does not exist (any more) for this member, a conversation deleted in another tab say. */
+type Result<T> = { ok: true; data: T } | { ok: false; message: string; gone?: true };
 
 const id = z.string().uuid();
 
@@ -28,7 +29,8 @@ async function result<T>(read: () => Promise<T>): Promise<Result<T>> {
     if (!(error instanceof ApiError) && !(error instanceof z.ZodError)) {
       console.error("assistant_action_failed", error instanceof Error ? error.name : "unknown");
     }
-    return { ok: false, message: error instanceof ApiError ? error.message : "L’assistant est momentanément indisponible." };
+    if (error instanceof ApiError) return { ok: false, message: error.message, ...(error.status === 404 ? { gone: true as const } : {}) };
+    return { ok: false, message: "L’assistant est momentanément indisponible." };
   }
 }
 

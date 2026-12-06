@@ -47,7 +47,9 @@ export function AssistantConversationHeader({ title, conversations, busy, canSta
   return (
     <header hidden={hidden} className={cn("flex min-w-0 shrink-0 items-center gap-1 py-1 pe-1 ps-4 text-(--workbook-composer-text)",
       expanded && "border-b border-(--workbook-composer-rule)", docked && "sticky top-0 z-10 bg-(--workbook-composer-surface)")}>
-      <p className={cn("m-0 me-auto min-w-0 truncate", expanded ? "font-semibold" : "text-xs text-(--workbook-composer-muted)")} title={title}>{title}</p>
+      {/* The conversation's name, as the panel's heading: a reader finds it, and goes to it, by its question. */}
+      <h2 className={cn("m-0 me-auto min-w-0 truncate text-sm font-normal", expanded ? "font-semibold" : "text-xs text-(--workbook-composer-muted)")}
+        title={title} data-testid="assistant-title">{title}</h2>
       {conversations ? (
         <DropdownMenu onOpenChange={(open) => { if (!open) setConfirming(false); }}>
           <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Conversations de l’affaire"

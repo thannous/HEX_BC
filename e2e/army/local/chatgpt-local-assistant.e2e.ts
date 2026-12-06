@@ -435,13 +435,14 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     await expect(ui.browser).toHaveURL(new RegExp(`focusItemId=${line.id}`));
     await ui.browser.reload();
     await openProjectAssistant(screen);
-    const title = browser.locator("#mergeone-assistant header p");
+    // The panel's heading is the conversation's name.
+    const title = (name: string) => panel.getByRole("heading", name, { exact: true });
     await expect(panel.getByTestId("assistant-message-assistant")).toContainText(`Le total HT du devis est de ${total}.`, DEV_SERVER_WORK);
-    await expect(title).toHaveText(question);
+    await expect(title(question)).toBeVisible();
     // A new conversation, then the affaire's conversations: the first one is found again by its question.
     await panel.getByTestId("assistant-new-thread").click();
     await expect(panel.getByTestId("assistant-message-assistant")).toHaveCount(0);
-    await expect(title).toHaveText("Nouvelle conversation");
+    await expect(title("Nouvelle conversation")).toBeVisible();
     await panel.getByTestId("assistant-conversations").click();
     await screen.getByRole("menuitem", question, { exact: true }).click();
     await expect(panel.getByTestId("assistant-message-assistant")).toContainText(`Le total HT du devis est de ${total}.`, DEV_SERVER_WORK);
@@ -980,6 +981,8 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     const write = async (question: string) => {
       const field = assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true });
       await field.fill(question);
+      // Entrée waits for the affaire's conversation, as « Envoyer » does: send once it can take the question.
+      await expect(assistant.getByRole("button", "Envoyer", { exact: true })).toBeEnabled(DEV_SERVER_WORK);
       await field.press("Enter");
     };
     await ui.app.open(`/dashboard/estimates/${versionId}/edit`);
@@ -1725,6 +1728,7 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
   const field = assistant.getByRole("textbox", "Votre message à l’assistant", exact);
   const write = async (question: string) => {
     await field.fill(question);
+    await expect(assistant.getByRole("button", "Envoyer", exact)).toBeEnabled(DEV_SERVER_WORK);
     await field.press("Enter");
   };
   const roundCard = (title: string) => assistant.getByRole("article", `Tournée de chiffrage · ${title}`, exact);
@@ -1931,9 +1935,9 @@ if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste de
       await expect(citation).toHaveAttribute("href", proofUrl);
     };
     await ask("B", "actuelle");
-    // The affaire's conversation is named after its first question.
-    const title = browser.locator("#mergeone-assistant header p");
-    await expect(title).toHaveText("ASSIST13-B Pourquoi 28 ?", work);
+    // The affaire's conversation is named after its first question: the panel's heading.
+    const title = (name: string) => panel.getByRole("heading", name, { exact: true });
+    await expect(title("ASSIST13-B Pourquoi 28 ?")).toBeVisible(work);
 
     const choosePlanRevision = (choice: "right" | "distinct") => {
       const revisions = JSON.stringify([{ left: { document_id: plan.fileId, content_hash: plan.digest },
@@ -1952,7 +1956,7 @@ if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste de
     await newThread();
     await ask("C", "à revoir");
     await expect(message).toContainText(`Le plan ${replacement} est retenu dans la préparation.`);
-    await expect(title).toHaveText("ASSIST13-C Pourquoi 28 ?");
+    await expect(title("ASSIST13-C Pourquoi 28 ?")).toBeVisible();
     const shot = await app.screenshot("assistant-reprise-metre-indice-c");
 
     // Headless Chromium downloads inline PDFs instead of loading its viewer in the new tab.

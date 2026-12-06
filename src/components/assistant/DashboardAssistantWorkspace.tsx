@@ -592,7 +592,14 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
             className={cn("flex flex-col overflow-y-auto overscroll-contain rounded-card border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-sm leading-reading text-(--workbook-composer-text) shadow-md",
               docked ? "max-h-(--assistant-dock-max-block-size)"
                 : "max-h-[calc(100dvh-var(--shell-bar-height)-var(--assistant-keyboard-inset))] max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:pb-[env(safe-area-inset-bottom)] lg:max-h-[calc(100dvh-var(--shell-bar-height)-max(var(--shell-bottom-offset),var(--assistant-band-top,0px))-2*var(--space-2))]")}
-            onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) collapse(); }}>
+            // Escape in a popup of the panel (the conversations menu, « Réglages IA ») is the popup's: from inside it, through the
+            // portal, or from its trigger while it is open.
+            onKeyDown={(event) => {
+              const from = event.target as Element;
+              if (event.key !== "Escape" || event.defaultPrevented || !event.currentTarget.contains(from)) return;
+              if (from.closest("[aria-haspopup][aria-expanded='true']")) return;
+              collapse();
+            }}>
             {/* A sheet's grip, as the frame's other sheets under 64rem. */}
             {floating ? <span aria-hidden="true" className="mx-auto mt-2 block h-1 w-9 shrink-0 rounded-full bg-(--border-strong) lg:hidden" /> : null}
             {/* The material draft card, in the conversation, as the other cards of the assistant. */}

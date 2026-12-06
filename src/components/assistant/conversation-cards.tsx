@@ -44,7 +44,11 @@ type CctpEntry = { id: string; pathname: string; conversation: string; after: st
 type FollowedEntry = { id: string; pathname: string; conversation: string; after: string | null };
 
 /** A card of the conversation, placed after the message it followed (`null`: before any message). */
-export type ConversationCardItem = { key: string; assistant: boolean; after: string | null; node: ReactNode };
+export type ConversationCardItem = {
+  key: string; assistant: boolean; after: string | null; node: ReactNode;
+  /** A card of the page's running workflow shown in another conversation than its own: after its last message. */
+  trailing?: true;
+};
 
 /**
  * The cards the page's actions draw in the conversation, without the model: a line's saved calculation, what blocks
@@ -195,8 +199,11 @@ export function useConversationCards({ userId, tenantId, pathname, conversation,
   const cctpMemory = cctpCard ? cctpMemories.get(cctpCard.memoryKey) : undefined;
   const shownCctp = cctpCard?.pathname === pathname && cctpCard.conversation === conversation && cctpCard.versionId === contextVersion
     && cctpMemory ? cctpCard : null;
-  const shownTakeoff = takeoff && takeoffCard?.pathname === pathname && takeoffCard.conversation === conversation ? takeoffCard : null;
-  const shownRound = round && roundCard?.pathname === pathname && roundCard.conversation === conversation ? roundCard : null;
+  // The take-off review and the pricing round are the page's workflows: their card shows in whichever conversation is on
+  // screen while they run, in its place in its own conversation, after the last message in another.
+  const shownTakeoff = takeoff && takeoffCard?.pathname === pathname ? takeoffCard : null;
+  const shownRound = round && roundCard?.pathname === pathname ? roundCard : null;
+  const placed = (card: FollowedEntry) => card.conversation === conversation ? { after: card.after } : { after: null, trailing: true as const };
 
   /** The cards to draw, each after the message it followed; `askAside` writes a card's question without the draft. */
   function items({ canAsk, askAside }: { canAsk: boolean; askAside(question: string): void }): ConversationCardItem[] {
@@ -225,15 +232,24 @@ export function useConversationCards({ userId, tenantId, pathname, conversation,
         <AssistantCctpCard key={shownCctp.id} owner={{ userId, tenantId }} versionId={shownCctp.versionId} memory={cctpMemory}
           openReview={(report, focus) => interaction?.showWorkflow({ kind: "cctp", versionId: shownCctp.versionId, report, openFirst: false, focus })} />
       ) }] : []),
-      ...(shownTakeoff && takeoff ? [{ key: shownTakeoff.id, assistant: true, after: shownTakeoff.after,
+      ...(shownTakeoff && takeoff ? [{ key: shownTakeoff.id, assistant: true, ...placed(shownTakeoff),
         node: <AssistantTakeoffReviewCard controller={takeoff} /> }] : []),
-      ...(shownRound && round ? [{ key: shownRound.id, assistant: true, after: shownRound.after,
+      ...(shownRound && round ? [{ key: shownRound.id, assistant: true, ...placed(shownRound),
         node: <AssistantPricingRoundCard controller={round} /> }] : []),
     ];
   }
 
+  /** A question's local id became its saved one: the cards drawn after it keep their place. */
+  function rename(from: string, to: string) {
+    const moved = <Card extends { after: string | null }>(card: Card): Card => card.after === from ? { ...card, after: to } : card;
+    setEntries((current) => current.map(moved));
+    setCctpCard((current) => current && moved(current));
+    setTakeoffCard((current) => current && moved(current));
+    setRoundCard((current) => current && moved(current));
+  }
+
   return {
-    chips, run, items, round, takeoff, takeoffItemId: takeoffState.itemId,
+    chips, run, items, rename, round, takeoff, takeoffItemId: takeoffState.itemId,
     busy: reading ? (reading.kind === "line" ? "explain" as const : "send_blockers" as const) : null,
     /** Changes whenever a card is drawn, moved or read: the conversation scrolls to it. */
     anchor: [shownEntries.map(({ id, result }) => id + (result ? "+" : "")).join(","), shownCctp?.id, shownTakeoff?.id, shownRound?.id].join("|"),

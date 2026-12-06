@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, Paperclip, Square, Undo2, X } from "lucide-react";
 import { useRef, type FormEvent, type RefObject } from "react";
 
 import { AssistantAiSettingsMenu } from "@/components/ai/AssistantAiSettings";
@@ -24,12 +24,15 @@ const INK_ROUND = "size-9 shrink-0 rounded-full border-0 bg-(--workbook-composer
  * cost as a quiet button that opens « Réglages IA », and the keys' hint at its end, absent on a touch screen. The files
  * to send stand above the field. Entrée sends, Maj+Entrée goes to the line.
  */
-export function AssistantComposer({ voice, label, onRemoveLabel, labelButtonRef, input, onInput, inputRef, placeholder, files,
+export function AssistantComposer({ voice, label, onRemoveLabel, restorable, onRestoreLabel, labelButtonRef, input, onInput, inputRef, placeholder, files,
   onAddFiles, onRemoveFile, error, pending, canSend, onSubmit, onStop, droppable, source, problem }: {
   voice: VoiceControls;
   /** What the next message is about, or none (MergeOne's help). */
   label: { level: string; label: string } | null;
   onRemoveLabel(): void;
+  /** The label last removed, which the member can put back: its name. */
+  restorable: string | null;
+  onRestoreLabel(): void;
   labelButtonRef: RefObject<HTMLButtonElement | null>;
   input: string;
   onInput(value: string): void;
@@ -86,11 +89,16 @@ export function AssistantComposer({ voice, label, onRemoveLabel, labelButtonRef,
         <p className="m-0 text-xs text-(--workbook-composer-muted)">Les fichiers seront transmis à la source IA choisie avec ce message.</p>
       </> : null}
       <div className="flex min-w-0 flex-wrap items-end gap-x-2 rounded-control border border-(--workbook-composer-border) bg-(--workbook-composer-field) p-1 ps-2 focus-within:border-(--workbook-composer-muted)">
-        {label ? (
-          <span className="flex h-9 min-w-0 max-w-[45%] shrink-0 items-center max-lg:h-11">
-            <AssistantContextLabel key={label.level} label={label.label} onRemove={onRemoveLabel} buttonRef={labelButtonRef} />
-          </span>
-        ) : null}
+        <span className="flex h-9 min-w-0 max-w-[45%] shrink-0 items-center gap-1 max-lg:h-11">
+          {label ? <AssistantContextLabel key={label.level} label={label.label} onRemove={onRemoveLabel} buttonRef={labelButtonRef} />
+            // The board's « Aucune étiquette »: nothing of the page goes with the message, MergeOne's help answers.
+            : <span className="truncate text-xs text-(--workbook-composer-muted)" data-testid="assistant-no-label">L’aide de MergeOne répond</span>}
+          {restorable ? (
+            <IconButton type="button" size="icon-xs" label={`Remettre ${restorable}`} icon={<Undo2 aria-hidden="true" className="size-3" />}
+              onClick={onRestoreLabel}
+              className="size-6 shrink-0 rounded-tag text-(--workbook-composer-muted) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text) max-lg:size-11" />
+          ) : null}
+        </span>
         <Textarea ref={inputRef} rows={1} value={input} onChange={(event) => onInput(event.target.value)}
           aria-label="Votre message à l’assistant" data-testid="assistant-input" placeholder={placeholder} maxLength={4000}
           // 16 px under 64rem, so that a phone does not zoom the page on focus.

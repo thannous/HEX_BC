@@ -22,8 +22,13 @@ const FIRST = "first";
 type Shown = { projectId: string; threadId: string | null; key: string };
 
 export type AssistantThreads = {
-  /** The affaire the page is about; `null` outside an affaire (the tab keeps the conversation), `undefined` while it is read. */
+  /**
+   * The affaire whose conversation is shown; `null` outside an affaire (the tab keeps the conversation), `undefined` while
+   * the page's affaire is read and none was shown before.
+   */
   projectId: string | null | undefined;
+  /** The page's affaire is still being read: the affaire shown may not be the page's, and nothing is asked meanwhile. */
+  resolving: boolean;
   /** Its conversations, most recent first. */
   threads: AssistantThread[];
   /** Why the page's affaire or its conversations could not be read. */
@@ -34,8 +39,12 @@ export type AssistantThreads = {
   /** The first question of a new conversation was saved, opening this conversation. */
   started(thread: AssistantThread): void;
   remove(threadId: string): Promise<{ ok: true } | { ok: false; message: string }>;
-  /** Reads the list again: a question changed its order, or a conversation changed elsewhere. */
+  /** The conversation no longer exists (deleted in another tab): it is forgotten, and a new one is shown. */
+  forget(threadId: string): void;
+  /** Reads the list again: a question changed its order, a conversation changed elsewhere, a read failed. */
   refresh(): void;
+  /** Reads the list again and gives it, when it is the list of the affaire shown. */
+  reload(): Promise<AssistantThread[] | null>;
 };
 
 /** The conversation last open in this tab, by affaire: the panel opens on it again, after a reload or on another page. */
@@ -73,8 +82,14 @@ export function useAssistantThreads({ userId, tenantId, context }: {
     : ["assistant-conversations", userId, tenantId, known ?? "estimate:" + (context.kind === "estimate" ? context.versionId : "")];
   const list = useSWR(swrKey, () => loadAssistantConversations(context), { revalidateOnFocus: false });
   const read = list.data?.ok ? list.data.data : undefined;
-  const projectId = known === null ? null : known ?? (read === undefined ? undefined : read?.projectId ?? null);
+  const resolved = known === null ? null : known ?? (read === undefined ? undefined : read?.projectId ?? null);
   const failure = list.data && !list.data.ok ? list.data.message : list.error ? CONNECTION_FAILED : null;
+  // While an estimate's affaire is read, the affaire last shown to this member stays: an answer being written in its
+  // conversation goes on. The conversation changes only once the read names another affaire.
+  const member = JSON.stringify([userId, tenantId]);
+  const [last, setLast] = useState<{ member: string; projectId: string | null } | null>(null);
+  if (resolved !== undefined && (last?.member !== member || last.projectId !== resolved)) setLast({ member, projectId: resolved });
+  const projectId = resolved !== undefined ? resolved : last?.member === member && last.projectId ? last.projectId : undefined;
 
   // Another affaire, member or company opens on the conversation last open for it in this tab, else on a new one.
   const owner = JSON.stringify([userId, tenantId, projectId ?? null]);
@@ -94,6 +109,7 @@ export function useAssistantThreads({ userId, tenantId, context }: {
   }
   return {
     projectId,
+    resolving: resolved === undefined,
     threads: read && read.projectId === projectId ? read.threads : [],
     failure,
     threadId: shown?.threadId ?? null,
@@ -105,13 +121,22 @@ export function useAssistantThreads({ userId, tenantId, context }: {
       show({ ...shown, threadId: thread.id });
       void list.mutate();
     },
+    forget(threadId) {
+      if (shown?.threadId === threadId) select(null);
+      void list.mutate();
+    },
     async remove(threadId) {
       const removed = await removeAssistantThread(threadId).catch(() => ({ ok: false as const, message: CONNECTION_FAILED }));
-      if (!removed.ok) return removed;
+      // Deleted meanwhile in another tab: it is gone, as asked.
+      if (!removed.ok && !("gone" in removed && removed.gone)) return { ok: false, message: removed.message };
       if (shown?.threadId === threadId) select(null);
       void list.mutate();
       return { ok: true };
     },
     refresh() { void list.mutate(); },
+    async reload() {
+      const data = await list.mutate().catch(() => undefined);
+      return data?.ok && data.data && data.data.projectId === projectId ? data.data.threads : null;
+    },
   };
 }

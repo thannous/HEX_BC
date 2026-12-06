@@ -1,9 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Paperclip } from "lucide-react";
-import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { z } from "zod";
+import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { loadAssistantThread } from "@/app/dashboard/_actions/assistant";
 import { assistantTurnSettings, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
@@ -13,9 +11,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings } from "@/lib/ai/request-settings";
 import { readAssistantStream } from "@/lib/assistant/client-stream";
-import {
-  assistantContextLabels, assistantLabelContext, assistantPageSelection, type AssistantContextLevel,
-} from "@/lib/assistant/context-label";
+import type { AssistantContextLevel } from "@/lib/assistant/context-label";
 import { assistantPageForPath, assistantPageTool } from "@/lib/assistant/page-context";
 import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import { ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSessionContext, type WorkbookSnapshot } from "@/lib/assistant/session-context";
@@ -25,45 +21,36 @@ import {
 } from "@/lib/assistant/session-files";
 import { ASSISTANT_TAKEOFF_DECISION_TOOL } from "@/lib/assistant/takeoff-decision-contract";
 import { assistantThreadTitle } from "@/lib/assistant/thread-title";
-import type { AssistantActivity, AssistantMessage } from "@/lib/assistant/threads-server";
+import type { AssistantActivity } from "@/lib/assistant/threads-server";
 import { voiceWorkflowEventSchema, type VoiceStart } from "@/lib/assistant/voice-contract";
 import { assistantWorkflowScope } from "@/lib/assistant/workflow-contract";
 import { isZeroReliabilityCriterion } from "@/lib/catalogue/workbook-reliability-filter";
 import { cn } from "@/lib/utils";
 
-import { AnswerSources, AnswerText, FailedReadings, ReadingLine, USER_BUBBLE } from "./AssistantAnswer";
+import { AnswerText, ReadingLine } from "./AssistantAnswer";
 import { AssistantActionChips } from "./AssistantChips";
 import { AssistantComposer } from "./AssistantComposer";
 import { AssistantConversationHeader, CONVERSATION_LOG_ID } from "./AssistantConversationHeader";
 import { useAssistantVoice, type VoiceAnswer } from "./AssistantVoice";
 import { useConversationCards } from "./conversation-cards";
+import { conversationItems } from "./conversation-items";
 import { AssistantInteractionContext } from "./interaction-context";
 import { useAssistantThreads } from "./use-assistant-threads";
+import { useContextLabel } from "./use-context-label";
+import {
+  findSavedQuestion, MESSAGE_READINGS_MAX, MESSAGE_TEXT_MAX, savedMessage, useConversationStore, type ConversationMessage,
+} from "./use-conversation-store";
 import { type HomeAssistantAnswer, useHomeAssistantTool } from "./use-home-assistant-tool";
 
-const activitySchema = z.object({ name: z.string().max(200), activity: z.string().max(200), ok: z.boolean() });
-const storedMessage = z.object({
-  id: z.string(), role: z.enum(["user", "assistant"]), text: z.string().max(60_000), contextKey: z.string().max(500),
-  status: z.enum(["complete", "interrupted", "failed"]).optional(), errorCode: z.string().max(80).nullable().optional(),
-  activity: z.array(activitySchema).max(24).optional(),
-  sources: z.array(z.object({ label: z.string(), href: z.string().regex(/^\/dashboard(?:\/|$)/) })).max(8).optional(),
-  projectId: z.uuid().optional(), planProof: z.literal(true).optional(), pageGuide: z.literal(true).optional(),
-  /** Kept on screen without the server's word on it: its citations stay text. */
-  local: z.literal(true).optional(),
-  fileNames: z.array(z.string().max(180)).max(ASSISTANT_MAX_FILES).optional(),
-  /** A written answer of the voice: shown in the conversation, never saved nor sent back to the model as history. */
-  voice: z.boolean().optional(),
-  /** The readings the voice made for that answer. */
-  activities: z.array(z.string().max(200)).max(24).optional(),
-});
-export type ConversationMessage = z.infer<typeof storedMessage>;
-type Failure = { code: string; message: string; retryable: boolean };
+export type { ConversationMessage } from "./use-conversation-store";
+type Failure = { code: string; message: string; retryable: boolean; reread?: () => void };
 
-const MAX_SAVED_MESSAGES = 24;
-const CONNECTION_FAILED = "La connexion à l’assistant a échoué. Vérifiez votre réseau, puis réessayez.";
 /** Codes whose fix is in the profile page: the ChatGPT account, its model or its allowance. */
 const PROFILE_CODES = new Set(["AI_AUTH_REQUIRED", "AI_NOT_CONFIGURED", "AI_QUOTA", "AI_RATE_LIMIT", "AI_REQUEST_REJECTED"]);
 const NEW_CONVERSATION = "Nouvelle conversation";
+const SENT_UNANSWERED = "La question est enregistrée, mais sa réponse n’est pas arrivée.";
+const GONE = "Cette conversation n’existe plus : une nouvelle conversation est ouverte.";
+const STILL_READING = "La conversation de l’affaire se charge : envoyez dans un instant.";
 
 function encodeFile(file: File): Promise<{ name: string; base64: string }> {
   return new Promise((resolve, reject) => {
@@ -79,25 +66,7 @@ function encodeFile(file: File): Promise<{ name: string; base64: string }> {
   });
 }
 
-function readMessages(key: string): ConversationMessage[] {
-  try {
-    const parsed = z.array(storedMessage).max(MAX_SAVED_MESSAGES).safeParse(JSON.parse(sessionStorage.getItem(key) ?? "[]"));
-    return parsed.success ? parsed.data : [];
-  } catch {
-    return [];
-  }
-}
-
 const read = (activity: AssistantActivity[] | undefined, name: string) => activity?.some((entry) => entry.ok && entry.name === name) || undefined;
-
-/** A saved message of an affaire's conversation, as the conversation shows it. */
-function savedMessage(message: AssistantMessage, projectId: string): ConversationMessage {
-  return {
-    id: message.id, role: message.role, text: message.content, contextKey: "", status: message.status, errorCode: message.errorCode,
-    activity: message.activity, projectId, planProof: read(message.activity, ASSISTANT_TAKEOFF_DECISION_TOOL),
-    pageGuide: read(message.activity, assistantPageTool.name),
-  };
-}
 
 /** Whether a card's anchor names a card shown: it lists their ids, parted by « | ». */
 const holdsCard = (anchor: string) => /[^|,+]/.test(anchor);
@@ -106,7 +75,10 @@ const holdsCard = (anchor: string) => /[^|,+]/.test(anchor);
  * The assistant's one conversation, anchored in what the member works on. Inside an affaire (its pages, its estimates,
  * its material requests) it is saved with the affaire, the same on all its pages, and the server reads its history; out
  * of an affaire the tab keeps it. The field's label says what the next message is about: the page's selection, the
- * screen, the affaire, or nothing (MergeOne's help); the member removes it to widen the question.
+ * screen, the affaire, or nothing (MergeOne's help); the member removes it to widen the question, and puts it back.
+ *
+ * A question belongs to the conversation it was asked in: what arrives for it once another conversation is shown is
+ * dropped, the server keeping its words. Only what arrives live is announced, once: a conversation read is not.
  *
  * It opens on one question: the last answer held to a few lines above the field. It shows the whole conversation when
  * the member asks for it, or when what arrived cannot be read in a line: a card, a refusal that asks for a gesture.
@@ -149,21 +121,39 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const [tabGeneration, setTabGeneration] = useState(0);
   const conversation = threads.projectId === null ? `tab:${tabGeneration}` : threads.key;
   const store = threads.projectId === undefined ? null : saved ? `saved:${saved.projectId}:${threads.key}` : `tab:${storageKey}:${tabGeneration}`;
-  const [messages, setMessages] = useState<ConversationMessage[]>([]);
-  const [restored, setRestored] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  // The conversation shown, as a question's late effects read it: set once the change is drawn.
+  const shownStore = useRef(store);
+  useEffect(() => { shownStore.current = store; });
   const [input, setInput] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [draft, setDraft] = useState<{ text: string; activity: AssistantActivity[]; running: string | null } | null>(null);
   const [workbookAction, setWorkbookAction] = useState<{ messageId: string; snapshot: WorkbookSnapshot; criterion: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const keepNotice = useRef(false);
   const [announcement, setAnnouncement] = useState("");
   const controller = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const labelButton = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
+  const messagesStore = useConversationStore({ store, storageKey, projectId: saved?.projectId ?? null, threadId: saved?.threadId ?? null,
+    onShow() {
+      // Another conversation: the answer still written for the one left stops, its words kept by the server.
+      controller.current?.abort();
+      setFailure(null);
+      setWorkbookAction(null);
+      if (keepNotice.current) keepNotice.current = false;
+      else setNotice(null);
+    },
+    onGone(threadId) {
+      keepNotice.current = true;
+      setNotice(GONE);
+      setAnnouncement(GONE);
+      threads.forget(threadId);
+    },
+  });
+  const messages = messagesStore.messages;
   const registerCardSlot = interaction?.materialCardSlot;
   const materialCardSlot = useCallback((element: HTMLElement | null) => registerCardSlot?.(element), [registerCardSlot]);
   const shown = visible && !covered;
@@ -172,30 +162,11 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const [expanded, setExpanded] = useState(false);
   const [wasVisible, setWasVisible] = useState(visible);
 
-  // What the next message is about: the label shown, most precise first. A removal holds until the page, its selection
-  // or the labels it offers change.
   const routePage = assistantPageForPath(pathname);
-  const selection = assistantPageSelection(context, routePage, interaction?.selection);
-  const labels = assistantContextLabels({ context, page: routePage, selection, projectId: threads.projectId });
-  const removalKey = JSON.stringify([pathname, selection?.lineId ?? null, labels.map(({ level }) => level)]);
-  const [removal, setRemoval] = useState({ key: removalKey, count: 0 });
-  const label = labels[removal.key === removalKey ? removal.count : 0] ?? null;
-  const level = label?.level ?? null;
-  const turnContext = assistantLabelContext(level, context, threads.projectId);
+  const label = useContextLabel({ context, page: routePage, pathname, selection: interaction?.selection, projectId: threads.projectId, inputRef });
+  const { level, context: turnContext } = label;
   const contextKey = JSON.stringify(turnContext);
   const onPage = level === "selection" || level === "screen";
-  // After a removal the focus stays in the composer: on the next label's button, else in the message field. Moved as the
-  // removal is drawn, before anything typed next can land on the removed button.
-  const refocus = useRef(false);
-  function removeLabel() {
-    refocus.current = true;
-    setRemoval({ key: removalKey, count: (removal.key === removalKey ? removal.count : 0) + 1 });
-  }
-  useLayoutEffect(() => {
-    if (!refocus.current) return;
-    refocus.current = false;
-    (labelButton.current ?? inputRef.current)?.focus({ preventScroll: true });
-  }, [removal]);
 
   const tabHistory = (before?: string) => {
     const index = before ? messages.findIndex(({ id }) => id === before) : -1;
@@ -208,7 +179,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   // The composer never belongs to the voice session: a new key connection, page, label or conversation ends the session, not the draft.
   const voice = useAssistantVoice({
     enabled: shown, sessionKey: JSON.stringify([pathname, contextKey, options?.keyConnectionId, conversation]), options,
-    blocked: Boolean(shared?.pending || draft || loading),
+    blocked: Boolean(shared?.pending || draft || messagesStore.loading),
     input: { userId, tenantId, scope: { context: turnContext, ...(saved ? { conversation: saved } : {}) },
       history: saved ? [] : tabHistory(), page: onPage ? routePage : undefined },
     follows: level === "selection" ? "selection" : level === "screen" ? "screen" : "nothing",
@@ -217,61 +188,21 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const cards = useConversationCards({ userId, tenantId, pathname, conversation, contextVersion: assistantWorkflowScope(context, routePage).versionId,
     lastMessageId: messages.at(-1)?.id ?? null });
 
-  // Each conversation is read from where it lives: the tab's from the tab, an affaire's from the server. An answer still
-  // being written belongs to the conversation it was asked in: leaving it stops the answer, whose words the server keeps.
-  const threadId = saved?.threadId ?? null;
-  // Read again only when another conversation is shown: its first question being saved does not change it.
-  const open = useEffectEvent((): (() => void) | undefined => {
-    controller.current?.abort();
-    setFailure(null);
-    setWorkbookAction(null);
-    // While the page's affaire is read, no conversation is shown: the tab's would not be the page's.
-    if (!store) {
-      setMessages([]);
-      return;
-    }
-    if (!store.startsWith("saved:")) {
-      setMessages(readMessages(storageKey));
-      setRestored(store);
-      return;
-    }
-    setMessages([]);
-    if (threadId === null || !saved) return;
-    const { projectId } = saved;
-    let cancelled = false;
-    setLoading(true);
-    void loadAssistantThread(threadId).then((result) => {
-      if (cancelled) return;
-      setLoading(false);
-      if (result.ok) setMessages(result.data.messages.map((message) => savedMessage(message, projectId)));
-      else setFailure({ code: "LOAD_FAILED", message: result.message, retryable: false });
-    }, () => {
-      if (cancelled) return;
-      setLoading(false);
-      setFailure({ code: "LOAD_FAILED", message: CONNECTION_FAILED, retryable: false });
-    });
-    return () => { cancelled = true; setLoading(false); };
-  });
-  useEffect(() => open(), [store]);
-  useEffect(() => {
-    if (restored !== store || !store?.startsWith("tab:")) return;
-    try { sessionStorage.setItem(storageKey, JSON.stringify(messages.slice(-MAX_SAVED_MESSAGES))); } catch { /* Keep the conversation in memory. */ }
-  }, [messages, restored, store, storageKey]);
-  // Leaving the chatbox stops the answer being written.
-  useEffect(() => () => controller.current?.abort(), []);
+  // What could not be read is read again when the member opens the assistant again.
+  const [openedFor, setOpenedFor] = useState(visible);
+  if (openedFor !== visible) {
+    setOpenedFor(visible);
+    if (visible && threads.failure) threads.refresh();
+    if (visible && messagesStore.failure) messagesStore.retry();
+  }
   useEffect(() => {
     if (shown) inputRef.current?.focus({ preventScroll: true });
   }, [shown]);
 
-  const append = (current: ConversationMessage[], ...added: ConversationMessage[]) => {
-    const next = [...current, ...added];
-    return saved ? next : next.slice(-MAX_SAVED_MESSAGES);
-  };
-
   function addVoiceAnswer({ id, text, activities }: VoiceAnswer) {
-    setMessages((current) => current.some((message) => message.id === "voice:" + id) ? current
-      : append(current, { id: "voice:" + id, role: "assistant" as const, text: text.slice(0, 60_000), contextKey, voice: true,
-        ...(activities.length ? { activities: activities.slice(0, 24).map((reading) => reading.slice(0, 200)) } : {}) }));
+    messagesStore.update(store, (current) => current.some((message) => message.id === "voice:" + id) ? current
+      : [...current, { id: "voice:" + id, role: "assistant" as const, text: text.slice(0, MESSAGE_TEXT_MAX), contextKey, voice: true,
+        ...(activities.length ? { activities: activities.slice(0, MESSAGE_READINGS_MAX).map((reading) => reading.slice(0, 200)) } : {}) }]);
   }
 
   function addFiles(selected: File[]) {
@@ -288,6 +219,13 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     setFiles(next);
   }
 
+  /** Why nothing can be asked yet in the affaire's conversation, said where the member looks; null when a question may leave. */
+  function held(): string | null {
+    if (threads.failure) return threads.failure;
+    if (threads.projectId === undefined || threads.resolving || messagesStore.loading) return STILL_READING;
+    return null;
+  }
+
   async function send(event: FormEvent) {
     event.preventDefault();
     if (controller.current) return;
@@ -300,22 +238,31 @@ export default function AssistantConversation({ context, userId, tenantId, visib
         setError("Ouvrez un classeur prêt à être analysé avant d’appliquer ce filtre.");
         return;
       }
-      setMessages((current) => append(current,
+      messagesStore.update(store, (current) => [...current,
         { id: crypto.randomUUID(), role: "user" as const, text: input.trim(), contextKey },
-        { id: crypto.randomUUID(), role: "assistant" as const, text: "L’aperçu « Fiabilité Excel à zéro » est ouvert.", contextKey }));
+        { id: crypto.randomUUID(), role: "assistant" as const, text: "L’aperçu « Fiabilité Excel à zéro » est ouvert.", contextKey }]);
       setInput("");
       setError(null);
       return;
     }
     const question = input.trim() || (files.length ? "Résume les fichiers joints." : "");
     if (!question || !ready || !textSettings) return;
+    // Entrée sends whatever the send button says: the affaire's conversation must be there to receive the question.
+    const why = held();
+    if (why) {
+      if (threads.failure) setExpanded(true);
+      else setError(why);
+      setAnnouncement(why);
+      return;
+    }
     await runTurn(question, textSettings);
   }
 
   /**
    * One written turn. From the composer, it sends the draft and its files; a question asked from a card (`aside`) or a
    * retry leaves them in place. Inside an affaire it names the conversation (`retry`: the question asked again); the
-   * server reads its history and saves the question and the answer.
+   * server reads its history and saves the question and the answer. Every late effect is for the conversation it was
+   * asked in (`home`): once another is shown, it is dropped.
    */
   async function runTurn(question: string, aiSettings: VoiceStart["aiSettings"],
     { toolSignal, aside = false, retry }: { toolSignal?: AbortSignal; aside?: boolean; retry?: ConversationMessage } = {}): Promise<HomeAssistantAnswer> {
@@ -323,9 +270,12 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     // No written question leaves while the voice runs: its progress would be hidden under the voice bar.
     if (voice.active) return { erreur: "Une session vocale est en cours : arrêtez la voix avant de poser une question écrite." };
     if (toolSignal?.aborted) return { erreur: "La question Web MCP a été interrompue." };
-    // Home's Web MCP question is the tab's, alone; an affaire's question waits for its affaire to be read.
+    // Home's Web MCP question is the tab's, alone; an affaire's question waits for its conversation.
     const target = toolSignal ? null : saved;
-    if (!toolSignal && threads.projectId === undefined) return { erreur: "La conversation de l’affaire n’est pas encore chargée." };
+    const why = toolSignal ? null : held();
+    if (why) return { erreur: why };
+    const home = store;
+    const here = () => shownStore.current === home;
     const request = new AbortController();
     controller.current = request;
     const signal = toolSignal ? AbortSignal.any([request.signal, toolSignal]) : request.signal;
@@ -337,11 +287,11 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     const fromComposer = !toolSignal && !aside && !retry;
     const attachments = fromComposer ? files : [];
     const history = toolSignal || target ? [] : tabHistory(retry?.id);
+    const known = new Set(messages.map(({ id }) => id));
+    const listed = threads.threads;
     let questionId = retry?.id ?? crypto.randomUUID();
-    if (!retry) {
-      setMessages((current) => append(current, { id: questionId, role: "user", text: question, contextKey: askedKey,
-        ...(attachments.length ? { fileNames: attachments.map((file) => assistantFileName(file.name)) } : {}) }));
-    }
+    const fileNames = attachments.length ? attachments.map((file) => assistantFileName(file.name)) : undefined;
+    if (!retry) messagesStore.update(home, (current) => [...current, { id: questionId, role: "user", text: question, contextKey: askedKey, ...(fileNames ? { fileNames } : {}) }]);
     if (fromComposer) {
       setInput("");
       setFiles([]);
@@ -349,6 +299,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     setDraft({ text: "", activity: [], running: null });
     setError(null);
     setFailure(null);
+    setNotice(null);
     setAnnouncement("L’assistant répond.");
     // The page's pricing round: a line it left before this question may be asked about again.
     if (!toolSignal) cards.round?.asked();
@@ -358,18 +309,24 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     let finished = false;
     let accepted = false;
     let outcome: HomeAssistantAnswer | undefined;
+    const fail = (next: Failure) => {
+      if (!here()) return;
+      setFailure(next);
+      setAnnouncement(next.message);
+    };
+    // The question goes back to the composer: never into another conversation's.
     const restoreDraft = () => {
       if (retry) return;
-      if (fromComposer) {
+      messagesStore.update(home, (current) => current.filter(({ id }) => id !== questionId));
+      if (fromComposer && here()) {
         setInput((current) => current || input);
         setFiles(attachments);
       }
-      setMessages((current) => current.filter(({ id }) => id !== questionId));
     };
     const keep = (status: "interrupted" | "failed") => {
       if (!written.trim() && !activity.length) return;
-      setMessages((current) => append(current, { id: crypto.randomUUID(), role: "assistant", text: written.trim(), contextKey: askedKey,
-        status, activity, local: true, ...(target ? { projectId: target.projectId } : {}) }));
+      messagesStore.update(home, (current) => [...current, { id: crypto.randomUUID(), role: "assistant", text: written.trim().slice(0, MESSAGE_TEXT_MAX),
+        contextKey: askedKey, status, activity: activity.slice(0, MESSAGE_READINGS_MAX), local: true, ...(target ? { projectId: target.projectId } : {}) }]);
     };
     try {
       const encoded = await Promise.all(attachments.map(encodeFile));
@@ -388,14 +345,23 @@ export default function AssistantConversation({ context, userId, tenantId, visib
         const body = await response.json().catch(() => null) as { error?: { message?: string; code?: string } } | null;
         const message = body?.error?.message ?? "La question n’a pas pu être envoyée.";
         const code = body?.error?.code ?? "AI_FAILED";
+        restoreDraft();
+        // The conversation was deleted in another tab: the question was not saved; a new conversation receives it.
+        if (response.status === 404 && target?.threadId) {
+          if (here()) {
+            keepNotice.current = true;
+            setNotice(GONE);
+            setAnnouncement(GONE);
+            threads.forget(target.threadId);
+          }
+          return { erreur: GONE };
+        }
         // Another question was asked in this conversation elsewhere: show it as it is now before any new retry.
         if (code === "ASSISTANT_RETRY_STALE" && target?.threadId) {
-          const reloaded = await loadAssistantThread(target.threadId).catch(() => null);
-          if (reloaded?.ok) setMessages(reloaded.data.messages.map((message) => savedMessage(message, target.projectId)));
+          const reloaded = await loadThread(target.threadId);
+          if (reloaded) messagesStore.replace(home, reloaded, target.projectId);
         }
-        restoreDraft();
-        setFailure({ code, message, retryable: Boolean(retry) && code !== "ASSISTANT_RETRY_STALE" });
-        setAnnouncement(message);
+        fail({ code, message, retryable: Boolean(retry) && code !== "ASSISTANT_RETRY_STALE" });
         if (response.status === 409) shared?.refresh();
         return { erreur: message };
       }
@@ -403,12 +369,14 @@ export default function AssistantConversation({ context, userId, tenantId, visib
         if (part.type === "started") {
           accepted = true;
           if (!target) return;
-          // The question as saved: its own identity, for a retry.
-          const savedQuestion = savedMessage(part.question, target.projectId);
-          const shown = questionId;
-          setMessages((current) => current.map((message) => message.id === shown ? { ...savedQuestion, fileNames: message.fileNames } : message));
+          // The question as saved: its own identity, for a retry; what this session showed of it, kept beside it.
+          const local = questionId;
           questionId = part.question.id;
-          if (part.thread) threads.started(part.thread);
+          messagesStore.remember(questionId, { fileNames });
+          messagesStore.update(home, (current) => current.map((message) => message.id === local
+            ? { ...savedMessage(part.question, target.projectId), fileNames: message.fileNames } : message));
+          cards.rename(local, questionId);
+          if (part.thread && here()) threads.started(part.thread);
         } else if (part.type === "text") {
           written += part.delta;
           setDraft({ text: written, activity, running: null });
@@ -422,28 +390,30 @@ export default function AssistantConversation({ context, userId, tenantId, visib
         } else if (part.type === "workflow") {
           // A preview the screen refuses (another one waits for the member) leaves the answer running.
           const preview = voiceWorkflowEventSchema.safeParse(part);
-          if (preview.success) interaction?.showWorkflow(preview.data.workflow);
+          if (preview.success && here()) interaction?.showWorkflow(preview.data.workflow);
         } else if (part.type === "done") {
           finished = true;
           const answerId = part.message?.id ?? crypto.randomUUID();
           const criterion = analysisSnapshot ? part.workbookExclusion : undefined;
-          if (analysisSnapshot && criterion) setWorkbookAction({ messageId: answerId, snapshot: analysisSnapshot, criterion });
+          if (analysisSnapshot && criterion && here()) setWorkbookAction({ messageId: answerId, snapshot: analysisSnapshot, criterion });
           const answer = part.message?.content || written.trim() || (criterion ? "Le critère d’exclusion est prêt." : "");
           const answered = part.message?.activity ?? activity;
+          if (part.sources?.length) messagesStore.remember(answerId, { sources: part.sources });
           if (answer || answered.length || part.sources?.length) {
-            setMessages((current) => append(current, { id: answerId, role: "assistant", text: answer.slice(0, 60_000), contextKey: askedKey,
+            messagesStore.update(home, (current) => [...current, { id: answerId, role: "assistant", text: answer.slice(0, MESSAGE_TEXT_MAX), contextKey: askedKey,
               status: part.message?.status ?? (part.error ? "failed" : "complete"), errorCode: part.message?.errorCode ?? null,
-              activity: answered.slice(0, 24), sources: part.sources?.length ? part.sources : undefined,
+              activity: answered.slice(0, MESSAGE_READINGS_MAX), sources: part.sources?.length ? part.sources : undefined,
               projectId: target?.projectId ?? part.projectId, ...(part.message ? {} : { local: true as const }),
-              planProof: read(answered, ASSISTANT_TAKEOFF_DECISION_TOOL), pageGuide: read(answered, assistantPageTool.name) }));
+              planProof: read(answered, ASSISTANT_TAKEOFF_DECISION_TOOL), pageGuide: read(answered, assistantPageTool.name) }]);
           }
           const ceiling = part.message?.errorCode === "AI_KEY_CEILING";
-          if (part.error) setFailure({ ...part.error, retryable: true });
-          setAnnouncement(part.error?.message ?? (ceiling ? ASSISTANT_CEILING_MESSAGE : "Réponse terminée."));
-          onAnswered?.();
           const refused = part.error?.message ?? (ceiling ? ASSISTANT_CEILING_MESSAGE : null);
+          if (part.error) fail({ ...part.error, retryable: true });
+          // Said once, as it arrives: the answer itself, or why there is none.
+          else if (here()) setAnnouncement(refused ?? (answer.trim() || "Réponse terminée."));
+          if (here()) onAnswered?.();
           outcome = refused ? { erreur: refused } : answer.trim()
-            ? { reponse: answer.slice(0, 60_000), liens: part.sources ?? [] }
+            ? { reponse: answer.slice(0, MESSAGE_TEXT_MAX), liens: part.sources ?? [] }
             : { erreur: "L’assistant n’a renvoyé aucune réponse." };
         }
       });
@@ -452,14 +422,24 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     } catch {
       const stopped = signal.aborted;
       if (!finished) keep(stopped ? "interrupted" : "failed");
+      // Before the server said it had the question, it may have saved it all the same: the conversation says so, and
+      // the draft goes back to the composer only if the question is not there.
+      if (!accepted && target && here()) {
+        const found = await findSavedQuestion({ threadId: target.threadId, question, known, before: listed, reload: threads.reload });
+        if (found && here()) {
+          if (!target.threadId) threads.started(found.thread);
+          messagesStore.remember(found.messages.findLast(({ role }) => role === "user")!.id, { fileNames });
+          messagesStore.replace(home, found.messages, target.projectId);
+          if (!stopped) fail({ code: "AI_FAILED", message: SENT_UNANSWERED, retryable: true });
+          else setAnnouncement("Réponse interrompue.");
+          return { erreur: SENT_UNANSWERED };
+        }
+      }
       // A question that never reached the server goes back to the composer; one it received stays, to be asked again.
       if (!accepted) restoreDraft();
-      if (stopped) setAnnouncement("Réponse interrompue.");
-      else {
-        const message = "L’envoi a été interrompu. Réessayez.";
-        setFailure({ code: "AI_FAILED", message, retryable: accepted || Boolean(retry) });
-        setAnnouncement(message);
-      }
+      if (stopped) {
+        if (here()) setAnnouncement("Réponse interrompue.");
+      } else fail({ code: "AI_FAILED", message: "L’envoi a été interrompu. Réessayez.", retryable: accepted || Boolean(retry) });
       return { erreur: stopped ? "La réponse a été interrompue." : "L’envoi a été interrompu. Réessayez." };
     } finally {
       controller.current = null;
@@ -487,7 +467,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     const open = blocked === "open" ? interaction?.materialDraftView?.() : undefined;
     return {
       page: routePage,
-      ...(contextVersion ? { selectedLineId: from === "selection" ? selection?.lineId ?? null : null } : {}),
+      ...(contextVersion ? { selectedLineId: from === "selection" ? label.selection?.lineId ?? null : null } : {}),
       ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
       ...(blocked ? { materialDraftBlocked: blocked } : {}), ...(open ? { materialDraft: open } : {}),
       ...(cards.takeoff ? { takeoffItemId: cards.takeoffItemId } : {}),
@@ -495,7 +475,8 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     };
   };
   const pending = draft !== null;
-  const canAsk = ready && !pending && !voice.active && !loading && threads.projectId !== undefined;
+  const loading = messagesStore.loading;
+  const canAsk = ready && !pending && !voice.active && held() === null;
   const lastQuestion = messages.findLast((message) => message.role === "user") ?? null;
   // A voice answer is shown for the page only: retrying follows the conversation's own last message.
   const lastMessage = messages.filter((message) => !message.voice).at(-1);
@@ -523,55 +504,24 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const firstQuestion = messages.find((message) => message.role === "user");
   const title = savedTitle ?? (firstQuestion ? assistantThreadTitle(firstQuestion.text) : NEW_CONVERSATION);
 
-  type Item = { key: string; assistant: boolean; node: ReactNode; answer?: boolean };
-  const cardItems = cards.items({ canAsk, askAside });
-  const shownIds = new Set(messages.map(({ id }) => id));
-  const items: Item[] = [...cardItems.filter(({ after }) => after === null || !shownIds.has(after))];
   // The whole conversation, or one question: then the last answer only, held to a few lines.
   const forced = covered || Boolean(interaction?.materialCardOpen);
   const full = forced || expanded;
-  for (const message of messages) {
-    items.push(message.role === "user" ? { key: message.id, assistant: false, node: (
-      <div className={USER_BUBBLE} data-testid="assistant-message-user">
-        {message.fileNames?.length ? <ul aria-label="Fichiers joints" className="m-0 flex list-none flex-col gap-1 p-0 text-xs text-(--workbook-composer-muted)">
-          {message.fileNames.map((name, index) => <li key={index} className="flex items-center gap-2 break-all">
-            <Paperclip aria-hidden="true" className="size-3 shrink-0" /> {name}
-          </li>)}
-        </ul> : null}
-        <p className="m-0 whitespace-pre-wrap break-words">{message.text}</p>
-      </div>
-    ) } : { key: message.id, assistant: true, answer: true, node: (
-      <div className="flex min-w-0 flex-col gap-1 px-2" data-testid="assistant-message-assistant" data-status={message.status ?? "complete"}>
-        {message.text ? <AnswerText text={message.text} streaming={false} projectId={message.projectId}
-          verified={Boolean(message.projectId) && !message.local} planProof={message.planProof} pageGuide={message.pageGuide}
-          className={full ? undefined : "line-clamp-4"} /> : null}
-        {message.sources?.length ? <AnswerSources sources={message.sources} /> : null}
-        {/* Once answered, only a reading that failed stays said; the voice's readings leave with its session. */}
-        {message.voice ? null : <FailedReadings activity={message.activity ?? []} />}
-        {workbookAction?.messageId === message.id && workbookAction.snapshot === workbookSnapshot ? (
-          <Button type="button" variant="outline" size="sm"
-            className="mt-1 self-start whitespace-normal rounded-full border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text)"
-            onClick={() => onWorkbookExclusion(workbookAction.snapshot, workbookAction.criterion)}>
-            Préparer l’analyse du classeur
-          </Button>
-        ) : null}
-        {message.status === "interrupted" ? <p className="m-0 text-xs text-(--workbook-composer-muted)">
-          {message.errorCode === "AI_KEY_CEILING" ? ASSISTANT_CEILING_MESSAGE : "Réponse interrompue."}
-        </p> : null}
-        {message.status === "failed" && !failure ? <p className="m-0 text-xs text-(--workbook-composer-muted)">Cette réponse n’a pas abouti.</p> : null}
-      </div>
-    ) });
-    items.push(...cardItems.filter(({ after }) => after === message.id));
-  }
+  const items = conversationItems({
+    messages, cards: cards.items({ canAsk, askAside }), full, failed: Boolean(failure), retried: canRetry ? lastQuestion : null,
+    workbook: workbookAction?.snapshot === workbookSnapshot ? workbookAction : null, onWorkbookExclusion,
+  });
   // While the voice speaks, the conversation keeps only its latest answer or card.
   const lastAnswer = items.findLast((item) => item.assistant);
   const shownItems = voice.active ? (lastAnswer ? [lastAnswer] : []) : items;
-  const failureShown = failure ?? (threads.failure ? { code: "LOAD_FAILED", message: threads.failure, retryable: false } : null);
+  const failureShown: Failure | null = failure
+    ?? (messagesStore.failure ? { code: "LOAD_FAILED", message: messagesStore.failure, retryable: false, reread: messagesStore.retry } : null)
+    ?? (threads.failure ? { code: "LOAD_FAILED", message: threads.failure, retryable: false, reread: threads.refresh } : null);
   // One question shows the last written answer, unless one is being written: then its reading, then its words.
   const compactKey = full || draft ? null : shownItems.findLast((item) => item.answer)?.key ?? null;
   const visibleItems = full ? shownItems : shownItems.filter(({ key }) => key === compactKey);
   const voiceReading = voice.activities.at(-1);
-  const empty = !visibleItems.length && !draft && !loading && !failureShown && !voiceReading && !interaction?.materialCardOpen && !canRetry;
+  const empty = !visibleItems.length && !draft && !loading && !failureShown && !notice && !voiceReading && !interaction?.materialCardOpen && !canRetry;
 
   // Folded, then opened again: on one question, or on the whole conversation when its last thing is a card in progress.
   if (wasVisible !== visible) {
@@ -606,31 +556,34 @@ export default function AssistantConversation({ context, userId, tenantId, visib
 
   return (
     <div hidden={!visible} className="flex min-h-0 min-w-0 flex-col">
-      <AssistantConversationHeader title={title} busy={pending} canStartNew={messages.length > 0 || threadId !== null}
-        conversations={saved ? { threads: threads.threads, threadId, select: threads.select, remove: deleteThread } : null}
+      <AssistantConversationHeader title={title} busy={pending} canStartNew={messages.length > 0 || saved?.threadId != null}
+        conversations={saved ? { threads: threads.threads, threadId: saved.threadId, select: threads.select, remove: deleteThread } : null}
         onNew={startNew} actions={headerActions} expanded={forced ? null : expanded} onExpand={setExpanded} onCollapse={onCollapse}
         hidden={voice.active} docked={docked} />
       <div ref={root} hidden={covered} className="flex min-h-0 min-w-0 flex-col gap-2 p-2">
         {voice.media}
-        {/* Announced once per answer: the streamed text itself would be read word by word. */}
+        {/* What arrives live is said here, once: the answer, or why there is none. The log itself is not read out: a
+            conversation read from where it lives would be read message by message. */}
         <p className="sr-only" role="status">{announcement}</p>
         {/* An empty log takes no room: nothing in it shows, and it gives back the gap above it. */}
         <div ref={scroller} id={CONVERSATION_LOG_ID}
           className={cn("flex min-w-0 flex-col gap-2 text-sm leading-reading text-foreground [--foreground:var(--workbook-composer-text)] [--muted-foreground:var(--workbook-composer-muted)] [--primary:var(--workbook-composer-accent)]",
             full ? "max-h-[min(60dvh,32rem)] min-h-0 overflow-y-auto overscroll-contain" : "overflow-hidden", empty && "-mb-2")}
-          aria-label="Conversation" role="log">
+          aria-label="Conversation" role="log" aria-live="off">
           {loading ? <div className="flex justify-center py-4"><Spinner aria-label="Chargement de la conversation" /></div> : null}
+          {notice ? <p className="m-0 px-2 text-xs text-(--workbook-composer-muted)" data-testid="assistant-notice">{notice}</p> : null}
           {shownItems.map((item) => (
             <div key={item.key} hidden={!full && item.key !== compactKey} className="flex min-w-0 flex-col">{item.node}</div>
           ))}
-          {draft && !voice.active ? <div className="flex min-w-0 flex-col gap-1 px-2" aria-live="off" data-testid="assistant-draft">
+          {draft && !voice.active ? <div className="flex min-w-0 flex-col gap-1 px-2" data-testid="assistant-draft">
             {draft.text ? <AnswerText text={draft.text} streaming projectId={saved?.projectId} verified={false}
               className={full ? undefined : "line-clamp-4"} /> : null}
             {draft.running ? <ReadingLine text={draft.running + "…"} /> : draft.text ? null : <ReadingLine text="L’assistant répond…" />}
           </div> : null}
           {voiceReading ? <div className="px-2"><ReadingLine text={voiceReading} /></div> : null}
           {failureShown && !voice.active ? (
-            <Alert variant="danger" data-testid="assistant-error">
+            // Said once by the status above: here it is read where it stands, not announced again.
+            <Alert variant="danger" role="note" data-testid="assistant-error">
               <AlertDescription>
                 {failureShown.message}
                 {PROFILE_CODES.has(failureShown.code) ? (
@@ -639,7 +592,11 @@ export default function AssistantConversation({ context, userId, tenantId, visib
               </AlertDescription>
             </Alert>
           ) : null}
-          {canRetry ? (
+          {failureShown?.reread && !voice.active ? (
+            <Button type="button" variant="outline" size="sm" onClick={failureShown.reread} data-testid="assistant-reread" className="self-start max-lg:h-11">
+              Réessayer
+            </Button>
+          ) : canRetry ? (
             <Button type="button" variant="outline" size="sm" disabled={!ready} onClick={retry} data-testid="assistant-retry" className="self-start max-lg:h-11">
               Réessayer
             </Button>
@@ -648,7 +605,8 @@ export default function AssistantConversation({ context, userId, tenantId, visib
         </div>
         {voice.active ? null : <AssistantActionChips chips={cards.chips} onAction={cards.run} busy={cards.busy} />}
         {voice.bar}
-        <AssistantComposer voice={voice} label={label} onRemoveLabel={removeLabel} labelButtonRef={labelButton}
+        <AssistantComposer voice={voice} label={label.label} onRemoveLabel={label.remove} restorable={label.restorable?.label ?? null}
+          onRestoreLabel={label.restore} labelButtonRef={label.labelButton}
           input={input} onInput={setInput} inputRef={inputRef} placeholder={placeholder}
           files={files} onAddFiles={addFiles} onRemoveFile={(index) => { setFiles((current) => current.filter((_, position) => position !== index)); setError(null); }}
           error={error} pending={pending} canSend={directWorkbookFilter || (canAsk && Boolean(input.trim() || files.length))}
@@ -657,4 +615,10 @@ export default function AssistantConversation({ context, userId, tenantId, visib
       </div>
     </div>
   );
+}
+
+/** A conversation's saved messages read again, or null when that read fails. */
+async function loadThread(threadId: string) {
+  const reloaded = await loadAssistantThread(threadId).catch(() => null);
+  return reloaded?.ok ? reloaded.data.messages : null;
 }
