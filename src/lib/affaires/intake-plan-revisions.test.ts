@@ -32,6 +32,12 @@ describe("Indices des plans du dossier", () => {
     expect([...history.earlierCopies.get("3")!]).toEqual([["1","version 4"]]);
     expect([...history.earlierCopies.get("5")!]).toEqual([["4","B"]]);
   });
+  it("does not restore a scope-ambiguous re-export from Dalux metadata",()=>{
+    const docs=[drawing(1,"A","rdc"),drawing(2,"A",null),drawing(3,"B","r+1")].map((doc,i)=>({...doc,
+      extracted_metadata:{...doc.extracted_metadata,planOrigin:{source:"dalux_box" as const,importId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        relativePath:"Plans/VP125.pdf",sheetNumber:"VP-125",daluxVersion:String(i+1)}}}));
+    expect([...(intakePlanRevisionHistory(docs).earlierCopies.get("3")??[])]).toEqual([]);
+  });
   it("sépare une révision, un réexport, une copie exacte et un autre niveau", () => {
     const notices = noticesFor([drawing(6, "A"), drawing(5, "B", "r+1"), drawing(4, "B", "rdc", "3"),
       drawing(2, "B"), drawing(1, "A"), drawing(3, "B")]);

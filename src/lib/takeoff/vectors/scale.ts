@@ -106,7 +106,7 @@ export type PageScale = {
 };
 
 const SCALE_PATTERN = /(?:^|[^\d/])1\s*[/:]\s*(\d{1,4})(?![\d/])/g;
-const SHEET_NUMBER_PREFIX = /\b(?:page|planche|pl\.|folio|feuille|f°)\s*(?:n[°o.]?\s*)?$/i;
+const SHEET_NUMBER_PREFIX = /\b(?:page|planche|pl\.|folio|feuille|f°)[\s:：.;,#=–—-]*(?:n[°ºo.]?[\s:：.;,#=–—-]*)?$/i;
 const LABEL_PATTERN = /[ée]chelle|\bscale\b|\bech\b/i;
 
 function near(label: VectorText, value: VectorText) {

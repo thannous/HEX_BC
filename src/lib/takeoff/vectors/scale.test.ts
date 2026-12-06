@@ -471,11 +471,11 @@ describe("cote span and sheet numbers", () => {
     expect(cote.measured_m).toBeCloseTo(5, 3);
   });
 
-  it("ignores a folio in the very same text run as the scale label", () => {
+  it.each(["Page 1/2","Page : 1/2","Page n° : 1/2","Folio — 1/2"])("ignores %s in the same text run as a scale", (folio) => {
     const page=sheet();
-    text(page,"Échelle — Page 1/2",200,200);
+    text(page,"Échelle — "+folio,200,200);
     expect(read(page).denominator).toBeNull();
-    page.texts[0].str="Échelle 1/50 · Page 1/2";
+    page.texts[0].str="Échelle 1/50 · "+folio;
     expect(read(page).cartouche?.denominator).toBe(50);
   });
 

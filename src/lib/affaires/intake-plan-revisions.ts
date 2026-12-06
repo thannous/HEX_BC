@@ -89,11 +89,17 @@ function addDaluxComparisons(documents: readonly PlanDocument[], notices: Map<st
         || (oldProof && proof && contradictsScope(oldProof, proof))
         || (doc.content_sha256 && doc.content_sha256 === previous.doc.content_sha256)) continue;
     const dalux = { previousVersion: previous.version, currentVersion: version };
+    const knownScopes = entries.flatMap(entry => entry.doc.extracted_metadata.planRevisionProof?.identity ?? []);
+    const ambiguousScope = conflictsOnKnownScope(knownScopes) || disjointPlanScopes(knownScopes);
     const existing = notices.get(doc.id);
     const indices = !!index && !!previous.index;
     if (existing) {
       if (existing.previousDocumentId === previous.doc.id) existing.dalux = dalux;
+      // The title-block history already arbitrated buildings, levels and ambiguous re-exports.
+      continue;
     } else {
+      if(proof?.number && proof.revision && oldProof?.number && oldProof.revision)continue;
+      if(ambiguousScope && !(proof && oldProof && exactScope(proof,oldProof))) continue;
       if (!indices && !(version && previous.version && version !== previous.version)) continue;
       notices.set(doc.id, { kind: indices ? index === previous.index ? "probable_reexport" : "new_revision" : "dalux_version",
         previousDocumentId: previous.doc.id, previousName: previous.doc.file_name,
@@ -102,7 +108,7 @@ function addDaluxComparisons(documents: readonly PlanDocument[], notices: Map<st
     const earlier = copies.get(doc.id) ?? new Map<string,string>();
     for(const entry of entries.slice(0,-1).reverse()){
       const identity=entry.doc.extracted_metadata.planRevisionProof?.identity;
-      if ((doc.content_sha256 && doc.content_sha256===entry.doc.content_sha256) ||
+      if ((ambiguousScope && !(identity && proof && exactScope(identity,proof))) || (doc.content_sha256 && doc.content_sha256===entry.doc.content_sha256) ||
           (identity && proof && (contradictsScope(identity,proof) || (identity.number && proof.number && intakeDrawingNumber(identity.number)!==intakeDrawingNumber(proof.number)))))continue;
       if(index && entry.index ? index!==entry.index : version && entry.version && version!==entry.version)
         earlier.set(entry.doc.id,entry.index ?? "version " + entry.version);
