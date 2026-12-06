@@ -16,7 +16,7 @@ it("traces active and inactive sheets in tab order and clips each model without 
   expect((await PDFDocument.load(plot.bytes)).getPageCount()).toBe(2);
   for (const [i, title] of ["Cartouche RDC", "Cartouche etage"].entries()) {
     const reading = await extractVectorPage(plot.bytes, i + 1);
-    expect(reading.texts.map(t => t.str)).toEqual([title]);
+    expect(reading.texts.map(t => t.str)).toEqual([title, "Échelle CAO · 1/" + (i ? 100 : 50)]);
     expect(reading.layers.map(l => l.name)).not.toContain("GELE");
     const points = Array.from(reading.points);
     expect(points).toHaveLength(4);
@@ -31,8 +31,16 @@ it("keeps a native mixed-scale presentation ambiguous through the PDF takeoff re
   expect(read.scale).toMatchObject({ denominator: null, reason: "ambiguous_scale", candidates: [50,100] });
 });
 
+it("refuses a stale title-block scale that contradicts a single native viewport", async () => {
+  const bytes = paperLayoutFixture({ stale: true });
+  const file = await plotCadDrawing(readDxf(bytes), { layouts: ["RDC"] }, bytes);
+  expect(readVectorPage(await extractVectorPage(file.bytes, 1)).scale).toMatchObject({ denominator: null, reason: "ambiguous_scale" });
+});
+
 it("honors the selected standard scale and refuses a blank presentation", async () => {
   const bytes = paperLayoutFixture({ standard: true }), model = readDxf(bytes);
   expect(model.layouts?.[0].mmPerUnit).toBeCloseTo(0.02);
   await expect(plotCadDrawing(model, { layouts: ["RDC"], shown: model.layers.map(() => false) }, bytes)).rejects.toMatchObject({ reason: "empty" });
+  const outside = paperLayoutFixture({ externalOnly: true });
+  await expect(plotCadDrawing(readDxf(outside), { layouts: ["RDC"] }, outside)).rejects.toMatchObject({ reason: "empty" });
 });

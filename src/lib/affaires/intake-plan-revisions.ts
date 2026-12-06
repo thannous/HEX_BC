@@ -163,27 +163,28 @@ export function intakePlanRevisionHistory(documents: readonly PlanDocument[]) {
   const earlierCopies = new Map<string, Map<string, string>>();
   for (const sheets of byNumber.values()) {
     if (!sheets.some(({ document }) => notices.get(document.id)?.kind === "new_revision")) continue;
-    const knownScopes = sheets.map(({ identity }) => identity);
     const unambiguousScopes = new Map<string, boolean>();
-    const isUnambiguous = (identity: IndexedPlan) => {
-      const key = JSON.stringify(scopeFields.map((field) => identity[field]));
+    const isUnambiguous = (identity: IndexedPlan, document: PlanDocument) => {
+      const key = JSON.stringify([document.extracted_metadata.planOrigin?.relativePath, document.extracted_metadata.planOrigin?.distinctByFolder,
+        ...scopeFields.map((field) => identity[field])]);
       const cached = unambiguousScopes.get(key);
       if (cached !== undefined) return cached;
-      const plausible = knownScopes.filter((other) => comparableScope(identity, other) && !contradictsScope(identity, other));
+      const plausible = sheets.filter(other => !distinctDeliveryFolders(document, other.document)).map(other => other.identity)
+        .filter(other => comparableScope(identity, other) && !contradictsScope(identity, other));
       const hasKnownScope = scopeFields.some((field) => identity[field]);
       const unambiguous = !conflictsOnKnownScope(plausible) && (hasKnownScope || !disjointPlanScopes(plausible));
       unambiguousScopes.set(key, unambiguous);
       return unambiguous;
     };
     for (const [index, current] of sheets.entries()) {
-      if (notices.get(current.document.id)?.kind !== "new_revision" || !isUnambiguous(current.identity)) continue;
+      if (notices.get(current.document.id)?.kind !== "new_revision" || !isUnambiguous(current.identity, current.document)) continue;
       const copies = new Map<string, string>();
       const verifiedScope = { ...current.identity };
       for (let olderIndex = index - 1; olderIndex >= 0; olderIndex--) {
         const older = sheets[olderIndex];
-        if (older.identity.revision === current.identity.revision || (!older.confirmed && !current.confirmed)
+        if (distinctDeliveryFolders(current.document, older.document) || older.identity.revision === current.identity.revision || (!older.confirmed && !current.confirmed)
           || !comparableScope(verifiedScope, older.identity) || contradictsScope(verifiedScope, older.identity)
-          || !isUnambiguous(older.identity)) continue;
+          || !isUnambiguous(older.identity, current.document)) continue;
         if (older.confirmed) for (const field of scopeFields) verifiedScope[field] ??= older.identity[field];
         copies.set(older.document.id, older.identity.revision);
       }

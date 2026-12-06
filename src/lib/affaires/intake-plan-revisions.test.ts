@@ -49,6 +49,17 @@ describe("Indices des plans du dossier", () => {
     expect(noticesFor([sheet(1,"P-100"), sheet(2,"P-200")]).size).toBe(0);
   });
 
+  it("garde les métrés de deux dossiers homonymes dans leurs bâtiments", () => {
+    const sheet = (id: number, index: string, folder: string) => {
+      const doc = drawing(id, index);
+      return { ...doc, extracted_metadata: { ...doc.extracted_metadata, planOrigin: { source: "dalux_box" as const,
+        importId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", relativePath: folder + "/P-100.pdf", distinctByFolder: true as const } } };
+    };
+    const history = intakePlanRevisionHistory([sheet(1,"A","Nord"), sheet(2,"A","Sud"), sheet(3,"B","Nord")]);
+    expect(history.notices.get("3")?.previousDocumentId).toBe("1");
+    expect([...history.earlierCopies.get("3")!]).toEqual([["1","A"]]);
+  });
+
   it("n'affirme pas un réexport pour une ancienne pièce sans empreinte ou une feuille ambiguë", () => {
     const notices = noticesFor([drawing(1, "A", "rdc", null), drawing(2, "A"),
       drawing(3, "B", "r+1"), drawing(4, "C", null)]);

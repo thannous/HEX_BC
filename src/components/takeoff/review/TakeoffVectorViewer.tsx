@@ -749,7 +749,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       const body = await readJson(`/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-pages`);
       const fresh = takeoffVectorReadingResponseSchema.parse(body.data).pages.find(entry => entry.id === page.id);
       if (!fresh) throw new Error("Cette lecture a changé. Rouvrez la feuille retenue.");
-      return [fresh, { excluded: new Set(surfaceLabels.filter(line => line.is_excluded).map(line => line.id)) }];
+      return [fresh];
     }} />}
     {!workshop && <>
       <label className="text-xs font-medium text-muted-foreground" htmlFor={`vector-page-${jobId}`}>Page lue</label>

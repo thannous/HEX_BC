@@ -3,6 +3,8 @@ import { readDxf } from "./dxf";
 import type { CadViewport } from "./dxf-layouts";
 import { CAD_PATH_COMPOUND, CAD_PATH_FILLED, cadOpenGates, type CadDrawing } from "./model";
 import { cadPdfPath, pdfColor, pdfNumber as n } from "./pdf-operators";
+import { IDENTITY } from "./geometry";
+import { visibleCadPath } from "./layout-visibility";
 import { CAD_PLOT_LIMITS, CadPlotError, type CadPlot, type CadPlotOptions } from "./plot";
 import { CAD_CAP_HEIGHT, CAD_LINE_SPACING, cadFirstBaseline, cadTextLines } from "./text-layout";
 
@@ -43,6 +45,14 @@ export async function plotLayouts(model: CadDrawing, bytes: Uint8Array, options:
     };
     const paint = (drawing: CadDrawing, frozen: readonly string[], scale: number, view?: CadViewport) => {
       const { paths, texts, layers } = drawing;
+      const clip = { x0: -ox/unit, y0: -oy/unit, x1: (w*pt-ox)/unit, y1: (h*pt-oy)/unit };
+      const matrix = view?.modelToPaper ?? IDENTITY;
+      if (view) {
+        const [x,y,width,height] = view.box;
+        clip.x0 = Math.max(clip.x0,x); clip.y0 = Math.max(clip.y0,y);
+        clip.x1 = Math.min(clip.x1,x+width); clip.y1 = Math.min(clip.y1,y+height);
+      }
+      if (clip.x1 <= clip.x0 || clip.y1 <= clip.y0) return;
       work += drawing.points.length / 2 + texts.length;
       if (work > 4_000_000) throw new CadPlotError("layout_limit");
       const hidden = new Set(frozen);
@@ -52,8 +62,11 @@ export async function plotLayouts(model: CadDrawing, bytes: Uint8Array, options:
       out.push(n(0.5 / (unit * scale)) + " w");
       for (let i = 0; i < paths.count; i++) {
         if (!on(paths.layer[i], paths.gate[i]) || paths.size[i] < 2) continue;
-        group(layers[paths.layer[i]].name);
         const filled = !!(paths.flags[i] & CAD_PATH_FILLED);
+        let last = i;
+        if (filled) while (last + 1 < paths.count && (paths.flags[last+1] & CAD_PATH_COMPOUND)) last++;
+        if (!visibleCadPath(drawing,i,last,matrix,clip)) { i = last; continue; }
+        group(layers[paths.layer[i]].name);
         out.push(pdfColor(paths.color[i], filled ? "rg" : "RG"), cadPdfPath(drawing, i, n, n, !filled));
         if (filled) {
           while (i + 1 < paths.count && (paths.flags[i + 1] & CAD_PATH_COMPOUND)) out.push(cadPdfPath(drawing, ++i, n, n, false));
@@ -72,14 +85,14 @@ export async function plotLayouts(model: CadDrawing, bytes: Uint8Array, options:
           const line = Array.from(value, c => glyphs.has(c.codePointAt(0)!) ? c : "?").join("");
           const width = font.widthOfTextAtSize(line, size) * wide;
           const dx = -text.align * width / 2, dy = first - i * text.height * CAD_LINE_SPACING;
-          if (view) {
-            const [a,b,c,d,e,f] = view.modelToPaper, [vx,vy,vw,vh] = view.box;
+          {
+            const [a,b,c,d,e,f] = view?.modelToPaper ?? IDENTITY;
             const corners = [[0,-0.25],[0,1],[width,-0.25],[width,1]].map(([u,v]) => {
               const x = text.x + cos*(dx+u) - sin*(dy+v*text.height), y = text.y + sin*(dx+u) + cos*(dy+v*text.height);
               return [a*x+c*y+e, b*x+d*y+f];
             });
-            if (corners.every(p => p[0] < vx) || corners.every(p => p[0] > vx+vw)
-                || corners.every(p => p[1] < vy) || corners.every(p => p[1] > vy+vh)) return;
+            if (corners.every(p => p[0] < clip.x0) || corners.every(p => p[0] > clip.x1)
+                || corners.every(p => p[1] < clip.y0) || corners.every(p => p[1] > clip.y1)) return;
           }
           if (++textCount > limits.maxTexts) throw new CadPlotError("layout_limit");
           const matrix = [cos * wide, sin * wide, -sin, cos, text.x + cos * dx - sin * dy, text.y + sin * dx + cos * dy];
@@ -102,8 +115,8 @@ export async function plotLayouts(model: CadDrawing, bytes: Uint8Array, options:
     paint(paper, [], 1);
     if (pathCount + textCount === initialEntities) throw new CadPlotError("empty");
     out.push("Q");
-    if (zooms.size > 1) {
-      const caption = "Échelles multiples CAO" + (scales.size ? " · " + [...scales].map(ratio => "1/" + ratio).join(", ") : "");
+    if (zooms.size > 1 || scales.size > 0) {
+      const caption = (zooms.size > 1 ? "Échelles multiples CAO" : "Échelle CAO") + (scales.size ? " · " + [...scales].map(ratio => "1/" + ratio).join(", ") : "");
       out.push(`BT /F1 6 Tf 1 0 0 1 4 3 Tm ${font.encodeText(caption)} Tj ET`);
     }
     const content = out.join("\n");

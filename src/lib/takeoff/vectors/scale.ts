@@ -130,7 +130,8 @@ export function cartoucheScale(texts: readonly VectorText[]) {
   const labelled = values.filter(entry => marked.has(entry));
   const distinct = (entries: typeof values) => [...new Set(entries.map((entry) => entry.denominator))];
   const candidates = distinct(values).sort((a, b) => a - b);
-  if (texts.some(text => text.str.includes("Échelles multiples CAO"))) {
+  const nativeScale = texts.map(text => text.str.match(/Échelle CAO\s*·\s*1\/([\d.]+)/u)?.[1]).find(Boolean);
+  if (texts.some(text => text.str.includes("Échelles multiples CAO")) || (nativeScale && [...marked].some(entry => entry.denominator !== Number(nativeScale)))) {
     return { scale: null, ambiguous: true, candidates, multipleScales: true };
   }
   const visibleScales = new Set([...marked].map(entry => entry.denominator));
