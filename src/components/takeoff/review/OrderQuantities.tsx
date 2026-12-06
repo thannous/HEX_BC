@@ -61,11 +61,11 @@ export function OrderQuantities({ page }: { page: MetreDxfPage }) {
         const item = surfaces.find((i) => i.takeoff_item_id === id),
           shape = item && measuredShape(item);
         if (!shape) throw new Error("Choisissez un contour de surface retenu avec une échelle utilisable.");
-        const module = { width: +w / 1000, height: +h / 1000 };
+        const dimensions = { width: +w / 1000, height: +h / 1000 };
         setResult(
           suite === "sol"
-            ? tileOrder(shape, module, +pack, rotate)
-            : ceilingOrder(shape, module, +main, +hangers, +stock),
+            ? tileOrder(shape, dimensions, +pack, rotate)
+            : ceilingOrder(shape, dimensions, +main, +hangers, +stock),
         );
       }
       setError("");

@@ -32,8 +32,7 @@ export function MeasurementScene({ page }: { page: MetreDxfPage }) {
     [yaw, setYaw] = useState(35),
     [pitch, setPitch] = useState(30),
     [error, setError] = useState("");
-  const faces = useMemo(() => extrudeMeasurements(solids), [solids]),
-    scene = useMemo(() => projectScene(faces, yaw, pitch), [faces, yaw, pitch]);
+  const scene = useMemo(() => projectScene(extrudeMeasurements(solids), yaw, pitch), [solids, yaw, pitch]);
   function add() {
     const item = eligible.find((i) => i.takeoff_item_id === id),
       shape = item && measuredShape(item);

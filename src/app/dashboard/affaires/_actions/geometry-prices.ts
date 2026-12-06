@@ -7,6 +7,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { executeEstimateBatch, getEstimateBatchReceipt } from "@/lib/estimates/batch";
 import { canonicalizeEstimateBatchOperations } from "@/lib/estimates/batch-request";
+import { requireEstimateEngineVersion, usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
 import { batchOperationSchema, type BatchOperationInput } from "@/lib/estimates/schemas";
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import { badRequest, conflict, notFound, mapSupabaseError } from "@/lib/http/api-response";
@@ -300,7 +301,7 @@ export async function applyGeometryPrice(input: z.infer<typeof command>) {
         parent_id: parent,
         title: (option ? "Option · " : "Déduction · ") + args.label,
         description: part.unit,
-        ...(version.data.calc_engine_version === 3
+        ...(usesPerUnitLabor(requireEstimateEngineVersion(version.data))
           ? {
               unit_code: normalizeMeasurementUnit(part.unit).unitCode,
               pricing_status: option ? ("priced" as const) : ("for_memory" as const),
