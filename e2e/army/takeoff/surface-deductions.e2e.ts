@@ -561,6 +561,8 @@ describe("Déductions de surface sur le plan", () => {
     const [plan] = fixture.plans;
     const [ids] = await querySql(`select answer_id, takeoff_item_id from public.takeoff_item_answer_observations where job_id=${text(plan.jobId)} and role='contribution';`);
     const [answerId, lineId] = ids.split("|");
+    const dossier = `/dashboard/affaires/${fixture.projectId}?view=dossier`;
+    await app.open(dossier);
     const endpoint = `/api/takeoff/jobs/${plan.jobId}/surface-deductions`;
     const geometry = { item_id: source.vectorId, page_id: source.pageId };
     const write = await apiRequest(browser, "POST", endpoint, { ...geometry, action: "save", intent: randomUUID(), revision: 0,
@@ -574,7 +576,7 @@ describe("Déductions de surface sur le plan", () => {
       multipart: { files: { name: planB, mimeType: "application/pdf", buffer: await drawing("B") } },
     });
     expect(upload.status()).toBe(201);
-    await app.open(`/dashboard/affaires/${fixture.projectId}?view=dossier`);
+    await app.open(dossier);
     const compare = ui.getByRole("button", { name: "Comparer les indices", exact: true });
     const prepare = ui.getByRole("button", { name: "Confirmer le calage et préparer le report du métré" });
     await compare.click();
