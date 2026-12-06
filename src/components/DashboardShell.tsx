@@ -1,5 +1,8 @@
 "use client";
 
+import { useUiLanguage } from "@/components/i18n/ui-copy";
+import { LanguagePicker } from "@/components/i18n/LanguagePicker";
+
 import dynamic from "next/dynamic";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { usePathname } from "next/navigation";
@@ -221,6 +224,7 @@ export function DashboardShell({
     });
   }, [pathname]);
 
+  const { text: uiText } = useUiLanguage();
   const navGroups = useMemo(
     () =>
       buildNavGroups({
@@ -232,9 +236,15 @@ export function DashboardShell({
         },
       }).map(group => ({
         ...group,
-        items: group.items.filter(item => item.href !== "/dashboard/notifications"),
+        label: uiText(group.label),
+        items: group.items.filter(item => item.href !== "/dashboard/notifications").map(item => ({
+          ...item,
+          label: uiText(item.label),
+          description: item.description && uiText(item.description),
+          title: item.title && uiText(item.title),
+        })),
       })),
-    [pathname, tenantRole, isExpert, takeoffStatus, isTakeoffEnabled]
+    [pathname, tenantRole, isExpert, takeoffStatus, isTakeoffEnabled, uiText]
   );
 
 
@@ -338,6 +348,7 @@ export function DashboardShell({
           onClick={() => setMode(isExpert ? "simplified" : "expert")}>
           {isExpert ? "Mode Expert" : "Mode Simplifié"}
         </Button>
+        <LanguagePicker />
       </PopoverContent>
     </Popover>
   );
@@ -501,7 +512,7 @@ export function DashboardShell({
           </main>
         </div>
         {/* After the column, not in it: the column is a size container, and from 64rem the bar is held to the screen. */}
-        <AppStatusBar tenantName={tenantName} appVersion={appVersion} appBuildId={appBuildId} onShowShortcuts={openShortcuts}
+        <AppStatusBar agentScope={tenantId && profile ? tenantId + "/" + profile.id : null} tenantName={tenantName} appVersion={appVersion} appBuildId={appBuildId} onShowShortcuts={openShortcuts}
           status={pageStatusHost.status} />
 
         {shortcutsOpen ? (

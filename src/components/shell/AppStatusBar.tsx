@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import { KeyboardIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { DesktopAgentConnection } from "@/components/webmcp/DesktopAgentConnection";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import type { PageStatus } from "./page-status";
@@ -12,8 +13,9 @@ import styles from "../DashboardShell.module.css";
 
 /** The status bar: the organisation and the facts of the document on screen on the left; the shortcuts and the
  *  version on the right. */
-export function AppStatusBar({ tenantName, appVersion, appBuildId, onShowShortcuts, status = null, className }: {
+export function AppStatusBar({ tenantName, agentScope, appVersion, appBuildId, onShowShortcuts, status = null, className }: {
   tenantName: string | null;
+  agentScope?: string | null;
   appVersion: string;
   appBuildId: string | null;
   onShowShortcuts: () => void;
@@ -26,6 +28,7 @@ export function AppStatusBar({ tenantName, appVersion, appBuildId, onShowShortcu
       <p className={styles.statusText}>{tenantName ?? "MergeOne"}</p>
       {status ? <StatusFacts status={status} /> : null}
       <div className={styles.statusEnd}>
+        {agentScope && <DesktopAgentConnection key={agentScope} scope={agentScope}/>}
         <Button
           variant="ghost"
           size="xs"

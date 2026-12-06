@@ -18,6 +18,8 @@ import {
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 
+const RESET_CONFIRMATION = "SUPPRIMER";
+
 export const dynamic = "force-dynamic";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -207,7 +209,7 @@ async function resetProcurementData(formData: FormData) {
 
   const confirmation = String(formData.get("confirmation") ?? "").trim();
 
-  if (confirmation !== "SUPPRIMER") {
+  if (confirmation !== RESET_CONFIRMATION) {
     redirect(
       `/dashboard/admin/procurement-reset?${buildQuery({
         error: "Confirmation incorrecte : saisissez SUPPRIMER en majuscules.",
@@ -398,14 +400,14 @@ export default async function ProcurementResetPage({
           </p>
           <form action={resetProcurementData} className="mt-6 flex flex-col gap-2">
             <FieldLabel htmlFor="procurement-reset-confirmation">
-              Saisissez SUPPRIMER pour confirmer
+              Saisissez <code>{RESET_CONFIRMATION}</code> pour confirmer
             </FieldLabel>
             <div className="flex flex-col gap-4 sm:flex-row">
               <Input
                 id="procurement-reset-confirmation"
                 className="border-danger-border sm:max-w-xs"
                 name="confirmation"
-                placeholder="SUPPRIMER"
+                placeholder={RESET_CONFIRMATION}
                 autoComplete="off"
                 required
               />

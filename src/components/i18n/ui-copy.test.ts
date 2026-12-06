@@ -1,0 +1,85 @@
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+import { expect, it } from "vitest";
+
+const requireFromProject = createRequire(path.join(process.cwd(), "package.json"));
+const { inspect } = requireFromProject("./scripts/i18n/ui-copy.cjs") as {
+  inspect(source: string, path: string): { messages: string[]; code: string };
+};
+it("ships the same interface keys in all fifteen translated catalogs", () => {
+  const { uiMessages } = requireFromProject("./scripts/i18n/catalogue.cjs") as { uiMessages(): string[] };
+  const keys = uiMessages();
+  for (const locale of [
+    "de",
+    "en",
+    "es",
+    "hi",
+    "it",
+    "ja",
+    "ko",
+    "ms",
+    "nl",
+    "pl",
+    "pt-BR",
+    "ru",
+    "ta",
+    "vi",
+    "zh-Hans",
+  ]) {
+    const dict: Record<string, string> = JSON.parse(
+      readFileSync(path.resolve("public/locales/ui", locale + ".json"), "utf8"),
+    );
+    expect(
+      keys.filter((key) => !dict[key]?.trim()),
+      locale,
+    ).toEqual([]);
+  }
+});
+it("marks interface literals, preserving entered data, scripts, submission values and render callbacks", () => {
+  const prior =
+    '"use client"; export function Page({project}:{project:string}){return <><Script>{\`window.foo=1\`}</Script><p>{project} · En attente</p><input placeholder="Rechercher" value={project}/><select><option>Valeur métier</option><option value="quoted">Choisir</option></select></>}';
+  const result = inspect(prior, "/src/components/Example.tsx");
+  expect(result.messages).toEqual(expect.arrayContaining(["· En attente", "Rechercher", "Choisir"]));
+  expect(result.messages).not.toContain("window.foo=1");
+  expect(result.messages).not.toContain("Valeur métier");
+  expect(result.code).toContain("{project}");
+  expect(result.code).toContain('value="quoted"');
+  expect(result.code).toContain("value={project}");
+  const tree = ts.createSourceFile(
+    "example.tsx",
+    result.code,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  expect(
+    ts.transpileModule(tree.text, {
+      fileName: "example.tsx",
+      compilerOptions: { jsx: ts.JsxEmit.ReactJSX },
+      reportDiagnostics: true,
+    }).diagnostics,
+  ).toHaveLength(0);
+});
+
+it("passes a serializable control key from server modules", () => {
+  const result = inspect(
+    'import {Input} from "@/components/ui/input"; export function Page(){return <Input placeholder="Filtrer"/>}',
+    "/src/app/example/page.tsx",
+  );
+  expect(result.code).toContain('M1UiFormControl tag="Input"');
+  expect(result.code).not.toContain("tag={Input}");
+  expect(result.code).toContain("ui-form-control");
+});
+
+it("keeps JSX punctuation, source IDs and user-supplied names intact", () => {
+  const { code, messages } = inspect(
+    'const PAGE_TITLE="Mon profil"; export function Page({project}){return <><PageHeader title={PAGE_TITLE} description={project}/><PageSection title="Mon dossier"><p>&laquo; Choix &raquo; &#x2191;</p><kbd>&uarr;&darr;</kbd></PageSection></>}',
+    "/src/app/example/page.tsx",
+  );
+  expect(messages).toEqual(expect.arrayContaining(["« Choix » ↑", "Mon profil", "Mon dossier"]));
+  expect(code).toContain("<kbd>&uarr;&darr;</kbd>");
+  expect(code).toContain('title="Mon dossier" headingContent={');
+  expect(code).toContain("description={project}");
+});

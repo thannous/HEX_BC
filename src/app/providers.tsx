@@ -2,6 +2,7 @@
 
 import { SWRConfig, type SWRConfiguration } from "swr";
 
+import { UiLanguageProvider } from "@/components/i18n/ui-copy";
 import { ConfirmProvider } from "@/components/feedback/confirm-provider";
 import { ToastProvider } from "@/components/feedback/toast-provider";
 
@@ -23,10 +24,12 @@ export default function AppProviders({
   children: React.ReactNode;
 }>) {
   return (
-    <SWRConfig value={APP_SWR_CONFIG}>
-      <ToastProvider>
-        <ConfirmProvider>{children}</ConfirmProvider>
-      </ToastProvider>
-    </SWRConfig>
+    <UiLanguageProvider>
+      <SWRConfig value={APP_SWR_CONFIG}>
+        <ToastProvider>
+          <ConfirmProvider>{children}</ConfirmProvider>
+        </ToastProvider>
+      </SWRConfig>
+    </UiLanguageProvider>
   );
 }

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { resolve } from "node:path";
 
 import { resolveDevelopmentOrigins } from "./src/lib/development-origins";
 
@@ -11,6 +12,18 @@ if (armyDevServer && !/^[a-z0-9-]{1,64}$/.test(armyDevServer)) throw new Error("
 const nextConfig: NextConfig = {
   // Keep development resources available on this machine and explicitly configured domains.
   ...(process.env.NODE_ENV === "development" ? { allowedDevOrigins: resolveDevelopmentOrigins() } : {}),
+  turbopack: {
+    rules: {
+      "*.tsx": { condition: { path: /^src\/(?:app|components)\// }, loaders: ["./scripts/i18n/ui-copy.cjs"] },
+    },
+  },
+  webpack(config) {
+    config.module.rules.unshift({
+      test: /\.tsx$/, include: [resolve("src/app"), resolve("src/components")],
+      enforce: "pre", use: resolve("scripts/i18n/ui-copy.cjs"),
+    });
+    return config;
+  },
   experimental: {
     // The journey owns this dist directory. Turbopack can evict compiled modules here under memory pressure.
     ...(armyDevServer ? { turbopackFileSystemCacheForDev: true, turbopackMemoryEviction: "auto" as const } : {}),

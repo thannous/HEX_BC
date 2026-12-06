@@ -1,3 +1,4 @@
+import { verifyDesktopSheet } from "./desktop-bridge-support";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { readDxf } from "@/lib/cad/dxf";
@@ -735,6 +736,7 @@ armyTest("TKW08 a vector plan read at level C persists its measured networks and
   expect(exported.units.metresPerUnit).toBe(1);
   expect(Array.from(exported.paths.length).some(value => Math.abs(value - 5) < 0.001)).toBe(true);
   expect(Array.from(exported.paths.area).some(value => Math.abs(value - 14) < 0.01)).toBe(true);
+  await verifyDesktopSheet(ui, roomItemId);
   const variant = await apiRequest<{data:{version_id:string}}>(browser,"POST",`/api/estimates/${ids.versionId}/variants`,{});
   expect(variant.status).toBe(201);
   const variantId = variant.body.data.version_id;
