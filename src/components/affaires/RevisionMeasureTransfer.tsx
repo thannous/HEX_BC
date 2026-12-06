@@ -10,6 +10,7 @@ import {
   changedRegion,
   preservesPhysicalScale,
   projectRevisionShape,
+  revisionGeometryPage,
   type RevisionRaster,
   type TransferRecord,
   type TransferRow,
@@ -105,16 +106,11 @@ export function RevisionMeasureTransfer({
             response.ok ? takeoffVectorReadingResponseSchema.parse((await response.json()).data) : null,
           );
         }
-        const page = jobs
-          .get(impact.jobId)
-          ?.pages.find(
-            (p) =>
-              p.source_page === context.previousPage &&
-              p.plan_file_id === impact.planFileId &&
-              p.source_sha256 === oldHash,
-          );
-        const frame = page && usablePageFrame(page);
+        const pages = jobs.get(impact.jobId)?.pages.filter((p) =>
+          p.source_page === context.previousPage && p.plan_file_id === impact.planFileId && p.source_sha256 === oldHash);
         for (const entry of items) {
+          const page = revisionGeometryPage(pages ?? [], entry);
+          const frame = page && usablePageFrame(page);
           const item = page?.items.find((i) => i.takeoff_item_id === entry.geometryId);
           const shape = item && measuredShape(item);
           const previous = {

@@ -1,6 +1,7 @@
 import { isSamePlanIdentity, readIndexedPlanFilename, type PlanIdentity } from "@/lib/takeoff/plan-revision-identity";
 import type { IntakePlanRevisionProof } from "./intake";
 import type { PlanExportOrigin } from "./plan-export-origin";
+import type { RevisionContribution } from "./intake-revision-contribution";
 
 export type IntakePlanRevisionNotice = {
   kind: "new_revision" | "probable_reexport" | "dalux_version";
@@ -22,7 +23,7 @@ export type IntakePlanRevisionImpact = {
   revision: string;
   page: number;
   planFileId?: string;
-  contributions?: { page: number; geometryId: string | null; quantity: number | null; unit: string | null }[];
+  contributions?: RevisionContribution[];
 };
 
 export function formatIntakePlanRevisionNotice(notice: IntakePlanRevisionNotice) {

@@ -1,6 +1,16 @@
 import type { Affine } from "../cad/geometry";
 import { mapShape, type MeasurementShape, type XY } from "../takeoff/measurement-shapes";
 import type { ImageSize } from "./plan-revision-overlay";
+import type { RevisionContribution } from "./intake-revision-contribution";
+
+/** Multiple readings can refer to the same numbered sheet. A bound net surface belongs to one reading. */
+export function revisionGeometryPage<T extends { id: string; source_sha256?: string; items: readonly { takeoff_item_id: string }[] }>(
+  pages: readonly T[], { geometryId, binding }: RevisionContribution,
+) {
+  return pages.find((page) => (!binding || (page.id === binding.pageId &&
+    (!binding.sourceHash || page.source_sha256 === binding.sourceHash))) &&
+    page.items.some((item) => item.takeoff_item_id === geometryId));
+}
 
 export type RevisionRaster = ImageSize & { changes: Uint8Array; older: Affine };
 export type TransferRow = {
