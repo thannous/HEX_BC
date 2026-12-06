@@ -76,7 +76,8 @@ describe("an alert decided on the affaire's page", () => {
     });
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith({ title: "Statut mis à jour pour Résidence fictive." }));
     expect(within(point).queryByRole("textbox")).toBeNull();
-    expect(within(point).getByRole("button", { name: "Fausse alerte" })).toHaveFocus();
+    // The focus waits for the render that enables the control again, after the update's answer.
+    await waitFor(() => expect(within(point).getByRole("button", { name: "Fausse alerte" })).toHaveFocus());
   });
 
   it("cancels without writing and keeps the note form open when the update fails", async () => {
