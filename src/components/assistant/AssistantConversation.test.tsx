@@ -176,7 +176,7 @@ describe("the affaire's conversation", () => {
     const log = screen.getByRole("log", { name: "Conversation" });
     expect(await within(log).findByText("Le total est de 100,00 €.")).toBeVisible();
     expect(loadAssistantThread).toHaveBeenCalledExactlyOnceWith(first);
-    expect(await screen.findByText("Quel est le total ?", { selector: "header p" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Quel est le total ?" })).toBeVisible();
   });
 
   it("opens a new conversation with its first question, names it after it, and asks the next one in it", async () => {
@@ -186,11 +186,11 @@ describe("the affaire's conversation", () => {
       { type: "done", message: message("r7", "assistant", "Le coût est de 10 €."), error: null },
     ));
     render(<Conversation />);
-    expect(await screen.findByText("Nouvelle conversation", { selector: "header p" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Nouvelle conversation" })).toBeVisible();
     await write(user, "Quel est le coût du chantier ?");
-    expect(await screen.findByText("Le coût est de 10 €.")).toBeVisible();
+    expect(await within(screen.getByRole("log", { name: "Conversation" })).findByText("Le coût est de 10 €.")).toBeVisible();
     expect(body(0)).toMatchObject({ conversation: { projectId, threadId: null }, history: [] });
-    expect(screen.getByText("Quel est le coût du chantier ?", { selector: "header p" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Quel est le coût du chantier ?" })).toBeVisible();
     // The conversation opened is the one shown, after a reload and on the affaire's other pages.
     expect(JSON.parse(sessionStorage.getItem(lastShown)!)).toEqual({ [projectId]: opened });
     await write(user, "Et la TVA ?");
@@ -221,7 +221,7 @@ describe("the affaire's conversation", () => {
     await user.click(screen.getByRole("menuitem", { name: "Confirmer la suppression de la conversation" }));
     expect(removeAssistantThread).toHaveBeenCalledExactlyOnceWith(second);
     await waitFor(() => expect(screen.queryByText("La remise est de 5 %.")).not.toBeInTheDocument());
-    expect(screen.getByText("Nouvelle conversation", { selector: "header p" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Nouvelle conversation" })).toBeVisible();
   });
 
   it("starts a new conversation from the header, keeping the draft being written", async () => {
@@ -256,7 +256,7 @@ describe("the affaire's conversation", () => {
     await user.click(screen.getByRole("button", { name: "Réessayer" }));
     await waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
     expect(body()).toMatchObject({ content: "Et la TVA ?", conversation: { projectId, threadId: first, retryOf: "q3" } });
-    expect(await screen.findByText("Réponse.")).toBeVisible();
+    expect(await within(screen.getByRole("log", { name: "Conversation" })).findByText("Réponse.")).toBeVisible();
     expect(screen.getAllByTestId("assistant-message-user")).toHaveLength(2);
   });
 
@@ -342,7 +342,7 @@ describe("the tab's conversation, outside an affaire", () => {
     ]));
     render(<Conversation context={{ kind: "catalogue" }} pathname="/dashboard/products" page={interaction({ selection: null })} />);
     expect(await screen.findByText("Dans le catalogue.")).toBeVisible();
-    expect(screen.getByText("Où trouver le tube ?", { selector: "header p" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Où trouver le tube ?" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Conversations de l’affaire" })).not.toBeInTheDocument();
     expect(loadAssistantConversations).not.toHaveBeenCalled();
     await write(user, "Et le raccord ?");
@@ -351,10 +351,10 @@ describe("the tab's conversation, outside an affaire", () => {
       { role: "user", content: "Où trouver le tube ?" }, { role: "assistant", content: "Dans le catalogue." },
     ] });
     expect(body()).not.toHaveProperty("conversation");
-    await screen.findByText("Réponse.");
+    await within(screen.getByRole("log", { name: "Conversation" })).findByText("Réponse.");
     await user.click(screen.getByRole("button", { name: "Nouvelle conversation" }));
     expect(screen.queryByText("Dans le catalogue.")).not.toBeInTheDocument();
-    expect(screen.getByText("Nouvelle conversation", { selector: "header p" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Nouvelle conversation" })).toBeVisible();
     expect(JSON.parse(sessionStorage.getItem(storageKey) ?? "[]")).toEqual([]);
   });
 
@@ -425,7 +425,7 @@ describe("the panel's two sizes", () => {
       ] } });
       stream!.close();
     });
-    expect(await screen.findByText("Le total est de 100,00 €.")).toBeVisible();
+    expect(await within(screen.getByRole("log", { name: "Conversation" })).findByText("Le total est de 100,00 €.")).toBeVisible();
     expect(screen.queryByTestId("assistant-reading")).not.toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Lectures refusées" })).toHaveTextContent(/^Lecture d’une pièce du dossier \(refusée\)$/);
     expect(screen.queryByText(/Lecture du devis/)).not.toBeInTheDocument();

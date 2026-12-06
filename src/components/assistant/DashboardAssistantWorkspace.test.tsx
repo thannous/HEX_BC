@@ -46,12 +46,15 @@ it("shows one conversation without tabs, the page as its label, and the workbook
   const chatbox = screen.getByRole("region", { name: "Assistant MergeOne" });
   expect(within(chatbox).queryByRole("tablist")).not.toBeInTheDocument();
   // The header: the conversation's title, a new conversation and the fold; no affaire, so no list of its conversations.
-  expect(await within(chatbox).findByText("Nouvelle conversation", { selector: "p" })).toBeVisible();
+  expect(await within(chatbox).findByRole("heading", { name: "Nouvelle conversation" })).toBeVisible();
   expect(within(chatbox).queryByRole("button", { name: "Conversations de l’affaire" })).not.toBeInTheDocument();
   expect(within(chatbox).getByTestId("assistant-context-chip")).toHaveTextContent("Import du classeur");
   await user.click(await screen.findByRole("button", { name: "Réglages IA" }));
   expect(within(screen.getByRole("dialog", { name: "Réglages IA" })).queryByRole("button", { name: /classeur|Aide générale/i })).not.toBeInTheDocument();
+  // Escape closes « Réglages IA » only: the assistant stays open.
   await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Réglages IA" })).not.toBeInTheDocument());
+  expect(chatbox).toBeVisible();
 
   rerender(workspace(true));
   await user.click(screen.getByRole("button", { name: "Écarter des lignes avec l’IA" }));
@@ -172,7 +175,7 @@ it("floats folded as a pill on a page without a tool frame, and says on it, in w
   await waitFor(() => expect(pill).toHaveAccessibleDescription("Une réponse attend"));
   expect(screen.getByTestId("assistant-toggle")).toHaveAccessibleDescription("Une réponse attend");
   await user.click(pill);
-  expect(within(chatbox).getByText("Deux articles.")).toBeVisible();
+  expect(within(within(chatbox).getByRole("log", { name: "Conversation" })).getByText("Deux articles.")).toBeVisible();
   await user.keyboard("{Escape}");
   await waitFor(() => expect(pill).toHaveFocus());
   expect(pill).not.toHaveAccessibleDescription();

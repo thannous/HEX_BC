@@ -360,7 +360,7 @@ it("draws the saved calculation of the selected line in the conversation without
   expect(body).toMatchObject({ content: "Que dit le CCTP sur « Tube cuivre 42×1,5 » ?", context: { kind: "estimate", versionId }, history: [],
     aiSettings: { source: "personal_api_key", model: "fixture-model", connectionId: keyConnectionId } });
   expect(JSON.stringify(body)).not.toContain("3 198,00");
-  expect(await screen.findByText("Le CCTP demande un calorifuge.")).toBeVisible();
+  expect(await within(screen.getByRole("log", { name: "Conversation" })).findByText("Le CCTP demande un calorifuge.")).toBeVisible();
   expect(draft).toHaveValue("Brouillon gardé");
 });
 
@@ -525,6 +525,23 @@ it("puts the focus on « Arrêter la voix » when the voice starts, and back on 
   expect(screen.getByRole("button", { name: "Arrêter la voix" })).toHaveFocus();
   act(() => update({ ...IDLE_VOICE, status: "ended" }));
   expect(screen.getByRole("button", { name: "Démarrer la voix" })).toHaveFocus();
+});
+
+it("hides the page's actions while the voice speaks, and shows them again once it ends", async () => {
+  const user = userEvent.setup();
+  let update: Parameters<typeof connectAssistantVoice>[2] = () => {};
+  vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
+    update = change;
+    change({ ...IDLE_VOICE, status: "connecting" });
+    return { stop: vi.fn(), selectLine: vi.fn() };
+  });
+  render(<Panel interaction={base()} />);
+  expect(screen.getByRole("group", { name: "Actions de la page" })).toBeVisible();
+  await startVoice(user);
+  act(() => update({ ...IDLE_VOICE, status: "speaking", answers: [{ id: "v1", text: "Le total est de 3 198 € HT." }] }));
+  expect(screen.queryByRole("group", { name: "Actions de la page" })).not.toBeInTheDocument();
+  act(() => update({ ...IDLE_VOICE, status: "ended", answers: [{ id: "v1", text: "Le total est de 3 198 € HT." }] }));
+  expect(screen.getByRole("group", { name: "Actions de la page" })).toBeVisible();
 });
 
 it("reads a line's calculation once at a time, whatever the clicks during the reading", async () => {
@@ -718,7 +735,7 @@ it("sends the line its chip names with a written question, and opens only a well
   await user.type(field, "Pourquoi ce prix pour cette ligne ?");
   await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer" })).toBeEnabled());
   await user.click(screen.getByRole("button", { name: "Envoyer" }));
-  expect(await screen.findByText("Aucune exigence sans lien.")).toBeVisible();
+  expect(await within(screen.getByRole("log", { name: "Conversation" })).findByText("Aucune exigence sans lien.")).toBeVisible();
   expect(showWorkflow).toHaveBeenCalledExactlyOnceWith(workflow);
   expect(JSON.parse(String(ask.mock.calls[0]?.[1].body))).toMatchObject({
     context: { kind: "estimate", versionId }, page: "estimate", selectedLineId: lineId, materialDraftOnPage: true,
@@ -730,7 +747,7 @@ it("sends the line its chip names with a written question, and opens only a well
   expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ce devis");
   await user.type(field, "Et cette ligne ?");
   await user.click(screen.getByRole("button", { name: "Envoyer" }));
-  expect(await screen.findByText("Sélectionnez une ligne.")).toBeVisible();
+  expect(await within(screen.getByRole("log", { name: "Conversation" })).findByText("Sélectionnez une ligne.")).toBeVisible();
   const second = JSON.parse(String(ask.mock.calls[1]?.[1].body));
   expect(second).toMatchObject({ selectedLineId: null });
   expect(second).not.toHaveProperty("materialDraftOnPage");
@@ -750,7 +767,7 @@ it("sends the open material draft as the card shows it with a written question, 
     await user.type(field, question);
     await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Envoyer" }));
-    await waitFor(() => expect(screen.getAllByText("Vu.")).toHaveLength(index + 1));
+    await waitFor(() => expect(within(screen.getByRole("log", { name: "Conversation" })).getAllByText("Vu.")).toHaveLength(index + 1));
     return JSON.parse(String(ask.mock.calls[index]?.[1].body)) as Record<string, unknown>;
   };
   expect(await sent("La deuxième, c’est 8.", 0)).toMatchObject({ materialDraftOnPage: true, materialDraftBlocked: "open", materialDraft: view });
