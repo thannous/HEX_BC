@@ -3,9 +3,12 @@ import Link from "next/link";
 import { formatIntakePlanRevisionNotice, type IntakePlanRevisionImpact, type IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { cn } from "@/lib/utils";
+import { PlanRevisionComparison } from "./PlanRevisionComparison";
 
-export function IntakePlanRevision({ projectId, notice, impacts, className }: {
+export function IntakePlanRevision({ projectId, documentId, name, notice, impacts, className }: {
   projectId: string;
+  documentId: string;
+  name: string;
   notice: IntakePlanRevisionNotice;
   impacts?: readonly IntakePlanRevisionImpact[];
   className?: string;
@@ -13,6 +16,7 @@ export function IntakePlanRevision({ projectId, notice, impacts, className }: {
   return (
     <div className={cn("space-y-1 text-xs", className)}>
       <p className="font-medium text-warning">{formatIntakePlanRevisionNotice(notice)}</p>
+      <PlanRevisionComparison projectId={projectId} documentId={documentId} name={name} notice={notice} />
       {impacts?.length ? (
         <details>
           <summary className="cursor-pointer font-medium">

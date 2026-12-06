@@ -1,0 +1,156 @@
+"use client";
+
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { usePdfPage, type PdfPageGeometry } from "@/components/takeoff/review/usePdfPage";
+import { affaireIntakeFileUrl } from "@/lib/affaires/intake";
+import type { IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
+import { alignRevision, compareRevisionInk, revisionFrame, type ImagePoint } from "@/lib/affaires/plan-revision-overlay";
+import { IDENTITY, type Affine } from "@/lib/cad/geometry";
+import { DESIGN_TOKENS } from "@/lib/design-tokens";
+
+type Version = { url: string; label: string };
+type Mode = "diff" | "previous" | "current";
+const MODES = { diff: "Superposition", previous: "Plan précédent", current: "Plan déposé" };
+
+function useRevision(version: Version, page: number, canvas: RefObject<HTMLCanvasElement | null>) {
+  const [scale, setScale] = useState(1);
+  const read = usePdfPage({ canvas, scale, page, source: { key: version.url, url: async () => version.url } });
+  useEffect(() => {
+    if (read.size) setScale(Math.min(3, 1800 / Math.max(read.size.width, read.size.height)));
+  }, [read.size]);
+  return read;
+}
+
+function sameFrame(a: PdfPageGeometry | null, b: PdfPageGeometry | null) {
+  return a && b && a.rotation === b.rotation && a.userUnit === b.userUnit && a.viewBox.every((v, i) => Math.abs(v - b.viewBox[i]) < 0.02);
+}
+
+function readInk(source: HTMLCanvasElement, matrix: Affine, width: number, height: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width; canvas.height = height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("Lecture des pixels indisponible.");
+  ctx.fillStyle = "white"; ctx.fillRect(0, 0, width, height);
+  ctx.setTransform(...matrix); ctx.drawImage(source, 0, 0);
+  return ctx.getImageData(0, 0, width, height).data;
+}
+
+function PageNumber({ label, value, total, set }: { label: string; value: number; total: number | null; set(n: number): void }) {
+  return <label>{label} <input aria-label={"Page de " + label} type="number" min={1} max={total ?? value} value={value}
+    className="w-16" onChange={event => {
+      const number = event.target.valueAsNumber;
+      if (Number.isInteger(number) && number >= 1 && total && number <= total) set(number);
+    }} /> / {total ?? "…"}</label>;
+}
+
+function ComparisonPages({ previous, current }: { previous: Version; current: Version }) {
+  const [before, setBefore] = useState(1), [after, setAfter] = useState(1);
+  const oldCanvas = useRef<HTMLCanvasElement>(null), newCanvas = useRef<HTMLCanvasElement>(null);
+  const old = useRevision(previous, before, oldCanvas), next = useRevision(current, after, newCanvas);
+  const ready = old.painted && next.painted;
+  return <div className="grid min-h-0 gap-4 overflow-auto">
+    <div className="flex flex-wrap gap-4">
+      <PageNumber label={previous.label} value={before} total={old.pageCount} set={setBefore} />
+      <PageNumber label={current.label} value={after} total={next.pageCount} set={setAfter} />
+    </div>
+    <canvas hidden ref={oldCanvas} /><canvas hidden ref={newCanvas} />
+    {old.currentFailure || next.currentFailure ? <p role="alert">Impossible d’ouvrir le PDF de {old.currentFailure ? previous.label : current.label}.</p>
+      : ready && oldCanvas.current && newCanvas.current
+        ? <RevisionOverlay key={[previous.url, before, current.url, after].join("/")} older={oldCanvas.current} newer={newCanvas.current}
+          matched={!!sameFrame(old.geometry, next.geometry)} />
+        : <p role="status">Lecture des deux pages…</p>}
+  </div>;
+}
+
+function RevisionOverlay({ older, newer, matched }: { older: HTMLCanvasElement; newer: HTMLCanvasElement; matched: boolean }) {
+  const [mode, setMode] = useState<Mode>(matched ? "diff" : "previous");
+  const [anchors, setAnchors] = useState<ImagePoint[] | null>(null);
+  const [matrix, setMatrix] = useState<Affine | null>(null);
+  const [coordinates, setCoordinates] = useState({ x: "", y: "" });
+  const [error, setError] = useState(""), [result, setResult] = useState(""), [zoom, setZoom] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const shown = anchors ? (anchors.length % 2 === 0 ? "previous" : "current") : mode;
+  useEffect(() => {
+    const target = canvas.current, ctx = target?.getContext("2d");
+    if (!target || !ctx) return;
+    try {
+      if (shown !== "diff") {
+        const source = shown === "previous" ? older : newer;
+        target.width = source.width; target.height = source.height;
+        ctx.drawImage(source, 0, 0);
+        const first = anchors?.[shown === "previous" ? 0 : 1];
+        if (first) { ctx.strokeStyle = DESIGN_TOKENS.brandBlue; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(first.x, first.y, 6, 0, 2 * Math.PI); ctx.stroke(); }
+        return;
+      }
+      if (!matched && !matrix) return;
+      const frame = revisionFrame(older, newer, matrix ?? IDENTITY);
+      target.width = frame.width; target.height = frame.height;
+      const image = ctx.createImageData(frame.width, frame.height);
+      const diff = compareRevisionInk(readInk(older, frame.older, frame.width, frame.height),
+        readInk(newer, frame.newer, frame.width, frame.height), image.data);
+      ctx.putImageData(image, 0, 0);
+      setResult(diff.additions || diff.removals ? "Différences visibles à cette résolution." : "Aucune différence visible à cette résolution.");
+    } catch { setError("Impossible de produire la superposition de ces deux pages."); }
+  }, [older, newer, shown, matched, anchors, matrix]);
+  function place(point: ImagePoint) {
+    if (!anchors) return;
+    const points = [...anchors, point];
+    if (points.length === 4) {
+      const fit = alignRevision(points[0], points[1], points[2], points[3]);
+      if (!fit) { setError("Choisissez deux repères plus éloignés."); setAnchors(points.slice(0, 2)); return; }
+      setMatrix(fit); setMode("diff"); setAnchors(null);
+    } else setAnchors(points);
+    setError(""); setCoordinates({ x: "", y: "" });
+  }
+  return <>
+    <div className="flex flex-wrap items-center gap-4">
+      <label>Afficher <select aria-label="Afficher le plan" value={shown} disabled={!!anchors} onChange={event => setMode(event.target.value as Mode)}>
+        {Object.entries(MODES).map(([value,label]) => <option key={value} value={value} disabled={value === "diff" && !matched && !matrix}>{label}</option>)}
+      </select></label>
+      {anchors ? <Button variant="outline" size="sm" onClick={() => { setAnchors(null); setError(""); }}>Annuler le calage</Button>
+        : <Button variant="outline" size="sm" onClick={() => { setAnchors([]); setCoordinates({ x: "", y: "" }); setError(""); }}>Recaler sur deux repères</Button>}
+      {matrix && !anchors && <Button variant="outline" size="sm" onClick={() => { setMatrix(null); setMode(matched ? "diff" : "previous"); }}>Réinitialiser le calage</Button>}
+      <Button size="sm" variant="outline" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>Agrandir</Button>
+    </div>
+    {!matched && !matrix && !anchors && <p>Les cadres des pages diffèrent. Placez deux repères communs pour les superposer.</p>}
+    {anchors && <fieldset className="flex flex-wrap items-end gap-2">
+      <legend>Repère {Math.floor(anchors.length / 2) + 1} sur le {MODES[shown].toLowerCase()}. Cliquez sur le plan ou saisissez sa position.</legend>
+      {(["x", "y"] as const).map(axis => <label key={axis}>{axis.toUpperCase()} (%) <input className="w-20" type="number" step="any" min={0} max={100}
+        value={coordinates[axis]} onChange={event => setCoordinates({ ...coordinates, [axis]: event.target.value })} /></label>)}
+      <Button variant="outline" size="sm" disabled={Object.values(coordinates).some(v => !v.trim() || !Number.isFinite(+v) || +v < 0 || +v > 100)}
+        onClick={() => { const source = shown === "previous" ? older : newer; place({ x: +coordinates.x * source.width / 100, y: +coordinates.y * source.height / 100 }); }}>Placer le repère</Button>
+    </fieldset>}
+    {shown === "diff" && <p role="status">Orange · retiré. Vert · ajouté. Gris · commun. {result}</p>}
+    {error && <p role="alert">{error}</p>}
+    <div className="overflow-auto"><canvas ref={canvas} role="img" aria-label={MODES[shown]}
+      className={zoom ? "block max-w-none" : "block h-auto max-w-full"} onClick={event => {
+        if (!anchors) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        place({ x: (event.clientX - rect.left) / rect.width * event.currentTarget.width,
+          y: (event.clientY - rect.top) / rect.height * event.currentTarget.height });
+      }} /></div>
+  </>;
+}
+
+export function PlanRevisionComparison({ projectId, documentId, name, notice }: {
+  projectId: string; documentId: string; name: string; notice: IntakePlanRevisionNotice;
+}) {
+  const [open, setOpen] = useState(false);
+  const versionOnly = notice.kind === "dalux_version";
+  const caption = (name: string, index: string, version?: string) => name + (versionOnly ? "" : " · indice " + index)
+    + (version ? " · version Dalux " + version : "");
+  const title = versionOnly ? "Comparer les versions Dalux" : "Comparer les indices";
+  return <>
+    <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{title}</Button>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent size="full" className="overflow-auto"><DialogHeader><DialogTitle>{title}</DialogTitle>
+        <DialogDescription>Superposition des deux PDF déposés dans l’affaire.</DialogDescription></DialogHeader>
+        {open && <ComparisonPages previous={{ label: caption(notice.previousName, notice.previousRevision, notice.dalux?.previousVersion),
+          url: affaireIntakeFileUrl(projectId, notice.previousDocumentId, "preview") }}
+          current={{ label: caption(name, notice.currentRevision, notice.dalux?.currentVersion), url: affaireIntakeFileUrl(projectId, documentId, "preview") }} />}
+      </DialogContent>
+    </Dialog>
+  </>;
+}

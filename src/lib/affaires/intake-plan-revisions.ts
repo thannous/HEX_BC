@@ -1,13 +1,15 @@
 import { isSamePlanIdentity, readIndexedPlanFilename, type PlanIdentity } from "@/lib/takeoff/plan-revision-identity";
 import type { IntakePlanRevisionProof } from "./intake";
+import type { PlanExportOrigin } from "./plan-export-origin";
 
 export type IntakePlanRevisionNotice = {
-  kind: "new_revision" | "probable_reexport";
+  kind: "new_revision" | "probable_reexport" | "dalux_version";
   previousDocumentId: string;
   previousName: string;
   previousRevision: string;
   currentRevision: string;
   inferredFromName?: true;
+  dalux?: { previousVersion?: string; currentVersion?: string };
 };
 
 export type IntakePlanRevisionImpact = {
@@ -21,6 +23,7 @@ export type IntakePlanRevisionImpact = {
 };
 
 export function formatIntakePlanRevisionNotice(notice: IntakePlanRevisionNotice) {
+  if (notice.kind === "dalux_version") return `Version Dalux ${notice.currentRevision} au dépôt · « ${notice.previousName} » est en version ${notice.previousRevision}.`;
   const filename = notice.inferredFromName ? " · d’après le nom du fichier" : "";
   return notice.kind === "new_revision"
     ? `Indice ${notice.currentRevision} au dépôt · « ${notice.previousName} » est à l’indice ${notice.previousRevision}${filename}`
@@ -29,7 +32,7 @@ export function formatIntakePlanRevisionNotice(notice: IntakePlanRevisionNotice)
 
 type PlanDocument = { id: string; created_at: string; file_name: string; document_kind: string; upload_status: string;
   storage_path: string | null; deletion_token: string | null; drive_file_id: string | null; content_sha256?: string | null;
-  extracted_metadata: { planRevisionProof?: IntakePlanRevisionProof } };
+  extracted_metadata: { planRevisionProof?: IntakePlanRevisionProof; planOrigin?: PlanExportOrigin } };
 
 /** Punctuation around an otherwise identical drawing number varies between names and cartouches. */
 export const intakeDrawingNumber = (number: string) => number.toLowerCase().trim().replace(/[\s._/-]+/g, "-")
@@ -52,6 +55,38 @@ function comparableScope(left: PlanIdentity, right: PlanIdentity) {
 function readsIndexFromTitleBlock(document: PlanDocument) {
   const proof = document.extracted_metadata.planRevisionProof;
   return proof?.source === "title_block" && proof.indexSource !== "filename";
+}
+
+/** Match revision-only deliveries (including scans) using the exported folder and sheet identity. */
+function addDaluxComparisons(documents: readonly PlanDocument[], notices: Map<string, IntakePlanRevisionNotice>) {
+  const last = new Map<string, { doc: PlanDocument; index?: string; version?: string }>();
+  for (const doc of documents) {
+    const origin = doc.extracted_metadata.planOrigin;
+    if (!isIntakePlanCandidate(doc) || !origin?.source.startsWith("dalux_")) continue;
+    const proof = doc.extracted_metadata.planRevisionProof?.identity;
+    const number = origin.sheetNumber && intakeDrawingNumber(origin.sheetNumber);
+    if (number && proof?.number && number !== intakeDrawingNumber(proof.number)) continue;
+    if (origin.declaredRevision && proof?.revision && origin.declaredRevision.toUpperCase() !== proof.revision.toUpperCase()) continue;
+    const path = origin.relativePath.normalize("NFC").toLowerCase();
+    const key = number ? JSON.stringify([path.slice(0, path.lastIndexOf("/") + 1), number]) : JSON.stringify([path]);
+    const index = proof?.revision ?? origin.declaredRevision, version = origin.daluxVersion;
+    const previous = last.get(key);
+    last.set(key, { doc, index, version });
+    const oldProof = previous?.doc.extracted_metadata.planRevisionProof?.identity;
+    if (!previous || (oldProof && proof && contradictsScope(oldProof, proof))
+        || (doc.content_sha256 && doc.content_sha256 === previous.doc.content_sha256)) continue;
+    const dalux = { previousVersion: previous.version, currentVersion: version };
+    const existing = notices.get(doc.id);
+    if (existing) {
+      if (existing.previousDocumentId === previous.doc.id) existing.dalux = dalux;
+      continue;
+    }
+    const indices = !!index && !!previous.index;
+    if (!indices && !(version && previous.version && version !== previous.version)) continue;
+    notices.set(doc.id, { kind: indices ? index === previous.index ? "probable_reexport" : "new_revision" : "dalux_version",
+      previousDocumentId: previous.doc.id, previousName: previous.doc.file_name,
+      currentRevision: indices ? index! : version!, previousRevision: indices ? previous.index! : previous.version!, dalux });
+  }
 }
 
 function contradictsScope(left: PlanIdentity, right: PlanIdentity) {
@@ -146,5 +181,7 @@ export function intakePlanRevisionHistory(documents: readonly PlanDocument[]) {
       if (copies.size > 0) earlierCopies.set(current.document.id, copies);
     }
   }
+  // A file-list declaration enables a visual comparison. Proof and revision impacts keep their existing evidence rules.
+  addDaluxComparisons(ordered, notices);
   return { notices, earlierCopies };
 }

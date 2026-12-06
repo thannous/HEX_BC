@@ -219,6 +219,16 @@ test("PLAN-INDICE the intake presents a new index and a same-index re-export of 
       const desk = page.getByRole("dialog", { name: "Documents du dossier", exact: true });
       await expect(desk.getByText("Indice B au dépôt · « Installation initiale.pdf » est à l’indice A", { exact: true }))
         .toBeVisible({ timeout: 20_000 });
+      await desk.getByRole("button", { name: "Comparer les indices", exact: true }).click();
+      const compare = page.getByRole("dialog", { name: "Comparer les indices", exact: true });
+      await expect(compare.getByText(/Différences visibles à cette résolution/)).toBeVisible({ timeout: 30_000 });
+      await compare.getByRole("button", { name: "Recaler sur deux repères" }).click();
+      for (const [x, y] of [[10,10],[10,10],[80,80],[80,80]]) {
+        await compare.getByLabel("X (%)").fill(String(x));
+        await compare.getByLabel("Y (%)").fill(String(y));
+        await compare.getByRole("button", { name: "Placer le repère" }).click();
+      }
+      await expect(compare.getByRole("button", { name: "Réinitialiser le calage" })).toBeVisible();
       const { data } = await client.from("affaire_intake_documents").select("extracted_metadata,updated_at")
         .eq("project_id", projectId).eq("file_name", fixtures[0].name).single();
       expect(data).toEqual({ extracted_metadata: {}, updated_at: originalVersion });
