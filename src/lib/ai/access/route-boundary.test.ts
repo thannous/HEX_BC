@@ -57,9 +57,10 @@ describe("requireApiKeyOwner", () => {
 
   describe("behind a declared HTTPS proxy", () => {
     const proxyOrigin = "https://poste.exemple.ts.net";
-    const save = (origin = proxyOrigin) => requireApiKeyOwner(
-      request("PUT", { origin, "content-type": "application/json" }), { write: true, json: true, keyInBody: true });
+    const save = (origin: string | null = proxyOrigin) => requireApiKeyOwner(
+      request("PUT", { ...(origin === null ? {} : { origin }), "content-type": "application/json" }), { write: true, json: true, keyInBody: true });
     beforeEach(() => {
+      vi.stubEnv("MERGEONE_DEV_SUPABASE_TARGET", "local");
       vi.stubEnv("MERGEONE_DEV_HOSTS", "poste.exemple.ts.net,mergeone.dev.test");
       vi.stubEnv("NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS", proxyOrigin);
       // What Next sees behind the proxy: its name in Host and X-Forwarded-Host, HTTPS forwarded.
@@ -87,8 +88,35 @@ describe("requireApiKeyOwner", () => {
       await expect(save()).rejects.toMatchObject({ code: "AI_KEY_LOOPBACK_ONLY" });
     });
 
-    it("still requires the page's own origin", async () => {
-      await expect(save("https://mergeone.dev.test")).rejects.toMatchObject({ code: "AI_KEY_ORIGIN" });
+    it.each([["another", "https://mergeone.dev.test"], ["an absent", null], ["a null", "null"]])(
+      "still requires the page's own origin, not %s one", async (_case, origin) => {
+        await expect(save(origin)).rejects.toMatchObject({ code: "AI_KEY_ORIGIN" });
+      });
+
+    it("keeps accepting the key on loopback", async () => {
+      host.value = "127.0.0.1:3000";
+      host.forwarded = {};
+      await expect(save("http://127.0.0.1:3000")).resolves.toMatchObject({ userId: "user-1" });
+    });
+
+    it.each([["absent", ""], ["not local", "production-full"]])(
+      "refuses the key when the launch's Supabase target is %s", async (_case, target) => {
+        vi.stubEnv("MERGEONE_DEV_SUPABASE_TARGET", target);
+        await expect(save()).rejects.toMatchObject({ code: "AI_KEY_LOOPBACK_ONLY" });
+      });
+
+    it("refuses the key outside development even with origins declared", async () => {
+      // The personal integration may run under a local test opt-in; the proxy branch never does.
+      vi.stubEnv("NODE_ENV", "test");
+      vi.stubEnv("MERGEONE_CHATGPT_LOCAL", "1");
+      vi.stubEnv("CI", "");
+      vi.stubEnv("VERCEL", "");
+      await expect(save()).rejects.toMatchObject({ code: "AI_KEY_LOOPBACK_ONLY" });
+    });
+
+    it("refuses a declared origin that MERGEONE_DEV_HOSTS does not list", async () => {
+      vi.stubEnv("MERGEONE_DEV_HOSTS", "mergeone.dev.test");
+      await expect(save()).rejects.toMatchObject({ code: "AI_KEY_LOCAL_ONLY" });
     });
   });
 

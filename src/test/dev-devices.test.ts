@@ -207,6 +207,7 @@ describe("dev:devices command", () => {
     expect(signalsTo("caddy")).toEqual(["SIGTERM"]);
     expect(temporaryFolders()).toEqual([]);
     expect(result.stdout).toContain("détient toute la base locale");
+    expect(result.stdout).toContain("un membre connecté peut aussi y saisir ou remplacer sa clé API");
     expect(result.stdout).toContain("pas de Tailscale Funnel");
     expect(result.stdout).toContain(`\`tailscale serve ${run.proxyPort}\``);
     expect(result.stdout).not.toContain("sans mot de passe");

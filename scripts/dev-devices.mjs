@@ -118,7 +118,7 @@ export function startNotice({ origin, hostname, quickLogin, proxyPort }) {
   return [
     `Quiconque joint ce proxy détient toute la base locale (les clés locales sont publiques)${quickLogin ? " et entre sans mot de passe dans tout profil de test, administrateur compris" : ""} : garder le frontal HTTPS sur ses propres appareils, jamais publié sur Internet (pas de Tailscale Funnel).`,
     `Dans un second terminal, servir http://127.0.0.1:${proxyPort} en HTTPS sous ${hostname}, par exemple \`tailscale serve ${proxyPort}\` (certificats HTTPS du tailnet activés, Tailscale ouvert sur l’appareil ; sans --bg, qui survit à cette commande).`,
-    `Sur l’appareil, ouvrir ${origin}/login. Supabase local reste démarré après l’arrêt.`,
+    `Sur l’appareil, ouvrir ${origin}/login ; un membre connecté peut aussi y saisir ou remplacer sa clé API. Supabase local reste démarré après l’arrêt.`,
   ].join("\n");
 }
 

@@ -13,7 +13,8 @@ import type { SecretItem, SecretStore } from "@/lib/ai/access/secret-store";
 // reads the masked state, tests (and so spends on) or removes someone else's key.
 
 const session = vi.hoisted(() => ({ userId: "", tenantId: "" }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "127.0.0.1:3000" }) }));
+const arrival = vi.hoisted(() => ({ headers: { host: "127.0.0.1:3000" } as Record<string, string> }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers(arrival.headers) }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: async () => ({ userId: session.userId, tenantId: session.tenantId }) }));
 
 const fixture = vi.hoisted(() => ({ items: new Map<string, unknown>(), sent: [] as string[], directory: "" }));
@@ -54,6 +55,7 @@ const body = async (response: Response) => (await response.json()) as { ok: bool
 
 beforeEach(async () => {
   vi.stubEnv("NODE_ENV", "development");
+  arrival.headers = { host: "127.0.0.1:3000" };
   fixture.directory = await mkdtemp(path.join(tmpdir(), "ai-access-route-"));
   fixture.items.clear();
   fixture.sent = [];
@@ -100,6 +102,33 @@ describe("key routes, by member and tenant", () => {
     expect(fixture.sent).toHaveLength(sentAfterSave);
     as(ALICE, TENANT_1);
     expect((await body(await keyRoute.GET(new Request(url)))).data).toMatchObject({ status: "saved", connection: { suffix: key.slice(-4) } });
+    expect(fixture.items.size).toBe(1);
+  });
+});
+
+describe("saving a key away from loopback", () => {
+  const key = () => `sk-proj-${randomBytes(30).toString("base64url")}`;
+  const save = (origin: string) => keyRoute.PUT(new Request(`${origin}/api/ai-access/api-key`, {
+    method: "PUT", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ provider: "openai", key: key() }),
+  }));
+  beforeEach(() => {
+    as(ALICE, TENANT_1);
+    vi.stubEnv("MERGEONE_DEV_SUPABASE_TARGET", "local");
+    vi.stubEnv("MERGEONE_DEV_HOSTS", "atelier-mac.local,poste.exemple.ts.net");
+    vi.stubEnv("NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS", "https://poste.exemple.ts.net");
+  });
+
+  it("refuses a key sent over plain HTTP to a host MERGEONE_DEV_HOSTS lists", async () => {
+    arrival.headers = { host: "atelier-mac.local:3000", "x-forwarded-host": "atelier-mac.local:3000", "x-forwarded-proto": "http" };
+    const response = await save("http://atelier-mac.local:3000");
+    expect([response.status, (await body(response)).error?.code]).toEqual([403, "AI_KEY_LOOPBACK_ONLY"]);
+    expect(fixture.items.size).toBe(0);
+  });
+
+  it("saves a key sent through the declared HTTPS proxy origin", async () => {
+    arrival.headers = { host: "poste.exemple.ts.net", "x-forwarded-host": "poste.exemple.ts.net", "x-forwarded-proto": "https" };
+    const response = await save("https://poste.exemple.ts.net");
+    expect([response.status, (await body(response)).data]).toMatchObject([200, { outcome: "saved" }]);
     expect(fixture.items.size).toBe(1);
   });
 });

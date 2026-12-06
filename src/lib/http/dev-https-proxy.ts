@@ -1,15 +1,21 @@
 import "server-only";
 
 /**
- * The declared HTTPS proxy origin a development request really arrived for, or
- * null. Behind the proxy of docs/testing/development-https.md, Next sees the
- * device's name in both Host and X-Forwarded-Host and X-Forwarded-Proto https;
- * Next fills these headers only when they are absent, so a request made
- * straight to Next carries X-Forwarded-Proto http. The candidate is always an
- * https origin built from Host: an entry of another shape never matches. The
- * caller still compares the request's Origin header with the result.
+ * The declared HTTPS proxy origin a development request arrived for, or null.
+ * Behind the proxy of docs/testing/development-https.md, Next sees the device's
+ * name in both Host and X-Forwarded-Host and X-Forwarded-Proto https. These
+ * headers prove nothing on their own: Next fills them only when they are
+ * absent, so a request sent straight to Next with all of them forged matches.
+ * What holds is that a proxied launch keeps Next on loopback (the launcher
+ * refuses another hostname), and that for a browser the caller's exact Origin
+ * comparison is the proof: a browser sends `Origin: https://<name>` only from a
+ * page it loaded over HTTPS. Only a launch on local Supabase (the launcher sets
+ * MERGEONE_DEV_SUPABASE_TARGET, and refuses proxy origins on any other target)
+ * has declared origins. The candidate is always an https origin built from
+ * Host: an entry of another shape never matches.
  */
 export function declaredProxyOrigin(request: Pick<Headers, "get">, declared: readonly string[]) {
+  if (process.env.NODE_ENV !== "development" || process.env.MERGEONE_DEV_SUPABASE_TARGET !== "local") return null;
   const host = request.get("host");
   if (!host || request.get("x-forwarded-host") !== host || request.get("x-forwarded-proto") !== "https") return null;
   const origin = `https://${host}`;
