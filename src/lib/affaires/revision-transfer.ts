@@ -12,6 +12,13 @@ export function revisionGeometryPage<T extends { id: string; source_sha256?: str
     page.items.some((item) => item.takeoff_item_id === geometryId));
 }
 
+export function matchesRevisionQuantity(entry: RevisionContribution, measured: number | null) {
+  if (entry.quantity === null || measured === null) return false;
+  return entry.binding
+    ? Math.round(entry.quantity * 1000) === Math.round(measured * 1000)
+    : Math.abs(measured - entry.quantity) <= 0.011;
+}
+
 export type RevisionRaster = ImageSize & { changes: Uint8Array; older: Affine };
 export type TransferRow = {
   itemId: string;

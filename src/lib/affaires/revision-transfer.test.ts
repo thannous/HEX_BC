@@ -2,7 +2,7 @@ import { preservesPhysicalScale } from "./revision-transfer";
 import { expect, it } from "vitest";
 import { IDENTITY } from "../cad/geometry";
 import type { XY } from "../takeoff/measurement-shapes";
-import { changedRegion, projectRevisionShape, revisionGeometryPage } from "./revision-transfer";
+import { changedRegion, matchesRevisionQuantity, projectRevisionShape, revisionGeometryPage } from "./revision-transfer";
 import { revisionContribution } from "./intake-revision-contribution";
 
 it("carries a linked net contribution using its actual geometry, sheet, source hash and current quantity", () => {
@@ -10,14 +10,16 @@ it("carries a linked net contribution using its actual geometry, sheet, source h
   const pageId = "72000000-0000-4000-8000-000000000002";
   const hash = "a".repeat(64);
   const binding = { geometry_id: geometryId, page_id: pageId, source_hash: hash };
-  const item = { job_id: "job", source_page: 1, is_excluded: false, quantity: 94, unit: "m2", binding };
+  const item = { job_id: "job", source_page: 1, is_excluded: false, quantity: 94, unit: "m2", quantity_entry_category: null, binding };
   const observation = { page: 1, job_id: "job", vector_item_id: null, takeoff_item_id: "model-line", quantity: 100, unit: "m²", item };
   const net = revisionContribution(observation);
   expect(net).toMatchObject({ geometryId, quantity: 94, unit: "m2", binding: { pageId, sourceHash: hash } });
   const page = { id: pageId, source_sha256: hash, items: [{ takeoff_item_id: geometryId }] };
   expect(revisionGeometryPage([{ ...page, id: "other-reading" }, page], net)).toBe(page);
   expect(revisionGeometryPage([{ ...page, source_sha256: "b".repeat(64) }], net)).toBeUndefined();
-  for (const change of [{ is_excluded: true }, { source_page: 2 }, { job_id: "other-job" }, { binding: { previous: binding } }]) {
+  expect(matchesRevisionQuantity(net, 94)).toBe(true);
+  expect(matchesRevisionQuantity(net, 94.001)).toBe(false);
+  for (const change of [{ is_excluded: true }, { source_page: 2 }, { job_id: "other-job" }, { binding: { previous: binding } }, { quantity_entry_category: "correction" }]) {
     expect(revisionContribution({ ...observation, item: { ...item, ...change } }).geometryId).toBeNull();
   }
   expect(revisionContribution({ ...observation, item: null }).geometryId).toBeNull();

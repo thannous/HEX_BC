@@ -3,6 +3,7 @@
 import { inspectRevisionScale } from "@/app/dashboard/affaires/_actions/revision-scale";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { readAffaireDossier } from "./useAffaireDossier";
 import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
 import type { IntakePlanRevisionImpact } from "@/lib/affaires/intake-plan-revisions";
 import type { ImageSize } from "@/lib/affaires/plan-revision-overlay";
@@ -11,6 +12,7 @@ import {
   preservesPhysicalScale,
   projectRevisionShape,
   revisionGeometryPage,
+  matchesRevisionQuantity,
   type RevisionRaster,
   type TransferRecord,
   type TransferRow,
@@ -56,25 +58,26 @@ export function RevisionMeasureTransfer({
   const [message, setMessage] = useState(""),
     [file, setFile] = useState<File | null>(null);
   const [added, setAdded] = useState(false);
-  const impacts = context.impacts.filter(
-    (i) =>
+  const isReference = (i: IntakePlanRevisionImpact) =>
       i.documentId === context.previousId &&
       (i.page === context.previousPage ||
-        i.contributions?.some((entry) => entry.page === context.previousPage)),
-  );
-  if (!impacts.length) return null;
+        i.contributions?.some((entry) => entry.page === context.previousPage));
+  if (!context.impacts.some(isReference)) return null;
   async function prepare() {
     setBusy(true);
     setMessage("");
     try {
       const [oldHash, newHash] = await Promise.all([context.oldHash?.(), context.newHash?.()]);
       if (!oldHash || !newHash) throw new Error("Les empreintes des deux plans sont nécessaires au report.");
-      const scaleResult = await inspectRevisionScale({
+      const [current, scaleResult] = await Promise.all([readAffaireDossier(context.projectId), inspectRevisionScale({
         projectId: context.projectId,
         documentId: context.currentId,
         page: context.currentPage,
         hash: newHash,
-      });
+      })]);
+      const impacts = current.workspace.documents.find((doc) => doc.documentId === context.currentId)
+        ?.planRevisionImpacts?.filter(isReference);
+      if (!impacts?.length) throw new Error("Aucune contribution géométrique retenue.");
       const targetScale = scaleResult.ok ? scaleResult.data : null;
       const siteTarget = targetScale?.denominator
         ? {
@@ -138,9 +141,7 @@ export function RevisionMeasureTransfer({
           );
           if (
             !matching.test(entry.unit ?? "") ||
-            entry.quantity === null ||
-            measured === null ||
-            Math.abs(measured - entry.quantity) > 0.011
+            !matchesRevisionQuantity(entry, measured)
           ) {
             result.review = "La quantité retenue diffère de la géométrie mesurée.";
           }

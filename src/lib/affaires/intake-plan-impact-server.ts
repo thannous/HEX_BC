@@ -64,7 +64,7 @@ export async function readIntakePlanRevisionImpacts({ context, project }: Affair
       .select("item_id,label", { count: "exact" }).match(scope).eq("revision_id", listId).in("item_id", chunk), { primaryKey: "item_id" }),
     readAllRowsInChunks(rows.map(({ id }) => id), (chunk) => supabase.from("takeoff_item_answer_observations")
       .select(`id,answer_id,page,job_id,role,ordinal,vector_item_id,takeoff_item_id,quantity,unit,
-        item:takeoff_items!takeoff_item_answer_observations_takeoff_item_id_fkey(job_id,source_page,is_excluded,quantity,unit,binding:metadata->surface_deductions)`,
+        item:takeoff_items!takeoff_item_answer_observations_takeoff_item_id_fkey(job_id,source_page,is_excluded,quantity,unit,quantity_entry_category,binding:metadata->surface_deductions)`,
       { count: "exact" }).match(scope).in("answer_id", chunk).in("role", ["contribution", "candidate"])),
   ]);
   if (entries.error) throw mapSupabaseError(entries.error, errorMessage);

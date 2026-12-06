@@ -21,7 +21,7 @@ type Observation = {
   takeoff_item_id: string | null;
   quantity: number | null;
   unit: string | null;
-  item: { job_id: string; source_page: number | null; is_excluded: boolean; quantity: number; unit: string; binding: unknown } | null;
+  item: { job_id: string; source_page: number | null; is_excluded: boolean; quantity: number; unit: string; quantity_entry_category: string | null; binding: unknown } | null;
 };
 
 export function revisionContribution(observation: Observation): RevisionContribution {
@@ -32,7 +32,8 @@ export function revisionContribution(observation: Observation): RevisionContribu
   }
   if (item?.binding != null) {
     const binding = surfaceBinding.safeParse(item.binding);
-    if (!binding.success || item.source_page !== page) return { ...historical, geometryId: null };
+    if (!binding.success || item.source_page !== page || item.quantity_entry_category !== null)
+      return { page, quantity: item.quantity, unit: item.unit, geometryId: null };
     return {
       page, geometryId: binding.data.geometry_id, quantity: item.quantity, unit: item.unit,
       binding: { pageId: binding.data.page_id, sourceHash: binding.data.source_hash },

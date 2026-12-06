@@ -535,6 +535,61 @@ describe("Déductions de surface sur le plan", () => {
     });
   });
 
+  test("PLAN-INDICE-SURFACE reporte le contour lié à 94 m² et relit son exclusion au clic", {
+    session: "army", tags: ["critical", "local"], timeout: 180_000,
+  }, async ({ ui }) => {
+    const { app, army, browser } = ui;
+    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "INDNET" });
+    const label = "Sol fictif";
+    async function drawing(index: string) {
+      const pdf = await PDFDocument.create();
+      const p = pdf.addPage([W, H]);
+      p.drawRectangle({ x: PT_PER_M, y: H - 11 * PT_PER_M, width: 10 * PT_PER_M, height: 10 * PT_PER_M,
+        borderColor: rgb(0, 0, 0), borderWidth: 0.75 });
+      p.drawText("Sol fictif 100 m²", { x: 3 * PT_PER_M, y: H - 5 * PT_PER_M, size: 12 });
+      for (const [i, line] of ["N° de plan : P-101", "Indice : " + index, "Echelle 1/50", "Format A3"].entries())
+        p.drawText(line, { x: 950, y: 100 - 18 * i, size: 10 });
+      return Buffer.from(await pdf.save());
+    }
+    const pdf = await drawing("A");
+    const source = readVectorSurface(planA, pdf, 1, label);
+    const fixture = await seedItemSendAffaire(owner, {
+      name: army.runPrefix + "-Report net", labels: [label], unit: "m2", pages: [1],
+      plans: [{ name: planA, revision: "A", pdf, pageCount: 1, intakePiece: true,
+        measures: { [label]: { quantity: 100, page: 1 } }, vectorSurfaces: [source] }],
+    });
+    const [plan] = fixture.plans;
+    const [ids] = await querySql(`select answer_id, takeoff_item_id from public.takeoff_item_answer_observations where job_id=${text(plan.jobId)} and role='contribution';`);
+    const [answerId, lineId] = ids.split("|");
+    const endpoint = `/api/takeoff/jobs/${plan.jobId}/surface-deductions`;
+    const geometry = { item_id: source.vectorId, page_id: source.pageId };
+    const write = await apiRequest(browser, "POST", endpoint, { ...geometry, action: "save", intent: randomUUID(), revision: 0,
+      zone: { id: randomUUID(), reason: "Trémie fictive", outline: [[2,2],[5,2],[5,4],[2,4]] } });
+    expect(write.status).toBe(200);
+    const link = await apiRequest(browser, "POST", endpoint, {
+      ...geometry, action: "link_net", revision: 1, answer_id: answerId, contribution_id: lineId,
+    });
+    expect(link.status).toBe(200);
+    const upload = await ui.request.post(`/api/affaires/${fixture.projectId}/intake/files`, {
+      multipart: { files: { name: planB, mimeType: "application/pdf", buffer: await drawing("B") } },
+    });
+    expect(upload.status()).toBe(201);
+    await app.open(`/dashboard/affaires/${fixture.projectId}?view=dossier`);
+    const compare = ui.getByRole("button", { name: "Comparer les indices", exact: true });
+    const prepare = ui.getByRole("button", { name: "Confirmer le calage et préparer le report du métré" });
+    await compare.click();
+    await prepare.click();
+    await expect(ui.getByText("1 contribution(s) reportée(s) · 0 à revoir à la résolution comparée.")).toBeVisible();
+    await expect(ui.getByText("Sol fictif · 94 m2 · Tracé reporté")).toBeVisible();
+    await ui.keyboard.press("Escape");
+    await compare.click();
+    await expect(prepare).toBeVisible();
+    await querySql(`update public.takeoff_items set is_excluded=true, exclusion_reason='Exclusion du cas témoin' where id=${text(lineId)};`);
+    await prepare.click();
+    await expect(ui.getByText("0 contribution(s) reportée(s) · 1 à revoir à la résolution comparée.")).toBeVisible();
+    await recordEvidence(army, "PLAN-INDICE-SURFACE", { gross: 100, net: 94, excludedAfterOpening: true });
+  });
+
   test("garde le bilan à revoir du sol touché et laisse la déduction voisine modifiable", {
     session: "army", trace: "off", tags: ["critical", "local"], timeout: 240_000,
   }, async ({ ui }) => {
