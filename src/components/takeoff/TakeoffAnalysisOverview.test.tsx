@@ -12,8 +12,12 @@ import {
   fixtureUnit,
 } from "@/lib/takeoff/request-activity.test-fixtures";
 
-const settings = vi.hoisted(() => ({ value: undefined as unknown }));
-vi.mock("swr", () => ({ default: () => ({ data: settings.value, error: undefined, mutate: vi.fn() }) }));
+// The settings answer the read keeps, stamped with its analysis; `of` set: an answer kept from another analysis.
+const settings = vi.hoisted(() => ({ value: undefined as unknown, of: undefined as string | undefined }));
+vi.mock("swr", () => ({ default: (key: readonly string[] | null) => ({
+  data: settings.value === undefined || !key ? undefined : { of: settings.of ?? `${key[3]}:${key[4]}`, settings: settings.value },
+  error: undefined, mutate: vi.fn(),
+}) }));
 let searchParams = new URLSearchParams();
 vi.mock("next/navigation", () => ({ useSearchParams: () => searchParams }));
 
@@ -40,6 +44,7 @@ function renderOverview(reviewLeads?: boolean) {
 
 beforeEach(() => {
   searchParams = new URLSearchParams();
+  settings.of = undefined;
   settings.value = reviewSettings({ measured: 1, pending: 2, notMeasured: 1, points: [
     { id: "p1", label: "Lavabo fictif", quantity: 3, unit: "u", reason: "Quantité à confirmer",
       target: { kind: "item", itemId: ITEM, jobId: JOB } },
@@ -117,6 +122,17 @@ describe("TakeoffAnalysisOverview, while it reads", () => {
     expect(reading).toHaveAttribute("aria-busy", "true");
     expect(within(reading).getByText("Chargement des réglages…")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Postes à vérifier" })).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("never says another analysis's settings under the reading picked in the history", () => {
+    // What the read still holds while the picked reading's settings are read: the previous reading's answer.
+    settings.of = "request:another-analysis";
+    renderOverview();
+    const reading = screen.getByRole("region", { name: "Lecture du 21 novembre" });
+    expect(reading).toHaveAttribute("aria-busy", "true");
+    expect(within(reading).getByText("Chargement des réglages…")).toBeInTheDocument();
+    expect(within(reading).queryByText("1 / 4")).toBeNull();
+    expect(within(reading).queryByText("Moteur fictif")).toBeNull();
   });
 
   it("keeps the previous view's reading busy and inert, its review no longer leading", () => {

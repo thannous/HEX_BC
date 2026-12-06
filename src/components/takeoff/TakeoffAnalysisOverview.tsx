@@ -292,17 +292,22 @@ function ReviewPoints({ projectId, analysis, query, review, pending, unavailable
   );
 }
 
-/** The settings of one analysis, read once: the reading card and its points share the request. None without a reading. */
+/**
+ * The settings of one analysis, read once: the reading card and its points share the request. None without a reading.
+ * Each answer is stamped with its analysis: the one kept while the next is read (`keepPreviousData`) serves a new revision
+ * of the same analysis, never another analysis picked in the history, whose card would say the previous one's facts.
+ */
 function useAnalysisSettings(projectId: string, viewerKey: string, analysis: TakeoffReading | undefined) {
   const { data, error, mutate } = useSWR(analysis
     ? ["takeoff-analysis-settings", viewerKey, projectId, analysis.kind, analysis.id, analysis.settingsRevision] as const : null,
-    ([, , project, kind, id]) => callTakeoffApi(
+    async ([, , project, kind, id]) => ({ of: `${kind}:${id}`, settings: await callTakeoffApi(
       `/api/takeoff/activity-center/analysis-settings?${new URLSearchParams({ project_id: project, kind, id })}`,
       { method: "GET" }, takeoffAnalysisSettingsSchema, "Impossible de lire les réglages de cette analyse.", TAKEOFF_READ_REQUEST_TIMEOUT_MS,
-    ),
+    ) }),
     { shouldRetryOnError: false, keepPreviousData: true },
   );
-  return { settings: isTakeoffReadRefusal(error) ? undefined : data, error, mutate };
+  const own = analysis && data?.of === `${analysis.kind}:${analysis.id}` ? data.settings : undefined;
+  return { settings: isTakeoffReadRefusal(error) ? undefined : own, error, mutate };
 }
 
 /** A heading the page gives the keyboard to after a change of view: it says where the focus is, however it got there. */
