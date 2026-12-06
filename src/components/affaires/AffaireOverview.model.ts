@@ -123,7 +123,8 @@ export function dossierDeadline(documents: AffaireIntakeWorkspace["documents"] |
  * the page has no zone, from the plans' summary:
  * - waiting: a request that has not started and will start alone (its plans being checked, its dossier, its Mac);
  * - held: a request that has not started and needs a gesture (a mandate, a key, the operator);
- * - running: an admitted request, or an analysis in flight, whatever an older analysis says;
+ * - running: an admitted request, or an analysis in flight, whatever an older analysis says; an analysis running outside
+ *   the request (launched before the activation, or newer than it) comes first, as the takeoff zone puts it first;
  * - stopped: the latest reading failed or was cancelled;
  * - done: a request closed with its plans read (all or part), or, without a live request, a finished analysis;
  * - none: nothing was asked yet.
@@ -147,6 +148,12 @@ export function overviewReading(input: Pick<OverviewInput, "takeoffZone" | "plan
   const zone = input.takeoffZone;
   const request = zone?.request && zone.request.state !== "superseded" ? zone.request : null;
   const none: OverviewReading = { phase: "none", result: null, message: null, startedAt: null, finishedAt: null };
+  // An analysis that runs outside the stored request speaks before it: a request closed earlier never ends the reading
+  // nor points to its older result while another analysis of the affaire still reads the plans.
+  const latestInFlight = zone?.latestJob && isTakeoffVisibleJobInFlight(zone.latestJob.status) ? zone.latestJob : null;
+  if (zone?.unrequestedRunning || (latestInFlight && !request?.jobs.some((job) => job.id === latestInFlight.id))) {
+    return { ...none, phase: "running", startedAt: latestInFlight?.createdAt ?? null };
+  }
   if (request) {
     const said = describeAffaireTakeoffRequest(request);
     const base = { result: null, message: said.message ?? said.status, startedAt: request.createdAt, finishedAt: null };

@@ -91,6 +91,7 @@ import { AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSect
 import { buildAffaireJourney } from "./AffaireJourneyPanel.model";
 import { IntakeUploadFeedback, useIntakeUploadFeedback } from "./IntakeUploadFeedback";
 import { useAffaireDossier } from "./useAffaireDossier";
+import { addressOpensDocuments, useAffaireDocumentsDrawer } from "./useAffaireDocumentsDrawer";
 import { useHubCockpitSuggestions, type HubCockpitInput } from "./useHubCockpitSuggestions";
 import "./AffaireWorkbench.css";
 import {
@@ -535,14 +536,12 @@ export function AffaireHub({
   const noteCockpitPreference = cockpit.notePreference;
   const uploadFeedback = useIntakeUploadFeedback(summary.project.id, intakeWorkspace?.documents, dossier.reload,
     (intakeWorkspace?.pendingUploadIds?.length ?? 0) > 0);
-  const [documentsOpen, setDocumentsOpen] = useState(false);
-  const [documentsRequested, setDocumentsRequested] = useState(false);
-  const [addingDocuments, setAddingDocuments] = useState(false);
-  const [documentUploadRequest, setDocumentUploadRequest] = useState(0);
-  const documentsReturnFocus = useRef<HTMLElement | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [showImportFlow, setShowImportFlow] = useState(false);
   const [activeSection, setActiveSection] = useState<AffaireWorkbenchSection>(() => affaireSectionFromLocation(new URLSearchParams(documentSearchParams.toString()), ""));
+  const documents = useAffaireDocumentsDrawer({ scope: `${documentSearchParams.get("intakeDocument") ?? ""}:${documentSearchParams.get("intakeFilter") ?? ""}`,
+    onBriefReturn: () => { setDetailsOpen(true); setActiveSection("dossier"); } });
+  const { openDocuments, addDocuments } = documents;
   const [takeoffZoneFocusRequest, setTakeoffZoneFocusRequest] = useState(0);
   // The overview's tab, in the address (`tab`) so that it can be shared and survives a reload.
   const [overviewTab, setOverviewTab] = useState(() => affaireOverviewTabFromParam(documentSearchParams.get("tab")));
@@ -623,20 +622,6 @@ export function AffaireHub({
   const openTakeoffPreparation = useCallback(() => {
     router.push(affaireTakeoffZoneHref(summary.project.id, { openOptions: true }));
   }, [router, summary.project.id]);
-  const openDocuments = useCallback(() => {
-    if (document.activeElement instanceof HTMLElement && !document.activeElement.closest(".affaire-documents-drawer")) {
-      documentsReturnFocus.current = document.activeElement;
-    }
-    setDocumentsRequested(true);
-    setAddingDocuments(false);
-    setDocumentsOpen(true);
-  }, []);
-  // The dossier's drawer opened on its upload: « Ajouter des pièces » wherever the page offers it.
-  const addDocuments = useCallback(() => {
-    openDocuments();
-    setAddingDocuments(true);
-    setDocumentUploadRequest((request) => request + 1);
-  }, [openDocuments]);
   const toast = useToast();
   const { isExpert } = useUiMode();
   const currentVersionId = summary.currentVersion?.id ?? null;
@@ -828,7 +813,7 @@ export function AffaireHub({
       }
       setTakeoffZoneFocusRequest(0);
       const isDetailsLink = ["#brief", "#register", "#approval", "#timeline", "#plans", "#financial", "#finish-line-output", "#finish-line-orders"].includes(hash);
-      const isDocumentLink = !isFreshStartState && !isDetailsLink && (hash === "#intake" || params.has("intakeDocument") || params.has("intakeFilter"));
+      const isDocumentLink = !isFreshStartState && !isDetailsLink && addressOpensDocuments(url);
       if (isDocumentLink) {
         openDocuments();
       } else {
@@ -1287,7 +1272,7 @@ export function AffaireHub({
           <p>{activeSection === "register" ? "Ajoutez les pièces et précisez le périmètre du dossier pour organiser les points à suivre." : "Le devis n’est pas encore chiffré. Préparez le dossier et ses lignes avant la validation et l’envoi."}</p>
           <Button className="mt-6" variant="outline" onClick={() => selectSection("dossier")}>Ouvrir le dossier</Button>
         </section> : null}
-        {!showImportFlow && !documentsOpen && intakeWorkspace && activeSection === "dossier" &&
+        {!showImportFlow && !documents.open && intakeWorkspace && activeSection === "dossier" &&
           <IntakeAnalysisLaunch workspace={intakeWorkspace} canManage={Boolean(intakeWorkspace.canManageDocuments && !isReadOnlyReview)} onReload={dossier.reload} />}
         {!showImportFlow && !isFreshStartState ? <div hidden={activeSection !== "dossier" || detailsOpen}>
           <AffaireDossierOverview
@@ -1522,31 +1507,22 @@ export function AffaireHub({
       )}
       </AffaireWorkbench>
 
-      {documentsRequested && intakeWorkspace ? (
+      {documents.requested && intakeWorkspace ? (
         <AffaireDocumentsDrawer
-          documentScope={`${focusedIntakeDocument ?? ""}:${focusedIntakeFilter ?? ""}`}
-          uploadRequestId={documentUploadRequest}
-          initialAddFiles={addingDocuments}
+          documentScope={documents.scope}
+          uploadRequestId={documents.uploadRequest}
+          initialAddFiles={documents.adding}
           uploadFeedback={uploadFeedback}
           onReload={dossier.reload}
-          returnFocus={documentsReturnFocus}
-          open={documentsOpen}
-          onOpenChange={(open) => {
-            setDocumentsOpen(open);
-            if (!open && documentSearchParams.has("briefBlock")) {
-              setDetailsOpen(true);
-              setActiveSection("dossier");
-              const params = new URLSearchParams(documentSearchParams.toString());
-              for (const key of ["intakeDocument", "briefBlock", "briefEntry"]) params.delete(key);
-              writeRouterHistory("replace", `/dashboard/affaires/${summary.project.id}${params.size ? `?${params}` : ""}#brief`);
-            }
-          }}
+          returnFocus={documents.returnFocus}
+          open={documents.open}
+          onOpenChange={documents.onOpenChange}
           projectId={summary.project.id}
           projectName={summary.project.name}
           workspace={intakeWorkspace}
           canManage={Boolean(intakeWorkspace.canManageDocuments && !isReadOnlyReview)}
           onOverview={(anchor) => {
-            setDocumentsOpen(false);
+            documents.closeDocuments(anchor);
             if (anchor) {
               setActiveSection(affaireSectionFromLocation(new URLSearchParams(), `#${anchor}`));
               setDetailsOpen(true);
@@ -1557,7 +1533,7 @@ export function AffaireHub({
             const document = intakeWorkspace.documents.find((item) => item.documentId === documentId && !item.isBeingDeleted && item.uploadStatus === "uploaded" && item.classificationStatus === "classified" && item.detectedCategory === "dpgf");
             if (!document || isReadOnlyReview || !intakeWorkspace.canManageDocuments) return;
             setIntakeDpgfCandidates([{ documentId, fileName: document.fileName, label: document.fileName }]);
-            setDocumentsOpen(false);
+            documents.closeDocuments();
             setImportResult(null);
             setShowImportFlow(true);
           }}

@@ -389,6 +389,25 @@ describe("the plan reading, as the takeoff zone says it", () => {
     expect(currentStep()).toHaveTextContent("Revue des quantités");
   });
 
+  // The takeoff zone puts an analysis running outside the stored request first (launched before the activation, or newer
+  // than a request closed earlier): the overview never ends the reading on the old request nor points to its result.
+  it("follows an analysis running outside a closed request, whatever that request ended with", () => {
+    const closed: Partial<Request> = { state: "closed", outcome: "success", closedAt: "2026-12-04T10:00:00.000Z",
+      jobs: [job("review_required", { finishedAt: "2026-12-04T10:00:00.000Z", reviewHref: "/old-review" })] };
+    const outside = job("processing", { id: "job-outside", createdAt: "2026-12-05T09:00:00.000Z" });
+    const { unmount } = renderReading(zoneWith(closed, { unrequestedRunning: true, latestJob: outside }), { plansSummary: PLANS });
+    expect(currentStep()).toHaveTextContent("Lecture des plans");
+    expect(currentStep()).toHaveTextContent("Lecture en cours");
+    expect(card()).not.toHaveTextContent("Terminée le 4 déc.");
+    expect(within(card()).getByText("Étape 4 sur 7")).toBeVisible();
+    unmount();
+
+    // A newer analysis in flight that the closed request does not hold reads the same, and a stopped request too.
+    renderReading(zoneWith({ state: "closed", outcome: "canceled", closedAt: "2026-12-04T10:00:00.000Z" }, { latestJob: outside }));
+    expect(currentStep()).toHaveTextContent("Lecture en cours");
+    expect(within(card()).queryByText("Lecture arrêtée")).toBeNull();
+  });
+
   it("reads a request another replaced as nothing: the preparation is to do", () => {
     renderReading(zoneWith({ state: "superseded" }), { plansSummary: PLANS && { ...PLANS, latestJob: null } });
     expect(currentStep()).toHaveTextContent("Préparation du métré");
