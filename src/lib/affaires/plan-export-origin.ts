@@ -30,6 +30,7 @@ export const planExportOriginSchema = z.object({
   daluxVersion: label.optional(),
   declaredRevision: label.optional(),
   sheetNumber: label.optional(),
+  distinctByFolder: z.literal(true).optional(),
 }).strict().refine((value) => !value.daluxVersion || value.source.startsWith("dalux_"));
 
 export type PlanExportOrigin = z.infer<typeof planExportOriginSchema>;

@@ -57,27 +57,31 @@ export async function inspectPlanExport(files: File[]) {
   return { drawings, registers: entries.filter(entry => /\.xlsx$/i.test(entry.path)) };
 }
 
+export const planExportFolder = (path: string) => path.split("/").slice(0, -1)
+  .filter(part => !/^(?:pdf|dwg|dxf|cad|cao)$/i.test(part)).join("/").normalize("NFC").toLowerCase();
+
 /** Present alternative formats together. Identically named files of the same format remain individually selectable. */
-export function groupPlanRepresentations(drawings: PlanExportFile[], metadata: ReadonlyMap<string, { sheetNumber?: string; declaredRevision?: string }>) {
+export function groupPlanRepresentations<T extends { path: string }>(drawings: T[], metadata: ReadonlyMap<string, { sheetNumber?: string; declaredRevision?: string }>) {
   const normalize = (value: string) => value.normalize("NFC").toLowerCase();
   const hints = new Map<string, { numbers: Set<string>; revisions: Set<string> }>();
-  const scopeOf = (path: string) => normalize(path.split("/").slice(0, -1).filter(part => !/^(?:pdf|dwg|dxf|cad|cao)$/i.test(part)).join("/"));
   const stemOf = (path: string) => normalize(path.split("/").at(-1)!.replace(/\.[^.]+$/, ""));
   for (const [path, row] of metadata) {
-    const stem = JSON.stringify([scopeOf(path), stemOf(path)]);
+    const stem = JSON.stringify([planExportFolder(path), stemOf(path)]);
     const hint = hints.get(stem) ?? { numbers: new Set<string>(), revisions: new Set<string>() };
     if (row.sheetNumber) hint.numbers.add(normalize(row.sheetNumber));
     if (row.declaredRevision) hint.revisions.add(normalize(row.declaredRevision));
     hints.set(stem, hint);
   }
   const unique = (values?: Set<string>) => values?.size === 1 ? values.values().next().value : undefined;
-  const groups = new Map<string, PlanExportFile[]>();
+  const groups = new Map<string, T[]>();
   for (const drawing of drawings) {
     const row = metadata.get(drawing.path);
     const stem = stemOf(drawing.path);
-    const scope = scopeOf(drawing.path);
+    const scope = planExportFolder(drawing.path);
     const hint = hints.get(JSON.stringify([scope, stem]));
-    const key = normalize(JSON.stringify([scope, row?.sheetNumber || unique(hint?.numbers) || stem, row?.declaredRevision || unique(hint?.revisions) || ""]));
+    const number = row?.sheetNumber || unique(hint?.numbers);
+    const revision = row?.declaredRevision || unique(hint?.revisions);
+    const key = normalize(JSON.stringify([number && revision ? null : scope, number || stem, revision || ""]));
     const group = groups.get(key) ?? [];
     group.push(drawing);
     groups.set(key, group);
@@ -86,4 +90,27 @@ export function groupPlanRepresentations(drawings: PlanExportFile[], metadata: R
     const formats = new Set(group.map(file => file.path.split(".").at(-1)!.toLowerCase()));
     return formats.size > 1 ? [group] : group.map(file => [file]);
   });
+}
+
+export function applyPlanFolderChoices<T extends { path: string }>(groups: T[][], distinctPaths: ReadonlySet<string>) {
+  return groups.flatMap(group => {
+    if (!group.every(file => distinctPaths.has(file.path))) return [group];
+    const folders = new Map<string, T[]>();
+    for (const file of group) {
+      const key = planExportFolder(file.path);
+      const sameFolder = folders.get(key);
+      if (sameFolder) sameFolder.push(file); else folders.set(key, [file]);
+    }
+    return [...folders.values()];
+  });
+}
+
+/** If a register edit merges previously independent choices, ask again for every affected sheet. */
+export function reconcilePlanSelection(groups: { path: string }[][], selected: string[]) {
+  const checked = new Set(selected);
+  for (const group of groups) {
+    const chosen = group.filter(file => checked.has(file.path));
+    if (chosen.length > 1) for (const file of chosen) checked.delete(file.path);
+  }
+  return selected.filter(path => checked.has(path));
 }

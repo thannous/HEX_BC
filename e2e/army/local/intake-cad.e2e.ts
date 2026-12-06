@@ -61,11 +61,14 @@ armyTest("CAD06 imports the chosen Dalux plan with its export path, version and 
     body.append("files", new Blob([new Uint8Array(pdfBytes)], { type: "application/pdf" }), "P101_A.pdf");
     body.append("planOrigins", JSON.stringify([{ source: "dalux_tender", importId: crypto.randomUUID(),
       relativePath: "Consultation/P101_A.pdf", daluxVersion: "8", declaredRevision: "A" }]));
-    const response = await fetch(`/api/affaires/${projectId}/intake/files`, { method: "POST", body });
-    const result = await response.json();
-    return { status: response.status, file: result.data?.files[0] };
+    const post = async () => {
+      const response = await fetch(`/api/affaires/${projectId}/intake/files`, { method: "POST", body });
+      const result = await response.json();
+      return { status: response.status, file: result.data?.files[0] };
+    };
+    return Promise.all([post(), post()]);
   }, { projectId: ids.projectId, pdfBytes: Array.from(bytes) });
-  expect(repeated).toMatchObject({ status: 201, file: { documentId: original.id, status: "rejected" } });
+  for (const result of repeated) expect(result).toMatchObject({ status: 201, file: { documentId: original.id, status: "rejected" } });
   expect(await originals()).toHaveLength(1);
   await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${original.id}#intake`);
   await screen.getByRole("button", "Détails de P101_A.pdf", { exact: true }).click();
@@ -77,6 +80,7 @@ armyTest("CAD06 imports the chosen Dalux plan with its export path, version and 
   await expect(screen.getByText("Origine déclarée · Dalux Tender", { exact: true })).toBeVisible();
   await expect(screen.getByText("Consultation/P101_A.pdf", { exact: true })).toBeVisible();
   await expect(screen.getByText("Version Dalux · 8", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("list", "Les 20 derniers dépôts identiques").getByRole("listitem")).toHaveCount(1);
   await recordEvidence(army, "cad-plan-export", { source: "Dalux Box", selected: "DCE/PDF/P101_A.pdf", daluxVersion: "7", drawingRevision: "A", storedOriginals: 1 });
 });
 

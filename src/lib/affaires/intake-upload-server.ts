@@ -1,8 +1,9 @@
 import { hashIntakeContent, releaseInterruptedAndFindDuplicateIntakeDocument } from "@/lib/affaires/intake-content-identity";
 import { AFFAIRE_INTAKE_MAX_BATCH_FILES, AFFAIRE_INTAKE_MAX_BATCH_FILE_BYTES } from "@/lib/affaires/intake-limits";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { planExportOriginSchema } from "./plan-export-origin";
+import { planExportOriginSchema, type PlanExportOrigin } from "./plan-export-origin";
+import { applyPlanFolderChoices, groupPlanRepresentations } from "./plan-export-inventory";
 import { badRequest, internalError, mapSupabaseError } from "@/lib/http/api-response";
 import { validateFileForUpload } from "@/lib/file-validation";
 import {
@@ -17,6 +18,7 @@ import {
   inferAffaireIntakeMimeType,
 } from "@/lib/affaires/intake";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
+import type { AffaireAccess } from "@/lib/affaires/access-server";
 import { readIntakePlanIdentity } from "@/lib/affaires/intake-plan-revisions-server";
 import { isRecord } from "@/lib/value-guards";
 import { UPLOAD_SELECT, resolveSupabaseQuery, normalizeUploadRow, insertAffaireIntakeEvent } from "@/lib/affaires/intake-rows";
@@ -89,7 +91,36 @@ function readPlanOrigins(form: FormData, files: File[]) {
       || origin.importId !== result.data[0].importId || origin.source !== result.data[0].source) throw invalid();
     paths.add(path.toLowerCase());
   }
+  const drawings = result.data.map(origin => ({ path: origin.relativePath, ...origin }));
+  const groups = groupPlanRepresentations(drawings, new Map(drawings.map(file => [file.path, file])));
+  const distinct = new Set(drawings.filter(file => file.distinctByFolder).map(file => file.path));
+  if (applyPlanFolderChoices(groups, distinct).some(group => group.length > 1)) {
+    throw badRequest("Choisissez une représentation par feuille avant le dépôt.");
+  }
   return result.data;
+}
+
+async function recordRepeatedPlanDelivery(access: AffaireAccess, uploadId: string, documentId: string, planOrigin: PlanExportOrigin, sha: string, reason: string) {
+  const { context, project } = access;
+  const original = await context.supabase.from("affaire_intake_documents").select("upload_status,extracted_metadata")
+    .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", documentId)
+    .is("deleted_at", null).is("deletion_token", null).maybeSingle();
+  if (original.error) throw internalError("Impossible de vérifier le dépôt précédent.");
+  if (original.data?.upload_status !== "uploaded") return;
+  const facts = original.data.extracted_metadata;
+  const first = planExportOriginSchema.safeParse(isRecord(facts) ? facts.planOrigin : undefined);
+  const path = planOrigin.relativePath.normalize("NFC").toLowerCase();
+  if (first.success && first.data.importId === planOrigin.importId && first.data.source === planOrigin.source
+    && first.data.relativePath.normalize("NFC").toLowerCase() === path) return;
+  const identity = ["plan-export-receipt-v1", project.id, documentId, sha, planOrigin.importId, planOrigin.source, path];
+  const bytes = createHash("sha256").update(JSON.stringify(identity)).digest().subarray(0, 16);
+  bytes[6] = (bytes[6] & 15) | 0x80;
+  bytes[8] = (bytes[8] & 63) | 0x80;
+  const hex = bytes.toString("hex");
+  const receiptId = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+  await insertAffaireIntakeEvent({ supabase: context.supabase, uploadId, documentId, actorUserId: context.userId,
+    eventType: "document.rejected", reason, receiptId,
+    afterPayload: { duplicate_plan_export: true, plan_origin: planOrigin, content_sha256: sha } });
 }
 
 export async function createAffaireIntakeUpload(
@@ -164,13 +195,7 @@ export async function createAffaireIntakeUpload(
 
     const contentSha256 = validation.valid ? await hashIntakeContent(file) : null;
     const rejectDuplicate = async (duplicate: { documentId: string; message: string }) => {
-      if (planOrigin) {
-        await insertAffaireIntakeEvent({
-          supabase: context.supabase, uploadId: upload.id, documentId: duplicate.documentId, actorUserId: context.userId,
-          eventType: "document.rejected", reason: duplicate.message, required: true,
-          afterPayload: { duplicate_plan_export: true, plan_origin: planOrigin, content_sha256: contentSha256 },
-        });
-      }
+      if (planOrigin && contentSha256) await recordRepeatedPlanDelivery({ context, project }, upload.id, duplicate.documentId, planOrigin, contentSha256, duplicate.message);
       responses.push({ documentId: duplicate.documentId, fileName: file.name, mimeType, sizeBytes: file.size,
         status: "rejected", rejectionReason: duplicate.message });
     };

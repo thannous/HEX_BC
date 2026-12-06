@@ -1,7 +1,7 @@
 import { zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { matchDaluxFiles } from "./dalux-file-list";
-import { groupPlanRepresentations, inspectPlanExport } from "./plan-export-inventory";
+import { applyPlanFolderChoices, groupPlanRepresentations, inspectPlanExport, reconcilePlanSelection } from "./plan-export-inventory";
 import { planExportOriginSchema } from "./plan-export-origin";
 
 const bytes = new TextEncoder().encode("plan de test");
@@ -38,6 +38,26 @@ describe("plan export originals", () => {
     expect(matchDaluxFiles([{ name: "Plan.pdf", folder: "Z" }], [paths[0]]).get(paths[0])?.automatic).toBe(false);
     const repeated = ["Livraison 1/A/Plan.pdf", "Livraison 2/A/Plan.pdf"];
     expect(matchDaluxFiles([{ name: "Plan.pdf", folder: "A" }], repeated).get(repeated[0])?.automatic).toBe(false);
+  });
+  it("arbitrates an explicit sheet and index across folders until the estimator distinguishes the folders", () => {
+    const plans = ["Plans publiés/ARC-101.pdf", "Fichiers natifs/ARC-101.dwg"].map(path => ({ path }));
+    const groups = groupPlanRepresentations(plans, new Map(plans.map(file => [file.path, { sheetNumber: "ARC-101", declaredRevision: "B" }])));
+    const paths = plans.map(file => file.path);
+    expect(groups).toEqual([plans]);
+    expect(reconcilePlanSelection(groups, paths)).toEqual([]);
+    expect(reconcilePlanSelection(applyPlanFolderChoices(groups, new Set(paths)), paths)).toEqual(paths);
+  });
+  it("requires a fresh choice in any group merged by a register edit", () => {
+    const paths = ["Plan.pdf", "Plan.dwg", "Plan.dxf"];
+    const plans = paths.map(path => ({ path }));
+    const facts = new Map([
+      [paths[0], { sheetNumber: "S-1", declaredRevision: "" }],
+      [paths[1], { sheetNumber: "S-1", declaredRevision: "A" }],
+      [paths[2], { sheetNumber: "S-2", declaredRevision: "B" }],
+    ]);
+    expect(reconcilePlanSelection(groupPlanRepresentations(plans, facts), paths)).toEqual(paths);
+    facts.set(paths[2], { sheetNumber: "S-2", declaredRevision: "A" });
+    expect(reconcilePlanSelection(groupPlanRepresentations(plans, facts), paths)).toEqual([paths[2]]);
   });
   it("rejects ambiguous paths and limits the entire delivery including unselected files", async () => {
     await expect(inspectPlanExport([drawing("DCE/a.pdf"), drawing("DCE/A.pdf")])).rejects.toThrow(/plusieurs fois/);

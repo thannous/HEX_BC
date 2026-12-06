@@ -1,9 +1,12 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES, AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL } from "@/lib/affaires/intake";
 import { matchDaluxFiles, readDaluxFileList, type DaluxFileListRow } from "@/lib/affaires/dalux-file-list";
-import { groupPlanRepresentations, inspectPlanExport, type PlanExportFile } from "@/lib/affaires/plan-export-inventory";
+import { applyPlanFolderChoices, groupPlanRepresentations, inspectPlanExport, planExportFolder, reconcilePlanSelection, type PlanExportFile } from "@/lib/affaires/plan-export-inventory";
 import { PLAN_EXPORT_SOURCES, type PlanExportOrigin, type PlanExportSource } from "@/lib/affaires/plan-export-origin";
 
 type Props = {
@@ -28,19 +31,19 @@ function DaluxRowChoice({ path, options, value, onChange }: {
   return <div className="ml-5 space-y-1">
     {options.length > pageSize && <>
       <label htmlFor={id + "-search"}>Rechercher un chemin ou une version</label>
-      <input id={id + "-search"} type="search" className={inputClass} value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} />
+      <Input id={id + "-search"} type="search" size="sm" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} />
     </>}
     <label className="block" htmlFor={id}>Ligne de la liste à associer à {path}</label>
-    <select id={id} className={inputClass} value={value ?? ""} onChange={event => onChange(event.target.value)}>
+    <NativeSelect id={id} size="sm" value={value ?? ""} onChange={event => onChange(event.target.value)}>
       <option value="" disabled>Vérifier la correspondance</option>
       <option value="skip">Importer sans ces métadonnées</option>
       {value && value !== "skip" && !visible.some(row => row.index === value) && <option value={value}>{rowLabel(options[Number(value)])}</option>}
       {visible.map(row => <option key={row.index} value={row.index}>{row.label}</option>)}
-    </select>
+    </NativeSelect>
     {found.length > pageSize && <div className="flex items-center gap-2">
-      <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Précédent</button>
+      <Button type="button" variant="outline" size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Précédent</Button>
       <span>{page + 1} / {Math.ceil(found.length / pageSize)}</span>
-      <button type="button" disabled={(page + 1) * pageSize >= found.length} onClick={() => setPage(page + 1)}>Suivant</button>
+      <Button type="button" variant="outline" size="sm" disabled={(page + 1) * pageSize >= found.length} onClick={() => setPage(page + 1)}>Suivant</Button>
     </div>}
   </div>;
 }
@@ -54,6 +57,7 @@ export function PlanExportImport({ disabled, onImport }: Props) {
   const [registerError, setRegisterError] = useState("");
   const [rowChoices, setRowChoices] = useState<Record<string, string>>({});
   const [selected, setSelected] = useState<string[]>([]);
+  const [distinctPaths, setDistinctPaths] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [importId, setImportId] = useState("");
@@ -68,7 +72,8 @@ export function PlanExportImport({ disabled, onImport }: Props) {
     }
     return records;
   }, [matches, rowChoices]);
-  const groups = useMemo(() => groupPlanRepresentations(inventory?.drawings ?? [], metadata), [inventory, metadata]);
+  const candidates = useMemo(() => groupPlanRepresentations(inventory?.drawings ?? [], metadata), [inventory, metadata]);
+  const groups = useMemo(() => applyPlanFolderChoices(candidates, distinctPaths), [candidates, distinctPaths]);
   const missingChoice = selected.some(path => {
     const match = matches.get(path);
     return match && match.options.length > 0 && !match.automatic && rowChoices[path] === undefined;
@@ -80,6 +85,7 @@ export function PlanExportImport({ disabled, onImport }: Props) {
     setRegisterError("");
     setRowChoices({});
     setSelected([]);
+    setDistinctPaths(new Set());
   }
   async function inspect(files: File[]) {
     if (!files.length) return;
@@ -93,7 +99,7 @@ export function PlanExportImport({ disabled, onImport }: Props) {
     } catch (cause) { setError(message(cause)); }
     finally { setBusy(false); }
   }
-  async function useRegister(name: string, read: () => Promise<File>) {
+  async function loadRegister(name: string, read: () => Promise<File>) {
     clearRegister();
     setBusy(true);
     setRegisterName(name);
@@ -102,6 +108,7 @@ export function PlanExportImport({ disabled, onImport }: Props) {
     finally { setBusy(false); }
   }
   function choose(file: PlanExportFile, group: PlanExportFile[]) {
+    setError("");
     setSelected(previous => {
       const others = previous.filter(path => !group.some(entry => entry.path === path));
       return group.length === 1 && previous.includes(file.path) ? others : [...others, file.path];
@@ -112,11 +119,28 @@ export function PlanExportImport({ disabled, onImport }: Props) {
     const updated = new Map(metadata);
     const row = matches.get(path)?.options[Number(choice)];
     if (row) updated.set(path, row); else updated.delete(path);
-    const group = groupPlanRepresentations(inventory?.drawings ?? [], updated).find(files => files.some(file => file.path === path));
-    setSelected(current => current.filter(other => other === path || !group?.some(file => file.path === other)));
+    const updatedGroups = groupPlanRepresentations(inventory?.drawings ?? [], updated);
+    setDistinctPaths(new Set());
+    const remaining = reconcilePlanSelection(updatedGroups, selected);
+    setSelected(remaining);
+    if (remaining.length < selected.length) setError("Des fichiers sélectionnés décrivent maintenant la même feuille. Choisissez la représentation à importer.");
+  }
+  function chooseDistinctFolders(group: PlanExportFile[], separate: boolean) {
+    const next = new Set(distinctPaths);
+    for (const file of group) {
+      if (separate) next.add(file.path); else next.delete(file.path);
+    }
+    setDistinctPaths(next);
+    setSelected(current => reconcilePlanSelection(applyPlanFolderChoices(candidates, next), current));
   }
   async function submit() {
     if (!source || !inventory || !selected.length || missingChoice || registerError) return;
+    const valid = reconcilePlanSelection(groups, selected);
+    if (valid.length !== selected.length) {
+      setSelected(valid);
+      setError("Choisissez une représentation pour chaque feuille ambiguë.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -124,7 +148,8 @@ export function PlanExportImport({ disabled, onImport }: Props) {
       for (const entry of inventory.drawings.filter(entry => selected.includes(entry.path))) {
         const row = metadata.get(entry.path);
         const file = await entry.file();
-        origins.set(file, { source, importId, relativePath: entry.path, ...(row?.daluxVersion && { daluxVersion: row.daluxVersion }),
+        origins.set(file, { source, importId, relativePath: entry.path, ...(distinctPaths.has(entry.path) && { distinctByFolder: true }),
+          ...(row?.daluxVersion && { daluxVersion: row.daluxVersion }),
           ...(row?.declaredRevision && { declaredRevision: row.declaredRevision }), ...(row?.sheetNumber && { sheetNumber: row.sheetNumber }) });
       }
       if (await onImport([...origins.keys()], origins)) {
@@ -142,12 +167,12 @@ export function PlanExportImport({ disabled, onImport }: Props) {
         <legend className="sr-only">Import de plans</legend>
         <div>
           <label htmlFor={id + "-source"} className="block text-sm font-medium">Origine des plans</label>
-          <select id={id + "-source"} className={inputClass} value={source} onChange={event => {
+          <NativeSelect id={id + "-source"} size="sm" value={source} onChange={event => {
             setSource(event.target.value as PlanExportSource | ""); setInventory(null); setError(""); clearRegister();
           }}>
             <option value="">Choisir l’origine</option>
             {Object.entries(PLAN_EXPORT_SOURCES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
+          </NativeSelect>
         </div>
         {source && <>
           <p className="text-sm text-muted-foreground">Sélectionnez les plans PDF, DWG ou DXF à ajouter au dossier. Chaque original peut peser jusqu’à {AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL}.</p>
@@ -167,15 +192,23 @@ export function PlanExportImport({ disabled, onImport }: Props) {
         {inventory && isDalux && <div className="space-y-1">
           <label htmlFor={id + "-register"} className="block text-sm font-medium">Liste Excel des fichiers Dalux (facultative)</label>
           <input id={id + "-register"} type="file" accept=".xlsx" className={inputClass} onChange={event => {
-            const file = event.target.files?.[0]; event.target.value = ""; if (file) void useRegister(file.name, async () => file);
+            const file = event.target.files?.[0]; event.target.value = ""; if (file) void loadRegister(file.name, async () => file);
           }} />
-          {inventory.registers.map(entry => <button key={entry.path} type="button" className="block text-sm text-primary underline"
-            onClick={() => void useRegister(entry.path, entry.file)}>Utiliser {entry.path}</button>)}
-          {registerName && <p className="break-all text-sm">{registerName} · <button type="button" className="text-primary underline" onClick={clearRegister}>Continuer sans liste</button></p>}
+          {inventory.registers.map(entry => <Button key={entry.path} type="button" variant="link" size="sm"
+            onClick={() => void loadRegister(entry.path, entry.file)}>Utiliser {entry.path}</Button>)}
+          {registerName && <p className="break-all text-sm">{registerName} · <Button type="button" variant="link" size="sm" onClick={clearRegister}>Continuer sans liste</Button></p>}
           {registerError && <p role="alert" className="text-sm text-danger">{registerError}</p>}
         </div>}
         {groups.length > 0 && <>
           <p className="text-sm font-medium">Plans à importer</p>
+          {candidates.filter(group => new Set(group.map(file => planExportFolder(file.path))).size > 1).map((group, i) =>
+            <div key={group[0].path} className="text-sm">
+              <input id={id + "-distinct-" + i} type="checkbox" checked={group.every(file => distinctPaths.has(file.path))}
+                onChange={event => chooseDistinctFolders(group, event.target.checked)} />
+              <label htmlFor={id + "-distinct-" + i} className="ml-2">
+                Les dossiers correspondent à des feuilles distinctes pour {metadata.get(group[0].path)?.sheetNumber || group[0].path}
+              </label>
+            </div>)}
           <div className="max-h-80 space-y-2 overflow-auto">
             {groups.map((group, groupIndex) => <fieldset key={group[0].path} className="space-y-1">
               <legend className={group.length > 1 ? "text-sm text-muted-foreground" : "sr-only"}>
@@ -195,12 +228,12 @@ export function PlanExportImport({ disabled, onImport }: Props) {
                   {row && <p className="ml-5 break-all text-muted-foreground">{rowLabel(row)}</p>}
                 </div>;
               })}
-              {group.length > 1 && group.some(entry => selected.includes(entry.path)) && <button type="button" className="text-sm text-primary underline"
-                onClick={() => setSelected(selected.filter(path => !group.some(entry => entry.path === path)))}>Ignorer cette feuille</button>}
+              {group.length > 1 && group.some(entry => selected.includes(entry.path)) && <Button type="button" variant="link" size="sm"
+                onClick={() => setSelected(selected.filter(path => !group.some(entry => entry.path === path)))}>Ignorer cette feuille</Button>}
             </fieldset>)}
           </div>
-          <button type="button" className="document-desk-button document-desk-primary" disabled={!selected.length || missingChoice || Boolean(registerError)}
-            onClick={() => void submit()}>Importer {selected.length || "les"} plan{selected.length === 1 ? "" : "s"}</button>
+          <Button type="button" disabled={!selected.length || missingChoice || Boolean(registerError)}
+            onClick={() => void submit()}>Importer {selected.length || "les"} plan{selected.length === 1 ? "" : "s"}</Button>
         </>}
       </fieldset>
       {busy && <p role="status" className="text-sm">Lecture de la sélection en cours…</p>}

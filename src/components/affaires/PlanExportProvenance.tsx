@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
 import { readPlanExportReceipts } from "@/app/dashboard/affaires/_actions/intake";
 import type { IntakePlanRevisionProof } from "@/lib/affaires/intake";
 import { intakeDrawingNumber } from "@/lib/affaires/intake-plan-revisions";
@@ -18,6 +19,7 @@ function OriginFields({ origin, proof }: { origin: PlanExportOrigin; proof?: Int
     {title?.number && <p>Numéro au cartouche · {title.number}</p>}
     {origin.daluxVersion && <p>Version Dalux · {origin.daluxVersion}</p>}
     {origin.declaredRevision && <p>Indice de la liste · {origin.declaredRevision}</p>}
+    {origin.distinctByFolder && <p>Feuilles distinguées par dossier lors du dépôt.</p>}
     {index && <p>Indice au cartouche · {index}</p>}
     {conflict && <p className="text-warning">La liste et le cartouche divergent. Vérifiez le numéro de plan et l’indice avant le métré.</p>}
   </>;
@@ -39,9 +41,9 @@ export function PlanExportProvenance({ projectId, documentId, origin, proof }: {
   }
   return <div className="mt-1 break-all text-xs text-muted-foreground">
     {origin && <OriginFields origin={origin} proof={proof} />}
-    <button type="button" className="text-primary underline" onClick={toggle} aria-expanded={receipts !== null} disabled={pending}>
+    <Button type="button" variant="link" size="xs" onClick={toggle} aria-expanded={receipts !== null} disabled={pending}>
       {pending ? "Lecture des dépôts…" : "Derniers dépôts identiques"}
-    </button>
+    </Button>
     {failed && <p role="alert">Impossible de charger les dépôts. Réessayez.</p>}
     {receipts?.length === 0 && <p>Aucun autre dépôt de plan déclaré.</p>}
     {receipts && receipts.length > 0 && <ul aria-label="Les 20 derniers dépôts identiques" className="space-y-2">

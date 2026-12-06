@@ -339,11 +339,12 @@ export async function insertAffaireIntakeEvent(input: {
   reason?: string | null;
   beforePayload?: unknown;
   afterPayload?: unknown;
-  required?: boolean;
+  receiptId?: string;
 }) {
   const { error } = await resolveSupabaseQuery<{ error: unknown }>(
     getAffaireIntakeInsertTable(input.supabase, "affaire_intake_events")
       .insert({
+        ...(input.receiptId && { id: input.receiptId }),
         upload_id: input.uploadId ?? null,
         document_id: input.documentId ?? null,
         actor_user_id: input.actorUserId ?? null,
@@ -355,7 +356,10 @@ export async function insertAffaireIntakeEvent(input: {
   );
 
   if (error) {
-    if (input.required) throw internalError("Impossible de conserver la provenance du dépôt. Réessayez.", error);
+    if (input.receiptId) {
+      if (isRecord(error) && error.code === "23505") return;
+      throw internalError("Impossible de conserver la provenance du dépôt. Réessayez.", error);
+    }
     console.error("Failed to persist affaire intake event", {
       uploadId: input.uploadId,
       documentId: input.documentId,

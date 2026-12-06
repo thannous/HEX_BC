@@ -39753,7 +39753,7 @@
           },
           "file": {},
           "planOrigins": {
-            "description": "Tableau JSON ordonné, une origine par PDF/DWG/DXF : source (autocad, gstarcad, other_cad, dalux_box, dalux_sync, dalux_tender), relativePath et importId (UUID commun). Champs facultatifs : sheetNumber, declaredRevision, daluxVersion (Dalux uniquement).",
+            "description": "Tableau JSON ordonné, une origine par PDF/DWG/DXF : source (autocad, gstarcad, other_cad, dalux_box, dalux_sync, dalux_tender), relativePath et importId (UUID commun). Champs facultatifs : sheetNumber, declaredRevision, daluxVersion (Dalux uniquement), distinctByFolder (true si le membre a distingué les feuilles par dossier).",
             "type": "string",
             "maxLength": 100000
           }

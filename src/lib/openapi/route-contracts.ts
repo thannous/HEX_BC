@@ -282,7 +282,7 @@ const affaireIntakeFormSchema = z
   .object({
     files: z.array(z.any()).min(1).max(20).optional(),
     file: z.any().optional(),
-    planOrigins: z.string().max(100_000).optional().describe("Tableau JSON ordonné, une origine par PDF/DWG/DXF : source (autocad, gstarcad, other_cad, dalux_box, dalux_sync, dalux_tender), relativePath et importId (UUID commun). Champs facultatifs : sheetNumber, declaredRevision, daluxVersion (Dalux uniquement)."),
+    planOrigins: z.string().max(100_000).optional().describe("Tableau JSON ordonné, une origine par PDF/DWG/DXF : source (autocad, gstarcad, other_cad, dalux_box, dalux_sync, dalux_tender), relativePath et importId (UUID commun). Champs facultatifs : sheetNumber, declaredRevision, daluxVersion (Dalux uniquement), distinctByFolder (true si le membre a distingué les feuilles par dossier)."),
   })
   .refine((input) => Boolean(input.file || input.files?.length));
 
