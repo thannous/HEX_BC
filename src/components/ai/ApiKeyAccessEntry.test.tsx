@@ -58,7 +58,7 @@ beforeEach(() => {
 const page = vi.hoisted(() => ({ url: "http://127.0.0.1:3000/dashboard/profile" }));
 vi.mock("@/components/ai/page-address", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ai/page-address")>();
-  return { ...actual, currentPageUrl: () => new URL(page.url), isLoopbackPage: (url?: URL) => actual.isLoopbackPage(url ?? new URL(page.url)) };
+  return { ...actual, currentPageUrl: () => new URL(page.url) };
 });
 beforeEach(() => {
   page.url = "http://127.0.0.1:3000/dashboard/profile";
@@ -141,10 +141,32 @@ describe("ApiKeyAccessEntry", () => {
     expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual(["GET /api/ai-access/api-key"]);
   });
 
-  it("offers the field on the loopback address only: elsewhere the key would travel in clear", async () => {
+  it("offers the field on a declared HTTPS proxy origin, where the key travels under TLS", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS", "https://poste.exemple.ts.net");
+    page.url = "https://poste.exemple.ts.net/dashboard/profile";
+    render(<ApiKeyAccessEntry />);
+    expect(await screen.findByLabelText("Clé API OpenAI")).toBeTruthy();
+    expect(screen.queryByText(/ouvrez MergeOne sur ce Mac/)).toBeNull();
+  });
+
+  it.each([
+    ["a host reached over plain HTTP", "http://atelier-mac.local:3000/dashboard/profile"],
+    ["an HTTPS name that is not declared", "https://mergeone.dev.test/dashboard/profile"],
+  ])("offers no field on %s: the key would travel in clear", async (_case, url) => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS", "https://poste.exemple.ts.net");
+    page.url = url;
+    render(<ApiKeyAccessEntry />);
+    expect(await screen.findByText(/ouvrez MergeOne sur ce Mac à l’adresse 127\.0\.0\.1, ou à son adresse HTTPS déclarée : la clé ne doit pas circuler en clair sur le réseau/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^http:\/\/127\.0\.0\.1(:3000)?\/dashboard\/profile$/ })).toBeTruthy();
+    expect(screen.queryByLabelText("Clé API OpenAI")).toBeNull();
+  });
+
+  it("offers the field on the loopback address only when no proxy is declared", async () => {
     page.url = "http://atelier-mac.local:3000/dashboard/profile";
     render(<ApiKeyAccessEntry />);
-    expect(await screen.findByText(/ouvrez MergeOne sur ce Mac à l’adresse 127\.0\.0\.1 : la clé ne doit pas circuler en clair sur le réseau/)).toBeTruthy();
+    expect(await screen.findByText(/ouvrez MergeOne sur ce Mac à l’adresse 127\.0\.0\.1, ou à son adresse HTTPS déclarée : la clé ne doit pas circuler en clair sur le réseau/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "http://127.0.0.1:3000/dashboard/profile" }).getAttribute("href")).toBe("http://127.0.0.1:3000/dashboard/profile");
     expect(screen.queryByLabelText("Clé API OpenAI")).toBeNull();
     // A saved key stays visible, testable and removable from there: none of these sends the key.

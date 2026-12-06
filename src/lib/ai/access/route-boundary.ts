@@ -9,8 +9,10 @@ import { isLoopbackHostname } from "@/lib/ai/access/loopback";
 import { assertLocalChatGptHost } from "@/lib/ai/chatgpt-local-auth";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { ApiError, badRequest, forbidden, ok, toErrorResponse } from "@/lib/http/api-response";
+import { declaredProxyOrigin } from "@/lib/http/dev-https-proxy";
 import { isJsonContentType, parseJsonBody } from "@/lib/http/request";
 import { withNoStore } from "@/lib/http/response";
+import { getDevHttpsOrigins } from "@/lib/supabase/public-env";
 
 // Server boundary of « Mon profil › Accès IA › Clé API ». Route handlers, not
 // server actions: in development Next prints every server action call with its
@@ -18,11 +20,20 @@ import { withNoStore } from "@/lib/http/response";
 // the server: MergeOne local (assertLocalChatGptHost), the session and its
 // active tenant (the key belongs to that member in that tenant), and for a
 // write the page's own origin, plus a JSON content type where a body is read
-// (a removal has none). The key itself is accepted on the loopback address
-// only: a host listed in MERGEONE_DEV_HOSTS is reached over plain HTTP, and the
-// page does not offer the field there either. The body is read once, never
-// logged, and a malformed one is answered with a fixed message (a JSON
-// parser's message quotes the text it failed on).
+// (a removal has none). The key itself must not cross the network in clear: it
+// is accepted on the loopback address, or on an HTTPS proxy origin the launcher
+// validated (MERGEONE_DEV_HTTPS_ORIGINS) when the request really arrived through
+// that proxy (declaredProxyOrigin): TLS up to the developer's own front, then
+// loopback. A host listed in MERGEONE_DEV_HOSTS alone is reached over plain
+// HTTP and stays refused; the page offers the field on the same two
+// conditions. The body is read once, never logged, and a malformed one is
+// answered with a fixed message (a JSON parser's message quotes the text it
+// failed on).
+
+/** Whether this request may carry the key: loopback, or the declared HTTPS proxy origin it arrived through. */
+function keyMayTravel(origin: string, requestHeaders: Pick<Headers, "get">) {
+  return isLoopbackHostname(new URL(origin).hostname) || declaredProxyOrigin(requestHeaders, getDevHttpsOrigins()) === origin;
+}
 
 export async function requireApiKeyOwner(request: Request,
   options: { write: false } | { write: true; json: boolean; keyInBody?: boolean }): Promise<AiAccessOwner> {
@@ -33,7 +44,7 @@ export async function requireApiKeyOwner(request: Request,
   } catch {
     throw new ApiKeyError("AI_KEY_LOCAL_ONLY");
   }
-  if (options.write && options.keyInBody && !isLoopbackHostname(new URL(origin).hostname)) throw new ApiKeyError("AI_KEY_LOOPBACK_ONLY");
+  if (options.write && options.keyInBody && !keyMayTravel(origin, requestHeaders)) throw new ApiKeyError("AI_KEY_LOOPBACK_ONLY");
   const context = await getAuthenticatedContext();
   if (options.write) {
     if (request.headers.get("origin") !== origin) {
