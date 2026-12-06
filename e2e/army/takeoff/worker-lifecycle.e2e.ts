@@ -720,7 +720,17 @@ armyTest("TKW08 a vector plan read at level C persists its measured networks and
   const viewer = ui.screen.getByRole("region", "Lecture vectorielle du plan", { exact: true });
   await expect(viewer).toBeVisible({ timeout: 30_000 });
   await expect(viewer.getByText("Échelle 1/50 format conforme", { exact: true })).toBeVisible();
-  const download = await browser.waitForDownload(() => viewer.getByRole("button", "Exporter le métré de la feuille (DXF)", { exact: true }).click());
+  const exportButton = viewer.getByRole("button", "Exporter le métré de la feuille (DXF)", { exact: true });
+  await exportButton.click();
+  await expect(viewer.getByText("Aucune géométrie retenue et exportable sur cette feuille.", { exact: true })).toBeVisible();
+  const detail = await apiRequest<{ data: TakeoffJobDetailResponse }>(browser, "GET", `/api/takeoff/jobs/${jobId}?items_limit=100`);
+  const retained = detail.body.data.items.data.filter(item => item.id === ef.takeoff_item_id || item.id === roomItemId);
+  expect(retained).toHaveLength(2);
+  const update = await apiRequest<{ data: { results: {success: boolean}[] } }>(browser, "PATCH", `/api/takeoff/jobs/${jobId}/items`, {
+    items: retained.map(item => ({ item_id: item.id, updated_at: item.updated_at, fields: { is_excluded: false, exclusion_reason: null } })),
+  });
+  expect(update.body.data.results.map(result => result.success)).toEqual([true,true]);
+  const download = await browser.waitForDownload(() => exportButton.click());
   const exported = readDxf(await readFile(await resolveDownload(download)));
   expect(exported.units.metresPerUnit).toBe(1);
   expect(Array.from(exported.paths.length).some(value => Math.abs(value - 5) < 0.001)).toBe(true);
