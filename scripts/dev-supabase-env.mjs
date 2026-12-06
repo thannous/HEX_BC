@@ -93,21 +93,31 @@ function isPrivilegedKey(key) {
   }
 }
 
-function browserProxyOrigins(value) {
+export function httpsOrigins(value, name = "MERGEONE_DEV_HTTPS_ORIGINS") {
   if (!value?.trim()) return [];
   return [...new Set(value.split(",").map((entry) => {
     const url = URL.parse(entry.trim());
     if (!url || url.protocol !== "https:" || url.username || url.password ||
       url.pathname !== "/" || url.search || url.hash || isLoopback(url.hostname)) {
-      throw new Error("MERGEONE_DEV_HTTPS_ORIGINS must contain exact HTTPS origins.");
+      throw new Error(`${name} must contain exact HTTPS origins.`);
     }
     return url.origin;
   }))];
 }
 
+/** Proxy origins on which the test-account buttons are opted in; each must be a browser proxy origin. */
+function quickLoginOrigins(value, proxyOrigins) {
+  const origins = httpsOrigins(value, "MERGEONE_DEV_QUICK_LOGIN_ORIGINS");
+  if (origins.some((origin) => !proxyOrigins.includes(origin))) {
+    throw new Error("MERGEONE_DEV_QUICK_LOGIN_ORIGINS may list only origins that MERGEONE_DEV_HTTPS_ORIGINS also lists.");
+  }
+  return origins;
+}
+
 export function supabaseDevEnvironment(mode, hostnames, environment) {
   const hosted = mode !== "local";
-  const proxyOrigins = browserProxyOrigins(environment.MERGEONE_DEV_HTTPS_ORIGINS);
+  const proxyOrigins = httpsOrigins(environment.MERGEONE_DEV_HTTPS_ORIGINS);
+  const quickProxyOrigins = quickLoginOrigins(environment.MERGEONE_DEV_QUICK_LOGIN_ORIGINS, proxyOrigins);
   if (proxyOrigins.length && (hosted || environment.E2E_ARMY === "1" ||
     hostnames.some((host) => !isLoopback(host)))) {
     throw new Error("HTTPS proxy origins require local Supabase and a loopback Next server outside TesterArmy.");
@@ -147,6 +157,8 @@ export function supabaseDevEnvironment(mode, hostnames, environment) {
   return {
     MERGEONE_DEV_SUPABASE_TARGET: mode,
     MERGEONE_DEV_QUICK_LOGIN: !hosted && !proxyOrigins.length && environment.E2E_ARMY !== "1" && hostnames.every(isLoopback) ? "1" : "0",
+    // Always set, even empty, so neither the shell nor a .env file opts a proxy origin in unchecked.
+    MERGEONE_DEV_QUICK_LOGIN_ORIGINS: quickProxyOrigins.join(","),
     NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigins.join(","),
     NEXT_PUBLIC_SUPABASE_URL: backend.origin,
     NEXT_PUBLIC_SUPABASE_ANON_KEY: key,

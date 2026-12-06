@@ -1,9 +1,9 @@
 import { headers } from "next/headers";
 
 import LoginForm from "./login-form";
-import { localAccountsEnabled, localLoginHost, readLocalAccounts } from "./local-accounts";
+import { localAccountsEnabled, localLoginOrigin, readLocalAccounts } from "./local-accounts";
 
 export default async function LoginPage() {
-  const showLocalAccounts = localAccountsEnabled() && Boolean(localLoginHost(await headers()) && readLocalAccounts());
+  const showLocalAccounts = localAccountsEnabled() && Boolean(localLoginOrigin(await headers()) && readLocalAccounts());
   return <LoginForm showLocalAccounts={showLocalAccounts} />;
 }
