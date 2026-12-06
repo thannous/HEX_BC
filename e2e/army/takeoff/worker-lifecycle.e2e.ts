@@ -839,11 +839,17 @@ armyTest("TKW08 a vector plan read at level C persists its measured networks and
   await app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`);
   await screen.getByRole("button", "Work with measured shapes", { exact: true }).click();
   const toolsEn = screen.getByRole("dialog", "Measured shapes and quantities");
+  await toolsEn.getByLabel("Tool", { exact: true }).selectOption({ value: "3d" });
+  await toolsEn.getByLabel("Retained shape").selectOption({ value: roomItemId });
+  await toolsEn.getByLabel("Height or thickness (m)").fill("0.3");
+  await toolsEn.getByRole("button", "Show this building element in 3D").click();
+  await expect(toolsEn.getByRole("img", "3D view of measured building elements")).toBeVisible();
   await toolsEn.getByLabel("Tool", { exact: true }).selectOption({ value: "commande" });
   await toolsEn.getByLabel("Work item", { exact: true }).selectOption({ value: "terre" });
   await toolsEn.getByLabel(/Successive cross-sections/).fill("0;2;1\n10;4;0");
   await toolsEn.getByRole("button", "Calculate the quantities").click();
   await expect(toolsEn.getByText("Cut volume (m³)", { exact: true })).toBeVisible();
+  await expect(toolsEn.getByRole("button", "Export quantities to order")).toBeVisible();
   const quantities = await browser.evaluate(() => Array.from(
     document.querySelectorAll('[role="dialog"] dl dt'), (label) => [label.textContent, label.nextElementSibling?.textContent ?? null],
   ));

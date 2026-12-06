@@ -106,7 +106,7 @@ export function MeasurementScene({ page }: { page: MetreDxfPage }) {
         <>
           <svg
             role="img"
-            aria-label="Projection 3D des ouvrages mesurés"
+            aria-label={text("Projection 3D des ouvrages mesurés")}
             viewBox={scene.viewBox}
             className="max-h-96 w-full"
           >
