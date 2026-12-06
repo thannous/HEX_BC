@@ -83,6 +83,11 @@ export const takeoffPreparationSourceSchema = z.object({
   page_count: z.number().int().positive().nullable().default(null),
   logical_document_id: optionalTextSchema.default(null),
   content_hash: z.string().regex(/^[a-f0-9]{64}$/i).nullable().default(null),
+  sheet_scales: z.strictObject({
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    pages: z.array(z.strictObject({page:z.int().positive(),denominator:z.number().positive().max(100000),
+      basis:z.enum(["cartouche_format","confirmed"])})).max(2000).refine(rows=>new Set(rows.map(r=>r.page)).size===rows.length),
+  }).optional(),
   source_updated_at: optionalTextSchema.default(null),
   mime_type: optionalTextSchema.default(null),
   // Decisions page triage proposal (TI-663). Only an acceptance writes pages/active.

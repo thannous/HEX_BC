@@ -31,6 +31,7 @@ export const takeoffVectorReadingResponseSchema = z.object({
     plan_file_id: z.string().uuid().nullable(),
     source_file_name: z.string().nullable(),
     source_page: z.number().int().positive(),
+    source_sha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
     reading: VectorPageRecordSchema,
     pipe_trace_sheet: pipeTraceSheetSchema.optional(),
     surface_sheet: surfaceDeductionSheetSchema.optional(),

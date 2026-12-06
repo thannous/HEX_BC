@@ -62,17 +62,23 @@ export async function readIntakePlanRevisionImpacts({ context, project }: Affair
     readAllRowsInChunks(rows.map(({ item_id }) => item_id), (chunk) => supabase.from("takeoff_list_revision_entries")
       .select("item_id,label", { count: "exact" }).match(scope).eq("revision_id", listId).in("item_id", chunk), { primaryKey: "item_id" }),
     readAllRowsInChunks(rows.map(({ id }) => id), (chunk) => supabase.from("takeoff_item_answer_observations")
-      .select("id,answer_id,page,role,ordinal", { count: "exact" }).match(scope).in("answer_id", chunk).in("role", ["contribution", "candidate"])),
+      .select("id,answer_id,page,role,ordinal,vector_item_id,takeoff_item_id,quantity,unit", { count: "exact" }).match(scope).in("answer_id", chunk).in("role", ["contribution", "candidate"])),
   ]);
   if (entries.error) throw mapSupabaseError(entries.error, errorMessage);
   if (observations.error) throw mapSupabaseError(observations.error, errorMessage);
   const labels = new Map(entries.data?.map(({ item_id, label }) => [item_id, label]));
   const observedPages = new Map<string, Set<number>>();
+  const measured = new Map<string, NonNullable<IntakePlanRevisionImpact["contributions"]>>();
   const ordered = [...(observations.data ?? [])].sort((a, b) => Number(b.role === "contribution") - Number(a.role === "contribution") || a.ordinal - b.ordinal);
-  for (const { answer_id, page } of ordered) {
+  for (const { answer_id, page, role, vector_item_id, takeoff_item_id, quantity, unit } of ordered) {
     const pages = observedPages.get(answer_id) ?? new Set<number>();
     pages.add(page);
     observedPages.set(answer_id, pages);
+    if (role === "contribution") {
+      const entries = measured.get(answer_id) ?? [];
+      entries.push({ page, geometryId: vector_item_id ?? takeoff_item_id, quantity, unit });
+      measured.set(answer_id, entries);
+    }
   }
 
   for (const [id, copies] of sources) {
@@ -89,7 +95,8 @@ export async function readIntakePlanRevisionImpacts({ context, project }: Affair
       const sentOnNewIndex = sentBySheet.get(`${id}:${reading.item_id}`);
       if (!live && pages.every((page) => sentOnNewIndex?.has(page))) continue;
       posts.set(reading.item_id, { itemId: reading.item_id, label, answerId: reading.id, jobId: reading.job_id,
-        documentId: reading.plan_logical_id, revision, page: pages[0] });
+        documentId: reading.plan_logical_id, revision, page: pages[0], planFileId: reading.plan_file_id,
+        contributions: measured.get(reading.id)?.filter(entry => pages.includes(entry.page)) ?? [] });
     }
     if (posts.size) impacts.set(id, [...posts.values()].sort((a, b) => a.label.localeCompare(b.label, "fr") || a.itemId.localeCompare(b.itemId)));
   }

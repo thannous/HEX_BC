@@ -22,6 +22,7 @@ import { formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { takeoffVectorReadingResponseSchema } from "@/lib/takeoff/vectors/read-contracts";
 import { sameCountPage } from "@/lib/takeoff/count-marks-view";
 import { MetreDxfDownload } from "../review/MetreDxfDownload";
+import { DoorScheduleReview } from "../review/DoorScheduleReview";
 
 function CountNavigationGuard({ blocksNavigation }: { blocksNavigation: RefObject<(() => boolean) | null> }) {
   const marks = useCountMarks();
@@ -89,6 +90,9 @@ function CountPanel({ line, sent, confirmationHref }: { line: ItemDetailLine; se
             || geometry.rotation !== page.reading.rotate) throw new Error("Aucune échelle vérifiée pour cette feuille de comptage.");
         return [page, { count: { label: line.label, points: loaded.marks.filter(mark => mark.state === "retained") } }];
       }} />}
+    {exportable && loaded && /porte|door/i.test(line.label) && <details><summary>Rapprocher la nomenclature des portes</summary>
+      <DoorScheduleReview marks={loaded.marks.filter(m=>m.state==="retained").map(()=>line.label)} source={line.label+" · p. "+loaded.page}/>
+    </details>}
     <CountMarksPanel sent={sent} className={styles.countPanel} confirmationHref={confirmationHref} />
   </WorkspacePanel>;
 }

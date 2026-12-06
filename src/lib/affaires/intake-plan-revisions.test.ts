@@ -27,7 +27,8 @@ describe("Indices des plans du dossier", () => {
     expect(history.notices.get("3")).toMatchObject({kind:"dalux_version",previousDocumentId:"1",previousRevision:"4",currentRevision:"6"});
     expect(history.notices.get("5")).toMatchObject({kind:"new_revision",previousRevision:"B",currentRevision:"C",dalux:{currentVersion:"9"}});
     expect(history.notices.has("2")).toBe(false);
-    expect(history.earlierCopies.size).toBe(0);
+    expect([...history.earlierCopies.get("3")!]).toEqual([["1","version 4"]]);
+    expect([...history.earlierCopies.get("5")!]).toEqual([["4","B"]]);
   });
   it("sépare une révision, un réexport, une copie exacte et un autre niveau", () => {
     const notices = noticesFor([drawing(6, "A"), drawing(5, "B", "r+1"), drawing(4, "B", "rdc", "3"),

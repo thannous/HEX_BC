@@ -214,6 +214,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
       const scaleUsable = Boolean(scale?.denominator && scale.status !== "unverified");
       return {
         id: page.id, plan_file_id: page.plan_file_id, source_file_name: page.source_file_name, source_page: page.source_page, reading,
+        ...(sheetSource?.content_hash && /^[0-9a-f]{64}$/.test(sheetSource.content_hash) && { source_sha256: sheetSource.content_hash }),
         ...(traceSheet && { pipe_trace_sheet: { ...traceSheet, requires_reread: ambiguous.size > 0 } }),
         ...(source && revisionSelection && { surface_sheet: {
           name: source.document_name, index: source.revision,

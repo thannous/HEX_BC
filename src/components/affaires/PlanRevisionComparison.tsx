@@ -7,10 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { usePdfPage, type PdfPageGeometry } from "@/components/takeoff/review/usePdfPage";
 import { affaireIntakeFileUrl } from "@/lib/affaires/intake";
-import type { IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
+import type { IntakePlanRevisionImpact, IntakePlanRevisionNotice } from "@/lib/affaires/intake-plan-revisions";
 import { alignRevision, compareRevisionInk, revisionFrame, type ImagePoint } from "@/lib/affaires/plan-revision-overlay";
 import { IDENTITY, type Affine } from "@/lib/cad/geometry";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
+import { RevisionMeasureTransfer, type TransferContext } from "./RevisionMeasureTransfer";
+import type { RevisionRaster } from "@/lib/affaires/revision-transfer";
 
 type Version = { url: string; label: string };
 type Mode = "diff" | "previous" | "current";
@@ -47,7 +49,8 @@ function PageNumber({ label, value, total, set }: { label: string; value: number
     }} /> / {total ?? "…"}</label>;
 }
 
-function ComparisonPages({ previous, current }: { previous: Version; current: Version }) {
+function ComparisonPages({ previous, current, transfer }: { previous: Version; current: Version;
+  transfer: Omit<TransferContext,"previousPage"|"currentPage"|"oldHash"|"newHash"> }) {
   const [before, setBefore] = useState(1), [after, setAfter] = useState(1);
   const oldCanvas = useRef<HTMLCanvasElement>(null), newCanvas = useRef<HTMLCanvasElement>(null);
   const old = useRevision(previous, before, oldCanvas), next = useRevision(current, after, newCanvas);
@@ -61,18 +64,19 @@ function ComparisonPages({ previous, current }: { previous: Version; current: Ve
     {old.currentFailure || next.currentFailure ? <p role="alert">Impossible d’ouvrir le PDF de {old.currentFailure ? previous.label : current.label}.</p>
       : ready && oldCanvas.current && newCanvas.current
         ? <RevisionOverlay key={[previous.url, before, current.url, after].join("/")} older={oldCanvas.current} newer={newCanvas.current}
-          matched={!!sameFrame(old.geometry, next.geometry)} />
+          matched={!!sameFrame(old.geometry, next.geometry)} transfer={{...transfer,previousPage:before,currentPage:after,oldHash:old.contentHash,newHash:next.contentHash}} />
         : <p role="status">Lecture des deux pages…</p>}
   </div>;
 }
 
-function RevisionOverlay({ older, newer, matched }: { older: HTMLCanvasElement; newer: HTMLCanvasElement; matched: boolean }) {
+function RevisionOverlay({ older, newer, matched, transfer }: { older: HTMLCanvasElement; newer: HTMLCanvasElement; matched: boolean; transfer:TransferContext }) {
   const [mode, setMode] = useState<Mode>(matched ? "diff" : "previous");
   const [anchors, setAnchors] = useState<ImagePoint[] | null>(null);
   const [matrix, setMatrix] = useState<Affine | null>(null);
   const [coordinates, setCoordinates] = useState({ x: "", y: "" });
   const [error, setError] = useState(""), [result, setResult] = useState(""), [zoom, setZoom] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [raster,setRaster] = useState<RevisionRaster | null>(null);
   const shown = anchors ? (anchors.length % 2 === 0 ? "previous" : "current") : mode;
   useEffect(() => {
     const target = canvas.current, ctx = target?.getContext("2d");
@@ -90,8 +94,10 @@ function RevisionOverlay({ older, newer, matched }: { older: HTMLCanvasElement; 
       const frame = revisionFrame(older, newer, matrix ?? IDENTITY);
       target.width = frame.width; target.height = frame.height;
       const image = ctx.createImageData(frame.width, frame.height);
+      const changes = new Uint8Array(frame.width*frame.height);
       const diff = compareRevisionInk(readInk(older, frame.older, frame.width, frame.height),
-        readInk(newer, frame.newer, frame.width, frame.height), image.data);
+        readInk(newer, frame.newer, frame.width, frame.height), image.data, changes);
+      setRaster({...frame,changes});
       ctx.putImageData(image, 0, 0);
       setResult(diff.additions || diff.removals || diff.recolored ? "Différences visibles à cette résolution." : "Aucune différence visible à cette résolution.");
     } catch { setError("Impossible de produire la superposition de ces deux pages."); }
@@ -125,6 +131,8 @@ function RevisionOverlay({ older, newer, matched }: { older: HTMLCanvasElement; 
         onClick={() => { const source = shown === "previous" ? older : newer; place({ x: +coordinates.x * source.width / 100, y: +coordinates.y * source.height / 100 }); }}>Placer le repère</Button>
     </fieldset>}
     {shown === "diff" && <p role="status">Orange · retiré. Vert · ajouté. Violet · couleur modifiée. Gris · commun. {result}</p>}
+    {shown === "diff" && !anchors && raster && <RevisionMeasureTransfer key={(matrix ?? IDENTITY).join(",")} context={transfer}
+      raster={raster} registration={matrix ?? IDENTITY} source={older} target={newer} />}
     {error && <p role="alert">{error}</p>}
     <div className="overflow-auto"><canvas ref={canvas} role="img" aria-label={MODES[shown]}
       className={zoom ? "block max-w-none" : "block h-auto max-w-full"} onClick={event => {
@@ -136,8 +144,8 @@ function RevisionOverlay({ older, newer, matched }: { older: HTMLCanvasElement; 
   </>;
 }
 
-export function PlanRevisionComparison({ projectId, documentId, name, notice }: {
-  projectId: string; documentId: string; name: string; notice: IntakePlanRevisionNotice;
+export function PlanRevisionComparison({ projectId, documentId, name, notice, canManage = false, impacts = [] }: {
+  projectId: string; documentId: string; name: string; notice: IntakePlanRevisionNotice; canManage?: boolean; impacts?: readonly IntakePlanRevisionImpact[];
 }) {
   const [open, setOpen] = useState(false);
   const versionOnly = notice.kind === "dalux_version";
@@ -151,7 +159,8 @@ export function PlanRevisionComparison({ projectId, documentId, name, notice }: 
         <DialogDescription>Superposition des deux PDF déposés dans l’affaire.</DialogDescription></DialogHeader>
         {open && <ComparisonPages previous={{ label: caption(notice.previousName, notice.previousRevision, notice.dalux?.previousVersion),
           url: affaireIntakeFileUrl(projectId, notice.previousDocumentId, "preview") }}
-          current={{ label: caption(name, notice.currentRevision, notice.dalux?.currentVersion), url: affaireIntakeFileUrl(projectId, documentId, "preview") }} />}
+          current={{ label: caption(name, notice.currentRevision, notice.dalux?.currentVersion), url: affaireIntakeFileUrl(projectId, documentId, "preview") }}
+          transfer={{projectId,canManage,currentId:documentId,previousId:notice.previousDocumentId,currentUrl:affaireIntakeFileUrl(projectId,documentId,"preview"),name,impacts}} />}
       </DialogContent>
     </Dialog>
   </>;

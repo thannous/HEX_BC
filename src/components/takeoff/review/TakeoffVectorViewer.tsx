@@ -7,6 +7,7 @@ import type { PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
 import { receiptMatchesPage, resolveValidatedPipePath } from "./validated-pipe-path";
 import { PipeTraceHighlight, PipeTracePanel } from "@/components/takeoff/review/PipeTracePanel";
 import { MetreDxfDownload } from "./MetreDxfDownload";
+import { MeasuredPlanTools } from "./MeasuredPlanTools";
 import { usePipeTrace } from "@/components/takeoff/review/usePipeTrace";
 import { outlinePath, SurfaceDeductionHandles, SurfaceDeductionPaths } from "@/components/takeoff/review/SurfaceDeductionLayer";
 import { SurfaceDeductionPanel, SurfaceDeductionsReport, type MeasuredSurface } from "@/components/takeoff/review/SurfaceDeductionPanel";
@@ -745,7 +746,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const scaleWarning = scaleStatus === "unverified" ? unverifiedScaleWarning(Boolean(calibration), pageScale?.reason) : null;
   const pageIndex = reading?.pages.findIndex((entry) => entry.id === pageId) ?? -1;
   const settings = reading && <>
-    {page && <MetreDxfDownload key={page.id} label="Exporter le métré de la feuille (DXF)" prepare={async () => {
+    {page && <MeasuredPlanTools key={"tools-"+page.id} page={page} jobId={jobId} readOnly={readOnly}/>}
+    {page && <MetreDxfDownload key={"dxf-"+page.id} label="Exporter le métré de la feuille (DXF)" prepare={async () => {
       const body = await readJson(`/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-pages`);
       const fresh = takeoffVectorReadingResponseSchema.parse(body.data).pages.find(entry => entry.id === page.id);
       if (!fresh) throw new Error("Cette lecture a changé. Rouvrez la feuille retenue.");

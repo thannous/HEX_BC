@@ -20,6 +20,8 @@ export type IntakePlanRevisionImpact = {
   documentId: string;
   revision: string;
   page: number;
+  planFileId?: string;
+  contributions?: { page: number; geometryId: string | null; quantity: number | null; unit: string | null }[];
 };
 
 export function formatIntakePlanRevisionNotice(notice: IntakePlanRevisionNotice) {
@@ -65,7 +67,7 @@ function readsIndexFromTitleBlock(document: PlanDocument) {
 }
 
 /** Match revision-only deliveries (including scans) using the exported folder and sheet identity. */
-function addDaluxComparisons(documents: readonly PlanDocument[], notices: Map<string, IntakePlanRevisionNotice>) {
+function addDaluxComparisons(documents: readonly PlanDocument[], notices: Map<string, IntakePlanRevisionNotice>, copies: Map<string, Map<string,string>>) {
   const last = new Map<string, { doc: PlanDocument; index?: string; version?: string }>();
   for (const doc of documents) {
     const origin = doc.extracted_metadata.planOrigin;
@@ -94,6 +96,9 @@ function addDaluxComparisons(documents: readonly PlanDocument[], notices: Map<st
     notices.set(doc.id, { kind: indices ? index === previous.index ? "probable_reexport" : "new_revision" : "dalux_version",
       previousDocumentId: previous.doc.id, previousName: previous.doc.file_name,
       currentRevision: indices ? index! : version!, previousRevision: indices ? previous.index! : previous.version!, dalux });
+    if (!copies.has(doc.id) && (!indices || index !== previous.index)) {
+      copies.set(doc.id, new Map([[previous.doc.id, previous.index ?? "version " + previous.version]]));
+    }
   }
 }
 
@@ -191,7 +196,6 @@ export function intakePlanRevisionHistory(documents: readonly PlanDocument[]) {
       if (copies.size > 0) earlierCopies.set(current.document.id, copies);
     }
   }
-  // A file-list declaration enables a visual comparison. Proof and revision impacts keep their existing evidence rules.
-  addDaluxComparisons(ordered, notices);
+  addDaluxComparisons(ordered, notices, earlierCopies);
   return { notices, earlierCopies };
 }

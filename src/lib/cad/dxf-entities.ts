@@ -36,7 +36,7 @@ export type RawDimension = { layer: number; color: number; name: string };
 
 export interface EntitySink {
   layerOf(name: string): number;
-  path(layer: number, color: number, kind: number, flags: number, points: number[], length: number, area: number): void;
+  path(layer: number, color: number, kind: number, flags: number, points: number[], length: number, area: number, pattern?:string): void;
   /** Points the space can still hold: a curve is counted against it before it is drawn. */
   room(): number;
   /** An entity was left out because its points would not fit. */
@@ -197,7 +197,7 @@ export class EntityReader {
         if (read === null) { this.sink.overflow(); return; }
         const { solid, loops } = read;
         loops.forEach((loop, index) => {
-          this.emit(layer, color, HATCH, CAD_PATH_CLOSED | (solid ? CAD_PATH_FILLED : 0) | (index > 0 ? CAD_PATH_COMPOUND : 0), loop.points, loop.length, loop.area, ocs);
+          this.emit(layer, color, HATCH, CAD_PATH_CLOSED | (solid ? CAD_PATH_FILLED : 0) | (index > 0 ? CAD_PATH_COMPOUND : 0), loop.points, loop.length, loop.area, ocs, records.first(2)?.trim() || "SOLID");
         });
         return;
       }
@@ -266,8 +266,8 @@ export class EntityReader {
     return true;
   }
 
-  private emit(layer: number, color: number, kind: number, flags: number, points: number[], length: number, area: number, ocs: Affine): void {
-    if (ocs === IDENTITY) { this.sink.path(layer, color, kind, flags, points, length, area); return; }
+  private emit(layer: number, color: number, kind: number, flags: number, points: number[], length: number, area: number, ocs: Affine, pattern?:string): void {
+    if (ocs === IDENTITY) { this.sink.path(layer, color, kind, flags, points, length, area, pattern); return; }
     for (let index = 0; index < points.length; index += 2) {
       const x = points[index], y = points[index + 1];
       points[index] = ocs[0] * x + ocs[2] * y;
@@ -275,7 +275,7 @@ export class EntityReader {
     }
     const scale = similarityScale(ocs);
     const placed = scale === null ? chainLength(points, (flags & CAD_PATH_CLOSED) !== 0) : length * scale;
-    this.sink.path(layer, color, kind, flags, points, placed, area * Math.abs(determinant(ocs)));
+    this.sink.path(layer, color, kind, flags, points, placed, area * Math.abs(determinant(ocs)),pattern);
   }
 
   private spline(records: DxfRecords): void {

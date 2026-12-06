@@ -1,0 +1,100 @@
+import type { Affine } from "../cad/geometry";
+import { mapShape, type MeasurementShape, type XY } from "../takeoff/measurement-shapes";
+import type { ImageSize } from "./plan-revision-overlay";
+
+export type RevisionRaster = ImageSize & { changes: Uint8Array; older: Affine };
+export type TransferRow = {
+  itemId: string;
+  answerId: string;
+  label: string;
+  quantity: number | null;
+  unit: string | null;
+  geometryId: string | null;
+  shape: MeasurementShape | null;
+  review: string | null;
+};
+export type TransferRecord = {
+  schema: 1;
+  source: { documentId: string; page: number; sha256: string };
+  target: { documentId: string; page: number; sha256: string };
+  alignment: Affine;
+  comparison_px: [number, number];
+  rows: TransferRow[];
+};
+
+const apply = ([a, b, c, d, e, f]: Affine, [x, y]: XY): XY => [a * x + c * y + e, b * x + d * y + f];
+const paths = (shape: MeasurementShape) => [...shape.lines, ...shape.polygons.flat()];
+
+/** Per-row prefix sums make checking a filled room independent of its area and include holes by even/odd crossing. */
+export function changedRegion({ width, height, changes }: RevisionRaster) {
+  const stride = width + 1,
+    sums = new Uint32Array(stride * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * stride;
+    for (let x = 0; x < width; x++) sums[row + x + 1] = sums[row + x] + changes[y * width + x];
+  }
+  function changed(y: number, x0: number, x1: number) {
+    if (y < 0 || y >= height) return false;
+    const left = Math.max(0, Math.min(width, Math.floor(x0) - 1));
+    const right = Math.max(0, Math.min(width, Math.ceil(x1) + 2));
+    return sums[y * stride + right] !== sums[y * stride + left];
+  }
+  return (shape: MeasurementShape) => {
+    for (const line of paths(shape)) {
+      for (let i = 1; i < line.length; i++) {
+        const [x, y] = line[i - 1],
+          [u, v] = line[i];
+        const steps = Math.max(1, Math.ceil(Math.max(Math.abs(x - u), Math.abs(y - v))));
+        for (let k = 0; k <= steps; k++) {
+          const xx = x + ((u - x) * k) / steps,
+            yy = Math.floor(y + ((v - y) * k) / steps);
+          if (changed(yy, xx, xx) || changed(yy - 1, xx, xx) || changed(yy + 1, xx, xx)) return true;
+        }
+      }
+    }
+    for (const polygon of shape.polygons) {
+      let minY = height,
+        maxY = -1;
+      for (const ring of polygon)
+        for (const [, y] of ring) {
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+        }
+      const first = Math.max(0, Math.floor(minY)),
+        last = Math.min(height - 1, Math.ceil(maxY));
+      for (let y = first; y <= last; y++) {
+        const crosses: number[] = [];
+        for (const ring of polygon)
+          for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const [a, b] = ring[j],
+              [c, d] = ring[i];
+            if (b > y + 0.5 !== d > y + 0.5) crosses.push(a + ((c - a) * (y + 0.5 - b)) / (d - b));
+          }
+        crosses.sort((a, b) => a - b);
+        for (let i = 0; i + 1 < crosses.length; i += 2)
+          if (changed(y, crosses[i], crosses[i + 1])) return true;
+      }
+    }
+    return false;
+  };
+}
+
+export function projectRevisionShape(
+  shape: MeasurementShape,
+  source: ImageSize,
+  target: ImageSize,
+  raster: RevisionRaster,
+  registration: Affine,
+  intersects: (s: MeasurementShape) => boolean,
+) {
+  const from = (p: XY): XY => [p[0] * source.width, p[1] * source.height];
+  const mapped = mapShape(shape, (p) => {
+    const [x, y] = apply(registration, from(p));
+    return [x / target.width, y / target.height];
+  });
+  if (paths(mapped).some((line) => line.some(([x, y]) => x < 0 || y < 0 || x > 1 || y > 1))) {
+    return { shape: mapped, review: "Tracé hors du nouveau cadre." };
+  }
+  const differs = intersects(mapShape(shape, (p) => apply(raster.older, from(p))));
+  return { shape: mapped, review: differs ? "Modification sur le tracé ou dans la zone." : null };
+}
