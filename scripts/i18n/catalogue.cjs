@@ -8,7 +8,9 @@ function uiMessages(root = process.cwd()) {
   const keys = new Set(["Langue de l’interface", "Impossible de charger la langue.", "Remise de l’offre",
     "Géométrie, source ou échelle à vérifier.", "La quantité retenue diffère de la géométrie mesurée.",
     "L’échelle physique du nouvel indice reste à vérifier.", "Tracé hors du nouveau cadre.",
-    "Modification sur le tracé ou dans la zone."]);
+    "Modification sur le tracé ou dans la zone.", "mur", "cloison", "retombée", "comptoir",
+    "panneau de chambre froide", "à revoir", "plafond", "gaine", "Plans", "BPU / DQE", "Annexes", "Emails / courriers", "À classer",
+    ...Object.values(require(path.join(root, "src/lib/takeoff/trade-quantity-labels.json")))]);
   for (const dir of ["src/app", "src/components", "src/lib/navigation", "src/lib/affaires"]) {
     const base = path.join(root, dir);
     for (const entry of fs.readdirSync(base, { recursive: true }).sort()) {

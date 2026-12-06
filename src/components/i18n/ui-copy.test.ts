@@ -39,6 +39,19 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
     const profiles = "Profils successifs · abscisse (m), surface de déblai (m²), surface de remblai (m²)";
     expect(dict[profiles], locale).not.toBe(profiles);
     expect(dict[profiles].match(/\(m²?\)/g), locale).toEqual(["(m)", "(m²)", "(m²)"]);
+    for (const key of ["Déblai (m³)", "Remblai (m³)", "Excédent de déblai (m³)"]) {
+      expect(dict[key], locale).not.toBe(key);
+      expect(dict[key], locale).toContain("(m³)");
+    }
+    for (const [count, key] of [
+      [1, "{count} ligne sans taux horaire. Son coût de main-d’œuvre reste à chiffrer."],
+      [2, "{count} lignes sans taux horaire. Leur coût de main-d’œuvre reste à chiffrer."],
+    ] as const) {
+      expect(dict[key]?.match(/\{count\}/g), locale).toHaveLength(1);
+      if (locale === "en") expect(dict[key].replace("{count}", String(count))).toBe(
+        count === 1 ? "1 line has no hourly rate. Its labour cost is still unpriced." : "2 lines have no hourly rate. Their labour costs are still unpriced.",
+      );
+    }
     expect(dict["Choisissez un PDF de 2 à 1 000 pages."], locale).not.toBe("Choisissez un PDF de 2 à 1 000 pages.");
     expect(dict).not.toHaveProperty("MergeOne");
     for (const label of ["contribution(s) reportée(s) ·", "colonne(s) associée(s) automatiquement."]) {

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
+import labels from "@/lib/takeoff/trade-quantity-labels.json";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -10,27 +12,8 @@ import { exportBookEntry } from "@/lib/takeoff/measurement-book";
 import type { MetreDxfPage } from "@/lib/takeoff/metre-dxf";
 import { tileOrder, ceilingOrder, earthworks } from "@/lib/takeoff/trade-quantities";
 
-const labels: Record<string, string> = {
-  netArea: "Surface nette (m²)",
-  cutPieces: "Pièces posées",
-  tiles: "Carreaux entamés",
-  packs: "Boîtes à commander",
-  reused: "Pièces taillées dans des chutes",
-  offcutsM2: "Chutes rectangulaires restantes (m²)",
-  orderedTiles: "Carreaux commandés",
-  panels: "Dalles à commander",
-  mainM: "Porteurs (m)",
-  runners: "Barres porteuses",
-  hangers: "Suspentes",
-  crossM: "Entretoises (m)",
-  crossPieces: "Entretoises",
-  perimeterM: "Cornière périphérique (m)",
-  edgeStock: "Barres de rive",
-  cut: "Déblai (m³)",
-  fill: "Remblai (m³)",
-  balance: "Excédent de déblai (m³)",
-};
 export function OrderQuantities({ page }: { page: MetreDxfPage }) {
+  const { text: uiText, language } = useUiLanguage();
   const surfaces = page.items.filter((i) => i.dxf_label && i.geometry.kind === "surface"),
     [id, setId] = useState(surfaces[0]?.takeoff_item_id ?? "");
   const [suite, setSuite] = useState("sol"),
@@ -115,14 +98,14 @@ export function OrderQuantities({ page }: { page: MetreDxfPage }) {
             <div className="flex flex-wrap gap-2">
               {(
                 [
-                  [w, setW, "Largeur (mm)"],
-                  [h, setH, "Longueur (mm)"],
+                  [w, setW, uiText("Largeur (mm)")],
+                  [h, setH, uiText("Longueur (mm)")],
                   ...(suite === "sol"
-                    ? ([[pack, setPack, "Carreaux par boîte"]] as const)
+                    ? ([[pack, setPack, uiText("Carreaux par boîte")]] as const)
                     : ([
-                        [main, setMain, "Entraxe porteurs (m)"],
-                        [hangers, setHangers, "Entraxe suspentes (m)"],
-                        [stock, setStock, "Longueur des barres (m)"],
+                        [main, setMain, uiText("Entraxe porteurs (m)")],
+                        [hangers, setHangers, uiText("Entraxe suspentes (m)")],
+                        [stock, setStock, uiText("Longueur des barres (m)")],
                       ] as const)),
                 ] as const
               ).map(([value, set, label]) => (
@@ -162,8 +145,8 @@ export function OrderQuantities({ page }: { page: MetreDxfPage }) {
           <dl>
             {Object.entries(result).map(([key, v]) => (
               <div key={key} className="flex gap-2">
-                <dt>{labels[key]}</dt>
-                <dd>{v.toLocaleString("fr-FR", { maximumFractionDigits: 3 })}</dd>
+                <dt>{uiText(labels[key as keyof typeof labels])}</dt>
+                <dd>{v.toLocaleString(language, { maximumFractionDigits: 3 })}</dd>
               </div>
             ))}
           </dl>

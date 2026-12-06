@@ -9,7 +9,8 @@ const skip = new Set(["textarea", "code", "pre", "script", "Script", "style", "t
 function isFixedReference(value) {
   return /^(?:[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+)(?:\s*[,;]\s*[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+)*$/u.test(value) ||
     /^https?:\/\/\S+$/iu.test(value) ||
-    /^(?:MergeOne|Dalux|GstarCAD|AutoCAD|Google Drive|ChatGPT|OpenAI|DPGF|CCTP|SIRET|CNIL|BBD2|IQR)$/u.test(value);
+    /^[A-Z][A-Z0-9_-]*\d[A-Z0-9_-]*(?:;[^;\r\n]+){2,}$/u.test(value) ||
+    /^(?:MergeOne|Dalux|GstarCAD|AutoCAD|Google Drive|ChatGPT|OpenAI|DPGF|CCTP|BPU \/ DQE|SIRET|CNIL|BBD2|IQR)$/u.test(value);
 }
 const copy = (value) => /\p{L}/u.test(value) && value.length < 1900 && !isFixedReference(value.trim());
 const clean = (value) => value.replace(/\s+/gu, " ").trim();

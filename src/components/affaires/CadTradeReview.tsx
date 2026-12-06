@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { DoorScheduleReview } from "@/components/takeoff/review/DoorScheduleReview";
@@ -19,6 +20,7 @@ export function CadTradeReview({
   metres: number | null;
   name: string;
 }) {
+  const { text } = useUiLanguage();
   const [open, setOpen] = useState(false),
     [doors, setDoors] = useState(false),
     [classes, setClasses] = useState<Record<string, WallType>>({});
@@ -76,7 +78,7 @@ export function CadTradeReview({
                           onChange={(e) => setClasses({ ...classes, [h.key]: e.target.value as WallType })}
                         >
                           {WALL_TYPES.map((t) => (
-                            <option key={t}>{t}</option>
+                            <option key={t} value={t}>{text(t)}</option>
                           ))}
                         </NativeSelect>
                       </label>
@@ -88,12 +90,8 @@ export function CadTradeReview({
                       <li key={r.id}>
                         {r.label} ·{" "}
                         {r.measurement
-                          ? r.measurement.gross.toFixed(2) +
-                            " m bruts − " +
-                            r.measurement.deduction.toFixed(2) +
-                            " m = " +
-                            r.measurement.net.toFixed(2) +
-                            " m nets"
+                          ? <UiText value="{gross} m bruts − {deduction} m = {net} m nets"
+                              values={{ gross: r.measurement.gross.toFixed(2), deduction: r.measurement.deduction.toFixed(2), net: r.measurement.net.toFixed(2) }} />
                           : "Axe à vérifier"}
                       </li>
                     ))}

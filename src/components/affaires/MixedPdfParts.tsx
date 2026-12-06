@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -25,6 +26,7 @@ export function MixedPdfParts({
   projectId: string;
   canManage: boolean;
 }) {
+  const { text } = useUiLanguage();
   const [id, setId] = useState(documents[0].documentId),
     [categories, setCategories] = useState<AffaireIntakeDocumentKind[]>([]);
   const [data, setData] = useState<{ bytes: Uint8Array<ArrayBuffer>; hash: string } | null>(null),
@@ -154,7 +156,7 @@ export function MixedPdfParts({
               >
                 {Object.entries(AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS).map(([v, label]) => (
                   <option key={v} value={v}>
-                    {label}
+                    {text(label)}
                   </option>
                 ))}
               </NativeSelect>

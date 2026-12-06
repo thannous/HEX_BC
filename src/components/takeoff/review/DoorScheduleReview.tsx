@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -23,6 +24,7 @@ export function DoorScheduleReview({
   references?: string[];
   source: string;
 }) {
+  const { text: uiText } = useUiLanguage();
   const [schedule, setSchedule] = useState(""),
     [sets, setSets] = useState(""),
     [error, setError] = useState("");
@@ -83,7 +85,7 @@ export function DoorScheduleReview({
       <label>
         Ensembles · code, article, quantité par ouverture, quantité par vantail
         <Textarea
-          placeholder="Q1;Paumelle;0;3"
+          placeholder={"Q1;" + uiText("Paumelle") + ";0;3"}
           value={sets}
           onChange={(e) => update(setSets, e.target.value)}
         />
@@ -92,8 +94,8 @@ export function DoorScheduleReview({
         <summary>Importer une nomenclature ou un ensemble depuis un tableau</summary>
         {(
           [
-            [setSchedule, "Nomenclature"],
-            [setSets, "Ensembles"],
+            [setSchedule, uiText("Nomenclature")],
+            [setSets, uiText("Ensembles")],
           ] as const
         ).map(([set, label]) => (
           <label key={label}>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -22,6 +23,7 @@ const colors = {
 };
 
 export function MeasurementScene({ page }: { page: MetreDxfPage }) {
+  const { text } = useUiLanguage();
   const eligible = page.items.filter((i) => i.dxf_label && !i.pipe_trace_excluded);
   const [id, setId] = useState(eligible[0]?.takeoff_item_id ?? ""),
     [kind, setKind] = useState<SolidKind>("mur"),
@@ -77,7 +79,7 @@ export function MeasurementScene({ page }: { page: MetreDxfPage }) {
         <NativeSelect value={kind} onChange={(e) => setKind(e.target.value as SolidKind)}>
           {Object.keys(colors).map((k) => (
             <option key={k} value={k}>
-              {k}
+              {text(k)}
             </option>
           ))}
         </NativeSelect>
@@ -132,7 +134,7 @@ export function MeasurementScene({ page }: { page: MetreDxfPage }) {
           <ul>
             {solids.map((s) => (
               <li key={s.id}>
-                {s.label} · {s.kind} · {s.height} m{" "}
+                {s.label} · {text(s.kind)} · {s.height} m{" "}
                 <Button variant="ghost" size="sm" onClick={() => setSolids(solids.filter((v) => v !== s))}>
                   Retirer
                 </Button>

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Loader2Icon } from "lucide-react";
 
 import { TaxRatePropagationDialog } from "@/components/estimates/v3/TaxRatePropagationDialog";
+import { UiText } from "@/components/i18n/ui-copy";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
@@ -375,8 +376,12 @@ export function EstimateV3SettingsSection({
           )}
           {missingRates > 0 ? (
             <p className="mt-2 text-xs text-warning">
-              {missingRates === 1 ? "1 ligne n’a" : `${missingRates} lignes n’ont`} pas de taux horaire : leur
-              main-d’œuvre n’est pas chiffrée.
+              <UiText
+                value={missingRates === 1
+                  ? "{count} ligne sans taux horaire. Son coût de main-d’œuvre reste à chiffrer."
+                  : "{count} lignes sans taux horaire. Leur coût de main-d’œuvre reste à chiffrer."}
+                values={{ count: missingRates }}
+              />
             </p>
           ) : null}
           <Button
