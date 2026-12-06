@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript");
-const { inspect } = require("./ui-copy.cjs");
+const { inspect, isFixedReference } = require("./ui-copy.cjs");
 
 function uiMessages(root = process.cwd()) {
   const keys = new Set(["Langue de l’interface", "Impossible de charger la langue.", "Remise de l’offre",
@@ -39,7 +39,7 @@ function uiMessages(root = process.cwd()) {
       }
     }
   }
-  return [...keys].sort();
+  return [...keys].filter((key) => !isFixedReference(key)).sort();
 }
 module.exports = { uiMessages };
 if (require.main === module) {

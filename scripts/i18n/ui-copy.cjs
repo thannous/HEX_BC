@@ -5,7 +5,13 @@ const { decodeHTMLStrict: decode } = require("entities");
 const attributes = new Set(["aria-label", "aria-description", "title", "alt", "placeholder"]);
 const shared = new Set(["Input", "Textarea", "NativeSelect", "Button"]);
 const skip = new Set(["textarea", "code", "pre", "script", "Script", "style", "title", "svg", "math"]);
-const copy = (value) => /\p{L}/u.test(value) && value.length < 1900;
+// Keep literal addresses and product identifiers usable when an interface language changes.
+function isFixedReference(value) {
+  return /^(?:[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+)(?:\s*[,;]\s*[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+)*$/u.test(value) ||
+    /^https?:\/\/\S+$/iu.test(value) ||
+    /^(?:MergeOne|Dalux|GstarCAD|AutoCAD|Google Drive|ChatGPT|OpenAI|DPGF|CCTP|SIRET|CNIL|BBD2|IQR)$/u.test(value);
+}
+const copy = (value) => /\p{L}/u.test(value) && value.length < 1900 && !isFixedReference(value.trim());
 const clean = (value) => value.replace(/\s+/gu, " ").trim();
 const displayProps = {
   PageHeader: ["title", "description", "eyebrow"],
@@ -241,3 +247,4 @@ module.exports = function uiCopyLoader(source) {
   return inspect(source, this.resourcePath).code;
 };
 module.exports.inspect = inspect;
+module.exports.isFixedReference = isFixedReference;

@@ -36,6 +36,11 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
       locale,
     ).toEqual([]);
     for (const symbol of ["m", "mm", "mm (", "m²", "/h)"]) expect(dict[symbol], locale).toBe(symbol);
+    const profiles = "Profils successifs · abscisse (m), surface de déblai (m²), surface de remblai (m²)";
+    expect(dict[profiles], locale).not.toBe(profiles);
+    expect(dict[profiles].match(/\(m²?\)/g), locale).toEqual(["(m)", "(m²)", "(m²)"]);
+    expect(dict["Choisissez un PDF de 2 à 1 000 pages."], locale).not.toBe("Choisissez un PDF de 2 à 1 000 pages.");
+    expect(dict).not.toHaveProperty("MergeOne");
     for (const label of ["contribution(s) reportée(s) ·", "colonne(s) associée(s) automatiquement."]) {
       expect(dict[label], locale).not.toBe(label);
     }
@@ -50,6 +55,10 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
     expect(dict["PU HT :"], locale).toBe(dict["PU HT"] + " :");
     expect(dict["Prix unitaire HT (EUR)"], locale).toBe(dict["Prix unitaire HT"] + " (EUR)");
   }
+});
+it("keeps contact addresses, URLs and product names as written on a drawing", () => {
+  const source = '<p>MergeOne<a href="mailto:plan@example.org">plan@example.org</a><input placeholder="a@example.org, b@example.org"/><code>https://example.org</code><span>https://example.org</span></p>';
+  expect(inspect(source, "/src/components/Example.tsx")).toEqual({ code: source, messages: [] });
 });
 it("collects whole sentences with named quantities from server or client controls", () => {
   const { messages } = inspect(
