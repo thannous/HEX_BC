@@ -4,9 +4,11 @@
    The rail is one element laid out two ways. From 64rem the shell's parts are cards laid on the ground (a hairline,
    no shadow: a shadow is for a tool that floats over the work), a gutter around each: the rail on the left from the
    top gutter to the bottom band (the « M » mark, the shell's actions, one icon per space, and at its foot the
-   analyses, the assistant, the account and the fold of the left columns), the sidebar beside it (the space's pages, or the page's sections), and
-   the status bar in a band at the bottom (the wordmark, the page's trail, the document's facts). The page scrolls
-   above the band, whose ground hides it.
+   analyses, the assistant and the account), the sidebar beside it (the space's pages, or the page's sections), and
+   the status bar in a band at the bottom (the fold of the left columns, the wordmark, the page's trail, the
+   document's facts). The page scrolls above the band, whose ground hides it. The rail and the sidebar are one state,
+   shown or folded (data-columns), and the fold's button stays at the band's start in both: it never moves and never
+   covers the work.
 
    Under 64rem the rail is a bar along the bottom edge: the mark and the wordmark, then the search, the analyses, the
    assistant and the « Menu » that holds the rest (the page's sections, the spaces, the account). The status bar ends
@@ -37,8 +39,14 @@
   font-size: var(--type-body);
 }
 
-/* The rail and the fold's button, one block for the pointer and the focus (AppRail): no box of its own. */
+/* The rail, one block for the pointer and the focus (AppRail): no box of its own. */
 .railRoot { display: contents; }
+
+/* The fold of the left columns (ColumnsFold): there are none under 64rem, where the rail is the bottom bar. */
+.fold { display: none; }
+
+/* The controls the « M » opens (its aria-controls): a name for them, no box of its own. */
+.railMenu { display: contents; }
 
 .railGroup {
   display: flex;
@@ -81,12 +89,6 @@
 .railRoot :is(.railItem, .action):is(:hover, [aria-expanded="true"], [data-active="true"]) {
   background: var(--muted);
   color: var(--foreground);
-}
-
-/* The fold says its state by its icon and its name: shown columns are its rest, not a pressed look. */
-.railRoot .fold[aria-expanded="true"]:not(:hover) {
-  background: transparent;
-  color: var(--muted-foreground);
 }
 
 .railRoot :is(.railItem, .action):focus-visible {
@@ -634,7 +636,7 @@
 
   .root {
     /* The room on each side of a control inside the rail's hairlines: the glyphs keep that line, the menu open or
-       not, and the fold's button keeps it when the rail has left. */
+       not. */
     --rail-pad: calc((var(--shell-rail-width) - 2 * var(--border-width-thin) - var(--shell-control-size, 2.75rem)) / 2);
   }
 
@@ -662,7 +664,8 @@
     padding: var(--space-2) var(--rail-pad);
   }
 
-  .railGroup + .railGroup { padding-block-start: 0; }
+  .railGroup + .railGroup,
+  .railGroup + .railMenu > .railGroup:first-child { padding-block-start: 0; }
 
   .navigation {
     display: flex;
@@ -712,36 +715,35 @@
 
   .railRoot[data-expanded] .railKey { display: inline; }
 
-  /* The fold of the left columns: the rail's last control, at its foot. Its button stands outside the rail, over the
-     room the rail keeps for it, so that folded it stays on its own at the very same place and never moves. */
-  .foldRoom {
-    display: block;
-    flex: none;
-    block-size: var(--shell-control-size);
-  }
-
-  .railRoot .fold {
-    position: fixed;
-    inset-inline-start: calc(var(--shell-gutter) + var(--border-width-thin) + var(--rail-pad));
-    inset-block-end: calc(var(--shell-bottom-offset) + var(--border-width-thin) + var(--space-2));
-    z-index: calc(var(--z-topbar) + 2);
-  }
-
-  .railRoot[data-expanded] .fold {
-    inline-size: calc(var(--shell-rail-full-width) - 2 * var(--border-width-thin) - 2 * var(--rail-pad));
-  }
-
-  /* Folded, alone over the page's ground: a small floating control, paper and the floating shadow. */
-  .root[data-columns="folded"] .railRoot .fold {
-    border: 1px solid var(--border);
-    background: var(--surface);
-    box-shadow: var(--shadow-md);
-  }
-
   .sidebar {
     inset-inline-start: calc(var(--shell-rail-width) + 2 * var(--shell-gutter));
     inline-size: var(--shell-sidebar-width);
   }
+
+  /* The left columns, one state: shown, the rail and the page's sidebar (when it has one) stand from 64rem; folded,
+     both leave the screen and the accessibility tree and the page takes the width (tokens.css). */
+  .root[data-columns="unfolded"] .sidebar { display: flex; }
+  .root[data-columns="folded"] .rail { display: none; }
+
+  /* The fold's home: the start of the status band, inside its card, in both states. The band keeps its room. */
+  .fold {
+    position: fixed;
+    inset-inline-start: calc(var(--shell-gutter) + var(--space-1));
+    inset-block-end: calc(var(--shell-gutter) + (var(--shell-statusbar-height) - var(--shell-fold-size)) / 2);
+    z-index: calc(var(--z-topbar) + 1);
+    display: inline-grid;
+    place-items: center;
+    inline-size: var(--shell-fold-size);
+    min-inline-size: 0;
+    block-size: var(--shell-fold-size);
+    padding: 0;
+    border-radius: var(--radius-tag);
+    color: var(--muted-foreground);
+  }
+
+  .fold:hover { background: var(--muted); color: var(--foreground); }
+  .fold:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .fold svg { inline-size: 1rem; block-size: 1rem; }
 
 
   /* The status bar's band: the ground's, the card drawn in it, the page ending above it. */
@@ -753,7 +755,9 @@
     inset-block-end: 0;
     z-index: var(--z-topbar);
     block-size: var(--shell-bottom-offset);
-    padding-inline: calc(var(--shell-gutter) + var(--space-2)) calc(var(--shell-gutter) + var(--space-4));
+    /* Its content starts after the fold's button. */
+    padding-inline: calc(var(--shell-gutter) + var(--space-1) + var(--shell-fold-size) + var(--space-4))
+      calc(var(--shell-gutter) + var(--space-4));
     border: 0;
     background: var(--background);
   }
@@ -784,21 +788,23 @@
   }
 }
 
+/* A finger or a pencil gets the fold as a 44 px target, through a hit area that does not grow the band. */
+@media (width >= 64rem) and (pointer: coarse) {
+  .fold::after {
+    content: "";
+    position: absolute;
+    inset: calc((var(--shell-fold-size) - 2.75rem) / 2);
+  }
+}
+
 @media (width >= 64rem) and (prefers-reduced-motion: no-preference) {
-  .rail,
-  .railRoot .fold { transition: inline-size 160ms ease-out, box-shadow 160ms ease-out; }
+  .rail { transition: inline-size 160ms ease-out, box-shadow 160ms ease-out; }
 }
 
-@media (width >= 80rem) {
-  .root[data-sidebar="auto"] .sidebar { display: flex; }
-}
-
-/* A page with its own navigation (the affaire) opens its column from 64rem, not only from 80rem: its sections live
-   there, as on the board. Its in-page list of them (data-repeated-by-sidebar), the phone's way through them besides
-   the « Menu », is never shown from 64rem, folded columns included: « Déplier les colonnes » brings the column back,
-   so a list never shows twice nor moves into the page. */
+/* A page with its own navigation (the affaire): its sections live in its column, as on the board. Its in-page list of
+   them (data-repeated-by-sidebar), the phone's way through them besides the « Menu », is never shown from 64rem,
+   folded columns included: the fold brings the column back, so a list never shows twice nor moves into the page. */
 @media (width >= 64rem) {
-  .root[data-page-navigation][data-sidebar="auto"] .sidebar { display: flex; }
   .root[data-page-navigation] [data-repeated-by-sidebar],
   .root[data-page-navigation] :has(> [data-repeated-by-sidebar]:only-child) { display: none !important; }
 }

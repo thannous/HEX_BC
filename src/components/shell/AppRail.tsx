@@ -1,6 +1,6 @@
 "use client";
 
-import { PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { PlusIcon, SearchIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
@@ -12,6 +12,8 @@ import { cn } from "@/lib/utils";
 import styles from "../DashboardShell.module.css";
 
 export const APP_RAIL_ID = "app-rail";
+/** What the « M » opens: the rail's controls under it, their labels shown beside their icons. */
+export const APP_RAIL_MENU_ID = "app-rail-menu";
 
 /** How the full menu was opened: it closes the way that suits it (the mouse leaving, the focus leaving, a press outside). */
 type Opened = "pointer" | "focus" | "press";
@@ -34,26 +36,23 @@ function cssDuration(element: Element, name: string) {
 /**
  * The application's rail: the one home of what the shell offers on every page. One element, laid out by CSS: from
  * 64rem a narrow card on the left (the « M », « Nouvelle affaire » and the search, one icon per space, and at its foot
- * the analyses, the assistant, the account, the sign-out and the fold of the left columns); under 64rem a bar along the
- * bottom edge (the mark and the wordmark leading home, the search, the analyses, the assistant and the « Menu »
- * holding the rest).
+ * the analyses, the assistant, the account and the sign-out); under 64rem a bar along the bottom edge (the mark and
+ * the wordmark leading home, the search, the analyses, the assistant and the « Menu » holding the rest).
  *
  * From 64rem the « M » opens the full menu over the page, the wordmark beside it and each control's label beside its
- * icon: a press on it (a mouse, a finger, a pencil, Enter or Space), a mouse resting on the rail, or the keyboard's
- * focus entering it. Escape, a press outside, the focus leaving, the mouse leaving (when it opened it) or following a
- * link closes it. Every label is in the DOM at every width, so no control's name changes as the menu opens; the state
- * is the rail's alone.
+ * icon: a press on it (a mouse, a finger, a pencil, Enter or Space), a mouse resting on the rail, or Tab (Shift+Tab)
+ * bringing the focus into it. A focus given back to one of its controls (a popup closed with Escape, a dialog closing)
+ * or moved by a script opens nothing. Escape, a press outside, the focus leaving, the mouse leaving (when it opened it)
+ * or following a link closes it. Every label is in the DOM at every width, so no control's name changes as the menu
+ * opens; the state is the rail's alone.
  *
- * The fold of the left columns hides the rail and the sidebar, leaving the page alone; folded, its button stays on
- * its own at the very same place, the rail's foot, so it never moves.
+ * The fold of the left columns (ColumnsFold) hides the rail with the sidebar from 64rem; it lives in the status band.
  */
 export function AppRail({
   groups,
   pathname,
   activeKey,
   folded,
-  foldControls,
-  onFold,
   newAffaireHref,
   search,
   analyses,
@@ -65,11 +64,8 @@ export function AppRail({
   groups: NavGroup[];
   pathname: string;
   activeKey: string | null;
-  /** The member folded the left columns: the rail is out of the screen and of the accessibility tree. */
+  /** The left columns are folded: from 64rem the rail is out of the screen and of the accessibility tree. */
   folded: boolean;
-  /** The ids of what the fold hides: the rail, and the sidebar when there is one. */
-  foldControls: string;
-  onFold: () => void;
   newAffaireHref: string | null;
   search: { shortcut: string; onOpen: () => void };
   analyses?: ReactNode;
@@ -84,9 +80,9 @@ export function AppRail({
   const [opened, setOpened] = useState<Opened | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const hovering = useRef(false);
-  // Whether the member's last gesture was a key: a focus that follows it is the keyboard's (Tab, or a popup closed with
-  // Escape giving the focus back), one that follows a press (a mouse, a finger, a pencil) is not.
-  const keyboard = useRef(false);
+  // Whether the member's last gesture was Tab (or Shift+Tab): only a focus that follows it is the keyboard walking into
+  // the rail. A focus given back after Escape, after a press (a mouse, a finger, a pencil) or by a script is not.
+  const tabbing = useRef(false);
   const expanded = opened !== null && !folded;
 
   // A new page closes it: the member went where they were heading. Folding the columns closes it too.
@@ -99,8 +95,8 @@ export function AppRail({
   useEffect(() => () => clearTimeout(timer.current), []);
 
   useEffect(() => {
-    const key = () => { keyboard.current = true; };
-    const press = () => { keyboard.current = false; };
+    const key = (event: globalThis.KeyboardEvent) => { tabbing.current = event.key === "Tab"; };
+    const press = () => { tabbing.current = false; };
     document.addEventListener("keydown", key, true);
     document.addEventListener("pointerdown", press, true);
     return () => {
@@ -112,6 +108,24 @@ export function AppRail({
   // A popup the rail opened (the account, the analyses) keeps the menu open while it stands: its trigger stays put.
   const popupOpen = () => root.current?.querySelector("[aria-haspopup][aria-expanded='true']") != null;
   const inRail = (node: unknown) => node instanceof Node && root.current?.contains(node) === true;
+
+  // A popup the mouse left the rail for (the account, the analyses) closing while the mouse is away: the menu the mouse
+  // opened closes with it, as the mouse leaving would have closed it. React counts a pointer over the popup as over the
+  // rail (the popup is the rail's child in its tree) and sees no leave once the popup is gone: the rail's own box says
+  // where the mouse is.
+  useEffect(() => {
+    if (opened !== "pointer" || !root.current || typeof MutationObserver === "undefined") return;
+    const element = root.current;
+    const observer = new MutationObserver(() => {
+      if (popupOpen() || element.querySelector("[data-app-rail]")?.matches(":hover")) return;
+      hovering.current = false;
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setOpened((current) => current === "pointer" ? null : current),
+        cssDuration(element, "--shell-rail-close-delay"));
+    });
+    observer.observe(element, { subtree: true, attributes: true, attributeFilter: ["aria-expanded"] });
+    return () => observer.disconnect();
+  }, [opened]);
 
   // A press outside closes it, unless it lands in the popup the rail opened.
   useEffect(() => {
@@ -145,8 +159,9 @@ export function AppRail({
       cssDuration(event.currentTarget, "--shell-rail-close-delay"));
   }
 
-  function focusEnter() {
-    if (!keyboard.current || folded || !railShown()) return;
+  function focusEnter(event: FocusEvent<HTMLElement>) {
+    // Only Tab walking in from outside the rail: a move within it, or a focus given back, keeps the state it has.
+    if (!tabbing.current || inRail(event.relatedTarget) || folded || !railShown()) return;
     clearTimeout(timer.current);
     setOpened((current) => current ?? "focus");
   }
@@ -165,7 +180,6 @@ export function AppRail({
     setOpened(null);
   }
 
-  const foldLabel = folded ? "Déplier les colonnes" : "Replier les colonnes";
   return (
     <div
       ref={root}
@@ -177,7 +191,7 @@ export function AppRail({
       onBlur={focusLeave}
       onKeyDown={keyDown}
     >
-      <header id={APP_RAIL_ID} aria-label="MergeOne" className={cn("no-print", styles.rail)} data-app-rail="" hidden={folded}>
+      <header id={APP_RAIL_ID} aria-label="MergeOne" className={cn("no-print", styles.rail)} data-app-rail="">
         <div className={styles.railGroup}>
           {/* Under 64rem the brand leads home, the wordmark beside the mark. */}
           <Link href="/dashboard" prefetch={false} className={cn(styles.railItem, styles.brand, styles.narrowOnly)}>
@@ -185,13 +199,14 @@ export function AppRail({
             <span className={styles.wordmark}>MergeOne</span>
             <span className="sr-only"> — Accueil</span>
           </Link>
-          {/* From 64rem the « M » opens the full menu; « Accueil » is the first of the spaces. */}
+          {/* From 64rem the « M » opens the full menu; « Accueil » is the first of the spaces. One name whatever its state,
+              holding the wordmark it shows open; aria-expanded says the state. */}
           <Button
             variant="ghost"
             className={cn(styles.action, styles.brand, styles.wideOnly)}
             aria-expanded={expanded}
-            aria-controls={APP_RAIL_ID}
-            aria-label="Ouvrir le menu"
+            aria-controls={APP_RAIL_MENU_ID}
+            aria-label="Menu MergeOne"
             onClick={() => {
               clearTimeout(timer.current);
               // Resting on the « M » opens the menu before the click lands: that click pins it rather than closing it.
@@ -204,62 +219,51 @@ export function AppRail({
           </Button>
         </div>
 
-        <div className={cn(styles.railGroup, styles.railTools)}>
-          {newAffaireHref ? (
-            <Link href={newAffaireHref} prefetch={false} className={cn(styles.railItem, styles.wideOnly)}>
-              <PlusIcon strokeWidth={1.75} aria-hidden="true" />
-              <span className={styles.railLabel}>Nouvelle affaire</span>
-            </Link>
-          ) : null}
-          <Button variant="ghost" className={styles.action} aria-keyshortcuts="Control+K Meta+K" onClick={search.onOpen}>
-            <SearchIcon strokeWidth={1.75} aria-hidden="true" />
-            <span className={styles.railLabel}>Recherche rapide</span>
-            <kbd className={styles.railKey} aria-hidden="true">{search.shortcut}</kbd>
-          </Button>
-        </div>
-
-        <nav className={cn(styles.navigation, styles.wideOnly)} aria-label="Navigation globale">
-          {groups.map((group) => {
-            const [first] = group.items;
-            if (!first) return null;
-            const active = group.key === activeKey;
-            return (
-              <Link
-                key={group.key}
-                href={first.href}
-                prefetch={false}
-                aria-current={isDashboardNavPage(pathname, first.href, first.navId) ? "page" : undefined}
-                data-active={active || undefined}
-                className={cn(styles.railItem, active && styles.active)}
-              >
-                {group.icon}
-                <span className={styles.railLabel}>{group.label}</span>
+        <div id={APP_RAIL_MENU_ID} className={styles.railMenu}>
+          <div className={cn(styles.railGroup, styles.railTools)}>
+            {newAffaireHref ? (
+              <Link href={newAffaireHref} prefetch={false} className={cn(styles.railItem, styles.wideOnly)}>
+                <PlusIcon strokeWidth={1.75} aria-hidden="true" />
+                <span className={styles.railLabel}>Nouvelle affaire</span>
               </Link>
-            );
-          })}
-        </nav>
+            ) : null}
+            <Button variant="ghost" className={styles.action} aria-keyshortcuts="Control+K Meta+K" onClick={search.onOpen}>
+              <SearchIcon strokeWidth={1.75} aria-hidden="true" />
+              <span className={styles.railLabel}>Recherche rapide</span>
+              <kbd className={styles.railKey} aria-hidden="true">{search.shortcut}</kbd>
+            </Button>
+          </div>
 
-        <div className={cn(styles.railGroup, styles.railFoot)}>
-          {analyses}
-          {assistantTarget ? <div ref={assistantTarget} className="contents empty:hidden" /> : null}
-          {account}
-          {signOut}
-          {menu}
-          {/* The fold's place: its button stands over it, outside the rail, so it stays when the rail leaves. */}
-          <span className={cn(styles.foldRoom, styles.wideOnly)} aria-hidden="true" />
+          <nav className={cn(styles.navigation, styles.wideOnly)} aria-label="Navigation globale">
+            {groups.map((group) => {
+              const [first] = group.items;
+              if (!first) return null;
+              const active = group.key === activeKey;
+              return (
+                <Link
+                  key={group.key}
+                  href={first.href}
+                  prefetch={false}
+                  aria-current={isDashboardNavPage(pathname, first.href, first.navId) ? "page" : undefined}
+                  data-active={active || undefined}
+                  className={cn(styles.railItem, active && styles.active)}
+                >
+                  {group.icon}
+                  <span className={styles.railLabel}>{group.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className={cn(styles.railGroup, styles.railFoot)}>
+            {analyses}
+            {assistantTarget ? <div ref={assistantTarget} className="contents empty:hidden" /> : null}
+            {account}
+            {signOut}
+            {menu}
+          </div>
         </div>
       </header>
-
-      <Button
-        variant="ghost"
-        className={cn("no-print", styles.action, styles.fold, styles.wideOnly)}
-        aria-expanded={!folded}
-        aria-controls={foldControls}
-        onClick={onFold}
-      >
-        {folded ? <PanelLeftOpenIcon strokeWidth={1.75} aria-hidden="true" /> : <PanelLeftCloseIcon strokeWidth={1.75} aria-hidden="true" />}
-        <span className={styles.railLabel}>{foldLabel}</span>
-      </Button>
     </div>
   );
 }

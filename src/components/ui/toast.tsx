@@ -11,13 +11,15 @@ const createToaster = ToastPrimitive.createToaster
 
 /**
  * Where the notices show. UI SDK opens it in the top layer as a popover, so it takes no portal and no z-index;
- * its list holds the toasts newest first, and the reversed column keeps the newest nearest the edge.
+ * its list holds the toasts newest first, and the reversed column keeps the newest nearest the edge. Inside the shell
+ * they stand above what holds the bottom edge (--shell-bottom-offset: the bar under 64rem, the status band from 64rem);
+ * elsewhere that offset is 0.
  */
 function ToastRegion({ className, ...props }: React.ComponentProps<typeof ToastPrimitive.ToastRegion>) {
   return (
     <ToastPrimitive.ToastRegion
       className={cn(
-        "pointer-events-none fixed inset-x-4 top-auto bottom-4 m-0 mx-auto w-auto max-w-sm overflow-visible border-0 bg-transparent p-0 outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full [&:popover-open]:flex *:data-[slot=toast-list]:flex *:data-[slot=toast-list]:flex-col-reverse *:data-[slot=toast-list]:gap-2",
+        "pointer-events-none fixed inset-x-4 top-auto bottom-[calc(1rem+var(--shell-bottom-offset,0px))] m-0 mx-auto w-auto max-w-sm overflow-visible border-0 bg-transparent p-0 outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full [&:popover-open]:flex *:data-[slot=toast-list]:flex *:data-[slot=toast-list]:flex-col-reverse *:data-[slot=toast-list]:gap-2",
         className
       )}
       {...props}

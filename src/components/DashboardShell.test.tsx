@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import postcss, { type AtRule } from "postcss";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -111,25 +111,37 @@ function setWidth(widthRem: number) {
   })) as unknown as typeof window.matchMedia;
 }
 
-// Where the « Menu » leaves for the rail, and where a space's sidebar opens by itself.
+// Where the « Menu » leaves for the rail, and where the left columns, unfolded, show a page's sidebar.
 const RAIL_FROM = thresholdOf(/^\.narrowOnly$/);
-const SIDEBAR_FROM = thresholdOf(/^\.root\[data-sidebar="auto"\] \.sidebar$/);
+const SIDEBAR_FROM = thresholdOf(/^\.root\[data-columns="unfolded"\] \.sidebar$/);
 let removeRules = () => undefined as void;
 const originalMatchMedia = window.matchMedia;
+
+function shell(children: React.ReactNode) {
+  return (
+    <DashboardShell appBuildId={null} appVersion="0.0.0" displayName="Camille Fictive" tenantName="Organisation fictive">
+      {children}
+    </DashboardShell>
+  );
+}
 
 function renderShell(pathname: string, widthRem: number, children: React.ReactNode = <h1>Page fictive</h1>) {
   state.pathname = pathname;
   setWidth(widthRem);
+  removeRules();
   removeRules = applyShellRules(widthRem);
-  return render(
-    <DashboardShell appBuildId={null} appVersion="0.0.0" displayName="Camille Fictive" tenantName="Organisation fictive">
-      {children}
-    </DashboardShell>,
-  );
+  const rendered = render(shell(children));
+  /** Follows a link inside the application: the shell stays mounted, the address changes. */
+  const navigate = (next: string) => {
+    state.pathname = next;
+    rendered.rerender(shell(children));
+  };
+  return { ...rendered, navigate };
 }
 
 beforeEach(() => { state.pathname = "/dashboard"; });
 afterEach(() => {
+  vi.useRealTimers();
   removeRules();
   window.matchMedia = originalMatchMedia;
 });
@@ -191,7 +203,7 @@ describe("the shell without a header", () => {
     const user = userEvent.setup();
     renderShell("/dashboard", SIDEBAR_FROM + 4);
     const rail = screen.getByRole("banner", { name: "MergeOne" });
-    const opener = within(rail).getByRole("button", { name: "Ouvrir le menu" });
+    const opener = within(rail).getByRole("button", { name: "Menu MergeOne" });
     const laidOut = (element: HTMLElement) => getComputedStyle(element).position !== "absolute";
     const spaceLabel = within(within(rail).getByRole("link", { name: "Affaires" })).getByText("Affaires");
     expect(opener).toHaveAttribute("aria-expanded", "false");
@@ -215,22 +227,26 @@ describe("the shell without a header", () => {
     expect(opener).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("keeps the full menu a mouse opened by resting on the « M » when it is then pressed, and pins it there", async () => {
-    const user = userEvent.setup();
+  it("keeps the full menu a mouse opened by resting on the « M » when it is then pressed, and pins it there", () => {
+    // The rail's own delays, on a clock the test moves.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     renderShell("/dashboard", SIDEBAR_FROM + 4, <button type="button">Action de la page</button>);
-    const opener = screen.getByRole("button", { name: "Ouvrir le menu" });
-    await user.hover(opener);
-    await waitFor(() => expect(opener).toHaveAttribute("aria-expanded", "true"));
-
-    await user.click(opener);
+    const opener = screen.getByRole("button", { name: "Menu MergeOne" });
+    const page = screen.getByRole("button", { name: "Action de la page" });
+    fireEvent.pointerOver(opener, { pointerType: "mouse" });
+    expect(opener).toHaveAttribute("aria-expanded", "false");
+    // The rest the stylesheet asks before opening has passed.
+    act(() => { vi.runOnlyPendingTimers(); });
     expect(opener).toHaveAttribute("aria-expanded", "true");
-    // Pinned: the mouse leaving no longer closes it.
-    await user.unhover(opener);
-    // eslint-disable-next-line mergeone/no-fixed-delay -- the subject: the close grace (0 ms without the tokens) has passed.
-    await act(() => new Promise((done) => setTimeout(done, 10)));
+
+    fireEvent.click(opener);
+    expect(opener).toHaveAttribute("aria-expanded", "true");
+    // Pinned: the mouse leaving no longer closes it, once the close grace has passed.
+    fireEvent.pointerOut(opener, { pointerType: "mouse", relatedTarget: page });
+    act(() => { vi.runOnlyPendingTimers(); });
     expect(opener).toHaveAttribute("aria-expanded", "true");
     // A second press closes it.
-    await user.click(opener);
+    fireEvent.click(opener);
     expect(opener).toHaveAttribute("aria-expanded", "false");
   });
 
@@ -238,7 +254,7 @@ describe("the shell without a header", () => {
     const user = userEvent.setup();
     renderShell("/dashboard", SIDEBAR_FROM + 4, <button type="button">Action de la page</button>);
     const rail = screen.getByRole("banner", { name: "MergeOne" });
-    const opener = within(rail).getByRole("button", { name: "Ouvrir le menu" });
+    const opener = within(rail).getByRole("button", { name: "Menu MergeOne" });
     while (!rail.contains(document.activeElement)) await user.tab();
     expect(opener).toHaveAttribute("aria-expanded", "true");
     const focused = document.activeElement;
@@ -254,32 +270,150 @@ describe("the shell without a header", () => {
     expect(opener).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("folds the rail and the sidebar from the rail's foot, and the same button brings them back, the focus kept on it", async () => {
+  it("opens the full menu on focus only when Tab brings the focus in, never for a focus given back to the rail", async () => {
+    const user = userEvent.setup();
+    renderShell("/dashboard", SIDEBAR_FROM + 4, <button type="button">Action de la page</button>);
+    const rail = screen.getByRole("banner", { name: "MergeOne" });
+    const opener = within(rail).getByRole("button", { name: "Menu MergeOne" });
+    const account = within(rail).getByRole("button", { name: "Compte de Camille Fictive, CF" });
+
+    // A pencil opens the account; Escape closes it and gives the focus back to its control in the rail.
+    await user.pointer({ keys: "[TouchA]", target: account });
+    const popup = await screen.findByRole("dialog", { name: "Camille Fictive" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(popup).not.toBeInTheDocument());
+    expect(account).toHaveFocus();
+    expect(opener).toHaveAttribute("aria-expanded", "false");
+
+    // A script moving the focus into the rail (a dialog giving it back) opens nothing either.
+    act(() => screen.getByRole("button", { name: "Action de la page" }).focus());
+    act(() => within(rail).getByRole("button", { name: "Recherche rapide" }).focus());
+    expect(opener).toHaveAttribute("aria-expanded", "false");
+
+    // Tab walking in does.
+    act(() => screen.getByRole("button", { name: "Action de la page" }).focus());
+    while (!rail.contains(document.activeElement)) await user.tab();
+    expect(opener).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("closes the full menu a mouse opened when its popup closes with the mouse away from the rail", async () => {
+    const user = userEvent.setup();
+    renderShell("/dashboard", SIDEBAR_FROM + 4, <button type="button">Action de la page</button>);
+    const rail = screen.getByRole("banner", { name: "MergeOne" });
+    const opener = within(rail).getByRole("button", { name: "Menu MergeOne" });
+    const account = within(rail).getByRole("button", { name: "Compte de Camille Fictive, CF" });
+    await user.hover(account);
+    await waitFor(() => expect(opener).toHaveAttribute("aria-expanded", "true"));
+    await user.click(account);
+    const popup = await screen.findByRole("dialog", { name: "Camille Fictive" });
+    // The mouse goes to the popup: the menu stays while the popup stands.
+    await user.hover(popup);
+    expect(opener).toHaveAttribute("aria-expanded", "true");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(opener).toHaveAttribute("aria-expanded", "false"));
+    expect(account).toHaveFocus();
+  });
+
+  it("folds the rail and the sidebar with one button in the status band, which brings them back, its name and focus kept", async () => {
     const user = userEvent.setup();
     renderShell("/dashboard/estimates/list", SIDEBAR_FROM + 4);
     expect(screen.getByRole("navigation", { name: "Pages Affaires" })).toBeVisible();
-    const fold = screen.getByRole("button", { name: "Replier les colonnes" });
+    const fold = screen.getByRole("button", { name: "Colonnes de gauche" });
     expect(fold).toHaveAttribute("aria-expanded", "true");
+    const controlled = () => fold.getAttribute("aria-controls")!.split(" ").map((id) => document.getElementById(id));
+    expect(controlled()).toEqual([screen.getByRole("banner", { name: "MergeOne" }), expect.any(HTMLElement)]);
+    expect(controlled()[1]).toContainElement(screen.getByRole("navigation", { name: "Pages Affaires" }));
     await user.click(fold);
 
     expect(screen.queryByRole("banner", { name: "MergeOne" })).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Pages Affaires" })).not.toBeInTheDocument();
     expect(screen.getByRole("main")).toBeInTheDocument();
-    expect(fold).toHaveAccessibleName("Déplier les colonnes");
+    expect(fold).toHaveAccessibleName("Colonnes de gauche");
     expect(fold).toHaveAttribute("aria-expanded", "false");
     expect(fold).toHaveFocus();
 
     await user.click(fold);
-    expect(screen.getByRole("banner", { name: "MergeOne" })).toBeInTheDocument();
+    expect(screen.getByRole("banner", { name: "MergeOne" })).toBeVisible();
     expect(screen.getByRole("navigation", { name: "Pages Affaires" })).toBeVisible();
-    expect(fold).toHaveAccessibleName("Replier les colonnes");
+    expect(fold).toHaveAttribute("aria-expanded", "true");
     expect(fold).toHaveFocus();
   });
 
   it("offers no fold under 64rem, where the rail is the bottom bar", () => {
     renderShell("/dashboard/estimates/list", RAIL_FROM / 2);
-    expect(screen.queryByRole("button", { name: "Replier les colonnes" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Ouvrir le menu" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Colonnes de gauche" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Menu MergeOne" })).not.toBeInTheDocument();
+  });
+
+  it("puts every space's pages in reach from 64rem: the rail leads to each space, its sidebar to each of its pages", async () => {
+    const user = userEvent.setup();
+    // Under 64rem the « Menu » lists every page of every space: what the rail and the sidebars must reach from 64rem.
+    renderShell("/dashboard", RAIL_FROM / 2);
+    await user.click(screen.getByRole("button", { name: "Ouvrir le menu principal" }));
+    const pages = within(await screen.findByRole("navigation", { name: "Menu principal" })).getAllByRole("link")
+      .map((link) => link.getAttribute("href"));
+    cleanup();
+
+    const reached = new Set<string | null>();
+    const read = () => {
+      const rail = within(screen.getByRole("navigation", { name: "Navigation globale" })).getAllByRole("link");
+      const sidebars = screen.queryAllByRole("navigation", { name: /^Pages / }).flatMap((nav) => within(nav).getAllByRole("link"));
+      for (const link of [...rail, ...sidebars]) {
+        expect(link).toBeVisible();
+        reached.add(link.getAttribute("href"));
+      }
+      return rail.map((link) => link.getAttribute("href")!);
+    };
+    const spaces = (renderShell("/dashboard", RAIL_FROM), read());
+    for (const space of spaces) {
+      cleanup();
+      renderShell(space, RAIL_FROM);
+      read();
+    }
+    expect(pages.length).toBeGreaterThan(spaces.length);
+    for (const page of pages) expect(reached, `${page} is in reach from 64rem`).toContain(page);
+  });
+
+  it("starts the columns folded on a plan viewer route; one press shows the rail and the affaire's sections, and the choice holds", async () => {
+    const user = userEvent.setup();
+    const { navigate } = renderShell(`/dashboard/affaires/${PROJECT}/takeoff`, RAIL_FROM);
+    expect(screen.queryByRole("banner", { name: "MergeOne" })).not.toBeInTheDocument();
+    expect(screen.queryAllByRole("navigation", { name: "Navigation de l'affaire" })).toHaveLength(0);
+    const fold = screen.getByRole("button", { name: "Colonnes de gauche" });
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(fold);
+    expect(fold).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("banner", { name: "MergeOne" })).toBeVisible();
+    const sections = screen.getByRole("navigation", { name: "Navigation de l'affaire" });
+    expect(sections).toBeVisible();
+    expect(fold.getAttribute("aria-controls")!.split(" ").map((id) => document.getElementById(id)!.contains(sections)))
+      .toContain(true);
+
+    // The member chose: another workspace keeps the columns shown, an ordinary page too.
+    navigate(`/dashboard/affaires/${PROJECT}/takeoff/0c1d2e3f-4a5b-4c6d-8e7f-8091a2b3c4d5`);
+    expect(screen.getByRole("banner", { name: "MergeOne" })).toBeVisible();
+    navigate("/dashboard/estimates/list");
+    expect(screen.getByRole("navigation", { name: "Pages Affaires" })).toBeVisible();
+    expect(fold).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps the account and the sign-out in the bottom bar's Menu for a member without a role in the organisation", async () => {
+    const user = userEvent.setup();
+    const profile = member.profile as { tenant_role: string | null };
+    profile.tenant_role = null;
+    try {
+      renderShell("/dashboard", RAIL_FROM / 2);
+      await user.click(screen.getByRole("button", { name: "Ouvrir le menu principal" }));
+      const menu = await screen.findByRole("dialog", { name: "MergeOne — Menu" });
+      expect(within(menu).queryByRole("navigation", { name: "Menu principal" })).not.toBeInTheDocument();
+      const account = within(menu).getByRole("region", { name: "Compte" });
+      expect(within(account).getByRole("link", { name: "Mon profil" })).toHaveAttribute("href", "/dashboard/profile");
+      expect(within(account).getByRole("button", { name: "Se déconnecter" })).toBeInTheDocument();
+    } finally {
+      profile.tenant_role = "admin";
+    }
   });
 
   const AFFAIRE_TRAIL = [
@@ -290,7 +424,7 @@ describe("the shell without a header", () => {
 
   it.each([
     ["a wide screen", () => SIDEBAR_FROM + 10],
-    ["a narrow laptop", () => (RAIL_FROM + SIDEBAR_FROM) / 2],
+    ["a narrow laptop", () => RAIL_FROM],
   ])("shows the page's trail once in the status bar on %s, its parents leading back", async (_, width) => {
     renderShell(`/dashboard/affaires/${PROJECT}`, width(), <Breadcrumbs items={AFFAIRE_TRAIL} />);
     const status = screen.getByRole("contentinfo");
@@ -311,10 +445,10 @@ describe("the shell without a header", () => {
     expect(within(screen.getByRole("main")).getByRole("navigation", { name: "Fil d'Ariane" })).toBe(trails[0]);
   });
 
-  it("shows an affaire's sections once between 64rem and 80rem, in the affaire's column, and never in the page", async () => {
+  it("shows an affaire's sections once from 64rem, in the affaire's column, and never in the page", async () => {
     const user = userEvent.setup();
     const route = { projectId: PROJECT, onHub: false, current: "dossier" as const, currentIsPage: false };
-    renderShell(`/dashboard/affaires/${PROJECT}/plans`, (RAIL_FROM + SIDEBAR_FROM) / 2,
+    renderShell(`/dashboard/affaires/${PROJECT}/plans`, RAIL_FROM,
       <AffaireSectionRow navigation={affairePageNavigation({ route, showTakeoff: true, title: "Résidence fictive" })} />);
     const sections = screen.getAllByRole("navigation", { name: "Navigation de l'affaire" });
     expect(sections).toHaveLength(1);
@@ -322,7 +456,7 @@ describe("the shell without a header", () => {
     expect(screen.getByRole("link", { name: "Toutes les affaires" })).toBeVisible();
 
     // Folded, the column leaves and no list of the sections comes into the page.
-    await user.click(screen.getByRole("button", { name: "Replier les colonnes" }));
+    await user.click(screen.getByRole("button", { name: "Colonnes de gauche" }));
     expect(screen.queryAllByRole("navigation", { name: "Navigation de l'affaire" })).toHaveLength(0);
   });
 });

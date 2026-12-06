@@ -208,11 +208,14 @@ test("affaire workbench keeps its sections in the affaire's column from 64rem an
     [...document.querySelectorAll('nav[aria-label="Navigation de l\'affaire"]')].filter((nav) => nav.checkVisibility())
       .map((nav) => (nav.closest("#app-sidebar") ? "sidebar" : "page")));
   // From 64rem the affaire's column lists the sections and the page's own row never shows, whether the member folds
-  // the columns or not: « Déplier les colonnes » brings the column back, never a second list in the page.
+  // the columns or not: the fold brings the column back, never a second list in the page.
+  const foldColumns = screen.getByRole("button", "Colonnes de gauche", { exact: true });
   await expect.poll(visibleNavigations).toEqual(["sidebar"]);
-  await screen.getByRole("button", "Replier les colonnes", { exact: true }).click();
+  await foldColumns.click();
+  await expect(foldColumns).toHaveAttribute("aria-expanded", "false");
   await expect.poll(visibleNavigations).toEqual([]);
-  await screen.getByRole("button", "Déplier les colonnes", { exact: true }).click();
+  await foldColumns.click();
+  await expect(foldColumns).toHaveAttribute("aria-expanded", "true");
   await expect.poll(visibleNavigations).toEqual(["sidebar"]);
   await navigation.getByRole("link", "Remise", { exact: true }).focus();
   await browser.keyboard.press("Tab");

@@ -20,15 +20,16 @@ const TOOL_WORKSPACE_ROUTE_PATTERNS = [
   /^\/dashboard\/affaires\/[^/]+\/takeoff\/[^/]+\/review\/targeted(?:\/|$)/,
 ];
 
-// Screens that carry their own section navigation (the estimate's): the shell's sidebar starts closed there, so two
-// lists of sections never stand side by side. The affaire hands its sections to the sidebar (page-navigation.tsx).
+// Screens that carry their own section navigation (the estimate's): the shell gives them no sidebar, so two lists of
+// sections never stand side by side. The affaire hands its sections to the sidebar (page-navigation.tsx).
 const OWN_NAVIGATION_ROUTE_PATTERNS = [
   /^\/dashboard\/estimates\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/|$)/i,
 ];
 
 // The affaire's takeoff page and the review workspaces under it hold the plan viewer at the screen's full width and
-// height: the shell's sidebar starts closed there, and the affaire's row of sections stays out of the page. The
-// sections stay one click away, behind the sidebar's toggle and in the compact menu.
+// height: from 64rem the shell's left columns (the rail and the affaire's sidebar) start folded there, as on a tool or
+// production screen, and the affaire's row of sections stays out of the page. The sections stay one press away: the
+// fold at the status band's start brings the columns back; under 64rem they are in the bottom bar's « Menu ».
 const PLAN_VIEWER_ROUTE_PATTERNS = [
   /^\/dashboard\/affaires\/[^/]+\/takeoff(?:\/|$)/,
 ];

@@ -13,6 +13,7 @@ import {
 } from "./chatgpt-server-support";
 import { buildLabVectorPlanPdf } from "./lab-vector-plan-fixture";
 import { labFictionalApiKey } from "./lab-fictional-key";
+import { showLeftColumns } from "../shell-columns-support";
 
 // The takeoff, Decisions and three intake files each own a server, account, ephemeral port, Next workspace
 // and artifacts directory.
@@ -34,6 +35,8 @@ export const isAbsorbedClientAbort = (entry: Record<string, unknown>) => entry.p
 /** Opens the chatbox on its one conversation: inside an affaire, the affaire's, read from what is saved. */
 export async function openProjectAssistant(screen: Screen) {
   const options = { timeout: 60_000 };
+  // The rail holds the toggle: a work screen (the editor, the métrés page) starts with it folded from 64rem.
+  await showLeftColumns(screen);
   await screen.getByTestId("assistant-toggle").click(options);
   const panel = screen.getByRole("region", "Assistant MergeOne", { exact: true });
   await expect(panel.getByTestId("assistant-input")).toBeVisible(options);

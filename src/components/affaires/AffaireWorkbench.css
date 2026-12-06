@@ -2,11 +2,7 @@
    « posées » cards, as the overview pages of the board. */
 .affaire-workbench { min-width: 0; }
 .affaire-hub-notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: calc(-1 * var(--space-4)) 0 var(--space-6); font-size: var(--font-size-sm); color: var(--muted-foreground); }
-/* Measure the available navigation area inside the dashboard gutters. */
-.affaire-workbench-frame {
-  container: affaire-workbench / inline-size;
-  min-width: 0;
-}
+.affaire-workbench-frame { min-width: 0; }
 
 /* A flex box, not a grid: from 64rem the affaire's column in the shell holds the sections and this row is
    display: none, and the dossier then takes the whole frame, with no empty column or gap left for it. Under 64rem it

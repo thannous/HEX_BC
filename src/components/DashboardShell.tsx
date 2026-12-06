@@ -16,6 +16,7 @@ import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import { useUserContext } from "@/lib/auth/user-context";
 import { AnalysisProgressIndicator } from "@/components/dashboard/AnalysisProgressIndicator";
 import { APP_RAIL_ID, AppRail } from "@/components/shell/AppRail";
+import { ColumnsFold } from "@/components/shell/ColumnsFold";
 import { APP_SIDEBAR_ID, AppSidebar, PageNavigationMenuGroup, spaceNavigation } from "@/components/shell/AppSidebar";
 import { PageAloneProvider, usePageAloneHost } from "@/components/shell/page-alone";
 import { PageNavigationProvider, usePageNavigationHost } from "@/components/shell/page-navigation";
@@ -151,9 +152,10 @@ export function DashboardShell({
   const tenantRole = profile?.tenant_role ?? null;
   const [compactMenuOpen, setCompactMenuOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  // From 64rem the member may fold the rail and the sidebar, to leave the page alone with the status band. The choice
-  // holds from page to page.
-  const [columnsFolded, setColumnsFolded] = useState(false);
+  // From 64rem the left columns (the rail and the page's sidebar) are one state, folded or not. Until the member
+  // chooses, each route says: shown on an ordinary page, folded where the work is the plan or the grid (a tool, a
+  // production workspace, the plan viewer). Once the member pressed the fold, the choice holds from page to page.
+  const [columnsChoice, setColumnsChoice] = useState<"folded" | "unfolded" | null>(null);
   const isNarrowViewport = useIsNarrowViewport();
   const isApplePlatform = useIsApplePlatform();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -252,7 +254,8 @@ export function DashboardShell({
   const addressNavigation = (children: (navigation: PageNavigation) => React.ReactNode) => (
     <AddressNavigation member={addressMember} registrations={pageNavigationHost.registrations}>{children}</AddressNavigation>
   );
-  const hasSidebar = hasPageNavigation || sidebarGroup !== null;
+  // A screen with its own list of sections (the estimate's) takes no sidebar: two lists never stand side by side.
+  const hasSidebar = !hasOwnNavigationRoute(pathname) && (hasPageNavigation || sidebarGroup !== null);
   // The status bar's trail, from 64rem: the trail the page handed over, or, until it has (and on a page that has none),
   // where the address stands in the navigation. Shell state, rendered beside the page and not around it: the page's
   // tree never re-renders for it.
@@ -282,12 +285,10 @@ export function DashboardShell({
     </PageTrailProvider>
   );
   const canCreateAffaire = (tenantRole === "admin" || tenantRole === "engineer") && !PAGES_OFFERING_NEW_AFFAIRE.has(pathname);
-  // The sidebar follows the screen: open from 80rem, from 64rem for a page with its own navigation (the affaire, whose
-  // sections live there and not in the page), closed on a workspace. The fold of the columns hides it with the rail.
-  const sidebarState =
-    isToolWorkspace || isProductionWorkspace || isPlanViewerRoute(pathname) || hasOwnNavigationRoute(pathname) ? "closed" : "auto";
-  // Folding the columns is a wide screen's: under 64rem the rail is the bottom bar, and stays.
-  const columnsHidden = columnsFolded && !isNarrowViewport;
+  // Read from the route and the member's choice alone, never from the window: the server renders what hydrates. Under
+  // 64rem the stylesheet ignores the fold (the rail is the bottom bar and stays, the sidebar is in the « Menu »).
+  const startsFolded = isToolWorkspace || isProductionWorkspace || isPlanViewerRoute(pathname);
+  const columnsFolded = (columnsChoice ?? (startsFolded ? "folded" : "unfolded")) === "folded";
 
   // The space's pages in the compact menu, less those the page's own navigation already names.
   const spaceMenuGroups = (hiddenLabels: ReadonlySet<string>) => navGroups.map(group => (
@@ -357,7 +358,7 @@ export function DashboardShell({
 
   // Under 64rem, the bottom bar's « Menu », opening upward: the new affaire, the page's sections and its way back,
   // the spaces, the account and the sign-out, each inline (no popover in a popover).
-  const compactMenu = navGroups.length > 0 ? (
+  const compactMenu = (
     <Popover
       open={compactMenuOpen}
       onOpenChange={(open, { reason }) => {
@@ -398,16 +399,19 @@ export function DashboardShell({
               <span>Nouvelle affaire</span>
             </Link>
           ) : null}
-          <nav aria-label="Menu principal">
-            {/* The page's sections come first: under 64rem the sidebar is folded into this menu. A space page
-                named like one of them gives way, and the page's item is then the only one marked. */}
-            {hasPageNavigation ? addressNavigation(navigation => (
-              <>
-                <PageNavigationMenuGroup navigation={navigation} onClose={closeMenu} onSwitched={focusSwitchedSection} />
-                {spaceMenuGroups(new Set(navigation.items.map(item => item.label)))}
-              </>
-            )) : spaceMenuGroups(new Set())}
-          </nav>
+          {/* A member without a role in the organisation has no space: the menu still holds the account. */}
+          {hasPageNavigation || navGroups.length > 0 ? (
+            <nav aria-label="Menu principal">
+              {/* The page's sections come first: under 64rem the sidebar is folded into this menu. A space page
+                  named like one of them gives way, and the page's item is then the only one marked. */}
+              {hasPageNavigation ? addressNavigation(navigation => (
+                <>
+                  <PageNavigationMenuGroup navigation={navigation} onClose={closeMenu} onSwitched={focusSwitchedSection} />
+                  {spaceMenuGroups(new Set(navigation.items.map(item => item.label)))}
+                </>
+              )) : spaceMenuGroups(new Set())}
+            </nav>
+          ) : null}
           <section aria-label="Compte" className={cn(styles.menuGroup, "border-t border-border pt-2")}>
             {accountDetails(<p className="px-4 font-semibold wrap-anywhere">{displayName}</p>, () => closeMenu(onProfile))}
             <SignOutButton className={cn("justify-start", styles.menuItem)} labelClassName="" />
@@ -415,19 +419,19 @@ export function DashboardShell({
         </div>
       </PopoverContent>
     </Popover>
-  ) : null;
+  );
 
   return (
     <PageNavigationProvider value={pageNavigationHost.publish}>
       <div
         className={cn("bg-background", styles.root)}
         data-app-shell
-        data-sidebar={hasSidebar ? sidebarState : "closed"}
+        data-sidebar={hasSidebar ? "" : undefined}
         data-page-navigation={hasPageNavigation ? "" : undefined}
         data-tool-workspace={isToolWorkspace || undefined}
         data-production-workspace={isProductionWorkspace || undefined}
         data-page-alone={pageAloneHost.alone || undefined}
-        data-columns={columnsHidden ? "folded" : undefined}
+        data-columns={columnsFolded ? "folded" : "unfolded"}
         data-navigation-mode="workspace"
       >
         <a
@@ -437,14 +441,16 @@ export function DashboardShell({
           Aller au contenu principal
         </a>
 
+        {/* The fold of the left columns, before what it shows and hides; from 64rem at the start of the status band. */}
+        <ColumnsFold folded={columnsFolded} controls={hasSidebar ? `${APP_RAIL_ID} ${APP_SIDEBAR_ID}` : APP_RAIL_ID}
+          onToggle={() => setColumnsChoice(columnsFolded ? "unfolded" : "folded")} />
+
         {/* The rail: from 64rem a card on the left, under 64rem the bar along the bottom edge (AppRail). */}
         <AppRail
           groups={navGroups}
           pathname={pathname}
           activeKey={activeGroup?.key ?? null}
-          folded={columnsHidden}
-          foldControls={hasSidebar ? `${APP_RAIL_ID} ${APP_SIDEBAR_ID}` : APP_RAIL_ID}
-          onFold={() => setColumnsFolded(!columnsHidden)}
+          folded={columnsFolded}
           newAffaireHref={canCreateAffaire ? NEW_AFFAIRE_HREF : null}
           search={{ shortcut: isApplePlatform ? "⌘K" : "Ctrl K", onOpen: openCommandPalette }}
           analyses={profile && tenantId && tenantRole ? (
@@ -458,9 +464,9 @@ export function DashboardShell({
         />
 
         {hasPageNavigation ? addressNavigation(navigation => (
-          <AppSidebar navigation={navigation} tenantName={tenantName} hidden={columnsHidden} />
-        )) : sidebarGroup ? (
-          <AppSidebar navigation={spaceNavigation(sidebarGroup, pathname)} tenantName={tenantName} hidden={columnsHidden} />
+          hasSidebar ? <AppSidebar navigation={navigation} tenantName={tenantName} /> : null
+        )) : hasSidebar && sidebarGroup ? (
+          <AppSidebar navigation={spaceNavigation(sidebarGroup, pathname)} tenantName={tenantName} />
         ) : null}
 
         <div className={styles.column}>

@@ -108,6 +108,9 @@
   /* The bottom bar under 64rem: its 44 px targets and a little room around them, the safe area added below. */
   --shell-bottombar-height: 3.5rem;
   --shell-statusbar-height: 2rem;
+  /* The fold of the left columns, at the status band's start: a pointer's target inside the band's card (a finger's
+     and a pencil's is 44 px, through its hit area). */
+  --shell-fold-size: 1.5rem;
   /* The ground left around each part of the shell from 64rem, where they are cards laid on it. */
   --shell-gutter: 0px;
   /* Measures of the page template (page-layout.tsx): a document or detail, one column of fields. */
@@ -352,9 +355,9 @@
    edge (--shell-top-offset stays 0, kept for those layers to say what they stick under). Under 64rem the rail is a bar
    along the bottom edge, the sidebar folds into its « Menu », and the status bar ends the page above the bar. From
    64rem the shell's parts are cards laid on the ground, a gutter around each: the rail on the left from the top
-   gutter to the bottom band, the sidebar beside it from 80rem (from 64rem for a page with its own navigation) unless
-   the screen is a workspace (data-sidebar="closed"), and the status bar in a band at the bottom. The member may fold the rail and the sidebar
-   (data-columns="folded"): the page then starts a gutter from the screen's edge. */
+   gutter to the bottom band, the sidebar beside it when the page has one (data-sidebar), and the status bar in a band
+   at the bottom. The rail and the sidebar fold together (data-columns="folded": by default on a tool, production or
+   plan-viewer screen, else by the member's choice): the page then starts a gutter from the screen's edge. */
 @media (width < 64rem) {
   :root:has([data-app-shell]) {
     --shell-bottom-offset: calc(var(--shell-bottombar-height) + env(safe-area-inset-bottom, 0px));
@@ -376,21 +379,13 @@
     --shell-inline-start: calc(var(--shell-rail-width) + 2 * var(--shell-gutter));
   }
 
-  /* A page with its own navigation opens its column from 64rem (DashboardShell.module.css). */
-  :root:has([data-app-shell][data-page-navigation][data-sidebar="auto"]) {
+  /* The page's sidebar stands beside the rail (DashboardShell.module.css). */
+  :root:has([data-app-shell][data-sidebar][data-columns="unfolded"]) {
     --shell-inline-start: calc(var(--shell-rail-width) + var(--shell-sidebar-width) + 3 * var(--shell-gutter));
   }
-}
 
-@media (width >= 80rem) {
-  :root:has([data-app-shell][data-sidebar="auto"]) {
-    --shell-inline-start: calc(var(--shell-rail-width) + var(--shell-sidebar-width) + 3 * var(--shell-gutter));
-  }
-}
-
-/* The left columns folded: only the page and the status band are left, the page a gutter from the screen's edge. */
-@media (width >= 64rem) {
-  :root:has([data-app-shell][data-sidebar][data-columns="folded"]) {
+  /* The left columns folded: only the page and the status band are left, the page a gutter from the screen's edge. */
+  :root:has([data-app-shell][data-columns="folded"]) {
     --shell-inline-start: var(--shell-gutter);
   }
 }

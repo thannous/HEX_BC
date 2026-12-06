@@ -31,6 +31,7 @@ import {
 import { compileChatGptRoutes, TAKEOFF_JOURNEY_WAVES } from "./chatgpt-server-support";
 import { waitForAutoSave } from "../critical/wait-for-auto-save";
 import { querySql } from "./engine-v3-support";
+import { showLeftColumns } from "../shell-columns-support";
 
 // Decisions proposals, the vectors lab, price reuse, material requests and the estimate assistant.
 // Each chatgpt-local-intake-* journey file starts its own server.
@@ -466,7 +467,8 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     await ui.browser.setViewport({ width: 1280, height: 800 });
     await ui.browser.reload();
     const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
-    // From 64rem the assistant's entry is at the rail's foot.
+    // From 64rem the assistant's entry is at the rail's foot; the editor starts with the rail folded.
+    await showLeftColumns(screen);
     const toggle = screen.getByRole("banner", "MergeOne", { exact: true }).getByTestId("assistant-toggle");
     await expect(toggle).toBeVisible(DEV_SERVER_WORK);
     await expect(assistant).toBeHidden();
@@ -987,6 +989,7 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
       await field.press("Enter");
     };
     await ui.app.open(`/dashboard/estimates/${versionId}/edit`);
+    await showLeftColumns(screen);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
     await expect(assistant.getByText("Forfait ChatGPT", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect(chip).toHaveText("Ce devis");
@@ -1153,6 +1156,7 @@ if (!existsSync(liveProbePath)) test("ASSIST08 the chatbox card suggests a CCTP 
   const conversation = browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]');
   const openChatbox = async () => {
     await ui.app.open(`/dashboard/estimates/${versionId}/edit`);
+    await showLeftColumns(screen);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
   };
   await openChatbox();
@@ -1303,6 +1307,7 @@ if (!existsSync(liveProbePath)) test("ASSIST09 la revue guidée des écarts du m
     // The detail gives up on its plan after 10 s: none of its reads may wait for a compile (chatgpt-server-support.ts).
     await compileChatGptRoutes(localOrigin, fixtureEmail, "takeoff-item-detail");
     await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+    await showLeftColumns(screen);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
     const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
     // One conversation, its label on the page: the review's card is drawn in it.
@@ -1338,6 +1343,7 @@ if (!existsSync(liveProbePath)) test("ASSIST09 la revue guidée des écarts du m
     await recordEvidence(army, "assistant-takeoff-review-390", { open, folded, screenshot: await app.screenshot("assistant-takeoff-review-card-390") });
     expect(open.document).toBe(folded.document);
     await ui.browser.setViewport({ width: 1280, height: 800 });
+    await showLeftColumns(screen);
     await screen.getByTestId("assistant-toggle").click();
     await expect(first.getByRole("heading", lavabo, { exact: true })).toBeVisible(DEV_SERVER_WORK);
 
@@ -1597,6 +1603,7 @@ if (!existsSync(liveProbePath)) test("ASSIST11 l’agent liste, lit et ouvre l�
   try {
     // The chatbox: a written request lists, reads, then opens the preview; the page shows its whole list for it.
     await ui.app.open(`/dashboard/affaires/${projectId}/takeoff`);
+    await showLeftColumns(screen);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
     const assistant = screen.getByRole("region", "Assistant MergeOne", exact);
     await expect(assistant.getByTestId("assistant-context-chip")).toHaveText("Métrés", DEV_SERVER_WORK);
@@ -1745,6 +1752,7 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
   if (!await preparePlanFixture()) throw new Error("ASSIST12 requires its own temporary ChatGPT fixture for its written requests.");
   try {
     await ui.app.open(`/dashboard/estimates/${ids.versionId}/edit`);
+    await showLeftColumns(screen);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
     await expect(assistant.getByText("Forfait ChatGPT", exact)).toBeVisible(DEV_SERVER_WORK);
     const before = await readEstimate(browser, ids.versionId);

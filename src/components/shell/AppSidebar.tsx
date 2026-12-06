@@ -42,16 +42,14 @@ export function spaceNavigation(group: NavGroup, pathname: string): PageNavigati
  * board: the way back to its list, its name and client as plain text, then its sections as plain rows, each with its
  * icon and, where the page knows it, a figure at its end; their descriptions are read out, not shown.
  */
-export function AppSidebar({ navigation, tenantName, hidden = false }: {
+export function AppSidebar({ navigation, tenantName }: {
   navigation: PageNavigation;
   tenantName: string | null;
-  /** The member folded the left columns: out of the screen and of the accessibility tree, its state kept. */
-  hidden?: boolean;
 }) {
   const baseId = useId();
   const subject = navigation.subject === true;
   return (
-    <div id={APP_SIDEBAR_ID} className={cn("no-print", styles.sidebar)} hidden={hidden} data-subject={subject || undefined}>
+    <div id={APP_SIDEBAR_ID} className={cn("no-print", styles.sidebar)} data-subject={subject || undefined}>
       {navigation.back ? (
         <Link href={navigation.back.href} prefetch={false} className={styles.sidebarBack}>
           <ChevronLeft aria-hidden="true" strokeWidth={1.75} />

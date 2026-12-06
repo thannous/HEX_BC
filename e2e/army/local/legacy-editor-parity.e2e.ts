@@ -8,6 +8,7 @@ import {
 import { waitForAutoSave } from "../critical/wait-for-auto-save";
 import { createBlankEstimateFixture } from "./blank-estimate-fixture";
 import { signUpDedicatedOwner } from "./dedicated-owner";
+import { showLeftColumns } from "../shell-columns-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0];
 type Envelope<T> = { ok: boolean; data: T; error?: { code: string; message: string } };
@@ -862,7 +863,8 @@ armyTest("LEP06 abandoned suggestion-learning failures do not report errors whil
       await expect.poll(() => held.abandoned).toBe(1);
       await expect(screen.getByText("Chargement du chiffrage…", { exact: true })).toBeVisible();
       const documentStartedAt = await browser.evaluate(() => performance.timeOrigin);
-      // DashboardShell keeps its global navigation outside the editor skeleton.
+      // DashboardShell keeps its global navigation outside the editor skeleton, in the rail the editor starts folded.
+      await showLeftColumns(screen);
       await screen.getByRole("navigation", "Navigation globale", { exact: true })
         .getByRole("link", "Affaires", { exact: true }).click();
       await expect(browser).toHaveURL("/dashboard/affaires");

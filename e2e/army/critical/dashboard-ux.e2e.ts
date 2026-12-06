@@ -96,9 +96,11 @@ armyTest("UX29 mobile menu supports keyboard focus and leaves the bottom bar's a
 
 // The shell has no header (the owner's decision of 6/12/2026): from 64rem the rail on the left holds the brand, the
 // shell's actions, the spaces and the account, and the status bar begins with the wordmark; under 64rem a bar along
-// the bottom edge holds the brand and the wordmark, the search and a « Menu » holding the rest. Failure modes: a space,
-// the account, « Nouvelle affaire » or the way back from an affaire out of reach at one width; the wordmark gone; the
-// rail's full form or the fold of the columns unreachable; an affaire's sections twice (or none) between 64 and 80rem.
+// the bottom edge holds the brand and the wordmark, the search and a « Menu » holding the rest. The rail and the page's
+// sidebar fold together with one button at the status band's start, folded by default where the work is the plan.
+// Failure modes: a space, the account, « Nouvelle affaire » or the way back from an affaire out of reach at one width;
+// the wordmark gone; the rail's full form or the fold of the columns unreachable; the fold moving or saying a state the
+// screen does not show; an affaire's sections twice (or none) from 64rem; a plan viewer whose sections no press brings.
 
 armyTest("UX30 without a header, every space, the account, the new affaire and the way back are in reach at 390 and 1440 px", options, async ({ app, browser, screen, army }) => {
   await app.open("/dashboard/affaires");
@@ -125,7 +127,7 @@ armyTest("UX30 without a header, every space, the account, the new affaire and t
   await expect(shell.getByRole("button", "Ouvrir le menu principal", { exact: true })).toBeHidden();
   // A mouse resting on the rail opens the full menu: the wordmark beside the « M », the labels beside the icons, over
   // the page.
-  const menuButton = shell.getByRole("button", "Ouvrir le menu", { exact: true });
+  const menuButton = shell.getByRole("button", "Menu MergeOne", { exact: true });
   const wordmark = menuButton.getByText("MergeOne", { exact: true });
   const folded = (await wordmark.boundingBox())!;
   const rail = (await shell.boundingBox())!;
@@ -160,33 +162,51 @@ armyTest("UX30 without a header, every space, the account, the new affaire and t
   await shell.getByRole("button", /^Compte de /).click();
   await screen.getByRole("link", "Mon profil", { exact: true }).click();
   await expect(browser).toHaveURL("/dashboard/profile");
-  // The fold of the left columns, at the rail's foot: the page alone, the same button left at its place to unfold.
-  const foldColumns = screen.getByRole("button", "Replier les colonnes", { exact: true });
+  // The fold of the left columns, at the status band's start: the page alone, the same button at its place to unfold,
+  // over no part of the page.
+  const foldColumns = screen.getByRole("button", "Colonnes de gauche", { exact: true });
+  await expect(foldColumns).toHaveAttribute("aria-expanded", "true");
   const foldPlace = (await foldColumns.boundingBox())!;
+  const band = (await screen.getByRole("contentinfo").boundingBox())!;
+  expect(foldPlace.y >= band.y && foldPlace.y + foldPlace.height <= band.y + band.height, "the fold is in the status band").toBe(true);
   await foldColumns.click();
   await expect(shell).toBeHidden();
   await expect(screen.getByRole("main")).toBeVisible();
-  const unfoldColumns = screen.getByRole("button", "Déplier les colonnes", { exact: true });
-  await expect(unfoldColumns).toBeVisible();
-  await expect(unfoldColumns).toBeFocused();
-  const foldedPlace = (await unfoldColumns.boundingBox())!;
+  await expect(foldColumns).toHaveAttribute("aria-expanded", "false");
+  await expect(foldColumns).toBeVisible();
+  await expect(foldColumns).toBeFocused();
+  const foldedPlace = (await foldColumns.boundingBox())!;
   expect([foldedPlace.x, foldedPlace.y], "the fold's button never moves").toEqual([foldPlace.x, foldPlace.y]);
   await browser.keyboard.press("Enter");
   await expect(shell).toBeVisible();
-  await expect(screen.getByRole("button", "Replier les colonnes", { exact: true })).toBeFocused();
+  await expect(foldColumns).toHaveAttribute("aria-expanded", "true");
+  await expect(foldColumns).toBeFocused();
 
-  // Between 64 and 80rem an affaire's sections are in its column only, and hiding the column brings no second list.
-  // From the first, a page's own list of its sections gives way to its column; from the second, a space's column opens.
+  // From 64rem, where a page's own list of its sections gives way to its column, a page's column shows: a space's
+  // pages, an affaire's sections, and hiding the column brings no second list.
   const railFrom = await readWidthThreshold(browser, { selector: "[data-repeated-by-sidebar]", declaration: ["display", "none"] }, "min");
-  const sidebarFrom = await readWidthThreshold(browser, { selector: ':root:has([data-app-shell][data-sidebar="auto"])' }, "min");
-  await browser.setViewport({ width: Math.round((railFrom + sidebarFrom) / 2), height: 900 });
+  const sidebarFrom = await readWidthThreshold(browser, { selector: '[data-columns="unfolded"]', declaration: ["display", "flex"] }, "min");
+  expect(sidebarFrom, "a page's column shows wherever the rail does").toBe(railFrom);
+  await browser.setViewport({ width: railFrom, height: 900 });
+  await app.open("/dashboard/estimates/list");
+  await expect(screen.getByRole("navigation", "Pages Affaires", { exact: true })).toBeVisible();
   await app.open(affaire);
   const sections = () => browser.evaluate(() => [...document.querySelectorAll("nav[aria-label=\"Navigation de l'affaire\"]")]
     .filter((nav) => nav.checkVisibility()).map((nav) => (nav.closest("#app-sidebar") ? "column" : "page")));
   await expect.poll(sections).toEqual(["column"]);
-  await screen.getByRole("button", "Replier les colonnes", { exact: true }).click();
+  await foldColumns.click();
   await expect.poll(sections).toEqual([]);
-  await screen.getByRole("button", "Déplier les colonnes", { exact: true }).click();
+  await foldColumns.click();
+  await expect.poll(sections).toEqual(["column"]);
+  // The plan viewer starts with the columns folded, the plan at the width; one press brings the rail and the sections.
+  await app.open(`${affaire}/takeoff`);
+  await expect(screen.getByRole("heading", "Métrés", { level: 1, exact: true })).toBeVisible();
+  await expect(foldColumns).toHaveAttribute("aria-expanded", "false");
+  await expect(shell).toBeHidden();
+  await expect.poll(sections).toEqual([]);
+  await foldColumns.click();
+  await expect(shell).toBeVisible();
+  await expect.poll(sections).toEqual(["column"]);
 
   // Under 64rem: the bottom bar and its « Menu ».
   await browser.setViewport({ width: 390, height: 844 });

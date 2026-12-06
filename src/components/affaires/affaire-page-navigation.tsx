@@ -163,7 +163,8 @@ function useMemberShowsTakeoff(route: AffaireNavigationRoute | null) {
 /**
  * The row of sections on an affaire page other than the hub, the same as the hub's, for screens under 64rem (from
  * there the affaire's column in the shell holds them). The takeoff page and its review workspaces keep the plan viewer's whole height
- * (`isPlanViewerRoute`): their sections stay behind the sidebar's toggle and in the menu.
+ * (`isPlanViewerRoute`): from 64rem the shell's left columns start folded there and one press of « Colonnes de gauche »
+ * shows the sections in the affaire's column; under 64rem they are in the bottom bar's « Menu ».
  */
 function AffairePagesSectionRow({ navigation, onHub }: { navigation: PageNavigation | null; onHub: boolean }) {
   const pathname = usePathname();
