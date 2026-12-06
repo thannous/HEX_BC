@@ -175,6 +175,20 @@ describe("planTakeoffItemSend — the unit of a send is the retained lines of th
 });
 
 describe("planTakeoffItemSend — grouping", () => {
+  it("adds a second sheet to the commercially net amount and releases a deduction if its observation leaves", () => {
+    const surface = templateItem(7, "Sol", "m2");
+    const old = part({quantity:94,unit:"m2"});
+    const baseLine = line(7, {quantity:0,unitCode:"m2",geometryDeductions:[
+      {job:old.jobId,source:"model-source",observation:old.observationIds[0],quantity:94},
+    ]});
+    const next = (planKey:string) => planTakeoffItemSend(input({
+      items:[surface],answers:[measured(surface,[{quantity:7,page:1}])],destination:draft([baseLine]),
+      earlier:{targets:[{itemId:surface.id,breakdown:"together",compartmentKey:"together",estimateItemId:baseLine.id,
+        parts:[{...old,planKey}]}],sections:[]},
+    }));
+    expect(next("other-sheet").targets[0].quantity).toMatchObject({before:0, measured:101, retained:7,after:7});
+    expect(next("plan-a").targets[0].quantity).toMatchObject({before:0, measured:7, retained:7,after:7});
+  });
   it("adds only the contributions: an alternative reading of the same WC on a detail plan is never a sixth fixture", () => {
     const plan = planTakeoffItemSend(input({ items: [wc], answers: [measured(wc, [
       { quantity: 3, page: 1 }, { quantity: 2, page: 2 }, { quantity: 1, page: 4, role: "alternative" },

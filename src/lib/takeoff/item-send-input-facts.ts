@@ -62,6 +62,7 @@ export type ItemSendDraftLine = {
   pricingStatus: string | null;
   quantity: number;
   updatedAt: string;
+  geometryDeductions?: ReadonlyArray<{ job: string; source: string; observation: string | null; quantity: number }>;
   /**
    * A DPGF line: the import and raw row its provenance proves (null when nothing proves them: no automatic target), its
    * DPGF quantity as imported, and what it holds of earlier takeoffs.

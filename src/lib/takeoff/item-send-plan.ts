@@ -518,6 +518,24 @@ function storedParts(stored: StoredDpgfComposition, jobId: string): DpgfContribu
   return [];
 }
 
+/** A deduction follows its measured source while that source still contributes to the base line. */
+function afterGeometryDeductions(line: ItemSendDraftLine, gross: number, groups: DpgfContribution[]) {
+  if (!line.geometryDeductions?.length) return gross;
+  const taken = new Set<string>();
+  let deducted = 0;
+  for (const group of groups) {
+    let fromGroup = 0;
+    for (const entry of line.geometryDeductions) {
+      if (entry.job !== group.job_id || taken.has(entry.source) ||
+          !(group.item_ids.includes(entry.source) || (entry.observation && group.item_ids.includes(entry.observation)))) continue;
+      taken.add(entry.source);
+      fromGroup += entry.quantity;
+    }
+    deducted += Math.min(group.quantity, fromGroup);
+  }
+  return Math.max(0, round4(gross - deducted));
+}
+
 /** The policy's gap (composeDpgfTarget): the cumulative gap, printed gaps included, judged against 1 % of the reference. */
 function gapOf(reference: number | null, composed: ReturnType<typeof composeDpgfTarget>): ItemSendGap | null {
   if (reference === null || composed.absolute_gap === null) return null;
@@ -860,12 +878,15 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
       if (unitCode(line.unitCode) !== unit) { identityConflict(); return; }
       const factor = lengthFactor({ unit_code: line.unitCode, description: null });
       const composed = (all: DpgfContribution[]) => composeDpgfTarget(reference, all);
-      const expectedBefore = earlier.all.length > 0 ? roundedMeasure(composed(earlier.all).priced, factor) : reference;
+      const expectedBefore = earlier.all.length > 0
+        ? afterGeometryDeductions(line, roundedMeasure(composed(earlier.all).priced, factor), earlier.all) : reference;
       const typed = expectedBefore === null ? line.quantity !== 0 : !same(line.quantity, expectedBefore);
-      const total = composed([...earlier.kept, { job_id: input.job.id, item_ids: [answer.answerId], quantity: added, protective: 0,
-        printed_gap: 0 }]);
+      const next = [...earlier.kept, ...sendable.map(part => ({ job_id: input.job.id, item_ids: part.observationIds,
+        quantity: part.quantity, protective: 0, printed_gap: 0 }))];
+      const total = composed(next);
       const retainedRaw = round4(total.priced);
-      const retained = round4(roundedMeasure(retainedRaw, factor));
+      const rounded = round4(roundedMeasure(retainedRaw, factor));
+      const retained = afterGeometryDeductions(line, rounded, next);
       let after = retained;
       let keptEntry = false;
       let choice: ItemSendChoice["kind"] | null = resolution;
@@ -889,13 +910,14 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
         }
         choice = picked.kind;
       }
-      if (!writable(after, { reference, entered: typed ? line.quantity : null, measured: total.measured, retained })) return;
+      const entirelyDeducted = rounded > 0 && retained === 0 && after === 0;
+      if (!entirelyDeducted && !writable(after, { reference, entered: typed ? line.quantity : null, measured: total.measured, retained })) return;
       result.targets.push({ ...base, resolution: choice, replaces: earlier.replaces,
         line: { kind, estimateItemId: line.id, title: line.title, expectedUpdatedAt: line.updatedAt, expectedQuantity: line.quantity },
         quantity: { before: line.quantity, reference, entered: typed ? line.quantity : null,
           earlier: round4(earlier.kept.reduce((sum, part) => sum + part.quantity, 0)),
           replaced: round4(earlier.replaces.reduce((sum, part) => sum + part.quantity, 0)), added, measured: total.measured, retained, after,
-          roundedFrom: retained !== retainedRaw ? retainedRaw : null, gap: gapOf(reference, total), keptEntry } });
+          roundedFrom: rounded !== retainedRaw ? retainedRaw : null, gap: gapOf(reference, total), keptEntry } });
     };
 
     /**
@@ -964,7 +986,7 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
         return null;
       }
       const contribution = (part: EarlierPart): DpgfContribution => ({ job_id: part.jobId,
-        item_ids: [part.answerId ?? part.jobId], quantity: part.quantity, protective: 0, printed_gap: 0 });
+        item_ids: [...part.observationIds], quantity: part.quantity, protective: 0, printed_gap: 0 });
       return { kept: [...stored, ...kept.map(contribution)], all: [...stored, ...parts.map(contribution)],
         replaces: replacesOf(parts.filter(replaced)) };
     };
