@@ -22,6 +22,8 @@ describe("Indices des plans du dossier", () => {
       ...drawing(id, "X"), extracted_metadata: { planOrigin: { source: "dalux_box" as const, importId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         relativePath: folder + "/scan.pdf", sheetNumber: "P-1", daluxVersion: version, declaredRevision: index } },
     });
+    const three=intakePlanRevisionHistory([scan(1,"1","A"),scan(2,"2","A"),scan(3,"3","A")]);
+    expect([...three.earlierCopies.get("3")!]).toEqual([["2","version 2"],["1","version 1"]]);
     const history = intakePlanRevisionHistory([scan(1,"4","Ouest"),scan(2,"5","Est"),scan(3,"6","Ouest"),
       scan(4,"8","Nord","B"),scan(5,"9","Nord","C")]);
     expect(history.notices.get("3")).toMatchObject({kind:"dalux_version",previousDocumentId:"1",previousRevision:"4",currentRevision:"6"});

@@ -69,7 +69,7 @@ function readsIndexFromTitleBlock(document: PlanDocument) {
 
 /** Match revision-only deliveries (including scans) using the exported folder and sheet identity. */
 function addDaluxComparisons(documents: readonly PlanDocument[], notices: Map<string, IntakePlanRevisionNotice>, copies: Map<string, Map<string,string>>) {
-  const last = new Map<string, { doc: PlanDocument; index?: string; version?: string }>();
+  const history = new Map<string, { doc: PlanDocument; index?: string; version?: string }[]>();
   for (const doc of documents) {
     const origin = doc.extracted_metadata.planOrigin;
     if (!isIntakePlanCandidate(doc) || !origin?.source.startsWith("dalux_")) continue;
@@ -80,26 +80,34 @@ function addDaluxComparisons(documents: readonly PlanDocument[], notices: Map<st
     const path = origin.relativePath.normalize("NFC").toLowerCase();
     const key = number ? JSON.stringify([path.slice(0, path.lastIndexOf("/") + 1), number]) : JSON.stringify([path]);
     const index = proof?.revision ?? origin.declaredRevision, version = origin.daluxVersion;
-    const previous = last.get(key);
-    last.set(key, { doc, index, version });
+    const entries = history.get(key) ?? [];
+    const previous = entries.at(-1);
+    entries.push({ doc, index, version });
+    history.set(key, entries);
     const oldProof = previous?.doc.extracted_metadata.planRevisionProof?.identity;
     if (!previous || (oldProof?.number && proof?.number && intakeDrawingNumber(oldProof.number) !== intakeDrawingNumber(proof.number))
         || (oldProof && proof && contradictsScope(oldProof, proof))
         || (doc.content_sha256 && doc.content_sha256 === previous.doc.content_sha256)) continue;
     const dalux = { previousVersion: previous.version, currentVersion: version };
     const existing = notices.get(doc.id);
+    const indices = !!index && !!previous.index;
     if (existing) {
       if (existing.previousDocumentId === previous.doc.id) existing.dalux = dalux;
-      continue;
+    } else {
+      if (!indices && !(version && previous.version && version !== previous.version)) continue;
+      notices.set(doc.id, { kind: indices ? index === previous.index ? "probable_reexport" : "new_revision" : "dalux_version",
+        previousDocumentId: previous.doc.id, previousName: previous.doc.file_name,
+        currentRevision: indices ? index! : version!, previousRevision: indices ? previous.index! : previous.version!, dalux });
     }
-    const indices = !!index && !!previous.index;
-    if (!indices && !(version && previous.version && version !== previous.version)) continue;
-    notices.set(doc.id, { kind: indices ? index === previous.index ? "probable_reexport" : "new_revision" : "dalux_version",
-      previousDocumentId: previous.doc.id, previousName: previous.doc.file_name,
-      currentRevision: indices ? index! : version!, previousRevision: indices ? previous.index! : previous.version!, dalux });
-    if (!copies.has(doc.id) && (!indices || index !== previous.index)) {
-      copies.set(doc.id, new Map([[previous.doc.id, previous.index ?? "version " + previous.version]]));
+    const earlier = copies.get(doc.id) ?? new Map<string,string>();
+    for(const entry of entries.slice(0,-1).reverse()){
+      const identity=entry.doc.extracted_metadata.planRevisionProof?.identity;
+      if ((doc.content_sha256 && doc.content_sha256===entry.doc.content_sha256) ||
+          (identity && proof && (contradictsScope(identity,proof) || (identity.number && proof.number && intakeDrawingNumber(identity.number)!==intakeDrawingNumber(proof.number)))))continue;
+      if(index && entry.index ? index!==entry.index : version && entry.version && version!==entry.version)
+        earlier.set(entry.doc.id,entry.index ?? "version " + entry.version);
     }
+    if(earlier.size)copies.set(doc.id,earlier);
   }
 }
 

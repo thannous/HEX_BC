@@ -106,7 +106,7 @@ export type PageScale = {
 };
 
 const SCALE_PATTERN = /(?:^|[^\d/])1\s*[/:]\s*(\d{1,4})(?![\d/])/g;
-const SHEET_NUMBER = /\b(?:page|planche|pl\.|folio|feuille|f°)\s*\d/i;
+const SHEET_NUMBER_PREFIX = /\b(?:page|planche|pl\.|folio|feuille|f°)\s*(?:n[°o.]?\s*)?$/i;
 const LABEL_PATTERN = /[ée]chelle|\bscale\b|\bech\b/i;
 
 function near(label: VectorText, value: VectorText) {
@@ -122,11 +122,12 @@ function near(label: VectorText, value: VectorText) {
 
 export function cartoucheScale(texts: readonly VectorText[]) {
   // Every scale of a text (« ECHELLES : 1/50 - 1/20 » names two).
-  const scales = texts.flatMap((text) => [...text.str.matchAll(SCALE_PATTERN)].map(match => ({ text, denominator: Number(match[1]) })));
+  const scales = texts.flatMap((text) => [...text.str.matchAll(SCALE_PATTERN)].map(match => ({ text, denominator: Number(match[1]),
+    folio: SHEET_NUMBER_PREFIX.test(text.str.slice(0, match.index + match[0].indexOf("1"))) })));
   const values = scales.filter(entry => DENOMINATORS.has(entry.denominator));
   const labels = texts.filter((text) => LABEL_PATTERN.test(text.str));
-  const marked = new Set(scales.filter(({ text, denominator }) => denominator > 0 &&
-    (LABEL_PATTERN.test(text.str) || (!SHEET_NUMBER.test(text.str) && labels.some(label => label !== text && near(label, text))))));
+  const marked = new Set(scales.filter(({ text, denominator, folio }) => !folio && denominator > 0 &&
+    (LABEL_PATTERN.test(text.str) || labels.some(label => label !== text && near(label, text)))));
   const labelled = values.filter(entry => marked.has(entry));
   const distinct = (entries: typeof values) => [...new Set(entries.map((entry) => entry.denominator))];
   const candidates = distinct(values).sort((a, b) => a - b);
@@ -135,8 +136,8 @@ export function cartoucheScale(texts: readonly VectorText[]) {
     return { scale: null, ambiguous: true, candidates, multipleScales: true };
   }
   const visibleScales = new Set([...marked].map(entry => entry.denominator));
-  for (const { text, denominator } of values) {
-    if (denominator >= 10 && !SHEET_NUMBER.test(text.str)) visibleScales.add(denominator);
+  for (const { denominator, folio } of values) {
+    if (denominator >= 10 && !folio) visibleScales.add(denominator);
   }
   const multipleScales = visibleScales.size > 1;
   if (labelled.length > 0) {
@@ -145,7 +146,7 @@ export function cartoucheScale(texts: readonly VectorText[]) {
       : { scale: null, ambiguous: true, candidates, multipleScales };
   }
   // Unlabelled, only a drawing scale (1/10 and above) outside a sheet number (« Page 1/2 », « Planche 1/5 »).
-  const unlabelled = distinct(values.filter(({ text, denominator }) => denominator >= 10 && !SHEET_NUMBER.test(text.str)));
+  const unlabelled = distinct(values.filter(({ folio, denominator }) => denominator >= 10 && !folio));
   if (unlabelled.length === 1) {
     const entry = values.find((value) => value.denominator === unlabelled[0]) as (typeof values)[number];
     return { scale: { denominator: unlabelled[0], text: entry.text.str, labelled: false }, ambiguous: false, candidates, multipleScales };
