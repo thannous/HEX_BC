@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { ExternalLinkIcon } from "lucide-react";
 
 import { aiAccessApi, aiAccessErrorMessage, formatAccessDate } from "@/components/ai/ai-access-api";
-import { currentPageUrl, isLoopbackPage } from "@/components/ai/page-address";
+import { currentPageUrl, isKeyEntryPage } from "@/components/ai/page-address";
 import { PageSection } from "@/components/layout/page-section";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -22,8 +22,10 @@ import { boundModelTest, formatUsd, formatUsdCeiling } from "@/lib/ai/access/ope
 // only the provider, the masked suffix, the place, the dates and the models the
 // key last listed (drawing the page opens neither the Keychain nor a call
 // to OpenAI). Nothing here shows or copies a saved key. The field exists only
-// on the loopback address: from another host the key would cross the network
-// in clear. The key can be selected for photo analysis and takeoff lab runs.
+// where the key does not cross the network in clear: on the loopback address,
+// or on an HTTPS proxy origin the launcher declared (isKeyEntryPage, the same
+// rule as the server). Elsewhere the page links to the loopback address. The
+// key can be selected for photo analysis and takeoff lab runs.
 
 const OPENAI_KEYS_URL = "https://platform.openai.com/api-keys";
 const OPENAI_USAGE_URL = "https://platform.openai.com/usage";
@@ -56,8 +58,11 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
   // A hosted build has no Keychain: no request, the entry says where the key works. Inlined at build time, so the
   // server and the browser draw the same thing.
   const hosted = process.env.NODE_ENV === "production";
-  /** The page's own address, read once mounted: the field is offered on the loopback address only. */
-  const [loopback, setLoopback] = useState<{ allowed: boolean; profileUrl: string } | null>(null);
+  /**
+   * The page's own address, read once mounted: whether the field is offered there and, otherwise, the
+   * loopback page when Next's port is known (an http page with an explicit port is served by Next itself).
+   */
+  const [pageAccess, setPageAccess] = useState<{ allowed: boolean; profileUrl: string | null } | null>(null);
   const [localState, setLocalState] = useState<ApiKeyAccessState | null>(null);
   const state = managedState === undefined ? localState : managedState;
   const setState = onStateChange ?? setLocalState;
@@ -75,7 +80,7 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
   useEffect(() => {
     if (hosted) return;
     const page = currentPageUrl();
-    setLoopback({ allowed: isLoopbackPage(page), profileUrl: `http://127.0.0.1${page.port ? `:${page.port}` : ""}/dashboard/profile` });
+    setPageAccess({ allowed: isKeyEntryPage(page), profileUrl: page.protocol === "http:" && page.port ? `http://127.0.0.1:${page.port}/dashboard/profile` : null });
     void aiAccessApi.state().then(setState).catch((cause: unknown) => setLoadError(aiAccessErrorMessage(cause)));
   }, [hosted, setState]);
 
@@ -141,7 +146,7 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
     );
   }
   const saved = state.status === "saved" ? state.connection : null;
-  const keyEntryAllowed = loopback?.allowed === true;
+  const keyEntryAllowed = pageAccess?.allowed === true;
   const showForm = keyEntryAllowed && (!saved || replacing);
   const badge = saved
     ? <Badge variant="success" dot role="status">{saved.verification === "models_listed" ? "Clé reconnue" : "Modèle testé"}</Badge>
@@ -168,11 +173,11 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
         </div>
       ) : null}
 
-      {loopback && !keyEntryAllowed ? (
+      {pageAccess && !keyEntryAllowed ? (
         <Alert variant="info" className="mt-4">
           <div className="space-y-1">
             <p>{apiKeyErrorMessage("AI_KEY_LOOPBACK_ONLY")}</p>
-            <a href={loopback.profileUrl} className={linkClass}>{loopback.profileUrl}</a>
+            {pageAccess.profileUrl ? <a href={pageAccess.profileUrl} className={linkClass}>{pageAccess.profileUrl}</a> : null}
           </div>
         </Alert>
       ) : null}

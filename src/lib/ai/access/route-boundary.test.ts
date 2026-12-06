@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // for its missing JSON content type (seen in LAB05), a write from another
 // origin or a non-JSON body accepted, a request through another host accepted.
 
-const host = vi.hoisted(() => ({ value: "127.0.0.1:3000" }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: host.value }) }));
+const host = vi.hoisted(() => ({ value: "127.0.0.1:3000", forwarded: {} as Record<string, string> }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: host.value, ...host.forwarded }) }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: async () => ({ userId: "user-1", tenantId: "tenant-1" }) }));
 
 const { apiKeyRouteError, requireApiKeyOwner } = await import("@/lib/ai/access/route-boundary");
@@ -18,6 +18,7 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubEnv("NODE_ENV", "development");
   host.value = "127.0.0.1:3000";
+  host.forwarded = {};
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -52,6 +53,71 @@ describe("requireApiKeyOwner", () => {
       await expect(requireApiKeyOwner(request("PUT", { origin: `http://${loopback}`, "content-type": "application/json" }), { write: true, json: true, keyInBody: true }))
         .resolves.toMatchObject({ userId: "user-1" });
     }
+  });
+
+  describe("behind a declared HTTPS proxy", () => {
+    const proxyOrigin = "https://poste.exemple.ts.net";
+    const save = (origin: string | null = proxyOrigin) => requireApiKeyOwner(
+      request("PUT", { ...(origin === null ? {} : { origin }), "content-type": "application/json" }), { write: true, json: true, keyInBody: true });
+    beforeEach(() => {
+      vi.stubEnv("MERGEONE_DEV_SUPABASE_TARGET", "local");
+      vi.stubEnv("MERGEONE_DEV_HOSTS", "poste.exemple.ts.net,mergeone.dev.test");
+      vi.stubEnv("NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS", proxyOrigin);
+      // What Next sees behind the proxy: its name in Host and X-Forwarded-Host, HTTPS forwarded.
+      host.value = "poste.exemple.ts.net";
+      host.forwarded = { "x-forwarded-host": "poste.exemple.ts.net", "x-forwarded-proto": "https" };
+    });
+
+    it("accepts the key on the declared origin it arrived through", async () => {
+      await expect(save()).resolves.toMatchObject({ userId: "user-1" });
+    });
+
+    it.each([
+      ["over forwarded http", { "x-forwarded-proto": "http" }, "poste.exemple.ts.net"],
+      ["for a forwarded host that differs from Host", { "x-forwarded-host": "mergeone.dev.test" }, "poste.exemple.ts.net"],
+      ["for an HTTPS name listed in MERGEONE_DEV_HOSTS but not declared", { "x-forwarded-host": "mergeone.dev.test" }, "mergeone.dev.test"],
+    ])("refuses the key %s", async (_case, forwarded, name) => {
+      host.value = name;
+      host.forwarded = { ...host.forwarded, ...forwarded };
+      const origin = host.forwarded["x-forwarded-proto"] === "http" ? `http://${name}` : `https://${name}`;
+      await expect(save(origin)).rejects.toMatchObject({ code: "AI_KEY_LOOPBACK_ONLY" });
+    });
+
+    it("refuses the key when no proxy origin is declared, as before", async () => {
+      vi.stubEnv("NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS", "");
+      await expect(save()).rejects.toMatchObject({ code: "AI_KEY_LOOPBACK_ONLY" });
+    });
+
+    it.each([["another", "https://mergeone.dev.test"], ["an absent", null], ["a null", "null"]])(
+      "still requires the page's own origin, not %s one", async (_case, origin) => {
+        await expect(save(origin)).rejects.toMatchObject({ code: "AI_KEY_ORIGIN" });
+      });
+
+    it("keeps accepting the key on loopback", async () => {
+      host.value = "127.0.0.1:3000";
+      host.forwarded = {};
+      await expect(save("http://127.0.0.1:3000")).resolves.toMatchObject({ userId: "user-1" });
+    });
+
+    it.each([["absent", ""], ["not local", "production-full"]])(
+      "refuses the key when the launch's Supabase target is %s", async (_case, target) => {
+        vi.stubEnv("MERGEONE_DEV_SUPABASE_TARGET", target);
+        await expect(save()).rejects.toMatchObject({ code: "AI_KEY_LOOPBACK_ONLY" });
+      });
+
+    it("refuses the key outside development even with origins declared", async () => {
+      // The personal integration may run under a local test opt-in; the proxy branch never does.
+      vi.stubEnv("NODE_ENV", "test");
+      vi.stubEnv("MERGEONE_CHATGPT_LOCAL", "1");
+      vi.stubEnv("CI", "");
+      vi.stubEnv("VERCEL", "");
+      await expect(save()).rejects.toMatchObject({ code: "AI_KEY_LOOPBACK_ONLY" });
+    });
+
+    it("refuses a declared origin that MERGEONE_DEV_HOSTS does not list", async () => {
+      vi.stubEnv("MERGEONE_DEV_HOSTS", "mergeone.dev.test");
+      await expect(save()).rejects.toMatchObject({ code: "AI_KEY_LOCAL_ONLY" });
+    });
   });
 
   it("answers every refusal with no-store, the shared API errors included", () => {

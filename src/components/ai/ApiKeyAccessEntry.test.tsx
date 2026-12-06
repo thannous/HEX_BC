@@ -58,7 +58,7 @@ beforeEach(() => {
 const page = vi.hoisted(() => ({ url: "http://127.0.0.1:3000/dashboard/profile" }));
 vi.mock("@/components/ai/page-address", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/ai/page-address")>();
-  return { ...actual, currentPageUrl: () => new URL(page.url), isLoopbackPage: (url?: URL) => actual.isLoopbackPage(url ?? new URL(page.url)) };
+  return { ...actual, currentPageUrl: () => new URL(page.url) };
 });
 beforeEach(() => {
   page.url = "http://127.0.0.1:3000/dashboard/profile";
@@ -141,10 +141,51 @@ describe("ApiKeyAccessEntry", () => {
     expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual(["GET /api/ai-access/api-key"]);
   });
 
-  it("offers the field on the loopback address only: elsewhere the key would travel in clear", async () => {
+  describe("with an HTTPS proxy origin declared", () => {
+    beforeEach(() => {
+      vi.stubEnv("NODE_ENV", "development");
+      vi.stubEnv("NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS", "https://poste.exemple.ts.net");
+    });
+
+    it("saves a key typed on that origin, where it travels under TLS", async () => {
+      page.url = "https://poste.exemple.ts.net/dashboard/profile";
+      render(<ApiKeyAccessEntry />);
+      await typeKey(KEY);
+      fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
+      expect(await screen.findByText("OpenAI · •••• 7K2F · Sur ce Mac")).toBeTruthy();
+      expect(requests.filter((request) => request.method === "PUT" && request.body?.key === KEY)).toHaveLength(1);
+      expect(screen.queryByText(/ouvrez MergeOne sur ce Mac/)).toBeNull();
+    });
+
+    it("replaces a saved key from that origin", async () => {
+      state = saved("7K2F");
+      page.url = "https://poste.exemple.ts.net/dashboard/profile";
+      render(<ApiKeyAccessEntry />);
+      fireEvent.click(await screen.findByRole("button", { name: "Remplacer" }));
+      await typeKey(fictionalKey("1", "9XYZ"));
+      fireEvent.click(screen.getByRole("button", { name: "Vérifier et enregistrer" }));
+      expect(await screen.findByText("OpenAI · •••• 9XYZ · Sur ce Mac")).toBeTruthy();
+    });
+
+    it.each([
+      ["a host reached over plain HTTP", "http://atelier-mac.local:3000/dashboard/profile", "http://127.0.0.1:3000/dashboard/profile"],
+      ["the declared name over plain HTTP", "http://poste.exemple.ts.net:3000/dashboard/profile", "http://127.0.0.1:3000/dashboard/profile"],
+      ["the declared name on another port", "https://poste.exemple.ts.net:8443/dashboard/profile", null],
+      ["an HTTPS name that is not declared", "https://mergeone.dev.test/dashboard/profile", null],
+    ])("offers no field on %s: the key would travel in clear", async (_case, url, link) => {
+      page.url = url;
+      render(<ApiKeyAccessEntry />);
+      expect(await screen.findByText(/ouvrez MergeOne sur ce Mac à l’adresse 127\.0\.0\.1, ou à son adresse HTTPS déclarée : la clé ne doit pas circuler en clair sur le réseau/)).toBeTruthy();
+      expect(screen.queryByLabelText("Clé API OpenAI")).toBeNull();
+      // The loopback link only where Next's own port is known: an http page with an explicit port.
+      expect(screen.queryByRole("link", { name: /127\.0\.0\.1/ })?.getAttribute("href") ?? null).toBe(link);
+    });
+  });
+
+  it("offers the field on the loopback address only when no proxy is declared", async () => {
     page.url = "http://atelier-mac.local:3000/dashboard/profile";
     render(<ApiKeyAccessEntry />);
-    expect(await screen.findByText(/ouvrez MergeOne sur ce Mac à l’adresse 127\.0\.0\.1 : la clé ne doit pas circuler en clair sur le réseau/)).toBeTruthy();
+    expect(await screen.findByText(/ouvrez MergeOne sur ce Mac à l’adresse 127\.0\.0\.1, ou à son adresse HTTPS déclarée : la clé ne doit pas circuler en clair sur le réseau/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "http://127.0.0.1:3000/dashboard/profile" }).getAttribute("href")).toBe("http://127.0.0.1:3000/dashboard/profile");
     expect(screen.queryByLabelText("Clé API OpenAI")).toBeNull();
     // A saved key stays visible, testable and removable from there: none of these sends the key.

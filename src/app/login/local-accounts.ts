@@ -3,6 +3,7 @@ import "server-only";
 import os from "node:os";
 import path from "node:path";
 
+import { declaredProxyOrigin } from "@/lib/http/dev-https-proxy";
 import { entry, isLocalDevStackHost, localDevStackDirectory, readDevLogins, readOwner } from "@/test/local-dev-supabase-owner";
 
 const loopbackHost = /^(?:localhost|127\.0\.0\.1|\[::1\]):\d{1,5}$/i;
@@ -22,7 +23,7 @@ export function localAccountsEnabled() {
  * The origin on which this request may sign in to a test account, or null.
  * Loopback: the browser reached Next directly (Next fills X-Forwarded-Host with
  * Host). Proxied: an opted-in HTTPS proxy forwarded the request for its own
- * name, in both Host and X-Forwarded-Host, with X-Forwarded-Proto https.
+ * name (declaredProxyOrigin).
  */
 export function localLoginOrigin(request: Pick<Headers, "get">) {
   if (!localAccountsEnabled()) return null;
@@ -32,9 +33,7 @@ export function localLoginOrigin(request: Pick<Headers, "get">) {
   if (process.env.MERGEONE_DEV_QUICK_LOGIN === "1") {
     return loopbackHost.test(host) && (!forwardedHost || forwardedHost === host) ? `http://${host}` : null;
   }
-  if (forwardedHost !== host || request.get("x-forwarded-proto") !== "https") return null;
-  const origin = `https://${host}`;
-  return quickLoginProxyOrigins().includes(origin) ? origin : null;
+  return declaredProxyOrigin(request, quickLoginProxyOrigins());
 }
 
 export function readLocalAccounts() {

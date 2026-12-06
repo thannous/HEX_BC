@@ -15,19 +15,21 @@ npm run dev:devices -- --origin https://poste.exemple.ts.net
 
 La commande démarre Supabase local, Next et un proxy Caddy en boucle locale
 (ports 3000 et 3080, ou `--port` et `--proxy-port`). Dans un second terminal,
-`tailscale serve 3080` sert ce proxy en HTTPS ; éviter `--bg`, qui survit à la
-commande et publierait ce qui prendrait ensuite le port. Ouvrir `/login` sur
-l’appareil. Supabase local reste démarré après l’arrêt.
+`tailscale serve 3080` sert ce proxy en HTTPS (pas `--bg`, qui survit à la
+commande). Ouvrir `/login` sur l’appareil. Supabase local reste démarré après
+l’arrêt.
 
 Les clés locales sont publiques : qui joint le proxy détient toute la base
 locale. Garder le frontal sur ses propres appareils, jamais publié sur Internet
 (pas de Tailscale Funnel). `--quick-login` ajoute les boutons des comptes de
-test : on y entre alors sans mot de passe, administrateur compris.
+test : on y entre alors sans mot de passe, administrateur compris. Un membre
+connecté peut aussi y saisir ou remplacer sa clé API.
 
 ## Montage manuel
 
-Avec un autre frontal, reprendre la configuration de `scripts/dev-devices.mjs`
-et lancer :
+Avec un autre frontal, qui doit garder `Host` (sinon le champ de la clé API
+s’affiche mais l’enregistrement est refusé), reprendre la configuration de
+`scripts/dev-devices.mjs` et lancer :
 
 ```sh
 MERGEONE_DEV_HOSTS=poste.exemple.ts.net \
@@ -36,5 +38,4 @@ npm run dev:chatgpt -- --supabase=local --port 3000
 ```
 
 `MERGEONE_DEV_QUICK_LOGIN_ORIGINS`, limitée à ces origines, ouvre les boutons.
-Valider avec le compte Lecteur sur l’appareil : tableau de bord, rechargement,
-pièce jointe de test.
+Valider avec le compte Lecteur : tableau de bord, rechargement, pièce jointe.

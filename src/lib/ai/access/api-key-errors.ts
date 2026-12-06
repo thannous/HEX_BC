@@ -109,7 +109,7 @@ export function apiKeyErrorMessage(code: ApiKeyErrorCode, detail: ApiKeyErrorDet
     case "AI_KEY_LOCAL_ONLY":
       return "La clé API se gère uniquement depuis MergeOne lancé sur ce Mac.";
     case "AI_KEY_LOOPBACK_ONLY":
-      return "Pour saisir ou remplacer la clé, ouvrez MergeOne sur ce Mac à l’adresse 127.0.0.1 : la clé ne doit pas circuler en clair sur le réseau.";
+      return "Pour saisir ou remplacer la clé, ouvrez MergeOne sur ce Mac à l’adresse 127.0.0.1, ou à son adresse HTTPS déclarée : la clé ne doit pas circuler en clair sur le réseau.";
     case "AI_KEY_UNEXPECTED":
       return "La demande n’a pas abouti. Réessayez ; si cela persiste, relancez MergeOne.";
   }
