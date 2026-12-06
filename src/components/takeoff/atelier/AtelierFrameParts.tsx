@@ -1,0 +1,220 @@
+"use client";
+
+import Link from "next/link";
+import { Maximize, Minimize } from "lucide-react";
+import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from "react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { OneLine } from "@/components/ui/one-line";
+import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
+import { workspaceContent, WorkspacePanel, WorkspaceStrip, WorkspaceTabs } from "@/components/workspace";
+import { QUANTITY_FORMAT } from "@/lib/format/fr";
+import { describeItemGap, describeItemGapPercent, describeItemReference, ITEM_COMPARISON_LABELS, itemComparison,
+  type ItemListOrigin } from "@/lib/takeoff/item-comparison";
+import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
+import { ITEM_DECISION_LABELS } from "@/lib/takeoff/item-table-labels";
+
+import type { AtelierProof } from "../atelier-review-navigation";
+import { atelierProofs } from "../atelier-review-navigation";
+import type { AtelierPanels } from "./atelier-layout";
+
+import styles from "../AtelierTypography.module.css";
+
+// The parts of the metering workshop's frame (AffaireQuantityReview.tsx) that the Workspace kit lays out: the sheets of
+// the post along the top, the strip of the screen at the top end, and the post's panel at the top of the end column.
+
+/** A sheet of the post: a page of a plan an answer read. `value` is unique among the post's sheets. */
+export type AtelierSheet = { value: string; plan: string; page: number };
+
+/** The post's sheets, one tab each: « p. 2 » then the plan's name. Choosing one opens it as a post's row does. */
+export function AtelierSheetTabs({ sheets, value, onSelect }: {
+  sheets: readonly AtelierSheet[];
+  value: string | null;
+  onSelect: (value: string) => void;
+}) {
+  // A sheet the address names that is none of the post's (a stale bookmark: a page the answer does not designate) keeps
+  // no tab selected: the tabs would otherwise select its neighbour, and open another sheet than the one asked for.
+  const selected = value !== null && sheets.some(sheet => sheet.value === value) ? value : null;
+  return <WorkspaceTabs label="Feuilles du poste" value={selected} onValueChange={next => { if (next !== selected) onSelect(next); }}
+    tabs={sheets.map(sheet => ({ value: sheet.value, label: sheet.plan, name: `${sheet.plan} · page ${sheet.page}`,
+      icon: <span className={`typo-data ${styles.sheetPage}`}>p. {sheet.page}</span> }))} />;
+}
+
+/** The strip of the top end: the affaire and the screen, the count's switch when the sheet has one, fullscreen. */
+export function AtelierStrip({ name, count, fullscreen }: {
+  name: string;
+  count: { pressed: boolean; toggle: () => void } | null;
+  fullscreen: { on: boolean; ref: RefObject<HTMLButtonElement | null>; toggle: () => void } | null;
+}) {
+  const fullscreenLabel = fullscreen?.on ? "Quitter le plein écran" : "Plein écran";
+  return <WorkspaceStrip label={`${name} · Métré`}>
+    {count && <Button size="sm" variant="ghost" aria-pressed={count.pressed} onClick={count.toggle}>
+      {count.pressed ? "Vue du plan" : "Comptage des symboles"}
+    </Button>}
+    {fullscreen && <Button ref={fullscreen.ref} size="sm" variant="ghost" aria-label={fullscreenLabel} aria-pressed={fullscreen.on}
+      title={fullscreenLabel} className={styles.fullscreen} onClick={fullscreen.toggle}>
+      {fullscreen.on ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
+      <span>{fullscreenLabel}</span>
+    </Button>}
+  </WorkspaceStrip>;
+}
+
+/** The sign and tone of each decision on a post: the board's validated, proposed and manual states. */
+const DECISION_STATE: Record<ItemTableResponseLine["decision"], { sign: StateSignKind | null; tone: "success" | "warning" | "neutral" }> = {
+  accepted: { sign: "validated", tone: "success" },
+  pending: { sign: "proposed", tone: "warning" },
+  entered: { sign: "manual", tone: "neutral" },
+  set_aside: { sign: null, tone: "neutral" },
+  none: { sign: null, tone: "neutral" },
+};
+
+/**
+ * The post shown, at the top of the end column: its decision, its lot, its name, what the plan measures (the figure),
+ * then that figure beside the DPGF's and their gap, and the sheet shown. No decision here: the post's detail takes them.
+ */
+export function AtelierPostePanel({ line, listOrigin, wholeAffaire, sheet }: {
+  line: ItemTableResponseLine;
+  listOrigin: ItemListOrigin | null | undefined;
+  wholeAffaire: boolean;
+  sheet: string | null;
+}) {
+  const comparison = itemComparison(line, { listOrigin, wholeAffaire });
+  const state = DECISION_STATE[line.decision];
+  const { measured, gap } = comparison;
+  const reference = describeItemReference(comparison.reference);
+  const percent = gap ? describeItemGapPercent(gap) : null;
+  const details: DefinitionItem[] = [
+    { term: ITEM_COMPARISON_LABELS.measured, value: measured.kind === "value"
+      ? `${QUANTITY_FORMAT.format(measured.quantity)} ${measured.unit}${measured.partial ? " (partiel)" : ""}`
+      : measured.kind === "to_verify" ? ITEM_COMPARISON_LABELS.toVerify : "—" },
+    ...(reference ? [{ term: ITEM_COMPARISON_LABELS.reference, value: reference, mono: comparison.reference.kind === "value" }] : []),
+    ...(gap && gap.quantity !== 0 ? [{ term: ITEM_COMPARISON_LABELS.gap, value: percent ? `${describeItemGap(gap)} · ${percent}` : describeItemGap(gap),
+      tone: line.gap?.requiresReview ? "warning" as const : "default" as const }] : []),
+    // A plan's file name runs to 60 characters and more: one line, the whole name in its title.
+    ...(sheet ? [{ term: "Feuille", value: <OneLine>{sheet}</OneLine>, mono: false }] : []),
+  ];
+  return <div className={workspaceContent.body}>
+    <div className={styles.posteHead}>
+      <Badge variant={state.tone}>{state.sign && <StateSign kind={state.sign} />}{ITEM_DECISION_LABELS[line.decision]}</Badge>
+      {line.sectionPath.length > 0 && <OneLine as="p" className="typo-meta">{line.sectionPath.join(" › ")}</OneLine>}
+      <p className={workspaceContent.sectionTitle}>{line.label}</p>
+    </div>
+    <KeyFigure size="atelier" value={measured.kind === "value" ? QUANTITY_FORMAT.format(measured.quantity) : "—"}
+      unit={measured.kind === "value" ? measured.unit : undefined} />
+    <DefinitionList items={details} />
+  </div>;
+}
+
+/** The post's panel where the workshop lays it out itself (the count): the viewer lays it in its end column. */
+export function AtelierPosteFrame({ panels, footer, children }: { panels: AtelierPanels; footer?: ReactNode; children: ReactNode }) {
+  return <WorkspacePanel title="Poste" control={panels.control("poste")} footer={footer}>
+    {children}
+  </WorkspacePanel>;
+}
+
+/** The sheet of a post as the posts' list names it: which one was picked there. */
+export const atelierPostPick = (target: { itemId: string; answerId: string; page: number }) =>
+  `${target.itemId}:${target.answerId}:${target.page}`;
+
+/** A sheet picked from « Postes », kept until the list shown with it has taken the keyboard back (`taken`). */
+export type AtelierPostsPick = { sheet: string; taken: boolean };
+
+/**
+ * Where the keyboard goes as the workshop shows another sheet: a sheet picked from « Postes » gives it back to the list
+ * shown with it, once (AtelierPostsTable); any other way to a sheet, or a picked sheet that ends without the list (its
+ * plan unavailable, a page its answer does not name), gives it to the workshop's heading. `shown`: the sheet shown
+ * (atelierPostPick); `waiting`: what decides the frame is still loading; `postsShown`: the frame shows the list.
+ */
+export function useAtelierSheetFocus(heading: RefObject<HTMLElement | null>, { workshop, shown, waiting, postsShown }: {
+  workshop: boolean; shown: string; waiting: boolean; postsShown: boolean;
+}) {
+  const picked = useRef<AtelierPostsPick | null>(null);
+  useEffect(() => {
+    const pick = picked.current;
+    if (workshop && pick?.sheet === shown) {
+      // Already taken (the list shown in the same commit): nothing left to give.
+      if (pick.taken) picked.current = null;
+      return;
+    }
+    picked.current = null;
+    if (workshop) heading.current?.focus({ preventScroll: true });
+  }, [heading, workshop, shown]);
+  useEffect(() => {
+    const pick = picked.current;
+    if (!pick || pick.taken || waiting || postsShown) return;
+    picked.current = null;
+    heading.current?.focus({ preventScroll: true });
+  }, [heading, waiting, postsShown]);
+  /** A sheet picked in the list: kept only once `leave` has left for it (a leave the guard refuses keeps nothing). */
+  const pick = useCallback((target: { itemId: string; answerId: string; page: number }, leave: () => boolean) => {
+    if (leave()) picked.current = { sheet: atelierPostPick(target), taken: false };
+  }, []);
+  return { picked, pick };
+}
+
+/**
+ * The posts the workshop shows (a lot, the gaps to settle), in the start column: each row opens its sheet, one per
+ * sheet when a post was read on several; the post shown is on sand and its sheet is not a link.
+ * `picked`, kept by the workshop (useAtelierSheetFocus): the sheet last picked here. The frame is mounted again with the
+ * sheet it opens, and the keyboard lost with the link: the list shown with that sheet takes it back on the post shown,
+ * once, unless the member moved it elsewhere meanwhile.
+ */
+export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey, proofName, open, picked }: {
+  rows: readonly ItemTableResponseLine[];
+  selected: { itemId: string; answerId: string; page: number };
+  sections: readonly string[] | null | undefined;
+  gapReview: boolean;
+  planKey: string | undefined;
+  proofName: (answerId: string, page: number, index: number) => string;
+  open: (target: AtelierProof) => void;
+  picked?: RefObject<AtelierPostsPick | null>;
+}) {
+  const shown = useRef<HTMLSpanElement>(null);
+  const shownPick = atelierPostPick(selected);
+  useEffect(() => {
+    const pick = picked?.current;
+    if (!pick || pick.taken || pick.sheet !== shownPick) return;
+    // Once: a list mounted again later for the same sheet (another revision, another visit) leaves the keyboard be.
+    pick.taken = true;
+    const focused = document.activeElement;
+    // A focus the member moved elsewhere meanwhile stays where it is.
+    if (focused && focused !== document.body && focused.isConnected) return;
+    shown.current?.focus({ preventScroll: true });
+  }, [picked, shownPick]);
+  const quantity = (value: number, unit: string | null | undefined, partial = false) => `${value} ${unit ?? ""}${partial ? " (partiel)" : ""}`;
+  return <table aria-label="Postes affichés dans l’atelier" className={`register-table ${styles.posts}`} data-register="atelier">
+    <caption className="typo-meta">
+      {sections?.join(" · ") || "Tous les lots"}{gapReview && <> · <span className={styles.gap}>Écarts à arbitrer</span></>}
+    </caption>
+    <thead><tr><th scope="col">Poste</th><th scope="col" data-figure>DPGF</th><th scope="col" data-figure>Observé</th></tr></thead>
+    <tbody>{rows.map(row => {
+      const current = row.itemId === selected.itemId;
+      const targets = atelierProofs(row, planKey);
+      return <tr key={row.itemId} aria-current={current ? "true" : undefined} data-selected={current || undefined}>
+        <th scope="row">{targets.length === 0 ? row.label : targets.map((target, index) => {
+          const key = `${target.answerId}:${target.page}`;
+          const label = targets.length > 1 ? `${row.label} · ${proofName(target.answerId, target.page, index)}` : row.label;
+          return current && target.answerId === selected.answerId && target.page === selected.page
+            ? <span key={key} ref={shown} tabIndex={-1} className={styles.postLabel}>{label}</span>
+            : <Button key={key} variant="link" className={styles.postLink} onClick={() => open(target)}>{label}</Button>;
+        })}</th>
+        <td data-figure>{row.reference ? quantity(row.reference.quantity, row.expectedUnit) : "—"}</td>
+        <td data-figure>{row.observed ? quantity(row.observed.quantity, row.observed.unit, row.observed.partial) : "—"}</td>
+      </tr>;
+    })}</tbody>
+  </table>;
+}
+
+/** The way to the post's detail, under the post's panel: kept while work on the plan is not saved. */
+export function AtelierPosteLink({ href, blocksNavigation }: { href: string; blocksNavigation: RefObject<(() => boolean) | null> }) {
+  return <Link href={href} className={styles.posteLink}
+    onNavigate={(event) => { if (blocksNavigation.current?.()) event.preventDefault(); }}>Ouvrir le poste de métré</Link>;
+}
+
+/** The trail of a small screen, where the shell's header does not show it (data-repeated-by-header). */
+export function AtelierCompactTrail({ children }: { children: ReactNode }) {
+  return <nav aria-label="Fil d’Ariane de l’Atelier" className={styles.compactTrail} data-repeated-by-header="">{children}</nav>;
+}

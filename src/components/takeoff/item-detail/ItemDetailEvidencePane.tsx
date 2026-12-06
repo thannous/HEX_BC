@@ -4,12 +4,18 @@ import Link from "next/link";
 import type { AnalysisReviewEvidence } from "@/lib/takeoff/analysis-review";
 import { ItemQuantityChoiceButtons, type ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import type { ItemQuantityChoice } from "@/lib/takeoff/item-table";
-import { forwardRef, useState } from "react";
+import { forwardRef, useState, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
 
 import type { ItemDetailDocumentState } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { ItemTableHistory } from "@/components/takeoff/item-table/ItemTableHistory";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DefinitionList } from "@/components/ui/definition-list";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { OneLine } from "@/components/ui/one-line";
+import { workspaceContent } from "@/components/workspace";
+import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import type { ItemDetailPlanView } from "@/lib/takeoff/item-detail-contracts";
 import { describeItemUncertainty, UNAVAILABLE_ITEM_REASON } from "@/lib/takeoff/item-uncertainty";
 import type {
@@ -49,11 +55,14 @@ import {
   itemProofPage,
   type ItemListOrigin,
 } from "@/lib/takeoff/item-comparison";
+import { cn } from "@/lib/utils";
 
 /**
- * The right of the detail of an item: what its plan's reading says of it (the observations and their pages, or the
- * pages searched without a clue, never a point), its state on the affaire, the source of what is shown, the decisions
- * and entries with who took them, the table's journal of the item, and the item's other plans with their coverage.
+ * The « Poste » panel of the detail of an item: what is decided (the quantity retained, else the one measured, at the
+ * size of a key figure), how it compares (measured, planned in the DPGF, the gap, retained, the source on the plan), then
+ * what its plan's reading says of it (the observations and their pages, or the pages searched without a clue, never a
+ * point), the decisions and entries with who took them, its state on the affaire, the source of what is shown and the
+ * table's journal of the item. The gestures that decide it stay pinned at the panel's foot.
  * An earlier reading (an old bookmark) shows nothing of the current one: neither its evidence, nor its decisions, nor
  * what was entered or journaled since.
  */
@@ -66,7 +75,6 @@ type Props = {
   /** Whether the plan's bytes were served (and, for a reading, their digest checked by the route) or not. */
   documentState: ItemDetailDocumentState;
   names: Record<string, string>;
-  planNames: Record<string, string>;
   outsideFilter: boolean;
   /** What the affaire's list was made from (an item absent from a DPGF list says so); null when unknown. */
   listOrigin?: ItemListOrigin | null;
@@ -74,9 +82,13 @@ type Props = {
   wholeAffaire?: boolean;
   /** Moves with each change of the item the detail made: the journal is read again with it. */
   historyVersion: number;
-  entryScopeActions?: React.ReactNode;
-  measureRetention?: React.ReactNode;
+  entryScopeActions?: ReactNode;
+  measureRetention?: ReactNode;
+  /** « Mesurer ce poste », under the quantities. */
+  measure?: ReactNode;
   showPosteDecision: boolean;
+  /** Accepting is the screen's next step (the ink button); a review has its own, the send. */
+  primaryAccept: boolean;
   countScope?: ItemCountScope;
   retainedScope?: ItemCountScope;
   analysisReview?: { evidence: AnalysisReviewEvidence | null; detailsHref: string };
@@ -85,13 +97,12 @@ type Props = {
   historyScope?: string;
   onObservation: (observation: ItemDetailObservation) => void;
   onPage: (page: number) => void;
-  onPlan: (planKey: string, jobId: string | null) => void;
   /**
    * What is offered on what is shown (the detail's one rule, the keys' too): an operator of the affaire's takeoff is
    * offered the gestures the line admits on its current state, a reader none. The page confirms and sends them by the
    * table's command.
    */
-  decide: { offer: (gesture: ItemDetailOfferedGesture) => ItemDetailGestureOffer; onGesture: (gesture: ItemDetailOfferedGesture, quantityChoice?: ItemQuantityChoice) => void };
+  decide: ItemDetailDecide;
   /**
    * For an earlier reading: whether the server proved that this analysis answered the item on this plan (`proven`), is
    * checking it (`pending`) or could not (`unproven`). Nothing calls it an earlier reading of the item before it is proven.
@@ -99,11 +110,24 @@ type Props = {
   proof?: "pending" | "proven" | "unproven" | null;
 };
 
-/** The gestures offered as buttons, in the order of the list's keys (V, E, F2, I). */
-const PANE_GESTURES = ["accept_measured", "set_aside", "enter_quantity", "include_entry"] as const satisfies readonly ItemDetailOfferedGesture[];
+export type ItemDetailDecide = {
+  offer: (gesture: ItemDetailOfferedGesture) => ItemDetailGestureOffer;
+  onGesture: (gesture: ItemDetailOfferedGesture, quantityChoice?: ItemQuantityChoice) => void;
+};
 
-function DecisionButtons({ line, decide, countScope }: { line: ItemDetailLine; decide: Props["decide"]; countScope: ItemCountScope }) {
-  const offers = PANE_GESTURES.map((gesture) => ({ gesture, offer: decide.offer(gesture) }));
+/** The gestures offered as buttons, in the order of the list's keys (V, E, F2, I), each with the key of the list. */
+const PANE_GESTURES = [
+  ["accept_measured", "V"], ["set_aside", "E"], ["enter_quantity", "F2"], ["include_entry", "I"],
+] as const satisfies ReadonlyArray<readonly [ItemDetailOfferedGesture, string]>;
+
+/**
+ * The gestures that decide the item, pinned at the foot of its panel. `primaryAccept`: accepting the measured quantity is
+ * the screen's next step (the ink button), unless the screen has its own (a review's send).
+ */
+function ItemDetailDecisionGroup({ line, decide, countScope = "current", primaryAccept }: {
+  line: ItemDetailLine; decide: ItemDetailDecide; countScope?: ItemCountScope; primaryAccept: boolean;
+}) {
+  const offers = PANE_GESTURES.map(([gesture, key]) => ({ gesture, key, offer: decide.offer(gesture) }));
   if (offers.some(({ offer }) => !offer.offered && offer.reason === "reader")) {
     return (
       <p className="text-xs text-muted-foreground" data-testid="poste-detail-read-only">
@@ -111,22 +135,52 @@ function DecisionButtons({ line, decide, countScope }: { line: ItemDetailLine; d
       </p>
     );
   }
-  const open = offers.filter(({ offer }) => offer.offered).map(({ gesture }) => gesture);
+  const open = offers.filter(({ offer }) => offer.offered);
   if (!open.length) {
     const reason = line.eligibility.accept_measured.reason ?? line.eligibility.set_aside.reason;
     return <p className="text-xs text-muted-foreground">Aucune décision ne s’applique à ce poste : {itemDetailIneligibilityLabel(reason)}.</p>;
   }
   return (
-    <div role="group" aria-label="Décider du poste" className="flex flex-wrap gap-2 pt-1">
-      {open.includes("accept_measured") && line.quantityOptions ? <ItemQuantityChoiceButtons options={line.quantityOptions} countScope={countScope}
-        onChoose={(choice) => decide.onGesture("accept_measured", choice)} /> : null}
-      {open.filter((gesture) => gesture !== "accept_measured" || !line.quantityOptions).map((gesture) => (
-        <Button key={gesture} size="xs" variant={gesture === "accept_measured" ? "primary" : "outline"} onClick={() => decide.onGesture(gesture)}>
+    <div role="group" aria-label="Décider du poste" className="flex flex-wrap gap-2">
+      {open.some(({ gesture }) => gesture === "accept_measured") && line.quantityOptions ? <ItemQuantityChoiceButtons
+        options={line.quantityOptions} countScope={countScope} onChoose={(choice) => decide.onGesture("accept_measured", choice)} /> : null}
+      {open.filter(({ gesture }) => gesture !== "accept_measured" || !line.quantityOptions).map(({ gesture, key }) => (
+        <Button key={gesture} size="sm" variant={gesture === "accept_measured" && primaryAccept ? "primary" : "outline"}
+          className={gesture === "accept_measured" ? "flex-1" : undefined}
+          title={`${ITEM_DETAIL_GESTURE_LABELS[gesture]} · touche ${key} dans la liste des postes`} onClick={() => decide.onGesture(gesture)}>
           {ITEM_DETAIL_GESTURE_LABELS[gesture]}
+          <kbd aria-hidden="true" className="font-mono text-micro font-normal opacity-70">{key}</kbd>
         </Button>
       ))}
     </div>
   );
+}
+
+/** The tag of the item's panel: amber while it waits for a decision or its reading is uncertain, green once accepted. */
+export function itemDetailTag(line: ItemDetailLine, { earlierOutcome, showPosteDecision }: {
+  /** An earlier reading shown: its own outcome, not the item's current state. */
+  earlierOutcome?: string | null; showPosteDecision: boolean;
+}): { label: string; variant: "warning" | "success" | "neutral" } {
+  if (earlierOutcome !== undefined) return { label: earlierOutcome ?? "Lecture antérieure", variant: "neutral" };
+  const decision = showPosteDecision && line.decision !== "none" ? line.decision : null;
+  const label = decision ? ITEM_DECISION_LABELS[decision] : ITEM_STATE_LABELS[line.state];
+  const variant = decision === "accepted" ? "success" : decision === "pending" || line.state === "uncertain" ? "warning" : "neutral";
+  return { label, variant };
+}
+
+const metaWords = (fact: string) => fact.split("/").map((word) => word.trim().toLocaleLowerCase("fr"));
+
+/**
+ * The meta line above the item's name, each fact said once: of its family and its section, one whose words the other
+ * already holds is left out (« Plomberie / Réseaux » says « Plomberie »); its unit only when the figure under its name
+ * shows another one.
+ */
+export function itemDetailMeta(line: Pick<ItemDetailLine, "family" | "sectionPath" | "expectedUnit">, figureUnit: string | null) {
+  const facts = [line.family, line.sectionPath[0]].filter((fact): fact is string => Boolean(fact?.trim()));
+  const covers = (wider: string, fact: string) => metaWords(fact).every((word) => metaWords(wider).includes(word));
+  const said = facts.filter((fact, index) => !facts.some((other, at) => at !== index && covers(other, fact)
+    && (other.length > fact.length || at < index)));
+  return [...said, line.expectedUnit && line.expectedUnit !== figureUnit ? line.expectedUnit : null].filter(Boolean).join(" · ");
 }
 
 const who = (names: Record<string, string>, actorId: string) => names[actorId] ?? "un membre";
@@ -173,20 +227,32 @@ function EntryText({ entry, names }: { entry: ItemDetailEntry; names: Record<str
   );
 }
 
-function Section({ title, children, folded = false }: { title: string; children: React.ReactNode; folded?: boolean }) {
-  const panel = "space-y-2 border-b border-border-subtle px-4 py-2 text-sm";
-  const [expanded, setExpanded] = useState(false);
-  if (folded) {
-    return <details className={panel} onToggle={(event) => setExpanded(event.currentTarget.open)}>
-      <summary className="cursor-pointer font-medium">{title}</summary>
-      {expanded ? <div className="space-y-2 pt-1">{children}</div> : null}
-    </details>;
-  }
+/** A section of the panel that stays open: what the member reads to believe the figure. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className={panel}>
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
+    <section className={cn(workspaceContent.section, "space-y-2 text-sm")}>
+      <h3 className={workspaceContent.sectionTitle}>{title}</h3>
       {children}
     </section>
+  );
+}
+
+/**
+ * A quiet disclosure of the panel. `lazy`: its content is mounted once opened (the journal is read then); otherwise it
+ * stays in the page, closed.
+ */
+function Fold({ title, children, lazy = false, testId }: { title: string; children: ReactNode; lazy?: boolean; testId?: string }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <details className="group text-sm" data-testid={testId} onToggle={(event) => setExpanded(event.currentTarget.open)}>
+      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-control px-2 -mx-2 font-medium text-foreground-secondary
+        transition-colors duration-[120ms] hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground transition-transform duration-[180ms] group-open:rotate-90
+          motion-reduce:transition-none" />
+        {title}
+      </summary>
+      {!lazy || expanded ? <div className="space-y-2 pb-2 pt-1">{children}</div> : null}
+    </details>
   );
 }
 
@@ -204,8 +270,8 @@ function methodLabels(observations: ReadonlyArray<{ method: string | null }>) {
 }
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
-  { projectId, line, choice, plan, documentState, names, planNames, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage, onPlan,
-    decide, entryScopeActions, measureRetention, showPosteDecision, countScope = "current", retainedScope = "current", analysisReview, proof = null }, heading) {
+  { projectId, line, choice, plan, documentState, names, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage,
+    decide, entryScopeActions, measureRetention, measure, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", analysisReview, proof = null }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -215,13 +281,6 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const answer = unavailable ? null : currentAnswer;
   const historical = analysisReview?.evidence ?? null;
   const showSummary = Boolean(analysisReview);
-  const ObservationDetails = showSummary ? "details" : "div";
-  const observed = earlier ? historical?.quantity ? formatItemQuantity(historical.quantity.value, historical.quantity.unit) : "—"
-    : line.observed ? `${formatItemQuantity(line.observed.quantity, line.observed.unit)}${line.observed.partial ? " (partiel)" : ""}` : "—";
-  const reference = earlier ? historical?.reference : line.reference && { value: line.reference.quantity, unit: line.expectedUnit };
-  const retained = !earlier && showPosteDecision && line.retained
-    ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}`
-    : !earlier && showPosteDecision && line.decision === "pending" ? COMPARED.toDecide : "—";
   const methods = methodLabels(historical?.observations ?? answer?.observations ?? []);
   const comparison = itemComparison(line, { listOrigin, wholeAffaire });
   const measuredText = comparison.measured.kind === "value"
@@ -243,47 +302,77 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const uncertainty = answer?.outcome === "uncertain" ? describeItemUncertainty(answer, line.expectedUnit,
     !reading?.sent && reading?.decision?.kind !== "set_aside" && (canEnter.offered || canEnter.reason !== "reader")) : null;
   const selectedObservation = choice.kind === "reading" ? choice.observationId : null;
-  const unread = line.remeasurePlans.filter((key) => !line.readings.some((entry) => entry.planKey === key));
-  const shownPlan = choice.kind === "reading" || choice.kind === "dossier" ? choice.planKey
-    : choice.kind === "source" ? choice.documentId : null;
+
+  // The figure being decided: the quantity retained, else the one measured; an earlier reading shows its own.
+  const retainedShown = !earlier && showPosteDecision && retainedScope !== "unconfirmed" ? line.retained : null;
+  const figure = earlier ? historical?.quantity ? { quantity: historical.quantity.value, unit: historical.quantity.unit, partial: false, label: COMPARED.measured } : null
+    : retainedShown ? { ...retainedShown, label: retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : COMPARED.retained }
+      : comparison.measured.kind === "value" ? { ...comparison.measured, label: COMPARED.measured } : null;
+  const figureReason = earlier ? historical ? ITEM_DETAIL_OUTCOME_LABELS[historical.outcome] : "Lecture antérieure"
+    : comparison.measured.kind === "to_verify" ? COMPARED.toVerify : ITEM_STATE_LABELS[line.state];
+  const reference = earlier ? historical?.reference ?? null
+    : comparison.reference.kind === "value" ? { value: comparison.reference.quantity, unit: comparison.reference.unit } : null;
+  const retainedText = retainedScope === "unconfirmed" ? "Périmètre du comptage à confirmer"
+    : line.retained ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}`
+      : retainedScope === "current" && line.decision === "pending" ? COMPARED.toDecide : "—";
+  const sourcePage = proofObservation?.page ?? proofPage?.page ?? null;
+  const shownPlanName = plan?.plan.name ?? (choice.kind === "reading" || choice.kind === "dossier" ? choice.planName : null);
+  // With no figure yet, the dash still carries the unit expected (« — m »).
+  const figureUnit = figure ? figure.unit ?? null : line.expectedUnit;
+  const meta = itemDetailMeta(line, figureUnit);
 
   return (
-    <aside aria-label="Preuve et décisions du poste" className="flex min-h-0 w-full flex-col overflow-y-auto bg-surface">
-      <div className="space-y-1 border-b border-border px-4 py-2">
-        <h2 ref={heading} tabIndex={-1} className="text-base font-semibold text-foreground focus:outline-none">{line.label}</h2>
-        <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <Badge size="sm" variant={line.state === "measured" ? "success" : line.state === "to_measure" ? "neutral" : "warning"}>
-            {showSummary && earlier ? historical ? ITEM_DETAIL_OUTCOME_LABELS[historical.outcome] : "Lecture antérieure" : ITEM_STATE_LABELS[line.state]}
-          </Badge>
-          {(!showSummary || !earlier) && showPosteDecision && line.decision !== "none" && <span>{ITEM_DECISION_LABELS[line.decision]}</span>}
-          {line.expectedUnit ? <span>· unité {line.expectedUnit}</span> : null}
-          {line.family ? <span>· {line.family}</span> : null}
-          {outsideFilter ? <Badge size="sm" variant="outline">Hors du filtre</Badge> : null}
-        </p>
-      </div>
+    <aside aria-label="Preuve et décisions du poste" className="flex min-h-0 flex-1 flex-col">
+      <div className={cn(workspaceContent.body, "min-h-0 flex-1 overflow-y-auto overscroll-contain")}>
+      <header className="space-y-1">
+        {meta ? <p className="typo-meta">{meta}</p> : null}
+        <h2 ref={heading} tabIndex={-1} className="text-sm font-semibold text-foreground focus:outline-none focus-visible:outline-2 focus-visible:outline-ring">
+          {line.label}
+        </h2>
+        {outsideFilter ? <Badge size="sm" variant="outline">Hors du filtre</Badge> : null}
+        <KeyFigure size="atelier" className="pt-1" label={figure?.label} value={figure ? QUANTITY_FORMAT.format(figure.quantity) : null}
+          unit={figureUnit ?? undefined} note={figure ? figure.partial ? "Quantité partielle" : undefined : figureReason} />
+      </header>
 
       {reading?.sent ? (
-        <p role="status" className="border-b border-border bg-surface-subtle px-4 py-2 text-xs" data-testid="poste-detail-sent">
+        <p role="status" className="rounded-control bg-surface-subtle px-2 py-2 text-xs" data-testid="poste-detail-sent">
           Ce plan est envoyé au devis : sa lecture se consulte ici, aucune décision ne s’y prend plus.
         </p>
       ) : null}
 
-      {showSummary ? <Section title="Quantités">
-        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-muted-foreground">{COMPARED.measured}</dt><dd className="text-right font-medium tabular-nums">{observed}</dd>
-          {reference ? <>
-            <dt className="text-muted-foreground">{COMPARED.reference}</dt>
-            <dd className="text-right tabular-nums">{formatItemQuantity(reference.value, reference.unit)}</dd>
-          </> : null}
-          <dt className="text-muted-foreground">{COMPARED.retained}</dt><dd className="text-right font-semibold tabular-nums">{retained}</dd>
-        </dl>
-        {!earlier && line.gap?.requiresReview ? <p className="text-xs font-medium text-warning">
+      <div className="space-y-2">
+        <DefinitionList items={[
+          { term: COMPARED.measured, value: earlier ? historical?.quantity ? formatItemQuantity(historical.quantity.value, historical.quantity.unit) : "—" : measuredText,
+            mono: true, tone: !earlier && comparison.measured.kind === "to_verify" ? "warning" : "default" },
+          ...(earlier ? reference ? [{ term: COMPARED.reference, value: formatItemQuantity(reference.value, reference.unit), mono: true }] : []
+            : referenceText ? [{ term: COMPARED.reference, value: referenceText, mono: true }] : []),
+          ...(!earlier && comparison.reference.kind === "value"
+            ? [{ term: COMPARED.gap, value: gapText, mono: true, tone: line.gap?.requiresReview ? "warning" as const : "default" as const }] : []),
+          ...(!earlier && showPosteDecision
+            ? [{ term: retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : COMPARED.retained, value: retainedText, mono: true }] : []),
+          { term: "Plan", value: shownPlanName ? sourcePage !== null ? (
+            <Button variant="link" size="xs" className="inline-flex h-auto max-w-36 gap-1 p-0 font-mono text-xs"
+              title={`Montrer ${shownPlanName}, page ${sourcePage}, sur le plan`}
+              aria-pressed={proofObservation ? proofObservation.observationId === selectedObservation : undefined}
+              onClick={() => (proofObservation ? onObservation(proofObservation) : onPage(sourcePage))}>
+              <span className="min-w-0 truncate">{shownPlanName}</span><span className="shrink-0">· p. {sourcePage}</span>
+            </Button>
+          ) : <OneLine className="max-w-36">{shownPlanName}</OneLine> : "—", mono: true },
+        ]} />
+        {!showSummary && reading?.verifiedMarks?.verified ? <p className="text-xs">{countScope === "unconfirmed" ? "Périmètre du comptage à confirmer"
+          : reading.verifiedMarks.quantity === null ? "Repères vérifiés, sans quantité" :
+          `${countScope === "historical" ? "Comptage de l’ancien périmètre" : "Comptage vérifié"}${showPosteDecision && reading.quantityDecision?.source === "verified_count" && reading.decision?.kind === "accepted" ? " retenu" : ""} · ${formatItemQuantity(reading.verifiedMarks.quantity, reading.verifiedMarks.unit)}`}</p> : null}
+        {!showSummary && wholeEntry ? <p className="text-xs text-muted-foreground">Total saisi pour toute l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}.
+          Ce total ne part avec aucun plan. Vous pouvez le rattacher à un plan ou retirer la saisie de l’affaire.</p> : null}
+        {!earlier && showSummary && line.gap?.requiresReview ? <p className="text-xs font-medium text-warning">
           {[ITEM_RETAINED_GAP_LABEL, describeItemRetainedGap(line.gap, line.expectedUnit)].filter(Boolean).join(" · ")}
         </p> : null}
-        {!earlier && wholeEntry ? <p className="text-xs text-muted-foreground">
+        {!earlier && showSummary && wholeEntry ? <p className="text-xs text-muted-foreground">
           Saisie à l’échelle de l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}
         </p> : null}
-      </Section> : null}
+      </div>
+
+      {measure}
 
       <Section title="Preuve">
         {showSummary && methods ? <p className="text-xs text-muted-foreground">{methods}</p> : null}
@@ -350,89 +439,11 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
                 ))}
               </ul>
             ) : null}
-            {answer.observations.length ? (
-              <ObservationDetails className="space-y-2">
-                {showSummary ? <summary className="cursor-pointer text-xs">Toutes les observations ({answer.observations.length})</summary> : null}
-                <div className="overflow-x-auto">
-                <table aria-label="Observations" className="sheet-table w-full border-collapse border-y border-border text-left text-xs
-                  [&_tbody_tr]:border-t [&_tbody_tr]:border-border [&_td]:px-cell-x [&_td]:py-cell-y [&_th]:px-cell-x [&_th]:py-cell-y">
-                  <thead>
-                    <tr>
-                      <th scope="col">Quantité</th>
-                      <th scope="col">Page</th>
-                      <th scope="col">Rôle</th>
-                      <th scope="col">Source</th>
-                      <th scope="col">Confiance</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {answer.observations.map((observation) => (
-                      <tr key={observation.observationId} aria-current={observation.observationId === selectedObservation ? "true" : undefined}
-                        className={observation.observationId === selectedObservation ? "bg-primary/10" : undefined}>
-                        <td className="whitespace-nowrap tabular-nums">
-                          {formatItemQuantity(observation.quantity, observation.unit)}
-                          {observation.row && (observation.row.quantity !== observation.quantity || observation.row.unit !== observation.unit)
-                            ? <span className="block text-muted-foreground">revue : {formatItemQuantity(observation.row.quantity, observation.row.unit)}</span>
-                            : null}
-                        </td>
-                        <td>
-                          {observation.page === null ? "—" : (
-                            <Button variant="link" size="xs" className="h-auto p-0" aria-pressed={observation.observationId === selectedObservation}
-                              aria-label={`Page ${observation.page} : ${observation.evidence ?? "observation"}`} onClick={() => onObservation(observation)}>
-                              {observation.page}
-                            </Button>
-                          )}
-                        </td>
-                        <td>{ROLE_LABELS[observation.role]}{observation.row?.isExcluded ? " · ligne exclue" : ""}</td>
-                        <td className="whitespace-normal">{observation.evidence ?? "—"}</td>
-                        <td>{observation.confidence === null ? "—" : CONFIDENCE_LEVEL_LABELS[quantityConfidence(observation.confidence, [])]}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                </div>
-              </ObservationDetails>
-            ) : null}
           </>
         )}
         {answer && answer.outcome !== "not_found" ? <p className="text-xs text-muted-foreground">Pages cherchées : {formatItemDetailPages(answer.searchedPages)}</p> : null}
         {answer?.unreadablePages.length ? <p className="text-xs text-warning">Pages illisibles : {formatItemDetailPages(answer.unreadablePages)}</p> : null}
         {answer?.anomalies.length ? <p className="text-xs">À vérifier : {answer.anomalies.map((anomaly) => ITEM_ANOMALY_LABELS[anomaly]).join(" · ")}</p> : null}
-      </Section>
-
-      {!showSummary ? <Section title="État">
-        <p>{line.coverage.expected === 0 ? "Aucun plan lu" : `${line.coverage.answered} plan${line.coverage.answered > 1 ? "s" : ""} sur ${line.coverage.expected} ont répondu`}
-          {line.coverage.inFlight ? ` · ${line.coverage.inFlight} en lecture` : ""}</p>
-        <p className={comparison.measured.kind === "to_verify" ? "font-medium text-warning" : undefined}>{COMPARED.measured} : {measuredText}</p>
-        {proofObservation ? (
-          <Button variant="link" size="xs" className="h-auto p-0" aria-pressed={proofObservation.observationId === selectedObservation}
-            onClick={() => onObservation(proofObservation)}>Voir page {proofObservation.page}</Button>
-        ) : proofPage ? (
-          <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onPage(proofPage.page)}>Voir page {proofPage.page}</Button>
-        ) : null}
-        {referenceText ? <p>{COMPARED.reference} : {referenceText}</p> : null}
-        {comparison.reference.kind === "value" ? (
-          <p>{COMPARED.gap} : {gapText}</p>
-        ) : null}
-        {reading?.verifiedMarks?.verified ? <p>{countScope === "unconfirmed" ? "Périmètre du comptage à confirmer"
-          : reading.verifiedMarks.quantity === null ? "Repères vérifiés, sans quantité" :
-          `${countScope === "historical" ? "Comptage de l’ancien périmètre" : "Comptage vérifié"}${showPosteDecision && reading.quantityDecision?.source === "verified_count" && reading.decision?.kind === "accepted" ? " retenu" : ""} · ${formatItemQuantity(reading.verifiedMarks.quantity, reading.verifiedMarks.unit)}`}</p> : null}
-        {wholeEntry ? <p>Total saisi pour toute l’affaire · {formatItemQuantity(wholeEntry.quantity, wholeEntry.unit)}.
-          Ce total ne part avec aucun plan. Vous pouvez le rattacher à un plan ou retirer la saisie de l’affaire.</p> : null}
-        {showPosteDecision && (retainedScope === "unconfirmed" ? <p>Quantité retenue · périmètre du comptage à confirmer</p>
-          : <p>{retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : COMPARED.retained} : {line.retained
-            ? `${formatItemQuantity(line.retained.quantity, line.retained.unit)}${line.retained.partial ? " (partiel)" : ""}`
-            : retainedScope === "current" && line.decision === "pending" ? COMPARED.toDecide : "—"}</p>)}
-        {line.reasons.length ? <p className="text-xs">{[...new Set(line.reasons.map((reason) => itemLineReasonLabel(reason, line)))].join(" · ")}</p> : null}
-      </Section> : null}
-
-      <Section title="Source" folded={showSummary}>
-        {plan ? (
-          <>
-            <p>{plan.plan.name}{plan.plan.generation ? ` · génération ${plan.plan.generation}` : ""}</p>
-            <p className="text-xs text-muted-foreground">{sourceText(plan, documentState)}</p>
-          </>
-        ) : <p className="text-muted-foreground">—</p>}
       </Section>
 
       <Section title="Décisions">
@@ -446,7 +457,6 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
             {reading?.entry ? <p>Saisi sur ce plan : <EntryText entry={reading.entry} names={names} /></p> : null}
             {line.entry ? <p>Saisi pour le poste : <EntryText entry={line.entry} names={names} /></p> : null}
             {entryScopeActions}
-            <DecisionButtons line={line} decide={decide} countScope={countScope} />
             {answer && answer.outcome !== "measured" && !reading?.sent && !reading?.decision && !reading?.entry && !line.entry && !line.wholeEntry &&
               <p>Ce plan ne donne pas de mesure à retenir. Relisez le plan ou renseignez une saisie justifiée pour ce poste.</p>}
             {measureRetention}
@@ -454,51 +464,95 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
         )}
       </Section>
 
-      <Section title="Historique" folded={showSummary}>
-        {earlier ? <p className="text-xs text-muted-foreground">L’historique porte sur la lecture actuelle du poste.</p> : (
-          <ItemTableHistory key={`${line.itemId}:${historyVersion}`} projectId={projectId} itemId={line.itemId} version={historyVersion}
-            onRefused={onRefused} scope={historyScope}
-            plans={Object.fromEntries(line.readings.map(({ planKey, planName }) => [planKey, planName]))} />
-        )}
-      </Section>
+      <div className="flex flex-col">
+        {!earlier && answer?.observations.length ? (
+          <Fold title={`Observations (${answer.observations.length})`}>
+            <div className="overflow-x-auto">
+              <table aria-label="Observations" data-register="atelier" className="register-table w-full text-left text-xs">
+                <thead>
+                  <tr>
+                    <th scope="col">Quantité</th>
+                    <th scope="col">Page</th>
+                    <th scope="col">Rôle</th>
+                    <th scope="col">Source</th>
+                    <th scope="col">Confiance</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {answer.observations.map((observation) => (
+                    <tr key={observation.observationId} aria-current={observation.observationId === selectedObservation ? "true" : undefined}
+                      className={observation.observationId === selectedObservation ? "bg-secondary" : undefined}>
+                      <td data-figure="" className="whitespace-nowrap">
+                        {formatItemQuantity(observation.quantity, observation.unit)}
+                        {observation.row && (observation.row.quantity !== observation.quantity || observation.row.unit !== observation.unit)
+                          ? <span className="block text-muted-foreground">revue : {formatItemQuantity(observation.row.quantity, observation.row.unit)}</span>
+                          : null}
+                      </td>
+                      <td>
+                        {observation.page === null ? "—" : (
+                          <Button variant="link" size="xs" className="h-auto p-0 font-mono" aria-pressed={observation.observationId === selectedObservation}
+                            aria-label={`Page ${observation.page} : ${observation.evidence ?? "observation"}`} onClick={() => onObservation(observation)}>
+                            {observation.page}
+                          </Button>
+                        )}
+                      </td>
+                      <td>{ROLE_LABELS[observation.role]}{observation.row?.isExcluded ? " · ligne exclue" : ""}</td>
+                      <td className="whitespace-normal">{observation.evidence ?? "—"}</td>
+                      <td>{observation.confidence === null ? "—" : CONFIDENCE_LEVEL_LABELS[quantityConfidence(observation.confidence, [])]}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Fold>
+        ) : null}
+
+        {!showSummary ? <Fold title="État">
+          <p>{ITEM_STATE_LABELS[line.state]}{showPosteDecision && line.decision !== "none" ? ` · ${ITEM_DECISION_LABELS[line.decision]}` : ""}</p>
+          <p>{line.coverage.expected === 0 ? "Aucun plan lu" : `${line.coverage.answered} plan${line.coverage.answered > 1 ? "s" : ""} sur ${line.coverage.expected} ont répondu`}
+            {line.coverage.inFlight ? ` · ${line.coverage.inFlight} en lecture` : ""}</p>
+          {proofObservation ? (
+            <Button variant="link" size="xs" className="h-auto p-0" aria-pressed={proofObservation.observationId === selectedObservation}
+              onClick={() => onObservation(proofObservation)}>Voir page {proofObservation.page}</Button>
+          ) : proofPage ? (
+            <Button variant="link" size="xs" className="h-auto p-0" onClick={() => onPage(proofPage.page)}>Voir page {proofPage.page}</Button>
+          ) : null}
+          {line.reasons.length ? <p className="text-xs">{[...new Set(line.reasons.map((reason) => itemLineReasonLabel(reason, line)))].join(" · ")}</p> : null}
+          <p className="text-xs text-muted-foreground">
+            Couverture : {line.coverage.answered}/{line.coverage.expected} plan{line.coverage.expected > 1 ? "s" : ""}
+          </p>
+        </Fold> : null}
+
+        <Fold title="Source">
+          {plan ? (
+            <>
+              <p>{plan.plan.name}{plan.plan.generation ? ` · génération ${plan.plan.generation}` : ""}</p>
+              <p className="text-xs text-muted-foreground">{sourceText(plan, documentState)}</p>
+            </>
+          ) : <p className="text-muted-foreground">—</p>}
+        </Fold>
+
+        <Fold title="Historique" lazy={showSummary}>
+          {earlier ? <p className="text-xs text-muted-foreground">L’historique porte sur la lecture actuelle du poste.</p> : (
+            <ItemTableHistory key={`${line.itemId}:${historyVersion}`} projectId={projectId} itemId={line.itemId} version={historyVersion}
+              onRefused={onRefused} scope={historyScope}
+              plans={Object.fromEntries(line.readings.map(({ planKey, planName }) => [planKey, planName]))} />
+          )}
+        </Fold>
+      </div>
 
       {analysisReview ? (
-        <Link href={analysisReview.detailsHref} className="px-4 py-2 text-sm text-primary underline underline-offset-2">Détail complet du poste</Link>
-      ) : <Section title="Plans du poste">
-        <ul aria-label="Plans du poste" className="space-y-1">
-          {line.readings.map((entry) => {
-            // The reading shown, not only its plan: from an earlier reading, its plan's current reading opens.
-            const shown = shownPlan === entry.planKey && !earlier;
-            return (
-              <li key={entry.planKey}>
-                <Button variant={shown ? "secondary" : "ghost"} size="xs" aria-current={shown ? "true" : undefined}
-                  className="h-auto w-full justify-between whitespace-normal py-1 text-left"
-                  onClick={() => { if (!shown) onPlan(entry.planKey, entry.answer?.jobId ?? null); }}>
-                  <span>{entry.planName}{entry.location ? ` · ${entry.location}` : ""}{entry.sent ? " · envoyé" : ""}</span>
-                  <span className="text-muted-foreground">
-                    {entry.answer ? ITEM_DETAIL_OUTCOME_LABELS[entry.answer.outcome] : ITEM_UNIT_STATE_LABELS[entry.unit]}
-                  </span>
-                </Button>
-              </li>
-            );
-          })}
-          {unread.map((key) => {
-            const shown = shownPlan === key;
-            return (
-              <li key={key}>
-                <Button variant={shown ? "secondary" : "ghost"} size="xs" aria-current={shown ? "true" : undefined}
-                  className="h-auto w-full justify-between py-1 text-left" onClick={() => { if (!shown) onPlan(key, null); }}>
-                  <span>{planNames[key] ?? (shown && plan ? plan.plan.name : "Plan du dossier")}</span>
-                  <span className="text-muted-foreground">À mesurer</span>
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-        <p className="text-xs text-muted-foreground">
-          Couverture : {line.coverage.answered}/{line.coverage.expected} plan{line.coverage.expected > 1 ? "s" : ""}
-        </p>
-      </Section>}
+        <Link href={analysisReview.detailsHref} className="w-fit text-sm text-primary underline underline-offset-2">Détail complet du poste</Link>
+      ) : null}
+      </div>
+
+      {/* Pinned at the foot of the panel under what scrolls, inside the evidence: the decision stays in view of what it
+          decides, and Échap from it comes back to the table like the rest of the evidence. */}
+      {!earlier ? (
+        <div className="shrink-0 border-t border-border-subtle px-4 py-2">
+          <ItemDetailDecisionGroup line={line} decide={decide} countScope={countScope} primaryAccept={primaryAccept} />
+        </div>
+      ) : null}
     </aside>
   );
 });

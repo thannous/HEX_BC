@@ -176,11 +176,27 @@ describe("Déductions de surface sur le plan", () => {
     const takeoffHref = `/dashboard/affaires/${seeded.projectId}/takeoff`;
 
     const review = (jobId: string) => `/dashboard/affaires/${seeded.projectId}/takeoff/${jobId}/review/targeted`;
+    // The page, the surface and its deductions live in the workshop's « Réglages et preuves » panel: an address without
+    // a surface arrives with it folded.
     const open = async (jobId: string) => {
       await app.open(review(jobId));
       await waitForHydration(browser);
+      await screen.getByRole("button", "Réglages et preuves", { exact: true }).click();
     };
-    const planPage = screen.getByLabel("Page lue");
+    // The page is chosen in the plan's toolbar, by its arrows; its text says the sheet's page number, « Page 7 · 2 / 2 pages lues ».
+    const planToolbar = screen.getByRole("toolbar", "Zoom du plan", { exact: true });
+    const showsPage = (sourcePage: number) => new RegExp(`Page ${sourcePage} ·`);
+    async function turnTo(sourcePage: number) {
+      for (const name of ["Page précédente", "Page suivante"]) {
+        const arrow = planToolbar.getByRole("button", name, { exact: true });
+        for (let step = 0; step < 8; step++) {
+          if (showsPage(sourcePage).test((await planToolbar.textContent()) ?? "")) break;
+          if ((await arrow.getAttribute("aria-disabled")) === "true") break;
+          await arrow.click();
+        }
+      }
+      await expect(planToolbar).toContainText(showsPage(sourcePage));
+    }
     const surface = screen.getByLabel("Surface du poste");
     const map = screen.getByRole("region", "Sur la feuille", { exact: true });
     const reportButton = screen.getByRole("button", "Rapport des surfaces", { exact: true });
@@ -208,7 +224,7 @@ describe("Déductions de surface sur le plan", () => {
     await expect(map.getByRole("button", "Déduire une zone", { exact: true })).toHaveCount(0);
 
     await open(b.jobId);
-    await planPage.selectOption({ value: target.pageId });
+    await turnTo(7);
     await surface.selectOption({ value: target.vectorId });
     await expect(map).toContainText("Révision B · page 7");
     await addZone(ui, "Trémie", 3.95, 2.5);
@@ -241,7 +257,7 @@ describe("Déductions de surface sur le plan", () => {
     })).toBe("1");
     const reportScreenshot = await app.screenshot("metre-94-m2-rapport");
     await report.getByRole("link", "Voir « Réservation technique » sur le plan", { exact: true }).click();
-    await expect(planPage).toHaveValue(target.pageId);
+    await expect(planToolbar).toContainText(showsPage(7));
     await expect(surface).toHaveValue(target.vectorId);
     await expect(map).toContainText("Révision B · page 7");
     await expect(selected).toBeVisible();
@@ -253,7 +269,7 @@ describe("Déductions de surface sur le plan", () => {
     await app.open(takeoffHref);
     await waitForHydration(browser);
     await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
-    await screen.getByRole("row", new RegExp(label)).getByRole("button", "Atelier de métré", { exact: true }).click();
+    await screen.getByRole("row", new RegExp(label)).getByRole("button", "Vue du plan", { exact: true }).click();
     const fullscreen = screen.getByRole("button", "Plein écran", { exact: true });
     const exitFullscreen = screen.getByRole("button", "Quitter le plein écran", { exact: true });
     await fullscreen.click();
@@ -274,7 +290,7 @@ describe("Déductions de surface sur le plan", () => {
 
     await app.open(linkedReview);
     await waitForHydration(browser);
-    await expect(planPage).toHaveValue(target.pageId);
+    await expect(planToolbar).toContainText(showsPage(7));
     await expect(surface).toHaveValue(target.vectorId);
     await expect(map).toContainText("Révision B · page 7");
     await expect(selected).toBeVisible();
@@ -328,7 +344,7 @@ describe("Déductions de surface sur le plan", () => {
     const persisted = await querySql(`select quantity from public.takeoff_items where id = ${text(target.vectorId)};`);
     expect(persisted.map(Number)).toEqual([100]);
 
-    await planPage.selectOption({ value: neighbor.pageId });
+    await turnTo(2);
     await surface.selectOption({ value: neighbor.vectorId });
     await screen.getByRole("button", "Ajuster", { exact: true }).click();
     await addZone(ui, "Local témoin", 3.95, 2.5);
@@ -342,7 +358,9 @@ describe("Déductions de surface sur le plan", () => {
     expect(await heldPrice()).toEqual(["100.000|500000"]);
     await screen.getByRole("button", `Plus d'actions pour ${label}`, { exact: true }).click();
     await screen.getByRole("menuitem", "Ouvrir le métré de cette ligne", { exact: true }).click();
-    await expect(screen.getByRole("region", "Plan du poste", { exact: true })).toContainText(planB);
+    // The plan shown is named by its drawing (its page in the region « Plan du poste ») and by its tab.
+    await expect(screen.getByRole("region", "Plan du poste", { exact: true }).getByRole("img", /^P-101-rev-B\.pdf, page \d+$/)).toBeVisible();
+    await expect(screen.getByRole("tablist", "Plans du poste", { exact: true })).toContainText(planB);
     await screen.getByRole("link", "Déductions de surface", { exact: true }).click();
     await expect(surface).toHaveValue(target.vectorId);
     await expect(map).toContainText("Révision B · page 7");
@@ -451,7 +469,7 @@ describe("Déductions de surface sur le plan", () => {
     const approve = () => retention.getByRole("button", "Retenir cette mesure", { exact: true }).click();
     const retainedQuantity = screen.getByText(/^Retenu sur ce plan · 94 m[²2]$/);
     const sending = screen.getByRole("dialog", `Envoyer le plan « ${planB} » au devis`, { exact: true });
-    const send = sending.getByRole("button", new RegExp(`^Envoyer « ${planB} »`));
+    const send = sending.getByRole("button", /^Envoyer \d+ postes? dans /);
     async function prepareSending() {
       await app.open(takeoffHref);
       await waitForHydration(browser);
@@ -460,6 +478,8 @@ describe("Déductions de surface sur le plan", () => {
       await expect(sending.getByTestId(`item-send-line-${item}-dpgf`)).toContainText(/94 m[²2]/);
       const gap = sending.getByRole("checkbox", /vérifié le rapprochement/);
       if (await gap.count()) await gap.check();
+      // The confirmation names the items and the estimate, no longer the plan: the dialog shows which plan is sent.
+      await expect(sending.getByText(planB, { exact: true })).toBeVisible();
     }
     async function confirmRevisionB() {
       await switchRevision("right");
@@ -501,7 +521,7 @@ describe("Déductions de surface sur le plan", () => {
 
     await switchRevision("left");
     await open(b.jobId);
-    await planPage.selectOption({ value: target.pageId });
+    await turnTo(7);
     await surface.selectOption({ value: target.vectorId });
     await expect(map).toContainText("Révision à revoir, bilan antérieur");
     await expect(map.getByRole("button", "Déduire une zone", { exact: true })).toHaveCount(0);
@@ -553,8 +573,12 @@ describe("Déductions de surface sur le plan", () => {
       return saved;
     };
 
+    // The surface, its deductions and the calibration live in the workshop's « Réglages et preuves » panel, folded on
+    // an address without a surface.
+    const settings = screen.getByRole("button", "Réglages et preuves", { exact: true });
     await app.open(review);
     await waitForHydration(browser);
+    await settings.click();
     await surface.selectOption({ value: itemId });
     await addZone(ui, "Trémie du sol contrôlé", 2.5, 2.5);
     await surface.selectOption({ value: neighbourId });
@@ -582,7 +606,9 @@ describe("Déductions de surface sur le plan", () => {
         if (!frame || !svg) throw new Error("Le plan à calibrer manque.");
         const rect = svg.getBoundingClientRect();
         const scale = pointsPerMetre * rect.width / pageWidth;
-        const coord = { clientX: rect.left + x * scale, clientY: rect.top + y * scale, button: 0, bubbles: true };
+        const coord = { clientX: rect.left + x * scale, clientY: rect.top + y * scale, button: 0, bubbles: true,
+          // One primary mouse: the workshop ignores a pointer that is not primary, and matches the release to its press.
+          pointerId: 1, pointerType: "mouse", isPrimary: true };
         frame.dispatchEvent(new PointerEvent("pointerdown", coord));
         frame.dispatchEvent(new PointerEvent("pointerup", coord));
         return null;
@@ -614,6 +640,7 @@ describe("Déductions de surface sur le plan", () => {
 
     await app.open(review);
     await waitForHydration(browser);
+    await settings.click();
     await verifyAffected();
     await screen.getByRole("button", "Rapport des surfaces", { exact: true }).click();
     const report = screen.getByRole("dialog", "Rapport des surfaces", { exact: true });

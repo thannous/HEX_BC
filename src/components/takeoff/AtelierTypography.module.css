@@ -1,73 +1,217 @@
+/* The metering workshop (« Atelier de métré »), on the Workspace frame of the register kit (docs/design/workspace.md,
+   docs/design/registres.md): the frame draws the ground, the floating panels, the columns' widths, the rows and the
+   figure. What stays here is the workshop's own: its type scale, the plan's sheet on the canvas, and the content of
+   its panels that the kit does not know (the networks' toggles, the posts' links, the count). */
+
 .workshop {
-  /* A dense workbench: its titles keep the interface sans, like the estimate grid. */
+  /* The atelier register's scale, as the board sets it: meta 11, data 12, text, actions and titles 13, figure 32. */
+  --type-caption: var(--font-size-micro);
+  --type-table: var(--font-size-2xs);
+  --type-body: var(--font-size-xs);
+  --type-action: var(--font-size-xs);
+  --type-panel-title: var(--font-size-xs);
+  --type-screen-title: var(--font-size-xs);
+  --type-summary-title: var(--font-size-figure);
   --font-display-family: var(--font-geist), sans-serif;
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
   font-family: var(--font-geist), sans-serif;
   font-size: var(--type-body);
   line-height: var(--line-height-normal);
   color: var(--foreground);
-  inline-size: 100%;
-  block-size: 100%;
+}
+
+/* The settings' parts were written for the review's 14 px text: in the workshop they take its 13. */
+.workshop :global(.text-sm) {
+  font-size: var(--type-body);
+  line-height: var(--line-height-normal);
+}
+
+/* The screen's title is read, not shown (the strip names the screen): it keeps the scale's size all the same. */
+.workshop h1 {
+  font-size: var(--type-screen-title);
+}
+
+.workshop :is(button, input, select) {
+  font-family: inherit;
+  font-size: var(--type-action);
+  line-height: var(--line-height-compact);
+}
+
+.workshop [data-proof-quantity],
+.workshop [data-proof-reason] {
+  font-size: var(--type-body);
+  line-height: var(--line-height-normal);
+}
+
+.workshop [data-proof-quantity] {
+  font-variant-numeric: tabular-nums;
+}
+
+.readingStatus {
+  padding: var(--space-4);
+}
+
+/* ---------- the trail of a small screen (the shell's header shows it from 64rem) ---------- */
+
+.compactTrail {
   display: flex;
-  flex-direction: column;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding: var(--space-2) var(--space-4);
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.compactTrail > :is(a, span) {
+  min-inline-size: 0;
+}
+
+.compactTrail > a {
+  display: flex;
+  align-items: center;
+  max-inline-size: 12rem;
+  border-radius: var(--radius-tag);
+  color: inherit;
+}
+
+.compactTrail > a:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+
+.compactTrail > [aria-current] {
+  color: var(--foreground);
+  font-weight: var(--font-weight-medium);
+}
+
+@media (pointer: coarse) {
+  .compactTrail > a {
+    min-block-size: 2.75rem;
+  }
+}
+
+/* A phone keeps the way back and the screen: the affaire's links give way. */
+@media (width < 30rem) {
+  .compactTrail > :is(a, span):nth-child(-n + 4) {
+    display: none;
+  }
+}
+
+/* ---------- the stage: the frame fills what the shell leaves ---------- */
+
+.stage,
+.viewer {
+  display: grid;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  min-inline-size: 0;
   container-type: inline-size;
 }
 
-.header {
+/* The plan lies on the whole canvas; the frame around it is transparent so the dotted ground shows. */
+.plan {
+  position: absolute;
+  inset: 0;
   display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-2) 0 var(--space-4);
 }
 
-.breadcrumbs {
+.plan [data-workshop-frame] {
   flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-inline-size: 0;
+  block-size: 100%;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: clip;
+  touch-action: pinch-zoom;
 }
-.breadcrumbs > svg { flex: none; inline-size: 0.75rem; block-size: 0.75rem; }
-.breadcrumbs :is(a, p) { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.breadcrumbs a { display: flex; align-items: center; border-radius: var(--layout-component-radius); }
-.breadcrumbs a:hover { color: var(--primary); text-decoration: underline; }
-.breadcrumbs a:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.breadcrumbs .backIcon { display: none; }
 
-.header .sheet {
-  display: flex;
-  gap: var(--space-2);
-  min-inline-size: 0;
-  max-inline-size: 34cqi;
-  align-items: center;
-  white-space: nowrap;
-  font-family: var(--font-mono-family);
-  font-size: var(--type-caption);
-  font-variant-numeric: tabular-nums;
+/* The sheet of paper: white, a hairline, the lightest shadow, laid on the table. */
+.plan [data-workshop-sheet] > canvas:first-child {
+  background: var(--surface);
+  outline: var(--border-width-thin) solid var(--border);
+  box-shadow: var(--shadow-xs);
 }
-.sheet span:first-child { overflow: hidden; text-overflow: ellipsis; }
-.sheet span:last-child { flex: none; }
 
-.header .fullscreen {
+/* Where the plan was fitted, for the journeys: not drawn. */
+.fitArea {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* A page without a vector reading: its PDF on the free area, as a sheet. */
+.document {
+  overflow: hidden;
+  background: var(--surface);
+  border: var(--border-width-thin) solid var(--border);
+  box-shadow: var(--shadow-xs);
+}
+
+.sourcePdf {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.sourceEvidence {
+  padding: var(--space-2) var(--space-4);
+  color: var(--muted-foreground);
+}
+
+.sourcePdf [data-testid="poste-detail-plan"] {
+  min-block-size: 0;
+}
+
+/* ---------- the geometry on the plan ---------- */
+
+.viewer [data-workshop-geometry][role="button"] {
+  cursor: pointer;
+}
+
+.viewer [data-workshop-geometry]:focus-visible {
+  outline: 2px dashed var(--ring);
+  outline-offset: 3px;
+}
+
+.viewer g[data-workshop-geometry]:focus-visible {
+  outline: none;
+}
+
+.viewer g[data-workshop-geometry]:focus-visible > [data-workshop-outline] {
+  stroke: var(--ring);
+}
+
+.viewer [data-workshop-selected] > line {
+  filter: drop-shadow(0 0 2px var(--info));
+}
+
+.viewer :is(path, polygon)[data-workshop-selected] {
+  fill: var(--info);
+  fill-opacity: 0.25;
+}
+
+/* ---------- top row ---------- */
+
+.sheetPage {
+  color: var(--muted-foreground);
+}
+
+.fullscreen > svg {
   flex: none;
-  color: var(--primary);
-  background: var(--dashboard-context-action);
-}
-.header .fullscreen:hover { background: var(--muted); }
-
-@media (pointer: coarse) {
-  .breadcrumbs a, .header button { min-block-size: 2.75rem; }
 }
 
-.narrowAffaire { display: none; }
+/* Under 40rem of screen the strip keeps the icon; the name stays its accessible name. */
 @container (width < 40rem) {
-  .breadcrumbs .ancestor { display: none; }
-  .breadcrumbs .backIcon { display: block; }
-  .narrowAffaire { display: inline; }
-}
-@container (width < 29rem) {
-  .header .fullscreen { min-inline-size: 2.75rem; padding-inline: var(--space-2); }
-  .fullscreen > span, .sheet span:first-child, .contextLongLabel {
+  .fullscreen > span {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -76,252 +220,216 @@
     white-space: nowrap;
   }
 }
-@container (width < 20rem) {
-  .header { gap: var(--space-1); padding-inline: var(--space-1); }
-  .header button { padding-inline: var(--space-1); }
+
+/* ---------- start column ---------- */
+
+.posts > caption {
+  padding: var(--space-1) var(--space-4) var(--space-2);
+  text-align: start;
 }
 
-.workshop .caption, .workshop :global(.text-xs) {
-  font-size: var(--type-caption);
-  line-height: var(--line-height-reading);
-}
-
-.workshop h1, .workshop h2 {
-  font-family: inherit;
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-snug);
-  letter-spacing: var(--tracking-heading);
-}
-.workshop h1 { font-size: var(--type-screen-title); }
-.workshop h2 { font-size: var(--type-panel-title); }
-.workshop :global(.text-sm), .workshop header p {
-  font-size: var(--type-body);
-  line-height: var(--line-height-normal);
-}
-.workshop :is(button, input, select) {
-  font-family: inherit;
-  font-size: var(--type-action);
-  line-height: var(--line-height-compact);
-}
-.workshop [data-proof-quantity], .workshop [data-proof-reason] { font-size: var(--type-body); line-height: var(--line-height-normal); }
-.workshop [data-proof-quantity] { font-variant-numeric: tabular-nums; }
-.workshop :is(button, input:not([type="checkbox"]), select) { border-radius: var(--layout-component-radius); }
-.workshop button { font-weight: var(--font-weight-medium); }
-
-.workspace { flex: 1 1 0; min-block-size: 0; min-inline-size: 0; }
-
-.countWorkspace { overflow: auto; scrollbar-gutter: stable; }
-.countReader { display: flex; flex-direction: column; block-size: 100%; min-block-size: 35rem; }
-.countPlan { display: flex; flex: 1 1 0; min-block-size: 0; }
-.countReader:has(> .countPanel:not([hidden])) > .countPlan { flex: 0 0 54%; }
-.countPanel:not([hidden]) { flex: 1 1 0; min-block-size: 0; max-block-size: none; overflow: auto; }
-
-.viewer {
-  --rail-width: 3.25rem;
-  --left-panel-width: 17rem;
-  --right-panel-width: 18rem;
-  --overlay-inset: var(--layout-zone-gap);
-  display: grid;
-  grid-template-columns: var(--rail-width) minmax(0, 1fr);
-  position: relative;
-  isolation: isolate;
-  inline-size: 100%;
-  block-size: 100%;
-  min-block-size: 0;
-  background: var(--surface);
-  border: var(--layout-edge);
-  border-end-start-radius: var(--layout-panel-radius);
-  border-end-end-radius: var(--layout-panel-radius);
-}
-
-.rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-  padding-block: var(--space-2);
-  border-inline-end: var(--layout-edge);
-}
-.rail button[aria-expanded="true"] { background: var(--muted); color: var(--foreground); }
-.rail button[aria-pressed="true"] {
-  background: var(--info-subtle);
-  color: var(--info);
-}
-
-.readingStatus {
-  grid-column: 2;
-  grid-row: 1;
-  padding: var(--layout-panel-inset);
-}
-
-.viewer:has(> .readingStatus) { grid-template-rows: auto minmax(0, 1fr); }
-.viewer:has(> .readingStatus) > .rail { grid-row: 1 / -1; }
-
-.posts, .tools, .inspector {
-  position: absolute;
-  z-index: 1;
-  background: var(--surface);
-  border: var(--layout-edge);
-  border-radius: var(--layout-panel-radius);
-  padding: var(--layout-panel-inset);
-  inset-block-start: var(--overlay-inset);
-  max-block-size: calc(100% - 2 * var(--overlay-inset));
-  overflow: auto;
-  overscroll-behavior: contain;
-  box-shadow: var(--shadow-lg);
+.posts tbody th {
+  white-space: normal;
   overflow-wrap: anywhere;
 }
-.posts, .tools {
-  inset-inline-start: calc(var(--rail-width) + var(--overlay-inset));
-  inline-size: min(var(--left-panel-width), calc(100% - var(--rail-width) - 2 * var(--overlay-inset)));
+
+.gap {
+  color: var(--warning);
 }
-.tools:not([hidden]) { display: flex; flex-direction: column; gap: var(--layout-zone-gap); }
-.inspector, .tools[data-tracing] {
-  inset-inline: auto var(--overlay-inset);
-  inline-size: min(var(--right-panel-width), calc(100% - var(--rail-width) - 2 * var(--overlay-inset)));
+
+.postLabel {
+  display: block;
+  padding-block: var(--space-2);
 }
-.tools :is(select, input, button) { max-inline-size: 100%; }
-.tools button { white-space: normal; height: auto; min-block-size: var(--space-8); }
-.panelHeader { display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; }
-.gap { color: var(--warning); font-weight: var(--font-weight-medium); }
-.posts .caption { color: var(--muted-foreground); margin-block: var(--space-1) var(--layout-zone-gap); }
+
+.postLink {
+  display: flex;
+  justify-content: start;
+  block-size: auto;
+  min-block-size: var(--workspace-row-block-size);
+  max-inline-size: 100%;
+  padding: 0;
+  color: var(--foreground);
+  font-weight: inherit;
+  text-align: start;
+  white-space: normal;
+}
+
+.postsNote {
+  padding: var(--space-2);
+}
+
+.toggles {
+  display: flex;
+  flex-direction: column;
+}
+
+.toggle {
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+
+/* The toggle's name takes the row; its source goes under it, from the name's edge. */
+.toggle > input {
+  flex: none;
+}
+
+.toggleName {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toggleSource {
+  flex-basis: 100%;
+  padding-inline-start: calc(var(--space-6) + var(--space-4));
+  padding-block-end: var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--type-caption);
+  white-space: normal;
+}
+
+/* The surfaces' mark is an outline: they are areas, not lines. */
+.surfaceTick {
+  block-size: 0.5rem;
+  background: none;
+  border: calc(2 * var(--border-width-thin)) solid var(--tick-color);
+}
+
+.tools :is(select, input, button) {
+  max-inline-size: 100%;
+}
+
+.tools button {
+  block-size: auto;
+  min-block-size: var(--space-8);
+  white-space: normal;
+}
+
+/* ---------- end column ---------- */
+
+.posteHead {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.posteHead > :global(.typo-meta) {
+  max-inline-size: 100%;
+}
+
+.posteLink {
+  color: var(--foreground);
+  font-weight: var(--font-weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 .inspectedTitle {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-block: var(--space-2);
+  margin: 0;
   font-weight: var(--font-weight-semibold);
 }
-.swatch { inline-size: var(--space-2); block-size: var(--space-2); border-radius: var(--radius-pill); }
-.inspector dl > div { border-block-start: var(--layout-edge); padding-block: var(--space-2); }
-.inspector dd { margin: 0; }
-.inspector dt { color: var(--muted-foreground); font-size: var(--type-caption); }
-.measure { font-family: var(--font-mono-family); font-variant-numeric: tabular-nums; }
 
-.viewer [data-workshop-plan] {
-  position: relative;
-  grid-column: 2;
-  gap: 0;
-  min-block-size: 0;
+/* ---------- toolbar ---------- */
+
+.zoomValue {
+  min-inline-size: 3rem;
+  font-family: var(--font-mono-family);
+  font-size: var(--type-table);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
-.sourcePdf {
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 0;
-  overflow: hidden;
-}
-.sourceEvidence {
-  padding: var(--space-1) var(--layout-panel-inset);
+
+.rendering {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin-inline: var(--space-2);
   color: var(--muted-foreground);
 }
-.sourcePdf [data-testid="poste-detail-plan"] { min-block-size: 0; }
 
-.viewer [data-workshop-frame] { border: 0; border-radius: 0; touch-action: pinch-zoom; overflow: clip; }
-.panelFootprint {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 0;
-  inline-size: calc(var(--left-panel-width) + var(--right-panel-width) + 2 * var(--overlay-inset));
-  block-size: 0;
-  visibility: hidden;
-}
-.viewer [role="toolbar"] {
-  position: absolute;
-  z-index: 1;
-  inset-inline-end: var(--overlay-inset);
-  inset-block-end: var(--overlay-inset);
-  max-inline-size: calc(100% - 2 * var(--overlay-inset));
-  justify-content: end;
-  padding: var(--space-1);
-  border: var(--layout-edge);
-  border-radius: var(--layout-component-radius);
-  background: var(--surface);
-}
-.viewer [role="toolbar"] [role="status"] { flex-basis: 100%; margin-inline: var(--space-1); }
-.viewer [data-workshop-geometry][role="button"] { cursor: pointer; }
-.viewer [data-workshop-geometry]:focus-visible {
-  outline: 2px dashed var(--ring);
-  outline-offset: 3px;
-}
-.viewer g[data-workshop-geometry]:focus-visible { outline: none; }
-.viewer g[data-workshop-geometry]:focus-visible > [data-workshop-outline] { stroke: var(--ring); }
-.viewer [data-workshop-selected] > line { filter: drop-shadow(0 0 2px var(--info)); }
-.viewer :is(path, polygon)[data-workshop-selected] { fill: var(--info); fill-opacity: 0.25; }
+/* ---------- the count ---------- */
 
-@container (width < 56rem) {
-  .tools[data-tracing] {
-    inset-block: auto calc(var(--overlay-inset) + 2.75rem);
-    inset-inline: calc(var(--rail-width) + var(--overlay-inset)) var(--overlay-inset);
-    inline-size: auto;
-    max-block-size: 42%;
+.countReader {
+  display: grid;
+  min-block-size: 0;
+}
+
+/* The count's plan lies on the whole canvas; the detail screen's plan fits it in what the panels leave free. */
+.countCanvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* The marks' list in the « Comptage » panel: its body runs edge to edge and the panel's heading draws the hairline. */
+.countPanel {
+  max-block-size: none;
+  border-block-start: 0;
+  container-type: inline-size;
+}
+
+/* The count's marks keep to its panel of 18 or 20rem: under 28rem each mark reads as a card, its number at the start
+   and its cells stacked beside it (drawing, state, origin, position, decision), so the list never scrolls sideways and
+   loses no column. The grid keeps its roles (they are explicit) and its headings for assistive technologies. The
+   detail's « Repères du poste » keeps its columns. */
+@container (width < 28rem) {
+  .countPanel table[role="grid"],
+  .countPanel table[role="grid"] > tbody {
+    display: block;
+  }
+
+  .countPanel table[role="grid"] > thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .countPanel table[role="grid"] > tbody > tr {
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-2) var(--density-cell-px);
+    border-block-end: var(--border-width-thin) solid var(--border);
+  }
+
+  .countPanel table[role="grid"] > tbody > tr:last-child {
+    border-block-end: 0;
+  }
+
+  .countPanel table[role="grid"] > tbody > tr > td {
+    grid-column: 2;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  .countPanel table[role="grid"] > tbody > tr > td:first-child {
+    grid-column: 1;
+    grid-row: 1 / span 6;
+  }
+
+  .countPanel table[role="grid"] > tbody > tr > td[colspan] {
+    grid-column: 1 / -1;
   }
 }
 
-@container (width < 25rem) {
-  .viewer { --rail-width: 3rem; }
-  .posts, .inspector {
-    inset-block: auto calc(var(--overlay-inset) + 2.75rem);
-    max-block-size: 41%;
-  }
+.countComparison {
+  padding: var(--space-2) var(--space-4);
+  border-block-end: var(--border-width-thin) solid var(--border);
 }
 
-@media (pointer: coarse) {
-  .rail { gap: var(--space-1); }
-  .rail button, .panelHeader button, .header > button:last-child { min-inline-size: 44px; min-block-size: 44px; }
+.countMessage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
-
-.viewer:has(> .readingStatus) > .posts:not([hidden]) {
-  position: static;
-  grid-area: 2 / 2;
-  inline-size: min(var(--left-panel-width), calc(100% - 2 * var(--overlay-inset)));
-  margin: var(--overlay-inset);
-  align-self: start;
-}
-
-.table {
-  border-collapse: separate;
-  border-spacing: 0;
-  width: calc(100% + var(--layout-panel-inset) + var(--layout-panel-inset));
-  margin-inline: calc(-1 * var(--layout-panel-inset));
-}
-.table tr > :first-child { padding-inline-start: var(--layout-panel-inset); }
-.table tr > :last-child { padding-inline-end: var(--layout-panel-inset); }
-.table th, .table td, .table .postLink {
-  font-family: inherit;
-  font-size: var(--type-table);
-  line-height: var(--line-height-compact);
-  text-align: start;
-}
-.table th, .table td { border-bottom: var(--layout-edge); padding: var(--layout-row-block) var(--layout-row-inline); }
-.table tbody th { overflow-wrap: anywhere; }
-.table th { font-weight: var(--font-weight-medium); }
-.table td { white-space: nowrap; text-align: end; font-variant-numeric: tabular-nums; }
-.table thead th { color: var(--muted-foreground); white-space: nowrap; }
-.table thead th:not(:first-child) { text-align: end; }
-.table tr[aria-current] { background: var(--info-subtle); }
-.table tr[aria-current] th { position: relative; color: var(--primary); }
-.table tr[aria-current] th::before {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  inline-size: var(--space-1);
-  background: var(--info);
-  pointer-events: none;
-}
-.table .postLink { max-inline-size: 100%; font-size: var(--type-action); height: auto; white-space: normal; justify-content: start; padding: 0; }
-
-.table tr:has(.postLink:focus-visible) { position: relative; }
-.table tr:has(.postLink:focus-visible)::after {
-  content: "";
-  position: absolute;
-  inset-block: var(--space-1);
-  inset-inline: var(--space-2);
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-  border-radius: var(--radius-tag);
-  pointer-events: none;
-}
-.table tr:has(.postLink:focus-visible) .postLink:focus-visible { outline: none; }
-.table th:has(.postLink ~ .postLink) .postLink:focus-visible { text-decoration: underline; }

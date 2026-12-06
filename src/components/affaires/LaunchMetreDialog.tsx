@@ -30,7 +30,7 @@ import {
   fetchPlanSetsForProject,
   type PlanSetListItem,
 } from "@/lib/takeoff/client";
-import { CheckIcon } from "lucide-react";
+import { StateSign } from "@/components/ui/state-sign";
 import { LazyTakeoffPreparationPanel } from "@/components/takeoff/LazyTakeoffPreparationPanel";
 import { DETAILED_TAKEOFF_PROCESSING } from "@/lib/takeoff/preparation-from-dossier";
 import { isIntakeSyncedPlanSet } from "@/lib/takeoff/default-import-plan-set";
@@ -562,11 +562,10 @@ function LaunchMetreDialogContent({
 
   const content = <>
           {launchSuccess ? (
-            <div aria-live="polite" className="space-y-4 py-4 text-center">
-              <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-success-light">
-                <CheckIcon stroke="var(--success)" strokeWidth="2.5" aria-hidden="true" />
-              </div>
-              <p className="text-sm font-semibold text-foreground">
+            <div aria-live="polite" className={cn("flex flex-col items-center gap-4 py-4 text-center",
+              asPage && "mx-auto max-w-lg rounded-card border border-border bg-surface p-6")}>
+              <StateSign kind={launchRecoveryUnconfirmed ? "blocking" : launchAlreadyRunning || launchQueuedForRecovery ? "proposed" : "validated"} className="size-6" />
+              <h3 className="text-lg font-semibold text-foreground">
                 {launchAlreadyRunning
                   ? "Une analyse de l’affaire est déjà en cours"
                   : launchExistingAnalysis
@@ -576,8 +575,8 @@ function LaunchMetreDialogContent({
                   : launchQueuedForRecovery
                     ? "Analyse enregistrée, démarrage en attente"
                     : "Analyse transmise au traitement"}
-              </p>
-              <p className="text-xs text-muted-foreground">
+              </h3>
+              <p className="text-sm text-muted-foreground">
                 {launchSuccessVersionLabel ?? versionLabel ?? "Brouillon"}
                 {launchPlanFileCount !== null ? ` — ${launchPlanFileCount} fichier${launchPlanFileCount > 1 ? "s" : ""} de plan.` : "."}
                 {launchAlreadyRunning
@@ -590,17 +589,17 @@ function LaunchMetreDialogContent({
                     ? " La demande est conservée et sera reprise automatiquement."
                     : " Le traitement a accepté la demande."}
               </p>
-              <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:items-center sm:justify-center sm:gap-4">
+              <div className="flex w-full flex-col gap-2 pt-2 sm:w-auto sm:flex-row sm:items-center sm:justify-center sm:gap-4">
                 <button
                   type="button"
-                  className={cn(buttonVariants({ variant: "outline", size: "md" }), "w-full sm:w-auto")}
+                  className={cn(buttonVariants({ variant: "outline", size: "md" }), "h-10 w-full sm:w-auto")}
                   onClick={() => onOpenChange(false)}
                 >
                   Fermer
                 </button>
                 <Link
                   href={`/dashboard/affaires/${projectId}/takeoff`}
-                  className={cn(buttonVariants({ variant: "primary", size: "md" }), "w-full sm:w-auto")}
+                  className={cn(buttonVariants({ variant: "primary", size: "md" }), "h-10 w-full sm:w-auto")}
                   onClick={() => onOpenChange(false)}
                 >
                   Centre d&apos;activité
@@ -627,7 +626,8 @@ function LaunchMetreDialogContent({
                   destinationSummary={versionMode ? selectedVersionOption?.helper ?? null : null}
                   disabled={pageNavigating || isSubmitting}
                   launchDisabled={!hasTargetVersion || launchMode.kind === "save_only"}
-                  launchNotice={launchMode.kind === "save_only" ? launchMode.reason : null}
+                  launchNotice={launchMode.kind === "save_only" ? launchMode.reason
+                    : asPage && !hasTargetVersion ? "Le métré se lance sur une version de devis : créez-en une première." : null}
                   planChoice={launchMode.kind === "request" && launchMode.planDispatch ? "required" : undefined}
                   relaunchPlans={predecessorJobId ? relaunchPlans : undefined}
                   onRefreshRelaunchPlans={predecessorJobId ? async () => {

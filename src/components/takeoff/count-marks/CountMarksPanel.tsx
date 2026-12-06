@@ -8,7 +8,7 @@ import { useCountMarks, type CountMarksContextValue, type CountMarksTarget } fro
 import { CountSymbolCandidate, CountSymbolEvidence } from "@/components/takeoff/count-marks/CountSymbolCandidate";
 import { CountSymbolLegendReview, CountSymbolReview } from "@/components/takeoff/count-marks/CountSymbolReview";
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
-import { CountSymbolSearchSummary, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
+import { CountSymbolSearchInstruction, CountSymbolSearchSummary, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { CountMarksHistory } from "@/components/takeoff/count-marks/CountMarksHistory";
 import { COUNT_MARKS_PANEL_ID } from "@/components/takeoff/count-marks/CountMarksTools";
 import { Alert } from "@/components/ui/alert";
@@ -25,6 +25,7 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { useWorkspaceToolSheet } from "@/components/workspace";
 import {
   TAKEOFF_COUNT_MARK_REASON_LABELS,
   TAKEOFF_COUNT_MARK_REMOVAL_REASONS,
@@ -366,6 +367,8 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
   const listPage = activeIndex >= 0 ? Math.floor(activeIndex / LIST_PAGE) : Math.min(chosenPage, Math.max(0, Math.ceil(listed.length / LIST_PAGE) - 1));
   const rows = listed.slice(listPage * LIST_PAGE, (listPage + 1) * LIST_PAGE);
   const hasSymbols = rows.some(({ mark }) => symbolSearchProposal(mark));
+  // « Autre poste » only when a mark of the page is also another post's: an empty column would take a narrow panel's room.
+  const hasOthers = rows.some(({ mark }) => Boolean(mark?.others?.length));
   const pages = Math.max(1, Math.ceil(listed.length / LIST_PAGE));
   const names = marks.loaded?.view.names ?? {};
   const viewerId = marks.loaded?.view.viewerId ?? null;
@@ -410,10 +413,10 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
               <th role="columnheader" scope="col">N°</th>
               {hasSymbols ? <th role="columnheader" scope="col">Dessin et revue</th> : null}
               <th role="columnheader" scope="col">État</th>
-              <th role="columnheader" scope="col">Origine</th>
-              <th role="columnheader" scope="col">Position</th>
+              <th role="columnheader" scope="col" data-column="origin">Origine</th>
+              <th role="columnheader" scope="col" data-column="place">Position</th>
               <th role="columnheader" scope="col">Décision</th>
-              <th role="columnheader" scope="col">Autre poste</th>
+              {hasOthers ? <th role="columnheader" scope="col">Autre poste</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -455,16 +458,16 @@ function MarksList({ marks, numbers }: { marks: CountMarksContextValue; numbers:
                     {mark.unsaved ? <span className="ml-1 text-primary">(non enregistré)</span> : null}
                     {mark.mark?.possibleDuplicates.length ? <span className="ml-1 font-medium text-foreground">· doublon possible</span> : null}
                   </td>
-                  <td role="gridcell" className={proposal ? "min-w-32 whitespace-normal" : undefined}>
+                  <td role="gridcell" data-column="origin" className={proposal ? "min-w-32 whitespace-normal" : undefined}>
                     {mark.mark ? countMarkOriginLabel(mark.mark, names, viewerId) : "Ajouté par vous"}
                   </td>
-                  <td role="gridcell" className="font-mono tabular-nums">{countMarkPlace(mark)}</td>
+                  <td role="gridcell" data-column="place" className="font-mono tabular-nums">{countMarkPlace(mark)}</td>
                   <td role="gridcell">{decision}</td>
-                  <td role="gridcell">{others.map((other) => `${COUNT_MARK_SHOWN_STATE_LABELS[other.state]} pour « ${marks.itemLabels[other.itemId] ?? "un autre poste"} »`).join(" ; ")}</td>
+                  {hasOthers ? <td role="gridcell">{others.map((other) => `${COUNT_MARK_SHOWN_STATE_LABELS[other.state]} pour « ${marks.itemLabels[other.itemId] ?? "un autre poste"} »`).join(" ; ")}</td> : null}
                 </tr>
               );
             }) : (
-              <tr role="row"><td role="gridcell" colSpan={6} className="text-muted-foreground">Aucun repère sur cette page.</td></tr>
+              <tr role="row"><td role="gridcell" colSpan={6} className="whitespace-normal text-muted-foreground">Aucun repère sur cette page.</td></tr>
             )}
           </tbody>
         </table>
@@ -563,11 +566,21 @@ function continueInPanel(panel: HTMLElement | null, heading: HTMLElement | null)
   (panel?.querySelector<HTMLElement>("[data-testid='reperes-liste']") ?? heading)?.focus({ preventScroll: true });
 }
 
-export function CountMarksPanel({ sent = false, confirmationHref = null, className }: {
-  sent?: boolean; confirmationHref?: string | null; className?: string;
+export function CountMarksPanel({ sent = false, confirmationHref = null, sheet = false, className }: {
+  sent?: boolean; confirmationHref?: string | null;
+  /** Laid in a Workspace slot of its own, not in a WorkspacePanel (which already is one): under 64rem it is a bottom
+   *  sheet and obeys the frame's rule, one sheet at a time: opening it folds the others, another sheet opening folds it.
+   *  While one of its tools waits for a gesture on the plan (the search's rectangle, a mark placed or moved), whose
+   *  instruction it shows, it is held: neither folded nor folding, beside the other sheet. */
+  sheet?: boolean;
+  className?: string;
 } = {}) {
   const marks = useCountMarks();
-  const symbolReview = Boolean(useCountSymbolSearch()?.result);
+  const search = useCountSymbolSearch();
+  const setPanelOpen = marks?.panel.set;
+  const armed = Boolean(search?.selecting) || (marks?.mode.kind ?? "idle") !== "idle";
+  useWorkspaceToolSheet(Boolean(sheet) && marks?.panel.open === true, () => setPanelOpen?.(false), armed, marks?.panel);
+  const symbolReview = Boolean(search?.result);
   const [tab, setTab] = useState<"list" | "history">("list");
   const [withRemoved, setWithRemoved] = useState(false);
   const guideQueue = useCountSymbolReviewQueue()?.queue;
@@ -608,7 +621,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
   const numbers = useMemo(() => Object.fromEntries((marks?.shown ?? []).map((mark, index) => [mark.markId, index + 1])), [marks?.shown]);
   if (!marks || marks.status === "none") return null;
   if (marks.status === "sent-changed") {
-    return <p ref={stateLine} tabIndex={-1} role="status" className="border-t border-border px-4 py-2 text-sm">Repères corrigés après l’envoi.</p>;
+    return <p ref={stateLine} tabIndex={-1} role="status" className={cn("border-t border-border px-4 py-2 text-sm", className)}>Repères corrigés après l’envoi.</p>;
   }
   const dialogMark = marks.dialog ? marks.shown.find((mark) => mark.markId === marks.dialog!.markId) ?? null : null;
   const loaded = marks.loaded;
@@ -617,10 +630,11 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
   const selectedSymbol = symbolSearchProposal(selected);
 
   return (
-    <section ref={panel} id={COUNT_MARKS_PANEL_ID} aria-label="Repères du poste" hidden={!marks.panelOpen}
+    <section ref={panel} id={COUNT_MARKS_PANEL_ID} aria-label="Repères du poste" hidden={!marks.panel.open}
       className={cn("flex max-h-[28rem] shrink-0 flex-col border-t border-border bg-surface", className)} data-testid="reperes-panneau">
       <p role="status" aria-live="polite" className="sr-only" data-testid="reperes-annonce">{marks.announcement}</p>
-      <CountSymbolReview enabled={tab === "list" && marks.panelOpen} />
+      <CountSymbolSearchInstruction />
+      <CountSymbolReview enabled={tab === "list" && marks.panel.open} />
       {marks.status === "refused" ? (
         <p ref={refusal} tabIndex={-1} className="px-4 py-2 text-sm text-danger" data-testid="reperes-refus">
           Les repères de ce poste ne vous sont pas accessibles.
@@ -701,7 +715,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, classNa
           </div> : null}
           </div>
           <DraftBar marks={marks} numbers={numbers} bar={bar} onSave={saveFromBar} compact={symbolReview} />
-          <p className="shrink-0 border-t border-border px-4 py-2 text-micro text-muted-foreground" data-testid="reperes-touches">
+          <p className="shrink-0 border-t border-border px-4 py-2 font-mono text-micro text-muted-foreground" data-testid="reperes-touches">
             {marks.canEdit ? (guiding ? "R retenir · Suppr retirer" : `${COUNT_MARKS_LIST_KEYS_HELP} · ${COUNT_MARKS_PLAN_KEYS_HELP}`)
               : "↑ ↓ repère · Début Fin"}
             {marks.canEdit && guideQueue && tab === "list" ? " · Ctrl+Z / ⌘Z annuler la dernière décision" : null}

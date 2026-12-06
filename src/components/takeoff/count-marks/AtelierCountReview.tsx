@@ -1,17 +1,21 @@
 "use client";
 
-import { useLayoutEffect, useMemo, type RefObject } from "react";
-import Link from "next/link";
+import { useLayoutEffect, useMemo, type ReactNode, type RefObject } from "react";
 
-import { buttonVariants } from "@/components/ui/button";
+import { DefinitionList } from "@/components/ui/definition-list";
+import { Spinner } from "@/components/ui/spinner";
+import {
+  useWorkspacePanel, useWorkspacePanelState, Workspace, workspaceContent, WorkspaceNote, WorkspacePanel,
+} from "@/components/workspace";
 import { CountMarksLayer } from "./CountMarksLayer";
 import { CountMarksPanel } from "./CountMarksPanel";
 import { CountMarksScope, useCountMarks } from "./CountMarksScope";
-import { CountMarksTools } from "./CountMarksTools";
 import { CountSymbolReviewReader } from "./CountSymbolReview";
 import { CountSymbolReviewProvider } from "./CountSymbolReviewQueue";
-import { CountSymbolSearchLayer, CountSymbolSearchScope, CountSymbolSearchTools, useCountSymbolSearch } from "./CountSymbolSearch";
-import { ItemDetailPlanPane, type ItemDetailPlanResolution } from "../item-detail/ItemDetailPlanPane";
+import { CountSymbolSearchLayer, CountSymbolSearchScope, useCountSymbolSearch } from "./CountSymbolSearch";
+import { ItemDetailPlanFrame, ItemDetailPlanMessage, useItemDetailPlan, type ItemDetailPlanResolution } from "../item-detail/ItemDetailPlanPane";
+import { ItemDetailPlanToolbar } from "../item-detail/ItemDetailWorkspaceParts";
+import { useWorkspaceFreeArea } from "../workshop/useWorkspaceFreeArea";
 import styles from "../AtelierTypography.module.css";
 import type { ItemDetailAnswer, ItemDetailLine, ItemDetailReading } from "@/lib/takeoff/item-detail";
 import { formatItemQuantity } from "@/lib/takeoff/item-table-labels";
@@ -46,17 +50,75 @@ function CountReferenceComparison({ line }: { line: ItemDetailLine }) {
   const difference = verified - reference;
   const format = (count: number) => formatItemQuantity(count, line.expectedUnit);
   return (
-    <dl className="flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-b border-border bg-surface px-4 py-2 text-xs"
-      aria-label="Rapprochement du comptage avec la DPGF" data-testid="symbol-count-dpgf">
-      <div className="flex gap-1"><dt>Comptage vérifié</dt><dd className="font-medium">{format(verified)}</dd></div>
-      <div className="flex gap-1"><dt>Référence DPGF</dt><dd className="font-medium">{format(reference)}</dd></div>
-      <div className="flex gap-1"><dt>Écart</dt><dd className="font-medium">{difference > 0 ? "+" : ""}{format(difference)}</dd></div>
-    </dl>
+    <div role="group" aria-label="Rapprochement du comptage avec la DPGF" data-testid="symbol-count-dpgf" className={styles.countComparison}>
+      <DefinitionList items={[
+        { term: "Comptage vérifié", value: format(verified) },
+        { term: "Référence DPGF", value: format(reference) },
+        { term: "Écart", value: `${difference > 0 ? "+" : ""}${format(difference)}`, tone: difference === 0 ? "default" : "warning" },
+      ]} />
+    </div>
   );
 }
 
+/**
+ * The count's own panel in the end column: the count beside the DPGF, then the marks, edge to edge (the marks' list
+ * draws its own insets). It folds as the marks' list.
+ */
+function CountPanel({ line, sent, confirmationHref }: { line: ItemDetailLine; sent: boolean; confirmationHref: string | null }) {
+  const marks = useCountMarks();
+  // The marks' scope holds the choice and counts every ask to open it; the frame's fold stays here, apart from it.
+  const outsideScope = useWorkspacePanelState(false);
+  const control = useWorkspacePanel(marks?.panel ?? outsideScope);
+  return <WorkspacePanel title="Comptage" control={control}
+    bodyClassName={workspaceContent.flush}>
+    <CountReferenceComparison line={line} />
+    <CountMarksPanel sent={sent} className={styles.countPanel} confirmationHref={confirmationHref} />
+  </WorkspacePanel>;
+}
+
+/**
+ * The plan of the sheet on the whole canvas, fitted in what the panels leave free, the scope's tools in the frame's
+ * bottom toolbar: the detail screen's plan, toolbar and free area (item-detail/, workshop/), composed in the workshop's
+ * frame with its top row, notes and the post's panel.
+ */
+function CountWorkspace({ line, reading, page, scopePages, resolution, proof, showPage, frame }: {
+  line: ItemDetailLine;
+  reading: ItemDetailReading;
+  page: number;
+  scopePages: readonly number[];
+  resolution: ItemDetailPlanResolution;
+  proof?: { query: string; answerRevision: string; visitId: number };
+  showPage: (page: number) => void;
+  frame: AtelierCountFrame & { confirmationHref: string | null };
+}) {
+  const [freeArea, insets] = useWorkspaceFreeArea();
+  const plan = useItemDetailPlan({ resolution, page, pagesOfInterest: scopePages, onPage: showPage, scopedPages: true, insets,
+    atelierProof: proof, emptyMessage: "Aucun plan n’est associé à ce poste." });
+  return <Workspace canvasLabel="Plan du poste" top={frame.top} topEnd={frame.topEnd}
+    notice={<>
+      {frame.notice}
+      {resolution.state === "loading" ? <WorkspaceNote><Spinner aria-label="Chargement" />Chargement du plan…</WorkspaceNote> : null}
+      {plan.message !== null ? <WorkspaceNote tone={resolution.state === "error" ? "warning" : "neutral"}>
+        <span className={styles.countMessage}><ItemDetailPlanMessage plan={plan}
+          onRetry={() => plan.frame.current?.closest<HTMLElement>("[role=region]")?.focus({ preventScroll: true })} /></span>
+      </WorkspaceNote> : null}
+    </>}
+    canvas={<div ref={freeArea} className={styles.countCanvas}>
+      <ItemDetailPlanFrame plan={plan} className="h-full" layer={pageFrame => <><CountMarksLayer frame={pageFrame} /><CountSymbolSearchLayer frame={pageFrame} /></>} />
+    </div>}
+    end={<>{frame.poste}<CountPanel line={line} sent={reading.sent} confirmationHref={frame.confirmationHref} /></>}
+    bottom={<ItemDetailPlanToolbar plan={plan} surfaceHref={null} />} />;
+}
+
+/** What the workshop lays around the count: its top row and notes, and the post's panel at the top of the end column. */
+export type AtelierCountFrame = { top?: ReactNode; topEnd?: ReactNode; notice?: ReactNode; poste?: ReactNode };
+
+/**
+ * The count of the post's symbols in the workshop's frame: the plan of the sheet on the canvas, the workshop's top row
+ * and notes (`frame`), the post's panel and the count's in the end column, the scope's tools in the bottom toolbar.
+ */
 export function AtelierCountReview({ projectId, line, reading, answer, page, resolution, canReview, proof,
-  confirmationHref, blocksNavigation, onPage, onSaved, onRefused }: {
+  confirmationHref, blocksNavigation, onPage, onSaved, onRefused, frame }: {
   projectId: string;
   line: ItemDetailLine;
   reading: ItemDetailReading;
@@ -70,6 +132,7 @@ export function AtelierCountReview({ projectId, line, reading, answer, page, res
   onPage: (answerId: string, page: number) => void;
   onSaved: () => void;
   onRefused: (error: unknown) => boolean;
+  frame: AtelierCountFrame;
 }) {
   const { itemId } = line;
   const { answerId, jobId } = answer;
@@ -86,17 +149,8 @@ export function AtelierCountReview({ projectId, line, reading, answer, page, res
           onSaved={onSaved} onPage={(plan, next) => onPage(plan.answerId, next)} onRefused={onRefused}>
           <CountNavigationGuard blocksNavigation={blocksNavigation} />
           <CountSymbolReviewReader className={styles.countReader}>
-            <CountReferenceComparison line={line} />
-            <div className={styles.countPlan}>
-              <ItemDetailPlanPane resolution={resolution} page={page} pagesOfInterest={scopePages} requestedMissing={false} fitFrame
-                scopedPages frameClassName="min-h-0" atelierProof={proof} onPage={showPage} emptyMessage="Aucun plan n’est associé à ce poste."
-                tools={<><CountMarksTools /><CountSymbolSearchTools />
-                  <Link href={confirmationHref} className={buttonVariants({ variant: "outline", size: "xs" })}
-                    onNavigate={(event) => { if (blocksNavigation.current?.()) event.preventDefault(); }}>Ouvrir le poste de métré</Link></>}
-                layer={frame => <><CountMarksLayer frame={frame} /><CountSymbolSearchLayer frame={frame} /></>} />
-            </div>
-            <CountMarksPanel sent={reading.sent} className={styles.countPanel}
-              confirmationHref={canReview && !reading.sent ? confirmationHref : null} />
+            <CountWorkspace line={line} reading={reading} page={page} scopePages={scopePages} resolution={resolution} proof={proof}
+              showPage={showPage} frame={{ ...frame, confirmationHref: canReview && !reading.sent ? confirmationHref : null }} />
           </CountSymbolReviewReader>
         </CountSymbolSearchScope>
       </CountMarksScope>

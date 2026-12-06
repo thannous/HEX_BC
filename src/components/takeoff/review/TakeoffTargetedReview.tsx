@@ -1,59 +1,56 @@
 "use client";
 
-import type { QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
-import { useItemListSend } from "@/components/takeoff/item-send/useItemListSend";
-import { TakeoffUnmeasuredQuantities, takeoffUnmeasuredQuantityMessages } from "@/components/takeoff/review/TakeoffUnmeasuredQuantities";
-
-import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
-import { isUnselectedVectorReading } from "@/lib/takeoff/vectors/alternatives";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Target } from "lucide-react";
-
-import { LoadingState } from "@/components/layout/loading-state";
-import { QuantityEntryDialog, quantityText } from "@/components/takeoff/review/QuantityEntryDialog";
-import { TakeoffPageSurfaceBases } from "@/components/takeoff/review/TakeoffPageSurfaceBases";
-import { TakeoffReviewPolicyPanel, importantReviewItemIds, useTakeoffReviewContext } from "@/components/takeoff/review/TakeoffReviewPolicyPanel";
-import { SEND_CONTEXT_CHANGED_LABEL, TakeoffSendContextNotice, sendContextChangedItemIds } from "@/components/takeoff/review/TakeoffSendContextNotice";
-import { TargetedReviewBulkInclude, type IncludeReviewResult } from "@/components/takeoff/review/TargetedReviewBulkInclude";
-import { TargetedReviewFilterBar } from "@/components/takeoff/review/TargetedReviewFilters";
-import { TakeoffPagesAlreadyInEstimateBanner, useTakeoffJobPageContributions } from "@/components/takeoff/review/TakeoffPagesAlreadyInEstimate";
-import { TargetedReviewUnit } from "@/components/takeoff/review/TargetedReviewUnit";
-import { TakeoffRulesRecovery } from "@/components/takeoff/review/TakeoffRulesRecovery";
-import { VerificationJustificationDialog } from "@/components/takeoff/review/VerificationJustificationDialog";
-import { acceptanceReasonRule, requiresAcceptanceReason } from "@/lib/takeoff/rules/verification";
-import { ExclusionReasonDialog } from "@/components/takeoff/review/ExclusionReasonDialog";
-import { TAKEOFF_COMPARISON_DEFERRED, TAKEOFF_CROSS_JOB_COMPARISON_LABEL } from "@/lib/takeoff/apply-readiness";
-import { useTakeoffApplyConfirm, useTakeoffLowConfidenceThreshold } from "@/components/takeoff/review/useTakeoffReviewSupport";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import useSWR from "swr";
-import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
-import { takeoffItemDetailHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
-import type { TakeoffApplyWizardSubmitPayload } from "@/components/takeoff/TakeoffApplyWizard";
-import { Alert, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
-import { Input } from "@/components/ui/input";
-import { Spinner } from "@/components/ui/spinner";
+
 import { useToast } from "@/components/feedback/toast-provider";
+import { LoadingState } from "@/components/layout/loading-state";
+import type { TakeoffApplyWizardSubmitPayload } from "@/components/takeoff/TakeoffApplyWizard";
+import { ExclusionReasonDialog } from "@/components/takeoff/review/ExclusionReasonDialog";
+import { QuantityEntryDialog } from "@/components/takeoff/review/QuantityEntryDialog";
+import { TakeoffPageSurfaceBases } from "@/components/takeoff/review/TakeoffPageSurfaceBases";
+import { TakeoffPagesAlreadyInEstimateBanner, pagesToShow, useTakeoffJobPageContributions } from "@/components/takeoff/review/TakeoffPagesAlreadyInEstimate";
+import { TakeoffReviewPolicyPanel, importantReviewItemIds, reviewPostsToCheck, reviewSourceGaps, useTakeoffReviewContext,
+} from "@/components/takeoff/review/TakeoffReviewPolicyPanel";
+import { TakeoffRulesRecoveryNote, useTakeoffRulesRecovery } from "@/components/takeoff/review/TakeoffRulesRecovery";
+import { SEND_CONTEXT_CHANGED_LABEL, TakeoffSendContextNotice, sendContextChangedItemIds } from "@/components/takeoff/review/TakeoffSendContextNotice";
+import { TakeoffUnmeasuredQuantities, takeoffUnmeasuredQuantityMessages } from "@/components/takeoff/review/TakeoffUnmeasuredQuantities";
+import { TargetedReviewBulkInclude, type IncludeReviewResult } from "@/components/takeoff/review/TargetedReviewBulkInclude";
+import { TargetedReviewDecision } from "@/components/takeoff/review/TargetedReviewDecision";
+import { TargetedReviewFilterBar } from "@/components/takeoff/review/TargetedReviewFilters";
+import {
+  TARGETED_COVERAGE_TITLE, TARGETED_DECISION_TITLE, TARGETED_LINES_TITLE, TargetedReviewCoverageNote, TargetedReviewSend, TargetedReviewStrip,
+  TargetedReviewWorkspace, targetedCoverageCount, useTargetedPanels, type TargetedCoveragePoint,
+} from "@/components/takeoff/review/TargetedReviewFrame";
+import { TargetedReviewLines } from "@/components/takeoff/review/TargetedReviewLines";
+import { hasToEnter, parseQuantity, replaceAddress, reviewQuantityInput, type TargetedLine } from "@/components/takeoff/review/targeted-review-entry";
+import { useItemListSend } from "@/components/takeoff/item-send/useItemListSend";
+import { useTakeoffApplyConfirm, useTakeoffLowConfidenceThreshold } from "@/components/takeoff/review/useTakeoffReviewSupport";
+import { VerificationJustificationDialog } from "@/components/takeoff/review/VerificationJustificationDialog";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { WorkspaceNote, bareKeyMayDecide } from "@/components/workspace";
 import { useUserContext } from "@/lib/auth/user-context";
+import { TAKEOFF_COMPARISON_DEFERRED, TAKEOFF_CROSS_JOB_COMPARISON_LABEL } from "@/lib/takeoff/apply-readiness";
+import { takeoffArrivalReview } from "@/lib/takeoff/arrival-selection";
 import { fetchTakeoffDpgfComparison, fetchTakeoffJobWithAllItems, isTakeoffApiError, patchTakeoffItems, saveTakeoffPageBasis } from "@/lib/takeoff/client";
 import { hasBlockingTakeoffDpgfExceptions } from "@/lib/takeoff/dpgf-review-guards";
-import { quantityEntryLabel } from "@/lib/takeoff/quantity-entry";
-import { requiresEquippedSurface } from "@/lib/takeoff/quantity-policy";
+import { hasBlockingTakeoffAnomaly } from "@/lib/takeoff/guards";
+import { isUndecidedHypothesis, takeoffHypothesisCause } from "@/lib/takeoff/hypothesis";
+import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import type { PageSurfaceBasis } from "@/lib/takeoff/page-surface-basis";
-import { APPLY_GUARD_REASON_LABELS, hasBlockingTakeoffAnomaly } from "@/lib/takeoff/guards";
-import { lineConfidence } from "@/lib/takeoff/quantity-review-policy";
-import type { DetailScaleWarning } from "@/lib/takeoff/review-context-contracts";
-import { isTakeoffCountUnit } from "@/lib/takeoff/units";
-import { TAKEOFF_RULE_LABELS, ZONE_OVERLAP_DIFFERENCE_LABELS } from "@/lib/takeoff/rules/labels";
-import { withRuleStates } from "@/lib/takeoff/rules/rule-states";
 import { takeoffPreparationSchema } from "@/lib/takeoff/preparation";
+import { requiresEquippedSurface } from "@/lib/takeoff/quantity-policy";
+import type { QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
+import { takeoffItemDetailHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
+import type { DetailScaleWarning } from "@/lib/takeoff/review-context-contracts";
+import { withRuleStates } from "@/lib/takeoff/rules/rule-states";
+import { requiresAcceptanceReason } from "@/lib/takeoff/rules/verification";
 import {
   LOT_VALUE_PREFIX,
-  TARGETED_REVIEW_CATEGORY_LABELS,
   filterTargetedReview,
   readTargetedReviewFilters,
   takeoffPricingIndex,
@@ -61,30 +58,27 @@ import {
   writeTargetedReviewFilters,
   type TargetedReviewFilters,
 } from "@/lib/takeoff/targeted-review-filters";
-import {
-  acceptanceOf,
-  duplicateExclusionReason,
-  targetedReviewLines,
-  zoneCoverageGuidance,
-  zoneOverlapGuidance,
-  type TargetedReviewLine,
-  type ZoneOverlapGuidance,
-} from "@/lib/takeoff/targeted-review";
-import { TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS, isUndecidedHypothesis, takeoffHypothesisCause } from "@/lib/takeoff/hypothesis";
-import { exclusionReasonText } from "@/lib/takeoff/comparison-selection";
+import { acceptanceOf, duplicateExclusionReason, targetedReviewLines, zoneOverlapGuidance } from "@/lib/takeoff/targeted-review";
 import { TAKEOFF_ITEM_BATCH_MAX, type TakeoffItemBulkSelection, type TakeoffItemPatchField, type TakeoffJobDetailResponse,
   type TakeoffJobItem } from "@/lib/takeoff/types";
-import { cn } from "@/lib/utils";
+import { isTakeoffCountUnit } from "@/lib/takeoff/units";
+import { isUnselectedVectorReading } from "@/lib/takeoff/vectors/alternatives";
+import { plural } from "@/lib/text/plural";
 import { asRecord } from "@/lib/value-guards";
 
-// Targeted review of a takeoff job (TI-664 step 4), a « tool » screen (TI-658 « Mise en page outil »): only the lines
-// the apply guard rejects or finds uncertain (lib/takeoff/targeted-review.ts), one decision at a time, each saved at
-// once and read back with the rule state of its partners (PATCH rule_states). Left: the lines and their filters
-// (TI-701, D13: the view, « Gros montants », « Hypothèses », « Non chiffré », network or lot, level or zone, plan and
-// revision; kept in the address), the application at the bottom. Centre: the plan and its vector reading (TI-662), the line in
-// focus. Right: its reasons, the Z1/Z2 duplicate (length counted twice, the other zone's line) and its decisions:
-// exclude (E, with a reason), correct (direct entry or F2), accept (V), enter a quantity the plan cannot show (with
-// what it rests on, TI-686 D12: QuantityEntryDialog).
+import styles from "./targeted-review.module.css";
+
+// Targeted review of a takeoff job (TI-664 step 4), an atelier screen (docs/design/workspace.md), sibling of the item's
+// detail: only the lines the apply guard rejects or finds uncertain (lib/takeoff/targeted-review.ts), one decision at a
+// time, each saved at once and read back with the rule state of its partners (PATCH rule_states). At the left, the
+// lines and their filters (TI-701, D13: the view, « Gros montants », « Hypothèses », « Non chiffré », network or lot,
+// level or zone, plan and revision; kept in the address), and under them « Couverture », its points told by one note
+// over the plan. On the table, the plan and its vector reading (TI-662, level C), the line in focus. At the right, as
+// wide as the member keeps it, its reasons, the Z1/Z2 duplicate (length counted twice,
+// the other zone's line) and its decisions: exclude (E, with a reason), correct (direct entry or F2), accept (V),
+// include (I), enter a quantity the plan cannot show (with what it rests on, TI-686 D12: QuantityEntryDialog). The
+// sending is the strip's one action. Level C lays all of it in the vector reading's own frame (its workshop), which
+// draws the plan, its tools and its panels; other levels, and the time it loads, in the review's own.
 
 const TakeoffApplyWizard = dynamic(
   () => import("@/components/takeoff/TakeoffApplyWizard").then((module) => module.TakeoffApplyWizard),
@@ -95,65 +89,37 @@ const TakeoffSendDialog = dynamic(
   () => import("@/components/takeoff/takeoff-send/TakeoffSendDialog").then((module) => module.TakeoffSendDialog),
   { ssr: false }
 );
-const LazyTakeoffVectorViewer = dynamic(
-  () => import("@/components/takeoff/review/TakeoffVectorViewer").then((mod) => ({ default: mod.TakeoffVectorViewer })),
-  { ssr: false, loading: () => <LoadingState label="Chargement de la lecture vectorielle…" /> }
-);
+// Lazy rather than dynamic: the review's own frame stands in while it loads (Suspense), the lines mounted once.
+const TakeoffVectorViewer = lazy(() => import("@/components/takeoff/review/TakeoffVectorViewer")
+  .then((module) => ({ default: module.TakeoffVectorViewer })));
 
 type Job = TakeoffJobDetailResponse["job"];
-type Line = TargetedReviewLine<TakeoffJobItem>;
+const SEND_STATUS_ID = "targeted-review-send-status";
+// What holds the send for a moment, not something the member settles: neutral notes, which leave in « Plan seul ».
+const LOADING_JOB = "Chargement du métré…";
+const READ_ONLY_SENTENCE = "Ce métré est accessible en lecture seule.";
+const SAVING = "Enregistrement en cours…";
+const LOADING_DPGF = "Chargement du rapprochement DPGF…";
+const PASSING_SEND_STATES: ReadonlySet<string> = new Set([LOADING_JOB, SAVING, LOADING_DPGF]);
+const DECISION_WIDTH = { initial: 420, min: 340, max: 720 };
+const NO_LOCATION = "Aucun emplacement repéré pour cette ligne sur cette page.";
 
-const RIGHT_MIN = 340;
-const metres = (value: number) => `${new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 3 }).format(value)} m`;
-
-/** A shortcut shown on its button; the button names it with aria-keyshortcuts, so it is not read twice. */
-function Kbd({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <kbd aria-hidden="true" className="ml-2 rounded-tag border border-border bg-surface-subtle px-1 font-mono text-micro text-muted-foreground">{children}</kbd>;
+/** Scrolls a line into view, clear of the filters pinned above the rows (« nearest » alone leaves it under them). */
+function revealLine(id: string) {
+  const row = document.getElementById(`targeted-line-${id}`);
+  if (!row) return;
+  row.scrollIntoView?.({ block: "nearest" });
+  const filters = row.closest("[data-targeted-lines]")?.querySelector("[data-targeted-filters]");
+  const hidden = filters ? filters.getBoundingClientRect().bottom - row.getBoundingClientRect().top : 0;
+  let scroller = row.parentElement;
+  while (scroller && scroller.scrollHeight <= scroller.clientHeight) scroller = scroller.parentElement;
+  if (hidden > 0 && scroller) scroller.scrollTop -= hidden;
 }
 
-/**
- * The address with other parameters, in place: no navigation, nothing read again. The history state stays the
- * router's own, so the router takes no part (with another state it would restore the page, and drop a navigation
- * under way); a browser that refuses (too many writes in a row) leaves the address as it was.
- */
-function replaceAddress(change: (params: URLSearchParams) => URLSearchParams, pathname = window.location.pathname) {
-  // Scheduled on this page and run after a navigation away: the next page's address is not this page's.
-  if (window.location.pathname !== pathname) return;
-  const query = change(new URLSearchParams(window.location.search)).toString();
-  const next = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
-  if (next === `${window.location.pathname}${window.location.search}${window.location.hash}`) return;
-  try {
-    window.history.replaceState(window.history.state, "", next);
-  } catch {
-    // The address is a convenience: the page holds the filters and the line.
-  }
-}
-
-/** A quantity as the field shows it: fr-FR decimal comma, no grouping. */
-function quantityInput(value: number) {
-  return String(value).replace(".", ",");
-}
-
-/**
- * A quantity a plan cannot show: the rule says so, and so does an hypothesis that arrived excluded for it (TI-682),
- * even before its rules were computed.
- */
-function hasToEnter(item: TakeoffJobItem) {
-  const nonObservable = asRecord(asRecord(item.metadata)?.rule_inputs)?.non_observable;
-  return requiresEquippedSurface(item) || (typeof nonObservable === "string" && nonObservable.length > 0)
-    || (item.rule_results ?? []).some((entry) => entry.rule === "non_observable")
-    || (item.is_excluded && item.exclusion_reason === TAKEOFF_HYPOTHESIS_EXCLUSION_REASONS.non_observable);
-}
-
-function reviewQuantityInput(item: TakeoffJobItem) {
-  return requiresEquippedSurface(item) && !item.rule_results?.some(entry => entry.code === "AREA_EQUIPPED_ENTERED")
-    ? "" : quantityInput(item.quantity);
-}
-
-/** A typed quantity: a positive number, with a comma or a dot. */
-function parseQuantity(text: string) {
-  const value = Number(text.trim().replace(/\s/g, "").replace(",", "."));
-  return Number.isFinite(value) && value > 0 ? Math.round(value * 1000) / 1000 : null;
+/** Whether an element can take the focus now: in the page, in no folded panel (hidden), drawn. */
+function canTakeFocus(element: HTMLElement) {
+  return element.isConnected && element.closest("[hidden], [inert]") === null
+    && (typeof element.checkVisibility !== "function" || element.checkVisibility());
 }
 
 export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = true, viewerKey = "" }: Readonly<{
@@ -206,14 +172,27 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // A quantity to enter waiting for what it rests on (TI-686 D12): saved only with its category.
   const [pendingEntry, setPendingEntry] = useState<{ itemId: string; quantity: number; done: string; expectedEvaluation?: string | null; reductionTarget?: QuantityReductionTarget } | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
-  const [rightWidth, setRightWidth] = useState(420);
-  const resize = useRef<{ x: number; width: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const panels = useTargetedPanels(rootRef, searchParams.get("surface") ? searchParams.toString() : null, selectedId !== null);
+  const setPanel = panels.set;
+  // The decision column's width, kept from line to line (main's « Largeur du détail »).
+  const [decisionWidth, setDecisionWidth] = useState(DECISION_WIDTH.initial);
+  const endResize = { label: "Largeur du détail", value: decisionWidth, min: DECISION_WIDTH.min, max: DECISION_WIDTH.max, onChange: setDecisionWidth };
   const [providerMeta, setProviderMeta] = useState<Record<string, unknown> | null>(null);
   const [unmeasuredQuantities, setUnmeasuredQuantities] = useState<string[]>([]);
-  const listRef = useRef<HTMLUListElement>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const shownLine = useRef<string | null>(null);
+  // The list mounts again when the reading's frame takes over from the review's own: it takes back a focus nothing
+  // holds, without scrolling (the browser would bring the list's top under the pinned filters, its first lines with it),
+  // and shows the line in focus (an address's line, on a cold load, is chosen while the reading still loads) once the
+  // frame has laid its panels out.
+  const attachList = useCallback((node: HTMLUListElement | null) => {
+    listRef.current = node;
+    if (!node) return;
+    if (document.activeElement === null || document.activeElement === document.body) node.focus({ preventScroll: true });
+    const frame = requestAnimationFrame(() => { if (shownLine.current) revealLine(shownLine.current); });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const quantityRef = useRef<HTMLInputElement>(null);
   // TI-682 lot D: the pages of this takeoff another takeoff already brought into the estimate (a warning, no decision).
   // Read again once applied here: the estimate then holds this takeoff's lines.
@@ -250,7 +229,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // The keys act from the list once the lines are there.
   const loaded = job !== null;
   useEffect(() => {
-    if (loaded) listRef.current?.focus();
+    if (loaded) listRef.current?.focus({ preventScroll: true });
   }, [loaded]);
 
   const level = job?.level ?? null;
@@ -273,6 +252,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     }
     return byItem;
   }, [items, reviewContext.context]);
+  const detailScaleIds = useMemo(() => new Set(scaleWarnings.keys()), [scaleWarnings]);
   const review = useMemo(() => targetedReviewLines(items, threshold, level, [...importantIds, ...scaleWarnings.keys()]),
     [items, level, threshold, importantIds, scaleWarnings]);
   const counts = useMemo(() => ({
@@ -300,7 +280,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const filtered = useMemo(() => filterTargetedReview(facts, filters, { available, kept: keepId }), [available, facts, filters, keepId]);
   const visible = useMemo(() => {
     const byId = new Map(review.lines.map((line) => [line.item.id, line]));
-    return pricingPending ? [] : filtered.visible.map((id) => byId.get(id) as Line);
+    return pricingPending ? [] : filtered.visible.map((id) => byId.get(id) as TargetedLine);
   }, [filtered.visible, pricingPending, review.lines]);
   const keptLine = filtered.kept ? visible.find((line) => line.item.id === filtered.kept) ?? null : null;
   const displayedToInclude = filtered.ignored.length > 0 ? [] : visible.flatMap((line) =>
@@ -321,9 +301,10 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       ?? visible[Math.min(position.index, visible.length - 1)]?.item.id ?? null;
     if (next !== selectedId) setSelectedId(next);
   }
-  // Keep the focused line in view when the job loads or the user moves the selection.
+  // Keep the focused line in view when the job loads or the user moves the selection (and when the list mounts again).
   useEffect(() => {
-    if (selectedId) document.getElementById(`targeted-line-${selectedId}`)?.scrollIntoView?.({ block: "nearest" });
+    shownLine.current = selectedId;
+    if (selectedId) revealLine(selectedId);
   }, [job, selectedId]);
   // A filter can move focus. Commit both to the same address before paint so an immediate reload opens the visible line.
   useLayoutEffect(() => {
@@ -354,7 +335,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   }, [filters, job, pricingPending, selectedId]);
   // A line opened on purpose stays listed while it is in focus, not once the focus left it.
   if (pinnedId !== null && job && selectedId !== pinnedId && !pricingPending) setPinnedId(null);
-  const current: Line | null = review.lines.find((line) => line.item.id === selectedId) ?? null;
+  const current: TargetedLine | null = review.lines.find((line) => line.item.id === selectedId) ?? null;
   const guidance = current ? zoneOverlapGuidance(current.item) : null;
   const acceptance = current ? acceptanceOf(current.item, level) : null;
   const justifiedItem = justification ? items.find((item) => item.id === justification.itemId) ?? null : null;
@@ -474,7 +455,21 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     }
   };
 
-  const focusList = () => listRef.current?.focus();
+  // Where the keys act after a decision or a cancelled entry: the list when it can take the focus; folded away (under
+  // 64rem one sheet shows at a time), the open « Décision », a named pane of the frame that shows the line the keys act
+  // on; else the plan's canvas. Each is a pane of the frame (F6 goes on from it) where bare keys decide; never the field
+  // or the button the focus came from: a field refuses bare keys. The selected line is kept in view by revealLine: the
+  // focus itself never scrolls the list.
+  const workTarget = useCallback(() => {
+    const list = listRef.current;
+    if (list && canTakeFocus(list)) return list;
+    const frame = rootRef.current?.querySelector<HTMLElement>("[data-workspace]");
+    const decision = [...frame?.querySelectorAll<HTMLElement>("[data-workspace-slot] > aside, [data-workspace-slot] > section") ?? []]
+      .find((panel) => panel.querySelector("h2")?.textContent?.trim() === TARGETED_DECISION_TITLE);
+    if (decision && canTakeFocus(decision) && decision.querySelector("h2 [aria-expanded=true]")) return decision;
+    return frame?.querySelector<HTMLElement>(":scope > [role=region][tabindex='-1']") ?? rootRef.current;
+  }, []);
+  const focusList = useCallback(() => workTarget()?.focus({ preventScroll: true }), [workTarget]);
   const requestFocusList = () => setTimeout(focusList, 0);
   // The field takes the focus once the entry has rendered (an effect, never an animation frame: a page the browser
   // does not paint would hold it). Until then (entryFocus set), the keys typed on the list go to the entry. The
@@ -483,9 +478,9 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const startEntry = useCallback((text: string | null) => {
     if (!current || readOnly || busy) return;
     entryFocus.current = text === null ? "select" : "end";
-    setRightOpen(true);
+    setPanel("poste", true);
     setDraft({ itemId: current.item.id, text: text ?? reviewQuantityInput(current.item) });
-  }, [busy, current, readOnly]);
+  }, [busy, current, readOnly, setPanel]);
   useEffect(() => {
     const input = quantityRef.current;
     if (!draft || !entryFocus.current || !input) return;
@@ -518,7 +513,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     // An unchanged quantity is saved only to compute rules left to compute again (any save does).
     if (value === current.item.quantity && !current.item.rules_stale) return;
     void decide(current.item, { quantity: value }, "Quantité corrigée");
-  }, [current, decide, draft]);
+  }, [current, decide, draft, focusList]);
 
   const openExclusion = useCallback((reason = "", guided = false) => {
     if (!current || readOnly || busy) return;
@@ -562,23 +557,26 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     setPinnedId(itemId);
   }
 
+  // The line the keys now act on, said once: the list says it itself while it holds the focus (its active option);
+  // from anywhere else (« Décision » under 64rem), this polite status in the panel does.
+  const [lineAnnouncement, setLineAnnouncement] = useState("");
   const move = (delta: number) => {
     if (visible.length === 0) return;
     const index = selectedIndex < 0 ? 0 : Math.min(visible.length - 1, Math.max(0, selectedIndex + delta));
+    setLineAnnouncement(document.activeElement === listRef.current ? ""
+      : `Ligne ${index + 1} sur ${visible.length} : ${visible[index].item.designation}`);
     chooseReviewLine(visible[index].item.id);
     setDraft(null);
   };
 
-  // E, V, F2, a digit and the arrows act on the line in focus, from this screen (or a focus lost to the page after a
-  // decision removed its button), never from a field, a dialog or the dashboard's own bar.
+  // E, V, F2, a digit and the arrows act on the line in focus, from the work of this screen (or a focus lost to the page
+  // after a decision removed its button): the frame's rule for bare keys says from where, as on every tool screen.
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || exclusion || justifiedItem || enteredItem || wizardOpen) return;
+    if (exclusion || justifiedItem || enteredItem || wizardOpen || !bareKeyMayDecide(event, rootRef.current)) return;
     const target = event.target as HTMLElement;
-    if (target !== document.body && !rootRef.current?.contains(target)) return;
-    if (target.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")) return;
     const key = event.key;
     const entry = current && draft?.itemId === current.item.id && entryFocus.current !== null
-      && (target === listRef.current || target === document.body) ? draft : null;
+      && (target === listRef.current || target === rootRef.current || target === document.body || target === workTarget()) ? draft : null;
     if (entry) {
       // An entry started from the list whose field has not taken the focus yet: the keys typed meanwhile are its own.
       if (key === "Enter") {
@@ -628,6 +626,13 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     document.addEventListener("keydown", listener);
     return () => document.removeEventListener("keydown", listener);
   }, []);
+  // Escape on the list cancels an entry under way, as it always did, and nothing else: the reading's frame would fold
+  // the panel it is pressed in. Handled here, before the frame; marked, so the document's listener leaves it.
+  const onListKeyDown = (event: ReactKeyboardEvent<HTMLUListElement>) => {
+    if (event.key !== "Escape" || event.target !== event.currentTarget) return;
+    keyHandler.current(event.nativeEvent);
+    event.preventDefault();
+  };
 
   // Sent: the hook says it in a toast and lands in the estimate table; the review only records it.
   const handleApplied = useCallback(() => {
@@ -637,20 +642,26 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const apply = useTakeoffApplyConfirm({ jobId, versionId, onApplied: handleApplied });
   // A plan read against the list of items is sent item by item (lot 4): today's send refuses it, so it is not offered.
   const itemListSend = useItemListSend({ projectId, jobId, viewerKey, onSent: handleApplied });
+  // One recovery for the screen, above the reading's Suspense: the loading frame's note and the reading's are the same
+  // state, so a recompute under way is never offered a second time (F7).
+  const recovery = useTakeoffRulesRecovery({ jobId, items, disabled: readOnly || busy,
+    beginRevision: () => ++mutationRevision.current,
+    getRevision: () => mutationRevision.current,
+    onRefreshed: (detail) => { setItems(detail.items.data); setLineErrors({}); setDpgfRead((value) => value + 1); } });
   // Opened before the job was known as read against the list: today's send, which refuses it, is closed.
   useEffect(() => { if (itemListSend.itemList) setWizardOpen(false); }, [itemListSend.itemList]);
 
   const included = items.filter((item) => !item.is_excluded);
-  const applyBlocker = !canEdit ? "Ce métré est accessible en lecture seule."
-    : !job ? "Chargement du métré…"
+  const applyBlocker = !canEdit ? READ_ONLY_SENTENCE
+    : !job ? LOADING_JOB
     : applied ? "Ce métré a déjà été appliqué au chiffrage."
       : job.status !== "completed" ? "Le métré doit être terminé avant l’application."
-        : saving.size > 0 ? "Enregistrement en cours…"
+        : saving.size > 0 ? SAVING
           : included.length === 0 ? "Incluez au moins une ligne avant l’envoi."
             : included.some(hasBlockingTakeoffAnomaly) ? "Corrigez les anomalies bloquantes (désignation vide, quantité nulle) dans la revue complète."
             : !review.guard.passed ? `${review.guard.blocked_items.length} ligne${review.guard.blocked_items.length > 1 ? "s" : ""} à trancher avant l’application.`
               // Lot 2 M2: no DPGF reconciliation to wait for without a version (the send's preview refuses a DPGF draft).
-              : versionId && dpgf.loading ? "Chargement du rapprochement DPGF…"
+              : versionId && dpgf.loading ? LOADING_DPGF
                 : dpgf.error ? "Rapprochement DPGF indisponible : rechargez la revue avant l’application."
                   : dpgf.blocking ? "Des rapprochements DPGF restent à trancher dans la revue complète." : null;
 
@@ -658,8 +669,21 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   const targetedHref = (otherJobId: string, itemId: string) =>
     takeoffReviewHref({ projectId, jobId: otherJobId, versionId, targeted: true, line: itemId });
   const focusIds = current ? [current.item.id, ...(guidance?.partners ?? []).filter((partner) => partner.job_id === jobId).map((partner) => partner.item_id)] : [];
-  const rightMax = 720;
-  const clampRight = (value: number) => Math.min(rightMax, Math.max(RIGHT_MIN, value));
+
+  // « Voir la couverture »: the panel opens (in a narrow frame, over the others), its heading takes the focus and the
+  // point the note named scrolls into view, once the panel is drawn open.
+  const [coverageRequest, setCoverageRequest] = useState<{ target: string; count: number } | null>(null);
+  const showCoverage = (target: string) => {
+    setPanel("coverage", true);
+    setCoverageRequest((previous) => ({ target, count: (previous?.count ?? 0) + 1 }));
+  };
+  useEffect(() => {
+    if (!coverageRequest) return;
+    const panel = [...rootRef.current?.querySelectorAll<HTMLElement>("[data-workspace-slot=start] > section") ?? []]
+      .find((section) => section.querySelector("h2")?.textContent?.trim() === TARGETED_COVERAGE_TITLE);
+    panel?.querySelector<HTMLElement>("h2 button")?.focus({ preventScroll: true });
+    panel?.querySelector(coverageRequest.target)?.scrollIntoView?.({ block: "nearest" });
+  }, [coverageRequest]);
 
   if (loadError) {
     return (
@@ -669,246 +693,206 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     );
   }
 
-  return (
-    <div ref={rootRef} tabIndex={-1} className="flex h-full min-h-0 flex-col bg-surface-subtle focus:outline-none max-xl:overflow-y-auto">
-      {itemListSend.element}
-      <header className="flex h-11 shrink-0 items-center gap-4 border-b border-border bg-surface px-4 max-sm:h-auto max-sm:min-h-11 max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-2">
-        <h1 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          <Target aria-hidden="true" className="size-4 text-primary" />
-          Revue ciblée
-        </h1>
-        <span className="min-w-0 truncate text-xs text-muted-foreground max-sm:basis-1/2 max-sm:grow" title={job?.source_file_name ?? undefined}>
-          {job?.source_file_name ?? "Métré"}{job?.version_number ? ` · V${job.version_number}` : ""}{level ? ` · niveau ${level}` : ""}
+  const strip = (
+    <TargetedReviewStrip job={job ? { name: job.source_file_name ?? "Métré", version: job.version_number ?? null, level } : null}
+      counts={job ? { rejected: counts.all - counts.uncertain, uncertain: counts.uncertain } : null} pendingRetention={Boolean(pendingRetention)}
+      reviewHref={reviewHref} metresHref={`/dashboard/affaires/${projectId}/takeoff`}
+      send={<TargetedReviewSend itemList={itemListSend.itemList} canSendItems={itemListSend.canSend} blocked={applyBlocker !== null}
+        statusId={SEND_STATUS_ID} onSendItems={itemListSend.open} onSendTable={() => { apply.setError(null); setWizardOpen(true); }} />} />
+  );
+  const sendContext = reviewContext.context?.send_context;
+  // What « Couverture » holds that the member should see, each with its sentence and its place in the panel.
+  const pagesShown = pagesToShow(pagesInEstimate.data, items, applied);
+  const unlinked = reviewContext.context?.unlinked_item_ids.length ?? 0;
+  const sourceGaps = reviewSourceGaps(items).length;
+  const postsToCheck = reviewPostsToCheck(reviewContext.context).length;
+  const pagesPoint = '[data-coverage-point="pages"]';
+  const coveragePoints: TargetedCoveragePoint[] = [
+    ...(sendContext?.changed ? [{ key: "send", sentence: `${SEND_CONTEXT_CHANGED_LABEL}.`, target: '[data-coverage-point="send"]' }] : []),
+    ...(pagesShown.pages.length > 0 ? [{ key: "pages", target: pagesPoint, sentence: pagesShown.pages.length > 1
+      ? `${pagesShown.pages.length} pages de ce métré sont déjà au devis.` : "1 page de ce métré est déjà au devis." }]
+      : pagesShown.unidentified > 0 ? [{ key: "unidentified", target: pagesPoint, sentence:
+        `${plural(pagesShown.unidentified, "ligne")} de ce métré sans plan ni page : non comparée${pagesShown.unidentified > 1 ? "s" : ""}.` }]
+        : []),
+    ...(pagesInEstimate.error ? [{ key: "pages-error", target: pagesPoint, sentence: "Vérification des pages déjà au devis indisponible." }] : []),
+    ...(unmeasuredQuantities.length > 0 ? [{ key: "unmeasured", target: '[data-coverage-point="unmeasured"]', sentence:
+      unmeasuredQuantities.length > 1 ? `${unmeasuredQuantities.length} quantités à vérifier.` : "1 quantité à vérifier." }] : []),
+    ...(unlinked > 0 ? [{ key: "unlinked", target: '[data-review-policy="unlinked"]',
+      sentence: `${plural(unlinked, "ligne sans rattachement chiffré", "lignes sans rattachement chiffré")} : contrôle recommandé.` }] : []),
+    ...(sourceGaps > 0 ? [{ key: "gaps", target: '[aria-label="Écarts entre les lectures"]',
+      sentence: `${plural(sourceGaps, "écart", "écarts")} entre les lectures vectorielle et ChatGPT.` }] : []),
+    ...(postsToCheck > 0 ? [{ key: "posts", target: '[aria-label="Postes à contrôler"]',
+      sentence: `${plural(postsToCheck, "poste du devis à contrôler", "postes du devis à contrôler")}.` }] : []),
+  ];
+  const coverageCount = targetedCoverageCount(coveragePoints);
+  // What stops the send offered here: the estimate table's blockers where the table send is offered; a plan sent item by
+  // item has another gesture (its own dialog checks it), so none of the table's stands beside it, but a member who only
+  // reads still reads why nothing is offered.
+  const sendBlocker = itemListSend.itemList ? (canEdit ? null : READ_ONLY_SENTENCE) : applyBlocker;
+  // A blocker that names the complete review links to it, at every width (the strip's link leaves a phone).
+  const blockerInReview = sendBlocker?.endsWith("dans la revue complète.") === true;
+  const notice = <>
+    {itemListSend.itemList ? (
+      <WorkspaceNote>
+        <span data-testid="item-send-review-notice">{itemListSend.notice}</span>
+        {/* The strip's « Revue complète » leaves a phone: the complete review stays one link away at every width. */}
+        <Link className="shrink-0 underline underline-offset-4 sm:hidden" href={reviewHref}>Ouvrir la revue complète</Link>
+      </WorkspaceNote>
+    ) : null}
+    {/* What stops the send, wherever its button is: one note, announced when it changes, empty (and out of sight) once
+        nothing does. What the member settles before sending is a warning, so it stays in « Plan seul » beside the
+        disabled send; a passing state (loading, saving) is neutral and leaves. */}
+    <WorkspaceNote id={SEND_STATUS_ID} tone={sendBlocker && !PASSING_SEND_STATES.has(sendBlocker) ? "warning" : "neutral"}
+      className={styles.quiet}>
+      {sendBlocker ? <>
+        <span className="min-w-0">{sendBlocker}</span>
+        {blockerInReview ? <Link className="shrink-0 underline underline-offset-4" href={reviewHref}>Ouvrir la revue complète</Link> : null}
+      </> : null}
+    </WorkspaceNote>
+    {returnReview && retainedLine ? (
+      <WorkspaceNote>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          {pendingRetention && retainedLine.is_verified && returnRow?.justification.length && !returnRow.needs_justification
+            ? <span>La contribution est justifiée. Le poste reste à retenir.</span>
+            : returnReview.reason === "justification_required" && <span>Le poste attend la justification de ses contributions.</span>}
+          {retainedLine.is_verified && returnRow?.needs_justification && !readOnly &&
+            <Button size="xs" variant="ghost" disabled={busy} onClick={async () => {
+              if (await decide(retainedLine, { is_verified: false }, "Ligne rouverte pour justification", retainedLine.rules_evaluated_at ?? null)) {
+                chooseReviewLine(retainedLine.id); setPinnedId(retainedLine.id);
+              }
+            }}>Rouvrir la contribution pour la justifier à nouveau</Button>}
+          {lineErrors[retainedLine.id] && current?.item.id !== retainedLine.id && <span role="alert" className="text-danger">{lineErrors[retainedLine.id]}</span>}
+          <Link className="underline underline-offset-4" href={takeoffItemDetailHref({ projectId, jobId, itemId: returnReview.item_id,
+            planKey: returnReview.plan_id, page: returnRow?.page, answerId: returnReview.answer_id, versionId: returnVersion ?? versionId })}>Revenir au poste</Link>
         </span>
-        {job ? (
-          <span className="flex items-center gap-2">
-            <Badge size="sm" variant={counts.all - counts.uncertain > 0 ? "danger" : "success"}>
-              {counts.all - counts.uncertain} rejetée{counts.all - counts.uncertain > 1 ? "s" : ""}
-            </Badge>
-            <Badge size="sm" variant={counts.uncertain > 0 ? "warning" : "neutral"}>
-              {counts.uncertain} incertaine{counts.uncertain > 1 ? "s" : ""}
-            </Badge>
-            {pendingRetention && <Badge size="sm" variant="warning">1 poste à retenir</Badge>}
-          </span>
-        ) : null}
-        <nav aria-label="Métré" className="ml-auto flex items-center gap-2">
-          <Link href={reviewHref} className={buttonVariants({ variant: "outline", size: "xs" })}>Revue complète</Link>
-          <Link href={`/dashboard/affaires/${projectId}/takeoff`} className={buttonVariants({ variant: "ghost", size: "xs" })}>Métrés</Link>
-        </nav>
-      </header>
-      {returnReview && retainedLine && <div className="space-y-1 border-b border-border px-4 py-2 text-sm">
-        {pendingRetention && retainedLine.is_verified && returnRow?.justification.length && !returnRow.needs_justification
-          ? <p role="status">La contribution est justifiée. Le poste reste à retenir.</p>
-          : returnReview.reason === "justification_required" && <p>Le poste attend la justification de ses contributions.</p>}
-        {retainedLine.is_verified && returnRow?.needs_justification && !readOnly &&
-          <Button size="sm" variant="outline" disabled={busy} onClick={async () => {
-            if (await decide(retainedLine, { is_verified: false }, "Ligne rouverte pour justification", retainedLine.rules_evaluated_at ?? null)) {
-              chooseReviewLine(retainedLine.id); setPinnedId(retainedLine.id);
-            }
-          }}>Rouvrir la contribution pour la justifier à nouveau</Button>}
-        {lineErrors[retainedLine.id] && current?.item.id !== retainedLine.id && <p role="alert">{lineErrors[retainedLine.id]}</p>}
-        <Link className="block underline" href={takeoffItemDetailHref({ projectId, jobId, itemId: returnReview.item_id,
-          planKey: returnReview.plan_id, page: returnRow?.page, answerId: returnReview.answer_id, versionId: returnVersion ?? versionId })}>Revenir au poste</Link>
-      </div>}
+      </WorkspaceNote>
+    ) : null}
+    {recovery.shown ? <WorkspaceNote><TakeoffRulesRecoveryNote recovery={recovery} /></WorkspaceNote> : null}
+    <TargetedReviewCoverageNote points={coveragePoints} onShow={showCoverage} />
+    {reviewContext.error ? <WorkspaceNote tone="danger">{reviewContext.error}</WorkspaceNote> : null}
+  </>;
+
+  // Its bands' headings under the panel's own: h3.
+  const coverage = (
+    <div className={styles.coverage}>
+      <div data-coverage-point="send"><TakeoffSendContextNotice context={sendContext} items={items} headingLevel={3} /></div>
       {job ? (
-        <TakeoffPagesAlreadyInEstimateBanner read={pagesInEstimate} items={items} applied={applied} className="mx-4 mt-2"
-          jobHref={(earlier) => takeoffReviewHref({ projectId, jobId: earlier.id, versionId: earlier.estimate_version_id })} />
+        <div data-coverage-point="pages">
+          <TakeoffPagesAlreadyInEstimateBanner read={pagesInEstimate} items={items} applied={applied} headingLevel={3}
+            jobHref={(earlier) => takeoffReviewHref({ projectId, jobId: earlier.id, versionId: earlier.estimate_version_id })} />
+        </div>
       ) : null}
-      <TakeoffSendContextNotice context={reviewContext.context?.send_context} items={items} className="mx-4 mt-2" />
-      <TakeoffReviewPolicyPanel items={items} providerMeta={providerMeta} context={reviewContext.context} error={reviewContext.error} hasDestination={versionId !== null}
-        onFocusItem={focusPlanItem} />
-      <TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} />
-      <TakeoffPageSurfaceBases items={items} busy={busy} readOnly={readOnly} onSave={saveSurfaceBasis} />
-      <TakeoffRulesRecovery jobId={jobId} items={items} disabled={readOnly || busy}
-        beginRevision={() => ++mutationRevision.current}
-        getRevision={() => mutationRevision.current}
-        onRefreshed={(detail) => { setItems(detail.items.data); setLineErrors({}); setDpgfRead((value) => value + 1); }} />
+      <div data-coverage-point="unmeasured"><TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} /></div>
+      {/* The amounts' error is a note of its own over the plan. */}
+      <TakeoffReviewPolicyPanel items={items} providerMeta={providerMeta} context={reviewContext.context} error={null}
+        hasDestination={versionId !== null} onFocusItem={focusPlanItem} />
+    </div>
+  );
 
-      <div className="flex min-h-0 flex-1 max-xl:flex-none max-xl:flex-col">
-        {leftOpen ? (
-          <aside aria-label="Lignes à revoir" className="flex w-[340px] shrink-0 flex-col border-r border-border bg-surface max-xl:w-full max-xl:border-r-0 max-xl:border-b">
-            <div className="flex h-10 shrink-0 items-center justify-between border-b border-border px-4">
-              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Lignes à revoir</span>
-              <IconButton label="Replier les lignes" size="icon-xs" variant="ghost" icon={<PanelLeftClose />} onClick={() => { setLeftOpen(false); rootRef.current?.focus(); }} />
-            </div>
-            <TargetedReviewFilterBar filters={filters} result={filtered} available={available} pricingPending={pricingPending}
-              large={pricing.large} largeToReview={facts.filter((line) => line.large).length} lots={lots} onChange={setFilters} />
-            {!readOnly ? <TargetedReviewBulkInclude displayed={displayedToInclude} estimated={estimatesToInclude}
-              disabled={busy} fallbackFocus={() => listRef.current} onInclude={includeSelection} /> : null}
-            {job && !versionId ? (
-              <p className="shrink-0 border-b border-border px-4 py-2 text-xs text-muted-foreground">
-                Un devis chiffré doit être rattaché au métré pour présélectionner des lignes.
-              </p>
-            ) : null}
-            {keptLine ? (
-              <p role="status" className="shrink-0 border-b border-border bg-warning-light px-4 py-2 text-xs text-foreground-secondary">
-                {`« ${keptLine.item.designation} » ne correspond pas aux filtres : elle reste affichée ${
-                  editingId === keptLine.item.id ? "pendant sa modification" : "tant qu’elle est ouverte"}.`}
-              </p>
-            ) : null}
-            {!job ? (
-              <p className="flex items-center gap-2 px-4 py-4 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des lignes…</p>
-            ) : pricingPending ? (
-              <p className="flex items-center gap-2 px-4 py-4 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des montants…</p>
-            ) : visible.length === 0 ? (
-              <p role="status" className="px-4 py-4 text-sm text-muted-foreground">
-                {counts.all === 0 ? "Aucune recommandation affichée. Vérifiez aussi la couverture du périmètre attendu." : "Aucune ligne pour ces filtres."}
-              </p>
-            ) : null}
-            <ul ref={listRef} role="listbox" aria-label="Lignes à trancher" tabIndex={0} aria-keyshortcuts="ArrowUp ArrowDown E V F2 I"
-              aria-activedescendant={current && !pricingPending ? `targeted-line-${current.item.id}` : undefined}
-              className="min-h-0 flex-1 divide-y divide-border-subtle overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-xl:max-h-72">
-              {visible.map((line) => {
-                const selected = line.item.id === selectedId;
-                const first = line.rule_failures[0];
-                const hypothesis = isUndecidedHypothesis(line.item);
-                return (
-                  <li key={line.item.id} id={`targeted-line-${line.item.id}`} role="option" aria-selected={selected}
-                    className={cn("cursor-pointer px-4 py-2 text-xs", selected ? "bg-primary/10" : "hover:bg-surface-subtle")}
-                    onClick={() => { chooseReviewLine(line.item.id); setDraft(null); focusList(); }}>
-                    <span className="flex items-start gap-2">
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-foreground" title={line.item.designation}>{line.item.designation}</span>
-                        {line.arrival ? <span className="block text-muted-foreground">{TARGETED_REVIEW_CATEGORY_LABELS[line.arrival.category]}</span> : null}
-                        <span className="block text-muted-foreground">
-                          {line.item.id === filtered.kept ? <Badge size="sm" variant="outline" className="mr-1">Hors filtres</Badge> : null}
-                          {contextChangedIds.has(line.item.id) ? <Badge size="sm" variant="warning" className="mr-1">{SEND_CONTEXT_CHANGED_LABEL}</Badge> : null}
-                          {line.arrival ? line.arrival.reason : first ? TAKEOFF_RULE_LABELS[first.rule]
-                            : hypothesis ? "Hypothèse non présélectionnée"
-                            : line.tier === "uncertain" ? (scaleWarnings.has(line.item.id) ? "Échelle du plan de détail" : "Confiance moyenne")
-                              : line.reasons.map((reason) => APPLY_GUARD_REASON_LABELS[reason]).join(" · ")}
-                          {line.rule_failures.length > 1 ? ` + ${line.rule_failures.length - 1}` : ""}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-right">
-                        <span className="block font-mono tabular-nums text-foreground">
-                          {reviewQuantityInput(line.item) === "" ? "À saisir" : `${quantityText(line.item.quantity)} ${line.item.unit}`}
-                        </span>
-                        {saving.has(line.item.id) ? <Spinner aria-label="Enregistrement" className="ml-auto size-3" />
-                          : <Badge size="sm" variant={line.tier === "rejected" ? "danger" : "warning"}>{line.tier === "rejected" ? "Rejetée" : line.arrival ? "À inclure" : hypothesis ? "Hypothèse" : "Incertaine"}</Badge>}
-                      </span>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="shrink-0 space-y-2 border-t border-border bg-surface p-4">
-              <p className="text-micro text-muted-foreground">
-                <Kbd>↑</Kbd><Kbd>↓</Kbd> ligne · <Kbd>E</Kbd> exclure · <Kbd>F2</Kbd> corriger · <Kbd>V</Kbd> accepter · <Kbd>Échap</Kbd> annuler
-              </p>
-              <Button className="w-full" size="lg" disabled={applyBlocker !== null} onClick={() => {
-                if (itemListSend.itemList) { itemListSend.open(); return; }
-                apply.setError(null); setWizardOpen(true);
-              }}>
-                Envoyer au tableau de chiffrage
-              </Button>
-              <p role="status" className="text-xs text-muted-foreground">
-                {!versionId && <><strong>{TAKEOFF_CROSS_JOB_COMPARISON_LABEL}</strong>{" · "}</>}
-                {applyBlocker ?? (versionId ? "Choisissez la section et vérifiez l’aperçu d’impact ; contrôlez aussi le périmètre attendu."
-                  : `${TAKEOFF_COMPARISON_DEFERRED} L’aperçu de l’envoi choisit la destination et y vérifie les doublons entre métrés.`)}
-              </p>
-            </div>
-          </aside>
-        ) : (
-          <div className="flex w-10 shrink-0 flex-col items-center border-r border-border bg-surface pt-1 max-xl:w-full max-xl:items-end max-xl:border-r-0 max-xl:border-b max-xl:px-4">
-            <IconButton label="Déplier les lignes" size="icon-xs" variant="ghost" icon={<PanelLeftOpen />} onClick={() => { setLeftOpen(true); requestFocusList(); }} />
-          </div>
-        )}
+  const lines = (
+    <TargetedReviewLines lines={visible} selectedId={selectedId} keptId={filtered.kept} saving={saving} contextChangedIds={contextChangedIds}
+      detailScaleIds={detailScaleIds} listRef={attachList} onListKeyDown={onListKeyDown}
+      status={!job ? "job" : pricingPending ? "pricing" : visible.length > 0 ? null : counts.all === 0 ? "empty" : "filtered"}
+      onChoose={(itemId) => {
+        chooseReviewLine(itemId); setDraft(null); focusList();
+        if (panels.layout === "overlay") panels.set("poste", true);
+      }}
+      filters={<TargetedReviewFilterBar filters={filters} result={filtered} available={available} pricingPending={pricingPending}
+        large={pricing.large} largeToReview={facts.filter((line) => line.large).length} lots={lots} onChange={setFilters} />}
+      tools={<>
+        <TakeoffPageSurfaceBases items={items} busy={busy} readOnly={readOnly} onSave={saveSurfaceBasis} />
+        {!readOnly ? <TargetedReviewBulkInclude displayed={displayedToInclude} estimated={estimatesToInclude}
+          disabled={busy} fallbackFocus={workTarget} onInclude={includeSelection} /> : null}
+        {job && !versionId ? (
+          <p className="m-0 text-xs text-muted-foreground">Un devis chiffré doit être rattaché au métré pour présélectionner des lignes.</p>
+        ) : null}
+        {keptLine ? (
+          <p role="status" className="m-0 text-xs text-muted-foreground">
+            {`« ${keptLine.item.designation} » ne correspond pas aux filtres : elle reste affichée ${
+              editingId === keptLine.item.id ? "pendant sa modification" : "tant qu’elle est ouverte"}.`}
+          </p>
+        ) : null}
+      </>}
+      // What the sending to the estimate table asks for once nothing blocks it (what blocks it is the note over the
+      // plan). An affaire without a version reads where its comparison happens whether or not something blocks: that
+      // holds either way. A plan sent item by item has its own note instead.
+      foot={itemListSend.itemList || (applyBlocker && versionId) ? null : (
+        <p className="m-0 text-xs text-muted-foreground">
+          {versionId ? "Choisissez la section et vérifiez l’aperçu d’impact ; contrôlez aussi le périmètre attendu." : <>
+            <strong className="font-medium text-foreground-secondary">{TAKEOFF_CROSS_JOB_COMPARISON_LABEL}</strong>
+            {` · ${TAKEOFF_COMPARISON_DEFERRED} L’aperçu de l’envoi choisit la destination et y vérifie les doublons entre métrés.`}
+          </>}
+        </p>
+      )} />
+  );
 
-        <main aria-label="Plan et lecture vectorielle" className="flex min-w-0 flex-1 flex-col max-xl:flex-none">
-          <div className="flex min-h-10 shrink-0 items-center gap-2 border-b border-border bg-surface px-4 py-2 text-xs text-muted-foreground">
-            {current ? (
-              <span className="min-w-0 truncate">
-                <span className="font-medium text-foreground">{current.item.designation}</span>
-                {current.item.source_file_name ? ` · ${current.item.source_file_name}` : ""}
-                {current.item.source_page !== null ? ` · p. ${current.item.source_page}` : ""}
-              </span>
-            ) : <span>Aucune ligne choisie.</span>}
-          </div>
-          <div className="min-h-0 flex-1">
-            {level === "C" ? (
-              <LazyTakeoffVectorViewer key={jobId} jobId={jobId} planSetId={job?.plan_set_id ?? null} focusItemIds={focusIds} attestedPlan={!versionId}
-                editDeductions={!readOnly} initialSurfaceId={searchParams.get("surface")}
-                surfaceReportTarget={returnReview && returnRow?.id && postSurfaceId ? {
-                  surfaceId: postSurfaceId, answerId: returnReview.answer_id, contributionId: returnRow.id,
-                } : undefined}
-                reviewQuery={writeTargetedReviewFilters(new URLSearchParams(searchParams.toString()), filters).toString()}
-                surfaceLabels={items} focusRevision={focusRevision} onLocateSurface={(itemId) => focusPlanItem(itemId, true)}
-                fill
-                calibrationDisabled={busy}
-                onCalibrationSaved={!readOnly ? async () => {
-                  const detail = await fetchTakeoffJobWithAllItems(jobId);
-                  mutationRevision.current += 1;
-                  setItems(detail.items.data);
-                  setDpgfRead(value => value + 1);
-                } : undefined} />
-            ) : (
-              <p className="flex h-full items-center justify-center px-8 text-center text-sm text-muted-foreground max-xl:py-6">
-                {job ? "Pas de lecture vectorielle pour ce niveau : la preuve se trouve dans le panneau de décision." : null}
-              </p>
-            )}
-          </div>
-        </main>
+  const decision = <>
+    <TargetedReviewDecision line={current} loaded={loaded} fromMeasure={!!answerId && !!contribution} level={level} guidance={guidance}
+      acceptance={acceptance} detailScaleWarnings={current ? scaleWarnings.get(current.item.id) : undefined}
+      busy={busy} readOnly={readOnly} showSourceEvidence={versionId === null} error={current ? lineErrors[current.item.id] ?? null : null} jobId={jobId}
+      draft={current && draft?.itemId === current.item.id ? draft.text : null} quantityRef={quantityRef}
+      onDraft={(text) => { if (current) setDraft({ itemId: current.item.id, text }); }}
+      onCancelEntry={() => { entryFocus.current = null; setDraft(null); focusList(); }}
+      onLeaveEntry={(text) => { if (current && text === reviewQuantityInput(current.item)) setDraft(null); }}
+      onSaveUnit={(unit) => current ? decide(current.item, { unit }, "Unité corrigée") : Promise.resolve(false)}
+      onCommit={commitQuantity} onStartEntry={() => startEntry(null)}
+      onExclude={() => openExclusion(guidance?.remove_line ? duplicateExclusionReason(guidance) : "", guidance?.remove_line === true)}
+      onAccept={() => { accept(); focusList(); }}
+      onInclude={() => { include(); focusList(); }}
+      onReduce={(to, reductionTarget) => {
+        if (!current) return;
+        // A reduced quantity to enter is entered too: with what it rests on (TI-686 D12).
+        if (hasToEnter(current.item)) {
+          setPendingEntry({ itemId: current.item.id, quantity: to, done: "Longueur retirée",
+            expectedEvaluation: current.item.rules_evaluated_at ?? null, reductionTarget });
+          return;
+        }
+        focusList();
+        void decide(current.item, { quantity: to, reduction_target: reductionTarget }, "Longueur retirée", current.item.rules_evaluated_at ?? null);
+      }}
+      onSelectPartner={(itemId) => { focusPlanItem(itemId); focusList(); }}
+      partnerListed={(itemId) => review.lines.some((line) => line.item.id === itemId)}
+      partnerHref={targetedHref} />
+  </>;
 
-        {rightOpen ? (
-          <>
-            <div role="separator" aria-orientation="vertical" aria-label="Largeur du détail" tabIndex={0}
-              aria-valuenow={Math.round(rightWidth)} aria-valuemin={RIGHT_MIN} aria-valuemax={rightMax}
-              className="hidden w-1.5 shrink-0 cursor-col-resize bg-border hover:bg-primary/40 focus-visible:bg-primary/60 focus-visible:outline-none xl:block"
-              onPointerDown={(event) => {
-                event.currentTarget.setPointerCapture(event.pointerId);
-                resize.current = { x: event.clientX, width: rightWidth };
-              }}
-              onPointerMove={(event) => { if (resize.current) setRightWidth(clampRight(resize.current.width - (event.clientX - resize.current.x))); }}
-              onPointerUp={() => { resize.current = null; }}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowLeft") { event.preventDefault(); setRightWidth((value) => clampRight(value + 40)); }
-                if (event.key === "ArrowRight") { event.preventDefault(); setRightWidth((value) => clampRight(value - 40)); }
-              }} />
-            <section aria-label="Décision sur la ligne"
-              className="flex w-full min-w-0 shrink-0 flex-col bg-surface max-xl:border-t max-xl:border-border xl:w-(--decision-width)"
-              style={{ "--decision-width": `${rightWidth}px` } as CSSProperties}>
-              <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-4">
-                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Décision</span>
-                <IconButton label="Replier le détail" size="icon-xs" variant="ghost" icon={<PanelRightClose />} className="ml-auto" onClick={() => { setRightOpen(false); focusList(); }} />
-              </div>
-              {current ? (
-                <LineDecision key={current.item.id} fromMeasure={!!answerId && !!contribution} line={current} level={level} guidance={guidance} acceptance={acceptance}
-                  detailScaleWarnings={scaleWarnings.get(current.item.id)}
-                  busy={busy} readOnly={readOnly} showSourceEvidence={versionId === null} error={lineErrors[current.item.id] ?? null} jobId={jobId}
-                  draft={draft?.itemId === current.item.id ? draft.text : null} quantityRef={quantityRef}
-                  onDraft={(text) => setDraft({ itemId: current.item.id, text })}
-                  onCancelEntry={() => { entryFocus.current = null; setDraft(null); focusList(); }}
-                  onLeaveEntry={(text) => { if (text === reviewQuantityInput(current.item)) setDraft(null); }}
-                  onSaveUnit={(unit) => decide(current.item, { unit }, "Unité corrigée")}
-                  onCommit={commitQuantity} onStartEntry={() => startEntry(null)}
-                  onExclude={() => openExclusion(guidance?.remove_line ? duplicateExclusionReason(guidance) : "", guidance?.remove_line === true)}
-                  onAccept={() => { accept(); focusList(); }}
-                  onInclude={() => { include(); focusList(); }}
-                  onReduce={(to, reductionTarget) => {
-                    // A reduced quantity to enter is entered too: with what it rests on (TI-686 D12).
-                    if (hasToEnter(current.item)) {
-                      setPendingEntry({ itemId: current.item.id, quantity: to, done: "Longueur retirée",
-                        expectedEvaluation: current.item.rules_evaluated_at ?? null, reductionTarget });
-                      return;
-                    }
-                    focusList();
-                    void decide(current.item, { quantity: to, reduction_target: reductionTarget }, "Longueur retirée", current.item.rules_evaluated_at ?? null);
-                  }}
-                  onSelectPartner={(itemId) => { focusPlanItem(itemId); focusList(); }}
-                  partnerListed={(itemId) => review.lines.some((line) => line.item.id === itemId)}
-                  partnerHref={targetedHref} />
-              ) : (
-                <p className="px-4 py-4 text-sm text-muted-foreground">{job ? "Choisissez une ligne à revoir." : null}</p>
-              )}
-            </section>
-          </>
-        ) : (
-          <div className="flex w-10 shrink-0 flex-col items-center border-l border-border bg-surface pt-1 max-xl:w-full max-xl:items-end max-xl:border-l-0 max-xl:border-t max-xl:px-4">
-            <IconButton label="Déplier le détail" size="icon-xs" variant="ghost" icon={<PanelRightOpen />} onClick={() => { setRightOpen(true); focusList(); }} />
-          </div>
-        )}
-      </div>
+  const linesCount = job && !pricingPending ? visible.length : null;
+  const ownFrame = (canvas: string | null, withLines: boolean) => (
+    <TargetedReviewWorkspace panels={panels} strip={strip} notice={notice} linesCount={linesCount} endResize={endResize}
+      lines={withLines ? lines : <p className="m-0 text-sm text-muted-foreground">Chargement des lignes…</p>}
+      coverage={coverage} coverageCount={coverageCount} decision={decision} canvas={canvas} />
+  );
+
+  return (
+    <div ref={rootRef} tabIndex={-1} className={styles.root}>
+      {/* The line the arrows reach, said wherever the focus is: never inside « Décision », which a sheet may fold. */}
+      <p role="status" className="sr-only">{lineAnnouncement}</p>
+      {level === "C" ? (
+        // The lines wait for the reading's frame rather than mount twice: the keys and the address follow one list.
+        <Suspense fallback={ownFrame("Chargement de la lecture vectorielle…", false)}>
+          <TakeoffVectorViewer key={jobId} jobId={jobId} planSetId={job?.plan_set_id ?? null} focusItemIds={focusIds} attestedPlan={!versionId}
+            editDeductions={!readOnly} initialSurfaceId={searchParams.get("surface")}
+            surfaceReportTarget={returnReview && returnRow?.id && postSurfaceId ? {
+              surfaceId: postSurfaceId, answerId: returnReview.answer_id, contributionId: returnRow.id,
+            } : undefined}
+            reviewQuery={writeTargetedReviewFilters(new URLSearchParams(searchParams.toString()), filters).toString()}
+            surfaceLabels={items} focusRevision={focusRevision}
+            // A zone located from the surfaces' report shows its deductions, which live in the settings.
+            onLocateSurface={(itemId) => { focusPlanItem(itemId, true); setPanel("settings", true); }}
+            calibrationDisabled={busy}
+            onCalibrationSaved={!readOnly ? async () => {
+              const detail = await fetchTakeoffJobWithAllItems(jobId);
+              mutationRevision.current += 1;
+              setItems(detail.items.data);
+              setDpgfRead(value => value + 1);
+            } : undefined}
+            workshop={{ root: rootRef, postLabel: current?.item.designation ?? "", panels, topEnd: strip, notice,
+              posts: lines, poste: decision, endResize, noLocation: current ? NO_LOCATION : null,
+              names: { posts: { title: TARGETED_LINES_TITLE, count: linesCount ?? undefined },
+                poste: { title: TARGETED_DECISION_TITLE, landmark: "complementary" } },
+              startPanels: [{ title: TARGETED_COVERAGE_TITLE, count: coverageCount, control: panels.control("coverage"),
+                children: coverage }] }} />
+        </Suspense>
+      ) : ownFrame(job ? "Pas de lecture vectorielle pour ce niveau : la preuve se trouve dans le panneau de décision." : null, true)}
 
       {justifiedItem ? (
         <VerificationJustificationDialog item={justifiedItem} busy={busy} error={lineErrors[justifiedItem.id] ?? null}
@@ -946,6 +930,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           }} />
       ) : null}
 
+      {itemListSend.dialog}
       {wizardOpen && job && !versionId ? (
         <TakeoffSendDialog open={wizardOpen} jobId={jobId} isAdmin={isAdmin} jobLevel={level} onOpenChange={setWizardOpen}
           onSent={handleApplied} />
@@ -959,288 +944,6 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           sourceFileName={job.source_file_name} jobLevel={level} confidenceThreshold={threshold} isAdmin={isAdmin}
           onReturnToReview={() => setWizardOpen(false)} dpgfReviewHref={takeoffReviewHref({ projectId, jobId, versionId, reviewMode: "production", view: "dpgf" })} />
       ) : null}
-    </div>
-  );
-}
-
-type LineDecisionProps = {
-  fromMeasure: boolean;
-  line: Line;
-  level: string | null;
-  guidance: ZoneOverlapGuidance | null;
-  acceptance: ReturnType<typeof acceptanceOf> | null;
-  detailScaleWarnings?: DetailScaleWarning["details"];
-  busy: boolean;
-  readOnly: boolean;
-  showSourceEvidence: boolean;
-  error: string | null;
-  jobId: string;
-  draft: string | null;
-  quantityRef: React.RefObject<HTMLInputElement | null>;
-  onDraft: (text: string) => void;
-  onCancelEntry: () => void;
-  /** The field lost the focus: an entry left unchanged ends (a field passed through by Tab keeps nothing). */
-  onLeaveEntry: (text: string) => void;
-  onSaveUnit: (unit: string) => Promise<boolean>;
-  onCommit: () => void;
-  onStartEntry: () => void;
-  onExclude: () => void;
-  onAccept: () => void;
-  /** Includes the selected line without accepting its controls. */
-  onInclude: () => void;
-  onReduce: (quantity: number, target: QuantityReductionTarget) => void;
-  onSelectPartner: (itemId: string) => void;
-  partnerListed: (itemId: string) => boolean;
-  partnerHref: (jobId: string, itemId: string) => string;
-};
-
-function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailScaleWarnings, busy, readOnly, showSourceEvidence, error, jobId, draft, quantityRef, onDraft, onCancelEntry,
-  onLeaveEntry, onSaveUnit, onCommit, onStartEntry, onExclude, onAccept, onInclude, onReduce, onSelectPartner, partnerListed, partnerHref }: Readonly<LineDecisionProps>) {
-  const { item } = line;
-  const toEnter = line.rule_failures.some((failure) => failure.rule === "non_observable") || hasToEnter(item);
-  const equipped = requiresEquippedSurface(item);
-  const quantity = reviewQuantityInput(item);
-  const otherReasons = line.reasons.filter((reason) => reason !== "rule_failed");
-  const hypothesis = isUndecidedHypothesis(item);
-  const alternative = isUnselectedVectorReading(item);
-  // A reading not retained is excluded: nothing of it is counted, so no coverage is asked of it.
-  const coverage = alternative ? null : zoneCoverageGuidance(item);
-  const disabled = busy || readOnly;
-  const confidence = lineConfidence(item);
-  // The failed rules are shown below with their reason; the confidence lists the others (the doubts of its reading).
-  const confidenceReasons = confidence.reasons.filter(reason => !line.rule_failures.some(failure => failure.reason === reason)
-    && !item.rule_results?.some(failure => failure.code === "AREA_PRINTED_BASIS_TO_DECLARE" && failure.reason === reason));
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 text-sm max-xl:wrap-anywhere">
-        <div className="space-y-1">
-          <h2 className="text-base font-semibold text-foreground">{item.designation}</h2>
-          <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <Badge size="sm" variant={line.tier === "rejected" ? "danger" : "warning"}>{line.tier === "rejected" ? "Rejetée" : line.arrival ? "À inclure" : hypothesis ? "Hypothèse" : "Incertaine"}</Badge>
-            {line.arrival ? <span>{TARGETED_REVIEW_CATEGORY_LABELS[line.arrival.category]}</span> : null}
-            <span>Confiance {({ high: "élevée", medium: "moyenne", low: "faible" } as const)[confidence.level]}</span>
-            {item.source_page !== null ? <span>· p. {item.source_page}</span> : null}
-            {item.is_verified ? <Badge size="sm" variant="info">Acceptée</Badge> : null}
-          </p>
-          {confidenceReasons.length > 0 ? (
-            <ul aria-label="Raisons du niveau de confiance" className="list-disc space-y-1 pl-6 text-xs text-foreground-secondary">
-              {confidenceReasons.map((reason) => <li key={reason}>{reason}</li>)}
-            </ul>
-          ) : null}
-          {showSourceEvidence && item.evidence ? <p className="text-xs text-foreground-secondary">{item.evidence}</p> : null}
-        </div>
-
-        <div className="space-y-1">
-          <label htmlFor={`targeted-quantity-${item.id}`} className="text-xs font-medium text-foreground-secondary">
-            {equipped ? "Surface réellement équipée" : toEnter ? "Quantité à saisir" : "Quantité"}
-          </label>
-          <div className="flex items-center gap-2 max-sm:flex-wrap">
-            <Input id={`targeted-quantity-${item.id}`} ref={quantityRef} size="sm" inputMode="decimal" className="w-32 font-mono tabular-nums"
-              value={draft ?? quantity} readOnly={draft === null || disabled} aria-describedby={`targeted-quantity-hint-${item.id}`}
-              onFocus={() => { if (draft === null && !disabled) onStartEntry(); }}
-              onChange={(event) => onDraft(event.target.value)}
-              onBlur={(event) => onLeaveEntry(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-                if (event.key === "Enter") { event.preventDefault(); onCommit(); }
-                if (event.key === "Escape") { event.preventDefault(); onCancelEntry(); }
-              }} />
-            <TargetedReviewUnit designation={item.designation} unit={item.unit} busy={busy} error={error} save={onSaveUnit}
-              disabled={disabled || (draft !== null && draft !== quantity)} />
-            {/* Pressing it keeps the focus in the field: its blur would end an unchanged entry before the click (Codex #162). */}
-            {draft !== null ? (
-              <Button size="xs" onMouseDown={(event) => event.preventDefault()} onClick={onCommit} disabled={disabled} aria-keyshortcuts="Enter">
-                Enregistrer<Kbd>Entrée</Kbd>
-              </Button>
-            ) : null}
-          </div>
-          {item.quantity_entry_category ? (
-            <p className="text-xs text-foreground-secondary">{`Saisie : ${quantityEntryLabel(item.quantity_entry_category, item.quantity_entry_note)}`}</p>
-          ) : null}
-          <p id={`targeted-quantity-hint-${item.id}`} className="text-xs text-muted-foreground">
-            {equipped
-              ? "Saisissez la surface réellement équipée, puis indiquez le document ou le calcul qui la justifie."
-              : toEnter
-              ? "Le plan ne montre pas cette quantité : saisissez-la ou confirmez celle-ci (Entrée), puis dites ce qui la fonde. Accepter (V) ne la règle pas."
-              : item.rules_stale
-                ? "Règles à recalculer : Entrée, même sans changer la quantité, relance le calcul."
-                : "Saisie directe (un chiffre) ou F2, puis Entrée ; Échap annule. Les règles sont recalculées à l’enregistrement."}
-          </p>
-        </div>
-
-        <section aria-label="Raisons" className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Raisons</h3>
-          {detailScaleWarnings?.length ? (
-            <Alert variant="warning">
-              <AlertTitle>Échelle du plan de détail</AlertTitle>
-              <ul className="mt-1 space-y-1 break-words">
-                {detailScaleWarnings.map(({ file_name, page, reason }) => (
-                  <li key={JSON.stringify([file_name, page, reason])}>
-                    {file_name} (p. {page}) · {reason === "no_scale" ? "Échelle manquante" : "Échelle ambiguë (plusieurs échelles lues)"}
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-1">Vous pouvez poursuivre la revue et appliquer le métré au devis.</p>
-            </Alert>
-          ) : null}
-          {line.arrival || hypothesis || alternative ? (
-            <p className="text-foreground-secondary">{line.arrival?.reason ?? (item.exclusion_reason ? exclusionReasonText(item.exclusion_reason) : null)}</p>
-          ) : line.tier === "uncertain" && !detailScaleWarnings?.length ? (
-            <p className="text-foreground-secondary">Confiance moyenne : contrôlez la ligne, puis acceptez-la (V) ou corrigez-la.</p>
-          ) : null}
-          {otherReasons.map((reason) => (
-            <p key={reason} className="text-foreground-secondary">{APPLY_GUARD_REASON_LABELS[reason]}</p>
-          ))}
-          <ul className="space-y-2">
-            {line.rule_failures.map((failure) => (
-              <li key={failure.rule} className="rounded-control border border-danger-border bg-danger-light px-2 py-2">
-                <p className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium text-foreground">{TAKEOFF_RULE_LABELS[failure.rule]}</span>
-                  {!fromMeasure && <code className="rounded-tag bg-surface px-1 font-mono text-micro text-muted-foreground">{failure.code}</code>}
-                </p>
-                <p className="mt-1 text-xs text-foreground-secondary">{failure.reason}</p>
-                <p className="mt-1 text-micro text-muted-foreground">{alternative ? "Lecture non retenue au devis." : failure.acceptable
-                  ? acceptanceReasonRule(failure) ? "Accepter (V) exige un motif." : "Accepter (V) lève cet échec."
-                  : failure.code === "DN_NETWORK_MATERIAL_BLOCKED" ? "Bloqué : V ne lève pas cet échec. Forçage administrateur uniquement."
-                    : failure.code === "SCALE_DIMENSION_SCOPE_UNLOCATED" ? "Surface à situer sur le plan pour retenir la quantité."
-                    : "À saisir : accepter (V) ne lève pas cet échec."}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        {guidance && guidance.kind !== "resolved" ? (
-          <section aria-label="Doublon entre zones" className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Doublon entre zones</h3>
-            {guidance.stale ? (
-              <p role="status" className="text-xs text-warning">
-                Règles à recalculer : ce doublon a peut-être déjà été réglé (longueur retirée, ligne exclue). Rien n’est proposé avant le nouveau calcul.
-              </p>
-            ) : null}
-            {guidance.kind === "unregistered" ? (
-              <p className="text-xs text-foreground-secondary">Les plans du niveau ne se superposent pas : aucun tronçon commun n’a pu être mesuré. Acceptez la ligne (V) une fois vérifiée, ou excluez-la.</p>
-            ) : (
-              <p className="text-foreground-secondary">
-                {guidance.kind === "candidate" ? "Longueur commune à comparer" : guidance.kind !== "pair" ? "Longueur dessinée par les autres lignes"
-                  : guidance.reduction_uncertain || guidance.partners.some((partner) => partner.differs) ? "Longueur dessinée au même endroit" : "Longueur comptée deux fois"} :{" "}
-                <span className="font-mono font-semibold tabular-nums text-foreground">{metres(guidance.overlap_m ?? 0)}</span>
-              </p>
-            )}
-            {guidance.kind !== "unregistered" && guidance.partners.some((partner) => partner.differs) ? (
-              <p className="text-xs text-foreground-secondary">
-                Une autre page dessine ce tronçon au même endroit avec une autre lecture : même tronçon mal lu sur l’une des pages,
-                ou deux tuyaux distincts. {alternative ? "Comparez les tracés avant de retenir cette lecture."
-                  : "Corrigez ou excluez la ligne mal lue ; si ce sont deux tuyaux, acceptez (V) une fois vérifié."}
-              </p>
-            ) : null}
-            {guidance.kind !== "unregistered" && guidance.kind !== "candidate" && !guidance.reduction_uncertain && guidance.partners.some((partner) => partner.plan === "enlarged") ? (
-              <p className="text-xs text-foreground-secondary">
-                Cette ligne est sur le plan d’ensemble : le plan agrandi fait foi dans son périmètre. La longueur
-                commune se retire de cette ligne, pas de celle du plan agrandi.
-              </p>
-            ) : null}
-            {guidance.kind !== "unregistered" && guidance.kind !== "candidate" && guidance.partners.some((partner) => partner.plan === "overview") ? (
-              <p className="text-xs text-foreground-secondary">
-                Cette ligne est sur le plan agrandi, qui fait foi dans son périmètre : la correction revient à la
-                ligne du plan d’ensemble.
-              </p>
-            ) : null}
-            {guidance.kind === "candidate" ? <p className="text-xs text-foreground-secondary">Lecture non retenue : comparez les plans avant d’inclure cette ligne dans le devis.</p> : null}
-            {guidance.partners.length > 0 ? (
-              <ul aria-label="Lignes des autres zones" className="space-y-1">
-                {guidance.partners.map((partner) => (
-                  <li key={partner.item_id} className="flex items-center gap-2 rounded-control border border-border px-2 py-1 text-xs">
-                    <Badge size="sm" variant="outline">{partner.zone ?? "Autre page"}</Badge>
-                    <span className="min-w-0 flex-1 truncate" title={partner.designation}>{partner.designation}</span>
-                    {partner.plan ? <Badge size="sm" variant="outline">{partner.plan === "enlarged" ? "Plan agrandi" : "Plan d’ensemble"}</Badge> : null}
-                    {partner.differs ? (
-                      <Badge size="sm" variant="warning">
-                        Lu autrement : {partner.differs.map((difference) => ZONE_OVERLAP_DIFFERENCE_LABELS[difference]).join(", ")}
-                      </Badge>
-                    ) : null}
-                    <span className="shrink-0 font-mono tabular-nums">{metres(partner.overlap_m)}</span>
-                    {partner.job_id === jobId ? (
-                      partnerListed(partner.item_id)
-                        ? <Button size="xs" variant="link" onClick={() => onSelectPartner(partner.item_id)}>Voir</Button>
-                        : <span className="shrink-0 text-muted-foreground">Hors de cette liste</span>
-                    ) : (
-                      <Link href={partnerHref(partner.job_id, partner.item_id)} className="shrink-0 text-primary underline-offset-4 hover:underline">
-                        Ouvrir {partner.zone ?? "l’autre zone"}
-                      </Link>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {guidance.reduction_uncertain ? (
-              <p className="text-xs text-foreground-secondary">Vérifiez les quantités des lignes concernées : une réduction enregistrée peut déjà couvrir cette longueur.</p>
-            ) : guidance.kind === "group" ? (
-              <p className="text-xs text-foreground-secondary">
-                Groupe de {guidance.group_size} lignes : une correction de quantité ne règle pas un groupe. Chaque ligne se tranche :
-                {guidance.remove_line
-                  ? " celle-ci est entièrement dessinée sur d’autres zones, retirez-la du métré."
-                  : ` ${metres(guidance.own_m ?? 0)} de celle-ci ne sont dessinés sur aucune autre zone : ne l’excluez pas, acceptez-la (V) une fois vérifiée.`}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap gap-2">
-              {guidance.reduce_to !== null && guidance.reduction_target ? (
-                <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onReduce(guidance.reduce_to!, guidance.reduction_target!)}>
-                  Retirer {metres(guidance.overlap_m ?? 0)} (→ {quantityText(guidance.reduce_to)} {item.unit})
-                </Button>
-              ) : null}
-              {guidance.remove_line ? (
-                <Button size="sm" variant="secondary" disabled={disabled} onClick={onExclude} aria-keyshortcuts="E">Retirer la ligne<Kbd>E</Kbd></Button>
-              ) : null}
-            </div>
-          </section>
-        ) : null}
-
-        {coverage ? (
-          <section aria-label="Couverture des plans agrandis" className="space-y-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Couverture des plans agrandis</h3>
-            {coverage.stale ? (
-              <p role="status" className="text-xs text-warning">Règles à recalculer : rien n’est proposé avant le nouveau calcul.</p>
-            ) : null}
-            <p className="text-foreground-secondary">
-              Longueur encore comptée que le plan agrandi ne dessine pas :{" "}
-              <span className="font-mono font-semibold tabular-nums text-foreground">{metres(coverage.uncovered_m)}</span>
-            </p>
-            <p className="text-xs text-foreground-secondary">
-              Cette ligne est sur le plan d’ensemble : à indice cohérent, le plan agrandi fait foi dans son périmètre. Retirez cette
-              longueur si le tronçon n’existe pas ; acceptez (V) la ligne s’il existe et manque au plan agrandi.
-                {coverage.whole ? " Rien ne resterait de cette ligne : excluez-la si le tronçon n’existe pas." : ""}
-            </p>
-            {coverage.reduce_to !== null && coverage.reduction_target ? (
-              <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onReduce(coverage.reduce_to!, coverage.reduction_target!)}>
-                Retirer {metres(coverage.uncovered_m)} (→ {quantityText(coverage.reduce_to)} {item.unit})
-              </Button>
-            ) : null}
-          </section>
-        ) : null}
-
-        {!fromMeasure && <details className="text-xs">
-          <summary className="cursor-pointer text-muted-foreground">Résultats des règles (JSON)</summary>
-          <pre className="mt-1 max-h-64 overflow-auto rounded-control border border-border bg-surface-subtle p-2 font-mono text-micro leading-snug">
-            {JSON.stringify({ rule_results: item.rule_results ?? [], rules_stale: item.rules_stale ?? false, rules_evaluated_at: item.rules_evaluated_at ?? null }, null, 2)}
-          </pre>
-        </details>}
-      </div>
-
-      <div className="shrink-0 space-y-2 border-t border-border bg-surface p-4">
-        {error ? <Alert variant="danger" className="px-4 py-2 text-xs">{error}</Alert> : null}
-        {readOnly ? <p className="text-xs text-muted-foreground">Ce métré est accessible en lecture seule.</p> : null}
-        <div role="toolbar" aria-label="Décisions" className="flex flex-wrap gap-2">
-          <Button size="sm" variant="danger" disabled={disabled} onClick={onExclude} aria-keyshortcuts="E">Exclure<Kbd>E</Kbd></Button>
-          <Button size="sm" variant="outline" disabled={disabled} onClick={onStartEntry} aria-keyshortcuts="F2">{toEnter ? "Saisir" : "Corriger"}<Kbd>F2</Kbd></Button>
-          {(line.arrival || hypothesis || alternative) && !toEnter ? (
-            <Button size="sm" variant="secondary" disabled={disabled} onClick={onInclude} aria-keyshortcuts="I">Inclure<Kbd>I</Kbd></Button>
-          ) : null}
-          <Button size="sm" variant="primary" disabled={disabled || !acceptance?.enabled} onClick={onAccept} aria-keyshortcuts="V">Accepter<Kbd>V</Kbd></Button>
-        </div>
-        {acceptance && !acceptance.enabled && acceptance.reason && level !== null ? (
-          <p className="text-xs text-muted-foreground">{acceptance.reason}</p>
-        ) : null}
-      </div>
     </div>
   );
 }

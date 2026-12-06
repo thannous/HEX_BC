@@ -120,7 +120,8 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   const decision = ui.screen.getByRole("region", "Décision sur la ligne");
   await expect(decision.getByRole("heading", "ARMY worker pipe", { exact: true })).toBeVisible();
   await expect(decision.getByText("Pipe row, page 1", { exact: true })).toBeVisible();
-  await expect(decision.getByText("· p. 1", { exact: true })).toBeVisible();
+  // The page is one of the decision's facts.
+  await expect(decision.getByText("p. 1", { exact: true })).toBeVisible();
   const targetedScreenshot = await ui.app.screenshot("takeoff-affaire-targeted-review");
   await decision.getByRole("button", /^Inclure/).click();
   await expect(ui.screen.getByText("Ligne incluse", { exact: true })).toBeVisible();
@@ -136,9 +137,10 @@ armyTest("TKAW01 an affaire without a version reviews the controlled worker's me
   await expect(quantity.getByText("p. 1", { exact: true })).toBeVisible();
   await ui.screen.getByRole("tab", "Validation : Exceptions et couverture", { exact: true }).click();
   await ui.screen.getByRole("button", "Tous les signaux", { exact: true }).click();
-  const proof = ui.screen.getByRole("article", "ARMY worker pipe", { exact: true });
+  // The validation review lists its lines as table rows named by their designation; the source reads « file · p. n ».
+  const proof = ui.screen.getByRole("row", "ARMY worker pipe", { exact: true });
   await expect(proof.getByText("Pipe row, page 1", { exact: true })).toBeVisible();
-  await expect(proof.getByText(`${name} · page 1`, { exact: true })).toBeVisible();
+  await expect(proof.getByText(`${name} · p. 1`, { exact: true })).toBeVisible();
   const fullScreenshot = await ui.app.screenshot("takeoff-affaire-complete-review");
 
   const reading = completed.items.find(item => item.designation === "ARMY worker valve");
@@ -305,7 +307,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   await ui.app.open(full);
   const openSend = async () => {
     await ui.screen.getByRole("button", "Envoyer au tableau de chiffrage", { exact: true }).click();
-    const dialog = ui.screen.getByRole("dialog", "Envoyer au tableau de chiffrage", { exact: true });
+    const dialog = ui.screen.getByRole("dialog", "Envoyer le métré au devis", { exact: true });
     await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
     return dialog;
   };
@@ -349,7 +351,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
   const revised = await apiRequest<{ data: { succeeded: number } }>(ui.browser, "PATCH", `/api/takeoff/jobs/${jobId}/items`, {
     items: [{ item_id: line.id, updated_at: line.updated_at, fields: { evidence: "Valve row, page 1 (repère revu)" } }] });
   expect(revised.status).toEqual(200);
-  await dialog.getByRole("button", "Créer le brouillon et envoyer", { exact: true }).click();
+  await dialog.getByRole("button", /^Créer le devis et y envoyer \d+ lignes?$/).click();
   await expect(dialog.getByText(/depuis l’aperçu/).first()).toBeVisible({ timeout: 30_000 });
   expect(await state()).toEqual(["0", "0", "0"]);
   expect(await defaults()).toEqual(defaultsBefore);
@@ -369,7 +371,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
     end $$;
     create trigger ${refusal} before insert on public.takeoff_send_receipts for each row execute function public.${refusal}();`);
   try {
-    await dialog.getByRole("button", "Créer le brouillon et envoyer", { exact: true }).click();
+    await dialog.getByRole("button", /^Créer le devis et y envoyer \d+ lignes?$/).click();
     await expect(dialog.getByText("Le devis ou les métrés qu’il porte ont changé depuis l’aperçu : vérifiez le nouvel aperçu puis confirmez.",
       { exact: true })).toBeVisible({ timeout: 30_000 });
     expect(await querySql(`select is_called from public.${refusal}_seq;`)).toEqual(["t"]);
@@ -382,7 +384,7 @@ armyTest("TKAW02 the takeoff of an affaire without a version creates its first d
 
   // Confirmed on the new preview: the first draft uses engine 3, with its section and two unpriced lines.
   await expect(dialog.getByText("Créer un brouillon et y envoyer 2 lignes", { exact: true })).toBeVisible({ timeout: 30_000 });
-  await dialog.getByRole("button", "Créer le brouillon et envoyer", { exact: true }).click();
+  await dialog.getByRole("button", /^Créer le devis et y envoyer \d+ lignes?$/).click();
   await expect(ui.browser).toHaveURL(/\/dashboard\/estimates\/[0-9a-f-]{36}\/edit/, { timeout: 60_000 });
   expect(await state()).toEqual(["1", "2", "1"]);
   const [created] = await querySql(`select jsonb_build_object('version', v.id, 'number', v.version_number, 'status', v.status,

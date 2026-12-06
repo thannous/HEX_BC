@@ -37,7 +37,9 @@ const STATE = {
   latest_campaign: null,
 } as unknown as LabState;
 
-vi.mock("@/components/takeoff/lab/TakeoffLabShell", () => ({
+// The screen draws the lab's top row from the real LAB_VIEWS.
+vi.mock("@/components/takeoff/lab/TakeoffLabShell", async (importActual) => ({
+  ...await importActual<typeof import("@/components/takeoff/lab/TakeoffLabShell")>(),
   useTakeoffLab: () => ({ state: shell.state ?? STATE, refresh: vi.fn().mockResolvedValue(shell.state ?? STATE), refreshError: null }),
 }));
 
@@ -114,6 +116,39 @@ describe("LabEssaiScreen", () => {
     expect(launch.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Effort"), { target: { value: "auto" } });
     await waitFor(() => expect(launch.disabled).toBe(false));
+  });
+
+  // Redesign review: a reason that blocks a launch was cut to one line, whole only in a title nobody hovers on a tablet.
+  it("reads why a launch is blocked whole, beside « Lancer » and in the lab's warning, never in a title", async () => {
+    const reason = "Dataset non configuré : indiquez au serveur le dossier du jeu de données du labo, lisible par lui, "
+      + "puis rechargez cette page pour lancer un essai.";
+    shell.state = { ...STATE, configured: false, message: reason };
+    render(<LabEssaiScreen />);
+    expect(await screen.findByRole("button", { name: /^Lancer/ })).toBeDisabled();
+    const shown = screen.getAllByText(reason);
+    expect(shown).toHaveLength(2);
+    for (const node of shown) expect(node.closest("[title]")).toBeNull();
+    // The configuration is one landmark, placed in the frame's column as a panel.
+    expect(screen.getAllByRole("region", { name: "Configuration" })).toHaveLength(1);
+    expect(screen.queryAllByRole("complementary")).toHaveLength(0);
+  });
+
+  it("opens the results on the essai just launched, even once folded", async () => {
+    vi.mocked(labApi.launch).mockResolvedValue({
+      id: "run-1", created_at: "2026-11-03T10:00:00.000Z", document: { id: "fixture-army-chatgpt-plan" },
+      prompt: { version: "tri-de-page-v1+00000000" }, status: "complete", stop: null, configs: [],
+    } as never);
+    render(<LabEssaiScreen />);
+    await waitFor(() => expect(canvas.onDocument).toBeTypeOf("function"));
+    act(() => canvas.onDocument?.({ numPages: 1 } as unknown as PDFDocumentProxy));
+    const launch = screen.getByRole("button", { name: /^Lancer/ });
+    await waitFor(() => expect(launch).toBeEnabled());
+    const results = screen.getByRole("button", { name: "Résultats bruts" });
+    fireEvent.click(results);
+    expect(results).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(launch);
+    await waitFor(() => expect(results).toHaveAttribute("aria-expanded", "true"));
   });
 
   // Review item 8: a saved key changes nothing while ChatGPT is the selected source.

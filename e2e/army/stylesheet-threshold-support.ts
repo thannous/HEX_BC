@@ -4,7 +4,8 @@ import type { Browser } from "@e2e-dev/web/engine";
 // container queries cannot use `var()`, so the rule itself is the source of truth a journey follows.
 export type WidthRule =
   // A style rule whose selector includes (or, with `exact`, is one of) `selector`, optionally only where it declares
-  // `declaration`; its condition is the `@media` rule that wraps it or is nested in it.
+  // `declaration`; its condition is the `@media` or `@container` rule that wraps it or is nested in it. An empty
+  // selector with a declaration finds a rule by what it sets (a CSS module's class names are not stable).
   | { selector: string; exact?: boolean; declaration?: [property: string, value: string] }
   // A `@container` rule by its container name.
   | { containerName: string };
@@ -25,7 +26,8 @@ function widthConditions(query: WidthRule) {
         conditions.add(rule.containerQuery);
       }
       const ownMatched = matched || matches(rule);
-      const ownMedia = rule instanceof CSSMediaRule ? rule.conditionText : media;
+      const ownMedia = rule instanceof CSSMediaRule ? rule.conditionText
+        : rule instanceof CSSContainerRule ? rule.containerQuery : media;
       if (ownMatched && ownMedia) conditions.add(ownMedia);
       if ("cssRules" in rule) visit((rule as CSSGroupingRule).cssRules, ownMedia, ownMatched);
     }
@@ -44,7 +46,10 @@ export function widthBound(condition: string, rootPx: number, bound: "min" | "ma
   const pattern = bound === "min"
     ? /(min-width:|width\s*>=|width\s*>)\s*([\d.]+)(rem|px)/
     : /(max-width:|width\s*<=|width\s*<)\s*([\d.]+)(rem|px)/;
-  const match = condition.match(pattern);
+  // A range written from its bound, as (64rem <= width < 80rem): the same bound read the other way round.
+  const reversed = condition.match(bound === "min" ? /([\d.]+)(rem|px)\s*(<=|<)\s*width/ : /([\d.]+)(rem|px)\s*(>=|>)\s*width/);
+  const match = condition.match(pattern)
+    ?? (reversed ? [reversed[0], bound === "min" ? `width ${reversed[3] === "<" ? ">" : ">="}` : `width ${reversed[3] === ">" ? "<" : "<="}`, reversed[1], reversed[2]] : null);
   if (!match) return null;
   const px = Number(match[2]) * (match[3] === "rem" ? rootPx : 1);
   if (match[1].endsWith(">")) return px + 1;

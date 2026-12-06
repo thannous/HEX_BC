@@ -1,7 +1,8 @@
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
-import { countOwnedReceipts, fictionalSendPlanPdf, readOwnedLines, readOwnedParts, seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
+import { countOwnedReceipts, fictionalSendPlanPdf, posteFigure, readOwnedLines, readOwnedParts, seedItemSendAffaire, seedRetainDestination }
+  from "./poste-send-support";
 import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local"], timeout: 240_000 };
@@ -67,7 +68,8 @@ async function retainAndSend(ui: NativeUi, scenario: "rule" | "gap" | "both") {
   if (scenario !== "rule") await dialog.getByRole("checkbox", /écart/).check();
   await dialog.getByRole("button", "Retenir cette mesure", { exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(screen.getByText("Retenu au devis : 3 u", { exact: true })).toBeVisible();
+  await expect(posteFigure(ui.browser, "Retenu au devis")).toBeVisible();
+  await expect(posteFigure(ui.browser, "Retenu au devis")).toHaveText("3 u");
   await expect(screen.getByText("Retenu sur ce plan · 3 u", { exact: true })).toBeVisible();
   const { version, line } = await seedRetainDestination(seeded.projectId, item, owner.tenantId, owner.userId, scenario === "both" ? 2 : reference);
   await app.open(address);
@@ -75,12 +77,14 @@ async function retainAndSend(ui: NativeUi, scenario: "rule" | "gap" | "both") {
   await expect(sendDialog.getByTestId(`item-send-line-${item}-dpgf`)).toContainText("3 u");
   if (scenario === "both") {
     await expect(sendDialog).toContainText("Référence DPGF · 2 u · Quantité cumulée · 3 u · Écart · 1 u");
-    await expect(sendDialog.getByRole("button", /^Envoyer « sanitaires.pdf »/)).toBeDisabled();
+    await expect(sendDialog.getByRole("button", /^Envoyer \d+ postes? dans /)).toBeDisabled();
     expect(await countOwnedReceipts(seeded.projectId)).toBe(0);
     expect((await readOwnedLines(seeded.projectId)).find(row => row.id === line)?.quantity).toBe(2);
     await sendDialog.getByRole("checkbox", /vérifié le rapprochement/).check();
   }
-  await sendDialog.getByRole("button", /^Envoyer « sanitaires.pdf »/).click();
+  // The confirmation names the items and the estimate, no longer the plan: the dialog shows which plan is sent.
+  await expect(sendDialog.getByText("sanitaires.pdf", { exact: true })).toBeVisible();
+  await sendDialog.getByRole("button", /^Envoyer \d+ postes? dans /).click();
   // An unchanged DPGF quantity still receives its part and receipt. Only a line whose quantity changes receives focus.
   const landing = `/dashboard/estimates/${version}/edit${scenario === "rule" ? "" : `\\?focusItemId=${line}`}$`;
   await expect(ui.browser).toHaveURL(new RegExp(landing), { timeout: 60_000 });
@@ -130,7 +134,7 @@ test("POSTE-RETENIR04 refuse un échec bloquant et une justification absente, pu
     return document.body.textContent?.includes("Quantité observée · 4 u") ?? false;
   }), { timeout: 20_000 }).toBe(true);
   await expect(screen.getByText(/^Retenu sur ce plan/)).toHaveCount(0);
-  await expect(screen.getByText("Retenu au devis : 3 u", { exact: true })).toHaveCount(0);
+  await expect(posteFigure(ui.browser, "Retenu au devis")).not.toHaveText("3 u");
   await expect(screen.getByText("Les éléments sur lesquels vous aviez retenu cette mesure ont changé. Vérifiez la mesure à nouveau.")).toBeVisible();
   await expect(screen.getByText("Quantité observée · 4 u", { exact: true })).toBeVisible();
   await expect(screen.getByText("Référence DPGF · 1 u", { exact: true })).toBeVisible();
@@ -138,7 +142,10 @@ test("POSTE-RETENIR04 refuse un échec bloquant et une justification absente, pu
   await expect(retain).toBeEnabled();
   await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
   await screen.getByRole("button","Envoyer ce plan au devis : « refus.pdf »", { exact: true }).click();
-  await expect(dialog.getByTestId(`item-send-not-sent-${seeded.items.Compteur}`)).toContainText(/accept/i);
+  // The postes that stay are grouped by reason: the reason is read on the group that names the poste.
+  await expect(dialog.getByTestId(`item-send-not-sent-${seeded.items.Compteur}`)).toBeVisible();
+  await expect(dialog.getByRole("list", "Postes non envoyés", { exact: true }).getByRole("listitem")
+    .filter({ has: screen.getByTestId(`item-send-not-sent-${seeded.items.Compteur}`) })).toContainText(/accept/i);
   expect(await countOwnedReceipts(seeded.projectId)).toBe(0);
 });
 

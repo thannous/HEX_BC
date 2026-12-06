@@ -10,17 +10,21 @@ import "./journey.css";
 export type JourneyStageLabel = "Cadrage" | "Étude" | "Remise" | "Achats";
 
 /**
- * The single page heading of a journey screen: trail, one h1, the journey stage beside it
- * (outside the h1 so the heading keeps its exact name), one line of context and few actions.
+ * The single page heading of a journey screen: trail, the meta line that situates the page (the affaire it belongs to),
+ * one h1, the journey stage beside it (outside the h1 so the heading keeps its exact name), one line of context and
+ * few actions.
  */
 export function JourneyPageHeader({
   breadcrumbs,
+  meta,
   title,
   stage,
   context,
   actions,
 }: Readonly<{
   breadcrumbs?: BreadcrumbItem[];
+  /** Small monospace capitals above the title row: what the page belongs to, never a second title. */
+  meta?: ReactNode;
   title: ReactNode;
   stage?: JourneyStageLabel;
   context?: ReactNode;
@@ -30,6 +34,7 @@ export function JourneyPageHeader({
     <header className="journey-page-heading">
       <div>
         {breadcrumbs?.length ? <Breadcrumbs items={breadcrumbs} className="mb-2" /> : null}
+        {meta ? <p className="typo-meta journey-page-meta">{meta}</p> : null}
         <div className="journey-title-row">
           <h1 className="journey-page-title">{title}</h1>
           {stage ? <span className="journey-tag">{stage}</span> : null}
@@ -37,6 +42,40 @@ export function JourneyPageHeader({
         {context ? <p className="journey-page-context">{context}</p> : null}
       </div>
       {actions ? <div className="journey-page-actions">{actions}</div> : null}
+    </header>
+  );
+}
+
+/**
+ * The heading of one of the page's sections, under its Lora title: an h2 in Geist that never outsizes that title, a tag
+ * beside it, one muted line of context or facts under it, the section's actions at its end. On a column narrower than
+ * 40rem the actions go under the title.
+ */
+export function JourneySectionHeader({
+  title,
+  tag,
+  context,
+  actions,
+}: Readonly<{
+  title: ReactNode;
+  /** A `Badge` beside the title, outside the h2 so the heading keeps its exact name. */
+  tag?: ReactNode;
+  /** One line: a sentence, or the section's facts (« 8 points ouverts »). A block, so it may hold its own paragraph. */
+  context?: ReactNode;
+  actions?: ReactNode;
+}>) {
+  return (
+    <header className="journey-section-heading">
+      <div className="journey-section-heading-row">
+        <div className="min-w-0">
+          <div className="journey-title-row">
+            <h2 className="journey-section-title">{title}</h2>
+            {tag}
+          </div>
+          {context ? <div className="journey-section-context">{context}</div> : null}
+        </div>
+        {actions ? <div className="journey-section-actions">{actions}</div> : null}
+      </div>
     </header>
   );
 }

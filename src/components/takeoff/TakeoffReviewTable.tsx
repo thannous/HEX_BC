@@ -8,10 +8,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { ArrowDownIcon, ArrowUpIcon, FileTextIcon, TriangleAlertIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, FileTextIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { OneLine } from "@/components/ui/one-line";
+import { sharedRegisterValue } from "@/components/ui/register-columns";
+import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import {
   Popover,
   PopoverContent,
@@ -39,6 +42,9 @@ import {
 import { targetedReviewLines } from "@/lib/takeoff/targeted-review";
 import { isUndecidedHypothesis } from "@/lib/takeoff/hypothesis";
 import { exclusionReasonText } from "@/lib/takeoff/comparison-selection";
+
+import "./review/takeoff-review-register.css";
+import "./review/takeoff-review-expert.css";
 
 export type TakeoffReviewTableProps = {
   readOnly?: boolean;
@@ -172,11 +178,15 @@ function matchesFilters(item: ReviewItem, filters: ReviewTableFilters, anomalyCo
   return item.confidence !== null && lineConfidence(item).level === filters.confidence;
 }
 
-function ConfidenceBadge({ confidence, level }: { confidence: number | null; level: QuantityConfidenceLevel }) {
-  return <Badge variant={level === "high" ? "success" : level === "medium" ? "warning" : "danger"} size="sm">
+const CONFIDENCE_SIGN: Record<QuantityConfidenceLevel, StateSignKind> = { high: "validated", medium: "proposed", low: "blocking" };
+
+/** A line's confidence as its sign and its word: the shape tells the levels apart without their colour. */
+function ConfidenceState({ confidence, level }: { confidence: number | null; level: QuantityConfidenceLevel }) {
+  return <span className="review-state">
+    <StateSign kind={CONFIDENCE_SIGN[level]} />
     {({ high: "Élevée", medium: "Moyenne", low: "Faible" } as const)[level]}
     {confidence === null ? " · non évaluée" : ""}
-  </Badge>;
+  </span>;
 }
 
 function ClickableConfidenceBadge({
@@ -195,14 +205,14 @@ function ClickableConfidenceBadge({
   return (
     <button
       type="button"
-      className="group flex items-center gap-2 rounded-control px-1 py-1 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className="review-row-button"
       onClick={onClick}
       aria-label={label}
     >
-      <span aria-hidden="true" className="contents">
-        <ConfidenceBadge confidence={confidence} level={level} />
+      <span aria-hidden="true" className="inline-flex items-center gap-2">
+        <ConfidenceState confidence={confidence} level={level} />
         <FileTextIcon
-          className={`size-3.5 ${hasEvidence ? "text-info" : "text-subtle-foreground"}`}
+          className={`size-3.5 ${hasEvidence ? "text-foreground" : "text-subtle-foreground"}`}
         />
       </span>
     </button>
@@ -226,11 +236,11 @@ function AnomalyDetails({
           <button
             type="button"
             aria-label={`${countLabel} pour ${designation || "cet item"} : voir le détail`}
-            className="inline-flex items-center gap-1 rounded-control px-1 py-1 text-xs font-semibold text-warning hover:bg-warning-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="review-state typo-data rounded-tag hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           />
         }
       >
-        <TriangleAlertIcon aria-hidden="true" className="size-4" />
+        <StateSign kind="proposed" />
         <span aria-hidden="true">{anomalies.length}</span>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64">
@@ -260,28 +270,58 @@ function CategoryTag({ category }: { category: string | null }) {
 function SourceReference({
   sourceFileName,
   sourcePage,
+  fileAbove = false,
 }: {
   sourceFileName: string | null;
   sourcePage: number | null;
+  /** The file is said once above the table, for every line: the cell keeps the page. */
+  fileAbove?: boolean;
 }) {
   if (!sourceFileName && sourcePage === null) {
     return (
       <span className="text-xs text-muted-foreground">
         <span aria-hidden="true">—</span>
-        <span className="sr-only">Source non localisée</span>
+        <span className="sr-only">{fileAbove ? "Page non localisée" : "Source non localisée"}</span>
       </span>
     );
   }
   return (
-    <span className="flex min-w-0 items-baseline gap-1 text-xs text-muted-foreground">
-      {sourceFileName ? (
-        <span className="block max-w-[9rem] truncate" title={sourceFileName}>
-          {sourceFileName}
-        </span>
-      ) : null}
+    <span className="typo-data flex min-w-0 items-baseline gap-1 text-muted-foreground">
+      {sourceFileName ? <OneLine className="max-w-[10rem]">{sourceFileName}</OneLine> : null}
       {sourcePage !== null && <span className="shrink-0">p. {sourcePage}</span>}
     </span>
   );
+}
+
+/** What every line says alike, for a column that would repeat it on each row: undefined when the lines differ. */
+type SharedFacts = {
+  category: string | null | undefined;
+  file: string | null | undefined;
+  page: number | null | undefined;
+};
+
+/**
+ * The facts « Catégorie » and « Source » would repeat, read from the lines themselves. A column whose every cell is
+ * empty or says the same thing is not shown and what it repeated is said once above the table; a file name shared by
+ * every line leaves the source cells their page alone.
+ */
+function readSharedFacts(items: readonly ReviewItem[]): SharedFacts {
+  const file = sharedRegisterValue(items.map((item) => item.source_file_name));
+  return {
+    category: sharedRegisterValue(items.map(getCategory)),
+    file,
+    page: file === undefined ? undefined : sharedRegisterValue(items.map((item) => item.source_page)),
+  };
+}
+
+/** The head line of the table: what every line shares, said once. */
+function sharedFactsLine(shared: SharedFacts) {
+  const facts: string[] = [];
+  const page = shared.page === undefined || shared.page === null ? null : `p. ${shared.page}`;
+  if (shared.file) facts.push(`Source : ${shared.file}${page ? ` · ${page}` : ""}`);
+  else if (shared.file === null && page) facts.push(`Source : ${page}`);
+  if (shared.category) facts.push(`Catégorie : ${shared.category}`);
+  return facts.join(" · ");
 }
 
 function SortableHeader({
@@ -290,24 +330,25 @@ function SortableHeader({
   sortField,
   sortDirection,
   onSort,
-  className,
+  figure = false,
 }: {
   field: SortField;
   label: string;
   sortField: SortField;
   sortDirection: SortDirection;
   onSort: (field: SortField) => void;
-  className?: string;
+  /** A column of figures: its title lines up at the end, over the figures. */
+  figure?: boolean;
 }) {
   const isActive = sortField === field;
   return (
     <th
-      className={className}
+      data-figure={figure ? "" : undefined}
       aria-sort={isActive ? (sortDirection === "asc" ? "ascending" : "descending") : "none"}
     >
       <button
         type="button"
-        className="inline-flex items-center gap-1 rounded-control hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="inline-flex items-center gap-1 rounded-tag uppercase hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         onClick={() => onSort(field)}
       >
         {label}
@@ -349,6 +390,11 @@ export default function TakeoffReviewTable({
     }
     return Array.from(cats).sort();
   }, [items]);
+
+  const shared = useMemo(() => readSharedFacts(items), [items]);
+  const showCategory = shared.category === undefined;
+  const showSource = shared.page === undefined;
+  const sharedLine = sharedFactsLine(shared);
 
   const allPages = useMemo(() => {
     const pages = new Set<number>();
@@ -515,7 +561,7 @@ export default function TakeoffReviewTable({
 
   return (
     // Row shortcuts (E/V/P) are read before the focused grid cell's direct entry.
-    <div className="space-y-4" ref={containerRef} onKeyDownCapture={handleKeyDownCapture}>
+    <div className="grid gap-4" ref={containerRef} onKeyDownCapture={handleKeyDownCapture}>
       <TakeoffReviewFilters
         filters={filters}
         onFiltersChange={updateFilters}
@@ -530,39 +576,37 @@ export default function TakeoffReviewTable({
         totalCount={items.length}
       />
 
-      {!readOnly && <p className="text-xs text-muted-foreground">
-        Raccourcis : <kbd className="rounded-tag border border-border px-1">E</kbd> exclure/inclure,{" "}
-        <kbd className="rounded-tag border border-border px-1">V</kbd> vérifier,{" "}
-        <kbd className="rounded-tag border border-border px-1">P</kbd> preuve
-      </p>}
-
-      {!readOnly && selectedCount > 0 && (
-        <div className="flex flex-wrap items-center gap-4 rounded-control border border-info-border bg-info-subtle px-4 py-2 text-sm">
-          <span className="font-medium text-foreground">
-            {filteredSelectedCount} sélectionné{filteredSelectedCount > 1 ? "s" : ""}
-          </span>
-          <Button variant="danger" size="sm" onClick={handleExcludeSelected}>
-            Exclure
-          </Button>
-          <Button variant="secondary" size="sm" onClick={handleIncludeSelected}>
-            Inclure
-          </Button>
-          <Button variant="link" size="sm" onClick={clearSelection}>
-            Tout désélectionner
-          </Button>
-        </div>
-      )}
+      <section className="review-card" data-flush="">
+        {sharedLine || (!readOnly && selectedCount > 0) ? <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {sharedLine ? <p className="typo-data min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{sharedLine}</p> : <span />}
+          {!readOnly && selectedCount > 0 && (
+            <div className="review-actions">
+              <span className="text-sm font-medium text-foreground">
+                {filteredSelectedCount} sélectionné{filteredSelectedCount > 1 ? "s" : ""}
+              </span>
+              <Button variant="outline" size="sm" onClick={handleExcludeSelected}>
+                Exclure
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleIncludeSelected}>
+                Inclure
+              </Button>
+              <Button variant="link" size="sm" onClick={clearSelection}>
+                Tout désélectionner
+              </Button>
+            </div>
+          )}
+        </div> : null}
 
       <div
-        className="relative overflow-x-auto rounded-control border border-border"
+        className="review-table-scroll"
         role="region"
         aria-label="Items extraits"
         tabIndex={0}
       >
-        <table role="grid" className="data-table w-full">
+        <table role="grid" className="register-table" data-register="synthese">
           <thead>
             <tr>
-              <th className="w-[40px] text-center">
+              <th>
                 <input
                   type="checkbox"
                   checked={
@@ -575,20 +619,20 @@ export default function TakeoffReviewTable({
                 />
               </th>
               <SortableHeader field="designation" label="Désignation" {...sortHeaderProps} />
-              <SortableHeader field="quantity" label="Quantité" className="w-[100px]" {...sortHeaderProps} />
-              <th className="w-[80px]">Unité</th>
-              <SortableHeader field="confidence" label="Confiance" className="w-[90px]" {...sortHeaderProps} />
-              <th className="w-[60px]">Alertes</th>
-              <SortableHeader field="category" label="Catégorie" className="w-[120px]" {...sortHeaderProps} />
-              <th className="w-[140px]">Source</th>
-              <th className="w-[120px]">Statut</th>
-              <th className="w-[80px]">Actions</th>
+              <SortableHeader field="quantity" label="Quantité" figure {...sortHeaderProps} />
+              <th>Unité</th>
+              <SortableHeader field="confidence" label="Confiance" {...sortHeaderProps} />
+              <th>Alertes</th>
+              {showCategory ? <SortableHeader field="category" label="Catégorie" {...sortHeaderProps} /> : null}
+              {showSource ? <th>{shared.file === undefined ? "Source" : "Page"}</th> : null}
+              <th>Statut</th>
+              <th data-sticky="end"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
             {filteredItems.length === 0 ? (
               <tr>
-                <td colSpan={10} className="py-8 text-center text-sm text-muted-foreground">
+                <td colSpan={8 + Number(showCategory) + Number(showSource)} className="text-center text-sm text-muted-foreground">
                   Aucun item ne correspond aux filtres.
                 </td>
               </tr>
@@ -600,16 +644,18 @@ export default function TakeoffReviewTable({
                 // the targeted review, where it is entered with what it rests on (TI-686 D12), which includes it.
                 const quantityToEnter = isUndecidedHypothesis(item)
                   && (item.rule_results ?? []).some((result) => result.rule === "non_observable" && result.status === "fail");
-                const rowClassName = [
-                  isExcluded && "bg-surface-subtle",
-                  item._error && "bg-danger-light",
-                ]
-                  .filter(Boolean)
-                  .join(" ");
+                // The row's state is said in its « Statut » cell, not by a tinted row: whether the line is included, then
+                // whether it is verified (a line can be both excluded and verified), then a failed save beside them,
+                // which hides neither.
+                const inclusion: StateSignKind = isExcluded ? "manual" : item.is_verified ? "validated" : "proposed";
 
                 return (
-                  <tr key={item.id} className={rowClassName}>
-                    <td className="text-center">
+                  <tr
+                    key={item.id}
+                    className={isExcluded ? "text-muted-foreground" : undefined}
+                    data-selected={selectedIds.has(item.id) ? "" : undefined}
+                  >
+                    <td>
                       <input
                         type="checkbox"
                         checked={selectedIds.has(item.id)}
@@ -620,7 +666,8 @@ export default function TakeoffReviewTable({
                     </td>
 
                     {/* Editable cells: the inner element is the grid cell. */}
-                    <td role="presentation">
+                    <td role="presentation" className="review-cell-label">
+                      <div className="flex min-w-0 items-center gap-1">
                       <EditableCell
                         cell={{ rowId: item.id, columnKey: "designation" }}
                         navigation={navigation}
@@ -634,7 +681,8 @@ export default function TakeoffReviewTable({
                         readOnly={readOnly || isExcluded}
                         placeholder="Désignation…"
                         ariaLabel="Désignation"
-                        className="editable-cell"
+                        className="editable-cell min-w-0 flex-1"
+                        inputClassName="review-cell-input"
                       />
                       {item._saving && (
                         <span
@@ -643,9 +691,10 @@ export default function TakeoffReviewTable({
                           className="ml-1 inline-block size-3 animate-spin rounded-full border border-info border-t-transparent motion-reduce:animate-none"
                         />
                       )}
+                      </div>
                     </td>
 
-                    <td role="presentation">
+                    <td role="presentation" data-figure="">
                       <EditableCell
                         cell={{ rowId: item.id, columnKey: "quantity" }}
                         navigation={navigation}
@@ -668,6 +717,7 @@ export default function TakeoffReviewTable({
                         min="0.001"
                         ariaLabel="Quantité"
                         className="editable-cell"
+                        inputClassName="review-cell-input"
                       />
                     </td>
 
@@ -686,6 +736,7 @@ export default function TakeoffReviewTable({
                         placeholder="Unité"
                         ariaLabel="Unité"
                         className="editable-cell"
+                        inputClassName="review-cell-input"
                       />
                     </td>
 
@@ -698,7 +749,7 @@ export default function TakeoffReviewTable({
                           onClick={() => onOpenEvidencePanel(item.id)}
                         />
                       ) : (
-                        <ConfidenceBadge confidence={item.confidence} level={lineConfidence(item).level} />
+                        <ConfidenceState confidence={item.confidence} level={lineConfidence(item).level} />
                       )}
                     </td>
 
@@ -706,42 +757,45 @@ export default function TakeoffReviewTable({
                       <AnomalyDetails anomalies={anomalies} designation={item.designation} />
                     </td>
 
-                    <td>
-                      <CategoryTag category={getCategory(item)} />
-                    </td>
+                    {showCategory ? (
+                      <td>
+                        <CategoryTag category={getCategory(item)} />
+                      </td>
+                    ) : null}
+
+                    {showSource ? (
+                      <td>
+                        <SourceReference
+                          sourceFileName={shared.file === undefined ? item.source_file_name : null}
+                          sourcePage={item.source_page}
+                          fileAbove={shared.file !== undefined}
+                        />
+                      </td>
+                    ) : null}
 
                     <td>
-                      <SourceReference
-                        sourceFileName={item.source_file_name}
-                        sourcePage={item.source_page}
-                      />
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="review-state">
+                          <StateSign kind={inclusion} />
+                          {isExcluded ? "Exclu" : "Inclus"}
+                          {item.is_verified ? <span>· Vérifié</span> : null}
+                        </span>
+                        {item._error ? (
+                          <span className="review-state text-danger">
+                            <StateSign kind="blocking" />
+                            Erreur d’enregistrement
+                          </span>
+                        ) : null}
+                        {isExcluded && item.exclusion_reason ? (
+                          <OneLine className="max-w-[14rem] text-xs text-muted-foreground">
+                            {`Motif : ${exclusionReasonText(item.exclusion_reason)}`}
+                          </OneLine>
+                        ) : null}
+                      </span>
                     </td>
 
-                    <td>
-                      <div className="flex flex-wrap gap-1">
-                        {isExcluded ? (
-                          <Badge variant="neutral" size="sm">
-                            Exclu
-                          </Badge>
-                        ) : (
-                          <Badge variant="success" size="sm">
-                            Inclus
-                          </Badge>
-                        )}
-                        {item.is_verified && (
-                          <Badge variant="info" size="sm">
-                            Vérifié
-                          </Badge>
-                        )}
-                      </div>
-                      {isExcluded && item.exclusion_reason ? (
-                        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                          Motif : {exclusionReasonText(item.exclusion_reason)}
-                        </p>
-                      ) : null}
-                    </td>
-
-                    <td>
+                    {/* Kept in view at the end when the long columns make the table scroll. */}
+                    <td data-sticky="end">
                       {!readOnly && (isExcluded ? (
                         <Button
                           variant="link"
@@ -755,7 +809,6 @@ export default function TakeoffReviewTable({
                         <Button
                           variant="link"
                           size="xs"
-                          className="text-danger"
                           aria-label={`Exclure ${item.designation || "cet item"}`}
                           onClick={() => onExcludeItems([item.id])}
                         >
@@ -770,6 +823,14 @@ export default function TakeoffReviewTable({
           </tbody>
         </table>
       </div>
+      {readOnly ? null : (
+        <p className="typo-meta">
+          Raccourcis : <kbd className="typo-data rounded-tag border border-border px-1">E</kbd> exclure/inclure,{" "}
+          <kbd className="typo-data rounded-tag border border-border px-1">V</kbd> vérifier,{" "}
+          <kbd className="typo-data rounded-tag border border-border px-1">P</kbd> preuve
+        </p>
+      )}
+      </section>
     </div>
   );
 }

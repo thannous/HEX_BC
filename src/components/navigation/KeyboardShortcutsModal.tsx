@@ -82,6 +82,15 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
       ],
     },
     ...(activeContext === "takeoff" ? [{
+      // The tool frame's own keys (src/components/workspace), on every screen that shows a plan.
+      id: "workspace",
+      title: "Métré · écrans de plan",
+      icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
+      shortcuts: [
+        { keys: ["M"], label: "Plan seul : masquer ou afficher l’interface" },
+        { keys: ["F6"], label: "Volet suivant (Maj pour le précédent)" },
+      ],
+    }, {
       id: "takeoff",
       title: "Métré · revue des symboles",
       icon: <ScanSearch aria-hidden="true" className="size-3.5" />,

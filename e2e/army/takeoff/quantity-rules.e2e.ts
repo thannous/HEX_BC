@@ -413,7 +413,12 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
         await ui.app.open(targeted(jobs.Z2));
         // TI-682 lot D, negative control: Z1, applied, is another plan; Z2's page is not already in the estimate.
         expect(await pagesAlreadyInEstimate(ui, jobs.Z2, ids.versionId)).toEqual({ pages: [], seen: true });
+        // Read where the banner would lie: « Couverture », folded on arrival, opened then folded again.
+        const coverage = screen.getByRole("button", "Couverture", { exact: true });
+        await coverage.click();
+        await expect(screen.getByRole("region", "Couverture", { exact: true })).toBeVisible();
         await expect(screen.getByRole("region", "Pages déjà au devis", { exact: true })).toHaveCount(0);
+        await coverage.click();
         await expect(list.getByRole("option")).toHaveCount(1);
         await list.getByRole("option", /^ARMY worker pipe/).click();
         const included = ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobs.Z2}/items`);
@@ -436,7 +441,7 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
       }
       const wizard = await openTakeoffSend(ui, String(target.parent_id), ZONE_PLANS.designation);
       const applied = ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobs[zone]}/apply`);
-      await wizard.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true }).click();
+      await wizard.getByRole("button", TAKEOFF_SEND_CONFIRM).click();
       const response = await applied;
       const body = await response.json<Envelope<{ job: { status: string }; summary: { created_count: number; updated_count: number; ignored_count: number; created_ids: string[];
         item_links: Array<{ estimate_item_id: string }> } }>>();
@@ -870,7 +875,7 @@ armyTest("TKR08 an estimate included with I, without entry, reaches the estimate
     // Sent through « Envoyer au tableau de chiffrage » of the targeted review: the estimator lands on its line.
     const wizard = await openTakeoffSend(ui, String(target.parent_id), estimated);
     const applied = browser.waitForResponse(`**/api/takeoff/jobs/${seed.jobId}/apply`);
-    await wizard.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true }).click();
+    await wizard.getByRole("button", TAKEOFF_SEND_CONFIRM).click();
     const response = await applied;
     const body = await response.json<Envelope<{ job: { status: string }; summary: { created_count: number; updated_count: number; ignored_count: number; created_ids: string[];
       item_links: Array<{ estimate_item_id: string }> } }>>();
@@ -1072,7 +1077,7 @@ for (const [journey, coverageFirst] of [["TKR09", false], ["TKR12", true]] as co
       await app.open(targeted(plan));
       const dialog = await openTakeoffSend(ui, String(target.parent_id), designation);
       const applied = browser.waitForResponse(`**/api/takeoff/jobs/${plan.job}/apply`);
-      await dialog.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true }).click();
+      await dialog.getByRole("button", TAKEOFF_SEND_CONFIRM).click();
       const response = await applied;
       const body = await response.json<Envelope<{ job: { status: string }; summary: Parameters<typeof expectLandedOnTakeoffLine>[2] }>>();
       expect([response.status, body.data?.job?.status]).toEqual([200, "applied"]);
@@ -1150,7 +1155,7 @@ armyTest("TKR10 review names linked details with an unreadable scale and still a
     await expect(lines.getByText(stubItem.designation, { exact: true })).toHaveCount(0);
     const dialog = await openTakeoffSend(ui, String(target.parent_id), designation);
     const applied = browser.waitForResponse(`**/api/takeoff/jobs/${overview.job}/apply`);
-    await dialog.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true }).click();
+    await dialog.getByRole("button", TAKEOFF_SEND_CONFIRM).click();
     const response = await applied;
     const body = await response.json<Envelope<{ job: { status: string }; summary: Parameters<typeof expectLandedOnTakeoffLine>[2] }>>();
     expect([response.status, body.data?.job?.status]).toEqual([200, "applied"]);

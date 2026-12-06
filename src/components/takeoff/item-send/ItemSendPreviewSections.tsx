@@ -3,18 +3,21 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { sendVersionOf } from "@/components/takeoff/send-dialog/send-destination";
 import { Alert } from "@/components/ui/alert";
 import { NativeSelect } from "@/components/ui/native-select";
+import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
+import { TaskOutcome, TaskSection } from "@/components/ui/task-dialog";
 import type { ItemSendPreviewResponse } from "@/lib/takeoff/item-send-contracts";
 import { ITEM_SEND_BREAKDOWN_LABELS, ITEM_SEND_BREAKDOWNS, type ItemSendBreakdown } from "@/lib/takeoff/item-send-plan";
 import { plural } from "@/lib/text/plural";
 import { QUANTITY_FORMAT as quantity } from "@/lib/format/fr";
 
-// Lot 4, PR 5c: what the preview of the send of one plan by item shows, read only: the draft created or fed, the
-// breakdown, the sections, the lines created and fed with their quantities before and after (what other analyses already
-// brought, what an earlier send of this same plan brought and this one replaces, what this plan adds), the items and the
-// parts that do not leave with their reason, the readings kept and never added, and the mapping rules' effects. Each
-// table is a sheet of cells (the shared `data-table` rules), one value per cell.
+// Lot 4, PR 5c: what the preview of the send of one plan by item shows, read only: the outcome first (how many postes
+// leave, stay or wait for a choice, into which estimate, with which breakdown), then the lines the confirmation creates or
+// feeds with their quantity before and after and what makes it (what other analyses already brought, what an earlier send
+// of this same plan brought and this one replaces, what this plan adds), then what does not leave, grouped by reason, and
+// the mapping rules' effects.
 
 type Preview = ItemSendPreviewResponse;
 type Destination = NonNullable<Preview["destination"]>;
@@ -36,62 +39,76 @@ const TARGET_LABELS: Record<Preview["lines"][number]["target"], string> = {
   dpgf_line: "ligne du DPGF", earlier_line: "ligne d’un envoi précédent", new_line: "nouvelle ligne",
 };
 
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+/** The postes of the preview by their fate: those that leave, those that wait for a choice, those that stay. */
+export function itemSendCounts(data: Preview) {
+  const leaving = new Set(data.lines.map((line) => line.item_id));
+  const staying = new Set(data.not_sent.map((entry) => entry.item_id).filter((id) => !leaving.has(id)));
+  const pending = new Set(data.to_resolve.map((point) => point.item_id)
+    .filter((id): id is string => id !== null && !leaving.has(id) && !staying.has(id)));
+  return { leaving: leaving.size, staying: staying.size, pending: pending.size };
+}
+
+/**
+ * The outcome, read first: the postes that leave, wait or stay, and the estimate that receives them, with the choice of
+ * draft and of breakdown that change it.
+ */
+export function ItemSendOutcome({ data, disabled, breakdownDisabled, onDestinationChange, onBreakdownChange }: {
+  data: Preview; disabled: boolean; breakdownDisabled: boolean;
+  onDestinationChange: (destination: Destination) => void; onBreakdownChange: (breakdown: ItemSendBreakdown) => void;
+}) {
+  const counts = itemSendCounts(data);
+  const version = data.destination?.kind === "existing_draft" ? sendVersionOf(data.destination_label) : null;
+  const firstDraft = data.destination?.kind === "first_draft";
+  const rest = [counts.pending > 0 ? `${counts.pending} à trancher` : null,
+    plural(counts.staying, "poste reste", "postes restent")].filter(Boolean).join(" · ");
   return (
-    <section aria-labelledby={id} className="space-y-2">
-      <h3 id={id} className="text-sm font-semibold text-foreground">{title}</h3>
-      {children}
-    </section>
+    <TaskOutcome label="Résultat de l’envoi"
+      figure={{ label: "Postes de ce plan", value: String(counts.leaving),
+        unit: counts.leaving > 1 ? "postes partent" : "poste part", note: rest }}
+      barLabel="Postes de ce plan"
+      segments={[{ value: counts.leaving, tone: "ink", label: "Partent" }, { value: counts.pending, tone: "warning", label: "À trancher" },
+        { value: counts.staying, tone: "soft", label: "Restent" }]}
+      details={data.destination ? [
+        { term: "Devis", value: firstDraft ? "Nouveau devis" : version?.name ?? data.destination_label ?? "Brouillon choisi", mono: false },
+        { term: "Statut", value: firstDraft ? "Créé à la confirmation" : version?.status ?? "Brouillon", mono: false },
+      ] : undefined}>
+      {data.destinations.length > 1 ? <ItemSendDestinationChoice data={data} disabled={disabled} onChange={onDestinationChange} /> : null}
+      {data.destination ? (
+        <p className="m-0 text-xs text-muted-foreground" data-testid="item-send-destination">
+          {firstDraft ? "La confirmation crée un brouillon avec le moteur de calcul 3 et y écrit les postes de ce plan."
+            : `Les postes de ce plan alimentent ${data.destination_label ?? "le brouillon choisi"} : seules leurs quantités changent, jamais un prix.`}
+        </p>
+      ) : null}
+      <ItemSendBreakdownChoice value={data.breakdown} disabled={breakdownDisabled} onChange={onBreakdownChange} />
+    </TaskOutcome>
   );
 }
 
-function Sheet({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="table-scroll" role="region" aria-label={label} tabIndex={0}>
-      <table className="data-table w-full whitespace-nowrap [&_td]:px-cell-x [&_th]:px-cell-x" aria-label={label}>{children}</table>
-    </div>
-  );
-}
-
-/** The draft the confirmation creates or feeds, and the choice among the affaire's drafts. */
-export function ItemSendDestination({ data, disabled, onChange }: {
+/** The choice among the affaire's drafts (an issued version stays intact, so it cannot be chosen). */
+function ItemSendDestinationChoice({ data, disabled, onChange }: {
   data: Preview; disabled: boolean; onChange: (destination: Destination) => void;
 }) {
   const choosable = data.destinations.filter((option) => option.destination !== null);
   return (
-    <Section id="item-send-destination" title="Devis">
-      {data.destinations.length > 1 ? (
-        <div>
-          <label htmlFor="item-send-destination-choice" className="block text-xs font-semibold text-foreground-secondary">
-            Devis qui reçoit les postes de ce plan
-          </label>
-          <NativeSelect id="item-send-destination-choice" size="sm" className="mt-1 w-full" disabled={disabled}
-            value={destinationKey(data.destination)}
-            onChange={(event) => {
-              const chosen = choosable.find((option) => destinationKey(option.destination) === event.target.value);
-              if (chosen?.destination) onChange(chosen.destination);
-            }}>
-            <option value="" disabled>Choisir le devis</option>
-            {data.destinations.map((option, index) => (
-              <option key={option.destination ? destinationKey(option.destination) : `blocked-${index}`}
-                value={option.destination ? destinationKey(option.destination) : `blocked-${index}`} disabled={option.destination === null}>
-                {option.label}{option.blocked === "issued_only" ? " (émise, reste intacte)" : ""}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
-      ) : null}
-      {data.destination?.kind === "first_draft" ? (
-        <p className="text-sm text-foreground" data-testid="item-send-destination">
-          La confirmation crée un brouillon avec le moteur de calcul 3 et y écrit
-          les postes de ce plan.
-        </p>
-      ) : data.destination ? (
-        <p className="text-sm text-foreground" data-testid="item-send-destination">
-          Les postes de ce plan alimentent {data.destination_label ?? "le brouillon choisi"} : seules leurs quantités changent, jamais un prix.
-        </p>
-      ) : null}
-    </Section>
+    <div className="flex flex-col gap-1">
+      <label htmlFor="item-send-destination-choice" className="text-xs font-semibold text-foreground-secondary">
+        Devis qui reçoit les postes de ce plan
+      </label>
+      <NativeSelect id="item-send-destination-choice" size="sm" className="w-full" disabled={disabled}
+        value={destinationKey(data.destination)}
+        onChange={(event) => {
+          const chosen = choosable.find((option) => destinationKey(option.destination) === event.target.value);
+          if (chosen?.destination) onChange(chosen.destination);
+        }}>
+        <option value="" disabled>Choisir le devis</option>
+        {data.destinations.map((option, index) => (
+          <option key={option.destination ? destinationKey(option.destination) : `blocked-${index}`}
+            value={option.destination ? destinationKey(option.destination) : `blocked-${index}`} disabled={option.destination === null}>
+            {option.label}{option.blocked === "issued_only" ? " (émise, reste intacte)" : ""}
+          </option>
+        ))}
+      </NativeSelect>
+    </div>
   );
 }
 
@@ -100,26 +117,251 @@ export function ItemSendBreakdownChoice({ value, disabled, onChange }: {
   value: ItemSendBreakdown; disabled: boolean; onChange: (breakdown: ItemSendBreakdown) => void;
 }) {
   return (
-    <fieldset className="space-y-1">
-      <legend className="text-sm font-semibold text-foreground">Découpage</legend>
-      <div className="flex flex-wrap gap-4">
+    // Laid out as a row of the definition list above it: the term at the start (a floated legend still names the group),
+    // the choices at the end, beside it while they fit.
+    <fieldset className="m-0 min-w-0 border-0 p-0">
+      <legend className="float-left me-4 flex h-8 items-center p-0 text-sm text-muted-foreground">Découpage</legend>
+      <div className="flex flex-wrap justify-end gap-x-4">
         {ITEM_SEND_BREAKDOWNS.map((breakdown) => (
-          <label key={breakdown} className="flex min-h-9 items-center gap-2 text-sm">
+          <label key={breakdown} className="flex min-h-8 items-center gap-2 text-sm">
             <input type="radio" name="item-send-breakdown" value={breakdown} checked={value === breakdown} disabled={disabled}
               onChange={() => onChange(breakdown)} />
             {ITEM_SEND_BREAKDOWN_LABELS[breakdown]}
           </label>
         ))}
       </div>
-      <p className="text-xs text-muted-foreground">
-        Par niveau ou par bâtiment, chaque poste reçoit une ligne par localisation confirmée du plan ; une localisation inconnue
-        va dans « Non réparti ».
+      <p className="clear-left m-0 mt-1 text-xs text-muted-foreground">
+        Une ligne par localisation confirmée, sinon « Non réparti ».
       </p>
     </fieldset>
   );
 }
 
-/** Why nothing can be confirmed: its reason, and where to act instead (the confirmed import of the DPGF). */
+/** The sections the confirmation creates, by the list's lot and family, each by its identity. */
+export function ItemSendSectionsCreated({ sections }: { sections: Preview["sections"] }) {
+  if (sections.length === 0) return null;
+  return (
+    <TaskSection id="item-send-sections" title="Sections créées" count={sections.length}>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+        {sections.map((section) => (
+          <li key={section.key} style={{ paddingInlineStart: `${(section.depth - 1) * 1}rem` }}>
+            {section.title}
+            {section.homonym_in_draft ? (
+              <span className="text-muted-foreground"> · une section du même titre, créée à la main, existe déjà : elle n’est pas reprise</span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </TaskSection>
+  );
+}
+
+/** The quantity a line holds after the send, and how: before → after, then what makes it, one fact per part. */
+function LineQuantity({ line }: { line: Preview["lines"][number] }) {
+  const unit = line.unit;
+  const parts = [
+    line.earlier ? `déjà au devis ${formatItemSendQuantity(line.earlier, unit)}` : null,
+    line.replaced_verified_total ? null : line.replaced ? `remplacé ${formatItemSendQuantity(line.replaced, unit)}` : null,
+    `apport ${formatItemSendQuantity(line.added, unit)}`,
+    line.quantity_source ? sourceLabels[line.quantity_source] : null,
+    line.kept_entry ? "saisie conservée" : null,
+    line.rounded_from !== null ? `arrondi de ${formatItemSendQuantity(line.rounded_from)}` : null,
+  ].filter((part): part is string => part !== null);
+  const counted = line.replaced_verified_total;
+  return (
+    <>
+      <span className="block text-foreground">
+        {line.quantity_before !== null && line.change === "fed"
+          ? `${formatItemSendQuantity(line.quantity_before, unit)} → ${formatItemSendQuantity(line.quantity_after, unit)}`
+          : formatItemSendQuantity(line.quantity_after, unit)}
+      </span>
+      <span className="block whitespace-normal font-sans text-xs text-muted-foreground">{parts.join(" · ")}</span>
+      {counted ? (
+        <span className="block whitespace-normal font-sans text-xs text-muted-foreground">
+          Remplace {formatItemSendQuantity(counted.quantity, counted.unit)}, comptage vérifié de {counted.reading_revision == null
+            ? `l’analyse ${counted.job_id}` : `la lecture n° ${counted.reading_revision}`} · p. {counted.pages.join(", ")}
+          {counted.corrected_proof ? " · Remplace cet apport dont les repères ont été corrigés depuis sans confirmation." : null}
+        </span>
+      ) : null}
+      {line.reference !== null ? (
+        <span className={line.gap?.requires_review ? "block font-sans text-xs font-medium text-warning" : "block font-sans text-xs text-muted-foreground"}>
+          DPGF {formatItemSendQuantity(line.reference, unit)}
+          {line.gap?.percent !== null && line.gap?.percent !== undefined ? ` · écart ${quantity.format(line.gap.percent)} %` : ""}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** « Ce qui part »: each line the confirmation creates or feeds, its poste, where it goes and its quantity. */
+export function ItemSendLines({ lines }: { lines: Preview["lines"] }) {
+  if (lines.length === 0) return null;
+  return (
+    <TaskSection id="item-send-lines" title="Ce qui part" count={plural(lines.length, "ligne", "lignes")}>
+      <div className="-mx-6 overflow-x-auto" role="region" aria-label="Lignes du devis après l’envoi, défilement" tabIndex={0}>
+        <table className="register-table" data-register="synthese" aria-label="Lignes du devis après l’envoi">
+          <thead>
+            <tr>
+              <th scope="col">Poste</th>
+              <th scope="col">Destination</th>
+              <th scope="col" data-figure="">Quantité</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((line) => (
+              <tr key={line.key} data-testid={`item-send-line-${line.item_id}-${line.compartment.key}`}>
+                <th scope="row" className="py-2 align-top font-sans text-sm font-medium normal-case tracking-normal text-foreground">
+                  <span className="block whitespace-normal">{line.label}</span>
+                  <span className="block whitespace-normal font-normal text-muted-foreground">
+                    {[line.compartment.key === "together" ? null : line.compartment.label,
+                      line.compartment.reason ? UNALLOCATED_REASONS[line.compartment.reason] : null,
+                      line.pages.length > 0 ? `p. ${line.pages.join(", ")}` : "toutes les pages"].filter(Boolean).join(" · ")}
+                  </span>
+                </th>
+                {/* Wrapped rather than cut: on a phone the three columns share 340 px and a line's title is what the
+                    estimator checks. */}
+                <td className="py-2 align-top whitespace-normal [overflow-wrap:anywhere]">
+                  <span className="block">{line.change === "created" ? "À créer" : line.title ?? "Sans titre"}</span>
+                  <span className="block text-muted-foreground">{TARGET_LABELS[line.target]}</span>
+                </td>
+                <td data-figure="" className="py-2 align-top"><LineQuantity line={line} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="m-0 text-xs text-muted-foreground">
+        Seules les quantités changent : prix, fournisseurs, heures, coefficients, TVA et remises des lignes existantes restent ;
+        une ligne créée n’a pas de prix.
+      </p>
+    </TaskSection>
+  );
+}
+
+const NOT_SENT_SIGNS: Record<Preview["not_sent"][number]["reason"], StateSignKind> = {
+  set_aside: "manual", not_accepted: "proposed", not_found: "manual", uncertain: "proposed", empty: "manual",
+  unit_incompatible: "blocking", hypothesis_not_included: "proposed", rule_skip: "manual", affaire_entry: "proposed",
+  no_answer: "manual", left_out: "manual", entry_suspended: "blocking", superseded: "blocking",
+};
+
+/** A group of postes that stay lists their names; beyond this many, they fold under « Voir la liste ». */
+const NOT_SENT_NAMES_SHOWN = 8;
+
+/**
+ * The postes that do not leave, grouped by their reason: a reason said once with its count, its postes' names listed
+ * under it (folded only beyond NOT_SENT_NAMES_SHOWN); a poste alone with its reason is said in one row.
+ */
+function NotSentGroups({ entries }: { entries: Preview["not_sent"] }) {
+  const groups = new Map<string, Preview["not_sent"]>();
+  for (const entry of entries) {
+    const key = `${entry.reason}\u0000${entry.message}`;
+    groups.set(key, [...(groups.get(key) ?? []), entry]);
+  }
+  return (
+    <ul aria-label="Postes non envoyés" className="m-0 flex list-none flex-col p-0 text-sm">
+      {[...groups.values()].map((group) => {
+        const [first] = group;
+        const sign = <StateSign kind={NOT_SENT_SIGNS[first.reason]} className="mt-1" />;
+        const reason = (
+          <span className="min-w-0 flex-1"><span className="font-medium">{plural(group.length, "poste", "postes")}</span>
+            <span className="text-muted-foreground"> · {first.message}</span></span>
+        );
+        const names = (
+          <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0 ps-6">
+            {group.map((entry) => (
+              <li key={entry.item_id} data-testid={`item-send-not-sent-${entry.item_id}`}>{entry.label}</li>
+            ))}
+          </ul>
+        );
+        return (
+          <li key={`${first.reason}-${first.message}`} className="border-t border-border-subtle py-2 first:border-t-0 first:pt-0">
+            {group.length === 1 ? (
+              <div className="flex items-start gap-2" data-testid={`item-send-not-sent-${first.item_id}`}>
+                {sign}
+                <span className="min-w-0"><span className="font-medium">{first.label}</span>
+                  <span className="text-muted-foreground"> · {first.message}</span></span>
+              </div>
+            ) : group.length <= NOT_SENT_NAMES_SHOWN ? (
+              <>
+                <div className="flex items-start gap-2">{sign}{reason}</div>
+                {names}
+              </>
+            ) : (
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-start gap-2 [&::-webkit-details-marker]:hidden">
+                  {sign}{reason}
+                  <span className="shrink-0 text-xs text-muted-foreground underline-offset-2 group-open:hidden hover:underline">Voir la liste</span>
+                  <span className="hidden shrink-0 text-xs text-muted-foreground underline-offset-2 group-open:inline hover:underline">Masquer</span>
+                </summary>
+                {names}
+              </details>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** « Ce qui ne part pas »: the postes of the plan that stay, and every part of an answer that does not enter the estimate. */
+export function ItemSendNotSent({ data, labels }: { data: Preview; labels: ReadonlyMap<string, string> }) {
+  if (data.not_sent.length === 0 && data.parts_not_sent.length === 0 && data.not_added.length === 0) return null;
+  const staying = new Set(data.not_sent.map((entry) => entry.item_id)).size;
+  return (
+    <TaskSection id="item-send-not-sent" title="Ce qui ne part pas" count={staying > 0 ? plural(staying, "poste", "postes") : undefined}>
+      {data.not_sent.length > 0 ? <NotSentGroups entries={data.not_sent} /> : null}
+      {data.parts_not_sent.length > 0 ? (
+        <div className="-mx-6 overflow-x-auto" role="region" aria-label="Parts non envoyées, défilement" tabIndex={0}>
+          <table className="register-table" data-register="synthese" aria-label="Parts non envoyées">
+            <thead><tr><th scope="col">Poste</th><th scope="col">Motif</th><th scope="col" data-figure="">Quantité</th></tr></thead>
+            <tbody>
+              {data.parts_not_sent.map((part, index) => (
+                <tr key={`${part.item_id}-${part.observation_ids.join(",")}-${index}`}>
+                  <th scope="row" className="py-2 align-top font-sans text-sm font-medium normal-case tracking-normal text-foreground">
+                    <span className="block whitespace-normal">{labels.get(part.item_id) ?? "Poste"}</span>
+                    <span className="block font-normal text-muted-foreground">{part.pages.length > 0 ? `p. ${part.pages.join(", ")}` : "toutes les pages"}</span>
+                  </th>
+                  <td className="whitespace-normal py-2 align-top">{part.message}</td>
+                  <td data-figure="" className="py-2 align-top">
+                    {formatItemSendQuantity(part.quantity, part.unit)}
+                    {part.kind === "entered" ? <span className="block font-sans text-xs text-muted-foreground">saisi</span>
+                      : part.kind === "verified_count" ? <span className="block font-sans text-xs text-muted-foreground">Comptage vérifié</span> : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {data.not_added.length > 0 ? (
+        <p className="m-0 text-xs text-muted-foreground">
+          {plural(data.not_added.length, "lecture conservée", "lectures conservées")} sans être ajoutée{data.not_added.length > 1 ? "s" : ""} :
+          une autre lecture d’un objet déjà compté, ou un indice qui n’est pas une mesure.
+        </p>
+      ) : null}
+    </TaskSection>
+  );
+}
+
+/** What a mapping rule does to an item here: never a price, an ouvrage only named. */
+export function ItemSendRules({ rules }: { rules: Preview["rules"] }) {
+  const shown = rules.filter((rule) => rule.message);
+  if (shown.length === 0) return null;
+  return (
+    <TaskSection id="item-send-rules" title="Règles de correspondance" count={shown.length}>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+        {shown.map((rule) => (
+          <li key={`${rule.item_id}-${rule.effect}`}>
+            <span className="font-medium">{rule.label}</span>{rule.rule_name ? ` (« ${rule.rule_name} »)` : ""} : {rule.message}
+            {rule.assembly?.name ? ` Ouvrage indiqué : « ${rule.assembly.name} ».` : ""}
+          </li>
+        ))}
+      </ul>
+    </TaskSection>
+  );
+}
+
+/** Why nothing can be confirmed, in the body of a screen without a footer: its reason, and where to act instead. */
 export function ItemSendBlocked({ blocked }: { blocked: NonNullable<Preview["blocked"]> }) {
   return (
     <Alert variant={blocked.reason === "choose_destination" ? "info" : "warning"}>
@@ -135,168 +377,12 @@ export function ItemSendBlocked({ blocked }: { blocked: NonNullable<Preview["blo
   );
 }
 
-/** The sections the confirmation creates, by the list's lot and family, each by its identity. */
-export function ItemSendSectionsCreated({ sections }: { sections: Preview["sections"] }) {
-  if (sections.length === 0) return null;
+/** Why nothing can be confirmed, said in the footer: its reason, beside the confirmation it disables. */
+export function itemSendBlockedNote(blocked: NonNullable<Preview["blocked"]>): ReactNode {
   return (
-    <Section id="item-send-sections" title={`Sections créées (${sections.length})`}>
-      <ul className="space-y-1 text-sm">
-        {sections.map((section) => (
-          <li key={section.key} style={{ paddingLeft: `${(section.depth - 1) * 1}rem` }}>
-            {section.title}
-            {section.homonym_in_draft ? (
-              <span className="text-muted-foreground"> · une section du même titre, créée à la main, existe déjà : elle n’est pas reprise</span>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </Section>
-  );
-}
-
-/** The lines the confirmation creates or feeds, with every quantity that makes their quantity after. */
-export function ItemSendLines({ lines }: { lines: Preview["lines"] }) {
-  if (lines.length === 0) return null;
-  const withDpgf = lines.some((line) => line.reference !== null);
-  return (
-    <Section id="item-send-lines" title={`Lignes du devis après l’envoi (${lines.length})`}>
-      <p className="text-sm text-muted-foreground">
-        « Déjà au devis » : ce que d’autres analyses y ont apporté, conservé. « Remplacé » : ce qu’un envoi précédent y avait apporté
-        sur les pages que cet envoi couvre (de ce même plan, ou d’une page que vous remplacez), et qu’il retire. « Apport » : ce que
-        ce plan apporte.
-      </p>
-      <Sheet label="Lignes du devis après l’envoi">
-        <thead>
-          <tr>
-            <th scope="col">Poste</th>
-            <th scope="col">Ligne du devis</th>
-            <th scope="col">Répartition</th>
-            <th scope="col">Avant</th>
-            <th scope="col">Déjà au devis</th>
-            <th scope="col">Remplacé</th>
-            <th scope="col">Apport</th>
-            {withDpgf ? <th scope="col">DPGF</th> : null}
-            <th scope="col">Après</th>
-            <th scope="col">Pages</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((line) => (
-            <tr key={line.key} data-testid={`item-send-line-${line.item_id}-${line.compartment.key}`}>
-              <th scope="row" className="text-left font-medium">{line.label}</th>
-              <td>
-                <span className="block max-w-[14rem] truncate" title={line.title ?? undefined}>
-                  {line.change === "created" ? "À créer" : line.title ?? "Sans titre"}
-                </span>
-                <span className="text-xs text-muted-foreground">{TARGET_LABELS[line.target]}</span>
-              </td>
-              <td>
-                {line.compartment.label}
-                {line.compartment.reason ? <span className="text-muted-foreground"> · {UNALLOCATED_REASONS[line.compartment.reason]}</span> : null}
-              </td>
-              <td className="tabular-nums">{line.quantity_before === null ? "—" : formatItemSendQuantity(line.quantity_before, line.unit)}</td>
-              <td className="tabular-nums">{line.earlier ? formatItemSendQuantity(line.earlier, line.unit) : "—"}</td>
-              <td className="tabular-nums">
-                {line.replaced_verified_total ? <>
-                  {formatItemSendQuantity(line.replaced_verified_total.quantity, line.replaced_verified_total.unit)}
-                  <span className="block text-xs text-muted-foreground">
-                    Comptage vérifié de {line.replaced_verified_total.reading_revision == null ? `l’analyse ${line.replaced_verified_total.job_id}`
-                      : `la lecture n° ${line.replaced_verified_total.reading_revision}`} · p. {line.replaced_verified_total.pages.join(", ")}
-                    {line.replaced_verified_total.corrected_proof ? " · Remplace cet apport dont les repères ont été corrigés depuis sans confirmation." : null}
-                  </span>
-                </> : line.replaced ? formatItemSendQuantity(line.replaced, line.unit) : "—"}
-              </td>
-              <td className="tabular-nums">
-                {formatItemSendQuantity(line.added, line.unit)}
-                {line.quantity_source ? <span className="block text-xs text-muted-foreground">{sourceLabels[line.quantity_source]}</span> : null}
-              </td>
-              {withDpgf ? (
-                <td className="tabular-nums">
-                  {line.reference !== null ? formatItemSendQuantity(line.reference, line.unit) : ""}
-                  {line.gap?.percent !== null && line.gap?.percent !== undefined ? (
-                    <span className={line.gap.requires_review ? "font-medium text-warning" : "text-muted-foreground"}>
-                      {` · ${quantity.format(line.gap.percent)} %`}
-                    </span>
-                  ) : null}
-                </td>
-              ) : null}
-              <td className="tabular-nums font-medium">
-                {formatItemSendQuantity(line.quantity_after, line.unit)}
-                {line.kept_entry ? <span className="font-normal text-muted-foreground"> · saisie conservée</span> : null}
-                {line.rounded_from !== null ? (
-                  <span className="font-normal text-muted-foreground"> · arrondi de {formatItemSendQuantity(line.rounded_from)}</span>
-                ) : null}
-              </td>
-              <td className="tabular-nums">{line.pages.length > 0 ? line.pages.join(", ") : "toutes"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </Sheet>
-      <p className="text-sm text-muted-foreground">
-        Les prix, fournisseurs, heures par unité, coefficients, TVA et remises des lignes existantes ne changent pas ; une ligne créée
-        n’a pas de prix.
-      </p>
-    </Section>
-  );
-}
-
-/** The items of the plan that do not leave, and every part of an answer that does not enter the estimate. */
-export function ItemSendNotSent({ data, labels }: { data: Preview; labels: ReadonlyMap<string, string> }) {
-  if (data.not_sent.length === 0 && data.parts_not_sent.length === 0 && data.not_added.length === 0) return null;
-  return (
-    <Section id="item-send-not-sent" title="Ce qui ne part pas">
-      {data.not_sent.length > 0 ? (
-        <Sheet label="Postes non envoyés">
-          <thead><tr><th scope="col">Poste</th><th scope="col">Motif</th></tr></thead>
-          <tbody>
-            {data.not_sent.map((entry) => (
-              <tr key={`${entry.item_id}-${entry.reason}`} data-testid={`item-send-not-sent-${entry.item_id}`}>
-                <th scope="row" className="text-left font-medium">{entry.label}</th>
-                <td className="whitespace-normal">{entry.message}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Sheet>
-      ) : null}
-      {data.parts_not_sent.length > 0 ? (
-        <Sheet label="Parts non envoyées">
-          <thead><tr><th scope="col">Poste</th><th scope="col">Pages</th><th scope="col">Quantité</th><th scope="col">Motif</th></tr></thead>
-          <tbody>
-            {data.parts_not_sent.map((part, index) => (
-              <tr key={`${part.item_id}-${part.observation_ids.join(",")}-${index}`}>
-                <th scope="row" className="text-left font-medium">{labels.get(part.item_id) ?? "Poste"}</th>
-                <td className="tabular-nums">{part.pages.length > 0 ? part.pages.join(", ") : "toutes"}</td>
-                <td className="tabular-nums">{formatItemSendQuantity(part.quantity, part.unit)}{part.kind === "entered" ? " saisi" : part.kind === "verified_count" ? " · Comptage vérifié" : ""}</td>
-                <td className="whitespace-normal">{part.message}</td>
-              </tr>
-            ))}
-          </tbody>
-        </Sheet>
-      ) : null}
-      {data.not_added.length > 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {plural(data.not_added.length, "lecture conservée", "lectures conservées")} sans être ajoutée{data.not_added.length > 1 ? "s" : ""} :
-          une autre lecture d’un objet déjà compté, ou un indice qui n’est pas une mesure.
-        </p>
-      ) : null}
-    </Section>
-  );
-}
-
-/** What a mapping rule does to an item here: never a price, an ouvrage only named. */
-export function ItemSendRules({ rules }: { rules: Preview["rules"] }) {
-  const shown = rules.filter((rule) => rule.message);
-  if (shown.length === 0) return null;
-  return (
-    <Section id="item-send-rules" title="Règles de correspondance">
-      <ul className="list-disc space-y-1 pl-6 text-sm">
-        {shown.map((rule) => (
-          <li key={`${rule.item_id}-${rule.effect}`}>
-            {rule.label}{rule.rule_name ? ` (« ${rule.rule_name} »)` : ""} : {rule.message}
-            {rule.assembly?.name ? ` Ouvrage indiqué : « ${rule.assembly.name} ».` : ""}
-          </li>
-        ))}
-      </ul>
-    </Section>
+    <>
+      <StateSign kind={blocked.reason === "choose_destination" ? "proposed" : "blocking"} />
+      <span>{blocked.message}</span>
+    </>
   );
 }

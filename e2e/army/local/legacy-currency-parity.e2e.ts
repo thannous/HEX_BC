@@ -6,7 +6,7 @@ import {
 } from "../critical/fixtures";
 import { waitForAutoSave } from "../critical/wait-for-auto-save";
 import { signUpDedicatedOwner } from "./dedicated-owner";
-import { switchToExpertMode, waitForDraftLease } from "./engine-v3-editor-support";
+import { waitForDraftLease } from "./engine-v3-editor-support";
 
 const options = { session: "army", tags: ["critical", "local", "legacy-currency"], timeout: 300_000 } as const;
 type Rate = { id: string; from_currency: string; to_currency: string; rate: number;
@@ -131,8 +131,10 @@ armyTest("LEGCUR02 USD settings and grouped decimal entry persist into the real 
     expect(saved.version.currency).toBe("USD");
     expect([saved.version.total_ht_cents, saved.version.total_tax_cents, saved.version.total_ttc_cents])
       .toEqual([123456, 24691, 148147]);
-    // The old estimates list redirects to Affaires. Prove the user-visible
-    // card first, then the expert table, using the same persisted USD amount.
+    // The old estimates list redirects to Affaires. Prove the card a narrow
+    // screen shows first, then the table of wide screens, using the same
+    // persisted USD amount.
+    await browser.setViewport({ width: 1024, height: 900 });
     await app.open("/dashboard/estimates");
     await expect(browser).toHaveURL("/dashboard/affaires");
     await expect(screen.getByRole("heading", "Affaires", { exact: true })).toBeVisible();
@@ -145,8 +147,8 @@ armyTest("LEGCUR02 USD settings and grouped decimal entry persist into the real 
       expected: "$1,234.56 HT", actual: cardText,
     });
     await expect(card.getByText("$1,234.56 HT", { exact: true })).toBeVisible();
-    await switchToExpertMode(ui);
-    const dense = screen.getByRole("region", "Liste des affaires", { exact: true });
+    await browser.setViewport({ width: 1440, height: 900 });
+    const dense = screen.getByRole("region", "Tableau des affaires", { exact: true });
     const listRow = dense.getByRole("row").filter({ hasText: projectName });
     await expect(listRow).toHaveCount(1);
     const listText = await listRow.textContent();

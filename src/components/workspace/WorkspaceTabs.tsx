@@ -13,6 +13,9 @@ import styles from "./workspace.module.css";
 export type WorkspaceDocumentTab = {
   value: string;
   label: string;
+  /** Accessible name, when the label alone does not tell two tabs apart (two pages of one plan). */
+  name?: string;
+  /** Shown before the label (an icon, a page number), hidden from assistive technologies. */
   icon?: React.ReactNode;
   /** False keeps the tab open: no close button, Delete does nothing. */
   closable?: boolean;
@@ -27,8 +30,8 @@ export type WorkspaceTabsProps = {
   onValueChange: (value: string) => void;
   /** Delete or the close button asks to close a tab. The screen removes it from `tabs`, or keeps it (unsaved
    *  work, a confirmation): nothing moves until the tab is gone. A selected tab that leaves `tabs` hands the
-   *  selection to its neighbour through `onValueChange`. */
-  onClose: (value: string) => void;
+   *  selection to its neighbour through `onValueChange`. Without it, no tab closes. */
+  onClose?: (value: string) => void;
   /** Accessible text of a close button, « Fermer » + the tab by default. */
   closeLabel?: (tab: WorkspaceDocumentTab) => string;
   className?: string;
@@ -86,7 +89,7 @@ export function WorkspaceTabs({
   }, [tabs]);
 
   const close = (tab: WorkspaceDocumentTab) => {
-    if (tab.closable === false) return;
+    if (tab.closable === false || !onClose) return;
     const active = document.activeElement;
     // The focus leaves a closed tab for its neighbour; anywhere else (another tab, the canvas) it stays put.
     const holdsFocus = active === null || active === document.body || tabRefs.current.get(tab.value)?.contains(active);
@@ -107,7 +110,7 @@ export function WorkspaceTabs({
       >
         <TabsList aria-label={label} className={styles.tabList}>
           {tabs.map((tab) => {
-            const closable = tab.closable !== false;
+            const closable = tab.closable !== false && onClose !== undefined;
             return (
               <div key={tab.value} role="presentation" className={styles.tabItem}>
                 <TabsTab
@@ -117,6 +120,8 @@ export function WorkspaceTabs({
                     else tabRefs.current.delete(tab.value);
                   }}
                   className={styles.tab}
+                  aria-label={tab.name}
+                  title={tab.name ?? tab.label}
                   aria-keyshortcuts={closable ? "Delete" : undefined}
                   onKeyDown={(event: React.KeyboardEvent) => {
                     if (closable && event.key === "Delete" && !event.altKey && !event.ctrlKey && !event.metaKey) {

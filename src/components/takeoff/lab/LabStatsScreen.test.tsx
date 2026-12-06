@@ -27,13 +27,16 @@ const STATE = {
   message: null,
   documents: [],
   tasks: [],
-  decisions: { available: false, message: "", model: "gpt-6-luna", budget: { limit: 0, used: 0, remaining: 0, calls_without_usage: 0 } },
+  decisions: { available: false, message: "", model: "gpt-6-luna", budget: { cap: null, used: 0, remaining: null, calls_without_usage: 0 } },
   chatgpt: { connected: false, model: null, reasoning_effort: null, message: null },
+  api_key: { status: "empty", provider: "openai", suffix: null, message: null, models: [] },
   campaigns: ["campagne-a", "campagne-b"],
   latest_campaign: "campagne-a",
 } as unknown as LabState;
 
-vi.mock("@/components/takeoff/lab/TakeoffLabShell", () => ({
+// The screen draws the lab's top row from the real LAB_VIEWS.
+vi.mock("@/components/takeoff/lab/TakeoffLabShell", async (importActual) => ({
+  ...await importActual<typeof import("@/components/takeoff/lab/TakeoffLabShell")>(),
   useTakeoffLab: () => ({ state: STATE, refresh: vi.fn(), refreshError: null }),
 }));
 
@@ -105,6 +108,15 @@ describe("LabStatsScreen", () => {
       couples: [{ model: "fixture-model", reasoning_effort: null, passes: 2, keys_ok: [3, 4], keys_scored: [5, 4] }] }]);
     render(<LabStatsScreen />);
     expect(await screen.findByText(/fixture-model · auto \(3 \/ 5 · 4 \/ 4 clés dans la tolérance\)/)).toBeTruthy();
+  });
+
+  // Redesign review: the tables lost the names main gave them.
+  it("names its tables", async () => {
+    statsMock.mockResolvedValue(stats(0, 0));
+    benchReportsMock.mockResolvedValue([{ name: "takeoff-bench-a", started_at: null, commit: null, dataset_sha256: null, status: "complete", couples: [] }]);
+    render(<LabStatsScreen />);
+    expect(screen.getByRole("table", { name: "Tableau des configurations" })).toBeTruthy();
+    expect(await screen.findByRole("table", { name: "Rapports du banc" })).toBeTruthy();
   });
 
   it("shows the selected bench report when a report opened before it resolves last", async () => {

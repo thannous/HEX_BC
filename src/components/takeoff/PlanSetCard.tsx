@@ -3,16 +3,18 @@
 import Link from "next/link";
 import { useCallback, useId, useState } from "react";
 import useSWR from "swr";
+import { ChevronRightIcon, PencilIcon, Trash2Icon } from "lucide-react";
 
-import { PlanFileCard, formatFileSize, formatRelativeTime } from "@/components/takeoff/PlanFileCard";
+import { PlanFileRow, formatFileSize, formatRelativeTime } from "@/components/takeoff/PlanFileCard";
 import { PlanFileUploadZone } from "@/components/takeoff/PlanFileUploadZone";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { FieldLabel } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { OneLine } from "@/components/ui/one-line";
+import { StateSign } from "@/components/ui/state-sign";
 import { Textarea } from "@/components/ui/textarea";
 import {
   deletePlanFile as apiDeletePlanFile,
@@ -21,10 +23,9 @@ import {
   isTakeoffApiError,
 } from "@/lib/takeoff/client";
 import type { PlanFileListItem, PlanSetListItem } from "@/lib/takeoff/types";
-import { ChevronRightIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { isRecord } from "@/lib/value-guards";
 
-type PlanSetCardProps = {
+type PlanSetRowsProps = {
   planSet: PlanSetListItem;
   launchHref: string;
   deletePlanSetHandler?: (setId: string) => Promise<unknown>;
@@ -32,6 +33,10 @@ type PlanSetCardProps = {
   onFilesChanged: (unsynchronizedProjectId?: string) => void;
   onUpdated: () => void;
 };
+
+/** Columns of the plan center's table: name, plans or pages, size, date, state, gestures. */
+export const PLAN_CENTER_COLUMNS = 6;
+
 function toApiErrorMessage(payload: unknown, fallback: string) {
   if (isRecord(payload)) {
     const nestedError = payload.error;
@@ -85,15 +90,19 @@ function formatAbsoluteDate(isoDate: string) {
   return absoluteDateFormatter.format(new Date(isoDate));
 }
 
-export function PlanSetCard({
+/**
+ * One plan set in the plan center's register table: its row (name, plans, size, date, state, gestures), and once
+ * opened its files as nested rows, with the set's own settings, its upload zone and its launch link under them.
+ */
+export function PlanSetRows({
   planSet,
   launchHref,
   deletePlanSetHandler,
   onDeleted,
   onFilesChanged,
   onUpdated,
-}: PlanSetCardProps) {
-  const regionId = useId();
+}: PlanSetRowsProps) {
+  const contentId = useId();
   const confirm = useConfirm();
   const [expanded, setExpanded] = useState(false);
   const [deletingSet, setDeletingSet] = useState(false);
@@ -226,194 +235,142 @@ export function PlanSetCard({
     }
   }, [editDescription, editName, onUpdated, planSet.id]);
 
+  const plans = `${planSet.file_count} ${planSet.file_count === 1 ? "plan" : "plans"}`;
+
   return (
-    <Card className="overflow-hidden rounded-none border-0 bg-transparent shadow-none">
-      <div className="flex w-full flex-wrap items-center gap-2 px-4 py-4 sm:flex-nowrap sm:gap-4 sm:px-6">
-        <button
-          type="button"
-          className="flex min-w-0 basis-full items-center gap-4 text-left transition hover:opacity-80 sm:basis-auto sm:flex-1 sm:gap-4"
-          aria-expanded={expanded}
-          aria-controls={regionId}
-          onClick={handleToggle}
-        >
-          <ChevronRightIcon className={`size-4 shrink-0 text-muted-foreground transition-transform ${expanded ? "rotate-90" : ""}`} aria-hidden="true" />
+    <>
+      <tbody>
+        <tr data-selected={expanded ? "" : undefined}>
+          <th scope="row" className="plan-center-name">
+            {/* The set's name is its heading and the disclosure of its files. */}
+            <h3 className="plan-center-set">
+              <button type="button" aria-expanded={expanded} aria-controls={contentId} onClick={handleToggle}>
+                <ChevronRightIcon aria-hidden="true" className="plan-center-chevron" />
+                <OneLine>{planSet.name}</OneLine>
+              </button>
+            </h3>
+          </th>
+          <td data-figure>{plans}</td>
+          <td data-figure className="plan-center-optional">
+            {planSet.total_size_bytes > 0 ? formatFileSize(planSet.total_size_bytes) : "—"}
+          </td>
+          <td className="plan-center-optional plan-center-date">{formatRelativeTime(planSet.updated_at)}</td>
+          <td>
+            {planSet.file_count > 0
+              ? <span className="plan-center-state"><StateSign kind="validated" />Prêt</span>
+              : <span className="plan-center-state text-muted-foreground"><StateSign kind="manual" />Vide</span>}
+          </td>
+          <td className="plan-center-actions">
+            <IconButton
+              label={`Modifier le jeu "${planSet.name}"`}
+              icon={<PencilIcon aria-hidden="true" />}
+              className="pointer-coarse:size-11"
+              onClick={handleStartEdit}
+            />
+            <IconButton
+              label={`Supprimer le jeu "${planSet.name}"`}
+              icon={<Trash2Icon aria-hidden="true" />}
+              className="hover:text-danger pointer-coarse:size-11"
+              loading={deletingSet}
+              onClick={() => void handleDeleteSet()}
+            />
+            <span aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</span>
+          </td>
+        </tr>
+      </tbody>
 
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="line-clamp-2 text-sm font-semibold text-foreground sm:truncate">
-                {planSet.name}
-              </h3>
-              <span className="text-micro text-muted-foreground sm:hidden">
-                {planSet.file_count} {planSet.file_count === 1 ? "plan" : "plans"}
-              </span>
-            </div>
-            {planSet.description && (
-              <p className="mt-1 line-clamp-2 text-xs text-muted-foreground sm:truncate">
-                {planSet.description}
-              </p>
-            )}
-          </div>
-
-          <div className="hidden shrink-0 items-center gap-4 text-xs text-muted-foreground sm:flex">
-            <span>
-              {planSet.file_count}{" "}
-              {planSet.file_count === 1 ? "plan" : "plans"}
-            </span>
-            {planSet.total_size_bytes > 0 ? (
-              <span className="hidden lg:inline">
-                {formatFileSize(planSet.total_size_bytes)}
-              </span>
-            ) : null}
-            <span className="hidden md:inline">
-              {formatRelativeTime(planSet.updated_at)}
-            </span>
-          </div>
-        </button>
-
-        <div className="ml-auto flex items-center gap-1 sm:ml-0">
-          <IconButton
-            label={`Modifier le jeu "${planSet.name}"`}
-            icon={<PencilIcon aria-hidden="true" />}
-            className="size-11 sm:size-8"
-            onClick={handleStartEdit}
-          />
-
-          <IconButton
-            label={`Supprimer le jeu "${planSet.name}"`}
-            icon={<Trash2Icon aria-hidden="true" />}
-            className="size-11 hover:text-danger sm:size-8"
-            loading={deletingSet}
-            onClick={() => void handleDeleteSet()}
-          />
-        </div>
-      </div>
-
-      <div
-        id={regionId}
-        role="region"
-        aria-label={`Contenu du jeu "${planSet.name}"`}
-        hidden={!expanded}
-      >
-        {expanded && (
-          <div className="border-t border-border px-card pb-6 pt-4">
-            {/* The full dates, which the compact row leaves out. */}
-            <p className="mb-4 text-xs text-muted-foreground">
-              Créé le {formatAbsoluteDate(planSet.created_at)} · mis à jour{" "}
-              {formatRelativeTime(planSet.updated_at).toLocaleLowerCase("fr-FR")}
-              {planSet.total_size_bytes > 0 ? ` · ${formatFileSize(planSet.total_size_bytes)}` : ""}
-            </p>
-
-            {editingSet && (
-              <div className="mb-4 rounded-control border border-border bg-surface-subtle p-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="flex flex-col gap-2 sm:col-span-2">
-                    <FieldLabel htmlFor={`plan-set-name-${planSet.id}`}>Nom du jeu</FieldLabel>
-                    <Input
-                      id={`plan-set-name-${planSet.id}`}
-                      type="text"
-                      value={editName}
-                      onChange={(event) => setEditName(event.target.value)}
-                      maxLength={255}
-                      disabled={savingSet}
-                    />
-                  </div>
-
-                  <div className="flex flex-col gap-2 sm:col-span-2">
-                    <FieldLabel htmlFor={`plan-set-description-${planSet.id}`}>
-                      Description (optionnel)
-                    </FieldLabel>
-                    <Textarea
-                      id={`plan-set-description-${planSet.id}`}
-                      className="min-h-20 resize-y"
-                      value={editDescription}
-                      onChange={(event) => setEditDescription(event.target.value)}
-                      maxLength={2000}
-                      disabled={savingSet}
-                    />
-                  </div>
+      <tbody id={contentId} hidden={!expanded} className="plan-center-files">
+        {expanded && editingSet ? (
+          <tr data-nested="" data-detail="">
+            <td colSpan={PLAN_CENTER_COLUMNS}>
+              <div className="plan-center-edit">
+                <div className="flex flex-col gap-2">
+                  <FieldLabel htmlFor={`plan-set-name-${planSet.id}`}>Nom du jeu</FieldLabel>
+                  <Input
+                    id={`plan-set-name-${planSet.id}`}
+                    type="text"
+                    value={editName}
+                    onChange={(event) => setEditName(event.target.value)}
+                    maxLength={255}
+                    disabled={savingSet}
+                  />
                 </div>
-
+                <div className="flex flex-col gap-2">
+                  <FieldLabel htmlFor={`plan-set-description-${planSet.id}`}>
+                    Description (optionnel)
+                  </FieldLabel>
+                  <Textarea
+                    id={`plan-set-description-${planSet.id}`}
+                    className="min-h-20 resize-y"
+                    value={editDescription}
+                    onChange={(event) => setEditDescription(event.target.value)}
+                    maxLength={2000}
+                    disabled={savingSet}
+                  />
+                </div>
                 {editError && (
-                  <Alert variant="danger" className="mt-4">
+                  <Alert variant="danger">
                     <AlertDescription>{editError}</AlertDescription>
                   </Alert>
                 )}
-
-                <div className="mt-4 flex justify-end gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleCancelEdit}
-                    disabled={savingSet}
-                  >
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="outline" onClick={handleCancelEdit} disabled={savingSet}>
                     Annuler
                   </Button>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    onClick={handleSaveEdit}
-                    loading={savingSet}
-                    disabled={!editName.trim()}
-                  >
+                  <Button type="button" variant="outline" onClick={handleSaveEdit} loading={savingSet} disabled={!editName.trim()}>
                     Enregistrer
                   </Button>
                 </div>
               </div>
-            )}
+            </td>
+          </tr>
+        ) : null}
 
-            <PlanFileUploadZone
-              setId={planSet.id}
-              onUploadsComplete={handleUploadsComplete}
-            />
+        {expanded && files?.map((file) => (
+          <PlanFileRow
+            key={file.id}
+            file={file}
+            onDelete={handleDeleteFile}
+            deleting={deleteFileTarget === file.id}
+          />
+        ))}
 
-            {filesError && (
-              <Alert variant="danger" className="mt-4">
-                <AlertDescription>
-                  {isTakeoffApiError(filesError)
-                    ? filesError.message
-                    : "Impossible de charger les fichiers."}
-                </AlertDescription>
-              </Alert>
-            )}
-
-            {files && files.length === 0 && !filesError && (
-              <p className="mt-4 text-center text-sm text-muted-foreground">
-                Aucun fichier dans ce jeu. Glissez des PDF ci-dessus.
-              </p>
-            )}
-
-            {files && files.length > 0 && (
-              <div className="mt-4 space-y-2">
-                {files.map((file) => (
-                  <PlanFileCard
-                    key={file.id}
-                    file={file}
-                    onDelete={handleDeleteFile}
-                    deleting={deleteFileTarget === file.id}
-                  />
-                ))}
+        {expanded ? (
+          <tr data-nested="" data-detail="">
+            <td colSpan={PLAN_CENTER_COLUMNS}>
+              <div className="plan-center-detail">
+                {filesError && (
+                  <Alert variant="danger">
+                    <AlertDescription>
+                      {isTakeoffApiError(filesError)
+                        ? filesError.message
+                        : "Impossible de charger les fichiers."}
+                    </AlertDescription>
+                  </Alert>
+                )}
+                {!files && !filesError ? <p role="status" className="plan-center-note">Chargement des fichiers…</p> : null}
+                {files && files.length === 0 && !filesError && (
+                  <p className="plan-center-note">Aucun fichier dans ce jeu. Glissez des PDF ci-dessous.</p>
+                )}
+                <PlanFileUploadZone setId={planSet.id} onUploadsComplete={handleUploadsComplete} />
+                <div className="plan-center-detail-foot">
+                  {/* The full dates and the description, which the compact row leaves out. */}
+                  <p className="plan-center-note">
+                    {planSet.description ? <>{planSet.description} · </> : null}
+                    Créé le {formatAbsoluteDate(planSet.created_at)} · mis à jour{" "}
+                    {formatRelativeTime(planSet.updated_at).toLocaleLowerCase("fr-FR")}
+                  </p>
+                  {files && files.length > 0 && (
+                    <Link href={launchHref} className={buttonVariants({ variant: "link" })}>
+                      Analyser ce jeu
+                    </Link>
+                  )}
+                </div>
               </div>
-            )}
-
-            {files && files.length > 0 && (
-              <div className="mt-4 flex justify-end">
-                <Link
-                  href={launchHref}
-                  className={buttonVariants({ variant: "outline" })}
-                >
-                  Analyser ce jeu
-                </Link>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div aria-live="polite" aria-atomic="true" className="sr-only">
-        {announcement}
-      </div>
-    </Card>
+            </td>
+          </tr>
+        ) : null}
+      </tbody>
+    </>
   );
 }

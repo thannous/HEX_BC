@@ -19,6 +19,11 @@ vi.mock("@/lib/takeoff/page-contributions-client", () => ({
   fetchTakeoffJobPageContributions: vi.fn(),
   fetchLaunchPageContributions: vi.fn(),
 }));
+// The activity of this analysis's request: none by default, a plan read against the list of items when a test says so.
+const requestActivity = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock("@/components/takeoff/useTakeoffRequestActivity", () => ({
+  useTakeoffRequestActivity: () => ({ data: requestActivity.current === null ? undefined : { current: requestActivity.current } }),
+}));
 
 import { TakeoffTargetedReview } from "@/components/takeoff/review/TakeoffTargetedReview";
 import { fetchTakeoffDpgfComparison, fetchTakeoffJobWithAllItems, patchTakeoffItems } from "@/lib/takeoff/client";
@@ -113,6 +118,7 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
+  requestActivity.current = null;
 });
 
 describe("TakeoffTargetedReview", () => {
@@ -173,7 +179,7 @@ describe("TakeoffTargetedReview", () => {
     const user = userEvent.setup();
     const list = await open();
     expect(within(list).getByRole("option", { name: /Vannes comptées.*Hors filtres/ })).toBeVisible();
-    expect(within(list).getByRole("option", { name: /Longueur EF proposée.*Mesure lue par le modèle.*À inclure/ })).toBeVisible();
+    expect(within(list).getByRole("option", { name: /Longueur EF proposée.*À inclure.*Mesure lue par le modèle/ })).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Inclure les 2 lignes affichées" }));
     const confirmation = await screen.findByRole("dialog", { name: "Inclure les 2 lignes affichées" });
@@ -217,7 +223,10 @@ describe("TakeoffTargetedReview", () => {
         }] } });
     });
     render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
-    const list = await screen.findByRole("listbox", { name: "Lignes à trancher" });
+    // Level C lays the lines in the vector reading’s own frame, once it has loaded.
+    const frame = await screen.findByRole("region", { name: "Lecture vectorielle du plan" });
+    const list = within(frame).getByRole("listbox", { name: "Lignes à trancher" });
+    expect(within(frame).getByRole("region", { name: "Décision sur la ligne" })).toBeInTheDocument();
     await within(list).findByText(overview.designation);
     choose(list, overview.designation);
     expect(await screen.findByText("detail-a.pdf (p. 1) · Échelle manquante")).toBeVisible();
@@ -546,7 +555,7 @@ describe("TakeoffTargetedReview", () => {
 
     expect(within(list).getByRole("option", { name: /EF Z1/ })).toHaveAttribute("aria-selected", "true");
     expect(within(list).getByRole("option", { name: /Soudures des réseaux/ })).toHaveAttribute("aria-selected", "false");
-    expect(within(screen.getByRole("region", { name: "Décision sur la ligne" })).getByRole("heading", { level: 2 })).toHaveTextContent("EF Z1");
+    expect(within(screen.getByRole("region", { name: "Décision sur la ligne" })).getByRole("heading", { level: 3 })).toHaveTextContent("EF Z1");
   });
 
   it("keeps the line clicked right after a decision took the decided line out of the list", async () => {
@@ -565,7 +574,7 @@ describe("TakeoffTargetedReview", () => {
 
     expect(within(list).getByRole("option", { name: /Soudures des réseaux/ })).toHaveAttribute("aria-selected", "true");
     expect(within(list).getByRole("option", { name: /EF Z2/ })).toHaveAttribute("aria-selected", "false");
-    expect(within(screen.getByRole("region", { name: "Décision sur la ligne" })).getByRole("heading", { level: 2 })).toHaveTextContent("Soudures des réseaux");
+    expect(within(screen.getByRole("region", { name: "Décision sur la ligne" })).getByRole("heading", { level: 3 })).toHaveTextContent("Soudures des réseaux");
   });
 
   it("reads the partner of a settled pair back with the saved line", async () => {
@@ -625,8 +634,8 @@ describe("TakeoffTargetedReview", () => {
   it("opens the folded decision panel to show an entry started with F2", async () => {
     const list = await open();
     choose(list, "EF Z1");
-    fireEvent.click(screen.getByRole("button", { name: "Replier le détail" }));
-    expect(screen.queryByLabelText("Quantité")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Décision" }));
+    expect(screen.getByLabelText("Quantité")).not.toBeVisible();
     act(() => list.focus());
     fireEvent.keyDown(list, { key: "F2" });
 
@@ -728,8 +737,70 @@ describe("TakeoffTargetedReview", () => {
     expect(decision.textContent).not.toMatch(/confiance[^.]*\d\s*%/i);
   });
 
+  // The strip offers one way forward: a plan read against the list of items is sent item by item, any other job to the
+  // estimate table. Ways it fails: both offered at once; the table's send offered for a plan it refuses; a disabled send
+  // that does not say why.
+  it("offers the one sending that suits the job, and says why it waits", async () => {
+    const { unmount } = render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444"
+      canEdit={false} />);
+    await screen.findByRole("listbox", { name: "Lignes à trancher" });
+    const table = await screen.findByRole("button", { name: "Envoyer au tableau de chiffrage" });
+    expect(table).toBeDisabled();
+    expect(table).toHaveAccessibleDescription(/Ce métré est accessible en lecture seule\./);
+    // Why it waits is read over the plan, wherever the button is, not only in the lines' panel.
+    expect(screen.getAllByText("Ce métré est accessible en lecture seule.").some((text) => text.closest("[role='status']"))).toBe(true);
+    expect(screen.queryByRole("button", { name: "Envoyer ce plan au devis" })).not.toBeInTheDocument();
+    unmount();
+
+    const activity = (canSendItems: boolean) => ({ order: "item_list", units: { units: [{ jobId: JOB_ID, name: "Plan fictif R+1" }] },
+      jobs: [{ jobId: JOB_ID, canSendItems, applied: false }] });
+    requestActivity.current = activity(true);
+    const sendable = render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
+    await screen.findByRole("listbox", { name: "Lignes à trancher" });
+    expect(screen.getByTestId("item-send-review-notice")).toHaveTextContent(
+      "Ce plan a été lu contre la liste des postes : il s’envoie au devis poste par poste, depuis cet écran ou le tableau des postes.");
+    expect(screen.getByRole("button", { name: "Envoyer ce plan au devis" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Envoyer au tableau de chiffrage" })).not.toBeInTheDocument();
+    sendable.unmount();
+
+    requestActivity.current = activity(false);
+    const unsendable = render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
+    await screen.findByRole("listbox", { name: "Lignes à trancher" });
+    expect(screen.getByTestId("item-send-review-notice")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Envoyer/ })).not.toBeInTheDocument();
+    unsendable.unmount();
+
+    // Round 3 of the lot's review: a plan sent item by item showed the table send's blocker (« Incluez au moins une
+    // ligne… ») as a warning beside its enabled « Envoyer ce plan au devis ». Its send is another gesture: no table blocker.
+    requestActivity.current = activity(true);
+    vi.mocked(fetchTakeoffJobWithAllItems).mockResolvedValue({
+      job: { id: JOB_ID, status: "completed", level: "B", source_file_name: "plan.pdf", plan_set_id: null, version_number: 1 },
+      items: { data: [], pagination: { total: 0, offset: 0, limit: 200 } },
+    } as never);
+    const editable = render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" />);
+    await screen.findByRole("listbox", { name: "Lignes à trancher" });
+    expect(screen.getByTestId("item-send-review-notice")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Envoyer ce plan au devis" })).toBeEnabled();
+    // Nothing of the table's send is said beside it, in any status of the page.
+    for (const status of screen.queryAllByRole("status")) {
+      expect(status).not.toHaveTextContent(/Incluez au moins une ligne|lecture seule|à trancher avant|anomalies bloquantes/);
+    }
+    // The complete review stays one link away at every width (the strip's link leaves a phone).
+    expect(screen.getAllByRole("link", { name: /^(Ouvrir la revue complète|Revue complète)$/ }).length).toBeGreaterThan(0);
+    editable.unmount();
+
+    // The frame's third review, E: a member who only reads lost the sentence that says why nothing is offered.
+    requestActivity.current = activity(false);
+    render(<TakeoffTargetedReview jobId={JOB_ID} versionId={VERSION_ID} projectId="44444444-4444-4444-8444-444444444444" canEdit={false} />);
+    await screen.findByRole("listbox", { name: "Lignes à trancher" });
+    expect(screen.queryByRole("button", { name: /^Envoyer/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Ce métré est accessible en lecture seule.").closest("[role='status']")).not.toBeNull();
+    expect(screen.getByRole("link", { name: "Ouvrir la revue complète" })).toBeInTheDocument();
+  });
+
   // TI-682 lot D, PR 1: the page this takeoff re-reads is already in the estimate through an earlier takeoff. The
   // targeted review names it at its head with that takeoff (and opens it) before the application. Written before the banner.
+  // The atelier says it in a note over the plan; its detail lies in « Couverture », which the note's « Voir » opens.
   it("names a page already in the estimate through another takeoff, and opens that takeoff", async () => {
     const earlier = "66666666-6666-4666-8666-666666666666";
     const earlierVersion = "77777777-7777-4777-8777-777777777777";
@@ -737,7 +808,15 @@ describe("TakeoffTargetedReview", () => {
       jobs: [{ id: earlier, estimate_version_id: earlierVersion, created_at: "2026-11-10T09:30:00.000Z", source_file_name: "plan.pdf" }],
       pages: [{ file_name: "plan.pdf", page: 1, item_ids: [ids.z1, ids.z2], earlier: [{ job_id: earlier, line_count: 2, takeoff_item_ids: [] }], own_line_count: 0 }] });
     await open();
-    const banner = await screen.findByRole("region", { name: "Pages déjà au devis" });
+    const note = (await screen.findByText("1 page de ce métré est déjà au devis.")).closest<HTMLElement>("[role='status']")!;
+    expect(screen.getByRole("region", { name: "Pages déjà au devis", hidden: true })).not.toBeVisible();
+    fireEvent.click(within(note).getByRole("button", { name: "Voir la couverture" }));
+    const banner = screen.getByRole("region", { name: "Pages déjà au devis" });
+    expect(banner).toBeVisible();
+    // « Couverture » opens, its heading holds the focus, and counts what it holds to see.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Couverture" })).toHaveFocus());
+    expect(screen.getByRole("button", { name: "Couverture" })).toHaveAccessibleDescription("1 à voir");
+    expect(within(banner).getByRole("heading", { level: 3, name: "Pages déjà au devis" })).toBeInTheDocument();
     expect(banner).toHaveTextContent("plan.pdf, page 1 : déjà au devis par le métré du 10/11/2026 (plan.pdf), 2 lignes");
     expect(within(banner).getByRole("link", { name: "Ouvrir le métré" })).toHaveAttribute("href",
       `/dashboard/affaires/44444444-4444-4444-8444-444444444444/takeoff/${earlier}/review?versionId=${earlierVersion}`);
@@ -780,7 +859,8 @@ describe("TakeoffTargetedReview", () => {
       await waitFor(() => expect(within(list).queryAllByRole("option")).toHaveLength(lines));
       return list;
     }
-    const names = (list: HTMLElement) => within(list).queryAllByRole("option").map((option) => option.querySelector(".font-medium")?.textContent);
+    // A row reads its designation first.
+    const names = (list: HTMLElement) => within(list).queryAllByRole("option").map((option) => option.firstElementChild?.textContent);
     const group = () => screen.getByRole("group", { name: "Filtrer les lignes" });
 
     it("keeps « gros montants » and a network through a reload, with the same lines and counts", async () => {

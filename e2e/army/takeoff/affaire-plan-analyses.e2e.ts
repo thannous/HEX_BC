@@ -207,8 +207,8 @@ commit;`);
   await expect(unitOf("b")).toContainText("En lecture");
   await expect(unitOf("c")).toContainText("En attente");
   // The member who launched the analysis may stop a plan not read yet (the counterexample of the director's view, step 6).
-  await expect(unitOf("b").getByRole("button", "Annuler", { exact: true })).toBeVisible();
-  await expect(unitOf("c").getByRole("button", "Annuler", { exact: true })).toBeVisible();
+  await expect(unitOf("b").getByRole("button", `Annuler l’analyse de ${NAMES.b}`, { exact: true })).toBeVisible();
+  await expect(unitOf("c").getByRole("button", `Annuler l’analyse de ${NAMES.c}`, { exact: true })).toBeVisible();
   const tracking = ui.screen.getByRole("table", "Analyses de plans", { exact: true });
   const latestA = tracking.getByTestId(`takeoff-tracking-job-${jobs.a}`);
   await expect(latestA).toContainText(`${NAMES.a} · pages 2, 7`);
@@ -234,7 +234,18 @@ commit;`);
   await ui.browser.setViewport({ width: 1280, height: 800 });
   const reviewA = takeoffReviewHref({ projectId, jobId: jobs.a });
   await expect(ui.screen.getByRole("link", `Revoir ${NAMES.a}`).first()).toHaveAttribute("href", reviewA);
-  await expect(ui.screen.getByRole("heading", "Premiers plans prêts à revoir", { exact: true })).toBeVisible();
+  // The step is A's review, which the reading card offers on screen, one link to the same address. The step is named
+  // once on the page, as the heading of its card, which keeps its place; the card has no control of its own and points
+  // to the reading card's « Ouvrir la revue », the one control that leads there.
+  const stepCard = ui.screen.getByRole("region", "Métré de l’affaire", { exact: true });
+  await expect(ui.screen.getByRole("heading", "Premiers plans prêts à revoir", { exact: true })).toHaveCount(1);
+  await expect(stepCard.getByRole("heading", "Premiers plans prêts à revoir", { exact: true })).toBeVisible();
+  await expect(stepCard.getByRole("link", `Revoir ${NAMES.a}`, { exact: true })).toHaveCount(0);
+  await expect(stepCard.getByText("La revue s’ouvre depuis la lecture ci-dessous.", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("status").filter({ hasText: "Premiers plans prêts à revoir" })).toBeAttached();
+  const readingReview = ui.screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true });
+  await expect(readingReview).toBeVisible();
+  await expect(readingReview).toHaveAttribute("href", reviewA);
   const openMethod = () => ui.screen.getByRole("button", "Voir la méthode du métré", { exact: true }).click();
   const method = ui.screen.getByRole("dialog", "Méthode du métré", { exact: true });
   const historyPanel = ui.screen.getByRole("region", "Historique", { exact: true });
@@ -347,7 +358,8 @@ commit;`);
   await expect(ui.screen.getByRole("link", `Revoir ${NAMES.a}`, { exact: true }).first()).toBeVisible();
   await ui.browser.evaluate(() => { document.querySelector("[data-testid='takeoff-request-activity']")?.scrollIntoView({ block: "start" }); return true; });
   const screenshotReader = await ui.app.screenshot("takeoff-request-director");
-  for (const label of ["Annuler", "Soumettre à nouveau", "Prendre en charge avec mon forfait", "Reprendre avec mon forfait"]) {
+  // A plan's own gestures are named by their plan (« Annuler l’analyse de P-203_R+2.pdf »): matched by their start.
+  for (const label of [/^Annuler l’analyse de /, /^Soumettre à nouveau /, "Prendre en charge avec mon forfait", "Reprendre avec mon forfait"]) {
     await expect(ui.screen.getByTestId("takeoff-request-activity").getByRole("button", label, { exact: true })).toHaveCount(0);
   }
 
@@ -366,7 +378,11 @@ commit;`);
   const settled = [count("marker"), count("light")];
   await new Promise((resolve) => setTimeout(resolve, 11_000));
   expect([count("marker"), count("light")]).toEqual(settled);
+  // Three plans read: the reading card opens their reviews from a list, so no control on screen goes to the step's review
+  // of A by itself. The next-step card says it, visibly, with its link.
   await expect(ui.screen.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toBeVisible();
+  await expect(ui.screen.getByRole("region", "Métré de l’affaire", { exact: true })
+    .getByRole("link", `Revoir ${NAMES.a}`, { exact: true })).toHaveAttribute("href", reviewA);
   expect(detailsOnTheActivity).toBe(0);
   // Reading never wrote: no audit row since the fixture.
   expect(await auditCount()).toBe(auditsBefore);
@@ -396,14 +412,14 @@ armyTest("TKPA02 la barre du métré avance avec les postes mesurés", {
   await expect(reading.getByRole("status").filter({ hasText: "0 mesuré · 12 à vérifier · 11 non mesurés" })).toBeVisible();
   await expect(progress).toHaveAttribute("value", "0");
   await expect(progress).toHaveAttribute("max", "23");
-  await expect(reading.getByText(/^0\s+%$/)).toBeVisible();
+  await expect(reading.getByText(/^0\s+\/\s+23$/)).toBeVisible();
   const emptyScreenshot = await app.screenshot("takeoff-measured-zero");
 
   await app.open(`/dashboard/affaires/${partial.projectId}/takeoff`);
   await expect(reading.getByRole("status").filter({ hasText: "1 mesuré · 2 à vérifier · 1 non mesuré" })).toBeVisible();
   await expect(progress).toHaveAttribute("value", "1");
   await expect(progress).toHaveAttribute("max", "4");
-  await expect(reading.getByText(/^25\s+%$/)).toBeVisible();
+  await expect(reading.getByText(/^1\s+\/\s+4$/)).toBeVisible();
   const partialScreenshot = await app.screenshot("takeoff-measured-partial");
 
   await recordEvidence(army, "TKPA02-part-mesuree", { screenshots: [emptyScreenshot, partialScreenshot] });

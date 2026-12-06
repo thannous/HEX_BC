@@ -817,7 +817,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
     queryParameters: [
       { name: "detail", schema: z.literal("1"), description: "Pour un poste sans lecture, inclure les plans de la préparation confirmée." },
-      { name: "includeDpgfReference", schema: z.literal("1"), description: "Inclure la présence d’une référence DPGF dans l’affaire lorsque WebMCP est activé." },
+      { name: "includeDpgfReference", schema: z.literal("1"), description: "Joindre hasDpgfReference à la réponse : vrai quand un poste au moins de la dernière révision de la liste porte une quantité DPGF, faux quand aucun n’en porte ou que l’affaire n’a pas de liste." },
       { name: "proofPlanNames", schema: z.literal("1"), description: "Joindre les noms des plans des réponses affichées pour les choix de l’Atelier." },
       { name: "plan", schema: z.string().max(200), description: "Portée d’un plan (son identité logique) ; sans valeur, toute l’affaire." },
       { name: "state", schema: z.enum(ITEM_AGGREGATE_STATES), description: "États à garder (répétable ou séparé par des virgules)." },

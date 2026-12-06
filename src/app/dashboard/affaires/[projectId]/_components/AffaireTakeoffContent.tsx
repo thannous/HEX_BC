@@ -1,7 +1,7 @@
 import { SlidersHorizontal } from "lucide-react";
 import { Suspense } from "react";
 
-import { JourneyPageHeader } from "@/components/journey/JourneyPage";
+import { JourneyPageHeader, JourneySectionHeader } from "@/components/journey/JourneyPage";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import TakeoffActivityCenter from "@/components/takeoff/TakeoffActivityCenter";
 import { TakeoffEarlierAnalysesPanel } from "@/components/takeoff/TakeoffEarlierAnalysis";
@@ -96,6 +96,17 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   const detailsAddress = new URLSearchParams(search);
   detailsAddress.set("metreDetails", "1");
   const canOpenOptions = embedded ? canPrepareTakeoff : viewerRole !== "director";
+  // Once the affaire has an estimate, the whole list shows only when asked for: the way to it stays on the section
+  // whatever the table of items says (loading, failed, refused).
+  const listAsked = query.postes === "liste";
+  const listAddress = new URLSearchParams(search);
+  listAddress.set("postes", "liste");
+  const listLink = !overviewOnly && versionsResult.status === "fulfilled" && versions.length > 0 && !listAsked ? (
+    <Link href={`${pathname ?? `/dashboard/affaires/${projectId}/takeoff`}?${listAddress}#postes-a-mesurer`}
+      className={buttonVariants({ variant: "link", size: "sm" })}>
+      Liste des postes
+    </Link>
+  ) : null;
   const parameters = launchRequestsActive ? (
     <Link href={canOpenOptions ? takeoffOptionsHref : affaireTakeoffZoneHref(projectId)}
       className={buttonVariants({ variant: "outline", size: "sm" })}>
@@ -103,15 +114,17 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
     </Link>
   ) : null;
 
+  // The header lays its actions out itself (a row that wraps, under the title on a narrow page): no row of our own.
   const actions = (
-    <div className="journey-page-actions">
+    <>
       <Link href={`/dashboard/affaires/${projectId}/takeoff?revue=affaire`} className={buttonVariants({ variant: "outline", size: "sm" })}>Revue de l’affaire</Link>
       {embedded && <Link href={`${affairePath}?${details ? overviewAddress : detailsAddress}`}
         className={buttonVariants({ variant: "link", size: "sm" })}>
         {details ? "Retour aux métrés" : "Détails du métré"}
       </Link>}
+      {listLink}
       {parameters}
-    </div>
+    </>
   );
 
   const hasPlans = (plansSummary?.planFileCount ?? 0) > 0;
@@ -130,15 +143,8 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       header={
         <>
           {embedded ? (
-            <header className="journey-page-heading items-end! gap-4!">
-              <div>
-                <h2 className="text-[clamp(1.75rem,3vw,2.1rem)] leading-tight font-bold tracking-tight text-foreground">
-                  {details ? "Détails du métré" : "Métrés"}
-                </h2>
-                {details ? null : <p className="journey-page-context">{description}</p>}
-              </div>
-              {actions}
-            </header>
+            <JourneySectionHeader title={details ? "Détails du métré" : "Métrés"}
+              context={details ? null : description} actions={actions} />
           ) : (
             <JourneyPageHeader
               breadcrumbs={[
@@ -146,6 +152,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
                 { label: project.name, href: `/dashboard/affaires/${projectId}` },
                 { label: "Métrés" },
               ]}
+              meta={[project.name, project.reference].filter(Boolean).join(" · ")}
               title="Métrés"
               stage="Étude"
               context={description}
@@ -160,9 +167,11 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
         </>
       }
       analysisOverview={details ? undefined : { canManageTemplate: viewerRole === "admin", only: overviewOnly, emptyAction }}
-      itemList={!overviewOnly && versionsResult.status === "fulfilled" ? (
+      // Once the affaire has an estimate, the whole list shows only when asked for: « Liste des postes » on the section,
+      // « Voir la liste des postes » in the table of items once it has read the list.
+      itemList={!overviewOnly && versionsResult.status === "fulfilled" && (versions.length === 0 || listAsked) ? (
         <Suspense>
-          <TakeoffItemListPanel projectId={projectId} query={query} compact={versions.length > 0} pathname={pathname}
+          <TakeoffItemListPanel projectId={projectId} query={query} pathname={pathname}
             dossierOrder={dossierOrder} planSets={planSets.filter(({ file_count }) => file_count > 0).sort((a, b) =>
               Number(b.id === plansSummary?.defaultPlanSetId) - Number(a.id === plansSummary?.defaultPlanSetId))
               .map(({ id, name }) => ({ id, name }))} />

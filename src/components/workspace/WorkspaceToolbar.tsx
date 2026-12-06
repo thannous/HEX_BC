@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
-import { Toolbar, ToolbarButton, ToolbarSeparator } from "@ui-sdk/react/toolbar";
+import { Toolbar, ToolbarButton, ToolbarLink, ToolbarSeparator } from "@ui-sdk/react/toolbar";
 import { TooltipShortcut } from "@ui-sdk/react/tooltip";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -26,6 +26,14 @@ export function WorkspaceToolbar({ label, className, children }: Readonly<{
       {children}
     </Toolbar>
   );
+}
+
+/**
+ * Rows stacked in the `bottom` slot, centred: a status line over the toolbar, a row of tools folded out of it. Only the
+ * rows take the pointer: a drag or a pinch in the gaps between them, or beside a narrower row, reaches the plan.
+ */
+export function WorkspaceToolbarStack({ className, children }: Readonly<{ className?: string; children: React.ReactNode }>) {
+  return <div className={cn(styles.stack, className)}>{children}</div>;
 }
 
 /** The tools of which one is active, like select, measure, count: the active one stays pressed. */
@@ -88,18 +96,88 @@ export function WorkspaceTool({ value, label, icon, shortcut, disabled }: Readon
   );
 }
 
-/** A one-off action of the toolbar: fit to view, undo… */
-export function WorkspaceToolButton({ label, icon, shortcut, disabled, onClick }: Readonly<ToolContentProps & {
-  onClick: () => void;
-}>) {
+/** A one-off action of the toolbar: fit to view, undo… With `pressed`, a toggle the screen keeps (the assistant
+ *  shown or hidden): announced as pressed and drawn in ink while it is on. With `expanded`, the tool opens a panel
+ *  (`controls` names it): announced as a disclosure, expanded or not, never as pressed, and drawn in ink while open. */
+export function WorkspaceToolButton({ label, icon, shortcut, disabled, pressed, expanded, controls, onClick }: Readonly<
+  ToolContentProps & {
+    pressed?: boolean;
+    expanded?: boolean;
+    /** The id of the panel an `expanded` tool opens. */
+    controls?: string;
+    onClick: () => void;
+  }>) {
+  const disclosure = expanded !== undefined;
   return (
     <ToolTooltip
       label={label}
       shortcut={shortcut}
       icon={icon}
-      trigger={<ToolbarButton disabled={disabled} onClick={onClick} className={styles.tool} />}
+      trigger={<ToolbarButton disabled={disabled} onClick={onClick} aria-pressed={disclosure ? undefined : pressed}
+        aria-expanded={expanded} aria-controls={disclosure ? controls : undefined} className={styles.tool} />}
     />
   );
+}
+
+/** A tool that opens a page, like the document in a new tab: a link in the toolbar's arrow order. */
+export function WorkspaceToolLink({ label, icon, href, newTab = false }: Readonly<{
+  label: string;
+  icon: React.ReactNode;
+  href: string;
+  /** Opens the page in a new tab, without handing it this window. */
+  newTab?: boolean;
+}>) {
+  return (
+    <ToolTooltip
+      label={label}
+      icon={icon}
+      trigger={(
+        <ToolbarLink
+          href={href}
+          target={newTab ? "_blank" : undefined}
+          rel={newTab ? "noreferrer" : undefined}
+          className={styles.tool}
+        />
+      )}
+    />
+  );
+}
+
+/**
+ * A worded action of the toolbar, its key shown as a mono hint: the decisions of a review screen (« Passer »,
+ * « Bon »). `primary` draws the screen's main action in ink; keep one per screen. The key is announced, not bound:
+ * the screen binds it.
+ */
+export function WorkspaceToolAction({ children, icon, shortcut, primary = false, disabled, onClick }: Readonly<{
+  children: React.ReactNode;
+  icon?: React.ReactNode;
+  /** The key as shown, like "B" or "Échap". */
+  shortcut?: string;
+  primary?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}>) {
+  return (
+    <ToolbarButton
+      disabled={disabled}
+      onClick={onClick}
+      aria-keyshortcuts={shortcut ? KEY_NAMES[shortcut] ?? shortcut : undefined}
+      data-primary={primary ? "" : undefined}
+      className={styles.toolAction}
+    >
+      {icon}
+      {children}
+      {shortcut ? <kbd className={styles.toolKey}>{shortcut}</kbd> : null}
+    </ToolbarButton>
+  );
+}
+
+// aria-keyshortcuts names keys as KeyboardEvent.key does.
+const KEY_NAMES: Record<string, string> = { "Échap": "Escape", "Entrée": "Enter", "Suppr": "Delete" };
+
+/** A reading between the tools, in mono figures: « Page 2 / 5 ». */
+export function WorkspaceToolbarText({ children }: Readonly<{ children: React.ReactNode }>) {
+  return <span className={styles.toolbarText}>{children}</span>;
 }
 
 export function WorkspaceToolbarSeparator() {

@@ -17,19 +17,21 @@ import {
   type TakeoffPreparationAssistance as Assistance,
 } from "@/lib/takeoff/preparation-assistance";
 import { TAKEOFF_PREPARATION_OBJECTIVES, type TakeoffPreparation } from "@/lib/takeoff/preparation";
+import type { TakeoffAssistancePlace } from "./TakeoffPreparationPage";
 
 const FIELD_LABELS = {
   objective: "Objectif", "scope.lots": "Lots", "scope.networks": "Réseaux", "scope.levels": "Niveaux",
   "scope.zones": "Zones", "scope.inclusions": "Inclusions", "scope.exclusions": "Exclusions", "conventions.unit": "Unité",
 };
 
-export function TakeoffPreparationAssistance({ projectId, draft, onChange, save, disabled, onStepChange, onOrderQuestions }: {
+export function TakeoffPreparationAssistance({ projectId, draft, onChange, save, disabled, onGoTo, onOrderQuestions }: {
   projectId: string;
   draft: TakeoffPreparation;
   onChange: (draft: TakeoffPreparation) => void;
   save: () => Promise<number | null>;
   disabled: boolean;
-  onStepChange: (step: number) => void;
+  /** Leads to the place a proposal talks about; the surface knows which of its steps holds it. */
+  onGoTo: (place: TakeoffAssistancePlace) => void;
   onOrderQuestions: (ids: string[]) => void;
 }) {
   const [instruction, setInstruction] = useState("");
@@ -106,8 +108,8 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
             <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Sources et explication</summary><p className="mt-1">{sources(proposal.source_document_ids)}</p><p className="mt-1">{proposal.explanation}</p>{proposal.source_document_ids.map((sourceId) => <TakeoffPreparationSourcePreview key={sourceId} projectId={projectId} documentId={sourceId} name={draft.sources.find((source) => source.document_id === sourceId)?.document_name ?? "la pièce"} />)}</details>
             <button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} disabled={disabled || stale || accepted.includes(proposal.id) || applyTakeoffPreparationProposal(draft, proposal) === draft} onClick={() => adopt(proposal.id, applyTakeoffPreparationProposal(draft, proposal))}>Utiliser la proposition pour {FIELD_LABELS[proposal.field]}</button>
           </div>)}
-          {orderTakeoffPreparationQuestions(result.questions, result.decisions.ordered_question_ids).map((question) => <div key={question.id} className="space-y-2 rounded-control border border-border bg-surface p-4 text-sm"><p className="font-medium">{question.question}</p><details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Pourquoi cette question ?</summary><p className="mt-1">{question.explanation}</p><p className="mt-1">Sources : {sources(question.source_document_ids)}</p></details><button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} disabled={disabled || stale || accepted.includes(question.id)} onClick={() => { adopt(question.id, createTakeoffPreparationQuestion(draft, question)); onStepChange(2); }}>Ajouter ce point à préciser</button></div>)}
-          {result.decisions.next_action && !stale && <button type="button" className="text-sm text-primary underline" onClick={() => onStepChange(({ sources: 0, scope: 1, conventions: 2, recap: 3 })[result.decisions.next_action!])}>Voir la prochaine étape proposée</button>}
+          {orderTakeoffPreparationQuestions(result.questions, result.decisions.ordered_question_ids).map((question) => <div key={question.id} className="space-y-2 rounded-control border border-border bg-surface p-4 text-sm"><p className="font-medium">{question.question}</p><details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Pourquoi cette question ?</summary><p className="mt-1">{question.explanation}</p><p className="mt-1">Sources : {sources(question.source_document_ids)}</p></details><button type="button" className={buttonVariants({ variant: "outline", size: "sm" })} disabled={disabled || stale || accepted.includes(question.id)} onClick={() => { adopt(question.id, createTakeoffPreparationQuestion(draft, question)); onGoTo("questions"); }}>Ajouter ce point à préciser</button></div>)}
+          {result.decisions.next_action && !stale && <button type="button" className="text-sm text-primary underline" onClick={() => onGoTo(result.decisions.next_action!)}>Voir la prochaine étape proposée</button>}
         </>}
       </div>
     </div>

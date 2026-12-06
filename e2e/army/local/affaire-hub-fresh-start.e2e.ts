@@ -44,7 +44,7 @@ async function readHub(ui: Ui, projectId: string) {
   await ui.browser.reload();
   // One render decides the layout: the journey (full hub) or the manual path of the upload card. The
   // intake region is no signal: in the fresh start it is rendered empty, hence hidden.
-  const study = ui.screen.getByRole("button", /Étude Structure, métrés et prix/);
+  const study = ui.screen.getByRole("button", "2. Étude", { exact: true });
   const manual = ui.screen.getByRole("link", "Continuer en manuel", { exact: true });
   await expect.poll(async () => (await study.isVisible()) || (await manual.isVisible()), { timeout: 60_000 }).toBe(true);
   // The server HTML shows the journey before React handles it, and its panel (a lazy chunk) hydrates after the
@@ -63,22 +63,37 @@ async function readHub(ui: Ui, projectId: string) {
       manualVersionId: manualLink?.getAttribute("href")?.match(/\/estimates\/([0-9a-f-]{36})\//i)?.[1] ?? null,
     };
   });
-  const pricingTab = ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
-    .getByRole("link", "Chiffrage", { exact: true });
-  await pricingTab.click();
-  await expect(pricingTab).toHaveAttribute("aria-current", "page");
+  // Each card is read in the view a person opens to see it: the pricing cards on « Chiffrage », the register's points on
+  // « Points à traiter », the approval on « Remise ». The hub keeps every view mounted out of sight; a card counts only
+  // where it shows, and once.
+  const navigation = ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
+  const openView = async (label: string | RegExp) => {
+    const link = navigation.getByRole("link", label, typeof label === "string" ? { exact: true } : {});
+    await link.click();
+    await expect(link).toHaveAttribute("aria-current", "page");
+  };
+  /** The cards of these titles shown now, each once (« ×n » when shown twice, so the exact expectation fails). The
+   *  overview's pilotage and the workbench's opening of an empty view title themselves like a card: neither answers. */
+  const shownCards = (titles: string[]) => titles.flatMap((title) => {
+    const text = (node: Element | null | undefined) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
+    const notACard = ["Suivi du dossier", "Préparation de la remise"];
+    const count = Array.from(document.querySelectorAll("h2")).filter((node) => text(node) === title && node.checkVisibility()
+      && node.id !== "affaire-pilotage-points" && !notACard.includes(node.closest("section")?.getAttribute("aria-label") ?? "")).length;
+    return count === 0 ? [] : count === 1 ? [title] : [`${title} ×${count}`];
+  });
+  await openView("Chiffrage");
   // « Chiffrage » reads its versions when it opens: the cards are decided once they are read.
   await expect(ui.screen.getByText("Chargement de l’historique des versions…", { exact: true })).toHaveCount(0, { timeout: 60_000 });
-  const cards = await ui.browser.evaluate((cards) => {
+  const pricingCards = await ui.browser.evaluate(shownCards, HUB_CARDS.slice(0, 3));
+  const pricing = await ui.browser.evaluate(() => {
     const text = (node: Element | null | undefined) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
-    const headingOf = (title: string) => Array.from(document.querySelectorAll("h2")).find((node) => text(node) === title) ?? null;
-    const sectionOf = (title: string) => headingOf(title)?.closest("section") ?? null;
+    const sectionOf = (title: string) => Array.from(document.querySelectorAll("h2"))
+      .find((node) => text(node) === title && node.checkVisibility())?.closest("section") ?? null;
     const margin = sectionOf("Analyse de marge");
     const notice = margin?.querySelector("[data-testid=\"margin-evolution-v3-notice\"]");
     const versions = sectionOf("Versions");
     const links = Array.from(document.querySelectorAll("main a"));
     return {
-      cards: cards.filter((title) => headingOf(title) !== null),
       margin: margin ? {
         notice: notice ? text(notice) : null,
         kpis: text(margin).includes("Marge globale"),
@@ -88,7 +103,12 @@ async function readHub(ui: Ui, projectId: string) {
       versionCount: versions ? (text(versions).match(/(\d+) versions?/)?.[1] ?? null) : null,
       editLink: links.map((node) => text(node)).find((label) => /^Éditer V\d+$/.test(label)) ?? null,
     };
-  }, [...HUB_CARDS]);
+  });
+  await openView(/^Points à traiter/);
+  const registerCards = await ui.browser.evaluate(shownCards, ["Points à traiter"]);
+  await openView("Remise");
+  const submissionCards = await ui.browser.evaluate(shownCards, ["Approbation"]);
+  const cards = { cards: [...pricingCards, ...registerCards, ...submissionCards], ...pricing };
   return { ...cards, ...entry };
 }
 

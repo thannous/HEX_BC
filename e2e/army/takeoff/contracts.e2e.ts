@@ -174,9 +174,10 @@ armyTest("TKF06 final wizard confirmation applies through the owning page sessio
   const lines = dialog.getByRole("list", "Lignes envoyées", { exact: true });
   await expect(lines).toContainText(measures[1].designation);
   await expect(lines).not.toContainText(measures[2].designation);
-  await expect(dialog.getByRole("region", "Aperçu d’impact", { exact: true })).toContainText("Rien n’est écrit dans le devis avant votre confirmation.");
+  // The reassurance stands beside the confirmation, until a refusal takes its place.
+  await expect(dialog.getByText("Rien n’est écrit dans le devis avant votre confirmation.", { exact: true })).toBeVisible();
   const finalApply = browser.waitForResponse(`**/api/takeoff/jobs/${seed.jobId}/apply`);
-  await dialog.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true }).click();
+  await dialog.getByRole("button", TAKEOFF_SEND_CONFIRM).click();
   const response = await finalApply;
   const result = await response.json<Envelope<{ job: { id: string; status: string }; summary: { created_count: number; updated_count: number } }>>();
   await recordEvidence(army, "takeoff-ui-apply-response", { ids, seed, status: response.status, ok: result.ok,
@@ -258,7 +259,7 @@ armyTest("TKF07 an administrator forces each blocked line from the apply wizard 
     await expect(dialog.getByRole("checkbox", item.designation, { exact: true })).toBeChecked();
     await expect(dialog.getByLabel(`Motif : ${item.designation}`, { exact: true })).toHaveValue("");
   }
-  await expect(dialog.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true })).toBeDisabled();
+  await expect(dialog.getByRole("button", TAKEOFF_SEND_CONFIRM)).toBeDisabled();
   const force = dialog.getByRole("button", "Forcer l'application (2 lignes)", { exact: true });
   await expect(force).toBeDisabled();
   await dialog.getByLabel("Motif de la sélection", { exact: true }).selectOption({ value: "additional_evidence" });
@@ -608,6 +609,12 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     await expect(detail.getByRole("heading", "Vanne DN32", { exact: true })).toBeVisible();
     await expect(table).toHaveCount(0);
 
+    // Under about 60rem of card the filters wait behind « Filtres » (takeoff-item-table.css): open them as a person
+    // would; wider, the button is not shown and the filters are.
+    const showFilters = async () => {
+      const toggle = screen.getByRole("region", "Postes du métré", { exact: true }).getByRole("button", /^Filtres\b.*, postes du métré$/);
+      if (await toggle.count() && await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+    };
     // 1. The old item links still open the scoped table and explain the destination.
     for (const from of [`${review}?reviewMode=assisted`, `${review}?reviewMode=production`, `${review}?reviewMode=validation&view=items`,
       `${review}?reviewMode=production&view=items&dpgfView=exceptions_only`,
@@ -616,6 +623,7 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
       await app.open(from);
       await expect(ui.browser).toHaveURL(`${takeoff}?postePlan=${plan}&lien=analyse&lienAnalyse=${seeded.jobId}`);
       await expect(table).toBeVisible();
+      await showFilters();
       await expect(screen.getByRole("combobox", "Plan", { exact: true })).toHaveValue(plan);
       await expect(explanation).toContainText("Ce lien ouvrait la revue de l’analyse « plan-1.pdf »");
       await expect(explanation).toContainText("lue contre la liste des postes");
@@ -626,6 +634,8 @@ nativeTest("TKLINK01 les liens d’une analyse lue contre la liste mènent aux p
     const exceptions = `${review}?reviewMode=validation&view=dpgf&dpgfView=exceptions_only`;
     await app.open(exceptions);
     await expect(ui.browser).toHaveURL(`${takeoff}?postePlan=${plan}&posteDecision=pending&lien=ecarts&lienAnalyse=${seeded.jobId}`);
+    await expect(table).toBeVisible();
+    await showFilters();
     await expect(screen.getByRole("combobox", "Décision", { exact: true })).toHaveValue("pending");
     await expect(explanation).toContainText("filtré sur son plan et sur les postes « À décider »");
     // 3. A line no item was sent from (no estimate version yet): never an invented item, the plan and why.

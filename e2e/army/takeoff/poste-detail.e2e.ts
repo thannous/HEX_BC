@@ -91,6 +91,10 @@ describe("Détail du poste", () => {
 
     await browser.back();
     await expect(post(unlocated)).toBeFocused();
+    // The return then writes its line into the address, and the table reads that page: the keyboard stays on the line.
+    await expect(ui.locator(`[data-testid="poste-${seeded.items[unlocated]}"]`)).toHaveAttribute("aria-current", "true");
+    expect(await query()).toMatchObject({ posteFocus: seeded.items[unlocated], posteSection: "Plomberie" });
+    await expect(post(unlocated)).toBeFocused();
     await post(notFound).click();
     await expect(screen.getByTestId("poste-detail-not-found")).toHaveText("Non trouvé sur les pages cherchées : 2, 7. Aucun repère n’est proposé.");
     await expect(screen.getByRole("img", `${firstPlan}, page 2`, { exact: true })).toBeVisible();
@@ -100,10 +104,13 @@ describe("Détail du poste", () => {
 
     await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
     const choices = screen.getByRole("table", "Quantités par lot et poste", { exact: true }).getByRole("row", /Deux feuilles témoins/);
-    await expect(choices).toContainText(`${firstPlan} · p. 2`);
-    await expect(choices).toContainText(`${PIPE_SHEET.name} · p. 2`);
-    await expect(choices).not.toContainText(laterName);
-    await choices.getByRole("button", "Atelier de métré", { exact: true }).nth(1).press("Enter");
+    // At 1280 px the sheets' column folds: the row's « Vue du plan » names them, then the workshop's tabs choose one.
+    const planView = choices.getByRole("button", "Vue du plan", { exact: true });
+    await expect(planView).toHaveAttribute("title", `Feuilles : ${firstPlan} · p. 2, ${PIPE_SHEET.name} · p. 2`);
+    await planView.press("Enter");
+    const sheets = screen.getByRole("tablist", "Feuilles du poste", { exact: true });
+    await expect(sheets.getByRole("tab", new RegExp(laterName))).toHaveCount(0);
+    await sheets.getByRole("tab", planLabel, { exact: true }).click();
     await expect(screen.getByLabel(planLabel, { exact: true })).toBeVisible();
 
     await recordEvidence(army, "POSTE-REPERE01", { sheet: PIPE_SHEET, screenshots: [located, withoutLocation, withoutObservation] });
@@ -124,6 +131,20 @@ describe("Détail du poste", () => {
       const table = screen.getByRole("table", "Postes du métré", { exact: true });
       const search = async () => new URL(await ui.browser.url()).searchParams;
       const shots: Record<string, string> = {};
+      /** The plan's sheet against the region « Plan du poste »: drawn on, within the region, and where (rounded). */
+      const sheetInRegion = () => ui.browser.evaluate(() => {
+        const region = document.querySelector('[role="region"][aria-label="Plan du poste"]')!.getBoundingClientRect();
+        const canvas = document.querySelector<HTMLCanvasElement>('[aria-label="Plan du poste"] canvas[role="img"]')!;
+        const sheet = canvas.getBoundingClientRect();
+        const pixels = canvas.width > 0 ? canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height).data : [];
+        const round = (value: number) => Math.round(value);
+        return {
+          painted: Array.prototype.some.call(pixels, (value: number, index: number) => index % 4 === 3 && value > 0),
+          inside: sheet.left >= region.left - 1 && sheet.top >= region.top - 1 && sheet.right <= region.right + 1
+            && sheet.bottom <= region.bottom + 1,
+          box: [round(sheet.left), round(sheet.top), round(sheet.width), round(sheet.height)],
+        };
+      });
 
       const tableAddress = `/dashboard/affaires/${seeded.projectId}/takeoff?posteLimit=25`;
       await app.open(tableAddress);
@@ -138,8 +159,41 @@ describe("Détail du poste", () => {
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
       await expect(evidence).toContainText("Mesuré · 1 u");
       await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
+      // What is known of the bytes shown sits in the panel's « Source » disclosure, folded at first.
+      await ui.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Source")').click();
       await expect(evidence).toContainText("Octets lus par cette analyse, servis et vérifiés (empreinte conforme).");
       shots.measured = await app.screenshot("poste-detail-measured");
+      const firstSheet = await sheetInRegion();
+      expect(firstSheet.painted && firstSheet.inside).toBe(true);
+
+      // « Plan seul » gives the plan the whole screen: the panels and the shell leave, the strip and the toolbar stay.
+      // The way back brings each part as it was, the folded « Postes » folded.
+      const planRegion = screen.getByRole("region", "Plan du poste", { exact: true });
+      const postesPanel = screen.getByRole("button", "Postes", { exact: true });
+      const planOnly = screen.getByRole("button", "Plan seul", { exact: true });
+      await postesPanel.click();
+      await expect(postesPanel).toHaveAttribute("aria-expanded", "false");
+      const framed = await planRegion.boundingBox();
+      await planOnly.click();
+      const showInterface = screen.getByRole("button", "Afficher l’interface", { exact: true });
+      // Its name says what a press does: no pressed state beside it.
+      await expect(showInterface).toBeVisible();
+      await expect(showInterface).not.toHaveAttribute("aria-pressed");
+      await expect(evidence).toHaveCount(0);
+      await expect(postesPanel).toHaveCount(0);
+      await expect(screen.getByRole("banner", "MergeOne", { exact: true })).toHaveCount(0);
+      await expect(screen.getByRole("toolbar").first()).toBeVisible();
+      await expect.poll(async () => (await planRegion.boundingBox())!.width).toBeGreaterThan(framed!.width);
+      await expect.poll(async () => (await planRegion.boundingBox())!.height).toBeGreaterThan(framed!.height);
+      shots.planOnly = await app.screenshot("poste-detail-plan-seul");
+      await planRegion.press("m");
+      await expect(planOnly).toBeVisible();
+      await expect(postesPanel).toHaveAttribute("aria-expanded", "false");
+      await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
+      await expect(screen.getByRole("banner", "MergeOne", { exact: true })).toBeVisible();
+      await expect.poll(async () => (await planRegion.boundingBox())!.width).toBe(framed!.width);
+      await postesPanel.click();
+      await expect(list).toBeVisible();
 
       // 2. The keyboard moves between the items of the frozen order in place: the history does not grow per arrow.
       const historyLength = await ui.browser.evaluate(() => history.length);
@@ -149,11 +203,17 @@ describe("Détail du poste", () => {
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toHaveCount(0);
       expect((await search()).get("poste")).not.toBe(item(0));
       expect(await ui.browser.evaluate(() => history.length)).toBe(historyLength);
+      // The next item is read on the same plan and page: the sheet stays painted inside its region, fitted as it was
+      // (the frame once went with the item and the plan was drawn for a frame no longer in the page).
+      await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect.poll(sheetInRegion).toEqual(firstSheet);
 
       // 3. An uncertain item and an absence: the candidate and the unreadable page; the pages searched, no point.
       await option(LABELS[1]).click();
       await expect(evidence.getByRole("heading", LABELS[1], { exact: true })).toBeVisible();
-      await expect(evidence).toContainText("Incertain");
+      // The reading's outcome names the plan's tab; the panel leads with what is provisional.
+      await expect(screen.getByRole("tablist", "Plans du poste", { exact: true }).getByRole("tab", /· Incertain$/))
+        .toHaveAttribute("aria-selected", "true");
       await expect(evidence).toContainText("Quantité provisoire partielle · 1 u");
       await expect(evidence).toContainText("Pages illisibles : 7");
       shots.uncertain = await app.screenshot("poste-detail-uncertain");
@@ -269,7 +329,8 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default) val
     await retry.click();
     await expect(screen.getByRole("img", "plan-1.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(retry).toHaveCount(0);
-    await expect(pane.getByText("plan-1.pdf", { exact: true })).toBeFocused();
+    // « Réessayer » goes once the plan is read: the keyboard waits on the plan's region.
+    await expect(pane).toBeFocused();
     expect(reads).toHaveLength(3);
     expect(new Set(reads.map((url) => new URL(url).searchParams.get("poste")))).toEqual(new Set([seeded.itemIds[0]]));
     const shown = await app.screenshot("poste-detail-plan-relu");

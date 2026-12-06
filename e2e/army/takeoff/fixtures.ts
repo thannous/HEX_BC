@@ -120,7 +120,15 @@ type SendUi = Parameters<typeof createEstimateViaWizard>[0];
 
 /** The one screen that sends a reviewed takeoff to the estimate (2026-11-18), and the button that opens it. */
 export const TAKEOFF_SEND = "Envoyer au tableau de chiffrage";
-export const TAKEOFF_SEND_CONFIRM = "Confirmer l'envoi";
+/** The dialog it opens, named for its object (its visible title is the short « Envoyer au devis »). */
+export const TAKEOFF_SEND_DIALOG = "Envoyer le métré au devis";
+/**
+ * Its confirmation, which says how many lines go into which version: « Envoyer 2 lignes dans V1 », « Envoyer dans V2 »
+ * (a DPGF merge), « Envoyer au devis » while the impact preview is not computed.
+ */
+export const TAKEOFF_SEND_CONFIRM = /^Envoyer (au devis$|(\d+ lignes? )?dans )/;
+/** The same confirmation when the affaire has no version yet: it creates the first. */
+export const TAKEOFF_SEND_CREATE = /^Créer le devis et y envoyer \d+ lignes?$/;
 export const TAKEOFF_SENT_TOAST = "Métré envoyé au tableau de chiffrage";
 
 /**
@@ -131,7 +139,7 @@ export const TAKEOFF_SENT_TOAST = "Métré envoyé au tableau de chiffrage";
  */
 export async function openTakeoffSend(ui: SendUi, sectionId: string, designation: string, options: { preselected?: boolean } = {}) {
   await ui.screen.getByRole("button", TAKEOFF_SEND, { exact: true }).click();
-  const dialog = ui.screen.getByRole("dialog", TAKEOFF_SEND, { exact: true });
+  const dialog = ui.screen.getByRole("dialog", TAKEOFF_SEND_DIALOG, { exact: true });
   const section = dialog.getByLabel("Section cible", { exact: true });
   if (options.preselected) await expect(section).toHaveValue(sectionId);
   else await section.selectOption({ value: sectionId });
@@ -149,7 +157,7 @@ type SentSummary = { created_count: number; updated_count: number; ignored_count
 const counted = (count: number, singular: string, plural: string) => `${count} ${count > 1 ? plural : singular}`;
 
 /**
- * After « Confirmer l'envoi » from a review: the French toast with the counts the application returned, then the
+ * After the confirmation from a review: the French toast with the counts the application returned, then the
  * version's editor placed on the takeoff's line, the first it created, else the first it fed or updated (`focusItemId`),
  * highlighted and in view. With `offscreen`, the line also lay below the fold of its scroll container before the editor
  * scrolled to it (the journey put enough lines before it). Returns its id.

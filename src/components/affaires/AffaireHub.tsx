@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import shellStyles from "@/components/DashboardShell.module.css";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
-import { PageHeader } from "@/components/layout/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -15,7 +14,6 @@ import { EstimateApprovalActions } from "@/components/estimates/EstimateApproval
 import { PlanDossierSyncNotice } from "@/components/takeoff/PlanDossierSyncNotice";
 import { EstimateApprovalDecisionJournalCard } from "@/components/estimates/EstimateApprovalDecisionJournalCard";
 import { EstimateApprovalSummaryCard } from "@/components/estimates/EstimateApprovalSummaryCard";
-import { RiskAlertBanner } from "@/components/direction/RiskAlertBanner";
 import {
   createEstimateVariant,
   duplicateEstimateVersion,
@@ -51,7 +49,8 @@ import { useBriefSectionReview } from "./useBriefSectionReview";
 import { IntakeWorkspace } from "./IntakeWorkspace";
 import { AffaireTakeoffZone } from "./AffaireTakeoffZone";
 import { MarginAnalysisWidget } from "./MarginAnalysisWidget";
-import { AffairePersistedProjectDetails } from "./AffairePersistedProjectDetails";
+import { AffaireHubHeader } from "./AffaireHubHeader";
+import { AffaireDirectionAlertsLine, AffaireDirectionAlertsPanel } from "./AffaireDirectionAlerts";
 import { toSiteContactDrafts } from "./AffaireProjectDetailsCard";
 import { PlansMetresCard } from "./PlansMetresCard";
 import {
@@ -59,11 +58,8 @@ import {
 } from "./affaire-workflow";
 import { AffaireCreatedOnboardingBanner } from "./AffaireCreatedOnboardingBanner";
 import { AffaireHubActionBar, AffaireHubFirstVersionActionBar } from "./AffaireHubActionBar";
-import {
-  DpgfSourceCard,
-  FinancialSummaryCard,
-  VersionTimelineCard,
-} from "./AffaireHubSections";
+import { DpgfSourceCard, FinancialSummaryCard, VersionTimelineCard } from "./AffaireHubSections";
+import { affaireEstimateSectionHasInk } from "./affaire-hub-ink";
 import { getAffaireDossierState } from "@/lib/affaires/intake";
 import { AFFAIRE_TAKEOFF_ZONE_ID, affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
@@ -89,7 +85,8 @@ import {
 import { XIcon } from "lucide-react";
 
 import { IntakeAnalysisLaunch } from "./IntakeAnalysisLaunch";
-import { AffaireDossierOverview, AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSection } from "./AffaireWorkbench";
+import { AffaireDossierOverview } from "./AffaireDossierOverview";
+import { AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSection } from "./AffaireWorkbench";
 import { buildAffaireJourney } from "./AffaireJourneyPanel.model";
 import { IntakeUploadFeedback, useIntakeUploadFeedback } from "./IntakeUploadFeedback";
 import { useAffaireDossier } from "./useAffaireDossier";
@@ -572,6 +569,12 @@ export function AffaireHub({
   const selectGuardedSection = useCallback((section: AffaireWorkbenchSection) => {
     throughPreparationExit(preparationExit.current, () => selectSection(section));
   }, [selectSection]);
+  // The alerts line of the other sections opens the overview on its alerts; each opening is a new request.
+  const [alertsFocusRequest, setAlertsFocusRequest] = useState(0);
+  const openDirectionAlerts = useCallback(() => throughPreparationExit(preparationExit.current, () => {
+    selectSection("overview");
+    setAlertsFocusRequest((request) => request + 1);
+  }), [selectSection]);
   const projectId = summary.project.id;
   const openPurchasing = useCallback(() => {
     if (!preparationExit.current) return false;
@@ -1004,7 +1007,8 @@ export function AffaireHub({
     documents: intakeWorkspace.documents.filter((document) => !document.isBeingDeleted),
     briefStatus: intakeWorkspace.briefDraft?.status ?? null,
   }) : null;
-
+  // One ink per page: the Chiffrage section's own step (the métré zone's, or « Démarrer ») quiets the version bar.
+  const sectionInk = affaireEstimateSectionHasInk({ zone: takeoffEnabled && liveDossier && showTakeoffZone ? { projectId: summary.project.id, data: takeoffZone ?? null, dossier: takeoffDossierState, planFileCount: plansSummary?.planFileCount ?? 0, canOperate: !isReadOnlyReview } : null, versionsCount: summary.versionsCount, timelineShown: !isFreshStartState && (timelinePanel.state.status === "server" || timelinePanel.state.status === "loaded") });
 
   const [intakeDpgfCandidates, setIntakeDpgfCandidates] = useState<IntakeDpgfCandidate[]>([]);
   const [importResult, setImportResult] =
@@ -1036,14 +1040,13 @@ export function AffaireHub({
     setShowImportFlow(true);
   };
 
-
   const journey = buildAffaireJourney({ intakeWorkspace: intakeWorkspace ?? null, dpgfSource, plansSummary: plansSummary ?? null, approvalSummary: approvalSummary ?? null, currentVersion: summary.currentVersion ?? null, lineCount: summary.lineCount, structureMode: summary.structureMode, finishLineSummary, takeoffEnabled, plansError });
   const workbenchToolbar = (
               !showImportFlow ? (
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     {summary.versionsCount === 0 ? (
-                      <AffaireHubFirstVersionActionBar projectId={summary.project.id} />
+                      <AffaireHubFirstVersionActionBar projectId={summary.project.id} quiet={sectionInk} />
                     ) : summary.versionsCount > 0 ? (
                       <AffaireHubActionBar
                         summary={summary}
@@ -1054,7 +1057,7 @@ export function AffaireHub({
                         pendingAction={pendingAction}
                         onDuplicate={() => runWithFeedback(handleDuplicate)}
                         onCreateVariant={() => runWithFeedback(handleCreateVariant)}
-                        onOpenTakeoffZone={revealTakeoffZone}
+                        onOpenTakeoffZone={revealTakeoffZone} quiet={sectionInk}
                       />
                     ) : null}
                     {commandBarSuggestions.length > 0 && (
@@ -1113,7 +1116,7 @@ export function AffaireHub({
   };
 
   return (
-    <div className={`affaire-workbench${activeSection === "dossier" && detailsOpen ? " is-reviewing-brief" : ""}`} onClickCapture={(event) => {
+    <div className="affaire-workbench" onClickCapture={(event) => {
       const link = (event.target as HTMLElement).closest("a[href]");
       if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const url = new URL(link.getAttribute("href")!, window.location.href);
@@ -1152,6 +1155,21 @@ export function AffaireHub({
         />
       </div>
 
+      <AffaireHubHeader
+        projectId={summary.project.id}
+        values={projectDetailsValues}
+        stage={journey.stages.find((stage) => stage.key === journey.current)?.label}
+        currentVersion={summary.currentVersion ?? null}
+        readOnlyReview={isReadOnlyReview}
+        editing={editingProject}
+        onEditingChange={setEditingProject}
+        editPortalTarget={projectEditorTarget}
+      />
+      {/* The sections that show no alert say them in one line; the overview (and the remise) list them. */}
+      {(isFreshStartState ? activeSection !== "overview" && activeSection !== "dossier" : activeSection !== "overview" && activeSection !== "submission")
+        ? <AffaireDirectionAlertsLine alerts={directionSignals?.alerts ?? []} href={`/dashboard/affaires/${summary.project.id}?view=overview`}
+          onOpen={openDirectionAlerts} /> : null}
+
       {shouldShowAffaireCreatedOnboardingBanner({
         showOnboardingBanner,
         intakeWorkspace,
@@ -1174,33 +1192,6 @@ export function AffaireHub({
             setShowImportFlow(true);
           }}
         />
-      )}
-
-      {!isReadOnlyReview ? (
-        <div>
-          <AffairePersistedProjectDetails
-            projectId={summary.project.id}
-            initialValues={projectDetailsValues}
-            editing={editingProject}
-            onEditingChange={setEditingProject}
-            editPortalTarget={projectEditorTarget}
-            compact
-            headingContext={<><strong>{journey.stages.find((stage) => stage.key === journey.current)?.label}</strong><span>{summary.currentVersion ? `V${summary.currentVersion.versionNumber} · ${summary.currentVersion.status === "draft" ? "Brouillon" : summary.currentVersion.status === "accepted" ? "Accepté" : summary.currentVersion.status === "sent" ? "Envoyé" : summary.currentVersion.status === "sending" ? "Envoi en cours" : "Archivé"}` : "Aucun devis"}</span></>}
-          />
-        </div>
-      ) : (
-        <>
-          <PageHeader
-            className="mb-4 sm:mb-4"
-            title={summary.project.name}
-          />
-          <Alert variant="info" className="mb-4">
-            <AlertTitle>Mode revue</AlertTitle>
-            <AlertDescription>
-              Consultation uniquement : les actions d&apos;édition sont réservées aux ingénieurs.
-            </AlertDescription>
-          </Alert>
-        </>
       )}
 
       {importResult && (
@@ -1304,13 +1295,14 @@ export function AffaireHub({
             </div>
           ) : null}
           <div hidden={isFreshStartState ? activeSection !== "overview" && activeSection !== "dossier" : activeSection !== "overview" && activeSection !== "submission"}>
-          {isFreshStartState ? (
+          {isFreshStartState ? (<>
             <AffaireEmptyDossierStep
               projectId={summary.project.id}
               manualEstimateHref={summary.currentVersion ? `/dashboard/estimates/${summary.currentVersion.id}/edit?entry=manual` : `/dashboard/estimates/new?projectId=${summary.project.id}`}
             />
-          ) : journeyRequested ? (
-            <div className="mt-4">
+            <AffaireDirectionAlertsPanel alerts={directionSignals?.alerts ?? []} focusRequest={alertsFocusRequest} />
+          </>) : journeyRequested ? (
+            <div>
               <AffairePilotagePanel
                 workspaceView={activeSection === "submission" ? "submission" : "overview"}
                 projectId={summary.project.id}
@@ -1331,6 +1323,10 @@ export function AffaireHub({
                     : null
                 }
                 lineCount={summary.lineCount}
+                totalHtCents={summary.currentVersion?.totalHtCents ?? null}
+                marginPercent={isExpert ? summary.currentVersion?.marginPercent ?? null : null}
+                directionAlerts={directionSignals?.alerts}
+                focusAlertsRequest={alertsFocusRequest}
                 structureMode={summary.structureMode ?? null}
                 finishLineSummary={finishLineSummary ?? null}
                 takeoffEnabled={takeoffEnabled}
@@ -1368,11 +1364,6 @@ export function AffaireHub({
           ) : null}
 
           </div>
-          {directionSignals && directionSignals.alerts.length > 0 ? (
-            <div className="mt-4">
-              <RiskAlertBanner alerts={directionSignals.alerts} compact />
-            </div>
-          ) : null}
 
           <div className="space-y-6">
             <div className="contents">

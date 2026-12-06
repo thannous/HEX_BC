@@ -194,7 +194,7 @@ export const itemTableResponseSchema = z.object({
   canReview: z.boolean().describe("Le membre peut revoir les postes (opérateur du métré de l’affaire)."),
   list: z.object({ revisionId: uuid, revision: count, itemCount: count }).strict().nullable()
     .describe("La révision enregistrée de la liste des postes ; nulle tant qu’aucune n’est enregistrée."),
-  hasDpgfReference: z.boolean().optional().describe("Présence d’une quantité de référence dans la révision, dans toute l’affaire, si demandée."),
+  hasDpgfReference: z.boolean().optional().describe("Si demandée : vrai quand un poste au moins de la dernière révision de la liste porte une quantité DPGF, faux quand aucun n’en porte ou que l’affaire n’a pas de liste."),
   listOrigin: itemListOriginSchema.nullable().optional(),
   scope: itemTableScopeSchema,
   filter: itemTableFilterSchema,

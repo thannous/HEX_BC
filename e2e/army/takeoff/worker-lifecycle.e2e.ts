@@ -6,6 +6,7 @@ import type { TakeoffActivityCenterResponse, TakeoffJobActionResponse, TakeoffJo
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 
 import { apiRequest, armyTest, createLineViaApi, readEstimate, recordEvidence } from "../critical/fixtures";
+import { waitForHydration } from "../critical/hydration-support";
 import { ownedEstimateContext, querySql } from "../local/calculation-gate-support";
 import { TAKEOFF_SEND, TAKEOFF_SEND_CONFIRM, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend } from "./fixtures";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
@@ -97,9 +98,11 @@ armyTest("TKW01 a stored CSV publishes one success and applies exact quantities 
   expect(released.body.data.released).toBe(true);
   const before = await readEstimate(ui.browser, ids.versionId);
   await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
+  // Seeded without a launch request, this job's tracking list never folds (it folds only beside the request it repeats).
   await expect(ui.screen.getByRole("list", "Fins d’analyse de l’affaire", { exact: true })).toContainText(fileName);
   const reviewPath = `/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`;
-  const resultsLink = ui.screen.getByRole("link", "Ouvrir la revue", { exact: true });
+  // The review is the next step: the reading card offers it, and the step's card leaves it the control.
+  const resultsLink = ui.screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true });
   await expect(resultsLink).toBeVisible();
   await expect(resultsLink).toHaveAttribute("href", reviewPath);
   await resultsLink.click();
@@ -121,7 +124,7 @@ armyTest("TKW01 a stored CSV publishes one success and applies exact quantities 
   const dialog = await openTakeoffSend(ui, String(target.parent_id), "ARMY worker pipe");
   const [applied] = await Promise.all([
     ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobId}/apply`),
-    dialog.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true }).click(),
+    dialog.getByRole("button", TAKEOFF_SEND_CONFIRM).click(),
   ]);
   const application = await applied.json<{ ok: boolean }>();
   await recordEvidence(ui.army, "TKW01-apply-response", { status: applied.status, body: application });
@@ -970,7 +973,9 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
         if (!frame || !overlay) throw new Error("The measurement page is not rendered.");
         const rect = overlay.getBoundingClientRect();
         const scale = rect.width / width;
-        const coord = { clientX: rect.left + point.x * scale, clientY: rect.top + point.y * scale, button: 0, bubbles: true };
+        const coord = { clientX: rect.left + point.x * scale, clientY: rect.top + point.y * scale, button: 0, bubbles: true,
+          // One primary mouse: the workshop ignores a pointer that is not primary, and matches the release to its press.
+          pointerId: 1, pointerType: "mouse", isPrimary: true };
         frame.dispatchEvent(new PointerEvent("pointerdown", coord));
         frame.dispatchEvent(new PointerEvent("pointerup", coord));
         return null;
@@ -1018,6 +1023,9 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
   await expect(panel).toContainText("Surface à situer sur le plan pour retenir la quantité.");
   await expect(panel.getByRole("button", /^Accepter/)).toBeDisabled();
   await app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review/targeted?versionId=${ids.versionId}&line=${length.id}`);
+  await waitForHydration(browser);
+  // The calibration's control lives in the workshop's « Réglages et preuves » panel, folded on arrival.
+  await viewer.getByRole("button", "Réglages et preuves", { exact: true }).click();
   await expect(control.getByText("Dans la tolérance", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(control.getByText("Hors tolérance", { exact: true })).toBeVisible();
   await expect(panel).toContainText("SCALE_DIMENSION_MISMATCH");
@@ -1055,6 +1063,9 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
   await replacement.getByRole("button", "Enregistrer le remplacement", { exact: true }).click();
   await expect(control.getByText("Contrôle remplacé.", { exact: true })).toBeVisible();
   await browser.reload();
+  await waitForHydration(browser);
+  // Folded again on arrival.
+  await viewer.getByRole("button", "Réglages et preuves", { exact: true }).click();
   const active = control.getByRole("list", "Résultats du contrôle d’échelle", { exact: true });
   await expect(active.getByText("Dans la tolérance", { exact: true })).toHaveCount(2, { timeout: 30_000 });
   await expect(active.getByText("Hors tolérance", { exact: true })).toHaveCount(0);

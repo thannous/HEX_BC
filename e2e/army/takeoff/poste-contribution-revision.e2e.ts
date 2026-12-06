@@ -75,7 +75,7 @@ describe("Correction d’un apport de plan au devis", () => {
         .locator('[data-testid="poste-plan-send"]')
         .getByRole("button", "Envoyer ce plan au devis", { exact: true })
         .click();
-      await screen.getByRole("dialog").getByRole("button", `Créer le devis et y envoyer « ${name} »`).click();
+      await screen.getByRole("dialog").getByRole("button", /^Créer le devis et y envoyer \d+ postes?$/).click();
       await expect(ui.browser).toHaveURL(/\/edit\?focusItemId=/, { timeout: 60_000 });
       const [line] = (await readOwnedLines(seeded.projectId)).filter((l) => l.item_type === "line");
       expect(line.quantity).toBe(3);
@@ -138,6 +138,9 @@ describe("Correction d’un apport de plan au devis", () => {
       await openDetail();
       await expect(detail).toContainText("Déjà envoyé");
       await expect(screen.getByRole("img", `${name}, page 2`, { exact: true })).toBeVisible({ timeout: 30_000 });
+      // « Repères du poste » is a tool of the plan's toolbar: its panel shows once the tool expands it.
+      const marksTool = screen.getByRole("button", "Repères du poste", { exact: true });
+      if (await marksTool.getAttribute("aria-expanded") !== "true") await marksTool.click();
       const grid = screen.getByRole("grid", "Repères du poste sur la page");
       await detail.getByTestId("repere-ligne").first().click();
       await grid.press("Delete");

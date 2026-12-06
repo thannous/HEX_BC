@@ -2,7 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { useWorkspacePanelState, type WorkspacePanelState } from "@/components/workspace";
 import { isRightRefusal, useCompletions, type Completion, type CompletionTarget } from "@/components/takeoff/item-detail/useCompletions";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import {
@@ -69,6 +71,8 @@ import {
 } from "@/lib/takeoff/count-marks-view";
 import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
 
+import { IN_FLIGHT_NOTICE, NOTHING_IN_FRAME_NOTICE, PAGE_NOT_DRAWN_NOTICE, PAGE_NOT_SHOWN_NOTICE, UNSAVED_REATTRIBUTION_NOTICE } from "./countMarksNotices";
+
 /**
  * The counted marks of the answer the detail of an item shows (lot 5): one state for the layer on the plan, the
  * accessible list and the history, fed by the marks' readers and changed only by their edit command.
@@ -87,13 +91,8 @@ import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
  *   shown only while it is still that, a failure as a success.
  */
 
-const IN_FLIGHT_NOTICE = "Ce geste est en cours d’enregistrement : modifiez-le une fois enregistré.";
-const PAGE_NOT_SHOWN_NOTICE = "Une page se vérifie sur son plan affiché : ouvrez-la avant de la déclarer vérifiée.";
-const PAGE_NOT_DRAWN_NOTICE = "Le plan de cette page n’est pas encore dessiné : déclarez-la vérifiée une fois affichée.";
-const NOTHING_IN_FRAME_NOTICE = "Aucune partie de la page n’est dans le cadre : ramenez-la pour y pointer un repère au clavier.";
 /** The states a member still decides on a page before declaring it verified. */
 const UNDECIDED_STATES: readonly string[] = ["proposed", "to_attribute"];
-const UNSAVED_REATTRIBUTION_NOTICE = "Enregistrez d’abord cet ajout : un repère non enregistré ne s’affecte pas à un autre poste.";
 
 export type CountMarksAnswer = {
   answerId: string;
@@ -199,8 +198,7 @@ export type CountMarksContextValue = {
   summary: TakeoffCountMarkSummary | null;
   reader: CountMarksReader;
   dialog: CountMarksDialog;
-  panelOpen: boolean;
-  setPanelOpen: (open: boolean) => void;
+  panel: WorkspacePanelState; // The marks' panel's choice: every ask to open it ends a fold of the frame.
   openDialog: (kind: "remove" | "reattribute", markId?: string | null) => void;
   closeDialog: () => void;
   /** A refused read met elsewhere (the history): everything is withdrawn. Returns whether it was one. */
@@ -242,7 +240,7 @@ export function useCountMarks() {
 const newKey = () => crypto.randomUUID();
 
 export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiven, reader: given, onSaved, readOnly = false, revisionVersion, sentRevision,
-  onRefused, showPage, symbolSearchItemId, children }: {
+  onRefused, showPage, symbolSearchItemId, defaultPanelOpen = true, children }: {
   projectId: string;
   answer: CountMarksAnswer | null;
   page: number;
@@ -268,6 +266,8 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   /** Shows another page of the plan (the question of a refusal names marks of the refused gesture's page). */
   showPage?: (page: number) => void;
   symbolSearchItemId?: string;
+  /** Whether the marks' panel starts open (a workspace folds it); a guided symbol review in progress, whose keys live there, opens it. */
+  defaultPanelOpen?: boolean;
   children: ReactNode;
 }) {
   const reader = useMemo(() => given ?? createCountMarksReader(projectId), [given, projectId]);
@@ -306,7 +306,8 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const [historyVersion, setHistoryVersion] = useState(0);
   const [refused, setRefused] = useState(false);
   const [dialog, setDialog] = useState<CountMarksDialog>(null);
-  const [panelOpen, setPanelOpen] = useState(true);
+  const reviewing = useCountSymbolReviewQueue()?.queue != null;
+  const panel = useWorkspacePanelState(defaultPanelOpen || reviewing);
   // The items a mark of this answer may be given to: the other items of its reading, read from the server when the member
   // first asks to give one (whatever the table of items shows).
   const [destinations, setDestinations] = useState<Record<string, CountMarksTarget[]>>({});
@@ -1260,7 +1261,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       setFailure(null);
       setAttempt((value) => value + 1);
     },
-    dialog, panelOpen, setPanelOpen, openDialog, closeDialog: () => setDialog(null),
+    dialog, panel, openDialog, closeDialog: () => setDialog(null),
     refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, cancelMode, answerQuestion, remove, removeLegendMarks, decide, reattribute,
     verifyPage, withoutEntry, giveDistinct, save, discard, loadMore, showRemoved, dismissNotice: () => setNotice(""),
     start, screen, readAgain,

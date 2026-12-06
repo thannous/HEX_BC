@@ -34,6 +34,10 @@ import { ZONE_PLANS, buildZonePlanPdf } from "./zone-plans-fixture";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "takeoff-worker", "local"], timeout: 300_000 };
 const SEND = "Envoyer au tableau de chiffrage";
+const SEND_DIALOG = "Envoyer le métré au devis";
+// The confirmation says what goes where: « Créer le devis et y envoyer 2 lignes », « Envoyer 1 ligne dans V1 ».
+const CREATE_AND_SEND = /^Créer le devis et y envoyer \d+ lignes?$/;
+const CONFIRM_SEND = /^Envoyer \d+ lignes? dans /;
 const LINES = "Lignes du devis après l’envoi";
 const PAGES = "Pages déjà au devis";
 
@@ -125,14 +129,14 @@ async function retainVectorLine(ui: WorkerUi, jobId: string, designation: string
 async function openSend(ui: WorkerUi, projectId: string, jobId: string) {
   await ui.app.open(takeoffReviewHref({ projectId, jobId }));
   await ui.screen.getByRole("button", SEND, { exact: true }).click();
-  const dialog = ui.screen.getByRole("dialog", SEND, { exact: true });
+  const dialog = ui.screen.getByRole("dialog", SEND_DIALOG, { exact: true });
   await expect(dialog.getByRole("region", "Contenu de l’envoi", { exact: true })).toBeVisible({ timeout: 30_000 });
   return dialog;
 }
 
 /** Confirms, lands in the estimate table of the version the receipt names, and returns that version. */
-async function confirmAndLand(ui: WorkerUi, dialog: Awaited<ReturnType<typeof openSend>>, button: string, jobId: string) {
-  await dialog.getByRole("button", button, { exact: true }).click();
+async function confirmAndLand(ui: WorkerUi, dialog: Awaited<ReturnType<typeof openSend>>, button: RegExp, jobId: string) {
+  await dialog.getByRole("button", button).click();
   await expect(ui.browser).toHaveURL(/\/dashboard\/estimates\/[0-9a-f-]{36}\/edit/, { timeout: 60_000 });
   const [versionId] = await querySql(`select target_version_id from public.takeoff_send_receipts where job_id = '${jobId}';`);
   await expect(ui.browser).toHaveURL(new RegExp(`/dashboard/estimates/${versionId}/edit`));
@@ -181,7 +185,7 @@ armyTest("TKAW03 plan A then plan B feed one priced line of engine 3, and a re-r
     await expect(dialog.getByText("Créer un brouillon et y envoyer 1 ligne", { exact: true })).toBeVisible();
     await expect(dialog.getByText(/non évalués : aucune ligne de ce métré ne porte les repères qu’ils comparent/)).toBeVisible();
     await expect(dialog.getByRole("list", LINES, { exact: true }).getByRole("listitem", "Lavabo", { exact: true })).toContainText(/3 u$/);
-    const versionId = await confirmAndLand(ui, dialog, "Créer le brouillon et envoyer", a.jobId);
+    const versionId = await confirmAndLand(ui, dialog, CREATE_AND_SEND, a.jobId);
     const [[lineId]] = await linesOf(versionId);
     // The estimator types the washbasin's price in the estimate table.
     await setLineCoreValues(ui, "Lavabo", { quantity: "3", unitPriceHt: "45" });
@@ -196,7 +200,7 @@ armyTest("TKAW03 plan A then plan B feed one priced line of engine 3, and a re-r
     await expect(fed).toContainText("ligne modifiée");
     await expect(fed).toContainText(/3 → 5 u$/);
     const shownB = await ui.app.screenshot("takeoff-affaire-send-b-adds-to-a");
-    expect(await confirmAndLand(ui, dialog, "Confirmer l'envoi", b.jobId)).toBe(versionId);
+    expect(await confirmAndLand(ui, dialog, CONFIRM_SEND, b.jobId)).toBe(versionId);
     expect((await linesOf(versionId)).map(([id, title, quantity, price]) => [id, title, quantity, price]))
       .toEqual([[lineId, "Lavabo", 5, 4500]]);
     const receiptB = await receiptOf(b.jobId);
@@ -220,7 +224,7 @@ armyTest("TKAW03 plan A then plan B feed one priced line of engine 3, and a re-r
     const replaced = dialog.getByRole("list", LINES, { exact: true }).getByRole("listitem", "Lavabo", { exact: true });
     await expect(replaced).toContainText(/5 → 7 u$/, { timeout: 30_000 });
     const shownC = await ui.app.screenshot("takeoff-affaire-send-page-reread-replaced");
-    expect(await confirmAndLand(ui, dialog, "Confirmer l'envoi", c.jobId)).toBe(versionId);
+    expect(await confirmAndLand(ui, dialog, CONFIRM_SEND, c.jobId)).toBe(versionId);
     expect((await linesOf(versionId)).map(([id, title, quantity, price]) => [id, title, quantity, price]))
       .toEqual([[lineId, "Lavabo", 7, 4500]]);
     const receiptC = await receiptOf(c.jobId);
@@ -244,7 +248,7 @@ armyTest("TKAW04 a copied draft compares a takeoff with the takeoff carried over
     const a = await launch(ui, seed, z1, 1, { vectors: true, rules: true });
     const runA = await retainVectorLine(ui, a.jobId);
     let dialog = await openSend(ui, seed.projectId, a.jobId);
-    const first = await confirmAndLand(ui, dialog, "Créer le brouillon et envoyer", a.jobId);
+    const first = await confirmAndLand(ui, dialog, CREATE_AND_SEND, a.jobId);
     const copied = await ui.browser.evaluate(async (versionId) => {
       const response = await fetch(`/api/estimates/${versionId}/duplicate`, { method: "POST", credentials: "same-origin" });
       return { status: response.status, body: await response.json() as { data?: { version_id?: string } } };
@@ -278,7 +282,7 @@ armyTest("TKAW04 a copied draft compares a takeoff with the takeoff carried over
     await expect(dialog.getByRole("list", LINES, { exact: true }).getByRole("listitem", ZONE_PLANS.designation, { exact: true }))
       .toContainText(/3 ml?$/);
     const shown = await ui.app.screenshot("takeoff-affaire-send-copy-carried-duplicate");
-    expect(await confirmAndLand(ui, dialog, "Confirmer l'envoi", b.jobId)).toBe(copyId);
+    expect(await confirmAndLand(ui, dialog, CONFIRM_SEND, b.jobId)).toBe(copyId);
 
     // What was shown is what is stored: B's line on the copy fails the overlap control against A's line.
     const overlap = await overlapOf();
@@ -324,7 +328,7 @@ armyTest("TKAW05 a PE gas line accepted on its own is blocked again by the overl
         reason_code: "gas_pe_buried_outside", system_reference: "Fabricant fictif, gamme G, pose enterrée hors emprise" } } }] });
     expect([acceptedA.status, acceptedA.body.data.succeeded]).toEqual([200, 1]);
     let dialog = await openSend(ui, seed.projectId, a.jobId);
-    const first = await confirmAndLand(ui, dialog, "Créer le brouillon et envoyer", a.jobId);
+    const first = await confirmAndLand(ui, dialog, CREATE_AND_SEND, a.jobId);
     const copied = await ui.browser.evaluate(async (versionId) => {
       const response = await fetch(`/api/estimates/${versionId}/duplicate`, { method: "POST", credentials: "same-origin" });
       return { status: response.status, body: await response.json() as { data?: { version_id?: string } } };
@@ -368,7 +372,7 @@ armyTest("TKAW05 a PE gas line accepted on its own is blocked again by the overl
     await expect(blockedRow).toContainText(/PE gaz : justifier une pose enterrée/);
     await expect(dialog.getByText("Forcer l'application", { exact: true })).toHaveCount(0);
     await expect(dialog.getByRole("button", /^Forcer l'application/)).toHaveCount(0);
-    await expect(dialog.getByRole("button", "Confirmer l'envoi", { exact: true })).toBeDisabled();
+    await expect(dialog.getByRole("button", CONFIRM_SEND)).toBeDisabled();
     const refusedShown = await ui.app.screenshot("takeoff-affaire-send-gas-engineer-refused");
     // Asked directly, the server refuses it with the same reason, and writes nothing.
     const previewed = await apiRequest<{ data: { fingerprint: string; section: { kind: "new" } | { kind: "existing"; id: string };

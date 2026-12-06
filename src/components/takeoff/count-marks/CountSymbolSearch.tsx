@@ -2,7 +2,7 @@
 
 import { ScanSearch } from "lucide-react";
 import {
-  createContext, useContext, useEffect, useId, useMemo, useRef, useState,
+  createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
   type KeyboardEvent, type PointerEvent, type ReactNode,
 } from "react";
 
@@ -84,6 +84,28 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
   const [error, setError] = useState<string | null>(null);
   const sent = useRef<AbortController | null>(null);
   const searchVersion = useRef(0);
+  // The search belongs to the item shown: what was searched, framed or chosen for another item is dropped when the item
+  // changes, as a remount would drop it. The detail keeps its workspace mounted from one item to the next (the list
+  // keeps the keyboard), so the scope resets itself instead of being keyed by the item.
+  const [scopeItemId, setScopeItemId] = useState(itemId);
+  if (scopeItemId !== itemId) {
+    setScopeItemId(itemId);
+    setLast(null);
+    setConfirmedOutside(null);
+    setDraft(null);
+    setOpenedExample(null);
+    setMode(null);
+    setBusy(false);
+    setError(null);
+  }
+  // A search still running for the item left is aborted, as at unmount: its answer never lands on the next item.
+  useLayoutEffect(() => {
+    searchVersion.current++;
+    return () => {
+      sent.current?.abort();
+      sent.current = null;
+    };
+  }, [itemId]);
   const path = `/api/affaires/${encodeURIComponent(projectId)}/takeoff/count-marks/symbol-search`;
   const hasReadings = readings.some(({ answer }) => answer !== null);
   const outside = marks?.status === "outside";
@@ -131,7 +153,6 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
     window.addEventListener("focus", refreshPage);
     return () => window.removeEventListener("focus", refreshPage);
   }, [hasReadings, outside, refreshPage]);
-  useEffect(() => () => sent.current?.abort(), []);
 
   function start(kind: AreaKind) {
     if (!source || busy) return;
@@ -140,6 +161,8 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
       return;
     }
     marks?.cancelMode();
+    // The marks' panel says what the tool waits for, as it shows what the search found: it opens with the tool.
+    marks?.panel.set(true);
     setOpenedExample(null);
     setError(null);
     setMode({ ...source, kind });
@@ -156,7 +179,7 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
     setDraft(selecting === "example"
       ? { example: area.data, exclusions: selection.exclusions }
       : { ...selection, exclusions: [...selection.exclusions, area.data] });
-    if (selecting === "exclusion") marks?.setPanelOpen(true);
+    if (selecting === "exclusion") marks?.panel.set(true);
     setMode(null);
   }
 
@@ -180,7 +203,7 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
       if (signal.aborted) return { erreur: "La recherche a été interrompue." };
       setLast(result);
       setDraft(null);
-      marks?.setPanelOpen(true);
+      marks?.panel.set(true);
       marks?.readAgain();
       if (result.answerIds.length) onSaved(result.answerIds);
       return result;
@@ -272,12 +295,23 @@ export function CountSymbolSearchTools() {
           </Button>
         </>
       ) : null}
-      {state.selecting ? <p className="basis-full text-xs text-muted-foreground" role="status">
-        {selecting ? "Tracez un rectangle serré autour du symbole sur la feuille." : "Encadrez la légende à écarter sur cette page."}
-      </p> : null}
       {state.busy ? <p className="text-xs text-muted-foreground" role="status">Recherche sur les feuilles retenues…</p> : null}
       {state.error ? <p className="basis-full text-xs text-danger" role="alert">{state.error}</p> : null}
     </>
+  );
+}
+
+/**
+ * What the rectangle waits for, said in the marks' panel the tool opens: not on the tool's card above the toolbar, whose
+ * growing would refit the plan under the gesture the tool asks for.
+ */
+export function CountSymbolSearchInstruction() {
+  const state = useCountSymbolSearch();
+  if (!state?.selecting) return null;
+  return (
+    <p className="shrink-0 border-b border-border px-4 py-2 text-xs text-foreground" role="status">
+      {state.selecting === "example" ? "Tracez un rectangle serré autour du symbole sur la feuille." : "Encadrez la légende à écarter sur cette page."}
+    </p>
   );
 }
 
@@ -472,7 +506,16 @@ function SymbolRectangle({ frame, kind, onAdd, onCancel }: {
 export function CountSymbolSearchLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const state = useCountSymbolSearch();
   const { centre } = frame;
-  const box = state?.openedExample && frame.painted && state.current?.page === frame.page && sameSymbolPage(state.current, state.openedExample)
+  // A page once drawn stays on screen while it is drawn again at another scale (a panel, a sheet or a card refits the
+  // plan; a zoom): its pixels are stretched to the new size meanwhile. The rectangle stays on it, so a drag begun then
+  // is not lost; another page, cleared until it is drawn, takes none, nor the same page of another plan (its drawing's
+  // reading tells them apart), whose rectangle would be read against the plan the search is on.
+  const shownPage = `${frame.drawing?.answerId ?? ""}:${frame.page}`;
+  const [drawnPage, setDrawnPage] = useState<string | null>(null);
+  const settledPage = frame.painted ? shownPage : drawnPage === shownPage ? drawnPage : null;
+  if (settledPage !== drawnPage) setDrawnPage(settledPage);
+  const drawn = settledPage === shownPage && (!frame.drawing || frame.drawing.answerId === state?.current?.answerId);
+  const box = state?.openedExample && drawn && state.current?.page === frame.page && sameSymbolPage(state.current, state.openedExample)
     ? state.openedExample.box : null;
   const focused = useRef<Box | null>(null);
   useEffect(() => {
@@ -482,7 +525,7 @@ export function CountSymbolSearchLayer({ frame }: { frame: ItemDetailPageFrame }
       focused.current = box;
     }
   }, [box, centre]);
-  if (!state?.current || state.current.page !== frame.page || !frame.painted) return null;
+  if (!state?.current || state.current.page !== frame.page || !drawn) return null;
   const example = state.selection.example;
   const exclusions = state.selection.exclusions.filter((area) => sameSymbolPage(state.current, area));
   return (

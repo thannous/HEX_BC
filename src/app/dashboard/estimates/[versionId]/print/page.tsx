@@ -312,7 +312,7 @@ export default async function PrintEstimatePage({
   return (
     <div className="min-h-screen print:bg-surface">
       <PrintTitle title={printTitle} />
-      <div className="no-print z-10 -mx-4 md:sticky md:top-0 border-b border-border bg-surface/90 px-4 py-4 backdrop-blur-md sm:-mx-6 sm:px-6">
+      <div className="no-print z-10 -mx-4 md:sticky md:top-(--shell-top-offset) follow-header border-b border-border bg-surface/90 px-4 py-4 backdrop-blur-md sm:-mx-6 sm:px-6">
         <PageHeader
           className="mx-auto mb-0 max-w-5xl sm:mb-0"
           breadcrumbs={[

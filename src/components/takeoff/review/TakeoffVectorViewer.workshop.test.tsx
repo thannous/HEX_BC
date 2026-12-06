@@ -1,0 +1,423 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createRef, useRef, useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The viewer laid out as a workshop (the atelier, the targeted review), as the member meets it. Ways it fails, written
+// before the code:
+// - F12: the panels leave (« Plan seul », a panel folded, the end column narrowed) and a plan the member zoomed doubles
+//   in size: the free area grew and the scale was its fit times the zoom; the pages kept across pages (TI-721) drift
+//   the same way;
+// - the page of a multi-page reading is chosen in a select of the settings, out of reach under the plan's tools;
+// - « Aucun emplacement repéré » shown while the review has no line chosen; the page's unverified scale a paragraph in
+//   a folded panel;
+// - the status bar does not say which plan is shown.
+// jsdom lays nothing out: the frame measures 1200 × 800 px, the start column covers its left `startWidth` pixels.
+
+const { getDocument, documents } = vi.hoisted(() => ({
+  getDocument: vi.fn(),
+  documents: new Map<string, { pages: number }>(),
+}));
+vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
+
+import { PageStatusProvider } from "@/components/shell/page-status";
+import { useAtelierPanels } from "@/components/takeoff/atelier/atelier-layout";
+import { atelierPostPick, AtelierPostsTable, useAtelierSheetFocus } from "@/components/takeoff/atelier/AtelierFrameParts";
+import { TakeoffVectorViewer } from "@/components/takeoff/review/TakeoffVectorViewer";
+import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
+
+const JOB = "11111111-1111-4111-8111-111111111111";
+const UPLOAD = "http://127.0.0.1:54321/storage/v1/object/sign/takeoff-files/t/j/plan-fictif.pdf?token=fictional";
+const A3 = [1190.55, 841.89];
+const A4 = [841.89, 595.28];
+const scale = (status: string, reason: string | null = null) => ({ status, reason, denominator: 50, cartouche: null,
+  format: { cartouche: "Format A3", page_mm: [420, 297], matches: true }, cotes: [], calibration: null });
+const reading = (size: number[], scaleStatus = "format", reason: string | null = null) => ({ schema_version: 1, reading_version: 4,
+  mode: "layers", size_pt: size, rotate: 0, location: { zone: null, level: null, source: null }, scale: scale(scaleStatus, reason),
+  legend: [], detection: 1, groups: [], groups_total: 0, labels: null, surfaces: [] });
+const geometry = { schema_version: 1, kind: "network", network: "EF", material: "per", dn: 16, zone: null, level: null, groups: [],
+  segments_m: [[1.25, 6.03, 6.25, 6.03]], polygon_m: null, length_m: 5, area_m2: null, transform: null };
+const itemOf = (index: number) => `8888888${index}-8888-4888-8888-888888888888`;
+function page(index: number, sourcePage: number, size = A3, scaleStatus = "format", reason: string | null = null) {
+  return { id: `7777777${index}-7777-4777-8777-777777777777`, plan_file_id: null, source_file_name: "Plan fictif R+1.pdf",
+    source_page: sourcePage, reading: reading(size, scaleStatus, reason), items: [{ takeoff_item_id: itemOf(index), geometry }] };
+}
+
+let startWidth = 300;
+let frameWidth = 1200;
+const box = (left: number, top: number, right: number, bottom: number) =>
+  ({ left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top, toJSON: () => ({}) }) as DOMRect;
+const observers: Array<() => void> = [];
+
+beforeEach(() => {
+  startWidth = 300;
+  frameWidth = 1200;
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(() => frameWidth);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 800);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const slot = this.getAttribute("data-workspace-slot");
+    if (slot === "start") return box(0, 0, startWidth, 800);
+    if (slot === "end") return box(1200, 0, 1200, 800);
+    // The toolbar's band is read from what the bottom slot holds: here it covers nothing.
+    if (slot === "bottom" || this.parentElement?.getAttribute("data-workspace-slot") === "bottom") return box(0, 800, 1200, 800);
+    if (slot === "top" || slot === "top-end") return box(0, 0, 1200, 0);
+    return box(0, 0, frameWidth, 800);
+  });
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private readonly callback: () => void) { observers.push(() => this.callback()); }
+    observe() {}
+    disconnect() {}
+  });
+  getDocument.mockImplementation(({ url }: { url: string }) => ({
+    promise: Promise.resolve({
+      numPages: documents.get(url)?.pages ?? 1,
+      getPage: () => Promise.resolve({
+        getViewport: ({ scale: factor }: { scale: number }) => ({ width: A3[0] * factor, height: A3[1] * factor }),
+        render: () => ({ promise: Promise.resolve(), cancel: () => undefined }),
+      }),
+    }),
+    destroy: () => Promise.resolve(),
+  }));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  getDocument.mockReset();
+  documents.clear();
+  observers.length = 0;
+});
+
+function stubReading(pages: unknown[]) {
+  documents.set(UPLOAD, { pages: 3 });
+  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200,
+    json: async () => ({ ok: true, data: { job_id: JOB, pages, source_download_url: UPLOAD } }) })));
+}
+
+async function settle() {
+  for (let index = 0; index < 6; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+}
+
+const OPEN = { posts: true, networks: false, settings: false, poste: false };
+const control = (choice: boolean, set: (open: boolean) => void = () => undefined) => ({ choice, frameFolded: false, usedAt: () => 0, use: () => undefined, set, frame: () => undefined });
+const panels = { layout: "wide" as const, open: OPEN, set: () => undefined, control: (name: keyof typeof OPEN) => control(OPEN[name]) };
+const workshop = (extra: object = {}) => ({ root: createRef<HTMLElement>(), postLabel: "Ligne fictive", panels,
+  posts: <p>Les lignes</p>, ...extra });
+
+const rounded = (value: number) => Math.round(value * 1000) / 1000;
+const geometryWidth = () => rounded(Number(screen.getByRole("group", { name: "Géométrie mesurée" }).getAttribute("width")));
+const sheetOffset = (container: HTMLElement) => {
+  const [x, y = 0] = (container.querySelector<HTMLElement>("[data-workshop-sheet]")!.style.transform.match(/-?\d+(\.\d+)?(?=px)/g) ?? [])
+    .map(Number);
+  return { x: rounded(x), y: rounded(y) };
+};
+/** The free area changes as a panel folds or a column is resized: the frame measures it again. */
+async function freeAreaFrom(left: number) {
+  startWidth = left;
+  act(() => observers.forEach((notify) => notify()));
+  await settle();
+}
+const fitOf = (size: number[], left: number) => Math.min((1200 - left) / size[0], 800 / size[1]);
+/** The plan as shown: its size and where it sits in the frame. */
+const shown = (container: HTMLElement) => {
+  const drawing = screen.getByRole("group", { name: "Géométrie mesurée" });
+  return { width: geometryWidth(), height: rounded(Number(drawing.getAttribute("height"))), offset: sheetOffset(container) };
+};
+/** Fitted in the free area that starts `left` pixels into the frame: the whole plan within it, and « Ajuster » changes
+ *  nothing. */
+async function expectFittedFrom(container: HTMLElement, left: number) {
+  const before = shown(container);
+  const edge = 0.001;
+  expect(before.offset.x).toBeGreaterThanOrEqual(left - edge);
+  expect(before.offset.y).toBeGreaterThanOrEqual(-edge);
+  expect(before.offset.x + before.width).toBeLessThanOrEqual(1200 + edge);
+  expect(before.offset.y + before.height).toBeLessThanOrEqual(800 + edge);
+  fireEvent.click(screen.getByRole("button", { name: /^Ajuster/ }));
+  await settle();
+  expect(shown(container)).toEqual(before);
+}
+
+describe("TakeoffVectorViewer in a workshop, when the free area changes (F12)", () => {
+  it("fits a fitted plan again in the new free area", async () => {
+    stubReading([page(1, 1)]);
+    render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    expect(geometryWidth()).toBe(rounded(A3[0] * fitOf(A3, 300)));
+    await freeAreaFrom(100);
+    expect(geometryWidth()).toBe(rounded(A3[0] * fitOf(A3, 100)));
+  });
+
+  // Chosen: the point at the centre of the old free area is at the centre of the new one, at the same scale.
+  it("keeps a zoomed plan's scale, and the point it showed at the centre of the free area", async () => {
+    stubReading([page(1, 1)]);
+    const { container } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Zoom avant" }));
+    await settle();
+    const before = { width: geometryWidth(), offset: sheetOffset(container) };
+    expect(before.width).toBe(rounded(A3[0] * fitOf(A3, 300) * 1.25));
+    const pixels = before.width / A3[0];
+    // The page point under the old centre (300 + 900 / 2, 400).
+    const centred = { x: (750 - before.offset.x) / pixels, y: (400 - before.offset.y) / pixels };
+
+    await freeAreaFrom(100);
+    expect(geometryWidth()).toBe(before.width);
+    const after = sheetOffset(container);
+    // Now under the new centre (100 + 1100 / 2, 400).
+    expect(rounded(650 - after.x)).toBe(rounded(centred.x * pixels));
+    expect(rounded(400 - after.y)).toBe(rounded(centred.y * pixels));
+
+    // « Ajuster » fits it in the area shown now.
+    fireEvent.click(screen.getByRole("button", { name: "Ajuster" }));
+    await settle();
+    expect(geometryWidth()).toBe(rounded(A3[0] * fitOf(A3, 100)));
+  });
+
+  // Round 3 of the review: a note arriving under 64rem while the member drags the plan changed the free area; the drag's
+  // offset, taken in the area it started in, was written into the view rebased meanwhile and the plan jumped under the
+  // pointer. Chosen: the plan follows the pointer to its release, then takes the new area as any view does.
+  it("keeps the plan under the pointer when the free area changes during a drag, and takes the new area after it", async () => {
+    stubReading([page(1, 1)]);
+    if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => undefined;
+    const { container } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Zoom avant" }));
+    await settle();
+    const plan = container.querySelector<HTMLElement>("[data-workshop-frame]")!;
+    const fitArea = () => container.querySelector<HTMLElement>("[data-workshop-fit-area]")!.style.left;
+    const before = sheetOffset(container);
+    const pointer = { pointerId: 1, isPrimary: true, button: 0 };
+    fireEvent.pointerDown(plan, { ...pointer, clientX: 500, clientY: 400 });
+    await freeAreaFrom(100);
+    expect(sheetOffset(container)).toEqual(before);
+    fireEvent.pointerMove(plan, { ...pointer, clientX: 530, clientY: 420 });
+    expect(sheetOffset(container)).toEqual({ x: before.x + 30, y: before.y + 20 });
+    expect(fitArea()).toBe("300px");
+
+    fireEvent.pointerUp(plan, { ...pointer, clientX: 530, clientY: 420 });
+    await settle();
+    expect(fitArea()).toBe("100px");
+  });
+
+  // Round 2 of the lot's review: every way a drag ends, not only the pointer let go, takes the area held meanwhile.
+  it.each([
+    ["the pointer cancelled", (plan: HTMLElement) => fireEvent.pointerCancel(plan, { pointerId: 1, isPrimary: true })],
+    ["the pointer leaving the plan", (plan: HTMLElement) => fireEvent.pointerOut(plan, { pointerId: 1, isPrimary: true, relatedTarget: document.body })],
+    ["a second finger", (plan: HTMLElement) => fireEvent.pointerDown(plan, { pointerId: 2, isPrimary: false, button: 0, clientX: 600, clientY: 400 })],
+    ["Ctrl + wheel", (plan: HTMLElement) => fireEvent.wheel(plan, { ctrlKey: true, deltaY: -100 })],
+  ])("takes the free area held during a drag once it ends by %s", async (way, end) => {
+    stubReading([page(1, 1)]);
+    if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => undefined;
+    const { container } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    const plan = container.querySelector<HTMLElement>("[data-workshop-frame]")!;
+    // The fitted plan does not move under the member's finger while the free area changes; once the drag ends, a plan
+    // still fitted fits itself in what the panels now leave free. Ctrl + wheel zooms it: it is no longer fitted, and
+    // the next « Ajuster » fits it there.
+    const fitted = shown(container);
+    fireEvent.pointerDown(plan, { pointerId: 1, isPrimary: true, button: 0, clientX: 500, clientY: 400 });
+    await freeAreaFrom(100);
+    expect(shown(container)).toEqual(fitted);
+    act(() => { end(plan); });
+    await settle();
+    if (way === "Ctrl + wheel") {
+      expect(shown(container).width).toBeGreaterThan(fitted.width);
+      fireEvent.click(screen.getByRole("button", { name: /^Ajuster/ }));
+      await settle();
+    } else {
+      // Fitted again in the wider area: larger than it was.
+      expect(shown(container).width).toBeGreaterThan(fitted.width);
+    }
+    await expectFittedFrom(container, 100);
+  });
+
+  it("keeps the meaning of a page's view left on another page while the free area changed", async () => {
+    stubReading([page(1, 1), page(2, 2, A4)]);
+    render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Page suivante" }));
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Zoom avant" }));
+    await settle();
+    const zoomedA4 = geometryWidth();
+    fireEvent.click(screen.getByRole("button", { name: "Page précédente" }));
+    await settle();
+    await freeAreaFrom(0);
+    fireEvent.click(screen.getByRole("button", { name: "Page suivante" }));
+    await settle();
+    expect(geometryWidth()).toBe(zoomedA4);
+  });
+});
+
+describe("TakeoffVectorViewer in a workshop, the page and the notes over the plan", () => {
+  it("chooses the page of a multi-page reading in the toolbar, not in the settings", async () => {
+    stubReading([page(1, 1), page(2, 4)]);
+    render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    const toolbar = screen.getByRole("toolbar", { name: "Zoom du plan" });
+    expect(within(toolbar).getByText("Page 1 · 1 / 2 pages lues")).toBeInTheDocument();
+    expect(within(toolbar).getByRole("button", { name: "Page précédente" })).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Page suivante" }));
+    await settle();
+    expect(within(toolbar).getByText("Page 4 · 2 / 2 pages lues")).toBeInTheDocument();
+    expect(within(toolbar).getByRole("button", { name: "Page suivante" })).toHaveAttribute("aria-disabled", "true");
+    // The settings no longer choose it: the toolbar's reading does, and only it.
+    expect(screen.getAllByLabelText("Page lue")).toHaveLength(1);
+  });
+
+  // Round 3 of the review: main's « Page lue » reached any page read directly and named its file; the arrows alone walk a
+  // reading of twenty pages over several files one step at a time, without saying which file a page comes from.
+  it("jumps to any page read from the reading between the arrows, each page named with its file", async () => {
+    stubReading([page(1, 1), { ...page(2, 4), source_file_name: "Plan fictif R+2.pdf" }, page(3, 7)]);
+    render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    const toolbar = screen.getByRole("toolbar", { name: "Zoom du plan" });
+    const choice = within(toolbar).getByRole("combobox", { name: "Page lue" });
+    expect(within(choice).getAllByRole("option").map((option) => option.textContent))
+      .toEqual(["Plan fictif R+1.pdf · page 1", "Plan fictif R+2.pdf · page 4", "Plan fictif R+1.pdf · page 7"]);
+    expect(choice).toHaveAccessibleDescription("Page 1 · 1 / 3 pages lues");
+    fireEvent.change(choice, { target: { value: page(3, 7).id } });
+    await settle();
+    expect(within(toolbar).getByText("Page 7 · 3 / 3 pages lues")).toBeInTheDocument();
+    expect(within(toolbar).getByRole("button", { name: "Page suivante" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("says the page a sheet fixes, without arrows to leave it", async () => {
+    stubReading([page(1, 2)]);
+    render(<TakeoffVectorViewer jobId={JOB} planSetId={null} sourcePage={2} sourceName="Plan fictif R+1.pdf" workshop={workshop()} />);
+    await settle();
+    const toolbar = screen.getByRole("toolbar", { name: "Zoom du plan" });
+    expect(within(toolbar).getByText("Page 2 · page de la feuille")).toBeInTheDocument();
+    expect(within(toolbar).queryByRole("button", { name: /^Page/ })).not.toBeInTheDocument();
+  });
+
+  it("says its host's subject has no place on the page, in the host's words, and nothing while the host has no subject", async () => {
+    stubReading([page(1, 1)]);
+    const noLocation = "Aucun emplacement repéré pour cette ligne sur cette page.";
+    const atelier = "Aucun emplacement repéré pour ce poste sur cette feuille.";
+    // The review with no line chosen: nothing to say.
+    const { rerender } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop({ noLocation: null })} />);
+    await settle();
+    expect(screen.queryByText(/Aucun emplacement repéré/)).not.toBeInTheDocument();
+    // The atelier always shows a post: one with nothing located on the sheet says so.
+    rerender(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    expect(screen.getByText(atelier)).toHaveAttribute("role", "status");
+    rerender(<TakeoffVectorViewer jobId={JOB} planSetId={null} focusItemIds={["99999999-9999-4999-8999-999999999999"]}
+      workshop={workshop({ noLocation })} />);
+    await settle();
+    expect(screen.getByText(noLocation)).toHaveAttribute("role", "status");
+    rerender(<TakeoffVectorViewer jobId={JOB} planSetId={null} focusItemIds={[itemOf(1)]} workshop={workshop({ noLocation })} />);
+    await settle();
+    expect(screen.queryByText(noLocation)).not.toBeInTheDocument();
+  });
+
+  it("says an unverified scale once, as a warning over the plan", async () => {
+    stubReading([page(1, 1, A3, "unverified", "no_scale")]);
+    render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    const sentence = "Échelle non vérifiée (no_scale) : ni longueur ni surface sur cette page.";
+    expect(screen.getAllByText(sentence)).toHaveLength(1);
+    expect(screen.getByText(sentence)).toHaveAttribute("data-tone", "warning");
+  });
+
+  it("hands the shell the plan shown, its page in the file and a scale it stands behind, and nothing without a plan", async () => {
+    stubReading([page(1, 2)]);
+    const publish = vi.fn();
+    const { unmount } = render(<PageStatusProvider value={{ rank: () => 1, publish }}>
+      <TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />
+    </PageStatusProvider>);
+    await settle();
+    expect(publish).toHaveBeenLastCalledWith(expect.anything(), JSON.stringify({ sheet: "Plan fictif R+1.pdf", scale: "1/50", page: "p. 2/3" }));
+    unmount();
+    expect(publish).toHaveBeenLastCalledWith(expect.anything(), null);
+
+    stubReading([page(1, 1, A3, "unverified", "no_scale")]);
+    publish.mockClear();
+    render(<PageStatusProvider value={{ rank: () => 1, publish }}>
+      <TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />
+    </PageStatusProvider>);
+    await settle();
+    expect(publish).toHaveBeenLastCalledWith(expect.anything(), JSON.stringify({ sheet: "Plan fictif R+1.pdf", page: "p. 1/3" }));
+  });
+
+  it("names the host's panels, adds its own under the posts, and folds it with Escape", async () => {
+    stubReading([page(1, 1)]);
+    const fold = vi.fn();
+    render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop({
+      names: { posts: { title: "Lignes à revoir", count: 3 }, poste: { title: "Décision", landmark: "complementary" } },
+      poste: <p>La décision</p>,
+      startPanels: [{ title: "Couverture", count: "2 à voir", control: control(true, fold), children: <button type="button">Dedans</button> }],
+    })} />);
+    await settle();
+    expect(screen.getByRole("button", { name: "Lignes à revoir" })).toHaveAccessibleDescription("3");
+    expect(screen.getByRole("complementary", { name: "Décision" })).toBeInTheDocument();
+    const start = screen.getByRole("button", { name: "Lignes à revoir" }).closest("[data-workspace-slot]")!;
+    expect([...start.querySelectorAll("h2")].map((heading) => heading.textContent)).toEqual(["Lignes à revoir", "Couverture", "Réseaux", "Réglages et preuves"]);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Dedans" }), { key: "Escape" });
+    expect(fold).toHaveBeenCalledWith(false);
+  });
+});
+
+// Fifth review of the frame: the workshop mounts its viewer again for each sheet it shows. Under 64rem the new frame kept
+// open the sheet last in the tree (« Poste »), not the one the member was working in: a post picked from « Postes »
+// folded the list it was picked from, and the keyboard was left on the page. Sixth review: « Réseaux » and « Réglages et
+// preuves » mount only once the reading has answered; a trace's settings, taken for a use as they arrived, folded
+// « Postes » again and took the keyboard to its heading; and every later mount for the same post took the keyboard back.
+describe("TakeoffVectorViewer in the workshop, mounted again for the sheet picked", () => {
+  const post = (index: number) => ({ itemId: itemOf(index), label: `Poste fictif ${index}`, expectedUnit: "ml", reference: null, observed: null,
+    readings: [{ planKey: "plan-fictif", answer: { answerId: `6666666${index}-6666-4666-8666-666666666666`, revision: "r1", observations: [{ page: 1 }] } }],
+  }) as unknown as ItemTableResponseLine;
+  const ROWS = [post(1), post(2)];
+
+  function Atelier({ visit }: Readonly<{ visit: number }>) {
+    const root = useRef<HTMLElement>(null);
+    const heading = useRef<HTMLHeadingElement>(null);
+    const { panels } = useAtelierPanels("overlay");
+    const [shown, setShown] = useState({ itemId: itemOf(1), answerId: "66666661-6666-4666-8666-666666666666", page: 1 });
+    const focus = useAtelierSheetFocus(heading, { workshop: true, shown: atelierPostPick(shown), waiting: false, postsShown: true });
+    return <section ref={root}>
+      <h1 ref={heading} tabIndex={-1}>Atelier de métré</h1>
+      {/* What a trace does as it starts: the screen asks the settings open. */}
+      <button type="button" onClick={() => panels.set("settings", true)}>Suivre une conduite</button>
+      <TakeoffVectorViewer key={`${atelierPostPick(shown)}:${visit}`} jobId={JOB} planSetId={null} workshop={{ root, panels, postLabel: "Poste fictif",
+        poste: <p>Le poste montré</p>,
+        posts: <AtelierPostsTable rows={ROWS} selected={shown} sections={null} gapReview={false} planKey={undefined} proofName={() => "Feuille 1"}
+          picked={focus.picked} open={(target) => focus.pick(target, () => {
+            setShown({ itemId: target.itemId, answerId: target.answerId, page: target.page });
+            return true;
+          })} /> }} />
+    </section>;
+  }
+
+  it("keeps « Postes » open with the keyboard on the post picked, over « Poste » and a trace's settings used before", async () => {
+    frameWidth = 820;
+    stubReading([page(1, 1)]);
+    const { rerender } = render(<Atelier visit={1} />);
+    await settle();
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    fireEvent.click(toggle("Poste"));
+    fireEvent.click(screen.getByRole("button", { name: "Suivre une conduite" }));
+    fireEvent.click(toggle("Postes"));
+    await settle();
+    expect(toggle("Poste")).toHaveAttribute("aria-expanded", "false");
+    expect(toggle("Réglages et preuves")).toHaveAttribute("aria-expanded", "false");
+    const list = () => screen.getByRole("table", { name: "Postes affichés dans l’atelier" });
+    within(list()).getByRole("button", { name: "Poste fictif 2" }).focus();
+    fireEvent.click(within(list()).getByRole("button", { name: "Poste fictif 2" }));
+    // The reading answers after the frame is mounted: the settings and the networks come then.
+    await settle();
+    expect(toggle("Réglages et preuves")).toBeInTheDocument();
+    expect(toggle("Postes")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Poste")).toHaveAttribute("aria-expanded", "false");
+    expect(toggle("Réglages et preuves")).toHaveAttribute("aria-expanded", "false");
+    expect(list()).toContainElement(document.activeElement as HTMLElement);
+    expect(document.activeElement).toHaveTextContent("Poste fictif 2");
+
+    // The same post mounted again later (another visit): the keyboard, left on the page, stays there.
+    act(() => (document.activeElement as HTMLElement).blur());
+    rerender(<Atelier visit={2} />);
+    await settle();
+    expect(document.activeElement).toBe(document.body);
+  });
+});

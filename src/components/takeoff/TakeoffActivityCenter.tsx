@@ -15,6 +15,7 @@ import { resolveActivityCenterLotLabel } from "@/lib/takeoff/activity-center-sha
 import { TAKEOFF_ANALYSIS_PARAM, TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS } from "@/lib/takeoff/completion-outcome";
 import { LaunchMetreDialog } from "@/components/affaires/LaunchMetreDialog";
+import { Disclosure } from "@/components/ui/disclosure";
 import {
   JourneyFacts,
   JourneyNext,
@@ -36,15 +37,23 @@ import {
 } from "@/components/takeoff/takeoff-job-list-shared";
 
 import TakeoffJobsTable from "./TakeoffJobsTable";
+import { FOCUS_TARGET } from "./TakeoffAnalysisOverview";
 import { TakeoffRequestActivity } from "./TakeoffRequestActivity";
+import { useTakeoffRequestHistory } from "./TakeoffRequestActivityHistory";
+import {
+  shownTakeoffReading, takeoffHistoryReadings, takeoffReadingReviewHref, takeoffReadings,
+} from "./TakeoffAnalysisOverviewReadings";
 import { ItemDetailOpenerFocus } from "./item-detail/ItemDetailOpenerFocus";
 import { TakeoffItemTable } from "./item-table/TakeoffItemTable";
 import { isTakeoffReadRefusal, isTakeoffRequestActivityKey, useTakeoffRequestActivity } from "./useTakeoffRequestActivity";
+
+import "./takeoff-activity-center.css";
 import {
   takeoffReadRetry, useFollowTakeoffActivity, useTakeoffActivityFeed, viewerOfKey,
 } from "./useTakeoffActivityFeed";
 import TakeoffExceptionsTab from "./TakeoffExceptionsTab";
 import TakeoffApplicationHistoryTab from "./TakeoffApplicationHistoryTab";
+import { TakeoffPageStepClaims } from "./TakeoffActivityCenterStep";
 import {
   resolveTakeoffNextStep,
   resolveTakeoffRequestStep,
@@ -53,6 +62,7 @@ import {
 } from "./TakeoffActivityNextStep";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { OneLine } from "@/components/ui/one-line";
 
 type Props = {
   projectId: string;
@@ -90,6 +100,9 @@ const TABS = [
 
 type TabKey = (typeof TABS)[number]["key"];
 
+/** An analysis read to its end, with nothing left to follow in the tracking list. */
+const SETTLED_JOB = new Set<string>(["completed", "applied"]);
+
 const FILTER_KEYS = ["version", "lot", "planSet", "status", "level", "period"] as const;
 const JOB_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -114,6 +127,20 @@ function AnalysisCompletionList({ label, completions }: { label: string; complet
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * The tracking list, behind a closed disclosure when it would only say again what « Analyse des plans » says. One
+ * structure either way, so the list (and the focus in it) stays when an analysis starts or ends and the fold comes or goes.
+ */
+function TrackingRepeatFold({ folded, count, children }: { folded: boolean; count: number; children: ReactNode }) {
+  return (
+    <Disclosure data-testid={folded ? "takeoff-tracking-repeat" : undefined} className={folded ? "px-4 sm:px-6" : undefined}
+      contentClassName="-mx-4 sm:-mx-6 pt-0" folds={folded}
+      label={count > 1 ? "Analyses de cette demande" : "Analyse de cette demande"} count={count}>
+      {children}
+    </Disclosure>
   );
 }
 
@@ -218,6 +245,11 @@ function TakeoffActivityCenterView({
   const rawEndsOffset = Number(searchParams.get("ends") ?? "0");
   const endsOffset = Number.isSafeInteger(rawEndsOffset) && rawEndsOffset >= 0 ? rawEndsOffset : 0;
 
+  // Parts streamed into the page that hold its one ink (the list of items while none is saved): the page's own next
+  // action then steps back, so that what the missing list blocks comes first.
+  const [stepClaims, setStepClaims] = useState(0);
+  const listHoldsStep = stepClaims > 0;
+
   const tabListRef = useRef<HTMLDivElement>(null);
   const filtersToggleRef = useRef<HTMLButtonElement>(null);
 
@@ -247,6 +279,9 @@ function TakeoffActivityCenterView({
   const requestActivity = useTakeoffRequestActivity({
     viewerKey, projectId, view: linked?.view ?? "current", target: linked?.target ?? null, poll: true,
   });
+  // The older executions, a page at a time: the reading card lists them, and which one it shows decides the next step.
+  const requestHistory = useTakeoffRequestHistory({ viewerKey, projectId, linked: linked !== null,
+    includeStandaloneHistory: Boolean(analysisOverview) });
   const refreshEverything = useCallback(() => {
     void mutateAll((key: unknown) => (Array.isArray(key) && key[0] === "activity-center") || isTakeoffRequestActivityKey(key));
   }, [mutateAll]);
@@ -315,13 +350,55 @@ function TakeoffActivityCenterView({
   const listData = refused ? undefined : listAnswer;
   const lightData = refused ? undefined : requestActivity.data;
   const pageError = summaryError ?? refusal;
-  const isSlowLoading = useDelayedLoadingIndicator(isSummaryLoading);
+  // Beside a reading card, the step waits for the reads that decide it (which control leads: the step's own or the
+  // reading's review). Nothing else waits and nothing is taken away: the step's card and the facts stand in their places
+  // from the first paint, the card holding the step's room with a loading line, and each part under them holds its own
+  // room or its last answer while it reads (TakeoffAnalysisOverview, useTakeoffRequestActivity).
+  const answered = (data: unknown, error: unknown) => data !== undefined || error !== undefined;
+  const stepPending = Boolean(analysisOverview) && !pageError && (!answered(summaryAnswer, summaryError)
+    || !answered(requestActivity.data, requestActivity.error)
+    || (!linked && !answered(requestHistory.read.data, requestHistory.read.error)));
+  const isSlowLoading = useDelayedLoadingIndicator(isSummaryLoading || stepPending);
 
   // The page's first light answer may be older or newer than the list read beside it: an analysis the list shows queued,
   // running or awaiting its retry that the light answer does not is a transition, and both are read again (once per
   // light answer and list, so that a lasting difference never loops). A waiting row is then followed by the poll.
   const lightAnswer = lightData;
   const comparedLists = useRef<string | null>(null);
+  // A control that changes the view (« Voir toutes les analyses », « Voir la dernière analyse de l’affaire ») leaves with
+  // it. Once the view has changed (never on a render before), the keyboard goes to the heading of what it opened, the
+  // first of `ids` on the page, and is brought back there whenever it falls to the page until the view's reads have
+  // answered (a failed read replaces the reading card by the panel that says so); the person who moves on is left there.
+  const view = JSON.stringify([linked?.view ?? null, linked?.target ?? null, selectedJob]);
+  const viewSettled = answered(requestActivity.data, requestActivity.error)
+    && (linked !== null || answered(requestHistory.read.data, requestHistory.read.error))
+    && (listKey === null || answered(listAnswer, listError));
+  const focusAfterView = useRef<{ ids: string[]; from: string } | null>(null);
+  useEffect(() => {
+    const pending = focusAfterView.current;
+    if (!pending || pending.from === view) return;
+    const active = document.activeElement;
+    const lost = !active || active === document.body;
+    if (!lost && !pending.ids.includes(active.id)) {
+      focusAfterView.current = null;
+      return;
+    }
+    // Never a scroll: the heading is where the person already is, or close; the page is not moved under them.
+    if (lost) pending.ids.map((id) => document.getElementById(id)).find((element) => element !== null)?.focus({ preventScroll: true });
+    if (viewSettled) focusAfterView.current = null;
+  });
+  // The person who acts (a press, a tap, a key) has moved on, even when the focus stays on the page (a click on text, a
+  // tap on Safari): the keeper lets go at once. The press that changed the view comes before the keeper is set.
+  useEffect(() => {
+    const letGo = () => { focusAfterView.current = null; };
+    const options = { capture: true, passive: true } as const;
+    window.addEventListener("pointerdown", letGo, options);
+    window.addEventListener("keydown", letGo, options);
+    return () => {
+      window.removeEventListener("pointerdown", letGo, options);
+      window.removeEventListener("keydown", letGo, options);
+    };
+  }, []);
   useEffect(() => {
     if (!lightAnswer) return;
     const inFlight = new Set(lightAnswer.inFlightJobIds);
@@ -467,17 +544,49 @@ function TakeoffActivityCenterView({
       })
     : null);
   // Always mounted, so a step that changes by itself (an analysis that ends) is announced.
+  const slowLine = "Le chargement prend plus de temps que prévu…";
+  const loadingLine = isSlowLoading ? slowLine : "Chargement des analyses…";
   const announcement = pageError
     ? resolveErrorTitle(errorStatus)
-    : nextStep?.title ?? (isSlowLoading ? "Le chargement prend plus de temps que prévu…" : "");
+    : (!stepPending && nextStep?.title) || (isSlowLoading ? slowLine : "");
 
+  // The reading card's own derivation: the readings of the page of history in view (with the list's analyses launched
+  // without a request), and the one the address selects, else the newest.
+  const standaloneJobs = (linked ? listData?.jobs ?? [] : summaryData?.jobs ?? [])
+    .filter((job) => !job.launchRequestId && (!linked || (linked.view === "job" && linked.target === job.jobId)));
+  const readingSources = takeoffHistoryReadings(linked || requestHistory.read.refused ? undefined : requestHistory.read.data,
+    standaloneJobs);
+  const shownReading = analysisOverview ? shownTakeoffReading(takeoffReadings({ current: lightData?.current ?? null,
+    history: readingSources.olders, standaloneJobs: readingSources.standaloneJobs }), searchParams.get(TAKEOFF_ANALYSIS_PARAM)) : undefined;
+  // One control leads to what to do now. The step's card keeps its place and says the step, but its action gives way to
+  // a control on screen that goes where it goes: the reading card's « Ouvrir la revue », one link to the same review of
+  // the same analysis, which then leads; in every other state the card's action leads and the reading's review steps
+  // back to an outline button.
+  const stepHref = nextStep?.action?.kind === "href" ? nextStep.action.href : null;
+  const reviewIsNext = !stepPending && !pageError && showTracking && stepHref !== null && shownReading !== undefined
+    && takeoffReadingReviewHref(projectId, shownReading) === stepHref;
+  // The tracking list says nothing « Analyse des plans » does not when it holds only the analyses of the request that
+  // card shows, settled and read without fault: a closed request, nothing in progress, every analysis of it read (no
+  // failure to relaunch, no blocking exception, no earlier attempt), on one page, with at most its own end. Its table then
+  // folds behind a closed disclosure; any filter, a selected analysis, an older or a standalone analysis shows it again.
+  const trackingRepeats = activeTab === "jobs" && !selectedJob && !hasActiveJobFilters && !linked && pageOffset === 0
+    && endsOffset === 0 && currentRequest?.state === "closed" && listData !== undefined && listData.jobs.length > 0
+    && listData.counters.technicalJobs === 0 && listData.counters.blockingExceptionsJobs === 0
+    && listData.pagination.total === listData.jobs.length
+    && listData.jobs.every((job) => job.launchRequestId === currentRequest.id && SETTLED_JOB.has(job.technicalStatusRaw)
+      && job.exceptionCount === 0 && !job.previousAttempts?.length)
+    && !listData.analysisCompletionsHasOlder && listData.analysisCompletions.length <= 1;
   function renderNextAction(action: TakeoffNextStepAction | null) {
     if (!action) return null;
-    const content = <>{action.label}<ArrowRight size={14} aria-hidden="true" /></>;
+    // The card is shown only when its step is not the reading's review: its action is then the page's one ink button,
+    // unless the list of items holds it.
+    const variant = listHoldsStep ? "outline" : "primary";
+    // A plan file name in the label keeps one line; the button's name stays the whole label.
+    const content = <><OneLine className="max-w-[24rem]">{action.label}</OneLine><ArrowRight size={14} aria-hidden="true" /></>;
     return action.kind === "href" ? (
-      <Link href={action.href} className={buttonVariants({ variant: "primary" })}>{content}</Link>
+      <Link href={action.href} className={buttonVariants({ variant, className: "max-w-full" })}>{content}</Link>
     ) : (
-      <Button variant="primary" onClick={() => setIsLaunchDialogOpen(true)}>
+      <Button variant={variant} className="max-w-full" onClick={() => setIsLaunchDialogOpen(true)}>
         {content}
       </Button>
     );
@@ -493,23 +602,28 @@ function TakeoffActivityCenterView({
       projectId={projectId}
       viewerKey={viewerKey}
       live={{
-        data: lightData, error: refusal ?? requestActivity.error, isLoading: requestActivity.isLoading,
+        data: lightData, kept: refused ? undefined : requestActivity.kept, error: refusal ?? requestActivity.error,
+        isLoading: requestActivity.isLoading,
         refused, refreshMs: requestActivity.refreshMs, checkedAt: requestActivity.checkedAt, refresh: refreshEverything,
       }}
+      history={requestHistory}
       overview={analysisOverview ? {
         canManageTemplate: analysisOverview.canManageTemplate,
         emptyAction: analysisOverview.emptyAction,
-        standaloneJobs: (linked ? listData?.jobs ?? [] : summaryData?.jobs ?? [])
-          .filter((job) => !job.launchRequestId && (!linked || (linked.view === "job" && linked.target === job.jobId))),
+        reviewLeads: Boolean(analysisOverview.only) || (reviewIsNext && !listHoldsStep),
+        standaloneJobs,
       } : undefined}
       overviewOnly={analysisOverview?.only}
       afterOverview={analysisOverview && !analysisOverview.only
         ? <Fragment key="postes-du-metre">{itemTable}{itemList}</Fragment> : undefined}
       linked={linked}
-      onShowLatest={() => updateParams({
+      onShowLatest={() => {
+        focusAfterView.current = { ids: ["takeoff-selected-heading", "takeoff-request-heading", "takeoff-read-failure"], from: view };
+        updateParams({
         request: null, job: null, offset: null, [TAKEOFF_LINK_NOTICE_PARAMS.kind]: null, [TAKEOFF_LINK_NOTICE_PARAMS.jobId]: null,
         [TAKEOFF_ANALYSIS_PARAM]: null, [TAKEOFF_ANALYSIS_POINT_PARAM]: null,
-      })}
+        });
+      }}
       onChanged={refreshEverything}
     />
   );
@@ -518,59 +632,61 @@ function TakeoffActivityCenterView({
     return <div className="journey-page">{header}{requestPanel}</div>;
   }
 
+  const facts = [
+    { label: "Analyses en cours", value: countFact(counters?.technicalJobs) },
+    { label: "Analyses exploitables", value: countFact(counters?.usableJobs) },
+    { label: "Jeux de plans", value: formatCount(planSets.length) },
+  ];
+  const plansLink = (
+    <JourneyTextLink href={`/dashboard/affaires/${projectId}/plans`}>
+      Gérer les plans
+    </JourneyTextLink>
+  );
+
   return (
+    <TakeoffPageStepClaims value={setStepClaims}>
     <div className="journey-page">
       {header}
-      {analysisOverview ? requestPanel : null}
-
+      {/* Always mounted, so a step that changes by itself is announced even when the card is not shown. The page's one
+          live region: the loading lines below are seen, the slow one is announced here. */}
+      <p className="sr-only" role="status">{announcement}</p>
+      {/* Mounted in every state, in the same places: the reads settling change what the card says, never where things
+          stand nor what holds the focus. */}
       <div className="journey-grid">
         <JourneyPanel headingId="takeoff-next-heading" title="Métré de l’affaire">
-          <p className="sr-only" role="status">{announcement}</p>
-          {pageError ? (
-            <JourneyNext
-              title={resolveErrorTitle(errorStatus)}
-              description={errorMessage}
-              action={
-                <Button variant="outline" onClick={() => (refused ? refreshEverything() : void mutateSummary())}>
-                  Réessayer
-                </Button>
-              }
-            />
-          ) : nextStep ? (
-            <JourneyNext
-              title={nextStep.title}
-              description={nextStep.description}
-              action={renderNextAction(nextStep.action)}
-            />
-          ) : (
-            <div className="journey-panel-body">
-              <p className="text-sm text-muted-foreground">
-                {isSlowLoading
-                  ? "Le chargement prend plus de temps que prévu…"
-                  : "Chargement des analyses…"}
-              </p>
-            </div>
-          )}
+          <div className="takeoff-step-room">
+            {pageError ? (
+              <JourneyNext
+                title={resolveErrorTitle(errorStatus)}
+                description={errorMessage}
+                action={
+                  <Button variant="outline" onClick={() => (refused ? refreshEverything() : void mutateSummary())}>
+                    Réessayer
+                  </Button>
+                }
+              />
+            ) : nextStep && !stepPending ? (
+              <JourneyNext
+                title={nextStep.title}
+                description={nextStep.description}
+                action={reviewIsNext ? (
+                  <p className="text-sm text-muted-foreground">La revue s’ouvre depuis la lecture ci-dessous.</p>
+                ) : renderNextAction(nextStep.action)}
+              />
+            ) : (
+              <div className="journey-panel-body">
+                <p className="text-sm text-muted-foreground">{loadingLine}</p>
+              </div>
+            )}
+          </div>
         </JourneyPanel>
 
-        <JourneyFacts
-          label="Repères des métrés"
-          facts={[
-            { label: "Analyses en cours", value: countFact(counters?.technicalJobs) },
-            { label: "Analyses exploitables", value: countFact(counters?.usableJobs) },
-            { label: "Jeux de plans", value: formatCount(planSets.length) },
-          ]}
-        >
-          <div className="journey-facts-actions">
-            <JourneyTextLink href={`/dashboard/affaires/${projectId}/plans`}>
-              Gérer les plans
-            </JourneyTextLink>
-          </div>
+        <JourneyFacts label="Repères des métrés" facts={facts}>
+          <div className="journey-facts-actions">{plansLink}</div>
           {help}
         </JourneyFacts>
       </div>
-
-      {!analysisOverview ? requestPanel : null}
+      {requestPanel}
       {!analysisOverview && !refused ? <>{itemTable}{itemList}</> : null}
       {/* Give the keyboard back to the control that opened the reading. */}
       {refused ? null : <ItemDetailOpenerFocus projectId={projectId} viewerKey={viewerKey} />}
@@ -579,7 +695,9 @@ function TakeoffActivityCenterView({
       {showTracking ? (
         <section className="journey-panel" aria-labelledby="takeoff-tracking-heading">
           <header className="journey-panel-heading">
-            <h2 id="takeoff-tracking-heading">Suivi des analyses</h2>
+            <div className="min-w-0">
+              <h2 id="takeoff-tracking-heading" tabIndex={-1} className={FOCUS_TARGET}>Suivi des analyses</h2>
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <div
                 ref={tabListRef}
@@ -618,6 +736,9 @@ function TakeoffActivityCenterView({
                   <SlidersHorizontalIcon aria-hidden="true" />
                   Filtres
                   {activeJobFilterCount > 0 ? ` (${activeJobFilterCount})` : ""}
+                  {/* The list of items has its « Filtres » too: the name says whose after the whole label read on
+                      screen, so a voice command saying what it reads still reaches it. */}
+                  <span className="sr-only">, suivi des analyses</span>
                 </Button>
               ) : null}
             </div>
@@ -632,16 +753,16 @@ function TakeoffActivityCenterView({
               aria-label="Filtres des analyses"
               hidden={!filtersExpanded}
             >
-              <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-1">
                 <label
                   htmlFor="filter-version"
-                  className="text-xs font-semibold text-muted-foreground"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Version
                 </label>
                 <NativeSelect
                   id="filter-version"
-                  size="sm" className="h-11 w-full min-w-0 sm:h-9"
+                  size="sm" wrapperClassName="w-auto max-w-[14rem]" className="min-w-0 pointer-coarse:h-11"
                   value={selectedVersion}
                   onChange={(e) =>
                     updateParams({ version: e.target.value, offset: null })
@@ -656,16 +777,16 @@ function TakeoffActivityCenterView({
                 </NativeSelect>
               </div>
 
-              <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-1">
                 <label
                   htmlFor="filter-lot"
-                  className="text-xs font-semibold text-muted-foreground"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Lot
                 </label>
                 <NativeSelect
                   id="filter-lot"
-                  size="sm" className="h-11 w-full min-w-0 sm:h-9"
+                  size="sm" wrapperClassName="w-auto max-w-[14rem]" className="min-w-0 pointer-coarse:h-11"
                   value={selectedLot}
                   onChange={(e) =>
                     updateParams({ lot: e.target.value, offset: null })
@@ -679,16 +800,16 @@ function TakeoffActivityCenterView({
                 </NativeSelect>
               </div>
 
-              <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-1">
                 <label
                   htmlFor="filter-planSet"
-                  className="text-xs font-semibold text-muted-foreground"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Jeu de plans
                 </label>
                 <NativeSelect
                   id="filter-planSet"
-                  size="sm" className="h-11 w-full min-w-0 sm:h-9"
+                  size="sm" wrapperClassName="w-auto max-w-[14rem]" className="min-w-0 pointer-coarse:h-11"
                   value={selectedPlanSet}
                   onChange={(e) =>
                     updateParams({ planSet: e.target.value, offset: null })
@@ -703,16 +824,16 @@ function TakeoffActivityCenterView({
                 </NativeSelect>
               </div>
 
-              <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-1">
                 <label
                   htmlFor="filter-status"
-                  className="text-xs font-semibold text-muted-foreground"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Statut
                 </label>
                 <NativeSelect
                   id="filter-status"
-                  size="sm" className="h-11 w-full min-w-0 sm:h-9"
+                  size="sm" wrapperClassName="w-auto max-w-[14rem]" className="min-w-0 pointer-coarse:h-11"
                   value={selectedStatus}
                   onChange={(e) =>
                     updateParams({ status: e.target.value, offset: null })
@@ -726,16 +847,16 @@ function TakeoffActivityCenterView({
                 </NativeSelect>
               </div>
 
-              <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-1">
                 <label
                   htmlFor="filter-level"
-                  className="text-xs font-semibold text-muted-foreground"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Niveau
                 </label>
                 <NativeSelect
                   id="filter-level"
-                  size="sm" className="h-11 w-full min-w-0 sm:h-9"
+                  size="sm" wrapperClassName="w-auto max-w-[14rem]" className="min-w-0 pointer-coarse:h-11"
                   value={selectedLevel}
                   onChange={(e) =>
                     updateParams({ level: e.target.value, offset: null })
@@ -749,16 +870,16 @@ function TakeoffActivityCenterView({
                 </NativeSelect>
               </div>
 
-              <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 flex-col gap-1">
                 <label
                   htmlFor="filter-period"
-                  className="text-xs font-semibold text-muted-foreground"
+                  className="text-xs font-medium text-muted-foreground"
                 >
                   Période
                 </label>
                 <NativeSelect
                   id="filter-period"
-                  size="sm" className="h-11 w-full min-w-0 sm:h-9"
+                  size="sm" wrapperClassName="w-auto max-w-[14rem]" className="min-w-0 pointer-coarse:h-11"
                   value={selectedPeriod}
                   onChange={(e) =>
                     updateParams({ period: e.target.value, offset: null })
@@ -826,14 +947,17 @@ function TakeoffActivityCenterView({
                   <button
                     type="button"
                     className="journey-text-action min-h-11 sm:min-h-9"
-                    onClick={() => updateParams({ job: null, offset: null })}
+                    onClick={() => {
+                      focusAfterView.current = { ids: ["takeoff-tracking-heading"], from: view };
+                      updateParams({ job: null, offset: null });
+                    }}
                   >
                     Voir toutes les analyses
                   </button>
                 </div>
               </>
             ) : activeTab === "jobs" ? (
-              <>
+              <TrackingRepeatFold folded={trackingRepeats} count={listData?.jobs.length ?? 0}>
                 {hasAnalyses || hasActiveJobFilters || sharedCompletions.length === 0 ? (
               listData ? (
                 listData.jobs.length === 0 && hasActiveJobFilters ? (
@@ -902,7 +1026,7 @@ function TakeoffActivityCenterView({
                     ) : null}
                   </>
                 ) : null}
-              </>
+              </TrackingRepeatFold>
             ) : null}
             {activeTab === "exceptions" && (
               <div className="journey-panel-body">
@@ -948,5 +1072,6 @@ function TakeoffActivityCenterView({
         />
       ) : null}
     </div>
+    </TakeoffPageStepClaims>
   );
 }

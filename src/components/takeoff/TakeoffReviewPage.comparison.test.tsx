@@ -74,6 +74,8 @@ describe("the comparison of two readings", () => {
   it("keeps today's selection and apply for a first-format reading", async () => {
     render(<TakeoffReviewPage projectId={PROJECT} jobId={JOB} versionId={VERSION} canEdit />);
     await screen.findByRole("heading", { name: "Résumé des changements" });
+    // The names the read-only case below must not find: a row's own checkbox and the one of every visible row.
+    expect(screen.getByRole("checkbox", { name: "Sélectionner Tube cuivre 22" })).toBeChecked();
     fireEvent.click(screen.getByRole("checkbox", { name: "Tout sélectionner (visible)" }));
     fireEvent.click(screen.getByRole("button", { name: "Appliquer la sélection" }));
     await waitFor(() => expect(patchTakeoffItems).toHaveBeenCalledTimes(1));
@@ -87,7 +89,9 @@ describe("the comparison of two readings", () => {
   it("is read only for a reading of the affaire's list, and says where to act", async () => {
     render(<TakeoffReviewPage projectId={PROJECT} jobId={JOB} versionId={VERSION} canEdit readsItemList />);
     await screen.findByRole("heading", { name: "Résumé des changements" });
-    expect(screen.queryAllByRole("checkbox", { name: /^(Sélection|Tout sélectionner \(visible\))$/ })).toHaveLength(0);
+    // No way to select: neither a row's « Sélectionner … » nor « Tout sélectionner (visible) », whatever their wording.
+    expect(screen.getByRole("row", { name: /Tube cuivre 22/ })).toBeVisible();
+    expect(screen.queryAllByRole("checkbox", { name: /s[ée]lection/i })).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "Appliquer la sélection" })).toBeNull();
     const note = screen.getByRole("note", { name: /lue contre la liste des postes/ });
     expect(note).toHaveTextContent("se consulte sans rien modifier");

@@ -12,6 +12,7 @@ Le [démarrage local](../README.md#démarrer) guide la première connexion et [A
 | Reprendre les prix d'un devis de référence | [Reprise des prix](metier/reprise-des-prix.md) |
 | Reprendre une analyse de métré arrêtée | [Reprise du métré](metier/reprise-metre.md) |
 | Décisions métier du métré et contrôles à couvrir | [Référentiel du métré](metier/referentiel-metre.md) |
+| Registres synthèse et atelier, pièces communes des écrans | [Registres](design/registres.md) |
 | Écran d'outil : le plan en plein cadre, les outils en panneaux flottants | [Espace de travail](design/workspace.md) |
 | Consulter les écarts de métré avec un agent dans le navigateur | [Outils WebMCP](domaines/webmcp-metre.md) |
 | Déléguer la lecture et la préparation dans l’éditeur de devis | [Outils WebMCP du devis](domaines/webmcp-devis.md) |

@@ -10,6 +10,11 @@ const PERIOD_LABELS: Record<TakeoffMetricsPeriod, { short: string; long: string 
   "90d": { short: "90j", long: "90 jours" },
 };
 
+/** A period's whole name, « 30 jours »: what the period buttons are named by and what the figures' card says. */
+export function periodName(period: TakeoffMetricsPeriod) {
+  return PERIOD_LABELS[period].long;
+}
+
 const LEVEL_FILTER_OPTIONS: Array<{ value: "all" | TakeoffLevel; label: string }> = [
   { value: "all", label: "Tous niveaux" },
   { value: "A", label: "Niveau A" },
@@ -25,7 +30,7 @@ export function PeriodSelector({
   onChange: (period: TakeoffMetricsPeriod) => void;
 }) {
   return (
-    <div role="group" aria-label="Période" className="inline-flex gap-1 rounded-full bg-muted p-1">
+    <div role="group" aria-label="Période" className="inline-flex h-9 items-center gap-1 rounded-control border border-border bg-surface px-1">
       {TAKEOFF_METRICS_PERIODS.map((period) => (
         <button
           key={period}
@@ -33,10 +38,11 @@ export function PeriodSelector({
           onClick={() => onChange(period)}
           aria-pressed={value === period}
           aria-label={PERIOD_LABELS[period].long}
-          className={`min-h-8 rounded-full px-4 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+          // The chosen period in Bleu, the selected state of the register.
+          className={`typo-data h-7 rounded-tag px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors motion-safe:duration-120 ${
             value === period
-              ? "bg-surface text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground-secondary"
+              ? "bg-info-light font-medium text-brand-blue"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground"
           }`}
         >
           {PERIOD_LABELS[period].short}
@@ -54,12 +60,12 @@ export function LevelSelector({
   onChange: (value: "all" | TakeoffLevel) => void;
 }) {
   return (
-    <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+    <label className="inline-flex items-center gap-2 text-sm text-muted-foreground">
       Niveau
       <NativeSelect
         size="sm"
         wrapperClassName="w-auto"
-        className="text-xs"
+        className="text-sm"
         value={value}
         onChange={(event) => onChange(event.target.value as "all" | TakeoffLevel)}
       >

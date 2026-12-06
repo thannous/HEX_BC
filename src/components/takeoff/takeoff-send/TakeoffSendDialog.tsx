@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useToast } from "@/components/feedback/toast-provider";
 import { TAKEOFF_APPLY_SENT_TITLE, takeoffApplySentDescription } from "@/components/takeoff/review/useTakeoffReviewSupport";
@@ -17,10 +17,14 @@ import {
   type ConfirmationDraft,
   type RevisedConfirmationDraft,
 } from "@/components/takeoff/takeoff-apply-wizard/page-decisions";
+import { sendVersionOf, TAKEOFF_SEND_NAME } from "@/components/takeoff/send-dialog/send-destination";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { NativeSelect } from "@/components/ui/native-select";
+import { OneLine } from "@/components/ui/one-line";
+import { StateSign } from "@/components/ui/state-sign";
+import { TaskDialogContent, TaskOutcome, TaskReason, TaskSection } from "@/components/ui/task-dialog";
 import { releaseEstimateDraftLock } from "@/lib/estimates/client-locks";
 import { ensureTakeoffApplyDraftLock } from "@/lib/takeoff/apply-draft-lock";
 import { isTakeoffApiError, previewTakeoffSend, sendTakeoffJobToEstimate } from "@/lib/takeoff/client";
@@ -36,8 +40,7 @@ import type {
   TakeoffSendSectionChoice,
 } from "@/lib/takeoff/send-contracts";
 import { plural } from "@/lib/text/plural";
-
-const TAKEOFF_SEND_TITLE = "Envoyer au tableau de chiffrage";
+import { cn } from "@/lib/utils";
 
 const quantity = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
 const RESERVATION_LABELS: Record<TakeoffSendPreviewResponse["reservations"][number]["kind"], string> = {
@@ -72,13 +75,15 @@ type Props = {
 };
 
 /**
- * « Envoyer au tableau de chiffrage » for a takeoff of an affaire (lot 2, M2): the destination (the first draft the
- * confirmation creates, a draft of the affaire, or a copy of an issued version), the section, the lines of the estimate
- * as the send leaves them (its dry run: rounded lengths, grouped lines, the lines a page decision changes or removes),
- * the measures sent, the reservations and the controls evaluated for that destination. Nothing is written before
- * « Confirmer »; the server sends what this preview showed or refuses, and the preview is read again. The pages already
- * in the estimate are decided first: the preview is computed again with those decisions, and confirmed with them. A
- * confirmation keeps its request id across a timeout: sent again, it returns the receipt instead of sending twice.
+ * « Envoyer au devis » for a takeoff of an affaire (lot 2, M2): the destination (the first draft the confirmation
+ * creates, a draft of the affaire, or a copy of an issued version), the section, the lines of the estimate as the send
+ * leaves them (its dry run: rounded lengths, grouped lines, the lines a page decision changes or removes), the measures
+ * sent, the reservations and the controls evaluated for that destination. Nothing is written before the confirmation,
+ * which names what leaves and where (« Créer le devis et y envoyer 3 lignes », « Envoyer 3 lignes dans V2 »); the server
+ * sends what this preview showed or refuses, and the preview is read again. The pages already in the estimate are
+ * decided first: the preview is computed again with those decisions, and confirmed with them. A confirmation keeps its
+ * request id across a timeout: sent again, it returns the receipt instead of sending twice. Once sent, the host closes
+ * the dialog, a toast says what arrived, and the estimate opens on the first line written.
  */
 export function TakeoffSendDialog(props: Props) {
   return <TakeoffSendScreen key={props.jobId} {...props} />;
@@ -213,37 +218,67 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
     onOpenChange(next);
   };
   const sentCount = data?.impact.sent_count ?? 0;
+  const lines = plural(sentCount, "ligne", "lignes");
+  const version = sendVersionOf(data?.destination_label);
   const headline = !data?.destination ? null
-    : data.destination.kind === "first_draft" ? `Créer un brouillon et y envoyer ${plural(sentCount, "ligne", "lignes")}`
-    : data.destination.kind === "version_copy" ? `Copier la version émise et y envoyer ${plural(sentCount, "ligne", "lignes")}`
-    : `Envoyer ${plural(sentCount, "ligne", "lignes")} dans ${data.destination_label ?? "le brouillon"}`;
-  const confirmLabel = submitting ? "Envoi…" : data?.destination?.kind === "first_draft" ? "Créer le brouillon et envoyer"
-    : data?.destination?.kind === "version_copy" ? "Créer la copie et envoyer" : "Confirmer l'envoi";
+    : data.destination.kind === "first_draft" ? `Créer un brouillon et y envoyer ${lines}`
+    : data.destination.kind === "version_copy" ? `Copier la version émise et y envoyer ${lines}`
+    : `Envoyer ${lines} dans ${data.destination_label ?? "le brouillon"}`;
+  // What and where, short: the outcome block says the rest.
+  const confirmLabel = submitting ? "Envoi…" : !data?.destination ? "Envoyer au devis"
+    : data.destination.kind === "first_draft" ? `Créer le devis et y envoyer ${lines}`
+      : data.destination.kind === "version_copy" ? `Créer la copie et y envoyer ${lines}`
+        : `Envoyer ${lines} dans ${version?.short ?? "le brouillon"}`;
+  const guardMessage = data?.controls.blocked_items.some(needsEquippedSurfaceBeforeSend) ? FORCE_MESSAGES.equippedArea
+    : "Des lignes sont bloquées par les contrôles : seul un administrateur peut forcer leur envoi.";
+  // The one line beside the confirmation: the first reason it is disabled, kept beside a refusal (the frame lets only the
+  // reassurance give way to one).
+  const note: ReactNode = submitting ? "Envoi en cours : rien d’autre n’est possible avant sa réponse."
+    : current?.error ? <TaskReason kind="blocking">L’aperçu n’a pas pu être calculé.</TaskReason>
+      : loading ? "Calcul de l’aperçu de l’envoi…"
+        : data?.blocked ? <TaskReason kind={data.blocked.reason === "choose_destination" ? "proposed" : "blocking"}>{data.blocked.message}</TaskReason>
+          : !pagesReady || data?.outcome_pending === "page_decisions"
+            ? <TaskReason kind="proposed">Décidez des pages déjà au devis : les lignes du devis s’affichent ensuite, et l’envoi se confirme sur elles.</TaskReason>
+            // The server holds the outcome back for a member who cannot force: « seul un administrateur » is said to them.
+            : data?.outcome_pending === "blocked" || (guardBlocking && !isAdmin) ? <TaskReason kind="blocking">{guardMessage}</TaskReason>
+              : guardBlocking ? <TaskReason kind="blocking">Des lignes sont bloquées par les contrôles : forcez leur application ci-dessus, chacune avec son motif et sa justification.</TaskReason>
+                : data && sentCount === 0 ? <TaskReason kind="blocking">Aucune ligne retenue à envoyer.</TaskReason>
+                  : null;
+  const noteId = `takeoff-send-note-${jobId}`;
+  const decisions = !!proposal || (!!data && !data.blocked && (guardBlocking || (jobLevel === "C" && !!guardResult?.medium_items.length)));
+  const shownPlan = data?.plan_scope ? data.plan_scope.plan_name ?? "sans nom" : null;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange} closeOnOutsidePress={!submitting}>
-      <DialogContent size="xl" showCloseButton={!submitting}>
-        <DialogHeader>
-          <DialogTitle>{TAKEOFF_SEND_TITLE}</DialogTitle>
-          <DialogDescription>
-            Vérifiez la destination et l’aperçu, puis confirmez : rien n’est écrit dans un devis avant, ni version, ni section, ni quantité.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          <div role="region" aria-label="Contenu de l’envoi" tabIndex={0}
-            className="max-h-[calc(100dvh-15rem)] space-y-4 overflow-y-auto overscroll-contain pr-1">
-            {loading ? <Alert variant="info">Calcul de l’aperçu de l’envoi…</Alert> : null}
-            {current?.error ? (
-              <Alert variant="danger">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <p className="min-w-0">{current.error}</p>
-                  <Button type="button" variant="outline" size="sm" onClick={() => readAgain()}>Réessayer</Button>
-                </div>
-              </Alert>
-            ) : null}
-            {data ? <SendPreviewBody data={data} headline={headline} disabled={submitting}
-              onDestinationChange={(destination) => { setForcedDrafts({}); setPageChoices(NO_CONFIRMATION_CHOICES); readAgain({ destination }); }}
-              onSectionChange={(section) => { readAgain({ destination: data.destination ?? undefined, section }); }} /> : null}
+      <TaskDialogContent showCloseButton={!submitting} title="Envoyer au devis" name={TAKEOFF_SEND_NAME}
+        meta={shownPlan ? <OneLine>{shownPlan}</OneLine> : data ? `Métré de l’affaire · ${plural(data.lines.length, "mesure retenue", "mesures retenues")}` : null}
+        bodyLabel="Contenu de l’envoi" footerNote={note} footerNoteId={noteId}
+        // A lost answer may have written: its own message says so, and the reassurance gives way to it.
+        footerReassurance="Rien n’est écrit dans un devis avant votre confirmation : ni version, ni section, ni quantité."
+        footerAlert={submitError ? (
+          <p role="alert" className="m-0 flex items-start gap-2 text-sm text-danger">
+            <StateSign kind="blocking" className="mt-1" /><span>{submitError}</span>
+          </p>
+        ) : null}
+        actions={<>
+          <Button variant="outline" className="h-10" onClick={() => handleOpenChange(false)} disabled={submitting}>Annuler</Button>
+          <Button className="h-10" onClick={() => void confirm(false)} disabled={!canConfirm} aria-describedby={noteId}>{confirmLabel}</Button>
+        </>}>
+        {loading && !data ? <p className="m-0 text-sm text-muted-foreground">Calcul de l’aperçu de l’envoi…</p> : null}
+        {current?.error ? (
+          <Alert variant="danger">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <p className="min-w-0">{current.error}</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => readAgain()}>Réessayer</Button>
+            </div>
+          </Alert>
+        ) : null}
+        {data ? <SendOutcome data={data} headline={headline} disabled={submitting}
+          onDestinationChange={(destination) => { setForcedDrafts({}); setPageChoices(NO_CONFIRMATION_CHOICES); readAgain({ destination }); }}
+          onSectionChange={(section) => { readAgain({ destination: data.destination ?? undefined, section }); }} /> : null}
+        {/* The decisions come before the tables: the confirmation waits for them. */}
+        {decisions ? (
+          <TaskSection id={`takeoff-send-decisions-${jobId}`} title="Choix à faire avant l’envoi">
             {proposal ? (
               <TakeoffPageDecisionsPanel proposal={proposal} error={null} loading={false} draft={pageDraft} disabled={submitting}
                 onDraftChange={(next) => setPageChoices((choices) => recordConfirmationChoices(choices, next, proposal))}
@@ -255,14 +290,12 @@ function TakeoffSendScreen({ open, jobId, isAdmin, jobLevel, targetedReviewHref,
                 onReturnToReview={() => handleOpenChange(false)} targetedReviewHref={targetedReviewHref} isLevelC={jobLevel === "C"}
                 disabled={submitting} />
             ) : null}
-          </div>
-          {submitError ? <Alert variant="danger" className="mt-4">{submitError}</Alert> : null}
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={submitting}>Annuler</Button>
-          <Button onClick={() => void confirm(false)} disabled={!canConfirm}>{confirmLabel}</Button>
-        </DialogFooter>
-      </DialogContent>
+          </TaskSection>
+        ) : null}
+        {data ? <SendLines data={data} /> : null}
+        {data ? <SendLeftOut data={data} /> : null}
+        {data?.plan_scope ? <PlanScope scope={data.plan_scope} /> : null}
+      </TaskDialogContent>
     </Dialog>
   );
 }
@@ -299,18 +332,36 @@ function crossTakeoffSummary(data: TakeoffSendPreviewResponse) {
     : `Couverture entre métrés : vérifiée ${where}. Doublons entre métrés : non évalués : aucune ligne de ce métré ne porte les repères qu’ils comparent.`;
 }
 
-function SendPreviewBody({ data, headline, disabled, onDestinationChange, onSectionChange }: {
+/**
+ * What the send leads to, read first: the lines of the takeoff that leave against those left out, and where they go (the
+ * estimate, its status, the section), with the choices that change it under.
+ */
+function SendOutcome({ data, headline, disabled, onDestinationChange, onSectionChange }: {
   data: TakeoffSendPreviewResponse;
   headline: string | null;
   disabled: boolean;
   onDestinationChange: (destination: TakeoffSendDestination) => void;
   onSectionChange: (section: TakeoffSendSectionChoice) => void;
 }) {
-  const added = data.lines.filter((line) => line.target.kind === "existing_line");
+  const sent = data.impact.sent_count;
+  const leftOut = data.left_out.length;
+  const kind = data.destination?.kind ?? null;
+  const version = sendVersionOf(data.destination_label);
+  const accumulated = data.impact.accumulated_count;
   return (
-    <>
-      <section aria-labelledby="takeoff-send-destination" className="space-y-4 rounded-card border border-border bg-surface-subtle p-4">
-        <h3 id="takeoff-send-destination" className="text-sm font-semibold text-foreground">Destination</h3>
+    <TaskOutcome label="Résultat de l’envoi"
+      figure={{ label: "Lignes du métré", value: String(sent), unit: sent > 1 ? "lignes partent" : "ligne part",
+        note: [leftOut > 0 ? plural(leftOut, "ligne écartée", "lignes écartées") : null,
+          accumulated > 0 ? `${plural(accumulated, "s’ajoute", "s’ajoutent")} à une ligne existante` : null]
+          .filter(Boolean).join(" · ") || undefined }}
+      segments={[{ value: sent, tone: "ink", label: "Partent" }, { value: leftOut, tone: "soft", label: "Écartées" }]}
+      barLabel="Lignes du métré"
+      details={[
+        { term: "Devis", mono: false, value: kind === null ? "À choisir" : kind === "first_draft" ? "Nouveau devis"
+          : kind === "version_copy" ? "Copie de la version émise" : version?.name ?? "Brouillon" },
+        { term: "Statut", mono: false, value: kind === null ? "—" : kind === "existing_draft" ? "Brouillon" : "Créé à la confirmation" },
+        { term: "Section", mono: false, value: !data.section ? "—" : data.section.kind === "new" ? "Nouvelle" : data.section.title },
+      ]}>
         {data.destinations.length > 1 ? (
           <div>
             <label htmlFor="takeoff-send-destination-choice" className="block text-xs font-semibold text-foreground-secondary">
@@ -329,9 +380,9 @@ function SendPreviewBody({ data, headline, disabled, onDestinationChange, onSect
             </NativeSelect>
           </div>
         ) : null}
-        {headline ? <p className="text-sm font-medium text-foreground">{headline}</p> : null}
+        {headline ? <p className="m-0 text-xs text-muted-foreground">{headline}</p> : null}
         {data.destination?.kind === "version_copy" ? (
-          <p className="text-sm text-muted-foreground">La copie est créée à la confirmation ; la version émise n’est jamais modifiée.</p>
+          <p className="m-0 text-xs text-muted-foreground">La copie est créée à la confirmation ; la version émise n’est jamais modifiée.</p>
         ) : null}
         {data.destination?.kind === "existing_draft" && data.section_options.length > 0 ? (
           <div>
@@ -344,33 +395,43 @@ function SendPreviewBody({ data, headline, disabled, onDestinationChange, onSect
             </NativeSelect>
           </div>
         ) : data.section ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="m-0 text-xs text-muted-foreground">
             {data.section.kind === "new" ? `Section proposée : « ${data.section.title} », créée à la confirmation.` : `Section : ${data.section.title}`}
           </p>
         ) : null}
-        <p className="text-sm text-muted-foreground">{crossTakeoffSummary(data)}</p>
-      </section>
+        <p className="m-0 text-xs text-muted-foreground">{crossTakeoffSummary(data)}</p>
+    </TaskOutcome>
+  );
+}
 
-      {data.plan_scope ? <PlanScope scope={data.plan_scope} /> : null}
+/** A row of the send's lists: its name and facts at the start, its quantity in figures at the end, on the register's hairline. */
+const ROW = "flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-border-subtle py-2 first:border-t-0";
+const FIGURE = "ms-auto font-mono text-sm whitespace-nowrap tabular-nums";
 
-      {data.blocked ? <Alert variant={data.blocked.reason === "choose_destination" ? "info" : "warning"}>{data.blocked.message}</Alert> : null}
-
+/**
+ * « Ce qui part »: the estimate's lines as the send leaves them (its dry run), each with its quantity before → after, then
+ * the measures of the takeoff that make them, then the reservations they carry.
+ */
+function SendLines({ data }: { data: TakeoffSendPreviewResponse }) {
+  const added = data.lines.filter((line) => line.target.kind === "existing_line");
+  if (data.lines.length === 0 && !data.estimate_lines?.length) return null;
+  return (
+    <TaskSection id={`takeoff-send-lines-${data.job_id}`} title="Ce qui part"
+      count={data.estimate_lines ? plural(data.estimate_lines.length, "ligne du devis", "lignes du devis") : undefined}>
       {data.estimate_lines ? (
-        <section aria-labelledby="takeoff-send-estimate-lines" className="space-y-2">
-          <h3 id="takeoff-send-estimate-lines" className="text-sm font-semibold text-foreground">Lignes du devis après l’envoi</h3>
-          <p className="text-sm text-muted-foreground">
+        <>
+          <p className="m-0 text-xs text-muted-foreground">
             Ce que l’envoi écrit, tel quel : une longueur arrondie au mètre, des longueurs identiques réunies en une ligne.
           </p>
-          <ul aria-label="Lignes du devis après l’envoi" className="divide-y divide-border rounded-control border border-border text-sm">
+          <ul aria-label="Lignes du devis après l’envoi" className="m-0 flex list-none flex-col p-0 text-sm">
             {data.estimate_lines.map((line, index) => (
-              <li key={`${line.change}-${index}`} aria-label={line.title}
-                className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2">
+              <li key={`${line.change}-${index}`} aria-label={line.title} className={ROW}>
                 <span className="min-w-0">
-                  <strong className={line.change === "removed" ? "line-through" : undefined}>{line.title}</strong>
+                  <span className={cn("font-medium text-foreground", line.change === "removed" && "line-through")}>{line.title}</span>
                   <span className="text-muted-foreground"> · {CHANGE_LABELS[line.change]}</span>
                   {line.section_title ? <span className="text-muted-foreground"> · {line.section_title}</span> : null}
                 </span>
-                <span className="font-mono tabular-nums">
+                <span className={FIGURE}>
                   {line.change === "changed" && line.quantity_before !== null
                     ? `${quantity.format(line.quantity_before)} → ${quantity.format(line.quantity)}`
                     : quantity.format(line.quantity)}{line.unit ? ` ${line.unit}` : ""}
@@ -378,64 +439,105 @@ function SendPreviewBody({ data, headline, disabled, onDestinationChange, onSect
               </li>
             ))}
           </ul>
-        </section>
-      ) : data.outcome_pending === "page_decisions" ? (
-        <Alert variant="info">Décidez des pages déjà au devis ci-dessous : les lignes du devis s’affichent ensuite, et l’envoi se confirme sur elles.</Alert>
-      ) : data.outcome_pending === "blocked" ? (
-        <Alert variant="warning">{data.controls.blocked_items.some(needsEquippedSurfaceBeforeSend) ? FORCE_MESSAGES.equippedArea
-          : "Des lignes sont bloquées par les contrôles : seul un administrateur peut forcer leur envoi."}</Alert>
+        </>
       ) : null}
+      <h4 className="m-0 flex items-baseline gap-2 pt-2 text-xs font-semibold text-foreground">
+        Mesures envoyées <span className="typo-meta">{data.lines.length}</span>
+      </h4>
+      {added.length > 0 ? (
+        <p className="m-0 text-xs text-muted-foreground">
+          {plural(added.length, "ligne s’ajoute", "lignes s’ajoutent")} à une ligne déjà mesurée par un autre métré : sa quantité augmente, son prix ne change pas.
+        </p>
+      ) : null}
+      <ul aria-label="Lignes envoyées" className="m-0 flex list-none flex-col p-0 text-sm">
+        {data.lines.map((line) => (
+          <li key={line.takeoff_item_id} className={ROW}>
+            <span className="min-w-0">
+              <span className="font-medium text-foreground">{line.designation}</span>
+              {line.renamed_from ? <span className="text-muted-foreground"> (renommée depuis « {line.renamed_from} »)</span> : null}
+              {line.source_file_name ? <span className="text-muted-foreground [overflow-wrap:anywhere]"> · {line.source_file_name}</span> : null}
+              {line.source_page ? <span className="text-muted-foreground"> · p. {line.source_page}</span> : null}
+              {line.target.kind === "existing_line" ? (
+                <span className="block text-xs text-muted-foreground">
+                  S’ajoute à « {line.target.title} » : {quantity.format(line.target.quantity_before)} → {quantity.format(line.target.quantity_after)} {line.unit}
+                </span>
+              ) : null}
+            </span>
+            <span className={FIGURE}>{quantity.format(line.quantity)} {line.unit}</span>
+          </li>
+        ))}
+      </ul>
+      {data.reservations.length > 0 ? (
+        <>
+          <h4 className="m-0 pt-2 text-xs font-semibold text-foreground">Réserves</h4>
+          <ul aria-label="Réserves" className="m-0 flex list-none flex-col p-0 text-sm">
+            {data.reservations.map((reservation) => (
+              <li key={reservation.takeoff_item_id} className={cn(ROW, "justify-start gap-x-2")}>
+                <StateSign kind="proposed" />
+                <span className="min-w-0">{reservation.designation} : {RESERVATION_LABELS[reservation.kind]}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </TaskSection>
+  );
+}
 
-      <section aria-labelledby="takeoff-send-lines" className="space-y-2">
-        <h3 id="takeoff-send-lines" className="text-sm font-semibold text-foreground">
-          {`Mesures envoyées (${data.lines.length})`}
-        </h3>
-        {added.length > 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {plural(added.length, "ligne s’ajoute", "lignes s’ajoutent")} à une ligne déjà mesurée par un autre métré : sa quantité augmente, son prix ne change pas.
-          </p>
-        ) : null}
-        <ul aria-label="Lignes envoyées" className="divide-y divide-border rounded-control border border-border text-sm">
-          {data.lines.map((line) => (
-            <li key={line.takeoff_item_id} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2">
-              <span className="min-w-0">
-                <strong>{line.designation}</strong>
-                {line.renamed_from ? <span className="text-muted-foreground"> (renommée depuis « {line.renamed_from} »)</span> : null}
-                {line.source_file_name ? <span className="text-muted-foreground"> · {line.source_file_name}</span> : null}
-                {line.source_page ? <span className="text-muted-foreground"> · p. {line.source_page}</span> : null}
-                {line.target.kind === "existing_line" ? (
-                  <span className="block text-muted-foreground">
-                    S’ajoute à « {line.target.title} » : {quantity.format(line.target.quantity_before)} → {quantity.format(line.target.quantity_after)} {line.unit}
-                  </span>
-                ) : null}
-              </span>
-              <span className="font-mono tabular-nums">{quantity.format(line.quantity)} {line.unit}</span>
+const LEFT_OUT_REASONS: Record<TakeoffSendPreviewResponse["left_out"][number]["reason"], string> = {
+  excluded: "Exclue à la revue", rule_skip: "Laissée de côté par une règle",
+};
+
+/**
+ * « Ce qui ne part pas »: the lines left out, one row per reason with its count, its lines listed under on demand; then the
+ * mapping rules without effect here.
+ */
+function SendLeftOut({ data }: { data: TakeoffSendPreviewResponse }) {
+  if (data.left_out.length === 0 && data.price_rules_ignored.length === 0) return null;
+  const groups = new Map<string, TakeoffSendPreviewResponse["left_out"]>();
+  for (const line of data.left_out) {
+    const reason = line.reason === "rule_skip" && line.rule_name ? `Laissée de côté par la règle « ${line.rule_name} »` : LEFT_OUT_REASONS[line.reason];
+    groups.set(reason, [...(groups.get(reason) ?? []), line]);
+  }
+  return (
+    <TaskSection id={`takeoff-send-left-out-${data.job_id}`} title="Ce qui ne part pas"
+      count={data.left_out.length > 0 ? plural(data.left_out.length, "ligne écartée", "lignes écartées") : undefined}>
+      {groups.size > 0 ? (
+        <ul aria-label="Lignes écartées" className="m-0 flex list-none flex-col p-0 text-sm">
+          {[...groups].map(([reason, lines]) => (
+            <li key={reason} className={cn(ROW, "justify-start")}>
+              {lines.length === 1 ? (
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <StateSign kind="manual" />
+                  <span><span className="font-medium text-foreground">{lines[0]!.designation}</span>
+                    <span className="text-muted-foreground"> · {reason}</span></span>
+                </span>
+              ) : (
+                <details className="group w-full min-w-0">
+                  <summary className="flex cursor-pointer list-none items-baseline gap-2 [&::-webkit-details-marker]:hidden">
+                    <StateSign kind="manual" />
+                    <span className="min-w-0 flex-1">
+                      <span className="font-medium text-foreground">{plural(lines.length, "ligne", "lignes")}</span>
+                      <span className="text-muted-foreground"> · {reason}</span>
+                    </span>
+                    <span className="text-xs text-muted-foreground group-open:hidden">Voir la liste</span>
+                    <span className="hidden text-xs text-muted-foreground group-open:inline">Masquer</span>
+                  </summary>
+                  <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0 ps-6 text-muted-foreground">
+                    {lines.map((line) => <li key={line.takeoff_item_id}>{line.designation}</li>)}
+                  </ul>
+                </details>
+              )}
             </li>
           ))}
         </ul>
-        {data.left_out.length > 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {plural(data.left_out.length, "ligne écartée", "lignes écartées")} (exclue à la revue ou laissée de côté par une règle) : elles ne partent pas.
-          </p>
-        ) : null}
-        {data.price_rules_ignored.length > 0 ? (
-          <Alert variant="info">
-            {plural(data.price_rules_ignored.length, "règle de correspondance", "règles de correspondance")} fixerait un prix ou un ouvrage : sans effet ici, les prix ne sont jamais modifiés par l’envoi.
-          </Alert>
-        ) : null}
-      </section>
-
-      {data.reservations.length > 0 ? (
-        <section aria-labelledby="takeoff-send-reservations" className="space-y-2">
-          <h3 id="takeoff-send-reservations" className="text-sm font-semibold text-foreground">Réserves</h3>
-          <ul className="list-disc space-y-1 pl-6 text-sm">
-            {data.reservations.map((reservation) => (
-              <li key={reservation.takeoff_item_id}>{reservation.designation} : {RESERVATION_LABELS[reservation.kind]}</li>
-            ))}
-          </ul>
-        </section>
       ) : null}
-    </>
+      {data.price_rules_ignored.length > 0 ? (
+        <p className="m-0 text-xs text-muted-foreground">
+          {plural(data.price_rules_ignored.length, "règle de correspondance", "règles de correspondance")} fixerait un prix ou un ouvrage : sans effet ici, les prix ne sont jamais modifiés par l’envoi.
+        </p>
+      ) : null}
+    </TaskSection>
   );
 }
 
@@ -464,8 +566,8 @@ function PlanScope({ scope }: { scope: TakeoffSendPlanScope }) {
     ? plural(scope.uncompared.outside_request, "analyse lancée hors demande", "analyses lancées hors demande") : null]
     .filter((part): part is string => part !== null);
   return (
-    <section aria-labelledby="takeoff-send-plan-scope" className="space-y-2 rounded-card border border-border p-4">
-      <h3 id="takeoff-send-plan-scope" className="text-sm font-semibold text-foreground">Envoi du plan « {name} »</h3>
+    <section aria-labelledby="takeoff-send-plan-scope" className="flex min-w-0 flex-col gap-2 [overflow-wrap:anywhere]">
+      <h3 id="takeoff-send-plan-scope" className="m-0 text-xs font-semibold text-foreground">Envoi du plan « {name} »</h3>
       <p className="text-sm text-muted-foreground">
         Seules les lignes retenues de ce plan partent ; les autres plans de la demande s’envoient chacun depuis leur revue.
       </p>

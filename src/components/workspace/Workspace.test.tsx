@@ -5,16 +5,22 @@ import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  useWorkspacePanels,
   Workspace,
   WorkspacePanel,
+  WorkspaceNote,
+  WorkspaceStrip,
   WorkspaceTabs,
   WorkspaceTool,
   WorkspaceToolbar,
   WorkspaceToolbarSeparator,
+  WorkspaceToolbarStack,
   WorkspaceToolButton,
   WorkspaceToolGroup,
   type WorkspaceDocumentTab,
 } from "@/components/workspace";
+
+import { applyWorkspaceRules } from "./workspace-css.test-utils";
 
 // Fictional documents of a fictional affaire.
 const DOCUMENTS: WorkspaceDocumentTab[] = [
@@ -203,11 +209,11 @@ describe("WorkspacePanel", () => {
   it("follows the screen when it controls the collapse", async () => {
     const user = userEvent.setup();
     function Controlled() {
-      const [collapsed, setCollapsed] = React.useState(true);
+      const panels = useWorkspacePanels(["details"], { details: false });
       return (
         <>
-          <button type="button" onClick={() => setCollapsed(false)}>Sélectionner un tuyau</button>
-          <WorkspacePanel title="Propriétés" collapsed={collapsed} onCollapsedChange={setCollapsed}>détails</WorkspacePanel>
+          <button type="button" onClick={() => panels.set("details", true)}>Sélectionner un tuyau</button>
+          <WorkspacePanel title="Propriétés" control={panels.control("details")}>détails</WorkspacePanel>
         </>
       );
     }
@@ -218,6 +224,44 @@ describe("WorkspacePanel", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("keeps a locked panel as it is, its heading reachable and saying why it does not act", async () => {
+    const user = userEvent.setup();
+    const set = vi.fn();
+    const control = (choice: boolean) => ({ choice, frameFolded: false, usedAt: () => 0, use: () => undefined, set, frame: () => undefined });
+    const reason = "Indisponible pendant le suivi d’une conduite.";
+    const { rerender } = render(<>
+      <WorkspacePanel title="Réglages" control={control(true)} locked={reason}>réglages</WorkspacePanel>
+      <WorkspacePanel title="Postes" control={control(false)} locked={reason}>postes</WorkspacePanel>
+    </>);
+    const settings = screen.getByRole("button", { name: "Réglages" });
+    const posts = screen.getByRole("button", { name: "Postes" });
+    for (const toggle of [settings, posts]) {
+      expect(toggle).toHaveAttribute("aria-disabled", "true");
+      expect(toggle).toHaveAccessibleDescription(reason);
+      // Read whole beside the heading, folded too: never only in a tooltip a pen cannot hover.
+      expect(toggle).not.toHaveAttribute("title");
+    }
+    for (const line of screen.getAllByText(reason)) expect(line).toBeVisible();
+    expect(screen.getAllByText(reason)).toHaveLength(2);
+    await user.tab();
+    expect(settings).toHaveFocus();
+    await user.click(settings);
+    await user.keyboard("{Enter}");
+    await user.click(posts);
+    expect(settings).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("réglages")).toBeVisible();
+    expect(posts).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("postes")).not.toBeVisible();
+    expect(set).not.toHaveBeenCalled();
+
+    rerender(<WorkspacePanel title="Postes" control={control(false)}>postes</WorkspacePanel>);
+    const unlocked = screen.getByRole("button", { name: "Postes" });
+    expect(unlocked).not.toHaveAttribute("aria-disabled");
+    expect(unlocked).not.toHaveAccessibleDescription();
+    await user.click(unlocked);
+    expect(set).toHaveBeenCalledWith(true);
   });
 });
 
@@ -296,6 +340,104 @@ describe("WorkspaceTabs closing", () => {
   });
 });
 
+describe("Workspace slots of the register kit", () => {
+  function Metre() {
+    return (
+      <Workspace
+        canvasLabel="Plan"
+        canvas={<button type="button">Zone du plan</button>}
+        top={<WorkspaceTabs label="Plans ouverts" tabs={DOCUMENTS} value="rdc" onValueChange={() => {}} onClose={() => {}} />}
+        topEnd={
+          <WorkspaceStrip label="Résidence des Tilleuls · Métré">
+            <button type="button">Reporter au devis</button>
+          </WorkspaceStrip>
+        }
+        notice={<WorkspaceNote>Lecture du plan en cours</WorkspaceNote>}
+        start={
+          <WorkspacePanel
+            title="Postes mesurés"
+            count="2 / 4"
+            footer={<button type="button">Valider 48,60 ml</button>}
+          >
+            <button type="button">Eau froide · PER 16</button>
+          </WorkspacePanel>
+        }
+      />
+    );
+  }
+
+  it("renders the strip at the top end, named by its label, and the notice as a status", () => {
+    render(<Metre />);
+    const strip = screen.getByRole("group", { name: "Résidence des Tilleuls · Métré" });
+    expect(within(strip).getByRole("button", { name: "Reporter au devis" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Lecture du plan en cours");
+  });
+
+  it("puts the strip in the F6 cycle, after the tabs", async () => {
+    const user = userEvent.setup();
+    render(<Metre />);
+    await user.keyboard("{F6}{F6}");
+    expect(screen.getByRole("tab", { name: "Plan RDC" })).toHaveFocus();
+    await user.keyboard("{F6}");
+    expect(screen.getByRole("button", { name: "Reporter au devis" })).toHaveFocus();
+    await user.keyboard("{F6}");
+    expect(screen.getByRole("button", { name: "Postes mesurés" })).toHaveFocus();
+  });
+
+  it("shows a panel's count beside its title, without renaming the panel", () => {
+    render(<Metre />);
+    const toggle = screen.getByRole("button", { name: "Postes mesurés" });
+    expect(screen.getByText("2 / 4")).toBeVisible();
+    expect(toggle).toHaveAccessibleDescription("2 / 4");
+  });
+
+  it("hides a panel's footer with its collapsed body", async () => {
+    const user = userEvent.setup();
+    render(<Metre />);
+    expect(screen.getByRole("button", { name: "Valider 48,60 ml" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Postes mesurés" }));
+    expect(screen.queryByRole("button", { name: "Valider 48,60 ml" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Eau froide · PER 16" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Postes mesurés" }));
+    expect(screen.getByRole("button", { name: "Valider 48,60 ml" })).toBeVisible();
+  });
+
+  it("announces a pressed tool button", () => {
+    render(
+      <WorkspaceToolbar label="Outils du plan">
+        <WorkspaceToolButton label="Assistant" icon={<Maximize aria-hidden="true" />} pressed onClick={() => {}} />
+      </WorkspaceToolbar>,
+    );
+    expect(screen.getByRole("button", { name: "Assistant" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("announces a tool that opens a panel as the disclosure of that panel, not as pressed", async () => {
+    const user = userEvent.setup();
+    function Panelled() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <>
+          <WorkspaceToolbar label="Outils du plan">
+            <WorkspaceToolButton label="Repères" icon={<Maximize aria-hidden="true" />} expanded={open} controls="reperes"
+              onClick={() => setOpen(!open)} />
+          </WorkspaceToolbar>
+          <section id="reperes" aria-label="Repères" hidden={!open}>Liste des repères</section>
+        </>
+      );
+    }
+    render(<Panelled />);
+    const tool = screen.getByRole("button", { name: "Repères" });
+    expect(tool).toHaveAttribute("aria-expanded", "false");
+    expect(tool).not.toHaveAttribute("aria-pressed");
+    expect(document.getElementById(tool.getAttribute("aria-controls")!)).not.toBeVisible();
+    await user.click(tool);
+    expect(tool).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(tool.getAttribute("aria-controls")!)).toBeVisible();
+  });
+});
+
 describe("WorkspaceToolbar", () => {
   it("is one tab stop whose arrows move between tools, and keeps the active tool pressed", async () => {
     const user = userEvent.setup();
@@ -323,5 +465,38 @@ describe("WorkspaceToolbar", () => {
     expect(select).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("toolbar", { name: "Outils du plan" })).not.toContainElement(document.activeElement as HTMLElement);
+  });
+});
+
+// The second review: the lab's verdict bar stacked its rows in a wrapper that took the pointer, so a drag or a pinch
+// started between the status line and the bar never reached the plan.
+describe("WorkspaceToolbarStack", () => {
+  /** Whether a pointer pressed on the element stops there, as the frame's stylesheet says. */
+  const takesPointer = (element: Element) => getComputedStyle(element).pointerEvents !== "none";
+
+  it("lets the pointer through to the plan between and beside its rows, and only its rows take it", () => {
+    const removeRules = applyWorkspaceRules(["slot", "stack"]);
+    try {
+      render(
+        <Workspace canvasLabel="Plan" canvas={<p>Plan fictif</p>} planOnly={false} bottom={<>
+          <WorkspaceToolbarStack>
+            <WorkspaceNote>B : pas bon · G : bon</WorkspaceNote>
+            <WorkspaceToolbar label="Verdict"><button type="button">Bon</button></WorkspaceToolbar>
+          </WorkspaceToolbarStack>
+          <WorkspaceToolbar label="Outils"><button type="button">Ajuster</button></WorkspaceToolbar>
+        </>} />,
+      );
+      const bar = screen.getByRole("toolbar", { name: "Verdict" });
+      const line = screen.getByRole("status");
+      const stack = bar.parentElement!;
+      expect(stack).toContainElement(line);
+      expect(takesPointer(stack)).toBe(false);
+      expect(takesPointer(bar)).toBe(true);
+      expect(takesPointer(line)).toBe(true);
+      // Any other part a slot holds still takes it.
+      expect(takesPointer(screen.getByRole("toolbar", { name: "Outils" }))).toBe(true);
+    } finally {
+      removeRules();
+    }
   });
 });

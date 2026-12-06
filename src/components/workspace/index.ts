@@ -1,10 +1,29 @@
-export { useWorkspaceNarrow, Workspace, WORKSPACE_PANE_ATTRIBUTE, type WorkspaceProps } from "./Workspace";
+export {
+  useWorkspaceNarrow, useWorkspaceToolSheet, Workspace, WORKSPACE_NARROW_ATTRIBUTE, WORKSPACE_PANE_ATTRIBUTE,
+  type WorkspaceEndResize, type WorkspaceProps,
+} from "./Workspace";
+export { bareKeyMayDecide } from "./bareKey";
+export { workspaceContent } from "./WorkspaceContent";
+export { sameWorkspaceArea, watchWorkspaceFreeArea, WorkspaceFreeArea, workspaceFreeArea, type WorkspaceArea } from "./WorkspaceFreeArea";
+export { WorkspaceNav, type WorkspaceNavItem } from "./WorkspaceNav";
 export { WorkspacePanel, type WorkspacePanelProps } from "./WorkspacePanel";
+export {
+  useWorkspacePanel, useWorkspacePanels, useWorkspacePanelState, type WorkspacePanelControl, type WorkspacePanels,
+  type WorkspacePanelState,
+} from "./useWorkspacePanels";
+export { WorkspaceNote, WorkspaceStrip } from "./WorkspaceStrip";
 export { WorkspaceTabs, type WorkspaceDocumentTab, type WorkspaceTabsProps } from "./WorkspaceTabs";
 export {
   WorkspaceTool,
+  WorkspaceToolAction,
   WorkspaceToolbar,
   WorkspaceToolbarSeparator,
+  WorkspaceToolbarStack,
+  WorkspaceToolbarText,
   WorkspaceToolButton,
   WorkspaceToolGroup,
+  WorkspaceToolLink,
 } from "./WorkspaceToolbar";
+export { PLAN_ONLY_KEY } from "./WorkspacePlanOnly";
+export { WorkspaceToolbarSelect, type WorkspaceToolbarOption } from "./WorkspaceToolbarSelect";
+export { measureWorkspaceFreeArea, useWorkspaceFreeArea, type WorkspaceFreeInsets } from "./useWorkspaceFreeArea";

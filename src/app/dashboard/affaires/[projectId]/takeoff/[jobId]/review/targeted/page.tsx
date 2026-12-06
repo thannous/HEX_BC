@@ -13,8 +13,9 @@ type Props = {
 };
 
 /**
- * Targeted review of a takeoff job (TI-664 L5c): only the lines the apply guard rejects or finds uncertain, in the
- * « tool » layout of the dashboard (no margins, no footer, only its panels scroll). Same access as the job's review.
+ * Targeted review of a takeoff job (TI-664 L5c): only the lines the apply guard rejects or finds uncertain, as an atelier
+ * screen (docs/design/workspace.md): the plan fills the page, the lines, « Couverture » and the decision float over it
+ * as panels, the send in the top strip. Same access as the job's review.
  */
 export default async function AffaireTakeoffTargetedReviewPage({ params, searchParams }: Props) {
   const [{ projectId, jobId }, { versionId }] = await Promise.all([params, searchParams]);

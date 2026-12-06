@@ -295,7 +295,8 @@ armyTest("LEP01 keyboard navigation and Enter create exactly one persisted line 
     for (const line of lines) await expect(screen.getByLabel(`Quantité pour ${line.title}`, { exact: true })).toHaveValue("1");
 
     await firstTitle.focus();
-    await firstTitle.press("End");
+    // On a Mac, End scrolls a page that can scroll and leaves the caret where it is: the end of the line is ⌘→ there.
+    await firstTitle.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End");
     await expect.poll(() => caret(ui)).toBe(lines[0].title.length);
     await firstTitle.press("ArrowLeft");
     await expect.poll(() => caret(ui)).toBe(lines[0].title.length - 1);
@@ -543,7 +544,8 @@ armyTest("LEP03 automatic title save reaches the saved badge and survives leave 
         trigger: "title edit and blur only", readConflictCount, actual: observed, badge: await status.textContent(),
       });
     }
-    const breadcrumb = browser.locator('[data-testid="estimate-page-toolbar"] a.production-ribbon__breadcrumb-link').last();
+    // The trail the member sees: the shell's header's from 64rem, the ribbon's own below.
+    const breadcrumb = screen.getByRole("navigation", /^Fil d'Ariane/).getByRole("link").last();
     await breadcrumb.click();
     await expect(browser).not.toHaveURL(`/dashboard/estimates/${ids.versionId}/edit`);
     await app.open(`/dashboard/estimates/${ids.versionId}/edit`);

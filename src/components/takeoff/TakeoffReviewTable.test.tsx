@@ -230,3 +230,66 @@ describe("TakeoffReviewTable confidence of a vector line", () => {
     expect(listed("medium")).toEqual([before.designation]);
   });
 });
+
+// The independent review of the redrawn review: the « Statut » cell said one word (an error, else « Exclu », else
+// « Vérifié », else « Inclus »), so a line excluded and verified lost one of them and a failed save hid whether the line
+// was included. Written before the fix.
+describe("TakeoffReviewTable state of a line", () => {
+  const status = (designation: string) => within(screen.getByRole("checkbox", { name: `Sélectionner ${designation}` })
+    .closest("tr")!).getByText(/^(Inclus|Exclu)(?!re)/).closest("td")!;
+
+  it("says a line is excluded and verified, both", () => {
+    render(<TakeoffReviewTable items={[reviewLine("Té égal DN 20", { is_excluded: true, is_verified: true })]}
+      onUpdateItem={vi.fn()} onExcludeItems={vi.fn()} onIncludeItems={vi.fn()} />);
+    expect(status("Té égal DN 20")).toHaveTextContent(/Exclu/);
+    expect(status("Té égal DN 20")).toHaveTextContent(/Vérifié/);
+  });
+
+  it("says a failed save without hiding whether the line is included", () => {
+    render(<TakeoffReviewTable items={[reviewLine("Coude 90° DN 20", { _error: "Erreur inconnue." }),
+      reviewLine("Coude 45° DN 20", { is_excluded: true, _error: "Erreur inconnue." })]}
+      onUpdateItem={vi.fn()} onExcludeItems={vi.fn()} onIncludeItems={vi.fn()} />);
+    expect(status("Coude 90° DN 20")).toHaveTextContent(/^Inclus.*Erreur d’enregistrement/);
+    expect(status("Coude 45° DN 20")).toHaveTextContent(/^Exclu.*Erreur d’enregistrement/);
+  });
+});
+
+// The same review, seen at 1280 and 1440 px: designations were cut while « Catégorie » was a column of dashes and
+// « Source » repeated the plan's file name on every row, and the keys' legend took the card's first line.
+describe("TakeoffReviewTable columns read from the lines", () => {
+  const headers = () => screen.getAllByRole("columnheader").map((header) => header.textContent);
+
+  it("shows no column that every line leaves empty or fills alike, and says what it repeated once", () => {
+    render(<TakeoffReviewTable items={[reviewLine("Vanne DN 20", { source_page: 2 }), reviewLine("Vanne DN 25", { source_page: 3 })]}
+      onUpdateItem={vi.fn()} onExcludeItems={vi.fn()} onIncludeItems={vi.fn()} />);
+    expect(headers()).not.toContain("Catégorie");
+    expect(headers()).toContain("Page");
+    expect(screen.getAllByText(/plan-zones-R\+1-Z1\.pdf/)).toHaveLength(1);
+    expect(screen.getByText("Source : plan-zones-R+1-Z1.pdf")).toBeVisible();
+    expect(screen.getByText("p. 3")).toBeVisible();
+  });
+
+  it("keeps the columns whose lines differ", () => {
+    render(<TakeoffReviewTable items={[reviewLine("Vanne DN 20", { metadata: { category: "Robinetterie" } }),
+      reviewLine("Tube DN 20", { metadata: {}, source_file_name: "plan-zones-R+1-Z2.pdf" })]}
+      onUpdateItem={vi.fn()} onExcludeItems={vi.fn()} onIncludeItems={vi.fn()} />);
+    expect(headers()).toEqual(expect.arrayContaining(["Catégorie", "Source"]));
+    expect(screen.getByText("plan-zones-R+1-Z2.pdf")).toBeVisible();
+    expect(screen.queryByText(/^Source :/)).toBeNull();
+  });
+
+  it("says the shared file and page once when every line has them", () => {
+    render(<TakeoffReviewTable items={[reviewLine("Vanne DN 20"), reviewLine("Vanne DN 25")]}
+      onUpdateItem={vi.fn()} onExcludeItems={vi.fn()} onIncludeItems={vi.fn()} />);
+    expect(headers()).not.toContain("Source");
+    expect(headers()).not.toContain("Page");
+    expect(screen.getByText("Source : plan-zones-R+1-Z1.pdf · p. 1")).toBeVisible();
+  });
+
+  it("gives the keys' legend after the table, not before it", () => {
+    renderTable();
+    const legend = screen.getByText(/^Raccourcis/);
+    const grid = screen.getByRole("grid");
+    expect(grid.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

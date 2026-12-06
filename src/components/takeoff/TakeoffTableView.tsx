@@ -6,10 +6,11 @@ import {
   useState,
 } from "react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { OneLine } from "@/components/ui/one-line";
+import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { EditableCell } from "@/components/estimates/EditableCell";
 import {
   useSpreadsheetNavigation,
@@ -22,6 +23,9 @@ import { exclusionReasonText } from "@/lib/takeoff/comparison-selection";
 import { ChevronDownIcon } from "lucide-react";
 
 import { EmptyState } from "@/components/layout/empty-state";
+
+import "./review/takeoff-review-register.css";
+import "./review/takeoff-review-expert.css";
 
 export type TakeoffTableViewProps = {
   readOnly?: boolean;
@@ -103,18 +107,14 @@ function buildEditableColumnMap(headers: string[]) {
   return editableByIndex;
 }
 
-function getTableHealthBadge(tableItems: ReviewItem[]): {
-  variant: "success" | "warning" | "danger" | "neutral";
-  label: string;
-  pct: number;
-} {
+function getTableHealth(tableItems: ReviewItem[]): { sign: StateSignKind; label: string } {
   if (tableItems.length === 0) {
-    return { variant: "neutral", label: "—", pct: 0 };
+    return { sign: "manual", label: "Aucune ligne" };
   }
   const clean = tableItems.filter((i) => detectAnomalies(i).length === 0).length;
   const pct = Math.round((clean / tableItems.length) * 100);
-  const variant = pct >= 80 ? "success" : pct >= 50 ? "warning" : "danger";
-  return { variant, label: `${pct} % conformes`, pct };
+  const sign = pct >= 80 ? "validated" : pct >= 50 ? "proposed" : "blocking";
+  return { sign, label: `${pct} % conformes` };
 }
 
 function isTableExcluded(tableItems: ReviewItem[]): boolean {
@@ -146,7 +146,7 @@ function TableCard({
 }) {
   const { table, items: tableItems, tableIndex, itemRowIndexById } = card;
   const title = table.title ?? `Table ${tableIndex + 1}`;
-  const health = getTableHealthBadge(tableItems);
+  const health = getTableHealth(tableItems);
   const excluded = isTableExcluded(tableItems);
   const anomalyCount = tableItems.filter((i) => detectAnomalies(i).length > 0).length;
   const tableRowsByIndex = useMemo(
@@ -188,12 +188,8 @@ function TableCard({
   }, [onSyncToItems, tableItems]);
 
   return (
-    <div
-      className={`rounded-control border border-border transition-colors ${
-        excluded ? "bg-surface-subtle" : "bg-surface"
-      }`}
-    >
-      <div className="flex flex-wrap items-center gap-4 px-4 py-4">
+    <section className="review-card" data-flush="">
+      <header className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
         <Button
           variant="ghost"
           size="icon-sm"
@@ -201,36 +197,41 @@ function TableCard({
           aria-label={`${collapsed ? "Déplier" : "Replier"} ${title}`}
           aria-expanded={!collapsed}
         >
-          <ChevronDownIcon aria-hidden="true" className={`size-5 transition-transform ${collapsed ? "-rotate-90" : ""}`} />
+          <ChevronDownIcon aria-hidden="true" className={`size-5 transition-transform motion-reduce:transition-none ${collapsed ? "-rotate-90" : ""}`} />
         </Button>
 
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 truncate text-sm font-semibold text-foreground">
-              {title}
+        <div className="grid min-w-0 flex-1 gap-1">
+          <div className="review-card-heading">
+            <h3><OneLine>{title}</OneLine></h3>
+            <span className="review-card-fact">
+              <span className="review-state">
+                <StateSign kind={health.sign} />
+                {health.label}
+              </span>
+              {excluded ? (
+                <span className="review-state">
+                  <StateSign kind="manual" />
+                  Exclue
+                </span>
+              ) : null}
             </span>
-            <Badge variant={health.variant} size="sm">
-              {health.label}
-            </Badge>
-            {excluded && (
-              <Badge variant="neutral" size="sm">
-                Exclue
-              </Badge>
-            )}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <div className="typo-data flex flex-wrap items-center gap-x-4 text-muted-foreground">
             <span>Page {table.page}</span>
             <span>{table.headers.length} col</span>
             <span>{tableItems.length} lignes</span>
             {anomalyCount > 0 && (
-              <span className="text-warning">{anomalyCount} anomalie{anomalyCount > 1 ? "s" : ""}</span>
+              <span className="review-state text-foreground">
+                <StateSign kind="proposed" />
+                {anomalyCount} anomalie{anomalyCount > 1 ? "s" : ""}
+              </span>
             )}
           </div>
         </div>
 
-        {!readOnly && <div className="flex flex-wrap items-center gap-2">
+        {!readOnly && <div className="review-actions">
           <Button
-            variant="secondary"
+            variant="outline"
             size="sm"
             onClick={handleSyncTable}
             disabled={!onSyncToItems || tableItems.length === 0}
@@ -238,29 +239,30 @@ function TableCard({
             Synchroniser items
           </Button>
           {excluded ? (
-            <Button variant="secondary" size="sm" onClick={handleIncludeTable}>
+            <Button variant="outline" size="sm" onClick={handleIncludeTable}>
               Inclure
             </Button>
           ) : (
-            <Button variant="danger" size="sm" onClick={handleExcludeTable}>
+            <Button variant="ghost" size="sm" onClick={handleExcludeTable}>
               Exclure
             </Button>
           )}
         </div>}
-      </div>
+      </header>
 
       {!collapsed && (
         <div
-          className="relative overflow-x-auto border-t border-border"
+          className="review-table-scroll"
           role="region"
           aria-label={title}
           tabIndex={0}
         >
-          <table className="data-table w-full" role="grid">
+          <table className="register-table" data-register="synthese" role="grid">
             <thead>
               <tr>
+                <th scope="col"><span className="sr-only">État</span></th>
                 {table.headers.map((header, ci) => (
-                  <th key={ci} className="text-xs">
+                  <th key={ci} scope="col">
                     {header}
                   </th>
                 ))}
@@ -275,23 +277,33 @@ function TableCard({
                   typeof rowIndex === "number"
                     ? tableRowsByIndex.get(rowIndex)
                     : undefined;
+                // A row's state is its sign in the first column, named for assistive technology, not a tinted row.
+                const rowState = item._error
+                  ? { kind: "blocking" as const, word: "Erreur d’enregistrement" }
+                  : isExcluded
+                    ? { kind: "manual" as const, word: "Exclu" }
+                    : anomalies.length > 0
+                      ? { kind: "proposed" as const, word: "Anomalie" }
+                      : null;
 
                 return (
                   <tr
                     key={item.id}
-                    className={[
-                      isExcluded && "bg-surface-subtle text-muted-foreground",
-                      item._error && "bg-danger-light",
-                      anomalies.length > 0 && !isExcluded && "bg-warning-light",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
+                    className={isExcluded ? "text-muted-foreground" : undefined}
                     title={
                       isExcluded && item.exclusion_reason
                         ? `Exclu : ${exclusionReasonText(item.exclusion_reason)}`
                         : undefined
                     }
                   >
+                    <td className="w-0">
+                      {rowState ? (
+                        <span className="review-state">
+                          <StateSign kind={rowState.kind} />
+                          <span className="sr-only">{rowState.word}</span>
+                        </span>
+                      ) : null}
+                    </td>
                     {table.headers.map((_, ci) => {
                       const cellValue = rowData?.cells[ci] ?? "";
                       const editableField = editableByColumnIndex.get(ci);
@@ -299,7 +311,7 @@ function TableCard({
 
                       if (editableField === "designation") {
                         return (
-                          <td key={ci} role="presentation">
+                          <td key={ci} role="presentation" className="review-cell-label">
                             <EditableCell
                               cell={{ rowId: item.id, columnKey: colKey }}
                               navigation={navigation}
@@ -310,6 +322,7 @@ function TableCard({
                               placeholder="Désignation…"
                               ariaLabel={`${table.headers[ci]} - ${item.designation}`}
                               className="editable-cell"
+                              inputClassName="review-cell-input"
                             />
                             {item._saving && (
                               <span
@@ -324,7 +337,7 @@ function TableCard({
 
                       if (editableField === "quantity") {
                         return (
-                          <td key={ci} role="presentation">
+                          <td key={ci} role="presentation" data-figure="">
                             <EditableCell
                               cell={{ rowId: item.id, columnKey: colKey }}
                               navigation={navigation}
@@ -347,6 +360,7 @@ function TableCard({
                               min="0.001"
                               ariaLabel={table.headers[ci]}
                               className="editable-cell"
+                              inputClassName="review-cell-input"
                             />
                           </td>
                         );
@@ -365,6 +379,7 @@ function TableCard({
                               placeholder="Unité…"
                               ariaLabel={table.headers[ci]}
                               className="editable-cell"
+                              inputClassName="review-cell-input"
                             />
                           </td>
                         );
@@ -372,7 +387,7 @@ function TableCard({
 
                       if (editableField === "evidence") {
                         return (
-                          <td key={ci} role="presentation">
+                          <td key={ci} role="presentation" className="review-cell-label">
                             <EditableCell
                               cell={{ rowId: item.id, columnKey: colKey }}
                               navigation={navigation}
@@ -387,13 +402,14 @@ function TableCard({
                               placeholder="Preuve…"
                               ariaLabel={table.headers[ci]}
                               className="editable-cell"
+                              inputClassName="review-cell-input"
                             />
                           </td>
                         );
                       }
 
                       return (
-                        <td key={ci} className="text-sm text-foreground-secondary">
+                        <td key={ci}>
                           {cellValue || (
                             <span className="text-muted-foreground">—</span>
                           )}
@@ -407,7 +423,7 @@ function TableCard({
           </table>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -645,8 +661,8 @@ export function TakeoffTableView({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-4">
+    <div className="grid gap-6">
+      <div className="review-field-row items-center">
         <Input
           type="search"
           size="sm"
@@ -713,7 +729,7 @@ export function TakeoffTableView({
           </Button>
         </div>
 
-        <span className="text-xs text-muted-foreground">
+        <span className="typo-data text-muted-foreground">
           {filteredCards.length} / {cards.length} table(s)
         </span>
       </div>
@@ -725,15 +741,9 @@ export function TakeoffTableView({
         />
       ) : (
         groupedByPage.map(([page, pageCards]) => (
-          <div key={page}>
+          <section key={page}>
             {allPages.length > 1 && (
-              <div className="sticky top-0 z-10 mb-4 flex items-center gap-4">
-                <div className="h-px flex-1 bg-border" />
-                <span className="text-xs font-medium text-muted-foreground">
-                  Page {page}
-                </span>
-                <div className="h-px flex-1 bg-border" />
-              </div>
+              <h2 className="typo-meta mb-2">Page {page}</h2>
             )}
 
             <div className="space-y-4">
@@ -751,7 +761,7 @@ export function TakeoffTableView({
                 />
               ))}
             </div>
-          </div>
+          </section>
         ))
       )}
     </div>

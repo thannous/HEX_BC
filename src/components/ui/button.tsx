@@ -81,6 +81,8 @@ function Button({
   return (
     <ButtonPrimitive
       className={cn(buttonVariants({ variant, size }), className)}
+      // The variant as data, as the badge gives it: what a test reads to know the screen's ink action, not a class.
+      data-variant={variant ?? "primary"}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...props}

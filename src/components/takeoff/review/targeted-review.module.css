@@ -1,0 +1,212 @@
+/* The targeted review laid out as a workspace (docs/design/workspace.md), sibling of the item's detail
+   (item-detail/item-detail.module.css): the lines at the left, the plan on the table, the decision at the right. */
+
+.root {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  block-size: 100%;
+  min-block-size: 0;
+}
+
+.root:focus {
+  outline: none;
+}
+
+/* A level without vector reading, a loading reading: one muted sentence in the middle of what the panels leave free. */
+.canvasMessage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  text-align: center;
+}
+
+/* The strip's counts: a narrow screen keeps the name and the sending, the lines' panel counts them. */
+.counts {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1);
+}
+
+@media (width < 48rem) {
+  .counts {
+    display: none;
+  }
+}
+
+/* ---------- the lines ---------- */
+
+/* The panel's body as one column: the tools, the rows, then the sending status pinned under what scrolls. The panel
+   body's padding is cancelled at the foot so it runs edge to edge. */
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-block-size: 100%;
+}
+
+/* The filters stay above the rows they filter while the rows scroll (a phone's short sheet included). */
+.filters {
+  position: sticky;
+  top: calc(-1 * var(--space-2));
+  z-index: 1;
+  margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0;
+  padding: var(--space-2);
+  background: var(--surface);
+}
+
+.list {
+  flex: 1 0 auto;
+  margin: 0 calc(-1 * var(--space-2));
+  padding: 0;
+  list-style: none;
+}
+
+.list:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* A row of 36 px at least: the designation first (two lines at most before it wraps on), the quantity at the end, the
+   state under it. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  min-block-size: var(--workspace-row-block-size);
+  padding: var(--space-1) var(--space-4);
+  cursor: pointer;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-compact);
+}
+
+.row:hover {
+  background: var(--muted);
+}
+
+.row[aria-selected="true"] {
+  background: var(--secondary);
+}
+
+/* Two lines at most, the whole designation in its title. */
+.designation {
+  display: -webkit-box;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.state {
+  display: inline-flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-2xs);
+}
+
+.foot {
+  position: sticky;
+  bottom: calc(-1 * var(--space-2));
+  margin: 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface);
+  border-block-start: var(--border-width-thin) solid var(--border-subtle);
+}
+
+/* ---------- the decision ---------- */
+
+.decision {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100%;
+}
+
+.decisionBody {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-2);
+}
+
+.decisionEmpty {
+  margin: 0;
+  padding: var(--space-2);
+}
+
+/* Pinned at the panel's foot, under what scrolls, as the detail's decisions are. */
+.decisionFoot {
+  position: sticky;
+  bottom: calc(-1 * var(--space-2));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface);
+  border-block-start: var(--border-width-thin) solid var(--border-subtle);
+}
+
+.failures {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.partners {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-xs);
+}
+
+.partner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.rules {
+  font-size: var(--font-size-2xs);
+}
+
+/* ---------- the coverage ---------- */
+
+.coverage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A note mounted before its first message (a live region: the coverage's, the send's): empty, it leaves the flow and
+   shows nothing, yet stays where a screen reader listens. Doubled, so it wins over the note's own padding and border. */
+.quiet.quiet:empty {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

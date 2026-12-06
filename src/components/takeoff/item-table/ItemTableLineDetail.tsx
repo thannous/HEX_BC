@@ -20,6 +20,7 @@ import { takeoffReviewHref, takeoffItemDetailHref } from "@/lib/takeoff/review-h
 import { describeItemUncertainty } from "@/lib/takeoff/item-uncertainty";
 import { Button } from "@/components/ui/button";
 import { ItemTableHistory } from "./ItemTableHistory";
+import { itemLineReasons } from "./ItemTableRow";
 import { PARIS_DATE_TIME_FORMAT as dateFormat } from "@/lib/format/fr";
 import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
 
@@ -86,8 +87,22 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
   /** A refused read of the affaire: the table withdraws itself, this detail with it. */
   onRefused: (caught: unknown) => boolean;
 }) {
+  const reasons = itemLineReasons(line);
   return (
     <div className="space-y-4 py-2" data-testid={`poste-detail-${line.itemId}`}>
+      {/* The row cuts a long designation at two lines; here it is whole. */}
+      <p className="text-sm [overflow-wrap:anywhere]"><span className="font-medium">Désignation</span> · {line.label}</p>
+      {/* The row cuts its reasons to one line; here they are whole, those that block first in orange. */}
+      {reasons.length ? (
+        <div className="text-sm">
+          <p className="font-medium">Motifs</p>
+          <ul className="mt-1 space-y-1">
+            {reasons.map(([text, blocks]) => (
+              <li key={text} className={blocks ? "font-medium text-warning" : "text-muted-foreground"}>{text}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {(line.entry?.scope === "affaire" || line.wholeEntry) && <p>Le total saisi pour toute l’affaire ne part avec aucun plan. Vous pouvez le rattacher à un plan ou retirer la saisie de l’affaire.</p>}
       {line.entry ? (
         <div className="space-y-1">

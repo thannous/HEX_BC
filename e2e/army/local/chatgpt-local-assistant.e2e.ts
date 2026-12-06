@@ -1902,7 +1902,7 @@ if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste de
     await screen.getByRole("button", `Envoyer ce plan au devis : « ${original} »`, { exact: true }).click(work);
     const send = screen.getByRole("dialog", `Envoyer le plan « ${original} » au devis`, { exact: true });
     await expect(send.getByTestId(`item-send-line-${item}-dpgf`)).toContainText("28 u", work);
-    await send.getByRole("button", `Envoyer « ${original} » dans V1 · brouillon`, { exact: true }).click(work);
+    await send.getByRole("button", /^Envoyer \d+ postes? dans V1$/).click(work);
     await expect(browser).toHaveURL(new RegExp(`/dashboard/estimates/${version}/edit\\?focusItemId=${line}$`), work);
     expect((await readOwnedLines(seeded.projectId)).find(({ id }) => id === line)?.quantity).toBe(28);
     await browser.locator(`[role="gridcell"]:has(input:enabled[aria-label="Quantité pour ${label}"])`).click(work);
@@ -2073,7 +2073,8 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
     await expect(notice).toContainText("La référence DPGF a changé", work);
     expect(await readOwnedEntries(projectId)).toEqual([]);
 
-    await expect(screen.getByText(/^Prévu à la DPGF : 30 u/)).toBeVisible(work);
+    // The post's evidence says its facts as terms and values: « Prévu à la DPGF » then « 30 u », side by side.
+    await expect(screen.getByTestId("poste-detail-evidence-panel")).toContainText(/Prévu à la DPGF\s*30 u/, work);
     await ask("ASSIST14-DPGF Propose la nouvelle quantité de la DPGF pour ce poste.");
     await expect(value.getByText(/^Source DPGF/)).toBeVisible(work);
     await expect(value.getByLabel("Quantité", { exact: true })).toHaveValue("30");

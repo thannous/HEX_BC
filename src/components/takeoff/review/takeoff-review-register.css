@@ -1,0 +1,217 @@
+/* The historical review of a métré in the synthesis register (docs/design/registres.md): posée cards on the table
+   ground, a main column and a narrow aside from 64rem of content width, sections on a hairline rhythm. Shared by the
+   review page, its modes, its expert tabs, the DPGF comparison and the earlier-analysis screen, so they read as one. */
+
+.review-register {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+/* A card « posée »: paper, hairline, radius 16, no shadow. */
+.review-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+/* A card that holds a register table: the table runs to the card's edge, the rest keeps the card's inset. */
+.review-card[data-flush] { padding-inline: 0; }
+.review-card[data-flush] > :not(.review-table-scroll, table) { padding-inline: var(--space-6); }
+/* Relative, so a visually hidden header (sr-only is absolutely positioned) measures against the scroll box: a hidden
+   header in a right-hand column would otherwise widen the whole page past the viewport. */
+.review-table-scroll { position: relative; min-width: 0; overflow-x: auto; }
+
+/* Title 18/600 and its fact at the end of the line. */
+.review-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+
+.review-card-heading > :is(h2, h3) {
+  min-width: 0;
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-snug);
+  font-weight: 600;
+  letter-spacing: var(--tracking-section);
+  overflow-wrap: anywhere;
+}
+
+.review-card-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
+  color: var(--muted-foreground);
+}
+
+.review-note {
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-reading);
+  color: var(--muted-foreground);
+}
+
+/* Quiet actions on one line under the content. */
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The main column and its aside: side by side from 64rem of content, stacked below. */
+.review-band {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@container (min-width: 64rem) {
+  .review-band { display: flex; }
+  .review-band > .review-main { flex: 999 1 520px; min-width: 0; }
+  .review-band > .review-aside { flex: 1 1 300px; max-width: 360px; min-width: 0; }
+}
+
+.review-main, .review-aside { display: grid; gap: var(--space-6); min-width: 0; align-content: start; }
+
+/* Sections of one card on a hairline rhythm, each with a 13/600 sub-title. */
+.review-sections { display: grid; min-width: 0; }
+.review-sections > * { min-width: 0; padding-block: var(--space-4); }
+.review-sections > :first-child { padding-block-start: 0; }
+.review-sections > :last-child { padding-block-end: 0; }
+.review-sections > * + * { border-top: 1px solid var(--border-subtle); }
+
+.review-subtitle {
+  margin-bottom: var(--space-2);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-snug);
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+/* A state as its sign and its word, on one line. */
+.review-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+/* A cell's label that is a button (open the row) reads as the label, not as a control. */
+.review-row-button {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.review-row-button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.review-row-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-tag); }
+
+/* The header's context line: the job's state tag, then what it read. */
+.review-header-context { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* The other plans of the request: one quiet strip on hairlines between the header and the mode's content. */
+.review-plans-nav {
+  display: grid;
+  gap: var(--space-1);
+  margin-block: calc(var(--space-4) * -1) var(--space-6);
+  padding-block: var(--space-2);
+  border-block: 1px solid var(--border-subtle);
+  font-size: var(--font-size-xs);
+}
+.review-plans-nav-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-6); min-width: 0; }
+.review-plans-nav-steps { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-inline-start: auto; }
+
+/* An apply action: its readiness sentence, then the mode's one ink button at the end. */
+.review-apply {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block: var(--space-4);
+}
+.review-apply .review-state { white-space: normal; }
+
+/* A progress rule of 6 px in its parts (accepted, to review again, rejected) on the sand track. */
+.review-progress {
+  display: flex;
+  block-size: 6px;
+  inline-size: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--brand-sand);
+}
+.review-progress > span { block-size: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .review-progress > span { transition: width 300ms ease; }
+}
+
+/* The guided review's items: small posée cards, as many per line as fit 300 px. */
+.review-item-grid {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+}
+/* A column, so the decisions sit at the foot of every card of a line. */
+.review-item-card { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); }
+
+/* Quiet filter chips: the pressed one on sand, the others text. */
+.review-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.review-filters > button {
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+}
+.review-filters > button:hover { color: var(--foreground); }
+.review-filters > button[aria-pressed="true"] { background: var(--brand-sand); color: var(--foreground); }
+.review-filters > button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* The validation table fits its card: the designation (with its proof under it) and the signals share the room the
+   quantity and the actions leave, and their texts end in an ellipsis, so nothing runs under the actions kept in view. */
+.review-validation-table tbody :is(th, td) { padding-block: var(--space-1); }
+.review-validation-table .review-cell-name { width: 55%; max-width: 0; }
+.review-validation-table .review-cell-signals { width: 45%; max-width: 0; }
+.review-cell-signals > .review-state { display: flex; max-width: 100%; }
+.review-cell-signals > .review-state > :not([data-slot="one-line"]) { flex-shrink: 0; }
+.review-proof-line { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.review-row-actions { display: flex; justify-content: flex-end; gap: var(--space-1); }
+
+/* The confidence card: its reading and its figures side by side from 64rem, stacked below. */
+.review-confidence-reading,
+.review-confidence-figures { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+@media (width >= 64rem) {
+  .review-confidence { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22.5rem); gap: var(--space-8); }
+  .review-confidence-figures { padding-top: var(--space-2); }
+}
+
+/* On a phone the kept-in-view actions would cover the designation itself: the row reads first, its actions follow
+   at the end of the scroll. */
+@media (width < 40rem) {
+  .review-table-scroll .register-table :is(th, td)[data-sticky="end"] { position: static; }
+}

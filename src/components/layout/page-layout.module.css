@@ -40,6 +40,7 @@
   .aside {
     position: sticky;
     inset-block-start: calc(var(--shell-top-offset) + var(--space-4));
+    transition: inset-block-start var(--shell-header-slide) ease-out;
   }
 }
 

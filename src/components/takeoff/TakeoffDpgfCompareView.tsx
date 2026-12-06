@@ -55,6 +55,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
+import "@/components/takeoff/review/takeoff-review-register.css";
+import "@/components/takeoff/takeoff-dpgf-compare-view/dpgf-compare.css";
+
 type TakeoffDpgfCompareViewProps = {
   data: TakeoffDpgfComparisonResponse;
   currentView: TakeoffDpgfComparisonView;
@@ -109,23 +112,6 @@ const PriceSuggestionPanel = dynamic(
     loading: () => null,
   }
 );
-
-function SummaryCard({
-  label,
-  value,
-  accent,
-}: {
-  label: string;
-  value: number;
-  accent: string;
-}) {
-  return (
-    <div className="rounded-card border border-border bg-surface/90 p-4 shadow-sm">
-      <p className="text-xs uppercase tracking-widest text-muted-foreground">{label}</p>
-      <p className={`mt-2 text-2xl font-semibold ${accent}`}>{value}</p>
-    </div>
-  );
-}
 
 export default function TakeoffDpgfCompareView({
   data,
@@ -425,95 +411,44 @@ export default function TakeoffDpgfCompareView({
     }
   };
 
-  return (
-    <div className="space-y-6">
-      <section className="overflow-hidden rounded-card border border-border bg-linear-140 from-surface-subtle to-info-subtle p-6 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-3xl">
-            <p className="text-xs uppercase tracking-widest text-muted-foreground">
-              Revue preuves / prix / risque
-            </p>
-            <h2 className="mt-2 text-2xl font-semibold text-foreground">
-              Comparaison DPGF explicable
-            </h2>
-            <p className="mt-2 text-sm leading-normal text-muted-foreground">
-              Les suggestions restent visibles mais ne sont jamais appliquées sans validation
-              humaine explicite.
-            </p>
-          </div>
+  const exceptionFilters: Array<{ status: "significant_gap" | "to_confirm" | "unlinked"; label: string }> = [
+    { status: "significant_gap", label: `${exceptionCounts.significant_gap} écarts forts` },
+    { status: "to_confirm", label: `${exceptionCounts.to_confirm} à confirmer` },
+    { status: "unlinked", label: `${exceptionCounts.unlinked} sans preuve` },
+  ];
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={currentView === "all" ? "primary" : "secondary"}
-              onClick={() => handleViewChange("all")}
-            >
-              Tout
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={currentView === "exceptions_only" ? "primary" : "secondary"}
-              onClick={() => handleViewChange("exceptions_only")}
-            >
-              Exceptions seulement
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => exportRowsAsCsv(filteredRows, STATUS_LABELS)}
-            >
+  return (
+    <div className="review-register">
+      <section className="review-card" aria-labelledby="dpgf-compare-title">
+        <header className="review-card-heading">
+          <div className="min-w-0">
+            <p className="typo-meta">Revue preuves / prix / risque</p>
+            <h2 id="dpgf-compare-title" className="dpgf-title">Comparaison DPGF explicable</h2>
+          </div>
+          <div className="review-actions">
+            <div role="group" aria-label="Vue de la comparaison" className="dpgf-toggle">
+              {(Object.keys(VIEW_LABELS) as TakeoffDpgfComparisonView[]).map((view) => (
+                <button key={view} type="button" aria-pressed={currentView === view} onClick={() => handleViewChange(view)}>
+                  {VIEW_LABELS[view]}
+                </button>
+              ))}
+            </div>
+            <Button type="button" size="lg" variant="ghost" onClick={() => exportRowsAsCsv(filteredRows, STATUS_LABELS)}>
               Export CSV
             </Button>
           </div>
-        </div>
+        </header>
+        <p className="review-note">
+          Les suggestions restent visibles mais ne sont jamais appliquées sans validation humaine explicite.
+        </p>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
-          <SummaryCard label="Fiables" value={data.summary.reliable_matches} accent="text-success" />
-          <SummaryCard label="À confirmer" value={data.summary.to_confirm} accent="text-warning" />
-          <SummaryCard
-            label="Écarts forts"
-            value={data.summary.significant_gaps}
-            accent="text-danger"
-          />
-          <SummaryCard
-            label="Revue manuelle"
-            value={data.summary.forced_manual}
-            accent="text-info"
-          />
-          <SummaryCard
-            label="Sans preuve"
-            value={data.summary.lines_without_proof}
-            accent="text-foreground-secondary"
-          />
-          <SummaryCard
-            label="Items orphelins"
-            value={data.summary.unused_takeoff_items}
-            accent="text-foreground"
-          />
-        </div>
-      </section>
-
-      <RiskRadarSummary
-        riskRadar={riskRadar}
-        riskRadarError={riskRadarError}
-        riskRadarLoading={riskRadarLoading}
-        openRiskItems={openRiskItems}
-        onOpenLine={openRiskLine}
-        onRiskAction={setRiskActionTarget}
-      />
-
-      <section className="rounded-card border border-border bg-surface p-4 shadow-sm">
-        <div className="grid gap-4 lg:grid-cols-[minmax(220px,260px)_minmax(220px,260px)_1fr_auto]">
+        <div className="dpgf-filters">
           <div>
             <FieldLabel className="mb-2" htmlFor="dpgf-status-filter">
               Statut
             </FieldLabel>
             <NativeSelect
               id="dpgf-status-filter"
-              size="sm"
               value={statusFilter}
               onChange={(event) => {
                 const nextValue = event.target.value as ReviewStatusFilter;
@@ -536,7 +471,6 @@ export default function TakeoffDpgfCompareView({
             </FieldLabel>
             <NativeSelect
               id="dpgf-sort-key"
-              size="sm"
               value={sortKey}
               onChange={(event) => {
                 const nextValue = event.target.value as SortKey;
@@ -553,7 +487,7 @@ export default function TakeoffDpgfCompareView({
             </NativeSelect>
           </div>
 
-          <div>
+          <div className="dpgf-filters-search">
             <FieldLabel className="mb-2" htmlFor="dpgf-search-query">
               Recherche
             </FieldLabel>
@@ -562,7 +496,6 @@ export default function TakeoffDpgfCompareView({
               name="dpgf_search_query"
               type="search"
               autoComplete="off"
-              size="sm"
               value={searchQuery}
               placeholder="Ligne DPGF, preuve, item de métré…"
               onChange={(event) => {
@@ -573,87 +506,56 @@ export default function TakeoffDpgfCompareView({
             />
           </div>
 
-          <div className="flex items-end">
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                onRefresh();
-                void mutateRiskRadar();
-              }}
-            >
-              Rafraîchir
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            className="dpgf-filters-refresh"
+            onClick={() => {
+              onRefresh();
+              void mutateRiskRadar();
+            }}
+          >
+            Rafraîchir
+          </Button>
         </div>
 
-        <p className="mt-4 text-xs text-muted-foreground" aria-live="polite">
-          {filteredRows.length} ligne(s) visibles sur {data.pagination.total} pour la vue{" "}
-          {VIEW_LABELS[currentView]}
-          {isToolbarPending ? " · filtrage…" : ""}
-          {refreshing ? " · actualisation…" : ""}
-        </p>
-
-        {currentView === "exceptions_only" ? (
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                startToolbarTransition(() => {
-                  setStatusFilter(statusFilter === "significant_gap" ? "all" : "significant_gap");
-                });
-              }}
-              className={`rounded-full px-2 py-1 text-xs font-medium transition ${
-                statusFilter === "significant_gap"
-                  ? "bg-danger-light text-danger"
-                  : "bg-muted text-muted-foreground hover:bg-border"
-              }`}
-            >
-              {exceptionCounts.significant_gap} écarts forts
-            </button>
-            <span className="text-subtle-foreground">·</span>
-            <button
-              type="button"
-              onClick={() => {
-                startToolbarTransition(() => {
-                  setStatusFilter(statusFilter === "to_confirm" ? "all" : "to_confirm");
-                });
-              }}
-              className={`rounded-full px-2 py-1 text-xs font-medium transition ${
-                statusFilter === "to_confirm"
-                  ? "bg-warning-light text-warning"
-                  : "bg-muted text-muted-foreground hover:bg-border"
-              }`}
-            >
-              {exceptionCounts.to_confirm} à confirmer
-            </button>
-            <span className="text-subtle-foreground">·</span>
-            <button
-              type="button"
-              onClick={() => {
-                startToolbarTransition(() => {
-                  setStatusFilter(statusFilter === "unlinked" ? "all" : "unlinked");
-                });
-              }}
-              className={`rounded-full px-2 py-1 text-xs font-medium transition ${
-                statusFilter === "unlinked"
-                  ? "bg-border text-foreground"
-                  : "bg-muted text-muted-foreground hover:bg-border"
-              }`}
-            >
-              {exceptionCounts.unlinked} sans preuve
-            </button>
-          </div>
-        ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="review-note" aria-live="polite">
+            {filteredRows.length} ligne(s) visibles sur {data.pagination.total} pour la vue{" "}
+            {VIEW_LABELS[currentView]}
+            {isToolbarPending ? " · filtrage…" : ""}
+            {refreshing ? " · actualisation…" : ""}
+          </p>
+          {currentView === "exceptions_only" ? (
+            <div role="group" aria-label="Filtrer les exceptions" className="dpgf-toggle">
+              {exceptionFilters.map((filter) => (
+                <button
+                  key={filter.status}
+                  type="button"
+                  aria-pressed={statusFilter === filter.status}
+                  onClick={() => {
+                    startToolbarTransition(() => {
+                      setStatusFilter(statusFilter === filter.status ? "all" : filter.status);
+                    });
+                  }}
+                >
+                  {filter.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
       </section>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(360px,0.9fr)]">
-        <DpgfRowList
-          filteredRows={filteredRows}
-          selectedRowId={selectedRow?.line_id ?? null}
-          onSelectRow={setSelectedRowId}
-        />
+      <div className="dpgf-band">
+        <div className="dpgf-band-lines min-w-0">
+          <DpgfRowList
+            filteredRows={filteredRows}
+            total={data.pagination.total}
+            selectedRowId={selectedRow?.line_id ?? null}
+            onSelectRow={setSelectedRowId}
+          />
+        </div>
         <SelectedRowReviewAside
           selectedRow={selectedRow}
           selectedLineRiskItems={selectedLineRiskItems}
@@ -679,6 +581,15 @@ export default function TakeoffDpgfCompareView({
           onOpenManualLinkModal={() => setManualLinkModalOpen(true)}
           onOpenEvidencePanel={() => setEvidencePanelOpen(true)}
           onOpenPriceSuggestionPanel={() => setPriceSuggestionPanelOpen(true)}
+          onRiskAction={setRiskActionTarget}
+        />
+        <RiskRadarSummary
+          summary={data.summary}
+          riskRadar={riskRadar}
+          riskRadarError={riskRadarError}
+          riskRadarLoading={riskRadarLoading}
+          openRiskItems={openRiskItems}
+          onOpenLine={openRiskLine}
           onRiskAction={setRiskActionTarget}
         />
       </div>

@@ -53,7 +53,9 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
         await ui.browser.setViewport({ width,height: 844 });
         await expect(block).toContainText("Ouvrages vus sur le plan, hors liste (3)");
         await expect(row(finds[0].designation)).toContainText("Repère fictif V1");
-        await expect(row(finds[0].designation)).toContainText("ventilation.pdf · page 2");
+        // The affaire has one plan: each find says its page, not the plan's name again.
+        await expect(row(finds[0].designation)).toContainText("page 2");
+        await expect(row(finds[0].designation)).not.toContainText("ventilation.pdf");
         await expect(block).toContainText("davantage d’ouvrages");
         await expect(ui.screen.getByText(/2 postes sur 3 non trouvés et 3 ouvrages vus hors liste/)).toBeVisible();
         await expect(ui.screen.getByText(/Aucun DPGF dans le dossier : liste issue du gabarit Plomberie, version 2 \(3 postes\)/)).toHaveCount(2);
@@ -101,13 +103,13 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await button("Confirmer l’ajout").click();
       await expect.poll(async () => (await dossier.setup.from("takeoff_find_decisions").select("item_id")
         .eq("project_id",project).not("item_id","is",null)).data?.length).toBe(2);
-      await expect(ui.screen.getByText("Liste enregistrée · révision 2 · 5 postes", { exact: false })).toBeVisible();
+      await expect(ui.screen.getByText("5 postes · révision 2", { exact: false })).toBeVisible();
       await ui.screen.getByText("Ajouter un poste", { exact: true }).click();
       const manual = ui.screen.getByRole("form", "Ajouter un poste", { exact: true });
       await manual.getByRole("textbox", "Désignation", { exact: true }).fill("Poste manuel témoin");
       await manual.getByLabel("Section", { exact: true }).selectOption({ label: "Ventilation" });
       await manual.getByRole("button", "Ajouter le poste", { exact: true }).click();
-      await expect(ui.screen.getByText("Liste enregistrée · révision 3 · 6 postes", { exact: false })).toBeVisible();
+      await expect(ui.screen.getByText("6 postes · révision 3", { exact: false })).toBeVisible();
       expect(await readOwnedPlanJobs(project)).toHaveLength(1);
       // Compile the preview route without submitting the request the click is meant to exercise (#707).
       const previewStatus = await ui.browser.evaluate(async (pathname) => {

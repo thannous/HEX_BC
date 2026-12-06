@@ -1,15 +1,11 @@
-.affaire-workbench { background: var(--surface); margin: calc(-1 * var(--space-6)); min-width: 0; min-height: calc(100dvh - var(--shell-top-offset) - var(--shell-bottom-offset)); }
-.affaire-workbench .affaire-compact-heading { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); padding: var(--space-8) var(--space-8); border-bottom: 1px solid var(--border); }
-.affaire-compact-heading .affaire-heading-icon { display: grid; place-items: center; width: 58px; height: 58px; flex-shrink: 0; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-control); color: var(--primary); }
-.affaire-compact-heading h1 { font-size: var(--font-size-3xl); line-height: var(--line-height-tight); font-weight: 700; letter-spacing: var(--tracking-display); overflow-wrap: anywhere; min-width: 0; }
-.affaire-heading-context { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); padding-left: var(--space-6); border-left: 1px solid var(--border); color: var(--muted-foreground); font-size: var(--font-size-sm); }
-.affaire-heading-context > strong { border-radius: var(--radius-card); padding: var(--space-2) var(--space-4); color: var(--primary); background: var(--info-subtle); font-weight: 600; }
-.affaire-compact-heading > button { margin-left: auto; }
+/* The hub on the table ground of the synthèse register (docs/design/registres.md): its heading, then each section's
+   « posées » cards, as the overview pages of the board. */
+.affaire-workbench { min-width: 0; }
+.affaire-hub-notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: calc(-1 * var(--space-4)) 0 var(--space-6); font-size: var(--font-size-sm); color: var(--muted-foreground); }
 /* Measure the available navigation area inside the dashboard gutters. */
 .affaire-workbench-frame {
   container: affaire-workbench / inline-size;
   min-width: 0;
-  margin-inline: var(--space-6);
 }
 
 /* A flex box, not a grid: where the shell's sidebar shows the sections the rail is display: none, and the dossier then
@@ -24,7 +20,6 @@
 .affaire-workbench-content {
   flex: 1;
   min-width: 0;
-  padding-block: var(--space-6) var(--space-8);
 }
 
 /* Leave 57.5rem for the dossier, takeoff and pricing after the navigation and gap. */
@@ -56,85 +51,73 @@
 }
 
 .affaire-workbench [hidden] { display: none !important; }
-.affaire-workbench-intro { margin-bottom: var(--space-8); }
-.affaire-workbench-intro h2 { font-size: var(--font-size-3xl); line-height: var(--line-height-snug); font-weight: 700; letter-spacing: var(--tracking-heading); }
-.affaire-workbench-intro > p { margin-top: var(--space-2); font-size: var(--font-size-lg); color: var(--muted-foreground); }
-.affaire-dossier-columns { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--space-6); }
-.affaire-dossier-columns h3 { font-size: var(--font-size-xl); line-height: var(--line-height-snug); font-weight: 650; letter-spacing: var(--tracking-heading); }
-.affaire-workbench-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4); margin-bottom: var(--space-6); }
-.affaire-workbench-section-heading > button { font-size: var(--font-size-xs); }
-.affaire-file-list { width: 100%; font-size: var(--font-size-md); }
-.affaire-file-list-head, .affaire-file-list-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(144px, 32%); align-items: center; gap: var(--space-4); border-bottom: 1px solid var(--border); }
-.affaire-file-list-head { min-height: 42px; font-size: var(--font-size-2xs); text-transform: uppercase; letter-spacing: var(--tracking-widest); color: var(--muted-foreground); }
-.affaire-file-list-row { min-height: 68px; }
-.affaire-file-list-row[data-selected] { background: var(--info-subtle); }
-.affaire-file-name-cell { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.affaire-file-check { display: grid; place-items: center; min-width: 32px; min-height: 44px; flex-shrink: 0; cursor: pointer; }
-.affaire-file-check input { width: 17px; height: 17px; accent-color: var(--primary); cursor: pointer; }
-.affaire-file-check input:disabled { cursor: not-allowed; }
-.affaire-file-selection { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); padding: var(--space-2) var(--space-4); border-radius: var(--radius-control); background: var(--info-subtle); font-size: var(--font-size-xs); }
-.affaire-file-selection strong { margin-right: auto; }
-.affaire-file-selection-hint { flex-basis: 100%; color: var(--warning); }
-.affaire-file-list-row > span { overflow-wrap: anywhere; color: var(--muted-foreground); }
-.affaire-file-confidence { display: inline-block; margin-left: var(--space-2); border-radius: var(--radius-tag); padding: var(--space-1) var(--space-2); background: color-mix(in oklab, var(--primary) 10%, var(--surface)); color: var(--primary); font-size: var(--font-size-2xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.affaire-file-open { display: flex; align-items: center; gap: var(--space-4); width: 100%; min-height: 56px; padding: var(--space-2) 0; text-align: left; cursor: pointer; font-weight: 550; }
-.affaire-file-open span { overflow-wrap: anywhere; }
-.affaire-file-open svg { flex-shrink: 0; }
-.affaire-file-open:hover span { color: var(--primary); text-decoration: underline; }
-.affaire-file-classification { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; padding-block: var(--space-2); color: var(--muted-foreground); }
-.affaire-file-classification select { width: 100%; min-width: 0; min-height: 36px; padding: var(--space-2) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-tag); background: var(--surface); color: var(--foreground); font-size: var(--font-size-sm); }
-.affaire-file-classification .affaire-file-confidence { margin-left: 0; }
-.affaire-file-validated { display: inline-flex; align-items: center; gap: var(--space-1); border-radius: var(--radius-tag); padding: var(--space-1) var(--space-2); background: var(--success-subtle); color: var(--success); font-size: var(--font-size-2xs); }
-.affaire-file-classification-error { width: 100%; overflow-wrap: anywhere; color: var(--danger); font-size: var(--font-size-2xs); }
-.affaire-file-pdf { color: var(--danger); }
-.affaire-file-other { color: var(--primary); }
-.affaire-workbench-note { display: flex; align-items: flex-start; gap: var(--space-2); margin-top: var(--space-6); font-size: var(--font-size-sm); line-height: var(--line-height-relaxed); color: var(--muted-foreground); }
-.affaire-workbench-note svg { margin-top: var(--space-1); flex-shrink: 0; }
-.affaire-workbench-supplier-hint { margin: calc(-1 * var(--space-1)) 0 var(--space-4); font-size: var(--font-size-sm); line-height: var(--line-height-normal); color: var(--muted-foreground); }
-.affaire-dossier-brief { min-width: 0; border-left: 1px solid var(--border); padding-left: var(--space-6); }
-.affaire-brief-status { display: inline-flex; padding: var(--space-1) var(--space-2); margin-top: var(--space-4); border-radius: var(--radius-control); background: var(--warning-subtle); color: var(--warning); font-size: var(--font-size-sm); font-weight: 550; }
-.affaire-brief-status.is-confirmed { background: var(--success-subtle); color: var(--success); }
-.affaire-brief-facts { margin: var(--space-6) 0; }
-.affaire-brief-facts > div { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: var(--space-4); padding: var(--space-4) 0; border-bottom: 1px solid var(--border); font-size: var(--font-size-md); }
-.affaire-brief-facts dt { font-weight: 550; }
-.affaire-brief-facts dd { color: var(--muted-foreground); overflow-wrap: anywhere; }
-.affaire-dossier-blockers { margin: var(--space-6) 0 var(--space-6); }
-.affaire-dossier-blockers h4 { font-size: var(--font-size-lg); font-weight: 650; margin-bottom: var(--space-2); }
-.affaire-dossier-blockers p { padding: var(--space-2) 0 var(--space-2) var(--space-4); border-bottom: 1px solid var(--border); border-left: 3px solid var(--warning-border); font-size: var(--font-size-sm); }
-.affaire-dossier-blockers small { display: block; margin-top: var(--space-2); font-size: var(--font-size-2xs); line-height: var(--line-height-normal); color: var(--muted-foreground); }
-.affaire-workbench .affaire-review-brief { min-height: 52px; font-size: var(--font-size-lg); padding-inline: var(--space-6); }
-.affaire-register-access { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-6); margin-top: var(--space-6); }
-.affaire-register-access > span { font-size: var(--font-size-2xs); color: var(--muted-foreground); }
-.affaire-workbench-text-action { display: inline-flex; align-items: center; gap: var(--space-4); padding: var(--space-2) 0; min-height: 36px; color: var(--primary); font-size: var(--font-size-sm); font-weight: 550; cursor: pointer; }
-.affaire-workbench-empty { color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: var(--line-height-relaxed); }
-.affaire-workbench .affaire-brief-details { margin-top: var(--space-8); }
-.affaire-brief-details > summary { padding: var(--space-4) 0; cursor: pointer; color: var(--primary); font-size: var(--font-size-sm); font-weight: 550; }
+/* A section with nothing to show yet: a « posée » card that says why and leads back to the dossier. */
+.affaire-workbench-intro { margin-bottom: var(--space-6); padding: var(--space-6); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); }
+.affaire-workbench-intro h2 { font-size: var(--font-size-lg); font-weight: 600; line-height: var(--line-height-snug); letter-spacing: var(--tracking-section); }
+.affaire-workbench-intro > p { margin-top: var(--space-2); font-size: var(--font-size-sm); line-height: var(--line-height-relaxed); color: var(--muted-foreground); }
+
+/* The dossier: the pieces' card takes the room, the brief stands beside it from 300 px and wraps under it below. */
+.affaire-dossier { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-6); }
+.affaire-dossier > .journey-panel:first-child { flex: 999 1 480px; }
+.affaire-dossier > .journey-panel:last-child { flex: 1 1 360px; max-width: 360px; }
+.affaire-dossier-hint { margin: calc(-1 * var(--space-2)) var(--space-6) var(--space-4); font-size: var(--font-size-sm); line-height: var(--line-height-normal); color: var(--muted-foreground); }
+.affaire-pieces-table { width: 100%; min-width: 34rem; }
+.affaire-pieces-table .affaire-piece-check { width: 44px; padding-inline-end: 0; }
+.affaire-pieces-table input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
+.affaire-pieces-table input[type="checkbox"]:disabled { cursor: not-allowed; }
+.affaire-piece-name { max-width: 0; width: 45%; font-weight: 500; text-align: start; }
+/* The file name reads as the row's text and opens the piece: a link button made to look like the cell. */
+.affaire-piece-open { width: 100%; min-width: 0; min-height: 40px; justify-content: flex-start; color: var(--foreground); font-weight: 500; text-align: start; }
+.affaire-piece-open:hover { color: var(--primary); }
+.affaire-piece-category, .affaire-piece-state, .affaire-piece-state-word, .affaire-piece-error { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.affaire-piece-state { gap: var(--space-4); }
+/* The classification is a quiet cell control: the cell's text until it is hovered or focused. */
+.affaire-piece-select { width: 11rem; }
+.affaire-piece-select select { height: 32px; padding-inline-start: var(--space-2); border-color: transparent; background: transparent; font-size: inherit; }
+.affaire-piece-select select:is(:hover, :focus-visible) { border-color: var(--border); background: var(--surface); }
+.affaire-piece-error { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.affaire-piece-state { gap: var(--space-4); }
+/* The classification is a quiet cell control: the cell's text until it is hovered or focused. */
+.affaire-piece-category select { max-width: 11rem; height: 32px; padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--radius-tag); background: transparent; color: var(--foreground); font: inherit; cursor: pointer; }
+.affaire-piece-category select:hover, .affaire-piece-category select:focus-visible { border-color: var(--border); background: var(--surface); }
+.affaire-piece-error { max-width: 16rem; color: var(--danger); }
+.affaire-piece-revision { margin-block: var(--space-2); white-space: normal; }
+.affaire-dossier-foot { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--border); }
+.affaire-piece-selection { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); width: 100%; font-size: var(--font-size-sm); }
+.affaire-piece-selection strong { margin-inline-end: auto; font-weight: 600; }
+.affaire-piece-selection-hint { flex-basis: 100%; color: var(--muted-foreground); }
+.affaire-dossier-note { font-size: var(--font-size-sm); line-height: var(--line-height-normal); color: var(--muted-foreground); }
+.affaire-dossier-empty { padding: 0 var(--space-6) var(--space-6); font-size: var(--font-size-sm); line-height: var(--line-height-relaxed); color: var(--muted-foreground); }
+.affaire-dossier-brief { display: flex; flex-direction: column; gap: var(--space-6); }
+.affaire-dossier-blockers { display: grid; gap: var(--space-2); }
+/* Numbered points read at the size of the rows beside them. */
+.affaire-points, .affaire-dossier-blockers { font-size: var(--font-size-sm); }
+/* A point's review link and its quiet decisions share one wrapping line. */
+.affaire-point-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); }
+.affaire-dossier-blockers h3 { font-size: var(--font-size-sm); font-weight: 600; }
+.affaire-dossier-brief-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.affaire-dossier-brief-actions > .affaire-review-brief { width: 100%; }
 .affaire-workbench button:focus-visible, .affaire-workbench select:focus-visible, .affaire-workbench input:focus-visible, .affaire-workbench a:focus-visible, .affaire-workbench summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
-.affaire-workbench #brief > section > div:first-child { flex-wrap: wrap; }
-.affaire-workbench #brief > section > div:first-child > div { flex-wrap: wrap; }
-@media (max-width: 1100px) {
-  .affaire-workbench-content { padding-block: var(--space-6); }
-  .affaire-dossier-columns { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
-  .affaire-dossier-brief { border-left: 0; border-top: 1px solid var(--border); padding: var(--space-8) 0 0; }
-}
 @media (max-width: 767px) {
-  .affaire-workbench { margin: calc(-1 * var(--space-6)) calc(-1 * var(--space-4)); }
-  .affaire-workbench .affaire-compact-heading { padding: var(--space-6) var(--space-4); gap: var(--space-4); }
-  .affaire-compact-heading h1 { font-size: var(--font-size-xl); flex: 1; }
-  .affaire-compact-heading .affaire-heading-icon { width: 42px; height: 42px; }
-  .affaire-heading-context { order: 3; width: 100%; border-left: 0; padding-left: 0; gap: var(--space-4); }
-  .affaire-compact-heading > button { padding-inline: var(--space-2); font-size: var(--font-size-2xs); }
-  .affaire-workbench-frame {
-    margin-block-start: var(--space-4);
-    margin-inline: var(--space-4);
-  }
-  .affaire-workbench-content { padding-inline: var(--space-1); }
-  .affaire-workbench-intro { margin-bottom: var(--space-8); }
-  .affaire-workbench-intro h2 { font-size: var(--font-size-2xl); }
-  .affaire-workbench-intro > p { font-size: var(--font-size-sm); }
-  .affaire-dossier-columns h3 { font-size: var(--font-size-lg); }
-  .affaire-file-classification select { min-height: 44px; font-size: var(--font-size-md); }
-  .affaire-file-classification button { min-height: 44px; }
-  .affaire-file-selection button { min-height: 44px; }
-  .affaire-brief-facts > div { grid-template-columns: 110px minmax(0, 1fr); }
+  .affaire-dossier-hint { margin-inline: var(--space-4); }
+  .affaire-dossier-foot { padding: var(--space-4); }
+  .affaire-dossier-empty { padding: 0 var(--space-4) var(--space-4); }
+  .affaire-dossier > .journey-panel:last-child { max-width: none; }
+}
+
+/* The overview: the stages' card takes the room; the dossier's marks, the total and the points to handle stand
+   beside it from 300 px and wrap under it below, as the dossier's brief. */
+.affaire-pilotage { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-6); }
+.affaire-pilotage-main { flex: 999 1 480px; }
+.affaire-pilotage-aside { display: flex; flex: 1 1 360px; flex-direction: column; gap: var(--space-6); min-width: 0; max-width: 360px; }
+.affaire-pilotage-facts { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.affaire-pilotage-facts > dl { align-self: stretch; margin-bottom: var(--space-2); }
+.affaire-stage { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.affaire-stage > h3 { font-size: var(--font-size-md); font-weight: 600; line-height: var(--line-height-snug); }
+.affaire-stage > p { max-width: 60ch; font-size: var(--font-size-sm); line-height: var(--line-height-normal); color: var(--muted-foreground); }
+.affaire-stage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-top: var(--space-2); }
+.affaire-stage-tools { align-self: stretch; margin-top: var(--space-2); }
+.affaire-stage-tools > summary { padding: var(--space-2) 0; font-size: var(--font-size-xs); color: var(--muted-foreground); cursor: pointer; }
+@media (max-width: 767px) {
+  .affaire-pilotage-aside { max-width: none; }
 }

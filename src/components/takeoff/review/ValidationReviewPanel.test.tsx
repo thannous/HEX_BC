@@ -100,7 +100,7 @@ describe("ValidationReviewPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tous les signaux" }));
 
     const confidenceBadges = (designation: string) =>
-      within(screen.getByRole("article", { name: designation })).getAllByText(/^Confiance/).map((badge) => badge.textContent);
+      within(screen.getByRole("row", { name: designation })).getAllByText(/^Confiance/).map((badge) => badge.textContent);
     expect(confidenceBadges("Tube cuivre 14")).toEqual(["Confiance faible"]);
     expect(confidenceBadges("Tube cuivre 12")).toEqual(["Confiance faible"]);
     expect(confidenceBadges("Tube cuivre 16")).toEqual(["Confiance faible · score absent"]);
@@ -120,13 +120,13 @@ describe("ValidationReviewPanel", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Tous les signaux" }));
     const confidenceBadges = (designation: string) =>
-      within(screen.getByRole("article", { name: designation })).getAllByText(/^Confiance/).map((badge) => badge.textContent);
+      within(screen.getByRole("row", { name: designation })).getAllByText(/^Confiance/).map((badge) => badge.textContent);
     expect(confidenceBadges("EF cuivre DN 22")).toEqual(["Confiance moyenne"]);
     expect(confidenceBadges("EF cuivre DN 28")).toEqual(["Confiance élevée"]);
 
-    // The card counts the lines its filter lists: one here, not none.
-    const card = screen.getAllByText("Confiance à confirmer").find((label) => label.tagName === "P")?.parentElement;
-    expect(card?.textContent).toBe("Confiance à confirmer1");
+    // The summary counts the lines its filter lists: one here, not none.
+    const term = screen.getAllByText("Confiance à confirmer").find((label) => label.tagName === "DT");
+    expect(term?.nextElementSibling?.textContent).toBe("1");
 
     fireEvent.click(screen.getByRole("button", { name: "Confiance à confirmer" }));
     expect(screen.getByText("EF cuivre DN 22")).toBeTruthy();
@@ -149,8 +149,56 @@ describe("ValidationReviewPanel", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Tous les signaux" }));
     const confidenceBadges = (designation: string) =>
-      within(screen.getByRole("article", { name: designation })).getAllByText(/^Confiance/).map((badge) => badge.textContent);
+      within(screen.getByRole("row", { name: designation })).getAllByText(/^Confiance/).map((badge) => badge.textContent);
     expect(confidenceBadges("Vanne DN 20")).toEqual(["Confiance faible"]);
     expect(confidenceBadges("Vanne DN 25")).toEqual(["Confiance moyenne"]);
+  });
+
+  // The independent review of the redrawn review: a save's state took the place of the line's confidence and signals,
+  // so a line being saved, or whose save failed, no longer said why it needed validation. Written before the fix.
+  it("keeps saying a line's confidence and signals while it is saved and when its save failed", () => {
+    render(
+      <ValidationReviewPanel
+        items={[
+          makeItem({ id: "saving", designation: "Tube cuivre 14", confidence: 0.42, evidence: null, is_verified: false, _saving: true }),
+          makeItem({ id: "failed", designation: "Tube cuivre 16", confidence: 0.42, evidence: null, is_verified: false,
+            _error: "Sauvegarde non confirmée." }),
+        ]}
+      />
+    );
+    const saving = screen.getByRole("row", { name: "Tube cuivre 14" });
+    expect(within(saving).getByText("Confiance faible")).toBeVisible();
+    expect(within(saving).getByText(/Aucune preuve liée/)).toBeVisible();
+    expect(within(saving).getByRole("status")).toHaveTextContent("Sauvegarde en cours…");
+    const failed = screen.getByRole("row", { name: "Tube cuivre 16" });
+    expect(within(failed).getByText("Confiance faible")).toBeVisible();
+    expect(within(failed).getByText(/Aucune preuve liée/)).toBeVisible();
+    expect(within(failed).getByRole("status")).toHaveTextContent("Sauvegarde non confirmée.");
+  });
+
+  // The second review: a refused save was cut to one line, its end (what to do) only in a tooltip.
+  it("says a refused save whole, with what to do, never only in a tooltip", () => {
+    const refusal = "Sauvegarde refusée : la ligne a été modifiée par un autre membre depuis l’ouverture. Rechargez la revue puis validez à nouveau.";
+    render(<ValidationReviewPanel items={[makeItem({ id: "failed", designation: "Tube cuivre 18", confidence: 0.42, evidence: null,
+      is_verified: false, _error: refusal })]} />);
+    const row = screen.getByRole("row", { name: "Tube cuivre 18" });
+    expect(within(row).getByRole("status")).toHaveTextContent(refusal);
+    expect(within(row).getByText(refusal)).toBeVisible();
+    expect(within(row).queryByTitle(refusal)).toBeNull();
+  });
+
+  // The same review: « Revoir les écarts DPGF » had moved to the end of the aside, under both tables below 64rem.
+  it("offers the DPGF gaps before the tables of lines", () => {
+    render(
+      <ValidationReviewPanel
+        items={[makeItem({ id: "excluded", designation: "Tube cuivre 18", is_excluded: true }),
+          makeItem({ id: "low", designation: "Tube cuivre 20", confidence: 0.3, is_verified: false })]}
+        onOpenDpgfExceptions={vi.fn()}
+      />
+    );
+    const action = screen.getByRole("button", { name: "Revoir les écarts DPGF" });
+    for (const table of screen.getAllByRole("table")) {
+      expect(action.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 });

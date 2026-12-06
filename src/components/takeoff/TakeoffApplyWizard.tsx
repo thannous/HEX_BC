@@ -1,16 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { sendVersionOf, TAKEOFF_SEND_NAME } from "@/components/takeoff/send-dialog/send-destination";
+import { Dialog } from "@/components/ui/dialog";
+import { OneLine } from "@/components/ui/one-line";
+import { StateSign } from "@/components/ui/state-sign";
+import { TaskDialogContent, TaskReason } from "@/components/ui/task-dialog";
 import { fetchEstimateItemsForVersion, type EstimateItem } from "@/lib/estimates/editor-read-client";
 import {
   checkApplyGuard,
@@ -50,11 +46,9 @@ import {
 } from "./takeoff-apply-wizard/page-decisions";
 import { forcedOverrideOf, type ForcedDrafts } from "./takeoff-apply-wizard/forced-drafts";
 import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/alert";
+import { plural } from "@/lib/text/plural";
 
 export type { TakeoffApplyWizardSubmitPayload } from "./takeoff-apply-wizard/shared";
-
-const TAKEOFF_APPLY_TITLE = "Envoyer au tableau de chiffrage";
 
 /**
  * The refusals after which what the screen computed may no longer hold: a page decision or a DPGF quantity refused, a
@@ -96,14 +90,16 @@ type TakeoffApplyWizardProps = {
 };
 
 /**
- * « Envoyer au tableau de chiffrage » (2026-11-18): one screen, in this order: the destination section; the impact
- * preview, computed without a click for that section; the lines sent, read-only, with what the administrator's mapping
- * rules did; then, only when they have something to show, the decisions (DPGF merge, pages already in the estimate,
- * DPGF lines) and the guard. Nothing is written before « Confirmer l'envoi », enabled only once both computations
- * (the preview, the proposal of the pages already in the estimate) answered for the current selection and the preview
- * retains a line. The strategy follows the version (merge with DPGF lines, append otherwise), as the server reads it when
- * the proposal is computed; the same strategy is previewed, proposed and sent. No overrides are sent. A merge that would
- * overwrite an ordinary line of the destination section withholds both confirmations (TakeoffMergeOverwritePanel).
+ * « Envoyer au devis » (2026-11-18, redrawn in the task dialog frame): one screen, in this order: the impact preview,
+ * computed without a click for the destination section chosen within it; the overwrites a merge would make; then, only
+ * when they have something to show, the decisions (DPGF merge, pages already in the estimate, DPGF lines) and the guard;
+ * then the lines sent, read-only, with what the administrator's mapping rules did. Nothing is written before the
+ * confirmation, which names what leaves and where (« Envoyer 3 lignes dans V2 », « Envoyer dans V2 » on a DPGF version),
+ * enabled only once both computations (the preview, the proposal of the pages already in the estimate) answered for the
+ * current selection and the preview retains a line. The strategy follows the version (merge with DPGF lines, append
+ * otherwise), as the server reads it when the proposal is computed; the same strategy is previewed, proposed and sent. No
+ * overrides are sent. A merge that would overwrite an ordinary line of the destination section withholds both
+ * confirmations (TakeoffMergeOverwritePanel).
  *
  * Everything the screen read and every choice made in it belong to one job of one version (the re-check of 0fd09a20,
  * finding 2: shown for job B and back to A, A's earlier answers and choices were current again): another job or version
@@ -307,112 +303,105 @@ function TakeoffApplyScreen({
     await onConfirm({ ...basePayload(), override: true, forced });
   };
 
+  // The lines the preview sends (retained, not left aside by a rule): on a DPGF version the reconciliation may still leave
+  // some out of scope, so the label names no count there. The confirmation enables on the lines retained, those a rule
+  // leaves aside included: when a rule leaves them all aside, the send writes no line, and the label says so rather than
+  // « 0 ligne ».
+  const sentCount = previewData ? previewData.items.filter((item) => !item.original.is_excluded && item.action !== "skip").length : 0;
+  const version = sendVersionOf(targetVersionLabel)?.short ?? "le brouillon";
+  const confirmLabel = isSubmitting ? "Envoi…" : !previewData ? "Envoyer au devis"
+    : strategy === "merge" ? `Envoyer dans ${version}`
+      : sentCount === 0 ? `Envoyer dans ${version} sans écrire de ligne`
+        : `Envoyer ${plural(sentCount, "ligne", "lignes")} dans ${version}`;
+  // The one line beside the confirmation: the first reason it is disabled, kept beside a refusal (the frame lets only the
+  // reassurance give way to one).
+  const note: ReactNode = isSubmitting ? "Envoi en cours : rien d’autre n’est possible avant sa réponse."
+    : nothingRetained ? <TaskReason kind="blocking">Aucune ligne retenue à envoyer : réintégrez au moins une ligne dans la revue.</TaskReason>
+      : !previewData ? (preview.error || sectionsError ? <TaskReason kind="blocking">L’aperçu d’impact n’a pas pu être calculé.</TaskReason>
+        : "Calcul de l’aperçu d’impact…")
+        : mergeWouldOverwrite ? <TaskReason kind="blocking">La fusion écraserait des lignes de cette section : choisissez-en une autre.</TaskReason>
+          : !pagesReady ? <TaskReason kind="proposed">Décidez des pages déjà au devis avant l’envoi.</TaskReason>
+            : guardBlocking ? <TaskReason kind="blocking">Des lignes sont bloquées par les contrôles.</TaskReason>
+              : null;
+  const noteId = `takeoff-apply-note-${jobId}`;
+
   return (
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => handleOpenChange(nextOpen)}
       closeOnOutsidePress={!isSubmitting}
     >
-      <DialogContent size="xl" showCloseButton={!isSubmitting}>
-        <DialogHeader>
-          <DialogTitle>{TAKEOFF_APPLY_TITLE}</DialogTitle>
-          <DialogDescription>
-            Vérifiez la destination et l’aperçu d’impact, puis confirmez : rien n’est écrit dans le devis avant.
-          </DialogDescription>
-        </DialogHeader>
+      <TaskDialogContent showCloseButton={!isSubmitting} title="Envoyer au devis" name={TAKEOFF_SEND_NAME}
+        meta={sourceFileName ? <OneLine>{sourceFileName}</OneLine> : `Métré · ${plural(includedCount, "ligne retenue", "lignes retenues")}`}
+        bodyLabel="Contenu de l’envoi" bodyProps={{ "data-testid": "takeoff-apply-wizard-body" }}
+        footerNote={note} footerNoteId={noteId}
+        // A lost answer may have written: its own message says so, and the reassurance gives way to it.
+        footerReassurance="Rien n’est écrit dans le devis avant votre confirmation."
+        footerAlert={submitError ? (
+          <p role="alert" className="m-0 flex items-start gap-2 text-sm text-danger">
+            <StateSign kind="blocking" className="mt-1" /><span>{submitError}</span>
+          </p>
+        ) : null}
+        actions={<>
+          <Button variant="outline" className="h-10" onClick={() => handleOpenChange(false)} disabled={isSubmitting}>Annuler</Button>
+          <Button className="h-10" onClick={() => void handleConfirm()} disabled={!canConfirm} aria-describedby={noteId}>{confirmLabel}</Button>
+        </>}>
+        <TakeoffApplyImpact
+          previewData={generation ? previewData : null}
+          previewError={generation ? preview.error : null}
+          isLoadingPreview={!!generation && preview.loading}
+          sourceFileName={sourceFileName}
+          targetVersionLabel={targetVersionLabel}
+          targetSectionLabel={selectedSectionLabel}
+          isSubmitting={isSubmitting}
+          onRetry={preview.retry}
+        >
+          <TakeoffApplyDestination
+            targetSectionId={targetSectionId}
+            sectionOptions={sectionOptions}
+            isLoadingSections={isLoadingSections}
+            sectionsError={sectionsError}
+            isSubmitting={isSubmitting}
+            reconcilesDpgf={strategy === "merge"}
+            onTargetSectionChange={handleTargetSectionChange}
+            onRetrySections={() => setSectionsRead((count) => count + 1)}
+          />
+        </TakeoffApplyImpact>
 
-        <DialogBody>
-          <div
-            data-testid="takeoff-apply-wizard-body"
-            role="region"
-            aria-label="Contenu de l’envoi"
-            tabIndex={0}
-            className="max-h-[calc(100dvh-15rem)] space-y-4 overflow-y-auto overscroll-contain pr-1"
-          >
-            <TakeoffApplyDestination
-              targetVersionLabel={targetVersionLabel}
-              targetSectionId={targetSectionId}
-              sectionOptions={sectionOptions}
-              isLoadingSections={isLoadingSections}
-              sectionsError={sectionsError}
-              isSubmitting={isSubmitting}
-              reconcilesDpgf={strategy === "merge"}
-              onTargetSectionChange={handleTargetSectionChange}
-              onRetrySections={() => setSectionsRead((count) => count + 1)}
-            />
+        <TakeoffMergeOverwritePanel overwrites={overwrites} sectionLabel={selectedSectionLabel} />
 
-            <TakeoffMergeOverwritePanel overwrites={overwrites} sectionLabel={selectedSectionLabel} />
+        {/* The decisions come before the lines: the confirmation waits for them. */}
+        {/* TI-723: a line the merge would send onto a DPGF line outside the reconciliation: named before anything is
+            sent, the confirmation withheld (the resolution is not complete), the reconciliation offered. */}
+        <TakeoffDpgfMergePanel resolution={pageResolution} dpgfReviewHref={dpgfReviewHref}
+          onOpenDpgfReview={dpgfReviewHref || onOpenDpgfReview ? () => { handleOpenChange(false); onOpenDpgfReview?.(); } : undefined} />
 
-            {generation ? (
-              <TakeoffApplyImpact
-                previewData={previewData}
-                previewError={preview.error}
-                isLoadingPreview={preview.loading}
-                sourceFileName={sourceFileName}
-                targetSectionLabel={selectedSectionLabel}
-                isSubmitting={isSubmitting}
-                onRetry={preview.retry}
-              />
-            ) : null}
+        {generation ? (
+          <TakeoffPageDecisionsPanel proposal={proposal} error={pages.error} loading={pages.loading} draft={pageDraft}
+            disabled={isSubmitting} onDraftChange={handlePageDraftChange} onRetry={pages.retry} />
+        ) : null}
 
-            {previewData ? (
-              <TakeoffApplyLinesList items={previewData.items} sourceByItemId={sourceByItemId} reconcilesDpgf={strategy === "merge"} />
-            ) : null}
+        {/* TI-682 D4: what each DPGF line the application touches will hold, under the page decisions. */}
+        <TakeoffDpgfTargetsPanel proposal={proposal} resolution={pageResolution} />
 
-            {/* TI-723: a line the merge would send onto a DPGF line outside the reconciliation: named before anything is
-                sent, the confirmation withheld (the resolution is not complete), the reconciliation offered. */}
-            <TakeoffDpgfMergePanel resolution={pageResolution} dpgfReviewHref={dpgfReviewHref}
-              onOpenDpgfReview={dpgfReviewHref || onOpenDpgfReview ? () => { handleOpenChange(false); onOpenDpgfReview?.(); } : undefined} />
+        <TakeoffApplyGuardSection
+          guardBlocking={guardBlocking}
+          guardResult={guardResult}
+          isAdmin={isAdmin}
+          canOverride={canAdminOverride}
+          forcedDrafts={forcedDrafts}
+          onReturnToReview={onReturnToReview}
+          targetedReviewHref={targetedReviewHref}
+          onForcedDraftsChange={setForcedDrafts}
+          onOverrideConfirm={() => void handleOverrideConfirm()}
+          isLevelC={isLevelC}
+          disabled={isSubmitting}
+        />
 
-            {generation ? (
-              <TakeoffPageDecisionsPanel proposal={proposal} error={pages.error} loading={pages.loading} draft={pageDraft}
-                disabled={isSubmitting} onDraftChange={handlePageDraftChange} onRetry={pages.retry} />
-            ) : null}
-
-            {/* TI-682 D4: what each DPGF line the application touches will hold, under the page decisions. */}
-            <TakeoffDpgfTargetsPanel proposal={proposal} resolution={pageResolution} />
-
-            <TakeoffApplyGuardSection
-              guardBlocking={guardBlocking}
-              guardResult={guardResult}
-              isAdmin={isAdmin}
-              canOverride={canAdminOverride}
-              forcedDrafts={forcedDrafts}
-              onReturnToReview={onReturnToReview}
-              targetedReviewHref={targetedReviewHref}
-              onForcedDraftsChange={setForcedDrafts}
-              onOverrideConfirm={() => void handleOverrideConfirm()}
-              isLevelC={isLevelC}
-              disabled={isSubmitting}
-            />
-
-            {nothingRetained ? (
-              <Alert variant="info">Aucune ligne retenue à envoyer : réintégrez au moins une ligne dans la revue.</Alert>
-            ) : null}
-          </div>
-          {submitError && (
-            <Alert variant="danger" className="mt-4">
-              {submitError}
-            </Alert>
-          )}
-        </DialogBody>
-
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => handleOpenChange(false)}
-            disabled={isSubmitting}
-          >
-            Annuler
-          </Button>
-          <Button
-            onClick={() => void handleConfirm()}
-            disabled={!canConfirm}
-          >
-            {isSubmitting ? "Envoi…" : "Confirmer l'envoi"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+        {previewData ? (
+          <TakeoffApplyLinesList items={previewData.items} sourceByItemId={sourceByItemId} reconcilesDpgf={strategy === "merge"} />
+        ) : null}
+      </TaskDialogContent>
     </Dialog>
   );
 }

@@ -31,39 +31,37 @@ function LinesSection({ id, title, note, items, sourceByItemId }: {
   sourceByItemId: ReadonlyMap<string, TakeoffJobItem>;
 }) {
   const noteId = note ? `${id}-note` : undefined;
+  // In the flow of the dialog's body, which alone scrolls: a list scrolling inside it would hide its own end.
   return (
-    <section aria-labelledby={id} className="space-y-2">
-      <div className="space-y-1">
-        <h3 id={id} className="text-sm font-semibold text-foreground">
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
+      <div className="flex flex-col gap-1">
+        <h3 id={id} className="m-0 text-xs font-semibold text-foreground">
           {title} ({items.length})
         </h3>
-        {note ? <p id={noteId} className="text-sm text-muted-foreground">{note}</p> : null}
+        {note ? <p id={noteId} className="m-0 text-xs text-muted-foreground">{note}</p> : null}
       </div>
-      <div
-        role="region"
-        aria-label={`${title}, défilement`}
-        tabIndex={0}
-        className="max-h-72 overflow-y-auto overscroll-contain rounded-card border border-border"
-      >
-        <ul aria-label={title} aria-describedby={noteId} className="divide-y divide-border text-sm">
-          {items.map((item) => {
-            const effect = mappingRuleEffect(item);
-            const renamed = item.transformed.designation !== item.original.designation;
-            return (
-              <li key={item.item_id} aria-label={item.original.designation} className="space-y-1 px-4 py-2">
-                <p className="break-words font-medium text-foreground">
+      <ul aria-label={title} aria-describedby={noteId} className="m-0 flex list-none flex-col p-0 text-sm">
+        {items.map((item) => {
+          const effect = mappingRuleEffect(item);
+          const renamed = item.transformed.designation !== item.original.designation;
+          return (
+            <li key={item.item_id} aria-label={item.original.designation}
+              className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-border-subtle py-2 first:border-t-0">
+              <span className="min-w-0 flex-[1_1_16rem]">
+                <span className="block font-medium break-words text-foreground">
                   {item.original.designation}
                   {renamed ? <span className="font-normal text-foreground-secondary"> → {item.transformed.designation}</span> : null}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {formatTakeoffQuantity(item.transformed.quantity)} {item.transformed.unit} · {provenance(sourceByItemId.get(item.item_id))}
-                </p>
-                {effect ? <p className="text-xs font-medium text-foreground-secondary">{effect}</p> : null}
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+                </span>
+                <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">{provenance(sourceByItemId.get(item.item_id))}</span>
+                {effect ? <span className="block text-xs font-medium text-foreground-secondary">{effect}</span> : null}
+              </span>
+              <span className="ms-auto font-mono text-sm whitespace-nowrap tabular-nums">
+                {formatTakeoffQuantity(item.transformed.quantity)} {item.transformed.unit}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

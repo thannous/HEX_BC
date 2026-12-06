@@ -536,8 +536,8 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Envoyer au tableau de chiffrage" }).click();
-    const dialog = page.getByRole("dialog", { name: "Envoyer au tableau de chiffrage" });
-    await expect(dialog.getByRole("heading", { name: "Destination" })).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: "Envoyer le métré au devis" });
+    await expect(dialog.getByRole("region", { name: "Aperçu d’impact" })).toBeVisible();
     await expect(
       dialog.getByRole("combobox", { name: "Section cible" })
     ).toHaveValue(/.+/);
@@ -545,13 +545,14 @@ describe("V3-010 — DPGF review page", { session: "army", tags: ["critical", "e
 
     // Computed without a click, on the same screen: the impact, the provenance and the line sent with its page.
     const impact = dialog.getByRole("region", { name: "Aperçu d’impact" });
-    await expect(impact.getByText(`Source du métré : ${takeoffFileName}`)).toBeVisible();
+    await expect(impact.getByText(`Source : ${takeoffFileName}`)).toBeVisible();
     await expect(impact.getByText("Écartées").first()).toBeVisible();
     const line = dialog.getByRole("list", { name: "Lignes envoyées" }).getByRole("listitem", { name: "Cloison BA13" });
-    await expect(line).toContainText(`8 m2 · ${takeoffFileName}, page 7`);
+    await expect(line).toContainText(`${takeoffFileName}, page 7`);
+    await expect(line).toContainText(/8 m2$/);
     await expect(dialog.getByRole("radio")).toHaveCount(0);
     await expect(dialog.getByRole("button", { name: "Suivant" })).toHaveCount(0);
-    await expect(dialog.getByRole("button", { name: "Confirmer l'envoi" })).toBeEnabled();
+    await expect(dialog.getByRole("button", { name: /^Envoyer \d+ lignes? dans / })).toBeEnabled();
   });
 
   test("supports exceptions export and manual multi-linking", async ({ ui: page }) => {

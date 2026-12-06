@@ -45,6 +45,7 @@ export const AFFAIRE_HUB_DEV_SCENARIOS = [
   "clarify-client",
   "revalidation-required",
   "plans-ready",
+  "empty-dossier",
 ] as const;
 
 export type AffaireHubDevScenario = (typeof AFFAIRE_HUB_DEV_SCENARIOS)[number];
@@ -613,6 +614,19 @@ export function applyAffaireHubDevScenario(
 ): AffaireHubDevScenarioOverrides {
   const summary = ensureCurrentVersion(input.summary, input.projectId);
   const versionId = summary.currentVersion?.id ?? "22222222-2222-4222-8222-222222222222";
+
+  // A new affaire: no piece, no brief, no line; the hub opens on its first step.
+  if (input.scenario === "empty-dossier") {
+    return {
+      summary,
+      intakeWorkspace: { projectId: input.projectId, uploadId: null, documents: [], missingPieces: [], briefDraft: null },
+      plansSummary: null,
+      versionZeroSummary: null,
+      registerSummary: null,
+      approvalSummary: null,
+      finishLineSummary: null,
+    };
+  }
 
   if (input.scenario === "review") {
     return {

@@ -5,6 +5,7 @@ import { expect } from "e2e";
 import type { TakeoffPageContributionsResponse } from "@/lib/takeoff/page-contributions-contracts";
 
 import { apiRequest, armyTest, createLineViaApi, ownEstimate, readEstimate, recordEvidence } from "../critical/fixtures";
+import { waitForHydration } from "../critical/hydration-support";
 import { TAKEOFF_SEND_CONFIRM, applyOwnedTakeoff, expectLandedOnTakeoffLine, openTakeoffSend } from "./fixtures";
 import { VECTOR_PLAN, buildVectorPlanPdf } from "./vector-plan-fixture";
 import { launchWorkerVectorUpload, ownedWorkerJobOwner, startOwnedWorker, type WorkerResult, type WorkerUi } from "./worker-support";
@@ -124,6 +125,11 @@ armyTest("TKD01 a page another takeoff already brought into the estimate is name
     const escaped = (name: string) => name.replace(/[.+]/g, "\\$&");
     const pageRow = new RegExp(`${escaped(relaunchName)}, page 1 : déjà au devis par le métré du \\d{2}/\\d{2}/\\d{4} \\(${escaped(fileName)}\\), 1 ligne`);
     await ui.app.open(targeted);
+    await waitForHydration(ui.browser);
+    // A one-line note over the plan says it (with any other point of the coverage to see, as a count); its « Voir la
+    // couverture » opens the coverage, where the banner lies.
+    await expect(ui.screen.getByText(/^(1 page de ce métré est déjà au devis\.|\d+ points de couverture à voir\.)$/)).toBeVisible();
+    await ui.screen.getByRole("button", "Voir la couverture", { exact: true }).click();
     const banner = ui.screen.getByRole("region", REGION, { exact: true });
     await expect(banner).toBeVisible();
     await expect(banner).toContainText(pageRow);
@@ -140,7 +146,7 @@ armyTest("TKD01 a page another takeoff already brought into the estimate is name
     await expect(decision.getByRole("radio", "Remplacer la mesure précédente (recommandé)", { exact: true })).toBeChecked();
     // Each estimate line once, with the quantity it will hold (Codex review of 708c7fbf: organised by estimate line).
     await expect(notice.getByRole("list", "Lignes du devis sur ces pages", { exact: true })).toContainText(`${network.designation} : `);
-    await expect(wizard.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true })).toBeEnabled();
+    await expect(wizard.getByRole("button", TAKEOFF_SEND_CONFIRM)).toBeEnabled();
     screenshots.push(await ui.app.screenshot("ti682-apply-wizard-page-already-in-estimate"));
     await wizard.getByRole("button", "Annuler", { exact: true }).click();
     await expect(wizard).toBeHidden();
@@ -166,11 +172,11 @@ armyTest("TKD01 a page another takeoff already brought into the estimate is name
     const applyWizard = await openWizardConfirmation(ui, String(target.parent_id), network.designation);
     const keep = applyWizard.getByRole("group", `Page ${relaunchName}, page 1`, { exact: true });
     await keep.getByRole("radio", "Garder les deux", { exact: true }).check();
-    await expect(applyWizard.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true })).toBeDisabled();
+    await expect(applyWizard.getByRole("button", TAKEOFF_SEND_CONFIRM)).toBeDisabled();
     await keep.getByLabel(`Motif pour ${relaunchName}, page 1`, { exact: true }).selectOption({ value: "other_zone" });
     const [applyResponse] = await Promise.all([
       ui.browser.waitForResponse(`**/api/takeoff/jobs/${second}/apply`),
-      applyWizard.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true }).click(),
+      applyWizard.getByRole("button", TAKEOFF_SEND_CONFIRM).click(),
     ]);
     expect(applyResponse.status).toBe(200);
     const sent = (await applyResponse.json<Envelope<{ summary: { created_count: number; updated_count: number; ignored_count: number; created_ids: string[]; item_links: Array<{ estimate_item_id: string }> } }>>()).data;
@@ -179,7 +185,12 @@ armyTest("TKD01 a page another takeoff already brought into the estimate is name
     expect(landedLine).toMatchObject({ title: network.designation, source_job_id: second });
     screenshots.push(await ui.app.screenshot("ti682-sent-lands-on-takeoff-line"));
     // The reason is the trace of the application: the review, opened again, says the decision.
+    // As on the first visit, the note over the plan says the page is in the estimate (with any other point to see), and
+    // « Couverture », opened from it, holds the banner: its panel is folded on arrival.
     await ui.app.open(targeted);
+    await waitForHydration(ui.browser);
+    await expect(ui.screen.getByText(/^(1 page de ce métré est déjà au devis\.|\d+ points de couverture à voir\.)$/)).toBeVisible();
+    await ui.screen.getByRole("button", "Voir la couverture", { exact: true }).click();
     const twice = ui.screen.getByRole("region", REGION, { exact: true });
     await expect(twice).toContainText(pageRow);
     await expect(twice).toContainText("Mesures gardées toutes les deux à l’application : Autre zone de la même feuille.");
@@ -296,7 +307,7 @@ armyTest("TKD02 re-measuring a page replaces its earlier measure line by line, k
     await expect(updated).toContainText("Robinet d'arrêt : 4 → 5 (+1)");
     await expect(panel.getByLabel("Remplace, pour WC suspendu", { exact: true })).toHaveValue("");
     // The vanished line has no default: the confirmation waits for « remove » or « keep ».
-    const confirm = wizard.getByRole("button", TAKEOFF_SEND_CONFIRM, { exact: true });
+    const confirm = wizard.getByRole("button", TAKEOFF_SEND_CONFIRM);
     await expect(confirm).toBeDisabled();
     await panel.getByLabel("Choix pour Vanne de purge", { exact: true }).selectOption({ value: "remove" });
     await expect(panel.getByLabel("Choix pour Vanne de purge", { exact: true })).toHaveValue("remove");

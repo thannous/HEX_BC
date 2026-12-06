@@ -9,6 +9,7 @@ import { apiRequest, ownEstimate, recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
+import { readWidthThreshold } from "../stylesheet-threshold-support";
 import { describe, nativeTest } from "./native-ui";
 import { countOwnedReceipts, fictionalSendPlanPdf, readOwnedLines, readOwnedVersions, seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
 import { clickTrunk, highlightedMetres, map, selected, pipeFixture, PIPE_SHEET } from "./pipe-trace-fixture";
@@ -22,49 +23,42 @@ type ChromeTabs = {
   setZoom(id: number, zoom: number): Promise<void>;
 };
 
-// Size the viewer so its real grid still lays out the rail, plan and overlays.
-function setPlanFrameWidth(width: number | null) {
-  const viewer = document.querySelector<HTMLElement>("[data-workshop-viewer]")!;
-  const frame = viewer.querySelector<HTMLElement>("[data-workshop-frame]")!;
-  const chrome = viewer.getBoundingClientRect().width - frame.getBoundingClientRect().width;
-  viewer.style.inlineSize = width === null ? "" : `${width + chrome}px`;
+// Size the workshop as a narrower window would: the frame's container queries and the panels' first state follow it.
+function setWorkshopWidth(width: number | null) {
+  const workshop = document.querySelector<HTMLElement>("[data-typography-workshop]")!;
+  workshop.style.inlineSize = width === null ? "" : `${width}px`;
+  workshop.style.flex = width === null ? "" : "none";
   return null;
 }
 
-// Both panels stay open while the frame is at least as wide as the viewer's own panel footprint (the two panels and
-// their insets, sized by the density): the viewer compares the frame with it, so the journey reads it there too.
-function panelThreshold() {
-  const footprint = document.querySelector<HTMLElement>("[data-workshop-panel-footprint]");
-  const width = footprint?.getBoundingClientRect().width ?? 0;
-  return width > 0 ? Math.ceil(width) : null;
-}
-
-// With its panels closed the plan is the page: it spans the viewer from the tool rail to the edge, in a full column.
-function planFillsViewer() {
-  const viewer = document.querySelector<HTMLElement>("[data-workshop-viewer]")!;
-  const rail = viewer.querySelector('[role="group"][aria-label="Outils de l’atelier"]')!.getBoundingClientRect();
-  const frame = viewer.querySelector("[data-workshop-frame]")!.getBoundingClientRect();
-  const bounds = viewer.getBoundingClientRect();
-  const column = viewer.parentElement!.clientWidth;
+// The plan lies on the whole canvas of the frame, under its floating parts, and is fitted where none of them covers it
+// (the note excepted: it comes and goes over the plan). `columns`: the side panels stand beside the plan, not as sheets.
+function planOnCanvas() {
+  const canvas = document.querySelector<HTMLElement>('[data-workspace] > [role="region"][aria-label="Plan"]')!.getBoundingClientRect();
+  const frame = document.querySelector<HTMLElement>("[data-workshop-frame]")!.getBoundingClientRect();
+  const fit = document.querySelector<HTMLElement>("[data-workshop-fit-area]")!.getBoundingClientRect();
+  const parts = Array.from(document.querySelectorAll<HTMLElement>('[data-workspace-slot]:not([data-workspace-slot="notice"]) > *'))
+    .filter(part => part.getClientRects().length > 0).map(part => part.getBoundingClientRect());
+  const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1;
   return {
-    besideRail: frame.left >= rail.right - 1 && frame.left - rail.right <= 2,
-    toEdge: bounds.right - frame.right <= 2,
-    fullColumn: bounds.width >= column - 2,
+    fillsCanvas: near(frame.left, canvas.left) && near(frame.right, canvas.right) && near(frame.top, canvas.top) && near(frame.bottom, canvas.bottom),
+    clearOfPanels: fit.width > 0 && fit.height > 0 && !parts.some(part => overlaps(part, fit)),
+    // The frame says whether its side slots are columns or bottom sheets (Workspace, data-workspace-narrow).
+    columns: !document.querySelector("[data-workspace]")!.hasAttribute("data-workspace-narrow"),
   };
 }
 
-function panelLayout() {
-  const [frame, posts, inspector] = ["[data-workshop-frame]", "#atelier-postes", '[aria-labelledby="titre-atelier-inspecteur"]'].map(selector => {
-    const element = document.querySelector<HTMLElement>(selector);
-    if (!element?.getClientRects().length) return null;
-    const { left, right, width } = element.getBoundingClientRect();
-    return { left, right, width };
-  });
+// Which panels are open, and whether the side panels are bottom sheets, at the workspace's width.
+function panelStates() {
+  const open = (name: string) => Array.from(document.querySelectorAll<HTMLButtonElement>("[data-workspace-slot] h2 button"))
+    .find(button => button.textContent?.trim() === name)?.getAttribute("aria-expanded") === "true";
+  const workspace = document.querySelector("[data-workspace]")!;
   return {
-    frame, posts, inspector,
-    gap: posts && inspector ? inspector.left - posts.right : null,
-    focused: document.activeElement?.getAttribute("aria-label") ?? null,
-    selected: document.querySelector("[data-workshop-selected]")?.getAttribute("data-workshop-geometry") ?? null,
+    width: Math.round(workspace.getBoundingClientRect().width),
+    // The frame says whether its side slots are bottom sheets (Workspace, data-workspace-narrow).
+    sheets: workspace.hasAttribute("data-workspace-narrow"),
+    posts: open("Postes"), networks: open("Réseaux"), settings: open("Réglages et preuves"), poste: open("Poste"),
   };
 }
 
@@ -129,25 +123,34 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(row).toContainText("6 m");
     await expect(row).toContainText("Écart à arbitrer");
     await app.screenshot("01-revue");
-    const openWorkshop = row.getByRole("button", "Atelier de métré", { exact: true });
+    const openWorkshop = row.getByRole("button", "Vue du plan", { exact: true });
     await openWorkshop.click();
     const viewer = screen.getByRole("region", "Lecture vectorielle du plan", { exact: true });
     const follow = viewer.getByRole("button", "Suivre cette conduite", { exact: true });
     const panel = viewer.getByRole("region", "Suivi de conduite", { exact: true });
     const inspector = screen.getByRole("complementary", "Élément sélectionné", { exact: true });
     const posts = screen.getByRole("table", "Postes affichés dans l’atelier", { exact: true });
-    const openPosts = viewer.getByRole("button", "Postes affichés", { exact: true });
-    const closePosts = viewer.getByRole("button", "Replier les postes", { exact: true });
+    // Each floating panel folds from the button of its heading, named as the panel.
+    const postsToggle = viewer.getByRole("button", "Postes", { exact: true });
     const settings = viewer.getByRole("button", "Réglages et preuves", { exact: true });
-    const closeSettings = viewer.getByRole("button", "Replier les réglages et preuves", { exact: true });
+    const posteToggle = viewer.getByRole("button", "Poste", { exact: true });
+    const setPanel = async (toggle: typeof postsToggle, open: boolean) => {
+      if (await toggle.getAttribute("aria-expanded") !== String(open)) await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-expanded", String(open));
+    };
     const select = viewer.getByRole("button", "Sélectionner", { exact: true });
     const pan = viewer.getByRole("button", "Panoramique", { exact: true });
     const geometry = viewer.getByRole("button", new RegExp("^Réseau EF · " + pipe));
     const fit = viewer.getByRole("button", "Ajuster", { exact: true });
+    const closeInspector = viewer.getByRole("button", "Replier l’inspecteur", { exact: true });
     const fullscreen = screen.getByRole("button", "Plein écran", { exact: true });
     const expectFocus = async (label: string) => {
       await expect.poll(() => browser.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? null)).toBe(label);
     };
+    const focusTitle = () => browser.evaluate(() => {
+      document.getElementById("titre-revue-atelier")!.focus();
+      return null;
+    });
     const tabToGeometry = async () => {
       const steps: string[] = [];
       for (let step = 0; step < 15; step++) {
@@ -157,10 +160,6 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         if (active === "Réseau EF · " + pipe) break;
       }
       await expectFocus("Réseau EF · " + pipe);
-      await browser.keyboard.press("Shift+Tab");
-      await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent?.trim() ?? null)).toBe("Ajuster");
-      await browser.keyboard.press("Tab");
-      await expectFocus("Réseau EF · " + pipe);
       return steps;
     };
     const planState = () => browser.evaluate(() => {
@@ -169,6 +168,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       const line = svg.querySelector<SVGLineElement>("g[data-focus] > line")!;
       const point = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(line.getScreenCTM()!);
       const rect = frame.getBoundingClientRect();
+      const page = svg.getBoundingClientRect();
       const round = (n: number) => Math.round(n * 100) / 100;
       const params = new URLSearchParams(location.search);
       return {
@@ -176,6 +176,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         lot: params.get("posteSection"), filtre: params.get("posteGap"),
         selected: svg.querySelector<SVGElement>("[data-workshop-selected]")?.dataset.workshopGeometry ?? null,
         width: round(rect.width), height: round(rect.height), top: round(rect.top), pageWidth: round(svg.width.baseVal.value),
+        pageTop: round(page.top), pageBottom: round(page.bottom),
         x: round(point.x), y: round(point.y),
         repere: [round(point.x - rect.left), round(point.y - rect.top)],
         mount: frame.dataset.qualificationMount ?? null,
@@ -188,12 +189,29 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await expect(viewer.getByLabel("Rendu du plan", { exact: true })).toBeHidden();
     };
     await ready();
-    await expect(posts).toBeHidden();
+    // A wide screen opens the posts, the networks and the post; the settings and proofs wait folded.
+    await expect(posts).toBeVisible();
+    await expect(posteToggle).toHaveAttribute("aria-expanded", "true");
+    await expect(settings).toHaveAttribute("aria-expanded", "false");
+    const postePanel = viewer.getByRole("region", "Poste", { exact: true });
+    await expect(postePanel).toContainText("À décider");
+    await expect(postePanel).toContainText("Mesuré sur plan");
+    await expect(postePanel).toContainText("Prévu à la DPGF");
+    await expect(postePanel.getByRole("link", "Ouvrir le poste de métré", { exact: true })).toBeVisible();
+    await expect(screen.getByRole("group", "Résidence des Tilleuls · Dossier témoin · Métré", { exact: true })).toBeVisible();
+    await expect(screen.getByRole("tablist", "Feuilles du poste", { exact: true })
+      .getByRole("tab", `${PIPE_SHEET.name} · page ${PIPE_SHEET.page}`, { exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(inspector).toBeHidden();
     await expect(ui.locator(map + " g[data-focus]")).toHaveCount(1);
     await expect.poll(() => browser.evaluate(() => document.activeElement?.id ?? null)).toBe("titre-revue-atelier");
     const keyboardSteps = await tabToGeometry();
-    expect(keyboardSteps.slice(0, 3)).toEqual(["Affaires", "Résidence des Tilleuls · Dossier témoin", "Revenir à la revue de l’affaire"]);
+    // At this width the shell's header holds the trail and its way back; from the title, the keyboard reaches the plan first.
+    const trail = screen.getByRole("navigation", "Fil d'Ariane", { exact: true });
+    await expect(trail.getByRole("link", "Affaires", { exact: true })).toBeVisible();
+    await expect(trail.getByRole("link", "Résidence des Tilleuls · Dossier témoin", { exact: true })).toBeVisible();
+    const back = trail.getByRole("link", "Revenir à la revue de l’affaire", { exact: true });
+    await expect(back).toHaveText("Revue");
+    expect(keyboardSteps.every(step => /^(Réseau|Surface)/.test(step)), keyboardSteps.join(" | ")).toBe(true);
     await expect(inspector).toBeHidden();
 
     await browser.evaluate(() => {
@@ -201,14 +219,28 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       return null;
     });
     const dimensions = [[1440, 960], [820, 1180], [1024, 768], [2160, 1200], [390, 844], [320, 844]];
+    // Fitted: the sheet fills the free area of the canvas on one side, and stays inside it on the other.
+    const fitted = () => browser.evaluate(() => {
+      const area = document.querySelector("[data-workshop-fit-area]")?.getBoundingClientRect();
+      const page = document.querySelector<SVGSVGElement>("[data-workshop-frame] svg")?.getBoundingClientRect();
+      if (!area?.width || !page) return false;
+      return page.width <= area.width + 1 && page.height <= area.height + 1
+        && (Math.abs(page.width - area.width) <= 1 || Math.abs(page.height - area.height) <= 1);
+    });
+    // Settled: two frames apart the free area and the sheet are where they were. A resize is followed in steps (the
+    // frame turns its columns into sheets, then the plan measures what they leave), and a read between two of them
+    // would take the previous width's fit for this one's.
+    const settled = () => browser.evaluate(async () => {
+      const read = () => JSON.stringify(["[data-workshop-fit-area]", "[data-workshop-frame] svg"].map((selector) => {
+        const box = document.querySelector(selector)?.getBoundingClientRect();
+        return box ? [box.x, box.y, box.width, box.height] : null;
+      }));
+      const before = read();
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return read() === before;
+    });
     const waitFitted = async () => {
-      await expect.poll(() => browser.evaluate(() => {
-        const frame = document.querySelector<HTMLElement>("[data-workshop-frame]");
-        const svg = frame?.querySelector<SVGSVGElement>("svg");
-        if (!frame || !svg) return false;
-        const { width, height } = svg.getBoundingClientRect();
-        return Math.abs(width - frame.clientWidth) <= 1 || Math.abs(height - frame.clientHeight) <= 1;
-      })).toBe(true);
+      await expect.poll(async () => await settled() && await fitted() && (await browser.evaluate(planOnCanvas)).clearOfPanels).toBe(true);
       await ready();
     };
     const resizeFitted = async (width: number, height: number) => {
@@ -221,171 +253,126 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await app.screenshot(`atelier-${width}-plan`);
     }
 
+    // Before any panel is pressed (a press is the member's choice, and holds at every width): the panels' first state
+    // follows the frame's widths, read from its stylesheet: the columns narrow from the first
+    // and become bottom sheets under it; from the second they stand at full width, with the networks and the post open.
+    await resizeFitted(1440, 960);
+    const compactColumns = { selector: "", declaration: ["inline-size", "var(--workspace-panel-width-start-compact)"] as [string, string] };
+    const columnsFrom = await readWidthThreshold(browser, compactColumns, "min");
+    const wideFrom = await readWidthThreshold(browser, compactColumns, "max") + 1;
+    const expected = [
+      { width: columnsFrom - 1, sheets: true, posts: false, networks: false, settings: false, poste: false },
+      { width: columnsFrom, sheets: false, posts: true, networks: false, settings: false, poste: false },
+      { width: wideFrom - 1, sheets: false, posts: true, networks: false, settings: false, poste: false },
+      { width: wideFrom, sheets: false, posts: true, networks: true, settings: false, poste: true },
+    ];
+    const boundaries = [];
+    for (const state of expected) {
+      await browser.evaluate(setWorkshopWidth, state.width);
+      await expect.poll(() => browser.evaluate(panelStates)).toEqual(state);
+      boundaries.push({ ...state, canvas: await browser.evaluate(planOnCanvas) });
+    }
+    await browser.evaluate(setWorkshopWidth, null);
+    await waitFitted();
+    await recordEvidence(army, "ATELIER01-panneaux-seuil", { columnsFrom, wideFrom, boundaries });
+
     const layouts = [];
     for (const [width, height] of dimensions) {
       await resizeFitted(width, height);
-      const closed = await planState();
-      expect(closed.scrollWidth).toBe(width);
-      // The plan fills the viewer beside its tool rail, the viewer fills its column, and the plan starts in the upper
-      // half of the screen and ends inside it.
-      expect(await browser.evaluate(planFillsViewer)).toEqual({ besideRail: true, toEdge: true, fullColumn: true });
-      expect(closed.top).toBeLessThan(height / 2);
-      expect(closed.top + closed.height).toBeLessThanOrEqual(height + 1);
-      expect(closed.feuille).toBe("2");
-      expect(closed.mount).toBe("original");
+      const shown = await planState();
+      expect(shown.scrollWidth).toBe(width);
+      // The plan lies on the whole canvas and is fitted where no panel covers it; the sheet starts in the upper half of
+      // the screen and ends inside it.
+      const canvas = await browser.evaluate(planOnCanvas);
+      expect(canvas).toMatchObject({ fillsCanvas: true, clearOfPanels: true });
+      expect(shown.pageTop).toBeLessThan(height / 2);
+      expect(shown.pageBottom).toBeLessThanOrEqual(height + 1);
+      expect(shown.feuille).toBe("2");
+      expect(shown.mount).toBe("original");
       if (width === 320) {
+        // The strip's fullscreen button keeps beside the sheet's tab, without covering it.
         expect(await browser.evaluate(() => {
-          const pageMarker = document.querySelector<HTMLElement>('header [aria-label$=" · page 2"] span:last-child')!;
-          const fullscreen = document.querySelector<HTMLElement>('header button[aria-label="Plein écran"]')!;
-          return fullscreen.getBoundingClientRect().left - pageMarker.getBoundingClientRect().right;
-        })).toBeGreaterThan(0);
+          const tab = document.querySelector('[role="tab"][aria-label$=" · page 2"]')!.getBoundingClientRect();
+          const button = document.querySelector('button[aria-label="Plein écran"]')!.getBoundingClientRect();
+          return button.width > 0 && (button.left >= tab.right || button.top >= tab.bottom);
+        })).toBe(true);
       }
 
-      await openPosts.click();
-      await expect(posts).toBeVisible();
-      await expect.poll(planState).toEqual(closed);
-      await closePosts.click();
-      await expectFocus("Postes affichés");
-      await expect(posts).toBeHidden();
+      // Beside the plan, a panel that opens or folds leaves it where it is. Under the plan (sheets, under 64rem), the
+      // fitted plan stays fitted in what the sheets leave free, and is back where it was once they are as they were:
+      // the settings, then the posts one way and back.
+      const planKept = async (sheetsAsShown: boolean) => {
+        if (!canvas.columns && !sheetsAsShown) await waitFitted();
+        else await expect.poll(planState).toEqual(shown);
+      };
+      await settings.click();
+      await expect(settings).toHaveAttribute("aria-expanded", "true");
+      await planKept(false);
+      await settings.click();
+      await expect(settings).toBeFocused();
+      await expect(settings).toHaveAttribute("aria-expanded", "false");
+      await planKept(true);
+      const postsOpen = await postsToggle.getAttribute("aria-expanded") === "true";
+      for (const open of [!postsOpen, postsOpen]) {
+        await setPanel(postsToggle, open);
+        await planKept(open === postsOpen);
+      }
 
       // The midpoint of the real EF trunk must be a pointer target.
       await clickTrunk(ui);
       await expect(inspector).toContainText("Réseau EF");
       await expect(inspector).toContainText("9 m");
       await expect(inspector).toContainText(pipe);
+      // The inspector is one more sheet under 64rem: the plan is fitted above it.
+      if (!canvas.columns) await waitFitted();
       const picked = await planState();
       expect(picked.selected).toBeTruthy();
-      expect(picked).toEqual({ ...closed, selected: picked.selected });
-      expect(await browser.evaluate(({ x, y }) =>
-        document.elementFromPoint(x, y)?.closest("[data-workshop-geometry]")?.getAttribute("data-workshop-geometry") ?? null,
-      { x: picked.x, y: picked.y })).toBe(picked.selected);
+      if (canvas.columns) expect(picked).toEqual({ ...shown, selected: picked.selected });
+      // Beside the plan, the inspector leaves the picked line in view; a sheet may lie over it.
+      if (canvas.columns) {
+        expect(await browser.evaluate(({ x, y }) =>
+          document.elementFromPoint(x, y)?.closest("[data-workshop-geometry]")?.getAttribute("data-workshop-geometry") ?? null,
+        { x: picked.x, y: picked.y })).toBe(picked.selected);
+      }
       await app.screenshot(`atelier-${width}-inspecteur`);
       if (width === 320) {
-        const panel = '[aria-labelledby="titre-atelier-inspecteur"]';
-        const center = await browser.evaluate(selector => {
-          const bounds = document.querySelector(selector)!.getBoundingClientRect();
+        const center = await browser.evaluate(() => {
+          const bounds = document.querySelector("[data-workspace-slot] aside")!.getBoundingClientRect();
           return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
-        }, panel);
+        });
         await browser.mouse.move(center.x, center.y);
         await browser.mouse.wheel(0, 450);
-        await expect.poll(() => browser.evaluate(selector => {
-          const aside = document.querySelector(selector)!;
+        await expect.poll(() => browser.evaluate(() => {
+          const aside = document.querySelector("[data-workspace-slot] aside")!;
           const length = Array.from(aside.querySelectorAll("dd")).find(value => value.textContent === "9 m")!;
           const parent = aside.getBoundingClientRect();
           const bounds = length.getBoundingClientRect();
           return bounds.top >= parent.top && bounds.bottom <= parent.bottom;
-        }, panel)).toBe(true);
+        })).toBe(true);
         await app.screenshot("atelier-320-inspecteur-mesures");
       }
       await browser.keyboard.press("Escape");
       await expect(inspector).toBeHidden();
       await expectFocus("Réseau EF · " + pipe);
-      await expect.poll(planState).toEqual(picked);
-      layouts.push({ closed, picked });
+      if (canvas.columns) await expect.poll(planState).toEqual(picked);
+      else {
+        // The inspector gone, the sheet it folded comes back: the sheets as they were, the plan where it was.
+        await waitFitted();
+        await expect.poll(planState).toEqual({ ...shown, selected: picked.selected });
+      }
+      layouts.push({ shown, picked, canvas });
     }
 
     await resizeFitted(1440, 960);
-    const setFrameWidth = async (width: number) => {
-      await browser.evaluate(setPlanFrameWidth, width);
-      await waitFitted();
-    };
-    const activateGeometry = async () => {
-      await browser.evaluate(() => {
-        document.querySelector<SVGElement>("g[data-focus][data-workshop-geometry]")!.focus({ preventScroll: true });
-        return null;
-      });
-      await browser.keyboard.press("Enter");
-      await expectFocus("Replier l’inspecteur");
-    };
-    const closeInspector = viewer.getByRole("button", "Replier l’inspecteur", { exact: true });
-    const setDensity = (density: string) => browser.evaluate(value => {
-      document.querySelector("[data-workshop-viewer]")!.closest("[data-density]")!.setAttribute("data-density", value);
-      return null;
-    }, density);
-    const readThreshold = async () => {
-      const threshold = await browser.evaluate(panelThreshold);
-      expect(threshold, "the viewer measures its panel footprint").toBeGreaterThan(0);
-      return threshold!;
-    };
-    const boundaries = [];
-    // One pixel each side of the density's own threshold: one panel at a time below it, both above it.
-    for (const density of ["comfortable", "compact"] as const) {
-      await setDensity(density);
-      const threshold = await readThreshold();
-      await setFrameWidth(threshold - 1);
-      await activateGeometry();
-      await openPosts.click();
-      await expectFocus("Postes affichés");
-      const openLeft = await browser.evaluate(panelLayout);
-      if (await closeInspector.isVisible()) await closeInspector.click();
 
-      await setFrameWidth(threshold - 1);
-      await activateGeometry();
-      const openRight = await browser.evaluate(panelLayout);
-      if (await closePosts.isVisible()) await closePosts.click();
-
-      await setFrameWidth(threshold + 1);
-      await openPosts.click();
-      const fits = await browser.evaluate(panelLayout);
-      await browser.evaluate(() => {
-        document.querySelector<HTMLButtonElement>('button[aria-label="Replier l’inspecteur"]')!.focus();
-        return null;
-      });
-      await setFrameWidth(threshold - 1);
-      const shrink = await browser.evaluate(panelLayout);
-      await closeInspector.click();
-      await expectFocus("Réseau EF · " + pipe);
-      if (await closePosts.isVisible()) await closePosts.click();
-      boundaries.push({ density, threshold, openLeft, openRight, fits, shrink });
-    }
-
-    await browser.evaluate(setPlanFrameWidth, null);
-    await waitFitted();
-    await recordEvidence(army, "ATELIER01-panneaux-seuil", boundaries);
-    for (const { density, threshold, openLeft, openRight, fits, shrink } of boundaries) {
-      expect(openLeft.frame?.width).toBe(threshold - 1);
-      expect(openLeft.posts).toBeTruthy();
-      expect(openLeft.inspector, `${density}: Posts opened below the threshold; gap was ${openLeft.gap}px`).toBeNull();
-      expect(openRight.frame?.width).toBe(threshold - 1);
-      expect(openRight.posts, `${density}: inspector opened; gap was ${openRight.gap}px`).toBeNull();
-      expect(openRight.inspector).toBeTruthy();
-      expect(fits.frame?.width).toBe(threshold + 1);
-      expect(fits.gap, `${density}: both panels open side by side without overlapping`).toBeGreaterThanOrEqual(0);
-      expect(shrink.frame?.width).toBe(threshold - 1);
-      expect(shrink.posts).toBeNull();
-      expect(shrink.inspector).toBeTruthy();
-      expect(shrink.focused).toBe("Replier l’inspecteur");
-      expect(openLeft.selected).toBeTruthy();
-      expect([openRight.selected, fits.selected, shrink.selected]).toEqual(Array(3).fill(openLeft.selected));
-    }
-
-    // Between the two thresholds both panels fit in compact density, and the comfortable one closes the inspector.
-    const [comfortableThreshold, compactThreshold] = boundaries.map(({ threshold }) => threshold);
-    expect(compactThreshold).toBeLessThan(comfortableThreshold - 1);
-    const between = Math.floor((compactThreshold + comfortableThreshold) / 2);
-    await setFrameWidth(between);
-    await activateGeometry();
-    await openPosts.click();
-    const compact = await browser.evaluate(panelLayout);
-    await setDensity("comfortable");
-    await expect(inspector).toBeHidden();
-    const comfortable = await browser.evaluate(panelLayout);
-    await recordEvidence(army, "ATELIER01-densite", { compactThreshold, comfortableThreshold, compact, comfortable });
-    expect(compact.frame?.width).toBe(between);
-    expect(compact.gap, "both panels open side by side without overlapping").toBeGreaterThanOrEqual(0);
-    expect(comfortable.frame).toEqual(compact.frame);
-    expect(comfortable.posts).toBeTruthy();
-    expect(comfortable.focused).toBe("Postes affichés");
-    expect(comfortable.selected).toBe(compact.selected);
-    await closePosts.click();
-    await browser.evaluate(setPlanFrameWidth, null);
-    await waitFitted();
-
+    // The sheet's page is said in the plan's toolbar, fixed: no page to choose in « Réglages et preuves ».
+    const planToolbar = viewer.getByRole("toolbar", "Zoom du plan", { exact: true });
+    await expect(planToolbar).toContainText("Page 2 · page de la feuille");
+    await expect(planToolbar.getByRole("button", "Page suivante", { exact: true })).toHaveCount(0);
     await settings.click();
-    await expect(viewer.getByLabel("Page lue")).toHaveValue(sheet.pageId);
-    await expect(viewer.getByLabel("Page lue")).toBeDisabled();
-    await closeSettings.click();
-    await expectFocus("Réglages et preuves");
+    await expect(viewer.getByLabel("Page lue")).toHaveCount(0);
+    await settings.click();
+    await expect(settings).toBeFocused();
 
     await viewer.getByRole("button", "Zoom avant", { exact: true }).click();
     await ready();
@@ -403,42 +390,35 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(inspector).toBeHidden();
     await expect(geometry).toHaveCount(0);
     await select.click();
+    await focusTitle();
     await tabToGeometry();
     await expect(inspector).toBeHidden();
     await app.screenshot("atelier-1440-focus-geometrie");
     await browser.keyboard.press("Enter");
     await expect(inspector).toBeVisible();
-    await expectFocus("Replier l’inspecteur");
+    await expect(closeInspector).toBeFocused();
     await browser.keyboard.press("Escape");
     await expectFocus("Réseau EF · " + pipe);
     await browser.keyboard.press("Space");
     await expect(inspector).toBeVisible();
 
+    // Under 64rem the panels turn to sheets at the foot of the plan, folded until the member opens one; the picked
+    // element and its inspector stay.
     const zoomedSelection = await planState();
-    await openPosts.click();
     await expect(posts).toBeVisible();
-    await expect(inspector).toBeVisible();
     await browser.setViewport({ width: 390, height: 844 });
-    await expect(posts).toBeVisible();
-    await expect(inspector).toBeHidden();
-    await expectFocus("Postes affichés");
+    await expect(postsToggle).toHaveAttribute("aria-expanded", "false");
+    await expect(posts).toBeHidden();
+    await expect(inspector).toBeVisible();
     const narrow = await planState();
     expect(narrow.selected).toBe(zoomedSelection.selected);
     expect(narrow.feuille).toBe("2");
-    await browser.keyboard.press("Tab");
-    await expectFocus("Sélectionner");
-    await browser.keyboard.press("Shift+Tab");
-    await expectFocus("Postes affichés");
     await app.screenshot("atelier-390-apres-reduction");
     await browser.setViewport({ width: 1440, height: 960 });
-    await expect(inspector).toBeHidden();
-    await expect.poll(planState).toEqual(zoomedSelection);
-    await closePosts.click();
-    await clickTrunk(ui);
+    await expect(posts).toBeVisible();
     await expect(inspector).toBeVisible();
-    await openPosts.click();
+    await expect.poll(planState).toEqual(zoomedSelection);
     const beforeFullscreen = await planState();
-    expect(beforeFullscreen).toEqual(zoomedSelection);
     await app.screenshot("atelier-1440-panneaux");
     await fullscreen.click();
     await expect(screen.getByRole("button", "Quitter le plein écran", { exact: true })).toBeVisible();
@@ -454,11 +434,14 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(fullscreen).toBeVisible();
     await expectFocus("Plein écran");
     await expect.poll(planState).toEqual(beforeFullscreen);
-    await closePosts.click();
-    await expectFocus("Postes affichés");
+    // Escape folds the panel the focus is in and gives the focus to its heading; once nothing is open there, it closes
+    // the inspector.
+    await posts.getByRole("button", insulation, { exact: true }).focus();
+    await browser.keyboard.press("Escape");
+    await expect(postsToggle).toHaveAttribute("aria-expanded", "false");
+    await expect(postsToggle).toBeFocused();
     await browser.keyboard.press("Escape");
     await expect(inspector).toBeHidden();
-
     // TesterArmy's web tap uses a mouse; use the installed Chromium driver for trusted touch input.
     const reviewAddress = new URL(await browser.evaluate(() => location.href));
     for (const key of ["lecture", "feuille", "preuve"]) reviewAddress.searchParams.delete(key);
@@ -485,7 +468,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         if (!bounds) throw new Error("Commande tactile hors du cadre.");
         await tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
       };
-      await tapControl(touchPage.getByRole("row", { name: new RegExp(pipe) }).getByRole("button", { name: "Atelier de métré" }));
+      await tapControl(touchPage.getByRole("row", { name: new RegExp(pipe) }).getByRole("button", { name: "Vue du plan" }));
       const touchInspector = touchPage.getByRole("complementary", { name: "Élément sélectionné" });
       await touchPage.getByRole("button", { name: "Suivre cette conduite" }).waitFor();
       const point = await touchPage.locator(map + " g[data-focus] > line").first().evaluate(line => {
@@ -535,7 +518,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         await context.addCookies(await browser.cookies());
         const page = context.pages()[0];
         await page.goto(reviewAddress.href);
-        await page.getByRole("row", { name: new RegExp(pipe) }).getByRole("button", { name: "Atelier de métré" }).click();
+        await page.getByRole("row", { name: new RegExp(pipe) }).getByRole("button", { name: "Vue du plan" }).click();
         await page.getByRole("button", { name: "Ajuster", exact: true }).waitFor();
         const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
         const dimensions = () => page.evaluate(() => ({
@@ -555,28 +538,16 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         expect(Math.abs(enlarged.width * 2 - normal.width)).toBeLessThanOrEqual(2);
         expect(enlarged.scrollWidth).toBe(enlarged.width);
         expect(enlarged.pinch).toBe(1);
-        // One pixel each side of the comfortable threshold, read again at this zoom.
-        const zoomedThreshold = await page.evaluate(panelThreshold);
-        expect(zoomedThreshold, "the viewer measures its panel footprint").toBeGreaterThan(0);
-        await page.evaluate(setPlanFrameWidth, zoomedThreshold! + 1);
+        // At this zoom the window is half as wide in CSS pixels: the frame lays its panels as sheets, folded, and the
+        // plan fills the canvas clear of them.
+        await expect.poll(() => page.evaluate(panelStates)).toMatchObject({ sheets: true, posts: false, poste: false });
+        await expect.poll(() => page.evaluate(planOnCanvas)).toMatchObject({ fillsCanvas: true, clearOfPanels: true });
+        const sheets = await page.evaluate(panelStates);
         await page.getByRole("button", { name: new RegExp("^Réseau EF · " + pipe) }).press("Enter");
-        const zoomedPosts = page.getByRole("button", { name: "Postes affichés", exact: true });
-        const zoomedInspector = page.getByRole("button", { name: "Replier l’inspecteur", exact: true });
-        await zoomedPosts.click();
-        const widePanels = await page.evaluate(panelLayout);
-        expect(widePanels.frame?.width).toBe(zoomedThreshold! + 1);
-        expect(widePanels.gap, "both panels open side by side without overlapping").toBeGreaterThanOrEqual(0);
-        await zoomedInspector.focus();
-        await page.evaluate(setPlanFrameWidth, zoomedThreshold! - 1);
-        await page.locator("#atelier-postes").waitFor({ state: "hidden" });
-        const narrowPanels = await page.evaluate(panelLayout);
-        expect(narrowPanels.frame?.width).toBe(zoomedThreshold! - 1);
-        expect(narrowPanels.posts).toBeNull();
-        expect(narrowPanels.inspector).toBeTruthy();
-        expect(narrowPanels.focused).toBe("Replier l’inspecteur");
-        expect(narrowPanels.selected).toBe(widePanels.selected);
-        await zoomedInspector.click();
-        await page.evaluate(setPlanFrameWidth, null);
+        const zoomedInspector = page.getByRole("complementary", { name: "Élément sélectionné", exact: true });
+        await zoomedInspector.waitFor();
+        await page.getByRole("button", { name: "Replier l’inspecteur", exact: true }).click();
+        await zoomedInspector.waitFor({ state: "hidden" });
         await page.getByRole("button", { name: "Zoom avant", exact: true }).click();
         await page.getByRole("button", { name: "125 % · Rétablir le zoom à 100 %", exact: true }).waitFor();
         const destination = join(".e2e/army/critical/artifacts", "atelier-zoom-navigateur-200.png");
@@ -587,7 +558,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         expect(Math.abs(image.width - enlarged.width * enlarged.dpr)).toBeLessThanOrEqual(2);
         expect(Math.abs(image.height - enlarged.height * enlarged.dpr)).toBeLessThanOrEqual(2);
         await writeFile(destination, png);
-        await recordEvidence(army, "ATELIER01-zoom-navigateur", { zoom, normal, enlarged, zoomedThreshold, widePanels, narrowPanels, planZoom: 1.25, image, destination });
+        await recordEvidence(army, "ATELIER01-zoom-navigateur", { zoom, normal, enlarged, sheets, planZoom: 1.25, image, destination });
       } finally {
         await context.close();
       }
@@ -595,7 +566,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await rm(zoomProfile, { recursive: true, force: true });
     }
 
-    await openPosts.click();
+    await setPanel(postsToggle, true);
     await fullscreen.click();
     const exitFullscreen = screen.getByRole("button", "Quitter le plein écran", { exact: true });
     await expect(exitFullscreen).toBeVisible();
@@ -619,7 +590,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await exitFullscreen.click();
     await expectFocus("Plein écran");
     await posts.getByRole("button", pipe, { exact: true }).click();
-    await closePosts.click();
+    await setPanel(postsToggle, false);
     await fit.click();
     const start = async () => {
       await follow.click();
@@ -628,11 +599,20 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await expect(inspector).toBeHidden();
     };
     await start();
+    // While the trace goes, its settings stay open and the posts (whose links would leave the plan) folded: their
+    // headings stay reachable, disabled, and Enter on them changes nothing.
+    for (const [held, open] of [[settings, true], [postsToggle, false]] as const) {
+      await expect(held).toHaveAttribute("aria-disabled", "true");
+      await held.press("Enter");
+      await expect(held).toBeFocused();
+      await expect(held).toHaveAttribute("aria-expanded", String(open));
+    }
+    await expect(posts).toBeHidden();
     await panel.getByLabel(/^Motif/).fill("Tracé provisoire fictif");
     await browser.keyboard.press("Escape");
     await expect(panel.getByLabel(/^Motif/)).toHaveCount(0);
     await expect(ui.locator(selected)).toHaveCount(0);
-    await expectFocus("Suivre cette conduite");
+    await expect(follow).toBeFocused();
     await start();
     await app.screenshot("02-atelier-troncon");
     await panel.getByRole("button", /^Branche A\b/).click();
@@ -665,7 +645,9 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await waitForHydration(browser);
     await ready();
     await expect(inspector).toBeHidden();
-    await expect(posts).toBeHidden();
+    // A reload is a new visit: the panels open again as the width has them.
+    await expect(posts).toBeVisible();
+    await expect(settings).toHaveAttribute("aria-expanded", "false");
     await settings.click();
     await expect(receipts).toContainText("EF · 7 m");
     await expect(receipts).toContainText("Révision B · page 2");
@@ -674,16 +656,17 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect.poll(() => drawnSegments("data-validated-segment")).toEqual(chosen);
     await expect(viewer).toContainText("Réseau EF détecté · 9 m");
 
-    await closeSettings.click();
-    await openPosts.click();
+    await settings.click();
     await expect(posts.getByRole("row")).toHaveCount(3);
     await expect(posts.getByRole("row", new RegExp(insulation))).toContainText("9 m");
     const typography = await browser.evaluate(async () => {
       await document.fonts.ready;
       const root = document.querySelector("[data-typography-workshop]")!;
+      // One sample of each kind of text of the atelier register, in the panels and the top row.
       const samples = {
-        caption: "aside p", table: "tbody td", body: "header p", action: "header button",
-        panel: "aside h2", screen: "h1",
+        caption: "table caption", table: "tbody td[data-figure]", body: '[data-slot="definition-list"] dt',
+        action: '[data-workspace-slot="top-end"] button', panel: "[data-workspace-slot] h2",
+        screen: '[data-workspace-slot="top-end"] [role="group"] > div', summary: '[data-slot="key-figure"] span',
       };
       const sizes = Object.fromEntries(Object.entries(samples).map(([role, selector]) => {
         const element = root.querySelector(selector)!;
@@ -712,30 +695,28 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         loadedFonts: Array.from(document.fonts).filter(face => face.status === "loaded").map(face => face.family) };
     });
     await recordEvidence(army, "ATELIER01-typographie", typography);
-    // Each kind of text uses its step of the scale, the steps rise from caption to summary title, and nothing visible
-    // in the atelier is drawn at a size outside the scale.
+    // Each kind of text uses its step of the register's scale: meta under data under text; actions, panel titles and
+    // the screen's name at the text's size; the post's figure above them. Nothing visible is drawn outside the scale.
     const { scale } = typography;
-    const roleSizes = Object.fromEntries(Object.entries(scale).filter(([role]) => role !== "summary"));
-    expect(Object.fromEntries(Object.entries(typography.sizes).map(([role, sample]) => [role, sample.px]))).toEqual(roleSizes);
+    expect(Object.fromEntries(Object.entries(typography.sizes).map(([role, sample]) => [role, sample.px]))).toEqual(scale);
     expect(scale.caption).toBeLessThan(scale.table);
     expect(scale.table).toBeLessThan(scale.body);
-    expect(scale.body).toBeLessThan(scale.panel);
-    expect(scale.panel).toBeLessThan(scale.screen);
-    expect(scale.screen).toBeLessThan(scale.summary);
+    expect([scale.action, scale.panel, scale.screen]).toEqual([scale.body, scale.body, scale.body]);
+    expect(scale.summary).toBeGreaterThan(scale.body);
     expect(typography.actionSizes).toEqual([scale.action]);
-    expect(typography.visibleSizes).toEqual([scale.caption, scale.table, scale.body, scale.panel, scale.screen]);
+    expect(typography.visibleSizes.filter(size => ![scale.caption, scale.table, scale.body, scale.summary].includes(size))).toEqual([]);
     expect(typography.visibleFamilies.every(family => family.toLowerCase().includes("geist"))).toBe(true);
     expect(typography.loadedFonts.some(family => family.toLowerCase().includes("geist"))).toBe(true);
     expect(typography.sizes.table.numbers).toContain("tabular-nums");
     expect(Object.values(typography.sizes).every(sample => sample.family.toLowerCase().includes("geist"))).toBe(true);
-    await closePosts.click();
+    await setPanel(postsToggle, false);
     await expect(follow).toBeEnabled();
     await app.screenshot("atelier-1440-parcours-valide");
-    await screen.getByRole("button", "Revenir à la revue de l’affaire", { exact: true }).click();
+    await back.click();
     await expect(lot).toHaveValue("Plomberie");
     await expect(filter).toHaveValue("review");
     await expect.poll(() => browser.evaluate(() => document.activeElement?.closest("tr")?.textContent ?? null)).toContain(pipe);
-    await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? null)).toBe("Atelier de métré");
+    await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? null)).toBe("Vue du plan");
     const after = await readOwnedLines(affaire.projectId);
     const versionsAfter = await readOwnedVersions(affaire.projectId);
     const transfers = await countOwnedReceipts(affaire.projectId);
@@ -756,7 +737,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(lot).toHaveValue("Plomberie");
     await expect(filter).toHaveValue("review");
     await expect.poll(() => browser.evaluate(() => document.activeElement?.closest("tr")?.textContent ?? null)).toContain(pipe);
-    await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? null)).toBe("Atelier de métré");
+    await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? null)).toBe("Vue du plan");
 
     await querySql(`update public.tenant_memberships set role = 'viewer' where user_id = '${owner.userId}' and tenant_id = '${owner.tenantId}';`);
     await browser.reload();
@@ -807,7 +788,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await waitForHydration(browser);
     await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
     await expect(browser).toHaveURL(/revue=affaire/);
-    const pins = screen.getByRole("button", "Postes affichés", { exact: true });
+    const pins = screen.getByRole("button", "Postes", { exact: true });
     const posts = screen.getByRole("table", "Postes affichés dans l’atelier", { exact: true });
     const reading = screen.getByRole("region", "Lecture vectorielle du plan", { exact: true });
     const fullscreen = screen.getByRole("button", "Plein écran", { exact: true });
@@ -816,12 +797,13 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       browser.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? null)).toBe("Plein écran");
     const fit = reading.getByRole("button", "Ajuster", { exact: true });
     const follow = reading.getByRole("button", "Suivre cette conduite", { exact: true });
-    const open = (label: string) => screen.getByRole("row", new RegExp(label)).getByRole("button", "Atelier de métré", { exact: true });
+    const open = (label: string) => screen.getByRole("row", new RegExp(label)).getByRole("button", "Vue du plan", { exact: true });
     const choose = (label: string) => posts.getByRole("button", label, { exact: true }).click();
+    // Fitted: the sheet fills, on one side, the part of the canvas no floating panel covers, and stays inside it.
     const frameFit = () => browser.evaluate(() => {
-      const frame = document.querySelector<HTMLElement>("[data-workshop-frame]")!;
-      const svg = frame.querySelector<SVGSVGElement>('svg[aria-label="Géométrie mesurée"]')!;
-      const [width, height] = [frame.clientWidth, frame.clientHeight];
+      const area = document.querySelector<HTMLElement>("[data-workshop-fit-area]")!.getBoundingClientRect();
+      const svg = document.querySelector<SVGSVGElement>('[data-workshop-frame] svg[aria-label="Géométrie mesurée"]')!;
+      const [width, height] = [area.width, area.height];
       const { width: pageWidth, height: pageHeight } = svg.getBoundingClientRect();
       return { fullscreen: Boolean(document.fullscreenElement), width, height, pageWidth, pageHeight,
         fitted: pageWidth <= width + 1 && pageHeight <= height + 1 && (Math.abs(width - pageWidth) <= 1 || Math.abs(height - pageHeight) <= 1) };
@@ -845,7 +827,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await browser.keyboard.press("Escape");
     await expectFullscreenFocus();
     await expect.poll(frameFit).toMatchObject({ fullscreen: false, fitted: true });
-    await screen.getByRole("button", "Revenir à la revue de l’affaire", { exact: true }).click();
+    await screen.getByRole("link", "Revenir à la revue de l’affaire", { exact: true }).click();
 
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
@@ -853,7 +835,8 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     try {
       await open(missing).click();
       await expect(screen.getByText("Lecture vectorielle…", { exact: true })).toBeVisible();
-      await pins.click();
+      // The posts are open on a wide screen; the member may have folded them.
+      if (await pins.getAttribute("aria-expanded") !== "true") await pins.click();
       await expect(posts.getByRole("button", pipe, { exact: true })).toBeVisible();
       await fullscreen.click();
       await expect(exit).toBeVisible();
@@ -941,16 +924,17 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     const filter = screen.getByLabel("Quantités", { exact: true });
     await lot.selectOption({ label: "Plomberie" });
     await filter.selectOption({ value: "review" });
-    const open = screen.getByRole("row", new RegExp(label)).getByRole("button", "Atelier de métré", { exact: true });
+    const open = screen.getByRole("row", new RegExp(label)).getByRole("button", "Vue du plan", { exact: true });
     await open.click();
     const source = screen.getByRole("region", "PDF source de la preuve", { exact: true });
-    const back = screen.getByRole("button", "Revenir à la revue de l’affaire", { exact: true });
+    // The way back is in the trail: the shell's header from 64rem, the workshop's own line under it.
+    const back = screen.getByRole("link", "Revenir à la revue de l’affaire", { exact: true });
     const verifyReturn = async () => {
       await back.click();
       await expect(lot).toHaveValue("Plomberie");
       await expect(filter).toHaveValue("review");
       await expect.poll(() => browser.evaluate(() => document.activeElement?.closest("tr")?.textContent ?? null)).toContain(label);
-      await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? null)).toBe("Atelier de métré");
+      await expect.poll(() => browser.evaluate(() => document.activeElement?.textContent ?? null)).toBe("Vue du plan");
     };
     const centrePixel = () => browser.evaluate(() => {
       const c = document.querySelector<HTMLCanvasElement>('[aria-label="Plan du poste"] canvas[role="img"]');

@@ -17,9 +17,6 @@
   --action-primary-hover: var(--brand-ink-light);
   --action-primary-foreground: var(--brand-canvas);
 
-  --dashboard-header-background: #1e3a5f;
-  --dashboard-header-active: #37577b;
-  --dashboard-header-unread: #f0aa53;
   --dashboard-context-action: #edf3fa;
 
   --secondary: var(--brand-sand);
@@ -45,15 +42,18 @@
   --surface: var(--brand-canvas);
   --surface-subtle: #f5f4ee;
 
-  /* Workbook assistant */
-  --workbook-composer-surface: #25372f;
-  --workbook-composer-control: #31483e;
-  --workbook-composer-border: #456457;
-  --workbook-composer-text: #f1f6ef;
-  --workbook-composer-muted: #bccbc3;
-  --workbook-composer-send: #efbd5d;
-  --workbook-composer-send-hover: #f8ce80;
-  --workbook-composer-send-text: #262112;
+  /* The assistant's chatbox and the workbook's composer: a floating panel of the atelier register, paper and ink. The
+     accent (its sparkle, its counts, its links and its send button) is the brand's blue: the screen under it keeps its
+     one ink action. Text pairs, WCAG AA: text 17.5:1 on the surface, 15.6:1 on a control, 16.4:1 on a card; muted
+     6.3:1, 5.6:1 and 5.9:1; accent 10.9:1 on the surface, its text 10.9:1 on it (13.8:1 on hover). */
+  --workbook-composer-surface: var(--surface);
+  --workbook-composer-control: var(--muted);
+  --workbook-composer-border: var(--border);
+  --workbook-composer-text: var(--foreground);
+  --workbook-composer-muted: var(--muted-foreground);
+  --workbook-composer-send: var(--brand-accent);
+  --workbook-composer-send-hover: var(--brand-blue-dark);
+  --workbook-composer-send-text: var(--on-dark);
   /* A figure the member changed, in an assistant card. */
   --workbook-composer-send-soft: color-mix(in oklab, var(--workbook-composer-send) 22%, transparent);
   /* Assistant cards: 55 % of the control colour in the surface. */
@@ -64,14 +64,31 @@
   --reserve-dialog-close: 3.5rem;
   --reserve-input-action: 6rem;
   --journey-number-size: 34px;
+  /* Stacked bar (src/components/ui/stacked-bar.tsx): a thin rule, its segments parted by a hairline gap
+     finer than the spacing scale. */
+  --stacked-bar-block-size: 6px;
+  --stacked-bar-gap: 2px;
+  /* Synthèse register (docs/design/registres.md): a row is a touch target; numbered lists (steps.tsx,
+     numbered-items.tsx) put a 24 px circle before each entry, and a running step a hatched bar under it. */
+  --register-row-synthese: 2.75rem;
+  --step-marker-size: 1.5rem;
+  --step-progress-block-size: 0.75rem;
 
-  /* Application shell (src/components/shell): left rail, page sidebar, compact top bar, status bar.
+  /* Application shell (src/components/shell): header, left rail, page sidebar, status bar.
      The offsets say what the shell takes on each edge; fixed and sticky layers start from them. */
   --shell-rail-width: 4rem;
   --shell-sidebar-width: 16rem;
   --shell-aside-width: 20rem;
+  /* The header's height: under 64rem, where its controls are touch targets, then from 64rem. */
   --shell-topbar-height: 3.5rem;
+  --shell-header-height: 3rem;
+  /* What the header takes at the top of the page at this width, for a height that leaves it its room. */
+  --shell-bar-height: 0px;
   --shell-statusbar-height: 2rem;
+  /* The ground left around each part of the shell from 64rem, where they are cards laid on it. */
+  --shell-gutter: 0px;
+  /* How long the header takes to leave and to come back; what stands or sticks under it follows at that pace. */
+  --shell-header-slide: 160ms;
   /* Measures of the page template (page-layout.tsx): a document or detail, one column of fields. */
   --page-width-reading: 80rem;
   --page-width-form: 48rem;
@@ -85,7 +102,16 @@
   --workspace-inset: var(--space-2);
   --workspace-panel-width-start: 18rem;
   --workspace-panel-width-end: 20rem;
+  /* Between 64rem and 80rem the columns narrow so the drawing keeps a useful width. */
+  --workspace-panel-width-start-compact: 16rem;
+  --workspace-panel-width-end-compact: 18rem;
   --workspace-panel-heading-block-size: 2rem;
+  /* A line inside a panel (workspaceContent.row): the atelier row of the brand system. */
+  --workspace-row-block-size: 2.25rem;
+  /* The canvas ground: the table, dotted like squared paper. */
+  --workspace-ground: var(--background);
+  --workspace-ground-dot: var(--border-strong);
+  --workspace-ground-pitch: var(--space-4);
   --workspace-tab-max-inline-size: 14rem;
   --workspace-sheet-max-block-size: 45cqb;
 
@@ -127,6 +153,7 @@
   --font-size-3xl: 2.25rem;    /* 36px — display */
   --font-size-4xl: 3.25rem;    /* 52px — display (brand Display H1) */
   --font-size-micro: 0.6875rem; /* 11px — meta line (brand Meta) */
+  --font-size-figure: 2rem;    /* 32px — key figure of a tool panel (atelier) */
 
   /* Interface roles for screens that opt into the shared type scale. */
   --type-caption: var(--font-size-2xs);
@@ -153,6 +180,8 @@
 
   --tracking-display: -0.03em;
   --tracking-heading: -0.02em;
+  /* Section headings of the synthesis register (h2 18/600). */
+  --tracking-section: -0.01em;
   --tracking-tight: -0.02em;
   --tracking-wide: 0.01em;
   --tracking-wider: 0.06em;
@@ -296,35 +325,54 @@
 }
 
 /* The shell resolves its offsets on the root, so a layer portaled to <body> reads them too.
-   Under 64rem the rail becomes the top bar and the sidebar folds into the « Menu » popover.
-   From 64rem the rail stands on the left and the status bar stays at the bottom; the sidebar
-   opens from 80rem unless the screen is a workspace (data-sidebar="closed") or the member chose. */
+   The header is at the top at every width, and leaves while the page scrolls down. Under 64rem it is a bar from
+   edge to edge, and the rail and the sidebar fold into its « Menu » popover. From 64rem the shell's parts are cards
+   laid on the ground, a gutter around each: the header in a band at the top, the rail on the left, the sidebar
+   beside it from 80rem unless the screen is a workspace (data-sidebar="closed") or the member chose, and the
+   status bar in a band at the bottom. */
 @media (width < 64rem) {
   :root:has([data-app-shell]) {
-    --shell-top-offset: var(--shell-topbar-height);
+    --shell-bar-height: var(--shell-topbar-height);
   }
+}
+
+/* The top offset is what the header covers now, for what sticks or is fixed under it. What the browser scrolls
+   to (focus, anchors) always stops a header lower: scrolling up brings the header back over that place. It also
+   stops above the bottom band, which never leaves. */
+:root:has([data-app-shell]) {
+  --shell-top-offset: var(--shell-bar-height);
+  scroll-padding-block-start: var(--shell-bar-height);
+  scroll-padding-block-end: var(--shell-bottom-offset);
+}
+
+/* Scrolling the page down hides the header (useHeaderHiddenOnScroll): what stuck under it takes its place. */
+:root:has([data-app-shell][data-header="hidden"]) {
+  --shell-top-offset: 0px;
 }
 
 @media (width >= 64rem) {
   :root:has([data-app-shell]) {
-    --shell-inline-start: var(--shell-rail-width);
-    --shell-bottom-offset: var(--shell-statusbar-height);
+    --shell-gutter: var(--space-2);
+    /* Each band is its card and the ground above and under it. */
+    --shell-bar-height: calc(var(--shell-header-height) + 2 * var(--shell-gutter));
+    --shell-bottom-offset: calc(var(--shell-statusbar-height) + 2 * var(--shell-gutter));
+    /* Where the page starts: after the rail, and after the sidebar when it stands, a gutter on each side of them. */
+    --shell-inline-start: calc(var(--shell-rail-width) + 2 * var(--shell-gutter));
   }
 
   :root:has([data-app-shell][data-sidebar="open"]) {
-    --shell-inline-start: calc(var(--shell-rail-width) + var(--shell-sidebar-width));
-  }
-
-  /* The typography workshop hides the status bar and owns the whole height. */
-  :root:has([data-app-shell] [data-typography-workshop]) {
-    --shell-bottom-offset: 0px;
+    --shell-inline-start: calc(var(--shell-rail-width) + var(--shell-sidebar-width) + 3 * var(--shell-gutter));
   }
 }
 
 @media (width >= 80rem) {
   :root:has([data-app-shell][data-sidebar="auto"]) {
-    --shell-inline-start: calc(var(--shell-rail-width) + var(--shell-sidebar-width));
+    --shell-inline-start: calc(var(--shell-rail-width) + var(--shell-sidebar-width) + 3 * var(--shell-gutter));
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --shell-header-slide: 0s; }
 }
 
 /* Compact density profile */

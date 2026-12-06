@@ -1,22 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, ExternalLink, Minus, Plus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 
-import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
 import { Spinner } from "@/components/ui/spinner";
+import { useWorkspaceFreeArea } from "@/components/workspace";
 import { cappedScale, loadLabPdf, renderRegion } from "@/components/takeoff/lab/lab-pdf";
+import type { LabPdfView } from "@/components/takeoff/lab/LabPdfToolbar";
 import type { NormalizedBox } from "@/lib/takeoff/lab/geometry";
 import { cn } from "@/lib/utils";
 
-const ZOOMS = { min: 0.02, max: 8 };
+// Room kept around the page inside the free part of the canvas.
+const MARGIN = 12;
 
 type Props = {
   url: string | null;
   page: number;
-  onPageChange?: (page: number) => void;
+  /** Zoom and page count, shared with the LabPdfToolbar. */
+  view: LabPdfView;
   onDocument?: (pdf: PDFDocumentProxy | null) => void;
   /** Region drawn on the page (crop), shown as a frame. */
   box?: NormalizedBox | null;
@@ -27,17 +28,16 @@ type Props = {
   region?: NormalizedBox | null;
   /** Drawn over the whole rendered page (vectors: an SVG in page points), never with `region`. */
   overlay?: React.ReactNode;
-  label: string;
   className?: string;
 };
 
-/** Canvas of the lab: pan by dragging, zoom with the wheel or − / 100 % / + / Ajuster. */
-export function LabPdfCanvas({ url, page, onPageChange, onDocument, box = null, cropMode = false, onBoxChange, region = null, overlay, label, className }: Props) {
+/**
+ * The plan of a lab screen, on the whole canvas of its Workspace: pan by dragging, zoom with the wheel or + / −
+ * (and the toolbar). « Ajuster » fits the page to the part of the canvas no panel covers, centred there; zoomed
+ * or panned, the page runs under the tools.
+ */
+export function LabPdfCanvas({ url, page, view, onDocument, box = null, cropMode = false, onBoxChange, region = null, overlay, className }: Props) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
-  /** Pixels per PDF point; null: fit the panel (« Ajuster »). */
-  const [zoom, setZoom] = useState<number | null>(null);
-  const [fitScale, setFitScale] = useState(1);
-  const fitRef = useRef(1);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [rendered, setRendered] = useState({ width: 0, height: 0 });
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
@@ -47,6 +47,13 @@ export function LabPdfCanvas({ url, page, onPageChange, onDocument, box = null, 
   const drag = useRef<{ x: number; y: number; left: number; top: number; startX?: number; startY?: number } | null>(null);
   const onDocumentRef = useRef(onDocument);
   onDocumentRef.current = onDocument;
+  const free = useWorkspaceFreeArea(viewport);
+  const inset = {
+    top: (free?.top ?? 0) + MARGIN, right: (free?.right ?? 0) + MARGIN,
+    bottom: (free?.bottom ?? 0) + MARGIN, left: (free?.left ?? 0) + MARGIN,
+  };
+  const room = { width: size.width - inset.left - inset.right, height: size.height - inset.top - inset.bottom };
+  const { zoom, setZoom, setFit, setPages, zoomBy } = view;
 
   useEffect(() => {
     const element = viewport.current;
@@ -61,6 +68,7 @@ export function LabPdfCanvas({ url, page, onPageChange, onDocument, box = null, 
   useEffect(() => {
     if (!url) {
       setPdf(null);
+      setPages(0);
       setStatus("idle");
       onDocumentRef.current?.(null);
       return;
@@ -69,6 +77,7 @@ export function LabPdfCanvas({ url, page, onPageChange, onDocument, box = null, 
     let task: PDFDocumentLoadingTask | undefined;
     // The previous document is destroyed below: never render it, nor hand it to the parent.
     setPdf(null);
+    setPages(0);
     onDocumentRef.current?.(null);
     setStatus("loading");
     setZoom(null);
@@ -81,6 +90,7 @@ export function LabPdfCanvas({ url, page, onPageChange, onDocument, box = null, 
       const document = await loaded.pdf;
       if (!active) return;
       setPdf(document);
+      setPages(document.numPages);
       onDocumentRef.current?.(document);
     }).catch(() => {
       if (active) setStatus("error");
@@ -89,10 +99,10 @@ export function LabPdfCanvas({ url, page, onPageChange, onDocument, box = null, 
       active = false;
       void task?.destroy().catch(() => undefined);
     };
-  }, [url]);
+  }, [url, setPages, setZoom]);
 
   useEffect(() => {
-    if (!pdf || !canvas.current || size.width === 0 || page < 1 || page > pdf.numPages) return;
+    if (!pdf || !canvas.current || room.width <= 0 || room.height <= 0 || page < 1 || page > pdf.numPages) return;
     let active = true;
     let task: RenderTask | undefined;
     const element = canvas.current;
@@ -103,9 +113,8 @@ export function LabPdfCanvas({ url, page, onPageChange, onDocument, box = null, 
       const shown = region ?? { x: 0, y: 0, width: 1, height: 1 };
       const regionWidth = base.width * shown.width;
       const regionHeight = base.height * shown.height;
-      const fit = Math.max(ZOOMS.min, Math.min((size.width - 24) / regionWidth, (size.height - 24) / regionHeight));
-      fitRef.current = fit;
-      setFitScale(fit);
+      const fit = Math.max(0.02, Math.min(room.width / regionWidth, room.height / regionHeight));
+      setFit(fit);
       const cssScale = zoom ?? fit;
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
       const renderScale = cappedScale(regionWidth, regionHeight, cssScale * ratio);
@@ -124,14 +133,12 @@ export function LabPdfCanvas({ url, page, onPageChange, onDocument, box = null, 
       active = false;
       task?.cancel();
     };
-  }, [pdf, page, zoom, size.width, size.height, region]);
-
-  const zoomBy = useCallback((factor: number) => setZoom((value) => Math.min(ZOOMS.max, Math.max(ZOOMS.min, (value ?? fitRef.current) * factor))), []);
+  }, [pdf, page, zoom, room.width, room.height, region, setFit]);
 
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
-    // Wheel zooms the plan (a non-passive listener: the panel itself must not scroll).
+    // Wheel zooms the plan (a non-passive listener: the canvas itself must not scroll).
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       zoomBy(event.deltaY < 0 ? 1.15 : 1 / 1.15);
@@ -180,61 +187,46 @@ export function LabPdfCanvas({ url, page, onPageChange, onDocument, box = null, 
   }
 
   const frame = draft ?? (region ? null : box);
-  const pages = pdf?.numPages ?? 0;
+  // Messages sit in the free part of the canvas, where the page would be.
+  const freeStyle = { top: inset.top, right: inset.right, bottom: inset.bottom, left: inset.left };
   return (
-    <div className={cn("flex min-h-0 flex-col", className)}>
-      <div ref={viewport} role="region" aria-label={label} tabIndex={0}
-        className={cn("relative min-h-0 flex-1 overflow-auto bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-          cropMode ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing")}
-        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
-        onKeyDown={(event) => {
-          if (event.key === "+" || event.key === "=") zoomBy(1.25);
-          if (event.key === "-") zoomBy(0.8);
-        }}>
-        <div className="flex min-h-full min-w-full items-center justify-center p-4" style={{ width: rendered.width + 24 || undefined }}>
-          <div className="relative shadow-sm">
-            <canvas ref={canvas} className="block bg-paper" aria-hidden="true" />
-            {overlay && !region && rendered.width > 0 && status !== "error" ? (
-              <div className="pointer-events-none absolute inset-0">{overlay}</div>
-            ) : null}
-            {frame && status === "ready" ? (
-              <div className="pointer-events-none absolute border-2 border-primary bg-primary/10"
-                style={{ left: `${frame.x * 100}%`, top: `${frame.y * 100}%`, width: `${frame.width * 100}%`, height: `${frame.height * 100}%` }} />
-            ) : null}
-          </div>
+    // A group, not a region: the Workspace's canvas already names the plan as a region (the screen's canvasLabel); the
+    // group is its view, which the keys pan and zoom.
+    <div ref={viewport} role="group" aria-label="Vue du plan" aria-keyshortcuts="+ -" tabIndex={0}
+      className={cn("relative size-full overflow-auto overscroll-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        cropMode ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing", className)}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+      onKeyDown={(event) => {
+        if (event.key === "+" || event.key === "=") zoomBy(1.25);
+        if (event.key === "-") zoomBy(0.8);
+      }}>
+      <div className="box-border flex min-h-full min-w-full items-center justify-center"
+        style={{ paddingTop: inset.top, paddingRight: inset.right, paddingBottom: inset.bottom, paddingLeft: inset.left,
+          width: rendered.width ? rendered.width + inset.left + inset.right : undefined }}>
+        <div className="relative border border-border bg-paper shadow-xs">
+          <canvas ref={canvas} className="block" aria-hidden="true" />
+          {overlay && !region && rendered.width > 0 && status !== "error" ? (
+            <div className="pointer-events-none absolute inset-0">{overlay}</div>
+          ) : null}
+          {frame && status === "ready" ? (
+            <div className="pointer-events-none absolute border-2 border-brand-blue bg-brand-blue/10"
+              style={{ left: `${frame.x * 100}%`, top: `${frame.y * 100}%`, width: `${frame.width * 100}%`, height: `${frame.height * 100}%` }} />
+          ) : null}
         </div>
-        {status === "loading" ? (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center"><Spinner aria-label="Chargement du plan" /></div>
-        ) : null}
-        {status === "error" ? (
-          <p role="alert" className="absolute inset-x-4 top-4 rounded-control border border-danger-border bg-danger-subtle px-4 py-2 text-sm text-danger">
+      </div>
+      {status === "loading" ? (
+        <div className="pointer-events-none absolute flex items-center justify-center" style={freeStyle}><Spinner aria-label="Chargement du plan" /></div>
+      ) : null}
+      {status === "error" ? (
+        <div className="pointer-events-none absolute flex items-start justify-center" style={freeStyle}>
+          <p role="alert" className="rounded-control border border-danger-border bg-danger-subtle px-4 py-2 text-xs text-danger shadow-md">
             Le plan n’a pas pu être affiché.
           </p>
-        ) : null}
-        {!url ? <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">Choisissez un document.</p> : null}
-      </div>
-      <div className="flex h-10 shrink-0 items-center gap-1 border-t border-border bg-surface px-2 text-xs text-muted-foreground">
-        {onPageChange && pages > 1 ? (
-          <>
-            <IconButton label="Page précédente" size="icon-xs" variant="ghost" icon={<ChevronLeft />} disabled={page <= 1} onClick={() => onPageChange(page - 1)} />
-            <span className="tabular-nums">Page {page} / {pages}</span>
-            <IconButton label="Page suivante" size="icon-xs" variant="ghost" icon={<ChevronRight />} disabled={page >= pages} onClick={() => onPageChange(page + 1)} />
-          </>
-        ) : pages > 0 ? <span className="tabular-nums">Page {page} / {pages}</span> : null}
-        {url ? (
-          <a href={url} target="_blank" rel="noreferrer" className="ml-2 inline-flex items-center gap-1 text-primary hover:underline">
-            Ouvrir le PDF <ExternalLink aria-hidden="true" className="size-3" />
-          </a>
-        ) : null}
-        <div className="ml-auto flex items-center gap-1">
-          <IconButton label="Zoom arrière" size="icon-xs" variant="ghost" icon={<Minus />} onClick={() => zoomBy(0.8)} disabled={!pdf} />
-          <Button size="xs" variant="ghost" className="min-w-14 tabular-nums" onClick={() => setZoom(1)} disabled={!pdf} aria-label="Taille réelle (100 %)">
-            {Math.round((zoom ?? fitScale) * 100)} %
-          </Button>
-          <IconButton label="Zoom avant" size="icon-xs" variant="ghost" icon={<Plus />} onClick={() => zoomBy(1.25)} disabled={!pdf} />
-          <Button size="xs" variant="outline" onClick={() => setZoom(null)} disabled={!pdf}>Ajuster</Button>
         </div>
-      </div>
+      ) : null}
+      {!url ? (
+        <p className="absolute flex items-center justify-center text-xs text-muted-foreground" style={freeStyle}>Choisissez un document.</p>
+      ) : null}
     </div>
   );
 }

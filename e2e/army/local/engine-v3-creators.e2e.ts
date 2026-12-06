@@ -8,7 +8,7 @@ import {
   apiRequest, armyTest, ownEstimate, readEstimate, recordEvidence, type ArmyEstimate, type ArmyItem,
 } from "../critical/fixtures";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "../critical/plans-support";
-import { fillTakeoffPreparation, LAUNCH_TAKEOFF, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
+import { fillTakeoffPreparation, LAUNCH_TAKEOFF, openAdvancedSettings, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "./calculation-gate-support";
 import {
@@ -388,6 +388,8 @@ armyTest("V3C08 v3 takeoff remains available and requires a local ChatGPT plan b
       const preparationEnabled = await prepare.isEnabled();
       await prepare.click();
       let dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
+      // The target version sits among the launch step's advanced settings.
+      await openAdvancedSettings(dialog);
       const proposal = {
         targetsV3: await dialog.getByLabel("Version cible", { exact: true }).inputValue() === versionId,
         reasonShown: (await dialog.getByText(TAKEOFF_V3_REASON, { exact: true }).count()) > 0,

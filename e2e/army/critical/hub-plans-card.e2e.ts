@@ -5,7 +5,7 @@ import { expect } from "e2e";
 import { localTakeoffFixture } from "../takeoff/fixtures";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence } from "./fixtures";
 import { createPlanSet, duplicateHubVersion, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { openAdvancedSettings, openTakeoffPreparation, takeoffZone } from "./preparation-support";
+import { openAdvancedSettings, openPreparationStep, openTakeoffPreparation, takeoffZone } from "./preparation-support";
 
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-plans"], timeout: 180_000 };
 
@@ -34,6 +34,7 @@ armyTest("HUB04 the takeoff's zone opens its options on the retained plan set, w
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
   await expect(zone.getByText("Non démarré", { exact: true })).toBeVisible();
   const dialog = await openTakeoffPreparation(ui);
+  await openPreparationStep(dialog, "Mes documents");
   await expect(dialog.getByLabel("Jeu de plans à analyser", { exact: true })).toHaveValue(set.id);
   await openAdvancedSettings(dialog);
   await expect(dialog.getByLabel("Version cible", { exact: true })).toHaveValue(estimate.versionId);
@@ -98,8 +99,11 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   // Historical completed extraction fixture; no worker is invoked.
   const job = await fixture.seed("A", [{ designation: "Radiateur acier 600 W", quantity: 4, unit: "u", confidence: 0.94 }], "ARMY-next-step.csv");
   await browser.reload();
-  await expect(screen.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toBeVisible();
-  await expect(screen.getByText(/^L’IA a proposé 1 élément pour /)).toBeVisible();
+  // The reading card shows that analysis and offers its review: the next-step card is not repeated, its step is announced.
+  const reviewHref = `${takeoffPath}/${job.jobId}/review?versionId=${estimate.versionId}`;
+  await expect(screen.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toHaveCount(0);
+  await expect(screen.getByRole("status").filter({ hasText: "Vérifier le métré proposé" })).toBeAttached();
+  await expect(screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true })).toHaveAttribute("href", reviewHref);
   await expect(screen.getByRole("heading", "Suivi des analyses", { exact: true })).toBeVisible();
 
   const analysis = screen.getByRole("row").filter({ hasText: "ARMY-next-step.csv" });
@@ -114,11 +118,12 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
 
   // Filters narrow the list, never the next step; their reset keeps the keyboard focus.
   await app.open(`${takeoffPath}?status=action_required`);
-  await expect(screen.getByRole("heading", "Vérifier le métré proposé", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("status").filter({ hasText: "Vérifier le métré proposé" })).toBeAttached();
+  await expect(screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true })).toHaveAttribute("href", reviewHref);
   await expect(screen.getByText("Aucune analyse ne correspond à ces filtres.", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Réinitialiser les filtres", { exact: true }).click();
   await expect(browser).toHaveURL(takeoffPath);
-  await expect(screen.getByRole("button", /^Filtres/)).toBeFocused();
+  await expect(screen.getByRole("button", /^Filtres\b.*, suivi des analyses$/)).toBeFocused();
   await expect(screen.getByText("Aucune analyse ne correspond à ces filtres.", { exact: true })).toHaveCount(0);
 
   // Once an analysis exists, the plans lead to the métrés instead of a second launch.
@@ -128,8 +133,9 @@ armyTest("HUB12 plans and métrés each offer one next step, from the plan set t
   await screen.getByRole("link", "Ouvrir les métrés", { exact: true }).click();
   await expect(browser).toHaveURL(takeoffPath);
 
-  const review = screen.getByRole("link", "Ouvrir la revue", { exact: true });
-  const reviewPath = `${takeoffPath}/${job.jobId}/review?versionId=${estimate.versionId}`;
+  // The review is the next step: the reading card's « Ouvrir la revue » is the page's one way to it.
+  const review = screen.getByRole("link", "Ouvrir la revue de cette lecture", { exact: true });
+  const reviewPath = reviewHref;
   await expect(review).toHaveAttribute("href", reviewPath);
   await review.click();
   await expect(browser).toHaveURL(reviewPath);

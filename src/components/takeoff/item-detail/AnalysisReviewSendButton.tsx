@@ -25,7 +25,8 @@ export function AnalysisReviewSendButton({ projectId, jobId, planName, viewerKey
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Aperçu de l’envoi</Button>
+      {/* The review's next step: the screen's one ink button. */}
+      <Button variant="primary" size="sm" onClick={() => setOpen(true)}>Aperçu de l’envoi</Button>
       {open ? (
         <TakeoffItemSendDialog open jobId={jobId} viewerKey={viewerKey} planName={name} onOpenChange={setOpen}
           onSent={() => { setOpen(false); void activity.mutate(); }} />

@@ -10,9 +10,15 @@ import type {
   TakeoffJobCompareResponse,
   TakeoffJobItem,
 } from "@/lib/takeoff/types";
-import { buttonVariants } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Card } from "@/components/ui/card";
+import { StackedBar } from "@/components/ui/stacked-bar";
+import { StateSign } from "@/components/ui/state-sign";
+
+import "@/components/journey/journey.css";
+import "./review/takeoff-review-register.css";
+import "./review/takeoff-review-expert.css";
 
 type TakeoffDiffViewProps = {
   compare: TakeoffJobCompareResponse;
@@ -43,63 +49,62 @@ type DiffEntryChangeType = TakeoffDiffEntry["change_type"];
 
 const FILTER_OPTIONS: Array<{ value: DiffFilter; label: string }> = [
   { value: "all", label: "Tous" },
-  { value: "added", label: "Ajoutes" },
-  { value: "removed", label: "Supprimes" },
-  { value: "changed", label: "Modifies" },
-  { value: "unchanged", label: "Inchanges" },
+  { value: "added", label: "Ajoutés" },
+  { value: "removed", label: "Supprimés" },
+  { value: "changed", label: "Modifiés" },
+  { value: "unchanged", label: "Inchangés" },
+];
+
+const MODES: Array<{ value: DiffMode; label: string }> = [
+  { value: "inline", label: "Vue unifiée" },
+  { value: "side-by-side", label: "Côte à côte" },
 ];
 
 const CHANGE_TYPE_LABELS: Record<DiffEntryChangeType, string> = {
   added: "Ajout",
   removed: "Suppression",
   changed: "Modification",
-  unchanged: "Inchange",
+  unchanged: "Inchangé",
 };
 
-const CHANGE_TYPE_CARD_CSS: Record<DiffEntryChangeType, string> = {
-  added: "border-success-border bg-success-subtle",
-  removed: "border-danger-border bg-danger-subtle",
-  changed: "border-warning-border bg-warning-subtle",
-  unchanged: "border-border bg-surface",
+// A change is a category, not a state to act on: a kit tag of its hue.
+const CHANGE_TYPE_BADGE: Record<DiffEntryChangeType, "success" | "danger" | "warning" | "neutral"> = {
+  added: "success",
+  removed: "danger",
+  changed: "warning",
+  unchanged: "neutral",
 };
 
-const CHANGE_TYPE_BADGE_CSS: Record<DiffEntryChangeType, string> = {
-  added: "border border-success-border bg-success-subtle text-success",
-  removed: "border border-danger-border bg-danger-subtle text-danger",
-  changed: "border border-warning-border bg-warning-light text-warning",
-  unchanged: "border border-border bg-muted text-foreground-secondary",
-};
+const NUMBER = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 4 });
 
 function formatMatchScore(value: number | null) {
-  if (value === null || !Number.isFinite(value)) return "-";
-  return value.toFixed(3);
+  if (value === null || !Number.isFinite(value)) return "—";
+  return value.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function formatTextValue(value: string | number | null) {
-  if (value === null) return "-";
+  if (value === null) return "—";
   if (typeof value === "number") {
-    return Number.isFinite(value)
-      ? new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 4 }).format(value)
-      : "-";
+    return Number.isFinite(value) ? NUMBER.format(value) : "—";
   }
   return value;
 }
 
 function formatItemTitle(item: TakeoffJobItem | null) {
-  if (!item) return "-";
+  if (!item) return "—";
   const designation = item.designation.trim();
-  return designation.length > 0 ? designation : "(sans designation)";
+  return designation.length > 0 ? designation : "(sans désignation)";
 }
 
-function formatItemMeta(item: TakeoffJobItem | null) {
-  if (!item) return "-";
+function formatQuantity(item: TakeoffJobItem | null) {
+  if (!item) return "—";
+  const quantity = Number.isFinite(item.quantity) ? NUMBER.format(item.quantity) : "—";
+  const unit = item.unit?.trim() ?? "";
+  return unit ? `${quantity} ${unit}` : quantity;
+}
 
-  const quantity = Number.isFinite(item.quantity)
-    ? new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 4 }).format(item.quantity)
-    : "-";
-  const unit = item.unit?.trim().length ? item.unit.trim() : "-";
-  const page = item.source_page ?? "-";
-  return `Qte ${quantity} ${unit} | Page ${page}`;
+function formatPage(item: TakeoffJobItem | null) {
+  return item?.source_page ? `p. ${item.source_page}` : "—";
 }
 
 function isSelectableEntry(entry: UnifiedDiffEntry) {
@@ -155,182 +160,105 @@ function toUnifiedEntries(compare: TakeoffJobCompareResponse): UnifiedDiffEntry[
   return [...changed, ...added, ...removed, ...unchanged];
 }
 
-function InlineDiffEntry({
-  entry,
-  selected,
-  onSelectionChange,
-  readOnly = false,
-}: {
-  entry: UnifiedDiffEntry;
-  selected: boolean;
-  onSelectionChange: (selected: boolean) => void;
-  readOnly?: boolean;
-}) {
-  const selectable = !readOnly && isSelectableEntry(entry);
+/** How the two readings were paired, in the estimator's words. */
+const MATCH_STRATEGY_LABELS: Record<string, string> = {
+  designation_fuzzy: "par désignation",
+  designation_plus_page_fuzzy: "par désignation et page",
+};
 
+/** The fields a modified line changed, one side's values only: under that side's designation. */
+function ChangedFields({ delta, side }: { delta: TakeoffDiffField[]; side: "before" | "after" }) {
+  if (delta.length === 0) return null;
   return (
-    <article className={`rounded-card border p-4 ${CHANGE_TYPE_CARD_CSS[entry.changeType]}`}>
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${CHANGE_TYPE_BADGE_CSS[entry.changeType]}`}
-            >
-              {CHANGE_TYPE_LABELS[entry.changeType]}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              Score: {formatMatchScore(entry.matchScore)}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              Match: {entry.matchStrategy ?? "-"}
-            </span>
-          </div>
-          <h3 className="text-sm font-semibold text-foreground">
-            {formatItemTitle(entry.baseItem ?? entry.otherItem)}
-          </h3>
+    <dl className="review-diff-fields">
+      {delta.map((field) => (
+        <div key={field.field}>
+          <dt>{field.label}</dt>
+          <dd>{formatTextValue(side === "before" ? field.before_value : field.after_value)}</dd>
         </div>
-
-        {selectable ? (
-          <label className="flex items-center gap-2 text-xs text-foreground-secondary">
-            <input
-              type="checkbox"
-              checked={selected}
-              onChange={(event) => onSelectionChange(event.target.checked)}
-            />
-            Sélection
-          </label>
-        ) : null}
-      </header>
-
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <section className="rounded-control border border-border bg-surface p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Extraction actuelle
-          </p>
-          <p className="mt-1 text-sm font-medium text-foreground">
-            {formatItemTitle(entry.baseItem)}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">{formatItemMeta(entry.baseItem)}</p>
-        </section>
-
-        <section className="rounded-control border border-border bg-surface p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Extraction de comparaison
-          </p>
-          <p className="mt-1 text-sm font-medium text-foreground">
-            {formatItemTitle(entry.otherItem)}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">{formatItemMeta(entry.otherItem)}</p>
-        </section>
-      </div>
-
-      {entry.delta.length > 0 ? (
-        <div className="mt-4 space-y-2">
-          {entry.delta.map((deltaEntry) => (
-            <div
-              key={`${entry.key}:${deltaEntry.field}`}
-              className="grid gap-2 rounded-control border border-border bg-surface px-4 py-2 text-sm md:grid-cols-[180px_1fr_auto_1fr]"
-            >
-              <span className="font-medium text-foreground-secondary">{deltaEntry.label}</span>
-              <span className="text-muted-foreground line-through">
-                {formatTextValue(deltaEntry.before_value)}
-              </span>
-              <span className="text-center text-subtle-foreground">-&gt;</span>
-              <span className="font-semibold text-foreground">
-                {formatTextValue(deltaEntry.after_value)}
-              </span>
-            </div>
-          ))}
-        </div>
-      ) : null}
-    </article>
+      ))}
+    </dl>
   );
 }
 
-function SideBySideDiffEntry({
+/** Every change of a modified line, one field per line: « Page source : 3 → 4 », wrapped, never cut. */
+function ChangeList({ delta }: { delta: TakeoffDiffField[] }) {
+  if (delta.length === 0) return <span className="text-muted-foreground">—</span>;
+  return (
+    <ul className="review-diff-changes" aria-label="Champs modifiés">
+      {delta.map((field) => (
+        <li key={field.field}>
+          <span className="text-muted-foreground">{field.label} :</span>{" "}
+          {formatTextValue(field.before_value)} → {formatTextValue(field.after_value)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function DiffRow({
   entry,
+  mode,
   selected,
+  readOnly,
   onSelectionChange,
-  readOnly = false,
 }: {
   entry: UnifiedDiffEntry;
+  mode: DiffMode;
   selected: boolean;
+  readOnly: boolean;
   onSelectionChange: (selected: boolean) => void;
-  readOnly?: boolean;
 }) {
-  const selectable = !readOnly && isSelectableEntry(entry);
+  const selectable = isSelectableEntry(entry);
+  const title = formatItemTitle(entry.baseItem ?? entry.otherItem);
+  const strategy = entry.matchStrategy ? MATCH_STRATEGY_LABELS[entry.matchStrategy] ?? entry.matchStrategy : null;
 
   return (
-    <article className={`rounded-card border p-4 ${CHANGE_TYPE_CARD_CSS[entry.changeType]}`}>
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${CHANGE_TYPE_BADGE_CSS[entry.changeType]}`}
-            >
-              {CHANGE_TYPE_LABELS[entry.changeType]}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              Score: {formatMatchScore(entry.matchScore)}
-            </span>
-          </div>
-          <h3 className="mt-1 text-sm font-semibold text-foreground">
-            {formatItemTitle(entry.baseItem ?? entry.otherItem)}
-          </h3>
-        </div>
-
-        {selectable ? (
-          <label className="flex items-center gap-2 text-xs text-foreground-secondary">
+    <tr data-multiline={entry.delta.length > 0 ? "" : undefined}>
+      {readOnly ? null : (
+        <td>
+          {selectable ? (
             <input
               type="checkbox"
               checked={selected}
+              aria-label={`Sélectionner ${title}`}
               onChange={(event) => onSelectionChange(event.target.checked)}
             />
-            Sélection
-          </label>
-        ) : null}
-      </header>
-
-      <div
-        className="relative mt-4 overflow-x-auto rounded-control border border-border bg-surface"
-        role="region"
-        aria-label="Détail des champs comparés"
-        tabIndex={0}
-      >
-        <table className="data-table w-full">
-          <thead>
-            <tr>
-              <th>Champ</th>
-              <th>Extraction actuelle</th>
-              <th>Extraction de comparaison</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td className="font-medium">Désignation</td>
-              <td>{formatItemTitle(entry.baseItem)}</td>
-              <td>{formatItemTitle(entry.otherItem)}</td>
-            </tr>
-            <tr>
-              <td className="font-medium">Meta</td>
-              <td>{formatItemMeta(entry.baseItem)}</td>
-              <td>{formatItemMeta(entry.otherItem)}</td>
-            </tr>
-            {entry.delta.map((deltaEntry) => (
-              <tr key={`${entry.key}:${deltaEntry.field}`}>
-                <td className="font-medium">{deltaEntry.label}</td>
-                <td className="text-muted-foreground">
-                  {formatTextValue(deltaEntry.before_value)}
-                </td>
-                <td className="font-semibold text-foreground">
-                  {formatTextValue(deltaEntry.after_value)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </article>
+          ) : null}
+        </td>
+      )}
+      <td>
+        <Badge variant={CHANGE_TYPE_BADGE[entry.changeType]} size="sm">
+          {CHANGE_TYPE_LABELS[entry.changeType]}
+        </Badge>
+      </td>
+      {mode === "inline" ? (
+        <>
+          <th scope="row" className="review-cell-label"><span className="review-diff-text">{title}</span></th>
+          <td data-figure="">{formatQuantity(entry.baseItem ?? entry.otherItem)}</td>
+          <td className="typo-data text-muted-foreground">{formatPage(entry.baseItem ?? entry.otherItem)}</td>
+          <td className="review-diff-wrap"><ChangeList delta={entry.delta} /></td>
+        </>
+      ) : (
+        <>
+          <th scope="row" className="review-cell-label">
+            <span className="review-diff-text">{formatItemTitle(entry.baseItem)}</span>
+            {entry.baseItem ? <ChangedFields delta={entry.delta} side="before" /> : null}
+          </th>
+          <td data-figure="">{formatQuantity(entry.baseItem)}</td>
+          <td className="review-cell-label">
+            <span className="review-diff-text">{formatItemTitle(entry.otherItem)}</span>
+            {entry.otherItem ? <ChangedFields delta={entry.delta} side="after" /> : null}
+          </td>
+          <td data-figure="">{formatQuantity(entry.otherItem)}</td>
+        </>
+      )}
+      <td data-figure="">
+        {formatMatchScore(entry.matchScore)}
+        {/* How the readings were paired: a word of the row, in the meta style. */}
+        {strategy ? <span className="typo-meta block">{strategy}</span> : null}
+      </td>
+    </tr>
   );
 }
 
@@ -343,6 +271,7 @@ export default function TakeoffDiffView({
 }: TakeoffDiffViewProps) {
   const [filter, setFilter] = useState<DiffFilter>("all");
   const [mode, setMode] = useState<DiffMode>("inline");
+  const readOnly = Boolean(readOnlyNote);
 
   const entries = useMemo(() => toUnifiedEntries(compare), [compare]);
 
@@ -406,163 +335,153 @@ export default function TakeoffDiffView({
     [selectedIds, selectableIds]
   );
 
+  const { summary } = compare;
+  const parts = [
+    { label: "Modifications", value: summary.changed, tone: "warning" as const },
+    { label: "Ajouts", value: summary.added, tone: "success" as const },
+    { label: "Suppressions", value: summary.removed, tone: "danger" as const },
+    { label: "Inchangés", value: summary.unchanged, tone: "soft" as const },
+  ];
+
   return (
-    <div className="space-y-4">
-      <Card className="p-card">
-        <h2 className="text-sm font-semibold text-foreground">Résumé des changements</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
-          <div className="rounded-control border border-border bg-surface px-4 py-2">
-            <p className="text-xs text-muted-foreground">Ajouts</p>
-            <p className="text-lg font-semibold text-success">{compare.summary.added}</p>
-          </div>
-          <div className="rounded-control border border-border bg-surface px-4 py-2">
-            <p className="text-xs text-muted-foreground">Suppressions</p>
-            <p className="text-lg font-semibold text-danger">{compare.summary.removed}</p>
-          </div>
-          <div className="rounded-control border border-border bg-surface px-4 py-2">
-            <p className="text-xs text-muted-foreground">Modifications</p>
-            <p className="text-lg font-semibold text-warning">{compare.summary.changed}</p>
-          </div>
-          <div className="rounded-control border border-border bg-surface px-4 py-2">
-            <p className="text-xs text-muted-foreground">Inchanges</p>
-            <p className="text-lg font-semibold text-foreground-secondary">
-              {compare.summary.unchanged}
-            </p>
-          </div>
-          <div className="rounded-control border border-border bg-surface px-4 py-2">
-            <p className="text-xs text-muted-foreground">Total extraction actuelle</p>
-            <p className="text-lg font-semibold text-foreground">
-              {compare.summary.total_base}
-            </p>
-          </div>
-          <div className="rounded-control border border-border bg-surface px-4 py-2">
-            <p className="text-xs text-muted-foreground">Total extraction de comparaison</p>
-            <p className="text-lg font-semibold text-foreground">
-              {compare.summary.total_other}
-            </p>
-          </div>
+    <div className="grid gap-6">
+      <section className="review-card" aria-labelledby="takeoff-diff-summary-title">
+        <div className="review-card-heading">
+          <h2 id="takeoff-diff-summary-title">Résumé des changements</h2>
+          <span className="review-card-fact">
+            <span className="typo-data text-foreground">{summary.total_base}</span> lignes actuelles ·{" "}
+            <span className="typo-data text-foreground">{summary.total_other}</span> comparées
+          </span>
         </div>
-      </Card>
+        <StackedBar label="Répartition des changements" segments={parts} />
+        <ul className="review-facts-line" aria-label="Changements">
+          {parts.map((part) => (
+            <li key={part.label}>
+              <span className="typo-data">{part.value}</span>
+              {part.label}
+            </li>
+          ))}
+        </ul>
+      </section>
 
-      <Card className="p-card">
-        <div className="flex flex-wrap items-center gap-4">
-          <label className="text-xs font-semibold text-muted-foreground" htmlFor="takeoff-diff-filter">
-            Filtre
-          </label>
-          <NativeSelect
-            id="takeoff-diff-filter"
-            size="sm" className="w-[180px]"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value as DiffFilter)}
-          >
-            {FILTER_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </NativeSelect>
-
-          <div className="ml-2 inline-flex overflow-hidden rounded-control border border-border bg-surface">
-            <button
-              type="button"
-              className={`px-4 py-2 text-xs font-semibold ${
-                mode === "inline"
-                  ? "bg-info text-info-foreground"
-                  : "text-muted-foreground hover:bg-muted"
-              }`}
-              onClick={() => setMode("inline")}
+      <section className="review-card" data-flush="" aria-label="Lignes comparées">
+        <div className="review-field-row items-center">
+          <div className="flex items-center gap-2">
+            <label className="text-sm text-muted-foreground" htmlFor="takeoff-diff-filter">
+              Filtre
+            </label>
+            <NativeSelect
+              id="takeoff-diff-filter"
+              size="sm"
+              wrapperClassName="w-auto"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value as DiffFilter)}
             >
-              Vue unifiee
-            </button>
-            <button
-              type="button"
-              className={`border-l border-border px-4 py-2 text-xs font-semibold ${
-                mode === "side-by-side"
-                  ? "bg-info text-info-foreground"
-                  : "text-muted-foreground hover:bg-muted"
-              }`}
-              onClick={() => setMode("side-by-side")}
-            >
-              Cote à côté
-            </button>
+              {FILTER_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </NativeSelect>
           </div>
 
-          {readOnlyNote ? null : (
-            <label className="ml-auto flex items-center gap-2 text-xs text-foreground-secondary">
-              <input
-                type="checkbox"
-                checked={allVisibleSelected}
-                onChange={(event) => toggleVisibleSelection(event.target.checked)}
-                disabled={visibleSelectableIds.length === 0}
-              />
-              Tout sélectionner (visible)
-            </label>
+          <div role="group" aria-label="Présentation" className="journey-view-switch">
+            {MODES.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={mode === option.value}
+                onClick={() => setMode(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+
+          {readOnly ? null : (
+            <div className="review-actions sm:ml-auto">
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  onChange={(event) => toggleVisibleSelection(event.target.checked)}
+                  disabled={visibleSelectableIds.length === 0}
+                />
+                Tout sélectionner (visible)
+              </label>
+              <span className="typo-data text-muted-foreground">
+                Sélection : {selectedIdsArray.length} ligne(s)
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  void onApplySelection?.(selectedIdsArray);
+                }}
+                disabled={!onApplySelection || isApplyingSelection || selectableIds.length === 0}
+              >
+                {isApplyingSelection ? "Application…" : "Appliquer la sélection"}
+              </Button>
+            </div>
           )}
         </div>
 
-        {readOnlyNote ? (
-          <div className="mt-4 text-sm text-foreground-secondary">{readOnlyNote}</div>
-        ) : (
-          <div className="mt-4 flex flex-wrap items-center gap-4">
-            <span className="text-xs text-muted-foreground">
-              Sélection : {selectedIdsArray.length} ligne(s)
-            </span>
-            <button
-              type="button"
-              className={buttonVariants({ variant: "primary" })}
-              onClick={() => {
-                void onApplySelection?.(selectedIdsArray);
-              }}
-              disabled={!onApplySelection || isApplyingSelection || selectableIds.length === 0}
-            >
-              {isApplyingSelection ? "Application…" : "Appliquer la sélection"}
-            </button>
-          </div>
-        )}
+        {readOnlyNote ? <div className="review-note">{readOnlyNote}</div> : null}
 
         {applySelectionError ? (
-          <p className="mt-2 text-sm text-danger">{applySelectionError}</p>
+          <p role="alert" className="review-state text-sm">
+            <StateSign kind="blocking" />
+            {applySelectionError}
+          </p>
         ) : null}
-      </Card>
 
-      <section className="space-y-4">
         {filteredEntries.length === 0 ? (
-          <Card className="p-card text-sm text-muted-foreground">
-            Aucun changement pour ce filtre.
-          </Card>
+          <p className="review-note">Aucun changement pour ce filtre.</p>
         ) : (
-          filteredEntries.map((entry) => {
-            const selectableId = entry.baseItem?.id ?? "";
-            const selected = selectableId.length > 0 && selectedIds.has(selectableId);
-
-            if (mode === "inline") {
-              return (
-                <InlineDiffEntry
-                  key={entry.key}
-                  entry={entry}
-                  selected={selected}
-                  readOnly={Boolean(readOnlyNote)}
-                  onSelectionChange={(nextSelected) => {
-                    if (!selectableId) return;
-                    toggleItemSelection(selectableId, nextSelected);
-                  }}
-                />
-              );
-            }
-
-            return (
-              <SideBySideDiffEntry
-                key={entry.key}
-                entry={entry}
-                selected={selected}
-                readOnly={Boolean(readOnlyNote)}
-                onSelectionChange={(nextSelected) => {
-                  if (!selectableId) return;
-                  toggleItemSelection(selectableId, nextSelected);
-                }}
-              />
-            );
-          })
+          <div className="review-table-scroll" role="region" aria-label="Détail des lignes comparées" tabIndex={0}>
+            <table className="register-table" data-register="synthese">
+              <thead>
+                <tr>
+                  {readOnly ? null : <th scope="col"><span className="sr-only">Sélection</span></th>}
+                  <th scope="col">Changement</th>
+                  {mode === "inline" ? (
+                    <>
+                      <th scope="col">Désignation</th>
+                      <th scope="col" data-figure="">Quantité</th>
+                      <th scope="col">Page</th>
+                      <th scope="col">Champs modifiés</th>
+                    </>
+                  ) : (
+                    <>
+                      <th scope="col">Extraction actuelle</th>
+                      <th scope="col" data-figure="">Quantité</th>
+                      <th scope="col">Extraction de comparaison</th>
+                      <th scope="col" data-figure="">Quantité</th>
+                    </>
+                  )}
+                  <th scope="col" data-figure="">Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredEntries.map((entry) => {
+                  const selectableId = entry.baseItem?.id ?? "";
+                  return (
+                    <DiffRow
+                      key={entry.key}
+                      entry={entry}
+                      mode={mode}
+                      readOnly={readOnly}
+                      selected={selectableId.length > 0 && selectedIds.has(selectableId)}
+                      onSelectionChange={(nextSelected) => {
+                        if (!selectableId) return;
+                        toggleItemSelection(selectableId, nextSelected);
+                      }}
+                    />
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </div>

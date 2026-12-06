@@ -9,7 +9,10 @@
   block-size: 100%;
   inline-size: 100%;
   overflow: hidden;
-  background: var(--surface-subtle);
+  /* The table ground, dotted like squared paper: what a canvas leaves uncovered reads as the work surface. */
+  background-color: var(--workspace-ground);
+  background-image: radial-gradient(var(--workspace-ground-dot) 1px, transparent 1px);
+  background-size: var(--workspace-ground-pitch) var(--workspace-ground-pitch);
 }
 
 /* The canvas keeps its own pointer, scroll and zoom: the workspace never scrolls it. */
@@ -32,10 +35,22 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas:
     "top top top"
-    "start . end"
+    "start notice end"
     "start bottom end";
   gap: var(--workspace-inset);
   padding: var(--workspace-inset);
+  pointer-events: none;
+}
+
+/* The tabs at the start, the strip at the end. When both no longer fit, the strip wraps under the tabs and
+   stays at the end. */
+.topRow {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: top;
+  align-items: start;
+  gap: var(--workspace-inset);
+  min-inline-size: 0;
   pointer-events: none;
 }
 
@@ -51,9 +66,61 @@
   pointer-events: auto;
 }
 
+/* A child that only stacks rows (WorkspaceToolbarStack) leaves the pointer to the canvas between and beside them. */
+.slot > .stack {
+  pointer-events: none;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.stack > * {
+  max-inline-size: 100%;
+  pointer-events: auto;
+}
+
+/* « Plan seul » hides a slot, or the top row when it holds only the tabs: out of the screen and of the tree. */
+:is(.slot, .topRow)[hidden] {
+  display: none;
+}
+
+/* « Plan seul » keeps of the notice slot only what warns, read from one fact: a part marked data-workspace-warns (a
+   toned note, a strip given `warns`), an alert, or what holds one of them. Everything else leaves: what the slot holds
+   directly, and the kit's notes and strips a screen wraps. */
+.root[data-plan-only] .notice > :not([data-workspace-warns], [role="alert"], :has([data-workspace-warns], [role="alert"])),
+.root[data-plan-only] .notice :is(.note, .strip):not([data-workspace-warns], [role="alert"], :has([data-workspace-warns], [role="alert"])) {
+  display: none;
+}
+
+/* The tabs ask for their whole width, so the strip wraps under them before a tab is cut; only tabs wider than the
+   row itself shrink and scroll sideways. */
 .top {
-  grid-area: top;
+  flex: 1 1 auto;
   align-items: start;
+}
+
+.topEnd {
+  flex: none;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+
+/* Centred over the canvas, under the top row: only the notes take the pointer, stacked when there are several. */
+.notice {
+  grid-area: notice;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--workspace-inset);
+}
+
+.notice > * {
+  max-inline-size: 100%;
 }
 
 .start,
@@ -67,9 +134,52 @@
   inline-size: var(--workspace-panel-width-start);
 }
 
+/* --workspace-end-size: the width a screen keeps for a resizable end column (Workspace `endResize`). */
 .end {
+  position: relative;
   grid-area: end;
-  inline-size: var(--workspace-panel-width-end);
+  inline-size: var(--workspace-end-size, var(--workspace-panel-width-end));
+}
+
+/* Beside the plan the end column is as tall as its panels, no taller: its separator runs along them, and under the
+   rest of the column the canvas keeps the pointer. */
+@container (width >= 64rem) {
+  .end {
+    align-self: start;
+    max-block-size: 100%;
+  }
+}
+
+/* Along the end column's start edge, in the gap between it and the canvas: a grip that turns to a Bleu line while
+   it is hovered, dragged or focused. */
+.endSeparator {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(-1 * var(--workspace-inset));
+  inline-size: var(--workspace-inset);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.endSeparator::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: 3px;
+  block-size: 2.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+  translate: -50% -50%;
+}
+
+.endSeparator:is(:hover, :active, :focus-visible)::after {
+  block-size: 100%;
+  background: var(--brand-blue);
+}
+
+.endSeparator:focus-visible {
+  outline: none;
 }
 
 .bottom {
@@ -78,16 +188,120 @@
   justify-content: center;
 }
 
+/* ---------- the corners beside the toolbar: « Plan seul » before it, the assistant's entry after it ----------
+   Three columns: the toolbar centred while the room allows, each corner in the room on its side, which keeps the
+   corner's least width only while the corner shows. A toolbar too wide for the rest scrolls in its own column. */
+.bottom:has(> .corner) {
+  --workspace-corner-min-size: calc(var(--workspace-row-block-size) + 2 * var(--space-1) + 2 * var(--border-width-thin));
+  --workspace-plan-only-room: 0px;
+  --workspace-entry-room: 0px;
+
+  display: grid;
+  grid-template-columns:
+    minmax(var(--workspace-plan-only-room), 1fr)
+    auto
+    minmax(var(--workspace-entry-room), 1fr);
+  column-gap: var(--workspace-inset);
+}
+
+.bottom:has(> .planOnlyRoom) {
+  --workspace-plan-only-room: var(--workspace-corner-min-size);
+}
+
+.bottom:has(> .corner) > :not(.corner) {
+  grid-column: 2;
+  min-inline-size: 0;
+}
+
+/* The room, not its button, spans the column: it lets the pointer through to the canvas. */
+.bottom > .corner {
+  display: flex;
+  min-inline-size: 0;
+  pointer-events: none;
+}
+
+.corner > * {
+  pointer-events: auto;
+}
+
+.planOnlyRoom {
+  grid-column: 1;
+  justify-content: end;
+}
+
+/* A pill as tall as the toolbar, paper and hairline like the parts floating over the plan, its key a mono hint;
+   pressed, in ink like a pressed tool. */
+.planOnlyToggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  block-size: auto;
+  min-block-size: var(--workspace-corner-min-size);
+  min-inline-size: var(--workspace-corner-min-size);
+  padding-inline: var(--space-4);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.planOnlyToggle:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.planOnlyToggle[data-on] {
+  border-color: var(--action-primary);
+  background: var(--action-primary);
+  color: var(--action-primary-foreground);
+}
+
+.planOnlyToggle[data-compact] {
+  padding-inline: 0;
+}
+
+.planOnlyToggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.planOnlyToggle svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+/* Between 64rem and 80rem the side columns narrow, so the drawing between them keeps a useful width. */
+@container (64rem <= width < 80rem) {
+  .start {
+    inline-size: var(--workspace-panel-width-start-compact);
+  }
+
+  .end {
+    inline-size: var(--workspace-end-size, var(--workspace-panel-width-end-compact));
+  }
+}
+
 /* A workspace narrower than 64rem (a tablet, or a laptop with the shell sidebar open) turns its side panels
    into bottom sheets: side by side above the toolbar, each capped at a share of the height, and collapsed to
-   their heading at first (useWorkspaceNarrow). The sheet rows shrink before the tabs and the toolbar do. */
+   their heading at first (useWorkspaceNarrow). The sheet rows shrink before the tabs and the toolbar do. The
+   notice spans the width under the top row, above the sheets. */
 @container (width < 64rem) {
   .overlay {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) minmax(0, auto) auto;
     grid-template-areas:
       "top top"
-      ". ."
+      "notice notice"
       "start end"
       "bottom bottom";
   }
@@ -97,6 +311,10 @@
     inline-size: auto;
     max-block-size: var(--workspace-sheet-max-block-size);
     justify-content: end;
+  }
+
+  .endSeparator {
+    display: none;
   }
 
   .overlay:not(:has(> .end)) > .start,
@@ -112,11 +330,114 @@
     grid-template-rows: auto minmax(0, 1fr) minmax(0, auto) minmax(0, auto) auto;
     grid-template-areas:
       "top"
-      "."
+      "notice"
       "start"
       "end"
       "bottom";
   }
+
+  /* No keyboard to hint at on a phone: the worded actions keep their room (the key stays announced). */
+  .toolKey {
+    display: none;
+  }
+
+  /* Four worded actions fit a 390px phone without scrolling the toolbar: the words carry them, not the icons. */
+  .toolAction {
+    padding-inline: var(--space-2);
+  }
+
+  .toolAction svg {
+    display: none;
+  }
+}
+
+/* ---------- the assistant's places (only when the dashboard has an assistant) ----------
+   Its entry beside the toolbar, where its place over the canvas exists (from 64rem): under it the header's button
+   opens the assistant, and the toolbar keeps the room. In « Plan seul » the header leaves, so the entry shows. */
+.bottom > .assistantEntry {
+  display: none;
+  grid-column: 3;
+}
+
+.root[data-plan-only] .bottom > .assistantEntry {
+  display: flex;
+}
+
+.root[data-plan-only] .bottom:has(> .assistantEntry) {
+  --workspace-entry-room: var(--workspace-corner-min-size);
+}
+
+/* The chatbox's place over the canvas, from 64rem: under the notes, above the toolbar (or the sheets), between the
+   panels. It holds nothing and takes no pointer: the chatbox lays itself over it (DashboardAssistantWorkspace). */
+.assistantPlace {
+  display: none;
+  pointer-events: none;
+}
+
+@media (width >= 64rem) {
+  .assistantPlace {
+    display: block;
+    grid-area: assistant;
+    min-block-size: 0;
+  }
+
+  .bottom > .assistantEntry {
+    display: flex;
+  }
+
+  .bottom:has(> .assistantEntry) {
+    --workspace-entry-room: var(--workspace-corner-min-size);
+  }
+
+  /* The place takes the free row of each of the frame's three layouts, in the same order and with the same weight as
+     the layouts themselves, so the narrowest frame (a sidebar open beside it) still stacks its sheets. */
+  .overlay:has(> .assistantPlace) {
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "top top top"
+      "start notice end"
+      "start assistant end"
+      "start bottom end";
+  }
+
+  @container (width < 64rem) {
+    .overlay:has(> .assistantPlace) {
+      grid-template-rows: auto auto minmax(0, 1fr) minmax(0, auto) auto;
+      grid-template-areas:
+        "top top"
+        "notice notice"
+        "assistant assistant"
+        "start end"
+        "bottom bottom";
+    }
+  }
+
+  @container (width < 40rem) {
+    .overlay:has(> .assistantPlace) {
+      grid-template-rows: auto auto minmax(0, 1fr) minmax(0, auto) minmax(0, auto) auto;
+      grid-template-areas:
+        "top"
+        "notice"
+        "assistant"
+        "start"
+        "end"
+        "bottom";
+    }
+  }
+}
+
+/* A document that keeps its own frame, laid on the canvas's free area (WorkspaceFreeArea). */
+.freeArea {
+  position: absolute;
+  inset: 0;
+}
+
+.freeAreaContent {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
 }
 
 /* ---------- panel ---------- */
@@ -131,7 +452,8 @@
   background: var(--surface);
   border: var(--border-width-thin) solid var(--border);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-lg);
+  /* « Flottant »: hairline and the medium shadow, as every part laid over the drawing. */
+  box-shadow: var(--shadow-md);
   color: var(--foreground);
   font-size: var(--type-body);
 }
@@ -153,7 +475,8 @@
   min-inline-size: 0;
   margin: 0;
   font-family: var(--font-body-family);
-  font-size: var(--type-body);
+  /* The atelier register's panel title, Geist 13 / 600 (docs/design/registres.md). */
+  font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-snug);
 }
@@ -195,11 +518,42 @@
   rotate: -90deg;
 }
 
+/* A locked panel keeps its state: its heading stays reachable but does not invite a press. */
+.panelToggle[data-disabled] {
+  cursor: not-allowed;
+}
+
+.panelToggle[data-disabled] .panelChevron {
+  opacity: 0.5;
+}
+
 .panelActions {
   display: flex;
   flex: none;
   align-items: center;
   gap: var(--space-1);
+}
+
+/* Why a locked panel stays as it is: one muted line under the heading, whole, wrapping. */
+.panelLocked {
+  flex: none;
+  margin: 0;
+  /* Aligned with the title in its toggle. */
+  padding: 0 calc(var(--space-1) + var(--space-2)) var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-normal);
+  overflow-wrap: anywhere;
+}
+
+.panelCount {
+  flex: none;
+  padding-inline: var(--space-2);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  white-space: nowrap;
 }
 
 .panelBody {
@@ -209,6 +563,162 @@
   overscroll-behavior: contain;
   padding: var(--space-2);
   border-block-start: var(--border-width-thin) solid var(--border-subtle);
+}
+
+/* Pinned under the scrolling body: a decision bar, a previous / next pair. */
+.panelFooter {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-block-start: var(--border-width-thin) solid var(--border-subtle);
+}
+
+.panelFooter[hidden] {
+  display: none;
+}
+
+/* ---------- panel content (workspaceContent) ----------
+   After .panelBody, so `bodyClassName={workspaceContent.body}` replaces its padding. */
+
+.contentBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+/* Content that runs to the panel's edges: side-by-side columns, a register table with its own edge. */
+.contentBodyFlush {
+  padding: 0;
+}
+
+.contentSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.contentSectionTitle {
+  margin: 0;
+  font-family: var(--font-body-family);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-snug);
+}
+
+.contentRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--workspace-row-block-size);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-compact);
+}
+
+/* Data and marks keep their width; the label (the first child after the tick) takes the rest on one line. */
+.contentRow > * {
+  flex: none;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+
+.contentRow > :is(.contentTick + *, :first-child:not(.contentTick)) {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:is(button, a).contentRow {
+  inline-size: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+:is(button, a).contentRow:hover:not(.contentRowSelected) {
+  background: var(--muted);
+}
+
+.contentRow.contentRowSelected {
+  background: var(--secondary);
+}
+
+.contentTick {
+  flex: none;
+  inline-size: 0.75rem;
+  block-size: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--tick-color, var(--muted-foreground));
+}
+
+/* ---------- top strip and notice ---------- */
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  padding: var(--space-1);
+  background: var(--surface);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-md);
+}
+
+.strip:focus-visible {
+  outline-offset: -2px;
+}
+
+.stripLabel {
+  min-inline-size: 0;
+  padding-inline: var(--space-2);
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A heading given as the label keeps the strip's quiet line. */
+.stripLabel > :is(h1, h2, h3) {
+  display: inline;
+  margin: 0;
+  font: inherit;
+}
+
+.note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-inline-size: 100%;
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-md);
+  color: var(--foreground);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-compact);
+}
+
+.note[data-tone="warning"] {
+  background: var(--warning-subtle);
+  border-color: var(--warning-border);
+  color: var(--warning);
+}
+
+.note[data-tone="danger"] {
+  background: var(--danger-subtle);
+  border-color: var(--danger-border);
+  color: var(--danger);
 }
 
 /* ---------- document tabs ---------- */
@@ -233,8 +743,11 @@
   display: flex;
   gap: var(--space-1);
   min-inline-size: 0;
+  margin: 0;
+  padding: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  list-style: none;
   scrollbar-width: thin;
 }
 
@@ -252,7 +765,7 @@
   color: var(--foreground);
 }
 
-.tabItem:has([data-selected]) {
+.tabItem:has(:is([data-selected], [aria-current="page"])) {
   background: var(--secondary);
   color: var(--foreground);
 }
@@ -277,8 +790,14 @@
   outline-offset: -2px;
 }
 
-.tab[data-selected] {
+.tab:is([data-selected], [aria-current="page"]) {
   font-weight: var(--font-weight-medium);
+}
+
+/* WorkspaceNav: the screens of a tool, as links drawn like the document tabs. */
+a.tab {
+  min-block-size: 2rem;
+  text-decoration: none;
 }
 
 .tabLabel {
@@ -304,7 +823,7 @@
   background: var(--surface);
   border: var(--border-width-thin) solid var(--border);
   border-radius: var(--radius-card);
-  box-shadow: var(--shadow-lg);
+  box-shadow: var(--shadow-md);
 }
 
 .toolGroup {
@@ -333,7 +852,14 @@
   color: var(--foreground);
 }
 
-.tool[data-pressed] {
+/* The pressed tool is ink: the active tool of a group, or a tool button the screen marks pressed. */
+.tool:is([data-pressed], [aria-pressed="true"]) {
+  background: var(--action-primary);
+  color: var(--action-primary-foreground);
+}
+
+/* A tool that opens a panel is a disclosure, not a toggle: ink too while its panel is open. */
+.tool[aria-expanded="true"] {
   background: var(--action-primary);
   color: var(--action-primary-foreground);
 }
@@ -349,6 +875,71 @@
   pointer-events: none;
 }
 
+/* WorkspaceToolAction: a worded action of the toolbar (« Passer »), its key as a mono hint; the screen's primary
+   one in ink. */
+.toolAction {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 2.25rem;
+  padding-inline: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.toolAction:hover {
+  background: var(--muted);
+}
+
+.toolAction[data-primary] {
+  background: var(--action-primary);
+  color: var(--action-primary-foreground);
+}
+
+.toolAction[data-primary]:hover {
+  background: var(--action-primary-hover);
+}
+
+.toolAction[data-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.toolAction svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+  pointer-events: none;
+}
+
+.toolKey {
+  padding-inline: var(--space-1);
+  border: var(--border-width-thin) solid currentColor;
+  border-radius: var(--radius-tag);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-micro);
+  font-weight: var(--font-weight-regular);
+  opacity: 0.7;
+}
+
+/* WorkspaceToolbarText: a reading between tools, « Page 2 / 5 ». */
+.toolbarText {
+  flex: none;
+  padding-inline: var(--space-2);
+  color: var(--muted-foreground);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-2xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .toolbarSeparator {
   flex: none;
   align-self: stretch;
@@ -362,18 +953,27 @@
     min-inline-size: 2.75rem;
     min-block-size: 2.75rem;
   }
+
+  /* The corners stay as tall as the toolbar of touch-sized tools. */
+  .bottom:has(> .corner) {
+    --workspace-corner-min-size: calc(2.75rem + 2 * var(--space-1) + 2 * var(--border-width-thin));
+  }
 }
 
+/* The brand's pace: 180 ms for a panel, 120 ms for a hover. */
 @media (prefers-reduced-motion: no-preference) {
   .panelChevron {
-    transition: rotate 150ms ease;
+    transition: rotate 180ms ease;
   }
 
   .panelToggle,
+  .planOnlyToggle,
   .tabItem,
-  .tool {
+  .tool,
+  .toolAction,
+  .contentRow {
     transition:
-      background-color 150ms ease,
-      color 150ms ease;
+      background-color 120ms ease,
+      color 120ms ease;
   }
 }

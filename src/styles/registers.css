@@ -1,0 +1,166 @@
+/* The two registers of « Papier & instruments » (docs/design/registres.md): « synthèse » for overview pages,
+   « atelier » for tool screens. Shared text styles and the register table. In the components layer, so a
+   utility class on the same element still wins. */
+
+@layer components {
+  /* Meta line: small monospace capitals above a figure, a table header, a section count. */
+  .typo-meta {
+    font-family: var(--font-mono-family);
+    font-size: var(--font-size-micro);
+    font-weight: var(--font-weight-medium);
+    line-height: var(--line-height-reading);
+    letter-spacing: var(--tracking-widest);
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+
+  /* Data: quantities, references, sources. Tabular, so columns of figures line up. */
+  .typo-data {
+    font-family: var(--font-mono-family);
+    font-size: var(--font-size-2xs);
+    font-feature-settings: "tnum" 1, "zero" 1;
+    font-variant-numeric: tabular-nums slashed-zero;
+  }
+
+  /* ---------- register table ----------
+     <table class="register-table" data-register="atelier">. No outer border: the card around it draws the
+     edge, and --register-table-edge lines the outer columns up with the card's inset. */
+  .register-table {
+    --register-table-edge: var(--space-6);
+    --register-table-row: var(--register-row-synthese);
+    --register-table-head: 2.25rem;
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-compact);
+  }
+
+  .register-table[data-register="atelier"] {
+    --register-table-edge: var(--space-4);
+    --register-table-row: var(--workspace-row-block-size);
+    font-size: var(--font-size-xs);
+  }
+
+  /* 8 px between two cells: half on each side. */
+  .register-table :is(th, td) {
+    padding-block: 0;
+    padding-inline: var(--space-1);
+    text-align: start;
+    white-space: nowrap;
+  }
+
+  .register-table tr > :is(th, td):first-child {
+    padding-inline-start: var(--register-table-edge);
+  }
+
+  .register-table tr > :is(th, td):last-child {
+    padding-inline-end: var(--register-table-edge);
+  }
+
+  /* Column headers only: a row's own header (th scope="row") reads as a body cell. */
+  .register-table thead th {
+    block-size: var(--register-table-head);
+    font-family: var(--font-mono-family);
+    font-size: var(--font-size-micro);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: var(--tracking-widest);
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+
+  .register-table tbody :is(th, td) {
+    block-size: var(--register-table-row);
+    border-block-start: var(--border-width-thin) solid var(--border-subtle);
+  }
+
+  .register-table tbody th {
+    font-weight: inherit;
+  }
+
+  .register-table :is(th, td)[data-figure] {
+    text-align: end;
+  }
+
+  .register-table td[data-figure] {
+    font-family: var(--font-mono-family);
+    font-size: var(--font-size-2xs);
+    font-feature-settings: "tnum" 1, "zero" 1;
+    font-variant-numeric: tabular-nums slashed-zero;
+  }
+
+  /* A table that scrolls inside its card keeps its first or last column in view. The cell paints the card's
+     ground so the scrolled columns pass under it. */
+  .register-table :is(th, td)[data-sticky] {
+    position: sticky;
+    z-index: 1;
+    background: var(--surface);
+  }
+
+  .register-table :is(th, td)[data-sticky="start"] {
+    inset-inline-start: 0;
+  }
+
+  .register-table :is(th, td)[data-sticky="end"] {
+    inset-inline-end: 0;
+  }
+
+  /* The hovered row is lighter than the selected one, so a selection stays visible under the pointer. */
+  @media (hover: hover) {
+    .register-table > tbody > tr:hover > :is(th, td) {
+      background: var(--muted);
+    }
+  }
+
+  /* Selected, or the row the address points to (aria-current): both on Sable. */
+  .register-table > tbody > tr:is([aria-selected="true"], [data-selected], [aria-current="true"]) > :is(th, td) {
+    background: var(--secondary);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .register-table tbody :is(th, td) {
+      transition: background-color 120ms ease;
+    }
+  }
+
+  /* Secondary columns leave before the main text is cut. The table's frame (.register-table-frame) is the container:
+     a cell marked data-fold-below="48" leaves when the frame is narrower than 48rem (also 36 and 60), and what it must
+     not take away shows elsewhere with data-unfold-below of the same value. An unfolding element gets its display back
+     from its own tag, so it carries no display utility. */
+  .register-table-frame {
+    container-type: inline-size;
+    min-inline-size: 0;
+  }
+
+  .register-table [data-unfold-below] {
+    display: none;
+  }
+
+  @container (max-width: 59.99rem) {
+    .register-table [data-fold-below="60"] { display: none; }
+    .register-table [data-unfold-below="60"] { display: revert; }
+  }
+
+  @container (max-width: 47.99rem) {
+    .register-table [data-fold-below="48"] { display: none; }
+    .register-table [data-unfold-below="48"] { display: revert; }
+  }
+
+  @container (max-width: 35.99rem) {
+    .register-table [data-fold-below="36"] { display: none; }
+    .register-table [data-unfold-below="36"] { display: revert; }
+  }
+}
+
+/* The scroller of a register table with columns that stay in view keeps that room free when it brings a cell into view
+   (the keyboard's focus, the browser's search, a link to a row): the cell stops beside the sticky columns, not under
+   them. A sticky column is at its floor when its table scrolls; a table whose floors are wider says so on its scroller
+   with --register-sticky-start and --register-sticky-end. */
+@layer components {
+  :where(:has(> .register-table :is(th, td)[data-sticky="start"])) {
+    scroll-padding-inline-start: var(--register-sticky-start, 12rem);
+  }
+
+  :where(:has(> .register-table :is(th, td)[data-sticky="end"])) {
+    scroll-padding-inline-end: var(--register-sticky-end, 6rem);
+  }
+}

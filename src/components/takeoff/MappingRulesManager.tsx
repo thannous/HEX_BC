@@ -1,5 +1,6 @@
 "use client";
 
+import { Pencil, Power, PowerOff, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 
@@ -9,13 +10,17 @@ import {
 } from "@/components/takeoff/MappingRuleEditor";
 import { useConfirm } from "@/components/feedback/confirm-provider";
 import { LoadingState } from "@/components/layout/loading-state";
-import { PageHeader } from "@/components/layout/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { FieldLabel } from "@/components/ui/field";
+import { CellInput } from "@/components/ui/cell-input";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { OneLine } from "@/components/ui/one-line";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
+import { RegisterPageHeader } from "@/components/ui/register-page-header";
+import { StateSign } from "@/components/ui/state-sign";
 import {
   fetchEstimateAssemblies,
   type EstimateAssemblySummary,
@@ -84,6 +89,10 @@ function toErrorMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
+function assembliesErrorMessage(error: unknown) {
+  return toErrorMessage(error, "Impossible de charger les ouvrages pour l’action « Appliquer un ouvrage ».");
+}
+
 function formatDate(dateIso: string) {
   const parsed = new Date(dateIso);
   if (Number.isNaN(parsed.getTime())) return "-";
@@ -123,6 +132,13 @@ export function MappingRulesManager() {
   const [search, setSearch] = useState("");
   const [editorState, setEditorState] = useState<EditorState | null>(null);
   const [isEditorSubmitting, setIsEditorSubmitting] = useState(false);
+  // Whether the member changed anything in the open editor: a typed rule is not thrown away by Escape or an outside
+  // press without the question below; an untouched editor closes freely.
+  const [editorTouched, setEditorTouched] = useState(false);
+  const [askingDiscard, setAskingDiscard] = useState(false);
+  const [editorError, setEditorError] = useState<string | null>(null);
+  const keepTypingRef = useRef<HTMLButtonElement>(null);
+  const focusBeforeQuestion = useRef<HTMLElement | null>(null);
   const [isReordering, setIsReordering] = useState(false);
   const [busyRuleId, setBusyRuleId] = useState<string | null>(null);
   const [priorityDraftById, setPriorityDraftById] = useState<Record<string, string>>(
@@ -142,6 +158,11 @@ export function MappingRulesManager() {
   useEffect(() => {
     priorityDirtyByIdRef.current = priorityDirtyById;
   }, [priorityDirtyById]);
+
+  // The question takes the focus, so that Enter keeps typing and Tab reaches « Abandonner » next.
+  useEffect(() => {
+    if (askingDiscard) keepTypingRef.current?.focus();
+  }, [askingDiscard]);
 
   const {
     data: rules = EMPTY_RULES,
@@ -283,9 +304,21 @@ export function MappingRulesManager() {
     return Math.max(...sortedRules.map((rule) => rule.priority)) + 10;
   }, [sortedRules]);
 
+  const openEditor = useCallback((next: EditorState) => {
+    setEditorState(next);
+    setEditorTouched(false);
+    setAskingDiscard(false);
+    setEditorError(null);
+    setActionError(null);
+    setSuccessMessage(null);
+  }, []);
+
   const closeEditor = useCallback(() => {
     if (isEditorSubmitting) return;
     setEditorState(null);
+    setEditorTouched(false);
+    setAskingDiscard(false);
+    setEditorError(null);
   }, [isEditorSubmitting]);
 
   const handleEditorSubmit = useCallback(
@@ -293,6 +326,8 @@ export function MappingRulesManager() {
       if (!editorState) return;
 
       setActionError(null);
+      setEditorError(null);
+      setAskingDiscard(false);
       setSuccessMessage(null);
       setIsEditorSubmitting(true);
 
@@ -309,10 +344,12 @@ export function MappingRulesManager() {
         }
 
         setEditorState(null);
+        setEditorTouched(false);
         await mutate();
       } catch (error) {
-        setActionError(
-          toErrorMessage(error, "Impossible d'enregistrer la règle de mapping.")
+        // Said in the dialog, beside the confirmation just pressed: the page behind the backdrop cannot be read.
+        setEditorError(
+          toErrorMessage(error, "Impossible d’enregistrer la règle de mapping.")
         );
       } finally {
         setIsEditorSubmitting(false);
@@ -481,32 +518,36 @@ export function MappingRulesManager() {
     }
   }, [busyRuleId, confirm, isEditorSubmitting, isReordering, mutate]);
 
+  const openCreate = () => openEditor({ mode: "create", rule: null });
+  const askBeforeDiscarding = () => {
+    if (isEditorSubmitting) return;
+    // A second Escape while the question shows keeps the field the member was typing in, not the question's button.
+    if (askingDiscard) return;
+    const active = document.activeElement;
+    focusBeforeQuestion.current = active instanceof HTMLElement ? active : null;
+    setAskingDiscard(true);
+  };
+  const keepTyping = () => {
+    setAskingDiscard(false);
+    focusBeforeQuestion.current?.focus();
+  };
+  const createDisabled = Boolean(editorState) || isEditorSubmitting || isReordering;
+  const ruleCount = `${filteredRules.length} règle${filteredRules.length > 1 ? "s" : ""}${
+    search.trim() ? ` sur ${sortedRules.length}` : ""}`;
+
   return (
-    <div className="animate-fade-in space-y-6">
-      <PageHeader
-        className="mb-0 sm:mb-0"
-        eyebrow="Administration"
+    <div className="space-y-6">
+      <RegisterPageHeader
+        meta="Administration · Métré"
         title="Règles d’enrichissement de l’extraction"
         description="Créez, testez et priorisez les règles d’enrichissement automatique des métrés."
         actions={
           <>
-            <Button
-              variant="primary"
-              onClick={() => {
-                setEditorState({ mode: "create", rule: null });
-                setActionError(null);
-                setSuccessMessage(null);
-              }}
-              disabled={Boolean(editorState) || isEditorSubmitting || isReordering}
-            >
-              Nouvelle règle
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => void mutate()}
-              loading={isRulesRefreshing}
-            >
+            <Button variant="outline" onClick={() => void mutate()} loading={isRulesRefreshing}>
               Actualiser
+            </Button>
+            <Button variant="primary" onClick={openCreate} disabled={createDisabled}>
+              Nouvelle règle
             </Button>
           </>
         }
@@ -521,12 +562,7 @@ export function MappingRulesManager() {
       ) : null}
       {assembliesLoadError ? (
         <Alert variant="danger">
-          <AlertDescription>
-            {toErrorMessage(
-              assembliesLoadError,
-              "Impossible de charger les ouvrages pour l’action « Appliquer un ouvrage »."
-            )}
-          </AlertDescription>
+          <AlertDescription>{assembliesErrorMessage(assembliesLoadError)}</AlertDescription>
         </Alert>
       ) : null}
       {actionError ? (
@@ -540,197 +576,200 @@ export function MappingRulesManager() {
         </Alert>
       ) : null}
 
-      {editorState ? (
-        <MappingRuleEditor
-          key={editorState.mode === "edit" ? editorState.rule.id : "create"}
-          mode={editorState.mode}
-          initialRule={editorState.rule}
-          assemblies={assemblies}
-          defaultPriority={nextCreatePriority}
-          isSubmitting={isEditorSubmitting}
-          onCancel={closeEditor}
-          onSubmit={handleEditorSubmit}
-        />
-      ) : null}
+      <Dialog open={Boolean(editorState)} onOpenChange={(open) => { if (!open) closeEditor(); }}
+        dismissible={!editorTouched && !isEditorSubmitting} onDismissAttempt={askBeforeDiscarding}>
+        {editorState ? (
+          <DialogContent size="lg">
+            <DialogHeader>
+              <DialogTitle className="font-sans text-lg font-semibold">
+                {editorState.mode === "edit" ? "Modifier la règle de mapping" : "Nouvelle règle de mapping"}
+              </DialogTitle>
+              <DialogDescription>
+                Configurez la correspondance de désignation et l’action d’enrichissement.
+              </DialogDescription>
+            </DialogHeader>
+            {assembliesLoadError ? (
+              // Repeated here: the action « Appliquer un ouvrage » offers no work while the list failed to load.
+              <Alert variant="danger">
+                <AlertDescription>{assembliesErrorMessage(assembliesLoadError)}</AlertDescription>
+              </Alert>
+            ) : null}
+            <MappingRuleEditor
+              key={editorState.mode === "edit" ? editorState.rule.id : "create"}
+              mode={editorState.mode}
+              initialRule={editorState.rule}
+              assemblies={assemblies}
+              defaultPriority={nextCreatePriority}
+              isSubmitting={isEditorSubmitting}
+              onCancel={closeEditor}
+              onSubmit={handleEditorSubmit}
+              onEdit={() => setEditorTouched(true)}
+              footerStatus={askingDiscard ? (
+                <div role="alert" className="flex flex-col gap-2">
+                  <p className="m-0 text-sm font-medium text-foreground">Abandonner la règle en cours ?</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button ref={keepTypingRef} size="sm" variant="outline" onClick={keepTyping}>
+                      Continuer la saisie
+                    </Button>
+                    <Button size="sm" variant="danger" onClick={closeEditor}>Abandonner</Button>
+                  </div>
+                </div>
+              ) : editorError ? (
+                <p role="alert" className="m-0 flex min-w-0 items-start gap-2 text-sm text-danger">
+                  <span className="flex h-5 items-center"><StateSign kind="blocking" /></span>
+                  <span className="min-w-0 break-words">{editorError}</span>
+                </p>
+              ) : null}
+            />
+          </DialogContent>
+        ) : null}
+      </Dialog>
 
-      <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border px-card py-section-y">
-          <div className="flex w-full max-w-md flex-col gap-2">
-            <FieldLabel htmlFor="mapping-rules-search">Rechercher</FieldLabel>
+      <RegisterCard
+        flush
+        title="Règles"
+        actions={
+          <div className="w-full sm:w-64">
+            <label htmlFor="mapping-rules-search" className="sr-only">Rechercher</label>
             <Input
               id="mapping-rules-search"
               type="search"
+              size="sm"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Nom, pattern ou action"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+        }
+        footer={
+          <>
+            <p className="typo-meta">
+              {ruleCount} · {isAssembliesLoading ? "ouvrages : chargement…" : `${assemblies.length} ouvrage(s)`}
+            </p>
             <Button
               variant="outline"
               onClick={() => void handleSaveOrder()}
               disabled={!hasPriorityChanges || isEditorSubmitting}
               loading={isReordering}
             >
-              Enregistrer l&apos;ordre
+              Enregistrer l’ordre
             </Button>
-            <span className="text-xs text-muted-foreground">
-              {isAssembliesLoading ? "Ouvrages : chargement…" : `${assemblies.length} ouvrage(s)`}
-            </span>
-          </div>
-        </div>
-
+          </>
+        }
+      >
         {isRulesLoading ? (
           <LoadingState label="Chargement des règles de mapping…" />
+        ) : filteredRules.length === 0 ? (
+          <p className="border-t border-border-subtle px-6 py-12 text-center text-sm text-muted-foreground">
+            Aucune règle de mapping.
+          </p>
         ) : (
-          <div
-            className="table-scroll"
-            role="region"
-            aria-label="Règles de mapping"
-            tabIndex={0}
-          >
-            <table className="data-table">
+          <RegisterTableScroll label="Règles de mapping">
+            <table className="register-table" data-register="synthese">
               <thead>
                 <tr>
-                  <th>Priorité</th>
-                  <th>État</th>
-                  <th>Nom</th>
-                  <th>Match</th>
-                  <th>Action</th>
-                  <th>Créée le</th>
-                  <th>Opérations</th>
+                  <th scope="col" data-sticky="start">Priorité</th>
+                  <th scope="col">État</th>
+                  <th scope="col">Nom</th>
+                  <th scope="col">Match</th>
+                  <th scope="col">Action</th>
+                  <th scope="col">Créée le</th>
+                  <th scope="col" data-sticky="end" className="text-end">Opérations</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredRules.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="py-12 text-center text-muted-foreground">
-                      Aucune règle de mapping.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredRules.map((rule) => {
-                    const draftPriority = priorityDraftById[rule.id] ?? String(rule.priority);
-                    const isBusy = busyRuleId === rule.id;
-                    return (
-                      <tr key={rule.id}>
-                        <td>
-                          <div className="w-[110px]">
-                            <Input
-                              type="number"
-                              size="sm"
-                              min={0}
-                              max={100000}
-                              step={1}
-                              inputMode="numeric"
-                              aria-invalid={priorityErrorById[rule.id] ? true : undefined}
-                              aria-describedby={
-                                priorityErrorById[rule.id] ? `mapping-rule-priority-error-${rule.id}` : undefined
-                              }
-                              aria-label={`Priorité de ${rule.name}`}
-                              value={draftPriority}
-                              onChange={(event) => {
-                                setPriorityDraftById((previous) => ({
-                                  ...previous,
-                                  [rule.id]: event.target.value,
-                                }));
-                                setPriorityDirtyById((previous) => ({
-                                  ...previous,
-                                  [rule.id]: true,
-                                }));
-                                setPriorityErrorById((previous) => {
-                                  if (!previous[rule.id]) return previous;
-                                  const next = { ...previous };
-                                  delete next[rule.id];
-                                  return next;
-                                });
-                              }}
-                              onKeyDown={(event) => {
-                                if (event.key !== "Enter") return;
-                                event.preventDefault();
-                                void handleSaveOrder();
-                              }}
-                              disabled={isBusy || isReordering}
-                            />
-                            {priorityErrorById[rule.id] ? (
-                              <p
-                                id={`mapping-rule-priority-error-${rule.id}`}
-                                className="mt-1 text-micro text-danger"
-                              >
-                                {priorityErrorById[rule.id]}
-                              </p>
-                            ) : null}
-                          </div>
-                        </td>
-                        <td>
-                          <Badge size="sm" variant={rule.is_active ? "success" : "neutral"} dot>
-                            {rule.is_active ? "Active" : "Inactive"}
-                          </Badge>
-                        </td>
-                        <td>
-                          <div className="font-semibold text-foreground">{rule.name}</div>
-                        </td>
-                        <td>
-                          <div className="text-xs uppercase tracking-wide text-muted-foreground">
-                            {MATCH_LABELS[rule.match_type]}
-                          </div>
-                          <div className="mt-1 text-sm text-foreground-secondary">
-                            {rule.match_pattern}
-                          </div>
-                        </td>
-                        <td>
-                          <div className="text-xs uppercase tracking-wide text-muted-foreground">
-                            {ACTION_LABELS[rule.action]}
-                          </div>
-                          <div className="mt-1 text-sm text-foreground-secondary">
-                            {renderActionDetails(rule, assembliesById)}
-                          </div>
-                        </td>
-                        <td>{formatDate(rule.created_at)}</td>
-                        <td>
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`Modifier ${rule.name}`}
-                              onClick={() => {
-                                setEditorState({ mode: "edit", rule });
-                                setActionError(null);
-                                setSuccessMessage(null);
-                              }}
-                              disabled={isBusy || isEditorSubmitting || isReordering}
-                            >
-                              Modifier
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`${rule.is_active ? "Désactiver" : "Activer"} ${rule.name}`}
-                              onClick={() => void handleToggleActive(rule)}
-                              disabled={isBusy || isEditorSubmitting || isReordering}
-                            >
-                              {rule.is_active ? "Désactiver" : "Activer"}
-                            </Button>
-                            <Button
-                              variant="danger"
-                              size="sm"
-                              aria-label={`Supprimer ${rule.name}`}
-                              onClick={() => void confirmDelete(rule)}
-                              disabled={isBusy || isEditorSubmitting || isReordering}
-                            >
-                              Supprimer
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
+                {filteredRules.map((rule) => {
+                  const draftPriority = priorityDraftById[rule.id] ?? String(rule.priority);
+                  const isBusy = busyRuleId === rule.id;
+                  const rowDisabled = isBusy || isEditorSubmitting || isReordering;
+                  const priorityError = priorityErrorById[rule.id];
+                  const match = `${MATCH_LABELS[rule.match_type]} · ${rule.match_pattern}`;
+                  const action = `${ACTION_LABELS[rule.action]} · ${renderActionDetails(rule, assembliesById)}`;
+                  return (
+                    <tr key={rule.id}>
+                      <td data-sticky="start" className="w-24">
+                        <CellInput
+                          type="number"
+                          min={0}
+                          max={100000}
+                          step={1}
+                          inputMode="numeric"
+                          className="typo-data w-20"
+                          aria-invalid={priorityError ? true : undefined}
+                          aria-describedby={priorityError ? `mapping-rule-priority-error-${rule.id}` : undefined}
+                          aria-label={`Priorité de ${rule.name}`}
+                          value={draftPriority}
+                          onChange={(event) => {
+                            setPriorityDraftById((previous) => ({
+                              ...previous,
+                              [rule.id]: event.target.value,
+                            }));
+                            setPriorityDirtyById((previous) => ({
+                              ...previous,
+                              [rule.id]: true,
+                            }));
+                            setPriorityErrorById((previous) => {
+                              if (!previous[rule.id]) return previous;
+                              const next = { ...previous };
+                              delete next[rule.id];
+                              return next;
+                            });
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key !== "Enter") return;
+                            event.preventDefault();
+                            void handleSaveOrder();
+                          }}
+                          disabled={isBusy || isReordering}
+                        />
+                        {priorityError ? (
+                          <p id={`mapping-rule-priority-error-${rule.id}`} className="pb-1 text-micro text-danger">
+                            {priorityError}
+                          </p>
+                        ) : null}
+                      </td>
+                      <td>
+                        <Badge size="sm" variant={rule.is_active ? "success" : "neutral"}>
+                          {rule.is_active ? "Active" : "Inactive"}
+                        </Badge>
+                      </td>
+                      <td className="max-w-64 font-medium">
+                        <OneLine>{rule.name}</OneLine>
+                      </td>
+                      {/* Read whole, wrapping: a pattern or an action cut to one line is a rule that cannot be checked. */}
+                      <td className="max-w-72 min-w-48 py-1 typo-data break-words whitespace-normal">{match}</td>
+                      <td className="max-w-80 min-w-48 py-1 typo-data break-words whitespace-normal">{action}</td>
+                      <td className="typo-data">{formatDate(rule.created_at)}</td>
+                      <td data-sticky="end">
+                        <div className="flex justify-end gap-1">
+                          <IconButton
+                            label={`Modifier ${rule.name}`}
+                            icon={<Pencil />}
+                            onClick={() => openEditor({ mode: "edit", rule })}
+                            disabled={rowDisabled}
+                          />
+                          <IconButton
+                            label={`${rule.is_active ? "Désactiver" : "Activer"} ${rule.name}`}
+                            icon={rule.is_active ? <PowerOff /> : <Power />}
+                            onClick={() => void handleToggleActive(rule)}
+                            disabled={rowDisabled}
+                          />
+                          <IconButton
+                            label={`Supprimer ${rule.name}`}
+                            icon={<Trash2 />}
+                            onClick={() => void confirmDelete(rule)}
+                            disabled={rowDisabled}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
-          </div>
+          </RegisterTableScroll>
         )}
-      </Card>
+      </RegisterCard>
     </div>
   );
 }

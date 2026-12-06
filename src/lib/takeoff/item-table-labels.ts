@@ -125,3 +125,13 @@ export const formatItemPercent = (percent: number) => `${percentFormat.format(pe
 
 export const formatItemCount = (count: number, one: string, many: string) =>
   `${COUNT_FORMAT.format(count)} ${count > 1 ? many : one}`;
+
+/**
+ * What a change of an entry's scope did, in the history's words: the history lists it so, and the screen that made the
+ * gesture says it so, in place of what it said of the gesture before.
+ */
+export const ITEM_ENTRY_SCOPE_DONE = {
+  attach: "Saisie rattachée au plan",
+  withdraw: "Saisie de l’affaire retirée",
+  replace: "Saisie du plan remplacée",
+} as const;

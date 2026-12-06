@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, Layers } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
+import { TaskDialogContent, TaskOutcome, TaskSection } from "@/components/ui/task-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { callTakeoffApi, isTakeoffApiError, TAKEOFF_READ_REQUEST_TIMEOUT_MS, TAKEOFF_WRITE_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
 import { parseItemTemplateAgentRef } from "@/lib/assistant/item-template-contract";
@@ -75,20 +74,32 @@ function TemplateOptions({ options, selected, onSelect, disabled }: {
   </ul>;
 }
 
+/**
+ * What the list becomes, read first: its count once applied, the postes added beside those of the affaire kept, the
+ * template applied; then each section of the template, line by line, with what happens to it.
+ */
 function TemplatePreview({ preview }: { preview: ItemListTemplatePreview }) {
+  const sectionId = useId();
   const count = preview.sections.reduce((sum, section) => sum + section.lines.filter(line => line.change === "added").length, 0);
+  const kept = preview.retained_count;
+  const total = count + kept;
   return <>
-    <div className="rounded-control border bg-surface-subtle px-4 py-4">
-      <p className="break-words font-semibold">{preview.source.title}</p>
-      <p className="text-sm text-muted-foreground">{preview.source.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise"} · Version {preview.source.version}</p>
-      <p className="mt-1 text-sm">{count} poste{count > 1 ? "s" : ""} à ajouter · {preview.retained_count} poste{preview.retained_count > 1 ? "s" : ""} de l’affaire à conserver</p>
-    </div>
-    {preview.sections.map((section, index) => <section key={index} aria-label={section.title} className="space-y-1">
-      <h3 className="break-words font-semibold">{section.title}</h3>
-      <ul className="divide-y border-y">
+    <TaskOutcome label="Ce que devient la liste des postes"
+      figure={{ label: "Liste après application", value: String(total), unit: total > 1 ? "postes" : "poste",
+        note: `${count} poste${count > 1 ? "s" : ""} à ajouter · ${kept} poste${kept > 1 ? "s" : ""} de l’affaire à conserver` }}
+      segments={[{ value: count, tone: "ink", label: "À ajouter" }, { value: kept, tone: "soft", label: "Conservés" }]}
+      barLabel="Postes ajoutés et conservés"
+      details={[
+        // Whole, wrapping: before confirming, the member reads which template is applied.
+        { term: "Gabarit", value: <span className="break-words">{preview.source.title}</span>, mono: false },
+        { term: "Origine", value: preview.source.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise", mono: false },
+        { term: "Version", value: String(preview.source.version) },
+      ]} />
+    {preview.sections.map((section, index) => <TaskSection key={index} id={`${sectionId}-${index}`} title={section.title}>
+      <ul className="divide-y divide-border-subtle border-y border-border-subtle text-sm">
         {section.lines.map((line, i) => <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 py-2">
           <span className="min-w-0 break-words">{line.label}</span>
-          <span className="text-right text-muted-foreground">{line.unit ?? "Unité à préciser"}</span>
+          <span className={line.unit ? "typo-data text-right" : "text-right text-muted-foreground"}>{line.unit ?? "Unité à préciser"}</span>
           <span className="col-span-2 text-xs text-muted-foreground">
             {line.ambiguous_match ? "Plusieurs correspondances possibles. Ce poste sera ajouté séparément."
               : line.change === "added" ? "À ajouter" : line.change === "unit_conflict"
@@ -97,7 +108,7 @@ function TemplatePreview({ preview }: { preview: ItemListTemplatePreview }) {
           </span>
         </li>)}
       </ul>
-    </section>)}
+    </TaskSection>)}
   </>;
 }
 
@@ -123,6 +134,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
   const busy = useRef(false);
   const intent = useRef<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const noteId = useId();
   const personal = options?.filter(option => option.source.kind === "personal") ?? [];
   const company = options?.filter(option => option.source.kind === "company") ?? [];
   const selected = (tab === "personal" ? personal : company).find(option => keyOf(option.source) === selectedKey);
@@ -250,19 +262,40 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
   const view = useMemo(() => ({ open: (request: TakeoffToolTemplateRequest) => agentOpen.current(request) }), []);
   useTakeoffToolView("templates", view);
 
-  return <div className="space-y-2">
+  return <div className="flex flex-wrap items-center gap-2">
     <Dialog open={open} onOpenChange={openChange}>
-      <DialogTrigger render={<Button type="button" variant="outline" leftIcon={<Layers aria-hidden="true" />} />}>Appliquer un gabarit</DialogTrigger>
-      <DialogContent size="lg" className="overflow-hidden" showCloseButton={!pending}>
-        {uiAgent && <UiAgentBridge />}
-        <DialogHeader>
-          <DialogTitle ref={heading} tabIndex={-1}>{preview ? "Aperçu de l’application" : "Appliquer un gabarit"}</DialogTitle>
-          <DialogDescription>{preview
-            ? "Vérifiez les postes et les unités avant de confirmer. Les mesures, corrections et preuves de l’affaire sont conservées."
-            : "Choisissez les postes à reprendre dans cette affaire."}</DialogDescription>
-        </DialogHeader>
-        <DialogBody className="overflow-y-auto overscroll-contain py-1">
-          {error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
+      <DialogTrigger render={<Button type="button" variant="outline" size="sm" leftIcon={<Layers aria-hidden="true" />} />}>Appliquer un gabarit</DialogTrigger>
+      {/* The choice is described by what it asks, the preview by what the list becomes (its TaskOutcome). Before the
+          confirmation, the footer's reassurance says what to check and what is kept, and describes the confirmation; a
+          refusal or a lost answer takes its place. The assistant's refused request is said in the body, where it opened. */}
+      <TaskDialogContent showCloseButton={!pending} titleRef={heading}
+        title={preview ? "Aperçu de l’application" : "Appliquer un gabarit"}
+        meta={preview
+          ? <span className="min-w-0 break-words">{`${preview.source.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise"} · ${preview.source.title}`}</span>
+          : <DialogDescription className="m-0">Choisissez les postes à reprendre dans cette affaire.</DialogDescription>}
+        bodyLabel={preview ? "Postes du gabarit" : "Gabarits proposés"}
+        footerNoteId={noteId}
+        footerReassurance={preview
+          ? "Vérifiez les postes et les unités avant de confirmer. Les mesures, corrections et preuves de l’affaire sont conservées."
+          : undefined}
+        footerAlert={error ? <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert> : undefined}
+        actions={<>
+          <Button type="button" variant="ghost" disabled={pending} onClick={() => openChange(false)}>Annuler</Button>
+          {preview && <Button type="button" variant="outline" disabled={pending} onClick={() => {
+            setPreview(null);
+            setFromAgent(false);
+            setAgentNotice("");
+            setError("");
+            intent.current = null;
+            requestAnimationFrame(() => heading.current?.focus());
+          }}>Retour aux gabarits</Button>}
+          <Button type="button" disabled={!selected} loading={pending} onClick={() => void submit()}
+            aria-describedby={preview ? noteId : undefined}
+            data-agent-confirm={preview ? "Applique le gabarit à la liste des postes de l’affaire" : undefined}>
+            {preview ? "Confirmer l’application" : "Voir l’aperçu"}
+          </Button>
+        </>}>
+          {uiAgent && <UiAgentBridge />}
           {agentNotice && <p role="status" className="text-sm">Demande de l’assistant refusée : {agentNotice}</p>}
           {preview && fromAgent && <p className="text-sm text-muted-foreground">
             Aperçu ouvert à la demande de l’assistant. Rien n’est appliqué avant votre confirmation.
@@ -290,23 +323,7 @@ export function ApplyItemTemplateDialog({ projectId, options, unavailable = [], 
                   : <p className="text-muted-foreground">Le gabarit d’entreprise est indisponible.</p>}
               </TabsContent>
             </Tabs>}
-        </DialogBody>
-        <DialogFooter>
-          <Button type="button" variant="ghost" disabled={pending} onClick={() => openChange(false)}>Annuler</Button>
-          {preview && <Button type="button" variant="outline" disabled={pending} onClick={() => {
-            setPreview(null);
-            setFromAgent(false);
-            setAgentNotice("");
-            setError("");
-            intent.current = null;
-            requestAnimationFrame(() => heading.current?.focus());
-          }}>Retour aux gabarits</Button>}
-          <Button type="button" disabled={!selected} loading={pending} onClick={() => void submit()}
-            data-agent-confirm={preview ? "Applique le gabarit à la liste des postes de l’affaire" : undefined}>
-            {preview ? "Confirmer l’application" : "Voir l’aperçu"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      </TaskDialogContent>
     </Dialog>
     {notice && <p role="status" className="text-sm">{notice}</p>}
   </div>;

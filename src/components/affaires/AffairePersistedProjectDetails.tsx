@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { Building2, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 
 import { updateAffaireProjectMetadataAction } from "@/app/dashboard/affaires/_actions/project";
 import {
@@ -12,6 +12,7 @@ import {
   type AffaireSiteContactDraft,
 } from "@/components/affaires/AffaireProjectDetailsCard";
 import { ProjectIconPicker, type ProjectIconKey } from "@/components/affaires/ProjectIconPicker";
+import { JourneyPageHeader, type JourneyStageLabel } from "@/components/journey/JourneyPage";
 import { Button } from "@/components/ui/button";
 import type { AffaireSiteContact } from "@/lib/affaires/site-contacts";
 import { useToast } from "@/components/feedback/toast-provider";
@@ -26,8 +27,16 @@ type AffairePersistedProjectDetailsProps = {
   /** Toolbar slot rendered below the project details (e.g. ActionBar) */
   toolbar?: React.ReactNode;
   compact?: boolean;
+  /** The affaire's current stage, the tag beside the compact heading's title. */
+  stage?: JourneyStageLabel;
+  /** One muted line under the compact heading's title: the version and its state. */
   headingContext?: React.ReactNode;
 };
+
+/** « Affaire · reference · client »: the meta line of an affaire's pages, with what the fiche holds. */
+export function affaireMetaLine(values: Pick<AffaireProjectDetailsValues, "reference" | "clientName">) {
+  return ["Affaire", values.reference.trim(), values.clientName.trim()].filter(Boolean).join(" · ");
+}
 
 function validateProjectName(value: string) {
   const trimmed = value.trim();
@@ -62,6 +71,7 @@ export function AffairePersistedProjectDetails({
   editPortalTarget,
   toolbar,
   compact = false,
+  stage,
   headingContext,
 }: Readonly<AffairePersistedProjectDetailsProps>) {
   const toast = useToast();
@@ -141,15 +151,16 @@ export function AffairePersistedProjectDetails({
     setMode("view");
   };
 
+  // The fiche's edit form ends with its two actions, in its card's foot.
   const editButtons = mode === "edit" ? (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button variant="ghost" size="lg" onClick={cancel} disabled={isPending}>
+    <>
+      <Button variant="outline" size="lg" onClick={cancel} disabled={isPending}>
         Annuler
       </Button>
       <Button size="lg" onClick={save} loading={isPending}>
         Enregistrer
       </Button>
-    </div>
+    </>
   ) : null;
 
   const card = (
@@ -161,7 +172,7 @@ export function AffairePersistedProjectDetails({
       iconSlot={mode === "edit" ? <ProjectIconPicker value={projectIcon} onChange={setProjectIcon} /> : undefined}
       projectNameError={projectNameError}
       errorMessage={errorMessage}
-      footer={mode === "view" ? toolbar : undefined}
+      footer={mode === "view" ? toolbar : editButtons}
       editHeading={compact ? undefined : savedValues.projectName}
       onEdit={mode === "view" ? () => setMode("edit") : undefined}
       onProjectNameChange={(value) => {
@@ -194,28 +205,22 @@ export function AffairePersistedProjectDetails({
     />
   );
 
-  if (!compact) return <>{editButtons}{card}</>;
-
-  const editor = (
-    <>
-      <div className="mb-4 flex flex-wrap items-center justify-end gap-2 sm:gap-4">
-        {editButtons}
-      </div>
-      {card}
-    </>
-  );
+  if (!compact) return card;
 
   return (
     <>
-      <header className="affaire-compact-heading">
-        <span className="affaire-heading-icon"><Building2 size={30} aria-hidden="true" /></span>
-        <h1>{savedValues.projectName}</h1>
-        {headingContext ? <div className="affaire-heading-context">{headingContext}</div> : null}
-        <Button className={mode === "edit" ? "invisible" : undefined} variant="ghost" onClick={() => setMode("edit")}>
-          <Pencil size={16} aria-hidden="true" />Modifier la fiche
-        </Button>
-      </header>
-      {mode === "edit" && (editPortalTarget ? createPortal(editor, editPortalTarget) : editor)}
+      <JourneyPageHeader
+        meta={affaireMetaLine(savedValues)}
+        title={savedValues.projectName}
+        stage={stage}
+        context={headingContext}
+        actions={
+          <Button className={mode === "edit" ? "invisible" : undefined} variant="outline" size="lg" onClick={() => setMode("edit")}>
+            <Pencil aria-hidden="true" />Modifier la fiche
+          </Button>
+        }
+      />
+      {mode === "edit" && (editPortalTarget ? createPortal(card, editPortalTarget) : card)}
     </>
   );
 }

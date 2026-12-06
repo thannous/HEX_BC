@@ -3,18 +3,26 @@
 import { AFFAIRE_INTAKE_PROCESSING_LABEL } from "@/lib/affaires/intake";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ArrowRight, Check, ChevronDown } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
+import { useDirectionAlertDecision } from "@/components/direction/DirectionAlertDecision";
+import { JourneyPanel } from "@/components/journey/JourneyPage";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { DefinitionList } from "@/components/ui/definition-list";
+import { KeyFigure } from "@/components/ui/key-figure";
+import { NumberedItems, type NumberedItem } from "@/components/ui/numbered-items";
+import { Steps, type StepState } from "@/components/ui/steps";
+import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
 import type { AffaireRegisterSummary } from "@/lib/affaires/register";
 import type { CockpitSurfaceId } from "@/lib/cockpit/suggestions";
+import { formatEUR } from "@/lib/money";
 import { buildPilotageExceptions, type PilotageAction } from "./AffairePilotagePanel.logic";
+import { AffaireDirectionAlertsPanel, directionAlertPoint, SEVERITY_TAGS, useDirectionAlertFocus } from "./AffaireDirectionAlerts";
 import { buildAffaireJourney, type JourneyInput, type JourneyStage } from "./AffaireJourneyPanel.model";
 import { AffaireFinishLineActions } from "./AffaireFinishLineActions";
 import { AffaireOrderDraftsPanel } from "./AffaireOrderDraftsPanel";
 import "@/components/journey/journey.css";
-import "./AffaireJourneyPanel.css";
 
 type Props = JourneyInput & {
   projectId: string;
@@ -23,10 +31,19 @@ type Props = JourneyInput & {
   onOpenSurface?: (surfaceId: CockpitSurfaceId) => void;
   onOpenDocuments?: () => void;
   studyContent?: ReactNode;
-  ghost?: boolean;
   hiddenExceptionIds?: string[];
   workspaceView?: "overview" | "submission";
+  /** The current version's total, shown as the overview's key figure once the estimate has one. */
+  totalHtCents?: number | null;
+  /** The applied margin, given only where the page already shows it (expert mode). */
+  marginPercent?: number | null;
+  /** The direction's takeoff alerts on this affaire: points to handle like the others. */
+  directionAlerts?: DirectionSyntheticAlert[];
+  /** Each new count brings the first alert still to process into view, with the focus (the hub's alerts line). */
+  focusAlertsRequest?: number;
 };
+
+const MARGIN = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 function subscribeHash(callback: () => void) {
   window.addEventListener("hashchange", callback);
@@ -46,12 +63,32 @@ function JourneyLink({ href, children }: { href: string; children: ReactNode }) 
 
 function JourneyAction({ action, onOpenSurface }: { action: PilotageAction; onOpenSurface?: Props["onOpenSurface"] }) {
   if (action.kind === "href") return <JourneyLink href={action.href}>{action.label}</JourneyLink>;
-  return onOpenSurface ? <button className="journey-text-action" onClick={() => onOpenSurface(action.surfaceId)}>{action.label}<ArrowRight size={14} aria-hidden="true" /></button> : null;
+  return onOpenSurface ? <Button variant="link" size="sm" onClick={() => onOpenSurface(action.surfaceId)}>{action.label}<ArrowRight aria-hidden="true" /></Button> : null;
+}
+
+/** The open stage: what to do now in a sentence, its one ink action, then what else it offers. */
+function StageContent({ title, sentence, action, secondary, children }: {
+  title: string;
+  sentence: ReactNode;
+  action?: ReactNode;
+  secondary?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="affaire-stage">
+      <h3>{title}</h3>
+      <p>{sentence}</p>
+      {action || secondary ? <div className="affaire-stage-actions">{action}{secondary}</div> : null}
+      {children}
+    </div>
+  );
 }
 
 export function AffairePilotagePanel(props: Props) {
-  const { projectId, projectName, intakeWorkspace, registerSummary, currentVersion, onOpenDocuments, onOpenSurface, studyContent, ghost = false } = props;
+  const { projectId, projectName, intakeWorkspace, registerSummary, currentVersion, onOpenDocuments, onOpenSurface, studyContent } = props;
   const hash = useSyncExternalStore(subscribeHash, readHash, emptyHash);
+  const alertDecision = useDirectionAlertDecision();
+  useDirectionAlertFocus(props.workspaceView === "submission" ? [] : props.directionAlerts ?? [], props.focusAlertsRequest ?? 0);
   const journey = buildAffaireJourney({ ...props, revealPurchases: hash === "#finish-line-orders" });
   const scope = `${projectId}:${currentVersion?.id ?? "none"}:${journey.current}`;
   const [selection, setSelection] = useState<{ scope: string; hash: string; stage: JourneyStage | null } | null>(null);
@@ -68,75 +105,104 @@ export function AffairePilotagePanel(props: Props) {
   const exceptions = buildPilotageExceptions({ ...props, allowSurfaceActions: Boolean(onOpenSurface) })
     .filter((item) => item.id !== "intake-review" && item.id !== "brief-confirm")
     .filter((item) => item.id !== "missing-pieces" || (registerSummary?.criticalOpenCount ?? 0) === 0);
-  const cadrageExceptions = exceptions.filter((item) => /^(missing|register)/.test(item.id));
   // The hub hides the plan launch its dominant action outranks or already carries
   // (getAffaireHubHiddenPilotageExceptionIds), e.g. behind a client clarification or a revalidation.
   const hiddenExceptionIds = new Set(props.hiddenExceptionIds ?? []);
-  const studyExceptions = exceptions.filter((item) => /^(takeoff|dpgf)/.test(item.id) && !hiddenExceptionIds.has(item.id));
+  const points: NumberedItem[] = [
+    ...exceptions.filter((item) => /^(missing|register)/.test(item.id) || (/^(takeoff|dpgf)/.test(item.id) && !hiddenExceptionIds.has(item.id)))
+      .map((item) => ({
+        id: item.id, title: item.title, sentence: item.summary, tag: SEVERITY_TAGS[item.severity],
+        action: <JourneyAction action={item.action} onOpenSurface={onOpenSurface} />,
+      })),
+    // Every alert of this affaire: its groups are few (one per kind of signal), unlike the direction's portfolio.
+    ...(props.directionAlerts ?? []).map((alert) => directionAlertPoint(alert, alertDecision)),
+  ];
   const documents = intakeWorkspace?.documents ?? [];
   const validPlans = documents.filter((doc) => doc.uploadStatus === "uploaded" && doc.detectedCategory === "plans" && doc.classificationStatus === "classified" && !doc.isBeingDeleted).length;
 
-  function exceptionList(stage: JourneyStage) {
-    const items = stage === "cadrage" ? cadrageExceptions : stage === "etude" ? studyExceptions : [];
-    if (!items.length) return null;
-    return <div className="journey-issues">
-      <div className="journey-issue"><span className={`journey-issue-dot ${items[0].severity === "critical" ? "journey-critical" : ""}`} /><div><strong>{items[0].title}</strong><p>{items[0].summary}</p><JourneyAction action={items[0].action} onOpenSurface={onOpenSurface} /></div></div>
-      {items.length > 1 ? <details><summary>{items.length - 1} autre{items.length > 2 ? "s" : ""} point{items.length > 2 ? "s" : ""} à traiter</summary>{items.slice(1).map((item) => <div className="journey-additional-issue" key={item.id}><strong>{item.title}</strong><p>{item.summary}</p><JourneyAction action={item.action} onOpenSurface={onOpenSurface} /></div>)}</details> : null}
-    </div>;
-  }
-
   function stageContent(stage: JourneyStage) {
-    if (stage === "cadrage" && !intakeWorkspace) return <><h3>Dossier indisponible</h3><p className="journey-description">Rechargez la page pour vérifier les documents et le brief de l&apos;affaire.</p><Button onClick={() => window.location.reload()}>Recharger</Button></>;
-    if (stage === "cadrage") return <>
-      <h3>{documents.length === 0 ? "Documents de l'affaire" : journey.reviewCount ? "Vérifier les documents reçus" : journey.processingCount ? AFFAIRE_INTAKE_PROCESSING_LABEL : journey.briefConfirmed ? "Dossier confirmé" : "Confirmer le brief de l'affaire"}</h3>
-      <p className="journey-description">{journey.reviewCount ? `${journey.reviewCount} pièce${journey.reviewCount > 1 ? "s restent" : " reste"} à classer avant de confirmer le périmètre de l'étude.` : journey.processingCount ? "Le classement se poursuit. Vous pouvez consulter les pièces déjà reçues." : journey.briefConfirmed ? "Le périmètre de l'étude a été confirmé. Les documents restent consultables." : "Relisez les hypothèses, le périmètre et les pièces attendues avant de confirmer le brief."}</p>
-      {onOpenDocuments ? <Button onClick={onOpenDocuments}>Ouvrir les documents<ArrowRight size={14} aria-hidden="true" /></Button> : null}
-      {intakeWorkspace?.briefDraft && !journey.briefConfirmed && journey.reviewCount === 0 && journey.processingCount === 0 ? <div className="mt-4"><JourneyAction action={onOpenSurface ? { kind: "surface", surfaceId: "brief-confirm", label: "Ouvrir le brief" } : { kind: "href", href: "#brief", label: "Consulter le brief" }} onOpenSurface={onOpenSurface} /></div> : null}
-      {exceptionList(stage)}
-    </>;
-    if (stage === "etude") return <>
-      <h3>{props.lineCount > 0 ? "Poursuivre le chiffrage" : "Structurer le devis"}</h3>
-      <p className="journey-description">{props.lineCount > 0 ? `${props.lineCount} ligne${props.lineCount > 1 ? "s" : ""} dans la version courante. Vérifiez les quantités, les prix et les preuves utiles à l'étude.` : "Démarrez en manuel ou choisissez la base du devis selon les pièces du dossier."}</p>
-      <Link href={editHref} className={buttonVariants({ variant: "primary" })}>{currentVersion ? "Reprendre le devis" : "Créer un devis"}<ArrowRight size={14} aria-hidden="true" /></Link>
-      {props.plansError ? <p role="alert" className="journey-description">Les métrés sont indisponibles. Rechargez la page avant de préparer la remise.</p> : null}
-      {studyContent ? <details className="journey-tools"><summary>Choisir la base du devis et les métrés</summary>{studyContent}</details> : null}
-      {exceptionList(stage)}
-    </>;
-    if (stage === "remise") return <>
-      <h3>{journey.accepted ? "Devis accepté par le client" : currentVersion?.status === "archived" ? "Version archivée" : currentVersion?.status === "sent" ? "Devis envoyé au client" : currentVersion?.status === "sending" ? "Envoi à reprendre" : "Préparer la remise du devis"}</h3>
-      <p className="journey-description">{journey.accepted ? "L'accord du client est enregistré sur cette version." : currentVersion?.status === "sent" ? "La réponse du client reste attendue. Retrouvez le document de cette version ci-dessous." : "Vérifiez la validation et les points bloquants, puis préparez le PDF et l'email client."}</p>
+    if (stage === "cadrage" && !intakeWorkspace) return <StageContent title="Dossier indisponible"
+      sentence="Rechargez la page pour vérifier les documents et le brief de l'affaire."
+      action={<Button size="lg" onClick={() => window.location.reload()}>Recharger</Button>} />;
+    if (stage === "cadrage") return <StageContent
+      title={documents.length === 0 ? "Documents de l'affaire" : journey.reviewCount ? "Vérifier les documents reçus" : journey.processingCount ? AFFAIRE_INTAKE_PROCESSING_LABEL : journey.briefConfirmed ? "Dossier confirmé" : "Confirmer le brief de l'affaire"}
+      sentence={journey.reviewCount ? `${journey.reviewCount} pièce${journey.reviewCount > 1 ? "s restent" : " reste"} à classer avant de confirmer le périmètre de l'étude.` : journey.processingCount ? "Le classement se poursuit. Vous pouvez consulter les pièces déjà reçues." : journey.briefConfirmed ? "Le périmètre de l'étude a été confirmé. Les documents restent consultables." : "Relisez les hypothèses, le périmètre et les pièces attendues avant de confirmer le brief."}
+      action={onOpenDocuments ? <Button size="lg" onClick={onOpenDocuments}>Ouvrir les documents<ArrowRight aria-hidden="true" /></Button> : null}
+      secondary={intakeWorkspace?.briefDraft && !journey.briefConfirmed && journey.reviewCount === 0 && journey.processingCount === 0 ? <JourneyAction action={onOpenSurface ? { kind: "surface", surfaceId: "brief-confirm", label: "Ouvrir le brief" } : { kind: "href", href: "#brief", label: "Consulter le brief" }} onOpenSurface={onOpenSurface} /> : null}
+    />;
+    if (stage === "etude") return <StageContent
+      title={props.lineCount > 0 ? "Poursuivre le chiffrage" : "Structurer le devis"}
+      sentence={props.lineCount > 0 ? `${props.lineCount} ligne${props.lineCount > 1 ? "s" : ""} dans la version courante. Vérifiez les quantités, les prix et les preuves utiles à l'étude.` : "Démarrez en manuel ou choisissez la base du devis selon les pièces du dossier."}
+      action={<Link href={editHref} className={buttonVariants({ variant: "primary", size: "lg" })}>{currentVersion ? "Reprendre le devis" : "Créer un devis"}<ArrowRight aria-hidden="true" /></Link>}
+    >
+      {props.plansError ? <p role="alert">Les métrés sont indisponibles. Rechargez la page avant de préparer la remise.</p> : null}
+      {studyContent ? <details className="affaire-stage-tools"><summary>Choisir la base du devis et les métrés</summary>{studyContent}</details> : null}
+    </StageContent>;
+    if (stage === "remise") return <StageContent
+      title={journey.accepted ? "Devis accepté par le client" : currentVersion?.status === "archived" ? "Version archivée" : currentVersion?.status === "sent" ? "Devis envoyé au client" : currentVersion?.status === "sending" ? "Envoi à reprendre" : "Préparer la remise du devis"}
+      sentence={journey.accepted ? "L'accord du client est enregistré sur cette version." : currentVersion?.status === "sent" ? "La réponse du client reste attendue. Retrouvez le document de cette version ci-dessous." : "Vérifiez la validation et les points bloquants, puis préparez le PDF et l'email client."}
+    >
       {journey.canShowOutput ? <AffaireFinishLineActions projectId={projectId} projectName={projectName} currentVersion={currentVersion} finishLineSummary={props.finishLineSummary} /> : null}
-    </>;
+    </StageContent>;
     return currentVersion && journey.showPurchases ? <AffaireOrderDraftsPanel projectId={projectId} currentVersion={currentVersion} allowCreate={Boolean(onOpenSurface) && (journey.accepted || hash === "#finish-line-orders")} refreshSignal={props.finishLineSummary?.readyToOrder} /> : null;
   }
 
   if (props.workspaceView === "submission") {
     return <section className="affaire-journey space-y-6" aria-label="Remise et commandes">
+      {/* The alerts are no less to handle at the remise: the same points, decided in the same way. */}
+      <AffaireDirectionAlertsPanel alerts={props.directionAlerts ?? []} />
       {journey.canShowOutput ? <div className="journey-panel journey-panel-body">{stageContent("remise")}</div> : null}
       {journey.showPurchases ? stageContent("achats") : currentVersion ? <JourneyLink href="#finish-line-orders">{(props.finishLineSummary?.readyToOrder.counts?.totalSupplierLines ?? 0) > 0 ? "Préparer les achats de cette version" : "Consulter les commandes existantes"}</JourneyLink> : null}
     </section>;
   }
 
-  return <section className="affaire-journey" aria-label="Pilotage de l'affaire">
-    <div className="journey-grid"><div className="journey-panel">
-      <header className="journey-panel-heading"><h2>Pilotage de l&apos;affaire</h2><span>{ghost ? "À démarrer" : `Étape ${currentIndex + 1} sur ${journey.stages.length}`}</span></header>
-      {journey.stages.map((stage, index) => {
-        const done = index < currentIndex || (stage.key === "remise" && journey.issued && currentVersion?.status !== "sending");
-        const available = !ghost && (stage.key === "etude" || index <= currentIndex || (stage.key === "achats" && journey.showPurchases));
-        return <div className="journey-stage" key={stage.key}>
-          <button className="journey-stage-heading" aria-expanded={expanded === stage.key && available} aria-controls={`journey-${stage.key}`} disabled={!available} onClick={() => setSelection({ scope, hash, stage: expanded === stage.key ? null : stage.key })}>
-            <span className={`journey-number ${done ? "journey-done" : index === currentIndex ? "journey-current" : ""}`}>{done ? <Check size={16} aria-hidden="true" /> : index + 1}</span>
-            <span><strong>{stage.label}</strong><small>{stage.description}</small></span>
-            <Badge variant={done ? "success" : index === currentIndex ? "info" : "neutral"}>{done ? "Terminé" : stage.key === "achats" && !journey.accepted ? hash === "#finish-line-orders" ? "Préparation" : "Existants" : index === currentIndex && !ghost ? "En cours" : "À venir"}</Badge>
-            {available ? <ChevronDown size={16} className={expanded === stage.key ? "rotate-180" : ""} aria-hidden="true" /> : null}
-          </button>
-          {available && expanded === stage.key ? <div id={`journey-${stage.key}`} className="journey-stage-content">{stageContent(stage.key)}</div> : null}
-        </div>;
-      })}
-    </div><aside className="journey-facts" aria-label="Repères du dossier">
-      <h3>Repères du dossier</h3><dl><div><dt>Documents reçus</dt><dd>{intakeWorkspace ? `${documents.length} pièce${documents.length > 1 ? "s" : ""}` : "Indisponible"}</dd></div><div><dt>Plans confirmés</dt><dd>{intakeWorkspace ? `${validPlans} plan${validPlans > 1 ? "s" : ""}` : "Indisponible"}</dd></div><div><dt>Brief</dt><dd>{!intakeWorkspace ? "Indisponible" : journey.briefConfirmed ? "Confirmé" : intakeWorkspace.briefDraft ? "À confirmer" : "Non renseigné"}</dd></div></dl>
-      {intakeWorkspace?.briefDraft ? <JourneyLink href="#brief">Consulter le brief</JourneyLink> : null}
-      {currentVersion && !journey.showPurchases && (!props.finishLineSummary || props.finishLineSummary.readyToOrder.status === "unavailable") ? <JourneyLink href="#finish-line-orders">Consulter les commandes existantes</JourneyLink> : null}
-    </aside></div>
+  const showTotal = Boolean(currentVersion) && typeof props.totalHtCents === "number" && (props.totalHtCents !== 0 || props.lineCount > 0);
+  return <section className="affaire-journey affaire-pilotage" aria-label="Pilotage de l'affaire">
+    {/* A plain card, not a JourneyPanel: the section already is the « Pilotage de l'affaire » region. */}
+    <div className="journey-panel affaire-pilotage-main">
+      <header className="journey-panel-heading"><h2>Pilotage de l&apos;affaire</h2><span>Étape {currentIndex + 1} sur {journey.stages.length}</span></header>
+      <div className="journey-panel-body"><Steps
+        label="Étapes de l'affaire"
+        mode="expand"
+        open={expanded}
+        onOpenChange={(stage) => setSelection({ scope, hash, stage: stage as JourneyStage | null })}
+        steps={journey.stages.map((stage, index) => {
+          const done = index < currentIndex || (stage.key === "remise" && journey.issued && currentVersion?.status !== "sending");
+          const available = stage.key === "etude" || index <= currentIndex || (stage.key === "achats" && journey.showPurchases);
+          const state: StepState = done ? "done" : index === currentIndex ? "current" : "upcoming";
+          return {
+            id: stage.key,
+            title: stage.label,
+            description: stage.description,
+            state,
+            disabled: !available,
+            end: <Badge variant={done ? "success" : index === currentIndex ? "info" : "neutral"}>{done ? "Terminé" : stage.key === "achats" && !journey.accepted ? hash === "#finish-line-orders" ? "Préparation" : "Existants" : index === currentIndex ? "En cours" : "À venir"}</Badge>,
+            content: available ? stageContent(stage.key) : undefined,
+          };
+        })}
+      /></div>
+    </div>
+    <div className="affaire-pilotage-aside">
+      <JourneyPanel headingId="affaire-pilotage-facts" title="Repères du dossier">
+        <div className="journey-panel-body affaire-pilotage-facts">
+          <DefinitionList items={[
+            { term: "Documents reçus", value: intakeWorkspace ? `${documents.length} pièce${documents.length > 1 ? "s" : ""}` : "Indisponible" },
+            { term: "Plans confirmés", value: intakeWorkspace ? `${validPlans} plan${validPlans > 1 ? "s" : ""}` : "Indisponible" },
+            { term: "Brief", value: !intakeWorkspace ? "Indisponible" : journey.briefConfirmed ? "Confirmé" : intakeWorkspace.briefDraft ? "À confirmer" : "Non renseigné" },
+          ]} />
+          {intakeWorkspace?.briefDraft ? <JourneyLink href="#brief">Consulter le brief</JourneyLink> : null}
+          {currentVersion && !journey.showPurchases && (!props.finishLineSummary || props.finishLineSummary.readyToOrder.status === "unavailable") ? <JourneyLink href="#finish-line-orders">Consulter les commandes existantes</JourneyLink> : null}
+        </div>
+      </JourneyPanel>
+      {showTotal ? <div className="journey-panel journey-panel-body">
+        <KeyFigure label="Total HT" value={formatEUR(props.totalHtCents ?? 0)}
+          note={typeof props.marginPercent === "number" ? `Marge ${MARGIN.format(props.marginPercent)} %` : undefined} />
+      </div> : null}
+      {points.length > 0 ? <JourneyPanel headingId="affaire-pilotage-points" title="Points à traiter" actions={<span>{points.length}</span>}>
+        <div className="journey-panel-body affaire-points">
+          <NumberedItems label="Points à traiter" items={points} />
+        </div>
+      </JourneyPanel> : null}
+    </div>
   </section>;
 }

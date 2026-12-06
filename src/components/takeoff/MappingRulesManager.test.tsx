@@ -1,4 +1,4 @@
-import { cleanup,render,screen,waitFor } from "@testing-library/react";
+import { cleanup,render,screen,waitFor,within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
@@ -193,7 +193,7 @@ describe("MappingRulesManager", () => {
     const priorityInput = await screen.findByLabelText("Priorité de Renommer PVC");
     await user.clear(priorityInput);
     await user.type(priorityInput, "35");
-    await user.click(screen.getByRole("button", { name: "Enregistrer l'ordre" }));
+    await user.click(screen.getByRole("button", { name: "Enregistrer l’ordre" }));
 
     await waitFor(() => {
       expect(
@@ -219,5 +219,103 @@ describe("MappingRulesManager", () => {
     expect(
       screen.queryByText("Impossible de sauvegarder l'ordre des priorités.")
     ).not.toBeInTheDocument();
+  });
+
+  it("says a refused save in the dialog, beside its confirmation, and keeps the rule typed", async () => {
+    const user = userEvent.setup();
+    vi.mocked(updateTakeoffMappingRule).mockRejectedValueOnce(new Error("Pattern déjà utilisé par une autre règle."));
+    renderManager();
+
+    await user.click(await screen.findByRole("button", { name: "Modifier Renommer PVC" }));
+    const dialog = await screen.findByRole("dialog", { name: "Modifier la règle de mapping" });
+    await user.type(within(dialog).getByLabelText("Nom de la règle"), " bis");
+    await user.click(within(dialog).getByRole("button", { name: "Enregistrer la règle" }));
+
+    const refusal = await within(dialog).findByRole("alert");
+    expect(refusal).toHaveTextContent("Pattern déjà utilisé par une autre règle.");
+    // Beside the action: in the same row as the confirmation that was pressed.
+    const confirmation = within(dialog).getByRole("button", { name: "Enregistrer la règle" });
+    expect(refusal.parentElement?.parentElement).toContainElement(confirmation);
+    expect(within(dialog).getByLabelText("Nom de la règle")).toHaveValue("Renommer PVC bis");
+  });
+
+  it("asks before Escape throws a typed rule away, and lets an untouched editor close", async () => {
+    const user = userEvent.setup();
+    renderManager();
+
+    await user.click(await screen.findByRole("button", { name: "Modifier Renommer PVC" }));
+    await screen.findByRole("dialog", { name: "Modifier la règle de mapping" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Modifier Renommer PVC" }));
+    const dialog = await screen.findByRole("dialog", { name: "Modifier la règle de mapping" });
+    const name = within(dialog).getByLabelText("Nom de la règle");
+    await user.type(name, " bis");
+    await user.keyboard("{Escape}");
+
+    const question = await within(dialog).findByRole("alert");
+    expect(question).toHaveTextContent("Abandonner la règle en cours ?");
+    expect(screen.getByRole("dialog", { name: "Modifier la règle de mapping" })).toBeInTheDocument();
+    await user.click(within(question).getByRole("button", { name: "Continuer la saisie" }));
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    expect(name).toHaveFocus();
+    expect(name).toHaveValue("Renommer PVC bis");
+
+    await user.keyboard("{Escape}");
+    await user.click(await within(dialog).findByRole("button", { name: "Abandonner" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(updateTakeoffMappingRule).not.toHaveBeenCalled();
+  });
+
+  // The second review: Escape, Escape again, then « Continuer la saisie » left the focus on the page.
+  it("brings the focus back to the field typed in after a second Escape on the question", async () => {
+    const user = userEvent.setup();
+    renderManager();
+    await user.click(await screen.findByRole("button", { name: "Modifier Renommer PVC" }));
+    const dialog = await screen.findByRole("dialog", { name: "Modifier la règle de mapping" });
+    const name = within(dialog).getByLabelText("Nom de la règle");
+    await user.type(name, " ter");
+    await user.keyboard("{Escape}");
+    const question = await within(dialog).findByRole("alert");
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog", { name: "Modifier la règle de mapping" })).toBeInTheDocument();
+    await user.click(within(question).getByRole("button", { name: "Continuer la saisie" }));
+    expect(name).toHaveFocus();
+    expect(name).toHaveValue("Renommer PVC ter");
+  });
+
+  it("repeats in the dialog that the works could not be loaded", async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchEstimateAssemblies).mockRejectedValue(new Error("Ouvrages indisponibles."));
+    renderManager();
+
+    await user.click(await screen.findByRole("button", { name: "Nouvelle règle" }));
+    const dialog = await screen.findByRole("dialog", { name: "Nouvelle règle de mapping" });
+    expect(await within(dialog).findByText("Ouvrages indisponibles.")).toBeInTheDocument();
+  });
+
+  it("reads a rule's pattern and action whole, never only in a tooltip", async () => {
+    rulesState = [makeRule({
+      id: RULE_A_ID,
+      name: "Renommer PVC",
+      match_pattern: "tube pvc pression diamètre extérieur 110 mm évacuation eaux usées",
+      action: "rename",
+      action_params: { designation: "Tube PVC pression diamètre extérieur 110 mm pour évacuation des eaux usées" },
+    })];
+    renderManager();
+
+    const pattern = await screen.findByText(/tube pvc pression diamètre extérieur 110 mm évacuation eaux usées/);
+    const action = screen.getByText(/Tube PVC pression diamètre extérieur 110 mm pour évacuation des eaux usées/);
+    expect(pattern.closest("[title]")).toBeNull();
+    expect(action.closest("[title]")).toBeNull();
+  });
+
+  it("offers one « Nouvelle règle » when there is no rule yet", async () => {
+    rulesState = [];
+    renderManager();
+
+    expect(await screen.findByText("Aucune règle de mapping.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Nouvelle règle" })).toHaveLength(1);
   });
 });

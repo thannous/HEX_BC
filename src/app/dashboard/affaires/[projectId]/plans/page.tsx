@@ -47,6 +47,7 @@ export default async function AffairePlansPage({ params }: Props) {
           { label: project.name, href: `/dashboard/affaires/${projectId}` },
           { label: "Plans" },
         ]}
+        meta={[project.name, project.reference].filter(Boolean).join(" · ")}
         title="Plans"
         stage="Étude"
         context="Rangez les plans PDF de l’affaire en jeux. L’IA s’en sert pour préparer le métré."

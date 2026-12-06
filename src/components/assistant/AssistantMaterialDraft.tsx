@@ -29,7 +29,7 @@ const FIELDS: ReadonlyArray<MaterialLineField | "quantity"> = [
   { key: "dimension", label: "Dimension", max: 80 },
 ];
 /** The ui controls drawn in the chatbox's colours. */
-const COMPOSER_CONTROLS = "[color-scheme:dark] [--border:var(--workbook-composer-border)] [--input:var(--workbook-composer-border)] [--border-strong:var(--workbook-composer-muted)] [--surface:var(--workbook-composer-surface)] [--surface-subtle:var(--workbook-composer-control)] [--foreground:var(--workbook-composer-text)] [--muted-foreground:var(--workbook-composer-muted)] [--subtle-foreground:var(--workbook-composer-muted)] [--primary:var(--workbook-composer-send)] [--destructive:var(--workbook-composer-text)] [--danger:var(--workbook-composer-text)]";
+const COMPOSER_CONTROLS = "[--border:var(--workbook-composer-border)] [--input:var(--workbook-composer-border)] [--border-strong:var(--workbook-composer-muted)] [--surface:var(--workbook-composer-surface)] [--surface-subtle:var(--workbook-composer-control)] [--foreground:var(--workbook-composer-text)] [--muted-foreground:var(--workbook-composer-muted)] [--subtle-foreground:var(--workbook-composer-muted)] [--primary:var(--workbook-composer-send)] [--destructive:var(--workbook-composer-text)] [--danger:var(--workbook-composer-text)]";
 const control = "h-8 px-2 text-sm";
 /** A select keeps room on its end for its chevron. */
 const selectControl = "h-8 ps-2 pe-8 text-sm";

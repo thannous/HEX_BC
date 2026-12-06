@@ -183,7 +183,7 @@ armyTest("TKPR02 B failed, an answer omitted, a reading cut short: B publishes n
         expect(stored).not.toContain("FICTIONAL_PLAN_MARKER");
         expect(dispatch.calls.map((call) => call.jobId)).toEqual([jobA.id, jobB.id]);
         await app.open(`/dashboard/affaires/${dossier.projectId}/takeoff?request=${jobB.launch_request_id}`);
-        const plan = screen.getByRole("list", "Plans de l’analyse", { exact: true }).getByRole("listitem")
+        const plan = screen.getByRole("table", "Plans de l’analyse", { exact: true }).getByRole("row")
           .filter({ hasText: "plan-b.pdf" });
         await expect(plan.getByText(message, { exact: true })).toBeVisible();
         await recordEvidence(army, `takeoff-poste-rejected-${failure}`, receipt);
@@ -245,7 +245,7 @@ armyTest("TKPR04 les indices provisoires restent hors des totaux et le motif ouv
     await ui.browser.setViewport({ width: 1440, height: 900 });
     await ui.app.open(href);
     await waitForHydration(ui.browser);
-    await row(WC).getByText("2 plans incertains", { exact: true }).click();
+    await row(WC).getByRole("button", "2 plans incertains", { exact: true }).click();
     await expect(row(WC).getByText("Quantité provisoire partielle · 3 u", { exact: true })).toBeVisible();
     await expect(row(WC).getByText("Quantité provisoire partielle · 6 u", { exact: true })).toBeVisible();
     await expect(row(WC).getByText("9 u", { exact: true })).toHaveCount(0);
@@ -264,10 +264,13 @@ armyTest("TKPR04 les indices provisoires restent hors des totaux et le motif ouv
     await ui.browser.setViewport({ width: 390, height: 844 });
     await ui.app.open(`${href}?postePlan=${planA}`);
     await waitForHydration(ui.browser);
+    // In a plan's scope the uncertain plan folds behind its chevron too, so the closed row keeps one line.
+    await row(WC).getByRole("button", "1 plan incertain", { exact: true }).click();
     await expect(row(WC).getByText("Quantité provisoire partielle · 3 u", { exact: true })).toBeVisible();
     await expect(row(ROBINET)).not.toContainText("Diamètre illisible sous la légende R2.");
     await row(ROBINET).getByRole("button", `Détail du poste « ${ROBINET} »`, { exact: true }).click();
     await expect(ui.screen.getByTestId(`poste-detail-${ids[ROBINET]}`)).toContainText("Diamètre illisible sous la légende R2.");
+    await row(ROBINET).getByRole("button", "1 plan incertain", { exact: true }).click();
     await row(ROBINET).getByRole("link", "Vérifier le plan · page 2", { exact: true }).click();
     await expect(ui.screen.getByRole("img", "plan-a.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
     await recordEvidence(ui.army, "poste-uncertain-v3", { calls: 2, viewportWidths: [1440, 390], totals, verifiedPage: 2 });
@@ -320,12 +323,14 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
         const preview = await showTemplatePreview(ui.screen);
         await expect(preview).toContainText("3 postes à ajouter");
         await preview.getByRole("button", "Confirmer l’application", { exact: true }).click();
-        await expect(ui.screen.getByText("Liste enregistrée · révision 1 · 3 postes", { exact: false })).toBeVisible();
+        await expect(ui.screen.getByText("3 postes · révision 1", { exact: false })).toBeVisible();
         const ids = await itemIdsByLabel(first.projectId);
         await ui.app.open(`${takeoff}?poste=${ids[WC]}`);
         await waitForHydration(ui.browser);
-        await expect(ui.screen.getByRole("button", /plan-a.pdf.*À mesurer/)).toBeVisible();
-        await ui.screen.getByRole("button", /plan-b.pdf.*À mesurer/).click();
+        // The item's plans are the tabs of its workshop, each named with its state.
+        const plans = ui.screen.getByRole("tablist", "Plans du poste", { exact: true });
+        await expect(plans.getByRole("tab", /plan-a.pdf.*À mesurer/)).toBeVisible();
+        await plans.getByRole("tab", /plan-b.pdf.*À mesurer/).click();
         await ui.screen.getByRole("button", "Mesurer ce poste", { exact: true }).click();
         const summary = ui.screen.getByRole("dialog", "Mesurer ce poste", { exact: true });
         await expect(summary).toContainText("plan-b.pdf");

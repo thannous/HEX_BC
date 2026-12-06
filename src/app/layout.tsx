@@ -14,8 +14,7 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-/* Editorial serif of the brand system, for titles and figures. Declared on <html>: `:root` tokens
-   (`--font-display-family`) resolve it there. */
+/* Editorial serif of the brand system, for titles and figures. */
 const lora = Lora({
   variable: "--font-lora",
   subsets: ["latin"],
@@ -40,10 +39,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="fr" className={lora.variable}>
-      <body
-        className={`${geist.variable} ${geistMono.variable} antialiased`}
-      >
+    // The three faces' variables are declared on <html>, where the `:root` tokens of tokens.css that read them
+    // (`--font-body-family`, `--font-mono-family`, `--font-display-family`) are computed. Declared lower down (on
+    // <body>), a variable leaves the token that reads it invalid at :root, and the whole page inherits it invalid.
+    <html lang="fr" className={`${geist.variable} ${geistMono.variable} ${lora.variable}`}>
+      <body className="antialiased">
         {process.env.NODE_ENV === "development" ? (
           <Script id="dev-safe-performance-measure" strategy="beforeInteractive">
             {`(() => {

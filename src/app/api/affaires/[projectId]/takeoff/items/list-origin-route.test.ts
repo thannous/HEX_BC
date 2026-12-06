@@ -37,6 +37,16 @@ describe("the takeoff item routes pass the list's origin on when asked", () => {
     expect(vi.mocked(readAffaireItemTable).mock.calls[1][4]).not.toHaveProperty("includeGapUnit");
   });
 
+  // The table's DPGF columns follow it for every reader, the page's tools on or off.
+  it("GET items asks whether the list holds a DPGF quantity for includeDpgfReference=1, without it otherwise", async () => {
+    const read = (query: string) => getItems(new Request(`http://localhost/api/affaires/${PROJECT}/takeoff/items?${query}`),
+      { params: Promise.resolve({ projectId: PROJECT }) });
+    expect((await read("sectionFacet=1&listOrigin=1&includeDpgfReference=1")).status).toBe(200);
+    expect(vi.mocked(readAffaireItemTable).mock.calls[0][4]).toMatchObject({ includeDpgfReference: true });
+    await read("sectionFacet=1&listOrigin=1");
+    expect(vi.mocked(readAffaireItemTable).mock.calls[1][4]).toMatchObject({ includeDpgfReference: false });
+  });
+
   it("GET items/[itemId] asks the line with its origin for listOrigin=1, without it otherwise", async () => {
     const read = (query: string) => getItem(new Request(`http://localhost/api/affaires/${PROJECT}/takeoff/items/${ITEM}?${query}`),
       { params: Promise.resolve({ projectId: PROJECT, itemId: ITEM }) });

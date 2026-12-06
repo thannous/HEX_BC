@@ -1,7 +1,7 @@
 import { apiRequest, recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
-import { fictionalSendPlanPdf, seedItemSendAffaire } from "./poste-send-support";
+import { fictionalSendPlanPdf, posteFigure, seedItemSendAffaire } from "./poste-send-support";
 import { describe, expect, nativeTest as test } from "./native-ui";
 
 describe("Preuve d’un écart DPGF", () => {
@@ -32,6 +32,12 @@ describe("Preuve d’un écart DPGF", () => {
       const table = screen.getByRole("table", "Postes du métré", { exact: true });
       const detail = screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true });
       await expect(table).toBeVisible();
+      // Under about 60rem of card the filters wait behind « Filtres » (takeoff-item-table.css): open them as a person
+      // would; wider, the button is not shown and the filters are.
+      const showFilters = async () => {
+        const toggle = screen.getByRole("region", "Postes du métré", { exact: true }).getByRole("button", /^Filtres\b.*, postes du métré$/);
+        if (await toggle.count() && await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+      };
 
       const timing = await browser.evaluate(async (projectId) => {
         const start = performance.now();
@@ -44,17 +50,21 @@ describe("Preuve d’un écart DPGF", () => {
       await recordEvidence(army, "POSTE-ECART01-items-timing", timing);
       expect(timing).toMatchObject({ status: 200, candidates: 1_000, matches: 2 });
 
+      await showFilters();
       await section.selectOption({ label: "Plomberie (2)" });
       await expect(browser).toHaveURL(/[?&]posteSection=Plomberie(?:&|$)/);
+      await showFilters();
       await gap.selectOption({ label: "À vérifier (> 1 %)" });
       await expect(table.getByRole("row")).toHaveCount(2);
       await detail.click();
 
       const evidence = screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true });
-      await expect(evidence.getByText("Mesuré sur plan : 3 u", { exact: true })).toBeVisible();
-      await expect(evidence.getByText("Prévu à la DPGF : 1 u (réf. 3.1.2)", { exact: true })).toBeVisible();
-      await expect(evidence.getByText("Écart : 2 u de plus (+200 %)", { exact: true })).toBeVisible();
-      await expect(evidence.getByText("Retenu au devis : À décider", { exact: true })).toBeVisible();
+      await expect(evidence.getByRole("heading", label, { exact: true })).toBeVisible();
+      for (const [term, value] of [["Mesuré sur plan", "3 u"], ["Prévu à la DPGF", "1 u (réf. 3.1.2)"],
+        ["Écart", "2 u de plus (+200 %)"], ["Retenu au devis", "À décider"]]) {
+        await expect(posteFigure(browser, term)).toBeVisible();
+        await expect(posteFigure(browser, term)).toHaveText(value);
+      }
       await expect(screen.getByRole("img", "sanitaires.pdf, page 2", { exact: true })).toBeVisible({ timeout: 30_000 });
       const query = async () => new URL(await browser.url()).searchParams;
       expect((await query()).get("poste")).toBe(seeded.items[label]);

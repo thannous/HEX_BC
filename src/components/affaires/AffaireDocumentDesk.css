@@ -1,5 +1,5 @@
 #dashboard-main-content:has(.affaire-document-desk) > div { padding: 0; }
-.affaire-document-desk { height: calc(100dvh - var(--shell-top-offset) - var(--shell-bottom-offset)); display: flex; flex-direction: column; min-height: 0; padding: var(--space-4) var(--space-6) var(--space-6); color: var(--foreground); }
+.affaire-document-desk { height: calc(100dvh - var(--shell-bar-height) - var(--shell-bottom-offset)); display: flex; flex-direction: column; min-height: 0; padding: var(--space-4) var(--space-6) var(--space-6); color: var(--foreground); }
 .affaire-document-desk button, .affaire-document-desk select { cursor: pointer; }
 .affaire-document-desk button:disabled, .affaire-document-desk select:disabled { cursor: default; opacity: .5; }
 .affaire-document-desk :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
@@ -183,7 +183,7 @@
   .document-desk-table-scroll table { min-width: 700px; }
 }
 @media (max-width: 850px) {
-  .affaire-document-desk { height: auto; min-height: calc(100dvh - var(--shell-top-offset) - var(--shell-bottom-offset)); padding: var(--space-4) var(--space-4); }
+  .affaire-document-desk { height: auto; min-height: calc(100dvh - var(--shell-bar-height) - var(--shell-bottom-offset)); padding: var(--space-4) var(--space-4); }
   .document-desk-header { flex-direction: column; }
   .document-desk-header-actions { max-width: none; justify-content: flex-start; }
   .document-desk-columns { grid-template-columns: minmax(0, 1fr); }

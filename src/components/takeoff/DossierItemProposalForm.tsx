@@ -6,15 +6,23 @@ import { prepareDossierItemListAction } from "@/app/dashboard/affaires/_actions/
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
+import { cn } from "@/lib/utils";
 import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { DOSSIER_ITEM_STAGES, type DossierItemProposal, type DossierItemProposalRequest } from "@/lib/takeoff/dossier-item-proposal";
 import { useRefreshItemList } from "./TakeoffItemListActions";
 
-export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId, revision }: {
+/**
+ * Propose the affaire's items from a set of plans, then keep those retained. `ink` when it is the page's next step (the
+ * affaire has no list yet): its proposal, then the validation of the preview, in ink; otherwise one of the list's
+ * actions, in outline. Opened in place in the list's card, on its hairline: no box of its own.
+ */
+export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId, revision, ink = false, className }: {
   projectId: string;
   planSets: { id: string; name: string }[];
   initialPlanSetId?: string;
   revision: number;
+  ink?: boolean;
+  className?: string;
 }) {
   const labelId = useId();
   const refresh = useRefreshItemList(projectId);
@@ -61,10 +69,10 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
   }
 
   return (
-    <section aria-label="Préparer la liste des postes" className="space-y-4 rounded-control border p-4">
+    <section aria-label="Préparer la liste des postes" className={cn("space-y-4", className)}>
       {planSets.length > 0 && (
         <div className="flex flex-wrap items-end gap-2">
-          <div className="space-y-1">
+          <div className="min-w-0 flex-[0_1_24rem] space-y-1">
             <label htmlFor={labelId} className="block text-sm font-medium">Jeu de plans pour la proposition</label>
             <NativeSelect id={labelId} value={planSetId} disabled={Boolean(status)} onChange={(event) => {
               setPlanSetId(event.target.value);
@@ -75,7 +83,7 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
               {planSets.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </NativeSelect>
           </div>
-          <Button type="button" variant={preview ? "outline" : "primary"} disabled={Boolean(status) || !planSetId} onClick={() => {
+          <Button type="button" variant={ink && !preview ? "primary" : "outline"} disabled={Boolean(status) || !planSetId} onClick={() => {
             setPreview(null);
             void submit({ kind: "generate", planSetId });
           }}>
@@ -125,16 +133,16 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
               </fieldset>
             );
           })}
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" disabled={Boolean(status) || retained.size === 0} onClick={() => {
-              const keys = [...retained].sort();
-              void submit({ kind: "accept", ...preview, retained: keys,
-                intentKey: intentKey(JSON.stringify([preview.signature, keys])) });
-            }}>{status === "accept" ? "Validation…" : "Valider les postes retenus"}</Button>
+          <div className="flex flex-wrap justify-end gap-2 border-t border-border-subtle pt-4">
             <Button type="button" variant="outline" disabled={Boolean(status)} onClick={() => {
               setPreview(null);
               setError(null);
             }}>Écarter la proposition</Button>
+            <Button type="button" variant={ink ? "primary" : "outline"} disabled={Boolean(status) || retained.size === 0} onClick={() => {
+              const keys = [...retained].sort();
+              void submit({ kind: "accept", ...preview, retained: keys,
+                intentKey: intentKey(JSON.stringify([preview.signature, keys])) });
+            }}>{status === "accept" ? "Validation…" : "Valider les postes retenus"}</Button>
           </div>
         </div>
       )}

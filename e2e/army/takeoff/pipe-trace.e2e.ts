@@ -60,7 +60,8 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
 
     await app.open(href);
     await waitForHydration(browser);
-    await expect(viewer.getByLabel("Page lue")).toHaveValue(sheet.pageId);
+    // The plan shown is the sheet's page: the shell's status bar says it, as for any document on screen.
+    await expect(screen.getByRole("contentinfo")).toContainText(`p. ${PIPE_SHEET.page}`);
     await expect(ui.locator(map + " g[data-network] line")).toHaveCount(3);
     await start();
     const branchView = await app.screenshot("suivi-conduite-choix-au-te");
@@ -83,6 +84,8 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     await expect.poll(async () => (await history()).length).toBe(1);
     await app.open(href);
     await waitForHydration(browser);
+    // The validated runs live in the workshop's « Réglages et preuves » panel, folded on arrival.
+    await viewer.getByRole("button", "Réglages et preuves", { exact: true }).click();
     const historyPanel = viewer.getByRole("region", "Parcours validés", { exact: true });
     await expect(historyPanel.getByRole("listitem")).toHaveCount(1);
     await expect(historyPanel).toContainText(`EF · ${second} m`);
@@ -122,11 +125,18 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     const href = `/dashboard/affaires/${affaire.projectId}/takeoff/${plan.jobId}/review/targeted`;
     const viewer = screen.getByRole("region", "Lecture vectorielle du plan", { exact: true });
     const panel = viewer.getByRole("region", "Suivi de conduite", { exact: true });
+    // The zones' scales and the validated runs live in the workshop's « Réglages et preuves » panel, folded on arrival;
+    // the trace starts from the plan's toolbar.
+    const settings = viewer.getByRole("button", "Réglages et preuves", { exact: true });
     await app.open(href);
     await waitForHydration(browser);
+    await settings.click();
     await expect(viewer.getByRole("region", "Échelles des zones")).toContainText("DÉTAIL A · 1/50");
     await viewer.getByRole("button", "Zoom avant", { exact: true }).click();
-    await panel.getByRole("button", "Suivre cette conduite").click();
+    // Zoomed in, the detail at the right of the sheet would lie under the « Décision » column: with no line chosen here it
+    // is folded on arrival, its heading alone, and gives the plan back.
+    await expect(viewer.getByRole("button", "Décision", { exact: true })).toHaveAttribute("aria-expanded", "false");
+    await viewer.getByRole("button", "Suivre cette conduite", { exact: true }).click();
     const click = await browser.evaluate(selector => {
       const svg = document.querySelector<SVGSVGElement>(selector)!;
       const frame = [...svg.querySelectorAll("rect")].find(r => r.querySelector("title")?.textContent?.includes("1/50"));
@@ -142,13 +152,18 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
       const matrix = line.getScreenCTM();
       if (!matrix) throw new Error("Détail hors écran.");
       const point = line.getPointAtLength(line.getTotalLength() / 2).matrixTransform(matrix);
+      // No panel of the screen covers the axis: the click reaches the plan's canvas.
+      if (!svg.closest('[role="region"]')?.contains(document.elementFromPoint(point.x, point.y))) throw new Error("Axe ECS couvert par un panneau.");
       return { x: point.x, y: point.y };
     }, map);
     await browser.mouse.move(click.x, click.y);
     await browser.mouse.down();
     await browser.mouse.up();
-    // Cold and hot water are both near the click. The operator chooses the hot-water axis.
-    await panel.getByRole("button", /^Axe \d+ · ECS ·/).click();
+    // Cold and hot water run side by side there: when both are within reach of the click the operator chooses the
+    // hot-water axis; at a size of the plan where the click singles it out, the path is proposed at once.
+    const hotAxis = panel.getByRole("button", /^Axe \d+ · ECS ·/);
+    await expect(hotAxis.or(panel.getByText(/^ECS · .* proposés$/))).toBeVisible();
+    if (await hotAxis.count()) await hotAxis.click();
     await expect(panel).toContainText("6,55 m");
     // The independently dimensioned PDF draws 131 mm of hot water in its 1:50 detail.
     const highlighted = await browser.evaluate(({ selector, paperWidth }) => {
@@ -162,6 +177,8 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     const historyPanel = viewer.getByRole("region", "Parcours validés");
     await expect(historyPanel).toContainText("6,55 m");
     await app.open(href);
+    await waitForHydration(browser);
+    await settings.click();
     await expect(viewer.getByRole("region", "Parcours validés")).toContainText("1/50 · DÉTAIL A");
     const history = await apiRequest<{data: {receipts: PipeTraceReceipt[]}}>(browser, "GET",
       `/api/takeoff/jobs/${plan.jobId}/vector-pages/${sheet.pageId}/pipe-traces`);

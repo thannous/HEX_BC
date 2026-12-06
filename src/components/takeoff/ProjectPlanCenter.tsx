@@ -16,7 +16,7 @@ import {
   JourneyTextLink,
 } from "@/components/journey/JourneyPage";
 import { formatFileSize } from "@/components/takeoff/PlanFileCard";
-import { PlanSetCard } from "@/components/takeoff/PlanSetCard";
+import { PlanSetRows } from "@/components/takeoff/PlanSetCard";
 import { PlanDossierSyncNotice } from "@/components/takeoff/PlanDossierSyncNotice";
 import { PlanSetFormModal } from "@/components/takeoff/PlanSetFormModal";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -29,6 +29,8 @@ import {
 } from "@/lib/takeoff/client";
 import type { CreatePlanSetInput, PlanSetListItem } from "@/lib/takeoff/types";
 
+import "./plan-center.css";
+
 type ProjectPlanCenterProps = {
   projectId: string;
   initialPlanSets?: PlanSetListItem[];
@@ -36,15 +38,46 @@ type ProjectPlanCenterProps = {
   hasTakeoffAnalysis?: boolean;
 };
 
-function SkeletonRow() {
+/** Column headers of the sets' table; the skeleton shows the same ones so the card keeps its shape. */
+function PlanCenterHead() {
   return (
-    <div className="px-4 py-4 sm:px-6" aria-hidden="true">
-      <div className="flex items-center gap-4">
-        <Skeleton className="h-5 w-48 max-w-[60%]" />
-        <Skeleton className="ml-auto h-4 w-24" />
+    <thead>
+      <tr>
+        <th scope="col">Jeu</th>
+        <th scope="col" data-figure>Plans</th>
+        <th scope="col" data-figure className="plan-center-optional">Taille</th>
+        <th scope="col" className="plan-center-optional">Modifié</th>
+        <th scope="col">État</th>
+        <th scope="col"><span className="sr-only">Gestes</span></th>
+      </tr>
+    </thead>
+  );
+}
+
+function PlanCenterSkeleton({ slow }: Readonly<{ slow: boolean }>) {
+  return (
+    <>
+      <p role="status" aria-live="polite" className="plan-center-loading plan-center-note">
+        {slow ? "Le chargement prend plus de temps que prévu…" : "Chargement des jeux de plans…"}
+      </p>
+      <div className="plan-center-table" aria-hidden="true">
+        <table className="register-table plan-center">
+          <PlanCenterHead />
+          <tbody>
+            {[0, 1, 2].map((row) => (
+              <tr key={row}>
+                <td className="plan-center-name"><Skeleton className="h-4 w-48 max-w-full" /></td>
+                <td><Skeleton className="ml-auto h-4 w-12" /></td>
+                <td className="plan-center-optional"><Skeleton className="ml-auto h-4 w-14" /></td>
+                <td className="plan-center-optional"><Skeleton className="h-4 w-20" /></td>
+                <td><Skeleton className="h-4 w-14" /></td>
+                <td><Skeleton className="ml-auto h-4 w-12" /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-      <Skeleton className="mt-4 h-4 w-32" />
-    </div>
+    </>
   );
 }
 
@@ -54,14 +87,15 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
   const {
     data: sets,
     error,
-    isLoading,
     mutate,
   } = useSWR<PlanSetListItem[]>(swrKey, () => fetchPlanSetsForProject(projectId), {
     revalidateOnFocus: false,
     fallbackData: initialPlanSets,
     shouldRetryOnError: false,
   });
-  const isSlowLoading = useDelayedLoadingIndicator(isLoading);
+  // SWR reports a first load even while it shows the server's sets: those are drawn at once, not a skeleton.
+  const waiting = !sets && !error;
+  const isSlowLoading = useDelayedLoadingIndicator(waiting);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -116,7 +150,7 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
   const launchHref = (setId: string) =>
     `${takeoffHref}?launch=1&launchPlanSet=${encodeURIComponent(setId)}`;
 
-  const loaded = !isLoading && !error && sets ? sets : null;
+  const loaded = !error && sets ? sets : null;
   const totalFiles = loaded ? loaded.reduce((acc, s) => acc + s.file_count, 0) : 0;
   const totalSizeBytes = loaded ? loaded.reduce((acc, s) => acc + s.total_size_bytes, 0) : 0;
   // The métré starts from the first set that holds plans; the other sets keep their own link.
@@ -135,22 +169,19 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
           title="Jeux de plans"
           actions={
             loaded?.length ? (
-              <Button variant="outline" size="sm" onClick={openCreateModal}>
-                Créer un jeu de plans
-              </Button>
+              <>
+                <span className="typo-meta">
+                  {loaded.length} {loaded.length === 1 ? "jeu" : "jeux"}
+                </span>
+                <Button variant="outline" className="h-10" onClick={openCreateModal}>
+                  Créer un jeu de plans
+                </Button>
+              </>
             ) : undefined
           }
         >
-          {isLoading ? (
-            <div role="status" aria-live="polite">
-              <p className="px-4 pt-6 text-sm text-muted-foreground sm:px-6">
-                {isSlowLoading
-                  ? "Le chargement prend plus de temps que prévu…"
-                  : "Chargement des jeux de plans…"}
-              </p>
-              <SkeletonRow />
-              <SkeletonRow />
-            </div>
+          {waiting ? (
+            <PlanCenterSkeleton slow={isSlowLoading} />
           ) : error ? (
             <div className="journey-panel-body">
               <Alert variant="danger">
@@ -169,7 +200,7 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
               title="Aucun jeu de plans"
               description="Un jeu de plans regroupe vos fichiers PDF pour le métré. Commencez par en créer un."
               action={
-                <Button variant="primary" onClick={openCreateModal}>
+                <Button variant="primary" className="h-10" onClick={openCreateModal}>
                   Créer mon premier jeu de plans
                   <ArrowRight size={14} aria-hidden="true" />
                 </Button>
@@ -182,7 +213,7 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
                   title="Suivre le métré"
                   description="Une analyse existe déjà pour cette affaire : suivez-la et vérifiez ses quantités dans les métrés. Pour analyser un autre jeu, ouvrez-le ci-dessous."
                   action={
-                    <Link href={takeoffHref} className={buttonVariants({ variant: "primary" })}>
+                    <Link href={takeoffHref} className={buttonVariants({ variant: "primary", className: "h-10" })}>
                       Ouvrir les métrés
                       <ArrowRight size={14} aria-hidden="true" />
                     </Link>
@@ -193,7 +224,7 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
                   title="Analyser les plans"
                   description={`L’IA lit ${readySet.file_count === 1 ? "le plan" : `les ${readySet.file_count} plans`} de « ${readySet.name} » et propose les quantités. Vous les vérifiez avant de les reporter au devis.`}
                   action={
-                    <Link href={launchHref(readySet.id)} className={buttonVariants({ variant: "primary" })}>
+                    <Link href={launchHref(readySet.id)} className={buttonVariants({ variant: "primary", className: "h-10" })}>
                       Préparer le métré
                       <ArrowRight size={14} aria-hidden="true" />
                     </Link>
@@ -205,18 +236,21 @@ export function ProjectPlanCenter({ projectId, initialPlanSets, hasTakeoffAnalys
                   description="Ouvrez un jeu ci-dessous et glissez-y vos PDF : l’IA s’en servira pour préparer le métré."
                 />
               )}
-              <div className="journey-list">
-                {loaded.map((set) => (
-                  <PlanSetCard
-                    key={set.id}
-                    planSet={set}
-                    launchHref={launchHref(set.id)}
-                    deletePlanSetHandler={deletePlanSetAction}
-                    onDeleted={handleSetDeleted}
-                    onFilesChanged={handleFilesChanged}
-                    onUpdated={handleSetUpdated}
-                  />
-                ))}
+              <div className="plan-center-table table-scroll">
+                <table className="register-table plan-center" aria-labelledby="plan-sets-heading">
+                  <PlanCenterHead />
+                  {loaded.map((set) => (
+                    <PlanSetRows
+                      key={set.id}
+                      planSet={set}
+                      launchHref={launchHref(set.id)}
+                      deletePlanSetHandler={deletePlanSetAction}
+                      onDeleted={handleSetDeleted}
+                      onFilesChanged={handleFilesChanged}
+                      onUpdated={handleSetUpdated}
+                    />
+                  ))}
+                </table>
               </div>
             </>
           ) : null}

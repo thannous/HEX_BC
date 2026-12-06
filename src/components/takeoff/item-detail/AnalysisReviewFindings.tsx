@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 
@@ -8,15 +8,31 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { OneLine } from "@/components/ui/one-line";
+import { WorkspacePanel, workspaceContent } from "@/components/workspace";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { fetchUnlistedFinds, sendFindDecision } from "@/lib/takeoff/item-table-client";
 import type { UnlistedFind } from "@/lib/takeoff/unlisted-finds";
 import { FindMeasureDialog, type FindMeasureSelection } from "../item-table/FindMeasureDialog";
-import { FindSource } from "../item-table/UnlistedFinds";
 import { isTakeoffReadRefusal } from "../useTakeoffRequestActivity";
 
 type Editor = { find: UnlistedFind; revision: number; intent: string };
 type PendingMeasure = Omit<FindMeasureSelection, "revisionId"> & { find: UnlistedFind };
+
+/**
+ * Where a find was seen, in the panel's compact form: its plan and page as a link opening that page, then the sentence
+ * that found it on one line (the whole sentence in its title).
+ */
+function FindPlace({ find }: { find: UnlistedFind }) {
+  return (
+    <>
+      <a className="typo-data block w-fit max-w-full truncate text-primary underline underline-offset-2" target="_blank" rel="noreferrer"
+        title={`Voir le plan — page ${find.page}`}
+        href={`/api/takeoff/jobs/${find.jobId}/vector-plans/${find.fileId}#page=${find.page}`}>{find.planName} · page {find.page}</a>
+      {find.evidence ? <OneLine as="p" className="text-xs text-muted-foreground">{find.evidence}</OneLine> : null}
+    </>
+  );
+}
 
 export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, children }: {
   projectId: string;
@@ -26,7 +42,6 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
   children: (findings: ReactNode) => ReactNode;
 }) {
   const router = useRouter();
-  const titleId = useId();
   const { data, error, isLoading, mutate } = useSWR(
     ["unlisted-finds", viewerKey, projectId], () => fetchUnlistedFinds(projectId), { shouldRetryOnError: false },
   );
@@ -101,19 +116,21 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
   }
 
   const findings = finds.length > 0 || pending.length > 0 || isLoading || error || status ? (
-    <section aria-labelledby={titleId} className="shrink-0 space-y-4 border-b border-border bg-surface-subtle p-4">
-      <h2 id={titleId} className="text-sm font-semibold">Ouvrages repérés{finds.length > 0 ? ` (${finds.length})` : ""}</h2>
-      {isLoading ? <p role="status" className="text-sm text-muted-foreground">Chargement des ouvrages repérés…</p> : null}
+    // Folded at first: the items to decide come first; the count says there is more to look at.
+    <WorkspacePanel title="Ouvrages repérés" count={finds.length > 0 ? finds.length : undefined} defaultCollapsed
+      bodyClassName={workspaceContent.body}>
+      {isLoading ? <p role="status" className="text-xs text-muted-foreground">Chargement des ouvrages repérés…</p> : null}
       {error ? <Alert variant="danger">
         Impossible de lire les ouvrages repérés. <Button type="button" size="xs" variant="outline" onClick={() => void mutate()}>Réessayer</Button>
       </Alert> : null}
-      {finds.length > 0 ? <ul className="grid gap-2">
+      {finds.length > 0 ? <ul className="m-0 flex list-none flex-col gap-4 p-0">
         {finds.map((find) => (
-          <li key={find.index} className="space-y-2 rounded-control border border-border bg-surface p-4">
-            <p className="text-sm font-semibold">{find.designation}</p>
-            <FindSource find={find} />
+          <li key={find.index} className="flex min-w-0 flex-col gap-1">
+            {/* Two lines before the cut: the end of a designation (its diameter) is often what sets it apart. */}
+            <p className="line-clamp-2 text-sm font-medium [overflow-wrap:anywhere]" title={find.designation}>{find.designation}</p>
+            <FindPlace find={find} />
             {data?.canWrite ? (
-              <Button type="button" size="sm" variant="outline" disabled={saving || preparing}
+              <Button type="button" size="xs" variant="outline" className="mt-1 w-fit" disabled={saving || preparing}
                 onClick={() => {
                   setAddError("");
                   setStaleEditor(false);
@@ -124,17 +141,19 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
         ))}
       </ul> : null}
       {!denied ? pending.map((entry) => (
-        <div key={entry.intent} className="space-y-2 rounded-control border border-border bg-surface p-4">
-          <p className="text-sm">{entry.find.designation} · Poste ajouté</p>
-          <FindSource find={entry.find} />
-          <Button type="button" size="sm" variant="outline" disabled={saving || preparing}
+        <div key={entry.intent} className="flex min-w-0 flex-col gap-1">
+          <p className="line-clamp-2 text-sm [overflow-wrap:anywhere]" title={`${entry.find.designation} · Poste ajouté`}>
+            {`${entry.find.designation} · Poste ajouté`}
+          </p>
+          <FindPlace find={entry.find} />
+          <Button type="button" size="xs" variant="outline" className="mt-1 w-fit" disabled={saving || preparing}
             onClick={() => void prepareMeasure(entry)}>Poursuivre la mesure</Button>
         </div>
       )) : null}
-      {preparing ? <p role="status" className="text-sm text-muted-foreground">Préparation de la mesure…</p> : null}
+      {preparing ? <p role="status" className="text-xs text-muted-foreground">Préparation de la mesure…</p> : null}
       {measureError ? <Alert variant="danger">{measureError}</Alert> : null}
-      {status ? <p role="status" className="text-sm">{status}</p> : null}
-    </section>
+      {status ? <p role="status" className="text-xs">{status}</p> : null}
+    </WorkspacePanel>
   ) : null;
 
   return <>

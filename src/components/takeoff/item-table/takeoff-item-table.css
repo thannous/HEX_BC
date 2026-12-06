@@ -1,0 +1,79 @@
+/* The table of items on the register table (src/styles/registers.css): what is particular to it only — it spans its
+   card's width, its label column takes the room the others leave, and two columns stay in view when it scrolls. */
+
+/* The panel's body is padded; the table reaches the card's edges and lines its columns up with them itself. Its
+   sticky start is the tick, the label's floor and the card's inset (registers.css keeps it free when scrolling). */
+.takeoff-item-table-scroll { margin-inline: calc(var(--space-6) * -1); --register-sticky-start: 13.5rem; }
+
+/* The filters: one row whose selects share the width. Where six cannot hold on it (about 60rem of card), they fold
+   behind the « Filtres » button, which counts the active ones; at that width and above the button is not needed. */
+.takeoff-item-filters-frame { container-type: inline-size; }
+.takeoff-item-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-4); }
+.takeoff-item-filters > .takeoff-item-filter { flex: 1 1 0; min-inline-size: 7.5rem; }
+.takeoff-item-filters:not([data-open]) { display: none; }
+.takeoff-item-filters[data-open] { margin-block-start: var(--space-4); }
+@container (min-width: 60rem) {
+  .takeoff-item-filters-toggle { display: none; }
+  .takeoff-item-filters:not([data-open]), .takeoff-item-filters[data-open] { display: flex; margin-block-start: 0; }
+}
+
+/* The tick column keeps one width, so the sticky label column knows where to stop beside it. */
+.takeoff-item-table .takeoff-item-check { inline-size: 2.75rem; min-inline-size: 2.75rem; }
+.takeoff-item-table .takeoff-item-check + .takeoff-item-label { inset-inline-start: 2.75rem; }
+
+/* A long heading (« Mesuré sur plan ») may take two lines of its 36px rather than widen its column of short figures. */
+.takeoff-item-table thead th { white-space: normal; line-height: var(--line-height-tight); }
+.takeoff-item-table thead th.takeoff-item-quantity { min-inline-size: 6rem; }
+
+/* The label takes what the other columns leave, down to a readable floor; beyond, the table scrolls in its card. Its
+   two lines fit the row's 44px; what unfolds under it grows the row. */
+.takeoff-item-table .takeoff-item-label { inline-size: 100%; max-inline-size: 0; min-inline-size: 9rem; }
+
+/* The designation is read first and its diameter tells the rows apart: columns said elsewhere fold before it is cut.
+   The table's frame is the container; a cell marked data-fold="1" folds first (« Motifs », whole in the line's detail),
+   data-fold="2" next (« Famille », said by the filters; the unit stays in the entry). What a folded column must not
+   hide shows elsewhere with data-unfold="<rank>". The widths keep about 22rem for the label (a 45-character
+   designation) beside the other columns of each set: data-fold-profile says which (review: tick and entry; dpgf: its
+   two figures). Another table reuses the mechanism with its own profiles and widths. */
+.takeoff-item-table-scroll { container-type: inline-size; }
+.takeoff-item-table [data-unfold] { display: none; }
+@container (max-width: 97.99rem) {
+  .takeoff-item-table[data-fold-profile="review-dpgf"] [data-fold="1"] { display: none; }
+  .takeoff-item-table[data-fold-profile="review-dpgf"] [data-unfold="1"] { display: flex; }
+}
+@container (max-width: 89.99rem) {
+  .takeoff-item-table[data-fold-profile="review-dpgf"] [data-fold="2"] { display: none; }
+  .takeoff-item-table[data-fold-profile="review-dpgf"] [data-unfold="2"] { display: inline-flex; }
+}
+@container (max-width: 86.99rem) {
+  .takeoff-item-table[data-fold-profile="read-dpgf"] [data-fold="1"] { display: none; }
+  .takeoff-item-table[data-fold-profile="read-dpgf"] [data-unfold="1"] { display: flex; }
+}
+@container (max-width: 83.99rem) {
+  .takeoff-item-table[data-fold-profile="review"] [data-fold="1"] { display: none; }
+  .takeoff-item-table[data-fold-profile="review"] [data-unfold="1"] { display: flex; }
+}
+@container (max-width: 75.99rem) {
+  .takeoff-item-table[data-fold-profile="review"] [data-fold="2"] { display: none; }
+  .takeoff-item-table[data-fold-profile="review"] [data-unfold="2"] { display: inline-flex; }
+}
+@container (max-width: 72.99rem) {
+  .takeoff-item-table[data-fold-profile="read"] [data-fold="1"] { display: none; }
+  .takeoff-item-table[data-fold-profile="read"] [data-unfold="1"] { display: flex; }
+}
+
+/* The chosen colour of a selection rings what has the keyboard's focus in the table. */
+.takeoff-item-table :is(a, input[type="checkbox"]):focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+
+/* A line's detail is read, not scanned: it wraps, and keeps the paper's ground. */
+.register-table.takeoff-item-table > tbody > tr.takeoff-item-detail-row > td {
+  block-size: auto;
+  padding-block: var(--space-4);
+  white-space: normal;
+  background: var(--surface);
+}
+
+@media (max-width: 639.98px) {
+  .takeoff-item-table-scroll { margin-inline: calc(var(--space-4) * -1); }
+  .takeoff-item-table { --register-table-edge: var(--space-4); }
+}

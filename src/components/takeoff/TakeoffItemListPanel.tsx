@@ -1,21 +1,32 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 
-import { DossierItemProposalForm } from "@/components/takeoff/DossierItemProposalForm";
 import { ApplyItemTemplateDialog, ItemTemplatesUnavailable } from "@/components/takeoff/ApplyItemTemplateDialog";
-import { JourneyPanel } from "@/components/journey/JourneyPage";
-import { TakeoffItemListAddForm, TakeoffItemListProposalForm } from "@/components/takeoff/TakeoffItemListActions";
+import { TakeoffItemListProposalForm } from "@/components/takeoff/TakeoffItemListActions";
+import { ItemListToolButtons, ItemListTools, ItemListToolSections } from "@/components/takeoff/TakeoffItemListPanelTools";
+import { ClaimTakeoffPageStep } from "@/components/takeoff/TakeoffActivityCenterStep";
+import { Disclosure } from "@/components/ui/disclosure";
+import { OneLine } from "@/components/ui/one-line";
+import { registerColumnTells } from "@/components/ui/register-columns";
+import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
+import { RevealOnHash } from "@/components/ui/reveal-on-hash";
+import { StateSign } from "@/components/ui/state-sign";
 import {
   loadAffaireItemList,
-  loadAffaireItemListSummary,
   type AffaireItemListView,
   type ItemListRevisionOmissions,
   type ItemListViewPoste as Poste,
 } from "@/lib/takeoff/item-list-server";
 import { itemListChangedFacts } from "@/lib/takeoff/item-list-change-facts";
 import type { ItemListPrepareReason } from "@/lib/takeoff/item-list-sources-server";
+import { formatItemCount } from "@/lib/takeoff/item-table-labels";
 import { workbookRowLabel } from "@/lib/imports/row-location";
 import { PARIS_DATE_TIME_FORMAT as dateFormat } from "@/lib/format/fr";
 
+import "./takeoff-item-list-panel.css";
+
+/** The card's anchor: links to the list (« Voir la liste des postes », the analysis's « Préparer la liste des postes »). */
+const CARD_ID = "postes-a-mesurer";
 const PAGE_SIZE = 25;
 const ISSUE_LABELS = {
   missing_mapping: "Correspondance manquante",
@@ -46,6 +57,8 @@ const PREPARE_LABELS: Record<ItemListPrepareReason, string> = {
 const CAUSE_LABELS = { initial: "Première liste", proposal: "Révision acceptée", item_added: "Poste ajouté" };
 const referenceFormat = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 6 });
 type Query = Record<string, string | string[] | undefined>;
+
+const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
 
 /**
  * Where to find a row in its source. A workbook imported since the sheet's own row is stored gives the row of the
@@ -79,6 +92,22 @@ function originText(item: Poste, list: AffaireItemListView, sourceFormat: string
   return `Ajouté${author ? ` par ${author}` : ""} le ${dateFormat.format(new Date(origin.addedAt))}`;
 }
 
+/**
+ * The origin cell, in the words of the list (originText). An item added by hand has no source: the kit's manual sign
+ * stands beside its « Ajouté … ». The others only say where the item comes from, muted.
+ */
+function OriginCell({ item, list, sourceFormat }: { item: Poste; list: AffaireItemListView; sourceFormat: string | undefined }) {
+  const text = originText(item, list, sourceFormat);
+  if (item.origin.kind === "manual") {
+    return (
+      <span className="flex min-w-0 items-center gap-2">
+        <StateSign kind="manual" /><OneLine className="takeoff-item-list-origin">{text}</OneLine>
+      </span>
+    );
+  }
+  return <OneLine className="takeoff-item-list-origin text-muted-foreground">{text}</OneLine>;
+}
+
 function sectionPath(item: Poste) {
   return item.sections.map(({ title }) => title).join(" / ");
 }
@@ -110,19 +139,15 @@ function ChangeLine({ change, sourceFormat }: { change: { kind: "added" | "remov
   );
 }
 
-function SourceLine({ list }: { list: AffaireItemListView }) {
+/** Where the list comes from, as its parts: each a sentence of its own, read on one muted line. */
+function sourceParts(list: AffaireItemListView): ReactNode[] {
   const { sources } = list;
   if (sources.kind === "template") {
     const { template } = sources;
     const by = template.publishedBy ? list.names[template.publishedBy] : null;
-    return (
-      <p className="text-sm">
-        Gabarit {template.title} · version {template.version}
-        {template.publishedAt
-          ? ` publiée le ${dateFormat.format(new Date(template.publishedAt))}${by ? ` par ${by}` : ""}`
-          : " livrée avec l’application"}
-      </p>
-    );
+    return [`Gabarit ${template.title} · version ${template.version}${template.publishedAt
+      ? ` publiée le ${dateFormat.format(new Date(template.publishedAt))}${by ? ` par ${by}` : ""}`
+      : " livrée avec l’application"}`];
   }
   if (sources.kind === "dpgf") {
     const decisions = sources.decisions.status === "applied"
@@ -134,17 +159,18 @@ function SourceLine({ list }: { list: AffaireItemListView }) {
             + "choix enregistrés ne sont plus établis et les titres sont lus tels quels. Confirmez de nouveau l’import "
             + "pour les reprendre."
           : "Import confirmé avant l’enregistrement des choix de structure : les titres sont lus tels quels.";
-    return <><p className="text-sm">DPGF · {sources.filename}</p><p className="text-sm">{decisions}</p></>;
+    return [`DPGF · ${sources.filename}`, decisions];
   }
-  const affaireHref = `/dashboard/affaires/${list.projectId}`;
-  return (
-    <p className="text-sm">
+  return [
+    <>
       {sources.kind === "choose"
         ? "Plusieurs DPGF dans cette affaire : gardez-en une seule pour que la liste en soit tirée."
         : PREPARE_LABELS[sources.reason]}{" "}
-      <Link href={affaireHref} className="underline">Ouvrir le dossier de l’affaire</Link>
-    </p>
-  );
+      <Link href={`/dashboard/affaires/${list.projectId}`} className="text-foreground underline underline-offset-2">
+        Ouvrir le dossier de l’affaire
+      </Link>
+    </>,
+  ];
 }
 
 /** The rows a revision left out of its DPGF, from its own facts: still there once the import or its mapping is gone. */
@@ -153,13 +179,10 @@ function Omissions({ omissions, sourceFormat, label }: {
 }) {
   if (!omissions || (!omissions.exclusions.length && !omissions.decisions)) return null;
   return (
-    <details>
-      <summary className="cursor-pointer text-sm">
-        {label} : {omissions.exclusions.length} ligne{omissions.exclusions.length > 1 ? "s" : ""} écartée
-        {omissions.exclusions.length > 1 ? "s" : ""}, {omissions.decisions} choix de structure appliqué
-        {omissions.decisions > 1 ? "s" : ""}
-      </summary>
-      <ul className="list-disc space-y-1 pl-6 pt-2 text-sm">
+    <Disclosure
+      label={`${label} : ${plural(omissions.exclusions.length, "ligne écartée", "lignes écartées")}, ${plural(omissions.decisions,
+        "choix de structure appliqué", "choix de structure appliqués")}`}>
+      <ul className="list-disc space-y-1 pl-6 text-sm">
         {omissions.exclusions.map((exclusion) => (
           <li key={exclusion.rowIndex}>
             {sourceLocation(exclusion, omissions.sourceFormat ?? sourceFormat)} · {ISSUE_LABELS[exclusion.reason as keyof typeof ISSUE_LABELS]
@@ -167,40 +190,34 @@ function Omissions({ omissions, sourceFormat, label }: {
           </li>
         ))}
       </ul>
-    </details>
+    </Disclosure>
   );
 }
 
 /**
- * The affaire's item list, for any of its readers: where it comes from, the revision stored, the revision the sources
- * propose (accepted by an operator, never applied on its own) and the items. `compact` keeps one line on the takeoff
- * page of an affaire that already has an estimate, with a link to the whole list.
+ * The affaire's item list, for any of its readers, as a card of the synthèse register: its revision and count beside
+ * the title, where it comes from and who saved it, the list's actions at the title's end (their forms open in place),
+ * the revision the sources propose (accepted by an operator, never applied on its own) and the items. On the takeoff
+ * page of an affaire that already has an estimate, the table of items says where the list comes from and opens this card
+ * on demand, brought into view by its address.
+ *
+ * The ink is the page's next step. With a saved list, every action here is in outline: the next step is the reading's.
+ * Without one, the action that creates it is: proposing the items from the plans, open in place, whenever the plans can
+ * propose (no usable DPGF: the list comes from the plans, and a template applies beside it in outline), else recording
+ * the list the sources propose — one of them, never both. A form's own confirm (« Ajouter le poste ») stays in outline.
+ * The card then tells the page that the list holds its ink (ClaimTakeoffPageStep), so the reading's review steps back.
  */
-export async function TakeoffItemListPanel({ projectId, query, planSets = [], dossierOrder = false, compact = false, pathname = `/dashboard/affaires/${projectId}/takeoff` }: {
-  projectId: string; query: Query; planSets?: { id: string; name: string }[]; dossierOrder?: boolean; compact?: boolean; pathname?: string;
+export async function TakeoffItemListPanel({ projectId, query, planSets = [], dossierOrder = false, pathname = `/dashboard/affaires/${projectId}/takeoff` }: {
+  projectId: string; query: Query; planSets?: { id: string; name: string }[]; dossierOrder?: boolean; pathname?: string;
 }) {
-  if (compact && query.postes !== "liste") {
-    // One line from the stored revision: the sources and the proposal are read when the whole list is opened.
-    const summary = await loadAffaireItemListSummary(projectId).catch(() => null);
-    return (
-      <p className="text-sm">
-        {summary?.originLine && <span>{summary.originLine} </span>}
-        Liste des postes · {summary?.revision ? `révision ${summary.revision} · ${summary.itemCount} postes` : "non enregistrée"}{" "}
-        <Link href={{ pathname, query: { ...query, postes: "liste" }, hash: "postes-a-mesurer" }} className="underline">
-          Voir la liste des postes
-        </Link>
-      </p>
-    );
-  }
   const list = await loadAffaireItemList(projectId, { includePersonalTemplates: true }).catch(() => null);
   if (!list) {
     return (
-      <JourneyPanel headingId="postes-a-mesurer" title="Postes à mesurer">
-        <div className="journey-panel-body">
-          <p className="text-sm">La liste des postes est indisponible.</p>
-          <ItemTemplatesUnavailable reason="La liste des postes est indisponible : aucun gabarit ne peut être appliqué." />
-        </div>
-      </JourneyPanel>
+      <RegisterCard id={CARD_ID} tabIndex={-1} title="Postes à mesurer" className="outline-none">
+        <RevealOnHash targetId={CARD_ID} focusId={CARD_ID} />
+        <p className="text-sm text-muted-foreground">La liste des postes est indisponible.</p>
+        <ItemTemplatesUnavailable reason="La liste des postes est indisponible : aucun gabarit ne peut être appliqué." />
+      </RegisterCard>
     );
   }
   const prepareFromDossier = dossierOrder && list.canProposeFromPlans && list.canWrite;
@@ -216,7 +233,7 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
   const page = Number.isSafeInteger(requestedPage) ? Math.min(pageCount, Math.max(1, requestedPage)) : 1;
   const start = (page - 1) * PAGE_SIZE;
   const end = start + PAGE_SIZE;
-  const pageHref = (target: number) => ({ pathname, query: { ...query, postesPage: target }, hash: "postes-a-mesurer" });
+  const pageHref = (target: number) => ({ pathname, query: { ...query, postesPage: target }, hash: CARD_ID });
   const expectedRevision = list.current?.revision ?? 0;
   const byId = new Map([...(list.current?.items ?? []), ...(proposal?.items ?? [])].map((item) => [item.id, item]));
   const currentById = new Map((list.current?.items ?? []).map((item) => [item.id, item]));
@@ -232,43 +249,92 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
   const preferred = planSets.find(({ id }) => id === query.dossierPlans)?.id;
   const author = list.current ? list.names[list.current.created_by] : null;
 
+  // The page's next step (see above), only without a saved list: proposing from the plans whenever they can propose
+  // (without a usable DPGF the list comes from the plans, the template is the fallback), else recording the proposed list.
+  const proposeFromPlans = prepareFromDossier && planSets.length > 0;
+  const proposeIsStep = !list.current && proposeFromPlans;
+  const recordIsStep = !list.current && Boolean(proposal) && list.canWrite && !proposeFromPlans;
+  // An address that names the dossier's plans (« Préparer la liste des postes » after a launch the list blocked) opens
+  // their form, a saved list or not.
+  const namesPlans = typeof query.dossierPlans === "string" && query.dossierPlans !== "";
+  const showSource = (!list.current?.items.some(({ origin }) => origin.kind === "dossier") || !list.canProposeFromPlans)
+    && (!list.current?.templateApplication || list.sources.kind !== "template");
+  const sourceLine = [list.originLine, ...(showSource ? sourceParts(list) : [])].filter(Boolean);
+  // The register's rule for columns, over the whole list (registerColumnTells): no column of dashes where no item carries
+  // a quantitative reference, and no « Origine » that would say on every row the template version the line above names.
+  const said = sourceLine.filter((part): part is string => typeof part === "string").join(" ");
+  const showReference = registerColumnTells(items.map(({ referenceQuantity }) => referenceQuantity));
+  const showOrigin = registerColumnTells(items.map((item) => originText(item, list, sourceFormat)), () => {
+    const version = items[0]?.origin.kind === "template" ? items[0].origin.version : null;
+    return version !== null && items.every(({ origin }) => origin.kind === "template" && origin.version === version)
+      // A version is said when the line names that very number: « version 2 » is not said by « version 20 ».
+      && /gabarit/i.test(said) && [...said.matchAll(/version (\d+)/g)].some(([, named]) => Number(named) === version);
+  });
+  const history = list.history.length + list.continuities.length;
+
   return (
-    <JourneyPanel headingId="postes-a-mesurer" title="Postes à mesurer">
-      <div className="journey-panel-body space-y-4">
-        {list.originLine && <p className="text-sm">{list.originLine}</p>}
-        {(!list.current?.items.some(({ origin }) => origin.kind === "dossier") || !list.canProposeFromPlans)
-          && (!list.current?.templateApplication || list.sources.kind !== "template") && <SourceLine list={list} />}
-        {list.templateOptions !== undefined ? (
-          <ApplyItemTemplateDialog projectId={projectId} options={list.templateOptions} unavailable={list.templateOptionsUnavailable}
-            uiAgent={process.env.MERGEONE_UI_AGENT !== "0"} />
-        ) : (
-          // An agent's request to preview a template (TI-741) says why none applies here.
-          <ItemTemplatesUnavailable reason={!list.canWrite
-            ? "Un membre qui peut modifier la liste des postes de l’affaire peut appliquer un gabarit."
-            : "Une DPGF exploitable fournit la liste des postes de cette affaire : aucun gabarit ne s’applique."} />
+    <ItemListTools key={namesPlans ? String(query.dossierPlans) : ""}
+      defaultOpen={proposeFromPlans && (proposeIsStep || namesPlans) ? "propose" : null}>
+      {/* The list holds the page's one ink: the reading's review steps back (TakeoffActivityCenter). */}
+      {proposeIsStep || recordIsStep ? <ClaimTakeoffPageStep /> : null}
+      <RegisterCard
+        id={CARD_ID}
+        tabIndex={-1}
+        title="Postes à mesurer"
+        className="outline-none"
+        fact={list.current ? `${formatItemCount(list.current.items.length, "poste", "postes")} · révision ${list.current.revision}` : null}
+        actions={(
+          <ItemListToolButtons
+            apply={list.templateOptions !== undefined ? (
+              <ApplyItemTemplateDialog projectId={projectId} options={list.templateOptions} unavailable={list.templateOptionsUnavailable}
+                uiAgent={process.env.MERGEONE_UI_AGENT !== "0"} />
+            ) : (
+              // An agent's request to preview a template (TI-741) says why none applies here.
+              <ItemTemplatesUnavailable reason={!list.canWrite
+                ? "Un membre qui peut modifier la liste des postes de l’affaire peut appliquer un gabarit."
+                : "Une DPGF exploitable fournit la liste des postes de cette affaire : aucun gabarit ne s’applique."} />
+            )}
+            propose={proposeFromPlans}
+            add={list.canWrite}
+          />
         )}
-        {prepareFromDossier && planSets.length > 0 && (
-          <DossierItemProposalForm key={`${expectedRevision}:${preferred ?? ""}`} projectId={projectId}
-            planSets={planSets} initialPlanSetId={preferred} revision={expectedRevision} />
-        )}
-        {list.current ? (
-          <p className="text-sm">
-            Liste enregistrée · révision {list.current.revision} · {list.current.items.length} postes · le{" "}
-            {dateFormat.format(new Date(list.current.created_at))}{author ? ` par ${author}` : ""}
-          </p>
-        ) : proposal ? (
-          <p className="text-sm">
-            {list.sources.kind === "template" ? "Gabarit indicatif de plomberie" : "Liste proposée"} · {proposal.items.length} postes,
-            non enregistrée
-          </p>
-        ) : null}
+        footer={pageCount > 1 ? (
+          <nav aria-label="Pagination de la liste des postes" className="flex flex-wrap items-center gap-4 text-sm">
+            <span className="typo-data text-muted-foreground">Page {page} sur {pageCount}</span>
+            {page > 1 && <Link href={pageHref(page - 1)} prefetch={false} className="underline underline-offset-2">Page précédente</Link>}
+            {page < pageCount && <Link href={pageHref(page + 1)} prefetch={false} className="underline underline-offset-2">Page suivante</Link>}
+          </nav>
+        ) : undefined}
+      >
+        <RevealOnHash targetId={CARD_ID} focusId={CARD_ID} />
+        <div className="flex min-w-0 flex-col gap-1 pb-4">
+          {sourceLine.length > 0 && (
+            <p className="m-0 text-sm text-muted-foreground">
+              {sourceLine.map((part, index) => <span key={index}>{index > 0 ? " · " : null}<span>{part}</span></span>)}
+            </p>
+          )}
+          {list.current ? (
+            <OneLine as="p" className="typo-data m-0 text-muted-foreground">
+              {`Enregistrée le ${dateFormat.format(new Date(list.current.created_at))}${author ? ` par ${author}` : ""}`}
+            </OneLine>
+          ) : proposal ? (
+            <p className="m-0 text-sm text-muted-foreground">
+              {list.sources.kind === "template" ? "Gabarit indicatif de plomberie" : "Liste proposée"} · {proposal.items.length} postes,
+              non enregistrée
+            </p>
+          ) : null}
+        </div>
+        <ItemListToolSections
+          propose={proposeFromPlans ? { formKey: `${expectedRevision}:${preferred ?? ""}`, projectId, planSets, initialPlanSetId: preferred,
+            revision: expectedRevision, ink: proposeIsStep } : null}
+          add={list.canWrite ? { projectId, expectedRevision, sections: sectionChoices } : null}
+        />
         {list.current && (
-          <Omissions omissions={list.current.omissions} sourceFormat={sourceFormat}
-            label={`Révision ${list.current.revision}`} />
+          <Omissions omissions={list.current.omissions} sourceFormat={sourceFormat} label={`Révision ${list.current.revision}`} />
         )}
         {proposal && list.current && (
-          <section aria-label="Révision proposée" className="space-y-2 rounded-control border p-4">
-            <p className="text-sm font-medium">
+          <section aria-label="Révision proposée" className="space-y-2 border-t border-border-subtle py-4">
+            <p className="m-0 text-sm font-semibold">
               Révision proposée : {proposal.added.length} ajouté{proposal.added.length > 1 ? "s" : ""},{" "}
               {proposal.removed.length} retiré{proposal.removed.length > 1 ? "s" : ""}, {proposal.changes.length} modifié
               {proposal.changes.length > 1 ? "s" : ""}
@@ -277,14 +343,11 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
               {changes.slice(0, CHANGES_SHOWN).map((change) => <ChangeLine key={change.key} change={change} sourceFormat={sourceFormat} />)}
             </ul>
             {changes.length > CHANGES_SHOWN && (
-              <details>
-                <summary className="cursor-pointer text-sm">
-                  Voir les {changes.length - CHANGES_SHOWN} autres changements avant d’accepter
-                </summary>
-                <ul className="list-disc space-y-1 pl-6 pt-2 text-sm">
+              <Disclosure label="Autres changements avant d’accepter" count={changes.length - CHANGES_SHOWN}>
+                <ul className="list-disc space-y-1 pl-6 text-sm">
                   {changes.slice(CHANGES_SHOWN).map((change) => <ChangeLine key={change.key} change={change} sourceFormat={sourceFormat} />)}
                 </ul>
-              </details>
+              </Disclosure>
             )}
             {list.canWrite ? (
               <TakeoffItemListProposalForm
@@ -296,16 +359,18 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
                   nextFacts: itemFacts(proposedById.get(continuity.nextItemId), list, sourceFormat) }))}
               />
             ) : (
-              <p className="text-sm text-muted-foreground">Un opérateur du métré de l’affaire peut l’accepter.</p>
+              <p className="m-0 text-sm text-muted-foreground">Un opérateur du métré de l’affaire peut l’accepter.</p>
             )}
           </section>
         )}
         {proposal && !list.current && list.canWrite && (
-          <TakeoffItemListProposalForm projectId={projectId} expectedRevision={0} digest={proposal.digest} cause="initial"
-            continuities={[]} />
+          <div className="border-t border-border-subtle py-4">
+            <TakeoffItemListProposalForm projectId={projectId} expectedRevision={0} digest={proposal.digest} cause="initial"
+              continuities={[]} ink={recordIsStep} />
+          </div>
         )}
         {projection && (
-          <p className="text-sm text-muted-foreground">
+          <p className="typo-data m-0 border-t border-border-subtle py-2 text-muted-foreground">
             {projection.counts.source} lignes sources · {projection.counts.useful} postes ·{" "}
             {projection.counts.ambiguous} ambiguës · {projection.counts.missing} sans correspondance ·{" "}
             {projection.counts.omitted} hors liste
@@ -313,88 +378,92 @@ export async function TakeoffItemListPanel({ projectId, query, planSets = [], do
           </p>
         )}
         {start < items.length && (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm" aria-label="Postes à mesurer">
+          <RegisterTableScroll label="Liste des postes à mesurer" className="register-table-frame takeoff-item-list-scroll">
+            <table className="register-table takeoff-item-list-table" data-register="synthese" aria-label="Postes à mesurer">
               <thead>
-                <tr className="border-b">
-                  <th scope="col" className="px-cell-x py-cell-y">Poste</th>
-                  <th scope="col" className="px-cell-x py-cell-y">Section</th>
-                  <th scope="col" className="px-cell-x py-cell-y">Unité</th>
-                  <th scope="col" className="px-cell-x py-cell-y">Référence quantitative</th>
-                  <th scope="col" className="px-cell-x py-cell-y">Origine</th>
+                <tr>
+                  <th scope="col" data-sticky="start" className="takeoff-item-list-label">Poste</th>
+                  <th scope="col" data-fold-below="48">Section</th>
+                  <th scope="col" className="takeoff-item-list-unit">Unité</th>
+                  {showReference ? <th scope="col" data-figure>Référence quantitative</th> : null}
+                  {showOrigin ? <th scope="col" data-fold-below="60">Origine</th> : null}
                 </tr>
               </thead>
               <tbody>
                 {items.slice(start, end).map((item) => (
-                  <tr key={item.id} id={`poste-${item.id}`} className="border-b align-top">
-                    <th scope="row" className="px-cell-x py-cell-y font-medium">{item.label}</th>
-                    <td className="px-cell-x py-cell-y">{sectionPath(item) || "—"}</td>
-                    <td className="px-cell-x py-cell-y">{item.expectedUnit ?? "À préciser"}</td>
-                    <td className="px-cell-x py-cell-y">
-                      {item.referenceQuantity === null ? "—" : referenceFormat.format(item.referenceQuantity)}
+                  <tr key={item.id} id={`poste-${item.id}`}>
+                    <th scope="row" data-sticky="start" className="takeoff-item-list-label font-medium"
+                      aria-labelledby={`poste-designation-${item.id}`}>
+                      <span id={`poste-designation-${item.id}`}>{item.label}</span>
+                      {/* Where the item comes from stays said when its column folds: under the designation, which
+                          alone names the row's header. */}
+                      {showOrigin ? (
+                        <div data-unfold-below="60" className="pb-1 text-xs font-normal">
+                          <OriginCell item={item} list={list} sourceFormat={sourceFormat} />
+                        </div>
+                      ) : null}
+                    </th>
+                    <td data-fold-below="48" className="text-muted-foreground">
+                      {sectionPath(item) ? <OneLine className="takeoff-item-list-section">{sectionPath(item)}</OneLine> : "—"}
                     </td>
-                    <td className="px-cell-x py-cell-y">{originText(item, list, sourceFormat)}</td>
+                    <td className={item.expectedUnit ? "typo-data" : "text-muted-foreground"}>{item.expectedUnit ?? "À préciser"}</td>
+                    {showReference ? (
+                      <td data-figure>{item.referenceQuantity === null ? "—" : referenceFormat.format(item.referenceQuantity)}</td>
+                    ) : null}
+                    {showOrigin ? (
+                      <td data-fold-below="60">
+                        <OriginCell item={item} list={list} sourceFormat={sourceFormat} />
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
             </table>
+          </RegisterTableScroll>
+        )}
+        {(projection && issueCount > 0 && end > items.length) || history > 0 ? (
+          <div className="flex min-w-0 flex-col border-t border-border-subtle pt-2">
+            {projection && issueCount > 0 && end > items.length && (
+              <Disclosure label="Détail de la lecture des lignes sources"
+                count={Math.min(end - items.length, issueCount) - Math.max(0, start - items.length)}>
+                <ul className="list-disc space-y-1 pl-6 text-sm">
+                  {projection.issues.slice(Math.max(0, start - items.length), end - items.length).map((issue) => (
+                    <li key={`${issue.rawRowId}:${issue.mappedRowId}:${issue.reason}`}>
+                      {issue.title || sourceLocation(issue, sourceFormat)}{" · "}{ISSUE_LABELS[issue.reason]}
+                    </li>
+                  ))}
+                </ul>
+              </Disclosure>
+            )}
+            {history > 0 && (
+              <Disclosure label="Historique de la liste" count={plural(list.history.length, "révision", "révisions")}>
+                <ul className="list-disc space-y-1 pl-6 text-sm">
+                  {list.history.map((revision) => (
+                    <li key={revision.id}>
+                      Révision {revision.revision} · {CAUSE_LABELS[revision.cause]} · {revision.item_count} postes · le{" "}
+                      {dateFormat.format(new Date(revision.created_at))}
+                      {list.names[revision.created_by] ? ` par ${list.names[revision.created_by]}` : ""}
+                      {revision.templateApplication && <p className="m-0">
+                        {revision.templateApplication.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise"}
+                        {" · "}{revision.templateApplication.title} · version {revision.templateApplication.version}
+                      </p>}
+                      <Omissions omissions={revision.omissions} sourceFormat={sourceFormat}
+                        label={`Ce que la révision ${revision.revision} a écarté`} />
+                    </li>
+                  ))}
+                  {list.continuities.map((continuity) => (
+                    <li key={continuity.source_key}>
+                      Rapprochement confirmé en révision {continuity.accepted_in_revision} :{" "}
+                      {byId.get(continuity.item_id)?.label ?? "poste retiré depuis"}
+                      {list.names[continuity.accepted_by] ? ` par ${list.names[continuity.accepted_by]}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </Disclosure>
+            )}
           </div>
-        )}
-        {projection && issueCount > 0 && end > items.length && (
-          <details>
-            <summary className="cursor-pointer text-sm font-medium">Détail de la lecture des lignes sources</summary>
-            <ul className="list-disc space-y-1 pl-6 pt-2 text-sm">
-              {projection.issues.slice(Math.max(0, start - items.length), end - items.length).map((issue) => (
-                <li key={`${issue.rawRowId}:${issue.mappedRowId}:${issue.reason}`}>
-                  {issue.title || sourceLocation(issue, sourceFormat)}{" · "}{ISSUE_LABELS[issue.reason]}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-        {pageCount > 1 && (
-          <nav aria-label="Pagination de la liste des postes" className="flex flex-wrap items-center gap-4 text-sm">
-            <span>Page {page} sur {pageCount}</span>
-            {page > 1 && <Link href={pageHref(page - 1)} prefetch={false} className="underline">Page précédente</Link>}
-            {page < pageCount && <Link href={pageHref(page + 1)} prefetch={false} className="underline">Page suivante</Link>}
-          </nav>
-        )}
-        {list.canWrite && (
-          <details>
-            <summary className="cursor-pointer text-sm font-medium">Ajouter un poste</summary>
-            <div className="pt-4">
-              <TakeoffItemListAddForm projectId={projectId} expectedRevision={expectedRevision} sections={sectionChoices} />
-            </div>
-          </details>
-        )}
-        {(list.history.length > 0 || list.continuities.length > 0) && (
-          <details>
-            <summary className="cursor-pointer text-sm font-medium">Historique de la liste</summary>
-            <ul className="list-disc space-y-1 pl-6 pt-2 text-sm">
-              {list.history.map((revision) => (
-                <li key={revision.id}>
-                  Révision {revision.revision} · {CAUSE_LABELS[revision.cause]} · {revision.item_count} postes · le{" "}
-                  {dateFormat.format(new Date(revision.created_at))}
-                  {list.names[revision.created_by] ? ` par ${list.names[revision.created_by]}` : ""}
-                  {revision.templateApplication && <p>
-                    {revision.templateApplication.kind === "personal" ? "Gabarit personnel" : "Gabarit de l’entreprise"}
-                    {" · "}{revision.templateApplication.title} · version {revision.templateApplication.version}
-                  </p>}
-                  <Omissions omissions={revision.omissions} sourceFormat={sourceFormat}
-                    label={`Ce que la révision ${revision.revision} a écarté`} />
-                </li>
-              ))}
-              {list.continuities.map((continuity) => (
-                <li key={continuity.source_key}>
-                  Rapprochement confirmé en révision {continuity.accepted_in_revision} :{" "}
-                  {byId.get(continuity.item_id)?.label ?? "poste retiré depuis"}
-                  {list.names[continuity.accepted_by] ? ` par ${list.names[continuity.accepted_by]}` : ""}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </div>
-    </JourneyPanel>
+        ) : null}
+      </RegisterCard>
+    </ItemListTools>
   );
 }
