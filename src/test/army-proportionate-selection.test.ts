@@ -268,7 +268,7 @@ describe("entry points outside the calc-v3 phases", () => {
 
   it("brings the phases back for a script a calc-v3 job runs, and knows what the jobs run", { timeout: 60_000 }, () => {
     const job = repository.outside.jobCorpus();
-    for (const file of ["scripts/next-build.mjs", "scripts/run-tester-army-ci.ts", "scripts/tester-army/calc-v3-campaign.ts", "scripts/tester-army/army-build.ts"]) {
+    for (const file of ["scripts/next-build.mjs", "scripts/check-xlsx-runtime.mjs", "scripts/run-tester-army-ci.ts", "scripts/tester-army/calc-v3-campaign.ts", "scripts/tester-army/army-build.ts"]) {
       expect(job.files.has(file), file).toBe(true);
     }
     for (const file of ["scripts/dev-local.mjs", "scripts/dev-chatgpt-local.mjs", "scripts/dev-devices.mjs"]) expect(job.files.has(file), file).toBe(false);
@@ -283,7 +283,8 @@ describe("entry points outside the calc-v3 phases", () => {
 
 describe("what CI invokes", () => {
   it("knows the scripts the workflows, the build and the runners invoke, and not the development ones", () => {
-    for (const name of ["build", "build:compile", "lint", "typecheck", "test:ci:node", "validate-openapi", "e2e:army:ci"]) expect(ci.scripts.has(name), name).toBe(true);
+    // check:xlsx-runtime: in the build's chained command line (npm run a && npm run b).
+    for (const name of ["build", "build:compile", "check:xlsx-runtime", "lint", "typecheck", "test:ci:node", "validate-openapi", "e2e:army:ci"]) expect(ci.scripts.has(name), name).toBe(true);
     expect(ci.invokes("dev:devices")).toBeNull();
     expect(ci.files.has("scripts/next-build.mjs")).toBe(true);
     expect(ci.files.has("scripts/dev-devices.mjs")).toBe(false);
@@ -297,7 +298,8 @@ describe("what CI invokes", () => {
       'spawn(npmCommand, [...prefix, "run", "seed"]);', "run: node --run seed", "run: yarn seed", "run: pnpm run seed", "run: bun run seed",
       'run: npx concurrently "npm:seed"', "await $`npm run seed`",
     ]) expect(invokedScriptNames(text, defined), text).toEqual(["seed"]);
-    for (const text of ["run: npx run-s seed lint", "run: run-p seed lint", "run: npx npm-run-all seed lint"]) {
+    for (const text of ["run: npx run-s seed lint", "run: run-p seed lint", "run: npx npm-run-all seed lint",
+      "npm run seed && npm run lint", "npm run seed | tee log; yarn lint"]) {
       expect(invokedScriptNames(text, defined).sort(), text).toEqual(["lint", "seed"]);
     }
     expect(invokedScriptNames('spawn("npm", ["test"]);', defined)).toEqual(["test"]);

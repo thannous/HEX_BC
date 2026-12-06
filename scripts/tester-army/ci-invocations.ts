@@ -45,11 +45,11 @@ const LIFECYCLE: Record<string, string[]> = {
 const VALUE_FLAGS = new Set(["-w", "--workspace", "--prefix", "-C", "--cwd", "--filter", "-F", "--userconfig", "--cache"]);
 const RUNNER = /\b(?:npm|yarn|pnpm|bun|npx|npm-run-all|run-s|run-p|concurrently)\b|\bnpm_execpath\b|\bnode\b[^\n]{0,200}--run\b/u;
 /** `npm run name`, `npm --silent run-script -w tools/x "name"`: run between spaces, on one (joined) line. */
-const NPM_RUN = /\bnpm\s+(?:[^\n]{0,200}?\s)??run(?:-script)?\s+([^\n]*)/gu;
+const NPM_RUN = /\bnpm\s+(?:[^\n]{0,200}?\s)??run(?:-script)?\s+([^\n&|;`)]*)/gu;
 const NPM_COMMAND = new RegExp(String.raw`\bnpm\b((?:\s+--?[\w-]+(?:=\S*)?)*)\s+(${Object.keys(LIFECYCLE).join("|")})(?![\w:-])`, "gu");
-const NODE_RUN = /\bnode\b[^\n]{0,200}?--run(?:=|\s+)([^\n]*)/gu;
-const OTHER_MANAGER = /(?:^|[\s"'`(;&|])(?:yarn|pnpm|bun)\s+([^\n]*)/gmu;
-const RUN_ALL = /\b(?:npm-run-all|run-s|run-p)\s+([^\n]*)/gu;
+const NODE_RUN = /\bnode\b[^\n]{0,200}?--run(?:=|\s+)([^\n&|;`)]*)/gu;
+const OTHER_MANAGER = /(?:^|[\s"'`(;&|])(?:yarn|pnpm|bun)\s+([^\n&|;`)]*)/gmu;
+const RUN_ALL = /\b(?:npm-run-all|run-s|run-p)\s+([^\n&|;`)]*)/gu;
 const NPM_COLON = /\bnpm:([^\s"'`]+)/gu;
 /** An array literal, without nested brackets: its elements are read one by one. */
 const ARRAY = /\[([^[\]]{0,4000})\]/gu;
@@ -284,7 +284,8 @@ function buildInvocationCorpus(input: {
     if (everything) return `every script: ${everything} reads their names from package.json`;
     if (computed && corpusWords().has(name)) return `a name computed in ${computed}, and written in the corpus`;
     const hook = /^(?:pre|post)(.+)$/u.exec(name);
-    return hook ? invokes(hook[1]) : null;
+    const base = hook ? invokes(hook[1]) : null;
+    return base && `a hook of ${hook![1]}, run in CI (${base})`;
   };
   return { files, scripts: invoked, invokes };
 }
