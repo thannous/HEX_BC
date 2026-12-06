@@ -40,6 +40,8 @@ export const takeoffVectorReadingResponseSchema = z.object({
       geometry: VectorItemGeometrySchema,
       /** Present only for an included takeoff item the member can read. */
       dxf_label: z.string().optional(),
+      /** An included measured contribution linked to this surface at the current revision. */
+      bound_surface_label: z.string().optional(),
       pipe_trace_excluded: z.literal(true).optional(),
       can_deduct_surface: z.literal(true).optional(),
       surface_scale_usable: z.boolean().optional(),

@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { DoorScheduleReview } from "@/components/takeoff/review/DoorScheduleReview";
 import { downloadBlob } from "@/lib/browser-download";
-import { cadOpenGates, type CadDrawing } from "@/lib/cad/model";
+import { drawingDoorOpenings } from "@/lib/cad/door-openings";
+import type { CadDrawing } from "@/lib/cad/model";
 import { checkHatchedWalls, drawingHatches, WALL_TYPES, type WallType } from "@/lib/cad/wall-checks";
 
 export function CadTradeReview({
@@ -31,24 +32,7 @@ export function CadTradeReview({
       return { rows: [], hatches: [], error: e instanceof Error ? e.message : "Lecture impossible." };
     }
   }, [open, drawing, shown, metres, classes]);
-  const openings = useMemo(() => {
-    if (!doors) return [];
-    const gates = cadOpenGates(drawing, (i) => shown[i]);
-    return drawing.inserts.flatMap((insert, index) => {
-      if (!shown[insert.layer] || (insert.gate >= 0 && !gates[insert.gate])) return [];
-      const block = drawing.blocks[insert.block]?.label ?? "",
-        attributes = insert.attributes;
-      const tag = attributes.find((a) =>
-        /^(?:rep[eè]re(?:_porte)?|door[_ -]?(?:mark|id)|mark|num[eé]ro[_ -]?porte)$/i.test(a.tag),
-      );
-      if (
-        !/porte|door|menui/i.test(block + " " + drawing.layers[insert.layer].name) &&
-        !(tag && /porte|door/i.test(tag.tag))
-      )
-        return [];
-      return [{ tag: tag?.value || block, source: "INSERT-" + index }];
-    });
-  }, [doors, drawing, shown]);
+  const openings = useMemo(() => doors ? drawingDoorOpenings(drawing, shown) : [], [doors, drawing, shown]);
   return (
     <>
       <details onToggle={(e) => setOpen(e.currentTarget.open)}>

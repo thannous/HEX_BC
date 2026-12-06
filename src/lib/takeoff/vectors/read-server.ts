@@ -20,6 +20,7 @@ import { ambiguousOldTraceItems, pipeTraceExcluded, pipeTraceSheet } from "@/lib
 import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
 import { savedSurfaceDeductionReport, surfaceDeductionRecordSchema } from "@/lib/takeoff/surface-deduction-contracts";
 import { surfaceDeductionScaleUsable } from "@/lib/takeoff/surface-deduction-scale";
+import { retainedSurfaceLabels } from "@/lib/takeoff/retained-surface-labels-server";
 import { getVectorReviewPermissions, readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
 import { surfacePolygon } from "@/lib/takeoff/vectors/surface-deductions";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
@@ -187,6 +188,9 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
   const [revisionSelection, permissions] = surfaceSources?.size
     ? await Promise.all([readPlanRevisionSelection(context, job.project_id, preparation), getVectorReviewPermissions(context, job)])
     : [null, null];
+  const boundLabels = await retainedSurfaceLabels(context, jobId, new Map(geometryRows
+    .filter((row) => row.item && row.surface_deductions != null && surfacePages.has(row.vector_page_id))
+    .map((row) => [row.takeoff_item_id, row.vector_page_id])));
   const parsed = takeoffVectorReadingResponseSchema.safeParse({
     job_id: jobId,
     source_download_url: await jobUploadUrl(context, job, pageRows),
@@ -230,6 +234,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
           const usable = geometry && scale ? surfaceDeductionScaleUsable(scale, geometry, saved?.zones ?? []) : false;
           return { takeoff_item_id: row.takeoff_item_id, geometry: drawing,
             ...(row.item?.is_excluded === false && { dxf_label: row.item.designation }),
+            ...(usable && boundLabels.has(row.takeoff_item_id) && { bound_surface_label: boundLabels.get(row.takeoff_item_id) }),
             ...(row.pipe_trace_excluded && { pipe_trace_excluded: true }),
             ...(geometry && { surface_scale_usable: usable }),
             ...(geometry && usable && surfacePolygon(geometry) && { can_deduct_surface: true as const }),
