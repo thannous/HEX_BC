@@ -71,7 +71,7 @@ export function OverviewTotalCard({ version, lineCount, marginPercent, marginAna
   const label = version ? `Total HT · V${version.versionNumber} ${VERSION_STATUS_WORDS[version.status]}` : "Total HT";
   const margin = analysis ? Math.max(0, analysis.marginEurCents) : 0;
   return (
-    <RegisterCard aria-label="Total HT" className="gap-3">
+    <RegisterCard aria-label="Total HT" className="gap-4">
       <KeyFigure label={label} value={priced ? formatEUR(version.totalHtCents) : null}
         note={!version ? "Aucun devis pour l’instant" : !priced ? "À venir : aucune ligne chiffrée" : analysis ? undefined
           : `${plural(lineCount, "ligne", "lignes")}${marginPercent !== null ? ` · marge ${MARGIN.format(marginPercent)} %` : ""}`} />

@@ -33,7 +33,7 @@
 .affaire-overview-piece-state { white-space: nowrap; }
 .affaire-overview-piece-state > svg { display: inline-block; margin-inline-end: var(--space-2); vertical-align: -2px; }
 .affaire-overview-piece-state[data-tone="danger"] { color: var(--danger); }
-.affaire-overview-event { display: flex; flex-direction: column; gap: 2px; padding-block: var(--space-2); white-space: normal; }
+.affaire-overview-event { display: flex; flex-direction: column; gap: var(--space-1); padding-block: var(--space-2); white-space: normal; }
 .affaire-overview-event > a { color: var(--primary); }
 .affaire-point-source { max-inline-size: 16rem; }
 

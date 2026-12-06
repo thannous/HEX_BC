@@ -139,7 +139,7 @@
   font-family: var(--font-display-family);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
-  line-height: 1;
+  line-height: var(--line-height-dense);
 }
 
 .wordmark {
@@ -209,7 +209,7 @@
     gap: var(--space-1);
     block-size: var(--shell-bottom-offset);
     padding-inline: var(--space-2);
-    padding-block-end: env(safe-area-inset-bottom, 0px);
+    padding-block-end: var(--shell-safe-bottom);
     border-block-start: 1px solid var(--border);
   }
 
@@ -472,7 +472,8 @@
   min-inline-size: 2ch;
   padding-inline: var(--space-1);
   border-radius: var(--radius-tag);
-  line-height: 1.5rem;
+  min-block-size: var(--shell-fold-size);
+  line-height: var(--shell-fold-size);
 }
 
 .trailText,

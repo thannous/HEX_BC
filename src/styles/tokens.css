@@ -111,6 +111,8 @@
   /* The fold of the left columns, at the status band's start: a pointer's target inside the band's card (a finger's
      and a pencil's is 44 px, through its hit area). */
   --shell-fold-size: 1.5rem;
+  /* The room a phone's home indicator takes under the bottom bar. */
+  --shell-safe-bottom: env(safe-area-inset-bottom, 0px);
   /* The ground left around each part of the shell from 64rem, where they are cards laid on it. */
   --shell-gutter: 0px;
   /* Measures of the page template (page-layout.tsx): a document or detail, one column of fields. */
@@ -360,7 +362,7 @@
    plan-viewer screen, else by the member's choice): the page then starts a gutter from the screen's edge. */
 @media (width < 64rem) {
   :root:has([data-app-shell]) {
-    --shell-bottom-offset: calc(var(--shell-bottombar-height) + env(safe-area-inset-bottom, 0px));
+    --shell-bottom-offset: calc(var(--shell-bottombar-height) + var(--shell-safe-bottom));
   }
 }
 
