@@ -18,12 +18,12 @@ import {
   type AssistantSavedConversation,
 } from "@/lib/assistant/conversation";
 import { resolveAssistantEstimateProjectId } from "@/lib/assistant/estimate-reading-server";
+import { ASSISTANT_THREAD_NOT_FOUND, assistantThreadNotFound } from "@/lib/assistant/thread-errors";
 import { inConversationOrder } from "@/lib/assistant/thread-order";
 import {
   appendAssistantMessage, createAssistantThread, deleteAssistantThread, readAssistantThread, requireAssistantProject, type AssistantMessage,
 } from "@/lib/assistant/threads-server";
 import type { AssistantTurnOutcome } from "@/lib/assistant/turn";
-import { notFound } from "@/lib/http/api-response";
 
 const projectId = "0b9d6c1e-3f4a-4c2b-9d7e-1a2b3c4d5e01";
 const otherProject = "0b9d6c1e-3f4a-4c2b-9d7e-1a2b3c4d5e02";
@@ -71,12 +71,14 @@ describe("an affaire's conversation, as a question opens it", () => {
   });
 
   it("refuses a conversation that is not the member's, or not of the affaire it names", async () => {
-    vi.mocked(readAssistantThread).mockRejectedValueOnce(notFound("Conversation introuvable."));
-    await expect(openAssistantConversation(member, affaire, { projectId, threadId })).rejects.toMatchObject({ status: 404 });
+    // A missing conversation and another member's or affaire's answer alike: the same status, words and code.
+    const missing = { status: 404, message: "Conversation introuvable.", code: ASSISTANT_THREAD_NOT_FOUND };
+    vi.mocked(readAssistantThread).mockRejectedValueOnce(assistantThreadNotFound());
+    await expect(openAssistantConversation(member, affaire, { projectId, threadId })).rejects.toMatchObject(missing);
     threadWith([], { userId: "user-2", tenantId: "tenant-1" });
-    await expect(openAssistantConversation(member, affaire, { projectId, threadId })).rejects.toMatchObject({ status: 404 });
+    await expect(openAssistantConversation(member, affaire, { projectId, threadId })).rejects.toMatchObject(missing);
     threadWith([], context, otherProject);
-    await expect(openAssistantConversation(member, affaire, { projectId, threadId })).rejects.toMatchObject({ status: 404 });
+    await expect(openAssistantConversation(member, affaire, { projectId, threadId })).rejects.toMatchObject(missing);
   });
 
   it("accepts a question about the conversation's affaire, its estimate, its material requests or MergeOne's help, and no other", async () => {

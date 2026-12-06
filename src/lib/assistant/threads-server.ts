@@ -7,6 +7,7 @@ import type { ChatGptReasoningEffort } from "@/lib/ai/chatgpt-model-preferences"
 import { isAssistantEnabled } from "@/lib/assistant/model";
 import type { AssistantTokenUsage } from "@/lib/assistant/model-turn";
 import type { AssistantScreen } from "@/lib/assistant/prompt";
+import { assistantThreadNotFound } from "@/lib/assistant/thread-errors";
 import { inConversationOrder } from "@/lib/assistant/thread-order";
 import { mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { getAuthenticatedContext } from "@/lib/estimates/server-context";
@@ -81,7 +82,7 @@ export async function readAssistantThread(threadId: string): Promise<AffaireAcce
   const thread = await caller.supabase.from("assistant_threads").select(THREAD_COLUMNS)
     .eq("id", threadId).eq("tenant_id", caller.tenantId).eq("user_id", caller.userId).maybeSingle();
   if (thread.error) throw mapSupabaseError(thread.error, "Impossible de lire la conversation.");
-  if (!thread.data) throw notFound("Conversation introuvable.");
+  if (!thread.data) throw assistantThreadNotFound();
   const access = await requireAffaireAccess(thread.data.project_id, "read");
   const messages = await access.context.supabase.from("assistant_messages").select(MESSAGE_COLUMNS)
     .eq("thread_id", threadId).eq("tenant_id", caller.tenantId).eq("user_id", caller.userId)
@@ -97,7 +98,7 @@ export async function deleteAssistantThread(threadId: string): Promise<void> {
   const { data, error } = await caller.supabase.from("assistant_threads").delete()
     .eq("id", threadId).eq("tenant_id", caller.tenantId).eq("user_id", caller.userId).select("id");
   if (error) throw mapSupabaseError(error, "Impossible de supprimer la conversation.");
-  if (data.length === 0) throw notFound("Conversation introuvable.");
+  if (data.length === 0) throw assistantThreadNotFound();
 }
 
 type MessageInput = {

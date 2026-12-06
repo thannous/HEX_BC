@@ -9,13 +9,17 @@ import { assistantContextAffaire } from "@/lib/assistant/conversation";
 import { assertAssistantRequest, isAssistantEnabled } from "@/lib/assistant/model";
 import { ASSISTANT_AI_SOURCES, type AssistantAiOptions } from "@/lib/assistant/request-settings";
 import { assistantSessionContextSchema } from "@/lib/assistant/session-context";
+import { ASSISTANT_THREAD_NOT_FOUND } from "@/lib/assistant/thread-errors";
 import {
   deleteAssistantThread, listAssistantThreads, readAssistantThread,
   type AssistantMessage, type AssistantThread,
 } from "@/lib/assistant/threads-server";
 import { ApiError, conflict } from "@/lib/http/api-response";
 
-/** `gone`: what was asked for does not exist (any more) for this member, a conversation deleted in another tab say. */
+/**
+ * `gone`: the conversation asked for is not there for this member (deleted in another tab, say), as the server's code
+ * says; any other refusal, a missing affaire or the assistant switched off, says what it is and is not `gone`.
+ */
 type Result<T> = { ok: true; data: T } | { ok: false; message: string; gone?: true };
 
 const id = z.string().uuid();
@@ -29,7 +33,7 @@ async function result<T>(read: () => Promise<T>): Promise<Result<T>> {
     if (!(error instanceof ApiError) && !(error instanceof z.ZodError)) {
       console.error("assistant_action_failed", error instanceof Error ? error.name : "unknown");
     }
-    if (error instanceof ApiError) return { ok: false, message: error.message, ...(error.status === 404 ? { gone: true as const } : {}) };
+    if (error instanceof ApiError) return { ok: false, message: error.message, ...(error.code === ASSISTANT_THREAD_NOT_FOUND ? { gone: true as const } : {}) };
     return { ok: false, message: "L’assistant est momentanément indisponible." };
   }
 }

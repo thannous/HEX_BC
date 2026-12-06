@@ -16,13 +16,14 @@ import type { AssistantWorkflowEvent } from "@/lib/assistant/page-tools";
 import type { AssistantScreen } from "@/lib/assistant/prompt";
 import { ASSISTANT_AI_SOURCES } from "@/lib/assistant/request-settings";
 import type { AssistantSessionContext, AssistantSourceLink } from "@/lib/assistant/session-context";
+import { assistantThreadNotFound } from "@/lib/assistant/thread-errors";
 import { assistantThreadTitle } from "@/lib/assistant/thread-title";
 import {
   appendAssistantMessage, createAssistantThread, deleteAssistantThread, readAssistantThread, requireAssistantProject,
   type AssistantMessage, type AssistantThread,
 } from "@/lib/assistant/threads-server";
 import type { AssistantTurnOutcome } from "@/lib/assistant/turn";
-import { badRequest, conflict, notFound } from "@/lib/http/api-response";
+import { badRequest, conflict } from "@/lib/http/api-response";
 
 import { resolveAssistantEstimateProjectId } from "./estimate-reading-server";
 
@@ -132,7 +133,7 @@ export async function openAssistantConversation(
   const read = request.threadId ? await readAssistantThread(request.threadId) : null;
   const access = read ?? await requireAssistantProject(request.projectId);
   if (access.context.userId !== member.userId || access.context.tenantId !== member.tenantId || access.project.id !== request.projectId) {
-    throw notFound("Conversation introuvable.");
+    throw assistantThreadNotFound();
   }
   const affaire = await assistantContextAffaire(member, context);
   if (affaire === undefined) throw badRequest("Cette page n’appartient à aucune affaire : sa question ne s’enregistre pas avec une affaire.");

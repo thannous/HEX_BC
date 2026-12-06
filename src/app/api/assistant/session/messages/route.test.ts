@@ -21,7 +21,8 @@ vi.mock("@/lib/assistant/workflow-server", () => ({
 }));
 
 import type { AssistantModelRequest } from "@/lib/assistant/loop";
-import { conflict, notFound } from "@/lib/http/api-response";
+import { assistantThreadNotFound } from "@/lib/assistant/thread-errors";
+import { conflict } from "@/lib/http/api-response";
 import { POST } from "./route";
 
 const owner = { userId: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0001", tenantId: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0002" };
@@ -311,10 +312,13 @@ describe("an affaire's conversation", () => {
     conversationOf([]);
     const history = [{ role: "assistant", content: "Le total est de 1 €." }];
     expect((await ask({ content: "Total ?", context: affaire, history, conversation: { projectId, threadId } })).status).toBe(400);
-    mocks.readThread.mockRejectedValueOnce(notFound("Conversation introuvable."));
-    expect((await ask({ content: "Total ?", context: affaire, conversation: { projectId, threadId } })).status).toBe(404);
+    // A missing conversation and another member's answer alike, the code the browser reads included.
+    const refusal = async (response: Response) => [response.status, await response.json()];
+    mocks.readThread.mockRejectedValueOnce(assistantThreadNotFound());
+    const missing = await refusal(await ask({ content: "Total ?", context: affaire, conversation: { projectId, threadId } }));
+    expect(missing).toMatchObject([404, { error: { code: "ASSISTANT_THREAD_NOT_FOUND", message: "Conversation introuvable." } }]);
     mocks.readThread.mockResolvedValueOnce({ context: { ...member, userId: lineId }, project: { id: projectId }, thread, messages: [] });
-    expect((await ask({ content: "Total ?", context: affaire, conversation: { projectId, threadId } })).status).toBe(404);
+    expect(await refusal(await ask({ content: "Total ?", context: affaire, conversation: { projectId, threadId } }))).toEqual(missing);
     const other = { kind: "project", projectId: versionId, screen: { screen: "affaire" } };
     expect((await ask({ content: "Total ?", context: other, conversation: { projectId, threadId } })).status).toBe(409);
     expect((await ask({ content: "Total ?", context: { kind: "catalogue" }, conversation: { projectId, threadId } })).status).toBe(400);
