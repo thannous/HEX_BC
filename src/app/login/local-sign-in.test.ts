@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { readLocalAccounts } from "./local-accounts";
 import { signInAsLocalAccount } from "./local-sign-in";
+import LoginPage from "./page";
 
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: vi.fn() }));
@@ -12,11 +13,52 @@ vi.mock(import("./local-accounts"), async (importOriginal) => ({
   readLocalAccounts: vi.fn(),
 }));
 
+const fictionalAccount = { email: "fictional-admin@example.test", password: "fictional-password" };
+const proxyOrigin = "https://mergeone.dev.test";
+/** What Next sees behind the documented proxy: its name in Host and X-Forwarded-Host, HTTPS forwarded. */
+const proxied = (overrides: Record<string, string> = {}) => new Headers({
+  host: "mergeone.dev.test",
+  "x-forwarded-host": "mergeone.dev.test",
+  "x-forwarded-proto": "https",
+  origin: proxyOrigin,
+  ...overrides,
+});
+/** What Next sees when the browser reaches it directly: Next fills X-Forwarded-Host with Host. */
+const loopback = (overrides: Record<string, string> = {}) => new Headers({
+  host: "localhost:3001",
+  "x-forwarded-host": "localhost:3001",
+  "x-forwarded-proto": "http",
+  origin: "http://localhost:3001",
+  ...overrides,
+});
+
+function acceptSignIn() {
+  const signInWithPassword = vi.fn().mockResolvedValue({ error: null });
+  vi.mocked(readLocalAccounts).mockReturnValue({
+    admin: fictionalAccount, engineer: fictionalAccount, director: fictionalAccount, viewer: fictionalAccount,
+  });
+  vi.mocked(createSupabaseServerClient).mockResolvedValue(
+    { auth: { signInWithPassword } } as unknown as Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  );
+  return signInWithPassword;
+}
+
+async function showsLocalAccounts(request: Headers) {
+  vi.mocked(headers).mockResolvedValue(request as Awaited<ReturnType<typeof headers>>);
+  return (await LoginPage()).props.showLocalAccounts as boolean;
+}
+
+function expectNoCredentialsRead() {
+  expect(readLocalAccounts).not.toHaveBeenCalled();
+  expect(createSupabaseServerClient).not.toHaveBeenCalled();
+}
+
 describe("local test account sign-in", () => {
   beforeEach(() => {
     vi.stubEnv("NODE_ENV", "development");
     vi.stubEnv("MERGEONE_DEV_SUPABASE_TARGET", "local");
     vi.stubEnv("MERGEONE_DEV_QUICK_LOGIN", "1");
+    vi.stubEnv("MERGEONE_DEV_QUICK_LOGIN_ORIGINS", "");
   });
 
   afterEach(() => {
@@ -31,8 +73,7 @@ describe("local test account sign-in", () => {
     vi.stubEnv(name, value);
     expect(await signInAsLocalAccount("admin")).toBe(false);
     expect(headers).not.toHaveBeenCalled();
-    expect(readLocalAccounts).not.toHaveBeenCalled();
-    expect(createSupabaseServerClient).not.toHaveBeenCalled();
+    expectNoCredentialsRead();
   });
 
   it("refuses a different origin even when the requested host is loopback", async () => {
@@ -41,7 +82,58 @@ describe("local test account sign-in", () => {
       origin: "https://example.test",
     }));
     expect(await signInAsLocalAccount("admin")).toBe(false);
-    expect(readLocalAccounts).not.toHaveBeenCalled();
-    expect(createSupabaseServerClient).not.toHaveBeenCalled();
+    expectNoCredentialsRead();
+  });
+
+  it("shows the buttons and signs in on loopback", async () => {
+    const signIn = acceptSignIn();
+    expect(await showsLocalAccounts(loopback())).toBe(true);
+    expect(await signInAsLocalAccount("engineer")).toBe(true);
+    expect(signIn).toHaveBeenCalledWith(fictionalAccount);
+  });
+
+  it("refuses a loopback launch reached through a forwarded host", async () => {
+    expect(await showsLocalAccounts(proxied())).toBe(false);
+    expect(await signInAsLocalAccount("admin")).toBe(false);
+    expectNoCredentialsRead();
+  });
+
+  describe("behind an HTTPS proxy", () => {
+    beforeEach(() => {
+      vi.stubEnv("MERGEONE_DEV_QUICK_LOGIN", "0");
+      vi.stubEnv("MERGEONE_DEV_QUICK_LOGIN_ORIGINS", proxyOrigin);
+    });
+
+    it("shows the buttons and signs in on the opted-in origin", async () => {
+      const signIn = acceptSignIn();
+      expect(await showsLocalAccounts(proxied())).toBe(true);
+      expect(await signInAsLocalAccount("viewer")).toBe(true);
+      expect(signIn).toHaveBeenCalledWith(fictionalAccount);
+    });
+
+    it.each([
+      ["another forwarded host", { host: "other.dev.test", "x-forwarded-host": "other.dev.test", origin: "https://other.dev.test" }],
+      ["a forwarded host that differs from Host", { "x-forwarded-host": "other.dev.test" }],
+      ["an http forwarded protocol", { "x-forwarded-proto": "http" }],
+      ["a loopback request", { host: "localhost:3001", "x-forwarded-host": "localhost:3001", origin: "http://localhost:3001" }],
+    ])("refuses %s without reading credentials", async (_case, overrides) => {
+      expect(await showsLocalAccounts(proxied(overrides))).toBe(false);
+      expect(await signInAsLocalAccount("admin")).toBe(false);
+      expectNoCredentialsRead();
+    });
+
+    it("refuses a sign-in whose Origin is not the opted-in origin", async () => {
+      vi.mocked(headers).mockResolvedValue(proxied({ origin: "https://other.dev.test" }));
+      expect(await signInAsLocalAccount("admin")).toBe(false);
+      expectNoCredentialsRead();
+    });
+
+    it("stays closed on a proxied launch without the opt-in", async () => {
+      vi.stubEnv("MERGEONE_DEV_QUICK_LOGIN_ORIGINS", "");
+      expect(await signInAsLocalAccount("admin")).toBe(false);
+      expect(headers).not.toHaveBeenCalled();
+      expect(await showsLocalAccounts(proxied())).toBe(false);
+      expectNoCredentialsRead();
+    });
   });
 });

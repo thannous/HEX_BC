@@ -24,6 +24,11 @@ Transférer uniquement les routes Auth utilisées par le navigateur (par exemple
 transfert. Transférer les autres requêtes à Next. PostgreSQL, Studio et les
 routes d’administration Auth restent en boucle locale.
 
+Les boutons des comptes de test n’y apparaissent qu’avec
+`MERGEONE_DEV_QUICK_LOGIN_ORIGINS=https://mergeone.dev.test`, origine aussi
+listée dans `MERGEONE_DEV_HTTPS_ORIGINS`. Qui joint ce proxy entre alors
+sans mot de passe, administrateur compris : la réserver à ses appareils.
+
 Valider le formulaire de connexion et le cookie sécurisé pour l’origine
 autorisée. Avec le compte Lecteur sur un autre appareil, ouvrir le tableau de
 bord, recharger la page et ouvrir une pièce jointe de test en HTTPS.
