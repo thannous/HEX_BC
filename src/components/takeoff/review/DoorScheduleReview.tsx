@@ -14,7 +14,15 @@ const rows = (s: string) =>
     .map((line) => line.trim())
     .filter(Boolean)
     .map((line) => line.split(/[;\t]/).map((cell) => cell.trim()));
-export function DoorScheduleReview({ marks, source }: { marks: string[]; source: string }) {
+export function DoorScheduleReview({
+  marks,
+  references,
+  source,
+}: {
+  marks: string[];
+  references?: string[];
+  source: string;
+}) {
   const [schedule, setSchedule] = useState(""),
     [sets, setSets] = useState(""),
     [error, setError] = useState("");
@@ -39,6 +47,8 @@ export function DoorScheduleReview({ marks, source }: { marks: string[]; source:
         .split(/\r?\n/)
         .map((s) => s.trim())
         .filter(Boolean);
+      if (openings.length !== marks.length)
+        throw Error("Chaque ouverture vérifiée attend exactement un repère de nomenclature.");
       if (!openings.length) throw new Error("Identifiez les ouvertures dessinées.");
       setResult(doorTakeoff(openings, entries, hardware));
       setError("");
@@ -126,7 +136,16 @@ export function DoorScheduleReview({ marks, source }: { marks: string[]; source:
                         version: 1,
                         kind: "portes",
                         source: { name: source },
-                        data: result,
+                        data: {
+                          ...result,
+                          openingsByMark: tags
+                            .trim()
+                            .split(/\r?\n/)
+                            .map((tag, i) => ({
+                              reference: references?.[i] ?? String(i + 1),
+                              tag: tag.trim(),
+                            })),
+                        },
                       },
                       null,
                       2,

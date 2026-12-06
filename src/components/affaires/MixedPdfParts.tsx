@@ -204,6 +204,14 @@ export function MixedPdfParts({
                 const { reassembleDossierPdf } = await import("@/lib/affaires/pdf-parts");
                 const bytes = await reassembleDossierPdf(
                   await Promise.all(files.map(async (f) => new Uint8Array(await f.arrayBuffer()))),
+                  async (originalId) => {
+                    if (!documents.some((d) => d.documentId === originalId)) return null;
+                    const response = await fetch(affaireIntakeFileUrl(projectId, originalId, "preview"), {
+                      cache: "no-store",
+                    });
+                    if (!response.ok) throw Error("L’original du dossier est indisponible.");
+                    return new Uint8Array(await response.arrayBuffer());
+                  },
                 );
                 downloadBlob(
                   new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" }),

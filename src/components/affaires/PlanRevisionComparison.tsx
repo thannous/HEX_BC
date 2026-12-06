@@ -11,6 +11,7 @@ import type { IntakePlanRevisionImpact, IntakePlanRevisionNotice } from "@/lib/a
 import { alignRevision, compareRevisionInk, revisionFrame, type ImagePoint } from "@/lib/affaires/plan-revision-overlay";
 import { IDENTITY, type Affine } from "@/lib/cad/geometry";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
+import { inspectPlanPage } from "@/lib/takeoff/plan-pdf-client";
 import { RevisionMeasureTransfer, type TransferContext } from "./RevisionMeasureTransfer";
 import type { RevisionRaster } from "@/lib/affaires/revision-transfer";
 
@@ -50,7 +51,7 @@ function PageNumber({ label, value, total, set }: { label: string; value: number
 }
 
 function ComparisonPages({ previous, current, transfer }: { previous: Version; current: Version;
-  transfer: Omit<TransferContext,"previousPage"|"currentPage"|"oldHash"|"newHash"> }) {
+  transfer: Omit<TransferContext,"previousPage"|"currentPage"|"oldHash"|"newHash"|"targetScale"> }) {
   const [before, setBefore] = useState(1), [after, setAfter] = useState(1);
   const oldCanvas = useRef<HTMLCanvasElement>(null), newCanvas = useRef<HTMLCanvasElement>(null);
   const old = useRevision(previous, before, oldCanvas), next = useRevision(current, after, newCanvas);
@@ -64,7 +65,7 @@ function ComparisonPages({ previous, current, transfer }: { previous: Version; c
     {old.currentFailure || next.currentFailure ? <p role="alert">Impossible d’ouvrir le PDF de {old.currentFailure ? previous.label : current.label}.</p>
       : ready && oldCanvas.current && newCanvas.current
         ? <RevisionOverlay key={[previous.url, before, current.url, after].join("/")} older={oldCanvas.current} newer={newCanvas.current}
-          matched={!!sameFrame(old.geometry, next.geometry)} transfer={{...transfer,previousPage:before,currentPage:after,oldHash:old.contentHash,newHash:next.contentHash}} />
+          matched={!!sameFrame(old.geometry, next.geometry)} transfer={{...transfer,previousPage:before,currentPage:after,oldHash:old.contentHash,newHash:next.contentHash,targetScale:next.pdfPage?()=>inspectPlanPage(next.pdfPage!):undefined}} />
         : <p role="status">Lecture des deux pages…</p>}
   </div>;
 }

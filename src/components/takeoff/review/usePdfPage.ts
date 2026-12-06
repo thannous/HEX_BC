@@ -42,6 +42,7 @@ export type PdfPageSource = {
 export type PdfPageGeometry = { viewBox: readonly [number, number, number, number]; rotation: PdfPageRotation; userUnit: number };
 
 export type PdfPageState = {
+  pdfPage?:PDFPageProxy|null;
   /** The page shown, at scale 1, once read from the document loaded for the current source. */
   size: PdfPageSize | null;
   /** The same page's geometry, for a caller that records points on it. */
@@ -369,5 +370,6 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     failure: sourceFailure?.failure ?? pageFailure?.failure ?? null,
     currentFailure: sourceFailure?.key === key ? sourceFailure.failure : currentPageFailure,
     contentHash: current ? hashDocument : undefined,
+    pdfPage:current?.page??null,
   };
 }

@@ -156,6 +156,10 @@ export function ceilingOrder(
       crossPieces += Math.ceil((end - start) / mainSpacing - EPS);
     }
   }
+  if (!runners || !hangers)
+    throw Error(
+      "Aucun porteur suspendu ne traverse cette surface. Revoyez le sens de pose ou l’entraxe avant de commander.",
+    );
   let perimeterM = 0;
   for (const ring of shape.polygons.flat())
     for (let i = 0; i < ring.length; i++) {

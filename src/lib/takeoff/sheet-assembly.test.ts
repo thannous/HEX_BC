@@ -11,6 +11,9 @@ it("joins three calibrated sheets and measures one network across both seams", (
     ];
   const join = { before: points(150), after: points(0) };
   const drawing = assembleSheets([page, page, page], [join, join], 100, 0.02);
+  expect(() => assembleSheets([page, { ...page, denominator: null }], [join], 50, 0.02)).toThrow(
+    "première feuille",
+  );
   expect(drawing.width).toBe(500);
   expect(drawing.residuals).toEqual([0, 0]);
   expect(

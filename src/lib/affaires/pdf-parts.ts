@@ -1,16 +1,26 @@
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFObjectCopier, PDFName, PDFPage } from "pdf-lib";
 import { z } from "zod";
 import { affaireIntakeDocumentKindSchema, type AffaireIntakeDocumentKind } from "./intake";
 
 const lineageSchema = z.strictObject({
   source: z.uuid(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  content: z.string().regex(/^[0-9a-f]{64}$/),
   count: z.int().min(2).max(1000),
   pages: z.array(z.int().positive()).min(1).max(1000),
   category: affaireIntakeDocumentKindSchema,
 });
 type Lineage = z.infer<typeof lineageSchema>;
 const prefix = "MergeOneSplit/1 ";
+const options = { useObjectStreams: false, updateFieldAppearances: false };
+const sha = async (bytes: Uint8Array) =>
+  Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes))), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+async function fingerprint(doc: PDFDocument) {
+  doc.setKeywords([""]);
+  return sha(await doc.save(options));
+}
 const lineage = (doc: PDFDocument) => {
   const key = doc.getKeywords() ?? "";
   if (!key.startsWith(prefix)) throw new Error("Cette pièce ne contient pas son ordre de séparation.");
@@ -24,7 +34,8 @@ export async function splitDossierPdf(
   sha256: string,
   categories: AffaireIntakeDocumentKind[],
 ) {
-  const original = await PDFDocument.load(bytes);
+  const original = await PDFDocument.load(bytes, { updateMetadata: false });
+  if ((await sha(bytes)) !== sha256) throw Error("Le document a changé depuis sa lecture.");
   if (original.getPageCount() !== categories.length || categories.length < 2 || categories.length > 1000)
     throw new Error("La sélection doit couvrir les 2 à 1 000 pages du document.");
   const groups: { category: AffaireIntakeDocumentKind; pages: number[] }[] = [];
@@ -37,21 +48,33 @@ export async function splitDossierPdf(
   const parts = [];
   for (const group of groups) {
     const doc = await PDFDocument.create({ updateMetadata: false }),
-      manifest: Lineage = { source, sha256, count: categories.length, ...group };
+      copier = PDFObjectCopier.for(original.context, doc.context);
+    for (const n of group.pages) {
+      const node = copier.copy(original.getPage(n - 1).node);
+      doc.addPage(PDFPage.of(node, doc.context.register(node), doc));
+    }
+    const oc = PDFName.of("OCProperties"),
+      layers = original.catalog.get(oc);
+    if (layers) doc.catalog.set(oc, copier.copy(layers));
+    const manifest: Lineage = {
+      source,
+      sha256,
+      content: await fingerprint(doc),
+      count: categories.length,
+      ...group,
+    };
     lineageSchema.parse(manifest);
-    for (const page of await doc.copyPages(
-      original,
-      group.pages.map((p) => p - 1),
-    ))
-      doc.addPage(page);
     doc.setKeywords([prefix + encodeURIComponent(JSON.stringify(manifest))]);
-    parts.push({ ...group, bytes: await doc.save() });
+    parts.push({ ...group, bytes: await doc.save(options) });
   }
   return parts;
 }
 
-export async function reassembleDossierPdf(parts: Uint8Array[]) {
-  const docs = await Promise.all(parts.map((b) => PDFDocument.load(b))),
+export async function reassembleDossierPdf(
+  parts: Uint8Array[],
+  readOriginal?: (documentId: string) => Promise<Uint8Array | null>,
+) {
+  const docs = await Promise.all(parts.map((b) => PDFDocument.load(b, { updateMetadata: false }))),
     manifests = docs.map(lineage);
   const first = manifests[0];
   if (
@@ -61,7 +84,7 @@ export async function reassembleDossierPdf(parts: Uint8Array[]) {
     throw new Error("Les pièces doivent provenir du même original.");
   const pages = new Map<number, { doc: PDFDocument; index: number }>();
   for (const [i, m] of manifests.entries()) {
-    if (m.pages.length !== docs[i].getPageCount())
+    if (m.content !== (await fingerprint(docs[i])) || m.pages.length !== docs[i].getPageCount())
       throw new Error("Une pièce a changé depuis la séparation.");
     m.pages.forEach((number, index) => {
       if (number > first.count || pages.has(number))
@@ -70,6 +93,13 @@ export async function reassembleDossierPdf(parts: Uint8Array[]) {
     });
   }
   if (pages.size !== first.count) throw new Error("Il manque des pages pour reconstituer le document.");
+  const original = await readOriginal?.(first.source);
+  if (original) {
+    if ((await sha(original)) !== first.sha256) throw Error("Le PDF d’origine a changé.");
+    return original;
+  }
+  if (docs.some((d) => d.catalog.has(PDFName.of("OCProperties"))))
+    throw Error("Ouvrez le dossier contenant l’original pour reconstituer ses calques.");
   const assembled = await PDFDocument.create();
   for (let n = 1; n <= first.count; n++) {
     const { doc, index } = pages.get(n)!;

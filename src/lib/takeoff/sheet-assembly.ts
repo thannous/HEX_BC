@@ -13,6 +13,9 @@ export function assembleSheets(sheets: Sheet[], joins: SheetJoin[], denominator:
     throw new Error("Choisissez de deux à quatre feuilles.");
   if (![denominator, toleranceM].every((n) => Number.isFinite(n) && n > 0))
     throw new Error("Renseignez l’échelle de référence et la tolérance de raccord.");
+  const firstScale = sheets[0]?.denominator;
+  if (firstScale && Math.abs(firstScale - denominator) / firstScale > 0.02)
+    throw new Error("L’échelle saisie contredit celle de la première feuille.");
   const matrices: Affine[] = [IDENTITY],
     residuals: number[] = [];
   for (const [i, join] of joins.entries()) {

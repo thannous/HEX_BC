@@ -22,6 +22,25 @@ export type TransferRecord = {
   rows: TransferRow[];
 };
 
+/** Convert both axes of the pixel registration into site metres before retaining any quantity. */
+export function preservesPhysicalScale(
+  source: ImageSize,
+  target: ImageSize,
+  siteSource: ImageSize,
+  siteTarget: ImageSize,
+  registration: Affine,
+) {
+  const [a, b, c, d] = registration;
+  const x = target.width > 0 ? siteTarget.width / target.width : 0,
+    y = target.height > 0 ? siteTarget.height / target.height : 0;
+  const u = [(a * x * source.width) / siteSource.width, (b * y * source.width) / siteSource.width],
+    v = [(c * x * source.height) / siteSource.height, (d * y * source.height) / siteSource.height];
+  return (
+    Math.abs(Math.hypot(...u) - 1) <= 0.005 &&
+    Math.abs(Math.hypot(...v) - 1) <= 0.005 &&
+    Math.abs(u[0] * v[1] - u[1] * v[0] - 1) <= 0.01
+  );
+}
 const apply = ([a, b, c, d, e, f]: Affine, [x, y]: XY): XY => [a * x + c * y + e, b * x + d * y + f];
 const paths = (shape: MeasurementShape) => [...shape.lines, ...shape.polygons.flat()];
 

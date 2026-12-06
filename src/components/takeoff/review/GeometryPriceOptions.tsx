@@ -11,8 +11,8 @@ import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { priceableTraces } from "@/lib/takeoff/geometry-price";
 import type { MetreDxfPage } from "@/lib/takeoff/metre-dxf";
 type Targets = Extract<Awaited<ReturnType<typeof geometryPriceTargets>>, { ok: true }>["data"];
-const euros = (c: number) =>
-  new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(c / 100);
+const money = (c: number, currency: string) =>
+  new Intl.NumberFormat("fr-FR", { style: "currency", currency }).format(c / 100);
 export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: MetreDxfPage }) {
   const items = page.items.filter((i) => i.dxf_label && !i.pipe_trace_excluded);
   const [id, setId] = useState(items[0]?.takeoff_item_id ?? ""),
@@ -43,7 +43,10 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
       setTargets(found);
       setVersionId("");
       setLineId("");
-      if (!found.versions.length) setMessage("Aucun brouillon de devis disponible pour cette affaire.");
+      if (!found.versions.length)
+        setMessage(
+          "Aucun brouillon lié à cette analyse. Reprenez l’analyse dans la version de devis souhaitée.",
+        );
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Destinations indisponibles.");
     } finally {
@@ -173,7 +176,7 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
               </label>
             ) : (
               <label>
-                Prix unitaire HT (€)
+                Prix unitaire HT ({v?.currency ?? "EUR"})
                 <Input
                   type="number"
                   step="0.01"
@@ -201,7 +204,8 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
       {v && preview && (
         <>
           <p>
-            Total HT · avant {euros(v.total_ht_cents ?? 0)} · après {euros(preview.after)}
+            Total HT · avant {money(v.total_ht_cents ?? 0, v.currency ?? "EUR")} · après{" "}
+            {money(preview.after, v.currency ?? "EUR")}
           </p>
           <Button size="sm" disabled={busy} onClick={() => void save(true)}>
             Confirmer l’affectation du tracé

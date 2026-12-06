@@ -197,7 +197,7 @@ export class EntityReader {
         if (read === null) { this.sink.overflow(); return; }
         const { solid, loops } = read;
         loops.forEach((loop, index) => {
-          this.emit(layer, color, HATCH, CAD_PATH_CLOSED | (solid ? CAD_PATH_FILLED : 0) | (index > 0 ? CAD_PATH_COMPOUND : 0), loop.points, loop.length, loop.area, ocs, records.first(2)?.trim() || "SOLID");
+          this.emit(layer, color, HATCH, CAD_PATH_CLOSED | (solid ? CAD_PATH_FILLED : 0) | (index > 0 ? CAD_PATH_COMPOUND : 0), loop.points, loop.length, loop.area, ocs, solid ? "SOLID" : [records.first(2)?.trim() || "HATCH",field(records,52),field(records,41,1)].join("@"));
         });
         return;
       }

@@ -34,7 +34,7 @@ export function CadTradeReview({
   const openings = useMemo(() => {
     if (!doors) return [];
     const gates = cadOpenGates(drawing, (i) => shown[i]);
-    return drawing.inserts.flatMap((insert) => {
+    return drawing.inserts.flatMap((insert, index) => {
       if (!shown[insert.layer] || (insert.gate >= 0 && !gates[insert.gate])) return [];
       const block = drawing.blocks[insert.block]?.label ?? "",
         attributes = insert.attributes;
@@ -46,7 +46,7 @@ export function CadTradeReview({
         !(tag && /porte|door/i.test(tag.tag))
       )
         return [];
-      return [tag?.value || block];
+      return [{ tag: tag?.value || block, source: "INSERT-" + index }];
     });
   }, [doors, drawing, shown]);
   return (
@@ -135,7 +135,14 @@ export function CadTradeReview({
       </details>
       <details onToggle={(e) => setDoors(e.currentTarget.open)}>
         <summary>Portes et quincaillerie</summary>
-        {doors && <DoorScheduleReview marks={openings} source={name} />}
+        {doors && (
+          <DoorScheduleReview
+            key={openings.map((o) => o.source).join(",")}
+            marks={openings.map((o) => o.tag)}
+            references={openings.map((o) => o.source)}
+            source={name}
+          />
+        )}
       </details>
     </>
   );

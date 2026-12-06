@@ -1,3 +1,5 @@
+import { isRecord } from "@/lib/value-guards";
+import { estimateLineTakeoffItemIds } from "./page-contributions";
 import { ringArea } from "./vectors/geometry";
 import { measuredShape } from "./measurement-shapes";
 import type { MetreDxfPage } from "./metre-dxf";
@@ -21,19 +23,38 @@ export function priceableTraces(item: MetreDxfPage["items"][number]) {
       }));
 }
 
-export function lineContainsGeometry(metadata: unknown, geometryId: string, jobId: string) {
-  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return false;
-  const value = metadata as Record<string, unknown>;
-  if (value.takeoff_item_id === geometryId) return true;
-  for (const key of [
-    "takeoff_length_rounding",
-    "takeoff_quantity_policy",
-    "takeoff_page_replacement",
-    "takeoff_contributions",
-  ]) {
-    const policy = value[key] as { job_id?: string; item_ids?: unknown[] } | null;
-    if (policy?.job_id === jobId && Array.isArray(policy.item_ids) && policy.item_ids.includes(geometryId))
-      return true;
+type PriceSource = { source_job_id: string | null; source_metadata: unknown; quantity: number | null };
+/** The most recent job can hold a line made from several earlier, still active contributions. */
+export function activeTraceContribution(line: PriceSource, geometryId: string, jobId: string) {
+  const available = line.quantity ?? 0;
+  if (
+    !(available > 0) ||
+    !estimateLineTakeoffItemIds(line.source_metadata, line.source_job_id).includes(geometryId)
+  )
+    return null;
+  const meta = isRecord(line.source_metadata) ? line.source_metadata : {},
+    ledger = meta.takeoff_contributions;
+  if (isRecord(ledger) && Array.isArray(ledger.parts) && ledger.job_id === line.source_job_id) {
+    const groups = ledger.parts.filter(
+      (p) =>
+        isRecord(p) &&
+        p.job_id === jobId &&
+        Array.isArray(p.takeoff_item_ids) &&
+        p.takeoff_item_ids.includes(geometryId),
+    );
+    if (
+      !groups.length ||
+      groups.some((p) => typeof p.quantity !== "number" || !Number.isFinite(p.quantity) || p.quantity <= 0)
+    )
+      return null;
+    return {
+      quantity: Math.min(
+        available,
+        groups.reduce((sum, p) => sum + p.quantity, 0),
+      ),
+      gross: groups.reduce((sum, p) => sum + p.quantity, 0),
+      ids: new Set<string>(groups.flatMap((p) => p.takeoff_item_ids)),
+    };
   }
-  return false;
+  return { quantity: available, gross: Infinity, ids: new Set([geometryId]) };
 }

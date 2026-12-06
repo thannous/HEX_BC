@@ -1,3 +1,4 @@
+import { preservesPhysicalScale } from "./revision-transfer";
 import { expect, it } from "vitest";
 import { IDENTITY } from "../cad/geometry";
 import type { XY } from "../takeoff/measurement-shapes";
@@ -31,4 +32,14 @@ it("reports an unchanged pipe, sends changed rooms and off-sheet traces to revie
   expect(projectRevisionShape(pipe, raster, raster, raster, [1, 0, 0, 1, 100, 0], changed).review).toContain(
     "hors",
   );
+});
+
+it("requires the same physical dimensions after pixel registration", () => {
+  const canvas = { width: 800, height: 500 },
+    site = { width: 16, height: 10 };
+  expect(preservesPhysicalScale(canvas, canvas, site, site, [1, 0, 0, 1, 18, 0])).toBe(true);
+  expect(preservesPhysicalScale(canvas, canvas, site, { width: 32, height: 20 }, [1, 0, 0, 1, 0, 0])).toBe(
+    false,
+  );
+  expect(preservesPhysicalScale(canvas, canvas, site, site, [2, 0, 0, 2, 0, 0])).toBe(false);
 });

@@ -7,7 +7,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { exportBookEntry } from "@/lib/takeoff/measurement-book";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
-import { measuredShape } from "@/lib/takeoff/measurement-shapes";
+import { measuredShape, usablePageFrame } from "@/lib/takeoff/measurement-shapes";
 import { takeoffVectorReadingResponseSchema } from "@/lib/takeoff/vectors/read-contracts";
 import type { MetreDxfPage } from "@/lib/takeoff/metre-dxf";
 const Scene = lazy(() => import("./MeasurementScene").then((m) => ({ default: m.MeasurementScene })));
@@ -55,6 +55,8 @@ export function MeasuredPlanTools({
         current.pipe_trace_sheet?.retained === false
       )
         throw Error("Ouvrez la feuille retenue sur le dernier indice.");
+      if (!usablePageFrame(current))
+        throw Error("Vérifiez une échelle unique sur cette feuille avant d’exploiter ses tracés.");
       return current;
     },
     [initial.id, jobId],

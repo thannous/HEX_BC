@@ -51,7 +51,8 @@ export async function inspectPlanPage(page: PDFPageProxy) {
     /\b(?:plan de niveau|plan de masse|coupe [A-Z]-[A-Z]|cartouche|plan architectural)\b/i.test(words);
   const kind = written === Boolean(drawing) ? "inconnu" : written ? "écrit" : "plan";
   return {
-    denominator: multiple ? null : scale.denominator,
+    denominator:
+      !multiple && (scale.status === "verified" || scale.status === "format") ? scale.denominator : null,
     candidates: scale.candidates ?? [],
     multiple,
     kind,

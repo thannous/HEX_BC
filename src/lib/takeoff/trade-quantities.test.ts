@@ -48,3 +48,7 @@ it("counts one opening, two leaves and leaf-specific hinges per double door", ()
     }),
   ).toMatchObject({ openings: 1, leaves: 2, parts: [{ part: "Paumelle", quantity: 6 }], review: [] });
 });
+
+it("requires a supported grid for a narrow suspended ceiling", () => {
+  expect(() => ceilingOrder(floor(1.1, 10), { width: 0.6, height: 0.6 }, 1.2, 1.2, 3.6)).toThrow("porteur");
+});

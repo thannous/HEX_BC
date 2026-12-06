@@ -7,11 +7,13 @@ import type { IntakePlanRevisionImpact } from "@/lib/affaires/intake-plan-revisi
 import type { ImageSize } from "@/lib/affaires/plan-revision-overlay";
 import {
   changedRegion,
+  preservesPhysicalScale,
   projectRevisionShape,
   type RevisionRaster,
   type TransferRecord,
   type TransferRow,
 } from "@/lib/affaires/revision-transfer";
+import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { downloadBlob } from "@/lib/browser-download";
 import type { Affine } from "@/lib/cad/geometry";
 import { mapShape, measuredShape, usablePageFrame } from "@/lib/takeoff/measurement-shapes";
@@ -31,6 +33,7 @@ export type TransferContext = {
   currentPage: number;
   oldHash?: () => Promise<string>;
   newHash?: () => Promise<string>;
+  targetScale?: () => Promise<{ denominator: number | null; width: number; height: number }>;
   impacts: readonly IntakePlanRevisionImpact[];
 };
 
@@ -65,6 +68,13 @@ export function RevisionMeasureTransfer({
     try {
       const [oldHash, newHash] = await Promise.all([context.oldHash?.(), context.newHash?.()]);
       if (!oldHash || !newHash) throw new Error("Les empreintes des deux plans sont nécessaires au report.");
+      const targetScale = await context.targetScale?.();
+      const siteTarget = targetScale?.denominator
+        ? {
+            width: pointsToMetres(targetScale.width, targetScale.denominator),
+            height: pointsToMetres(targetScale.height, targetScale.denominator),
+          }
+        : null;
       const changed = changedRegion(raster),
         jobs = new Map<string, TakeoffVectorReadingResponse | null>();
       const rows: TransferRow[] = [];
@@ -132,6 +142,8 @@ export function RevisionMeasureTransfer({
           ) {
             result.review = "La quantité retenue diffère de la géométrie mesurée.";
           }
+          if (!siteTarget || !preservesPhysicalScale(source, target, frame, siteTarget, registration))
+            result.review = "L’échelle physique du nouvel indice reste à vérifier.";
           rows.push({ ...previous, ...result });
         }
       }
