@@ -35,27 +35,30 @@ function WorkbookPage({ loaded }: { loaded: boolean }) {
   </>;
 }
 
-it("offers the analysis of a freshly loaded workbook as a tab, and no longer in the settings menu", async () => {
+it("shows one conversation without tabs, the page as its label, and the workbook's controls when the page asks for them", async () => {
   const user = userEvent.setup();
   const workspace = (loaded: boolean) => <DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant">
     <WorkbookPage loaded={loaded} />
   </DashboardAssistantWorkspace>;
   const { rerender } = render(workspace(false));
   await user.click(screen.getByRole("button", { name: "Assistant MergeOne" }));
-  const tabs = screen.getByRole("tablist", { name: "Contexte de l’assistant" });
-  expect(within(tabs).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Import du classeur", "Aide"]);
+  const chatbox = screen.getByRole("region", { name: "Assistant MergeOne" });
+  expect(within(chatbox).queryByRole("tablist")).not.toBeInTheDocument();
+  // The header: the conversation's title, a new conversation and the fold; no affaire, so no list of its conversations.
+  expect(await within(chatbox).findByText("Nouvelle conversation", { selector: "p" })).toBeVisible();
+  expect(within(chatbox).queryByRole("button", { name: "Conversations de l’affaire" })).not.toBeInTheDocument();
+  expect(within(chatbox).getByTestId("assistant-context-chip")).toHaveTextContent("Import du classeur");
   await user.click(await screen.findByRole("button", { name: "Réglages IA" }));
   expect(within(screen.getByRole("dialog", { name: "Réglages IA" })).queryByRole("button", { name: /classeur|Aide générale/i })).not.toBeInTheDocument();
   await user.keyboard("{Escape}");
 
   rerender(workspace(true));
-  await user.click(await screen.findByRole("tab", { name: "Classeur", selected: false }));
-
+  await user.click(screen.getByRole("button", { name: "Écarter des lignes avec l’IA" }));
   expect(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?" })).toBeVisible();
-  expect(screen.getByRole("tab", { name: "Classeur" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("textbox", { name: "Votre message à l’assistant", hidden: true })).not.toBeVisible();
   await user.click(screen.getByRole("button", { name: "Conversation" }));
   expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toBeVisible();
-  expect(screen.getByRole("tab", { name: "Import du classeur" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("textbox", { name: "Quelles lignes souhaitez-vous écarter de l’import ?", hidden: true })).not.toBeVisible();
 });
 
 it("opens with Ctrl+J into the composer, folds back to its button, and leaves a modal dialog alone", async () => {

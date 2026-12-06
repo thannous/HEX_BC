@@ -15,7 +15,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings } from "@/lib/ai/request-settings";
 import { readAssistantStream } from "@/lib/assistant/client-stream";
-import { assistantContextLabels, assistantLabelContext, assistantPageSelection } from "@/lib/assistant/context-label";
+import {
+  assistantContextLabels, assistantLabelContext, assistantPageSelection, type AssistantContextLevel,
+} from "@/lib/assistant/context-label";
 import { assistantPageForPath, assistantPageTool } from "@/lib/assistant/page-context";
 import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import { ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSessionContext, type WorkbookSnapshot } from "@/lib/assistant/session-context";
@@ -307,7 +309,9 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     const request = new AbortController();
     controller.current = request;
     const signal = toolSignal ? AbortSignal.any([request.signal, toolSignal]) : request.signal;
-    const asked: AssistantSessionContext = toolSignal ? { kind: "home" } : turnContext;
+    // A card's question is about the card's page, whatever the label: its screen, without the selected line.
+    const from = aside ? "screen" : level;
+    const asked: AssistantSessionContext = toolSignal ? { kind: "home" } : aside ? context : turnContext;
     const askedKey = JSON.stringify(asked);
     const analysisSnapshot = asked.kind === "workbook" ? workbookSnapshot : undefined;
     const fromComposer = !toolSignal && !aside && !retry;
@@ -355,7 +359,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
         headers: { "content-type": "application/json", accept: "text/event-stream" },
         body: JSON.stringify({ content: question, context: asked, history, userId, tenantId,
           ...(target ? { conversation: { ...target, ...(retry ? { retryOf: retry.id } : {}) } } : {}),
-          ...(toolSignal ? { webMcp: true } : { ...pageRequest, ...(onPage ? materialBlocked() : {}) }),
+          ...(toolSignal ? { webMcp: true } : pageRequest(from)),
           ...(analysisSnapshot ? { workbookLoaded: true } : {}),
           ...(encoded.length ? { files: encoded } : {}),
           aiSettings }),
@@ -381,7 +385,8 @@ export default function AssistantConversation({ context, userId, tenantId, visib
           if (!target) return;
           // The question as saved: its own identity, for a retry.
           const savedQuestion = savedMessage(part.question, target.projectId);
-          setMessages((current) => current.map((message) => message.id === questionId ? { ...savedQuestion, fileNames: message.fileNames } : message));
+          const shown = questionId;
+          setMessages((current) => current.map((message) => message.id === shown ? { ...savedQuestion, fileNames: message.fileNames } : message));
           questionId = part.question.id;
           if (part.thread) threads.started(part.thread);
         } else if (part.type === "text") {
@@ -442,7 +447,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     }
   }
 
-  // The page's actions draw their cards in the conversation; a card's question about the CCTP is written as an aside.
+  // The page's actions draw their cards in the conversation; a card's question about the CCTP is asked aside.
   const askAside = (question: string) => {
     if (textSettings) void runTurn(question, textSettings, { aside: true });
   };
@@ -450,19 +455,23 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   // The templates page's editor: the server lets the agent prepare items in it, and nowhere else.
   const templateEditor = context.kind === "templates" ? interaction?.itemTemplateEditor?.() : undefined;
   const contextVersion = assistantWorkflowScope(context, routePage).versionId;
-  /** What the question carries from its page, as its label says: the selected line, or none on the screen alone. */
-  const pageRequest = onPage ? {
-    page: routePage,
-    ...(contextVersion ? { selectedLineId: level === "selection" ? selection?.lineId ?? null : null } : {}),
-    ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
-    ...(cards.takeoff ? { takeoffItemId: cards.takeoffItemId } : {}),
-    ...(templateEditor ? { itemTemplateEditor: templateEditor } : {}),
-  } : {};
-  /** Why this page would refuse a new material draft, and the open draft a correction aims at, read when the question leaves. */
-  const materialBlocked = () => {
+  /**
+   * What a question carries from its page, read when it leaves, as its label says: the page with its selected line, the
+   * page without it, or nothing of the page. Why the page would refuse a new material draft, and the open draft a
+   * correction aims at, are read then too.
+   */
+  const pageRequest = (from: AssistantContextLevel | null) => {
+    if (from !== "selection" && from !== "screen") return {};
     const blocked = interaction?.materialDraftOnPage ? interaction.materialDraftBlocked?.() : undefined;
     const open = blocked === "open" ? interaction?.materialDraftView?.() : undefined;
-    return { ...(blocked ? { materialDraftBlocked: blocked } : {}), ...(open ? { materialDraft: open } : {}) };
+    return {
+      page: routePage,
+      ...(contextVersion ? { selectedLineId: from === "selection" ? selection?.lineId ?? null : null } : {}),
+      ...(interaction?.materialDraftOnPage ? { materialDraftOnPage: true } : {}),
+      ...(blocked ? { materialDraftBlocked: blocked } : {}), ...(open ? { materialDraft: open } : {}),
+      ...(cards.takeoff ? { takeoffItemId: cards.takeoffItemId } : {}),
+      ...(templateEditor ? { itemTemplateEditor: templateEditor } : {}),
+    };
   };
   const pending = draft !== null;
   const canAsk = ready && !pending && !voice.active && !loading && threads.projectId !== undefined;

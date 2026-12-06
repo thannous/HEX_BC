@@ -4,7 +4,7 @@ import { useEffect, useRef, type ComponentProps, type ContextType } from "react"
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { loadAssistantAiOptions } from "@/app/dashboard/_actions/assistant";
+import { loadAssistantAiOptions, loadAssistantConversations } from "@/app/dashboard/_actions/assistant";
 import { readEstimateSendBlockersFromPage, readSelectedEstimateLineFromPage, suggestAssistantCctpFromPage } from "@/app/dashboard/_actions/assistant-workflows";
 import { AssistantAiSettingsProvider, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { estimateLineDetail, type EstimateReading } from "@/lib/assistant/estimate-reading";
@@ -15,15 +15,17 @@ import { connectAssistantVoice, IDLE_VOICE } from "@/lib/assistant/voice-client"
 import { createTakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
 import { createTakeoffToolViewStore } from "@/components/takeoff/takeoff-tool-view";
 
-import AssistantSessionPanel from "./AssistantSessionPanel";
+import AssistantConversation from "./AssistantConversation";
 import { AssistantInteractionContext } from "./interaction-context";
 
-vi.mock("@/app/dashboard/_actions/assistant", () => ({ loadAssistantAiOptions: vi.fn() }));
+vi.mock("@/app/dashboard/_actions/assistant", () => ({
+  loadAssistantAiOptions: vi.fn(), loadAssistantConversations: vi.fn(), loadAssistantThread: vi.fn(), removeAssistantThread: vi.fn(),
+}));
 vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({
   readSelectedEstimateLineFromPage: vi.fn(), readEstimateSendBlockersFromPage: vi.fn(), readAssistantCctpFromPage: vi.fn(),
   suggestAssistantCctpFromPage: vi.fn(),
 }));
-vi.mock("./AssistantPanel", () => ({ AnswerText: ({ text }: { text: string }) => <p>{text}</p> }));
+vi.mock("./AssistantAnswer", async (original) => ({ ...await original<object>(), AnswerText: ({ text }: { text: string }) => <p>{text}</p> }));
 vi.mock("@/lib/assistant/voice-client", async (importOriginal) => ({
   ...await importOriginal<object>(), connectAssistantVoice: vi.fn(),
 }));
@@ -31,6 +33,8 @@ vi.mock("@/lib/assistant/voice-client", async (importOriginal) => ({
 const userId = "2d394786-f391-4cc7-9052-c48f8f104201";
 const tenantId = "2d394786-f391-4cc7-9052-c48f8f104202";
 const versionId = "2d394786-f391-4cc7-9052-c48f8f104203";
+/** The affaire of the estimate, as the server reads it: the estimate's conversation is saved with it. */
+const affaireId = "2d394786-f391-4cc7-9052-c48f8f104209";
 const lineId = "2d394786-f391-4cc7-9052-c48f8f104204";
 const pathname = `/dashboard/estimates/${versionId}/edit`;
 const storageKey = `mergeone:assistant:v1:${userId}:${tenantId}`;
@@ -67,14 +71,15 @@ function LoadSettings() {
   return null;
 }
 
-function Panel({ interaction, ...props }: { interaction: Interaction } & Partial<ComponentProps<typeof AssistantSessionPanel>>) {
+function Panel({ interaction, ...props }: { interaction: Interaction } & Partial<ComponentProps<typeof AssistantConversation>>) {
   return (
     <SWRConfig value={{ provider: () => cache }}>
       <AssistantAiSettingsProvider userId={userId} tenantId={tenantId}>
         <LoadSettings />
         <AssistantInteractionContext.Provider value={interaction}>
-          <AssistantSessionPanel context={{ kind: "estimate", versionId }} userId={userId} tenantId={tenantId} pathname={pathname}
-            visible onHome={false} openHome={vi.fn()} onWorkbookExclusion={vi.fn()} onWorkbookReliabilityZero={() => false} {...props} />
+          <AssistantConversation context={{ kind: "estimate", versionId }} userId={userId} tenantId={tenantId} pathname={pathname}
+            visible covered={false} onHome={false} openHome={vi.fn()} onWorkbookExclusion={vi.fn()} onWorkbookReliabilityZero={() => false}
+            onCollapse={vi.fn()} docked={false} {...props} />
         </AssistantInteractionContext.Provider>
       </AssistantAiSettingsProvider>
     </SWRConfig>
@@ -109,6 +114,8 @@ let cache = new Map();
 beforeEach(() => {
   cache = new Map();
   vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: options });
+  vi.mocked(loadAssistantConversations).mockImplementation(async (context) => ({ ok: true, data:
+    (context as { kind: string }).kind === "estimate" || (context as { kind: string }).kind === "project" ? { projectId: affaireId, threads: [] } : null }));
   ask.mockResolvedValue(new Response(`data: ${JSON.stringify({ type: "done", message: { content: "Le CCTP demande un calorifuge.", status: "complete" } })}\n\n`));
   vi.stubGlobal("fetch", ask);
 });
@@ -185,11 +192,7 @@ it("shows each page action from what the page declared, and the selected line as
 
   rerender(<Panel interaction={base({ selection: { versionId, lineId: null }, estimateTools: { ...tools(), missingPrices: 0 }, cctp: null })} />);
   expect(screen.queryByRole("group", { name: "Actions de la page" })).not.toBeInTheDocument();
-  expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Devis");
-
-  rerender(<Panel interaction={base()} context={{ kind: "help" }} />);
-  expect(screen.queryByRole("group", { name: "Actions de la page" })).not.toBeInTheDocument();
-  expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Aide générale");
+  expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ce devis");
 });
 
 it("asks each CCTP requirement's suggestion once on its page and keeps the position, whatever redraws the card", async () => {
@@ -302,7 +305,7 @@ it("keeps the editor's CCTP card where it was when the chip was used on the requ
   expect(card()).toHaveAccessibleName("Exigence à arbitrer 1 / 3");
 });
 
-it("keeps the cards asked before the editor names its affaire in the estimate's conversation, not in general help", async () => {
+it("keeps the cards asked before the editor names its affaire in the estimate's conversation, whatever the label says", async () => {
   const user = userEvent.setup();
   vi.mocked(suggestAssistantCctpFromPage).mockResolvedValue({ ok: true, data: { status: "none", reason: "Suggestion désactivée." } });
   vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: true, data: estimateLineDetail(reading, lineId) });
@@ -322,9 +325,11 @@ it("keeps the cards asked before the editor names its affaire in the estimate's 
   expect(within(log).getAllByRole("article").map((card) => card.getAttribute("aria-label")))
     .toEqual(["Calcul de la ligne Tube cuivre 42×1,5", "Exigence à arbitrer 1 / 3"]);
 
-  rerender(<Panel interaction={base()} context={{ kind: "help" }} />);
-  expect(within(log).queryByRole("article")).not.toBeInTheDocument();
-  rerender(<Panel interaction={base()} context={editor} />);
+  // The label narrows or widens the next question, not the conversation: the cards stay.
+  for (const label of ["Ligne · Tube cuivre 42×1,5", "Ce devis", "Affaire"]) {
+    await user.click(await screen.findByRole("button", { name: "Retirer " + label + " du message" }));
+  }
+  expect(screen.queryByTestId("assistant-context-chip")).not.toBeInTheDocument();
   expect(within(log).getAllByRole("article")).toHaveLength(2);
 });
 
@@ -435,14 +440,14 @@ it("adds a written answer of the voice to the conversation once, keeps only it w
     change({ ...IDLE_VOICE, status: "connecting" });
     return { stop: vi.fn(), selectLine: vi.fn() };
   });
+  // Outside an affaire, the tab keeps the conversation and sends its history.
   sessionStorage.setItem(storageKey, JSON.stringify([
-    { id: "q1", role: "user", text: "Question écrite", contextKey: JSON.stringify({ kind: "estimate", versionId }) },
-    { id: "a1", role: "assistant", text: "Réponse écrite", contextKey: JSON.stringify({ kind: "estimate", versionId }) },
+    { id: "q1", role: "user", text: "Question écrite", contextKey: JSON.stringify({ kind: "catalogue" }) },
+    { id: "a1", role: "assistant", text: "Réponse écrite", contextKey: JSON.stringify({ kind: "catalogue" }) },
   ]));
-  const onVoiceActiveChange = vi.fn();
-  render(<Panel interaction={base()} onVoiceActiveChange={onVoiceActiveChange} />);
+  render(<Panel interaction={base({ selection: null, estimateTools: null, cctp: null })} context={{ kind: "catalogue" }} pathname="/dashboard/products" />);
   await startVoice(user);
-  await waitFor(() => expect(onVoiceActiveChange).toHaveBeenLastCalledWith(true));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Réduire l’assistant" })).not.toBeInTheDocument());
   const spoken = { ...IDLE_VOICE, status: "speaking" as const, activities: ["Lecture de la ligne sélectionnée"],
     answers: [{ id: "voice-1", text: "Offre à 84 euros préparée." }] };
   act(() => update(spoken));
@@ -451,11 +456,10 @@ it("adds a written answer of the voice to the conversation once, keeps only it w
   const log = screen.getByRole("log", { name: "Conversation" });
   expect(within(log).getAllByText("Offre à 84 euros préparée.")).toHaveLength(1);
   expect(log).not.toHaveTextContent("Question écrite");
-  expect(screen.queryByRole("group", { name: "Actions de la page" })).not.toBeInTheDocument();
   expect(screen.queryByRole("textbox", { name: "Votre message à l’assistant" })).not.toBeInTheDocument();
 
   act(() => update({ ...spoken, status: "ended" }));
-  await waitFor(() => expect(onVoiceActiveChange).toHaveBeenLastCalledWith(false));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Réduire l’assistant" })).toBeVisible());
   expect(log).toHaveTextContent("Question écrite");
   expect(within(log).getAllByText("Offre à 84 euros préparée.")).toHaveLength(1);
   // Its readings stay with it once the session is over.
@@ -535,20 +539,21 @@ it("reads a line's calculation once at a time, whatever the clicks during the re
   expect(send).not.toHaveAttribute("aria-disabled", "true");
 });
 
-it("keeps a calculation card in the conversation of its page, not in general help", async () => {
+it("asks a calculation card's question about its page, whatever the label says", async () => {
   const user = userEvent.setup();
   vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: true, data: estimateLineDetail(reading, lineId) });
-  const { rerender } = render(<Panel interaction={base()} />);
+  render(<Panel interaction={base()} />);
   await user.click(screen.getByRole("button", { name: "Expliquer ce calcul" }));
-  expect(await screen.findByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" })).toBeVisible();
-
-  rerender(<Panel interaction={base()} context={{ kind: "help" }} />);
-  expect(screen.queryByRole("article")).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Que dit le CCTP ?" })).not.toBeInTheDocument();
-  expect(screen.getByRole("log", { name: "Conversation" })).not.toHaveTextContent("Explique le calcul de cette ligne");
-
-  rerender(<Panel interaction={base()} />);
-  expect(screen.getByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" })).toBeVisible();
+  const card = await screen.findByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" });
+  for (const label of ["Ligne · Tube cuivre 42×1,5", "Ce devis", "Affaire"]) {
+    await user.click(await screen.findByRole("button", { name: "Retirer " + label + " du message" }));
+  }
+  await waitFor(() => expect(within(card).getByRole("button", { name: "Que dit le CCTP ?" })).toBeEnabled());
+  await user.click(within(card).getByRole("button", { name: "Que dit le CCTP ?" }));
+  await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(String(ask.mock.calls[0]![1].body))).toMatchObject({
+    context: { kind: "estimate", versionId }, page: "estimate", selectedLineId: null,
+  });
 });
 
 it("comes back whole after being folded during the voice, and can start and stop another session", async () => {
@@ -560,15 +565,16 @@ it("comes back whole after being folded during the voice, and can start and stop
     change({ ...IDLE_VOICE, status: "connecting" });
     return { stop, selectLine: vi.fn() };
   });
-  const onVoiceActiveChange = vi.fn();
-  const { rerender } = render(<Panel interaction={base()} onVoiceActiveChange={onVoiceActiveChange} />);
+  const { rerender } = render(<Panel interaction={base()} />);
   await startVoice(user);
   act(() => update({ ...IDLE_VOICE, status: "listening" }));
+  // The header folds while the voice runs.
+  expect(screen.queryByRole("button", { name: "Réduire l’assistant" })).not.toBeInTheDocument();
 
-  rerender(<Panel interaction={base()} onVoiceActiveChange={onVoiceActiveChange} visible={false} />);
+  rerender(<Panel interaction={base()} visible={false} />);
   expect(stop).toHaveBeenCalledTimes(1);
-  rerender(<Panel interaction={base()} onVoiceActiveChange={onVoiceActiveChange} />);
-  expect(onVoiceActiveChange).toHaveBeenLastCalledWith(false);
+  rerender(<Panel interaction={base()} />);
+  expect(screen.getByRole("button", { name: "Réduire l’assistant" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Arrêter la voix" })).not.toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Votre message à l’assistant" })).toBeVisible();
 
@@ -698,7 +704,7 @@ it("sends the line its chip names with a written question, and opens only a well
 
   // Without a selected line the chip promises none, and the question carries none.
   rerender(<Panel interaction={base({ showWorkflow, selection: { versionId, lineId: null } })} />);
-  expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Devis");
+  expect(screen.getByTestId("assistant-context-chip")).toHaveTextContent("Ce devis");
   await user.type(field, "Et cette ligne ?");
   await user.click(screen.getByRole("button", { name: "Envoyer" }));
   expect(await screen.findByText("Sélectionnez une ligne.")).toBeVisible();

@@ -35,17 +35,18 @@ vi.mock("@/app/dashboard/_actions/assistant-workflows", () => ({
   readSelectedEstimateLineFromPage: vi.fn(),
 }));
 // The conversation of the page, reduced to what this test needs: its composer and a dictation that drafts a request.
-vi.mock("./AssistantSessionPanel", () => ({
-  default: function Conversation({ visible }: { visible: boolean }) {
+vi.mock("./AssistantConversation", () => ({
+  default: function Conversation({ visible, onCollapse }: { visible: boolean; onCollapse(): void }) {
     const interaction = useContext(AssistantInteractionContext);
     harness.interaction = interaction;
     const register = interaction?.materialCardSlot;
-    const slot = useCallback((element: HTMLElement | null) => register?.("page", element), [register]);
+    const slot = useCallback((element: HTMLElement | null) => register?.(element), [register]);
     const [opened, setOpened] = useState("");
     const [reason, setReason] = useState("");
     // Drawing the card in another conversation: a new element where it ends, so the card is mounted again.
     const [drawing, setDrawing] = useState(0);
     return <div hidden={!visible}>
+      <button type="button" onClick={onCollapse}>Réduire l’assistant</button>
       <div role="log" aria-label="Conversation">
         <p>Question précédente</p>
         <div key={drawing} ref={harness.slotless ? undefined : slot} />
