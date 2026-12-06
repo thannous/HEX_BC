@@ -31,13 +31,12 @@ export const LAB_VECTOR_DOCUMENT = "fictif-plan-calques";
 export const isAbsorbedClientAbort = (entry: Record<string, unknown>) => entry.provider === "process-diagnostic"
   && entry.kind === "uncaught" && entry.nodeCode === "ECONNRESET" && entry.messageKind === "aborted";
 
+/** Opens the chatbox on its one conversation: inside an affaire, the affaire's, read from what is saved. */
 export async function openProjectAssistant(screen: Screen) {
   const options = { timeout: 60_000 };
   await screen.getByTestId("assistant-toggle").click(options);
-  await screen.getByRole("region", "Assistant MergeOne", { exact: true })
-    .getByRole("tab", "Affaire", { exact: true }).click(options);
-  const panel = screen.getByTestId("assistant-panel");
-  await expect(panel).toBeVisible(options);
+  const panel = screen.getByRole("region", "Assistant MergeOne", { exact: true });
+  await expect(panel.getByTestId("assistant-input")).toBeVisible(options);
   return panel;
 }
 

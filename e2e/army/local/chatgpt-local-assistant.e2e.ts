@@ -357,7 +357,9 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
   if (!await preparePlanFixture()) throw new Error("ASSIST01 requires its own temporary ChatGPT fixture.");
   try {
     await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
-    const { client } = await localClient();
+    const { client, userId } = await localClient();
+    const tenant = await client.rpc("current_tenant_id");
+    expect(tenant.error).toBeNull();
     const prefix = `ARMY-local-assistant-${Date.now()}`;
     const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
     const ui = hydratedUi({ app, screen, browser }, localOrigin);
@@ -372,9 +374,12 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     const readTransport = async () => (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean)
       .map((entry) => JSON.parse(entry) as Record<string, unknown>).filter((entry) => !isAbsorbedClientAbort(entry));
 
-    // A conversation cannot be written into by its identifier alone.
-    const unknownThread = await apiRequest(browser, "POST", "/api/assistant/threads/00000000-0000-4000-8000-0000000000a5/messages",
-      { content: "Question sans conversation" });
+    // A conversation cannot be written into by its identifier alone: the server reads it as its author's, or refuses it.
+    const unknownThread = await apiRequest(browser, "POST", "/api/assistant/session/messages", {
+      content: "Question sans conversation", context: { kind: "project", projectId: ids.projectId, screen: { screen: "affaire" } },
+      history: [], conversation: { projectId: ids.projectId, threadId: "00000000-0000-4000-8000-0000000000a5" },
+      userId, tenantId: String(tenant.data), aiSettings: { source: "chatgpt_plan", model: "army-plan-model", effort: null },
+    });
     expect(unknownThread.status).toBe(404);
 
     await ui.app.open(`/dashboard/estimates/${ids.versionId}/edit`);
@@ -420,22 +425,29 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
           { name: "lire_lignes_devis", activity: "Lecture des lignes du devis", ok: true }] },
     ]);
 
-    // The cited line opens in the editor, and the conversation is found again after a real reload.
+    // The cited line opens in the editor, and the conversation is open again after a real reload, named after its question.
     const citation = answer.getByTestId("assistant-line-link");
     await expect(citation).toHaveText(line.title);
     await citation.click();
     await expect(ui.browser).toHaveURL(new RegExp(`focusItemId=${line.id}`));
     await ui.browser.reload();
     await openProjectAssistant(screen);
-    await expect(panel.getByTestId("assistant-empty")).toBeVisible();
-    await panel.getByTestId("assistant-thread-select").selectOption({ label: question });
+    const title = browser.locator("#mergeone-assistant header p");
+    await expect(panel.getByTestId("assistant-message-assistant")).toContainText(`Le total HT du devis est de ${total}.`, DEV_SERVER_WORK);
+    await expect(title).toHaveText(question);
+    // A new conversation, then the affaire's conversations: the first one is found again by its question.
+    await panel.getByTestId("assistant-new-thread").click();
+    await expect(panel.getByTestId("assistant-message-assistant")).toHaveCount(0);
+    await expect(title).toHaveText("Nouvelle conversation");
+    await panel.getByTestId("assistant-conversations").click();
+    await screen.getByRole("menuitem", question, { exact: true }).click();
     await expect(panel.getByTestId("assistant-message-assistant")).toContainText(`Le total HT du devis est de ${total}.`, DEV_SERVER_WORK);
 
-    // Its author deletes it, messages included.
-    const remove = panel.getByTestId("assistant-delete-thread");
-    await remove.click();
-    await remove.click();
-    await expect(panel.getByTestId("assistant-empty")).toBeVisible();
+    // Its author deletes it, messages included, once confirmed.
+    await panel.getByTestId("assistant-conversations").click();
+    await screen.getByRole("menuitem", "Supprimer la conversation", { exact: true }).click();
+    await screen.getByRole("menuitem", "Confirmer la suppression de la conversation", { exact: true }).click();
+    await expect(panel.getByTestId("assistant-message-assistant")).toHaveCount(0, DEV_SERVER_WORK);
     await expect.poll(async () => (await client.from("assistant_messages").select("id")).data?.length, DEV_SERVER_WORK).toBe(0);
     expect((await client.from("assistant_threads").select("id")).data).toEqual([]);
 
@@ -460,9 +472,8 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     await expect(assistant).toBeHidden();
     await expect(toggle).toBeFocused();
     await ui.browser.keyboard.press("Control+j");
-    await assistant.getByRole("tab", "Ce devis", { exact: true }).click();
     await browser.locator(`[role="gridcell"]:has(input[aria-label="Quantité pour ${line.title}"])`).click(DEV_SERVER_WORK);
-    // The affaire's panel stays mounted, hidden, once its conversation was opened: only the shown chip counts.
+    // The label of the next message names the selected line.
     await expect(assistant.getByTestId("assistant-context-chip", { visible: true })).toHaveText(`Ligne · ${line.title}`, DEV_SERVER_WORK);
     const actions = assistant.getByRole("group", "Actions de la page", { exact: true });
     await actions.getByRole("button", "Expliquer ce calcul", { exact: true }).click();
@@ -711,7 +722,7 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     const request = JSON.parse(route.request.postData ?? "{}");
     expect(request.sdp).toBe("v=0 fake offer with candidates");
     expect(request.page).toBe("home");
-    expect(request.scope).toEqual({ kind: "page", context: { kind: "home" } });
+    expect(request.scope).toEqual({ context: { kind: "home" } });
     expect(request.aiSettings?.connectionId).toMatch(/^[a-f0-9-]{36}$/i);
     sources.push(request.aiSettings?.source);
     await route.fulfill({ status: 201, json: { ok: true, data: {
@@ -754,7 +765,7 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     // folds into its voice bar: no header, no composer, the latest answer, the time since the start and its maximum.
     const conversation = browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]');
     await expect(conversation.getByText("L’écart est de 2 140,50 € HT.", { exact: true })).toBeVisible();
-    await expect(assistant.getByRole("tablist", "Contexte de l’assistant", { exact: true })).toBeHidden();
+    await expect(assistant.getByRole("button", "Réduire l’assistant", { exact: true })).toBeHidden();
     await expect(assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true })).toBeHidden();
     await expect(assistant.getByText(/^\d\d:\d\d \/ 10:00$/)).toBeVisible();
     await expect(assistant.getByText(/^≈ \d+,\d\d \$$/)).toBeVisible();
@@ -769,11 +780,11 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     await expect(assistant.getByText("Session vocale terminée", { exact: true })).toBeVisible();
     await expect(conversation.getByText("L’écart est de 2 140,50 € HT.", { exact: true })).toBeVisible();
     await expect(assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true })).toBeVisible();
-    await expect(assistant.getByRole("tablist", "Contexte de l’assistant", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("button", "Réduire l’assistant", { exact: true })).toBeVisible();
     expect(sources).toEqual(["personal_api_key"]);
     expect(stops).toBe(1);
 
-    // Folded during a session, the chatbox stops it and comes back whole: no voice bar, the composer and the tabs.
+    // Folded during a session, the chatbox stops it and comes back whole: no voice bar, the composer and the header.
     const peersClosed = () => browser.evaluate(() => (window as Window & { __voicePeersClosed?: number }).__voicePeersClosed ?? 0);
     const closedBefore = await peersClosed();
     await start.click();
@@ -784,7 +795,7 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     await expect.poll(peersClosed).toBeGreaterThan(closedBefore);
     await screen.getByTestId("assistant-toggle").click();
     await expect(assistant.getByRole("textbox", "Votre message à l’assistant", { exact: true })).toBeVisible();
-    await expect(assistant.getByRole("tablist", "Contexte de l’assistant", { exact: true })).toBeVisible();
+    await expect(assistant.getByRole("button", "Réduire l’assistant", { exact: true })).toBeVisible();
     await expect(assistant.getByRole("button", "Arrêter la voix", { exact: true })).toHaveCount(0);
     await expect(start).toBeEnabled();
     expect(sources).toEqual(["personal_api_key", "personal_api_key"]);
@@ -970,9 +981,8 @@ if (!existsSync(liveProbePath)) test("ASSIST07 WebMCP and written questions foll
     };
     await ui.app.open(`/dashboard/estimates/${versionId}/edit`);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
-    await assistant.getByRole("tab", "Ce devis", { exact: true }).click(DEV_SERVER_WORK);
     await expect(assistant.getByText("Forfait ChatGPT", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-    await expect(chip).toHaveText("Devis");
+    await expect(chip).toHaveText("Ce devis");
     const lineQuestion = "ASSIST07-LIGNE Pourquoi ce prix pour cette ligne ?";
     await write(lineQuestion);
     await expect(conversation).toContainText("Refus : Sélectionnez une seule ligne dans le devis.", DEV_SERVER_WORK);
@@ -1137,7 +1147,6 @@ if (!existsSync(liveProbePath)) test("ASSIST08 the chatbox card suggests a CCTP 
   const openChatbox = async () => {
     await ui.app.open(`/dashboard/estimates/${versionId}/edit`);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
-    await assistant.getByRole("tab", "Ce devis", { exact: true }).click(DEV_SERVER_WORK);
   };
   await openChatbox();
   await assistant.getByRole("button", "2 exigences CCTP à arbitrer", { exact: true }).click(DEV_SERVER_WORK);
@@ -1289,8 +1298,8 @@ if (!existsSync(liveProbePath)) test("ASSIST09 la revue guidée des écarts du m
     await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
     const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
-    // On an affaire's page the chatbox opens on its threads: the review lives in the page's conversation.
-    await assistant.getByRole("tab", "Métrés", { exact: true }).click(DEV_SERVER_WORK);
+    // One conversation, its label on the page: the review's card is drawn in it.
+    await expect(assistant.getByTestId("assistant-context-chip")).toHaveText("Métrés", DEV_SERVER_WORK);
     const actions = assistant.getByRole("group", "Actions de la page", { exact: true });
     // Nothing is read for the chip: no count until the page shows the gaps.
     await actions.getByRole("button", "Écarts du métré à vérifier", { exact: true }).click(DEV_SERVER_WORK);
@@ -1583,7 +1592,7 @@ if (!existsSync(liveProbePath)) test("ASSIST11 l’agent liste, lit et ouvre l�
     await ui.app.open(`/dashboard/affaires/${projectId}/takeoff`);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
     const assistant = screen.getByRole("region", "Assistant MergeOne", exact);
-    await assistant.getByRole("tab", "Métrés", exact).click(DEV_SERVER_WORK);
+    await expect(assistant.getByTestId("assistant-context-chip")).toHaveText("Métrés", DEV_SERVER_WORK);
     const field = assistant.getByRole("textbox", "Votre message à l’assistant", exact);
     await field.fill(`ASSIST11-GABARITS Ouvre l’aperçu de mon gabarit « ${title} ».`);
     await expect(assistant.getByRole("button", "Envoyer", exact)).toBeEnabled(DEV_SERVER_WORK);
@@ -1728,7 +1737,6 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
   try {
     await ui.app.open(`/dashboard/estimates/${ids.versionId}/edit`);
     await screen.getByTestId("assistant-toggle").click(DEV_SERVER_WORK);
-    await assistant.getByRole("tab", "Ce devis", exact).click(DEV_SERVER_WORK);
     await expect(assistant.getByText("Forfait ChatGPT", exact)).toBeVisible(DEV_SERVER_WORK);
     const before = await readEstimate(browser, ids.versionId);
     const startTotal = before.version.total_ht_cents;
@@ -1920,8 +1928,9 @@ if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste de
       await expect(citation).toHaveAttribute("href", proofUrl);
     };
     await ask("B", "actuelle");
-    await expect(panel.getByTestId("assistant-thread-select")).not.toHaveValue("", work);
-    const previous = await browser.evaluate(() => (document.querySelector('[data-testid="assistant-thread-select"]') as HTMLSelectElement).value);
+    // The affaire's conversation is named after its first question.
+    const title = browser.locator("#mergeone-assistant header p");
+    await expect(title).toHaveText("ASSIST13-B Pourquoi 28 ?", work);
 
     const choosePlanRevision = (choice: "right" | "distinct") => {
       const revisions = JSON.stringify([{ left: { document_id: plan.fileId, content_hash: plan.digest },
@@ -1940,7 +1949,7 @@ if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste de
     await newThread();
     await ask("C", "à revoir");
     await expect(message).toContainText(`Le plan ${replacement} est retenu dans la préparation.`);
-    await expect(panel.getByTestId("assistant-thread-select")).not.toHaveValue(previous);
+    await expect(title).toHaveText("ASSIST13-C Pourquoi 28 ?");
     const shot = await app.screenshot("assistant-reprise-metre-indice-c");
 
     // Headless Chromium downloads inline PDFs instead of loading its viewer in the new tab.
@@ -2037,12 +2046,12 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
     await expect(panel).toBeVisible(work);
     await ask("ASSIST14-METRE Que puis-je faire sur cette page ?");
     await expect(panel.getByTestId("assistant-message-assistant").last()).toContainText("Préparez le périmètre", work);
-    await panel.getByTestId("assistant-close").click(work);
+    await panel.getByRole("button", "Réduire l’assistant", { exact: true }).click(work);
     await screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click(work);
     const detail = screen.getByTestId("poste-detail");
     await expect(detail.getByRole("button", "Saisir une quantité", { exact: true })).toBeEnabled(work);
     await openProjectAssistant(screen);
-    const questionSent = browser.waitForRequest({ method: "POST", url: /\/api\/assistant\/threads\/[^/]+\/messages$/ }, work);
+    const questionSent = browser.waitForRequest({ method: "POST", url: /\/api\/assistant\/session\/messages$/ }, work);
     await ask("ASSIST14-DPGF Propose la quantité de la DPGF pour ce poste.");
     expect(JSON.parse((await questionSent).postData ?? "{}")).toMatchObject({ takeoffItemId: items[label] });
     const value = screen.getByRole("dialog", "Saisir une quantité", { exact: true });
