@@ -3,7 +3,7 @@ import { cadOpenGates, type CadDrawing } from "./model";
 const doorName = /porte|door|menui/i;
 const doorTag = /^(?:rep[eè]re[_ -]porte|door[_ -]?(?:mark|id)|num[eé]ro[_ -]?porte)$/i;
 const genericTag = /^(?:rep[eè]re|mark)$/i;
-const fittingName = /poignee|paumelle|charniere|gond|serrure|quincaillerie|ferrure|loquet|cadre|chambranle|huisserie|dormant|bequille|gache|vantail|handle|hinge|lockset|hardware|latch|closer|frame|jamb|escutcheon|knob|doorstop|leaf/;
+const fittingName = /poignee|paumelle|charniere|gond|serrure|quincaillerie|ferrure|loquet|cadre|chambranle|huisserie|dormant|bequille|gache|handle|hinge|lockset|hardware|latch|closer|frame|jamb|escutcheon|knob|doorstop/;
 const assemblyName = /ensemble|assemblage|assembly|groupe|group|collection|container/;
 
 /** One occurrence per opening. The DXF reader emits parent INSERTs before their children. */
@@ -24,7 +24,10 @@ export function drawingDoorOpenings(drawing: CadDrawing, shown: readonly boolean
     const named = doorName.test(name);
     const assembly = assemblyName.test(name);
     // An attributed opening outranks a block name, and a block name outranks the inherited layer.
-    const rank = mark || (tag && (onDoorLayer || named)) ? 3 : named && !assembly ? 2 : onDoorLayer || named ? 1 : 0;
+    let rank = onDoorLayer || named ? 1 : 0;
+    if (named && !assembly) rank = 2;
+    if (tag && rank && !assembly) rank = 3;
+    if (mark) rank = 4;
     return { label: tag?.value || block, rank, assembly };
   });
   const strongestDescendant = new Uint8Array(candidates.length);
