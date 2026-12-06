@@ -139,6 +139,13 @@ function inspect(source, filename) {
         tag = opening.tagName.getText(file);
       if (skip.has(tag)) return;
       const props = opening.attributes.properties;
+      if (tag === "UiText") {
+        const prop = props.find((field) => ts.isJsxAttribute(field) && field.name.getText(file) === "value");
+        if (prop?.initializer)
+          for (const value of staticStrings(ts.isJsxExpression(prop.initializer) ? prop.initializer.expression : prop.initializer))
+            messages.add(clean(value.text));
+        return;
+      }
       const display = Object.hasOwn(displayProps, tag) && displayProps[tag];
       if (display) {
         for (const prop of props) {

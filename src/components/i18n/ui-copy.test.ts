@@ -36,15 +36,27 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
       locale,
     ).toEqual([]);
     for (const symbol of ["m", "mm", "mm (", "m²", "/h)"]) expect(dict[symbol], locale).toBe(symbol);
-    for (const label of ["contribution(s) reportée(s) ·", "colonne(s) associée(s) automatiquement.", "s bloquent"]) {
+    for (const label of ["contribution(s) reportée(s) ·", "colonne(s) associée(s) automatiquement."]) {
       expect(dict[label], locale).not.toBe(label);
     }
     const hourly = "Heures MO : heures par unité (h/u)";
     expect(dict[hourly], locale).not.toBe(hourly);
     expect(dict[hourly], locale).toContain("h/u");
+    expect(dict.brouillon, locale).toBe(dict.Brouillon);
+    for (const key of ["{count} point bloque la remise", "{count} points bloquent la remise"]) {
+      expect(dict[key], locale).not.toBe(key);
+      expect(dict[key]?.match(/\{count\}/g), locale).toHaveLength(1);
+    }
     expect(dict["PU HT :"], locale).toBe(dict["PU HT"] + " :");
     expect(dict["Prix unitaire HT (EUR)"], locale).toBe(dict["Prix unitaire HT"] + " (EUR)");
   }
+});
+it("collects whole sentences with named quantities from server or client controls", () => {
+  const { messages } = inspect(
+    '<UiText value={n > 1 ? "{count} points bloquent la remise" : "{count} point bloque la remise"} values={{ count: n }} />',
+    "/src/components/Example.tsx",
+  );
+  expect(messages).toEqual(expect.arrayContaining(["{count} points bloquent la remise", "{count} point bloque la remise"]));
 });
 it("marks interface literals, preserving entered data, scripts, submission values and render callbacks", () => {
   const prior =

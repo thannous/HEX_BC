@@ -5,7 +5,10 @@ const ts = require("typescript");
 const { inspect } = require("./ui-copy.cjs");
 
 function uiMessages(root = process.cwd()) {
-  const keys = new Set(["Langue de l’interface", "Impossible de charger la langue.", "Remise de l’offre"]);
+  const keys = new Set(["Langue de l’interface", "Impossible de charger la langue.", "Remise de l’offre",
+    "Géométrie, source ou échelle à vérifier.", "La quantité retenue diffère de la géométrie mesurée.",
+    "L’échelle physique du nouvel indice reste à vérifier.", "Tracé hors du nouveau cadre.",
+    "Modification sur le tracé ou dans la zone."]);
   for (const dir of ["src/app", "src/components", "src/lib/navigation", "src/lib/affaires"]) {
     const base = path.join(root, dir);
     for (const entry of fs.readdirSync(base, { recursive: true }).sort()) {

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Trash2Icon } from "lucide-react";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { UiText } from "@/components/i18n/ui-copy";
 import { PageSection } from "@/components/layout/page-section";
 import { StatCard, StatGrid } from "@/components/layout/stat-card";
 import { Alert } from "@/components/ui/alert";
@@ -311,9 +312,8 @@ export default async function ProcurementResetPage({
       <div className="flex flex-col gap-6 sm:gap-8">
         {done ? (
           <Alert variant="success">
-            Suppression terminée : {firstParam(params, "orders") ?? "0"} bon(s) de commande,{" "}
-            {firstParam(params, "suppliers") ?? "0"} fournisseur(s) et{" "}
-            {firstParam(params, "prices") ?? "0"} prix fournisseur(s) supprimés.
+            <UiText value="Suppression terminée : {orders} bon(s) de commande, {suppliers} fournisseur(s) et {prices} prix fournisseur(s) supprimés."
+              values={{ orders: firstParam(params, "orders") ?? "0", suppliers: firstParam(params, "suppliers") ?? "0", prices: firstParam(params, "prices") ?? "0" }} />
           </Alert>
         ) : null}
 

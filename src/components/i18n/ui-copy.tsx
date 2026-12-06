@@ -123,12 +123,17 @@ export function UiText({
   value,
   before = "",
   after = "",
+  values,
 }: {
   value: string;
   before?: string;
   after?: string;
+  values?: Readonly<Record<string, string | number>>;
 }) {
-  return before + useUiLanguage().text(value) + after;
+  const translated = useUiLanguage().text(value);
+  const message = values ? translated.replace(/\{(\w+)\}/g,
+    (token, key: string) => Object.hasOwn(values, key) ? String(values[key]) : token) : translated;
+  return before + message + after;
 }
 export function UiHost({
   tag,
