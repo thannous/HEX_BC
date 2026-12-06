@@ -845,7 +845,7 @@ armyTest("TKW08 a vector plan read at level C persists its measured networks and
   await toolsEn.getByRole("button", "Calculate the quantities").click();
   await expect(toolsEn.getByText("Cut volume (m³)", { exact: true })).toBeVisible();
   const quantities = await browser.evaluate(() => Array.from(
-    document.querySelectorAll('[role="dialog"] dl dt'), (label) => [label.textContent, label.nextElementSibling?.textContent],
+    document.querySelectorAll('[role="dialog"] dl dt'), (label) => [label.textContent, label.nextElementSibling?.textContent ?? null],
   ));
   expect(quantities).toEqual([["Cut volume (m³)", "30"], ["Fill volume (m³)", "5"], ["Surplus cut volume (m³)", "25"]]);
   await app.open("/dashboard/profile");
