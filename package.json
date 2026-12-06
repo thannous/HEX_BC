@@ -10,6 +10,7 @@
     "dev:prod": "node scripts/dev-local.mjs --supabase=production",
     "dev:prod:full": "node scripts/dev-local.mjs --supabase=production-full",
     "dev:chatgpt": "node scripts/dev-chatgpt-local.mjs",
+    "dev:devices": "node scripts/dev-devices.mjs",
     "dev:army": "node --import tsx scripts/run-tester-army-ci.ts dev",
     "build:compile": "node scripts/next-build.mjs --turbopack",
     "build": "npm run validate-openapi && npm run build:compile && npm run check:performance && npm run check:pdf-runtime && npm run check:xlsx-runtime && npm run check:word-runtime",
