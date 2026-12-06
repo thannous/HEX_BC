@@ -429,6 +429,22 @@ it("drops the cards of a member when another member or company opens the chatbox
   expect(screen.getByRole("log", { name: "Conversation" })).not.toHaveTextContent("Explique le calcul de cette ligne");
 });
 
+it("shows the whole conversation when a card is drawn, and opens on it again after a fold while it is the last thing", async () => {
+  const user = userEvent.setup();
+  vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: true, data: estimateLineDetail(reading, lineId) });
+  const { rerender } = render(<Panel interaction={base()} />);
+  const whole = screen.getByRole("button", { name: "Toute la conversation" });
+  expect(whole).toHaveAttribute("aria-expanded", "false");
+  await user.click(screen.getByRole("button", { name: "Expliquer ce calcul" }));
+  expect(await screen.findByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" })).toBeVisible();
+  expect(whole).toHaveAttribute("aria-expanded", "true");
+
+  rerender(<Panel interaction={base()} visible={false} />);
+  rerender(<Panel interaction={base()} />);
+  expect(screen.getByRole("button", { name: "Toute la conversation" })).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" })).toBeVisible();
+});
+
 it("writes a refused reading in the conversation, without a card", async () => {
   const user = userEvent.setup();
   vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: false, message: "Ligne introuvable dans ce devis." });

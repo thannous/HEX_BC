@@ -483,7 +483,8 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     const card = assistant.getByRole("article", `Calcul de la ligne ${line.title}`, { exact: true });
     await expect(card).toBeVisible(DEV_SERVER_WORK);
     await expect(browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]')).toContainText("Explique le calcul de cette ligne");
-    await expect(card).toContainText("Calcul enregistré · brouillon");
+    // The meta line is set in capitals (typo-meta): its rendered text is read without regard to case.
+    await expect(card).toContainText(/Calcul enregistré · brouillon/i);
     const cents = (text: string | null) => Math.round(Number((text ?? "").replace(/[^\d,.-]/g, "").replace(",", ".")) * 100);
     const cardValue = async (label: string) => cents(await card.getByRole("row").filter({ hasText: label }).getByRole("cell").last().textContent());
     const gridUnitPrice = cents(await screen.getByLabel(`Prix de vente unitaire HT pour ${line.title}`, { exact: true }).inputValue());
@@ -1749,7 +1750,7 @@ if (!existsSync(liveProbePath)) test("ASSIST12 la tournée de chiffrage simule c
     await expect(opening.getByRole("button", "Présélection fournisseurs", exact)).toBeVisible(DEV_SERVER_WORK);
     await expect(opening).toContainText("3 lignes");
     await opening.getByRole("button", "Ligne suivante →", exact).click();
-    await expect(roundCard(valve.title)).toContainText("Ligne à chiffrer 1 / 3", DEV_SERVER_WORK);
+    await expect(roundCard(valve.title)).toContainText(/Ligne à chiffrer 1 \/ 3/i, DEV_SERVER_WORK);
     await expect(chip).toHaveText(`Ligne · ${valve.title}`, DEV_SERVER_WORK);
     // Review 1, finding 12: the round started by a written question filters the grid on « Lignes à chiffrer » (the
     // simplified editor has no « Lignes affichées » select): the priced line is hidden, the lines to price are shown.

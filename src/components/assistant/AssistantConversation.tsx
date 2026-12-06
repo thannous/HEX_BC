@@ -167,13 +167,10 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const registerCardSlot = interaction?.materialCardSlot;
   const materialCardSlot = useCallback((element: HTMLElement | null) => registerCardSlot?.(element), [registerCardSlot]);
   const shown = visible && !covered;
-  // The whole conversation, or one question. Folded, the panel opens again on one question.
+  // The whole conversation, or one question. Folded, the panel opens again on one question, unless a card is the last
+  // thing it shows (drawn below, once the items are known).
   const [expanded, setExpanded] = useState(false);
   const [wasVisible, setWasVisible] = useState(visible);
-  if (wasVisible !== visible) {
-    setWasVisible(visible);
-    if (!visible) setExpanded(false);
-  }
 
   // What the next message is about: the label shown, most precise first. A removal holds until the page, its selection
   // or the labels it offers change.
@@ -576,6 +573,12 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const voiceReading = voice.activities.at(-1);
   const empty = !visibleItems.length && !draft && !loading && !failureShown && !voiceReading && !interaction?.materialCardOpen && !canRetry;
 
+  // Folded, then opened again: on one question, or on the whole conversation when its last thing is a card in progress.
+  if (wasVisible !== visible) {
+    setWasVisible(visible);
+    const last = items.at(-1);
+    setExpanded(visible && Boolean(last?.assistant && !last.answer));
+  }
   // What arrived and cannot be read in a line opens the whole conversation: a card drawn, a refusal to act on.
   const [seenAnchor, setSeenAnchor] = useState(cards.anchor);
   if (seenAnchor !== cards.anchor) {
