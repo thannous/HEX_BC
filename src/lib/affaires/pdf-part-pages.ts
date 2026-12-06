@@ -79,7 +79,8 @@ export function copySheetGroup(source: PDFDocument, target: PDFDocument, pages: 
     }
     for (const page of selected) {
       const ref = copier.copy(page.ref),
-        node = target.context.lookup(ref, PDFPageLeaf);
+        node = target.context.lookup(ref);
+      if (!(node instanceof PDFPageLeaf)) throw Error("Page PDF illisible lors de la copie.");
       target.addPage(PDFPage.of(node, ref, target));
     }
     const layers = source.catalog.get(key("OCProperties"));
