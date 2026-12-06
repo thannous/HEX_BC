@@ -29,8 +29,6 @@ type WorkspaceSheet = {
 type WorkspaceSheets = {
   open: Map<object, WorkspaceSheet>;
   folded: Map<object, { sheet: WorkspaceSheet; for: object }>;
-  /** Once the frame is on the page: a sheet that mounts then arrives (a selection's inspector, a tool opened). */
-  settled: boolean;
 };
 
 /** A sheet's order of use, when its screen keeps it (see WorkspacePanelControl): it outlives a frame mounted again. */
@@ -77,8 +75,9 @@ export function useWorkspaceNarrow(): boolean {
 
 /**
  * Under 64rem, one sheet at a time, so the plan keeps the screen and the sheet shown its height: the sheet used last
- * stays open and the others fold. A sheet that opens is the one used last; when the workspace turns narrow with several
- * open, the one the member opened or touched last stays (tree order only among sheets never used). A sheet a screen
+ * stays open and the others fold. A sheet the member or the screen opens is the one used last; one that mounts open (with
+ * its frame, or later, once what it shows has loaded) keeps the order kept for it, since mounting is never a use: with
+ * several open, the one opened or touched last stays (tree order only among sheets never used). A sheet a screen
  * holds as it is (`locked`) neither folds nor is folded: its task needs it, and it shows beside the other; once the hold
  * ends, the rule applies again.
  * The frame keeps which sheets it folded, and for which: once the workspace turns wide it opens them again, and when the
@@ -98,12 +97,6 @@ export function useWorkspaceSheet(open: boolean, sheet: WorkspaceSheet) {
     latest.current.mounted = true;
     return () => { latest.current.mounted = false; };
   }, []);
-  // Open as it arrives in a frame already on the page (a selection's inspector, a tool opened): used now. Mounted with its
-  // frame (a viewer mounted again for another post or sheet), it keeps the order its screen kept: the sheet used last
-  // stays open, never the last in tree order.
-  React.useLayoutEffect(() => {
-    if (sheets?.settled && latest.current.open) latest.current.sheet.touch?.();
-  }, [sheets]);
   // A hold that ends leaves its sheet the one used last: its task just ended there (a trace drawn, a symbol found).
   const heldBefore = React.useRef(held);
   React.useEffect(() => {
@@ -172,8 +165,8 @@ export function useWorkspaceToolSheet(open: boolean, close: () => void, held = f
     if (order) order.use();
     else used.current = nextSheetUse();
   };
-  // Before the sheet below registers: opened now, it is the one used last. Mounted open (with its frame, or arriving in
-  // one), the sheet's own rule above decides.
+  // Before the sheet below registers: opened now, it is the one used last. Mounted open, it keeps the order kept for it:
+  // mounting is never a use.
   const wasOpen = React.useRef(open);
   React.useEffect(() => {
     if (open && !wasOpen.current) use();
@@ -239,12 +232,7 @@ export function Workspace({
   usePlanOnlyKey(rootRef, offersPlanOnly ? togglePlanOnly : null);
   usePageAlone(planOnly);
   useFocusLeavesHiddenParts(planOnly, toggleRef);
-  const [sheets] = React.useState<WorkspaceSheets>(() => ({ open: new Map(), folded: new Map(), settled: false }));
-  // After its sheets' own layout effects on mount: those mounted with the frame did not arrive.
-  React.useLayoutEffect(() => {
-    sheets.settled = true;
-    return () => { sheets.settled = false; };
-  }, [sheets]);
+  const [sheets] = React.useState<WorkspaceSheets>(() => ({ open: new Map(), folded: new Map() }));
   // The frame leaves (a viewer mounted again, another frame in its place): its folds end with it, every one told to its
   // screen, before its sheets' own cleanups run (a deleted tree's cleanups run parent first).
   React.useEffect(() => () => {

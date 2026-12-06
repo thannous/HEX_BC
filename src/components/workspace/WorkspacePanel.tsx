@@ -135,6 +135,11 @@ export function WorkspacePanel({
     else used.current = nextSheetUse();
   };
   const usedAt = () => control ? control.usedAt() : persistKey ? persistedUses.get(persistKey) ?? 0 : used.current;
+  // A focus the frame moves itself (a fold under the member's focus) is no use of the panel.
+  const frameMovesFocus = React.useRef(false);
+  const focusTouch = () => {
+    if (!frameMovesFocus.current) touch();
+  };
   const Heading = headingLevel === 2 ? "h2" : "h3";
   // Zero is a count worth showing.
   const hasCount = count !== undefined && count !== null && count !== false && count !== "";
@@ -158,7 +163,13 @@ export function WorkspacePanel({
       const holdsFocus = panelRef.current?.contains(document.activeElement) ?? false;
       if (control) control.frame(true);
       else setOwnFrameFold(true);
-      if (holdsFocus) toggleRef.current?.focus({ preventScroll: true });
+      if (!holdsFocus) return;
+      frameMovesFocus.current = true;
+      try {
+        toggleRef.current?.focus({ preventScroll: true });
+      } finally {
+        frameMovesFocus.current = false;
+      }
     },
     unfold: () => {
       if (control) control.frame(false);
@@ -179,7 +190,7 @@ export function WorkspacePanel({
       aria-labelledby={headingId}
       tabIndex={-1}
       onPointerDownCapture={touch}
-      onFocusCapture={touch}
+      onFocusCapture={focusTouch}
       className={cn(styles.panel, className)}
       {...{ [WORKSPACE_PANE_ATTRIBUTE]: "" }}
     >

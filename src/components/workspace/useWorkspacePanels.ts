@@ -50,7 +50,9 @@ function withFold<Name extends string>(current: ReadonlySet<Name>, name: Name, f
 /**
  * The panels of a tool screen (the kit's one way to control a WorkspacePanel): the member's choices over the screen's
  * defaults, which may follow the workspace's width, and the frame's folds, kept apart so that they never outlive the
- * layout's defaults nor the frame that made them (the frame gives them back when it leaves).
+ * layout's defaults nor the frame that made them (the frame gives them back when it leaves). `initial`: choices the
+ * screen makes as it creates the state (a selection's inspector, an address that names a surface); one that opens a
+ * panel is an ask made now, so that panel is the one used last. A default is no ask: it never out-ranks a used panel.
  */
 export function useWorkspacePanels<Name extends string>(
   names: readonly Name[],
@@ -59,9 +61,12 @@ export function useWorkspacePanels<Name extends string>(
 ): WorkspacePanels<Name> {
   const [choices, setChoices] = React.useState<Partial<Record<Name, boolean>>>(initial);
   const [folds, setFolds] = React.useState<ReadonlySet<Name>>(() => new Set());
-  // The order of use, with the choices rather than in a panel: a frame mounted again elects the sheet used last, not the
-  // last in tree order. Read when the frame elects, never drawn: a use re-renders nothing.
-  const uses = React.useRef<Partial<Record<Name, number>>>({});
+  // The order of use, with the choices rather than in a panel: a frame mounted again, or a panel mounted once what it
+  // shows has loaded, keeps the order of the member's and the screen's uses, never the order of mounting. Read when the
+  // frame elects, never drawn: a use re-renders nothing.
+  const [asked] = React.useState(() => Object.fromEntries((Object.keys(initial) as Name[])
+    .filter((name) => initial[name] === true).map((name) => [name, nextSheetUse()])) as Partial<Record<Name, number>>);
+  const uses = React.useRef<Partial<Record<Name, number>>>(asked);
   const use = React.useCallback((name: Name) => { uses.current[name] = nextSheetUse(); }, []);
   const set = React.useCallback((name: Name, open: boolean) => {
     if (open) use(name);
@@ -110,10 +115,12 @@ export type WorkspacePanelState = {
   readonly use: () => void;
 };
 
-/** The shared choice of one panel, for a screen's scope; give it to useWorkspacePanel where the panel is drawn. */
+/** The shared choice of one panel, for a screen's scope; give it to useWorkspacePanel where the panel is drawn. Created
+ *  open, it was asked open now (the count entered, a guided review starting): the panel used last. */
 export function useWorkspacePanelState(initial: boolean): WorkspacePanelState {
   const [state, setState] = React.useState({ open: initial, asks: 0 });
-  const used = React.useRef(0);
+  const [asked] = React.useState(() => initial ? nextSheetUse() : 0);
+  const used = React.useRef(asked);
   const use = React.useCallback(() => { used.current = nextSheetUse(); }, []);
   const set = React.useCallback((open: boolean) => {
     if (open) use();
