@@ -1,0 +1,91 @@
+import { openZip } from "../cad/zip";
+import { AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES } from "./intake";
+import { isPlanExportDrawing, isPlanExportPath } from "./plan-export-origin";
+
+const MAX_EXPORT_BYTES = 500 * 1024 * 1024;
+const MAX_ENTRIES = 2000;
+export const MAX_REGISTER_BYTES = 4 * 1024 * 1024;
+
+export type PlanExportFile = {
+  path: string;
+  size: number;
+  file: () => Promise<File>;
+};
+
+/** Inventory first. Only the files the estimator subsequently chooses are inflated. */
+export async function inspectPlanExport(files: File[]) {
+  const entries: PlanExportFile[] = [];
+  let total = 0;
+  const paths = new Set<string>();
+  const sizeError = "Le lot de plans dépasse 500 Mio décompressés.";
+  function add(rawPath: string, size: number, read: () => Promise<File>) {
+    total += size;
+    if (total > MAX_EXPORT_BYTES) throw new Error(sizeError);
+    const path = rawPath.normalize("NFC");
+    if (!isPlanExportPath(path)) throw new Error("Un chemin du lot est invalide. Vérifiez le dossier exporté.");
+    if (path.split("/").some(part => part.startsWith(".") || part === "__MACOSX")) return;
+    if (!isPlanExportDrawing(path) && !/\.xlsx$/i.test(path)) return;
+    const key = path.toLowerCase();
+    if (paths.has(key)) throw new Error(`Chemin présent plusieurs fois : ${path}. Choisissez le dossier contenant les fichiers.`);
+    paths.add(key);
+    entries.push({ path, size, file: read });
+  }
+  if (files.length > MAX_ENTRIES) throw new Error("Un export peut contenir jusqu’à 2 000 entrées.");
+  if (files.length === 1 && /\.zip$/i.test(files[0].name) && !files[0].webkitRelativePath) {
+    if (files[0].size > MAX_EXPORT_BYTES) throw new Error("L’archive dépasse 500 Mio.");
+    const zip = openZip(new Uint8Array(await files[0].arrayBuffer()), { maxEntries: MAX_ENTRIES, uniqueNames: true });
+    if (!zip) throw new Error("Archive ZIP illisible, trop volumineuse ou contenant des chemins en double.");
+    for (const path of zip.names) {
+      if (path.endsWith("/") && zip.size(path) === 0) continue;
+      add(path, zip.size(path)!, async () => {
+        const limit = /\.xlsx$/i.test(path) ? MAX_REGISTER_BYTES : AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES;
+        const data = await zip.read(path, limit);
+        if (!data) throw new Error(`Lecture impossible pour « ${path} ». Vérifiez la taille et l’intégrité du fichier.`);
+        return new File([new Uint8Array(data)], path.split("/").at(-1)!, {
+          type: /\.pdf$/i.test(path) ? "application/pdf" : "application/octet-stream",
+        });
+      });
+    }
+  } else {
+    if (files.some(file => !file.webkitRelativePath && /\.zip$/i.test(file.name))) {
+      throw new Error("Choisissez une archive ZIP à la fois, ou un dossier décompressé.");
+    }
+    for (const file of files) add(file.webkitRelativePath || file.name, file.size, async () => file);
+  }
+  const drawings = entries.filter(entry => isPlanExportDrawing(entry.path));
+  if (!drawings.length) throw new Error("Aucun plan PDF, DWG ou DXF dans cette sélection.");
+  return { drawings, registers: entries.filter(entry => /\.xlsx$/i.test(entry.path)) };
+}
+
+/** Present alternative formats together. Identically named files of the same format remain individually selectable. */
+export function groupPlanRepresentations(drawings: PlanExportFile[], metadata: ReadonlyMap<string, { sheetNumber?: string; declaredRevision?: string }>) {
+  const normalize = (value: string) => value.normalize("NFC").toLowerCase();
+  const hints = new Map<string, { numbers: Set<string>; revisions: Set<string> }>();
+  const stemOf = (path: string) => normalize(path.split("/").at(-1)!.replace(/\.[^.]+$/, ""));
+  for (const [path, row] of metadata) {
+    const stem = stemOf(path);
+    const hint = hints.get(stem) ?? { numbers: new Set<string>(), revisions: new Set<string>() };
+    if (row.sheetNumber) hint.numbers.add(normalize(row.sheetNumber));
+    if (row.declaredRevision) hint.revisions.add(normalize(row.declaredRevision));
+    hints.set(stem, hint);
+  }
+  const unique = (values?: Set<string>) => values?.size === 1 ? values.values().next().value : undefined;
+  const groups = new Map<string, PlanExportFile[]>();
+  for (const drawing of drawings) {
+    const row = metadata.get(drawing.path);
+    const stem = stemOf(drawing.path);
+    const hint = hints.get(stem);
+    const key = normalize(JSON.stringify([row?.sheetNumber || unique(hint?.numbers) || stem, row?.declaredRevision || unique(hint?.revisions) || ""]));
+    const group = groups.get(key) ?? [];
+    group.push(drawing);
+    groups.set(key, group);
+  }
+  return [...groups.values()].flatMap(group => {
+    const formats = new Set(group.map(file => file.path.split(".").at(-1)!.toLowerCase()));
+    if (formats.size === 1) return group.map(file => [file]);
+    if (formats.size === group.length) return [group];
+    // Two buildings may each have a Plan.pdf and a Plan.dwg.
+    const byFolder = Map.groupBy(group, file => normalize(file.path.split("/").slice(0, -1).filter(part => !/^(?:pdf|dwg|dxf|cad|cao)$/i.test(part)).join("/")));
+    return [...byFolder.values()];
+  });
+}

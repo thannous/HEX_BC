@@ -14,6 +14,8 @@ import {
 } from "@/lib/cockpit/events";
 import { AFFAIRE_INTAKE_MAX_BATCH_FILE_BYTES, AFFAIRE_INTAKE_MAX_BATCH_FILES } from "@/lib/affaires/intake-limits";
 import { AffaireFileDropSurface } from "./AffaireFileDropSurface";
+import { PlanExportImport } from "./PlanExportImport";
+import type { PlanExportOrigin } from "@/lib/affaires/plan-export-origin";
 import { CheckIcon } from "lucide-react";
 import type { IntakeUploadEvent, IntakeUploadResult } from "./IntakeUploadFeedback";
 
@@ -135,9 +137,9 @@ export function IntakeDropzone({
   const isUploading = state.phase === "uploading";
 
   const handleFiles = useCallback(
-    async (fileList: FileList | File[]) => {
+    async (fileList: FileList | File[], origins?: ReadonlyMap<File, PlanExportOrigin>) => {
       const files = Array.from(fileList);
-      if (files.length === 0) return;
+      if (files.length === 0) return false;
 
       const errors: string[] = [];
       const rejectedFiles: { fileName: string; message: string }[] = [];
@@ -157,7 +159,7 @@ export function IntakeDropzone({
 
       if (validFiles.length === 0) {
         setAnnouncement(`${errors.length} fichier${errors.length > 1 ? "s" : ""} rejete${errors.length > 1 ? "s" : ""} localement.`);
-        return;
+        return false;
       }
 
       setState({ phase: "uploading", fileCount: validFiles.length });
@@ -187,6 +189,7 @@ export function IntakeDropzone({
       for (const { files, batchId } of pending) {
         const formData = new FormData();
         for (const file of files) formData.append("files", file);
+        if (origins) formData.append("planOrigins", JSON.stringify(files.map(file => origins.get(file))));
         try {
           const response = await fetch(`/api/affaires/${projectId}/intake/files`, {
             method: "POST",
@@ -220,6 +223,7 @@ export function IntakeDropzone({
         if (rejected > 0) parts.push(`${rejected} rejete${rejected > 1 ? "s" : ""}`);
         setAnnouncement(parts.join(", ") + ".");
       }
+      return !failures.length && !rejectedFiles.length && results.every(file => file.status === "uploaded");
     },
     [projectId, onUploadComplete, onUploadEvent],
   );
@@ -264,6 +268,8 @@ export function IntakeDropzone({
         triggerId={projectId}
         hiddenSurface={hideSurface}
       />
+
+      <PlanExportImport disabled={isUploading} onImport={handleFiles} />
 
       {clientErrors.length > 0 && (
         <ul className="mt-2 space-y-1" role="alert">

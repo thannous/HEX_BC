@@ -3,11 +3,64 @@ import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect } from "e2e";
 import { PDFDocument } from "pdf-lib";
+import { zipSync } from "fflate";
+import { utils, write } from "xlsx";
 import { circle, dxfBytes, insert, layer, line, lwpolyline, text } from "@/lib/cad/dxf.test-utils";
 import { BOILER_ROOM, SKETCHED_ROOM, documentXml, fcstd } from "@/lib/cad/fcstd.test-utils";
 import { boilerRoomIfc } from "@/lib/cad/ifc.test-utils";
 import { armyTest, createEstimateViaWizard, recordEvidence, resolveDownload } from "../critical/fixtures";
 import { localClient } from "../takeoff/native-ui";
+
+armyTest("CAD06 imports the chosen Dalux plan with its export path, version and separate drawing revision", {
+  session: "army", trace: "off", tags: ["critical", "intake-cad", "local"], timeout: 180_000,
+}, async ({ app, screen, browser, army }) => {
+  const ids = await createEstimateViaWizard({ app, screen, browser, army }, { projectName: `${army.runPrefix}-CAD06`, title: "Plans de consultation" }, army);
+  const { client } = await localClient();
+  const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
+  await mkdir(directory, { recursive: true });
+  const pdf = await PDFDocument.create();
+  pdf.addPage([600, 450]).drawText("Plan fictif P101");
+  const bytes = await pdf.save();
+  const book = utils.book_new();
+  utils.book_append_sheet(book, utils.aoa_to_sheet([
+    ["Nom du fichier", "Dossier", "Version", "Indice", "Numéro de plan"],
+    ["P101_A.pdf", "DCE/PDF", 7, "A", "P101"],
+    ["P101_A.dwg", "DCE/DWG", 3, "A", "P101"],
+  ]), "Fichiers");
+  const archive = path.join(directory, "consultation.zip");
+  await writeFile(archive, zipSync({
+    "DCE/PDF/P101_A.pdf": bytes, "DCE/DWG/P101_A.dwg": await readFile("src/test/fixtures/cad/libredwg-example-2000.dwg"),
+    "Liste des fichiers.xlsx": write(book, { type: "buffer", bookType: "xlsx" }),
+  }));
+  await app.open(`/dashboard/affaires/${ids.projectId}`);
+  await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
+  await screen.getByRole("button", "Annuler", { exact: true }).click();
+  await screen.getByText("Importer des plans CAO ou Dalux", { exact: true }).click();
+  await screen.getByLabel("Origine des plans", { exact: true }).selectOption({ label: "Dalux Box" });
+  await screen.getByLabel("Fichiers ou archive ZIP", { exact: true }).setInputFiles(archive);
+  await screen.getByRole("button", "Utiliser Liste des fichiers.xlsx", { exact: true }).click();
+  await expect(screen.getByText(/Version Dalux 7 · Indice A/)).toBeVisible();
+  await expect(screen.getByRole("button", "Importer les plans", { exact: true })).toBeDisabled();
+  await screen.getByRole("radio", "DCE/PDF/P101_A.pdf", { exact: true }).check();
+  await screen.getByRole("button", "Importer 1 plan", { exact: true }).click();
+  const originals = async () => {
+    const { data, error } = await client.from("affaire_intake_documents").select("id,file_name,upload_status,content_sha256,extracted_metadata")
+      .eq("project_id", ids.projectId);
+    if (error) throw error;
+    return data;
+  };
+  await expect.poll(originals, { timeout: 60_000 }).toMatchObject([{ file_name: "P101_A.pdf", upload_status: "uploaded",
+    content_sha256: createHash("sha256").update(bytes).digest("hex"), extracted_metadata: { planOrigin: {
+      source: "dalux_box", relativePath: "DCE/PDF/P101_A.pdf", daluxVersion: "7", declaredRevision: "A", sheetNumber: "P101",
+    } } }]);
+  const [original] = await originals();
+  await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${original.id}#intake`);
+  await screen.getByRole("button", "Détails de P101_A.pdf", { exact: true }).click();
+  await expect(screen.getByText("Origine déclarée · Dalux Box", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Version Dalux · 7", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Indice de la liste · A", { exact: true })).toBeVisible();
+  await recordEvidence(army, "cad-plan-export", { source: "Dalux Box", selected: "DCE/PDF/P101_A.pdf", daluxVersion: "7", drawingRevision: "A", storedOriginals: 1 });
+});
 
 armyTest("CAD01 accepts DWG DXF RVT originals without claiming extraction", {
   session: "army", trace: "off", tags: ["critical", "intake-cad", "local"], timeout: 180_000,

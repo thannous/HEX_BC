@@ -280,8 +280,9 @@ const bulkAffairesSchema = z.object({
 });
 const affaireIntakeFormSchema = z
   .object({
-    files: z.array(z.any()).min(1).max(50).optional(),
+    files: z.array(z.any()).min(1).max(20).optional(),
     file: z.any().optional(),
+    planOrigins: z.string().max(100_000).optional().describe("Tableau JSON ordonné, une origine par PDF/DWG/DXF : source (autocad, gstarcad, other_cad, dalux_box, dalux_sync, dalux_tender), relativePath et importId (UUID commun). Champs facultatifs : sheetNumber, declaredRevision, daluxVersion (Dalux uniquement)."),
   })
   .refine((input) => Boolean(input.file || input.files?.length));
 
@@ -694,7 +695,7 @@ const administrationContracts: RouteContract[] = [
     pathParameters: [projectIdParameter],
     body: {
       schema: affaireIntakeFormSchema,
-      description: "Fichier unique `file` ou lot `files` (maximum 50 fichiers et 100 Mo cumules).",
+      description: "Fichier unique `file` ou lot `files` (maximum 20 fichiers et 100 Mo cumulés). Le champ facultatif `planOrigins` conserve la provenance déclarée pour chaque plan.",
       contentType: "multipart/form-data",
     },
     success: [{ status: "201", description: "Résultat par fichier. Un contenu identique déjà présent ou en cours d’ajout dans cette affaire est refusé sans nouvelle copie (status rejected, rejectionReason explicite, documentId existant). Le nom seul ne définit pas un doublon. Les liens Drive gardent leur identité fournisseur." }],

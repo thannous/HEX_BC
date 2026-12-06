@@ -6,6 +6,21 @@ import { __securityTesting__, createAffaireIntakeUpload } from "@/lib/affaires/i
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
 
 describe("affaire intake resource budgets", () => {
+  it.each([
+    ["métadonnées illisibles", "{"],
+    ["origine manquante", "[]"],
+    ...["DCE/autre.pdf", "../plan.pdf", "/DCE/plan.pdf"].map(path => [path, JSON.stringify([
+      { source: "dalux_sync", relativePath: path, importId: "11111111-1111-4111-8111-111111111111" },
+    ])]),
+  ])("rejects a mismatched declared origin before any write (%s)", async (_case, value) => {
+    const from = vi.fn();
+    vi.mocked(requireAffaireAccess).mockResolvedValue({ context: { supabase: { from } }, project: {} } as never);
+    const form = new FormData();
+    form.append("files", new File(["drawing"], "plan.pdf"));
+    form.append("planOrigins", value);
+    await expect(createAffaireIntakeUpload("22222222-2222-4222-8222-222222222222", form)).rejects.toMatchObject({ status: 400 });
+    expect(from).not.toHaveBeenCalled();
+  });
   it("rejects an excessive file count before creating upload state", () => {
     const files = Array.from(
       { length: 21 },

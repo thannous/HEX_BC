@@ -1,6 +1,8 @@
 import { hashIntakeContent, releaseInterruptedAndFindDuplicateIntakeDocument } from "@/lib/affaires/intake-content-identity";
 import { AFFAIRE_INTAKE_MAX_BATCH_FILES, AFFAIRE_INTAKE_MAX_BATCH_FILE_BYTES } from "@/lib/affaires/intake-limits";
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { planExportOriginSchema } from "./plan-export-origin";
 import { badRequest, internalError, mapSupabaseError } from "@/lib/http/api-response";
 import { validateFileForUpload } from "@/lib/file-validation";
 import {
@@ -70,6 +72,26 @@ function validateAffaireIntakeUploadBatch(files: File[]) {
   }
 }
 
+function readPlanOrigins(form: FormData, files: File[]) {
+  const entries = form.getAll("planOrigins");
+  if (!entries.length) return [];
+  const [raw] = entries;
+  const invalid = () => badRequest("Les origines des plans doivent correspondre aux fichiers du lot, dans le même ordre.");
+  if (entries.length !== 1 || typeof raw !== "string" || raw.length > 100_000) throw invalid();
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { throw invalid(); }
+  const result = z.array(planExportOriginSchema).length(files.length).safeParse(value);
+  if (!result.success) throw invalid();
+  const paths = new Set<string>();
+  for (const [index, origin] of result.data.entries()) {
+    const path = origin.relativePath.normalize("NFC");
+    if (path.split("/").at(-1) !== files[index].name.normalize("NFC") || paths.has(path.toLowerCase())
+      || origin.importId !== result.data[0].importId || origin.source !== result.data[0].source) throw invalid();
+    paths.add(path.toLowerCase());
+  }
+  return result.data;
+}
+
 export async function createAffaireIntakeUpload(
   projectId: string,
   formData: FormData
@@ -81,6 +103,7 @@ export async function createAffaireIntakeUpload(
     throw badRequest("Aucun fichier fourni.");
   }
   validateAffaireIntakeUploadBatch(files);
+  const planOrigins = readPlanOrigins(formData, files);
 
   const { data: uploadData, error: uploadError } = await context.supabase
     .from("affaire_intake_uploads")
@@ -118,7 +141,9 @@ export async function createAffaireIntakeUpload(
 
   const responses: UploadCreateResponseFile[] = [];
 
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
+    const planOrigin = planOrigins[index];
+    const metadata = { ...createEmptyAffaireIntakeExtractedMetadata(), ...(planOrigin && { planOrigin }) };
     const documentId = randomUUID();
     const { mimeType, body: storedBody } = toStoredUpload(file);
     const storagePath = buildAffaireIntakeStoragePath({
@@ -169,7 +194,7 @@ export async function createAffaireIntakeUpload(
           classification_status: validation.valid ? "awaiting_launch" : "failed",
           document_kind: "a_classer",
           issues: validation.valid ? [] : [validation.error],
-          extracted_metadata: createEmptyAffaireIntakeExtractedMetadata(),
+          extracted_metadata: metadata,
         } as never)
     );
 
@@ -266,7 +291,7 @@ export async function createAffaireIntakeUpload(
         .from("affaire_intake_documents")
         .update({
           upload_status: "uploaded",
-          ...(planRevisionProof !== undefined && { extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(), planRevisionProof } }),
+          ...(planRevisionProof !== undefined && { extracted_metadata: { ...metadata, planRevisionProof } }),
         } as never)
         .eq("id", documentId)
         .eq("upload_status", "pending")
@@ -291,6 +316,7 @@ export async function createAffaireIntakeUpload(
         file_name: file.name,
         mime_type: mimeType,
         size_bytes: file.size,
+        ...(planOrigin && { plan_origin: planOrigin }),
       },
     });
 

@@ -1,6 +1,7 @@
 import {
   AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS,
   AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE,
+  intakeDocumentSourceMetadata,
   type AffaireIntakeClassificationResult,
   type AffaireIntakeClassificationSource,
   type AffaireIntakeDocumentKind,
@@ -41,7 +42,7 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
       } : {}),
       issues,
       extracted_metadata: analysisSucceeded ? { ...withAffaireAiCategoryProposal(classification.result, input.now).extractedMetadata,
-        ...(document.extracted_metadata.planRevisionProof !== undefined && { planRevisionProof: document.extracted_metadata.planRevisionProof }) }
+        ...intakeDocumentSourceMetadata(document.extracted_metadata) }
         : document.extracted_metadata,
     },
   };

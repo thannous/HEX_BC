@@ -914,7 +914,7 @@
           }
         ],
         "requestBody": {
-          "description": "Fichier unique `file` ou lot `files` (maximum 50 fichiers et 100 Mo cumules).",
+          "description": "Fichier unique `file` ou lot `files` (maximum 20 fichiers et 100 Mo cumulés). Le champ facultatif `planOrigins` conserve la provenance déclarée pour chaque plan.",
           "required": true,
           "content": {
             "multipart/form-data": {
@@ -39747,11 +39747,16 @@
         "properties": {
           "files": {
             "minItems": 1,
-            "maxItems": 50,
+            "maxItems": 20,
             "type": "array",
             "items": {}
           },
-          "file": {}
+          "file": {},
+          "planOrigins": {
+            "description": "Tableau JSON ordonné, une origine par PDF/DWG/DXF : source (autocad, gstarcad, other_cad, dalux_box, dalux_sync, dalux_tender), relativePath et importId (UUID commun). Champs facultatifs : sheetNumber, declaredRevision, daluxVersion (Dalux uniquement).",
+            "type": "string",
+            "maxLength": 100000
+          }
         }
       },
       "ReadAffaireIntakeDpgfProjectIdParameter": {

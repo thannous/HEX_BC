@@ -1,6 +1,7 @@
 import { z } from "zod";
 // TesterArmy also loads the canonical intake contract directly in Node.
 import { planIdentitySchema } from "../takeoff/plan-revision-identity.ts";
+import { planExportOriginSchema } from "./plan-export-origin.ts";
 
 export const AFFAIRE_INTAKE_BUCKET = "affaire-intake";
 export const AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
@@ -197,6 +198,7 @@ export type IntakePlanRevisionProof = z.infer<typeof intakePlanRevisionProofSche
 export const affaireIntakeExtractedMetadataSchema = affaireIntakeAiMetadataSchema.extend({
   aiCategoryProposal: affaireIntakeCategoryProposalSchema.optional(),
   planRevisionProof: intakePlanRevisionProofSchema.optional(),
+  planOrigin: planExportOriginSchema.optional(),
 }).strict();
 
 export const affaireIntakeClassificationResultSchema = z
@@ -520,15 +522,25 @@ export function normalizeAffaireIntakeExtractedMetadata(
   }
 
   if (value && typeof value === "object") {
-    const { aiCategoryProposal: proposal, planRevisionProof: proof, ...facts } = value as Record<string, unknown>;
+    const { aiCategoryProposal: proposal, planRevisionProof: proof, planOrigin, ...facts } = value as Record<string, unknown>;
     const base = affaireIntakeAiMetadataSchema.safeParse(facts);
     const category = affaireIntakeCategoryProposalSchema.safeParse(proposal);
     const plan = intakePlanRevisionProofSchema.safeParse(proof);
+    const origin = planExportOriginSchema.safeParse(planOrigin);
     return { ...(base.success ? base.data : createEmptyAffaireIntakeExtractedMetadata()),
       ...(base.success && category.success && { aiCategoryProposal: category.data }),
-      ...(plan.success && { planRevisionProof: plan.data }) };
+      ...(plan.success && { planRevisionProof: plan.data }),
+      ...(origin.success && { planOrigin: origin.data }) };
   }
   return createEmptyAffaireIntakeExtractedMetadata();
+}
+
+/** Source facts belong to the deposit and survive every classification of its bytes. */
+export function intakeDocumentSourceMetadata(metadata: AffaireIntakeExtractedMetadata) {
+  return {
+    ...(metadata.planRevisionProof !== undefined && { planRevisionProof: metadata.planRevisionProof }),
+    ...(metadata.planOrigin && { planOrigin: metadata.planOrigin }),
+  };
 }
 
 export function getAffaireIntakeFileExtension(fileName: string): string {

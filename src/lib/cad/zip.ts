@@ -67,7 +67,7 @@ async function inflate(packed: Uint8Array, size: number): Promise<Uint8Array | n
 }
 
 /** Null when the bytes are not a zip whose directory can be read whole. */
-export function openZip(bytes: Uint8Array): ZipArchive | null {
+export function openZip(bytes: Uint8Array, options?: { maxEntries: number; uniqueNames: boolean }): ZipArchive | null {
   if (!isZip(bytes) || bytes.length < END_SIZE) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   // The end record closes the file, or stands before a comment.
@@ -81,6 +81,8 @@ export function openZip(bytes: Uint8Array): ZipArchive | null {
   if (end < 0) return null;
   const count = view.getUint16(end + 10, true), directorySize = view.getUint32(end + 12, true), directory = view.getUint32(end + 16, true);
   if (count === 0xffff || directory === ZIP64 || directory + directorySize > end) return null;
+  if (options && (count > options.maxEntries || view.getUint16(end + 4, true) !== 0
+    || view.getUint16(end + 6, true) !== 0 || view.getUint16(end + 8, true) !== count)) return null;
 
   const decoder = new TextDecoder("utf-8");
   const entries = new Map<string, ZipEntry>();
@@ -89,6 +91,7 @@ export function openZip(bytes: Uint8Array): ZipArchive | null {
     const nameLength = view.getUint16(at + 28, true), next = at + 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
     if (next > end) return null;
     const name = decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength));
+    if (options?.uniqueNames && entries.has(name)) return null;
     // A name met twice keeps its first entry: what the directory lists first is what is read.
     if (!entries.has(name)) {
       entries.set(name, {
