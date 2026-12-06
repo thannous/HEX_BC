@@ -12,6 +12,7 @@ import { apiRequest, recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
+import { lockVersion, releaseVersion } from "../local/engine-v3-editor-support";
 import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
 import { acceptOnPlan, seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
 
@@ -685,7 +686,12 @@ describe("Déductions de surface sur le plan", () => {
       expect(preview.actions).toEqual([
         expect.objectContaining({ estimate_item_id: quote.line, quantity_before: 7, quantity_after: 0 }),
       ]);
-      await revision({ action: "confirm", ...scope, choices: {}, intent_id: randomUUID(), digest: preview.digest });
+      await lockVersion(browser, quote.version);
+      try {
+        await revision({ action: "confirm", ...scope, choices: {}, intent_id: randomUUID(), digest: preview.digest });
+      } finally {
+        await releaseVersion(browser, quote.version);
+      }
       expect(await heldPrice()).toEqual(["0.000|0"]);
       await recordEvidence(army, "deduction-sol-net", {
         gross: 100,
