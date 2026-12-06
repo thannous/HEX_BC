@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Maximize, Minimize } from "lucide-react";
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -119,11 +119,48 @@ export function AtelierPosteFrame({ panels, footer, children }: { panels: Atelie
 export const atelierPostPick = (target: { itemId: string; answerId: string; page: number }) =>
   `${target.itemId}:${target.answerId}:${target.page}`;
 
+/** A sheet picked from « Postes », kept until the list shown with it has taken the keyboard back (`taken`). */
+export type AtelierPostsPick = { sheet: string; taken: boolean };
+
+/**
+ * Where the keyboard goes as the workshop shows another sheet: a sheet picked from « Postes » gives it back to the list
+ * shown with it, once (AtelierPostsTable); any other way to a sheet, or a picked sheet that ends without the list (its
+ * plan unavailable, a page its answer does not name), gives it to the workshop's heading. `shown`: the sheet shown
+ * (atelierPostPick); `waiting`: what decides the frame is still loading; `postsShown`: the frame shows the list.
+ */
+export function useAtelierSheetFocus(heading: RefObject<HTMLElement | null>, { workshop, shown, waiting, postsShown }: {
+  workshop: boolean; shown: string; waiting: boolean; postsShown: boolean;
+}) {
+  const picked = useRef<AtelierPostsPick | null>(null);
+  useEffect(() => {
+    const pick = picked.current;
+    if (workshop && pick?.sheet === shown) {
+      // Already taken (the list shown in the same commit): nothing left to give.
+      if (pick.taken) picked.current = null;
+      return;
+    }
+    picked.current = null;
+    if (workshop) heading.current?.focus({ preventScroll: true });
+  }, [heading, workshop, shown]);
+  useEffect(() => {
+    const pick = picked.current;
+    if (!pick || pick.taken || waiting || postsShown) return;
+    picked.current = null;
+    heading.current?.focus({ preventScroll: true });
+  }, [heading, waiting, postsShown]);
+  /** A sheet picked in the list: kept only once `leave` has left for it (a leave the guard refuses keeps nothing). */
+  const pick = useCallback((target: { itemId: string; answerId: string; page: number }, leave: () => boolean) => {
+    if (leave()) picked.current = { sheet: atelierPostPick(target), taken: false };
+  }, []);
+  return { picked, pick };
+}
+
 /**
  * The posts the workshop shows (a lot, the gaps to settle), in the start column: each row opens its sheet, one per
  * sheet when a post was read on several; the post shown is on sand and its sheet is not a link.
- * `picked`, kept by the workshop: the sheet last picked here. The frame is mounted again with the sheet it opens, and the
- * keyboard lost with the link: the list shown with that sheet takes it back on the post shown, where the member left it.
+ * `picked`, kept by the workshop (useAtelierSheetFocus): the sheet last picked here. The frame is mounted again with the
+ * sheet it opens, and the keyboard lost with the link: the list shown with that sheet takes it back on the post shown,
+ * once, unless the member moved it elsewhere meanwhile.
  */
 export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey, proofName, open, picked }: {
   rows: readonly ItemTableResponseLine[];
@@ -133,14 +170,18 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
   planKey: string | undefined;
   proofName: (answerId: string, page: number, index: number) => string;
   open: (target: AtelierProof) => void;
-  picked?: RefObject<string | null>;
+  picked?: RefObject<AtelierPostsPick | null>;
 }) {
   const shown = useRef<HTMLSpanElement>(null);
   const shownPick = atelierPostPick(selected);
   useEffect(() => {
+    const pick = picked?.current;
+    if (!pick || pick.taken || pick.sheet !== shownPick) return;
+    // Once: a list mounted again later for the same sheet (another revision, another visit) leaves the keyboard be.
+    pick.taken = true;
     const focused = document.activeElement;
     // A focus the member moved elsewhere meanwhile stays where it is.
-    if (picked?.current !== shownPick || (focused && focused !== document.body && focused.isConnected)) return;
+    if (focused && focused !== document.body && focused.isConnected) return;
     shown.current?.focus({ preventScroll: true });
   }, [picked, shownPick]);
   const quantity = (value: number, unit: string | null | undefined, partial = false) => `${value} ${unit ?? ""}${partial ? " (partiel)" : ""}`;
@@ -158,10 +199,7 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
           const label = targets.length > 1 ? `${row.label} · ${proofName(target.answerId, target.page, index)}` : row.label;
           return current && target.answerId === selected.answerId && target.page === selected.page
             ? <span key={key} ref={shown} tabIndex={-1} className={styles.postLabel}>{label}</span>
-            : <Button key={key} variant="link" className={styles.postLink} onClick={() => {
-              if (picked) picked.current = atelierPostPick(target);
-              open(target);
-            }}>{label}</Button>;
+            : <Button key={key} variant="link" className={styles.postLink} onClick={() => open(target)}>{label}</Button>;
         })}</th>
         <td data-figure>{row.reference ? quantity(row.reference.quantity, row.expectedUnit) : "—"}</td>
         <td data-figure>{row.observed ? quantity(row.observed.quantity, row.observed.unit, row.observed.partial) : "—"}</td>

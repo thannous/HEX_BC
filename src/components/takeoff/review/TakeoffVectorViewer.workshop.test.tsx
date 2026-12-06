@@ -21,7 +21,7 @@ vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
 import { PageStatusProvider } from "@/components/shell/page-status";
 import { useAtelierPanels } from "@/components/takeoff/atelier/atelier-layout";
-import { atelierPostPick, AtelierPostsTable } from "@/components/takeoff/atelier/AtelierFrameParts";
+import { atelierPostPick, AtelierPostsTable, useAtelierSheetFocus } from "@/components/takeoff/atelier/AtelierFrameParts";
 import { TakeoffVectorViewer } from "@/components/takeoff/review/TakeoffVectorViewer";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 
@@ -361,43 +361,63 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
 
 // Fifth review of the frame: the workshop mounts its viewer again for each sheet it shows. Under 64rem the new frame kept
 // open the sheet last in the tree (« Poste »), not the one the member was working in: a post picked from « Postes »
-// folded the list it was picked from, and the keyboard was left on the page.
+// folded the list it was picked from, and the keyboard was left on the page. Sixth review: « Réseaux » and « Réglages et
+// preuves » mount only once the reading has answered; a trace's settings, taken for a use as they arrived, folded
+// « Postes » again and took the keyboard to its heading; and every later mount for the same post took the keyboard back.
 describe("TakeoffVectorViewer in the workshop, mounted again for the sheet picked", () => {
   const post = (index: number) => ({ itemId: itemOf(index), label: `Poste fictif ${index}`, expectedUnit: "ml", reference: null, observed: null,
     readings: [{ planKey: "plan-fictif", answer: { answerId: `6666666${index}-6666-4666-8666-666666666666`, revision: "r1", observations: [{ page: 1 }] } }],
   }) as unknown as ItemTableResponseLine;
   const ROWS = [post(1), post(2)];
 
-  function Atelier() {
+  function Atelier({ visit }: Readonly<{ visit: number }>) {
     const root = useRef<HTMLElement>(null);
+    const heading = useRef<HTMLHeadingElement>(null);
     const { panels } = useAtelierPanels("overlay");
-    const picked = useRef<string | null>(null);
     const [shown, setShown] = useState({ itemId: itemOf(1), answerId: "66666661-6666-4666-8666-666666666666", page: 1 });
+    const focus = useAtelierSheetFocus(heading, { workshop: true, shown: atelierPostPick(shown), waiting: false, postsShown: true });
     return <section ref={root}>
-      <TakeoffVectorViewer key={atelierPostPick(shown)} jobId={JOB} planSetId={null} workshop={{ root, panels, postLabel: "Poste fictif",
+      <h1 ref={heading} tabIndex={-1}>Atelier de métré</h1>
+      {/* What a trace does as it starts: the screen asks the settings open. */}
+      <button type="button" onClick={() => panels.set("settings", true)}>Suivre une conduite</button>
+      <TakeoffVectorViewer key={`${atelierPostPick(shown)}:${visit}`} jobId={JOB} planSetId={null} workshop={{ root, panels, postLabel: "Poste fictif",
         poste: <p>Le poste montré</p>,
-        posts: <AtelierPostsTable rows={ROWS} selected={shown} sections={null} gapReview={false} planKey={undefined}
-          proofName={() => "Feuille 1"} open={({ itemId, answerId, page }) => setShown({ itemId, answerId, page })} picked={picked} /> }} />
+        posts: <AtelierPostsTable rows={ROWS} selected={shown} sections={null} gapReview={false} planKey={undefined} proofName={() => "Feuille 1"}
+          picked={focus.picked} open={(target) => focus.pick(target, () => {
+            setShown({ itemId: target.itemId, answerId: target.answerId, page: target.page });
+            return true;
+          })} /> }} />
     </section>;
   }
 
-  it("keeps « Postes » open with the keyboard on the post picked, « Poste » used before it staying folded", async () => {
+  it("keeps « Postes » open with the keyboard on the post picked, over « Poste » and a trace's settings used before", async () => {
     frameWidth = 820;
     stubReading([page(1, 1)]);
-    render(<Atelier />);
+    const { rerender } = render(<Atelier visit={1} />);
     await settle();
     const toggle = (name: string) => screen.getByRole("button", { name });
     fireEvent.click(toggle("Poste"));
+    fireEvent.click(screen.getByRole("button", { name: "Suivre une conduite" }));
     fireEvent.click(toggle("Postes"));
     await settle();
     expect(toggle("Poste")).toHaveAttribute("aria-expanded", "false");
+    expect(toggle("Réglages et preuves")).toHaveAttribute("aria-expanded", "false");
     const list = () => screen.getByRole("table", { name: "Postes affichés dans l’atelier" });
     within(list()).getByRole("button", { name: "Poste fictif 2" }).focus();
     fireEvent.click(within(list()).getByRole("button", { name: "Poste fictif 2" }));
+    // The reading answers after the frame is mounted: the settings and the networks come then.
     await settle();
+    expect(toggle("Réglages et preuves")).toBeInTheDocument();
     expect(toggle("Postes")).toHaveAttribute("aria-expanded", "true");
     expect(toggle("Poste")).toHaveAttribute("aria-expanded", "false");
+    expect(toggle("Réglages et preuves")).toHaveAttribute("aria-expanded", "false");
     expect(list()).toContainElement(document.activeElement as HTMLElement);
     expect(document.activeElement).toHaveTextContent("Poste fictif 2");
+
+    // The same post mounted again later (another visit): the keyboard, left on the page, stays there.
+    act(() => (document.activeElement as HTMLElement).blur());
+    rerender(<Atelier visit={2} />);
+    await settle();
+    expect(document.activeElement).toBe(document.body);
   });
 });
