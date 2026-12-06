@@ -109,13 +109,15 @@ test("Intake content identity prevents batch, repeated, legacy and concurrent du
 
   // Hold a real reservation at the boundary between the document insert and the storage commit.
   const pendingId = randomUUID();
+  const pendingUploadId = randomUUID();
   const planName = "Reservation.pdf";
   const plan = await PDFDocument.create();
   plan.addPage().drawText("Plan fictif en cours de depot");
   const planBytes = Buffer.from(await plan.save());
   const planHash = createHash("sha256").update(planBytes).digest("hex");
-  const planPath = buildAffaireIntakeStoragePath({ tenantId, projectId, uploadId, documentId: pendingId, fileName: planName });
-  expect((await client.from("affaire_intake_documents").insert({ id: pendingId, upload_id: uploadId, created_by: userId, file_name: planName,
+  const planPath = buildAffaireIntakeStoragePath({ tenantId, projectId, uploadId: pendingUploadId, documentId: pendingId, fileName: planName });
+  expect((await client.from("affaire_intake_uploads").insert({ id: pendingUploadId, project_id: projectId, created_by: userId, status: "deposited" })).error).toBeNull();
+  expect((await client.from("affaire_intake_documents").insert({ id: pendingId, upload_id: pendingUploadId, created_by: userId, file_name: planName,
     mime_type: "application/pdf", size_bytes: planBytes.length, storage_path: planPath, content_sha256: planHash,
     upload_status: "pending", classification_status: "awaiting_launch" })).error).toBeNull();
   const origin = { importId: randomUUID(), source: "dalux_sync", relativePath: "Livraison/Reservation.pdf", daluxVersion: "5" };
