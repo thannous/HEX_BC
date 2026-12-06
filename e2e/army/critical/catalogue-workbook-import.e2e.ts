@@ -1514,14 +1514,21 @@ armyTest(
       // Whatever scrolls the page, the first row comes just under the pinned block, as the office scrolls to it.
       const before = rows[0]?.getBoundingClientRect().top ?? 0;
       if (rows[0] instanceof HTMLElement) {
+        const header = document.querySelector("header[aria-label='MergeOne']");
+        const shellStill = async () => {
+          await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+          await Promise.all((header?.getAnimations() ?? []).map((animation) => animation.finished.catch(() => undefined)));
+        };
+        // The office comes to the table from the top of the page, scrolling down: measured at a second width from where
+        // the first left the page, the row would be brought back up, and scrolling up calls the header back.
+        window.scrollTo({ top: 0, behavior: "instant" });
+        await shellStill();
         rows[0].style.scrollMarginTop = `${Math.ceil(pinnedEnd())}px`;
         rows[0].scrollIntoView({ block: "start", behavior: "instant" });
         // Scrolling down sends the shell's header away, and the pinned block takes its place: the row is brought
         // under the block again once the shell is still, as many times as the shell moved.
-        const header = document.querySelector("header[aria-label='MergeOne']");
         for (let pass = 0; pass < 3; pass += 1) {
-          await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
-          await Promise.all((header?.getAnimations() ?? []).map((animation) => animation.finished.catch(() => undefined)));
+          await shellStill();
           const left = rows[0].getBoundingClientRect().top - pinnedEnd();
           if (Math.abs(left) <= 2) break;
           window.scrollBy({ top: left, behavior: "instant" });
