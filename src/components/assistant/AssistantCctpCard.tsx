@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { readAssistantCctpFromPage } from "@/app/dashboard/_actions/assistant-workflows";
-import { Button } from "@/components/ui/button";
+import { DefinitionList } from "@/components/ui/definition-list";
 import {
   CCTP_LINE_TREATMENTS, CCTP_PRESELECTION_THRESHOLD, cctpArbitrationHref, cctpRequirementHref, cctpTreatmentLabels, type CctpSuggestion,
 } from "@/lib/assistant/cctp-suggestion";
@@ -11,7 +11,9 @@ import type { AssistantCctpReport } from "@/lib/assistant/workflow-contract";
 import type { AssistantWorkflowOwner } from "@/lib/assistant/workflow-server";
 import { cn } from "@/lib/utils";
 
-import { AssistantCard, AssistantCardButton, AssistantCardLink } from "./AssistantCard";
+import {
+  AssistantCard, AssistantCardButton, AssistantCardEnd, AssistantCardLink, AssistantCardNote, AssistantCardSource,
+} from "./AssistantCard";
 import { cctpSuggestionRetryable, type CctpCardMemory } from "./cctp-card-memory";
 
 const percent = new Intl.NumberFormat("fr-FR", { style: "percent", maximumFractionDigits: 0 });
@@ -83,31 +85,32 @@ export function AssistantCctpCard({ owner, versionId, memory, openReview }: {
   const count = `${index + 1} / ${items.length}${more ? "+" : ""}`;
   return (
     <AssistantCard label={`Exigence à arbitrer ${count}`} titleRef={title}
-      title={<>Exigence à arbitrer <span className="tabular-nums">{count}</span></>}
-      meta={item.citation ? (
-        <Button type="button" variant="link" size="xs" onClick={() => openReview(page, item.id)}
-          className="h-auto cursor-pointer justify-start whitespace-normal rounded-none p-0 text-start font-[inherit] text-[length:inherit] text-(color:--workbook-composer-send) underline underline-offset-2 active:not-aria-[haspopup]:scale-100">
-          {item.citation.fileName ?? "Copie du CCTP"}, p. {item.citation.page}
-        </Button>
-      ) : "Aucune citation consultable"}
+      title={<>Exigence à arbitrer <span className="typo-data font-normal">{count}</span></>}
       footer={<>
         {canDecide ? <>
-          <AssistantCardLink primary href={cctpArbitrationHref(versionId, item.id, suggestion)} prefetch={false}>Arbitrer dans la revue</AssistantCardLink>
-          <AssistantCardLink href={cctpRequirementHref(versionId, item.id)} prefetch={false}>Autre traitement</AssistantCardLink>
+          {/* The arbitration is the card's decision: it opens the review on this requirement, where it is confirmed. */}
+          <AssistantCardLink tone="ink" href={cctpArbitrationHref(versionId, item.id, suggestion)} prefetch={false}>Arbitrer dans la revue</AssistantCardLink>
+          <AssistantCardLink tone="outline" href={cctpRequirementHref(versionId, item.id)} prefetch={false}>Autre traitement</AssistantCardLink>
         </> : null}
-        {last ? <p className="py-1 text-sm text-(--workbook-composer-muted) min-[520px]:ms-auto">Aucune autre exigence à arbitrer.</p>
-          : <AssistantCardButton type="button" push aria-disabled={loading || undefined} aria-busy={loading || undefined}
+        {last ? <AssistantCardEnd>Aucune autre exigence à arbitrer.</AssistantCardEnd>
+          : <AssistantCardButton tone="quiet" type="button" push aria-disabled={loading || undefined} aria-busy={loading || undefined}
             onClick={() => void next()}>{loading ? "Lecture…" : "Exigence suivante →"}</AssistantCardButton>}
       </>}>
-      <blockquote className="mb-2 border-s-2 border-(--workbook-composer-border) ps-2 break-words">« {item.prescription} »</blockquote>
-      {!canDecide ? null : !shown || shown.state === "pending" ? <p role="status" className="text-xs text-(--workbook-composer-muted)">Recherche d’une suggestion…</p>
-        : shown.state === "failed" ? <p className="text-xs text-(--workbook-composer-muted)">Suggestion indisponible : {shown.message}</p>
-          : shown.suggestion.status === "none" ? <p className="text-xs text-(--workbook-composer-muted)">{shown.suggestion.reason}</p>
+      <blockquote className="m-0 border-s-2 border-(--workbook-composer-border) ps-2 break-words">« {item.prescription} »</blockquote>
+      {!canDecide ? null : !shown || shown.state === "pending" ? <AssistantCardNote role="status">Recherche d’une suggestion…</AssistantCardNote>
+        : shown.state === "failed" ? <AssistantCardNote>Suggestion indisponible : {shown.message}</AssistantCardNote>
+          : shown.suggestion.status === "none" ? <AssistantCardNote>{shown.suggestion.reason}</AssistantCardNote>
             : <SuggestionMeter suggestion={shown.suggestion} />}
       {canDecide && cctpSuggestionRetryable(shown) ? (
-        <AssistantCardButton type="button" className="mt-2" onClick={() => memory.suggest(item.id, true)}>Redemander la suggestion</AssistantCardButton>
+        <AssistantCardButton tone="quiet" type="button" className="self-start" onClick={() => memory.suggest(item.id, true)}>Redemander la suggestion</AssistantCardButton>
       ) : null}
-      {error ? <p role="alert" className="pt-2 text-sm">{error}</p> : null}
+      {/* Last, as on the board: the requirement's cited page, which opens the review's copy at that page. */}
+      <DefinitionList items={[{ term: "Source", mono: false, value: item.citation ? (
+        <AssistantCardSource reference onClick={() => openReview(page, item.id)}>
+          {`${item.citation.fileName ?? "Copie du CCTP"}, p. ${item.citation.page}`}
+        </AssistantCardSource>
+      ) : <span className="text-(--workbook-composer-muted)">Aucune citation consultable</span> }]} />
+      {error ? <AssistantCardNote tone="plain" role="alert">{error}</AssistantCardNote> : null}
     </AssistantCard>
   );
 }
@@ -116,9 +119,9 @@ function SuggestionMeter({ suggestion }: { suggestion: Extract<CctpSuggestion, {
   const lead = suggestion.preselection;
   return (
     <div role="status" aria-label="Traitement suggéré">
-      {lead ? null : <p className="pb-1 text-xs text-(--workbook-composer-muted)">
-        À arbitrer : aucune suggestion n’atteint {threshold}, rien n’est présélectionné.</p>}
-      <dl className="grid grid-cols-[minmax(0,1fr)_60px_36px] items-center gap-x-2 gap-y-1 tabular-nums min-[520px]:grid-cols-[minmax(0,1fr)_120px_40px]">
+      {lead ? null : <AssistantCardNote className="pb-1">
+        À arbitrer : aucune suggestion n’atteint {threshold}, rien n’est présélectionné.</AssistantCardNote>}
+      <dl className="m-0 grid grid-cols-[minmax(0,1fr)_60px_36px] items-center gap-x-2 gap-y-1 @min-[28rem]:grid-cols-[minmax(0,1fr)_120px_40px]">
         {suggestion.treatments.map(({ treatment, probability }, position) => {
           const line = position === 0 && CCTP_LINE_TREATMENTS.includes(treatment) ? suggestion.line : null;
           return (
@@ -129,12 +132,12 @@ function SuggestionMeter({ suggestion }: { suggestion: Extract<CctpSuggestion, {
               <dd aria-hidden="true" className="h-1.5 overflow-hidden rounded-tag bg-(--workbook-composer-control)">
                 <i className="block h-full rounded-tag bg-(--workbook-composer-send)" style={{ width: `${Math.round(probability * 100)}%` }} />
               </dd>
-              <dd className="text-end text-(--workbook-composer-muted)">{percent.format(probability)}</dd>
+              <dd className="typo-data m-0 text-end text-(--workbook-composer-muted)">{percent.format(probability)}</dd>
             </div>
           );
         })}
       </dl>
-      {suggestion.note ? <p className="pt-2 text-xs text-(--workbook-composer-muted)">{suggestion.note}</p> : null}
+      {suggestion.note ? <AssistantCardNote className="pt-2">{suggestion.note}</AssistantCardNote> : null}
     </div>
   );
 }

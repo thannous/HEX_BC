@@ -81,6 +81,16 @@ describe("the pricing round's card", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Ctrl+Z dans la grille la défait jusqu’à son enregistrement");
   });
 
+  it("draws « Appliquer » as the card's one ink action, « Ignorer » as its other answer, and moving on as a quiet one", async () => {
+    const { controller } = round();
+    render(<AssistantPricingRoundCard controller={controller} />);
+    await act(() => controller.prepare(LINE, { type: "k_fo", kFo: 1.15 }));
+    const actions = screen.getAllByRole("button").map((button) => [button.textContent, button.dataset.variant]);
+    expect(actions).toEqual([["Appliquer", "primary"], ["Ignorer", "outline"], ["Ligne suivante →", "ghost"]]);
+    expect(screen.getByRole("heading")).toHaveTextContent("Proposition · Vanne à sphère DN 50");
+    expect(screen.getByTitle("Proposition · Vanne à sphère DN 50")).toBeVisible();
+  });
+
   it("ignores a proposal without writing", async () => {
     const { controller, editor } = round();
     render(<AssistantPricingRoundCard controller={controller} />);

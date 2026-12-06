@@ -56,8 +56,12 @@
   --workbook-composer-send-text: var(--on-dark);
   /* A figure the member changed, in an assistant card. */
   --workbook-composer-send-soft: color-mix(in oklab, var(--workbook-composer-send) 22%, transparent);
-  /* Assistant cards: 55 % of the control colour in the surface. */
-  --workbook-composer-card: color-mix(in oklab, var(--workbook-composer-control) 55%, var(--workbook-composer-surface));
+  /* Assistant cards: paper with a hairline, as the board's « fiche »; their bands are parted by a finer rule. A card's
+     one writing gesture is the ink action (--action-primary): the accent stays for its links and figures. */
+  --workbook-composer-card: var(--workbook-composer-surface);
+  --workbook-composer-rule: var(--border-subtle);
+  /* A card's lines stop at a comfortable measure in a wider panel: the panel's width on the tool screens. */
+  --assistant-card-max-inline-size: 35rem;
 
   /* Layout reserves: room kept for a docked or absolutely placed element, not spacing steps. */
   --assistant-panel-width: 420px;

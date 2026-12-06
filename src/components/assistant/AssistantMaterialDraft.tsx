@@ -19,7 +19,7 @@ import { announceMaterialRequestsChanged } from "@/lib/material-requests/changed
 import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
-import { AssistantCard, AssistantCardButton, AssistantCardLink } from "./AssistantCard";
+import { AssistantCard, AssistantCardButton, AssistantCardLink, AssistantCardNote, AssistantCardState } from "./AssistantCard";
 import { initialKeptDraft, type DraftCorrection, type DraftRow, type KeptDraft as Kept } from "./material-draft-form";
 import { forgetAttempt, materialReceiptKey, rememberAttempt, rememberedAttempt } from "./material-draft-receipt";
 
@@ -33,7 +33,7 @@ const COMPOSER_CONTROLS = "[--border:var(--workbook-composer-border)] [--input:v
 const control = "h-8 px-2 text-sm";
 /** A select keeps room on its end for its chevron. */
 const selectControl = "h-8 ps-2 pe-8 text-sm";
-const columns = "grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-baseline gap-x-2 min-[520px]:grid-cols-[minmax(0,1fr)_minmax(0,8rem)_auto_2.5rem]";
+const columns = "grid grid-cols-[minmax(0,1fr)_auto_2.5rem] items-baseline gap-x-2 @min-[28rem]:grid-cols-[minmax(0,1fr)_minmax(0,8rem)_auto_2.5rem]";
 
 /** How a save ended: written where every drawing of the card reads it, even once the card that sent it is gone. */
 type Outcome = Partial<Pick<Kept, "saved" | "attempt" | "recoveryStep" | "error">>;
@@ -295,10 +295,10 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
       <div ref={card} className={COMPOSER_CONTROLS}>
         <AssistantCard label="Demande de matériel enregistrée" title="Demande de matériel · enregistrée" meta={meta}
           footer={<>
-            <AssistantCardLink data-saved-link href={materialRequestHref(projectId, saved)}>Ouvrir la demande</AssistantCardLink>
-            <AssistantCardButton type="button" onClick={onClose}>Fermer</AssistantCardButton>
+            <AssistantCardLink tone="outline" data-saved-link href={materialRequestHref(projectId, saved)}>Ouvrir la demande</AssistantCardLink>
+            <AssistantCardButton tone="quiet" type="button" onClick={onClose}>Fermer</AssistantCardButton>
           </>}>
-          <p role="status">
+          <p role="status" className="m-0">
             {form.rows.length === 1 ? "La demande et sa ligne sont enregistrées" : `La demande et ses ${form.rows.length} lignes sont enregistrées`} en brouillon.
           </p>
           {/* A refusal said before the save ended no longer holds: its gestures are gone. What holds is that the request saved
@@ -318,14 +318,14 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
         if (event.key === "Enter" && event.target instanceof HTMLInputElement && !event.nativeEvent.isComposing) event.preventDefault();
       }}>
         <AssistantCard label="Demande de matériel · brouillon" title="Demande de matériel · brouillon"
-          details={plural(form.rows.length, "ligne", "lignes")} meta={meta}
+          meta={meta} position={plural(form.rows.length, "ligne", "lignes")}
           footer={<>
-            <AssistantCardButton type="submit" primary disabled={busy || Boolean(blocked)} aria-describedby={blocked ? reasonId : undefined}>
+            <AssistantCardButton tone="ink" type="submit" disabled={busy || Boolean(blocked)} aria-describedby={blocked ? reasonId : undefined}>
               {saving ? "Enregistrement…" : recovery ? "Réessayer l’enregistrement" : "Enregistrer le brouillon"}
             </AssistantCardButton>
             {/* An earlier save waiting is ended by its own gestures (find, send again, abandon): never left unresolved. */}
             {recovery ? null : (
-              <AssistantCardButton type="button" disabled={busy} onClick={() => {
+              <AssistantCardButton tone="outline" type="button" disabled={busy} onClick={() => {
                 if (attempt) forgetAttempt(receiptKey, attempt);
                 onClose();
               }}>Abandonner</AssistantCardButton>
@@ -339,33 +339,33 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
             </div>
             {recovery && !saving ? (
               <div className="space-y-2 rounded-control border border-(--workbook-composer-border) p-2">
-                <p>Retrouvez la demande précédente ou réessayez avec les informations confirmées.</p>
+                <p className="m-0">Retrouvez la demande précédente ou réessayez avec les informations confirmées.</p>
                 <div className="flex flex-wrap gap-2">
-                  <AssistantCardButton type="button" disabled={busy} onClick={() => void findSaved()}>
+                  <AssistantCardButton tone="outline" type="button" disabled={busy} onClick={() => void findSaved()}>
                     {discovering ? "Vérification…" : "Retrouver la demande"}
                   </AssistantCardButton>
                   {recoveryStep === "missing" ? (
-                    <AssistantCardButton type="button" disabled={busy} onClick={() => {
+                    <AssistantCardButton tone="quiet" type="button" disabled={busy} onClick={() => {
                       setRecoveryStep("editing");
                       setError(undefined);
                     }}>Corriger le brouillon</AssistantCardButton>
                   ) : null}
                   {attempt ? (
-                    <AssistantCardButton type="button" disabled={busy} onClick={() => {
+                    <AssistantCardButton tone="quiet" type="button" disabled={busy} onClick={() => {
                       forgetAttempt(receiptKey, attempt);
                       onClose();
                     }}>Abandonner l’enregistrement</AssistantCardButton>
                   ) : null}
                 </div>
-                <p className="text-xs text-(--workbook-composer-muted)">
+                <AssistantCardNote>
                   Abandonné, l’enregistrement n’est plus repris ici ; une demande déjà enregistrée reste dans les demandes de matériel.
-                </p>
+                </AssistantCardNote>
               </div>
             ) : null}
             {optionsError ? (
               <div className="flex flex-wrap items-center gap-2">
-                <p role="alert">{optionsError instanceof Error ? optionsError.message : "Impossible de charger les techniciens."}</p>
-                <AssistantCardButton type="button" onClick={() => { void mutate().catch(() => {}); }}>Réessayer</AssistantCardButton>
+                <p role="alert" className="m-0">{optionsError instanceof Error ? optionsError.message : "Impossible de charger les techniciens."}</p>
+                <AssistantCardButton tone="quiet" type="button" onClick={() => { void mutate().catch(() => {}); }}>Réessayer</AssistantCardButton>
               </div>
             ) : null}
             <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
@@ -392,13 +392,13 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
               </label>
             </div>
             {spokenTechnician ? (
-              <p className="text-xs text-(--workbook-composer-muted)">
+              <AssistantCardNote>
                 « {spokenTechnician} » ne désigne pas un seul technicien actif : choisissez-le dans la liste.
-              </p>
+              </AssistantCardNote>
             ) : null}
             <div className="tabular-nums">
               <div aria-hidden="true" className={cn(columns, "pb-1 text-xs font-medium text-(--workbook-composer-muted)")}>
-                <span>Article</span><span className="max-[519px]:hidden">Dimension</span><span className="text-end">Qté</span><span>U</span>
+                <span>Article</span><span className="@max-[28rem]:hidden">Dimension</span><span className="text-end">Qté</span><span>U</span>
               </div>
               <ol aria-label="Lignes de la demande" className="max-h-[min(26dvh,14rem)] overflow-y-auto overscroll-contain">
                 {form.rows.map((row, index) => {
@@ -417,11 +417,11 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                         className={cn(columns, "w-full rounded-tag py-1 text-start outline-none hover:bg-(--workbook-composer-control) focus-visible:outline-2 focus-visible:outline-ring")}>
                         <span className="min-w-0 break-words">
                           {row.line.product_type || "Article à préciser"}
-                          {check ? <span className="ms-2 text-xs text-(--workbook-composer-send)">À vérifier</span> : null}
+                          {check ? <span className="ms-2 text-xs"><AssistantCardState kind="proposed">À vérifier</AssistantCardState></span> : null}
                           {marked ? <span className="ms-2 text-xs text-(--workbook-composer-muted)">{marked === "ajoutée" ? "Ajoutée" : "Modifiée"}</span> : null}
                         </span>
-                        <span className="min-w-0 break-words max-[519px]:hidden">{row.line.dimension}</span>
-                        <span className="whitespace-nowrap text-end">
+                        <span className="min-w-0 break-words @max-[28rem]:hidden">{row.line.dimension}</span>
+                        <span className="typo-data whitespace-nowrap text-end">
                           {struck ? <s className="me-2 text-(--workbook-composer-muted)">{struck}</s> : null}
                           <span className={cn(struck && "rounded-tag bg-(--workbook-composer-send-soft) px-2")}>{row.quantity || "—"}</span>
                         </span>
@@ -448,7 +448,7 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
                                 focusAfter.current = `[data-row-summary="${row.id}"]`;
                               } }] : []),
                             ]}>
-                            <AssistantCardButton type="button" onClick={() => removeRow(index)}>Retirer la ligne</AssistantCardButton>
+                            <AssistantCardButton tone="quiet" type="button" onClick={() => removeRow(index)}>Retirer la ligne</AssistantCardButton>
                           </MaterialLineReviewFields>
                         </div>
                       ) : null}
@@ -458,15 +458,15 @@ export default function AssistantMaterialDraft({ owner, workflow, notice, onClos
               </ol>
             </div>
             {editable ? (
-              <p className="text-xs text-(--workbook-composer-muted)">
+              <AssistantCardNote>
                 Dites « la deuxième, c’est 8 » pour corriger, « ajoute… » pour une ligne de plus.
-              </p>
+              </AssistantCardNote>
             ) : null}
-            <AssistantCardButton type="button" data-add-line disabled={!editable || form.rows.length >= ASSISTANT_MATERIAL_DRAFT_MAX_LINES} onClick={addRow}>
+            <AssistantCardButton tone="quiet" type="button" data-add-line disabled={!editable || form.rows.length >= ASSISTANT_MATERIAL_DRAFT_MAX_LINES} onClick={addRow}>
               Ajouter une ligne
             </AssistantCardButton>
-            {blocked ? <p id={reasonId} className="text-xs text-(--workbook-composer-muted)">{blocked}</p> : null}
-            {error ? <p role="alert">{error}</p> : null}
+            {blocked ? <AssistantCardNote id={reasonId}>{blocked}</AssistantCardNote> : null}
+            {error ? <AssistantCardNote tone="plain" role="alert">{error}</AssistantCardNote> : null}
           </div>
         </AssistantCard>
       </form>

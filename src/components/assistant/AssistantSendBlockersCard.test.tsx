@@ -48,6 +48,8 @@ it("lists the blockers then the warnings of the response, with their lines, the 
   expect(within(warnings).queryByText(/forcé/)).toBeNull();
   expect(within(warnings).getAllByRole("listitem")[1].textContent).toBe("Budget dépasséLe total dépasse le plafond.");
   expect(within(card).getByRole("time")).toHaveAttribute("dateTime", "2026-12-01T13:05:00.000Z");
+  // It forces nothing and sends nothing: no action but its links.
+  expect(within(card).queryByRole("button")).toBeNull();
 });
 
 it("leaves out an empty section", () => {
