@@ -28,7 +28,7 @@ function DaluxRowChoice({ path, options, value, onChange }: {
   const found = useMemo(() => options.map((row, i) => ({ index: String(i), label: rowLabel(row) }))
     .filter(row => row.label.toLowerCase().includes(query.trim().toLowerCase())), [options, query]);
   const visible = found.slice(page * pageSize, (page + 1) * pageSize);
-  return <div className="ml-5 space-y-1">
+  return <div className="ml-4 space-y-1">
     {options.length > pageSize && <>
       <label htmlFor={id + "-search"}>Rechercher un chemin ou une version</label>
       <Input id={id + "-search"} type="search" size="sm" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} />
@@ -161,9 +161,9 @@ export function PlanExportImport({ disabled, onImport }: Props) {
   }
 
   return (
-    <details className="my-3 rounded-control border border-border bg-surface px-3 py-2">
+    <details className="my-4 rounded-control border border-border bg-surface px-4 py-2">
       <summary className="cursor-pointer text-sm font-medium">Importer des plans CAO ou Dalux</summary>
-      <fieldset disabled={disabled || busy} className="mt-3 space-y-3">
+      <fieldset disabled={disabled || busy} className="mt-4 space-y-4">
         <legend className="sr-only">Import de plans</legend>
         <div>
           <label htmlFor={id + "-source"} className="block text-sm font-medium">Origine des plans</label>
@@ -176,7 +176,7 @@ export function PlanExportImport({ disabled, onImport }: Props) {
         </div>
         {source && <>
           <p className="text-sm text-muted-foreground">Sélectionnez les plans PDF, DWG ou DXF à ajouter au dossier. Chaque original peut peser jusqu’à {AFFAIRE_INTAKE_MAX_FILE_SIZE_LABEL}.</p>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-4">
             {[false, true].map(folder => {
               const inputId = id + (folder ? "-folder" : "-files");
               return <div key={inputId}>
@@ -225,7 +225,7 @@ export function PlanExportImport({ disabled, onImport }: Props) {
                   <label htmlFor={fileId} className="ml-2 break-all">{entry.path}{!available && (entry.size ? " (plus de 50 Mo)" : " (fichier vide)")}</label>
                   {selected.includes(entry.path) && match && match.options.length > 0 && !match.automatic &&
                     <DaluxRowChoice path={entry.path} options={match.options} value={rowChoices[entry.path]} onChange={choice => associate(entry.path, choice)} />}
-                  {row && <p className="ml-5 break-all text-muted-foreground">{rowLabel(row)}</p>}
+                  {row && <p className="ml-4 break-all text-muted-foreground">{rowLabel(row)}</p>}
                 </div>;
               })}
               {group.length > 1 && group.some(entry => selected.includes(entry.path)) && <Button type="button" variant="link" size="sm"
