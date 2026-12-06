@@ -18,7 +18,7 @@ import { ASSISTANT_AI_SOURCES } from "@/lib/assistant/request-settings";
 import type { AssistantSessionContext, AssistantSourceLink } from "@/lib/assistant/session-context";
 import { assistantThreadTitle } from "@/lib/assistant/thread-title";
 import {
-  appendAssistantMessage, createAssistantThread, readAssistantThread, requireAssistantProject,
+  appendAssistantMessage, createAssistantThread, deleteAssistantThread, readAssistantThread, requireAssistantProject,
   type AssistantMessage, type AssistantThread,
 } from "@/lib/assistant/threads-server";
 import type { AssistantTurnOutcome } from "@/lib/assistant/turn";
@@ -152,13 +152,26 @@ export async function openAssistantConversation(
 
 /**
  * Saves a new question at once, so that it survives a failed answer, opening its conversation if it is the first one
- * (named after it). A retried question is already saved.
+ * (named after it). A retried question is already saved. Nothing is written once the member has stopped (`stopped`,
+ * checked before each write): the browser takes the question back. A conversation opened for a question that could not
+ * be saved is deleted again, so that no empty conversation named after it stays in the list; that undo is a best effort
+ * without a transaction, and the question's own error is the one reported.
  */
-export async function saveAssistantQuestion(conversation: AssistantSavedConversation, content: string, screen: AssistantScreen | null) {
+export async function saveAssistantQuestion(
+  conversation: AssistantSavedConversation, content: string, screen: AssistantScreen | null, stopped?: AbortSignal,
+) {
   if (conversation.retried && conversation.thread) return { thread: conversation.thread, question: conversation.retried, opened: false };
-  const thread = conversation.thread ?? await createAssistantThread(conversation.projectId, assistantThreadTitle(content));
-  const question = await appendAssistantMessage(conversation.context, { threadId: thread.id, role: "user", content, screen });
-  return { thread, question, opened: conversation.thread === null };
+  stopped?.throwIfAborted();
+  const opened = conversation.thread ? null : await createAssistantThread(conversation.projectId, assistantThreadTitle(content));
+  const thread = conversation.thread ?? opened!;
+  try {
+    stopped?.throwIfAborted();
+    const question = await appendAssistantMessage(conversation.context, { threadId: thread.id, role: "user", content, screen });
+    return { thread, question, opened: opened !== null };
+  } catch (error) {
+    if (opened) await deleteAssistantThread(opened.id).catch(() => undefined);
+    throw error;
+  }
 }
 
 /**

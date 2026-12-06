@@ -117,7 +117,10 @@ export async function POST(request: Request) {
       + fileInstructions;
     const model = createAssistantModel({ owner, access, tools, instructions });
     // Saved before the stream starts: a question survives its failed answer, and a refusal to save it is told as JSON.
-    const asked = saved ? await saveAssistantQuestion(saved, question, input.context.kind === "project" ? input.context.screen : null) : null;
+    // A member who stopped meanwhile (or a connection that dropped) leaves nothing written: checked right before each write.
+    const asked = saved
+      ? await saveAssistantQuestion(saved, question, input.context.kind === "project" ? input.context.screen : null, request.signal)
+      : null;
     const response = new ReadableStream<Uint8Array>({
       async start(stream) {
         emit = (event) => {

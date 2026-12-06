@@ -2,18 +2,25 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/assistant/threads-server", () => ({
   readAssistantThread: vi.fn(), appendAssistantMessage: vi.fn(), createAssistantThread: vi.fn(), requireAssistantProject: vi.fn(),
+  deleteAssistantThread: vi.fn(),
 }));
 vi.mock("@/lib/assistant/estimate-reading-server", () => ({ resolveAssistantEstimateProjectId: vi.fn() }));
-vi.mock("@/lib/assistant/model", () => ({ readAssistantPlanToken: vi.fn() }));
+vi.mock("@/lib/assistant/model", () => ({ readAssistantPlanToken: vi.fn(async () => "fictional-plan-token") }));
+vi.mock("@/lib/ai/chatgpt-local-store", () => ({
+  readChatGptStore: vi.fn(async () => ({ selectedId: "fixture", profiles: [{ id: "fixture", authorizationId: "fixture-authorization" }] })),
+}));
+vi.mock("@/lib/ai/request-settings-server", () => ({ resolveAiRequest: vi.fn() }));
 
+import { resolveAiRequest } from "@/lib/ai/request-settings-server";
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import {
-  assistantHistoryInput, openAssistantConversation, saveAssistantAnswer, saveAssistantQuestion, type AssistantSavedConversation,
+  assistantHistoryInput, openAssistantConversation, resolveAssistantAccess, saveAssistantAnswer, saveAssistantQuestion,
+  type AssistantSavedConversation,
 } from "@/lib/assistant/conversation";
 import { resolveAssistantEstimateProjectId } from "@/lib/assistant/estimate-reading-server";
 import { inConversationOrder } from "@/lib/assistant/thread-order";
 import {
-  appendAssistantMessage, createAssistantThread, readAssistantThread, requireAssistantProject, type AssistantMessage,
+  appendAssistantMessage, createAssistantThread, deleteAssistantThread, readAssistantThread, requireAssistantProject, type AssistantMessage,
 } from "@/lib/assistant/threads-server";
 import type { AssistantTurnOutcome } from "@/lib/assistant/turn";
 import { notFound } from "@/lib/http/api-response";
@@ -145,7 +152,45 @@ describe("the saved history a question sends", () => {
   });
 });
 
+describe("the AI source of a question", () => {
+  it("pins the plan grant before resolving its model, so that the answer is signed with that subscription", async () => {
+    vi.mocked(resolveAiRequest).mockResolvedValue({
+      ok: true, source: "chatgpt_plan", preferences: { model: "fixture-model", reasoningEffort: "high" }, connection: null,
+    } as never);
+    const access = await resolveAssistantAccess(context, { source: "chatgpt_plan", model: "fixture-model", effort: "high" });
+    const grant = { profileId: "fixture", authorizationId: "fixture-authorization" };
+    expect(vi.mocked(resolveAiRequest).mock.calls[0]?.[0]).toEqual({ ...context, connection: grant });
+    expect(access).toEqual({ source: "chatgpt_plan", connection: grant, preferences: { model: "fixture-model", reasoningEffort: "high" } });
+  });
+});
+
 describe("saving a question and its answer", () => {
+  it("writes nothing for a question the member stopped, and deletes a conversation opened for it", async () => {
+    const stop = new AbortController();
+    stop.abort();
+    await expect(saveAssistantQuestion(opened({ thread: null }), "Total ?", null, stop.signal)).rejects.toThrow();
+    expect(createAssistantThread).not.toHaveBeenCalled();
+    expect(appendAssistantMessage).not.toHaveBeenCalled();
+
+    // Stopped while the conversation was being opened: the question is not saved and the conversation goes.
+    const late = new AbortController();
+    vi.mocked(createAssistantThread).mockImplementation(async () => { late.abort(); return thread; });
+    await expect(saveAssistantQuestion(opened({ thread: null }), "Total ?", null, late.signal)).rejects.toThrow();
+    expect(appendAssistantMessage).not.toHaveBeenCalled();
+    expect(deleteAssistantThread).toHaveBeenCalledExactlyOnceWith(threadId);
+  });
+
+  it("leaves no empty conversation when its first question cannot be saved, and keeps the one that already existed", async () => {
+    vi.mocked(createAssistantThread).mockResolvedValue(thread);
+    vi.mocked(appendAssistantMessage).mockRejectedValue(new Error("row security"));
+    vi.mocked(deleteAssistantThread).mockRejectedValueOnce(new Error("unreachable"));
+    // The undo is a best effort: the question's own error is the one told, even when the undo fails.
+    await expect(saveAssistantQuestion(opened({ thread: null }), "Total ?", null)).rejects.toThrow("row security");
+    expect(deleteAssistantThread).toHaveBeenCalledExactlyOnceWith(threadId);
+    await expect(saveAssistantQuestion(opened(), "Total ?", null)).rejects.toThrow("row security");
+    expect(deleteAssistantThread).toHaveBeenCalledOnce();
+  });
+
   it("saves a new question at once, opening its conversation under the question's own words", async () => {
     vi.mocked(createAssistantThread).mockResolvedValue(thread);
     const question = "Que dit le CCTP sur la robinetterie des logements collectifs et sur les vannes d’isolement de chaque colonne montante ?";

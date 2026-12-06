@@ -4,10 +4,11 @@ import { z } from "zod";
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(), access: vi.fn(), model: vi.fn(), session: vi.fn(), readLine: vi.fn(), readCctp: vi.fn(), prepareMaterial: vi.fn(),
   takeoffRight: vi.fn(), takeoffEnabled: vi.fn(), readThread: vi.fn(), project: vi.fn(), createThread: vi.fn(), append: vi.fn(),
+  deleteThread: vi.fn(),
 }));
 vi.mock("@/lib/assistant/threads-server", () => ({
   readAssistantThread: mocks.readThread, requireAssistantProject: mocks.project, createAssistantThread: mocks.createThread,
-  appendAssistantMessage: mocks.append,
+  appendAssistantMessage: mocks.append, deleteAssistantThread: mocks.deleteThread,
 }));
 vi.mock("@/lib/assistant/takeoff-review-server", () => ({ readAssistantTakeoffRight: mocks.takeoffRight, readAssistantTakeoffGaps: vi.fn() }));
 vi.mock("@/lib/takeoff/feature-flags", async (original) => ({ ...await original<object>(), isTakeoffEnabled: mocks.takeoffEnabled }));
@@ -20,7 +21,7 @@ vi.mock("@/lib/assistant/workflow-server", () => ({
 }));
 
 import type { AssistantModelRequest } from "@/lib/assistant/loop";
-import { notFound } from "@/lib/http/api-response";
+import { conflict, notFound } from "@/lib/http/api-response";
 import { POST } from "./route";
 
 const owner = { userId: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0001", tenantId: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0002" };
@@ -43,9 +44,9 @@ let offered: string[] = [];
 let instructions = "";
 let sentInput: unknown[] = [];
 
-function ask(body: Record<string, unknown>) {
+function ask(body: Record<string, unknown>, signal?: AbortSignal) {
   return POST(new Request(`http://${host}/api/assistant/session/messages`, {
-    method: "POST", headers: { host, origin: `http://${host}`, "content-type": "application/json" },
+    method: "POST", headers: { host, origin: `http://${host}`, "content-type": "application/json" }, signal,
     body: JSON.stringify({ ...owner, history: [], aiSettings: { source: "chatgpt_plan", model: "fixture-model", effort: null }, ...body }),
   }));
 }
@@ -230,7 +231,6 @@ describe("an affaire's conversation", () => {
 
   it("answers MergeOne's help in the affaire's conversation, and asks the saved question again on a retry", async () => {
     conversationOf([saved("q1", "user", "Comment importer un classeur ?"), saved("r1", "assistant", "", "failed")]);
-    mocks.session.mockImplementationOnce(async () => ({ tools: [], instructions: "Règles de l’aide." }));
     script = { call: ["lire_page_assistant", {}], answer: () => "Ouvrez l’import du classeur." };
     // Not the conversation's last question: answering « the last one » would answer another question.
     const stale = await ask({ content: "Comment importer un classeur ?", context: { kind: "help" },
@@ -247,6 +247,64 @@ describe("an affaire's conversation", () => {
       expect.objectContaining({ role: "assistant", replyTo: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0099" }),
     ]);
     expect(retried[0]).toMatchObject({ type: "started", question: { id: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0099" } });
+  });
+
+  // A preview opened on the screen is neither saved nor sent back to the model: only the written answer is kept.
+  it("saves the written answer without the CCTP review or the material draft it opened on the screen", async () => {
+    conversationOf([]);
+    script = { call: ["revoir_exigences_cctp", {}], answer: ({ items }) => `${(items as unknown[]).length} exigence sans lien.` };
+    const editor = { kind: "project", projectId, screen: { screen: "estimate_editor", versionId } };
+    const review = await events(await ask({ content: "Que reste-t-il du CCTP ?", context: editor, page: "estimate", selectedLineId: null,
+      conversation: { projectId, threadId } }));
+    expect(review.filter(({ type }) => type === "workflow")).toHaveLength(1);
+    const answer = mocks.append.mock.calls.at(-1)?.[1];
+    expect(answer).toMatchObject({ role: "assistant", status: "complete", content: "1 exigence sans lien." });
+    expect(JSON.stringify(answer)).not.toContain("Calfeutrement fictif");
+
+    const draft = { lines: [{ productType: "Coude", quantity: 12, unit: null, dimension: "DN 50", check: { quantity: "found", dimension: "found" } }],
+      urgent: false, neededOn: null, technicianId: null, technicianName: null };
+    mocks.prepareMaterial.mockResolvedValue({ draft });
+    script = { call: ["preparer_demande_materiel", { intention: "nouvelle_demande", lines: [{ productType: "Coude", quantity: 12, dimension: "DN 50" }] }],
+      answer: () => "Le brouillon est à vérifier à l’écran." };
+    const staged = await events(await ask({ content: "Prépare 12 coudes DN 50.", context: { kind: "materials", projectId }, page: "materials",
+      materialDraftOnPage: true, conversation: { projectId, threadId } }));
+    expect(staged.filter(({ type }) => type === "workflow").map(({ workflow }) => workflow)).toEqual([{ kind: "material", projectId, draft }]);
+    const saved = mocks.append.mock.calls.at(-1)?.[1];
+    expect(saved).toMatchObject({ role: "assistant", content: "Le brouillon est à vérifier à l’écran." });
+    expect(JSON.stringify(saved)).not.toContain("DN 50");
+  });
+
+  it("opens no conversation and saves no question when the source is refused", async () => {
+    mocks.access.mockRejectedValueOnce(conflict("Connectez votre compte ChatGPT dans Mon profil.", undefined, "AI_AUTH_REQUIRED"));
+    const response = await ask({ content: "Quel est le total ?", context: affaire, conversation: { projectId, threadId: null } });
+    expect(response.status).toBe(409);
+    expect(mocks.createThread).not.toHaveBeenCalled();
+    expect(mocks.append).not.toHaveBeenCalled();
+    expect(mocks.model).not.toHaveBeenCalled();
+  });
+
+  // The member's Stop, or a dropped connection, while the question was prepared: the browser takes the question back.
+  it("writes nothing for a question the member stopped before it was saved", async () => {
+    const stop = new AbortController();
+    const model = mocks.model.getMockImplementation()!;
+    // The last step before the question is saved: the page's reads and the model are ready.
+    mocks.model.mockImplementationOnce((options: never) => {
+      stop.abort();
+      return model(options);
+    });
+    const response = await ask({ content: "Quel est le total ?", context: affaire, conversation: { projectId, threadId: null } }, stop.signal);
+    expect(response.status).not.toBe(200);
+    expect(mocks.createThread).not.toHaveBeenCalled();
+    expect(mocks.append).not.toHaveBeenCalled();
+  });
+
+  it("refuses a retry that sends files: a retried question asks again what was saved", async () => {
+    conversationOf([saved("7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0099", "user", "Résume le fichier.")]);
+    const response = await ask({ content: "Résume le fichier.", context: affaire, files: [{ name: "note.txt", base64: "Tm90ZQ==" }],
+      conversation: { projectId, threadId, retryOf: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0099" } });
+    expect(response.status).toBe(400);
+    expect(mocks.readThread).not.toHaveBeenCalled();
+    expect(mocks.append).not.toHaveBeenCalled();
   });
 
   it("never takes the browser's history for it, nor a conversation of another member or affaire, before saving or asking anything", async () => {
