@@ -1,34 +1,40 @@
 # Accès HTTPS au développement local
 
-Pour accéder depuis un autre appareil, garder Next et Supabase en boucle locale
-et exposer un proxy HTTPS sur les seules interfaces prévues.
+Pour ouvrir l’application de développement sur sa tablette ou son téléphone,
+il faut un nom HTTPS dont l’appareil reconnaît le certificat : une adresse
+`http://192.168.x.x` ne fonctionne pas (cookie sécurisé, Supabase en boucle
+locale).
 
-1. Démarrer Supabase avec `npm run supabase:local -- start`. Relever son URL
-   d’API et garder le fichier des comptes de test dans son emplacement privé.
-2. Donner au proxy un certificat de confiance pour le nom d’hôte choisi.
-   Conserver ce nom dans `Host` et `X-Forwarded-Host`. Fixer
-   `X-Forwarded-Proto: https`.
-3. Démarrer Next depuis la racine du dépôt avec le même port que dans le proxy.
-   Remplacer le nom d’exemple par le nom réel.
+Prérequis : Caddy dans le `PATH` ; Tailscale ouvert sur le poste et sur
+l’appareil, certificats HTTPS du tailnet activés. L’origine est le nom
+MagicDNS complet du poste, lu dans `tailscale status`.
 
 ```sh
-MERGEONE_DEV_HOSTS=mergeone.dev.test \
-MERGEONE_DEV_HTTPS_ORIGINS=https://mergeone.dev.test \
-MERGEONE_ASSISTANT=1 npm run dev:chatgpt -- --supabase=local --port 3000
+npm run dev:devices -- --origin https://poste.exemple.ts.net
 ```
 
-Transférer uniquement les routes Auth utilisées par le navigateur (par exemple
-`/auth/v1/token`, `/auth/v1/user` et `/auth/v1/logout`), la Data API
-`/rest/v1/*`, les fichiers `/storage/v1/*` et le WebSocket Realtime
-`/realtime/v1/*` vers l’API Supabase. Retirer les cookies MergeOne avant ce
-transfert. Transférer les autres requêtes à Next. PostgreSQL, Studio et les
-routes d’administration Auth restent en boucle locale.
+La commande démarre Supabase local, Next et un proxy Caddy en boucle locale
+(ports 3000 et 3080, ou `--port` et `--proxy-port`). Dans un second terminal,
+`tailscale serve 3080` sert ce proxy en HTTPS ; éviter `--bg`, qui survit à la
+commande et publierait ce qui prendrait ensuite le port. Ouvrir `/login` sur
+l’appareil. Supabase local reste démarré après l’arrêt.
 
-Les boutons des comptes de test n’y apparaissent qu’avec
-`MERGEONE_DEV_QUICK_LOGIN_ORIGINS=https://mergeone.dev.test`, origine aussi
-listée dans `MERGEONE_DEV_HTTPS_ORIGINS`. Qui joint ce proxy entre alors
-sans mot de passe, administrateur compris : la réserver à ses appareils.
+Les clés locales sont publiques : qui joint le proxy détient toute la base
+locale. Garder le frontal sur ses propres appareils, jamais publié sur Internet
+(pas de Tailscale Funnel). `--quick-login` ajoute les boutons des comptes de
+test : on y entre alors sans mot de passe, administrateur compris.
 
-Valider le formulaire de connexion et le cookie sécurisé pour l’origine
-autorisée. Avec le compte Lecteur sur un autre appareil, ouvrir le tableau de
-bord, recharger la page et ouvrir une pièce jointe de test en HTTPS.
+## Montage manuel
+
+Avec un autre frontal, reprendre la configuration de `scripts/dev-devices.mjs`
+et lancer :
+
+```sh
+MERGEONE_DEV_HOSTS=poste.exemple.ts.net \
+MERGEONE_DEV_HTTPS_ORIGINS=https://poste.exemple.ts.net \
+npm run dev:chatgpt -- --supabase=local --port 3000
+```
+
+`MERGEONE_DEV_QUICK_LOGIN_ORIGINS`, limitée à ces origines, ouvre les boutons.
+Valider avec le compte Lecteur sur l’appareil : tableau de bord, rechargement,
+pièce jointe de test.
