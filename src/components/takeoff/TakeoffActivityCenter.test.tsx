@@ -248,8 +248,27 @@ describe("TakeoffActivityCenter", () => {
     view.settle(input);
     expect(button).toHaveFocus();
     searchParams = new URLSearchParams();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
     view.settle(input);
-    expect(screen.getByRole("heading", { name: "Suivi des analyses" })).toHaveFocus();
+    const heading = screen.getByRole("heading", { name: "Suivi des analyses" });
+    expect(heading).toHaveFocus();
+    // Given without moving the page.
+    expect(focus.mock.calls.at(-1)).toEqual([{ preventScroll: true }]);
+    focus.mockRestore();
+  });
+
+  // Someone who acts after pressing (a press, a tap, a key) has moved on, even if the focus stays on the page.
+  it("lets go of the analyses' list once the person acts before the navigation lands", () => {
+    searchParams = new URLSearchParams(`job=${FAILED_JOB_ID}`);
+    const failure = { eventId: "event-2", outcome: "failure" as const, finishedAt: "2026-11-19T08:00:00.000Z", failureReason: null };
+    const input = { response: { ...EMPTY_RESPONSE, analysisCompletions: [failure] }, listResponse: { ...EMPTY_RESPONSE, analysisCompletions: [failure] } };
+    const view = renderCenter(input);
+    fireEvent.click(screen.getByRole("button", { name: "Voir toutes les analyses" }));
+    fireEvent.pointerDown(document.body);
+    (document.activeElement as HTMLElement | null)?.blur();
+    searchParams = new URLSearchParams();
+    view.settle(input);
+    expect(screen.getByRole("heading", { name: "Suivi des analyses" })).not.toHaveFocus();
   });
 
   it("says so when the job a link names is not visible", () => {

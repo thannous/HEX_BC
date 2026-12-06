@@ -15,13 +15,14 @@ import { ANALYSIS_PROGRESS_WAKE_EVENT } from "@/lib/affaires/analysis-progress-w
 import type { TakeoffRequestActivityResponse } from "@/lib/takeoff/request-activity-contracts";
 import { fixtureTakeoffPaymentOptions, FIXTURE_KEY_CONNECTION, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
 
-const history = vi.hoisted(() => ({ data: undefined as unknown, mutate: vi.fn() }));
+const history = vi.hoisted(() => ({ data: undefined as unknown, kept: undefined as unknown, mutate: vi.fn() }));
 const assume = vi.hoisted(() => vi.fn());
 const readPayment = vi.hoisted(() => vi.fn());
 const cancel = vi.hoisted(() => vi.fn());
 const resubmit = vi.hoisted(() => vi.fn());
 vi.mock("./useTakeoffRequestActivity", () => ({
-  useTakeoffRequestActivity: () => ({ data: history.data, error: undefined, isLoading: false, mutate: history.mutate, refreshMs: 0 }),
+  useTakeoffRequestActivity: () => ({ data: history.data, kept: history.kept, error: undefined, isLoading: false, mutate: history.mutate,
+    refreshMs: 0 }),
 }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ assumeTakeoffLaunchRequestAction: assume, readTakeoffPaymentOptionsAction: readPayment }));
 vi.mock("@/lib/takeoff/client", () => ({ cancelTakeoffJob: cancel, resubmitTakeoffJob: resubmit, isTakeoffApiError: () => false }));
@@ -59,7 +60,7 @@ function renderActivity(data: TakeoffRequestActivityResponse | undefined,
 const units = () => screen.getAllByTestId("takeoff-request-unit");
 
 describe("TakeoffRequestActivity", () => {
-  beforeEach(() => { history.data = undefined; readPayment.mockReset().mockResolvedValue(NO_PAYMENT_OPTIONS); });
+  beforeEach(() => { history.data = undefined; history.kept = undefined; readPayment.mockReset().mockResolvedValue(NO_PAYMENT_OPTIONS); });
   afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
   it("shows plan A ready to review while B is read and C waits, in the recorded order", () => {
@@ -351,5 +352,17 @@ describe("TakeoffRequestActivity", () => {
     expect(older).toHaveTextContent("Relance de l’analyse · Terminée en partie");
     expect(older).toHaveTextContent("1 plan lu sur 2 · 1 en échec");
     expect(within(older).getByRole("button", { name: "Plus anciennes" })).toBeVisible();
+  });
+
+  // The page of older executions kept while the next page is read: shown, busy, its commands out of reach.
+  it("keeps the previous page of older executions busy and inert while the next one is read", () => {
+    history.kept = fixtureActivityResponse(null, { view: "history", history: [fixtureRequest(
+      [fixtureUnit("a", 1, { state: "failed" })], [fixtureActivityJob("a", { canResubmit: true })],
+      { id: fixtureJob("e"), state: "closed", outcome: "failure", closedAt: "2026-11-20T10:00:00.000Z" })], historyHasOlder: true });
+    renderActivity(fixtureActivityResponse(fixtureThreePlans()));
+    const older = screen.getByTestId("takeoff-request-history");
+    expect(older).toHaveAttribute("aria-busy", "true");
+    expect(older).toHaveAttribute("inert");
+    expect(older).toHaveTextContent("Échouée");
   });
 });

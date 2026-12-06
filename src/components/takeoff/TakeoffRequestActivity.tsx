@@ -408,8 +408,8 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
   // this view's: nothing moves, and nothing of it is offered as what to do now. A failed read withdraws it and says so.
   const shown = live.data ?? live.kept;
   const shownHistory = history.data ?? history.kept;
-  const awaiting = (live.data === undefined && live.kept !== undefined)
-    || (!linked && history.data === undefined && history.kept !== undefined);
+  const historyAwaiting = !linked && history.data === undefined && history.kept !== undefined;
+  const awaiting = (live.data === undefined && live.kept !== undefined) || historyAwaiting;
   const current = shown?.current ?? null;
   const { olders, standaloneHistory, standaloneJobs: overviewJobs } = takeoffHistoryReadings(
     linked || history.refused ? undefined : shownHistory, overview?.standaloneJobs ?? []);
@@ -442,26 +442,29 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
         || (!linked && history.data === undefined && history.error === undefined)}
       pageControls={overviewControls} canManageTemplate={overview.canManageTemplate} standaloneJobs={overviewJobs} paginatedHistory={hasNewer}
       emptyAction={!linked && !hasNewer && live.data && history.data && !live.error && !history.error ? overview.emptyAction : null}
+      // « Aucune analyse enregistrée. » only when the reads answered so, never after a failed one.
+      saysEmpty={live.data !== undefined && (linked !== null || history.data !== undefined)}
       reviewLeads={overview.reviewLeads && !awaiting} busy={awaiting} />
   ) : null;
   // A linked analysis without a request is the list's own (?job=): nothing to say here.
   const linkedRequestId = linked?.view === "request" ? linked.target : null;
-  // The latest execution could not be read (and nothing of this view was): said where it would stand, with its retry.
-  const latestFailed = !linked && live.error !== undefined && live.data === undefined ? (
-    <div className="journey-panel-body space-y-2">
-      <p className="text-sm text-muted-foreground" role="alert">
-        {isTakeoffApiError(live.error) && live.error.message ? live.error.message : "Impossible de lire les analyses de l’affaire."}
-      </p>
-      <Button type="button" variant="outline" size="sm" onClick={live.refresh}>Réessayer</Button>
+  // The latest execution or a page of the older ones could not be read (and nothing of that read was): said once, in one
+  // place right under the reading card, whichever branch the panel takes, with its retry. Keyed, so a change of branch
+  // (the latest failing before the history answers) keeps the same alert instead of inserting it again.
+  const failedRead = !linked && ((live.error !== undefined && live.data === undefined)
+    || (!history.refused && history.error !== undefined && history.data === undefined)) ? (live.data === undefined ? live.error : history.error) : undefined;
+  const readFailure = failedRead !== undefined ? (
+    <div key="read-failure" id="takeoff-read-failure" tabIndex={-1} className={`journey-panel ${FOCUS_TARGET}`}>
+      <div className="journey-panel-body space-y-2">
+        <p className="text-sm text-muted-foreground" role="alert">
+          {isTakeoffApiError(failedRead) && failedRead.message ? failedRead.message : "Impossible de lire les analyses de l’affaire."}
+        </p>
+        <Button type="button" variant="outline" size="sm" onClick={live.refresh}>Réessayer</Button>
+      </div>
     </div>
   ) : null;
   if (!current && olders.length === 0) {
-    const notice = latestFailed ? (
-      <section className="journey-panel" aria-labelledby="takeoff-request-heading">
-        <header className="journey-panel-heading"><h2 id="takeoff-request-heading" tabIndex={-1} className={FOCUS_TARGET}>Analyse des plans</h2></header>
-        {latestFailed}
-      </section>
-    ) : live.error && linkedRequestId ? (
+    const notice = live.error && linkedRequestId ? (
       <section className="journey-panel" aria-labelledby="takeoff-request-heading">
         <header className="journey-panel-heading"><h2 id="takeoff-request-heading" tabIndex={-1} className={FOCUS_TARGET}>Analyse demandée</h2></header>
         <div className="journey-panel-body space-y-2">
@@ -478,10 +481,10 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
         </div>
       </section>
     ) : null;
-    return <>{overviewPanel}{notice}{afterOverview}</>;
+    return <>{overviewPanel}{readFailure}{notice}{afterOverview}</>;
   }
 
-  if (overviewOnly) return latestFailed ? <>{overviewPanel}{latestFailed}</> : overviewPanel;
+  if (overviewOnly) return <>{overviewPanel}{readFailure}</>;
 
   const coverage = current ? describeTakeoffRequestActivityCoverage(current) : null;
   // The send stays open only while the freshest read that concerns it still lets this member send that plan: the freshest
@@ -497,7 +500,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
     return (sending.redistribution ? named?.canRedistributeItems : named?.canSendItems) === true && right !== false;
   })();
   const observedAt = live.checkedAt && live.data && live.checkedAt > live.data.observedAt ? live.checkedAt : live.data?.observedAt;
-  const failedRead = Boolean(live.error) && Boolean(live.data);
+  const staleRead = Boolean(live.error) && Boolean(live.data);
 
   const requestPanel = (
     <section className="journey-panel" aria-labelledby="takeoff-request-heading" data-testid="takeoff-request-activity"
@@ -505,9 +508,9 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
       <header className="journey-panel-heading">
         <h2 id="takeoff-request-heading" tabIndex={-1} className={FOCUS_TARGET}>{linked ? "Analyse demandée" : "Analyse des plans"}</h2>
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-4">
-          {observedAt && (failedRead || live.refreshMs > 0) ? (
-            <p className={`text-xs ${failedRead ? "text-warning" : "text-muted-foreground"}`} data-testid="takeoff-request-freshness">
-              {failedRead
+          {observedAt && (staleRead || live.refreshMs > 0) ? (
+            <p className={`text-xs ${staleRead ? "text-warning" : "text-muted-foreground"}`} data-testid="takeoff-request-freshness">
+              {staleRead
                 ? `Dernier état connu à ${formatClock(observedAt)} : la lecture suivante a échoué.`
                 : `Mise à jour automatique · état de ${formatClock(observedAt)}`}
             </p>
@@ -517,7 +520,6 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
           ) : null}
         </div>
       </header>
-      {latestFailed}
       {current ? (
         <div className="journey-panel-body space-y-4" data-testid="takeoff-request-current" data-request-state={current.state}
           inert={awaiting}>
@@ -541,7 +543,8 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
         </div>
       ) : null}
       {olders.length > 0 || hasNewer ? (
-        <div className="journey-panel-body space-y-2 border-t border-border" data-testid="takeoff-request-history">
+        <div className={`journey-panel-body space-y-2 border-t border-border ${historyAwaiting ? "opacity-55" : ""}`}
+          data-testid="takeoff-request-history" aria-busy={historyAwaiting || undefined} inert={historyAwaiting}>
           <h3 className="text-sm font-semibold text-foreground">Analyses précédentes</h3>
           <ul className="divide-y divide-border-subtle">
             {olders.map((request) => (
@@ -576,5 +579,5 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
     </section>
   );
 
-  return <>{overviewPanel}{afterOverview}{requestPanel}</>;
+  return <>{overviewPanel}{readFailure}{afterOverview}{requestPanel}</>;
 }

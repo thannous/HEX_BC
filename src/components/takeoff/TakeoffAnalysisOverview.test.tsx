@@ -122,14 +122,19 @@ describe("TakeoffAnalysisOverview, while it reads", () => {
   it("keeps the previous view's reading busy and inert, its review no longer leading", () => {
     render(<TakeoffAnalysisOverview projectId={FIXTURE_PROJECT} viewerKey="tenant:member" current={latest} history={[older]}
       standaloneJobs={[]} canManageTemplate={false} pageControls={null} loading={false} paginatedHistory={false} busy />);
-    const reading = screen.getByRole("region", { name: "Lecture du 21 novembre" });
+    // Named as being read, never as the destination: the keyboard may be sent there after a change of view.
+    const reading = screen.getByRole("region", { name: "Chargement de la lecture…" });
     expect(reading).toHaveAttribute("aria-busy", "true");
     const review = within(reading).getByRole("link", { name: /^Ouvrir la revue/ });
     expect(review.closest("[inert]")).not.toBeNull();
     // Not the page's one ink button: the reading of a view the member left is not what to do now.
     expect(review.className).not.toContain("bg-action-primary");
     // Its heading stays reachable: the keyboard sent there after a change of view stays there.
-    expect(within(reading).getByRole("heading", { name: "Lecture du 21 novembre" }).closest("[inert]")).toBeNull();
+    expect(within(reading).getByRole("heading", { name: "Chargement de la lecture…" }).closest("[inert]")).toBeNull();
+    // The history it shows is kept too: dimmed, busy, its entries inert.
+    const history = screen.getByRole("region", { name: "Historique" });
+    expect(history).toHaveAttribute("aria-busy", "true");
+    for (const entry of within(history).getAllByRole("button")) expect(entry.closest("[inert]")).not.toBeNull();
   });
 
   it("holds the room of the reading before any reading is read, the same heading then naming it", () => {
