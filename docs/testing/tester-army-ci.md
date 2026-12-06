@@ -94,9 +94,13 @@ options `--base` et `--changed-since`.
 
 ## Sélection par impact des parcours critical
 
-Lire la base SHA et les chemins dans `army-critical-selection`, et les chemins
-des phases dans `army-calc-v3-selection`. Commiter les changements avant de
-comparer deux commits avec le sélecteur.
+Lire la base SHA et les chemins dans `army-critical-selection`, phases et
+`notes` dans `army-calc-v3-selection`. Commiter avant de comparer deux commits.
+
+Sur une PR, un script ajouté à `package.json` ou `nonRuntime` qu’aucun job CI
+ne lance ne déclenche rien. Calc-v3 écarte pages et scripts hors phases ; clic,
+URL calculée et arrivée muette sur `/login` y échappent, `main` les couvre.
+`/login` lance la phase la moins chère par setup, cible et mode.
 
 ## Filtre par modèle de décision
 
@@ -111,10 +115,9 @@ PR interne. Chaque push peut répéter les appels au modèle.
 
 Sur une PR, `army-critical` et `army-takeoff` publient un ledger des parcours
 passés du premier coup dans un shard intègre, quand chaque shard a réussi à
-cette tentative du run. Au push suivant, `army-select`
-ne relance pas un parcours prouvé que le diff entre l’arbre testé par sa preuve
-et l’arbre courant n’atteint pas. Le résumé de sélection le liste sous
-« Parcours reportés » avec son run de preuve.
+cette tentative du run. Au push suivant, `army-select` liste sous « Parcours
+reportés », sans le relancer, un parcours prouvé que le diff entre l’arbre
+testé par sa preuve et l’arbre courant n’atteint pas.
 
 Une fusion de `main` qui touche un chemin partagé, comme la coquille, annule
 les preuves : fusionner `main` avant une série de corrections. Le label
