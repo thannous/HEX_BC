@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AffaireDossierOverview } from "@/components/affaires/AffaireDossierOverview";
 import { AffaireWorkbench, affaireSectionFromLocation, type AffaireWorkbenchSection } from "@/components/affaires/AffaireWorkbench";
+import { affaireOverviewTabFromParam, affaireSectionShowsPanel } from "@/lib/affaires/hub-panels";
 import { affairePageNavigation } from "@/components/affaires/affaire-page-navigation";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
@@ -167,5 +168,18 @@ describe("affaireSectionFromLocation", () => {
     expect(affaireSectionFromLocation(new URLSearchParams("view=estimate"), "#metre")).toBe("estimate");
     expect(affaireSectionFromLocation(new URLSearchParams("view=overview"), "#metre")).toBe("takeoff");
     expect(affaireSectionFromLocation(new URLSearchParams("view=overview&metreOptions=1"), "")).toBe("takeoff");
+  });
+});
+
+describe("the overview's tab in the address", () => {
+  it("opens the tab the address names, « Avancement » otherwise, and reads the versions where a tab shows them", () => {
+    expect(affaireOverviewTabFromParam("versions")).toBe("versions");
+    expect(affaireOverviewTabFromParam("activite")).toBe("activite");
+    expect(affaireOverviewTabFromParam("inconnu")).toBe("avancement");
+    expect(affaireOverviewTabFromParam(null)).toBe("avancement");
+    expect(affaireSectionShowsPanel("timeline", "overview")).toBe(false);
+    expect(affaireSectionShowsPanel("timeline", "overview", "versions")).toBe(true);
+    expect(affaireSectionShowsPanel("timeline", "overview", "activite")).toBe(true);
+    expect(affaireSectionShowsPanel("timeline", "estimate")).toBe(true);
   });
 });

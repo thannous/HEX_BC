@@ -1169,9 +1169,8 @@ describe("VNEXT Team B - user stories e2e", { session: "army", tags: ["critical"
     // The journey and its study tools are shown in « Vue d’ensemble ».
     await gotoHydrated(page, `/dashboard/affaires/${ids.projectId}?view=overview`);
 
-    const study = page.getByRole("button", { name: /Étude/ });
-    if (await study.getAttribute("aria-expanded") !== "true") await study.click();
-    await expect(study).toHaveAttribute("aria-expanded", "true");
+    // The study's tools stay folded under the steps « Du plan au prix », whatever the step.
+    await expect(page.getByRole("region", { name: "Du plan au prix", exact: true })).toBeVisible();
     await page.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
     const flowHierarchy = page
       .locator("section")

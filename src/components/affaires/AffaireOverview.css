@@ -1,0 +1,43 @@
+/* The affaire's overview, as the validated board (« Papier & instruments », synthèse register): its tabs, then the
+   steps and the pieces on the left, the total and the points to handle on the right. In the page's order (steps, total,
+   points, pieces) everything stacks in one column; the two columns start at the shell's 64rem. */
+
+.affaire-overview { gap: var(--space-6); }
+
+/* The head's status line: the status tag, the scope, the remise date. */
+.affaire-overview-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); font-size: var(--font-size-sm); color: var(--foreground-secondary); }
+
+/* Tabs on a hairline, the selected one underlined; 44 px targets under a coarse pointer. */
+.affaire-overview-tabs { inline-size: 100%; block-size: auto; justify-content: flex-start; gap: var(--space-6); padding-inline: 0; border-block-end: var(--border-width-thin) solid var(--border); }
+.affaire-overview-tabs [role="tab"] { flex: none; min-block-size: 2.5rem; padding-inline: 0; border-radius: 0; }
+.affaire-overview-tabs [role="tab"][data-selected] { color: var(--primary); }
+
+.affaire-overview-grid { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "steps" "aside" "pieces"; gap: var(--space-6); align-items: start; }
+.affaire-overview-steps { grid-area: steps; }
+.affaire-overview-aside { grid-area: aside; display: flex; flex-direction: column; gap: var(--space-6); min-inline-size: 0; }
+.affaire-overview-pieces-slot { grid-area: pieces; min-inline-size: 0; }
+
+@media (width >= 64rem) {
+  /* The aside spans both rows: its extra height goes to the flexible second row, so the pieces follow the steps. */
+  .affaire-overview-grid { grid-template-columns: minmax(0, 1fr) minmax(16rem, 22.5rem); grid-template-rows: auto 1fr; grid-template-areas: "steps aside" "pieces aside"; }
+}
+
+/* An upcoming step without its figure yet. */
+.affaire-overview-later { color: var(--muted-foreground); font-size: var(--font-size-xs); }
+/* The purchases, after the steps of an accepted affaire. */
+.affaire-overview-after { margin-block-start: var(--space-4); padding-block-start: var(--space-4); border-block-start: var(--border-width-thin) solid var(--border-subtle); }
+
+/* A piece or a version: its reference in data type, then its name on one line. */
+.affaire-overview-piece { display: inline-flex; align-items: center; gap: var(--space-2); max-inline-size: 28rem; min-inline-size: 0; color: var(--primary); }
+.affaire-overview-piece:hover { text-decoration: underline; text-underline-offset: 3px; }
+.affaire-overview-piece-state { white-space: nowrap; }
+.affaire-overview-piece-state > svg { display: inline-block; margin-inline-end: var(--space-2); vertical-align: -2px; }
+.affaire-overview-piece-state[data-tone="danger"] { color: var(--danger); }
+.affaire-overview-event { display: flex; flex-direction: column; gap: 2px; padding-block: var(--space-2); white-space: normal; }
+.affaire-overview-event > a { color: var(--primary); }
+.affaire-point-source { max-inline-size: 16rem; }
+
+@media (pointer: coarse) {
+  .affaire-overview-tabs [role="tab"], .affaire-overview :is(.affaire-overview-piece, .journey-text-action, .affaire-overview-event > a) { min-block-size: 2.75rem; }
+  .affaire-overview-event > a { display: inline-flex; align-items: center; }
+}

@@ -18,7 +18,8 @@ vi.mock("@/components/navigation/NavigationFeedback", () => ({
 vi.mock("@/components/affaires/AffaireFinishLineActions", () => ({ AffaireFinishLineActions: () => null }));
 vi.mock("@/components/affaires/AffaireOrderDraftsPanel", () => ({ AffaireOrderDraftsPanel: () => null }));
 
-import { AffairePilotagePanel } from "@/components/affaires/AffaireJourneyPanel";
+import { AffaireOverview } from "@/components/affaires/AffaireOverview";
+import { overviewProps } from "@/components/affaires/AffaireOverview.test-utils";
 import { RiskAlertBanner } from "./RiskAlertBanner";
 
 // A fictional affaire and its alert.
@@ -29,13 +30,7 @@ const ALERT: DirectionSyntheticAlert = {
 };
 
 function hub(alert: DirectionSyntheticAlert) {
-  return <AffairePilotagePanel
-    projectId="projet-1" projectName="Résidence fictive"
-    intakeWorkspace={{ documents: [], missingPieces: [], briefDraft: null } as never}
-    dpgfSource={null} plansSummary={null} approvalSummary={null} registerSummary={null}
-    currentVersion={{ id: "version-1", status: "draft", versionNumber: 1 }} lineCount={0}
-    directionAlerts={[alert]}
-  />;
+  return <AffaireOverview {...overviewProps({ projectId: "projet-1", directionAlerts: [alert] })} />;
 }
 
 function showOnHub(alert: DirectionSyntheticAlert) {

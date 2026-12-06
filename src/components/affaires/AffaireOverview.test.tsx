@@ -1,0 +1,278 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import postcss from "postcss";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
+import type { AffaireRegisterEntry, AffaireRegisterSummary } from "@/lib/affaires/register";
+import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
+import type { AffaireHubTimelineResult } from "@/lib/affaires/server";
+import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
+
+vi.mock("@/components/navigation/NavigationFeedback", () => ({
+  NavigationLink: ({ prefetch, ...props }: React.ComponentProps<"a"> & { prefetch?: boolean }) => (
+    <a data-prefetch={String(prefetch)} {...props} />
+  ),
+}));
+vi.mock("@/app/dashboard/_actions/direction", () => ({ updateDirectionAlertStatusAction: vi.fn() }));
+vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
+vi.mock("./AffaireFinishLineActions", () => ({ AffaireFinishLineActions: () => null }));
+vi.mock("./AffaireOrderDraftsPanel", () => ({ AffaireOrderDraftsPanel: () => null }));
+
+import { AffaireOverview } from "./AffaireOverview";
+import { ControlledOverview, OVERVIEW_PROJECT as PROJECT, overviewProps } from "./AffaireOverview.test-utils";
+
+const HUB = `/dashboard/affaires/${PROJECT}`;
+type Document = AffaireIntakeWorkspace["documents"][number];
+
+// Fictional pieces of a fictional affaire.
+function piece(overrides: Partial<Document> & { documentId: string; fileName: string }): Document {
+  return {
+    uploadStatus: "uploaded", detectedCategory: "plans", classificationStatus: "classified", classificationSource: "manual",
+    confidence: 1, issues: [], ...overrides,
+    extractedMetadata: { projectName: null, clientName: null, deadlineAt: null, detectedLots: [], detectedVariants: [], ...overrides.extractedMetadata },
+  };
+}
+const PLAN = piece({ documentId: "doc-plan", fileName: "Plan RDC fictif.pdf", extractedMetadata: {
+  projectName: null, clientName: null, deadlineAt: null, detectedLots: [], detectedVariants: [],
+  planRevisionProof: { identity: { number: "P-201", building: null, level: null, discipline: null, revision: "B" }, source: "title_block" },
+} });
+const CCTP = piece({ documentId: "doc-cctp", fileName: "CCTP fictif.pdf", detectedCategory: "cctp" });
+const BRIEF = {
+  status: "confirme", summary: "Résumé fictif.", projectObject: "Logements fictifs", scope: ["Plomberie"], lots: ["Plomberie sanitaire, R+1"],
+  receivedPieces: [], assumptions: [], vigilancePoints: [], missingElements: [], sources: [], uploadId: null,
+  lastGeneratedAt: "2026-12-02T09:00:00.000Z", confirmedAt: "2026-12-03T09:00:00.000Z",
+} as const;
+const WORKSPACE = { documents: [PLAN, CCTP], missingPieces: [], briefDraft: BRIEF } as never;
+const PLANS = {
+  planSetCount: 1, planFileCount: 2, totalSizeBytes: 0, defaultPlanSetId: null, coveragePercent: null, exceptionCount: null,
+  openQuestionsCount: 0, failureReasonLabel: null,
+  latestJob: { jobId: "job-1", status: "processing" as const, label: "En cours", reviewVersionId: "version-1", createdAt: "2026-12-04T09:00:00.000Z" },
+};
+const ZONE = {
+  active: true, canOperate: true, confirmedWithoutRequest: false, dossierChangedSinceAnalysis: null, latestJob: null, latestReview: null,
+  latestEnd: null, unrequestedRunning: false, viewer: { tenantId: "t", userId: "u" },
+  request: {
+    id: "request-1", origin: "automatic", state: "admitted", mandateRevision: 1, reason: null, pieces: [], hasPayer: true, payerIsViewer: true,
+    createdAt: "2026-12-04T09:00:00.000Z", admittedAt: "2026-12-04T09:05:00.000Z", closedAt: null, outcome: null,
+    units: { expected: 4, succeeded: 2, failed: 0, canceled: 0 }, action: null, canStart: false, jobs: [
+      { id: "job-1", name: "Plan RDC fictif.pdf", status: "processing", statusLabel: "En cours", failure: null, reviewHref: null,
+        createdAt: "2026-12-04T09:05:00.000Z", finishedAt: null },
+    ],
+  },
+} as unknown as AffaireTakeoffZoneData;
+const REGISTER: AffaireRegisterSummary = {
+  openQuestionsCount: 2, criticalOpenCount: 1, nonCriticalOpenCount: 1, clarifyWithClientCount: 1,
+  openAssumptionCount: 1, openMissingPieceCount: 1,
+};
+const entry = (overrides: Partial<AffaireRegisterEntry>) => ({
+  kind: "assumption", code: null, severity: "warning", status: "open", originKind: "ai", scopeType: "project", scopeId: null, scopeRef: null,
+  scopeLabel: "Dossier", versionId: null, sourceDocumentId: null, sourceFileName: null, createdBy: null, createdByName: null, updatedBy: null,
+  updatedByName: null, createdAt: "2026-12-01T09:00:00.000Z", updatedAt: "2026-12-01T09:00:00.000Z", history: [], ...overrides,
+}) as AffaireRegisterEntry;
+const ENTRIES = [
+  entry({ id: "entry-note", text: "Marque de robinetterie imposée", severity: "info" }),
+  entry({ id: "entry-blocking", text: "Échelle absente sur le sous-sol", severity: "critical", kind: "missing_piece",
+    sourceDocumentId: "doc-plan", sourceFileName: "Plan RDC fictif.pdf" }),
+  entry({ id: "entry-settled", text: "Point déjà tranché", status: "validated" }),
+];
+const VERSIONS: AffaireHubTimelineResult = {
+  items: [
+    { id: "version-2", project_id: PROJECT, version_number: 2, status: "draft", title: "Variante fictive", updated_at: "2026-12-05T10:00:00.000Z",
+      created_at: "2026-12-05T10:00:00.000Z", total_ttc_cents: 0, total_ht_cents: 141_844, currency: "EUR", parent_version_id: null, variant_label: null, author_name: "Agent fictif" },
+    { id: "version-1", project_id: PROJECT, version_number: 1, status: "sent", title: null, updated_at: "2026-12-01T10:00:00.000Z",
+      created_at: "2026-12-01T10:00:00.000Z", total_ttc_cents: 0, total_ht_cents: 120_000, currency: "EUR", parent_version_id: null, variant_label: null, author_name: null },
+  ],
+  pagination: { page: 1, page_size: 20, total_count: 2, total_pages: 1, has_prev: false, has_next: false },
+};
+
+const steps = () => within(screen.getByRole("list", { name: "Du plan au prix" })).getAllByRole("listitem");
+
+describe("the affaire's overview, from the plan to the price", () => {
+  it("leads a new affaire to its pieces, its later steps muted and its total still to come", async () => {
+    render(<AffaireOverview {...overviewProps({ studyContent: <p>Bases du devis</p> })} />);
+    const progress = screen.getByRole("tabpanel", { name: "Avancement" });
+    const card = within(progress).getByRole("region", { name: "Du plan au prix" });
+    expect(within(card).getByText("Étape 1 sur 7")).toBeVisible();
+    expect(steps().map((step) => step.querySelector("[id$='-title']")?.textContent)).toEqual([
+      "Pièces reçues", "Brief à confirmer", "Préparation du métré", "Lecture des plans", "Revue des quantités", "Chiffrage V1", "Remise",
+    ]);
+    // The current step leads to its place and says what it asks now, with its action.
+    expect(within(card).getByRole("link", { name: "1. Pièces reçues" })).toHaveAttribute("href", `${HUB}?view=dossier`);
+    expect(within(card).getByRole("button", { name: "Ouvrir les documents" })).toBeVisible();
+    // A step still ahead is no link, and has no figure yet.
+    expect(within(card).queryByRole("link", { name: "7. Remise" })).toBeNull();
+    expect(within(steps()[6]).getByText("à venir")).toBeVisible();
+    const total = screen.getByRole("region", { name: "Total HT" });
+    expect(within(total).getByText("Total HT · V1 brouillon")).toBeVisible();
+    expect(within(total).getByText("—")).toBeVisible();
+    expect(within(total).getByText("À venir : aucune ligne chiffrée")).toBeVisible();
+    // The study's tools stay folded under the steps, whatever the step.
+    await userEvent.click(within(card).getByText("Choisir la base du devis et les métrés"));
+    expect(within(card).getByText("Bases du devis")).toBeVisible();
+  });
+
+  it("shows the plan reading while it runs, and links every step done to its place", () => {
+    render(<AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, plansSummary: PLANS, takeoffZone: ZONE, takeoffEnabled: true })} />);
+    const card = screen.getByRole("region", { name: "Du plan au prix" });
+    expect(within(card).getByText("Étape 4 sur 7")).toBeVisible();
+    const reading = within(card).getByRole("progressbar", { name: "Lecture des plans" });
+    expect(reading).toHaveAttribute("aria-valuenow", "50");
+    expect(reading).toHaveAttribute("aria-valuetext", "2 plans lus sur 4");
+    expect(within(card).getByRole("link", { name: "4. Lecture des plans" })).toHaveAttribute("href", `${HUB}?view=takeoff`);
+    expect(within(card).getByRole("link", { name: "Suivre la lecture" })).toHaveAttribute("href", `${HUB}?view=takeoff`);
+    expect(within(card).getByRole("link", { name: "1. Pièces reçues" })).toHaveAttribute("href", `${HUB}?view=dossier`);
+    expect(within(card).getByRole("link", { name: "2. Brief confirmé" })).toHaveAttribute("href", "#brief");
+    expect(within(card).getByRole("link", { name: "3. Préparation du métré" }))
+      .toHaveAttribute("href", `${HUB}?view=takeoff&metreOptions=1#metre`);
+    expect(steps()[0]).toHaveTextContent("1 plan, 1 CCTP");
+    expect(steps()[1]).toHaveTextContent("Plomberie sanitaire, R+1");
+  });
+
+  it("opens the estimate from the current chiffrage step, and splits the total where the margin is shown", () => {
+    // Lines the structure cannot carry yet keep the study on the estimate.
+    render(<AffaireOverview {...overviewProps({
+      intakeWorkspace: WORKSPACE, lineCount: 3, totalHtCents: 141_844, marginPercent: 25.9, structureMode: { mode: "needs_update" } as never,
+      marginAnalysis: { global: { costCents: 105_077, saleCents: 141_844, marginPercent: 35, marginEurCents: 36_767, marginMultiplier: 1.35,
+        globalCoefficient: 1, discountCents: 0 }, sections: [], versionEvolution: [], currentVersionId: "version-1" },
+    })} />);
+    const card = screen.getByRole("region", { name: "Du plan au prix" });
+    expect(within(card).getByRole("link", { name: "6. Chiffrage V1" })).toHaveAttribute("href", "/dashboard/estimates/version-1/edit");
+    expect(within(card).getByRole("link", { name: "Reprendre le devis" })).toHaveAttribute("href", "/dashboard/estimates/version-1/edit");
+    const total = screen.getByRole("region", { name: "Total HT" });
+    expect(within(total).getByText(/1\s418,44\s€/)).toBeVisible();
+    expect(within(total).getByRole("img", { name: "Répartition du total HT" })).toBeInTheDocument();
+    expect(within(total).getByText(/367,67\s€ · 25,9 %/)).toBeVisible();
+  });
+
+  it("says the total without its split where the margin is not shown", () => {
+    render(<AffaireOverview {...overviewProps({ lineCount: 3, totalHtCents: 141_844 })} />);
+    const total = screen.getByRole("region", { name: "Total HT" });
+    expect(within(total).getByText(/1\s418,44\s€/)).toBeVisible();
+    expect(within(total).queryByRole("img")).toBeNull();
+    expect(within(total).queryByText(/marge/i)).toBeNull();
+  });
+});
+
+describe("the points to handle", () => {
+  it("lists the register's open points one by one, the blocking first, counted as the affaire's column counts them", () => {
+    render(<AffaireOverview {...overviewProps({ registerSummary: REGISTER, registerEntries: ENTRIES })} />);
+    const card = screen.getByRole("region", { name: "Points à traiter" });
+    expect(within(card).getByText("1 point critique")).toBeVisible();
+    const items = within(within(card).getByRole("list", { name: "Points à traiter" })).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("Échelle absente sur le sous-sol");
+    expect(within(items[0]).getByText("Bloquant")).toBeVisible();
+    // Its source opens the piece; its place in the register is one link away.
+    expect(within(items[0]).getByRole("link", { name: "Plan RDC fictif.pdf" }))
+      .toHaveAttribute("href", `${HUB}?view=overview&intakeDocument=doc-plan#intake`);
+    expect(within(items[0]).getByRole("link", { name: "Dans le registre" }))
+      .toHaveAttribute("href", `${HUB}?registerStatus=open&registerSeverity=critical&registerFocus=entry-blocking#register`);
+    expect(within(items[1]).getByText("À noter")).toBeVisible();
+    expect(within(card).getByRole("link", { name: "Ouvrir le registre" })).toHaveAttribute("href", `${HUB}?view=register`);
+  });
+
+  it("says when there is no point open", () => {
+    const none = { openQuestionsCount: 0, criticalOpenCount: 0, nonCriticalOpenCount: 0, clarifyWithClientCount: 0, openAssumptionCount: 0, openMissingPieceCount: 0 };
+    render(<AffaireOverview {...overviewProps({ registerSummary: none })} />);
+    const card = screen.getByRole("region", { name: "Points à traiter" });
+    expect(within(card).getByText("0 ouvert")).toBeVisible();
+    expect(within(card).getByText("Aucun point ouvert.")).toBeVisible();
+  });
+
+  it("brings the first alert into view in « Avancement » when the hub's alerts line asks", () => {
+    const ALERT: DirectionSyntheticAlert = {
+      alertKey: "alert-1", projectId: PROJECT, projectName: "Résidence fictive", versionId: "version-1", jobId: "job-1",
+      latestJobId: null, level: "warning", label: "Quantités hors tendance", reasons: ["Écart fictif."],
+      status: "to_process", alertIds: ["a-1"], lotLabels: [],
+    };
+    const onTabChange = vi.fn();
+    const props = overviewProps({ directionAlerts: [ALERT], onTabChange });
+    const { rerender } = render(<AffaireOverview {...props} />);
+    const point = within(screen.getByRole("list", { name: "Points à traiter" })).getByRole("listitem");
+    expect(within(point).getByText("À trancher")).toBeVisible();
+    rerender(<AffaireOverview {...props} focusAlertsRequest={1} />);
+    expect(point).toHaveFocus();
+    expect(onTabChange).toHaveBeenCalledWith("avancement");
+  });
+});
+
+describe("the dossier's pieces", () => {
+  it("opens each piece in the documents' drawer, and the whole dossier in its section", async () => {
+    const onSelectSection = vi.fn();
+    render(<AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, onSelectSection })} />);
+    const table = screen.getByRole("table", { name: "Pièces de l'affaire" });
+    const plan = within(table).getByRole("row", { name: /P-201/ });
+    expect(within(plan).getByRole("link", { name: /P-201\s*Plan RDC fictif\.pdf/ }))
+      .toHaveAttribute("href", `${HUB}?view=overview&intakeDocument=doc-plan#intake`);
+    expect(within(plan).getByText("Plans")).toBeVisible();
+    expect(within(plan).getByText("B")).toBeVisible();
+    expect(within(plan).getByText("Validé")).toBeVisible();
+    const dossier = within(screen.getByRole("region", { name: "Pièces" })).getByRole("link", { name: "Tout le dossier" });
+    expect(dossier).toHaveAttribute("href", `${HUB}?view=dossier`);
+    await userEvent.click(dossier);
+    expect(onSelectSection).toHaveBeenCalledWith("dossier");
+  });
+});
+
+describe("the overview's tabs", () => {
+  it("switches in place between progress, activity and versions, by pointer or by keyboard", async () => {
+    const onTabChange = vi.fn();
+    render(<ControlledOverview {...overviewProps({
+      onTabChange, intakeWorkspace: WORKSPACE, versions: VERSIONS, versionsCount: 2, registerEntries: ENTRIES,
+      registerTimeline: [{ id: "event-1", entryId: "entry-blocking", eventType: "created", entryKind: "missing_piece", entryText: "Échelle absente sur le sous-sol",
+        scopeLabel: "Dossier", actorUserId: null, actorUserName: null, comment: null, beforeStatus: null, afterStatus: "open", createdAt: "2026-12-04T12:00:00.000Z" }],
+    })} />);
+    const tabs = screen.getByRole("tablist", { name: "Vue d’ensemble" });
+    expect(within(tabs).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Avancement", "Activité", "Versions 2"]);
+    expect(within(tabs).getByRole("tab", { name: "Avancement" })).toHaveAttribute("aria-selected", "true");
+
+    await userEvent.click(within(tabs).getByRole("tab", { name: "Activité" }));
+    expect(onTabChange).toHaveBeenLastCalledWith("activite");
+    const activity = screen.getByRole("table", { name: "Activité de l’affaire" });
+    const rows = within(activity).getAllByRole("row").slice(1);
+    // Most recent first: the V2, the register's event, the brief confirmed then prepared, the V1.
+    expect(rows[0]).toHaveTextContent("Version V2 créée");
+    expect(within(rows[0]).getByRole("link", { name: "Version V2 créée" })).toHaveAttribute("href", "/dashboard/estimates/version-2");
+    expect(rows[1]).toHaveTextContent("Entrée créée");
+    expect(rows[2]).toHaveTextContent("Brief confirmé");
+    expect(rows.at(-1)).toHaveTextContent("Version V1 créée");
+    expect(screen.queryByRole("region", { name: "Du plan au prix" })).toBeNull();
+
+    // The arrows move along the tabs; Enter shows the one reached.
+    await userEvent.keyboard("{ArrowRight}");
+    expect(within(tabs).getByRole("tab", { name: "Versions 2" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(onTabChange).toHaveBeenLastCalledWith("versions");
+    const versions = screen.getByRole("table", { name: "Versions du devis" });
+    const v2 = within(versions).getByRole("row", { name: /V2/ });
+    expect(within(v2).getByRole("link", { name: /V2/ })).toHaveAttribute("href", "/dashboard/estimates/version-2");
+    expect(v2).toHaveTextContent("Brouillon");
+    expect(v2).toHaveTextContent(/1\s418,44\s€/);
+    expect(within(versions).getByRole("row", { name: /V1/ })).toHaveTextContent("Envoyé");
+  });
+
+  it("opens on the tab its address names", () => {
+    render(<AffaireOverview {...overviewProps({ tab: "versions", versions: VERSIONS })} />);
+    expect(screen.getByRole("tab", { name: /Versions/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("table", { name: "Versions du devis" })).toBeVisible();
+  });
+
+  it("lays the board's two columns out from the stylesheet's breakpoint, in reading order below it", () => {
+    render(<AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE })} />);
+    const order = [...document.querySelectorAll("section[aria-label], section[aria-labelledby]")]
+      .map((element) => element.getAttribute("aria-label") ?? document.getElementById(element.getAttribute("aria-labelledby")!)?.textContent)
+      .filter((name) => ["Du plan au prix", "Total HT", "Points à traiter", "Pièces"].includes(name ?? ""));
+    expect(order).toEqual(["Du plan au prix", "Total HT", "Points à traiter", "Pièces"]);
+    const sheet = postcss.parse(readFileSync(join(process.cwd(), "src/components/affaires/AffaireOverview.css"), "utf8"));
+    const columns: string[] = [];
+    sheet.walkAtRules("media", (media) => media.walkDecls("grid-template-areas", (declaration) => {
+      if ((declaration.parent as postcss.Rule).selector === ".affaire-overview-grid") columns.push(`${media.params} ${declaration.value}`);
+    }));
+    // One breakpoint, where the steps and the pieces take the first column and the total and the points the second.
+    expect(columns).toHaveLength(1);
+    expect(columns[0]).toMatch(/^\(width >= \d+(\.\d+)?rem\) "steps aside" "pieces aside"$/);
+  });
+});

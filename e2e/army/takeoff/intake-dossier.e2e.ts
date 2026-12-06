@@ -42,7 +42,7 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   await upload.setInputFiles(fixtures.slice(0, 2).map((file) => path.join(directory, file.name)));
   await expect.poll(async () => (await documents()).map(doc => doc.classification_status)).toEqual(["awaiting_launch", "awaiting_launch"]);
   await app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
-  await expect(screen.getByRole("region", "Pilotage de l'affaire", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("region", "Du plan au prix", { exact: true })).toBeVisible();
   await expect(screen.getByRole("region", "Analyse du dossier", { exact: true })).toHaveCount(0);
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
   await screen.getByRole("button", "Ajouter des pièces", { exact: true }).click();

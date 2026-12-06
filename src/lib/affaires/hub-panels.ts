@@ -51,10 +51,22 @@ export type AffaireHubPanelData = {
   timeline: AffaireHubTimelineResult;
 };
 
-/** Whether a section shows the panel, for the page (read it in the first response) and the hub (read it on opening). */
-export function affaireSectionShowsPanel(panel: AffaireHubPanel, section: AffaireWorkbenchSection) {
+/** The overview's tabs, as its address names them (`?view=overview&tab=…`); « avancement » without a tab. */
+export type AffaireOverviewTab = "avancement" | "activite" | "versions";
+
+export const AFFAIRE_OVERVIEW_TABS: readonly AffaireOverviewTab[] = ["avancement", "activite", "versions"];
+
+export function affaireOverviewTabFromParam(value: string | string[] | null | undefined): AffaireOverviewTab {
+  return AFFAIRE_OVERVIEW_TABS.find((tab) => tab === value) ?? "avancement";
+}
+
+/**
+ * Whether a section shows the panel, for the page (read it in the first response) and the hub (read it on opening). The
+ * versions are also the overview's « Versions » and part of its « Activité ».
+ */
+export function affaireSectionShowsPanel(panel: AffaireHubPanel, section: AffaireWorkbenchSection, overviewTab: AffaireOverviewTab = "avancement") {
   switch (panel) {
     case "timeline":
-      return section === "estimate";
+      return section === "estimate" || (section === "overview" && overviewTab !== "avancement");
   }
 }

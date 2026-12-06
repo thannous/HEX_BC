@@ -12,7 +12,7 @@ async function createTeamAHubEstimateViaApi(ui: NativeUi, options: { projectName
 async function openTeamADevHubScenario(ui: NativeUi, input: { projectId: string; scenario: string }) {
  // The workbench shows one domain at a time: the journey and its study panel are in « Vue d’ensemble ».
  await ui.goto(`/dashboard/affaires/${input.projectId}?view=overview&devHubScenario=${input.scenario}`);
- await expect(ui.getByRole("heading", { name: "Pilotage de l'affaire" })).toBeVisible();
+ await expect(ui.getByRole("heading", { name: "Du plan au prix" })).toBeVisible();
  // goto returns at `load`, and `next dev` hydrates the page after it: a click before then never reaches React (the
  // section stays on « Vue d’ensemble ») and a <details> opened natively makes React warn about its `open` (TI-725).
  await waitForHydration(ui.browser);
@@ -20,10 +20,9 @@ async function openTeamADevHubScenario(ui: NativeUi, input: { projectId: string;
 function getTeamARegisterSection(ui: NativeUi) {
  return ui.locator("section").filter({ has: ui.getByRole("heading", { name: "Points à traiter" }) });
 }
-// Since f63d9cd6 the study panel (status, hero and dominant action) is folded in the current Étude stage.
+// The study panel (status, hero and dominant action) is folded under the steps « Du plan au prix ».
 async function openTeamAStudyPanel(ui: NativeUi) {
- const pilotage = ui.getByRole("region", { name: "Pilotage de l'affaire" });
- await expect(pilotage.getByRole("button", { name: /Étude/ })).toHaveAttribute("aria-expanded", "true");
+ await expect(ui.getByRole("region", { name: "Du plan au prix" })).toBeVisible();
  const studyPanel = ui.locator("details").filter({ has: ui.getByText("Choisir la base du devis et les métrés", { exact: true }) });
  await studyPanel.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
  await expect(studyPanel.getByText("Prochaine étape", { exact: true })).toBeVisible();

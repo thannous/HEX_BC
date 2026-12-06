@@ -50,6 +50,7 @@ import { IntakeWorkspace } from "./IntakeWorkspace";
 import { AffaireTakeoffZone } from "./AffaireTakeoffZone";
 import { MarginAnalysisWidget } from "./MarginAnalysisWidget";
 import { AffaireHubHeader } from "./AffaireHubHeader";
+import { dossierDeadline, estimateHref, overviewStatus } from "./AffaireOverview.model";
 import { AffaireDirectionAlertsLine, AffaireDirectionAlertsPanel } from "./AffaireDirectionAlerts";
 import { toSiteContactDrafts } from "./AffaireProjectDetailsCard";
 import { PlansMetresCard } from "./PlansMetresCard";
@@ -98,7 +99,9 @@ import {
 import { usePageNavigation } from "@/components/shell/page-navigation";
 import { AFFAIRE_SECTION_LABELS, affairePurchasingHref, affaireShowsTakeoff } from "@/lib/affaires/sections";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
-import { affaireSectionShowsPanel, type AffaireHubPanel } from "@/lib/affaires/hub-panels";
+import {
+  AFFAIRE_WORKBENCH_SECTION_IDS, affaireOverviewTabFromParam, affaireSectionShowsPanel, type AffaireHubPanel, type AffaireOverviewTab,
+} from "@/lib/affaires/hub-panels";
 import { markRouterEntry, writeRouterHistory } from "@/lib/navigation/router-history";
 import { AffaireHubPanelPending, useAffaireHubPanel } from "./AffaireHubPanelRead";
 
@@ -110,9 +113,7 @@ const AffaireDocumentsDrawer = dynamic(
   { ssr: false },
 );
 
-const AffairePilotagePanel = dynamic(
-  () => import("./AffaireJourneyPanel").then((module) => module.AffairePilotagePanel),
-);
+const AffaireOverview = dynamic(() => import("./AffaireOverview").then((module) => module.AffaireOverview));
 
 const UnifiedImportFlow = dynamic(
   () => import("./UnifiedImportFlow").then((module) => module.UnifiedImportFlow),
@@ -540,6 +541,14 @@ export function AffaireHub({
   const [showImportFlow, setShowImportFlow] = useState(false);
   const [activeSection, setActiveSection] = useState<AffaireWorkbenchSection>(() => affaireSectionFromLocation(new URLSearchParams(documentSearchParams.toString()), ""));
   const [takeoffZoneFocusRequest, setTakeoffZoneFocusRequest] = useState(0);
+  // The overview's tab, in the address (`tab`) so that it can be shared and survives a reload.
+  const [overviewTab, setOverviewTab] = useState(() => affaireOverviewTabFromParam(documentSearchParams.get("tab")));
+  const selectOverviewTab = useCallback((tab: AffaireOverviewTab) => {
+    setOverviewTab(tab);
+    const url = new URL(window.location.href);
+    if (tab === "avancement") url.searchParams.delete("tab"); else url.searchParams.set("tab", tab);
+    if (url.href !== window.location.href) writeRouterHistory("replace", url);
+  }, []);
   const [journeyRequested, setJourneyRequested] = useState(activeSection === "overview" || activeSection === "submission");
   useEffect(() => {
     if (activeSection === "overview" || activeSection === "submission") setJourneyRequested(true);
@@ -552,7 +561,7 @@ export function AffaireHub({
     setTakeoffZoneFocusRequest(0);
     const url = new URL(window.location.href);
     url.searchParams.set("view", section);
-    for (const key of ["intakeDocument", "intakeFilter", "briefBlock", "briefEntry", "metreOptions", "launchPlanSet", "metreDetails"]) {
+    for (const key of ["intakeDocument", "intakeFilter", "briefBlock", "briefEntry", "metreOptions", "launchPlanSet", "metreDetails", "tab"]) {
       url.searchParams.delete(key);
     }
     url.hash = "";
@@ -619,6 +628,12 @@ export function AffaireHub({
     setAddingDocuments(false);
     setDocumentsOpen(true);
   }, []);
+  // The dossier's drawer opened on its upload: « Ajouter des pièces » wherever the page offers it.
+  const addDocuments = useCallback(() => {
+    openDocuments();
+    setAddingDocuments(true);
+    setDocumentUploadRequest((request) => request + 1);
+  }, [openDocuments]);
   const toast = useToast();
   const { isExpert } = useUiMode();
   const currentVersionId = summary.currentVersion?.id ?? null;
@@ -783,7 +798,7 @@ export function AffaireHub({
   // them anew.
   const panelRead = <Panel extends AffaireHubPanel,>(panel: Panel) => ({
     projectId: summary.project.id, panel, versionId: currentVersionId, deferred: deferredPanels.includes(panel),
-    open: !isFreshStartState && affaireSectionShowsPanel(panel, activeSection), render: summary,
+    open: !isFreshStartState && affaireSectionShowsPanel(panel, activeSection, overviewTab), render: summary,
   });
   const timelinePanel = useAffaireHubPanel(panelRead("timeline"));
 
@@ -797,6 +812,7 @@ export function AffaireHub({
       const { hash, searchParams: params } = url;
       const section = affaireSectionFromLocation(params, hash);
       setActiveSection(section);
+      setOverviewTab(affaireOverviewTabFromParam(params.get("tab")));
       if (hash === `#${AFFAIRE_TAKEOFF_ZONE_ID}` || (section === "takeoff" && params.get("metreOptions") === "1")) {
         if (section === "takeoff" && params.get("view") !== "takeoff") {
           params.set("view", "takeoff");
@@ -1044,6 +1060,21 @@ export function AffaireHub({
   };
 
   const journey = buildAffaireJourney({ intakeWorkspace: intakeWorkspace ?? null, dpgfSource, plansSummary: plansSummary ?? null, approvalSummary: approvalSummary ?? null, currentVersion: summary.currentVersion ?? null, lineCount: summary.lineCount, structureMode: summary.structureMode, finishLineSummary, takeoffEnabled, plansError });
+  // What the overview and the remise share: the affaire's stage, its dossier, its version, and the study's tools.
+  const journeyProps = {
+    projectId: summary.project.id, projectName: summary.project.name, intakeWorkspace: intakeWorkspace ?? null, dpgfSource,
+    plansSummary: plansSummary ?? null, approvalSummary: approvalSummary ?? null, lineCount: summary.lineCount,
+    currentVersion: summary.currentVersion ? { id: summary.currentVersion.id, status: summary.currentVersion.status,
+      versionNumber: summary.currentVersion.versionNumber, updatedAt: summary.currentVersion.updatedAt } : null,
+    structureMode: summary.structureMode ?? null, finishLineSummary: finishLineSummary ?? null, takeoffEnabled, plansError,
+    onOpenDocuments: openDocuments, onOpenSurface: isReadOnlyReview ? undefined : (surfaceId: CockpitSurfaceId) => openHubSurface(surfaceId),
+    studyContent: <AffaireFlowHierarchyPanel projectId={summary.project.id} hubReadiness={summary.hubReadiness ?? null}
+      currentVersion={summary.currentVersion ?? null} versionZeroSummary={versionZeroSummary} takeoffEnabled={takeoffEnabled}
+      plansSummary={plansSummary ?? null} intakeWorkspace={intakeWorkspace ?? null} dpgfSource={dpgfSource} registerSummary={registerSummary ?? null}
+      finishLineSummary={finishLineSummary ?? null} structureMode={summary.structureMode ?? null} cockpitSuggestions={visibleCockpitSuggestions}
+      preparationIsNextStep={dominantFlowIntent === "analyze_plans"} onExecuteSuggestion={handleExecuteCockpitSuggestion}
+      onImportDpgf={isReadOnlyReview || !intakeWorkspace?.canManageDocuments ? undefined : startIntakeDpgfImport} />,
+  };
   const workbenchToolbar = (
               !showImportFlow ? (
                 <div className="space-y-2">
@@ -1124,6 +1155,13 @@ export function AffaireHub({
       if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const url = new URL(link.getAttribute("href")!, window.location.href);
       if (url.origin !== window.location.origin || url.pathname !== window.location.pathname) return;
+      // A section's own address (`?view=…`, as the overview's steps link them) switches the section in place.
+      const view = url.searchParams.get("view");
+      if (!url.hash && [...url.searchParams.keys()].every((key) => key === "view") && AFFAIRE_WORKBENCH_SECTION_IDS.some((id) => id === view)) {
+        event.preventDefault();
+        selectGuardedSection(view as AffaireWorkbenchSection);
+        return;
+      }
       if (url.hash === "#intake" && !isFreshStartState) {
         event.preventDefault();
         if (url.href !== window.location.href) writeRouterHistory("push", url);
@@ -1167,6 +1205,11 @@ export function AffaireHub({
         editing={editingProject}
         onEditingChange={setEditingProject}
         editPortalTarget={projectEditorTarget}
+        overview={activeSection === "overview" && !isFreshStartState ? {
+          status: overviewStatus(journey, summary.currentVersion ?? null), scope: briefDraft?.lots.join(", ") || null,
+          deadline: dossierDeadline(intakeWorkspace?.documents ?? null), estimateHref: estimateHref(summary.project.id, summary.currentVersion ?? null),
+          onAddDocuments: intakeWorkspace?.canManageDocuments ? addDocuments : undefined,
+        } : undefined}
       />
       {/* The sections that show no alert say them in one line; the overview (and the remise) list them. */}
       {(isFreshStartState ? activeSection !== "overview" && activeSection !== "dossier" : activeSection !== "overview" && activeSection !== "submission")
@@ -1250,7 +1293,7 @@ export function AffaireHub({
             registerEntries={registerPage?.items ?? []}
             isReadOnly={isReadOnlyReview}
             onOpenDocuments={openDocuments}
-            onAddDocuments={() => { openDocuments(); setAddingDocuments(true); setDocumentUploadRequest((request) => request + 1); }}
+            onAddDocuments={addDocuments}
             onOpenDocument={openDocument}
             onReviewBrief={reviewBrief}
             onOpenRegister={() => selectSection("register")}
@@ -1292,7 +1335,7 @@ export function AffaireHub({
                 onRegisterPreparationExit={registerPreparationExit}
                 onReviewBrief={reviewBrief}
                 onOpenDocuments={openDocuments}
-                onAddDocuments={() => { openDocuments(); setAddingDocuments(true); setDocumentUploadRequest((request) => request + 1); }}
+                onAddDocuments={addDocuments}
                 onChanged={() => { router.refresh(); void dossier.reload(); }}
               />
             </div>
@@ -1305,65 +1348,16 @@ export function AffaireHub({
             />
             <AffaireDirectionAlertsPanel alerts={directionSignals?.alerts ?? []} focusRequest={alertsFocusRequest} />
           </>) : journeyRequested ? (
-            <div>
-              <AffairePilotagePanel
-                workspaceView={activeSection === "submission" ? "submission" : "overview"}
-                projectId={summary.project.id}
-                projectName={summary.project.name}
-                intakeWorkspace={intakeWorkspace ?? null}
-                dpgfSource={dpgfSource}
-                plansSummary={plansSummary ?? null}
-                registerSummary={registerSummary ?? null}
-                approvalSummary={approvalSummary ?? null}
-                currentVersion={
-                  summary.currentVersion
-                    ? {
-                        id: summary.currentVersion.id,
-                        status: summary.currentVersion.status,
-                        versionNumber: summary.currentVersion.versionNumber,
-                        updatedAt: summary.currentVersion.updatedAt,
-                      }
-                    : null
-                }
-                lineCount={summary.lineCount}
-                totalHtCents={summary.currentVersion?.totalHtCents ?? null}
-                marginPercent={isExpert ? summary.currentVersion?.marginPercent ?? null : null}
-                directionAlerts={directionSignals?.alerts}
-                focusAlertsRequest={alertsFocusRequest}
-                structureMode={summary.structureMode ?? null}
-                finishLineSummary={finishLineSummary ?? null}
-                takeoffEnabled={takeoffEnabled}
-                plansError={plansError}
-                onOpenDocuments={openDocuments}
-                studyContent={
-                  <AffaireFlowHierarchyPanel
-              projectId={summary.project.id}
-              hubReadiness={summary.hubReadiness ?? null}
-              currentVersion={summary.currentVersion ?? null}
-              versionZeroSummary={versionZeroSummary}
-              takeoffEnabled={takeoffEnabled}
-              plansSummary={plansSummary ?? null}
-              intakeWorkspace={intakeWorkspace ?? null}
-              dpgfSource={dpgfSource}
-              registerSummary={registerSummary ?? null}
-              finishLineSummary={finishLineSummary ?? null}
-              structureMode={summary.structureMode ?? null}
-              cockpitSuggestions={visibleCockpitSuggestions}
-              preparationIsNextStep={dominantFlowIntent === "analyze_plans"}
-              onExecuteSuggestion={handleExecuteCockpitSuggestion}
-              onImportDpgf={isReadOnlyReview || !intakeWorkspace?.canManageDocuments ? undefined : startIntakeDpgfImport}
-            />
-                }
-                hiddenExceptionIds={hiddenPilotageExceptionIds}
-                onOpenSurface={
-                  isReadOnlyReview
-                    ? undefined
-                    : (surfaceId) => {
-                        openHubSurface(surfaceId);
-                      }
-                }
-              />
-            </div>
+            <AffaireOverview {...journeyProps} section={activeSection === "submission" ? "submission" : "overview"} tab={overviewTab} onTabChange={selectOverviewTab} onSelectSection={selectGuardedSection}
+              registerSummary={registerSummary ?? null} registerEntries={registerPage?.items ?? []} registerTimeline={registerTimeline ?? []}
+              approvalJournal={approvalJournal ?? null} takeoffZone={takeoffZone} versionsCount={summary.versionsCount} acceptedVersionId={acceptedVersionId}
+              totalHtCents={summary.currentVersion?.totalHtCents ?? null} marginPercent={isExpert ? summary.currentVersion?.marginPercent ?? null : null}
+              marginAnalysis={isExpert ? marginAnalysis : null} directionAlerts={directionSignals?.alerts} focusAlertsRequest={alertsFocusRequest}
+              hiddenExceptionIds={hiddenPilotageExceptionIds}
+              versions={timelinePanel.state.status === "loaded" ? timelinePanel.state.data : timelinePanel.state.status === "server" ? timeline : null}
+              versionsPending={timelinePanel.state.status === "loading" || timelinePanel.state.status === "failed"
+                || (timelinePanel.state.status === "loaded" && timelinePanel.state.failure) ? <AffaireHubPanelPending state={timelinePanel.state}
+                  onRetry={timelinePanel.retry} loading="Chargement de l’historique des versions…" failure="Impossible de charger l’historique des versions" /> : undefined} />
           ) : null}
 
           </div>
