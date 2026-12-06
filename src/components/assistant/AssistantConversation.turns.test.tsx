@@ -271,6 +271,42 @@ describe("a conversation that cannot be read", () => {
   });
 });
 
+describe("nothing asked is dropped while the affaire is read", () => {
+  it("asks a saved question again at once after its failure, while the affaire's conversations are read again", async () => {
+    const user = userEvent.setup();
+    // The list is read once, then its re-read after the answer does not end.
+    vi.mocked(loadAssistantConversations).mockResolvedValueOnce({ ok: true, data: { projectId, threads: [] } })
+      .mockReturnValue(new Promise(() => {}));
+    ask.mockResolvedValueOnce(stream({ type: "started", question: message("q7", "user", "Quel est le coût ?"), thread: thread(opened, "Quel est le coût ?") },
+      { type: "done", message: message("r7", "assistant", "", "failed"), error: { code: "AI_TIMEOUT", message: "La réponse a dépassé le délai autorisé." } }));
+    render(<Conversation />);
+    await write(user, "Quel est le coût ?");
+    expect(await screen.findByTestId("assistant-error")).toHaveTextContent("La réponse a dépassé le délai autorisé.");
+    await user.click(screen.getByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
+    expect(body()).toMatchObject({ conversation: { projectId, threadId: opened, retryOf: "q7" } });
+    expect(await log().findByText("Réponse.")).toBeInTheDocument();
+    expect(log().getAllByTestId("assistant-message-user")).toHaveLength(1);
+  });
+
+  it("keeps the page's chips from being activated while the affaire is read, and gives them back once it is", async () => {
+    const user = userEvent.setup();
+    let resolve: (value: Awaited<ReturnType<typeof loadAssistantConversations>>) => void = () => {};
+    vi.mocked(loadAssistantConversations).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+    vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: true, data: estimateLineDetail(lineReading, lineId) });
+    render(<Conversation context={{ kind: "estimate", versionId }} page={interaction({ estimateTools })} />);
+    const chip = screen.getByRole("button", { name: "Expliquer ce calcul" });
+    expect(chip).toHaveAttribute("aria-disabled", "true");
+    await user.click(chip);
+    expect(readSelectedEstimateLineFromPage).not.toHaveBeenCalled();
+    expect(chip).toHaveFocus();
+    await act(async () => resolve({ ok: true, data: { projectId, threads: [] } }));
+    await waitFor(() => expect(chip).not.toHaveAttribute("aria-disabled"));
+    await user.click(chip);
+    expect(await log().findByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" })).toBeInTheDocument();
+  });
+});
+
 describe("a question the server may have saved before it said so", () => {
   it("shows the saved question with « Réessayer » when the connection dropped before the answer started", async () => {
     const user = userEvent.setup();

@@ -36,7 +36,7 @@ const count = (value: string) => <b className="font-mono font-medium tabular-num
  * The page's actions, nearest to the selection first (the order `assistantActionChips` gives): three in the row, the
  * others behind « +n », which shows them in the row.
  */
-export function AssistantActionChips({ chips, onAction, busy = null }: {
+export function AssistantActionChips({ chips, onAction, busy = null, held = false }: {
   chips: readonly AssistantActionChip[];
   onAction(kind: AssistantActionChip["kind"]): void;
   /**
@@ -44,6 +44,8 @@ export function AssistantActionChips({ chips, onAction, busy = null }: {
    * They stay focusable (`aria-disabled`), so the focus stays where it was; the action ignores a second request.
    */
   busy?: AssistantActionChip["kind"] | null;
+  /** The conversation is held while it is read: every chip is disabled the same way, and comes back once it is read. */
+  held?: boolean;
 }) {
   const [all, setAll] = useState(false);
   if (!chips.length) return null;
@@ -53,8 +55,8 @@ export function AssistantActionChips({ chips, onAction, busy = null }: {
     <AssistantChipRow label="Actions de la page">
       {shown.map((chip) => (
         <AssistantChip key={chip.kind} aria-busy={busy === chip.kind || undefined}
-          aria-disabled={busy === chip.kind || (busy !== null && CARD_CHIPS.has(busy) && CARD_CHIPS.has(chip.kind)) || undefined}
-          onClick={() => onAction(chip.kind)}>
+          aria-disabled={held || busy === chip.kind || (busy !== null && CARD_CHIPS.has(busy) && CARD_CHIPS.has(chip.kind)) || undefined}
+          onClick={() => { if (!held) onAction(chip.kind); }}>
           {chip.kind === "explain" || chip.kind === "send_blockers" || chip.count === null ? null : <>{count(chip.count)}{" "}</>}
           {chip.label}
           {/* The send chip reads as a question: its count of blockers follows it. */}

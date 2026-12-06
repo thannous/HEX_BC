@@ -253,13 +253,17 @@ export default function AssistantConversation({ context, userId, tenantId, visib
 
   /**
    * Why nothing can be asked yet, said where the member looks; null when a question may leave. A question leaves once
-   * what it would be compared with is read: the conversation shown, and the affaire's conversations.
+   * the affaire is known and what it would be compared with, should its send fail before the server answers, is read:
+   * the conversation shown, and, for a new conversation's first question only, the affaire's conversations (a saved
+   * conversation's next question is compared with its own messages). A retry (`retry`) asks again a question the server
+   * already saved: it is compared with nothing, so a re-read of the list does not hold it.
    */
-  function held(): string | null {
+  function held({ retry = false }: { retry?: boolean } = {}): string | null {
     if (threads.failure) return threads.failure;
     if (messagesStore.failure) return messagesStore.failure;
     if (checking !== null && checking === store) return CHECKING;
-    if (threads.projectId === undefined || threads.resolving || !threads.listed || !messagesStore.read) return STILL_READING;
+    if (threads.projectId === undefined || threads.resolving || !messagesStore.read) return STILL_READING;
+    if (!retry && saved && saved.threadId === null && !threads.listed) return STILL_READING;
     return null;
   }
 
@@ -316,7 +320,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     if (toolSignal?.aborted) return { erreur: "La question Web MCP a été interrompue." };
     // Home's Web MCP question is the tab's, alone; an affaire's question waits for its conversation.
     const target = toolSignal ? null : saved;
-    const why = toolSignal ? null : held();
+    const why = toolSignal ? null : held({ retry: Boolean(retry) });
     if (why) return { erreur: why };
     const home = store;
     const here = () => alive.current && shownStore.current === home;
@@ -470,7 +474,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
       // Before the server said it had the question, it may have saved it all the same. The conversation looks for it
       // and says so, no answer being written meanwhile (nothing to stop), for a bounded time; the draft goes back to the
       // composer if the question is not there, or with a word when that cannot be told.
-      if (!accepted && target && here()) {
+      if (!accepted && target && !retry && here()) {
         setDraft(null);
         setChecking(home);
         setAnnouncement(CHECKING);
@@ -696,7 +700,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
             {lastQuestion?.fileNames?.length ? <p className="m-0 px-2 text-xs text-(--workbook-composer-muted)" data-testid="assistant-retry-files">
               {RETRY_WITHOUT_FILES}
             </p> : null}
-            <Button type="button" variant="outline" size="sm" disabled={!ready} onClick={retry} data-testid="assistant-retry" className="self-start max-lg:h-11">
+            <Button type="button" variant="outline" size="sm" disabled={!ready || held({ retry: true }) !== null} onClick={retry} data-testid="assistant-retry" className="self-start max-lg:h-11">
               Réessayer
             </Button>
           </> : null}
@@ -705,7 +709,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
         {voice.active || (spare && !inChips) ? null : (
           <div ref={chipRow} className="contents" onFocus={() => setInChips(true)}
             onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setInChips(false); }}>
-            <AssistantActionChips chips={cards.chips} onAction={runChip} busy={cards.busy} />
+            <AssistantActionChips chips={cards.chips} onAction={runChip} busy={cards.busy} held={holding !== null} />
           </div>
         )}
         {voice.bar}
