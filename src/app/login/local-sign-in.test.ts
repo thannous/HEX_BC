@@ -48,6 +48,12 @@ async function showsLocalAccounts(request: Headers) {
   return (await LoginPage()).props.showLocalAccounts as boolean;
 }
 
+function withOrigin(request: Headers, origin: string | null) {
+  if (origin === null) request.delete("origin");
+  else request.set("origin", origin);
+  return request as Awaited<ReturnType<typeof headers>>;
+}
+
 function expectNoCredentialsRead() {
   expect(readLocalAccounts).not.toHaveBeenCalled();
   expect(createSupabaseServerClient).not.toHaveBeenCalled();
@@ -92,6 +98,18 @@ describe("local test account sign-in", () => {
     expect(signIn).toHaveBeenCalledWith(fictionalAccount);
   });
 
+  it("refuses a loopback host that a tunnel forwarded under another name", async () => {
+    expect(await showsLocalAccounts(loopback({ "x-forwarded-host": "tunnel.example.test" }))).toBe(false);
+    expect(await signInAsLocalAccount("admin")).toBe(false);
+    expectNoCredentialsRead();
+  });
+
+  it.each([["no Origin", null], ["a null Origin", "null"]])("refuses a loopback sign-in with %s", async (_case, origin) => {
+    vi.mocked(headers).mockResolvedValue(withOrigin(loopback(), origin));
+    expect(await signInAsLocalAccount("admin")).toBe(false);
+    expectNoCredentialsRead();
+  });
+
   it("refuses a loopback launch reached through a forwarded host", async () => {
     expect(await showsLocalAccounts(proxied())).toBe(false);
     expect(await signInAsLocalAccount("admin")).toBe(false);
@@ -122,8 +140,24 @@ describe("local test account sign-in", () => {
       expectNoCredentialsRead();
     });
 
-    it("refuses a sign-in whose Origin is not the opted-in origin", async () => {
-      vi.mocked(headers).mockResolvedValue(proxied({ origin: "https://other.dev.test" }));
+    it.each([
+      ["another origin", "https://other.dev.test"],
+      ["no Origin", null],
+      ["a null Origin", "null"],
+    ])("refuses a sign-in with %s", async (_case, origin) => {
+      vi.mocked(headers).mockResolvedValue(withOrigin(proxied(), origin));
+      expect(await signInAsLocalAccount("admin")).toBe(false);
+      expectNoCredentialsRead();
+    });
+
+    it.each([
+      ["NODE_ENV", "production"],
+      ["MERGEONE_DEV_SUPABASE_TARGET", "production"],
+      ["MERGEONE_DEV_SUPABASE_TARGET", "production-full"],
+      ["MERGEONE_DEV_SUPABASE_TARGET", ""],
+    ])("stays closed when %s is « %s », whatever the opt-in says", async (name, value) => {
+      vi.stubEnv(name, value);
+      expect(await showsLocalAccounts(proxied())).toBe(false);
       expect(await signInAsLocalAccount("admin")).toBe(false);
       expectNoCredentialsRead();
     });

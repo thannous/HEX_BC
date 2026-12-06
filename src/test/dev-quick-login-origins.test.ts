@@ -11,6 +11,8 @@ const launcher = fileURLToPath(new URL("../../scripts/dev-chatgpt-local.mjs", im
 const proxyOrigin = "https://mergeone.dev.test";
 const signals = ["MERGEONE_DEV_QUICK_LOGIN", "MERGEONE_DEV_QUICK_LOGIN_ORIGINS", "NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS"];
 
+const optedIn = { MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigin, MERGEONE_DEV_QUICK_LOGIN_ORIGINS: proxyOrigin };
+
 let cwd: string;
 
 beforeEach(async () => {
@@ -75,14 +77,22 @@ describe("test-account buttons behind an HTTPS proxy", () => {
     });
   });
 
+  it("says at start-up which origin signs in without a password, and nothing without the opt-in", async () => {
+    expect((await start(optedIn)).stdout).toContain(`Test accounts sign in without a password on: ${proxyOrigin}`);
+    expect((await start({ MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigin })).stdout).not.toContain("without a password");
+  });
+
   it.each([
-    ["an origin the proxy does not serve", { MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigin, MERGEONE_DEV_QUICK_LOGIN_ORIGINS: "https://other.dev.test" }, "local"],
-    ["an origin without any proxy", { MERGEONE_DEV_QUICK_LOGIN_ORIGINS: proxyOrigin }, "local"],
-    ["an http origin", { MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigin, MERGEONE_DEV_QUICK_LOGIN_ORIGINS: "http://mergeone.dev.test" }, "local"],
-    ["hosted Supabase", { MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigin, MERGEONE_DEV_QUICK_LOGIN_ORIGINS: proxyOrigin }, "production-full"],
-    ["a TesterArmy run", { MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigin, MERGEONE_DEV_QUICK_LOGIN_ORIGINS: proxyOrigin, E2E_ARMY: "1" }, "local"],
-  ])("refuses to start with %s", async (_case, variables, target) => {
-    const result = await start(variables, [`--supabase=${target}`]);
+    ["an origin the proxy does not serve", { MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigin, MERGEONE_DEV_QUICK_LOGIN_ORIGINS: "https://other.dev.test" }, []],
+    ["an origin without any proxy", { MERGEONE_DEV_QUICK_LOGIN_ORIGINS: proxyOrigin }, []],
+    ["an http origin", { MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigin, MERGEONE_DEV_QUICK_LOGIN_ORIGINS: "http://mergeone.dev.test" }, []],
+    ["hosted Supabase", optedIn, ["--supabase=production-full"]],
+    ["a TesterArmy run", { ...optedIn, E2E_ARMY: "1" }, []],
+    // Next keeps the forwarded headers a client sends: only a loopback Next makes them the proxy's word.
+    ["a Next server every interface can reach", optedIn, ["--hostname", "0.0.0.0"]],
+    ["a Next server the local network can reach", optedIn, ["-H192.168.1.5"]],
+  ])("refuses to start with %s", async (_case, variables, args) => {
+    const result = await start(variables, args.some((arg) => arg.startsWith("--supabase=")) ? args : ["--supabase=local", ...args]);
     expect(result.code).toBe(1);
     expect(result.stderr).toMatch(/MERGEONE_DEV_QUICK_LOGIN_ORIGINS|HTTPS proxy origins/);
     expect(nextEnvironment(result.stdout)).toBeNull();
