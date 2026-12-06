@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { drawingDoorOpenings } from "./door-openings";
 import { readDxf } from "./dxf";
-import { dxfBytes, insert, layer, line } from "./dxf.test-utils";
+import { dxfBytes, insert, layer, line, rec } from "./dxf.test-utils";
 
 it("counts the two doors of an assembly and a layer-only opening without counting their nested fittings", () => {
   const drawing = readDxf(dxfBytes({
@@ -19,4 +19,24 @@ it("counts the two doors of an assembly and a layer-only opening without countin
   expect(openings.map((opening) => opening.tag)).toEqual(["Door", "Door", "A101"]);
   expect(new Set(openings.map((opening) => opening.source)).size).toBe(3);
   expect(drawingDoorOpenings(drawing, drawing.layers.map(() => false))).toEqual([]);
+});
+
+it("keeps each marked door inside Ensemble_Portes and ignores named door fittings on an anonymous opening", () => {
+  const marked = (label: string, x: number) => [
+    insert("0", "Door", x, 0, [66, 1]),
+    rec("ATTRIB", [8, "0"], [10, x], [20, 0], [40, 1], [1, label], [2, "DOOR_MARK"]),
+    rec("SEQEND", [8, "0"]),
+  ];
+  const drawing = readDxf(dxfBytes({
+    layers: [layer("Portes")],
+    blocks: [
+      { name: "Door_Handle", entities: [line("0", 0, 0, 1, 0)] },
+      { name: "Door_Hinge", entities: [line("0", 0, 0, 0, 1)] },
+      { name: "Door", entities: [insert("0", "Door_Handle", 0, 0)] },
+      { name: "Ensemble_Portes", entities: [...marked("P01", 0), ...marked("P02", 100)] },
+      { name: "A101", entities: [insert("0", "Door_Handle", 0, 0), insert("0", "Door_Hinge", 10, 0)] },
+    ],
+    entities: [insert("Portes", "Ensemble_Portes", 0, 0), insert("Portes", "A101", 500, 0)],
+  }));
+  expect(drawingDoorOpenings(drawing, drawing.layers.map(() => true)).map(({ tag }) => tag)).toEqual(["P01", "P02", "A101"]);
 });

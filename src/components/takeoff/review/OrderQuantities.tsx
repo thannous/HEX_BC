@@ -70,6 +70,8 @@ export function OrderQuantities({ page }: { page: MetreDxfPage }) {
         quantities = suite === "sol"
             ? tileOrder(shape, dimensions, +pack, rotate)
             : ceilingOrder(shape, dimensions, +main, +hangers, +stock);
+        // The layout uses the measured polygon. Report the same accepted net area as the estimate.
+        if (item?.surface_deductions && "netArea" in quantities) quantities.netArea = item.surface_deductions.net_m2;
       }
       setOrder({ page, suite, trace: suite === "terre" ? null : id,
         parameters: { w, h, pack, main, hangers, stock, rotate, profiles }, result: quantities });
