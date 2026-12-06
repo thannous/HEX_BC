@@ -64,6 +64,11 @@ export function AnswerText({ text, streaming, projectId, verified, planProof, pa
   );
 }
 
+/** An answer as the member reads it, to be said: its citations by their labels, never their ids. */
+export function answerReading(text: string) {
+  return splitAssistantText(text, false).map((part) => part.type === "text" ? part.value : part.label).join("");
+}
+
 /** The user's question in the conversation: a Sable block at the end side. */
 export const USER_BUBBLE = "flex w-fit max-w-[85%] flex-col gap-1 self-end rounded-control bg-(--workbook-composer-control) p-2 text-sm leading-reading text-(--workbook-composer-text)";
 

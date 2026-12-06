@@ -55,28 +55,54 @@ export function savedMessage(message: AssistantMessage, projectId: string): Conv
 
 /**
  * After a send to an affaire's conversation that failed before the server said it had the question (a Stop, a dropped
- * connection): the question, if the server saved it all the same, with its conversation as it is now. In a new
- * conversation, the one its question opened is looked for among those the list did not hold before. A conversation
- * still being written may not show it yet: then nothing is found, and the browser gives the draft back.
+ * connection): the question, if the server saved it all the same, with its conversation as it is now; `null` when it
+ * is not there; `"unknown"` when that cannot be told (a read failed, two conversations could be the one it opened).
+ *
+ * It compares with what was read before the question left (the browser holds a question until then): the messages
+ * shown, so that the same question asked twice in a row is told apart, and the affaire's conversations, so that a new
+ * conversation's is looked for among those that were not there, with that one question in it. A conversation still
+ * being written may not show it yet: then nothing is found, and the browser gives the draft back.
  */
-export async function findSavedQuestion({ threadId, question, known, before, reload }: {
+export async function findSavedQuestion(asked: SavedQuestionCheck): Promise<SavedQuestion> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // The member waits on it: past its bound, it cannot be told.
+  const late = new Promise<"unknown">((resolve) => { timer = setTimeout(() => resolve("unknown"), SAVED_CHECK_MS); });
+  try {
+    return await Promise.race([lookForSavedQuestion(asked), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** How long a member waits for the check of a question that may have been saved. */
+export const SAVED_CHECK_MS = 8_000;
+type SavedQuestion = { thread: AssistantThread; messages: AssistantMessage[] } | null | "unknown";
+type SavedQuestionCheck = {
   threadId: string | null; question: string;
-  /** The ids of the messages shown when the question left. */
+  /** The ids of the messages shown when the question left, as read. */
   known: ReadonlySet<string>;
-  /** The affaire's conversations when the question left. */
+  /** The affaire's conversations when the question left, as read. */
   before: readonly AssistantThread[];
   reload(): Promise<AssistantThread[] | null>;
-}): Promise<{ thread: AssistantThread; messages: AssistantMessage[] } | null> {
+};
+
+async function lookForSavedQuestion({ threadId, question, known, before, reload }: SavedQuestionCheck): Promise<SavedQuestion> {
   let id = threadId;
   if (!id) {
     const listed = await reload();
+    if (!listed) return "unknown";
     const title = assistantThreadTitle(question);
-    id = listed?.find((thread) => thread.title === title && !before.some(({ id: previous }) => previous === thread.id))?.id ?? null;
+    const opened = listed.filter((thread) => thread.title === title && !before.some(({ id: previous }) => previous === thread.id));
+    if (opened.length > 1) return "unknown";
+    id = opened[0]?.id ?? null;
   }
   if (!id) return null;
   const read = await loadAssistantThread(id).catch(() => null);
-  if (!read?.ok) return null;
-  const last = read.data.messages.findLast(({ role }) => role === "user");
+  if (!read?.ok) return "unknown";
+  const questions = read.data.messages.filter(({ role }) => role === "user");
+  const last = questions.at(-1);
+  // A conversation this question opened holds it alone: one where it follows others was opened by another question.
+  if (!threadId && questions.length !== 1) return null;
   return last && last.content === question && !known.has(last.id) ? read.data : null;
 }
 
@@ -100,7 +126,8 @@ export function useConversationStore({ store, storageKey, projectId, threadId, o
   /** The conversation shown no longer exists (deleted in another tab). */
   onGone(threadId: string): void;
 }) {
-  const [state, setState] = useState<{ of: string | null; list: ConversationMessage[] }>({ of: null, list: [] });
+  // `read`: the list is the conversation as it lives (the tab's, a new one, or the server's answer), not a wait for it.
+  const [state, setState] = useState<{ of: string | null; list: ConversationMessage[]; read: boolean }>({ of: null, list: [], read: false });
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -111,18 +138,19 @@ export function useConversationStore({ store, storageKey, projectId, threadId, o
   const open = useEffectEvent((): (() => void) | undefined => {
     setFailure(null);
     if (!store || !store.startsWith("saved:")) {
-      setState({ of: store, list: store ? readMessages(storageKey) : [] });
+      setState({ of: store, list: store ? readMessages(storageKey) : [], read: Boolean(store) });
       return;
     }
-    setState({ of: store, list: [] });
-    if (threadId === null || !projectId) return;
+    const empty = threadId === null || !projectId;
+    setState({ of: store, list: [], read: empty });
+    if (empty) return;
     const shown = store;
     let cancelled = false;
     setLoading(true);
     void loadAssistantThread(threadId).then((result) => {
       if (cancelled) return;
       setLoading(false);
-      if (result.ok) setState({ of: shown, list: withExtras(result.data.messages.map((message) => savedMessage(message, projectId))) });
+      if (result.ok) setState({ of: shown, list: withExtras(result.data.messages.map((message) => savedMessage(message, projectId))), read: true });
       else if (result.gone) onGone(threadId);
       else setFailure(result.message);
     }, () => {
@@ -144,6 +172,8 @@ export function useConversationStore({ store, storageKey, projectId, threadId, o
 
   return {
     messages: state.of === store ? state.list : [],
+    /** The conversation shown is read: what a question that fails before the server answers is compared with. */
+    read: state.of === store && state.read,
     loading,
     failure,
     /** Reads the conversation shown again, after a failed read. */
@@ -153,12 +183,12 @@ export function useConversationStore({ store, storageKey, projectId, threadId, o
       setState((current) => {
         if (current.of !== of) return current;
         const next = change(current.list);
-        return { of, list: of?.startsWith("saved:") ? next : next.slice(-MAX_SAVED_MESSAGES) };
+        return { ...current, list: of?.startsWith("saved:") ? next : next.slice(-MAX_SAVED_MESSAGES) };
       });
     },
     /** Shows the saved messages of conversation `of` as the server gives them, with what this session showed of them. */
     replace(of: string | null, saved: AssistantMessage[], affaire: string) {
-      setState((current) => current.of === of ? { of, list: withExtras(saved.map((message) => savedMessage(message, affaire))) } : current);
+      setState((current) => current.of === of ? { of, list: withExtras(saved.map((message) => savedMessage(message, affaire))), read: true } : current);
     },
     /** Keeps, for this session, what the database does not keep of a saved message. */
     remember(id: string, kept: Extras) {

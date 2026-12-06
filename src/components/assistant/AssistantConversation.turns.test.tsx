@@ -95,11 +95,24 @@ function live() {
     },
     send: async (event: unknown) => controller!.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`)),
     close: async () => controller!.close(),
+    /** The connection drops. */
+    drop: async () => controller!.error(new TypeError("Failed to fetch")),
   };
 }
 const body = (call = -1) => JSON.parse(String(ask.mock.calls.at(call)![1].body)) as Record<string, unknown>;
 const field = () => screen.getByRole("textbox", { name: "Votre message à l’assistant" });
 const log = () => within(screen.getByRole("log", { name: "Conversation" }));
+/** The status line where what arrives live is said: the first, above the conversation. */
+const status = () => screen.getAllByRole("status").find((element) => element.classList.contains("sr-only") && element.tagName === "P")!;
+const STILL_READING = "La conversation de l’affaire se charge : envoyez dans un instant.";
+const CHECKING = "L’assistant vérifie si la question a été enregistrée…";
+const lineReading = { view: "editor", version: { id: versionId, label: "V1", title: null, status: "draft", engine: 3, currency: "EUR", amountsBasis: "stored" },
+  params: {}, warnings: [], totals: { grossHtCents: null, discountCents: null, roundingCents: null, totalHtCents: null, totalTaxCents: null, totalTtcCents: null, costHtCents: null },
+  nodes: [{ id: lineId, parentId: null, type: "line", title: "Tube cuivre 42×1,5", position: 1, line: { quantity: 1, unit: "m", pricingStatus: null, description: null, source: null,
+    inputs: { unitPriceHtCents: 100, kFo: 1, hMoPerUnit: 0, hMo: 0, kMo: 1, taxRateBp: 2000 },
+    amounts: { puHtCents: 100, totalHtCents: 100, netHtCents: 100, costHtCents: 100, foHtCents: 100, moHtCents: 0, hours: "0" }, foCostText: null } }],
+} as EstimateReading;
+const estimateTools = { versionId, missingPrices: 0, showMissingPrices: vi.fn(), canCompareSuppliers: () => false, compareSuppliers: vi.fn() };
 async function write(user: ReturnType<typeof userEvent.setup>, question: string) {
   await user.type(field(), question);
   await waitFor(() => expect(screen.getByRole("button", { name: "Envoyer" })).toBeEnabled());
@@ -138,8 +151,11 @@ describe("a question leaves only into its conversation", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeInTheDocument());
     await user.type(field(), "Et la TVA ?{Enter}");
     expect(ask).not.toHaveBeenCalled();
-    expect(await screen.findByText("La conversation de l’affaire se charge : envoyez dans un instant.", { selector: "[role=alert]" })).toBeVisible();
+    // Said once, by the field's alert, and gone once the conversation is read.
+    expect(await screen.findByText(STILL_READING, { selector: "[role=alert]" })).toBeVisible();
+    expect(screen.getAllByText(STILL_READING)).toHaveLength(1);
     await act(async () => resolve({ ok: true, data: { thread: thread(first, "Quel est le total ?"), messages: [message("q1", "user", "Quel est le total ?")] } }));
+    expect(screen.queryByText(STILL_READING)).not.toBeInTheDocument();
     await user.type(field(), "{Enter}");
     await waitFor(() => expect(ask).toHaveBeenCalledOnce());
     expect(await log().findByText("Et la TVA ?")).toBeInTheDocument();
@@ -232,7 +248,7 @@ describe("a conversation that cannot be read", () => {
   it("opens a new conversation when the one shown is deleted elsewhere while the member asks, giving the question back", async () => {
     const user = userEvent.setup();
     sessionStorage.setItem(lastShown, JSON.stringify({ [projectId]: first }));
-    ask.mockResolvedValueOnce(Response.json({ error: { code: "NOT_FOUND", message: "Conversation introuvable." } }, { status: 404 }));
+    ask.mockResolvedValueOnce(Response.json({ error: { code: "ASSISTANT_THREAD_NOT_FOUND", message: "Conversation introuvable." } }, { status: 404 }));
     render(<Conversation />);
     await log().findByText("Le total est de 100,00 €.");
     await write(user, "Et la TVA ?");
@@ -293,7 +309,6 @@ describe("what a conversation shows and says", () => {
     render(<Conversation />);
     await log().findByText("Le total est de 100,00 €.");
     expect(screen.getByRole("log", { name: "Conversation" })).toHaveAttribute("aria-live", "off");
-    const status = () => screen.getAllByRole("status").find((element) => element.classList.contains("sr-only") && element.tagName === "P")!;
     expect(status()).toHaveTextContent("");
     await write(user, "Et la TVA ?");
     await waitFor(() => expect(status()).toHaveTextContent("Réponse."));
@@ -320,16 +335,10 @@ describe("what a conversation shows and says", () => {
 
   it("keeps a card drawn after a question in its place when the question gets its saved identity", async () => {
     const user = userEvent.setup();
-    const reading = { view: "editor", version: { id: versionId, label: "V1", title: null, status: "draft", engine: 3, currency: "EUR", amountsBasis: "stored" },
-      params: {}, warnings: [], totals: { grossHtCents: null, discountCents: null, roundingCents: null, totalHtCents: null, totalTaxCents: null, totalTtcCents: null, costHtCents: null },
-      nodes: [{ id: lineId, parentId: null, type: "line", title: "Tube cuivre 42×1,5", position: 1, line: { quantity: 1, unit: "m", pricingStatus: null, description: null, source: null,
-        inputs: { unitPriceHtCents: 100, kFo: 1, hMoPerUnit: 0, hMo: 0, kMo: 1, taxRateBp: 2000 },
-        amounts: { puHtCents: 100, totalHtCents: 100, netHtCents: 100, costHtCents: 100, foHtCents: 100, moHtCents: 0, hours: "0" }, foCostText: null } }],
-    } as EstimateReading;
-    vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: true, data: estimateLineDetail(reading, lineId) });
+    vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: true, data: estimateLineDetail(lineReading, lineId) });
     const answer = live();
     ask.mockImplementationOnce(answer.respond);
-    render(<Conversation page={interaction({ estimateTools: { versionId, missingPrices: 0, showMissingPrices: vi.fn(), canCompareSuppliers: () => false, compareSuppliers: vi.fn() } })} />);
+    render(<Conversation page={interaction({ estimateTools })} />);
     await write(user, "Quel est le coût ?");
     await user.click(screen.getByRole("button", { name: "Expliquer ce calcul" }));
     await screen.findByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" });
@@ -501,5 +510,191 @@ describe("the page's running workflow", () => {
     await user.click(screen.getByRole("button", { name: "Nouvelle conversation" }));
     expect(screen.queryByText("Le total est de 100,00 €.")).not.toBeInTheDocument();
     expect(screen.getByText("K FO 1,3 → 1,2")).toBeInTheDocument();
+  });
+
+  it("gives the focus to the card a chip brought when the chips leave a tool screen's sheet under 64rem", async () => {
+    const user = userEvent.setup();
+    vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: true, data: estimateLineDetail(lineReading, lineId) });
+    render(<Conversation docked narrow page={interaction({ estimateTools })} />);
+    const chip = await screen.findByRole("button", { name: "Expliquer ce calcul" });
+    act(() => chip.focus());
+    await user.keyboard("{Enter}");
+    const card = await log().findByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" });
+    await waitFor(() => expect(within(card).getByRole("heading")).toHaveFocus());
+    expect(screen.queryByRole("group", { name: "Actions de la page" })).not.toBeInTheDocument();
+  });
+});
+
+describe("what a question is compared with, before it leaves", () => {
+  it("holds a question until the affaire's conversations are read, and never takes an older one for it when the send fails", async () => {
+    const user = userEvent.setup();
+    const older = [thread(first, "Résume les fichiers joints.")];
+    let resolve: (value: Awaited<ReturnType<typeof loadAssistantConversations>>) => void = () => {};
+    vi.mocked(loadAssistantConversations).mockReturnValueOnce(new Promise((done) => { resolve = done; }))
+      .mockResolvedValue({ ok: true, data: { projectId, threads: older } });
+    vi.mocked(loadAssistantThread).mockResolvedValue({ ok: true, data: { thread: older[0]!,
+      messages: [message("q1", "user", "Résume les fichiers joints."), message("r1", "assistant", "Ancienne réponse.")] } });
+    ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<Conversation />);
+    attach(file("note.txt"));
+    await user.type(field(), "{Enter}");
+    expect(ask).not.toHaveBeenCalled();
+    await act(async () => resolve({ ok: true, data: { projectId, threads: older } }));
+    await user.click(await screen.findByRole("button", { name: "Envoyer" }));
+    await waitFor(() => expect(ask).toHaveBeenCalledOnce());
+    // The draft and its file come back; the older conversation is not shown as the one just asked.
+    await waitFor(() => expect(screen.getByRole("list", { name: "Fichiers à envoyer" })).toHaveTextContent("note.txt"));
+    expect(screen.queryByText("Ancienne réponse.")).not.toBeInTheDocument();
+    expect(loadAssistantThread).not.toHaveBeenCalled();
+  });
+
+  it("holds a question in a conversation whose messages could not be read, says why where it is shown, and reads it again", async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(lastShown, JSON.stringify({ [projectId]: first }));
+    vi.mocked(loadAssistantThread).mockResolvedValueOnce({ ok: false, message: "Impossible de lire la conversation." });
+    render(<Conversation />);
+    expect(await screen.findByTestId("assistant-error")).toHaveTextContent("Impossible de lire la conversation.");
+    // Said once, as it comes.
+    expect(status()).toHaveTextContent("Impossible de lire la conversation.");
+    await user.type(field(), "Et la TVA ?{Enter}");
+    expect(ask).not.toHaveBeenCalled();
+    expect(screen.getByTestId("assistant-error")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Réessayer" }));
+    await log().findByText("Le total est de 100,00 €.");
+    await user.type(field(), "{Enter}");
+    await waitFor(() => expect(ask).toHaveBeenCalledOnce());
+  });
+
+  it("says it checks whether a question that failed was saved, with nothing to stop, then gives the draft back", async () => {
+    const user = userEvent.setup();
+    let resolve: (value: Awaited<ReturnType<typeof loadAssistantConversations>>) => void = () => {};
+    vi.mocked(loadAssistantConversations).mockResolvedValueOnce({ ok: true, data: { projectId, threads: [] } })
+      .mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+    ask.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    render(<Conversation />);
+    await write(user, "Quel est le coût ?");
+    expect(await log().findByText(CHECKING)).toBeVisible();
+    expect(log().queryByText("L’assistant répond…")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Arrêter la réponse" })).not.toBeInTheDocument();
+    await user.type(field(), "{Enter}");
+    expect(screen.getByText(CHECKING, { selector: "[role=alert]" })).toBeVisible();
+    await act(async () => resolve({ ok: true, data: { projectId, threads: [] } }));
+    await waitFor(() => expect(field()).toHaveValue("Quel est le coût ?"));
+    expect(screen.queryByText(CHECKING)).not.toBeInTheDocument();
+  });
+
+  it("keeps a card drawn after a question under it when the conversation shows the question as the server saved it", async () => {
+    const user = userEvent.setup();
+    vi.mocked(readSelectedEstimateLineFromPage).mockResolvedValue({ ok: true, data: estimateLineDetail(lineReading, lineId) });
+    vi.mocked(loadAssistantConversations).mockResolvedValueOnce({ ok: true, data: { projectId, threads: [] } })
+      .mockResolvedValue({ ok: true, data: { projectId, threads: [thread(opened, "Quel est le coût ?")] } });
+    vi.mocked(loadAssistantThread).mockResolvedValue({ ok: true, data: { thread: thread(opened, "Quel est le coût ?"),
+      messages: [message("q7", "user", "Quel est le coût ?")] } });
+    const answer = live();
+    ask.mockImplementationOnce(answer.respond);
+    render(<Conversation page={interaction({ estimateTools })} />);
+    await write(user, "Quel est le coût ?");
+    await user.click(screen.getByRole("button", { name: "Expliquer ce calcul" }));
+    const card = await log().findByRole("article", { name: "Calcul de la ligne Tube cuivre 42×1,5" });
+    await act(() => answer.drop());
+    expect(await screen.findByTestId("assistant-error")).toHaveTextContent("La question est enregistrée, mais sa réponse n’est pas arrivée.");
+    const question = log().getAllByTestId("assistant-message-user").find((bubble) => bubble.textContent === "Quel est le coût ?")!;
+    expect(question.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("what is said, and when", () => {
+  it("says an answer as the member reads it, its citations by their labels, and clears it for another conversation", async () => {
+    const user = userEvent.setup();
+    ask.mockResolvedValueOnce(stream({ type: "done", message: message("r9", "assistant", `Voir [[ligne:${versionId}/${lineId}|Tube cuivre 42×1,5]].`), error: null }));
+    render(<Conversation />);
+    await write(user, "Où est le tube ?");
+    await waitFor(() => expect(status()).toHaveTextContent("Voir Tube cuivre 42×1,5."));
+    expect(status().textContent).not.toContain(lineId);
+    await user.click(screen.getByRole("button", { name: "Nouvelle conversation" }));
+    expect(status()).toHaveTextContent("");
+  });
+
+  it("says once that a deletion failed, and keeps the conversation the server only refused to delete", async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(lastShown, JSON.stringify({ [projectId]: first }));
+    vi.mocked(removeAssistantThread).mockResolvedValue({ ok: false, message: "Affaire introuvable." });
+    render(<Conversation />);
+    await log().findByText("Le total est de 100,00 €.");
+    await user.click(screen.getByRole("button", { name: "Conversations de l’affaire" }));
+    await user.click(screen.getByRole("menuitem", { name: "Supprimer la conversation" }));
+    await user.click(screen.getByRole("menuitem", { name: "Confirmer la suppression de la conversation" }));
+    await waitFor(() => expect(status()).toHaveTextContent("Affaire introuvable."));
+    expect(screen.getByTestId("assistant-error")).toHaveTextContent("Affaire introuvable.");
+    expect(screen.getByRole("heading", { name: "Quel est le total ?" })).toBeVisible();
+    expect(screen.queryByTestId("assistant-notice")).not.toBeInTheDocument();
+  });
+
+  it("says what a refusal is when it is not the conversation's own absence, the conversation kept", async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(lastShown, JSON.stringify({ [projectId]: first }));
+    ask.mockResolvedValueOnce(Response.json({ error: { code: "NOT_FOUND", message: "Devis introuvable." } }, { status: 404 }));
+    render(<Conversation />);
+    await log().findByText("Le total est de 100,00 €.");
+    await write(user, "Et la TVA ?");
+    expect(await screen.findByTestId("assistant-error")).toHaveTextContent("Devis introuvable.");
+    expect(screen.queryByTestId("assistant-notice")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Quel est le total ?" })).toBeVisible();
+    expect(field()).toHaveValue("Et la TVA ?");
+    expect(JSON.parse(sessionStorage.getItem(lastShown)!)).toEqual({ [projectId]: first });
+  });
+
+  it("says beside « Réessayer » that it asks again without the files, after a Stop that unfolds nothing", async () => {
+    const user = userEvent.setup();
+    const answer = live();
+    ask.mockImplementationOnce(answer.respond);
+    render(<Conversation context={catalogue} pathname="/dashboard/products" page={plain} />);
+    attach(file("note.txt"));
+    await write(user, "Résume le fichier.");
+    await act(() => answer.send({ type: "started", question: message("q3", "user", "Résume le fichier.") }));
+    await act(() => answer.send({ type: "text", delta: "Le fichier dit" }));
+    await user.click(screen.getByRole("button", { name: "Arrêter la réponse" }));
+    expect(await screen.findByRole("button", { name: "Réessayer" })).toBeVisible();
+    expect(screen.getByText(RETRY_WITHOUT_FILES)).toBeVisible();
+  });
+});
+
+describe("a turn tied to its conversation and its page", () => {
+  it("never paints an answer being written under another conversation", async () => {
+    const user = userEvent.setup();
+    const answer = live();
+    ask.mockImplementationOnce(answer.respond);
+    const { rerender } = render(<Conversation />);
+    await write(user, "Quel est le coût ?");
+    await act(() => answer.send({ type: "text", delta: "Le coût partiel" }));
+    expect(log().getByText("Le coût partiel")).toBeVisible();
+    rerender(<Conversation context={catalogue} pathname="/dashboard/products" page={plain} />);
+    expect(screen.queryByText("Le coût partiel")).not.toBeInTheDocument();
+  });
+
+  it("stops the answer when the conversation leaves the page, and writes nothing after", async () => {
+    const user = userEvent.setup();
+    const answer = live();
+    ask.mockImplementationOnce(answer.respond);
+    const { unmount } = render(<Conversation />);
+    await write(user, "Quel est le coût ?");
+    await waitFor(() => expect(ask).toHaveBeenCalledOnce());
+    const reads = vi.mocked(loadAssistantConversations).mock.calls.length;
+    unmount();
+    expect(ask.mock.calls[0]![1].signal!.aborted).toBe(true);
+    await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+    expect(sessionStorage.getItem(lastShown)).toBeNull();
+    expect(loadAssistantConversations).toHaveBeenCalledTimes(reads);
+    expect(loadAssistantThread).not.toHaveBeenCalled();
+  });
+
+  it("holds the voice while the page's affaire is read, as the field is", async () => {
+    let resolve: (value: Awaited<ReturnType<typeof loadAssistantConversations>>) => void = () => {};
+    vi.mocked(loadAssistantConversations).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+    render(<Conversation context={{ kind: "estimate", versionId }} />);
+    await screen.findByText(/Clé API/);
+    expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeDisabled();
+    await act(async () => resolve({ ok: true, data: { projectId, threads: [] } }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeEnabled());
   });
 });

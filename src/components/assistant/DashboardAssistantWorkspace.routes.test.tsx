@@ -38,15 +38,13 @@ function ToolScreen() {
 afterEach(() => {
   pathname = "/dashboard/admin/takeoff/lab/stats";
   frame.fold = undefined;
-  document.documentElement.style.removeProperty("--assistant-room");
 });
 
-it("offers no pill and keeps no room on a tool route without a frame: the header's button opens the assistant", async () => {
+// jsdom lays nothing out: the room a page keeps for the assistant is measured in the browser (TesterArmy), not here.
+it("offers no pill on a tool route without a frame: the header's button opens the assistant", async () => {
   const user = userEvent.setup();
   render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><p>Statistiques fictives</p></DashboardAssistantWorkspace>);
   expect(screen.queryByRole("button", { name: "Demander à l’assistant" })).not.toBeInTheDocument();
-  expect(document.querySelector("[data-assistant-floating]")).toBeNull();
-  expect(document.documentElement.style.getPropertyValue("--assistant-room")).toBe("");
 
   await user.click(screen.getByTestId("assistant-toggle"));
   expect(screen.getByRole("region", { name: "Assistant MergeOne" })).toBeVisible();
@@ -54,14 +52,12 @@ it("offers no pill and keeps no room on a tool route without a frame: the header
   await waitFor(() => expect(screen.getByTestId("assistant-toggle")).toHaveFocus());
 });
 
-it("keeps room for the pill on a page, and none once the window is narrower than 64rem with the assistant folded", () => {
+it("offers the pill on a page, and the pill opens the assistant", async () => {
+  const user = userEvent.setup();
   pathname = "/dashboard/products";
-  const { unmount } = render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /></DashboardAssistantWorkspace>);
-  expect(screen.getByRole("button", { name: "Demander à l’assistant" })).toBeInTheDocument();
-  // jsdom lays out nothing: folded, nothing is covered, so no room is kept beyond what the pill measures.
-  expect(document.documentElement.style.getPropertyValue("--assistant-room")).toBe("0px");
-  unmount();
-  expect(document.documentElement.style.getPropertyValue("--assistant-room")).toBe("");
+  render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /></DashboardAssistantWorkspace>);
+  await user.click(screen.getByRole("button", { name: "Demander à l’assistant" }));
+  expect(screen.getByRole("region", { name: "Assistant MergeOne" })).toBeVisible();
 });
 
 it("sends the focus where an ordinary fold sends it when the tool frame folds the assistant from its field", async () => {

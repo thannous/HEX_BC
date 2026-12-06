@@ -11,25 +11,23 @@ import { AnswerSources, AnswerText, FailedReadings, USER_BUBBLE } from "./Assist
 import type { ConversationCardItem } from "./conversation-cards";
 import type { ConversationMessage } from "./use-conversation-store";
 
-/** One thing the conversation shows: a message, a card, or a word under a question. */
+/** One thing the conversation shows: a message or a card. */
 export type ConversationItem = { key: string; assistant: boolean; node: ReactNode; answer?: boolean };
 
-/** Said under a question asked again after it was sent with files: a retry does not send them again. */
+/** Said beside « Réessayer » for a question sent with files: a retry does not send them again. */
 export const RETRY_WITHOUT_FILES = "« Réessayer » repose la question sans ses fichiers joints. Pour qu’ils soient lus, posez-la de nouveau en les joignant avec « Joindre des fichiers ».";
 
 /**
  * The conversation's messages and cards, in order: each card after the message it followed (before any message when
  * that message is not here), a running workflow's card of another conversation after the last message.
  */
-export function conversationItems({ messages, cards, full, failed, retried, workbook, onWorkbookExclusion }: {
+export function conversationItems({ messages, cards, full, failed, workbook, onWorkbookExclusion }: {
   messages: readonly ConversationMessage[];
   cards: readonly ConversationCardItem[];
   /** The whole conversation is shown: an answer is not held to a few lines. */
   full: boolean;
   /** A failure is said under the conversation: an answer that failed says nothing more. */
   failed: boolean;
-  /** The question « Réessayer » would ask again. */
-  retried: ConversationMessage | null;
   workbook: { messageId: string; snapshot: WorkbookSnapshot; criterion: string } | null;
   onWorkbookExclusion(snapshot: WorkbookSnapshot, criterion: string): void;
 }): ConversationItem[] {
@@ -65,9 +63,6 @@ export function conversationItems({ messages, cards, full, failed, retried, work
         </p> : null}
         {message.status === "failed" && !failed ? <p className="m-0 text-xs text-(--workbook-composer-muted)">Cette réponse n’a pas abouti.</p> : null}
       </div>
-    ) });
-    if (message === retried && message.fileNames?.length) items.push({ key: message.id + ":files", assistant: false, node: (
-      <p className="m-0 self-end text-end text-xs text-(--workbook-composer-muted)" data-testid="assistant-retry-files">{RETRY_WITHOUT_FILES}</p>
     ) });
     items.push(...cards.filter(({ after, trailing }) => !trailing && after === message.id));
   }

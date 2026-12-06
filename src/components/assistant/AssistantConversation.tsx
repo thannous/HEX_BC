@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { loadAssistantThread } from "@/app/dashboard/_actions/assistant";
 import { assistantTurnSettings, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
@@ -12,6 +12,7 @@ import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
 import { AI_REQUEST_SOURCE_LABELS, defaultAiRequestSettings } from "@/lib/ai/request-settings";
 import { readAssistantStream } from "@/lib/assistant/client-stream";
 import type { AssistantContextLevel } from "@/lib/assistant/context-label";
+import type { AssistantActionChip } from "@/lib/assistant/dock-presentation";
 import { assistantPageForPath, assistantPageTool } from "@/lib/assistant/page-context";
 import { ASSISTANT_CEILING_MESSAGE, ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import { ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT, type AssistantSessionContext, type WorkbookSnapshot } from "@/lib/assistant/session-context";
@@ -20,6 +21,7 @@ import {
   assistantFileName, assistantFileType,
 } from "@/lib/assistant/session-files";
 import { ASSISTANT_TAKEOFF_DECISION_TOOL } from "@/lib/assistant/takeoff-decision-contract";
+import { ASSISTANT_THREAD_NOT_FOUND } from "@/lib/assistant/thread-errors";
 import { assistantThreadTitle } from "@/lib/assistant/thread-title";
 import type { AssistantActivity } from "@/lib/assistant/threads-server";
 import { voiceWorkflowEventSchema, type VoiceStart } from "@/lib/assistant/voice-contract";
@@ -27,13 +29,13 @@ import { assistantWorkflowScope } from "@/lib/assistant/workflow-contract";
 import { isZeroReliabilityCriterion } from "@/lib/catalogue/workbook-reliability-filter";
 import { cn } from "@/lib/utils";
 
-import { AnswerText, ReadingLine } from "./AssistantAnswer";
+import { AnswerText, answerReading, ReadingLine } from "./AssistantAnswer";
 import { AssistantActionChips } from "./AssistantChips";
 import { AssistantComposer } from "./AssistantComposer";
 import { AssistantConversationHeader, CONVERSATION_LOG_ID } from "./AssistantConversationHeader";
 import { useAssistantVoice, type VoiceAnswer } from "./AssistantVoice";
 import { useConversationCards } from "./conversation-cards";
-import { conversationItems } from "./conversation-items";
+import { conversationItems, RETRY_WITHOUT_FILES } from "./conversation-items";
 import { AssistantInteractionContext } from "./interaction-context";
 import { useAssistantThreads } from "./use-assistant-threads";
 import { useContextLabel } from "./use-context-label";
@@ -51,6 +53,8 @@ const NEW_CONVERSATION = "Nouvelle conversation";
 const SENT_UNANSWERED = "La question est enregistrée, mais sa réponse n’est pas arrivée.";
 const GONE = "Cette conversation n’existe plus : une nouvelle conversation est ouverte.";
 const STILL_READING = "La conversation de l’affaire se charge : envoyez dans un instant.";
+const CHECKING = "L’assistant vérifie si la question a été enregistrée…";
+const MAYBE_SAVED = "La question a peut-être été enregistrée : elle est remise dans le champ. Relisez la conversation avant de la poser de nouveau.";
 
 function encodeFile(file: File): Promise<{ name: string; base64: string }> {
   return new Promise((resolve, reject) => {
@@ -67,6 +71,9 @@ function encodeFile(file: File): Promise<{ name: string; base64: string }> {
 }
 
 const read = (activity: AssistantActivity[] | undefined, name: string) => activity?.some((entry) => entry.ok && entry.name === name) || undefined;
+
+/** A card of the conversation, as drawn. */
+const CARD = "[data-slot='assistant-card']";
 
 /** Whether a card's anchor names a card shown: it lists their ids, parted by « | ». */
 const holdsCard = (anchor: string) => /[^|,+]/.test(anchor);
@@ -126,7 +133,12 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   useEffect(() => { shownStore.current = store; });
   const [input, setInput] = useState("");
   const [files, setFiles] = useState<File[]>([]);
-  const [draft, setDraft] = useState<{ text: string; activity: AssistantActivity[]; running: string | null } | null>(null);
+  // The answer being written, for the conversation it was asked in (`of`): another conversation never paints it.
+  const [draft, setDraft] = useState<{ of: string | null; text: string; activity: AssistantActivity[]; running: string | null } | null>(null);
+  // The conversation where a question that failed before the server answered is being looked for.
+  const [checking, setChecking] = useState<string | null>(null);
+  // Entrée was pressed while the conversation was read or checked: the field says why, until it no longer holds.
+  const [heldAsked, setHeldAsked] = useState(false);
   const [workbookAction, setWorkbookAction] = useState<{ messageId: string; snapshot: WorkbookSnapshot; criterion: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -134,7 +146,13 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const keepNotice = useRef(false);
   const [announcement, setAnnouncement] = useState("");
   const controller = useRef<AbortController | null>(null);
+  // Mounted: once the conversation leaves the page (a sign-out, a page out of the dashboard), nothing of a turn writes.
+  const alive = useRef(true);
   const scroller = useRef<HTMLDivElement>(null);
+  const chipRow = useRef<HTMLDivElement>(null);
+  // The focus is in the page's chips; the cards shown when a chip was activated, until the one it brought takes the focus.
+  const [inChips, setInChips] = useState(false);
+  const chipCards = useRef<Set<Element> | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const messagesStore = useConversationStore({ store, storageKey, projectId: saved?.projectId ?? null, threadId: saved?.threadId ?? null,
@@ -143,8 +161,12 @@ export default function AssistantConversation({ context, userId, tenantId, visib
       controller.current?.abort();
       setFailure(null);
       setWorkbookAction(null);
+      // What the status line said was about the one left; the word that a deleted one was replaced stays.
       if (keepNotice.current) keepNotice.current = false;
-      else setNotice(null);
+      else {
+        setNotice(null);
+        setAnnouncement("");
+      }
     },
     onGone(threadId) {
       keepNotice.current = true;
@@ -179,7 +201,8 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   // The composer never belongs to the voice session: a new key connection, page, label or conversation ends the session, not the draft.
   const voice = useAssistantVoice({
     enabled: shown, sessionKey: JSON.stringify([pathname, contextKey, options?.keyConnectionId, conversation]), options,
-    blocked: Boolean(shared?.pending || draft || messagesStore.loading),
+    // Held as the field is: while the page's affaire, its conversations or the conversation shown are read, or failed.
+    blocked: Boolean(shared?.pending || draft || held() !== null),
     input: { userId, tenantId, scope: { context: turnContext, ...(saved ? { conversation: saved } : {}) },
       history: saved ? [] : tabHistory(), page: onPage ? routePage : undefined },
     follows: level === "selection" ? "selection" : level === "screen" ? "screen" : "nothing",
@@ -189,12 +212,21 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     lastMessageId: messages.at(-1)?.id ?? null });
 
   // What could not be read is read again when the member opens the assistant again.
-  const [openedFor, setOpenedFor] = useState(visible);
-  if (openedFor !== visible) {
-    setOpenedFor(visible);
-    if (visible && threads.failure) threads.refresh();
-    if (visible && messagesStore.failure) messagesStore.retry();
-  }
+  const readAgain = useEffectEvent(() => {
+    if (threads.failure) threads.refresh();
+    if (messagesStore.failure) messagesStore.retry();
+  });
+  useEffect(() => {
+    if (visible) readAgain();
+  }, [visible]);
+  // Leaving the page stops the answer being written: the model is no longer paid for, nothing more is written.
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      controller.current?.abort();
+    };
+  }, []);
   useEffect(() => {
     if (shown) inputRef.current?.focus({ preventScroll: true });
   }, [shown]);
@@ -219,15 +251,24 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     setFiles(next);
   }
 
-  /** Why nothing can be asked yet in the affaire's conversation, said where the member looks; null when a question may leave. */
+  /**
+   * Why nothing can be asked yet, said where the member looks; null when a question may leave. A question leaves once
+   * what it would be compared with is read: the conversation shown, and the affaire's conversations.
+   */
   function held(): string | null {
     if (threads.failure) return threads.failure;
-    if (threads.projectId === undefined || threads.resolving || messagesStore.loading) return STILL_READING;
+    if (messagesStore.failure) return messagesStore.failure;
+    if (checking !== null && checking === store) return CHECKING;
+    if (threads.projectId === undefined || threads.resolving || !threads.listed || !messagesStore.read) return STILL_READING;
     return null;
   }
 
   async function send(event: FormEvent) {
     event.preventDefault();
+    if (checking !== null && checking === store) {
+      setHeldAsked(true);
+      return;
+    }
     if (controller.current) return;
     if (directWorkbookFilter) {
       if (files.length) {
@@ -247,12 +288,15 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     }
     const question = input.trim() || (files.length ? "Résume les fichiers joints." : "");
     if (!question || !ready || !textSettings) return;
-    // Entrée sends whatever the send button says: the affaire's conversation must be there to receive the question.
+    // Entrée sends whatever the send button says: the affaire's conversation must be there to receive the question. A
+    // read that failed is said in the conversation, with « Réessayer »; a read under way, by the field's alert alone.
     const why = held();
     if (why) {
-      if (threads.failure) setExpanded(true);
-      else setError(why);
-      setAnnouncement(why);
+      if (why === STILL_READING) setHeldAsked(true);
+      else {
+        setExpanded(true);
+        setAnnouncement(why);
+      }
       return;
     }
     await runTurn(question, textSettings);
@@ -275,7 +319,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     const why = toolSignal ? null : held();
     if (why) return { erreur: why };
     const home = store;
-    const here = () => shownStore.current === home;
+    const here = () => alive.current && shownStore.current === home;
     const request = new AbortController();
     controller.current = request;
     const signal = toolSignal ? AbortSignal.any([request.signal, toolSignal]) : request.signal;
@@ -296,7 +340,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
       setInput("");
       setFiles([]);
     }
-    setDraft({ text: "", activity: [], running: null });
+    setDraft({ of: home, text: "", activity: [], running: null });
     setError(null);
     setFailure(null);
     setNotice(null);
@@ -346,8 +390,9 @@ export default function AssistantConversation({ context, userId, tenantId, visib
         const message = body?.error?.message ?? "La question n’a pas pu être envoyée.";
         const code = body?.error?.code ?? "AI_FAILED";
         restoreDraft();
-        // The conversation was deleted in another tab: the question was not saved; a new conversation receives it.
-        if (response.status === 404 && target?.threadId) {
+        // The conversation was deleted in another tab, as the server's code says: the question was not saved; a new
+        // conversation receives it. Any other refusal (the page's estimate no longer found) says what it is.
+        if (code === ASSISTANT_THREAD_NOT_FOUND && target?.threadId) {
           if (here()) {
             keepNotice.current = true;
             setNotice(GONE);
@@ -379,14 +424,14 @@ export default function AssistantConversation({ context, userId, tenantId, visib
           if (part.thread && here()) threads.started(part.thread);
         } else if (part.type === "text") {
           written += part.delta;
-          setDraft({ text: written, activity, running: null });
+          setDraft({ of: home, text: written, activity, running: null });
         } else if (part.type === "tool_started") {
           running.set(part.callId, { name: part.name, activity: part.activity });
-          setDraft({ text: written, activity, running: part.activity });
+          setDraft({ of: home, text: written, activity, running: part.activity });
         } else if (part.type === "tool_finished") {
           const tool = running.get(part.callId);
           if (tool) activity = [...activity, { ...tool, ok: part.ok }];
-          setDraft({ text: written, activity, running: null });
+          setDraft({ of: home, text: written, activity, running: null });
         } else if (part.type === "workflow") {
           // A preview the screen refuses (another one waits for the member) leaves the answer running.
           const preview = voiceWorkflowEventSchema.safeParse(part);
@@ -410,7 +455,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
           const refused = part.error?.message ?? (ceiling ? ASSISTANT_CEILING_MESSAGE : null);
           if (part.error) fail({ ...part.error, retryable: true });
           // Said once, as it arrives: the answer itself, or why there is none.
-          else if (here()) setAnnouncement(refused ?? (answer.trim() || "Réponse terminée."));
+          else if (here()) setAnnouncement(refused ?? (answerReading(answer).trim() || "Réponse terminée."));
           if (here()) onAnswered?.();
           outcome = refused ? { erreur: refused } : answer.trim()
             ? { reponse: answer.slice(0, MESSAGE_TEXT_MAX), liens: part.sources ?? [] }
@@ -422,13 +467,26 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     } catch {
       const stopped = signal.aborted;
       if (!finished) keep(stopped ? "interrupted" : "failed");
-      // Before the server said it had the question, it may have saved it all the same: the conversation says so, and
-      // the draft goes back to the composer only if the question is not there.
+      // Before the server said it had the question, it may have saved it all the same. The conversation looks for it
+      // and says so, no answer being written meanwhile (nothing to stop), for a bounded time; the draft goes back to the
+      // composer if the question is not there, or with a word when that cannot be told.
       if (!accepted && target && here()) {
+        setDraft(null);
+        setChecking(home);
+        setAnnouncement(CHECKING);
         const found = await findSavedQuestion({ threadId: target.threadId, question, known, before: listed, reload: threads.reload });
+        setChecking((current) => current === home ? null : current);
+        if (found === "unknown") {
+          restoreDraft();
+          fail({ code: "AI_FAILED", message: MAYBE_SAVED, retryable: false });
+          return { erreur: MAYBE_SAVED };
+        }
         if (found && here()) {
+          const savedId = found.messages.findLast(({ role }) => role === "user")!.id;
           if (!target.threadId) threads.started(found.thread);
-          messagesStore.remember(found.messages.findLast(({ role }) => role === "user")!.id, { fileNames });
+          messagesStore.remember(savedId, { fileNames });
+          // What was drawn after the question while it was sent keeps its place under it.
+          cards.rename(questionId, savedId);
           messagesStore.replace(home, found.messages, target.projectId);
           if (!stopped) fail({ code: "AI_FAILED", message: SENT_UNANSWERED, retryable: true });
           else setAnnouncement("Réponse interrompue.");
@@ -444,7 +502,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     } finally {
       controller.current = null;
       setDraft(null);
-      if (target) threads.refresh();
+      if (target && alive.current) threads.refresh();
     }
   }
 
@@ -474,13 +532,19 @@ export default function AssistantConversation({ context, userId, tenantId, visib
       ...(templateEditor ? { itemTemplateEditor: templateEditor } : {}),
     };
   };
-  const pending = draft !== null;
+  const shownDraft = draft?.of === store ? draft : null;
+  const pending = shownDraft !== null;
+  const checkingHere = checking !== null && checking === store;
   const loading = messagesStore.loading;
-  const canAsk = ready && !pending && !voice.active && held() === null;
+  const holding = held();
+  const canAsk = ready && !pending && !voice.active && holding === null;
+  // Said once by the field's alert, and gone when the read or the check ends.
+  const heldSaid = heldAsked && (holding === STILL_READING || holding === CHECKING) ? holding : null;
+  if (heldAsked && !heldSaid) setHeldAsked(false);
   const lastQuestion = messages.findLast((message) => message.role === "user") ?? null;
   // A voice answer is shown for the page only: retrying follows the conversation's own last message.
   const lastMessage = messages.filter((message) => !message.voice).at(-1);
-  const canRetry = !pending && !loading && !voice.active && lastQuestion !== null && (failure
+  const canRetry = !pending && !checkingHere && !loading && !voice.active && lastQuestion !== null && (failure
     ? failure.retryable
     : lastMessage?.role === "user" || lastMessage?.status === "failed" || lastMessage?.status === "interrupted");
   function retry() {
@@ -508,7 +572,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const forced = covered || Boolean(interaction?.materialCardOpen);
   const full = forced || expanded;
   const items = conversationItems({
-    messages, cards: cards.items({ canAsk, askAside }), full, failed: Boolean(failure), retried: canRetry ? lastQuestion : null,
+    messages, cards: cards.items({ canAsk, askAside }), full, failed: Boolean(failure),
     workbook: workbookAction?.snapshot === workbookSnapshot ? workbookAction : null, onWorkbookExclusion,
   });
   // While the voice speaks, the conversation keeps only its latest answer or card.
@@ -518,10 +582,11 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     ?? (messagesStore.failure ? { code: "LOAD_FAILED", message: messagesStore.failure, retryable: false, reread: messagesStore.retry } : null)
     ?? (threads.failure ? { code: "LOAD_FAILED", message: threads.failure, retryable: false, reread: threads.refresh } : null);
   // One question shows the last written answer, unless one is being written: then its reading, then its words.
-  const compactKey = full || draft ? null : shownItems.findLast((item) => item.answer)?.key ?? null;
+  const compactKey = full || shownDraft ? null : shownItems.findLast((item) => item.answer)?.key ?? null;
   const visibleItems = full ? shownItems : shownItems.filter(({ key }) => key === compactKey);
   const voiceReading = voice.activities.at(-1);
-  const empty = !visibleItems.length && !draft && !loading && !failureShown && !notice && !voiceReading && !interaction?.materialCardOpen && !canRetry;
+  const empty = !visibleItems.length && !shownDraft && !checkingHere && !loading && !failureShown && !notice && !voiceReading
+    && !interaction?.materialCardOpen && !canRetry;
 
   // Folded, then opened again: on one question, or on the whole conversation when its last thing is a card in progress.
   if (wasVisible !== visible) {
@@ -535,14 +600,31 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     setSeenAnchor(cards.anchor);
     if (holdsCard(cards.anchor)) setExpanded(true);
   }
+  // A failure opens the whole conversation and is said once, as it comes: a turn's, a deletion's, a read's.
   const [seenFailure, setSeenFailure] = useState(failureShown?.message ?? null);
   if (seenFailure !== (failureShown?.message ?? null)) {
     setSeenFailure(failureShown?.message ?? null);
-    if (failureShown) setExpanded(true);
+    if (failureShown) {
+      setExpanded(true);
+      setAnnouncement(failureShown.message);
+    }
   }
   useEffect(() => {
     if (shown && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [shown, full, messages, cards.anchor, draft, failure, voice.active, voice.activities]);
+  useEffect(() => {
+    const before = chipCards.current;
+    if (!before) return;
+    if (!chipRow.current?.contains(document.activeElement)) {
+      chipCards.current = null;
+      return;
+    }
+    const brought = [...scroller.current?.querySelectorAll(CARD) ?? []].findLast((card) => !before.has(card));
+    const title = brought?.querySelector<HTMLElement>("h3");
+    if (!title) return;
+    chipCards.current = null;
+    title.focus({ preventScroll: true });
+  }, [cards.anchor]);
 
   const problem = directWorkbookFilter ? "Filtre direct sur le fichier Excel."
     : options ? ready ? null : "Choisissez une source et un modèle disponibles dans Réglages IA."
@@ -556,7 +638,15 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   // A tool screen's sheet under 64rem holds the frame's cap and no more: once the conversation shows something, the
   // page's actions (« avant la première question ») and the source's line leave it to the answer and the field; a new
   // conversation brings them back, and a problem with the source is still said.
-  const spare = docked && Boolean(narrow) && (shownItems.length > 0 || draft !== null);
+  const sheet = docked && Boolean(narrow);
+  const spare = sheet && (shownItems.length > 0 || pending || checkingHere);
+  // There the chips leave as soon as a chip's card is drawn: their row stays while it holds the focus, and the card the
+  // chip brought takes it, on its title, never the page's body.
+  if (inChips && voice.active) setInChips(false);
+  function runChip(kind: AssistantActionChip["kind"]) {
+    if (sheet) chipCards.current = new Set(scroller.current?.querySelectorAll(CARD) ?? []);
+    cards.run(kind);
+  }
 
   return (
     <div hidden={!visible} className="flex min-h-0 min-w-0 flex-col">
@@ -579,11 +669,12 @@ export default function AssistantConversation({ context, userId, tenantId, visib
           {shownItems.map((item) => (
             <div key={item.key} hidden={!full && item.key !== compactKey} className="flex min-w-0 flex-col">{item.node}</div>
           ))}
-          {draft && !voice.active ? <div className="flex min-w-0 flex-col gap-1 px-2" data-testid="assistant-draft">
-            {draft.text ? <AnswerText text={draft.text} streaming projectId={saved?.projectId} verified={false}
+          {shownDraft && !voice.active ? <div className="flex min-w-0 flex-col gap-1 px-2" data-testid="assistant-draft">
+            {shownDraft.text ? <AnswerText text={shownDraft.text} streaming projectId={saved?.projectId} verified={false}
               className={full ? undefined : "line-clamp-4"} /> : null}
-            {draft.running ? <ReadingLine text={draft.running + "…"} /> : draft.text ? null : <ReadingLine text="L’assistant répond…" />}
+            {shownDraft.running ? <ReadingLine text={shownDraft.running + "…"} /> : shownDraft.text ? null : <ReadingLine text="L’assistant répond…" />}
           </div> : null}
+          {checkingHere ? <div className="px-2"><ReadingLine text={CHECKING} /></div> : null}
           {voiceReading ? <div className="px-2"><ReadingLine text={voiceReading} /></div> : null}
           {failureShown && !voice.active ? (
             // Said once by the status above: here it is read where it stands, not announced again.
@@ -600,20 +691,29 @@ export default function AssistantConversation({ context, userId, tenantId, visib
             <Button type="button" variant="outline" size="sm" onClick={failureShown.reread} data-testid="assistant-reread" className="self-start max-lg:h-11">
               Réessayer
             </Button>
-          ) : canRetry ? (
+          ) : canRetry ? <>
+            {/* Beside the button, whatever the conversation shows: a retry asks again without the question's files. */}
+            {lastQuestion?.fileNames?.length ? <p className="m-0 px-2 text-xs text-(--workbook-composer-muted)" data-testid="assistant-retry-files">
+              {RETRY_WITHOUT_FILES}
+            </p> : null}
             <Button type="button" variant="outline" size="sm" disabled={!ready} onClick={retry} data-testid="assistant-retry" className="self-start max-lg:h-11">
               Réessayer
             </Button>
-          ) : null}
+          </> : null}
           <div ref={materialCardSlot} className="empty:hidden" />
         </div>
-        {voice.active || spare ? null : <AssistantActionChips chips={cards.chips} onAction={cards.run} busy={cards.busy} />}
+        {voice.active || (spare && !inChips) ? null : (
+          <div ref={chipRow} className="contents" onFocus={() => setInChips(true)}
+            onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setInChips(false); }}>
+            <AssistantActionChips chips={cards.chips} onAction={runChip} busy={cards.busy} />
+          </div>
+        )}
         {voice.bar}
         <AssistantComposer voice={voice} label={label.label} onRemoveLabel={label.remove} restorable={label.restorable?.label ?? null}
           onRestoreLabel={label.restore} labelButtonRef={label.labelButton}
           input={input} onInput={setInput} inputRef={inputRef} placeholder={placeholder}
           files={files} onAddFiles={addFiles} onRemoveFile={(index) => { setFiles((current) => current.filter((_, position) => position !== index)); setError(null); }}
-          error={error} pending={pending} canSend={directWorkbookFilter || (canAsk && Boolean(input.trim() || files.length))}
+          error={error ?? heldSaid} pending={pending} canSend={directWorkbookFilter || (canAsk && Boolean(input.trim() || files.length))}
           onSubmit={(event) => void send(event)} onStop={() => controller.current?.abort()} droppable={() => !controller.current}
           source={source} problem={problem} statusLine={!spare} />
       </div>

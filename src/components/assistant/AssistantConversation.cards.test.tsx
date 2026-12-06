@@ -114,8 +114,11 @@ let cache = new Map();
 beforeEach(() => {
   cache = new Map();
   vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: options });
-  vi.mocked(loadAssistantConversations).mockImplementation(async (context) => ({ ok: true, data:
-    (context as { kind: string }).kind === "estimate" || (context as { kind: string }).kind === "project" ? { projectId: affaireId, threads: [] } : null }));
+  // The server names the page's own affaire, and the estimate's.
+  vi.mocked(loadAssistantConversations).mockImplementation(async (context) => {
+    const page = context as { kind: string; projectId?: string };
+    return { ok: true, data: page.kind === "estimate" || page.kind === "project" ? { projectId: page.projectId ?? affaireId, threads: [] } : null };
+  });
   // A response is read once: each question gets its own.
   ask.mockImplementation(async () => new Response(`data: ${JSON.stringify({ type: "done", message: { content: "Le CCTP demande un calorifuge.", status: "complete" } })}\n\n`));
   vi.stubGlobal("fetch", ask);

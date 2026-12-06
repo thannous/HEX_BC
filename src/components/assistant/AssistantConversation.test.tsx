@@ -321,14 +321,17 @@ describe("the affaire's conversation", () => {
     let resolve: (value: Awaited<ReturnType<typeof loadAssistantConversations>>) => void = () => {};
     vi.mocked(loadAssistantConversations).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
     render(<Conversation context={{ kind: "estimate", versionId }} />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeEnabled());
+    await waitFor(() => expect(loadAssistantAiOptions).toHaveBeenCalled());
     await userEvent.setup().type(field(), "Total ?");
+    // The voice is held as the field is.
+    expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Envoyer" })).toBeDisabled();
     expect(screen.queryByTestId("assistant-context-chip")).toHaveTextContent("Ligne · Tube cuivre 42×1,5");
     expect(screen.queryByRole("button", { name: "Retirer Ce devis du message" })).not.toBeInTheDocument();
     await act(async () => resolve({ ok: false, message: "Devis introuvable." }));
     expect(await screen.findByTestId("assistant-error")).toHaveTextContent("Devis introuvable.");
     expect(screen.getByRole("button", { name: "Envoyer" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Démarrer la voix" })).toBeDisabled();
   });
 });
 

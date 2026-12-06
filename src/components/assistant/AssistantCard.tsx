@@ -22,7 +22,7 @@ export function AssistantCard({ label, meta, position, title, titleRef, summary,
   position?: ReactNode;
   /** A string stays on one line, its whole text in its title. */
   title: ReactNode;
-  /** Makes the title focusable, for a card whose action removed the control that had the focus. */
+  /** The title, for a card whose action removed the control that had the focus. */
   titleRef?: Ref<HTMLHeadingElement>;
   /** The muted sentence under the title: the lot, the quantity, the number of lines. */
   summary?: ReactNode;
@@ -41,7 +41,8 @@ export function AssistantCard({ label, meta, position, title, titleRef, summary,
             {meta}{position ? <>{" "}<span className="typo-data ms-auto font-normal normal-case tracking-normal">{position}</span></> : null}
           </p>
         ) : null}
-        <h3 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="m-0 min-w-0 break-words text-sm font-semibold outline-none">
+        {/* Focusable by script only: the focus comes here when what had it leaves (a chip row, a « Suivant »). */}
+        <h3 ref={titleRef} tabIndex={-1} className="m-0 min-w-0 break-words text-sm font-semibold outline-none">
           {typeof title === "string" ? <OneLine>{title}</OneLine> : title}
         </h3>
         {summary ? <p className="m-0 min-w-0 break-words text-(--workbook-composer-muted)">{summary}</p> : null}

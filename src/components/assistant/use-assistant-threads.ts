@@ -31,6 +31,11 @@ export type AssistantThreads = {
   resolving: boolean;
   /** Its conversations, most recent first. */
   threads: AssistantThread[];
+  /**
+   * The affaire's conversations are read and not being read again: a question leaves only then, since a send that fails
+   * before the server answers looks for the conversation it opened among those that were not there.
+   */
+  listed: boolean;
   /** Why the page's affaire or its conversations could not be read. */
   failure: string | null;
   threadId: string | null;
@@ -111,6 +116,7 @@ export function useAssistantThreads({ userId, tenantId, context }: {
     projectId,
     resolving: resolved === undefined,
     threads: read && read.projectId === projectId ? read.threads : [],
+    listed: !projectId || (read?.projectId === projectId && !list.isValidating),
     failure,
     threadId: shown?.threadId ?? null,
     key: shown?.key ?? FIRST,
@@ -127,7 +133,8 @@ export function useAssistantThreads({ userId, tenantId, context }: {
     },
     async remove(threadId) {
       const removed = await removeAssistantThread(threadId).catch(() => ({ ok: false as const, message: CONNECTION_FAILED }));
-      // Deleted meanwhile in another tab: it is gone, as asked.
+      // Deleted meanwhile in another tab: it is gone, as asked. Any other refusal (an archived affaire, the assistant
+      // switched off) says what it is, the conversation still listed.
       if (!removed.ok && !("gone" in removed && removed.gone)) return { ok: false, message: removed.message };
       if (shown?.threadId === threadId) select(null);
       void list.mutate();
