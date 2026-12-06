@@ -5,7 +5,7 @@ import { CAD_PATH_COMPOUND, CAD_PATH_FILLED, cadOpenGates, type CadDrawing } fro
 import { cadPdfPath, pdfColor, pdfNumber as n } from "./pdf-operators";
 import { IDENTITY } from "./geometry";
 import { visibleCadPath } from "./layout-visibility";
-import { CAD_PLOT_LIMITS, CadPlotError, type CadPlot, type CadPlotOptions } from "./plot";
+import { CAD_PLOT_LIMITS, CadPlotError, type CadPlot, type CadPlotOptions } from "./plot-contracts";
 import { CAD_CAP_HEIGHT, CAD_LINE_SPACING, cadFirstBaseline, cadTextLines } from "./text-layout";
 
 /** Repeated views of a large model must share the same bounded worker budget as their PDF. */

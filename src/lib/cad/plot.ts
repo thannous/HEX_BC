@@ -11,6 +11,9 @@ import { cadPdfPath, pdfColor as colorOps } from "./pdf-operators";
 import { CAD_PLOT_DENOMINATORS } from "./plot-scales";
 import { CAD_CAP_HEIGHT as CAP_HEIGHT, CAD_LINE_SPACING as LINE_SPACING, cadFirstBaseline, cadTextLines } from "./text-layout";
 
+import { CAD_PLOT_LIMITS, CadPlotError, type CadPlotOptions, type CadPlot } from "./plot-contracts";
+export { CAD_PLOT_LIMITS, CadPlotError, type CadPlotErrorReason, type CadPlotOptions, type CadPlot } from "./plot-contracts";
+
 const MM_PER_POINT = 25.4 / 72;
 /** Scales tried in turn when none is asked for nor announced by the drawing. */
 const FIT_DENOMINATORS = [20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
@@ -21,49 +24,6 @@ const HATCH_KIND = 6;
 // The words the métré takes for a scale label, and the scale that follows them.
 const SCALE_LABEL = /[ée]chelle|\bscale\b|\bech\b/i;
 const SCALE_VALUE = /(?:^|[^\d/])1\s*[/:]\s*(\d{1,4})(?![\d/])/g;
-
-/** `maxSheetMm` is the longest side a PDF page can have (14 400 points). */
-export const CAD_PLOT_LIMITS = { maxTexts: 40_000, maxBytes: 50 * 1024 * 1024, maxSheetMm: 5080 };
-
-export type CadPlotErrorReason = "truncated" | "unknown_unit" | "invalid_denominator" | "empty" | "does_not_fit" | "too_large" | "unsupported_layout" | "layout_limit";
-
-export class CadPlotError extends Error {
-  constructor(readonly reason: CadPlotErrorReason) {
-    super(`CAD plot refused: ${reason}`);
-    this.name = "CadPlotError";
-  }
-}
-
-export type CadPlotOptions = {
-  /** One native paper tab per PDF page, in the file's tab order. */
-  layouts?: string[];
-  /** Layers plotted, by layer index; the layers the file shows when left out. */
-  shown?: readonly boolean[];
-  /** Unit picked by the user; the unit of the file when left out. */
-  metresPerUnit?: number | null;
-  /** Scale asked for, 50 for 1/50. */
-  denominator?: number;
-  title?: string;
-  /** Date written in the file; none when left out, so that a drawing always gives the same file. */
-  date?: Date;
-  limits?: Partial<typeof CAD_PLOT_LIMITS>;
-};
-
-export type CadPlot = {
-  bytes: Uint8Array;
-  denominator: number | null;
-  /** Where the scale comes from: asked for, announced by a text of the drawing, or the first that fits A0. */
-  scaleSource: "requested" | "drawing" | "fit" | "layout";
-  layoutPages?: { name: string; sheet: [number, number]; scales: number[] }[];
-  /** Scales the texts of the drawing announce and the plot does not follow: the métré will ask which one holds. */
-  otherScales: number[];
-  sheet_mm: [number, number];
-  /** Names of the layers plotted, each a layer of the PDF. */
-  layers: string[];
-  paths: number;
-  texts: number;
-  omitted: { hatches: number; texts: number };
-};
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
 type TextLine = { text: number; hex: string; dx: number; dy: number };
