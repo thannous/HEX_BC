@@ -91,6 +91,10 @@ describe("Détail du poste", () => {
 
     await browser.back();
     await expect(post(unlocated)).toBeFocused();
+    // The return then writes its line into the address, and the table reads that page: the keyboard stays on the line.
+    await expect(ui.locator(`[data-testid="poste-${seeded.items[unlocated]}"]`)).toHaveAttribute("aria-current", "true");
+    expect(await query()).toMatchObject({ posteFocus: seeded.items[unlocated], posteSection: "Plomberie" });
+    await expect(post(unlocated)).toBeFocused();
     await post(notFound).click();
     await expect(screen.getByTestId("poste-detail-not-found")).toHaveText("Non trouvé sur les pages cherchées : 2, 7. Aucun repère n’est proposé.");
     await expect(screen.getByRole("img", `${firstPlan}, page 2`, { exact: true })).toBeVisible();

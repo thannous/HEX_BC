@@ -199,6 +199,30 @@ describe("TakeoffItemTable", () => {
     expect(replace).toHaveBeenLastCalledWith("/dashboard/affaires/project/takeoff?posteSection=Plomberie&posteGap=review", { scroll: false });
   });
 
+  it("keeps a filter's lines and the keyboard on them while the line to return to is read, and never another filter's", async () => {
+    searchParams = new URLSearchParams("posteSection=Plomberie");
+    const filtered = table({ filter: { sections: ["Plomberie"] } });
+    let answer: (value: ItemTableResponse) => void = () => undefined;
+    client.fetchItemTable.mockResolvedValueOnce(filtered).mockImplementation(() => new Promise<ItemTableResponse>((resolve) => { answer = resolve; }));
+    const view = renderTable();
+    const label = within(await screen.findByRole("row", { name: /Vanne DN32/ })).getByRole("link", { name: "Vanne DN32" });
+    label.focus();
+
+    // Back from the item's detail: the address names the line, and the table reads the page that holds it.
+    searchParams = new URLSearchParams(`posteSection=Plomberie&posteFocus=${fixtureItemId(4)}`);
+    view.rerenderWith({});
+    await waitFor(() => expect(client.fetchItemTable).toHaveBeenCalledTimes(2));
+    expect(within(row("Vanne DN32")).getByRole("link", { name: "Vanne DN32" })).toHaveFocus();
+    await act(async () => answer(table({ filter: { sections: ["Plomberie"] }, focusItemId: fixtureItemId(4) })));
+    expect(within(row("Vanne DN32")).getByRole("link", { name: "Vanne DN32" })).toHaveFocus();
+
+    // Another section: its lines are awaited, the previous section's are not shown under it.
+    searchParams = new URLSearchParams("posteSection=Postes%20ajout%C3%A9s");
+    view.rerenderWith({});
+    expect(await screen.findByText("Chargement des postes…")).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Postes du métré" })).toBeNull();
+  });
+
   it("shows a reader every item with its state, its partial total and its coverage, without any gesture", async () => {
     client.fetchItemTable.mockResolvedValue(table({ canReview: false }));
     renderTable();

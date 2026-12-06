@@ -106,8 +106,11 @@ type Draft = { quantity: string; unit: string; needsRead?: boolean };
 type Notice = { tone: "success" | "info" | "danger"; text: string };
 
 // The list's DPGF quantities decide its DPGF columns, whatever the page in view holds.
-const fetchTable = ([, , projectId, address]: readonly [string, string, string, ItemTableAddress]) =>
-  fetchItemTable(projectId, address, false, { includeDpgfReference: true });
+/** The lines an address asks for, whatever the line it returns to and the page that holds it. */
+const linesAsked = ({ scope, filter, limit }: ItemTableAddress) => JSON.stringify([scope, filter, limit]);
+// The answer says which lines it was read for: kept under the next read, it is known as this view's or another's.
+const fetchTable = async ([, , projectId, address]: readonly [string, string, string, ItemTableAddress]) =>
+  ({ ...await fetchItemTable(projectId, address, false, { includeDpgfReference: true }), readFor: linesAsked(address) });
 
 function scopeLabel(scope: ItemTableScope, plans: Array<{ key: string; name: string }>) {
   if (scope.kind === "affaire") return "Portée : toute l’affaire";
@@ -204,7 +207,10 @@ export function TakeoffItemTable({ projectId, viewerKey, signature }: {
     : null, fetchTable, { shouldRetryOnError: false });
   const data = result ?? recovery;
   const usingNewFilters = address.filter.gap || address.filter.sections?.length || result?.filter.gap || result?.filter.sections?.length;
-  const showResults = !usingNewFilters || (!error && !isLoading);
+  // Under a gap or section filter, another filter's lines are never shown while this one is read. A read that only
+  // moves the line to return to, or the page, asks for the same lines: they stay, and the keyboard on them.
+  const sameLines = result?.readFor === linesAsked(address);
+  const showResults = !usingNewFilters || (!error && (!isLoading || sameLines));
 
   const findRead = useSWR(data?.list ? ["unlisted-finds",viewerKey,projectId] : null,
     () => fetchUnlistedFinds(projectId), { shouldRetryOnError: false });
