@@ -21,7 +21,7 @@ export async function inspectPlanExport(files: File[]) {
   function add(rawPath: string, size: number, read: () => Promise<File>) {
     total += size;
     if (total > MAX_EXPORT_BYTES) throw new Error(sizeError);
-    const path = rawPath.normalize("NFC");
+    const path = rawPath.replaceAll("\\", "/").normalize("NFC");
     if (!isPlanExportPath(path)) throw new Error("Un chemin du lot est invalide. Vérifiez le dossier exporté.");
     if (path.split("/").some(part => part.startsWith(".") || part === "__MACOSX")) return;
     if (!isPlanExportDrawing(path) && !/\.xlsx$/i.test(path)) return;
@@ -41,7 +41,7 @@ export async function inspectPlanExport(files: File[]) {
         const limit = /\.xlsx$/i.test(path) ? MAX_REGISTER_BYTES : AFFAIRE_INTAKE_MAX_FILE_SIZE_BYTES;
         const data = await zip.read(path, limit);
         if (!data) throw new Error(`Lecture impossible pour « ${path} ». Vérifiez la taille et l’intégrité du fichier.`);
-        return new File([new Uint8Array(data)], path.split("/").at(-1)!, {
+        return new File([new Uint8Array(data)], path.split(/[/\\]/).at(-1)!, {
           type: /\.pdf$/i.test(path) ? "application/pdf" : "application/octet-stream",
         });
       });
@@ -61,9 +61,10 @@ export async function inspectPlanExport(files: File[]) {
 export function groupPlanRepresentations(drawings: PlanExportFile[], metadata: ReadonlyMap<string, { sheetNumber?: string; declaredRevision?: string }>) {
   const normalize = (value: string) => value.normalize("NFC").toLowerCase();
   const hints = new Map<string, { numbers: Set<string>; revisions: Set<string> }>();
+  const scopeOf = (path: string) => normalize(path.split("/").slice(0, -1).filter(part => !/^(?:pdf|dwg|dxf|cad|cao)$/i.test(part)).join("/"));
   const stemOf = (path: string) => normalize(path.split("/").at(-1)!.replace(/\.[^.]+$/, ""));
   for (const [path, row] of metadata) {
-    const stem = stemOf(path);
+    const stem = JSON.stringify([scopeOf(path), stemOf(path)]);
     const hint = hints.get(stem) ?? { numbers: new Set<string>(), revisions: new Set<string>() };
     if (row.sheetNumber) hint.numbers.add(normalize(row.sheetNumber));
     if (row.declaredRevision) hint.revisions.add(normalize(row.declaredRevision));
@@ -74,18 +75,15 @@ export function groupPlanRepresentations(drawings: PlanExportFile[], metadata: R
   for (const drawing of drawings) {
     const row = metadata.get(drawing.path);
     const stem = stemOf(drawing.path);
-    const hint = hints.get(stem);
-    const key = normalize(JSON.stringify([row?.sheetNumber || unique(hint?.numbers) || stem, row?.declaredRevision || unique(hint?.revisions) || ""]));
+    const scope = scopeOf(drawing.path);
+    const hint = hints.get(JSON.stringify([scope, stem]));
+    const key = normalize(JSON.stringify([scope, row?.sheetNumber || unique(hint?.numbers) || stem, row?.declaredRevision || unique(hint?.revisions) || ""]));
     const group = groups.get(key) ?? [];
     group.push(drawing);
     groups.set(key, group);
   }
   return [...groups.values()].flatMap(group => {
     const formats = new Set(group.map(file => file.path.split(".").at(-1)!.toLowerCase()));
-    if (formats.size === 1) return group.map(file => [file]);
-    if (formats.size === group.length) return [group];
-    // Two buildings may each have a Plan.pdf and a Plan.dwg.
-    const byFolder = Map.groupBy(group, file => normalize(file.path.split("/").slice(0, -1).filter(part => !/^(?:pdf|dwg|dxf|cad|cao)$/i.test(part)).join("/")));
-    return [...byFolder.values()];
+    return formats.size > 1 ? [group] : group.map(file => [file]);
   });
 }

@@ -28,6 +28,7 @@ describe("plan export originals", () => {
     const paths = ["A/PDF/Plan.pdf", "A/DWG/Plan.dwg", "B/PDF/Plan.pdf", "B/DWG/Plan.dwg"];
     const { drawings } = await inspectPlanExport(paths.map(drawing));
     expect(groupPlanRepresentations(drawings, new Map()).map(group => group.map(d => d.path))).toEqual([paths.slice(0, 2), paths.slice(2)]);
+    expect(groupPlanRepresentations([drawings[0], drawings[3]], new Map())).toEqual([[drawings[0]], [drawings[3]]]);
   });
   it("does not infer a Box row from an ambiguous basename or a conflicting explicit folder", () => {
     const paths = ["Export/A/Plan.pdf", "Export/B/Plan.pdf"];

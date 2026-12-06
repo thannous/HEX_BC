@@ -30,7 +30,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
 import { IntakePlanRevision } from "./IntakePlanRevision";
-import { PLAN_EXPORT_SOURCES } from "@/lib/affaires/plan-export-origin";
+import { PLAN_EXPORT_SOURCES, isPlanExportDrawing } from "@/lib/affaires/plan-export-origin";
+import { PlanExportProvenance } from "./PlanExportProvenance";
 
 export type IntakeDocumentData = {
   documentId: string;
@@ -190,8 +191,6 @@ export function IntakeDocumentCard({
 
   const meta = doc.extractedMetadata;
   const origin = meta.planOrigin;
-  const titleRevision = meta.planRevisionProof?.source === "title_block" && !meta.planRevisionProof.indexSource
-    ? meta.planRevisionProof.identity.revision : null;
   const revision = doc.planRevisionNotice;
   const revisionNotice = revision ? <IntakePlanRevision projectId={projectId} notice={revision} impacts={doc.planRevisionImpacts} /> : null;
   const proposal = meta.aiCategoryProposal;
@@ -258,16 +257,8 @@ export function IntakeDocumentCard({
               {doc.fileName}
             </p>
             {revisionNotice}
-            {origin && <div className="mt-1 break-all text-xs text-muted-foreground">
-              <p>Origine déclarée · {PLAN_EXPORT_SOURCES[origin.source]}</p>
-              <p>{origin.relativePath}</p>
-              {origin.sheetNumber && <p>Numéro de plan · {origin.sheetNumber}</p>}
-              {origin.daluxVersion && <p>Version Dalux · {origin.daluxVersion}</p>}
-              {origin.declaredRevision && <p>Indice de la liste · {origin.declaredRevision}</p>}
-              {titleRevision && <p>Indice au cartouche · {titleRevision}</p>}
-              {origin.declaredRevision && titleRevision && origin.declaredRevision.toUpperCase() !== titleRevision.toUpperCase() &&
-                <p className="text-warning">Vérifiez l’indice avant le métré. La liste et le cartouche indiquent des indices différents.</p>}
-            </div>}
+            {isPlanExportDrawing(doc.fileName) && !doc.driveSource && <PlanExportProvenance key={doc.documentId} projectId={projectId}
+              documentId={doc.documentId} origin={origin} proof={meta.planRevisionProof} />}
 
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {waiting ? <Badge variant="neutral">{AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL}</Badge> : isProcessing ? (

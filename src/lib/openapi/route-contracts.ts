@@ -698,7 +698,7 @@ const administrationContracts: RouteContract[] = [
       description: "Fichier unique `file` ou lot `files` (maximum 20 fichiers et 100 Mo cumulés). Le champ facultatif `planOrigins` conserve la provenance déclarée pour chaque plan.",
       contentType: "multipart/form-data",
     },
-    success: [{ status: "201", description: "Résultat par fichier. Un contenu identique déjà présent ou en cours d’ajout dans cette affaire est refusé sans nouvelle copie (status rejected, rejectionReason explicite, documentId existant). Le nom seul ne définit pas un doublon. Les liens Drive gardent leur identité fournisseur." }],
+    success: [{ status: "201", description: "Résultat par fichier. Un contenu identique déjà présent ou en cours d’ajout dans cette affaire est refusé sans nouvelle copie (status rejected, rejectionReason explicite, documentId existant). Pour un plan avec provenance, la livraison est inscrite dans l’historique de l’original. Le nom seul ne définit pas un doublon. Les liens Drive gardent leur identité fournisseur." }],
   },
   {
     id: "delete-affaire",

@@ -163,14 +163,21 @@ export async function createAffaireIntakeUpload(
     });
 
     const contentSha256 = validation.valid ? await hashIntakeContent(file) : null;
-    const rejectDuplicate = (duplicate: { documentId: string; message: string }) => {
+    const rejectDuplicate = async (duplicate: { documentId: string; message: string }) => {
+      if (planOrigin) {
+        await insertAffaireIntakeEvent({
+          supabase: context.supabase, uploadId: upload.id, documentId: duplicate.documentId, actorUserId: context.userId,
+          eventType: "document.rejected", reason: duplicate.message, required: true,
+          afterPayload: { duplicate_plan_export: true, plan_origin: planOrigin, content_sha256: contentSha256 },
+        });
+      }
       responses.push({ documentId: duplicate.documentId, fileName: file.name, mimeType, sizeBytes: file.size,
         status: "rejected", rejectionReason: duplicate.message });
     };
     if (contentSha256) {
       const duplicate = await releaseInterruptedAndFindDuplicateIntakeDocument({ context, project }, contentSha256, file.size);
       if (duplicate) {
-        rejectDuplicate(duplicate);
+        await rejectDuplicate(duplicate);
         continue;
       }
     }
@@ -203,7 +210,7 @@ export async function createAffaireIntakeUpload(
       if (contentSha256 && isRecord(insertError) && insertError.code === "23505") {
         const duplicate = await releaseInterruptedAndFindDuplicateIntakeDocument({ context, project }, contentSha256, file.size);
         if (duplicate) {
-          rejectDuplicate(duplicate);
+          await rejectDuplicate(duplicate);
           continue;
         }
       }

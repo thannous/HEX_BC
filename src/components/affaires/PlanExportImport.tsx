@@ -15,6 +15,36 @@ const message = (error: unknown) => error instanceof Error ? error.message : "Im
 const rowLabel = (row: DaluxFileListRow) => [row.folder, row.name, row.sheetNumber,
   row.daluxVersion && `Version Dalux ${row.daluxVersion}`, row.declaredRevision && `Indice ${row.declaredRevision}`].filter(Boolean).join(" · ");
 
+function DaluxRowChoice({ path, options, value, onChange }: {
+  path: string; options: DaluxFileListRow[]; value?: string; onChange: (choice: string) => void;
+}) {
+  const id = useId();
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const pageSize = 25;
+  const found = useMemo(() => options.map((row, i) => ({ index: String(i), label: rowLabel(row) }))
+    .filter(row => row.label.toLowerCase().includes(query.trim().toLowerCase())), [options, query]);
+  const visible = found.slice(page * pageSize, (page + 1) * pageSize);
+  return <div className="ml-5 space-y-1">
+    {options.length > pageSize && <>
+      <label htmlFor={id + "-search"}>Rechercher un chemin ou une version</label>
+      <input id={id + "-search"} type="search" className={inputClass} value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} />
+    </>}
+    <label className="block" htmlFor={id}>Ligne de la liste à associer à {path}</label>
+    <select id={id} className={inputClass} value={value ?? ""} onChange={event => onChange(event.target.value)}>
+      <option value="" disabled>Vérifier la correspondance</option>
+      <option value="skip">Importer sans ces métadonnées</option>
+      {value && value !== "skip" && !visible.some(row => row.index === value) && <option value={value}>{rowLabel(options[Number(value)])}</option>}
+      {visible.map(row => <option key={row.index} value={row.index}>{row.label}</option>)}
+    </select>
+    {found.length > pageSize && <div className="flex items-center gap-2">
+      <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Précédent</button>
+      <span>{page + 1} / {Math.ceil(found.length / pageSize)}</span>
+      <button type="button" disabled={(page + 1) * pageSize >= found.length} onClick={() => setPage(page + 1)}>Suivant</button>
+    </div>}
+  </div>;
+}
+
 export function PlanExportImport({ disabled, onImport }: Props) {
   const id = useId();
   const [source, setSource] = useState<PlanExportSource | "">("");
@@ -76,6 +106,14 @@ export function PlanExportImport({ disabled, onImport }: Props) {
       const others = previous.filter(path => !group.some(entry => entry.path === path));
       return group.length === 1 && previous.includes(file.path) ? others : [...others, file.path];
     });
+  }
+  function associate(path: string, choice: string) {
+    setRowChoices({ ...rowChoices, [path]: choice });
+    const updated = new Map(metadata);
+    const row = matches.get(path)?.options[Number(choice)];
+    if (row) updated.set(path, row); else updated.delete(path);
+    const group = groupPlanRepresentations(inventory?.drawings ?? [], updated).find(files => files.some(file => file.path === path));
+    setSelected(current => current.filter(other => other === path || !group?.some(file => file.path === other)));
   }
   async function submit() {
     if (!source || !inventory || !selected.length || missingChoice || registerError) return;
@@ -152,16 +190,8 @@ export function PlanExportImport({ disabled, onImport }: Props) {
                   <input id={fileId} type={group.length > 1 ? "radio" : "checkbox"} name={id + "-group-" + groupIndex}
                     checked={selected.includes(entry.path)} disabled={!available} onChange={() => choose(entry, group)} />
                   <label htmlFor={fileId} className="ml-2 break-all">{entry.path}{!available && (entry.size ? " (plus de 50 Mo)" : " (fichier vide)")}</label>
-                  {match && match.options.length > 0 && !match.automatic && <div className="ml-5">
-                    <label className="block" htmlFor={fileId + "-row"}>Ligne de la liste à associer à {entry.path}</label>
-                    <select id={fileId + "-row"} className={inputClass} value={rowChoices[entry.path] ?? ""} onChange={event => {
-                      setRowChoices({ ...rowChoices, [entry.path]: event.target.value }); setSelected([]);
-                    }}>
-                      <option value="" disabled>Vérifier la correspondance</option>
-                      <option value="skip">Importer sans ces métadonnées</option>
-                      {match.options.map((option, i) => <option key={i} value={i}>{rowLabel(option)}</option>)}
-                    </select>
-                  </div>}
+                  {selected.includes(entry.path) && match && match.options.length > 0 && !match.automatic &&
+                    <DaluxRowChoice path={entry.path} options={match.options} value={rowChoices[entry.path]} onChange={choice => associate(entry.path, choice)} />}
                   {row && <p className="ml-5 break-all text-muted-foreground">{rowLabel(row)}</p>}
                 </div>;
               })}

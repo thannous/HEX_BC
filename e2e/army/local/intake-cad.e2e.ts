@@ -14,12 +14,14 @@ import { localClient } from "../takeoff/native-ui";
 armyTest("CAD06 imports the chosen Dalux plan with its export path, version and separate drawing revision", {
   session: "army", trace: "off", tags: ["critical", "intake-cad", "local"], timeout: 180_000,
 }, async ({ app, screen, browser, army }) => {
-  const ids = await createEstimateViaWizard({ app, screen, browser, army }, { projectName: `${army.runPrefix}-CAD06`, title: "Plans de consultation" }, army);
+  const ids = await createEstimateViaWizard({ app, screen, browser }, { projectName: `${army.runPrefix}-CAD06`, title: "Plans de consultation" }, army);
   const { client } = await localClient();
   const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
   await mkdir(directory, { recursive: true });
   const pdf = await PDFDocument.create();
-  pdf.addPage([600, 450]).drawText("Plan fictif P101");
+  const sheet = pdf.addPage([600, 450]);
+  sheet.drawText("N° de plan : ARC-101", { x: 485, y: 66, size: 10 });
+  sheet.drawText("Niveau : RDC\nIndice : A", { x: 420, y: 43, size: 10 });
   const bytes = await pdf.save();
   const book = utils.book_new();
   utils.book_append_sheet(book, utils.aoa_to_sheet([
@@ -54,11 +56,27 @@ armyTest("CAD06 imports the chosen Dalux plan with its export path, version and 
       source: "dalux_box", relativePath: "DCE/PDF/P101_A.pdf", daluxVersion: "7", declaredRevision: "A", sheetNumber: "P101",
     } } }]);
   const [original] = await originals();
+  const repeated = await browser.evaluate(async ({ projectId, pdfBytes }) => {
+    const body = new FormData();
+    body.append("files", new Blob([new Uint8Array(pdfBytes)], { type: "application/pdf" }), "P101_A.pdf");
+    body.append("planOrigins", JSON.stringify([{ source: "dalux_tender", importId: crypto.randomUUID(),
+      relativePath: "Consultation/P101_A.pdf", daluxVersion: "8", declaredRevision: "A" }]));
+    const response = await fetch(`/api/affaires/${projectId}/intake/files`, { method: "POST", body });
+    const result = await response.json();
+    return { status: response.status, file: result.data?.files[0] };
+  }, { projectId: ids.projectId, pdfBytes: Array.from(bytes) });
+  expect(repeated).toMatchObject({ status: 201, file: { documentId: original.id, status: "rejected" } });
+  expect(await originals()).toHaveLength(1);
   await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${original.id}#intake`);
   await screen.getByRole("button", "Détails de P101_A.pdf", { exact: true }).click();
   await expect(screen.getByText("Origine déclarée · Dalux Box", { exact: true })).toBeVisible();
   await expect(screen.getByText("Version Dalux · 7", { exact: true })).toBeVisible();
   await expect(screen.getByText("Indice de la liste · A", { exact: true })).toBeVisible();
+  await expect(screen.getByText(/La liste et le cartouche divergent/)).toBeVisible();
+  await screen.getByRole("button", "Derniers dépôts identiques", { exact: true }).click();
+  await expect(screen.getByText("Origine déclarée · Dalux Tender", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Consultation/P101_A.pdf", { exact: true })).toBeVisible();
+  await expect(screen.getByText("Version Dalux · 8", { exact: true })).toBeVisible();
   await recordEvidence(army, "cad-plan-export", { source: "Dalux Box", selected: "DCE/PDF/P101_A.pdf", daluxVersion: "7", drawingRevision: "A", storedOriginals: 1 });
 });
 

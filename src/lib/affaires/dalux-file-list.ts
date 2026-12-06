@@ -90,33 +90,43 @@ export async function readDaluxFileList(file: File): Promise<DaluxFileListRow[]>
 export function matchDaluxFiles(rows: DaluxFileListRow[], paths: string[]) {
   const nameCounts = new Map<string, number>();
   const byName = new Map<string, DaluxFileListRow[]>();
+  const byPath = new Map<string, DaluxFileListRow[]>();
+  function index(map: Map<string, DaluxFileListRow[]>, key: string, row: DaluxFileListRow) {
+    const list = map.get(key);
+    if (list) list.push(row); else map.set(key, [row]);
+  }
   for (const path of paths) {
     const name = normalize(path.split("/").at(-1)!);
     nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
   }
   for (const row of rows) {
     const name = normalize(row.name);
-    const list = byName.get(name) ?? [];
-    list.push(row);
-    byName.set(name, list);
+    index(byName, name, row);
+    if (row.folder) {
+      const directory = normalize(row.folder).replaceAll("\\", "/").replace(/^\/+|\/+$/g, "");
+      const full = directory.split("/").at(-1) === name ? directory : [directory, name].filter(Boolean).join("/");
+      if (isPlanExportPath(full)) index(byPath, full, row);
+    }
   }
-  const rowMatches = new Map<DaluxFileListRow, number>();
+  const pathCounts = new Map<string, number>();
   const matches = paths.map(path => {
-    const key = normalize(path);
-    const name = key.split("/").at(-1)!;
+    const parts = normalize(path).split("/");
+    const name = parts.at(-1)!;
     const candidates = byName.get(name) ?? [];
-    const exact = candidates.filter(row => {
-      if (!row.folder) return false;
-      const folder = normalize(row.folder).replaceAll("\\", "/").replace(/^\/+|\/+$/g, "");
-      const full = folder.split("/").at(-1) === name ? folder : [folder, name].filter(Boolean).join("/");
-      return isPlanExportPath(full) && (key === full || key.endsWith("/" + full));
-    });
-    for (const row of exact) rowMatches.set(row, (rowMatches.get(row) ?? 0) + 1);
-    return { path, name, candidates, exact };
+    const keys: string[] = [];
+    for (let i = 0; i < parts.length; i++) {
+      const suffix = parts.slice(i).join("/");
+      if (byPath.has(suffix)) {
+        keys.push(suffix);
+        pathCounts.set(suffix, (pathCounts.get(suffix) ?? 0) + 1);
+      }
+    }
+    return { path, name, candidates, keys };
   });
-  return new Map(matches.map(({ path, name, candidates, exact }) => [path, {
-    options: exact.length ? exact : candidates,
-    automatic: exact.length === 1 && rowMatches.get(exact[0]) === 1
-      || candidates.length === 1 && !candidates[0].folder && nameCounts.get(name) === 1,
-  }]));
+  return new Map(matches.map(({ path, name, candidates, keys }) => {
+    const options = keys.length === 1 ? byPath.get(keys[0])! : keys.length ? keys.flatMap(key => byPath.get(key)!) : candidates;
+    const automatic = options.length === 1 && (keys.length ? keys.length === 1 && pathCounts.get(keys[0]) === 1
+      : !options[0].folder && nameCounts.get(name) === 1);
+    return [path, { options, automatic }];
+  }));
 }

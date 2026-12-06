@@ -7,6 +7,18 @@ const text = (bytes: Uint8Array | null) => (bytes ? new TextDecoder().decode(byt
 const LONG = "MergeOne ".repeat(4000);
 
 describe("zip archives", () => {
+  it("preserves accented paths from legacy Windows ZIP exports", async () => {
+    const name = "Etage/Reseau.pdf";
+    const bytes = zipSync({ [name]: strToU8("plan") });
+    const archive = new TextDecoder("latin1").decode(bytes);
+    for (const offset of [archive.indexOf(name), archive.lastIndexOf(name)]) {
+      bytes[offset] = 0x90; // É
+      bytes[offset + 7] = 0x82; // é
+    }
+    const zip = openZip(bytes, { maxEntries: 10, uniqueNames: true });
+    expect(zip?.names).toEqual(["Étage/Réseau.pdf"]);
+    expect(text(await zip!.read("Étage/Réseau.pdf", 4))).toBe("plan");
+  });
   it("lists the entries and reads them, stored or deflated", async () => {
     const bytes = zipSync({ "Document.xml": strToU8(LONG), "dossier/note.txt": [strToU8("gardé tel quel"), { level: 0 }], "vide.txt": new Uint8Array() });
     expect(isZip(bytes)).toBe(true);
