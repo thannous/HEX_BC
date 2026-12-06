@@ -797,8 +797,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           <CountSymbolReviewReader className="flex min-h-0 flex-1 flex-col">
             {/* The workspace stays from one item to the next, so the list keeps the keyboard, its scroll and the panels
                 their folding; what shows one item (its marks, notes, evidence and tools) is keyed by it and starts afresh.
-                The plan's frame is not: it lives as long as its hook (`plan`, held by this view), which observes it, listens
-                on it and draws on its canvas; keyed by the item, a new frame would be left to a hook bound to the first. */}
+                The plan's frame is not keyed by the item, so its page and view stay from one item to the next on the same
+                sheet. The marks' scope around it is keyed by the estimate shown: another estimate mounts the frame again,
+                and its hook (`plan`, held by this view) follows the elements it is given, drawing the page on the new
+                canvas from the fitted view. */}
             <Workspace canvasLabel="Plan du poste" className="min-h-0 flex-1"
               canvas={<div ref={freeArea} className="absolute inset-0">
                 <ItemDetailPlanFrame plan={plan} className={cn("h-full", hideItem && "hidden")} layer={(frame) => (

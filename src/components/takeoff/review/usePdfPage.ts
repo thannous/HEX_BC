@@ -167,7 +167,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       previews?.dispose();
       void task?.destroy().catch(() => undefined);
     };
-  }, [key, canvas]);
+  }, [key]);
 
   useEffect(() => {
     setShown(null);
