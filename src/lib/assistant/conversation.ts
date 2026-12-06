@@ -236,4 +236,3 @@ export function describeAssistantFailure(error: unknown) {
   console.error("assistant_reply_failed", error instanceof Error ? error.name : "unknown");
   return { code: "AI_FAILED", message: "L’assistant n’a pas pu répondre. Réessayez." };
 }
-
