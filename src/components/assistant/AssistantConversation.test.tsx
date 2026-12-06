@@ -96,7 +96,8 @@ beforeEach(() => {
   vi.mocked(loadAssistantThread).mockImplementation(async (id) => ({ ok: true, data: { thread: thread(id, "Fil"), messages: id === first
     ? [message("q1", "user", "Quel est le total ?"), message("r1", "assistant", "Le total est de 100,00 €.")]
     : [message("q2", "user", "Et la remise ?"), message("r2", "assistant", "La remise est de 5 %.")] } }));
-  ask.mockResolvedValue(stream({ type: "done", message: message("r9", "assistant", "Réponse."), error: null }));
+  // A response is read once: each question gets its own.
+  ask.mockImplementation(async () => stream({ type: "done", message: message("r9", "assistant", "Réponse."), error: null }));
   vi.stubGlobal("fetch", ask);
   Object.defineProperty(HTMLDivElement.prototype, "scrollTo", { configurable: true, value: vi.fn() });
 });

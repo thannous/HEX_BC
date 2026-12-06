@@ -116,7 +116,8 @@ beforeEach(() => {
   vi.mocked(loadAssistantAiOptions).mockResolvedValue({ ok: true, data: options });
   vi.mocked(loadAssistantConversations).mockImplementation(async (context) => ({ ok: true, data:
     (context as { kind: string }).kind === "estimate" || (context as { kind: string }).kind === "project" ? { projectId: affaireId, threads: [] } : null }));
-  ask.mockResolvedValue(new Response(`data: ${JSON.stringify({ type: "done", message: { content: "Le CCTP demande un calorifuge.", status: "complete" } })}\n\n`));
+  // A response is read once: each question gets its own.
+  ask.mockImplementation(async () => new Response(`data: ${JSON.stringify({ type: "done", message: { content: "Le CCTP demande un calorifuge.", status: "complete" } })}\n\n`));
   vi.stubGlobal("fetch", ask);
 });
 

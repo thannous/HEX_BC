@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowUp, Paperclip, Square, X } from "lucide-react";
-import { useCallback, useContext, useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { z } from "zod";
 
 import { loadAssistantThread } from "@/app/dashboard/_actions/assistant";
@@ -172,11 +172,18 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const turnContext = assistantLabelContext(level, context, threads.projectId);
   const contextKey = JSON.stringify(turnContext);
   const onPage = level === "selection" || level === "screen";
+  // After a removal the focus stays in the composer: on the next label's button, else in the message field. Moved as the
+  // removal is drawn, before anything typed next can land on the removed button.
+  const refocus = useRef(false);
   function removeLabel() {
+    refocus.current = true;
     setRemoval({ key: removalKey, count: (removal.key === removalKey ? removal.count : 0) + 1 });
-    // The next label's button, else the message field: the focus stays in the composer.
-    requestAnimationFrame(() => (labelButton.current ?? inputRef.current)?.focus({ preventScroll: true }));
   }
+  useLayoutEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    (labelButton.current ?? inputRef.current)?.focus({ preventScroll: true });
+  }, [removal]);
 
   const tabHistory = (before?: string) => {
     const index = before ? messages.findIndex(({ id }) => id === before) : -1;
@@ -203,10 +210,14 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   const threadId = saved?.threadId ?? null;
   // Read again only when another conversation is shown: its first question being saved does not change it.
   const open = useEffectEvent((): (() => void) | undefined => {
-    if (!store) return;
     controller.current?.abort();
     setFailure(null);
     setWorkbookAction(null);
+    // While the page's affaire is read, no conversation is shown: the tab's would not be the page's.
+    if (!store) {
+      setMessages([]);
+      return;
+    }
     if (!store.startsWith("saved:")) {
       setMessages(readMessages(storageKey));
       setRestored(store);
