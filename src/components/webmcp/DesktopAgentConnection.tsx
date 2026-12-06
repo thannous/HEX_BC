@@ -9,26 +9,13 @@ import { desktopReadTools } from "@/lib/webmcp/desktop-tools";
 
 type Directory = FileSystemDirectoryHandle;
 type Picker = (options: { mode: "readwrite" }) => Promise<Directory>;
-const LIMIT = 2_000_000;
-async function readFile(dir: Directory, name: string) {
-  const file = await (await dir.getFileHandle(name)).getFile();
-  if (file.size > LIMIT) throw new Error("Message trop volumineux.");
-  return JSON.parse(await file.text());
-}
-async function writeFile(dir: Directory, name: string, data: unknown) {
-  const text = JSON.stringify(data);
-  if (text.length > LIMIT) throw new Error("Résultat trop volumineux pour la liaison.");
-  const file = await dir.getFileHandle(name, { create: true }),
-    output = await file.createWritable();
-  await output.write(text);
-  await output.close();
-}
 export function DesktopAgentConnection({ scope }: { scope: string }) {
   const pathname = usePathname(),
     pageLifetime = useRef<AbortController | null>(null),
     session = useRef<AbortController | null>(null);
   const [open, setOpen] = useState(false),
     [active, setActive] = useState(false),
+    [connecting, setConnecting] = useState(false),
     [code, setCode] = useState(""),
     [message, setMessage] = useState("");
   function disconnect() {
@@ -62,13 +49,16 @@ export function DesktopAgentConnection({ scope }: { scope: string }) {
       );
       return;
     }
+    setConnecting(true);
     try {
-      const dir = await pick.call(window, { mode: "readwrite" }),
-        handshake = await readFile(dir, "mergeone-session.json");
+      const dir = await pick.call(window, { mode: "readwrite" });
+      const { claimDesktopSession, readDesktopMessage, writeDesktopMessage } =
+        await import("@/lib/webmcp/desktop-files");
+      const handshake = await readDesktopMessage(dir, "mergeone-session.json");
       if (!lifetime || lifetime.signal.aborted || requestedPage !== window.location.href || sheetChanged())
         return;
       if (
-        handshake.protocol !== 1 ||
+        handshake.protocol !== 2 ||
         handshake.code !== code.trim() ||
         !/^[a-zA-Z0-9_-]{20,100}$/.test(handshake.session) ||
         !Number.isSafeInteger(handshake.expires) ||
@@ -79,10 +69,6 @@ export function DesktopAgentConnection({ scope }: { scope: string }) {
       disconnect();
       const controller = new AbortController();
       session.current = controller;
-      setActive(true);
-      setMessage("");
-      setOpen(false);
-      setCode("");
       let last = "";
       const stop = () =>
         controller.signal.aborted ||
@@ -90,15 +76,22 @@ export function DesktopAgentConnection({ scope }: { scope: string }) {
         requestedPage !== window.location.href ||
         Date.now() > handshake.expires ||
         sheetChanged();
+      const client = await claimDesktopSession(dir, handshake.session, stop);
+      if (stop()) return;
+      setActive(true);
+      setMessage("");
+      setOpen(false);
+      setCode("");
       const handle = async () => {
         if (stop()) {
           if (session.current === controller) disconnect();
           return;
         }
         try {
-          const request = await readFile(dir, "mergeone-request.json");
+          const request = await readDesktopMessage(dir, "mergeone-request.json");
           if (
             request.session !== handshake.session ||
+            request.client !== client ||
             !/^[-a-f0-9]{36}$/.test(request.id) ||
             request.id === last
           )
@@ -119,14 +112,25 @@ export function DesktopAgentConnection({ scope }: { scope: string }) {
               result = await tool.execute(request.input ?? {}, { signal: controller.signal });
             }
             if (!stop())
-              await writeFile(dir, "mergeone-reply.json", { id: last, result, session: handshake.session });
+              await writeDesktopMessage(
+                dir,
+                "mergeone-reply.json",
+                { id: last, result, session: handshake.session, client },
+                stop,
+              );
           } catch {
             if (!stop())
-              await writeFile(dir, "mergeone-reply.json", {
-                id: last,
-                error: "Opération indisponible.",
-                session: handshake.session,
-              });
+              await writeDesktopMessage(
+                dir,
+                "mergeone-reply.json",
+                {
+                  id: last,
+                  error: "Opération indisponible.",
+                  session: handshake.session,
+                  client,
+                },
+                stop,
+              );
           }
         } catch (e) {
           if (!(e instanceof DOMException && e.name === "NotFoundError")) {
@@ -143,8 +147,10 @@ export function DesktopAgentConnection({ scope }: { scope: string }) {
       };
       void handle();
     } catch (e) {
-      if (!(e instanceof DOMException && e.name === "AbortError"))
+      if (lifetime && !lifetime.signal.aborted && !(e instanceof DOMException && e.name === "AbortError"))
         setMessage(e instanceof Error ? e.message : "Liaison impossible.");
+    } finally {
+      if (!lifetime?.signal.aborted) setConnecting(false);
     }
   }
   return (
@@ -176,7 +182,7 @@ export function DesktopAgentConnection({ scope }: { scope: string }) {
                   .join(", ") || "aucun"}
                 .
               </p>
-              <Button disabled={!code.trim()} onClick={() => void connect()}>
+              <Button disabled={!code.trim() || connecting} onClick={() => void connect()}>
                 Autoriser la lecture de cet écran
               </Button>
             </>

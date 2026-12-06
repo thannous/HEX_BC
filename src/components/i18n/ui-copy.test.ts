@@ -32,7 +32,7 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
       readFileSync(path.resolve("public/locales/ui", locale + ".json"), "utf8"),
     );
     expect(
-      keys.filter((key) => !dict[key]?.trim()),
+      keys.filter((key) => !dict[key]?.trim() || (dict[key].includes("⁇") && !key.includes("⁇"))),
       locale,
     ).toEqual([]);
   }

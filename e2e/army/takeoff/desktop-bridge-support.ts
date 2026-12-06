@@ -14,9 +14,10 @@ export async function verifyDesktopSheet(ui: ArmyUi, itemId: string) {
       const manifest = await (
         await dir.getFileHandle("mergeone-session.json", { create: true })
       ).createWritable();
-      await manifest.write(JSON.stringify({ protocol: 1, session, code, expires: Date.now() + 60_000 }));
+      await manifest.write(JSON.stringify({ protocol: 2, session, code, expires: Date.now() + 60_000 }));
       await manifest.close();
       Object.defineProperty(window, "showDirectoryPicker", { configurable: true, value: async () => dir });
+      return true;
     },
     { name, session, code },
   );
@@ -25,11 +26,15 @@ export async function verifyDesktopSheet(ui: ArmyUi, itemId: string) {
     await browser.evaluate(
       async ({ name, request }) => {
         const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(name);
+        const owner = JSON.parse(
+          await (await (await dir.getFileHandle("mergeone-owner.json")).getFile()).text(),
+        );
         const file = await (
           await dir.getFileHandle("mergeone-request.json", { create: true })
         ).createWritable();
-        await file.write(JSON.stringify(request));
+        await file.write(JSON.stringify({ ...request, client: owner.client }));
         await file.close();
+        return true;
       },
       { name, request: { ...message, id, session, input: {} } },
     );
@@ -55,6 +60,26 @@ export async function verifyDesktopSheet(ui: ArmyUi, itemId: string) {
     await screen.getByRole("button", "Agent du poste", { exact: true }).click();
     await screen.getByLabel("Code d’appairage").fill(code);
     await screen.getByRole("button", "Autoriser la lecture de cet écran").click();
+    await expect
+      .poll(() =>
+        browser.evaluate(async (name) => {
+          const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(name);
+          for await (const key of dir.keys()) {
+            if (!key.startsWith("mergeone-claim-")) continue;
+            const file = await (await dir.getFileHandle(key)).getFile();
+            if (!file.size) continue;
+            const claim = JSON.parse(await file.text());
+            const output = await (
+              await dir.getFileHandle("mergeone-owner.json", { create: true })
+            ).createWritable();
+            await output.write(JSON.stringify(claim));
+            await output.close();
+            return true;
+          }
+          return false;
+        }, name),
+      )
+      .toBe(true);
     await expect(screen.getByRole("button", "Agent connecté", { exact: true })).toBeVisible();
     expect((await exchange({ method: "list" })).result.map((r: { name: string }) => r.name)).toContain(
       "mergeone_retained_measurements",
@@ -71,6 +96,7 @@ export async function verifyDesktopSheet(ui: ArmyUi, itemId: string) {
     await browser.evaluate(async (name) => {
       Reflect.deleteProperty(window, "showDirectoryPicker");
       await (await navigator.storage.getDirectory()).removeEntry(name, { recursive: true });
+      return true;
     }, name);
   }
 }

@@ -41,9 +41,9 @@ test(
     }
     await picker.selectOption({ value: "de" });
     await expect(screen.getByRole("heading", "Anmeldung", { exact: true })).toBeVisible();
-    expect(await browser.evaluate(() => document.querySelector<HTMLInputElement>("#email")?.value)).toBe(
-      "affaire-fictive@example.test",
-    );
+    expect(
+      await browser.evaluate(() => document.querySelector<HTMLInputElement>("#email")?.value ?? null),
+    ).toBe("affaire-fictive@example.test");
     await app.open("/login");
     await expect(screen.getByRole("heading", "Anmeldung", { exact: true })).toBeVisible();
     await picker.selectOption({ value: "fr" });
@@ -71,15 +71,18 @@ armyTest(
     await picker.selectOption({ value: "en" });
     await expect(screen.getByRole("heading", "My profile", { exact: true })).toBeVisible();
     const placeholder = () =>
-      browser.evaluate(() => document.querySelector<HTMLInputElement>("#profile-name")?.placeholder);
+      browser.evaluate(() => document.querySelector<HTMLInputElement>("#profile-name")?.placeholder ?? null);
     await expect.poll(placeholder).toBe("Full name");
+    await app.open(`/dashboard/affaires/${ids.projectId}`);
+    await expect(screen.getByRole("link", "Bid submission", { exact: true })).toBeVisible();
+    await expect(screen.getByRole("link", "Purchasing", { exact: true })).toBeVisible();
     await app.open(`/dashboard/estimates/${ids.versionId}/diff?compareSearch=ARMY`);
     const search = () =>
-      browser.evaluate(() => document.querySelector<HTMLInputElement>("#compareSearch")?.placeholder);
+      browser.evaluate(() => document.querySelector<HTMLInputElement>("#compareSearch")?.placeholder ?? null);
     await expect.poll(search).toBe("Title or V12");
     await app.open("/dashboard/catalogue");
     await expect(screen.getByRole("heading", "Catalog", { exact: true })).toBeVisible();
-    await screen.getByRole("button", /^Compte de /).click();
+    await screen.getByRole("button", /^Account for /).click();
     await screen.getByLabel("Interface language", { exact: true }).selectOption({ value: "fr" });
     await expect(screen.getByRole("heading", "Catalogue", { exact: true })).toBeVisible();
   },

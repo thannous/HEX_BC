@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, open, rename, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, open, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -41,7 +41,40 @@ let pairing;
 async function closePair() {
   const previous = pairing;
   pairing = undefined;
-  if (previous) await rm(previous.directory, { recursive: true, force: true });
+  if (previous) {
+    clearInterval(previous.claimTimer);
+    await rm(previous.directory, { recursive: true, force: true });
+  }
+}
+// Bind one randomly identified tab to this pairing, even when two browsers share the same OS directory.
+function acceptOneTab(pair) {
+  let reading = false;
+  const timer = setInterval(async () => {
+    if (pairing !== pair || Date.now() >= pair.expires) return clearInterval(timer);
+    if (reading) return;
+    reading = true;
+    try {
+      for (const name of (await readdir(pair.directory)).sort()) {
+        const client = /^mergeone-claim-([a-f0-9-]{36})\.json$/u.exec(name)?.[1];
+        if (!client) continue;
+        const claim = await jsonFile(join(pair.directory, name), 2048).catch(() => null);
+        if (claim?.session !== pair.session || claim.client !== client || pairing !== pair) continue;
+        const owner = join(pair.directory, "mergeone-owner.json");
+        await writeFile(owner + ".pending", JSON.stringify({ session: pair.session, client }), {
+          mode: 0o600,
+        });
+        await rename(owner + ".pending", owner);
+        pair.client = client;
+        clearInterval(timer);
+        break;
+      }
+    } catch {
+      // The next tick retries a transient filesystem error. The pairing deadline remains in force.
+    } finally {
+      reading = false;
+    }
+  }, 150);
+  return timer.unref();
 }
 async function makePair() {
   await closePair();
@@ -55,9 +88,10 @@ async function makePair() {
   const { session, code, expires } = pairing;
   await writeFile(
     join(directory, "mergeone-session.json"),
-    JSON.stringify({ protocol: 1, session, code, expires }),
+    JSON.stringify({ protocol: 2, session, code, expires }),
     { flag: "wx", mode: 0o600 },
   );
+  pairing.claimTimer = acceptOneTab(pairing);
   return { directory, code, expires: new Date(expires).toISOString() };
 }
 // One request/reply slot belongs to one desktop process and one authorized browser page.
@@ -69,11 +103,11 @@ function serialize(fn) {
 }
 async function exchange(message, signal) {
   const p = pairing;
-  if (!p || p.expires <= Date.now())
+  if (!p?.client || p.expires <= Date.now())
     throw new Error("Appelez mergeone_pair et autorisez la lecture depuis l’écran MergeOne.");
   const id = randomUUID(),
     path = join(p.directory, "mergeone-request.json");
-  const request = JSON.stringify({ ...message, id, session: p.session });
+  const request = JSON.stringify({ ...message, id, session: p.session, client: p.client });
   if (Buffer.byteLength(request) > MAX_REPLY) throw new Error("Requête trop volumineuse.");
   await writeFile(path + ".pending", request, { mode: 0o600 });
   await rename(path + ".pending", path);
@@ -82,7 +116,7 @@ async function exchange(message, signal) {
     signal?.throwIfAborted();
     try {
       const reply = await jsonFile(join(p.directory, "mergeone-reply.json"), MAX_REPLY);
-      if (reply?.id === id && reply.session === p.session) {
+      if (reply?.id === id && reply.session === p.session && reply.client === p.client) {
         if (typeof reply.error === "string") throw new Error(reply.error);
         return reply.result;
       }

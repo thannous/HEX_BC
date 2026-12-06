@@ -67,15 +67,9 @@ function inspect(source, filename) {
     messages.add(text);
     const start = value.match(/^\s*/u)[0],
       end = value.match(/\s*$/u)[0];
-    return (
-      "<M1UiText value={" +
-      literal(value.trim()) +
-      "} before={" +
-      literal(start) +
-      "} after={" +
-      literal(end) +
-      "}/>"
-    );
+    const spacing =
+      (start ? " before={" + literal(start) + "}" : "") + (end ? " after={" + literal(end) + "}" : "");
+    return "<M1UiText value={" + literal(value.trim()) + "}" + spacing + "/>";
   }
   function branch(node) {
     if (ts.isStringLiteralLike(node)) {

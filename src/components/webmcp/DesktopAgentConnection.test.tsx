@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { registerDesktopReadTools } from "@/lib/webmcp/desktop-tools";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { DesktopAgentConnection } from "./DesktopAgentConnection";
+import { writeDesktopMessage } from "@/lib/webmcp/desktop-files";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/plans" }));
 afterEach(() => {
@@ -15,8 +16,7 @@ it("closes a pairing when a different sheet registers the same tool during an ou
     code = "1234567890",
     id = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
   const files = new Map([
-    ["mergeone-session.json", JSON.stringify({ protocol: 1, session, code, expires: Date.now() + 60_000 })],
-    ["mergeone-request.json", JSON.stringify({ id, session, method: "call", name: "metre", input: {} })],
+    ["mergeone-session.json", JSON.stringify({ protocol: 2, session, code, expires: Date.now() + 60_000 })],
   ]);
   const picker = vi.fn(async () => ({
     async getFileHandle(name: string) {
@@ -25,7 +25,21 @@ it("closes a pairing when a different sheet registers the same tool during an ou
           return { size: files.get(name)?.length ?? 0, text: async () => files.get(name) };
         },
         async createWritable() {
-          return { write: async (data: string) => files.set(name, data), close: async () => {} };
+          return {
+            write: async (data: string) => {
+              files.set(name, data);
+              if (name.startsWith("mergeone-claim-")) {
+                const { client } = JSON.parse(data);
+                files.set("mergeone-owner.json", JSON.stringify({ session, client }));
+                files.set(
+                  "mergeone-request.json",
+                  JSON.stringify({ id, session, client, method: "call", name: "metre", input: {} }),
+                );
+              }
+            },
+            close: async () => {},
+            abort: async () => {},
+          };
         },
       };
     },
@@ -64,4 +78,22 @@ it("closes a pairing when a different sheet registers the same tool during an ou
     unmountFirst();
     unmountSecond();
   }
+});
+
+it("aborts the unpublished file if a sheet is revoked during write", async () => {
+  let revoked = false;
+  const file = {
+    write: vi.fn(async () => {
+      revoked = true;
+    }),
+    close: vi.fn(),
+    abort: vi.fn(async () => {}),
+  };
+  const dir = {
+    getFileHandle: async () => ({ createWritable: async () => file }),
+  } as unknown as FileSystemDirectoryHandle;
+  await writeDesktopMessage(dir, "mergeone-reply.json", { page: "A" }, () => revoked);
+  expect(file.write).toHaveBeenCalledOnce();
+  expect(file.abort).toHaveBeenCalledOnce();
+  expect(file.close).not.toHaveBeenCalled();
 });

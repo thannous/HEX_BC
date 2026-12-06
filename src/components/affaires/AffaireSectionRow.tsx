@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useId, useRef } from "react";
+import { useAffaireNavigationLanguage } from "./use-affaire-navigation-language";
 
 import { NavigationLink } from "@/components/navigation/NavigationFeedback";
 import { pageNavigationLinkHandler, type PageNavigation } from "@/components/shell/page-navigation";
@@ -30,7 +31,8 @@ function revealWorkbenchControl(rail: HTMLElement, control: HTMLElement | null) 
  * Wherever the shell's sidebar shows them, this row gives way (`data-repeated-by-sidebar`), so there is one
  * « Navigation de l'affaire » at a time.
  */
-export function AffaireSectionRow({ navigation }: { navigation: PageNavigation }) {
+export function AffaireSectionRow({ navigation: source }: { navigation: PageNavigation }) {
+  const navigation = useAffaireNavigationLanguage(source);
   const railRef = useRef<HTMLElement>(null);
   const active = navigation.items.find((item) => item.current)?.id ?? null;
   const previousActive = useRef(active);

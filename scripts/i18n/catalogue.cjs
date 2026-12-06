@@ -5,15 +5,16 @@ const ts = require("typescript");
 const { inspect } = require("./ui-copy.cjs");
 
 function uiMessages(root = process.cwd()) {
-  const keys = new Set(["Langue de l’interface", "Impossible de charger la langue."]);
-  for (const dir of ["src/app", "src/components", "src/lib/navigation"]) {
+  const keys = new Set(["Langue de l’interface", "Impossible de charger la langue.", "Remise de l’offre"]);
+  for (const dir of ["src/app", "src/components", "src/lib/navigation", "src/lib/affaires"]) {
     const base = path.join(root, dir);
     for (const entry of fs.readdirSync(base, { recursive: true }).sort()) {
       if (!/\.tsx?$/u.test(entry) || /\.test\.|__tests__|fixtures/u.test(entry)) continue;
       const file = path.join(base, entry),
         source = fs.readFileSync(file, "utf8");
+      if (dir === "src/lib/affaires" && entry !== "sections.ts") continue;
       if (entry.endsWith(".tsx")) for (const item of inspect(source, file).messages) keys.add(item);
-      if (dir === "src/lib/navigation") {
+      if (dir.startsWith("src/lib/")) {
         const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
         const visit = (node) => {
           if (

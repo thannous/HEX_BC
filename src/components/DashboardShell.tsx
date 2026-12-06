@@ -239,6 +239,7 @@ export function DashboardShell({
         label: uiText(group.label),
         items: group.items.filter(item => item.href !== "/dashboard/notifications").map(item => ({
           ...item,
+          sourceLabel: item.label,
           label: uiText(item.label),
           description: item.description && uiText(item.description),
           title: item.title && uiText(item.title),
@@ -299,7 +300,7 @@ export function DashboardShell({
   const spaceMenuGroups = (hiddenLabels: ReadonlySet<string>) => navGroups.map(group => (
     <div key={group.key} className={styles.menuGroup}>
       {group.items.length > 1 && group.items[0]?.label !== group.label && <p className="px-4 font-semibold">{group.label}</p>}
-      {group.items.filter(item => !hiddenLabels.has(item.label)).map(item => {
+      {group.items.filter(item => !hiddenLabels.has(item.sourceLabel)).map(item => {
         const current = !hasPageNavigation && isDashboardNavPage(pathname, item.href, item.navId);
         return (
           <Link
@@ -326,7 +327,8 @@ export function DashboardShell({
       <PopoverTrigger
         render={<Button variant="ghost" size="icon" />}
         className={cn(styles.action, styles.account)}
-        aria-label={`Compte de ${displayName}, ${userInitials}`}
+        aria-label={uiText("Compte de {name}, {initials}").replace(/\{(name|initials)\}/g,
+          (_, key: string) => key === "name" ? displayName : userInitials)}
         data-active={pathname === "/dashboard/profile" || undefined}
       >
         <span className={styles.accountMark} aria-hidden="true">{userInitials}</span>
@@ -427,7 +429,7 @@ export function DashboardShell({
                   {hasPageNavigation ? addressNavigation(navigation => (
                     <>
                       <PageNavigationMenuGroup navigation={navigation} onClose={closeMenu} onSwitched={focusSwitchedSection} />
-                      {spaceMenuGroups(new Set(navigation.items.map(item => item.label)))}
+                      {spaceMenuGroups(new Set(navigation.items.map(item => item.sourceLabel ?? item.label)))}
                     </>
                   )) : spaceMenuGroups(new Set())}
                 </nav>

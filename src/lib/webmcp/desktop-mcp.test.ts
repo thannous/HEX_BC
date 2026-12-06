@@ -54,15 +54,30 @@ it("reads only granted files and round-trips the paired screen over real MCP std
     const pair = JSON.parse((await call("mergeone_pair")).result.content[0].text);
     const manifest = JSON.parse(await readFile(join(pair.directory, "mergeone-session.json"), "utf8"));
     expect(manifest.code).toBe(pair.code);
+    const client = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+    const claim = (client: string) =>
+      writeFile(
+        join(pair.directory, "mergeone-claim-" + client + ".json"),
+        JSON.stringify({ session: manifest.session, client }),
+      );
+    await claim(client);
+    await expect
+      .poll(async () => readFile(join(pair.directory, "mergeone-owner.json"), "utf8").catch(() => ""))
+      .toContain(client);
+    await claim("bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb");
     const pending = call("mergeone_page_tools");
     const path = join(pair.directory, "mergeone-request.json");
     await expect.poll(async () => readFile(path, "utf8").catch(() => "")).toContain("list");
     const request = JSON.parse(await readFile(path, "utf8"));
+    expect(request.client).toBe(client);
     await writeFile(
       join(pair.directory, "mergeone-reply.json"),
-      JSON.stringify({ id: request.id, session: manifest.session, result: [{ name: "mesures" }] }),
+      JSON.stringify({ id: request.id, session: manifest.session, client, result: [{ name: "mesures" }] }),
     );
     expect(JSON.parse((await pending).result.content[0].text)).toEqual([{ name: "mesures" }]);
+    expect(JSON.parse(await readFile(join(pair.directory, "mergeone-owner.json"), "utf8")).client).toBe(
+      client,
+    );
   } finally {
     processMcp.stdin.end();
     await new Promise<void>((r) => {

@@ -11,6 +11,8 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 export type PageNavigationItem = {
   id: string;
   label: string;
+  /** Source label shared with the global menu for deduplication in every language. */
+  sourceLabel?: string;
   icon: ReactNode;
   /** The item's address: open in a new tab, or followed before the page's script runs. */
   href: string;
