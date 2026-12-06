@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { usePdfPage, type PdfPageGeometry } from "@/components/takeoff/review/usePdfPage";
@@ -38,7 +40,7 @@ function readInk(source: HTMLCanvasElement, matrix: Affine, width: number, heigh
 }
 
 function PageNumber({ label, value, total, set }: { label: string; value: number; total: number | null; set(n: number): void }) {
-  return <label>{label} <input aria-label={"Page de " + label} type="number" min={1} max={total ?? value} value={value}
+  return <label>{label} <Input size="sm" aria-label={"Page de " + label} type="number" min={1} max={total ?? value} value={value}
     className="w-16" onChange={event => {
       const number = event.target.valueAsNumber;
       if (Number.isInteger(number) && number >= 1 && total && number <= total) set(number);
@@ -106,9 +108,9 @@ function RevisionOverlay({ older, newer, matched }: { older: HTMLCanvasElement; 
   }
   return <>
     <div className="flex flex-wrap items-center gap-4">
-      <label>Afficher <select aria-label="Afficher le plan" value={shown} disabled={!!anchors} onChange={event => setMode(event.target.value as Mode)}>
+      <label>Afficher <NativeSelect size="sm" aria-label="Afficher le plan" value={shown} disabled={!!anchors} onChange={event => setMode(event.target.value as Mode)}>
         {Object.entries(MODES).map(([value,label]) => <option key={value} value={value} disabled={value === "diff" && !matched && !matrix}>{label}</option>)}
-      </select></label>
+      </NativeSelect></label>
       {anchors ? <Button variant="outline" size="sm" onClick={() => { setAnchors(null); setError(""); }}>Annuler le calage</Button>
         : <Button variant="outline" size="sm" onClick={() => { setAnchors([]); setCoordinates({ x: "", y: "" }); setError(""); }}>Recaler sur deux repères</Button>}
       {matrix && !anchors && <Button variant="outline" size="sm" onClick={() => { setMatrix(null); setMode(matched ? "diff" : "previous"); }}>Réinitialiser le calage</Button>}
@@ -117,7 +119,7 @@ function RevisionOverlay({ older, newer, matched }: { older: HTMLCanvasElement; 
     {!matched && !matrix && !anchors && <p>Les cadres des pages diffèrent. Placez deux repères communs pour les superposer.</p>}
     {anchors && <fieldset className="flex flex-wrap items-end gap-2">
       <legend>Repère {Math.floor(anchors.length / 2) + 1} sur le {MODES[shown].toLowerCase()}. Cliquez sur le plan ou saisissez sa position.</legend>
-      {(["x", "y"] as const).map(axis => <label key={axis}>{axis.toUpperCase()} (%) <input className="w-20" type="number" step="any" min={0} max={100}
+      {(["x", "y"] as const).map(axis => <label key={axis}>{axis.toUpperCase()} (%) <Input size="sm" className="w-20" type="number" step="any" min={0} max={100}
         value={coordinates[axis]} onChange={event => setCoordinates({ ...coordinates, [axis]: event.target.value })} /></label>)}
       <Button variant="outline" size="sm" disabled={Object.values(coordinates).some(v => !v.trim() || !Number.isFinite(+v) || +v < 0 || +v > 100)}
         onClick={() => { const source = shown === "previous" ? older : newer; place({ x: +coordinates.x * source.width / 100, y: +coordinates.y * source.height / 100 }); }}>Placer le repère</Button>

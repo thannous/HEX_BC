@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Boxes, Download, FileText, Layers, LoaderCircle, RefreshCw } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCadOriginal } from "@/hooks/useCadOriginal";
 import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
@@ -236,10 +238,10 @@ function CadDrawingView({
               : <IntakeCadCanvas scene={scene} shown={shown} label={label} large />}
             <div className="document-cad-panel">
               {!!drawing.layouts?.length && <label>Vue du dessin
-                <select aria-label="Vue du dessin" value={tabName} disabled={plotState.status === "running"} onChange={event => { setTabName(event.target.value); setPlotState({ status: "idle" }); }}>
+                <NativeSelect size="sm" aria-label="Vue du dessin" value={tabName} disabled={plotState.status === "running"} onChange={event => { setTabName(event.target.value); setPlotState({ status: "idle" }); }}>
                   <option value="">Espace objet</option>
                   {drawing.layouts.map(entry => <option key={entry.name} value={entry.name}>{entry.name}{entry.unsupported ? " · tracé non pris en charge" : ""}</option>)}
-                </select>
+                </NativeSelect>
               </label>}
               {(warnings.length > 0 || quantities.partial) && (
                 <div className="document-cad-warnings" role="alert">
@@ -357,9 +359,9 @@ function CadDrawingView({
                     {plotState.status === "running" && <LoaderCircle className="animate-spin" size={14} />}
                     {plotState.status === "running" ? "Tracé en cours…" : "Ajouter le tracé PDF au dossier"}
                   </button>
-                  {(drawing.layouts?.length ?? 0) > 1 && <button type="button" className="document-desk-button"
+                  {(drawing.layouts?.length ?? 0) > 1 && <Button type="button" variant="outline" size="sm"
                     disabled={plotState.status === "running" || drawing.layouts?.some(entry => entry.unsupported)}
-                    onClick={() => void addPlot(true)}>Ajouter toutes les présentations en PDF ({drawing.layouts?.length} pages)</button>}
+                    onClick={() => void addPlot(true)}>Ajouter toutes les présentations en PDF ({drawing.layouts?.length} pages)</Button>}
                   {plotState.status === "error" && <p className="document-cad-error" role="alert">{plotState.message}</p>}
                   {plotState.status === "done" && (
                     <div className="document-cad-done" role="status">
