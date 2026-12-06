@@ -7,7 +7,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { exportBookEntry } from "@/lib/takeoff/measurement-book";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
-import { measuredShape, usablePageFrame } from "@/lib/takeoff/measurement-shapes";
+import { measuredShape, retainedGeometryLabel, usablePageFrame } from "@/lib/takeoff/measurement-shapes";
 import { takeoffVectorReadingResponseSchema } from "@/lib/takeoff/vectors/read-contracts";
 import type { MetreDxfPage } from "@/lib/takeoff/metre-dxf";
 const Scene = lazy(() => import("./MeasurementScene").then((m) => ({ default: m.MeasurementScene })));
@@ -17,10 +17,10 @@ const Prices = lazy(() =>
 );
 function measurements(page: MetreDxfPage) {
   return page.items
-    .filter((i) => i.dxf_label !== undefined && !i.pipe_trace_excluded)
+    .filter((i) => retainedGeometryLabel(i) !== undefined)
     .map((i) => ({
       id: i.takeoff_item_id,
-      label: i.dxf_label,
+      label: retainedGeometryLabel(i),
       kind: i.geometry.kind,
       shape: measuredShape(i),
       length_m: i.geometry.length_m,

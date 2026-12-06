@@ -64,7 +64,7 @@ export function exportMetreDxf(page: MetreDxfPage, options: Options = {}) {
     entities++;
   };
   for (const item of options.count ? [] : page.items) {
-    const label = item.dxf_label;
+    const label = item.bound_surface_label ?? item.dxf_label;
     if (label === undefined || item.pipe_trace_excluded || options.excluded?.has(item.takeoff_item_id)) continue;
     const geometry = item.geometry;
     if (geometry.kind === "surface") {

@@ -7,14 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { measuredShape } from "@/lib/takeoff/measurement-shapes";
+import { measuredShape, retainedGeometryLabel } from "@/lib/takeoff/measurement-shapes";
 import { exportBookEntry } from "@/lib/takeoff/measurement-book";
 import type { MetreDxfPage } from "@/lib/takeoff/metre-dxf";
 import { tileOrder, ceilingOrder, earthworks } from "@/lib/takeoff/trade-quantities";
 
 export function OrderQuantities({ page }: { page: MetreDxfPage }) {
   const { text: uiText, language } = useUiLanguage();
-  const surfaces = page.items.filter((i) => i.dxf_label && i.geometry.kind === "surface"),
+  const surfaces = page.items.filter((i) => retainedGeometryLabel(i) && i.geometry.kind === "surface"),
     [id, setId] = useState(surfaces[0]?.takeoff_item_id ?? "");
   const [suite, setSuite] = useState("sol"),
     [w, setW] = useState("600"),
@@ -25,10 +25,15 @@ export function OrderQuantities({ page }: { page: MetreDxfPage }) {
     [stock, setStock] = useState("3.6"),
     [profiles, setProfiles] = useState(""),
     [rotate, setRotate] = useState(false);
-  const [result, setResult] = useState<Record<string, number> | null>(null),
+  const [order, setOrder] = useState<{
+    page: MetreDxfPage; suite: string; trace: string | null;
+    parameters: { w: string; h: string; pack: string; main: string; hangers: string; stock: string; rotate: boolean; profiles: string };
+    result: Record<string, number>;
+  } | null>(null),
     [error, setError] = useState("");
   function calculate() {
     try {
+      let quantities: Record<string, number>;
       if (suite === "terre") {
         const sections = profiles
           .trim()
@@ -39,22 +44,22 @@ export function OrderQuantities({ page }: { page: MetreDxfPage }) {
               throw new Error("Saisissez les trois valeurs de chaque profil.");
             return { station: +cells[0], cut: +cells[1], fill: +cells[2] };
           });
-        setResult(earthworks(sections));
+        quantities = earthworks(sections);
       } else {
         const item = surfaces.find((i) => i.takeoff_item_id === id),
           shape = item && measuredShape(item);
         if (!shape) throw new Error("Choisissez un contour de surface retenu avec une échelle utilisable.");
         const dimensions = { width: +w / 1000, height: +h / 1000 };
-        setResult(
-          suite === "sol"
+        quantities = suite === "sol"
             ? tileOrder(shape, dimensions, +pack, rotate)
-            : ceilingOrder(shape, dimensions, +main, +hangers, +stock),
-        );
+            : ceilingOrder(shape, dimensions, +main, +hangers, +stock);
       }
+      setOrder({ page, suite, trace: suite === "terre" ? null : id,
+        parameters: { w, h, pack, main, hangers, stock, rotate, profiles }, result: quantities });
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Calcul impossible.");
-      setResult(null);
+      setOrder(null);
     }
   }
   return (
@@ -62,7 +67,7 @@ export function OrderQuantities({ page }: { page: MetreDxfPage }) {
       <div
         className="space-y-2"
         onChange={() => {
-          setResult(null);
+          setOrder(null);
           setError("");
         }}
       >
@@ -90,7 +95,7 @@ export function OrderQuantities({ page }: { page: MetreDxfPage }) {
               <NativeSelect value={id} onChange={(e) => setId(e.target.value)}>
                 {surfaces.map((i) => (
                   <option key={i.takeoff_item_id} value={i.takeoff_item_id}>
-                    {i.dxf_label}
+                    {retainedGeometryLabel(i)}
                   </option>
                 ))}
               </NativeSelect>
@@ -140,10 +145,10 @@ export function OrderQuantities({ page }: { page: MetreDxfPage }) {
         Calculer les quantités
       </Button>
       {error && <p role="alert">{error}</p>}
-      {result && (
+      {order && order.page === page && (
         <>
           <dl>
-            {Object.entries(result).map(([key, v]) => (
+            {Object.entries(order.result).map(([key, v]) => (
               <div key={key} className="flex gap-2">
                 <dt>{uiText(labels[key as keyof typeof labels])}</dt>
                 <dd>{v.toLocaleString(language, { maximumFractionDigits: 3 })}</dd>
@@ -154,10 +159,8 @@ export function OrderQuantities({ page }: { page: MetreDxfPage }) {
             variant="outline"
             size="sm"
             onClick={() =>
-              exportBookEntry(page, "commande-" + suite, {
-                trace: suite === "terre" ? null : id,
-                parameters: { w, h, pack, main, hangers, stock, rotate, profiles },
-                result,
+              exportBookEntry(order.page, "commande-" + order.suite, {
+                trace: order.trace, parameters: order.parameters, result: order.result,
               })
             }
           >

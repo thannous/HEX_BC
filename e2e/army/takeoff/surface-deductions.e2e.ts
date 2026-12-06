@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 
@@ -8,7 +9,7 @@ import type { RevisionPreview, RevisionVersion } from "@/lib/takeoff/contributio
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 import type { VectorItemRecord, VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 
-import { apiRequest, recordEvidence } from "../critical/fixtures";
+import { apiRequest, recordEvidence, resolveDownload } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
@@ -626,6 +627,31 @@ describe("Déductions de surface sur le plan", () => {
       await waitForHydration(browser);
       await screen.getByRole("button", "Exploiter les tracés", { exact: true }).click();
       const pricing = screen.getByRole("dialog", "Exploiter les tracés du métré");
+      const current = await apiRequest<{ data: TakeoffVectorReadingResponse }>(browser, "GET", `/api/takeoff/jobs/${ground.jobId}/vector-pages`);
+      const retained = current.body.data.pages.find((page) => page.id === target.pageId)?.items.find((entry) => entry.takeoff_item_id === target.vectorId);
+      expect(retained?.bound_surface_label).toBe(label);
+      expect(retained?.dxf_label).toBeUndefined();
+      await pricing.getByLabel("Tracé retenu").selectOption({ value: target.vectorId });
+      await pricing.getByLabel("Hauteur ou épaisseur (m)").fill("0.3");
+      await pricing.getByRole("button", "Afficher cet ouvrage en 3D").click();
+      await expect(pricing.getByRole("img", "Projection 3D des ouvrages mesurés")).toBeVisible();
+      const metreFile = await browser.waitForDownload(() => pricing.getByRole("button", "Exporter le métré pour un agent du poste").click());
+      const metre = JSON.parse(await readFile(await resolveDownload(metreFile), "utf8"));
+      expect(metre.data.items.find((entry: { id: string }) => entry.id === target.vectorId)).toMatchObject({ label, area_m2: 94 });
+      await pricing.getByLabel("Outil", { exact: true }).selectOption({ value: "commande" });
+      await pricing.getByLabel("Surface nette", { exact: true }).selectOption({ value: target.vectorId });
+      const calculate = pricing.getByRole("button", "Calculer les quantités");
+      const exportOrder = pricing.getByRole("button", "Exporter le quantitatif de commande");
+      await calculate.click();
+      await expect(exportOrder).toBeVisible();
+      await pricing.getByLabel("Largeur (mm)").fill("500");
+      await expect(exportOrder).toHaveCount(0);
+      await calculate.click();
+      const orderFile = await browser.waitForDownload(() => exportOrder.click());
+      const order = JSON.parse(await readFile(await resolveDownload(orderFile), "utf8"));
+      expect(order).toMatchObject({ kind: "commande-sol", data: { trace: target.vectorId, parameters: { w: "500" }, result: { netArea: 94 } } });
+      await pricing.getByLabel("Ouvrage", { exact: true }).selectOption({ value: "terre" });
+      await expect(exportOrder).toHaveCount(0);
       await pricing.getByLabel("Outil", { exact: true }).selectOption({ value: "prix" });
       await pricing.getByLabel("Poste mesuré").selectOption({ value: target.vectorId });
       await expect(pricing.getByLabel("Tracé ou zone")).toContainText("94 m²");

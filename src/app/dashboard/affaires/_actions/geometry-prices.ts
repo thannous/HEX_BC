@@ -18,6 +18,7 @@ import {
 } from "@/lib/takeoff/job-read-server";
 import { activeTraceContribution, priceableTraces, type SentPricePart } from "@/lib/takeoff/geometry-price";
 import { getTakeoffVectorReading } from "@/lib/takeoff/vectors/read-server";
+import { currentSurfaceBindings } from "@/lib/takeoff/retained-surface-labels-server";
 import { usablePageFrame } from "@/lib/takeoff/measurement-shapes";
 
 const target = z.strictObject({
@@ -98,28 +99,6 @@ async function sentPriceParts(
   }
   return byLine;
 }
-function surfaceBindings(tenantId: string, jobId: string, pageId: string) {
-  return createServiceRoleClient().rpc(
-    "takeoff_geometry_price_bindings",
-    {
-      p_tenant: tenantId,
-      p_job: jobId,
-      p_page: pageId,
-    },
-    { count: "exact" },
-  );
-}
-export async function geometryPriceSurfaceLabels(input: { jobId: string; pageId: string }) {
-  return runSafeTakeoffAction(async () => {
-    const { jobId, pageId } = target.pick({ jobId: true, pageId: true }).parse(input);
-    const { tenantId } = await priceContext(jobId);
-    const bindings = await readAllRows(() => surfaceBindings(tenantId, jobId, pageId), {
-      primaryKey: "geometry_id",
-    });
-    if (bindings.error) throw mapSupabaseError(bindings.error, "Lecture des postes du métré impossible.");
-    return Object.fromEntries((bindings.data ?? []).map((b) => [b.geometry_id, b.label]));
-  });
-}
 async function source(input: z.infer<typeof target>, stampRequired = false) {
   const { supabase, tenantId, userId, job } = await priceContext(input.jobId);
   let stamp: string | null = null;
@@ -137,7 +116,7 @@ async function source(input: z.infer<typeof target>, stampRequired = false) {
   const page = (await getTakeoffVectorReading(job.id)).pages.find((p) => p.id === input.pageId);
   const item = page?.items.find((i) => i.takeoff_item_id === input.itemId);
   const binding = item?.surface_deductions
-    ? await surfaceBindings(tenantId, job.id, input.pageId).eq("geometry_id", input.itemId).maybeSingle()
+    ? await currentSurfaceBindings(tenantId, job.id, input.pageId).eq("geometry_id", input.itemId).maybeSingle()
     : null;
   if (binding?.error) throw mapSupabaseError(binding.error, "Lecture des postes du métré impossible.");
   const traces = item ? priceableTraces(item, binding?.data?.label) : [];

@@ -7,6 +7,9 @@ import type { MetreDxfPage } from "./metre-dxf";
 export type XY = [number, number];
 export type MeasurementShape = { lines: XY[][]; polygons: XY[][][] };
 type Item = MetreDxfPage["items"][number];
+export function retainedGeometryLabel(item: Item) {
+  return item.pipe_trace_excluded ? undefined : item.bound_surface_label ?? item.dxf_label;
+}
 
 export function usablePageFrame(page: MetreDxfPage) {
   const scale = page.reading.scale;

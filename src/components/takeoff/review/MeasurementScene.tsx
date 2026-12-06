@@ -8,7 +8,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { exportBookEntry } from "@/lib/takeoff/measurement-book";
 import type { MetreDxfPage } from "@/lib/takeoff/metre-dxf";
-import { measuredShape } from "@/lib/takeoff/measurement-shapes";
+import { measuredShape, retainedGeometryLabel } from "@/lib/takeoff/measurement-shapes";
 import {
   extrudeMeasurements,
   projectScene,
@@ -24,7 +24,7 @@ const colors = {
 
 export function MeasurementScene({ page }: { page: MetreDxfPage }) {
   const { text } = useUiLanguage();
-  const eligible = page.items.filter((i) => i.dxf_label && !i.pipe_trace_excluded);
+  const eligible = page.items.filter((i) => retainedGeometryLabel(i));
   const [id, setId] = useState(eligible[0]?.takeoff_item_id ?? ""),
     [kind, setKind] = useState<SolidKind>("mur"),
     [height, setHeight] = useState(""),
@@ -52,7 +52,7 @@ export function MeasurementScene({ page }: { page: MetreDxfPage }) {
     }
     const solid = {
       id,
-      label: item.dxf_label!,
+      label: retainedGeometryLabel(item)!,
       kind,
       shape,
       base: +base,
@@ -69,7 +69,7 @@ export function MeasurementScene({ page }: { page: MetreDxfPage }) {
         <NativeSelect value={id} onChange={(e) => setId(e.target.value)}>
           {eligible.map((i) => (
             <option key={i.takeoff_item_id} value={i.takeoff_item_id}>
-              {i.dxf_label}
+              {retainedGeometryLabel(i)}
             </option>
           ))}
         </NativeSelect>
