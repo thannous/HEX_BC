@@ -57,9 +57,15 @@ export function exportMetreDxf(page: MetreDxfPage, options: Options = {}) {
   };
   const cadPoint = ([x, y]: Point2D): Point2D => [x, Math.round((height - y) * 1e6) / 1e6];
   let entities = 0, missing = 0;
+  const drawRing = (ring: Point2D[]) => {
+    const vertices = ring.map(cadPoint);
+    if (vertices.length > 1 && vertices[0][0] === vertices.at(-1)![0] && vertices[0][1] === vertices.at(-1)![1]) vertices.pop();
+    drawing.drawPolyline(vertices, true);
+    entities++;
+  };
   for (const item of options.count ? [] : page.items) {
     const label = item.dxf_label;
-    if (label === undefined || options.excluded?.has(item.takeoff_item_id)) continue;
+    if (label === undefined || item.pipe_trace_excluded || options.excluded?.has(item.takeoff_item_id)) continue;
     const geometry = item.geometry;
     if (geometry.kind === "surface") {
       const floor = surfacePolygon(geometry);
@@ -70,11 +76,12 @@ export function exportMetreDxf(page: MetreDxfPage, options: Options = {}) {
       for (const polygon of polygons) {
         polygon.forEach((ring, index) => {
           setLayer(index === 0 ? "SURFACE" : "VIDE", label, index === 0 ? 3 : 1);
-          const vertices = ring.map(cadPoint);
-          if (vertices.length > 1 && vertices[0][0] === vertices.at(-1)![0] && vertices[0][1] === vertices.at(-1)![1]) vertices.pop();
-          drawing.drawPolyline(vertices, true);
-          entities++;
+          drawRing(ring);
         });
+      }
+      for (const zone of zones) {
+        setLayer("DEDUCTION", label + "-" + zone.reason, 30);
+        drawRing(zone.outline);
       }
     } else {
       setLayer(geometry.kind === "insulation" ? "CALORIFUGE" : "RESEAU", label, geometry.kind === "insulation" ? 6 : 5);

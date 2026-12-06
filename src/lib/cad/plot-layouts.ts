@@ -1,5 +1,6 @@
 import { PDFDocument, PDFHexString, PDFName, StandardFonts, type PDFRef } from "pdf-lib";
 import { readDxf } from "./dxf";
+import type { CadViewport } from "./dxf-layouts";
 import { CAD_PATH_COMPOUND, CAD_PATH_FILLED, cadOpenGates, type CadDrawing } from "./model";
 import { cadPdfPath, pdfColor, pdfNumber as n } from "./pdf-operators";
 import { CAD_PLOT_LIMITS, CadPlotError, type CadPlot, type CadPlotOptions } from "./plot";
@@ -20,6 +21,7 @@ export async function plotLayouts(model: CadDrawing, bytes: Uint8Array, options:
   const pages: NonNullable<CadPlot["layoutPages"]> = [];
   let pathCount = 0, textCount = 0, work = 0, contentBytes = 0;
   for (const tab of tabs) {
+    const initialEntities = pathCount + textCount;
     const [w, h] = tab.sheet;
     if (Math.max(w, h) > limits.maxSheetMm) throw new CadPlotError("does_not_fit");
     const paper = readDxf(bytes, { paper: tab });
@@ -39,7 +41,7 @@ export async function plotLayouts(model: CadDrawing, bytes: Uint8Array, options:
       }
       out.push("/OC /" + entry.tag + " BDC");
     };
-    const paint = (drawing: CadDrawing, frozen: readonly string[], scale: number) => {
+    const paint = (drawing: CadDrawing, frozen: readonly string[], scale: number, view?: CadViewport) => {
       const { paths, texts, layers } = drawing;
       work += drawing.points.length / 2 + texts.length;
       if (work > 4_000_000) throw new CadPlotError("layout_limit");
@@ -67,9 +69,19 @@ export async function plotLayouts(model: CadDrawing, bytes: Uint8Array, options:
         group(layers[text.layer].name);
         out.push(pdfColor(text.color, "rg"));
         lines.forEach((value, i) => {
-          if (++textCount > limits.maxTexts) throw new CadPlotError("layout_limit");
           const line = Array.from(value, c => glyphs.has(c.codePointAt(0)!) ? c : "?").join("");
-          const dx = -text.align * font.widthOfTextAtSize(line, size) * wide / 2, dy = first - i * text.height * CAD_LINE_SPACING;
+          const width = font.widthOfTextAtSize(line, size) * wide;
+          const dx = -text.align * width / 2, dy = first - i * text.height * CAD_LINE_SPACING;
+          if (view) {
+            const [a,b,c,d,e,f] = view.modelToPaper, [vx,vy,vw,vh] = view.box;
+            const corners = [[0,-0.25],[0,1],[width,-0.25],[width,1]].map(([u,v]) => {
+              const x = text.x + cos*(dx+u) - sin*(dy+v*text.height), y = text.y + sin*(dx+u) + cos*(dy+v*text.height);
+              return [a*x+c*y+e, b*x+d*y+f];
+            });
+            if (corners.every(p => p[0] < vx) || corners.every(p => p[0] > vx+vw)
+                || corners.every(p => p[1] < vy) || corners.every(p => p[1] > vy+vh)) return;
+          }
+          if (++textCount > limits.maxTexts) throw new CadPlotError("layout_limit");
           const matrix = [cos * wide, sin * wide, -sin, cos, text.x + cos * dx - sin * dy, text.y + sin * dx + cos * dy];
           out.push(`BT /F1 ${n(size)} Tf ${matrix.map(n).join(" ")} Tm ${font.encodeText(line)} Tj ET`);
         });
@@ -77,16 +89,23 @@ export async function plotLayouts(model: CadDrawing, bytes: Uint8Array, options:
       }
     };
     const scales = new Set<number>();
+    const zooms = new Set<number>();
     for (const view of tab.viewports) {
       out.push("q", view.box.map(n).join(" ") + " re W n", view.modelToPaper.map(n).join(" ") + " cm");
       const zoom = Math.hypot(view.modelToPaper[0], view.modelToPaper[1]);
+      zooms.add(Number(zoom.toPrecision(8)));
       const metres = options.metresPerUnit === undefined ? model.units.metresPerUnit : options.metresPerUnit;
       if (metres) scales.add(Number((metres * 1000 / (zoom * tab.mmPerUnit)).toFixed(6)));
-      paint(model, view.frozen, zoom);
+      paint(model, view.frozen, zoom, view);
       out.push("Q");
     }
     paint(paper, [], 1);
+    if (pathCount + textCount === initialEntities) throw new CadPlotError("empty");
     out.push("Q");
+    if (zooms.size > 1) {
+      const caption = "Échelles multiples CAO" + (scales.size ? " · " + [...scales].map(ratio => "1/" + ratio).join(", ") : "");
+      out.push(`BT /F1 6 Tf 1 0 0 1 4 3 Tm ${font.encodeText(caption)} Tj ET`);
+    }
     const content = out.join("\n");
     contentBytes += content.length;
     if (contentBytes > 96 * 1024 * 1024) throw new CadPlotError("layout_limit");

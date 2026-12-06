@@ -55,7 +55,10 @@ function layout(record: DxfRecords): CadLayout | null {
   if (!name || key(name) === "MODEL" || (flags & 1024)) return null;
   const value = (code: number, fallback = 0) => Number(plot.get(code) ?? fallback);
   const width = value(44), height = value(45), rotation = value(73), units = value(72, 1);
-  const ratio = flags & 16 ? value(147, 1) : value(142, 1) / value(143, 1);
+  // AcDbPlotSettings 75 is the selected standard scale. Some CAD writers leave 147 at its default 1.
+  const standardScales = [0, 1/1536, 1/768, 1/384, 1/192, 1/128, 1/96, 1/64, 1/48, 1/32, 1/24,
+    1/16, 1/12, 1/4, 1/2, 1, 1, 1/2, 1/4, 1/8, 1/10, 1/16, 1/20, 1/30, 1/40, 1/50, 1/100, 2, 4, 8, 10, 100, 1000];
+  const ratio = flags & 16 ? standardScales[value(75, 16)] : value(142, 1) / value(143, 1);
   const mmPerUnit = (units === 0 ? 25.4 : 1) * ratio;
   return { name, order: Number(tab.get(71) ?? 0), owner: key(tab.get(330)), block: "", sheet: [width, height],
     origin: [value(40) + value(46), value(41) + value(47)], rotation, mmPerUnit, viewports: [],

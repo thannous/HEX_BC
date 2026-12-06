@@ -236,7 +236,7 @@ function CadDrawingView({
               : <IntakeCadCanvas scene={scene} shown={shown} label={label} large />}
             <div className="document-cad-panel">
               {!!drawing.layouts?.length && <label>Vue du dessin
-                <select aria-label="Vue du dessin" value={tabName} onChange={event => { setTabName(event.target.value); setPlotState({ status: "idle" }); }}>
+                <select aria-label="Vue du dessin" value={tabName} disabled={plotState.status === "running"} onChange={event => { setTabName(event.target.value); setPlotState({ status: "idle" }); }}>
                   <option value="">Espace objet</option>
                   {drawing.layouts.map(entry => <option key={entry.name} value={entry.name}>{entry.name}{entry.unsupported ? " · tracé non pris en charge" : ""}</option>)}
                 </select>

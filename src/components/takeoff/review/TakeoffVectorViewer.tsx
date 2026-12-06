@@ -745,9 +745,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const scaleWarning = scaleStatus === "unverified" ? unverifiedScaleWarning(Boolean(calibration), pageScale?.reason) : null;
   const pageIndex = reading?.pages.findIndex((entry) => entry.id === pageId) ?? -1;
   const settings = reading && <>
-    {page && <MetreDxfDownload key={page.id} label="Exporter le métré de la feuille (DXF)" prepare={() => [page, {
-      reports: newReports, excluded: new Set(surfaceLabels.filter(line => line.is_excluded).map(line => line.id)),
-    }]} />}
+    {page && <MetreDxfDownload key={page.id} label="Exporter le métré de la feuille (DXF)" prepare={async () => {
+      const body = await readJson(`/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-pages`);
+      const fresh = takeoffVectorReadingResponseSchema.parse(body.data).pages.find(entry => entry.id === page.id);
+      if (!fresh) throw new Error("Cette lecture a changé. Rouvrez la feuille retenue.");
+      return [fresh, { excluded: new Set(surfaceLabels.filter(line => line.is_excluded).map(line => line.id)) }];
+    }} />}
     {!workshop && <>
       <label className="text-xs font-medium text-muted-foreground" htmlFor={`vector-page-${jobId}`}>Page lue</label>
       <NativeSelect id={`vector-page-${jobId}`} size="sm" disabled={sourcePage !== undefined} value={pageId ?? ""} onChange={(event) => setPageId(event.target.value)}>

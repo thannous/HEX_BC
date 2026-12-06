@@ -52,6 +52,13 @@ function comparableScope(left: PlanIdentity, right: PlanIdentity) {
   return scopeFields.some((key) => left[key] && right[key]) || !scopeFields.some((key) => left[key]) || !scopeFields.some((key) => right[key]);
 }
 
+function distinctDeliveryFolders(a: PlanDocument, b: PlanDocument) {
+  const left = a.extracted_metadata.planOrigin, right = b.extracted_metadata.planOrigin;
+  if (!left || !right || !(left.distinctByFolder || right.distinctByFolder)) return false;
+  const folder = (p: string) => p.slice(0, p.lastIndexOf("/") + 1).normalize("NFC").toLowerCase();
+  return folder(left.relativePath) !== folder(right.relativePath);
+}
+
 function readsIndexFromTitleBlock(document: PlanDocument) {
   const proof = document.extracted_metadata.planRevisionProof;
   return proof?.source === "title_block" && proof.indexSource !== "filename";
@@ -73,7 +80,8 @@ function addDaluxComparisons(documents: readonly PlanDocument[], notices: Map<st
     const previous = last.get(key);
     last.set(key, { doc, index, version });
     const oldProof = previous?.doc.extracted_metadata.planRevisionProof?.identity;
-    if (!previous || (oldProof && proof && contradictsScope(oldProof, proof))
+    if (!previous || (oldProof?.number && proof?.number && intakeDrawingNumber(oldProof.number) !== intakeDrawingNumber(proof.number))
+        || (oldProof && proof && contradictsScope(oldProof, proof))
         || (doc.content_sha256 && doc.content_sha256 === previous.doc.content_sha256)) continue;
     const dalux = { previousVersion: previous.version, currentVersion: version };
     const existing = notices.get(doc.id);
@@ -121,7 +129,8 @@ export function intakePlanRevisionHistory(documents: readonly PlanDocument[]) {
     const source = (piece: PlanDocument, plan_identity: PlanIdentity) => ({ document_id: piece.id, document_name: piece.file_name,
       logical_document_id: null, content_hash: piece.content_sha256 ?? null, plan_identity });
     const current = source(document, identity);
-    const compatible = earlier.filter((entry) => comparableScope(identity, entry.identity) && isSamePlanIdentity(current, source(entry.document, entry.identity)));
+    const compatible = earlier.filter((entry) => !distinctDeliveryFolders(document, entry.document)
+      && comparableScope(identity, entry.identity) && isSamePlanIdentity(current, source(entry.document, entry.identity)));
     earlier.push({ document, identity, confirmed });
     byNumber.set(number, earlier);
     const comparable = confirmed ? compatible : compatible.filter((entry) => entry.confirmed);

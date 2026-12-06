@@ -91,7 +91,7 @@ function RevisionOverlay({ older, newer, matched }: { older: HTMLCanvasElement; 
       const diff = compareRevisionInk(readInk(older, frame.older, frame.width, frame.height),
         readInk(newer, frame.newer, frame.width, frame.height), image.data);
       ctx.putImageData(image, 0, 0);
-      setResult(diff.additions || diff.removals ? "Différences visibles à cette résolution." : "Aucune différence visible à cette résolution.");
+      setResult(diff.additions || diff.removals || diff.recolored ? "Différences visibles à cette résolution." : "Aucune différence visible à cette résolution.");
     } catch { setError("Impossible de produire la superposition de ces deux pages."); }
   }, [older, newer, shown, matched, anchors, matrix]);
   function place(point: ImagePoint) {
@@ -122,7 +122,7 @@ function RevisionOverlay({ older, newer, matched }: { older: HTMLCanvasElement; 
       <Button variant="outline" size="sm" disabled={Object.values(coordinates).some(v => !v.trim() || !Number.isFinite(+v) || +v < 0 || +v > 100)}
         onClick={() => { const source = shown === "previous" ? older : newer; place({ x: +coordinates.x * source.width / 100, y: +coordinates.y * source.height / 100 }); }}>Placer le repère</Button>
     </fieldset>}
-    {shown === "diff" && <p role="status">Orange · retiré. Vert · ajouté. Gris · commun. {result}</p>}
+    {shown === "diff" && <p role="status">Orange · retiré. Vert · ajouté. Violet · couleur modifiée. Gris · commun. {result}</p>}
     {error && <p role="alert">{error}</p>}
     <div className="overflow-auto"><canvas ref={canvas} role="img" aria-label={MODES[shown]}
       className={zoom ? "block max-w-none" : "block h-auto max-w-full"} onClick={event => {

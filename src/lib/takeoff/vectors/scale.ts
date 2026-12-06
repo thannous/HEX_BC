@@ -130,6 +130,9 @@ export function cartoucheScale(texts: readonly VectorText[]) {
   const labelled = values.filter(entry => marked.has(entry));
   const distinct = (entries: typeof values) => [...new Set(entries.map((entry) => entry.denominator))];
   const candidates = distinct(values).sort((a, b) => a - b);
+  if (texts.some(text => text.str.includes("Échelles multiples CAO"))) {
+    return { scale: null, ambiguous: true, candidates, multipleScales: true };
+  }
   const visibleScales = new Set([...marked].map(entry => entry.denominator));
   for (const { text, denominator } of values) {
     if (denominator >= 10 && !SHEET_NUMBER.test(text.str)) visibleScales.add(denominator);

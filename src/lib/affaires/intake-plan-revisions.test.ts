@@ -39,6 +39,16 @@ describe("Indices des plans du dossier", () => {
     });
   });
 
+  it("distingue deux feuilles dont le chemin Dalux a été réutilisé", () => {
+    const sheet = (id: number, number: string) => {
+      const doc = drawing(id, String(id));
+      return { ...doc, extracted_metadata: { planOrigin: { source: "dalux_box" as const, importId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        relativePath: "Dossier/scan.pdf", daluxVersion: String(id) }, planRevisionProof: { ...doc.extracted_metadata.planRevisionProof,
+        identity: { ...doc.extracted_metadata.planRevisionProof.identity, number } } } };
+    };
+    expect(noticesFor([sheet(1,"P-100"), sheet(2,"P-200")]).size).toBe(0);
+  });
+
   it("n'affirme pas un réexport pour une ancienne pièce sans empreinte ou une feuille ambiguë", () => {
     const notices = noticesFor([drawing(1, "A", "rdc", null), drawing(2, "A"),
       drawing(3, "B", "r+1"), drawing(4, "C", null)]);
