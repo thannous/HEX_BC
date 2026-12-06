@@ -111,6 +111,8 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
       await ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
         .getByRole("link", "Dossier", { exact: true }).click(DEV_SERVER_WORK);
     } else {
+      // The deposit closes « Ajouter des documents » itself; while it leaves, the drawer under it holds two « Fermer ».
+      await expect(ui.screen.getByRole("dialog", "Ajouter des documents", { exact: true })).toBeHidden(DEV_SERVER_WORK);
       const drawer = ui.screen.getByRole("dialog", "Documents du dossier", { exact: true });
       if (await drawer.isVisible()) await drawer.getByRole("button", "Fermer", { exact: true }).click(DEV_SERVER_WORK);
       if (!(await ui.screen.getByRole("button", "Classer les pièces", { exact: true }).isVisible())) {
