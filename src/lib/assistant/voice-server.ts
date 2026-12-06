@@ -9,11 +9,11 @@ import { OPENAI_LIVE_PRICING } from "@/lib/ai/access/openai-pricing";
 import { assertLocalChatGptHost } from "@/lib/ai/chatgpt-local-auth";
 import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
 import { getAuthenticatedContext, type AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
-import { conflict, forbidden, notFound } from "@/lib/http/api-response";
+import { badRequest, conflict, forbidden, notFound } from "@/lib/http/api-response";
 import { isJsonContentType } from "@/lib/http/request";
 import { parisToday } from "@/lib/purchase-orders/lifecycle";
 
-import { assistantTurnSettingsSchema, resolveAssistantAccess } from "./conversation";
+import { assistantConversationRequestSchema, assistantTurnSettingsSchema, openAssistantConversation, resolveAssistantAccess } from "./conversation";
 import { AssistantDocumentLedger } from "./document-citations";
 import { ASSISTANT_MAX_TOOL_CALLS, AssistantToolError, AssistantToolResult, runAssistantLoop, type AssistantTool } from "./loop";
 import { assertAssistantRequest, createAssistantModel, readAssistantPlanToken, type AssistantAccess } from "./model";
@@ -23,11 +23,9 @@ import {
   type AssistantPageSelection, type AssistantTemplatesScope,
 } from "./page-tools";
 import { ASSISTANT_CEILING_MESSAGE } from "./request-settings";
-import { assistantScreenSchema, buildAssistantInstructions } from "./prompt";
 import { assistantSessionContextSchema, ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT } from "./session-context";
 import { prepareSessionTools } from "./session-tools";
-import { readAssistantThread, requireAssistantProject, type AssistantMessage } from "./threads-server";
-import { buildAssistantTools } from "./tools";
+import type { AssistantMessage } from "./threads-server";
 import { assistantPageRequestSchema } from "./workflow-contract";
 import {
   VOICE_MAX_CALLS, VOICE_MAX_OUTPUT_BYTES, VOICE_PLAN_UNAVAILABLE, voiceCloseUnconfirmed,
@@ -41,10 +39,11 @@ export const voiceStartSchema = z.object({
   userId: z.uuid(),
   tenantId: z.uuid(),
   ...assistantPageRequestSchema.shape,
-  scope: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("affaire"), projectId: z.uuid(), threadId: z.uuid().nullable(), screen: assistantScreenSchema }).strict(),
-    z.object({ kind: z.literal("page"), context: assistantSessionContextSchema }).strict(),
-  ]),
+  /** What the session is about, as the composer's label says it, and the affaire's conversation it follows. */
+  scope: z.object({
+    context: assistantSessionContextSchema,
+    conversation: assistantConversationRequestSchema.omit({ retryOf: true }).optional(),
+  }).strict(),
   history: z.array(z.object({
     role: z.enum(["user", "assistant"]),
     content: z.string().min(1).max(ASSISTANT_HISTORY_MESSAGE_LIMIT),
@@ -76,22 +75,17 @@ function sameOwner(a: Pick<Member, "userId" | "tenantId">, b: Pick<Member, "user
   return a.userId === b.userId && a.tenantId === b.tenantId;
 }
 
-async function prepareVoiceScope(scope: Scope, member: Member, readThread: boolean, documents = new AssistantDocumentLedger()): Promise<{
+/**
+ * The reads of a voice session, as a written question has them for the same context. At the start, an affaire's
+ * conversation is opened as a written question opens it (`openAssistantConversation`): its saved history is read on the
+ * server. Each read re-prepares the tools for the member still active, without reading the conversation again.
+ */
+async function prepareVoiceScope(scope: Scope, member: Member, readConversation: boolean, documents = new AssistantDocumentLedger()): Promise<{
   projectId?: string; tools: AssistantTool[]; instructions: string; messages?: AssistantMessage[];
 }> {
-  if (scope.kind === "page") return prepareSessionTools(scope.context, member, documents, () => {}, parisToday(), undefined, "voice");
-  const thread = readThread && scope.threadId ? await readAssistantThread(scope.threadId) : null;
-  const { context, project } = thread ?? await requireAssistantProject(scope.projectId);
-  if (!sameOwner(member, context) || project.id !== scope.projectId) throw notFound("Affaire introuvable.");
-  return {
-    projectId: project.id,
-    tools: buildAssistantTools({ context, projectId: project.id, documents, output: "voice" }),
-    instructions: buildAssistantInstructions({
-      project: { name: project.name, reference: project.reference, clientName: project.client_name },
-      screen: scope.screen, today: parisToday(), output: "voice",
-    }),
-    messages: thread?.messages,
-  };
+  const conversation = readConversation && scope.conversation ? await openAssistantConversation(member, scope.context, scope.conversation) : null;
+  const prepared = await prepareSessionTools(scope.context, member, documents, () => {}, parisToday(), undefined, "voice");
+  return { ...prepared, messages: conversation?.history };
 }
 
 type Owner = Pick<Member, "userId" | "tenantId">;
@@ -203,12 +197,11 @@ export async function startAssistantVoice(
   input: z.infer<typeof voiceStartSchema>, member: Member, signal: AbortSignal,
 ): Promise<VoiceSessionAnswer> {
   if (!sameOwner(input, member)) throw conflict("La session active a changé. Actualisez la page.");
+  if (input.scope.conversation && input.history.length) throw badRequest("L’historique d’une conversation d’affaire est lu sur le serveur.");
   const prepared = await prepareVoiceScope(input.scope, member, true);
   // Page identity only affects speech, never the tools or access rights.
   const scope = input.scope;
-  const pageScope = resolveAssistantPageScope(scope.kind === "page" ? scope.context : {
-    kind: "project", projectId: scope.projectId, screen: scope.screen,
-  }, input, member);
+  const pageScope = resolveAssistantPageScope(scope.context, input, member);
   const { page, materialProjectId, takeoffProjectId } = pageScope;
   const templates = pageScope.templates && (pageScope.templates.projectId ? { projectId: pageScope.templates.projectId } : {});
   const selection: VoiceSelection | undefined = pageScope.selection && { ...pageScope.selection, revision: 0 };

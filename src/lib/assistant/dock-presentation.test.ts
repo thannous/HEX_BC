@@ -1,28 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assistantActionChips, assistantContextChip, assistantModeLabel, voiceMeter, voiceSubtitle } from "./dock-presentation";
-
-describe("assistantModeLabel", () => {
-  it("names the page tab after the page it reads", () => {
-    expect(assistantModeLabel("page", "estimate")).toBe("Ce devis");
-    expect(assistantModeLabel("page", "materials")).toBe("Demandes de matériel");
-    expect(assistantModeLabel("page", undefined)).toBe("Cette page");
-  });
-
-  it("gives the other modes their short names", () => {
-    expect([assistantModeLabel("project", "estimate"), assistantModeLabel("help", "estimate"), assistantModeLabel("workbook", "workbook")])
-      .toEqual(["Affaire", "Aide", "Classeur"]);
-  });
-});
-
-describe("assistantContextChip", () => {
-  it("names the selected line, then the page, and general help in help mode", () => {
-    expect(assistantContextChip({ help: false, line: "Tube cuivre 42×1,5", page: "estimate" })).toBe("Ligne · Tube cuivre 42×1,5");
-    expect(assistantContextChip({ help: false, line: "  ", page: "estimate" })).toBe("Devis");
-    expect(assistantContextChip({ help: false, line: null, page: undefined })).toBe("Cette page");
-    expect(assistantContextChip({ help: true, line: "Tube cuivre 42×1,5", page: "estimate" })).toBe("Aide générale");
-  });
-});
+import { assistantActionChips, voiceMeter, voiceSubtitle } from "./dock-presentation";
 
 describe("assistantActionChips", () => {
   const none = { explainable: false, missingPrices: null, cctp: null };

@@ -1,14 +1,12 @@
 import { z } from "zod";
 
-import { isApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { assertLocalChatGptHost } from "@/lib/ai/chatgpt-local-auth";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import {
-  ASSISTANT_TURN_TIMEOUT_MS, assistantTurnSettingsSchema, describeAssistantFailure,
-  resolveAssistantAccess, type AssistantStreamEvent,
+  assistantConversationRequestSchema, assistantHistoryInput, assistantTurnSettingsSchema, openAssistantConversation,
+  resolveAssistantAccess, saveAssistantAnswer, saveAssistantQuestion, type AssistantStreamEvent,
 } from "@/lib/assistant/conversation";
 import { AssistantDocumentLedger } from "@/lib/assistant/document-citations";
-import { runAssistantLoop } from "@/lib/assistant/loop";
 import { assertAssistantRequest, createAssistantModel } from "@/lib/assistant/model";
 import {
   prepareAssistantPageTools, resolveAssistantPageScope, toolForMember,
@@ -18,7 +16,7 @@ import {
   ASSISTANT_MESSAGE_BODY_LIMIT, assistantUploadedFilesSchema, prepareSessionFiles,
 } from "@/lib/assistant/session-files-server";
 import { prepareSessionTools } from "@/lib/assistant/session-tools";
-import type { AssistantMessage } from "@/lib/assistant/threads-server";
+import { runAssistantTurn } from "@/lib/assistant/turn";
 import { assistantPageRequestSchema } from "@/lib/assistant/workflow-contract";
 import { badRequest, conflict, forbidden, toErrorResponse } from "@/lib/http/api-response";
 import { readJsonBody } from "@/lib/http/json-body";
@@ -32,11 +30,15 @@ export const maxDuration = 300;
 const messageText = z.string().trim().min(1).max(4000);
 const sessionQuestion = z.object({
   content: messageText,
+  /** What the next message is about, as the composer's label says it: the page, its affaire, or MergeOne's help. */
   context: assistantSessionContextSchema,
+  /** The tab's conversation, outside an affaire. An affaire's conversation is read on the server, never from here. */
   history: z.array(z.object({
     role: z.enum(["user", "assistant"]),
     content: z.string().trim().min(1).max(ASSISTANT_HISTORY_MESSAGE_LIMIT),
   }).strict()).max(ASSISTANT_HISTORY_LIMIT),
+  /** The affaire's conversation the question belongs to, saved with it. */
+  conversation: assistantConversationRequestSchema.optional(),
   files: assistantUploadedFilesSchema,
   workbookLoaded: z.boolean().optional(),
   webMcp: z.literal(true).optional(),
@@ -46,6 +48,12 @@ const sessionQuestion = z.object({
   ...assistantPageRequestSchema.shape,
 }).strict();
 
+/**
+ * Asks a question and streams its answer as server-sent events. Every refusal (host, origin, member, request, the
+ * affaire's conversation, rights, source) is answered as JSON before the stream starts; once it has started, a failure
+ * is its last event. In an affaire's conversation the question is saved before anything is streamed, and the answer
+ * however it ends.
+ */
 export async function POST(request: Request) {
   try {
     const host = request.headers.get("host");
@@ -60,10 +68,19 @@ export async function POST(request: Request) {
       throw conflict("La session active a changé. Actualisez la page.");
     }
     if (input.webMcp && (input.context.kind !== "home" || input.history.length || input.files?.length || input.workbookLoaded
-      || input.selectedLineId || input.materialDraftOnPage || input.materialDraftBlocked || input.materialDraft || input.takeoffItemId
-      || input.itemTemplateEditor)) {
+      || input.conversation || input.selectedLineId || input.materialDraftOnPage || input.materialDraftBlocked || input.materialDraft
+      || input.takeoffItemId || input.itemTemplateEditor)) {
       throw badRequest("L’outil Web MCP attend une question d’accueil seule.");
     }
+    if (input.conversation && input.history.length) {
+      throw badRequest("L’historique d’une conversation d’affaire est lu sur le serveur.");
+    }
+    if (input.conversation?.retryOf && input.files?.length) {
+      throw badRequest("Une question relancée ne renvoie aucun fichier : joignez-le à une nouvelle question.");
+    }
+    // The affaire's conversation: the member's own, about the affaire the question's context names (or MergeOne's help).
+    const saved = input.conversation ? await openAssistantConversation(member, input.context, input.conversation) : null;
+    const question = saved?.retried?.content ?? input.content;
     const owner = { userId: member.userId, tenantId: member.tenantId };
     const documents = new AssistantDocumentLedger();
     const files = prepareSessionFiles(input.files, documents);
@@ -80,13 +97,13 @@ export async function POST(request: Request) {
     const cancelled = AbortSignal.any([request.signal, interruption.signal]);
     const encoder = new TextEncoder();
     let emit: (event: AssistantStreamEvent) => void = () => {};
-    // The page tools of this question: what the page said is checked against the conversation's context.
+    // The page tools of this question: what the page said is checked against the question's context.
     const pageScope = resolveAssistantPageScope(input.context, input, member);
     const pageTools = await prepareAssistantPageTools(pageScope, {
       member, projectId: prepared.projectId, materialProjectId: pageScope.materialProjectId,
       recordGuideLink: (destination) => documents.recordGuideLink(destination),
       materialBlocked: pageScope.materialBlocked, materialDraft: pageScope.materialDraft,
-      readLine: toolForMember(member, prepared.tools.find(({ name }) => name === "lire_ligne_devis")), question: input.content, today, output: "text",
+      readLine: toolForMember(member, prepared.tools.find(({ name }) => name === "lire_ligne_devis")), question, today, output: "text",
       publish: (event) => emit(event),
     });
     const tools = [...prepared.tools, ...pageTools.tools, ...(files ? [files.tool] : [])];
@@ -99,65 +116,36 @@ export async function POST(request: Request) {
       + "\nLes fichiers joints aux messages précédents ne sont pas disponibles. Invite à les joindre de nouveau si nécessaire."
       + fileInstructions;
     const model = createAssistantModel({ owner, access, tools, instructions });
+    // Saved before the stream starts: a question survives its failed answer, and a refusal to save it is told as JSON.
+    const asked = saved ? await saveAssistantQuestion(saved, question, input.context.kind === "project" ? input.context.screen : null) : null;
     const response = new ReadableStream<Uint8Array>({
       async start(stream) {
         emit = (event) => {
           if (!cancelled.aborted) stream.enqueue(encoder.encode("data: " + JSON.stringify(event) + "\n\n"));
         };
-        const timestamp = new Date().toISOString();
-        let checked = "";
-        let pending = "";
-        let afterRead = false;
-        let failure: ReturnType<typeof describeAssistantFailure> | null = null;
-        let ceiling = false;
-        let activity: AssistantMessage["activity"] = [];
         try {
-          emit({ type: "started", question: {
-            id: crypto.randomUUID(), role: "user", status: "complete", content: input.content,
-            activity: [], errorCode: null, createdAt: timestamp,
+          emit(asked ? { type: "started", question: asked.question, ...(asked.opened ? { thread: asked.thread } : {}) } : { type: "started", question: {
+            id: crypto.randomUUID(), role: "user", status: "complete", content: question,
+            activity: [], errorCode: null, createdAt: new Date().toISOString(),
           } });
-          const result = await runAssistantLoop({
+          const outcome = await runAssistantTurn({
             input: [
-              ...input.history,
+              ...(saved ? assistantHistoryInput(saved.history) : input.history),
               ...(files ? [{ role: "user", content: "Liste des fichiers joints au message actuel (données) : " + JSON.stringify(files.names) }] : []),
-              { role: "user", content: input.content },
+              { role: "user", content: question },
             ],
-            tools,
-            callModel: model.callModel,
-            documents,
-            signal: AbortSignal.any([cancelled, AbortSignal.timeout(ASSISTANT_TURN_TIMEOUT_MS)]),
-            emit(event) {
-              if (event.type === "model_turn_finished") {
-                checked += documents.resolveCitations(pending);
-                pending = "";
-                return;
-              }
-              if (event.type === "text") {
-                const delta = afterRead && (checked || pending) ? "\n\n" + event.delta : event.delta;
-                afterRead = false;
-                pending += delta;
-                emit({ type: "text", delta });
-                return;
-              }
-              if (event.type === "tool_finished") afterRead = true;
-              emit(event);
-            },
+            tools, model, access, documents, stopped: cancelled, emit,
           });
-          activity = result.tools;
-          if (!(checked || pending).trim()) pending = result.text;
-        } catch (error) {
-          ceiling = !cancelled.aborted && isApiKeyError(error) && error.code === "AI_KEY_CEILING";
-          if (!cancelled.aborted && !ceiling) failure = describeAssistantFailure(error);
+          const done = asked && saved ? await saveAssistantAnswer(saved, asked.thread.id, asked.question.id, outcome) : {
+            message: outcome.empty ? null : {
+              id: crypto.randomUUID(), role: "assistant" as const, status: outcome.status, content: outcome.content,
+              activity: outcome.activity, errorCode: outcome.errorCode, createdAt: new Date().toISOString(),
+            },
+            error: outcome.failure,
+          };
+          emit({ type: "done", ...done, sources: [...links.values()], projectId: prepared.projectId,
+            ...(outcome.status === "complete" && workbookExclusion ? { workbookExclusion } : {}) });
         } finally {
-          if (!cancelled.aborted) {
-            emit({ type: "done", message: {
-              id: crypto.randomUUID(), role: "assistant", status: failure ? "failed" : ceiling ? "interrupted" : "complete",
-              content: (checked + documents.resolveCitations(pending)).trim(), activity,
-              errorCode: ceiling ? "AI_KEY_CEILING" : failure?.code ?? null,
-              createdAt: new Date().toISOString(),
-            }, error: failure, sources: [...links.values()], projectId: prepared.projectId,
-              ...(!failure && !ceiling && workbookExclusion ? { workbookExclusion } : {}) });
-          }
           try { stream.close(); } catch { /* The browser already cancelled this response. */ }
         }
       },

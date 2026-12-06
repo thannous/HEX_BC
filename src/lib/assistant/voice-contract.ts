@@ -3,7 +3,6 @@ import type { AiBillingSource } from "@/lib/ai/access/contracts";
 import type { assistantTurnSettingsSchema } from "@/lib/assistant/conversation";
 import { ASSISTANT_KEY_CEILING } from "@/lib/assistant/request-settings";
 import type { AssistantPage } from "@/lib/assistant/page-context";
-import type { AssistantScreen } from "@/lib/assistant/prompt";
 import type { AssistantSessionContext } from "@/lib/assistant/session-context";
 import { z } from "zod";
 
@@ -40,9 +39,14 @@ export function voiceCloseUnconfirmed(expiresAt: number, now = Date.now()) {
 export const VOICE_KEY_PRICE = `Voix · ${formatUsdCeiling(OPENAI_LIVE_PRICING.activeNanoUsdPerMinute)}/min active, facturation à la seconde, ${VOICE_MAX_SECONDS / 60} min max. Modèle de lecture facturé en plus, plafonné à ${formatUsdCeiling(ASSISTANT_KEY_CEILING)} par réponse.`;
 
 export type VoiceHistory = Array<{ role: "user" | "assistant"; content: string }>;
-export type VoiceScope =
-  | { kind: "affaire"; projectId: string; threadId: string | null; screen: AssistantScreen }
-  | { kind: "page"; context: AssistantSessionContext };
+/**
+ * What a voice session is about, as the composer's label says it, and the affaire's conversation it follows: the server
+ * reads that conversation's history itself. Outside an affaire the tab's history comes with the start.
+ */
+export type VoiceScope = {
+  context: AssistantSessionContext;
+  conversation?: { projectId: string; threadId: string | null };
+};
 
 export type VoiceStart = {
   userId: string;
@@ -60,8 +64,7 @@ export type VoiceStart = {
 
 /** The open estimate of a voice session, by the rule of the page tools (`assistantWorkflowScope`). */
 export function voiceEstimateVersion(scope: VoiceScope) {
-  return assistantWorkflowScope(scope.kind === "page" ? scope.context
-    : { kind: "project", projectId: scope.projectId, screen: scope.screen }, undefined).versionId;
+  return assistantWorkflowScope(scope.context, undefined).versionId;
 }
 
 /** The page's material draft as a voice session follows it. */

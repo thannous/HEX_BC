@@ -68,10 +68,15 @@ function voiceStatusLabel(view: VoiceView) {
  * session ends, the focus comes back to the microphone (or the composer field)
  * unless the member moved it out of the chatbox meanwhile.
  */
-export function useAssistantVoice({ enabled, sessionKey, input, options, blocked, onAnswer, root, returnFocus }: {
+export function useAssistantVoice({ enabled, sessionKey, input, follows, options, blocked, onAnswer, root, returnFocus }: {
   enabled: boolean;
   sessionKey: string;
   input: Omit<VoiceStart, "aiSettings">;
+  /**
+   * What of the page the session follows, as the composer's label says: its selected line and screen, its screen
+   * alone (no line), or nothing of it (the affaire, MergeOne's help).
+   */
+  follows: "selection" | "screen" | "nothing";
   options: AssistantAiOptions | null | undefined;
   blocked: boolean;
   onAnswer(answer: VoiceAnswer): void;
@@ -107,14 +112,15 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
   });
   const versionId = voiceEstimateVersion(input.scope);
   const selectedLineId = versionId && interaction
-    ? interaction.selection?.versionId === versionId ? interaction.selection.lineId : null
+    ? follows === "selection" && interaction.selection?.versionId === versionId ? interaction.selection.lineId : null
     : undefined;
+  const followed = follows === "nothing" ? null : interaction;
   // On the takeoff page, the item whose detail is shown: the server opens a preparation on that item only.
-  const takeoffReview = interaction?.takeoffReview ?? null;
+  const takeoffReview = followed?.takeoffReview ?? null;
   const takeoffItemId = useTakeoffReviewState(takeoffReview).itemId;
   // The page's material draft (TI-744): why it refuses a new one, and the open draft to correct, followed while the
   // session runs as it is when the member speaks. Compared as text: a new snapshot only when something changed.
-  const materialOnPage = Boolean(interaction?.materialDraftOnPage);
+  const materialOnPage = Boolean(followed?.materialDraftOnPage);
   const material = useSyncExternalStore(interaction?.subscribeMaterialDraft ?? noMaterialChange, useCallback(() => {
     if (!materialOnPage) return NO_MATERIAL;
     const blocked = interaction?.materialDraftBlocked?.() ?? null;

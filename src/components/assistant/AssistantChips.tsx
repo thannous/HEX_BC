@@ -1,14 +1,15 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { Sparkles, X } from "lucide-react";
+import type { ComponentProps, ReactNode, Ref } from "react";
 
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import type { AssistantActionChip } from "@/lib/assistant/dock-presentation";
 import { cn } from "@/lib/utils";
 
-/** A pill of the row above the composer: a page action or a suggested question. */
-export function AssistantChip({ className, children, ...props }: ComponentProps<typeof Button>) {
+/** A pill of the row above the composer: a page action. */
+function AssistantChip({ className, children, ...props }: ComponentProps<typeof Button>) {
   return (
     <Button type="button" variant="ghost" size="sm" {...props}
       className={cn("h-auto min-h-6 max-w-full gap-2 whitespace-normal rounded-full border border-(--workbook-composer-border) bg-(--workbook-composer-control) px-2 py-1 text-start text-sm font-normal leading-reading text-(--workbook-composer-text) hover:border-(--workbook-composer-muted) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text)", className)}>
@@ -55,13 +56,20 @@ export function AssistantActionChips({ chips, onAction, busy = null }: {
   );
 }
 
-/** What the next message is about, at the top of the composer. */
-export function AssistantContextChip({ label }: { label: string }) {
+/**
+ * What the next message is about, at the top of the composer, and the gesture that removes it: the message then falls
+ * to the next label. The button takes the label's place in the tab order.
+ */
+export function AssistantContextLabel({ label, onRemove, buttonRef }: {
+  label: string; onRemove(): void; buttonRef?: Ref<HTMLButtonElement>;
+}) {
   return (
-    <span title={label} data-testid="assistant-context-chip"
-      className="inline-flex max-w-full items-center gap-2 rounded-control bg-(--workbook-composer-control) px-2 py-1 text-xs text-(--workbook-composer-text)">
+    <span className="inline-flex max-w-full items-center gap-1 rounded-control bg-(--workbook-composer-control) pl-2 text-xs text-(--workbook-composer-text)">
       <i aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-(--workbook-composer-send)" />
-      <span className="truncate">{label}</span>
+      <span title={label} data-testid="assistant-context-chip" className="truncate">{label}</span>
+      <IconButton ref={buttonRef} type="button" size="icon-xs" label={`Retirer ${label} du message`} icon={<X aria-hidden="true" />}
+        className="shrink-0 text-(--workbook-composer-text) hover:bg-(--workbook-composer-surface) hover:text-(--workbook-composer-text)"
+        onClick={onRemove} />
     </span>
   );
 }

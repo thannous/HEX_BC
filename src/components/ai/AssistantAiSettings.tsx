@@ -56,7 +56,7 @@ export function AssistantAiSettingsProvider({ userId, tenantId, children }: {
   }, [storageKey]);
   const { data, error, mutate, isValidating } = useSWR(
     requested ? ["global-assistant-settings", userId, tenantId] : null,
-    () => loadAssistantAiOptions(undefined, { userId, tenantId }),
+    () => loadAssistantAiOptions({ userId, tenantId }),
     { revalidateOnFocus: true, shouldRetryOnError: false },
   );
   const settings = useMemo<Settings>(() => ({
