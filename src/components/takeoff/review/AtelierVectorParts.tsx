@@ -150,8 +150,9 @@ export function AtelierInspector({ item, title, color, postLabel, sheet, metres,
   closeRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 }) {
-  // Open when it shows up; the member's fold and the frame's apart.
-  const inspector = useWorkspacePanels(INSPECTOR_PANEL, { inspector: true });
+  // Asked open as it shows up (the member's selection is the ask, so it is the sheet used last); the member's fold and
+  // the frame's apart.
+  const inspector = useWorkspacePanels(INSPECTOR_PANEL, {}, { inspector: true });
   const { length_m: length, area_m2: area, dn } = item.geometry;
   const details: DefinitionItem[] = [
     ...(postLabel !== null ? [{ term: "Poste", value: postLabel, mono: false }] : []),

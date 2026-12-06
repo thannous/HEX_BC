@@ -1,11 +1,12 @@
 import { act, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { basinLine } from "@/lib/takeoff/item-detail.test-fixtures";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 
-import { AtelierPostePanel, AtelierSheetTabs } from "./AtelierFrameParts";
+import { atelierPostPick, AtelierPostePanel, AtelierSheetTabs, useAtelierSheetFocus } from "./AtelierFrameParts";
 import { useAtelierPanels } from "./atelier-layout";
 
 // Fictional posts of a fictional affaire.
@@ -107,5 +108,45 @@ describe("the workshop's panels", () => {
 
     act(() => result.current.reset());
     expect(result.current.panels.open).toEqual({ posts: true, networks: true, settings: false, poste: true });
+  });
+});
+
+// Sixth review of the frame: the sheet picked in « Postes » was kept before the leave guard answered, so a refused leave
+// left it armed; and a picked sheet that ends without the list (its plan unavailable) gave the keyboard to nobody.
+describe("the keyboard as the workshop shows another sheet", () => {
+  const first = { itemId: "poste-a", answerId: "lecture-a", page: 1 };
+  const picked = { itemId: "poste-b", answerId: "lecture-b", page: 2 };
+  function Workshop({ shown, leave, waiting = false, postsShown = true }: {
+    shown: typeof first; leave: () => boolean; waiting?: boolean; postsShown?: boolean;
+  }) {
+    const heading = useRef<HTMLHeadingElement>(null);
+    const focus = useAtelierSheetFocus(heading, { workshop: true, shown: atelierPostPick(shown), waiting, postsShown });
+    return <>
+      <h1 ref={heading} tabIndex={-1}>Atelier de métré</h1>
+      <button type="button" onClick={() => focus.pick(picked, leave)}>Poste B</button>
+    </>;
+  }
+  const heading = () => screen.getByRole("heading", { name: "Atelier de métré" });
+
+  it("keeps nothing of a pick whose leave was refused: the sheet reached later another way focuses the heading", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Workshop shown={first} leave={() => false} />);
+    expect(heading()).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Poste B" }));
+    // The same sheet, opened from its tab once the work under way was settled.
+    rerender(<Workshop shown={picked} leave={() => false} />);
+    expect(heading()).toHaveFocus();
+  });
+
+  it("gives the keyboard to the heading when the sheet picked ends without the list, and only then", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Workshop shown={first} leave={() => true} />);
+    await user.click(screen.getByRole("button", { name: "Poste B" }));
+    // Its plan still loading: the list may come, nobody takes the keyboard yet.
+    rerender(<Workshop shown={picked} leave={() => true} waiting postsShown={false} />);
+    expect(heading()).not.toHaveFocus();
+    // Its plan unavailable: no list will come.
+    rerender(<Workshop shown={picked} leave={() => true} postsShown={false} />);
+    expect(heading()).toHaveFocus();
   });
 });

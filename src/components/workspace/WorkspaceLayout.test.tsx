@@ -429,6 +429,74 @@ describe("Workspace sheets as the workspace turns", () => {
     }
   });
 
+  // Sixth review: the workshop's « Réseaux » and « Réglages et preuves » mount only once the plan's reading has answered,
+  // into a frame already on the page; taken for a use as they arrived, the settings a trace had opened folded « Postes »
+  // under the member's focus after every post picked there.
+  it("keeps the sheet in use open, and the focus in it, when a panel opened before mounts late in a new frame", async () => {
+    tablet({ current: 820 });
+    const user = userEvent.setup();
+    function Workshop({ sheet, read }: Readonly<{ sheet: string; read: boolean }>) {
+      const panels = useWorkspacePanels(["postes", "reglages", "reseaux"], { postes: false, reglages: false, reseaux: true });
+      return <Workspace key={sheet} canvasLabel={sheet} canvas={null}
+        start={<>
+          <WorkspacePanel title="Postes" control={panels.control("postes")}><button type="button">Poste fictif</button></WorkspacePanel>
+          {read && <WorkspacePanel title="Réglages" control={panels.control("reglages")}>
+            <button type="button" onClick={() => panels.set("reglages", true)}>Suivre une conduite</button>
+          </WorkspacePanel>}
+          {read && <WorkspacePanel title="Réseaux" control={panels.control("reseaux")}>réseaux</WorkspacePanel>}
+        </>} />;
+    }
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    for (const strict of [false, true]) {
+      const frame = (sheet: string, read: boolean) => strict
+        ? <React.StrictMode><Workshop sheet={sheet} read={read} /></React.StrictMode> : <Workshop sheet={sheet} read={read} />;
+      const why = strict ? "StrictMode" : "plain";
+      const { rerender, unmount } = render(frame("Feuille 1", true));
+      // A trace opens the settings (the screen's ask), then the member opens « Postes »: the settings fold.
+      await user.click(toggle("Réglages"));
+      await user.click(screen.getByRole("button", { name: "Suivre une conduite" }));
+      await user.click(toggle("Postes"));
+      expect(toggle("Réglages"), why).toHaveAttribute("aria-expanded", "false");
+      // A post picked: the frame is mounted again before the reading answers, the member's focus in « Postes ».
+      rerender(frame("Feuille 2", false));
+      screen.getByRole("button", { name: "Poste fictif" }).focus();
+      rerender(frame("Feuille 2", true));
+      expect(toggle("Postes"), why).toHaveAttribute("aria-expanded", "true");
+      // The settings, chosen open and used before, and « Réseaux », open by default and never used, both fold.
+      expect(toggle("Réglages"), why).toHaveAttribute("aria-expanded", "false");
+      expect(toggle("Réseaux"), why).toHaveAttribute("aria-expanded", "false");
+      expect(screen.getByRole("button", { name: "Poste fictif" }), why).toHaveFocus();
+      unmount();
+    }
+  });
+
+  // Sixth review: folded under the member's focus, a panel got the focus on its heading's button, which counted as a use:
+  // it out-ranked the sheet it was folded for in the next frame.
+  it("does not count the focus the frame moves to a folded panel's heading as a use", async () => {
+    tablet({ current: 820 });
+    const user = userEvent.setup();
+    function Workshop({ sheet }: Readonly<{ sheet: string }>) {
+      const panels = useWorkspacePanels(["postes", "poste"], { postes: false, poste: false });
+      return <Workspace key={sheet} canvasLabel={sheet} canvas={null}
+        start={<WorkspacePanel title="Postes" control={panels.control("postes")}><button type="button">Dans la liste</button></WorkspacePanel>}
+        end={<>
+          <WorkspacePanel title="Poste" control={panels.control("poste")}>poste</WorkspacePanel>
+          <button type="button" onClick={() => panels.set("poste", true)}>Ouvrir le poste</button>
+        </>} />;
+    }
+    const toggle = (name: string) => screen.getByRole("button", { name });
+    const { rerender } = render(<Workshop sheet="Feuille 1" />);
+    await user.click(toggle("Postes"));
+    screen.getByRole("button", { name: "Dans la liste" }).focus();
+    // The screen opens « Poste »: « Postes » folds under the focus, which goes to its heading.
+    act(() => screen.getByRole("button", { name: "Ouvrir le poste" }).click());
+    expect(toggle("Postes")).toHaveFocus();
+    expect(toggle("Postes")).toHaveAttribute("aria-expanded", "false");
+    rerender(<Workshop sheet="Feuille 2" />);
+    expect(toggle("Poste")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Postes")).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("keeps the order of use of saved panels without a screen across a frame mounted again", async () => {
     tablet({ current: 820 });
     const user = userEvent.setup();
@@ -478,9 +546,14 @@ describe("Workspace sheets as the workspace turns", () => {
       useWorkspaceToolSheet(open, close);
       return open ? <section aria-label="Comptage">marques</section> : null;
     }
+    // The inspector of a selection, asked open as it is created (as AtelierInspector).
+    function Inspector() {
+      const inspector = useWorkspacePanels(["inspecteur"], {}, { inspecteur: true });
+      return <WorkspacePanel title="Élément sélectionné" control={inspector.control("inspecteur")}>inspecteur</WorkspacePanel>;
+    }
     function ScreenWithTool({ inspector }: Readonly<{ inspector: boolean }>) {
       const [counting, setCounting] = React.useState(false);
-      const panels = useWorkspacePanels(["postes", "inspecteur"], { postes: false, inspecteur: true });
+      const panels = useWorkspacePanels(["postes"], { postes: false });
       const postes = panels.control("postes");
       if (postes.choice && !postes.frameFolded && !opened.includes("shown")) opened.push("shown");
       return <Workspace canvasLabel="Plan" canvas={null}
@@ -489,7 +562,7 @@ describe("Workspace sheets as the workspace turns", () => {
           <Tool open={counting} close={() => setCounting(false)} />
           <button type="button" onClick={() => setCounting(true)}>Compter</button>
         </>}
-        end={inspector ? <WorkspacePanel title="Élément sélectionné" control={panels.control("inspecteur")}>inspecteur</WorkspacePanel> : null} />;
+        end={inspector ? <Inspector /> : null} />;
     }
     const { rerender } = render(<ScreenWithTool inspector={false} />);
     const toggle = (name: string) => screen.getByRole("button", { name });

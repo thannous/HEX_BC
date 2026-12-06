@@ -13,7 +13,7 @@ import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemD
 import type { ItemDetailReading } from "@/lib/takeoff/item-detail";
 import type { CountMarksReader } from "@/lib/takeoff/count-marks-client";
 import type { CountMarksView } from "@/lib/takeoff/count-marks-contracts";
-import { useWorkspacePanel, Workspace, WorkspacePanel } from "@/components/workspace";
+import { useWorkspacePanel, useWorkspacePanels, Workspace, WorkspacePanel } from "@/components/workspace";
 
 const PROJECT = "e0000000-0000-4000-8000-000000000001";
 const ANSWER = "a0000000-0000-4000-8000-000000000001";
@@ -117,6 +117,38 @@ describe("the count's panel under 64rem", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Encadrer le symbole" }));
     expect(count).toHaveAttribute("aria-expanded", "true");
     expect(within(screen.getByRole("region", { name: "Comptage" })).getByText("Tracez un rectangle serré autour du symbole sur la feuille.")).toBeVisible();
+  });
+});
+
+// Sixth review of the frame: the count's review mounts with its own marks' scope, so « Comptage » was never used while
+// « Poste » kept the workshop's use: entering the count under 64rem folded the marks the member came for. Entering the
+// count asks its panel open (journal D67).
+describe("entering the count under 64rem", () => {
+  function Workshop({ counting }: { counting: boolean }) {
+    const panels = useWorkspacePanels(["poste"], { poste: false });
+    const poste = <WorkspacePanel title="Poste" control={panels.control("poste")}>La preuve</WorkspacePanel>;
+    if (!counting) return <Workspace key="plan" canvasLabel="Plan" canvas={null} end={poste} />;
+    return (
+      <CountMarksScope projectId={PROJECT} answer={answer} page={2} itemLabels={{}} reader={reader}>
+        <CountSymbolSearchScope projectId={PROJECT} itemId={ITEM} source={{ answerId: ANSWER, page: 2 }} readings={readings}
+          onSaved={() => {}} onPage={() => {}}>
+          <Workspace key="comptage" canvasLabel="Plan du poste" canvas={<CountMarksLayer frame={frame()} />}
+            end={<>{poste}<CountPanel /></>} bottom={<CountSymbolSearchTools />} />
+        </CountSymbolSearchScope>
+      </CountMarksScope>
+    );
+  }
+
+  it("shows « Comptage » over a « Poste » the member opened before", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() =>
+      ({ left: 0, top: 0, right: 820, bottom: 1080, x: 0, y: 0, width: 820, height: 1080, toJSON: () => ({}) }) as DOMRect);
+    const { rerender } = render(<Workshop counting={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Poste" }));
+    expect(screen.getByRole("button", { name: "Poste" })).toHaveAttribute("aria-expanded", "true");
+    rerender(<Workshop counting />);
+    const count = await screen.findByRole("button", { name: "Comptage" });
+    expect(count).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Poste" })).toHaveAttribute("aria-expanded", "false");
   });
 });
 
