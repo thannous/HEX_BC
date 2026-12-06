@@ -36,6 +36,9 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
       locale,
     ).toEqual([]);
     for (const symbol of ["m", "mm", "mm (", "m²", "/h)"]) expect(dict[symbol], locale).toBe(symbol);
+    if (locale === "en") expect(dict["Sous-ouvrages"]).toBe("Subassemblies");
+    if (locale === "es") expect(dict["Aucun ouvrage disponible"]).toBe("No hay unidades de obra disponibles");
+    if (locale === "it") expect(dict["Sous-ouvrages"]).toBe("Sottolavorazioni");
     const profiles = "Profils successifs · abscisse (m), surface de déblai (m²), surface de remblai (m²)";
     expect(dict[profiles], locale).not.toBe(profiles);
     expect(dict[profiles].match(/\(m²?\)/g), locale).toEqual(["(m)", "(m²)", "(m²)"]);
