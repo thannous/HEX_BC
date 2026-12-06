@@ -553,6 +553,10 @@ export default function AssistantConversation({ context, userId, tenantId, visib
   // keeps it short.
   const placeholder = turnContext.kind === "workbook" && workbookSnapshot ? "Ex. Écarte les articles en acier galvanisé…"
     : narrow ? "Votre message…" : docked ? "Demander une mesure, une vérification…" : "Écrivez votre message…";
+  // A tool screen's sheet under 64rem holds the frame's cap and no more: once the conversation shows something, the
+  // page's actions (« avant la première question ») and the source's line leave it to the answer and the field; a new
+  // conversation brings them back, and a problem with the source is still said.
+  const spare = docked && Boolean(narrow) && (shownItems.length > 0 || draft !== null);
 
   return (
     <div hidden={!visible} className="flex min-h-0 min-w-0 flex-col">
@@ -603,7 +607,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
           ) : null}
           <div ref={materialCardSlot} className="empty:hidden" />
         </div>
-        {voice.active ? null : <AssistantActionChips chips={cards.chips} onAction={cards.run} busy={cards.busy} />}
+        {voice.active || spare ? null : <AssistantActionChips chips={cards.chips} onAction={cards.run} busy={cards.busy} />}
         {voice.bar}
         <AssistantComposer voice={voice} label={label.label} onRemoveLabel={label.remove} restorable={label.restorable?.label ?? null}
           onRestoreLabel={label.restore} labelButtonRef={label.labelButton}
@@ -611,7 +615,7 @@ export default function AssistantConversation({ context, userId, tenantId, visib
           files={files} onAddFiles={addFiles} onRemoveFile={(index) => { setFiles((current) => current.filter((_, position) => position !== index)); setError(null); }}
           error={error} pending={pending} canSend={directWorkbookFilter || (canAsk && Boolean(input.trim() || files.length))}
           onSubmit={(event) => void send(event)} onStop={() => controller.current?.abort()} droppable={() => !controller.current}
-          source={source} problem={problem} />
+          source={source} problem={problem} statusLine={!spare} />
       </div>
     </div>
   );

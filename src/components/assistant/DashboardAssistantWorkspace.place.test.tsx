@@ -4,7 +4,7 @@ import type * as React from "react";
 import { expect, it, vi } from "vitest";
 
 import { PageAloneProvider, usePageAloneHost } from "@/components/shell/page-alone";
-import { Workspace, WorkspaceToolbar } from "@/components/workspace";
+import { useWorkspacePanels, Workspace, WorkspacePanel, WorkspaceToolbar } from "@/components/workspace";
 
 import DashboardAssistantWorkspace from "./DashboardAssistantWorkspace";
 import { useDashboardAssistant } from "./dock-context";
@@ -107,4 +107,48 @@ it("floats over the place the frame shows, and becomes the page's bar again once
   view.rerender(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><p>Liste des affaires</p></DashboardAssistantWorkspace>);
   await waitFor(() => expect(docked()).toBe(false));
   expect(screen.getByRole("region", { name: "Assistant MergeOne" })).toBeVisible();
+});
+
+it("under 64rem, takes the place of the frame's folded sheets while open, and gives it back once folded", async () => {
+  const user = userEvent.setup();
+  // A phone: the window and the frame narrower than 64rem.
+  vi.stubGlobal("matchMedia", (media: string) => ({ matches: media.includes("< 64rem"), media, addEventListener() {}, removeEventListener() {} }));
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 390, 744));
+  function Screen() {
+    const panels = useWorkspacePanels(["poste"], { poste: false });
+    return <Workspace canvasLabel="Plan" canvas={<p>Plan fictif</p>}
+      start={<WorkspacePanel title="Postes">liste</WorkspacePanel>}
+      end={<WorkspacePanel title="Poste" control={panels.control("poste")}>détail</WorkspacePanel>}
+      bottom={<WorkspaceToolbar label="Outils du plan">
+        <button type="button" onClick={() => panels.set("poste", true)}>Voir le poste</button>
+      </WorkspaceToolbar>} />;
+  }
+  try {
+    render(<DashboardAssistantWorkspace userId="fixture-user" tenantId="fixture-tenant"><Header /><Screen /></DashboardAssistantWorkspace>);
+    expect(screen.getByRole("button", { name: "Postes" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Poste" })).toBeVisible();
+
+    const toggle = screen.getByTestId("assistant-toggle");
+    await user.click(toggle);
+    await screen.findByRole("textbox", { name: "Votre message à l’assistant" });
+    // Open, the assistant is the sheet in use: the folded sheets' headings are not offered.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Postes" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Poste" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Réduire l’assistant" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Postes" })).toBeVisible());
+    expect(screen.getByRole("button", { name: "Poste" })).toBeVisible();
+    await waitFor(() => expect(toggle).toHaveFocus());
+
+    // A sheet opened from another control folds the assistant, and the headings come back.
+    await user.click(toggle);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Postes" })).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Voir le poste" }));
+    await waitFor(() => expect(screen.getByRole("region", { name: "Assistant MergeOne", hidden: true })).not.toBeVisible());
+    expect(screen.getByRole("button", { name: "Poste" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Postes" })).toBeVisible();
+  } finally {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
 });

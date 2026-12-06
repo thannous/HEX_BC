@@ -25,7 +25,7 @@ const INK_ROUND = "size-9 shrink-0 rounded-full border-0 bg-(--workbook-composer
  * to send stand above the field. Entrée sends, Maj+Entrée goes to the line.
  */
 export function AssistantComposer({ voice, label, onRemoveLabel, restorable, onRestoreLabel, labelButtonRef, input, onInput, inputRef, placeholder, files,
-  onAddFiles, onRemoveFile, error, pending, canSend, onSubmit, onStop, droppable, source, problem }: {
+  onAddFiles, onRemoveFile, error, pending, canSend, onSubmit, onStop, droppable, source, problem, statusLine = true }: {
   voice: VoiceControls;
   /** What the next message is about, or none (MergeOne's help). */
   label: { level: string; label: string } | null;
@@ -53,6 +53,8 @@ export function AssistantComposer({ voice, label, onRemoveLabel, restorable, onR
   source: string | null;
   /** Why nothing can be asked yet, or a direct filter, said in the status line. */
   problem: string | null;
+  /** Whether the status line shows; a problem is said whatever this says. */
+  statusLine?: boolean;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   return (
@@ -89,7 +91,7 @@ export function AssistantComposer({ voice, label, onRemoveLabel, restorable, onR
         <p className="m-0 text-xs text-(--workbook-composer-muted)">Les fichiers seront transmis à la source IA choisie avec ce message.</p>
       </> : null}
       <div className="flex min-w-0 flex-wrap items-end gap-x-2 rounded-control border border-(--workbook-composer-border) bg-(--workbook-composer-field) p-1 ps-2 focus-within:border-(--workbook-composer-muted)">
-        <span className="flex h-9 min-w-0 max-w-[45%] shrink-0 items-center gap-1 max-lg:h-11">
+        <span className="flex h-9 min-w-0 max-w-full items-center gap-1 max-lg:h-11 lg:max-w-[45%] lg:shrink-0">
           {label ? <AssistantContextLabel key={label.level} label={label.label} onRemove={onRemoveLabel} buttonRef={labelButtonRef} />
             // The board's « Aucune étiquette »: nothing of the page goes with the message, MergeOne's help answers.
             : <span className="truncate text-xs text-(--workbook-composer-muted)" data-testid="assistant-no-label">L’aide de MergeOne répond</span>}
@@ -99,35 +101,39 @@ export function AssistantComposer({ voice, label, onRemoveLabel, restorable, onR
               className="size-6 shrink-0 rounded-tag text-(--workbook-composer-muted) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text) max-lg:size-11" />
           ) : null}
         </span>
-        <Textarea ref={inputRef} rows={1} value={input} onChange={(event) => onInput(event.target.value)}
-          aria-label="Votre message à l’assistant" data-testid="assistant-input" placeholder={placeholder} maxLength={4000}
-          // 16 px under 64rem, so that a phone does not zoom the page on focus.
-          className="max-h-32 min-h-9 w-auto min-w-40 flex-1 resize-none rounded-none border-0 bg-transparent px-1 py-2 text-sm leading-reading text-(--workbook-composer-text) shadow-none placeholder:text-(--workbook-composer-muted) focus-visible:ring-0 max-lg:min-h-11 max-lg:py-2 max-lg:text-md"
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.shiftKey) return;
-            event.preventDefault();
-            // An input method composing a word (Japanese, Chinese…) confirms it with Entrée: that is not a send.
-            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-            event.currentTarget.form?.requestSubmit();
-          }} />
-        <input type="file" ref={fileInput} accept={ASSISTANT_FILE_ACCEPT} multiple hidden
-          onChange={(event) => {
-            const selected = Array.from(event.currentTarget.files ?? []);
-            event.currentTarget.value = "";
-            if (selected.length && droppable()) onAddFiles(selected);
-          }} />
-        <IconButton type="button" size="icon" label="Joindre des fichiers" icon={<Paperclip aria-hidden="true" className="size-4" />}
-          disabled={pending} onClick={() => fileInput.current?.click()} className={FIELD_CONTROL} />
-        {voice.mic}
-        {pending ? <IconButton label="Arrêter la réponse" icon={<Square aria-hidden="true" className="size-3 fill-current" />} size="icon"
-          variant="ghost" className={INK_ROUND} onClick={onStop} data-testid="assistant-stop" />
-          : <Button type="submit" size="icon" disabled={!canSend} aria-label="Envoyer" data-testid="assistant-send" className={INK_ROUND}>
-            <ArrowUp aria-hidden="true" className="size-4" />
-          </Button>}
+        {/* The text being written and its controls: one row, the send button at its end edge. When the label and this
+            row cannot share a line, the label takes its own above, never the buttons under it. */}
+        <div className="flex min-w-0 grow basis-56 items-end gap-2">
+          <Textarea ref={inputRef} rows={1} value={input} onChange={(event) => onInput(event.target.value)}
+            aria-label="Votre message à l’assistant" data-testid="assistant-input" placeholder={placeholder} maxLength={4000}
+            // 16 px under 64rem, so that a phone does not zoom the page on focus.
+            className="max-h-32 min-h-9 w-auto min-w-0 flex-1 resize-none rounded-none border-0 bg-transparent px-1 py-2 text-sm leading-reading text-(--workbook-composer-text) shadow-none placeholder:text-(--workbook-composer-muted) focus-visible:ring-0 max-lg:min-h-11 max-lg:py-2 max-lg:text-md"
+            onKeyDown={(event) => {
+              if (event.key !== "Enter" || event.shiftKey) return;
+              event.preventDefault();
+              // An input method composing a word (Japanese, Chinese…) confirms it with Entrée: that is not a send.
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+              event.currentTarget.form?.requestSubmit();
+            }} />
+          <input type="file" ref={fileInput} accept={ASSISTANT_FILE_ACCEPT} multiple hidden
+            onChange={(event) => {
+              const selected = Array.from(event.currentTarget.files ?? []);
+              event.currentTarget.value = "";
+              if (selected.length && droppable()) onAddFiles(selected);
+            }} />
+          <IconButton type="button" size="icon" label="Joindre des fichiers" icon={<Paperclip aria-hidden="true" className="size-4" />}
+            disabled={pending} onClick={() => fileInput.current?.click()} className={FIELD_CONTROL} />
+          {voice.mic}
+          {pending ? <IconButton label="Arrêter la réponse" icon={<Square aria-hidden="true" className="size-3 fill-current" />} size="icon"
+            variant="ghost" className={INK_ROUND} onClick={onStop} data-testid="assistant-stop" />
+            : <Button type="submit" size="icon" disabled={!canSend} aria-label="Envoyer" data-testid="assistant-send" className={INK_ROUND}>
+              <ArrowUp aria-hidden="true" className="size-4" />
+            </Button>}
+        </div>
       </div>
       {error ? <p role="alert" className="m-0 text-sm text-(--workbook-composer-text)">{error}</p> : null}
       {voice.notice}
-      <div className="flex min-w-0 items-center gap-2">
+      <div hidden={!statusLine && !problem} className="flex min-w-0 items-center gap-2">
         <AssistantAiSettingsMenu docked className="-ms-2">{source ?? undefined}</AssistantAiSettingsMenu>
         <p role="status" className={cn("m-0 min-w-0 flex-1 text-xs text-(--workbook-composer-muted)", !problem && "sr-only")}>{problem}</p>
         <p hidden={Boolean(problem)} className="m-0 ms-auto shrink-0 font-mono text-micro text-(--workbook-composer-muted) pointer-coarse:hidden">
