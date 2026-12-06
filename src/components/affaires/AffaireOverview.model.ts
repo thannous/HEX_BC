@@ -215,14 +215,18 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
     !documents.some((document) => document.classificationStatus === "awaiting_launch");
   const remiseDone = journey.accepted || (journey.issued && currentVersion?.status !== "sending");
 
+  // The reading's own step while it is not over: it runs or stopped, its quantities await their review, or it waits.
+  const readingStep: OverviewStepId | null = reading.phase === "running" || reading.phase === "stopped" ? "lecture"
+    : reviewPending ? "revue" : preparing ? "preparation" : null;
   const current: OverviewStepId | null = journey.current === "cadrage" ? (piecesDone ? "brief" : "pieces")
     : journey.current === "etude"
-      ? reading.phase === "running" || reading.phase === "stopped" ? "lecture"
-        : reviewPending ? "revue"
-          // A request that waits keeps the preparation current, unless the work went on to the estimate meanwhile.
-          : input.takeoffEnabled && input.lineCount === 0 && (preparing || (planFileCount > 0 && reading.phase === "none")) ? "preparation"
-            : "chiffrage"
-      : journey.current === "remise" ? "remise" : null;
+      ? readingStep === "lecture" || readingStep === "revue" ? readingStep
+        // A request that waits keeps the preparation current, unless the work went on to the estimate meanwhile.
+        : input.takeoffEnabled && input.lineCount === 0 && (preparing || (planFileCount > 0 && reading.phase === "none")) ? "preparation"
+          : "chiffrage"
+      // The journey read the plans' summary the page was served with; the zone, read live, may have moved since. A
+      // version not issued yet goes to the client only once no reading waits, runs, stopped or asks its review.
+      : journey.current === "remise" ? (!journey.issued && input.takeoffEnabled && readingStep) || "remise" : null;
   const currentRank = current === null ? STEP_ORDER.length : STEP_ORDER.indexOf(current);
   const passed = (id: OverviewStepId) => STEP_ORDER.indexOf(id) < currentRank;
   // Stages the work passed by: no dossier on an affaire priced without one; no reading where the takeoff is off, or

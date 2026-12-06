@@ -493,6 +493,42 @@ describe("the plan reading, as the takeoff zone says it", () => {
       expect(readZone).toHaveBeenCalledTimes(1);
       expect(currentStep()).toHaveTextContent("Lecture des plans");
     });
+
+    // The page was served with a draft ready to send (its lines, its dossier confirmed, its last analysis ended): the
+    // journey says Remise from that summary, which a new analysis started meanwhile does not refresh.
+    it("leaves the remise of a draft ready to send for the reading, then its review, when another analysis starts while the overview is open", async () => {
+      const READ: Partial<Request> = { state: "closed", outcome: "success", closedAt: "2026-12-04T08:00:00.000Z",
+        jobs: [job("completed", { finishedAt: "2026-12-04T08:00:00.000Z" })] };
+      render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+        <AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, plansSummary: OLD_SUMMARY, takeoffZone: live(READ), takeoffEnabled: true,
+          takeoffOnView: true, lineCount: 3, totalHtCents: 141_844 })} />
+      </SWRConfig>);
+      await advance(100);
+      expect(currentStep()).toHaveTextContent("Remise");
+      expect(within(card()).getByText("Étape 7 sur 7")).toBeVisible();
+
+      moves("m2", WAITING);
+      await advance(10_000);
+      expect(currentStep()).toHaveTextContent("Préparation du métré");
+      expect(within(card()).getByText("Lecture en attente")).toBeVisible();
+      expect(within(steps()[6]).getByText("à venir")).toBeVisible();
+
+      moves("m3", RUNNING);
+      await advance(10_000);
+      expect(currentStep()).toHaveTextContent("Lecture des plans");
+      expect(within(card()).getByText("Étape 4 sur 7")).toBeVisible();
+      expect(within(card()).getByRole("link", { name: "Suivre la lecture" })).toBeVisible();
+      // The steps before it stay done; the remise waits its turn.
+      expect(within(card()).getByRole("link", { name: "1. Pièces reçues" })).toBeVisible();
+      expect(within(card()).getByRole("link", { name: "2. Brief confirmé" })).toBeVisible();
+      expect(within(steps()[6]).getByText("à venir")).toBeVisible();
+
+      moves("m4", DONE);
+      await advance(10_000);
+      expect(currentStep()).toHaveTextContent("Revue des quantités");
+      expect(within(card()).getByText("Étape 5 sur 7")).toBeVisible();
+      expect(within(card()).getByText("Revoir les quantités")).toBeVisible();
+    });
   });
 });
 
