@@ -5,6 +5,7 @@ import type { PlanExportOrigin } from "./plan-export-origin";
 export type IntakePlanRevisionNotice = {
   kind: "new_revision" | "probable_reexport" | "dalux_version";
   previousDocumentId: string;
+  previousCopies?: { documentId: string; name: string; revision: string; version?: string }[];
   previousName: string;
   previousRevision: string;
   currentRevision: string;

@@ -1,9 +1,11 @@
-import { PDFDocument, PDFObjectCopier, PDFName, PDFPage } from "pdf-lib";
+import { PDFDocument, PDFName } from "pdf-lib";
+import { copySheetGroup } from "./pdf-part-pages";
 import { z } from "zod";
 import { affaireIntakeDocumentKindSchema, type AffaireIntakeDocumentKind } from "./intake";
 
 const lineageSchema = z.strictObject({
   source: z.uuid(),
+  externalLinks: z.boolean().optional(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   content: z.string().regex(/^[0-9a-f]{64}$/),
   count: z.int().min(2).max(1000),
@@ -47,21 +49,15 @@ export async function splitDossierPdf(
   if (groups.length < 2) throw new Error("Choisissez au moins deux parties distinctes.");
   const parts = [];
   for (const group of groups) {
-    const doc = await PDFDocument.create({ updateMetadata: false }),
-      copier = PDFObjectCopier.for(original.context, doc.context);
-    for (const n of group.pages) {
-      const node = copier.copy(original.getPage(n - 1).node);
-      doc.addPage(PDFPage.of(node, doc.context.register(node), doc));
-    }
-    const oc = PDFName.of("OCProperties"),
-      layers = original.catalog.get(oc);
-    if (layers) doc.catalog.set(oc, copier.copy(layers));
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    const externalLinks = copySheetGroup(original, doc, group.pages);
     const manifest: Lineage = {
       source,
       sha256,
       content: await fingerprint(doc),
       count: categories.length,
       ...group,
+      ...(externalLinks && { externalLinks }),
     };
     lineageSchema.parse(manifest);
     doc.setKeywords([prefix + encodeURIComponent(JSON.stringify(manifest))]);
@@ -100,10 +96,14 @@ export async function reassembleDossierPdf(
   }
   if (docs.some((d) => d.catalog.has(PDFName.of("OCProperties"))))
     throw Error("Ouvrez le dossier contenant l’original pour reconstituer ses calques.");
+  if (manifests.some((m) => m.externalLinks))
+    throw Error("Ouvrez le dossier contenant l’original pour restituer les liens entre les pièces.");
   const assembled = await PDFDocument.create();
-  for (let n = 1; n <= first.count; n++) {
-    const { doc, index } = pages.get(n)!;
-    assembled.addPage((await assembled.copyPages(doc, [index]))[0]);
+  for (let n = 1; n <= first.count;) {
+    const { doc } = pages.get(n)!;
+    const group: number[] = [];
+    while (n <= first.count && pages.get(n)!.doc === doc) group.push(pages.get(n++)!.index + 1);
+    copySheetGroup(doc, assembled, group);
   }
   return assembled.save();
 }

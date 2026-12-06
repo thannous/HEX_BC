@@ -191,6 +191,16 @@ export const fetchAffaireIntakeWorkspace = cache(async (
   const closedIds = new Set(closedLots.data?.map(lot => lot.id));
   const retryableIds = new Set(retryCandidates.filter(doc => closedIds.has(doc.upload_id)).map(doc => doc.id));
   const revisionHistory = intakePlanRevisionHistory(await withLegacyIntakePlanIdentities(context.supabase, documents));
+  const documentsById = new Map(documents.map(doc => [doc.id,doc]));
+  for (const [id, copies] of revisionHistory.earlierCopies) {
+    const notice=revisionHistory.notices.get(id);
+    if(!notice)continue;
+    const alternatives=[...copies].flatMap(([documentId,revision])=>{
+      const source=documentsById.get(documentId);
+      return source && documentId!==notice.previousDocumentId ? [{documentId,revision,name:source.file_name,version:source.extracted_metadata.planOrigin?.daluxVersion}] : [];
+    });
+    if(alternatives.length)notice.previousCopies=alternatives;
+  }
   const impacts = await readIntakePlanRevisionImpacts({ context, project }, revisionHistory.earlierCopies).catch((error: unknown) => {
     console.warn("Could not read the takeoff impact of an intake revision", { projectId: project.id, error });
     return null;

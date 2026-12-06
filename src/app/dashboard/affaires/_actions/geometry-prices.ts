@@ -3,10 +3,11 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
-import { isRecord } from "@/lib/value-guards";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { executeEstimateBatch, getEstimateBatchReceipt } from "@/lib/estimates/batch";
-import type { BatchOperationInput } from "@/lib/estimates/schemas";
+import { canonicalizeEstimateBatchOperations } from "@/lib/estimates/batch-request";
+import { batchOperationSchema, type BatchOperationInput } from "@/lib/estimates/schemas";
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import { badRequest, conflict, notFound, mapSupabaseError } from "@/lib/http/api-response";
 import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
@@ -50,13 +51,26 @@ function stableId(input: unknown) {
     h.slice(20, 32)
   );
 }
-async function source(input: z.infer<typeof target>) {
-  const { supabase, tenantId, tenantRole } = await getAuthenticatedTakeoffContext();
+async function source(input: z.infer<typeof target>, stampRequired = false) {
+  const { supabase, tenantId, tenantRole, userId } = await getAuthenticatedTakeoffContext();
   assertCanWriteEstimateWorkflows(tenantRole);
   const job = await getTakeoffJobDetailByIdOrThrow({ supabase, tenantId, jobId: input.jobId });
+  let stamp: string | null = null;
+  if (stampRequired) {
+    const read = await createServiceRoleClient().rpc("takeoff_geometry_price_stamp", {
+      p_tenant: tenantId,
+      p_job: job.id,
+      p_page: input.pageId,
+      p_item: input.itemId,
+    });
+    if (read.error) throw mapSupabaseError(read.error, "Lecture de l’état du tracé impossible.");
+    if (!read.data) throw conflict("Le tracé n’est plus retenu.");
+    stamp = read.data;
+  }
   const page = (await getTakeoffVectorReading(job.id)).pages.find((p) => p.id === input.pageId);
-  const item = page?.items.find((i) => i.takeoff_item_id === input.itemId),
-    part = item && priceableTraces(item)[input.part];
+  const item = page?.items.find((i) => i.takeoff_item_id === input.itemId);
+  const traces = item ? priceableTraces(item) : [];
+  const part = traces[input.part];
   if (
     !page ||
     !usablePageFrame(page) ||
@@ -68,7 +82,17 @@ async function source(input: z.infer<typeof target>) {
   ) {
     throw conflict("Ce tracé doit être retenu avec une échelle utilisable sur l’indice courant.");
   }
-  return { supabase, tenantId, job, page, part, geometryId: item.takeoff_item_id };
+  return {
+    supabase,
+    tenantId,
+    userId,
+    job,
+    page,
+    part,
+    stamp,
+    shapeRevision: digest(traces.map((t) => t.geometry)),
+    geometryId: item.takeoff_item_id,
+  };
 }
 export async function geometryPriceTargets(input: z.infer<typeof target>) {
   return runSafeTakeoffAction(async () => {
@@ -118,7 +142,10 @@ export async function geometryPriceTargets(input: z.infer<typeof target>) {
 export async function applyGeometryPrice(input: z.infer<typeof command>) {
   return runSafeTakeoffAction(async () => {
     const args = command.parse(input),
-      { supabase, tenantId, job, page, part, geometryId } = await source(args);
+      { supabase, tenantId, userId, job, page, part, stamp, shapeRevision, geometryId } = await source(
+        args,
+        true,
+      );
     const version = await supabase
       .from("estimate_versions")
       .select("id,updated_at,status,variant_label,total_ht_cents,calc_engine_version")
@@ -128,6 +155,17 @@ export async function applyGeometryPrice(input: z.infer<typeof command>) {
       .maybeSingle();
     if (version.error) throw mapSupabaseError(version.error, "Lecture du devis impossible.");
     if (!version.data || version.data.status !== "draft") throw notFound("Brouillon de devis introuvable.");
+    if (job.estimate_version_id !== version.data.id) {
+      const linked = await supabase
+        .from("takeoff_version_links")
+        .select("id")
+        .eq("tenant_id", tenantId)
+        .eq("takeoff_job_id", job.id)
+        .eq("target_version_id", version.data.id)
+        .maybeSingle();
+      if (linked.error) throw mapSupabaseError(linked.error, "Lecture du lien au devis impossible.");
+      if (!linked.data) throw notFound("Aucun lien entre ce métré et le devis.");
+    }
     const option = args.mode === "option";
     if (option !== !!version.data.variant_label)
       throw badRequest("Choisissez la variante pour l’option ou le devis de base pour la déduction.");
@@ -145,6 +183,8 @@ export async function applyGeometryPrice(input: z.infer<typeof command>) {
       shape: part.geometry,
       sha256: page.source_sha256 ?? null,
       mode: args.mode,
+      source_stamp: stamp,
+      shape_revision: shapeRevision,
     };
     const content = digest([proof, args.label, args.lineId, args.priceCents, args.versionId]);
     const existing = await supabase
@@ -171,6 +211,9 @@ export async function applyGeometryPrice(input: z.infer<typeof command>) {
       throw conflict("La géométrie ou le montant a changé. Recalculez la proposition.");
     const ops: BatchOperationInput[] = [];
     let parent: string | null = null;
+    let group: string[] = [],
+      remaining = Infinity;
+    if (option && args.lineId) throw badRequest("Une option ne désigne pas de ligne de base.");
     if (!option) {
       if (!args.lineId) throw badRequest("Choisissez la ligne de base contenant déjà ce tracé.");
       const line = await supabase
@@ -192,27 +235,9 @@ export async function applyGeometryPrice(input: z.infer<typeof command>) {
         line.data.quantity < quantity
       )
         throw conflict("Le tracé ne peut pas être déduit de cette ligne.");
-      const earlier = await readAllRows(() =>
-        supabase
-          .from("estimate_items")
-          .select("id,source_metadata", { count: "exact" })
-          .eq("tenant_id", tenantId)
-          .eq("version_id", version.data!.id)
-          .eq("source_metadata->geometry_price->>line_id", line.data!.id),
-      );
-      if (earlier.error) throw mapSupabaseError(earlier.error, "Lecture des déductions impossible.");
-      const already = (earlier.data ?? []).reduce((sum, row) => {
-        const previous = isRecord(row.source_metadata) && row.source_metadata.geometry_price;
-        return isRecord(previous) &&
-          previous.mode === "deduction" &&
-          previous.job === job.id &&
-          typeof previous.geometry === "string" &&
-          contribution.ids.has(previous.geometry) &&
-          typeof previous.quantity === "number"
-          ? sum + previous.quantity
-          : sum;
-      }, 0);
-      if (quantity > Math.min(contribution.quantity, contribution.gross - already) + 0.000001)
+      group = [...contribution.ids];
+      remaining = contribution.gross;
+      if (quantity > contribution.quantity + 0.000001)
         throw conflict("La contribution disponible ne couvre plus cette déduction.");
       parent = line.data.parent_id;
       ops.push({
@@ -221,6 +246,28 @@ export async function applyGeometryPrice(input: z.infer<typeof command>) {
         data: { quantity: Math.round((line.data.quantity - quantity) * 1000) / 1000 },
       });
     }
+    const balance = await createServiceRoleClient().rpc("takeoff_geometry_price_balance", {
+      p_tenant: tenantId,
+      p_version: version.data.id,
+      p_job: job.id,
+      p_page: page.id,
+      p_item: geometryId,
+      p_part: part.index,
+      p_base: args.lineId ?? "00000000-0000-0000-0000-000000000000",
+      p_sources: group,
+      p_shape: shapeRevision,
+    });
+    if (balance.error) throw mapSupabaseError(balance.error, "Lecture des affectations impossible.");
+    const ledger = z
+      .object({ allocated: z.boolean(), deducted: z.number().nonnegative(), changed: z.boolean() })
+      .parse(balance.data);
+    if (ledger.changed)
+      throw conflict(
+        "La géométrie de ce poste a changé depuis sa première affectation. Revoyez ses lignes de devis.",
+      );
+    if (ledger.allocated) throw conflict("Cette version reprend déjà l’affectation de ce tracé.");
+    if (quantity > remaining - ledger.deducted + 0.000001)
+      throw conflict("La contribution disponible ne couvre plus cette déduction.");
     const createdIds: { index: number; id: string; source_metadata?: Record<string, unknown> }[] = [];
     if (!parent) {
       parent = stableId(["section-traces", version.data.id]);
@@ -267,6 +314,20 @@ export async function applyGeometryPrice(input: z.infer<typeof command>) {
         source_page: page.source_page,
       },
     });
+    let permit: string | null = null;
+    if (!args.preview) {
+      const authorization = await createServiceRoleClient().rpc("authorize_takeoff_geometry_price", {
+        p_version: version.data.id,
+        p_actor: userId,
+        p_key: traceId,
+        p_token: args.versionToken,
+        p_proof: proof,
+        p_operations: canonicalizeEstimateBatchOperations(z.array(batchOperationSchema).parse(ops)),
+      });
+      if (authorization.error || !authorization.data)
+        throw conflict("La confirmation de cette affectation a expiré. Recalculez la proposition.");
+      permit = authorization.data;
+    }
     const result = await executeEstimateBatch(args.versionId, ops, {
       draftLockSessionId: args.draftLockSessionId,
       concurrencyToken: args.versionToken,
@@ -277,7 +338,11 @@ export async function applyGeometryPrice(input: z.infer<typeof command>) {
         {
           index: ops.length - 1,
           id: traceId,
-          source_metadata: { geometry_price: proof, geometry_price_signature: content },
+          source_metadata: {
+            geometry_price: proof,
+            geometry_price_signature: content,
+            geometry_price_permit: permit,
+          },
         },
       ],
     });

@@ -126,7 +126,7 @@ export function cartoucheScale(texts: readonly VectorText[]) {
   const values = scales.filter(entry => DENOMINATORS.has(entry.denominator));
   const labels = texts.filter((text) => LABEL_PATTERN.test(text.str));
   const marked = new Set(scales.filter(({ text, denominator }) => denominator > 0 &&
-    (LABEL_PATTERN.test(text.str) || labels.some(label => label !== text && near(label, text)))));
+    (LABEL_PATTERN.test(text.str) || (!SHEET_NUMBER.test(text.str) && labels.some(label => label !== text && near(label, text))))));
   const labelled = values.filter(entry => marked.has(entry));
   const distinct = (entries: typeof values) => [...new Set(entries.map((entry) => entry.denominator))];
   const candidates = distinct(values).sort((a, b) => a - b);

@@ -1,5 +1,6 @@
 "use client";
 
+import { inspectRevisionScale } from "@/app/dashboard/affaires/_actions/revision-scale";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
@@ -33,7 +34,6 @@ export type TransferContext = {
   currentPage: number;
   oldHash?: () => Promise<string>;
   newHash?: () => Promise<string>;
-  targetScale?: () => Promise<{ denominator: number | null; width: number; height: number }>;
   impacts: readonly IntakePlanRevisionImpact[];
 };
 
@@ -68,7 +68,13 @@ export function RevisionMeasureTransfer({
     try {
       const [oldHash, newHash] = await Promise.all([context.oldHash?.(), context.newHash?.()]);
       if (!oldHash || !newHash) throw new Error("Les empreintes des deux plans sont nécessaires au report.");
-      const targetScale = await context.targetScale?.();
+      const scaleResult = await inspectRevisionScale({
+        projectId: context.projectId,
+        documentId: context.currentId,
+        page: context.currentPage,
+        hash: newHash,
+      });
+      const targetScale = scaleResult.ok ? scaleResult.data : null;
       const siteTarget = targetScale?.denominator
         ? {
             width: pointsToMetres(targetScale.width, targetScale.denominator),

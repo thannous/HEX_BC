@@ -11,7 +11,6 @@ import type { IntakePlanRevisionImpact, IntakePlanRevisionNotice } from "@/lib/a
 import { alignRevision, compareRevisionInk, revisionFrame, type ImagePoint } from "@/lib/affaires/plan-revision-overlay";
 import { IDENTITY, type Affine } from "@/lib/cad/geometry";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
-import { inspectPlanPage } from "@/lib/takeoff/plan-pdf-client";
 import { RevisionMeasureTransfer, type TransferContext } from "./RevisionMeasureTransfer";
 import type { RevisionRaster } from "@/lib/affaires/revision-transfer";
 
@@ -65,7 +64,7 @@ function ComparisonPages({ previous, current, transfer }: { previous: Version; c
     {old.currentFailure || next.currentFailure ? <p role="alert">Impossible d’ouvrir le PDF de {old.currentFailure ? previous.label : current.label}.</p>
       : ready && oldCanvas.current && newCanvas.current
         ? <RevisionOverlay key={[previous.url, before, current.url, after].join("/")} older={oldCanvas.current} newer={newCanvas.current}
-          matched={!!sameFrame(old.geometry, next.geometry)} transfer={{...transfer,previousPage:before,currentPage:after,oldHash:old.contentHash,newHash:next.contentHash,targetScale:next.pdfPage?()=>inspectPlanPage(next.pdfPage!):undefined}} />
+          matched={!!sameFrame(old.geometry, next.geometry)} transfer={{...transfer,previousPage:before,currentPage:after,oldHash:old.contentHash,newHash:next.contentHash}} />
         : <p role="status">Lecture des deux pages…</p>}
   </div>;
 }
@@ -152,16 +151,20 @@ export function PlanRevisionComparison({ projectId, documentId, name, notice, ca
   const versionOnly = notice.kind === "dalux_version";
   const caption = (name: string, index: string, version?: string) => name + (versionOnly ? "" : " · indice " + index)
     + (version ? " · version Dalux " + version : "");
+  const [selectedId,setSelectedId]=useState(notice.previousDocumentId);
+  const copies=[{documentId:notice.previousDocumentId,name:notice.previousName,revision:notice.previousRevision,version:notice.dalux?.previousVersion},...(notice.previousCopies??[])];
+  const selected=copies.find(copy=>copy.documentId===selectedId)??copies[0];
   const title = versionOnly ? "Comparer les versions Dalux" : "Comparer les indices";
   return <>
     <Button size="sm" variant="outline" onClick={() => setOpen(true)}>{title}</Button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent size="full" className="overflow-auto"><DialogHeader><DialogTitle>{title}</DialogTitle>
         <DialogDescription>Superposition des deux PDF déposés dans l’affaire.</DialogDescription></DialogHeader>
-        {open && <ComparisonPages previous={{ label: caption(notice.previousName, notice.previousRevision, notice.dalux?.previousVersion),
-          url: affaireIntakeFileUrl(projectId, notice.previousDocumentId, "preview") }}
+        {copies.length>1&&<label>Plan de référence<NativeSelect value={selected.documentId} onChange={event=>setSelectedId(event.target.value)}>{copies.map(copy=><option value={copy.documentId} key={copy.documentId}>{caption(copy.name,copy.revision,copy.version)}</option>)}</NativeSelect></label>}
+        {open && <ComparisonPages key={selected.documentId} previous={{ label: caption(selected.name, selected.revision, selected.version),
+          url: affaireIntakeFileUrl(projectId, selected.documentId, "preview") }}
           current={{ label: caption(name, notice.currentRevision, notice.dalux?.currentVersion), url: affaireIntakeFileUrl(projectId, documentId, "preview") }}
-          transfer={{projectId,canManage,currentId:documentId,previousId:notice.previousDocumentId,currentUrl:affaireIntakeFileUrl(projectId,documentId,"preview"),name,impacts}} />}
+          transfer={{projectId,canManage,currentId:documentId,previousId:selected.documentId,currentUrl:affaireIntakeFileUrl(projectId,documentId,"preview"),name,impacts}} />}
       </DialogContent>
     </Dialog>
   </>;

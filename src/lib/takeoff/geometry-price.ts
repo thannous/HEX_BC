@@ -1,4 +1,5 @@
 import { isRecord } from "@/lib/value-guards";
+import { readStoredDpgfComposition } from "./dpgf-composition";
 import { estimateLineTakeoffItemIds } from "./page-contributions";
 import { ringArea } from "./vectors/geometry";
 import { measuredShape } from "./measurement-shapes";
@@ -27,34 +28,44 @@ type PriceSource = { source_job_id: string | null; source_metadata: unknown; qua
 /** The most recent job can hold a line made from several earlier, still active contributions. */
 export function activeTraceContribution(line: PriceSource, geometryId: string, jobId: string) {
   const available = line.quantity ?? 0;
-  if (
-    !(available > 0) ||
-    !estimateLineTakeoffItemIds(line.source_metadata, line.source_job_id).includes(geometryId)
-  )
-    return null;
-  const meta = isRecord(line.source_metadata) ? line.source_metadata : {},
+  const ids = estimateLineTakeoffItemIds(line.source_metadata, line.source_job_id);
+  if (!(available > 0) || !ids.includes(geometryId)) return null;
+  const meta = isRecord(line.source_metadata) ? line.source_metadata : {};
+  const policy = meta.takeoff_quantity_policy,
     ledger = meta.takeoff_contributions;
-  if (isRecord(ledger) && Array.isArray(ledger.parts) && ledger.job_id === line.source_job_id) {
-    const groups = ledger.parts.filter(
-      (p) =>
-        isRecord(p) &&
-        p.job_id === jobId &&
-        Array.isArray(p.takeoff_item_ids) &&
-        p.takeoff_item_ids.includes(geometryId),
-    );
-    if (
-      !groups.length ||
-      groups.some((p) => typeof p.quantity !== "number" || !Number.isFinite(p.quantity) || p.quantity <= 0)
-    )
-      return null;
-    return {
-      quantity: Math.min(
-        available,
-        groups.reduce((sum, p) => sum + p.quantity, 0),
-      ),
-      gross: groups.reduce((sum, p) => sum + p.quantity, 0),
-      ids: new Set<string>(groups.flatMap((p) => p.takeoff_item_ids)),
-    };
+  let groups: { job_id: string; item_ids: string[]; quantity: number }[];
+  if (isRecord(policy)) {
+    if (policy.job_id !== line.source_job_id) return null;
+    const composition = readStoredDpgfComposition(meta);
+    if (composition.version === 2) groups = composition.contributions;
+    else if (composition.version === 1) groups = [{ ...composition, quantity: composition.measured }];
+    else return null;
+  } else if (isRecord(ledger)) {
+    if (ledger.job_id !== line.source_job_id || !Array.isArray(ledger.parts)) return null;
+    groups = [];
+    for (const part of ledger.parts) {
+      if (
+        !isRecord(part) ||
+        typeof part.job_id !== "string" ||
+        !Array.isArray(part.takeoff_item_ids) ||
+        !part.takeoff_item_ids.every((id) => typeof id === "string") ||
+        typeof part.quantity !== "number" ||
+        !Number.isFinite(part.quantity)
+      )
+        return null;
+      groups.push({ job_id: part.job_id, item_ids: part.takeoff_item_ids, quantity: part.quantity });
+    }
+  } else {
+    return ids.length === 1 && line.source_job_id === jobId
+      ? { quantity: available, gross: Infinity, ids: new Set([geometryId]) }
+      : null;
   }
-  return { quantity: available, gross: Infinity, ids: new Set([geometryId]) };
+  const matches = groups.filter((group) => group.job_id === jobId && group.item_ids.includes(geometryId));
+  if (matches.length !== 1 || !(matches[0].quantity > 0)) return null;
+  const group = matches[0];
+  return {
+    quantity: Math.min(available, group.quantity),
+    gross: group.quantity,
+    ids: new Set(group.item_ids),
+  };
 }

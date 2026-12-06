@@ -52,3 +52,29 @@ it("counts one opening, two leaves and leaf-specific hinges per double door", ()
 it("requires a supported grid for a narrow suspended ceiling", () => {
   expect(() => ceilingOrder(floor(1.1, 10), { width: 0.6, height: 0.6 }, 1.2, 1.2, 3.6)).toThrow("porteur");
 });
+
+it("checks a narrow isolated ceiling bay even alongside a supported room", () => {
+  const polygons = [
+    ...floor(4, 3).polygons,
+    ...floor(1.1, 10).polygons.map((p) => p.map((r) => r.map(([x, y]) => [x + 8, y] as [number, number]))),
+  ];
+  expect(() => ceilingOrder({ lines: [], polygons }, { width: 0.6, height: 0.6 }, 1.2, 1.2, 3.6)).toThrow(
+    "porteur",
+  );
+});
+
+it("orders the same ceiling panels when a disconnected room moves on the drawing", () => {
+  function panels(dx: number, dy: number) {
+    const p = floor(1.3, 0.7).polygons.map((poly) =>
+      poly.map((ring) => ring.map(([x, y]) => [x + dx, y + dy] as [number, number])),
+    );
+    return ceilingOrder(
+      { lines: [], polygons: [...floor(1.8, 1.8).polygons, ...p] },
+      { width: 0.6, height: 0.6 },
+      1.2,
+      1.2,
+      3.6,
+    ).panels;
+  }
+  expect(panels(2.4, 0)).toEqual(panels(2.65, 0.25));
+});

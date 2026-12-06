@@ -26,7 +26,9 @@ export function DoorScheduleReview({
   const [schedule, setSchedule] = useState(""),
     [sets, setSets] = useState(""),
     [error, setError] = useState("");
-  const [result, setResult] = useState<ReturnType<typeof doorTakeoff> | null>(null);
+  const [result, setResult] = useState<
+    (ReturnType<typeof doorTakeoff> & { openingsByMark: { reference: string; tag: string }[] }) | null
+  >(null);
   const [tags, setTags] = useState(() => marks.join("\n"));
   function calculate() {
     try {
@@ -50,7 +52,10 @@ export function DoorScheduleReview({
       if (openings.length !== marks.length)
         throw Error("Chaque ouverture vérifiée attend exactement un repère de nomenclature.");
       if (!openings.length) throw new Error("Identifiez les ouvertures dessinées.");
-      setResult(doorTakeoff(openings, entries, hardware));
+      setResult({
+        ...doorTakeoff(openings, entries, hardware),
+        openingsByMark: openings.map((tag, i) => ({ reference: references?.[i] ?? String(i + 1), tag })),
+      });
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Nomenclature illisible.");
@@ -136,16 +141,7 @@ export function DoorScheduleReview({
                         version: 1,
                         kind: "portes",
                         source: { name: source },
-                        data: {
-                          ...result,
-                          openingsByMark: tags
-                            .trim()
-                            .split(/\r?\n/)
-                            .map((tag, i) => ({
-                              reference: references?.[i] ?? String(i + 1),
-                              tag: tag.trim(),
-                            })),
-                        },
+                        data: result,
                       },
                       null,
                       2,

@@ -129,37 +129,41 @@ export function ceilingOrder(
       "L’entraxe des porteurs doit être un multiple de la largeur de dalle. Les portées sont en mètres.",
     );
   }
-  const box = limits(shape.polygons),
-    panels = tileOrder(shape, module, 1);
+  let panels = 0;
   let runners = 0,
     hangers = 0,
     mainM = 0,
     crossM = 0,
     crossPieces = 0;
-  for (let n = 1, x = box.x0 + module.width; x < box.x1 - EPS; n++, x = box.x0 + n * module.width) {
-    const main = n % Math.round(mainSpacing / module.width) === 0;
-    for (const [start, end] of spans(shape.polygons, true, x)) {
-      const length = end - start;
-      if (main) {
-        mainM += length;
-        runners += Math.ceil(length / stockLength - EPS);
-        hangers += Math.ceil(length / hangerSpacing - EPS);
-      } else {
-        crossM += length;
-        crossPieces += Math.ceil(length / module.height - EPS);
+  for (const polygon of shape.polygons) {
+    panels += tileOrder({ polygons: [polygon], lines: [] }, module, 1).tiles;
+    const box = limits([polygon]),
+      previousRunners = runners;
+    for (let n = 1, x = box.x0 + module.width; x < box.x1 - EPS; n++, x = box.x0 + n * module.width) {
+      const main = n % Math.round(mainSpacing / module.width) === 0;
+      for (const [start, end] of spans([polygon], true, x)) {
+        const length = end - start;
+        if (main) {
+          mainM += length;
+          runners += Math.ceil(length / stockLength - EPS);
+          hangers += Math.ceil(length / hangerSpacing - EPS);
+        } else {
+          crossM += length;
+          crossPieces += Math.ceil(length / module.height - EPS);
+        }
       }
     }
-  }
-  for (let n = 1, y = box.y0 + module.height; y < box.y1 - EPS; n++, y = box.y0 + n * module.height) {
-    for (const [start, end] of spans(shape.polygons, false, y)) {
-      crossM += end - start;
-      crossPieces += Math.ceil((end - start) / mainSpacing - EPS);
+    for (let n = 1, y = box.y0 + module.height; y < box.y1 - EPS; n++, y = box.y0 + n * module.height) {
+      for (const [start, end] of spans([polygon], false, y)) {
+        crossM += end - start;
+        crossPieces += Math.ceil((end - start) / mainSpacing - EPS);
+      }
     }
+    if (runners === previousRunners)
+      throw Error(
+        "Aucun porteur suspendu ne traverse cette surface. Revoyez le sens de pose ou l’entraxe avant de commander.",
+      );
   }
-  if (!runners || !hangers)
-    throw Error(
-      "Aucun porteur suspendu ne traverse cette surface. Revoyez le sens de pose ou l’entraxe avant de commander.",
-    );
   let perimeterM = 0;
   for (const ring of shape.polygons.flat())
     for (let i = 0; i < ring.length; i++) {
@@ -168,7 +172,7 @@ export function ceilingOrder(
       perimeterM += Math.hypot(p[0] - q[0], p[1] - q[1]);
     }
   return {
-    panels: panels.tiles,
+    panels,
     mainM,
     runners,
     hangers,

@@ -57,6 +57,14 @@ test("PLAN-INDICE-POSTES retrouve la preuve de l’ancien plan après un dépôt
   await updated.getByText("1 poste à revérifier", { exact: true }).click();
   const proof = updated.getByRole("link", { name: `${label} · indice A, p. 1`, exact: true });
   await expect(proof).toHaveAttribute("href", new RegExp(`reponse=${answer}`));
+  await updated.getByRole("button",{name:"Comparer les indices",exact:true}).click();
+  const comparison=page.getByRole("dialog",{name:"Comparer les indices",exact:true});
+  await comparison.getByLabel("Plan de référence").selectOption({value:oldPlan.documentId});
+  await comparison.getByRole("button",{name:"Confirmer le calage et préparer le report du métré"}).click();
+  await expect(comparison.getByText("0 contribution(s) reportée(s) · 1 à revoir à la résolution comparée.")).toBeVisible();
+  await comparison.getByRole("button",{name:"Verser le report au dossier"}).click();
+  await expect(comparison.getByText("Copie de travail ajoutée au dossier.")).toBeVisible();
+  await page.keyboard.press("Escape");
   await proof.click();
   await expect(page.getByRole("img", { name: `${previous}, page 1`, exact: true })).toBeVisible();
   const [quantity] = await querySql(`select quantity::text from public.takeoff_item_answers where id='${answer}';`);

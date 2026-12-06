@@ -469,6 +469,7 @@
     "20261204124702_retire_pending_draft_lock_session.sql": "5464c750aeb46327ca628e2ba355a4ab762fdb3c2a540051e80656001642b964",
     "20261205014804_estimate_v1_tiered_line_projection.sql": "9a278262149cb64d7ad6f436ac08861b347c0e95f2521e68ff10f45103646239",
     "20261205101937_estimate_v1_batch_item_conversion.sql": "32b299d2f620e654da50483a0dc17ebba31f5ce1d26b593375ca9e679ffe5a0d",
-    "20261205115406_confirm_takeoff_dpgf_reference.sql": "58f4099609a2d96ce29078905bd18221f85126e9f0f41329e87def34d3e873dc"
+    "20261205115406_confirm_takeoff_dpgf_reference.sql": "58f4099609a2d96ce29078905bd18221f85126e9f0f41329e87def34d3e873dc",
+    "20261206201400_takeoff_geometry_price_allocations.sql": "9bed68a2d3aab97c5d68755c957c7fdce332a565ab0903fc8c2c8005d7ccebb8"
   }
 }

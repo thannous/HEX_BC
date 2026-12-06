@@ -1,4 +1,4 @@
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFArray, PDFDict, PDFName } from "pdf-lib";
 import { expect, it } from "vitest";
 import { reassembleDossierPdf, splitDossierPdf } from "./pdf-parts";
 
@@ -27,4 +27,34 @@ it("reconstitutes every original page, in order, from physical mixed-document pa
   ).rejects.toThrow("changé");
   await expect(reassembleDossierPdf([parts[0].bytes, parts[0].bytes])).rejects.toThrow("dupliquée");
   await expect(reassembleDossierPdf([parts[0].bytes])).rejects.toThrow("manque");
+});
+
+it("remaps links to the retained sheet and reserves cross-part destinations for the original", async () => {
+  const doc = await PDFDocument.create(),
+    [a, b, c] = [1, 2, 3].map(() => doc.addPage());
+  for (const target of [b, c]) {
+    const link = doc.context.obj({
+      Type: "Annot",
+      Subtype: "Link",
+      Rect: [0, 0, 20, 20],
+      Dest: [target.ref, "Fit"],
+    });
+    a.node.addAnnot(doc.context.register(link));
+  }
+  const bytes = await doc.save(),
+    hash = Buffer.from(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes))).toString("hex");
+  const parts = await splitDossierPdf(bytes, crypto.randomUUID(), hash, ["plans", "plans", "cctp"]);
+  const fragment = await PDFDocument.load(parts[0].bytes),
+    annotations = fragment.getPage(0).node.Annots()!;
+  expect(annotations.lookup(0, PDFDict).lookup(PDFName.of("Dest"), PDFArray).get(0)).toEqual(
+    fragment.getPage(1).ref,
+  );
+  expect(annotations.lookup(1, PDFDict).get(PDFName.of("Dest"))).toBeUndefined();
+  await expect(reassembleDossierPdf(parts.map((x) => x.bytes))).rejects.toThrow("liens");
+  expect(
+    await reassembleDossierPdf(
+      parts.map((x) => x.bytes),
+      async () => bytes,
+    ),
+  ).toEqual(bytes);
 });

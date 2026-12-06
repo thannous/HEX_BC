@@ -763,6 +763,15 @@ armyTest("TKW08 a vector plan read at level C persists its measured networks and
   await expect(workbench.getByText("Affectation enregistrée dans le devis.",{exact:true})).toBeVisible();
   const proof=await querySql(`select count(*) from public.estimate_items where version_id='${variantId}' and source_job_id='${jobId}' and title='Option · Portion EF fictive' and quantity>0 and source_metadata ? 'geometry_price'`);
   expect(String(proof).trim()).toBe("1");
+  const copy = await apiRequest<{data:{version_id:string}}>(browser, "POST", `/api/estimates/${variantId}/variants`, {});
+  expect(copy.status).toBe(201);
+  const copyId=copy.body.data.version_id;
+  ownEstimate(army,{projectId:ids.projectId,versionId:copyId});
+  await workbench.getByRole("button","Charger les devis de l’affaire").click();
+  await workbench.getByLabel("Brouillon",{exact:true}).selectOption({value:copyId});
+  await workbench.getByLabel("Libellé au devis").fill("Reprise fictive");
+  await workbench.getByRole("button","Simuler dans le devis").click();
+  await expect(workbench.getByText("Cette version reprend déjà l’affectation de ce tracé.",{exact:true})).toBeVisible();
   await browser.keyboard.press("Escape");
   await expect(viewer.getByText("Détection 100 %", { exact: true })).toBeVisible();
   const networks = viewer.getByRole("group", "Réseaux", { exact: true });
