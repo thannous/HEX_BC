@@ -111,10 +111,16 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   href.current = bytes?.href ?? null;
   const bytesKey = bytes?.key ?? null;
   const source = useMemo<PdfPageSource | null>(() => (bytesKey ? { key: bytesKey, url: async () => href.current } : null), [bytesKey]);
-  const canvas = useRef<HTMLCanvasElement>(null);
+  // The frame and its canvases as they are on the page now: the frame may be mounted again under this hook (a screen
+  // keys what holds it, as the item detail its marks' scope by the estimate), and all that observes, listens and draws
+  // follows the elements given, never the first ones. Each new frame starts from the fitted view, as a new plan does.
+  const [frameElement, attachFrame] = useState<HTMLDivElement | null>(null);
+  const [canvasElement, attachCanvas] = useState<HTMLCanvasElement | null>(null);
+  const [detailElement, attachDetailCanvas] = useState<HTMLCanvasElement | null>(null);
+  const frame = useMemo(() => ({ current: frameElement }), [frameElement]);
+  const canvas = useMemo(() => ({ current: canvasElement }), [canvasElement]);
+  const detailCanvas = useMemo(() => ({ current: detailElement }), [detailElement]);
   const title = useRef<HTMLSpanElement>(null);
-  const detailCanvas = useRef<HTMLCanvasElement>(null);
-  const frame = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
   const frameWidth = frameSize.width;
@@ -124,15 +130,19 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const keepReviewZoom = workshopZoom?.set ?? (reviewing ? review.setZoom : undefined);
   // Pan belongs to a sheet. The guided review shares only the zoom, including when a filtered reader remounts.
   const viewKey = `${source?.key ?? ""}:${page}`;
-  const [shownView, setShownView] = useState<{ key: string; view: View; fittedByUser?: boolean }>({ key: viewKey, view: { ...FITTED, zoom: reviewZoom } });
-  const current = shownView.key === viewKey ? shownView.view : { ...FITTED, zoom: reviewZoom };
-  const fittedByUser = shownView.key === viewKey && !!shownView.fittedByUser;
+  const [shownView, setShownView] = useState<{ key: string; frame: HTMLElement | null; view: View; fittedByUser?: boolean }>(
+    { key: viewKey, frame: null, view: { ...FITTED, zoom: reviewZoom } });
+  // The member's view of this page in this frame.
+  const shownHere = shownView.key === viewKey && shownView.frame === frameElement;
+  const current = shownHere ? shownView.view : { ...FITTED, zoom: reviewZoom };
+  const fittedByUser = shownHere && !!shownView.fittedByUser;
+  const shownZoom = shownHere ? shownView.view.zoom : null;
   useLayoutEffect(() => {
-    if (shownView.key === viewKey) keepReviewZoom?.(shownView.view.zoom);
-  }, [keepReviewZoom, shownView.key, shownView.view.zoom, viewKey]);
+    if (shownZoom !== null) keepReviewZoom?.(shownZoom);
+  }, [keepReviewZoom, shownZoom]);
 
   useLayoutEffect(() => {
-    const element = frame.current;
+    const element = frameElement;
     if (!element) return;
     const measure = () => setFrameSize((value) => value.width === element.clientWidth && value.height === element.clientHeight ? value
       : { width: element.clientWidth, height: element.clientHeight });
@@ -141,7 +151,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [frameElement]);
 
   // The plan's size is known once its page is read; until then the canvas is not drawn.
   const [size, setSize] = useState<{ key: string; width: number; height: number } | null>(null);
@@ -167,7 +177,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const keepBasis = useCallback((value: View): View => (insets !== undefined && !value.basis && pageSizeAtScaleOne
     ? { ...value, basis: latestBasis.current } : value), [insets, pageSizeAtScaleOne]);
   const change = (next: (value: View) => View, adjusted?: boolean) =>
-    setShownView({ key: viewKey, view: adjusted ? next(current) : keepBasis(next(current)), fittedByUser: adjusted });
+    setShownView({ key: viewKey, frame: frameElement, view: adjusted ? next(current) : keepBasis(next(current)), fittedByUser: adjusted });
   const offset = useMemo(() => ({ x: current.offset.x + centreX, y: current.offset.y + centreY }), [current.offset, centreX, centreY]);
   const reader = usePdfPage({ source, page: source ? page : null, scale, canvas, detailCanvas, frame, offset });
   const currentFailure = reader.currentFailure;
@@ -181,19 +191,19 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   }, [documentState, onDocumentState]);
 
   useLayoutEffect(() => {
-    const element = frame.current;
+    const element = frameElement;
     if (!element) return;
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
       setShownView((value) => {
-        const view = value.key === viewKey ? value.view : { ...FITTED, zoom: reviewZoom };
-        return { key: viewKey, view: keepBasis({ ...view, zoom: zoomedBy(view.zoom, event.deltaY < 0 ? 1.15 : 1 / 1.15) }) };
+        const view = value.key === viewKey && value.frame === element ? value.view : { ...FITTED, zoom: reviewZoom };
+        return { key: viewKey, frame: element, view: keepBasis({ ...view, zoom: zoomedBy(view.zoom, event.deltaY < 0 ? 1.15 : 1 / 1.15) }) };
       });
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [keepBasis, reviewZoom, viewKey]);
+  }, [frameElement, keepBasis, reviewZoom, viewKey]);
 
   const pageCount = reader.pageCount ?? view?.plan.pageCount ?? null;
   const pageChoices = [...new Set([...pagesOfInterest, page])].sort((left, right) => left - right);
@@ -225,12 +235,15 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     // A workspace brings the point to the middle of what its panels leave free, not under a panel.
     const target = insets !== undefined ? { x: basis.x, y: basis.y } : { x: frameSize.width / 2, y: frameSize.height / 2 };
     const offset = { x: target.x - point.x * pageSize.width * scale - centreX, y: target.y - point.y * pageSize.height * scale - centreY };
-    setShownView((value) => ({ key: viewKey, view: keepBasis({ zoom: value.key === viewKey ? value.view.zoom : reviewZoom, offset,
-      basis: value.key === viewKey ? value.view.basis : undefined }) }));
-  }, [basis.x, basis.y, centreX, centreY, frameSize, insets, keepBasis, pageSize, reviewZoom, scale, viewKey]);
+    setShownView((value) => {
+      const here = value.key === viewKey && value.frame === frameElement;
+      return { key: viewKey, frame: frameElement, view: keepBasis({ zoom: here ? value.view.zoom : reviewZoom, offset,
+        basis: here ? value.view.basis : undefined }) };
+    });
+  }, [basis.x, basis.y, centreX, centreY, frameElement, frameSize, insets, keepBasis, pageSize, reviewZoom, scale, viewKey]);
   const { painted } = reader;
   const attestedAnswerId = view?.document.kind === "attested" ? view.reading?.answer?.answerId : undefined;
-  const drawing = useMemo(() => attestedAnswerId ? { answerId: attestedAnswerId, canvas } : undefined, [attestedAnswerId]);
+  const drawing = useMemo(() => attestedAnswerId ? { answerId: attestedAnswerId, canvas } : undefined, [attestedAnswerId, canvas]);
   const pageFrame = useMemo<ItemDetailPageFrame | null>(() => (pageSize && scale > 0 && !currentFailure
     ? { page, size: pageSize, geometry: reader.geometry, scale, offset, frame: frameSize, centre, painted, drawing, fittedByUser } : null),
   [centre, offset, fittedByUser, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale]);
@@ -251,6 +264,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   return {
     resolution, view, page, pageCount, pageChoices, pagesOfInterest, previous, next, onPage, rendering, message, unavailable,
     canvas, detailCanvas, frame, title, offset, pageFrame, pointer, fitArea,
+    /** Callback refs of the frame and its canvases (ItemDetailPlanFrame): the hook follows the elements they are given. */
+    attach: { frame: attachFrame, canvas: attachCanvas, detailCanvas: attachDetailCanvas },
     zoomOut: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1 / 1.25) })),
     zoomReset: () => change((value) => ({ ...value, zoom: 1 })),
     zoomIn: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1.25) })),
@@ -271,15 +286,15 @@ export function ItemDetailPlanFrame({ plan, layer, className, children }: {
 }) {
   const { view, page, offset, pageFrame, fitArea } = plan;
   return (
-    <div ref={plan.frame} data-testid="poste-detail-plan" className={cn("relative min-h-[20rem] flex-1 cursor-grab overflow-hidden", className)}
+    <div ref={plan.attach.frame} data-testid="poste-detail-plan" className={cn("relative min-h-[20rem] flex-1 cursor-grab overflow-hidden", className)}
       {...plan.pointer}>
       {/* Where the plan is fitted and a mark is brought: the part of the frame the floating panels leave free, read as the
           atelier's plan exposes its own. */}
       {fitArea ? <span data-workshop-fit-area="" aria-hidden="true" className="pointer-events-none absolute"
         style={{ left: fitArea.x, top: fitArea.y, width: fitArea.width, height: fitArea.height }} /> : null}
       <div className="absolute left-0 top-0" style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}>
-        <canvas ref={plan.canvas} aria-label={view ? `${view.plan.name}, page ${page}` : undefined} role="img" className="block bg-paper shadow-sm" />
-        <canvas ref={plan.detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
+        <canvas ref={plan.attach.canvas} aria-label={view ? `${view.plan.name}, page ${page}` : undefined} role="img" className="block bg-paper shadow-sm" />
+        <canvas ref={plan.attach.detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
         {layer && pageFrame ? layer(pageFrame) : null}
       </div>
       {children}
