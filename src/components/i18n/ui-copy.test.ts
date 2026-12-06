@@ -36,6 +36,12 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
       locale,
     ).toEqual([]);
     for (const symbol of ["m", "mm", "mm (", "m²", "/h)"]) expect(dict[symbol], locale).toBe(symbol);
+    for (const label of ["contribution(s) reportée(s) ·", "colonne(s) associée(s) automatiquement.", "s bloquent"]) {
+      expect(dict[label], locale).not.toBe(label);
+    }
+    const hourly = "Heures MO : heures par unité (h/u)";
+    expect(dict[hourly], locale).not.toBe(hourly);
+    expect(dict[hourly], locale).toContain("h/u");
     expect(dict["PU HT :"], locale).toBe(dict["PU HT"] + " :");
     expect(dict["Prix unitaire HT (EUR)"], locale).toBe(dict["Prix unitaire HT"] + " (EUR)");
   }
