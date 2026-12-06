@@ -1605,7 +1605,8 @@ if (!existsSync(liveProbePath)) test("ASSIST11 l’agent liste, lit et ouvre l�
     await field.press("Enter");
     await expect(preview.getByText(asked, exact)).toBeVisible(DEV_SERVER_WORK);
     await expect(preview.getByText("Tube PER 16 eau froide", exact)).toBeVisible();
-    await expect(assistant.getByText(/2 postes lus\. 2 postes à ajouter\./)).toBeVisible(DEV_SERVER_WORK);
+    // The answer's text is also in the line read aloud once: look for it where the member reads it.
+    await expect(browser.locator('#mergeone-assistant [role="log"][aria-label="Conversation"]')).toContainText(/2 postes lus\. 2 postes à ajouter\./, DEV_SERVER_WORK);
     expect(new URL(await browser.url()).searchParams.get("postes")).toBe("liste");
     const chatbox = await app.screenshot("assistant-gabarit-apercu-chatbox");
     expect(await revisions()).toBe(0);
