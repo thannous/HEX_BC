@@ -1,11 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { readDxf } from "@/lib/cad/dxf";
 
 import { expect } from "e2e";
 
 import type { TakeoffActivityCenterResponse, TakeoffJobActionResponse, TakeoffJobDetailResponse } from "@/lib/takeoff/types";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 
-import { apiRequest, armyTest, createLineViaApi, readEstimate, recordEvidence } from "../critical/fixtures";
+import { apiRequest, armyTest, createLineViaApi, readEstimate, recordEvidence, resolveDownload } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { ownedEstimateContext, querySql } from "../local/calculation-gate-support";
 import { TAKEOFF_SEND, TAKEOFF_SEND_CONFIRM, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend } from "./fixtures";
@@ -718,6 +720,11 @@ armyTest("TKW08 a vector plan read at level C persists its measured networks and
   const viewer = ui.screen.getByRole("region", "Lecture vectorielle du plan", { exact: true });
   await expect(viewer).toBeVisible({ timeout: 30_000 });
   await expect(viewer.getByText("Échelle 1/50 format conforme", { exact: true })).toBeVisible();
+  const download = await browser.waitForDownload(() => viewer.getByRole("button", "Exporter le métré de la feuille (DXF)", { exact: true }).click());
+  const exported = readDxf(await readFile(await resolveDownload(download)));
+  expect(exported.units.metresPerUnit).toBe(1);
+  expect(Array.from(exported.paths.length).some(value => Math.abs(value - 5) < 0.001)).toBe(true);
+  expect(Array.from(exported.paths.area).some(value => Math.abs(value - 14) < 0.01)).toBe(true);
   await expect(viewer.getByText("Détection 100 %", { exact: true })).toBeVisible();
   const networks = viewer.getByRole("group", "Réseaux", { exact: true });
   await expect(networks).toContainText("EF 5.00 m");

@@ -6,6 +6,7 @@ import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
 import type { PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
 import { receiptMatchesPage, resolveValidatedPipePath } from "./validated-pipe-path";
 import { PipeTraceHighlight, PipeTracePanel } from "@/components/takeoff/review/PipeTracePanel";
+import { MetreDxfDownload } from "./MetreDxfDownload";
 import { usePipeTrace } from "@/components/takeoff/review/usePipeTrace";
 import { outlinePath, SurfaceDeductionHandles, SurfaceDeductionPaths } from "@/components/takeoff/review/SurfaceDeductionLayer";
 import { SurfaceDeductionPanel, SurfaceDeductionsReport, type MeasuredSurface } from "@/components/takeoff/review/SurfaceDeductionPanel";
@@ -103,7 +104,7 @@ type Workshop = {
 };
 type PlanDrag = { x: number; y: number; pointerId: number; moved: boolean; itemId?: string };
 
-const NO_SURFACE_LABELS: readonly { id: string; designation: string }[] = [];
+const NO_SURFACE_LABELS: readonly { id: string; designation: string; is_excluded?: boolean }[] = [];
 type SurfaceSelection = { pageId: string; itemId: string | null; zoneId: string | null };
 type SurfaceLocation = { pageId: string; outline: SurfacePoint[] };
 type FrameSize = { width: number; height: number };
@@ -189,7 +190,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   initialSurfaceId?: string | null;
   surfaceReportTarget?: { surfaceId: string; answerId: string; contributionId: string };
   reviewQuery?: string;
-  surfaceLabels?: readonly { id: string; designation: string }[];
+  surfaceLabels?: typeof NO_SURFACE_LABELS;
   onLocateSurface?: (itemId: string) => void;
   focusRevision?: number;
   onCalibrationSaved?: () => Promise<void>;
@@ -744,6 +745,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const scaleWarning = scaleStatus === "unverified" ? unverifiedScaleWarning(Boolean(calibration), pageScale?.reason) : null;
   const pageIndex = reading?.pages.findIndex((entry) => entry.id === pageId) ?? -1;
   const settings = reading && <>
+    {page && <MetreDxfDownload key={page.id} label="Exporter le métré de la feuille (DXF)" prepare={() => [page, {
+      reports: newReports, excluded: new Set(surfaceLabels.filter(line => line.is_excluded).map(line => line.id)),
+    }]} />}
     {!workshop && <>
       <label className="text-xs font-medium text-muted-foreground" htmlFor={`vector-page-${jobId}`}>Page lue</label>
       <NativeSelect id={`vector-page-${jobId}`} size="sm" disabled={sourcePage !== undefined} value={pageId ?? ""} onChange={(event) => setPageId(event.target.value)}>
