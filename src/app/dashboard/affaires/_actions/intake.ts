@@ -60,11 +60,14 @@ export type SetAffaireDocumentAsPrimaryInput = z.infer<
 export async function readPlanExportReceipts(input: { projectId: string; documentId: string }) {
   const { projectId, documentId } = affaireDocumentIdSchema.parse(input);
   const { context } = await requireAffaireAccess(projectId, "read");
-  const document = await context.supabase.from("affaire_intake_documents").select("id")
+  const document = await context.supabase.from("affaire_intake_documents").select("id,upload_status")
     .eq("tenant_id", context.tenantId).eq("project_id", projectId).eq("id", documentId)
     .is("deleted_at", null).is("deletion_token", null).maybeSingle();
   if (document.error) throw internalError("Impossible de lire le document.");
   if (!document.data) throw notFound("Document introuvable.");
+  // A concurrent delivery may already have left a receipt on the pending reservation.
+  // Its provenance becomes visible as soon as the original's bytes are committed.
+  if (document.data.upload_status !== "uploaded") return [];
   const { data, error } = await context.supabase.from("affaire_intake_events").select("id,created_at,after_payload")
     .eq("tenant_id", context.tenantId).eq("project_id", projectId).eq("document_id", documentId).eq("event_type", "document.rejected")
     .contains("after_payload", { duplicate_plan_export: true }).order("created_at", { ascending: false }).order("id").limit(20);

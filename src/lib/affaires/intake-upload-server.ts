@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { planExportOriginSchema, type PlanExportOrigin } from "./plan-export-origin";
 import { applyPlanFolderChoices, groupPlanRepresentations } from "./plan-export-inventory";
-import { badRequest, internalError, mapSupabaseError } from "@/lib/http/api-response";
+import { badRequest, conflict, internalError, mapSupabaseError } from "@/lib/http/api-response";
 import { validateFileForUpload } from "@/lib/file-validation";
 import {
   AFFAIRE_INTAKE_BUCKET,
@@ -106,7 +106,8 @@ async function recordRepeatedPlanDelivery(access: AffaireAccess, uploadId: strin
     .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", documentId)
     .is("deleted_at", null).is("deletion_token", null).maybeSingle();
   if (original.error) throw internalError("Impossible de vérifier le dépôt précédent.");
-  if (original.data?.upload_status !== "uploaded") return;
+  const status = original.data?.upload_status;
+  if (!original.data || (status !== "pending" && status !== "uploaded")) throw conflict("L’original a changé pendant le dépôt. Réessayez l’import.");
   const facts = original.data.extracted_metadata;
   const first = planExportOriginSchema.safeParse(isRecord(facts) ? facts.planOrigin : undefined);
   const path = planOrigin.relativePath.normalize("NFC").toLowerCase();
@@ -120,7 +121,7 @@ async function recordRepeatedPlanDelivery(access: AffaireAccess, uploadId: strin
   const receiptId = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
   await insertAffaireIntakeEvent({ supabase: context.supabase, uploadId, documentId, actorUserId: context.userId,
     eventType: "document.rejected", reason, receiptId,
-    afterPayload: { duplicate_plan_export: true, plan_origin: planOrigin, content_sha256: sha } });
+    afterPayload: { duplicate_plan_export: true, plan_origin: planOrigin, content_sha256: sha, original_status_at_deposit: status } });
 }
 
 export async function createAffaireIntakeUpload(
