@@ -18,7 +18,7 @@ vi.mock("@/lib/assistant/voice-client", async (importOriginal) => ({
 }));
 
 const input: Omit<VoiceStart, "aiSettings"> = {
-  userId: "fixture-member", tenantId: "fixture-tenant", history: [], scope: { kind: "page", context: { kind: "help" } },
+  userId: "fixture-member", tenantId: "fixture-tenant", history: [], scope: { context: { kind: "help" } },
 };
 const planOnly: AssistantAiOptions = { defaultSource: "chatgpt_plan", keyConnectionId: null,
   sources: { chatgpt_plan: { available: true, message: "", preferences: { model: "plan-model", reasoningEffort: null },
@@ -48,7 +48,7 @@ function Conversation({ options, sessionKey = "page-1", enabled = true, onAnswer
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const voice = useAssistantVoice({
-    enabled, sessionKey, input, options, blocked: false, onAnswer, root, returnFocus: () => field.current,
+    enabled, sessionKey, input, follows: "selection", options, blocked: false, onAnswer, root, returnFocus: () => field.current,
   });
   return (
     <div>
