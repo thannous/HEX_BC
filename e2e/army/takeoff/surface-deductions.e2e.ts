@@ -562,6 +562,7 @@ describe("Déductions de surface sur le plan", () => {
     const [ids] = await querySql(`select answer_id, takeoff_item_id from public.takeoff_item_answer_observations where job_id=${text(plan.jobId)} and role='contribution';`);
     const [answerId, lineId] = ids.split("|");
     const dossier = `/dashboard/affaires/${fixture.projectId}?view=dossier`;
+    // Measure against the attested copy before opening the dossier and reconciling its new revision.
     await app.open("/dashboard");
     const endpoint = `/api/takeoff/jobs/${plan.jobId}/surface-deductions`;
     const geometry = { item_id: source.vectorId, page_id: source.pageId };
@@ -572,16 +573,7 @@ describe("Déductions de surface sur le plan", () => {
     const link = await apiRequest(browser, "POST", endpoint, {
       ...geometry, action: "link_net", revision: 1, answer_id: answerId, contribution_id: lineId,
     });
-    if (link.status !== 200) {
-      const state = await querySql(`select jsonb_build_object('basis',o.measurement_basis,'outcome',a.outcome,'comparison',a.comparison_only,
-        'hash_matches',a.plan_content_sha256=${text(plan.digest)},'file_matches',a.plan_file_id=${text(plan.fileId)},
-        'included',not i.is_excluded,'unit',i.unit,'entered',i.quantity_entry_category,'page',i.source_page,
-        'writer',public.takeoff_item_list_may_write(a.tenant_id,a.project_id,${text(owner.userId)}),
-        'alternative',exists(select 1 from public.takeoff_item_answer_observations v where v.answer_id=a.id and v.vector_item_id=${text(source.vectorId)} and v.role='alternative'))
-        from public.takeoff_item_answer_observations o join public.takeoff_item_answers a on a.id=o.answer_id join public.takeoff_items i on i.id=o.takeoff_item_id
-        where o.takeoff_item_id=${text(lineId)};`);
-      throw Error("Le lien natif de la surface témoin a échoué. " + JSON.stringify({ result: link.body, state }));
-    }
+    expect(link.body).toMatchObject({ ok: true, data: { action: "linked" } });
     const upload = await ui.request.post(`/api/affaires/${fixture.projectId}/intake/files`, {
       multipart: { files: { name: planB, mimeType: "application/pdf", buffer: await drawing("B") } },
     });
