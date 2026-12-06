@@ -372,7 +372,7 @@
 
 /* A tool screen owns the height between the two bands: its panels scroll, never the page. */
 .tool {
-  block-size: calc(100dvh - var(--shell-bar-height) - var(--shell-bottom-offset) - var(--assistant-dock-reserve, 0px));
+  block-size: calc(100dvh - var(--shell-bar-height) - var(--shell-bottom-offset));
   overflow: hidden;
 }
 

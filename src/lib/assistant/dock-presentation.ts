@@ -1,32 +1,11 @@
 import { OPENAI_LIVE_PRICING } from "@/lib/ai/access/openai-pricing";
 
-import { assistantPageInfo, type AssistantPage } from "./page-context";
 import { VOICE_MAX_SECONDS } from "./voice-contract";
 
 /**
- * What the chatbox shows around a conversation: tab names, the context chip,
- * the page's action chips and the voice bar's meter. Nothing here reads data:
- * each value comes from what the page or the voice session already declared.
+ * What the chatbox shows around a conversation: the page's action chips and the voice bar's meter. Nothing here reads
+ * data: each value comes from what the page or the voice session already declared.
  */
-export type AssistantConversationMode = "page" | "help" | "project" | "workbook";
-
-/** The tab of a conversation mode. The page tab is named after the page it reads. */
-export function assistantModeLabel(mode: AssistantConversationMode, page?: AssistantPage) {
-  if (mode === "project") return "Affaire";
-  if (mode === "help") return "Aide";
-  if (mode === "workbook") return "Classeur";
-  if (page === "estimate") return "Ce devis";
-  return page ? assistantPageInfo(page).page : "Cette page";
-}
-
-/** The chip at the top of the composer: what the next message is about. */
-export function assistantContextChip({ help, line, page }: { help: boolean; line?: string | null; page?: AssistantPage }) {
-  if (help) return "Aide générale";
-  const title = line?.trim();
-  if (title) return `Ligne · ${title}`;
-  return page ? assistantPageInfo(page).page : "Cette page";
-}
-
 export type AssistantActionChip =
   | { kind: "explain"; label: string }
   | { kind: "missing_prices"; count: string; label: string }

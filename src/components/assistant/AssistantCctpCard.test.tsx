@@ -63,6 +63,11 @@ it("shows a suggestion at the threshold and links the review with its treatment 
   expect(within(card).getByRole("link", { name: "Arbitrer dans la revue" })).toHaveAttribute("href",
     requirementPage(`requirementId=${ids[0]}&treatment=priced&targetKind=line&targetId=${lineId}`));
   expect(within(card).getByRole("link", { name: "Autre traitement" })).toHaveAttribute("href", requirementPage(`requirementId=${ids[0]}`));
+  // The arbitration is the card's one ink action; the citation is its source, which opens the review at its page.
+  expect([...card.querySelectorAll("[data-variant='primary']")].map((action) => action.textContent)).toEqual(["Arbitrer dans la revue"]);
+  expect(within(card).getByRole("link", { name: "Autre traitement" })).toHaveAttribute("data-variant", "outline");
+  expect(within(card).getByText("Source", { selector: "dt" }).nextElementSibling)
+    .toContainElement(within(card).getByRole("button", { name: "CCTP lot 12.pdf, p. 14" }));
   await userEvent.click(within(card).getByRole("button", { name: "CCTP lot 12.pdf, p. 14" }));
   expect(openReview).toHaveBeenCalledExactlyOnceWith(value, ids[0]);
 });

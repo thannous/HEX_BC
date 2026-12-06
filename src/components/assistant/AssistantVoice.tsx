@@ -12,6 +12,7 @@ import { connectAssistantVoice, IDLE_VOICE, type VoiceStatus, type VoiceView } f
 import { VOICE_KEY_PRICE, voiceEstimateVersion, type VoiceMaterialState, type VoiceStart } from "@/lib/assistant/voice-contract";
 import { cn } from "@/lib/utils";
 
+import { FIELD_CONTROL } from "./AssistantComposer";
 import { AssistantInteractionContext } from "./interaction-context";
 import { useTakeoffReviewState } from "./takeoff-review-state";
 
@@ -19,13 +20,10 @@ const LABELS: Record<VoiceStatus, string> = {
   idle: "", connecting: "Connexion du micro…", listening: "À l’écoute", speaking: "L’assistant parle",
   ended: "Session vocale terminée", error: "Session vocale interrompue",
 };
-const WAVE = [6, 14, 9, 16, 7];
+const WAVE = [8, 18, 12, 22, 10, 16];
 const NO_READINGS: string[] = [];
 const NO_MATERIAL = JSON.stringify({ blocked: null, draft: null } satisfies VoiceMaterialState);
 const noMaterialChange = () => () => undefined;
-
-/** The round controls of the composer and of the voice bar: 34 px, bordered. */
-export const ROUND_CONTROL = "size-[34px] shrink-0 rounded-full border border-(--workbook-composer-border) bg-transparent text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text)";
 
 /** A written answer of the voice, with the readings made since the previous one. */
 export type VoiceAnswer = { id: string; text: string; activities: string[] };
@@ -66,16 +64,21 @@ function voiceStatusLabel(view: VoiceView) {
  *
  * Starting from the microphone puts the focus on « Arrêter la voix »; when the
  * session ends, the focus comes back to the microphone (or the composer field)
- * unless the member moved it out of the chatbox meanwhile.
+ * unless the member moved it out of the assistant meanwhile.
  */
-export function useAssistantVoice({ enabled, sessionKey, input, options, blocked, onAnswer, root, returnFocus }: {
+export function useAssistantVoice({ enabled, sessionKey, input, follows, options, blocked, onAnswer, root, returnFocus }: {
   enabled: boolean;
   sessionKey: string;
   input: Omit<VoiceStart, "aiSettings">;
+  /**
+   * What of the page the session follows, as the composer's label says: its selected line and screen, its screen
+   * alone (no line), or nothing of it (the affaire, MergeOne's help).
+   */
+  follows: "selection" | "screen" | "nothing";
   options: AssistantAiOptions | null | undefined;
   blocked: boolean;
   onAnswer(answer: VoiceAnswer): void;
-  /** The conversation's element, inside the chatbox. */
+  /** The conversation’s element, inside the assistant’s panel. */
   root: RefObject<HTMLElement | null>;
   /** The composer field, when the microphone cannot take the focus back. */
   returnFocus(): HTMLElement | null;
@@ -107,14 +110,15 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
   });
   const versionId = voiceEstimateVersion(input.scope);
   const selectedLineId = versionId && interaction
-    ? interaction.selection?.versionId === versionId ? interaction.selection.lineId : null
+    ? follows === "selection" && interaction.selection?.versionId === versionId ? interaction.selection.lineId : null
     : undefined;
+  const followed = follows === "nothing" ? null : interaction;
   // On the takeoff page, the item whose detail is shown: the server opens a preparation on that item only.
-  const takeoffReview = interaction?.takeoffReview ?? null;
+  const takeoffReview = followed?.takeoffReview ?? null;
   const takeoffItemId = useTakeoffReviewState(takeoffReview).itemId;
   // The page's material draft (TI-744): why it refuses a new one, and the open draft to correct, followed while the
   // session runs as it is when the member speaks. Compared as text: a new snapshot only when something changed.
-  const materialOnPage = Boolean(interaction?.materialDraftOnPage);
+  const materialOnPage = Boolean(followed?.materialDraftOnPage);
   const material = useSyncExternalStore(interaction?.subscribeMaterialDraft ?? noMaterialChange, useCallback(() => {
     if (!materialOnPage) return NO_MATERIAL;
     const blocked = interaction?.materialDraftBlocked?.() ?? null;
@@ -203,54 +207,41 @@ export function useAssistantVoice({ enabled, sessionKey, input, options, blocked
     if (current.started) current.connection = attempt;
   }
 
-  const roundMic = cn(ROUND_CONTROL, "disabled:opacity-50");
-  const mic = !enabled ? null : aiSettings ? (
+  // The voice speaks through the member's API key: without one, the source does not allow it and no microphone shows.
+  const mic = enabled && aiSettings ? (
     <>
       <Tooltip>
         <TooltipTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Démarrer la voix" data-assistant-mic=""
-          aria-describedby={priceId} className={roundMic} onClick={start} disabled={blocked} />}>
+          aria-describedby={priceId} className={FIELD_CONTROL} onClick={start} disabled={blocked} />}>
           <Mic aria-hidden="true" className="size-4" />
         </TooltipTrigger>
         <TooltipContent className="max-w-72">{VOICE_KEY_PRICE}</TooltipContent>
       </Tooltip>
       <span id={priceId} className="sr-only">{VOICE_KEY_PRICE}</span>
     </>
-  ) : (
-    <Tooltip>
-      <TooltipTrigger render={<span tabIndex={0} className="inline-flex shrink-0 cursor-not-allowed rounded-full" />}
-        data-testid="assistant-voice-unavailable">
-        <Button type="button" variant="ghost" size="icon" aria-label="Démarrer la voix" disabled
-          className={cn(roundMic, "pointer-events-none")}>
-          <Mic aria-hidden="true" className="size-4" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent role="tooltip">La voix est disponible uniquement avec une clé API OpenAI.</TooltipContent>
-    </Tooltip>
-  );
+  ) : null;
 
   const meter = voiceMeter(view.startedAt ? now - view.startedAt : 0, aiSettings?.source === "personal_api_key");
   const subtitle = voiceSubtitle(view.transcript);
+  // In the field's place (board, « La voix »): the wave, what it does and what it heard, its time and cost, the stop.
   const bar = active ? (
-    <div className="flex min-w-0 items-center gap-2 px-4 py-2 text-sm leading-reading text-(--workbook-composer-text)">
-      <span aria-hidden="true"
-        className="grid size-[34px] shrink-0 place-items-center rounded-full bg-(--workbook-composer-send) text-(--workbook-composer-send-text) ring-4 ring-(--workbook-composer-send)/30">
-        <span className="flex h-4 items-center gap-1">
-          {WAVE.map((height, index) => (
-            <i key={index} style={{ height, animationDelay: `${index * 120}ms` }}
-              className={cn("w-[3px] rounded-tag bg-(--workbook-composer-send-text)",
-                view.status === "speaking" && "animate-[assistant-voice-wave_900ms_ease-in-out_infinite] motion-reduce:animate-none")} />
-          ))}
-        </span>
+    <div className="flex min-w-0 items-center gap-2 text-sm leading-reading text-(--workbook-composer-text)">
+      <span aria-hidden="true" className="flex h-6 shrink-0 items-center gap-1">
+        {WAVE.map((height, index) => (
+          <i key={index} style={{ height, animationDelay: `${index * 120}ms` }}
+            className={cn("w-[3px] rounded-tag bg-(--workbook-composer-text)",
+              view.status === "speaking" && "animate-[assistant-voice-wave_900ms_ease-in-out_infinite] motion-reduce:animate-none")} />
+        ))}
       </span>
       <div className="min-w-0 flex-1">
-        <p role="status" className="text-xs font-medium text-(--workbook-composer-muted)">{voiceStatusLabel(view)}</p>
-        {subtitle ? <p aria-hidden="true" className="truncate">« {subtitle} »</p> : null}
+        <p role="status" className="m-0 font-semibold">{voiceStatusLabel(view)}</p>
+        {subtitle ? <p aria-hidden="true" className="m-0 truncate text-(--workbook-composer-muted)">« {subtitle} »</p> : null}
       </div>
-      <p className="whitespace-nowrap text-end text-xs tabular-nums text-(--workbook-composer-muted)">
-        <span className="block">{meter.elapsed}</span>
-        {meter.cost ? <span className="block">{meter.cost}</span> : null}
+      <p className="m-0 whitespace-nowrap font-mono text-xs tabular-nums text-(--workbook-composer-muted)">
+        <span>{meter.elapsed}</span>{meter.cost ? <>{" · "}<span>{meter.cost}</span></> : null}
       </p>
-      <Button ref={stopButton} type="button" variant="ghost" size="icon" aria-label="Arrêter la voix" className={ROUND_CONTROL}
+      <Button ref={stopButton} type="button" size="icon" aria-label="Arrêter la voix"
+        className="size-11 shrink-0 rounded-full border-0 bg-(--workbook-composer-send) text-(--workbook-composer-send-text) shadow-none hover:bg-(--workbook-composer-send-hover) hover:text-(--workbook-composer-send-text)"
         disabled={view.closing} onClick={() => session.current.connection?.stop()}>
         <Square aria-hidden="true" className="size-3.5 fill-current" />
       </Button>

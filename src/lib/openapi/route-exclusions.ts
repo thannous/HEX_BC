@@ -115,15 +115,9 @@ export const openApiRouteExclusions = [
     reason: LOCAL_TAKEOFF_LAB,
   },
   {
-    path: "/api/assistant/threads/{threadId}/messages",
-    methods: ["POST"],
-    reason:
-      "Flux d'evenements de l'assistant, servi seulement par MergeOne local (MERGEONE_ASSISTANT et forfait ChatGPT sur 127.0.0.1), hors contrat applicatif public tant que le site heberge ne l'ouvre pas.",
-  },
-  {
     path: "/api/assistant/session/messages",
     methods: ["POST"],
-    reason: "Flux d’événements de l’assistant général utilisé par l’interface de MergeOne local lorsqu’elle est activée (MERGEONE_ASSISTANT).",
+    reason: "Flux d’événements de l’assistant (conversation de l’onglet ou de l’affaire) utilisé par l’interface de MergeOne local lorsqu’elle est activée (MERGEONE_ASSISTANT).",
   },
   {
     path: "/api/assistant/voice/session",

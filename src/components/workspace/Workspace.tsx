@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import { usePageAlone } from "@/components/shell/page-alone";
+import { useIsNarrowViewport } from "@/hooks/useIsTablet";
 import { cn } from "@/lib/utils";
 
 import { usePlanOnlyKey, WorkspacePlanOnlyToggle } from "./WorkspacePlanOnly";
@@ -41,8 +42,8 @@ export function nextSheetUse(): number {
   sheetUses += 1;
   return sheetUses;
 }
-const WorkspaceContext = React.createContext<{ narrow: boolean; sheets: WorkspaceSheets | null }>(
-  { narrow: false, sheets: null });
+const WorkspaceContext = React.createContext<{ narrow: boolean; sheets: WorkspaceSheets | null; assistantSheet: boolean }>(
+  { narrow: false, sheets: null, assistantSheet: false });
 
 /** Marks a part of the `notice` slot that warns: « Plan seul » keeps it, as it keeps an alert (workspace.module.css). */
 export const WORKSPACE_WARNS_ATTRIBUTE = "data-workspace-warns";
@@ -71,6 +72,15 @@ const RESIZE_STEP = 40;
 /** Whether the surrounding Workspace is narrower than 64rem; false outside a Workspace and before it is measured. */
 export function useWorkspaceNarrow(): boolean {
   return React.useContext(WorkspaceContext).narrow;
+}
+
+/**
+ * Whether a folded sheet gives way to the assistant: under 64rem the open assistant is the sheet in use, so the frame's
+ * sheets folded to their headings leave it their room, and come back once it folds. A sheet a screen holds stays.
+ */
+export function useWorkspaceSheetGivesWay(): boolean {
+  const { narrow, assistantSheet } = React.useContext(WorkspaceContext);
+  return narrow && assistantSheet;
 }
 
 /**
@@ -240,7 +250,9 @@ export function Workspace({
     sheets.folded.clear();
     for (const fold of folds) fold.sheet.unfold();
   }, [sheets]);
-  const context = React.useMemo(() => ({ narrow, sheets }), [narrow, sheets]);
+  // Under 64rem, while the assistant is open as this frame's sheet in use (AssistantSheet).
+  const [assistantSheet, setAssistantSheet] = React.useState(false);
+  const context = React.useMemo(() => ({ narrow, sheets, assistantSheet }), [narrow, sheets, assistantSheet]);
   const resizable = endResize && end && !narrow ? endResize : null;
   const widest = resizable ? widestEnd(layout, resizable.min) : null;
   const endMax = resizable?.max === undefined ? widest : Math.max(resizable.min, Math.min(resizable.max, widest ?? resizable.max));
@@ -295,7 +307,11 @@ export function Workspace({
             </div>
           ) : null}
           {assistant ? (
-            <div ref={assistant.place} className={styles.assistantPlace} data-workspace-assistant="" />
+            // A slot of its own: under 64rem the room the assistant's sheet holds counts among the floating parts.
+            <div ref={assistant.place} className={styles.assistantPlace} data-workspace-assistant="" data-workspace-slot="assistant">
+              <div className={styles.assistantRoom} data-workspace-assistant-room="" />
+              <AssistantSheet onShown={setAssistantSheet} />
+            </div>
           ) : null}
         </div>
       </div>
@@ -315,14 +331,34 @@ function useFocusLeavesHiddenParts(planOnly: boolean, toggleRef: React.RefObject
 }
 
 /**
- * Where the assistant goes on a tool screen, when the dashboard has one: its entry beside the toolbar, and its
- * chatbox's place over the canvas, above the toolbar and between the panels (from 64rem). The chatbox lays itself over
- * that place without entering it: the frame's zones never overlap and the canvas never moves. Without an assistant
+ * Where the assistant goes on a tool screen, when the dashboard has one: its entry beside the toolbar (from 64rem), and
+ * its panel's place over the canvas, above the toolbar and between the panels (a sheet under 64rem). The panel lays
+ * itself over that place without entering it: the frame's zones never overlap and the canvas never moves. Without an assistant
  * (the hosted site) neither exists and nothing shifts.
  */
 function useAssistantPlaces() {
   const assistant = useDashboardAssistant();
   return assistant ? { place: assistant.setWorkspacePlace, entry: assistant.setWorkspaceEntry } : null;
+}
+
+const noOpenChange = () => () => {};
+const folded = () => false;
+
+/**
+ * Under 64rem the open assistant is one of the frame's sheets, the one in use: it follows their rule, one open at a
+ * time. Opening it folds the sheet open, and the sheets' headings give way to it (`useWorkspaceSheetGivesWay`); folding
+ * it brings them and that sheet back; opening a panel from another control folds the assistant. From 64rem it floats
+ * over the canvas and folds nothing. It renders nothing.
+ */
+function AssistantSheet({ onShown }: { onShown(shown: boolean): void }) {
+  const assistant = useDashboardAssistant();
+  const open = React.useSyncExternalStore(assistant?.subscribeOpen ?? noOpenChange, assistant?.isOpen ?? folded, folded);
+  const narrowWindow = useIsNarrowViewport();
+  const fold = React.useCallback(() => assistant?.fold?.(), [assistant]);
+  const shown = open && narrowWindow;
+  useWorkspaceToolSheet(shown, fold);
+  React.useEffect(() => onShown(shown), [onShown, shown]);
+  return null;
 }
 
 type LayoutWidths = { narrow: boolean; width: number; start: number; inset: number };

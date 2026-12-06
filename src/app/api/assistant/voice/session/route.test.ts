@@ -19,7 +19,7 @@ import {
   ASSISTANT_MATERIAL_DRAFT_VIEW_LINE_ID_MAX,
 } from "@/lib/assistant/workflow-contract";
 import { ASSISTANT_HISTORY_LIMIT, ASSISTANT_HISTORY_MESSAGE_LIMIT } from "@/lib/assistant/session-context";
-import { unauthorized, forbidden } from "@/lib/http/api-response";
+import { forbidden, notFound, unauthorized } from "@/lib/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(), project: vi.fn(), thread: vi.fn(), access: vi.fn(), plan: vi.fn(), key: vi.fn(), run: vi.fn(), readDocument: vi.fn(), readLine: vi.fn(),
@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: mocks.authenticate }));
 vi.mock("@/lib/assistant/threads-server", () => ({ requireAssistantProject: mocks.project, readAssistantThread: mocks.thread }));
+// The affaire's reads check the member's rights on the affaire through the same access as its conversation.
+vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: mocks.project, affaireOwnerFilter: vi.fn() }));
 vi.mock("@/lib/assistant/conversation", async (original) => ({
   ...await original<object>(), resolveAssistantAccess: mocks.access,
 }));
@@ -74,8 +76,10 @@ const bearer = "fixture-private-bearer";
 const settings = { source: "chatgpt_plan", model, effort: "high" };
 const member = { ...owner, tenantRole: "engineer", supabase: {} };
 const access = { context: member, project: { id: projectId, name: "Affaire fictive", reference: null, client_name: null } };
+/** The affaire's own page, or one of its screens, with its conversation. */
+const affaireOn = (screen: { screen: "affaire" | "estimate_editor" | "takeoff_review"; versionId?: string }) => ({ kind: "project", projectId, screen });
 const start = {
-  ...owner, scope: { kind: "affaire", projectId, threadId, screen: { screen: "affaire" } },
+  ...owner, scope: { context: affaireOn({ screen: "affaire" }), conversation: { projectId, threadId } },
   history: [], aiSettings: settings, sdp: "v=0 offer",
 };
 const sent: Array<{ path: string; body: Record<string, unknown>; bearer: string | null }> = [];
@@ -222,6 +226,16 @@ async function personalKey(payload: Record<string, unknown> = start) {
   return open({ ...payload, aiSettings: { ...settings, source: "personal_api_key", connectionId } });
 }
 
+it("reads an affaire's conversation on the server, never from the browser, and only the member's own of the page's affaire", async () => {
+  const history = [{ role: "user", content: "Historique inventé par la page." }];
+  expect((await POST(request({ ...start, history }))).status).toBe(400);
+  mocks.thread.mockRejectedValueOnce(notFound("Conversation introuvable."));
+  expect((await POST(request(start))).status).toBe(404);
+  const other = { ...start, scope: { ...start.scope, context: { kind: "project", projectId: versionId, screen: { screen: "affaire" } } } };
+  expect((await POST(request(other))).status).toBe(409);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
 it("applies feature, host, origin and login checks before reaching OpenAI", async () => {
   vi.stubEnv("MERGEONE_ASSISTANT", "0");
   expect((await POST(request(start))).status).toBe(404);
@@ -289,7 +303,7 @@ it.each([
   { page: "Mon profil", route: { kind: "help" }, pageId: "profile" },
 ])("passes the current page $page to both voice models", async ({ page, route, pageId }) => {
   const opening = await personalKey({
-    ...start, scope: { kind: "page", context: route }, ...(pageId ? { page: pageId } : {}),
+    ...start, scope: { context: route }, ...(pageId ? { page: pageId } : {}),
   });
   expect(opening.response.status).toBe(201);
   expect(opening.body.data.source).toBe("personal_api_key");
@@ -319,7 +333,7 @@ it("reads the current estimate line on each delegated question and rejects a dif
   const first = "6a292084-7f38-47c3-9bc5-ecf3b2fb3776";
   const second = "6a292084-7f38-47c3-9bc5-ecf3b2fb3777";
   const result = await open({ ...start, selectedLineId: first, scope: {
-    ...start.scope, screen: { screen: "estimate_editor", versionId },
+    ...start.scope, context: affaireOn({ screen: "estimate_editor", versionId }),
   } });
   expect(result.response.status).toBe(201);
   const updated = (lineId: string | null, revision: number, version = versionId) => PATCH(request({
@@ -352,7 +366,7 @@ it("reads the current estimate line on each delegated question and rejects a dif
 
 it("re-checks the active member once for a spoken « cette ligne »", async () => {
   const lineId = "6a292084-7f38-47c3-9bc5-ecf3b2fb3776";
-  await open({ ...start, selectedLineId: lineId, scope: { ...start.scope, screen: { screen: "estimate_editor", versionId } } });
+  await open({ ...start, selectedLineId: lineId, scope: { ...start.scope, context: affaireOn({ screen: "estimate_editor", versionId }) } });
   mocks.readLine.mockResolvedValue({ total: "40 € HT" });
   respond = (body) => (body.input as Array<{ type?: string }>).some(({ type }) => type === "function_call_output")
     ? stream(say("40 € HT")) : stream(tool("lire_ligne_selectionnee", {}));
@@ -377,7 +391,7 @@ it("names, in a spoken preparation, the takeoff item shown when the question was
   const second = "6a292084-7f38-47c3-9bc5-ecf3b2fb3781";
   mocks.takeoffRight.mockResolvedValue(true);
   expect((await open({ ...start, page: "takeoff", takeoffItemId: first,
-    scope: { ...start.scope, screen: { screen: "takeoff_review" } } })).response.status).toBe(201);
+    scope: { ...start.scope, context: affaireOn({ screen: "takeoff_review" }) } })).response.status).toBe(201);
   const moved = (takeoffItemId: string | null, revision: number) => PATCH(request({ id: active, takeoffItemId, revision }, undefined, "PATCH"));
   respond = (body) => (body.input as Array<{ type?: string }>).some(({ type }) => type === "function_call_output")
     ? stream(say("La confirmation est demandée.")) : stream(tool("preparer_decision_poste", { geste: "ecarter", motif: "doublon" }));
@@ -399,7 +413,7 @@ it("refuses a takeoff item for a voice session that is not on the takeoff page",
 });
 
 it("reads the CCTP for the pinned estimate and passes the physical citation to the browser", async () => {
-  expect((await open({ ...start, scope: { ...start.scope, screen: { screen: "estimate_editor", versionId } } })).response.status).toBe(201);
+  expect((await open({ ...start, scope: { ...start.scope, context: affaireOn({ screen: "estimate_editor", versionId }) } })).response.status).toBe(201);
   const report = { items: [{
     id: crypto.randomUUID(), prescription: "Calfeutrement",
     citation: { copyId: crypto.randomUUID(), page: 3, excerpt: "Calfeutrer les réservations.", fileName: "CCTP.pdf" },
@@ -526,8 +540,9 @@ it("follows a draft of ten articles, and the largest draft the page may send, an
 });
 
 it("starts with the largest draft on top of the offer and history the start had room for, and refuses a body past its bound", async () => {
+  // The history a start carries is the tab's: an affaire's conversation is read on the server.
   const body = JSON.stringify({
-    ...start, materialDraftOnPage: true, materialDraftBlocked: "open", materialDraft: largestDraft,
+    ...start, scope: { context: start.scope.context }, materialDraftOnPage: true, materialDraftBlocked: "open", materialDraft: largestDraft,
     history: Array.from({ length: ASSISTANT_HISTORY_LIMIT }, (_, index) => ({
       role: index % 2 ? "assistant" : "user", content: "’".repeat(ASSISTANT_HISTORY_MESSAGE_LIMIT),
     })),

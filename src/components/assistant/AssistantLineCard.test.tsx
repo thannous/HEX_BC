@@ -62,6 +62,10 @@ it("shows the editor reading of a line, each amount as the reading wrote it", as
   await userEvent.setup().click(within(card).getByRole("button", { name: "Comparer les fournisseurs" }));
   expect(compare).toHaveBeenCalledTimes(1);
   expect(within(card).getByRole("button", { name: "Que dit le CCTP ?" })).toBeDisabled();
+  // The card only reads: none of its actions is the ink one.
+  expect(card.querySelectorAll("[data-variant='primary']")).toHaveLength(0);
+  // A long designation stays on one line, its whole text kept for the reader.
+  expect(within(card).getByTitle("Tube cuivre 42×1,5")).toBeVisible();
 });
 
 it("shows a director only what the document reading returns, with its restriction", () => {

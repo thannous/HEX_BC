@@ -39,7 +39,7 @@ export function useHomeAssistantTool(onHome: boolean, userId: string, tenantId: 
         if (signal.aborted || !onHomePage()) return { erreur: "Ouvrez l’accueil de MergeOne pour utiliser cet outil." };
         active = true;
         try {
-          const options = await loadAssistantAiOptions(undefined, { userId, tenantId });
+          const options = await loadAssistantAiOptions({ userId, tenantId });
           signal.throwIfAborted();
           if (!onHomePage()) return { erreur: "Ouvrez l’accueil de MergeOne pour utiliser cet outil." };
           if (!options.ok) return { erreur: options.message };

@@ -4,26 +4,26 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import type { TakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
 import { TAKEOFF_TOOL_GESTURES, type TakeoffToolGesture } from "@/components/takeoff/takeoff-tool-view";
-import { Button } from "@/components/ui/button";
+import { DefinitionList } from "@/components/ui/definition-list";
+import type { StateSignKind } from "@/components/ui/state-sign";
 import { TAKEOFF_REVIEW_GESTURE_LABELS } from "@/lib/assistant/takeoff-review-contract";
+import type { ItemLineDecision } from "@/lib/takeoff/item-table";
 import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, describeItemRetainedGap, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 
-import { AssistantCard, AssistantCardButton } from "./AssistantCard";
+import {
+  AssistantCard, AssistantCardButton, AssistantCardEnd, AssistantCardNote, AssistantCardSource, AssistantCardState, type AssistantCardTone,
+} from "./AssistantCard";
 
-const MUTED = "text-xs text-(--workbook-composer-muted)";
-const LINK = "h-auto cursor-pointer rounded-none p-0 align-baseline font-[inherit] text-[length:inherit] text-(color:--workbook-composer-send) underline underline-offset-2 active:not-aria-[haspopup]:scale-100";
 const BUTTON_LABELS: Record<TakeoffToolGesture, string> = {
   accept_measured: TAKEOFF_REVIEW_GESTURE_LABELS.accept_measured, set_aside: "Écarter…", enter_quantity: TAKEOFF_REVIEW_GESTURE_LABELS.enter_quantity,
 };
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0 rounded-control border border-(--workbook-composer-border) px-2 py-2">
-      <dt className={MUTED}>{label}</dt>
-      <dd className="text-md font-semibold tabular-nums [overflow-wrap:anywhere]">{value}</dd>
-    </div>
-  );
-}
+/**
+ * Accepting the measured is the answer the review proposes, in ink; setting aside and entering a quantity are the other
+ * decisions. Each one opens the detail's confirmation: nothing is written from the card.
+ */
+const GESTURE_TONES: Record<TakeoffToolGesture, AssistantCardTone> = { accept_measured: "ink", set_aside: "outline", enter_quantity: "outline" };
+/** The decision's word with its sign. A set-aside item or one with nothing to decide has none. */
+const DECISION_SIGNS: Partial<Record<ItemLineDecision, StateSignKind>> = { pending: "proposed", accepted: "validated", entered: "manual" };
 
 /**
  * The item of the takeoff's guided review of the gaps (TI-745), drawn by the application from what the page shows,
@@ -53,14 +53,14 @@ export function AssistantTakeoffReviewCard({ controller }: { controller: Takeoff
 
   const label = "Revue des écarts du métré";
   if (review?.opening) {
-    return <AssistantCard label={label} title={label}><p role="status" className={MUTED}>Ouverture de la revue des écarts…</p></AssistantCard>;
+    return <AssistantCard label={label} title={label}><AssistantCardNote role="status">Ouverture de la revue des écarts…</AssistantCardNote></AssistantCard>;
   }
   if (!shown) {
     const message = review?.message ?? (typeof detail === "string" ? detail : null);
     return (
       <AssistantCard label={label} title={label} titleRef={title}
-        footer={<AssistantCardButton type="button" onClick={() => void controller.start()}>Reprendre la revue</AssistantCardButton>}>
-        <p role={message ? "alert" : undefined}>{message ?? "Aucune fiche de poste n’est affichée."}</p>
+        footer={<AssistantCardButton tone="outline" type="button" onClick={() => void controller.start()}>Reprendre la revue</AssistantCardButton>}>
+        <AssistantCardNote tone="plain" role={message ? "alert" : undefined}>{message ?? "Aucune fiche de poste n’est affichée."}</AssistantCardNote>
       </AssistantCard>
     );
   }
@@ -72,31 +72,34 @@ export function AssistantTakeoffReviewCard({ controller }: { controller: Takeoff
   // The figure the reason says (describeItemRetainedGap): none between two units the referential codes otherwise.
   const gap = (line.gap && decision.shown ? describeItemRetainedGap(line.gap, unit) : null) ?? "—";
   const gestures = canDecide ? TAKEOFF_TOOL_GESTURES.filter((gesture) => offered.includes(gesture)) : [];
+  const sign = decision.shown ? DECISION_SIGNS[line.decision] : undefined;
+  const decided = decision.shown ? ITEM_DECISION_LABELS[line.decision] : decision.message;
   return (
-    <AssistantCard label={`Poste à vérifier${count ? ` ${count}` : ""}`} titleRef={title} title={line.label} details={lot}
-      meta={count ? <>{queue?.gaps ? "Poste à vérifier" : "Poste"} <span className="tabular-nums">{count}</span></> : null}
+    <AssistantCard label={`Poste à vérifier${count ? ` ${count}` : ""}`} titleRef={title} title={line.label} summary={lot}
+      meta={count ? queue?.gaps ? "Poste à vérifier" : "Poste" : undefined} position={count}
       footer={<>
-        {gestures.map((gesture, index) => (
-          <AssistantCardButton key={gesture} type="button" primary={index === 0}
+        {gestures.map((gesture) => (
+          <AssistantCardButton key={gesture} type="button" tone={GESTURE_TONES[gesture]}
             onClick={() => void controller.run({ type: "prepare", gesture, prefill: {}, itemId: line.itemId })}>{BUTTON_LABELS[gesture]}</AssistantCardButton>
         ))}
-        {last ? <p className="py-1 text-sm text-(--workbook-composer-muted) min-[520px]:ms-auto">Aucun autre poste à vérifier.</p>
-          : <AssistantCardButton type="button" push onClick={() => void controller.run({ type: "next" })}>Poste suivant →</AssistantCardButton>}
+        {last ? <AssistantCardEnd>Aucun autre poste à vérifier.</AssistantCardEnd>
+          : <AssistantCardButton tone="quiet" type="button" push onClick={() => void controller.run({ type: "next" })}>Poste suivant →</AssistantCardButton>}
       </>}>
-      <dl className="mb-2 grid grid-cols-1 gap-2 min-[520px]:grid-cols-3">
-        <Fact label="Prévu à la DPGF" value={line.reference ? formatItemQuantity(line.reference.quantity, unit) : "—"} />
-        <Fact label="Mesuré sur plan" value={line.observed ? `${formatItemQuantity(line.observed.quantity, line.observed.unit)}${line.observed.partial ? " (partiel)" : ""}` : "—"} />
-        <Fact label="Quantité à retenir : écart DPGF" value={gap} />
-      </dl>
-      <p className={MUTED}>
-        {ITEM_STATE_LABELS[line.state]} · {decision.shown ? ITEM_DECISION_LABELS[line.decision] : decision.message}
-      </p>
-      <p className={MUTED}>
+      <DefinitionList items={[
+        { term: "Prévu à la DPGF", value: line.reference ? formatItemQuantity(line.reference.quantity, unit) : "—" },
+        { term: "Mesuré sur plan",
+          value: line.observed ? `${formatItemQuantity(line.observed.quantity, line.observed.unit)}${line.observed.partial ? " (partiel)" : ""}` : "—" },
+        { term: "Quantité à retenir : écart DPGF", value: gap },
+      ]} />
+      <AssistantCardNote>
+        {ITEM_STATE_LABELS[line.state]} · {sign ? <AssistantCardState kind={sign}>{decided}</AssistantCardState> : decided}
+      </AssistantCardNote>
+      <AssistantCardNote>
         Preuve : {planName ? `plan « ${planName} », page ${planIdentity.page}` : "aucun plan"}
-        {planName ? <> · <Button type="button" variant="link" size="xs" className={LINK} onClick={() => shown.actions.evidence()}>Ouvrir la preuve</Button></> : null}
-      </p>
-      {!canDecide ? <p className={MUTED}>Un opérateur du métré de l’affaire décide de ce poste.</p> : null}
-      {review?.notice ? <p role="status" className="pt-2">{review.notice}</p> : null}
+        {planName ? <> · <AssistantCardSource onClick={() => shown.actions.evidence()}>Ouvrir la preuve</AssistantCardSource></> : null}
+      </AssistantCardNote>
+      {!canDecide ? <AssistantCardNote>Un opérateur du métré de l’affaire décide de ce poste.</AssistantCardNote> : null}
+      {review?.notice ? <AssistantCardNote tone="plain" role="status">{review.notice}</AssistantCardNote> : null}
     </AssistantCard>
   );
 }

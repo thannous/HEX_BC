@@ -6,7 +6,7 @@ import { ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-import { nextSheetUse, useWorkspaceNarrow, useWorkspaceSheet, WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
+import { nextSheetUse, useWorkspaceNarrow, useWorkspaceSheet, useWorkspaceSheetGivesWay, WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
 import type { WorkspacePanelControl } from "./useWorkspacePanels";
 import styles from "./workspace.module.css";
 
@@ -123,6 +123,8 @@ export function WorkspacePanel({
   const screenChoice = control?.choice;
   const chosenOpen = control ? screenChoice : choice === null ? undefined : !choice;
   const isCollapsed = frameFolded || (chosenOpen === undefined ? narrow || defaultCollapsed : !chosenOpen);
+  // Folded to its heading under 64rem, it gives the assistant in use its room; a held sheet keeps its place.
+  const givesWay = useWorkspaceSheetGivesWay() && isCollapsed && !locked;
   const panelRef = React.useRef<HTMLDivElement>(null);
   const toggleRef = React.useRef<HTMLButtonElement>(null);
   // When the member last opened or touched the panel, or the screen asked it open: the sheet used last is the one kept.
@@ -188,6 +190,7 @@ export function WorkspacePanel({
       render={landmark === "complementary" ? <aside /> : <section />}
       ref={panelRef}
       aria-labelledby={headingId}
+      hidden={givesWay || undefined}
       tabIndex={-1}
       onPointerDownCapture={touch}
       onFocusCapture={focusTouch}

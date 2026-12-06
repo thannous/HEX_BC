@@ -73,6 +73,8 @@ describe("AssistantTakeoffReviewCard", () => {
     expect(spaced(card().textContent)).toContain("Preuve : plan « Plan R+1 », page 3");
     expect(within(card()).getAllByRole("button").map((button) => button.textContent))
       .toEqual(["Ouvrir la preuve", "Accepter le mesuré", "Écarter…", "Saisir une quantité", "Poste suivant →"]);
+    expect([...card().querySelectorAll("[data-variant='primary']")].map((action) => action.textContent)).toEqual(["Accepter le mesuré"]);
+    expect(within(card()).getByRole("button", { name: "Poste suivant →" })).toHaveAttribute("data-variant", "ghost");
   });
 
   it("opens the detail's confirmations and its « Suivant », filling nothing, confirming nothing and reading nothing", async () => {
@@ -98,6 +100,9 @@ describe("AssistantTakeoffReviewCard", () => {
     expect(within(card()).queryByRole("button", { name: "Accepter le mesuré" })).toBeNull();
     expect(within(card()).queryByRole("button", { name: "Saisir une quantité" })).toBeNull();
     expect(within(card()).getByRole("button", { name: "Écarter…" })).toBeVisible();
+    // Setting aside is a decision, never the ink one: only accepting the measured is.
+    expect(card().querySelectorAll("[data-variant='primary']")).toHaveLength(0);
+    expect(within(card()).getByRole("button", { name: "Écarter…" })).toHaveAttribute("data-variant", "outline");
     show({ canDecide: false, offered: ["set_aside"] });
     expect(within(card()).getAllByRole("button").map((button) => button.textContent)).toEqual(["Ouvrir la preuve", "Poste suivant →"]);
     expect(card()).toHaveTextContent("Un opérateur du métré de l’affaire décide de ce poste.");

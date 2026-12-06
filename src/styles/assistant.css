@@ -1,14 +1,40 @@
-/* The assistant panel is docked, not modal: on wide screens the workspace gives it
-   its width instead of being covered, so the page behind stays fully usable.
-   On narrow screens the panel takes the whole width under the top bar. */
-@media (min-width: 1024px) {
-  html[data-assistant-open="true"] #dashboard-main-content {
-    padding-right: var(--assistant-panel-width);
-  }
-}
-
-/* The active voice control of the chatbox: its five bars rise and fall while the assistant speaks. */
+/* The active voice control of the assistant: its bars rise and fall while the assistant speaks. */
 @keyframes assistant-voice-wave {
   0%, 100% { transform: scaleY(0.45); }
   50% { transform: scaleY(1); }
+}
+
+/* Where the assistant floats over a page (everywhere but a tool route, whose frame gives it a place or whose header
+   button opens it), the page keeps room for it under its last line: what it covers now, measured on the root as
+   `--assistant-room` (page-bottom-room.ts), capped at the panel opened on one question. Until it is measured, from
+   64rem, the pill's room; a frame shown on the page takes it away (one kept mounted under `hidden` does not count). */
+@media (width >= 64rem) {
+  :root:has([data-assistant-floating]):not(:has([data-workspace]:not([hidden] *))) {
+    --assistant-room-unmeasured: var(--assistant-pill-room);
+  }
+}
+
+:root {
+  --assistant-room-shown: var(--assistant-room, var(--assistant-room-unmeasured, 0px));
+}
+
+#dashboard-main-content {
+  padding-block-end: var(--assistant-room-shown);
+}
+
+/* From 64rem the assistant floats above a band stuck to the page's bottom (a sticky action bar, the estimate's totals:
+   `data-page-bottom-band`): the room stands before that band, which reads `--assistant-band-room`. Under 64rem the sheet
+   covers a band while open, and the room is at the page's end. */
+@media (width >= 64rem) {
+  #dashboard-main-content:has([data-page-bottom-band]:not([hidden] *)) {
+    --assistant-band-room: var(--assistant-room-shown);
+    padding-block-end: 0;
+  }
+}
+
+/* A printed page keeps no room for an assistant that is not printed. */
+@media print {
+  :root {
+    --assistant-room-shown: 0px !important;
+  }
 }

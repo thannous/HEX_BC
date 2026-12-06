@@ -64,7 +64,7 @@ it("renders media captions and trusted activity without executing data-channel c
 });
 
 const input: VoiceStart = {
-  userId: "member", tenantId: "tenant", scope: { kind: "page", context: { kind: "help" } }, history: [],
+  userId: "member", tenantId: "tenant", scope: { context: { kind: "help" } }, history: [],
   aiSettings: { source: "chatgpt_plan", model: "fixture", effort: null },
 };
 
@@ -184,7 +184,7 @@ it("updates the selected row on the existing connection before resuming the micr
   const first = crypto.randomUUID(), second = crypto.randomUUID(), third = crypto.randomUUID();
   let resolvePatch: (response: Response) => void = () => {};
   const fixture = await connection(undefined, {
-    input: { ...input, scope: { kind: "page", context: { kind: "estimate", versionId } }, selectedLineId: first },
+    input: { ...input, scope: { context: { kind: "estimate", versionId } }, selectedLineId: first },
     patch: vi.fn().mockImplementationOnce(() => new Promise<Response>((resolve) => { resolvePatch = resolve; }))
       .mockResolvedValue(Response.json({ ok: true })),
   });

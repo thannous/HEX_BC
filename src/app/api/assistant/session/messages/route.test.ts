@@ -1,9 +1,14 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(), access: vi.fn(), model: vi.fn(), session: vi.fn(), readLine: vi.fn(), readCctp: vi.fn(), prepareMaterial: vi.fn(),
-  takeoffRight: vi.fn(), takeoffEnabled: vi.fn(),
+  takeoffRight: vi.fn(), takeoffEnabled: vi.fn(), readThread: vi.fn(), project: vi.fn(), createThread: vi.fn(), append: vi.fn(),
+  deleteThread: vi.fn(),
+}));
+vi.mock("@/lib/assistant/threads-server", () => ({
+  readAssistantThread: mocks.readThread, requireAssistantProject: mocks.project, createAssistantThread: mocks.createThread,
+  appendAssistantMessage: mocks.append, deleteAssistantThread: mocks.deleteThread,
 }));
 vi.mock("@/lib/assistant/takeoff-review-server", () => ({ readAssistantTakeoffRight: mocks.takeoffRight, readAssistantTakeoffGaps: vi.fn() }));
 vi.mock("@/lib/takeoff/feature-flags", async (original) => ({ ...await original<object>(), isTakeoffEnabled: mocks.takeoffEnabled }));
@@ -16,6 +21,8 @@ vi.mock("@/lib/assistant/workflow-server", () => ({
 }));
 
 import type { AssistantModelRequest } from "@/lib/assistant/loop";
+import { assistantThreadNotFound } from "@/lib/assistant/thread-errors";
+import { conflict } from "@/lib/http/api-response";
 import { POST } from "./route";
 
 const owner = { userId: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0001", tenantId: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0002" };
@@ -27,14 +34,20 @@ const report = { items: [{ id: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0006", prescript
 const usage = { inputTokens: 1, outputTokens: 1, reasoningTokens: 0, totalTokens: 2 };
 const host = "127.0.0.1:3000";
 
+const threadId = "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0008";
+const thread = { id: threadId, projectId, title: "Prix", updatedAt: "2026-12-01T10:00:00Z" };
+const saved = (id: string, role: "user" | "assistant", content: string, status = "complete") =>
+  ({ id, role, status, content, activity: [], errorCode: null, createdAt: "2026-12-01T10:00:00Z" });
+
 type Script = { call: [string, unknown]; answer(output: Record<string, unknown>): string };
 let script: Script;
 let offered: string[] = [];
 let instructions = "";
+let sentInput: unknown[] = [];
 
-function ask(body: Record<string, unknown>) {
+function ask(body: Record<string, unknown>, signal?: AbortSignal) {
   return POST(new Request(`http://${host}/api/assistant/session/messages`, {
-    method: "POST", headers: { host, origin: `http://${host}`, "content-type": "application/json" },
+    method: "POST", headers: { host, origin: `http://${host}`, "content-type": "application/json" }, signal,
     body: JSON.stringify({ ...owner, history: [], aiSettings: { source: "chatgpt_plan", model: "fixture-model", effort: null }, ...body }),
   }));
 }
@@ -64,6 +77,7 @@ beforeEach(() => {
     offered = options.tools.map(({ name }) => name);
     instructions = options.instructions;
     return { dispatched: () => true, callModel: async (request: AssistantModelRequest) => {
+      sentInput = request.input;
       const output = request.input.find((item): item is { type: string; output: string } =>
         (item as { type?: string }).type === "function_call_output");
       if (!output) return { text: "", usage, replayItems: [],
@@ -175,4 +189,141 @@ it("keeps the home Web MCP question a question alone, without the page's selecti
   const response = await ask({ content: "Où suis-je ?", context: { kind: "home" }, webMcp: true, materialDraftOnPage: true });
   expect(response.status).toBe(400);
   expect(mocks.model).not.toHaveBeenCalled();
+});
+
+describe("an affaire's conversation", () => {
+  const affaire = { kind: "project", projectId, screen: { screen: "affaire" } };
+  const conversationOf = (messages: ReturnType<typeof saved>[]) =>
+    mocks.readThread.mockResolvedValue({ context: member, project: { id: projectId }, thread, messages });
+  beforeEach(() => {
+    let rows = 0;
+    mocks.append.mockImplementation(async (_context: unknown, input: { role: "user" | "assistant"; content: string; status?: string }) =>
+      saved(`7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b01${String(rows++).padStart(2, "0")}`, input.role, input.content, input.status));
+    mocks.project.mockResolvedValue({ context: member, project: { id: projectId } });
+    mocks.createThread.mockResolvedValue(thread);
+    script = { call: ["lire_ligne_devis", { versionId, lineId }], answer: (output) => String(output.total_ht) };
+  });
+
+  it("saves the question before the answer streams, reads the history saved with the affaire, and saves the answer however it ends", async () => {
+    conversationOf([saved("q1", "user", "Quel est le total ?"), saved("r1", "assistant", "", "failed"), saved("r2", "assistant", "Le total est de 100,00 €.")]);
+    const sent = await events(await ask({ content: "Et cette ligne ?", context: affaire, conversation: { projectId, threadId } }));
+    expect(mocks.readThread).toHaveBeenCalledExactlyOnceWith(threadId);
+    // The history the model reads is the saved one, the failed attempt left out.
+    expect(sentInput.slice(0, 3)).toEqual([
+      { role: "user", content: "Quel est le total ?" }, { role: "assistant", content: "Le total est de 100,00 €." },
+      { role: "user", content: "Et cette ligne ?" },
+    ]);
+    const [question, answer] = mocks.append.mock.calls.map(([, input]) => input);
+    expect(question).toEqual({ threadId, role: "user", content: "Et cette ligne ?", screen: { screen: "affaire" } });
+    expect(answer).toMatchObject({ threadId, role: "assistant", replyTo: sent[0].question.id, status: "complete", content: "950,00 € HT",
+      model: "fixture-model", reasoningEffort: null, tokenUsage: { totalTokens: 4 },
+      activity: [{ name: "lire_ligne_devis", activity: "Lecture du calcul d’une ligne", ok: true }] });
+    // The question as saved, then its saved answer: the page shows the conversation as it lives.
+    expect(sent[0]).toEqual({ type: "started", question: expect.objectContaining({ role: "user", content: "Et cette ligne ?" }) });
+    expect(sent.at(-1)).toMatchObject({ type: "done", error: null, message: { role: "assistant", content: "950,00 € HT" } });
+  });
+
+  it("opens a new conversation with its first question and tells the page which one it is", async () => {
+    const sent = await events(await ask({ content: "Quel est le total ?", context: affaire, conversation: { projectId, threadId: null } }));
+    expect(mocks.project).toHaveBeenCalledExactlyOnceWith(projectId);
+    expect(mocks.createThread).toHaveBeenCalledExactlyOnceWith(projectId, "Quel est le total ?");
+    expect(sent[0]).toMatchObject({ type: "started", thread, question: { content: "Quel est le total ?" } });
+  });
+
+  it("answers MergeOne's help in the affaire's conversation, and asks the saved question again on a retry", async () => {
+    conversationOf([saved("q1", "user", "Comment importer un classeur ?"), saved("r1", "assistant", "", "failed")]);
+    script = { call: ["lire_page_assistant", {}], answer: () => "Ouvrez l’import du classeur." };
+    // Not the conversation's last question: answering « the last one » would answer another question.
+    const stale = await ask({ content: "Comment importer un classeur ?", context: { kind: "help" },
+      conversation: { projectId, threadId, retryOf: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0099" } });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: { code: "ASSISTANT_RETRY_STALE" } });
+    conversationOf([saved("7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0099", "user", "Comment importer un classeur ?"), saved("r1", "assistant", "", "failed")]);
+    mocks.session.mockImplementationOnce(async () => ({ tools: [], instructions: "Règles de l’aide." }));
+    const retried = await events(await ask({ content: "Comment importer un classeur ?", context: { kind: "help" },
+      conversation: { projectId, threadId, retryOf: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0099" } }));
+    expect(mocks.session.mock.calls.at(-1)?.[0]).toEqual({ kind: "help" });
+    expect(sentInput[0]).toEqual({ role: "user", content: "Comment importer un classeur ?" });
+    expect(mocks.append.mock.calls.map(([, input]) => input)).toEqual([
+      expect.objectContaining({ role: "assistant", replyTo: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0099" }),
+    ]);
+    expect(retried[0]).toMatchObject({ type: "started", question: { id: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0099" } });
+  });
+
+  // A preview opened on the screen is neither saved nor sent back to the model: only the written answer is kept.
+  it("saves the written answer without the CCTP review or the material draft it opened on the screen", async () => {
+    conversationOf([]);
+    script = { call: ["revoir_exigences_cctp", {}], answer: ({ items }) => `${(items as unknown[]).length} exigence sans lien.` };
+    const editor = { kind: "project", projectId, screen: { screen: "estimate_editor", versionId } };
+    const review = await events(await ask({ content: "Que reste-t-il du CCTP ?", context: editor, page: "estimate", selectedLineId: null,
+      conversation: { projectId, threadId } }));
+    expect(review.filter(({ type }) => type === "workflow")).toHaveLength(1);
+    const answer = mocks.append.mock.calls.at(-1)?.[1];
+    expect(answer).toMatchObject({ role: "assistant", status: "complete", content: "1 exigence sans lien." });
+    expect(JSON.stringify(answer)).not.toContain("Calfeutrement fictif");
+
+    const draft = { lines: [{ productType: "Coude", quantity: 12, unit: null, dimension: "DN 50", check: { quantity: "found", dimension: "found" } }],
+      urgent: false, neededOn: null, technicianId: null, technicianName: null };
+    mocks.prepareMaterial.mockResolvedValue({ draft });
+    script = { call: ["preparer_demande_materiel", { intention: "nouvelle_demande", lines: [{ productType: "Coude", quantity: 12, dimension: "DN 50" }] }],
+      answer: () => "Le brouillon est à vérifier à l’écran." };
+    const staged = await events(await ask({ content: "Prépare 12 coudes DN 50.", context: { kind: "materials", projectId }, page: "materials",
+      materialDraftOnPage: true, conversation: { projectId, threadId } }));
+    expect(staged.filter(({ type }) => type === "workflow").map(({ workflow }) => workflow)).toEqual([{ kind: "material", projectId, draft }]);
+    const saved = mocks.append.mock.calls.at(-1)?.[1];
+    expect(saved).toMatchObject({ role: "assistant", content: "Le brouillon est à vérifier à l’écran." });
+    expect(JSON.stringify(saved)).not.toContain("DN 50");
+  });
+
+  it("opens no conversation and saves no question when the source is refused", async () => {
+    mocks.access.mockRejectedValueOnce(conflict("Connectez votre compte ChatGPT dans Mon profil.", undefined, "AI_AUTH_REQUIRED"));
+    const response = await ask({ content: "Quel est le total ?", context: affaire, conversation: { projectId, threadId: null } });
+    expect(response.status).toBe(409);
+    expect(mocks.createThread).not.toHaveBeenCalled();
+    expect(mocks.append).not.toHaveBeenCalled();
+    expect(mocks.model).not.toHaveBeenCalled();
+  });
+
+  // The member's Stop, or a dropped connection, while the question was prepared: the browser takes the question back.
+  it("writes nothing for a question the member stopped before it was saved", async () => {
+    const stop = new AbortController();
+    const model = mocks.model.getMockImplementation()!;
+    // The last step before the question is saved: the page's reads and the model are ready.
+    mocks.model.mockImplementationOnce((options: never) => {
+      stop.abort();
+      return model(options);
+    });
+    const response = await ask({ content: "Quel est le total ?", context: affaire, conversation: { projectId, threadId: null } }, stop.signal);
+    expect(response.status).not.toBe(200);
+    expect(mocks.createThread).not.toHaveBeenCalled();
+    expect(mocks.append).not.toHaveBeenCalled();
+  });
+
+  it("refuses a retry that sends files: a retried question asks again what was saved", async () => {
+    conversationOf([saved("7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0099", "user", "Résume le fichier.")]);
+    const response = await ask({ content: "Résume le fichier.", context: affaire, files: [{ name: "note.txt", base64: "Tm90ZQ==" }],
+      conversation: { projectId, threadId, retryOf: "7c0f2a0e-5b1d-4f6a-9a51-6f0f4c1b0099" } });
+    expect(response.status).toBe(400);
+    expect(mocks.readThread).not.toHaveBeenCalled();
+    expect(mocks.append).not.toHaveBeenCalled();
+  });
+
+  it("never takes the browser's history for it, nor a conversation of another member or affaire, before saving or asking anything", async () => {
+    conversationOf([]);
+    const history = [{ role: "assistant", content: "Le total est de 1 €." }];
+    expect((await ask({ content: "Total ?", context: affaire, history, conversation: { projectId, threadId } })).status).toBe(400);
+    // A missing conversation and another member's answer alike, the code the browser reads included.
+    const refusal = async (response: Response) => [response.status, await response.json()];
+    mocks.readThread.mockRejectedValueOnce(assistantThreadNotFound());
+    const missing = await refusal(await ask({ content: "Total ?", context: affaire, conversation: { projectId, threadId } }));
+    expect(missing).toMatchObject([404, { error: { code: "ASSISTANT_THREAD_NOT_FOUND", message: "Conversation introuvable." } }]);
+    mocks.readThread.mockResolvedValueOnce({ context: { ...member, userId: lineId }, project: { id: projectId }, thread, messages: [] });
+    expect(await refusal(await ask({ content: "Total ?", context: affaire, conversation: { projectId, threadId } }))).toEqual(missing);
+    const other = { kind: "project", projectId: versionId, screen: { screen: "affaire" } };
+    expect((await ask({ content: "Total ?", context: other, conversation: { projectId, threadId } })).status).toBe(409);
+    expect((await ask({ content: "Total ?", context: { kind: "catalogue" }, conversation: { projectId, threadId } })).status).toBe(400);
+    expect((await ask({ content: "Où suis-je ?", context: { kind: "home" }, webMcp: true, conversation: { projectId, threadId } })).status).toBe(400);
+    expect(mocks.append).not.toHaveBeenCalled();
+    expect(mocks.model).not.toHaveBeenCalled();
+  });
 });

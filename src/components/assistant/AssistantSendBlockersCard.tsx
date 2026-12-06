@@ -1,13 +1,9 @@
 "use client";
 
-import Link from "next/link";
-
 import { SEND_GATING_CLEAR_MESSAGE, type SendBlocker, type SendBlockersReading } from "@/lib/estimates/send-blockers";
 
-import { AssistantCard } from "./AssistantCard";
+import { AssistantCard, AssistantCardInlineLink, AssistantCardNote, AssistantCardState } from "./AssistantCard";
 
-const LINK = "underline underline-offset-2 text-(--workbook-composer-send) outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-const MUTED = "text-xs text-(--workbook-composer-muted)";
 const time = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
 type ShowLine = ((lineId: string) => boolean) | undefined;
@@ -16,39 +12,39 @@ function Flag({ blocker, versionId, showLine }: { blocker: SendBlocker; versionI
   const { target } = blocker;
   return (
     <li className="py-1">
-      <p className="text-sm">{blocker.label}</p>
-      <p className={MUTED}>{blocker.description}</p>
-      {blocker.forcing ? <p className={MUTED}>
+      <p className="m-0">{blocker.label}</p>
+      <AssistantCardNote>{blocker.description}</AssistantCardNote>
+      {blocker.forcing ? <AssistantCardNote>
         {blocker.forcing === "never" ? "Ne peut pas être forcé" : "Peut être forcé par un administrateur"}
-      </p> : null}
+      </AssistantCardNote> : null}
       {target.kind === "lines" ? (
-        <p className="text-xs">
+        <p className="m-0 text-xs">
           {target.lines.map((line, index) => <span key={line.id}>
             {index > 0 ? ", " : null}
-            <Link href={`/dashboard/estimates/${versionId}/edit?focusItemId=${line.id}`} className={LINK} onClick={(event) => {
+            <AssistantCardInlineLink href={`/dashboard/estimates/${versionId}/edit?focusItemId=${line.id}`} onClick={(event) => {
               // On the editor of this draft, the editor shows the line itself, under a filter, a search or a collapsed section.
               if (!showLine || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
               if (showLine(line.id)) event.preventDefault();
-            }}>{line.title}</Link>
+            }}>{line.title}</AssistantCardInlineLink>
           </span>)}
           {target.more > 0 ? ` et ${target.more} ${target.more > 1 ? "autres" : "autre"}` : null}
         </p>
       ) : target.kind === "register" ? (
-        <p className="text-xs"><Link href={target.href} className={LINK}>Ouvrir le registre</Link></p>
+        <p className="m-0 text-xs"><AssistantCardInlineLink href={target.href}>Ouvrir le registre</AssistantCardInlineLink></p>
       ) : null}
     </li>
   );
 }
 
-function Section({ title, blockers, versionId, showLine }: {
-  title: string; blockers: readonly SendBlocker[]; versionId: string; showLine: ShowLine;
+function Section({ title, sign, blockers, versionId, showLine }: {
+  title: string; sign: "blocking" | "proposed"; blockers: readonly SendBlocker[]; versionId: string; showLine: ShowLine;
 }) {
   if (blockers.length === 0) return null;
   const heading = `${title} (${blockers.length})`;
   return (
-    <section aria-label={heading} className="not-first:mt-2 not-first:border-t not-first:border-(--workbook-composer-border) not-first:pt-2">
-      <h4 className="font-semibold">{heading}</h4>
-      <ul>{blockers.map((blocker, index) => <Flag key={`${blocker.key}-${index}`} blocker={blocker} versionId={versionId} showLine={showLine} />)}</ul>
+    <section aria-label={heading} className="not-first:border-t not-first:border-(--workbook-composer-rule) not-first:pt-2">
+      <h4 className="m-0 font-semibold"><AssistantCardState kind={sign}>{heading}</AssistantCardState></h4>
+      <ul className="m-0 list-none p-0">{blockers.map((blocker, index) => <Flag key={`${blocker.key}-${index}`} blocker={blocker} versionId={versionId} showLine={showLine} />)}</ul>
     </section>
   );
 }
@@ -64,16 +60,17 @@ export function AssistantSendBlockersCard({ reading, showLine }: {
   showLine?: (lineId: string) => boolean;
 }) {
   if (!reading.draft) {
-    return <AssistantCard label="Contrôle d’envoi" title="Contrôle d’envoi"><p>{reading.message}</p></AssistantCard>;
+    return <AssistantCard label="Contrôle d’envoi" title="Contrôle d’envoi"><p className="m-0">{reading.message}</p></AssistantCard>;
   }
   const checked = new Date(reading.checkedAt);
   return (
     <AssistantCard label="Contrôle d’envoi" title="Contrôle d’envoi"
-      meta={Number.isNaN(checked.getTime()) ? null : <time dateTime={reading.checkedAt}>{time.format(checked)}</time>}>
-      {reading.blocking.length === 0 && reading.warnings.length === 0 ? <p>{SEND_GATING_CLEAR_MESSAGE}</p> : <>
-        <Section title="Bloquants" blockers={reading.blocking} versionId={reading.versionId} showLine={showLine} />
-        <Section title="Avertissements" blockers={reading.warnings} versionId={reading.versionId} showLine={showLine} />
-      </>}
+      position={Number.isNaN(checked.getTime()) ? null : <time dateTime={reading.checkedAt}>{time.format(checked)}</time>}>
+      {reading.blocking.length === 0 && reading.warnings.length === 0
+        ? <p className="m-0"><AssistantCardState kind="validated">{SEND_GATING_CLEAR_MESSAGE}</AssistantCardState></p> : <>
+          <Section title="Bloquants" sign="blocking" blockers={reading.blocking} versionId={reading.versionId} showLine={showLine} />
+          <Section title="Avertissements" sign="proposed" blockers={reading.warnings} versionId={reading.versionId} showLine={showLine} />
+        </>}
     </AssistantCard>
   );
 }

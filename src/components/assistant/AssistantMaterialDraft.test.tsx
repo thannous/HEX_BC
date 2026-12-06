@@ -69,6 +69,8 @@ it("shows the three dictated lines, and saves them once the line to check is mar
   ]);
   expect(saveButton()).toBeDisabled();
   expect(saveButton()).toHaveAccessibleDescription("Avant d’enregistrer : 1 ligne à vérifier.");
+  // The save is the card's one ink action, even while it waits for the check.
+  expect([...document.querySelectorAll("[data-variant='primary']")]).toEqual([saveButton()]);
 
   await user.click(line(2));
   expect(within(fields(2)).getByRole("textbox", { name: "Quantité" })).toHaveValue("6");

@@ -104,6 +104,8 @@ afterEach(() => {
   Reflect.deleteProperty(document, "modelContext");
   declared.clear();
   vi.resetAllMocks();
+  // The reset empties the setup's `matchMedia` too, which the assistant reads for its width: a wide window again.
+  vi.stubGlobal("matchMedia", (media: string) => ({ matches: false, media, addEventListener() {}, removeEventListener() {} }));
 });
 
 it("offers the line read only with one checked row and withdraws it when the selection shrinks or grows", async () => {

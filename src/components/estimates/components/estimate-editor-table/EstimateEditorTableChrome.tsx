@@ -693,6 +693,8 @@ export function EstimateEditorTableChrome({
                 : "estimate-totals-footer"
             }
             data-testid="estimate-editor-totals-footer"
+            // Stuck to the bottom edge: the assistant floats above it, and the room for it stands before it.
+            data-page-bottom-band=""
           >
             {/* Répartition de la vente, toujours lisible quand la ligne « Total » du tableau sort de l'écran. */}
             <dl className="estimate-totals-footer__split" aria-label="Répartition du total HT">

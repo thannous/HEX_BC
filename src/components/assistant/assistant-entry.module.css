@@ -1,23 +1,19 @@
-/* The assistant's entry beside a tool screen's toolbar (Main board, atelier): a quiet pill as tall as the toolbar,
-   paper and hairline like the parts floating over the plan, the sparkle in the accent and the shortcut as a mono hint.
-   Open, it is on Sable, as a pressed tool that is not the screen's ink one. */
-.entry {
+/* The folded assistant (Assistant board, block 1): beside a tool screen's toolbar, a quiet pill as tall as the toolbar;
+   elsewhere from 64rem, a pill at the bottom centre of the page. Both are paper with a hairline and the medium shadow,
+   like the parts floating over the work, the sparkle in ink and the shortcut as a mono hint on Sable. Open, the entry
+   is on Sable, as a pressed tool that is not the screen's ink one. A blue dot says an answer waits. */
+.entry,
+.pill {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  /* The toolbar's height: its tool, its padding and its hairline. */
-  block-size: auto;
-  min-block-size: calc(var(--workspace-row-block-size) + 2 * var(--space-1) + 2 * var(--border-width-thin));
-  min-inline-size: calc(var(--workspace-row-block-size) + 2 * var(--space-1) + 2 * var(--border-width-thin));
-  padding-inline: var(--space-4);
   border: var(--border-width-thin) solid var(--border);
   border-radius: var(--radius-pill);
   background: var(--surface);
   box-shadow: var(--shadow-md);
   color: var(--muted-foreground);
   font-family: var(--font-body-family);
-  font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-tight);
   white-space: nowrap;
@@ -25,7 +21,30 @@
   pointer-events: auto;
 }
 
-.entry:hover {
+.entry {
+  gap: var(--space-2);
+  /* The toolbar's height: its tool, its padding and its hairline. */
+  block-size: auto;
+  min-block-size: calc(var(--workspace-row-block-size) + 2 * var(--space-1) + 2 * var(--border-width-thin));
+  min-inline-size: calc(var(--workspace-row-block-size) + 2 * var(--space-1) + 2 * var(--border-width-thin));
+  padding-inline: var(--space-4);
+  font-size: var(--font-size-xs);
+}
+
+/* The board's pill: 44 px, the sparkle, the words and the key, a little more room before than after. */
+.pill {
+  gap: var(--space-2);
+  block-size: 2.75rem;
+  padding-inline: var(--space-4) var(--space-2);
+  font-size: var(--font-size-xs);
+}
+
+.pill[hidden] {
+  display: none;
+}
+
+.entry:hover,
+.pill:hover {
   background: var(--muted);
   color: var(--foreground);
 }
@@ -35,7 +54,8 @@
   color: var(--foreground);
 }
 
-.entry:focus-visible {
+.entry:focus-visible,
+.pill:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
@@ -48,21 +68,60 @@
   flex: none;
   inline-size: 1rem;
   block-size: 1rem;
-  color: var(--workbook-composer-send);
+  color: var(--foreground);
 }
 
 .key {
-  padding-inline: var(--space-1);
-  border: var(--border-width-thin) solid var(--border);
-  border-radius: var(--radius-tag);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--muted);
   color: var(--muted-foreground);
   font-family: var(--font-mono-family);
   font-size: var(--font-size-micro);
   font-weight: var(--font-weight-regular);
 }
 
+/* An answer waits: the accent's dot, at the end of the pill, over the corner of the sparkle-only entry. */
+.dot {
+  flex: none;
+  inline-size: 0.375rem;
+  block-size: 0.375rem;
+  border-radius: var(--radius-pill);
+  background: var(--workbook-composer-accent);
+}
+
+.entry[data-compact] .dot {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+}
+
+/* Where the pill floats: the page's width at the bottom, above the status bar and above the page's own bottom band
+   (`--assistant-band-top`, page-bottom-room.ts). Only the pill takes the pointer. Under 64rem the header's button opens
+   the assistant; on a tool screen (its frame offers the assistant a place) the entry beside the toolbar does. */
+.pillRoom {
+  display: none;
+}
+
+@media (width >= 64rem) {
+  .pillRoom {
+    position: fixed;
+    z-index: var(--z-assistant);
+    inset-inline: var(--shell-inline-start) var(--shell-gutter);
+    inset-block-end: calc(max(var(--shell-bottom-offset), var(--assistant-band-top, 0px)) + var(--space-2));
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+}
+
+:global(:root:has([data-workspace-assistant]:not([hidden] *))) .pillRoom {
+  display: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .entry {
+  .entry,
+  .pill {
     transition:
       background-color 120ms ease,
       color 120ms ease;

@@ -1,11 +1,11 @@
 "use client";
 
 import { formatRoundAmount, type PricingRoundController, type PricingRoundProposal } from "@/components/estimates/editor/pricing-round-controller";
+import { plural } from "@/lib/text/plural";
 
-import { AssistantCard, AssistantCardButton, AssistantCardRows, type AssistantCardRowProps } from "./AssistantCard";
+import { AssistantCard, AssistantCardButton, AssistantCardNote, AssistantCardRows, type AssistantCardRowProps } from "./AssistantCard";
 import { usePricingRoundView } from "./pricing-round-state";
 
-const MUTED = "text-xs text-(--workbook-composer-muted)";
 const LABEL = "Tournée de chiffrage";
 
 const day = (value: string | null) => {
@@ -40,52 +40,56 @@ export function AssistantPricingRoundCard({ controller }: { controller: PricingR
   const view = usePricingRoundView(controller);
   if (!view) return null;
   const notice = view.notice
-    ? <p role={view.notice.tone === "refusal" ? "alert" : "status"} className="pt-2">{view.notice.text}</p> : null;
-  const next = <AssistantCardButton type="button" push disabled={view.busy === "applying"} onClick={() => controller.next()}>Ligne suivante →</AssistantCardButton>;
-  const count = view.total ? <>Ligne à chiffrer <span className="tabular-nums">{view.position} / {view.total}</span></> : null;
+    ? <AssistantCardNote tone="plain" role={view.notice.tone === "refusal" ? "alert" : "status"}>{view.notice.text}</AssistantCardNote> : null;
+  const next = (
+    <AssistantCardButton tone="quiet" type="button" push disabled={view.busy === "applying"} onClick={() => controller.next()}>Ligne suivante →</AssistantCardButton>
+  );
+  const meta = view.total ? "Ligne à chiffrer" : undefined;
+  const position = view.total ? `${view.position} / ${view.total}` : null;
 
   if (view.step === "preselection") {
     return (
-      <AssistantCard label={LABEL} title={LABEL} meta={<span className="tabular-nums">{view.total} lignes</span>}
+      <AssistantCard label={LABEL} title={LABEL} position={plural(view.total, "ligne")}
         footer={<>
-          <AssistantCardButton type="button" onClick={() => controller.openPreselection()}>Présélection fournisseurs</AssistantCardButton>
+          <AssistantCardButton tone="outline" type="button" onClick={() => controller.openPreselection()}>Présélection fournisseurs</AssistantCardButton>
           {next}
         </>}>
-        <p>Commencez par la présélection fournisseurs du devis, puis passez les lignes « Prix manquant » et « Non chiffrée » une à une.</p>
+        <p className="m-0">Commencez par la présélection fournisseurs du devis, puis passez les lignes « Prix manquant » et « Non chiffrée » une à une.</p>
       </AssistantCard>
     );
   }
   if (view.step === "done" || !view.lineId) {
     return (
       <AssistantCard label={LABEL} title={LABEL}
-        footer={<AssistantCardButton type="button" onClick={() => controller.next()}>Relancer la tournée</AssistantCardButton>}>
-        {notice ?? <p>Plus aucune ligne à chiffrer dans cette tournée.</p>}
+        footer={<AssistantCardButton tone="outline" type="button" onClick={() => controller.next()}>Relancer la tournée</AssistantCardButton>}>
+        {notice ?? <p className="m-0">Plus aucune ligne à chiffrer dans cette tournée.</p>}
       </AssistantCard>
     );
   }
   const { proposal } = view;
   if (!proposal) {
     return (
-      <AssistantCard label={`${LABEL} · ${view.title ?? ""}`} title={view.title ?? LABEL} meta={count} footer={next}>
-        {view.busy === "simulating" ? <p role="status" className={MUTED}>Simulation du moteur…</p>
-          : <p className={MUTED}>{view.readOnly
+      <AssistantCard label={`${LABEL} · ${view.title ?? ""}`} title={view.title ?? LABEL} meta={meta} position={position} footer={next}>
+        {view.busy === "simulating" ? <AssistantCardNote role="status">Simulation du moteur…</AssistantCardNote>
+          : <AssistantCardNote>{view.readOnly
             ? "Ce devis n’est pas modifiable par vous : la tournée est en lecture."
-            : "Demandez une proposition : retenir une offre lue, changer le K FO, ou passer la ligne dans un statut avec son motif."}</p>}
+            : "Demandez une proposition : retenir une offre lue, changer le K FO, ou passer la ligne dans un statut avec son motif."}</AssistantCardNote>}
         {notice}
       </AssistantCard>
     );
   }
+  // As on the board: the line's name as the title, the round in the meta line; the card is still named a proposal.
   return (
-    <AssistantCard label={`Proposition · ${proposal.title}`} title={<>Proposition · {proposal.title}</>} meta={count}
+    <AssistantCard label={`Proposition · ${proposal.title}`} title={proposal.title} meta={LABEL} position={position}
       footer={<>
-        <AssistantCardButton type="button" primary disabled={view.busy !== null} data-agent-confirm="Applique la proposition au devis"
+        <AssistantCardButton tone="ink" type="button" disabled={view.busy !== null} data-agent-confirm="Applique la proposition au devis"
           onClick={() => void controller.apply(proposal.id)}>Appliquer</AssistantCardButton>
-        <AssistantCardButton type="button" disabled={view.busy !== null} onClick={() => controller.ignore(proposal.id)}>Ignorer</AssistantCardButton>
+        <AssistantCardButton tone="outline" type="button" disabled={view.busy !== null} onClick={() => controller.ignore(proposal.id)}>Ignorer</AssistantCardButton>
         {next}
-      </>}>
+      </>}
+      note={view.busy === "applying" ? "Application…" : "Simulation du moteur. Rien n’est enregistré avant « Appliquer »."}>
       <AssistantCardRows rows={proposalRows(proposal)} />
-      {proposal.basis === "stored" ? <p className={MUTED}>Avant : montants enregistrés du devis, son prix de revient n’est pas recalculé.</p> : null}
-      <p className={MUTED}>{view.busy === "applying" ? "Application…" : "Simulation du moteur. Rien n’est enregistré avant « Appliquer »."}</p>
+      {proposal.basis === "stored" ? <AssistantCardNote>Avant : montants enregistrés du devis, son prix de revient n’est pas recalculé.</AssistantCardNote> : null}
       {notice}
     </AssistantCard>
   );

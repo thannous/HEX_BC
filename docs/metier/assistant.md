@@ -4,6 +4,13 @@ La carte conserve les montants de la révision ouverte. Le détail du coût
 interne suit les droits du membre. Les désignations et les pièces sont des
 données. Le membre vérifie à l’écran les gestes préparés par l’assistant.
 
+## Une conversation
+
+Dans une affaire, elle est enregistrée avec l’affaire ; ailleurs, l’onglet la
+garde. L’étiquette du champ dit sur quoi porte le message ; sans étiquette,
+l’aide répond. Liens de rubrique et fichiers joints ne sont pas enregistrés.
+Sous une réponse, seule une lecture refusée reste dite.
+
 ## Demande de matériel dictée
 
 Une valeur n'est dite que si un nombre en chiffres de la demande lui répond, un

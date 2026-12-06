@@ -1,14 +1,14 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { loadAssistantAiOptions } from "@/app/dashboard/_actions/assistant";
 import type { AssistantAiOptions } from "@/lib/assistant/request-settings";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 
-import AssistantSessionPanel from "./AssistantSessionPanel";
+import AssistantConversation from "./AssistantConversation";
 
-vi.mock("@/app/dashboard/_actions/assistant", () => ({ loadAssistantAiOptions: vi.fn() }));
-vi.mock("./AssistantPanel", () => ({ AnswerText: ({ text }: { text: string }) => <p>{text}</p> }));
+vi.mock("@/app/dashboard/_actions/assistant", () => ({ loadAssistantAiOptions: vi.fn(), loadAssistantThread: vi.fn() }));
+vi.mock("./AssistantAnswer", async (original) => ({ ...await original<object>(), AnswerText: ({ text }: { text: string }) => <p>{text}</p> }));
 
 const userId = "1d394786-f391-4cc7-9052-c48f8f104201";
 const tenantId = "1d394786-f391-4cc7-9052-c48f8f104202";
@@ -45,8 +45,8 @@ it.each(["chatgpt_plan", "personal_api_key"] as const)("asks from home using the
   })}\n\n`));
   vi.stubGlobal("fetch", ask);
   const openHome = vi.fn();
-  const { unmount } = render(<AssistantSessionPanel context={{ kind: "help" }} userId={userId} tenantId={tenantId}
-    pathname="/dashboard" visible onHome openHome={openHome}
+  const { unmount } = render(<AssistantConversation context={{ kind: "home" }} userId={userId} tenantId={tenantId}
+    pathname="/dashboard" visible covered={false} onHome openHome={openHome} onCollapse={vi.fn()} docked={false}
     onWorkbookExclusion={vi.fn()} onWorkbookReliabilityZero={() => false} />);
 
   const name = "poser_question_assistant_accueil";
@@ -63,7 +63,7 @@ it.each(["chatgpt_plan", "personal_api_key"] as const)("asks from home using the
       reponse: "Réponse obtenue", liens: [{ label: "Accueil", href: "/dashboard" }],
     });
   });
-  expect(loadAssistantAiOptions).toHaveBeenCalledWith(undefined, { userId, tenantId });
+  expect(loadAssistantAiOptions).toHaveBeenCalledWith({ userId, tenantId });
   expect(openHome).toHaveBeenCalledTimes(1);
   expect(ask).toHaveBeenCalledTimes(1);
   const [url, request] = ask.mock.calls[0]!;
@@ -75,7 +75,7 @@ it.each(["chatgpt_plan", "personal_api_key"] as const)("asks from home using the
       ...(defaultSource === "personal_api_key" ? { connectionId: keyConnectionId } : {}) },
   });
   expect(draft).toHaveValue("Brouillon à conserver");
-  expect(screen.getByText("Réponse obtenue")).toBeVisible();
+  expect(within(screen.getByRole("log", { name: "Conversation" })).getByText("Réponse obtenue")).toBeVisible();
   window.history.replaceState(null, "", "/dashboard/profile");
   await expect(tool.execute({ question: "Où suis-je ?" }, { signal })).resolves.toHaveProperty("erreur");
   expect(ask).toHaveBeenCalledTimes(1);

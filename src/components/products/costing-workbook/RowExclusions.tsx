@@ -395,7 +395,7 @@ export function RowExclusions({ rows, originalRows, inspection, disabled: locked
               {!loading ? (
                 <Button type="submit" size="icon-lg" disabled={!canAnalyse} aria-describedby={waiting ? composerWaitId : undefined}
                   aria-label={`Analyser ${formatCount(total)} ${plural(total, "ligne", "lignes")}`}
-                  className="size-11 shrink-0 rounded-full bg-(--workbook-composer-send) text-(--workbook-composer-send-text) shadow-none hover:bg-(--workbook-composer-send-hover) focus-visible:outline-(--workbook-composer-send-hover)">
+                  className="size-11 shrink-0 rounded-full bg-(--workbook-composer-accent) text-(--workbook-composer-accent-text) shadow-none hover:bg-(--workbook-composer-accent-hover) focus-visible:outline-(--workbook-composer-accent-hover)">
                   <ArrowUpIcon aria-hidden="true" className="size-5" />
                 </Button>
               ) : null}

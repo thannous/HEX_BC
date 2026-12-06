@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Settings, Settings2 } from "lucide-react";
+import { ChevronDown, Settings2 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import useSWR from "swr";
 import { z } from "zod";
@@ -56,7 +56,7 @@ export function AssistantAiSettingsProvider({ userId, tenantId, children }: {
   }, [storageKey]);
   const { data, error, mutate, isValidating } = useSWR(
     requested ? ["global-assistant-settings", userId, tenantId] : null,
-    () => loadAssistantAiOptions(undefined, { userId, tenantId }),
+    () => loadAssistantAiOptions({ userId, tenantId }),
     { revalidateOnFocus: true, shouldRetryOnError: false },
   );
   const settings = useMemo<Settings>(() => ({
@@ -105,7 +105,7 @@ export function AssistantAiSettingsMenu({ scopeChoices, docked = false, classNam
     sources: AiRequestSourceOptions; defaultSource: AssistantAiOptions["defaultSource"];
     choice?: AiRequestSettingsValue; onChange(value: AiRequestSettingsValue): void; allowRulesOnly?: boolean;
   };
-  /** The chatbox's round control: source, model and effort in one menu. */
+  /** The assistant's status line: its source and cost (`children`) as a quiet button; source, model and effort in one menu. */
   docked?: boolean;
   className?: string;
   children?: ReactNode;
@@ -132,9 +132,12 @@ export function AssistantAiSettingsMenu({ scopeChoices, docked = false, classNam
       if (next && !options && !scopeChoices) shared.refresh();
     }}>
       {docked ? (
-        <PopoverTrigger render={<Button type="button" variant="ghost" size="icon" aria-label="Réglages IA"
-          className={cn("size-[34px] shrink-0 rounded-full border border-(--workbook-composer-border) text-(--workbook-composer-text) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text) aria-expanded:bg-(--workbook-composer-control) aria-expanded:text-(--workbook-composer-text)", className)} />}>
-          <Settings className="size-4" aria-hidden="true" />
+        // The assistant's status line: the source and its cost, quiet; the settings are read in its name.
+        <PopoverTrigger render={<Button type="button" variant="ghost" size="xs"
+          aria-label={typeof children === "string" ? `${children} · Réglages IA` : "Réglages IA"}
+          className={cn("h-7 min-w-0 max-w-full shrink justify-start gap-1 rounded-tag px-2 text-xs font-normal text-(--workbook-composer-muted) hover:bg-(--workbook-composer-control) hover:text-(--workbook-composer-text) aria-expanded:bg-(--workbook-composer-control) aria-expanded:text-(--workbook-composer-text) max-lg:h-11", className)} />}>
+          <span className="truncate">{children ?? "Réglages IA"}</span>
+          <ChevronDown className="size-3" aria-hidden="true" />
         </PopoverTrigger>
       ) : (
         <PopoverTrigger render={<Button type="button" variant="outline" size="sm" aria-label="Réglages IA" disabled={locked}
@@ -142,7 +145,7 @@ export function AssistantAiSettingsMenu({ scopeChoices, docked = false, classNam
           <span className="truncate">{children ?? (model ? model.name + (effort ? " · " + CHATGPT_REASONING_EFFORT_LABELS[effort] : "") : "Réglages IA")}</span>
         </PopoverTrigger>
       )}
-      <PopoverContent side="top" align="end" sideOffset={8} className="z-(--z-popover) max-h-(--available-height) w-[min(29rem,calc(100vw-1rem))] overflow-y-auto border border-border p-4">
+      <PopoverContent side="top" align={docked ? "start" : "end"} sideOffset={8} className="z-(--z-popover) max-h-(--available-height) w-[min(29rem,calc(100vw-1rem))] overflow-y-auto border border-border p-4">
         <PopoverTitle>Réglages IA</PopoverTitle>
         {sources && defaultSource !== undefined && onChange ? (
           <AiRequestSettings sources={sources} defaultSource={defaultSource} value={invalid && (!docked || !source?.available) ? NO_CHOICE : value}

@@ -8,23 +8,24 @@ import { readChatGptStore } from "@/lib/ai/chatgpt-local-store";
 import type { ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 import { resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
-import { AssistantDocumentLedger } from "@/lib/assistant/document-citations";
-import { runAssistantLoop, type AssistantEvent } from "@/lib/assistant/loop";
-import { createAssistantModel, readAssistantPlanToken, type AssistantAccess } from "@/lib/assistant/model";
-import {
-  prepareAssistantPageTools, resolveAssistantPageScope, toolForMember,
-  type AssistantWorkflowEvent,
-} from "@/lib/assistant/page-tools";
-import { assistantScreenSchema, buildAssistantInstructions } from "@/lib/assistant/prompt";
+import type { AffaireAccess } from "@/lib/affaires/access-server";
+import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
+import type { AssistantEvent } from "@/lib/assistant/loop";
+import { readAssistantPlanToken, type AssistantAccess } from "@/lib/assistant/model";
+import type { AssistantWorkflowEvent } from "@/lib/assistant/page-tools";
+import type { AssistantScreen } from "@/lib/assistant/prompt";
 import { ASSISTANT_AI_SOURCES } from "@/lib/assistant/request-settings";
-import type { AssistantSourceLink } from "@/lib/assistant/session-context";
+import type { AssistantSessionContext, AssistantSourceLink } from "@/lib/assistant/session-context";
+import { assistantThreadNotFound } from "@/lib/assistant/thread-errors";
+import { assistantThreadTitle } from "@/lib/assistant/thread-title";
 import {
-  appendAssistantMessage, readAssistantThread, type AssistantActivity, type AssistantMessage,
+  appendAssistantMessage, createAssistantThread, deleteAssistantThread, readAssistantThread, requireAssistantProject,
+  type AssistantMessage, type AssistantThread,
 } from "@/lib/assistant/threads-server";
-import { buildAssistantTools } from "@/lib/assistant/tools";
-import { assistantPageRequestSchema } from "@/lib/assistant/workflow-contract";
-import { conflict } from "@/lib/http/api-response";
-import { parisToday } from "@/lib/purchase-orders/lifecycle";
+import type { AssistantTurnOutcome } from "@/lib/assistant/turn";
+import { badRequest, conflict } from "@/lib/http/api-response";
+
+import { resolveAssistantEstimateProjectId } from "./estimate-reading-server";
 
 export const assistantTurnSettingsSchema = z.object({
   source: z.enum(ASSISTANT_AI_SOURCES),
@@ -33,18 +34,10 @@ export const assistantTurnSettingsSchema = z.object({
   connectionId: z.string().uuid().optional(),
 }).strict();
 
-export const assistantQuestionSchema = z.object({
-  content: z.string().trim().min(1, "Écrivez votre question.").max(4000, "La question dépasse 4 000 caractères."),
-  screen: assistantScreenSchema.nullish(),
-  /** Answer this saved question again instead of asking a new one. It must still be the conversation's last question. */
-  retryOf: z.string().uuid().optional(),
-  aiSettings: assistantTurnSettingsSchema.optional(),
-  ...assistantPageRequestSchema.shape,
-}).strict();
-
 /** What the browser receives while an answer is written, then once it is saved. */
 export type AssistantStreamEvent =
-  | { type: "started"; question: AssistantMessage }
+  /** The question as saved, with the conversation it opened when it was the first one of an affaire's conversation. */
+  | { type: "started"; question: AssistantMessage; thread?: AssistantThread }
   | AssistantEvent
   /** A preview the answer opened on the screen (CCTP review, material draft). Neither saved nor sent back to the model. */
   | AssistantWorkflowEvent
@@ -54,41 +47,6 @@ export type AssistantStreamEvent =
 export const ASSISTANT_TURN_TIMEOUT_MS = 180_000;
 const HISTORY_MESSAGES = 24;
 const HISTORY_CHARACTERS = 48_000;
-
-type Prepared = Awaited<ReturnType<typeof prepareAssistantReply>>;
-
-/**
- * Everything that can refuse a question, before any byte is streamed: the
- * conversation, the affaire, and the question itself, which is saved at once
- * so that it survives a failed answer.
- */
-export async function prepareAssistantReply(threadId: string, payload: unknown, signal?: AbortSignal) {
-  signal?.throwIfAborted();
-  const input = assistantQuestionSchema.parse(payload);
-  const { context, project, thread, messages } = await readAssistantThread(threadId);
-  const index = input.retryOf ? messages.findLastIndex((message) => message.role === "user") : -1;
-  if (input.retryOf) {
-    // The question is already saved: answer it again, without the attempts that followed it. If another question
-    // was asked since (a second tab), answering « the last one » would answer a question the member is not looking at.
-    if (messages[index]?.id !== input.retryOf) {
-      throw conflict("Cette conversation a changé ailleurs. Elle a été rechargée : relancez depuis sa dernière question.",
-        undefined, "ASSISTANT_RETRY_STALE");
-    }
-  }
-
-  const access = await resolveAssistantAccess({ userId: context.userId, tenantId: context.tenantId }, input.aiSettings);
-  signal?.throwIfAborted();
-  const question = input.retryOf ? messages[index]! : await appendAssistantMessage(context, {
-    threadId: thread.id, role: "user", content: input.content, screen: input.screen ?? null,
-  });
-  return {
-    context, project, thread, history: input.retryOf ? messages.slice(0, index) : messages, question, screen: input.screen ?? null, access,
-    page: {
-      page: input.page, selectedLineId: input.selectedLineId, materialDraftOnPage: input.materialDraftOnPage,
-      materialDraftBlocked: input.materialDraftBlocked, materialDraft: input.materialDraft, takeoffItemId: input.takeoffItemId,
-    },
-  };
-}
 
 export async function resolveAssistantAccess(
   owner: ChatGptOwner, settings: z.infer<typeof assistantTurnSettingsSchema> | undefined,
@@ -126,8 +84,119 @@ export async function resolveAssistantAccess(
   }
 }
 
+/** What a question names of its affaire's conversation: the conversation (`null`: a new one) and the question it retries. */
+export const assistantConversationRequestSchema = z.strictObject({
+  projectId: z.uuid(),
+  threadId: z.uuid().nullable(),
+  /** Answer this saved question again instead of asking a new one. It must still be the conversation's last question. */
+  retryOf: z.uuid().optional(),
+});
+export type AssistantConversationRequest = z.infer<typeof assistantConversationRequestSchema>;
+
+/** A conversation of an affaire, as the server read it for one question: never as the browser says it is. */
+export type AssistantSavedConversation = {
+  /** The member as the affaire's access read them: the conversation is saved with this client. */
+  context: AffaireAccess["context"];
+  projectId: string;
+  /** None until its first question is saved. */
+  thread: AssistantThread | null;
+  /** The earlier messages in conversation order; for a retry, those before the question retried. */
+  history: AssistantMessage[];
+  /** The saved question asked again, if this is a retry. */
+  retried: AssistantMessage | null;
+};
+
+/**
+ * The affaire a question's context is about: the affaire of its page, of its estimate (read through the version with the
+ * member's rights) or of its material requests; `null` for MergeOne's help, which belongs to no affaire; `undefined` for
+ * a page outside any affaire.
+ */
+export async function assistantContextAffaire(member: AuthenticatedTenantContext, context: AssistantSessionContext) {
+  if (context.kind === "help") return null;
+  if (context.kind === "project" || context.kind === "materials") return context.projectId;
+  if (context.kind === "estimate") return resolveAssistantEstimateProjectId(member, context.versionId);
+  return undefined;
+}
+
+/**
+ * Opens the conversation of an affaire a question names, before anything is saved or streamed. It must be the member's
+ * own (`readAssistantThread` reads it with the member's client, filtered on their id and company, then reads its affaire
+ * with their rights); a new one is opened on an affaire the member may read. The question's context must be about that
+ * affaire, or be MergeOne's help. The history is the saved one: the browser's is never read. A retry must still name the
+ * conversation's last question: if another one was asked since (a second tab), it would answer a question the member is
+ * not looking at.
+ */
+export async function openAssistantConversation(
+  member: AuthenticatedTenantContext, context: AssistantSessionContext, request: AssistantConversationRequest,
+): Promise<AssistantSavedConversation> {
+  if (request.retryOf && !request.threadId) throw badRequest("Relancez la question depuis sa conversation.");
+  const read = request.threadId ? await readAssistantThread(request.threadId) : null;
+  const access = read ?? await requireAssistantProject(request.projectId);
+  if (access.context.userId !== member.userId || access.context.tenantId !== member.tenantId || access.project.id !== request.projectId) {
+    throw assistantThreadNotFound();
+  }
+  const affaire = await assistantContextAffaire(member, context);
+  if (affaire === undefined) throw badRequest("Cette page n’appartient à aucune affaire : sa question ne s’enregistre pas avec une affaire.");
+  if (affaire !== null && affaire !== request.projectId) {
+    throw conflict("Cette conversation appartient à une autre affaire. Rouvrez l’assistant sur cette page.", undefined, "ASSISTANT_CONVERSATION_CHANGED");
+  }
+  const messages = read?.messages ?? [];
+  const opened = { context: access.context, projectId: access.project.id, thread: read?.thread ?? null };
+  if (!request.retryOf) return { ...opened, history: messages, retried: null };
+  const index = messages.findLastIndex((message) => message.role === "user");
+  if (messages[index]?.id !== request.retryOf) {
+    throw conflict("Cette conversation a changé ailleurs. Elle a été rechargée : relancez depuis sa dernière question.",
+      undefined, "ASSISTANT_RETRY_STALE");
+  }
+  return { ...opened, history: messages.slice(0, index), retried: messages[index]! };
+}
+
+/**
+ * Saves a new question at once, so that it survives a failed answer, opening its conversation if it is the first one
+ * (named after it). A retried question is already saved. Nothing is written once the member has stopped (`stopped`,
+ * checked before each write): the browser takes the question back. A conversation opened for a question that could not
+ * be saved is deleted again, so that no empty conversation named after it stays in the list; that undo is a best effort
+ * without a transaction, and the question's own error is the one reported.
+ */
+export async function saveAssistantQuestion(
+  conversation: AssistantSavedConversation, content: string, screen: AssistantScreen | null, stopped?: AbortSignal,
+) {
+  if (conversation.retried && conversation.thread) return { thread: conversation.thread, question: conversation.retried, opened: false };
+  stopped?.throwIfAborted();
+  const opened = conversation.thread ? null : await createAssistantThread(conversation.projectId, assistantThreadTitle(content));
+  const thread = conversation.thread ?? opened!;
+  try {
+    stopped?.throwIfAborted();
+    const question = await appendAssistantMessage(conversation.context, { threadId: thread.id, role: "user", content, screen });
+    return { thread, question, opened: opened !== null };
+  } catch (error) {
+    if (opened) await deleteAssistantThread(opened.id).catch(() => undefined);
+    throw error;
+  }
+}
+
+/**
+ * Saves the answer however it ended, linked to the question it answers, with the model that wrote it and what it cost.
+ * An answer stopped before a word or a read leaves nothing to keep. An answer that cannot be saved stays on screen.
+ */
+export async function saveAssistantAnswer(
+  conversation: AssistantSavedConversation, threadId: string, questionId: string, outcome: AssistantTurnOutcome,
+): Promise<{ message: AssistantMessage | null; error: AssistantTurnOutcome["failure"] }> {
+  if (outcome.empty) return { message: null, error: null };
+  try {
+    const message = await appendAssistantMessage(conversation.context, {
+      threadId, role: "assistant", replyTo: questionId, status: outcome.status, content: outcome.content, activity: outcome.activity,
+      ...outcome.provenance, tokenUsage: outcome.tokenUsage, errorCode: outcome.errorCode,
+    });
+    return { message, error: outcome.failure };
+  } catch {
+    return { message: null, error: outcome.failure
+      ?? { code: "AI_NOT_SAVED", message: "La réponse n’a pas pu être enregistrée. Elle reste affichée jusqu’au rechargement." } };
+  }
+}
+
 /** Earlier exchanges, most recent last, within what one request can carry. Tool results are not replayed: the model reads again. */
-function historyInput(history: AssistantMessage[]) {
+export function assistantHistoryInput(history: AssistantMessage[]) {
   const kept: Array<{ role: "user" | "assistant"; content: string }> = [];
   let characters = 0;
   for (const message of history.slice(-HISTORY_MESSAGES).reverse()) {
@@ -166,105 +235,4 @@ export function describeAssistantFailure(error: unknown) {
   // The cause stays in the server log by its name only: no provider or database payload.
   console.error("assistant_reply_failed", error instanceof Error ? error.name : "unknown");
   return { code: "AI_FAILED", message: "L’assistant n’a pas pu répondre. Réessayez." };
-}
-
-/**
- * Writes the answer to a prepared question, emitting it as it comes, and saves
- * it however it ends: complete, interrupted by the member (what was written is
- * kept) or failed (the reason is told, nothing else is tried). It always ends
- * with one `done` event.
- */
-export async function runAssistantReply(prepared: Prepared, emit: (event: AssistantStreamEvent) => void, interrupted: AbortSignal) {
-  const { context, project, thread } = prepared;
-  let written = "";
-  let afterTool = false;
-  const activity: AssistantActivity[] = [];
-  const started = new Map<string, { name: string; activity: string }>();
-  // The documents this answer reads. Each request's text has its citations checked against the pages seen by the
-  // time that request succeeded: a page read later, or carried by a request that failed, cannot be cited by it.
-  const documents = new AssistantDocumentLedger();
-  let checked = "";
-  let pending = "";
-  const savedText = () => (checked + documents.resolveCitations(pending)).trim();
-  const forward = (event: AssistantEvent) => {
-    if (event.type === "model_turn_finished") {
-      checked += documents.resolveCitations(pending);
-      pending = "";
-      return;
-    }
-    if (event.type === "text") {
-      // Text written after a read starts a new paragraph, here as in the saved answer.
-      const delta = afterTool && written ? `\n\n${event.delta}` : event.delta;
-      afterTool = false;
-      written += delta;
-      pending += delta;
-      emit({ type: "text", delta });
-      return;
-    }
-    if (event.type === "tool_started") started.set(event.callId, { name: event.name, activity: event.activity });
-    if (event.type === "tool_finished") {
-      const tool = started.get(event.callId);
-      if (tool) activity.push({ ...tool, ok: event.ok });
-      afterTool = true;
-    }
-    emit(event);
-  };
-
-  let outcome: Parameters<typeof appendAssistantMessage>[1] | null;
-  let failure: { code: string; message: string } | null = null;
-  let model: ReturnType<typeof createAssistantModel> | null = null;
-  const provenance = () => model?.dispatched() ? {
-    model: prepared.access.preferences.model, reasoningEffort: prepared.access.preferences.reasoningEffort,
-  } : {};
-  try {
-    const reads = buildAssistantTools({ context, projectId: project.id, documents });
-    // The page tools follow the screen the question was asked from, inside the conversation's affaire.
-    const pageScope = prepared.screen
-      ? resolveAssistantPageScope({ kind: "project", projectId: project.id, screen: prepared.screen }, prepared.page, context)
-      : null;
-    const today = parisToday();
-    const pageTools = await prepareAssistantPageTools(pageScope ?? {}, {
-      member: context, projectId: project.id, materialProjectId: pageScope?.materialProjectId,
-      recordGuideLink: (destination) => documents.recordGuideLink(destination),
-      materialBlocked: pageScope?.materialBlocked, materialDraft: pageScope?.materialDraft,
-      readLine: toolForMember(context, reads.find(({ name }) => name === "lire_ligne_devis")), question: prepared.question.content, today, output: "text",
-      publish: emit,
-    });
-    const tools = [...reads, ...pageTools.tools];
-    model = createAssistantModel({
-      owner: { userId: context.userId, tenantId: context.tenantId }, access: prepared.access, tools,
-      instructions: [buildAssistantInstructions({
-        project: { name: project.name, reference: project.reference, clientName: project.client_name },
-        screen: prepared.screen, today,
-      }), pageTools.instructions].filter(Boolean).join("\n"),
-    });
-    const result = await runAssistantLoop({
-      input: [...historyInput(prepared.history), { role: "user", content: prepared.question.content }],
-      tools, callModel: model.callModel, emit: forward, documents,
-      signal: AbortSignal.any([interrupted, AbortSignal.timeout(ASSISTANT_TURN_TIMEOUT_MS)]),
-    });
-    outcome = {
-      threadId: thread.id, role: "assistant", replyTo: prepared.question.id, status: "complete",
-      content: savedText() || documents.resolveCitations(result.text),
-      activity: result.tools, ...provenance(), tokenUsage: result.usage,
-    };
-  } catch (error) {
-    const ceiling = !interrupted.aborted && isApiKeyError(error) && error.code === "AI_KEY_CEILING";
-    failure = interrupted.aborted || ceiling ? null : describeAssistantFailure(error);
-    // Stopped before anything was written or read: there is nothing to keep.
-    outcome = !failure && !ceiling && !written.trim() && activity.length === 0 ? null : {
-      threadId: thread.id, role: "assistant", replyTo: prepared.question.id, status: failure ? "failed" : "interrupted",
-      content: savedText(),
-      activity, ...provenance(), errorCode: ceiling ? "AI_KEY_CEILING" : failure?.code ?? null,
-    };
-  }
-  if (outcome === null) {
-    emit({ type: "done", message: null, error: null });
-    return;
-  }
-  try {
-    emit({ type: "done", message: await appendAssistantMessage(context, outcome), error: failure });
-  } catch {
-    emit({ type: "done", message: null, error: failure ?? { code: "AI_NOT_SAVED", message: "La réponse n’a pas pu être enregistrée. Elle reste affichée jusqu’au rechargement." } });
-  }
 }
