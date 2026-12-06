@@ -20,7 +20,7 @@ Une grille de zones couvre le canvas, `--workspace-inset` pour marge et écart. 
 
 Dès 64rem, l'écran publie dans la barre d'état les faits du document : `usePageStatus({ sheet, scale, format, page, activity })`. Le plus profond gagne.
 
-Avec l'assistant, le cadre offre une entrée près de la barre d'outils et, au-dessus, une place où il flotte sans réserver (feuille sous 64rem).
+Avec l'assistant, le cadre offre dès 64rem une entrée près de la barre d'outils et, au-dessus, une place où il flotte (feuille sous 64rem).
 
 « Plan seul » (près de la barre d'outils, ou M hors saisie) ne laisse, coquille comprise, que plan, barre, bandeau, alertes et entrée de l'assistant ; tout revient intact. Du `notice` reste ce qui avertit : une note à ton, un bandeau `warns`, une alerte. Éteint à chaque montage ; `planOnly={false}` sans plan.
 

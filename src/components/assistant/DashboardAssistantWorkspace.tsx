@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, Sparkles } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import { AssistantAiSettingsProvider, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
@@ -11,7 +11,9 @@ import { readAssistantCctpFromPage } from "@/app/dashboard/_actions/assistant-wo
 import { Button } from "@/components/ui/button";
 import { useIsApplePlatform } from "@/hooks/useIsApplePlatform";
 import { useIsNarrowViewport } from "@/hooks/useIsTablet";
+import { useIsHydrated } from "@/hooks/useIsHydrated";
 import { useKeyboardInset } from "@/hooks/useKeyboardInset";
+import { isToolWorkspaceRoute } from "@/lib/navigation/dashboard-navigation-mode";
 import { cn } from "@/lib/utils";
 import { registerAssistantOpener } from "@/lib/assistant/assistant-opener";
 import { isAssistantShortcut, modalDialogOpen } from "@/lib/assistant/dock-presentation";
@@ -112,6 +114,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const itemTemplatePage = itemTemplateRegistration?.pathname === pathname ? itemTemplateRegistration : null;
   const itemTemplateEditor = useCallback(() => itemTemplatePage?.editor?.(), [itemTemplatePage]);
   const isMac = useIsApplePlatform();
+  const hydrated = useIsHydrated();
   const [workbookStatus, setWorkbookStatus] = useState<WorkbookStatus | null>(null);
   const [workbookControls, setWorkbookControls] = useState<HTMLDivElement | null>(null);
   const [headerTarget, setHeaderTarget] = useState<HTMLDivElement | null>(null);
@@ -122,15 +125,15 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const trigger = useRef<HTMLButtonElement>(null);
   const entry = useRef<HTMLButtonElement>(null);
   const pill = useRef<HTMLButtonElement>(null);
+  const pillRoom = useRef<HTMLDivElement>(null);
   const narrow = useIsNarrowViewport();
-  const keyboard = useKeyboardInset();
   // An answer ended while the assistant was folded: its entries carry a dot until it opens.
   const [answerWaiting, setAnswerWaiting] = useState(false);
   if (open && answerWaiting) setAnswerWaiting(false);
   const shownOpen = useRef(open);
   useEffect(() => { shownOpen.current = open; }, [open]);
   const answered = useCallback(() => { if (!shownOpen.current) setAnswerWaiting(true); }, []);
-  // Where the focus goes back when the chatbox folds: the control that opened it, the header's by default.
+  // Where the focus goes back when the assistant folds: the control that opened it, the header's by default.
   const opener = useRef<HTMLButtonElement | null>(null);
   const location = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -200,7 +203,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     return memory;
   }, [notifyMaterial]);
   /**
-   * A correction said or written to the chatbox (TI-744): applied to the open draft of this affaire, all or nothing, by
+   * A correction said or written to the assistant (TI-744): applied to the open draft of this affaire, all or nothing, by
    * `applyMaterialCorrection`, which also says on the card why nothing changed. Nothing is saved.
    */
   const correctMaterialDraft = useCallback((correction: AssistantMaterialCorrection) => {
@@ -245,7 +248,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     const next = { scope: workflowScope, id: crypto.randomUUID(), workflow, ...(pending ? { notice: MATERIAL_PENDING_NOTICE } : {}) };
     presented.current = next;
     setPresentation(next);
-    // The material draft is a card of the chatbox: it opens the chatbox to be seen.
+    // The material draft is a card of the conversation: it opens the assistant to be seen.
     if (workflow.kind === "material") {
       setVisited(true);
       setOpen(true);
@@ -316,7 +319,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   // Where the conversation ends: the card is drawn there. Drawn again, it is mounted again, so what the member
   // corrected is kept here, by card, for the time of the card.
   const [materialSlot, materialCardSlot] = useState<HTMLElement | null>(null);
-  // The open estimate's CCTP requirements still to arbitrate: the review's first page, read when the chatbox opens
+  // The open estimate's CCTP requirements still to arbitrate: the review's first page, read when the assistant opens
   // on it, again once the review closes and again on coming back to the estimate. A refused read shows no chip.
   const reviewOpen = activeWorkflow?.workflow.kind === "cctp";
   const cctpKey = open && canShow && versionId ? [userId, tenantId, pathname, versionId].join("|") : null;
@@ -378,7 +381,9 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       const box = place.getBoundingClientRect();
       const viewport = window.visualViewport;
       const bottom = Math.min(box.bottom, viewport ? viewport.offsetTop + viewport.height : box.bottom);
-      const height = bottom - box.top;
+      // Under 64rem the panel is one of the frame's sheets, capped as they are (its room in the place says how much).
+      const sheetCap = Number.parseFloat(getComputedStyle(place.querySelector("[data-workspace-assistant-room]") ?? place).maxHeight);
+      const height = Math.min(bottom - box.top, Number.isFinite(sheetCap) ? sheetCap : Infinity);
       const visible = box.width > 0 && height > 0;
       const next = visible ? `${box.left} ${bottom} ${box.width} ${height}` : "";
       if (next === laid) return;
@@ -419,10 +424,15 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     };
   }, [workspacePlace, open]);
   const docked = canShow && workspacePlace !== null && laidOn === workspacePlace;
+  // Over a page rather than a frame's place: the panel floats at the page's bottom (a sheet under 64rem).
   const floating = canShow && !docked;
-  usePageBottomRoom(floating, open, pill, panel, pathname);
+  // A tool route owns the window's height and never scrolls: no pill there, and no room; the header's button opens the
+  // assistant until a frame offers it a place.
+  const overPage = floating && !isToolWorkspaceRoute(pathname);
+  const floatingParts = useMemo(() => [pillRoom, location], []);
+  usePageBottomRoom({ enabled: overPage, open, wide: !narrow, pill, panel, anchors: floatingParts, pathname });
 
-  /** Opens the chatbox on what it showed last; on the workbook's controls when the import page asks for them. */
+  /** Opens the assistant on what it showed last; on the workbook's controls when the import page asks for them. */
   function openPanel(workbook = false) {
     if (!visited || !settings?.options) settings?.refresh();
     if (workbook) setWorkbookShown(true);
@@ -447,14 +457,14 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     });
   }
 
-  /** The button, Ctrl+J and the quick search all open the chatbox through this function. */
+  /** The button, Ctrl+J and the quick search all open the assistant through this function. */
   function openAssistant() {
     opener.current = null;
     openPanel();
     focusComposer();
   }
 
-  /** The header's button and the tool screen's entry: the focus comes back to the one used, once the chatbox folds. */
+  /** The header's button and the tool screen's entry: the focus comes back to the one used, once the assistant folds. */
   function toggleFrom(control: HTMLButtonElement | null) {
     if (open) {
       opener.current = control;
@@ -521,7 +531,18 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   }, []);
   const isOpen = useCallback(() => openNow.current, []);
   // The frame folds the assistant when the member opens one of its panels: the focus stays on that panel.
-  const fold = useCallback(() => setOpen(false), []);
+  const foldLatest = useRef(() => undefined as void);
+  foldLatest.current = () => {
+    setOpen(false);
+    // The focus the member gave elsewhere stays there; one left in the hidden panel goes where an ordinary fold sends it.
+    requestAnimationFrame(() => {
+      const focused = document.activeElement;
+      if (focused === null || focused === document.body || panel.current?.contains(focused)) {
+        [opener.current, trigger.current, entry.current, pill.current].find(onScreen)?.focus({ preventScroll: true });
+      }
+    });
+  };
+  const fold = useCallback(() => foldLatest.current(), []);
   const dock = useMemo(() => ({
     register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, setHeaderTarget, setWorkbookStatus,
     setWorkspacePlace, setWorkspaceEntry, workbookControls, workbookActive, openWorkbook, subscribeOpen, isOpen, fold,
@@ -530,7 +551,8 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const workbookUpdate = workbookStatus?.running ? "Analyse en cours" : workbookStatus?.result ? "Analyse terminée" : null;
   // What the header's dot says, each in its own words: an answer waits, the workbook's analysis runs or ended.
   const headerStatus = [answerWaiting ? ASSISTANT_ANSWER_WAITING : null, workbookUpdate].filter((status) => status !== null);
-  const shortcut = isMac ? "⌘ J" : "Ctrl J";
+  // The shortcut's hint shows once the platform is known: never « Ctrl J » first on a Mac.
+  const shortcut = hydrated ? isMac ? "⌘ J" : "Ctrl J" : null;
   const keyShortcuts = isMac ? "Meta+J" : "Control+J";
 
   return (
@@ -570,28 +592,29 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
           onToggle={() => toggleFrom(entry.current)} />,
         workspaceEntry,
       ) : null}
-      {/* Folded, from 64rem, everywhere but a tool screen: the pill at the bottom centre of the page. */}
-      {floating ? (
-        <div className={cn("no-print", entryStyles.pillRoom)} data-assistant-floating="">
+      {/* Folded, from 64rem, everywhere but a tool route: the pill at the bottom centre of the page. */}
+      {overPage ? (
+        <div ref={pillRoom} className={cn("no-print", entryStyles.pillRoom)} data-assistant-floating="">
           <AssistantPill open={open} shortcut={shortcut} keyShortcuts={keyShortcuts} waiting={answerWaiting} buttonRef={pill}
             onToggle={() => toggleFrom(pill.current)} />
         </div>
       ) : null}
+      {/* The open sheet follows the on-screen keyboard; nothing listens to it otherwise. */}
+      {floating && narrow && open ? <SheetAboveKeyboard sheet={location} /> : null}
       <div ref={location} hidden={!canShow || !open} data-docked={docked || undefined}
-        style={{ "--assistant-keyboard-inset": `${keyboard}px` } as CSSProperties}
         className={cn("no-print pointer-events-none fixed z-(--z-assistant)", docked
           // Over the tool screen's canvas: the place's width and position, growing up from its bottom edge.
           ? "left-(--assistant-dock-left) top-(--assistant-dock-bottom) w-(--assistant-dock-inline-size) -translate-y-full"
           // Over a page: a sheet along the bottom edge under 64rem, above the keyboard; from 64rem at the bottom centre
           // of the page, above its bottom band.
-          : "inset-x-0 bottom-(--assistant-keyboard-inset) lg:start-(--shell-inline-start) lg:end-(--shell-gutter) lg:bottom-[calc(max(var(--shell-bottom-offset),var(--assistant-band-top,0px))+var(--space-2))] lg:px-2")}>
+          : "inset-x-0 bottom-(--assistant-keyboard-inset,0px) lg:start-(--shell-inline-start) lg:end-(--shell-gutter) lg:bottom-[calc(max(var(--shell-bottom-offset),var(--assistant-band-top,0px))+var(--space-2))] lg:px-2")}>
         <div className="pointer-events-auto mx-auto w-full lg:max-w-(--assistant-panel-max-inline-size)">
           {/* The atelier's floating panel: paper, hairline, radius 16 and the medium shadow. It never runs past its
               room: the conversation scrolls inside it. */}
           <section ref={panel} id="mergeone-assistant" aria-label="Assistant MergeOne" tabIndex={-1}
             className={cn("flex flex-col overflow-y-auto overscroll-contain rounded-card border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-sm leading-reading text-(--workbook-composer-text) shadow-md",
               docked ? "max-h-(--assistant-dock-max-block-size)"
-                : "max-h-[calc(100dvh-var(--shell-bar-height)-var(--assistant-keyboard-inset))] max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:pb-[env(safe-area-inset-bottom)] lg:max-h-[calc(100dvh-var(--shell-bar-height)-max(var(--shell-bottom-offset),var(--assistant-band-top,0px))-2*var(--space-2))]")}
+                : "max-h-[calc(100dvh-var(--shell-bar-height)-var(--assistant-keyboard-inset,0px))] max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:pb-[env(safe-area-inset-bottom)] lg:max-h-[calc(100dvh-var(--shell-bar-height)-max(var(--shell-bottom-offset),var(--assistant-band-top,0px))-2*var(--space-2))]")}
             // Escape in a popup of the panel (the conversations menu, « Réglages IA ») is the popup's: from inside it, through the
             // portal, or from its trigger while it is open.
             onKeyDown={(event) => {
@@ -634,4 +657,18 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       </div>
     </AssistantDockContext.Provider>
   );
+}
+
+/**
+ * The open sheet's rise above the on-screen keyboard, written on the sheet itself: the visual viewport is listened to
+ * only while the sheet is open, and only this renders when it moves.
+ */
+function SheetAboveKeyboard({ sheet }: { sheet: RefObject<HTMLElement | null> }) {
+  const keyboard = useKeyboardInset();
+  useLayoutEffect(() => {
+    const element = sheet.current;
+    element?.style.setProperty("--assistant-keyboard-inset", `${keyboard}px`);
+    return () => { element?.style.removeProperty("--assistant-keyboard-inset"); };
+  }, [sheet, keyboard]);
+  return null;
 }

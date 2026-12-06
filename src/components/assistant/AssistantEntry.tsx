@@ -15,8 +15,8 @@ export const ASSISTANT_ANSWER_WAITING = "Une réponse attend";
 
 type EntryProps = Readonly<{
   open: boolean;
-  /** The shortcut as the platform writes it: « ⌘ J », « Ctrl J ». */
-  shortcut: string;
+  /** The shortcut as the platform writes it (« ⌘ J », « Ctrl J »), once the platform is known. */
+  shortcut: string | null;
   keyShortcuts: string;
   /** An answer ended while the assistant was folded: a dot, read in words, until it opens. */
   waiting: boolean;
@@ -48,7 +48,7 @@ export function AssistantEntry({ open, shortcut, keyShortcuts, waiting, onToggle
       data-compact={compact || undefined} title={compact ? ASSISTANT_ENTRY_LABEL : undefined} onClick={onToggle}>
       <Sparkles aria-hidden="true" className={styles.sparkle} />
       <span className={compact ? "sr-only" : undefined}>{ASSISTANT_ENTRY_LABEL}</span>
-      {compact ? null : <kbd aria-hidden="true" className={styles.key}>{shortcut}</kbd>}
+      {compact || !shortcut ? null : <kbd aria-hidden="true" className={styles.key}>{shortcut}</kbd>}
       {waiting ? <WaitingDot id={waitingId} /> : null}
     </Button>
   );
@@ -66,7 +66,7 @@ export function AssistantPill({ open, shortcut, keyShortcuts, waiting, onToggle,
       aria-describedby={waiting ? waitingId : undefined} onClick={onToggle}>
       <Sparkles aria-hidden="true" className={styles.sparkle} />
       <span>{ASSISTANT_PILL_LABEL}</span>
-      <kbd aria-hidden="true" className={styles.key}>{shortcut}</kbd>
+      {shortcut ? <kbd aria-hidden="true" className={styles.key}>{shortcut}</kbd> : null}
       {waiting ? <WaitingDot id={waitingId} /> : null}
     </Button>
   );

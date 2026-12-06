@@ -380,7 +380,8 @@
 /* The assistant's place over the canvas: under the notes, above the toolbar (or the sheets), between the panels. It
    takes no pointer: the panel lays itself over it (DashboardAssistantWorkspace). From 64rem it reserves nothing and
    the plan never moves. Under 64rem the panel is a sheet among the frame's sheets: the room it holds (`.assistantRoom`,
-   sized by the dock while it is open) is a floating part like theirs, and the plan is fitted above it. */
+   sized by the dock while it is open) is a floating part like theirs, capped as they are (the dock reads the cap here),
+   and the plan is fitted above it. */
 .assistantPlace {
   display: flex;
   flex-direction: column;
@@ -400,6 +401,7 @@
     display: block;
     flex: none;
     block-size: var(--assistant-sheet-block-size, 0px);
+    max-block-size: var(--workspace-sheet-max-block-size);
   }
 }
 

@@ -56,6 +56,8 @@
   --workbook-composer-muted: var(--muted-foreground);
   --workbook-composer-accent: var(--brand-accent);
   --workbook-composer-accent-hover: var(--brand-blue-dark);
+  /* Text on the accent: the workbook composer's « Analyser », the one action of its own composer (10.9:1). */
+  --workbook-composer-accent-text: var(--on-dark);
   /* A figure the member changed, in an assistant card. */
   --workbook-composer-accent-soft: color-mix(in oklab, var(--workbook-composer-accent) 22%, transparent);
   --workbook-composer-send: var(--action-primary);
@@ -68,10 +70,12 @@
   /* The assistant's panel is at most this wide (the board's 560 px), and its cards' lines stop there. */
   --assistant-panel-max-inline-size: 35rem;
   --assistant-card-max-inline-size: var(--assistant-panel-max-inline-size);
-  /* The room a page's end keeps under its last line for the assistant at rest: its panel opened on one question (header,
-     a short answer, the page's actions, the field and its status line) and the ground around it. Constant, so the page
-     neither grows nor moves when the assistant opens or folds. */
-  --assistant-page-end-room: 17rem;
+  /* The room a page keeps under its last line for the assistant floating over it follows what the assistant covers (the
+     pill folded, the panel open, measured in page-bottom-room.ts), and never more than the panel opened on one question
+     (header, a short answer, the page's actions, the field and its status line) and the ground around it: an unfolded
+     conversation covers the page and pushes nothing. Before it is measured, the pill and the ground around it. */
+  --assistant-room-max: 17rem;
+  --assistant-pill-room: calc(2.75rem + 2 * var(--space-2));
   /* Under 64rem a 44 px target around the 24 px tag of the field's label: what it overhangs above and under the tag. */
   --assistant-tag-target-overhang: calc((2.75rem - 1.5rem) / 2);
 
@@ -355,12 +359,12 @@
 
 /* The top offset is what the header covers now, for what sticks or is fixed under it. What the browser scrolls
    to (focus, anchors) always stops a header lower: scrolling up brings the header back over that place. It also
-   stops above the bottom band, which never leaves, and above the assistant floating there (--assistant-scroll-room,
-   set while it floats over the page). */
+   stops above the bottom band, which never leaves, and above the assistant floating there (its room, capped at the
+   panel opened on one question: assistant.css). */
 :root:has([data-app-shell]) {
   --shell-top-offset: var(--shell-bar-height);
   scroll-padding-block-start: var(--shell-bar-height);
-  scroll-padding-block-end: calc(var(--shell-bottom-offset) + var(--assistant-scroll-room, 0px));
+  scroll-padding-block-end: calc(var(--shell-bottom-offset) + var(--assistant-room-shown, 0px));
 }
 
 /* Scrolling the page down hides the header (useHeaderHiddenOnScroll): what stuck under it takes its place. */

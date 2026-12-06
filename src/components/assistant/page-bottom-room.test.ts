@@ -1,11 +1,12 @@
 import { afterEach, expect, it } from "vitest";
 
-import { bottomBandTop, PAGE_BOTTOM_BAND_ATTRIBUTE } from "./page-bottom-room";
+import { assistantRoom, bottomBandTop, PAGE_BOTTOM_BAND_ATTRIBUTE, stickyBottomBands } from "./page-bottom-room";
 
 /** A band of the page laid where the test says, the window being `innerHeight` tall. */
-function band(top: number, height: number) {
+function band(top: number, height: number, position = "sticky") {
   const element = document.createElement("div");
   element.setAttribute(PAGE_BOTTOM_BAND_ATTRIBUTE, "");
+  element.style.position = position;
   element.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: top, width: 800, height });
   document.body.append(element);
   return element;
@@ -14,23 +15,44 @@ function band(top: number, height: number) {
 afterEach(() => document.body.replaceChildren());
 
 it("floats nothing higher without a band", () => {
-  expect(bottomBandTop()).toBe(0);
+  expect(bottomBandTop(stickyBottomBands())).toBe(0);
 });
 
 it("floats above a band stuck to the bottom edge, and above it still at the page's end", () => {
   const bottom = window.innerHeight;
   // Stuck above the shell's status bar (48 px).
   band(bottom - 48 - 88, 88);
-  expect(bottomBandTop()).toBe(48 + 88);
+  expect(bottomBandTop(stickyBottomBands())).toBe(48 + 88);
   document.body.replaceChildren();
   // At the page's end, a little higher than stuck.
   band(bottom - 80 - 88, 88);
-  expect(bottomBandTop()).toBe(80 + 88);
+  expect(bottomBandTop(stickyBottomBands())).toBe(80 + 88);
 });
 
 it("leaves alone a band far from the bottom, or out of the window", () => {
   const bottom = window.innerHeight;
   band(bottom - 400, 88);
   band(bottom + 20, 88);
-  expect(bottomBandTop()).toBe(0);
+  expect(bottomBandTop(stickyBottomBands())).toBe(0);
+});
+
+it("counts neither a band kept mounted under `hidden` nor one that does not stick", () => {
+  const bottom = window.innerHeight;
+  const page = document.createElement("div");
+  page.hidden = true;
+  document.body.append(page);
+  page.append(band(bottom - 48 - 88, 88));
+  // The estimate's totals on a phone: in the flow, not stuck.
+  band(bottom - 48 - 88, 88, "static");
+  expect(stickyBottomBands()).toEqual([]);
+});
+
+it("keeps room for what the assistant covers now, never more than the panel opened on one question", () => {
+  const cap = 272;
+  // Folded: the pill from 64rem, nothing under it.
+  expect(assistantRoom({ open: false, wide: true, panel: 0, pill: 44, cap })).toBe(52);
+  expect(assistantRoom({ open: false, wide: false, panel: 0, pill: 0, cap })).toBe(0);
+  // Open on one question, then unfolded: the conversation covers the page and pushes nothing.
+  expect(assistantRoom({ open: true, wide: true, panel: 180, pill: 0, cap })).toBe(188);
+  expect(assistantRoom({ open: true, wide: true, panel: 620, pill: 0, cap })).toBe(cap);
 });

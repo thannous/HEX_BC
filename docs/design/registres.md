@@ -23,14 +23,14 @@ La direction « Papier & instruments » a deux registres : un écran en choisit 
 | `JourneySectionHeader` (`journey/JourneyPage`) | Une section sous ce titre : h2 Geist 22 / 600, étiquette, une ligne de faits, actions. |
 | `RegisterCard` (`ui/register-card`) | Une carte posée nommée par son titre (sans titre sous un en-tête de section), avec son fait et son pied (`fact` et `actions` exigent un titre) ; `RegisterTableScroll` et `RegisterCardNote` pour son tableau ou sa phrase vide. |
 | `CellInput` (`ui/cell-input`) | Un champ lu comme une cellule de tableau. |
-| `StickyActionBar` (`ui/sticky-action-bar`) | Les actions d'une longue page au pied de l'écran, l'état du travail à gauche. L'assistant flotte au-dessus. |
-| `TaskDialogContent` (`ui/task-dialog`) | Le cadre d'une tâche en dialogue : titre et ligne méta figés, corps seul défilant, pied avec la note à gauche et les actions à droite, une seule à l'encre ; `opensInField` : le dialogue s'ouvre dans son premier champ. |
+| `StickyActionBar` (`ui/sticky-action-bar`) | Les actions d'une longue page au pied de l'écran, l'état du travail à gauche. Toute barre collée en bas porte `data-page-bottom-band` : l'assistant flotte au-dessus. |
+| `TaskDialogContent` (`ui/task-dialog`) | Le cadre d'une tâche en dialogue : titre et ligne méta figés, corps seul défilant, pied avec la note à gauche et les actions à droite, une seule à l'encre ; `opensInField` : ouvert dans son premier champ. |
 | `TaskOutcome`, `TaskSection`, `TaskReason` (`ui/task-dialog`) | Dans ce cadre : le résultat d'abord, les parties titrées avec leur compte, la raison qui retient la confirmation. |
-| `DefinitionList` (`ui/definition-list`) | Le détail d'un chiffre ou d'une sélection : terme à gauche, valeur à droite ; une valeur longue (`OneLine`) prend la place que les termes laissent. |
+| `DefinitionList` (`ui/definition-list`) | Le détail d'un chiffre ou d'une sélection : terme à gauche, valeur à droite ; une valeur longue (`OneLine`) prend la place laissée. |
 | `Steps` (`ui/steps`) | Des étapes numérotées : texte, à choisir (`mode="select"`) ou à déplier (`mode="expand"`), état, étiquette, barre hachurée de l'étape en cours. |
 | `NumberedItems` (`ui/numbered-items`) | Des points numérotés à traiter ou à préciser : titre, étiquette, phrase, action, et ce qu'un point ouvre sous son action (`content`), sur toute sa largeur. |
 | `OneLine` (`ui/one-line`) | Un nom de fichier ou un libellé long : une ligne, le texte entier en titre. |
-| `Disclosure` (`ui/disclosure`) | Ce qu'une page garde replié (historique, plans écartés) : ligne discrète, chevron, libellé et compte, contenu sous un filet, que la recherche du navigateur ouvre ; repliée d'elle-même, elle rend le focus à son bouton. Jamais `details`. |
+| `Disclosure` (`ui/disclosure`) | Ce qu'une page garde replié : ligne discrète, chevron, libellé et compte, contenu sous un filet, que la recherche du navigateur ouvre ; repliée d'elle-même, elle rend le focus à son bouton. Jamais `details`. |
 | `registerColumnTells` (`ui/register-columns`) | Une colonne de registre vide partout, ou qui répète sur chaque ligne celle du dessus, n'est pas montrée ; une liste mêlée la garde. |
 | `RevealOnHash` (`ui/reveal-on-hash`) | La partie qu'une adresse nomme (`#id`), arrivée après le saut du navigateur : mise en vue et focus, si l'on n'a pas agi. |
 | `.typo-meta`, `.typo-data` | La ligne méta (mono 11, capitales) ; les quantités, repères et sources (mono 12, tabulaire). |

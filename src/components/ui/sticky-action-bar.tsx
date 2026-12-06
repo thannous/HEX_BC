@@ -26,7 +26,7 @@ function useRoomAboveBar(bar: React.RefObject<HTMLDivElement | null>) {
     const apply = () => {
       const height = Math.ceil(element.getBoundingClientRect().height)
       scroller.style.setProperty("scroll-padding-block-end",
-        `calc(var(--shell-bottom-offset, 0px) + var(--assistant-scroll-room, 0px) + ${height}px)`)
+        `calc(var(--shell-bottom-offset, 0px) + var(--assistant-room-shown, 0px) + ${height}px)`)
     }
     apply()
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(apply)
@@ -64,7 +64,7 @@ export function StickyActionBar({ label, status, children, className }: Readonly
       data-slot="sticky-action-bar"
       data-page-bottom-band=""
       className={cn(
-        "sticky bottom-(--shell-bottom-offset) z-10 mt-(--assistant-page-end,0px) flex flex-wrap items-center justify-between gap-x-6 gap-y-2",
+        "sticky bottom-(--shell-bottom-offset) z-10 mt-(--assistant-band-room,0px) flex flex-wrap items-center justify-between gap-x-6 gap-y-2",
         "border-t border-border bg-surface px-6 py-4",
         className,
       )}

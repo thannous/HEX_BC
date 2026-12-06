@@ -298,7 +298,7 @@ export function Workspace({
           {assistant ? (
             // A slot of its own: under 64rem the room the assistant's sheet holds counts among the floating parts.
             <div ref={assistant.place} className={styles.assistantPlace} data-workspace-assistant="" data-workspace-slot="assistant">
-              <div className={styles.assistantRoom} />
+              <div className={styles.assistantRoom} data-workspace-assistant-room="" />
               <AssistantSheet />
             </div>
           ) : null}
@@ -320,9 +320,9 @@ function useFocusLeavesHiddenParts(planOnly: boolean, toggleRef: React.RefObject
 }
 
 /**
- * Where the assistant goes on a tool screen, when the dashboard has one: its entry beside the toolbar, and its
- * chatbox's place over the canvas, above the toolbar and between the panels (from 64rem). The chatbox lays itself over
- * that place without entering it: the frame's zones never overlap and the canvas never moves. Without an assistant
+ * Where the assistant goes on a tool screen, when the dashboard has one: its entry beside the toolbar (from 64rem), and
+ * its panel's place over the canvas, above the toolbar and between the panels (a sheet under 64rem). The panel lays
+ * itself over that place without entering it: the frame's zones never overlap and the canvas never moves. Without an assistant
  * (the hosted site) neither exists and nothing shifts.
  */
 function useAssistantPlaces() {

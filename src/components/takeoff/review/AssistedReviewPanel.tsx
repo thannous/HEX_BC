@@ -183,7 +183,7 @@ export function AssistedReviewPanel({
       </div>
 
       {/* The send stays in reach while the cards scroll: the mode's one ink button. */}
-      <div className="review-card review-apply sticky bottom-(--shell-bottom-offset) z-10">
+      <div data-page-bottom-band="" className="review-card review-apply sticky bottom-(--shell-bottom-offset) z-10 mt-(--assistant-band-room,0px)">
         <p id="assisted-apply-readiness" className="text-sm text-muted-foreground">
           {(readiness.canOpen ? readiness.guidance : readiness.message) ?? `${acceptedCount} item${acceptedCount !== 1 ? "s" : ""} prêt${acceptedCount !== 1 ? "s" : ""} à appliquer`}
         </p>

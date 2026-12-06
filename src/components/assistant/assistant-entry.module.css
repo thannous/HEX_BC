@@ -115,7 +115,7 @@
   }
 }
 
-:global(:root:has([data-workspace-assistant])) .pillRoom {
+:global(:root:has([data-workspace-assistant]:not([hidden] *))) .pillRoom {
   display: none;
 }
 

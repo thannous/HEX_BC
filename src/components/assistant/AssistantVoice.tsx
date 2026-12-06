@@ -64,7 +64,7 @@ function voiceStatusLabel(view: VoiceView) {
  *
  * Starting from the microphone puts the focus on « Arrêter la voix »; when the
  * session ends, the focus comes back to the microphone (or the composer field)
- * unless the member moved it out of the chatbox meanwhile.
+ * unless the member moved it out of the assistant meanwhile.
  */
 export function useAssistantVoice({ enabled, sessionKey, input, follows, options, blocked, onAnswer, root, returnFocus }: {
   enabled: boolean;
@@ -78,7 +78,7 @@ export function useAssistantVoice({ enabled, sessionKey, input, follows, options
   options: AssistantAiOptions | null | undefined;
   blocked: boolean;
   onAnswer(answer: VoiceAnswer): void;
-  /** The conversation's element, inside the chatbox. */
+  /** The conversation’s element, inside the assistant’s panel. */
   root: RefObject<HTMLElement | null>;
   /** The composer field, when the microphone cannot take the focus back. */
   returnFocus(): HTMLElement | null;

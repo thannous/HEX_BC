@@ -405,7 +405,7 @@ if (!existsSync(liveProbePath)) test("ASSIST01 the assistant answers in the esti
     // The panel opened on one question: the whole conversation shows the question above its answer.
     await panel.getByRole("button", "Toute la conversation", { exact: true }).click();
     await expect(panel.getByTestId("assistant-message-user")).toHaveText(question);
-    // The page behind the docked panel stays usable: the editor's own toolbar still answers.
+    // The page behind the assistant’s panel stays usable: the editor’s own toolbar still answers.
     await expect(screen.getByTestId("estimate-page-toolbar-more-actions-button")).toBeEnabled();
     const screenshot = await app.screenshot("assistant-estimate-answer");
 
@@ -2112,4 +2112,36 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
     if (fixtureStore) await rm(fixtureStore, { force: true });
     fixtureStore = undefined;
   }
+});
+
+// The assistant's body (AS2): folded over a page, a pill at the bottom of the page opens it and Escape folds it back to
+// the pill; under 64rem there is no pill, the header's button opens the sheet. Nothing is asked of a model.
+if (!existsSync(liveProbePath)) test("ASSIST15 la pilule ouvre l’assistant et Échap le replie sur elle ; sous 64rem le bouton de l’en-tête ouvre la feuille", {
+  tags: ["critical", "local", "chatgpt"], session: "army", timeout: 120_000,
+}, async ({ app, screen, browser }) => {
+  await signIn({ app, screen, browser }, localOrigin, fixtureEmail);
+  const ui = hydratedUi({ app, screen, browser }, localOrigin);
+  await ui.browser.setViewport({ width: 1280, height: 800 });
+  await ui.app.open("/dashboard/affaires");
+  const assistant = screen.getByRole("region", "Assistant MergeOne", { exact: true });
+  const pill = screen.getByRole("button", "Demander à l’assistant", { exact: true });
+  await expect(pill).toBeVisible(DEV_SERVER_WORK);
+  await pill.click();
+  await expect(assistant.getByTestId("assistant-input")).toBeFocused(DEV_SERVER_WORK);
+  await expect(pill).toBeHidden();
+  await ui.browser.keyboard.press("Escape");
+  await expect(assistant).toBeHidden();
+  await expect(pill).toBeFocused();
+
+  await ui.browser.setViewport({ width: 390, height: 844 });
+  await expect(pill).toBeHidden();
+  const toggle = screen.getByTestId("assistant-toggle");
+  await toggle.click();
+  await expect(assistant.getByTestId("assistant-input")).toBeVisible(DEV_SERVER_WORK);
+  await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await app.screenshot("assistant-sheet-390");
+  await assistant.getByRole("button", "Réduire l’assistant", { exact: true }).click();
+  await expect(assistant).toBeHidden();
+  await expect(toggle).toBeFocused();
+  await ui.browser.setViewport({ width: 1280, height: 800 });
 });

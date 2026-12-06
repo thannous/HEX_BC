@@ -4,15 +4,37 @@
   50% { transform: scaleY(1); }
 }
 
-/* Where the assistant floats over a page (everywhere but a tool screen's canvas, whose frame gives it a place), the
-   page's end keeps room for it at rest, so that its last line can be read above the pill or the panel opened on one
-   question. The room is constant: the page neither grows nor scrolls when the assistant opens or folds. A page with a
-   band stuck to its bottom (a sticky action bar, the estimate's totals) keeps the room above that band, which the
-   assistant floats over. */
-:root:has([data-assistant-floating]):not(:has([data-workspace])) {
-  --assistant-page-end: var(--assistant-page-end-room);
+/* Where the assistant floats over a page (everywhere but a tool route, whose frame gives it a place or whose header
+   button opens it), the page keeps room for it under its last line: what it covers now, measured on the root as
+   `--assistant-room` (page-bottom-room.ts), capped at the panel opened on one question. Until it is measured, from
+   64rem, the pill's room; a frame shown on the page takes it away (one kept mounted under `hidden` does not count). */
+@media (width >= 64rem) {
+  :root:has([data-assistant-floating]):not(:has([data-workspace]:not([hidden] *))) {
+    --assistant-room-unmeasured: var(--assistant-pill-room);
+  }
 }
 
-#dashboard-main-content:not(:has([data-page-bottom-band])) {
-  padding-block-end: var(--assistant-page-end, 0px);
+:root {
+  --assistant-room-shown: var(--assistant-room, var(--assistant-room-unmeasured, 0px));
+}
+
+#dashboard-main-content {
+  padding-block-end: var(--assistant-room-shown);
+}
+
+/* From 64rem the assistant floats above a band stuck to the page's bottom (a sticky action bar, the estimate's totals:
+   `data-page-bottom-band`): the room stands before that band, which reads `--assistant-band-room`. Under 64rem the sheet
+   covers a band while open, and the room is at the page's end. */
+@media (width >= 64rem) {
+  #dashboard-main-content:has([data-page-bottom-band]:not([hidden] *)) {
+    --assistant-band-room: var(--assistant-room-shown);
+    padding-block-end: 0;
+  }
+}
+
+/* A printed page keeps no room for an assistant that is not printed. */
+@media print {
+  :root {
+    --assistant-room-shown: 0px !important;
+  }
 }

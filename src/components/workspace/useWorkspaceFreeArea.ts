@@ -29,10 +29,10 @@ function cutAround(free: Box, part: Box, gap: number): Box {
 /** The floating parts of a Workspace: what its slots hold, not the slots (an empty cell covers nothing). The corners
  *  beside the toolbar (« Plan seul », the assistant's entry) are left out: with a toolbar they stand in its band, and
  *  without one they would cost the plan a band for two small buttons. */
-function floatingParts(root: Element): Element[] {
+function floatingParts(root: Element, hiddenToo = false): Element[] {
   return [...root.querySelectorAll("[data-workspace-slot] > *")].filter((part) => (
     part.getAttribute("role") !== "separator" && !part.hasAttribute("data-workspace-corner")
-    && (typeof (part as HTMLElement).checkVisibility !== "function" || (part as HTMLElement).checkVisibility())
+    && (hiddenToo || typeof (part as HTMLElement).checkVisibility !== "function" || (part as HTMLElement).checkVisibility())
   ));
 }
 
@@ -86,7 +86,9 @@ export function useWorkspaceFreeArea(ref: React.RefObject<HTMLElement | null>): 
     const observeParts = () => {
       resize.disconnect();
       resize.observe(element);
-      for (const part of floatingParts(root)) resize.observe(part);
+      // A part hidden now is watched too: shown later (the assistant's room once the window turns narrower than 64rem),
+      // it takes a size, which the observer reports.
+      for (const part of floatingParts(root, true)) resize.observe(part);
     };
     // A part that appears or leaves (a note, a panel) changes the area without resizing anything observed.
     const mutation = new MutationObserver((records) => {
