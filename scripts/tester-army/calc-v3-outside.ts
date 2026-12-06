@@ -6,24 +6,26 @@
 // The areas below are those the phases do not visit. The list only bounds what may be called outside: each entry
 // point is checked against the tree of the selection itself, so a phase that starts visiting one of them brings its
 // phases back without any edit here.
-// - An unvisited page or route: no phase file (the phases' journeys and what they import) names its URL, by a string
-//   or a regular expression. An API route also needs every application file that names its family (/api/<name>,
-//   with a computed suffix too) to be loaded only by entry points outside the phases.
-// - The login page: every phase signs in there, with the same controls as the login setup of the critical suite,
-//   which runs with any critical journey; the change must select one (the login-signup rule of the map does).
+// - An unvisited page or route: no phase file (the phases' journeys and what they import) names its URL, by a string,
+//   an absolute URL or a regular expression. An API route also needs every application file that names its family
+//   (/api/<name>, with a computed suffix too) to be loaded only by entry points outside the phases.
+// - The login page: the phases go there only to sign in, with the controls of their login setups (signInProof). A
+//   change there runs its sign-in witnesses (signInWitnesses): for each login setup, browser target and server mode
+//   the phases use, the phase with the shortest measured journeys. Unproven, every phase runs.
 // - A script under scripts/ that no calc-v3 job runs, loads or names (ci-invocations.ts, calcV3JobCorpus).
-// The limit is the graph's: a page reached only by a click, or a URL computed with no literal, is not seen. The calc-v3
-// campaign of main, after each push, and the nightly one still run every phase.
+// The limit is the graph's: a page reached only by a click, or a URL computed with no literal (`"/dashboard/" + x`
+// names /dashboard only), is not seen. The calc-v3 campaign of main, after each push, and the nightly one still run
+// every phase.
 import fs from "node:fs";
 import path from "node:path";
 
-import { CALC_V3_PHASES, CALC_V3_PHASE_DEFINITIONS } from "./calc-v3-phases.ts";
-import { calcV3JobCorpus, type InvocationCorpus } from "./ci-invocations.ts";
+import { CALC_V3_PHASES, CALC_V3_PHASE_DEFINITIONS, type CalcV3Phase, type CalcV3PhaseDefinition } from "./calc-v3-phases.ts";
+import { calcV3JobCorpus, executableText, type InvocationCorpus } from "./ci-invocations.ts";
 import {
-  classifyPath, isEntryPoint, matchesAny, referenceMatchesRoute, reverseClosure, scanApiReferences, type ImpactMap, type SourceGraph,
+  isEntryPoint, matchesAny, referenceMatchesRoute, reverseClosure, scanApiReferences, type ImpactMap, type SourceGraph,
 } from "./select-journeys.ts";
 
-export type OutsideArea = { id: string; paths: string[]; proof: "unvisited" | "sign-in" };
+type OutsideArea = { id: string; paths: string[]; proof: "unvisited" | "sign-in" };
 
 /**
  * Areas no calc-v3 phase is about: the login and signup pages, the profile and its AI access, the takeoff screens
@@ -41,21 +43,26 @@ const APP = "src/app/";
 const ROUTE_FILE = /\/(?:page|route)\.[cm]?[jt]sx?$/u;
 /** The control calls of a sign-in, compared without whitespace. */
 const CONTROL = /\.(getBy\w+|locator)\(((?:[^()]|\([^()]*\))*)\)/gu;
-/** A /login of a string, a template or a regular expression (escaped slashes read as slashes). */
-const LOGIN = /(?<=["'`/}\\])\/login(?![\w-])/gu;
+/** Any /login, whatever comes before it (a quote, an origin, an escaped slash in a regular expression). */
+const LOGIN = /\/login(?![\w-])/gu;
 const REGEX_PATH = /\\\/([\w-]+(?:\\\/[\w-]+)*)(\\\/)?/gu;
 
 export type CalcV3Outside = {
-  /** Why no phase exercises this entry point of a change's impact; null when one may. */
-  entry: (member: string, changed: string) => string | null;
+  /**
+   * Why no phase, or only the listed ones, exercises this entry point of a change's impact; null when the selector
+   * cannot say (every phase then runs).
+   */
+  entry: (member: string) => { reason: string; phases: CalcV3Phase[] } | null;
   /** The calc-v3 job file that runs, loads or names this script; null when none does. */
   runByJob: (script: string) => string | null;
   /** The phase files: the phases' journeys and what they import. */
   phaseFiles: () => Set<string>;
   /** The page and route files a phase file names. */
   visited: () => Set<string>;
-  /** Whether the critical login setup proves what the phases do on the login page (signInProof), and why. */
+  /** Whether the phases go to the login page only to sign in as their setups do (signInProof), and why. */
   login: () => { proven: boolean; reason: string };
+  /** The phases a change of the login page runs (signInWitnesses). */
+  witnesses: () => CalcV3Phase[];
   jobCorpus: () => InvocationCorpus;
 };
 
@@ -74,18 +81,19 @@ export function outsidePhaseSuites(map: ImpactMap, member: string): boolean {
 }
 
 /** The URL segments of a page or route file (route groups and parallel slots are not in the URL). */
-export function routeUrlSegments(file: string): string[] | null {
+function routeUrlSegments(file: string): string[] | null {
   if (!file.startsWith(APP) || !ROUTE_FILE.test(file)) return null;
   return path.posix.dirname(file.slice(APP.length)).split("/").filter((segment) => segment !== "." && !/^\(.*\)$|^@/u.test(segment));
 }
 
 /**
  * The paths a text names under the application's top-level segments: strings and templates (scanApiReferences, a
- * trailing computed part covering every route below), and regular expressions. A bare top-level prefix ("/api/",
- * "/dashboard/" before a computed part or a regular expression group) names no page: it counts as that segment only,
- * a URL computed whole being the limit stated above.
+ * trailing computed part covering every route below), absolute URLs (their origin dropped), and regular expressions.
+ * A bare top-level prefix ("/api/", "/dashboard/" before a computed part or a regular expression group) names no page:
+ * it counts as that segment only, a URL computed whole being the limit stated above.
  */
-export function pathReferences(text: string, topLevel: ReadonlySet<string>) {
+export function pathReferences(source: string, topLevel: ReadonlySet<string>) {
+  const text = source.replace(/\bhttps?:\/\/[^\s/"'`]+/gu, "");
   // Escaped slashes belong to regular expressions, read below; as plain slashes they would end every path there.
   const references = scanApiReferences(text.replaceAll("\\/", "\u0001"), "/")
     .filter((reference) => topLevel.has(reference.segments[0]))
@@ -104,29 +112,59 @@ function controls(text: string): string[] {
 }
 
 /**
- * Whether the phases use the login page only as the critical login setup does: every /login of a phase file is the
- * readiness URL of a profile (a GET, as the critical runner's own) or opens a sign-in that, up to its URL check, uses
- * only controls the setup uses. Anything else (a link to it, a redirect expected there, another control) is unproven.
+ * Whether the phases go to the login page only to sign in as their login setups do. Every /login of a phase file, in
+ * any form (a path, an absolute URL, a regular expression), must be the readiness URL of a profile (a `readyUrl:` or
+ * `url:` property, a GET as the critical runner's own) or open a sign-in that, up to its check of a dashboard URL,
+ * uses only controls the setups use. Each setup must itself sign in there: an empty proof proves nothing. Anything
+ * else (a link to the page, a redirect expected there, another control) leaves it unproven.
  */
-export function signInProof(setup: { file: string; text: string }, phases: ReadonlyArray<{ file: string; text: string }>): { proven: boolean; reason: string } {
-  const proven = new Set(controls(setup.text));
-  for (const { file, text } of phases) {
+export function signInProof(setups: ReadonlyArray<{ file: string; text: string }>,
+  phases: ReadonlyArray<{ file: string; text: string }>): { proven: boolean; reason: string } {
+  const proven = new Set(setups.flatMap((setup) => controls(setup.text)));
+  const signedIn = new Set<string>();
+  for (const phase of phases) {
+    const text = executableText(phase.file, phase.text);
     for (const match of text.matchAll(LOGIN)) {
       const line = text.slice(text.lastIndexOf("\n", match.index) + 1, match.index);
-      if (/\b(?:readyUrl|url)\s*:/u.test(line)) continue;
-      const end = text.indexOf("toHaveURL(", match.index);
-      if (!/\b(?:open|goto)\(/u.test(line) || end === -1 || end - match.index > 6_000) {
-        return { proven: false, reason: `${file} names /login outside a sign-in` };
-      }
+      const opens = /\b(?:open|goto)\(/u.test(line);
+      if (!opens && /^\s*(?:readyUrl|url)\s*:/u.test(line)) continue;
+      // The sign-in ends at the first URL check that names the dashboard.
+      let end = text.indexOf("toHaveURL(", match.index);
+      while (end !== -1 && !/dashboard/u.test(text.slice(end, text.indexOf(")", end + 10) + 1))) end = text.indexOf("toHaveURL(", end + 1);
+      if (!opens || end === -1 || end - match.index > 6_000) return { proven: false, reason: `${phase.file} names /login outside a sign-in` };
       const extra = controls(text.slice(match.index, end)).find((control) => !proven.has(control));
-      if (extra) return { proven: false, reason: `${file} signs in with ${extra}, which ${setup.file} does not use` };
+      if (extra) return { proven: false, reason: `${phase.file} signs in with ${extra}, which no login setup of the phases uses` };
+      signedIn.add(phase.file);
     }
   }
-  return { proven: true, reason: `the phases sign in there with the controls of ${setup.file}` };
+  const silent = setups.find((setup) => !signedIn.has(setup.file));
+  if (silent || !setups.length) return { proven: false, reason: `${silent?.file ?? "no login setup"} does not sign in at /login` };
+  return { proven: true, reason: `the phases sign in there only as ${setups.map((setup) => setup.file).join(" and ")} do` };
+}
+
+/** The (login setup, browser target, server mode) of each phase: what signing in depends on beside the login page. */
+export function signInPairs(definitions: Readonly<Record<CalcV3Phase, CalcV3PhaseDefinition>> = CALC_V3_PHASE_DEFINITIONS): Map<string, CalcV3Phase[]> {
+  const pairs = new Map<string, CalcV3Phase[]>();
+  for (const phase of CALC_V3_PHASES) {
+    const definition = definitions[phase];
+    const key = `${definition.tests[0]} on ${definition.target ?? "chromium-desktop"} (${definition.serverMode})`;
+    pairs.set(key, [...(pairs.get(key) ?? []), phase]);
+  }
+  return pairs;
+}
+
+/** For each pair of signInPairs, the phase with the shortest measured journeys (`seconds`), in the phase order. */
+export function signInWitnesses(seconds: (phase: CalcV3Phase) => number,
+  definitions: Readonly<Record<CalcV3Phase, CalcV3PhaseDefinition>> = CALC_V3_PHASE_DEFINITIONS): CalcV3Phase[] {
+  const chosen = new Set([...signInPairs(definitions).values()].map((phases) =>
+    phases.reduce((best, phase) => (seconds(phase) < seconds(best) ? phase : best))));
+  return CALC_V3_PHASES.filter((phase) => chosen.has(phase));
 }
 
 export function calcV3Outside(input: {
   root: string; map: ImpactMap; graph: SourceGraph; repositoryFiles: readonly string[]; runner: Set<string>; ownInputs: readonly string[];
+  /** The measured seconds of a phase (army-shards.json, calcV3), to choose the sign-in witnesses. */
+  seconds: (phase: CalcV3Phase) => number;
 }): CalcV3Outside {
   const { root, map, graph, repositoryFiles } = input;
   const read = (file: string) => { try { return fs.readFileSync(path.join(root, file), "utf8"); } catch { return ""; } };
@@ -157,13 +195,17 @@ export function calcV3Outside(input: {
     return named;
   });
   const jobCorpus = once(() => calcV3JobCorpus({ root, map, graph, repositoryFiles, runner: input.runner, phaseFiles: phaseFiles(), ownInputs: input.ownInputs }));
-  const login = once(() => signInProof({ file: map.suite.setup, text: read(map.suite.setup) },
-    [...phaseFiles()].sort().map((file) => ({ file, text: read(file) }))));
+  const login = once(() => {
+    const setups = [...new Set(CALC_V3_PHASES.map((phase) => CALC_V3_PHASE_DEFINITIONS[phase].tests[0]))].sort();
+    return signInProof(setups.map((file) => ({ file, text: read(file) })), [...phaseFiles()].sort().map((file) => ({ file, text: read(file) })));
+  });
+  const witnesses = once(() => signInWitnesses(input.seconds));
   const isVisited = (member: string) => {
     const directory = path.posix.dirname(member);
     return [...visited()].some((route) => path.posix.dirname(route) === directory || route.startsWith(`${directory}/`));
   };
   const area = (member: string) => CALC_V3_OUTSIDE_AREAS.find((candidate) => matchesAny(member, candidate.paths));
+  const unvisitedPage = (entry: string) => area(entry)?.proof === "unvisited" && !entry.startsWith(`${APP}api/`) && !isVisited(entry);
   // An application file that names an API family: the entry points that load it must all be outside the phases.
   const familyRefusal = new Map<string, string | null>();
   const family = (member: string): string | null => {
@@ -172,12 +214,12 @@ export function calcV3Outside(input: {
     const literal = `/api/${name}`;
     if (!familyRefusal.has(literal)) {
       let refusal: string | null = null;
+      const names = new RegExp(`${literal.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?![\\w-])`, "u");
       for (const file of repositoryFiles) {
         if (refusal || !file.startsWith("src/") || file.startsWith(`${APP}api/${name}/`) || matchesAny(file, map.nonRuntime) ||
-          !matchesAny(file, map.graph.apiCallers) || matchesAny(file, map.graph.apiCallersExcluded)) continue;
-        if (!new RegExp(`${literal.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?![\\w-])`, "u").test(read(file))) continue;
+          !matchesAny(file, map.graph.apiCallers) || matchesAny(file, map.graph.apiCallersExcluded) || !names.test(read(file))) continue;
         for (const entry of reverseClosure(graph, file)) {
-          if (!isEntryPoint(graph, entry) || unvisitedPage(entry) || outsideSuite(entry)) continue;
+          if (!isEntryPoint(graph, entry) || unvisitedPage(entry) || outsidePhaseSuites(map, entry)) continue;
           refusal = `${file} names ${literal} and is loaded by ${entry}`;
           break;
         }
@@ -186,27 +228,21 @@ export function calcV3Outside(input: {
     }
     return familyRefusal.get(literal)!;
   };
-  const unvisitedPage = (entry: string) => area(entry)?.proof === "unvisited" && !entry.startsWith(`${APP}api/`) && !isVisited(entry);
-  const outsideSuite = (entry: string) => outsidePhaseSuites(map, entry);
   const runByJob = (script: string) => jobCorpus().files.get(script) ?? null;
-  const criticalRuns = new Map<string, boolean>();
-  const entry = (member: string, changed: string): string | null => {
+  const entry = (member: string): { reason: string; phases: CalcV3Phase[] } | null => {
     if (member.startsWith("scripts/")) {
       if (matchesAny(member, map.full) || runByJob(member)) return null;
-      return `${member}: no calc-v3 job runs, loads or names it`;
+      return { reason: `${member}: no calc-v3 job runs, loads or names it`, phases: [] };
     }
     const found = area(member);
     if (!found) return null;
     if (found.proof === "sign-in") {
-      if (!criticalRuns.has(changed)) {
-        criticalRuns.set(changed, !["docs", "non-runtime", "known-unexercised"].includes(classifyPath(map, graph, changed, "pull_request").class));
-      }
-      if (!criticalRuns.get(changed) || !login().proven) return null;
-      return `${member} (${found.id}): ${login().reason}, which the critical selection runs for this change`;
+      if (!login().proven) return null;
+      return { reason: `${member} (${found.id}): ${login().reason}; its sign-in witnesses run (${witnesses().join(", ")})`, phases: witnesses() };
     }
     if (isVisited(member)) return null;
     if (member.startsWith(`${APP}api/`) && family(member)) return null;
-    return `${member} (${found.id}): no phase visits it`;
+    return { reason: `${member} (${found.id}): no phase visits it`, phases: [] };
   };
-  return { entry, runByJob, phaseFiles, visited, login, jobCorpus };
+  return { entry, runByJob, phaseFiles, visited, login, witnesses, jobCorpus };
 }

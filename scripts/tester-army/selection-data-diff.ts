@@ -3,16 +3,18 @@
 // (select-journeys.ts, select-calc-v3.ts). Contract: docs/testing/tester-army-ci.md, "Sélection par impact des
 // parcours critical".
 //
-// - package.json: only `scripts` entries differ, and none of them is invoked by what CI runs (ci-invocations.ts,
-//   ciCorpus: the workflows, the runners, the journeys, the application, and what they invoke in turn).
-// - The impact map: only entries are added to `nonRuntime` or `docs`, each the literal path of a file under scripts/
-//   that no rule or `full` glob covers, that nothing imports, and that nothing CI runs loads or names.
+// - package.json: only `scripts` entries differ, and no name among them, removed, renamed or added, is invoked by
+//   what CI runs (ci-invocations.ts, ciCorpus: the workflows, the runners, the journeys, the application, and what
+//   they invoke in turn), nor is an install, pack, publish or version hook npm runs on its own.
+// - The impact map: only entries are added to `nonRuntime` or `docs`, each the literal path of a file under scripts/,
+//   with an extension a text can name it by, that no rule or `full` glob covers, that nothing imports, and that
+//   nothing CI runs loads or names.
 // Anything else, an unreadable base or head, or an error: the change stays a shared input.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-import { ciCorpus, type InvocationCorpus } from "./ci-invocations.ts";
+import { ciCorpus, NAMEABLE_FILE, type InvocationCorpus } from "./ci-invocations.ts";
 import { MAP_PATH, matchesAny, type ImpactMap, type SourceGraph } from "./select-journeys.ts";
 
 export const PACKAGE_JSON = "package.json";
@@ -23,7 +25,7 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 const plain = (value: unknown): value is Record<string, Json> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
 /** Equal JSON values, object keys in any order. */
-export function sameJson(a: unknown, b: unknown): boolean {
+function sameJson(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) || Array.isArray(b)) {
     return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, index) => sameJson(value, b[index]));
   }
@@ -53,9 +55,10 @@ export function packageJsonChange(baseText: string | null, headText: string | nu
   if (!before || !after) return { inert: false, reason: "package.json: scripts is not a list of command lines" };
   const changed = differingKeys(before, after, []);
   if (!changed.length) return { inert: true, reason: "package.json: only its layout or key order changed" };
-  const invoked = corpus().scripts;
-  const run = changed.find((name) => invoked.has(name));
-  if (run) return { inert: false, reason: `package.json: the script ${run} is run in CI (${invoked.get(run)})` };
+  // A removed or renamed script counts as well: what CI still invokes by its old name, a hook of it, an install hook.
+  const { invokes } = corpus();
+  const run = changed.find((name) => invokes(name) !== null);
+  if (run) return { inert: false, reason: `package.json: the script ${run} is run in CI (${invokes(run)})` };
   return { inert: true, reason: `package.json: only scripts no CI job runs changed (${changed.join(", ")})` };
 }
 
@@ -76,13 +79,16 @@ export function impactMapChange(baseText: string | null, headText: string | null
     if (removed !== undefined) return refuse(`${key} loses ${removed}`);
     added.push(...(after as string[]).filter((entry) => !before.includes(entry)));
   }
-  if (!added.length) return { inert: true, reason: `${MAP_PATH}: only the order of its nonRuntime or docs entries changed` };
+  if (!added.length) return { inert: true, reason: `${MAP_PATH}: no entry added, the rest equal as JSON (layout, order of entries or keys)` };
   const { map, graph } = context;
   const present = new Set(context.repositoryFiles);
   for (const entry of added) {
     const why = (reason: string) => refuse(`the added entry ${entry} ${reason}`);
     if (/[*?{}]/u.test(entry)) return why("is a glob: only a literal path can be proven");
     if (!entry.startsWith("scripts/")) return why("is not under scripts/, where a file runs only when something names or imports it");
+    // A text names a file to the scan only with one of these extensions (namedFiles): another one (base.txt read
+    // through path.join pieces) could be read by CI unseen.
+    if (!NAMEABLE_FILE.test(entry)) return why(`has an extension the CI scan cannot find a name with (${path.posix.extname(entry) || "none"})`);
     if (!present.has(entry)) return why("is not a file of the tree");
     if (matchesAny(entry, map.full)) return why("is a shared input (full)");
     const rule = map.rules.find((candidate) => matchesAny(entry, candidate.paths));

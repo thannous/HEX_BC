@@ -1,10 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { CALC_V3_OUTSIDE_AREAS, calcV3Outside, pathReferences, signInProof } from "../../scripts/tester-army/calc-v3-outside";
-import { CALC_V3_PHASES } from "../../scripts/tester-army/calc-v3-phases";
-import { ciCorpus, executableText, invokedScriptNames, type InvocationCorpus } from "../../scripts/tester-army/ci-invocations";
-import { calcV3Impact, loadCalcV3Repository, selectCalcV3FromRepository, type CalcV3Repository } from "../../scripts/tester-army/select-calc-v3";
+import {
+  CALC_V3_OUTSIDE_AREAS, calcV3Outside, pathReferences, signInPairs, signInProof, signInWitnesses,
+} from "../../scripts/tester-army/calc-v3-outside";
+import { CALC_V3_PHASE_DEFINITIONS, CALC_V3_PHASES, type CalcV3Phase } from "../../scripts/tester-army/calc-v3-phases";
+import { ciCorpus, executableText, invokedScriptNames, namedFiles, type InvocationCorpus } from "../../scripts/tester-army/ci-invocations";
+import {
+  calcV3Impact, loadCalcV3GroupDurations, loadCalcV3Repository, selectCalcV3FromRepository, type CalcV3Repository,
+} from "../../scripts/tester-army/select-calc-v3";
 import { isEntryPoint, MAP_PATH, matchesAny, selectFromRepository, selectJourneys } from "../../scripts/tester-army/select-journeys";
 import {
   fileAtRevision, impactMapChange, packageJsonChange, PACKAGE_JSON, selectionDataChanges, type DataChange,
@@ -18,16 +22,22 @@ const root = process.cwd();
 const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
 let repository: CalcV3Repository;
 let ci: InvocationCorpus;
+let witnesses: CalcV3Phase[];
 // The tree read once, with both corpora: about 4 s here, up to 6.5 times more on a CI runner.
 beforeAll(() => {
   repository = loadCalcV3Repository(root);
   ci = ciCorpus(root, repository.map, repository.graph, repository.files);
   repository.outside.jobCorpus();
+  witnesses = repository.outside.witnesses();
 }, 90_000);
 
 const calc = (paths: string[], data: ReadonlyMap<string, DataChange> | string | null = null) => selectCalcV3FromRepository(repository, paths, data);
 const critical = (paths: string[], dataChanges?: ReadonlyMap<string, DataChange>) =>
   selectJourneys({ map: repository.map, graph: repository.graph, event: "pull_request", paths, dataChanges });
+const measured = (phase: CalcV3Phase) => {
+  const durations = loadCalcV3GroupDurations(root);
+  return durations?.seconds[phase] ?? durations?.defaultSeconds ?? 0;
+};
 type PackageJson = { scripts: Record<string, string>; dependencies: Record<string, string>; engines?: unknown; overrides?: unknown };
 type StoredMap = { nonRuntime: string[]; full: string[]; rules: Array<{ paths: string[] }> };
 function edited<T>(file: string, edit: (json: T) => void): string {
@@ -35,22 +45,21 @@ function edited<T>(file: string, edit: (json: T) => void): string {
   edit(json);
   return `${JSON.stringify(json, null, 2)}\n`;
 }
+const scripts = (edit: (scripts: Record<string, string>) => void) => edited<PackageJson>(PACKAGE_JSON, (json) => edit(json.scripts));
 const packageChange = (base: string | null, head: string | null = read(PACKAGE_JSON)) => packageJsonChange(base, head, () => ci);
 const mapChange = (base: string | null, head: string | null = read(MAP_PATH)) =>
   impactMapChange(base, head, { map: repository.map, graph: repository.graph, repositoryFiles: repository.files, corpus: () => ci });
 
 describe("proportionate selection of the three development-tooling pull requests", () => {
-  it("runs no calc-v3 phase for the login page and the development launchers (#1000), while the critical login setup runs", () => {
+  it("runs only the sign-in witnesses for the login page and the development launchers (#1000)", () => {
     const paths = ["src/app/login/page.tsx", "src/app/login/local-sign-in.ts", "scripts/dev-chatgpt-local.mjs", "scripts/dev-supabase-env.mjs"];
     const phases = calc(paths);
-    expect(phases.phases).toEqual([]);
+    expect(phases.phases).toEqual(witnesses);
     expect(phases.notes).toEqual(expect.arrayContaining([
-      expect.stringMatching(/^src\/app\/login\/page\.tsx \(login\): the phases sign in there with the controls of e2e\/army\/critical\/auth\.setup\.e2e\.ts/u),
+      expect.stringMatching(/^src\/app\/login\/page\.tsx \(login\): the phases sign in there only as /u),
       "scripts/dev-local.mjs: no calc-v3 job runs, loads or names it",
     ]));
-    const selection = critical(paths);
-    expect(selection.mode).toBe("files");
-    expect(selection.files).toEqual(expect.arrayContaining([repository.map.suite.setup, ...repository.map.suite.anonymous]));
+    expect(critical(paths).mode).toBe("files");
   });
 
   it("runs nothing for a development script added to package.json and declared non-runtime in the map (#1001)", () => {
@@ -58,7 +67,7 @@ describe("proportionate selection of the three development-tooling pull requests
     expect(JSON.parse(read(PACKAGE_JSON)).scripts[name]).toBe(`node ${script}`);
     expect(repository.map.nonRuntime).toContain(script);
     const changes = new Map([
-      [PACKAGE_JSON, packageChange(edited<PackageJson>(PACKAGE_JSON, (json) => { delete json.scripts[name]; }))],
+      [PACKAGE_JSON, packageChange(scripts((list) => { delete list[name]; }))],
       [MAP_PATH, mapChange(edited<StoredMap>(MAP_PATH, (json) => { json.nonRuntime = json.nonRuntime.filter((entry) => entry !== script); }))],
     ]);
     expect(changes.get(PACKAGE_JSON)).toEqual({ inert: true, reason: `package.json: only scripts no CI job runs changed (${name})` });
@@ -71,14 +80,16 @@ describe("proportionate selection of the three development-tooling pull requests
     expect(calc(paths).phases).toEqual(CALC_V3_PHASES);
   });
 
-  it("runs no calc-v3 phase for the profile's API key entry and the proxy boundary (#1002), and every one beside a shared-core change", () => {
+  it("runs the sign-in witnesses for the profile's API key entry and the proxy boundary (#1002), every phase beside a shared-core change", () => {
     const paths = ["src/components/ai/ApiKeyAccessEntry.tsx", "src/lib/ai/access/route-boundary.ts", "src/lib/http/dev-https-proxy.ts"];
     const phases = calc(paths);
-    expect(phases.phases).toEqual([]);
+    // The proxy boundary reaches the login page: its witnesses run; the profile and its API run nothing more.
+    expect(phases.phases).toEqual(witnesses);
     expect(phases.notes).toEqual(expect.arrayContaining([
       "src/app/dashboard/profile/page.tsx (profile-ai-access): no phase visits it",
       "src/app/api/ai-access/api-key/test/route.ts (profile-ai-access): no phase visits it",
     ]));
+    expect(calc(paths.slice(0, 1)).phases).toEqual([]);
     expect(critical(paths).mode).toBe("files");
     // The merged pull request also changed what the critical login setup loads: every journey and phase ran, rightly.
     expect(calc([...paths, "src/lib/ai/access/api-key-errors.ts"]).phases).toEqual(CALC_V3_PHASES);
@@ -86,27 +97,90 @@ describe("proportionate selection of the three development-tooling pull requests
   });
 });
 
+describe("the login page and its sign-in witnesses", () => {
+  it("runs exactly the witnesses for a login change, whatever the critical selection runs", () => {
+    expect(witnesses.length).toBeGreaterThan(0);
+    for (const paths of [["src/app/login/page.tsx"], ["src/app/login/login-form.tsx", "src/app/login/page.tsx", "src/app/dashboard/profile/page.tsx"]]) {
+      expect(calc(paths).phases, paths.join()).toEqual(witnesses);
+    }
+  });
+
+  it("covers every login setup, browser target and server mode the phases sign in with, by its cheapest phase", () => {
+    const pairs = signInPairs();
+    // Today: the critical setup on desktop and on mobile, the offer setup on desktop.
+    expect(pairs.size).toBeGreaterThanOrEqual(3);
+    for (const [pair, phases] of pairs) {
+      const witness = witnesses.filter((phase) => phases.includes(phase));
+      expect(witness, pair).toHaveLength(1);
+      expect(Math.min(...phases.map(measured)), pair).toBe(measured(witness[0]));
+    }
+    // A phase that signs in on a new target brings its own witness.
+    const tablet = { ...CALC_V3_PHASE_DEFINITIONS, journeys: { ...CALC_V3_PHASE_DEFINITIONS.journeys, target: "chromium-mobile" as const, serverMode: "development" as const } };
+    expect(signInWitnesses(measured, tablet)).toContain("journeys");
+  });
+
+  it("proves the login page only for sign-ins the phases' setups perform, and never for an empty proof", () => {
+    expect(repository.outside.login()).toMatchObject({ proven: true });
+    const setup = { file: "setup", text: [
+      'await app.open("/login");', 'await screen.getByLabel("Email", { exact: true }).fill(user);',
+      'await screen.getByRole("button", "Se connecter", { exact: true }).tap();', "await expect(browser).toHaveURL(/\\/dashboard/);",
+    ].join("\n") };
+    const forgotten = 'await screen.getByRole("link", "Mot de passe oublié").tap();';
+    expect(signInProof([setup], [setup, { file: "profile", text: "readyUrl: `${origin}/login`," }]).proven).toBe(true);
+    for (const [what, setups, phases] of [
+      ["another control", [setup], [setup, { file: "phase", text: setup.text.replace('"Se connecter"', '"Mot de passe oublié"') }]],
+      ["a redirect expected on the login page", [setup], [setup, { file: "phase", text: "await expect(browser).toHaveURL(/\\/login(?:\\?|$)/);" }]],
+      ["an absolute URL", [setup], [setup, { file: "phase", text: `await app.open("http://127.0.0.1:3000/login");\n${forgotten}\nawait expect(browser).toHaveURL(/\\/dashboard/);` }]],
+      ["a control after a URL check that is not the dashboard", [setup], [setup, { file: "phase",
+        text: `await app.open("/login");\nawait expect(browser).toHaveURL(/connexion/);\n${forgotten}\nawait expect(browser).toHaveURL(/\\/dashboard/);` }]],
+      ["a url property opened", [setup], [setup, { file: "phase", text: `await app.open({ url: "/login" });\n${forgotten}\nawait expect(browser).toHaveURL(/\\/dashboard/);` }]],
+      ["no phase file", [setup], []],
+      ["a setup that never names /login", [{ file: "setup", text: "await app.open(routes.login);" }], [{ file: "setup", text: "await app.open(routes.login);" }]],
+      ["no setup", [], [setup]],
+    ] as const) {
+      expect(signInProof(setups, phases), what).toMatchObject({ proven: false });
+    }
+  });
+});
+
 describe("package.json and the impact map compared with their base", () => {
-  it("keeps package.json a shared input for anything but scripts no CI job runs", () => {
+  it("keeps package.json a shared input for anything but scripts no CI job runs, under their old or new name", () => {
     const head = JSON.parse(read(PACKAGE_JSON));
     const dependency = Object.keys(head.dependencies)[0];
+    // The base is the head with the change undone: base → head adds, removes or renames what the row says.
     const refused: Array<[string, string | null, RegExp]> = [
       ["a dependency bump", edited<PackageJson>(PACKAGE_JSON, (json) => { json.dependencies[dependency] = "0.0.0-base"; }), /^package\.json: dependencies changed$/u],
       ["engines", edited<PackageJson>(PACKAGE_JSON, (json) => { delete json.engines; }), /^package\.json: engines changed$/u],
       ["overrides", edited<PackageJson>(PACKAGE_JSON, (json) => { json.overrides = {}; }), /^package\.json: overrides changed$/u],
-      ["the build", edited<PackageJson>(PACKAGE_JSON, (json) => { json.scripts.build = "echo base"; }), /the script build is run in CI/u],
-      ["a script the build runs", edited<PackageJson>(PACKAGE_JSON, (json) => { json.scripts["build:compile"] = "echo base"; }), /the script build:compile is run in CI/u],
-      ["a quality gate script", edited<PackageJson>(PACKAGE_JSON, (json) => { json.scripts.typecheck = "echo base"; }), /the script typecheck is run in CI \(\.github\/workflows\/quality-gate\.yml\)/u],
-      ["an Army runner script", edited<PackageJson>(PACKAGE_JSON, (json) => { json.scripts["e2e:army:ci"] = "echo base"; }), /the script e2e:army:ci is run in CI/u],
+      ["the build", scripts((list) => { list.build = "echo base"; }), /the script build is run in CI/u],
+      ["a script the build runs", scripts((list) => { list["build:compile"] = "echo base"; }), /the script build:compile is run in CI/u],
+      ["a quality gate script", scripts((list) => { list.typecheck = "echo base"; }), /the script typecheck is run in CI \(\.github\/workflows\/quality-gate\.yml\)/u],
+      ["an Army runner script", scripts((list) => { list["e2e:army:ci"] = "echo base"; }), /the script e2e:army:ci is run in CI/u],
+      // Install hooks npm runs on its own on npm ci (npm 11): added in the head.
+      ...["prepublish", "preprepare", "postinstall", "dependencies"].map((hook): [string, string, RegExp] =>
+        [`an added ${hook}`, read(PACKAGE_JSON), new RegExp(`the script ${hook} is run in CI \\(npm and the platforms`, "u")]),
       ["an unreadable base", null, /cannot be read/u],
       ["a base that is not JSON", "{", /cannot be read/u],
     ];
     for (const [what, base, reason] of refused) {
-      const change = packageChange(base);
+      const head = what.startsWith("an added ")
+        ? scripts((list) => { list[what.slice("an added ".length)] = "node scripts/patch-runtime.mjs"; })
+        : read(PACKAGE_JSON);
+      const change = packageChange(base, head);
       expect(change, what).toMatchObject({ inert: false, reason: expect.stringMatching(reason) });
       const changes = new Map([[PACKAGE_JSON, change]]);
       expect(critical([PACKAGE_JSON], changes).mode, what).toBe("full");
       expect(calc([PACKAGE_JSON], changes).phases, what).toEqual(CALC_V3_PHASES);
+    }
+    // Removed or renamed in the head: the old name is still invoked by CI.
+    for (const [what, head, name] of [
+      ["build:compile removed", scripts((list) => { delete list["build:compile"]; }), "build:compile"],
+      ["typecheck removed", scripts((list) => { delete list.typecheck; }), "typecheck"],
+      ["check:installed-dependencies removed", scripts((list) => { delete list["check:installed-dependencies"]; }), "check:installed-dependencies"],
+      ["build renamed build:all", scripts((list) => { list["build:all"] = list.build; delete list.build; }), "build"],
+      ["e2e:army:ci renamed e2e:army:ci2", scripts((list) => { list["e2e:army:ci2"] = list["e2e:army:ci"]; delete list["e2e:army:ci"]; }), "e2e:army:ci"],
+    ] as const) {
+      expect(packageChange(read(PACKAGE_JSON), head), what).toMatchObject({ inert: false, reason: expect.stringContaining(`the script ${name} is run in CI`) });
     }
     expect(packageChange(JSON.stringify(head))).toEqual({ inert: true, reason: "package.json: only its layout or key order changed" });
   });
@@ -119,6 +193,7 @@ describe("package.json and the impact map compared with their base", () => {
       ["a removed entry", add("scripts/removed-tool.mjs"), read(MAP_PATH), /nonRuntime loses scripts\/removed-tool\.mjs/u],
       ["a glob", read(MAP_PATH), add("scripts/dev-*.mjs"), /is a glob/u],
       ["application code", read(MAP_PATH), add("src/lib/browser-download.ts"), /is not under scripts\//u],
+      ["an extension no text names a file by", read(MAP_PATH), add("scripts/seed/base.txt"), /has an extension the CI scan cannot find a name with \(\.txt\)/u],
       ["a missing file", read(MAP_PATH), add("scripts/zz-missing-tool.mjs"), /is not a file of the tree/u],
       ["a shared input", read(MAP_PATH), add("scripts/next-build.mjs"), /is a shared input \(full\)/u],
       ["an imported script", read(MAP_PATH), add("scripts/dev-supabase-env.mjs"), /is imported by scripts\//u],
@@ -131,6 +206,7 @@ describe("package.json and the impact map compared with their base", () => {
       expect(critical([MAP_PATH], changes).mode, what).toBe("full");
       expect(calc([MAP_PATH], changes).phases, what).toEqual(CALC_V3_PHASES);
     }
+    expect(mapChange(read(MAP_PATH), `${read(MAP_PATH)}\n`).reason).toMatch(/no entry added, the rest equal as JSON/u);
   });
 
   it("compares with a git revision, and leaves both shared inputs when the base cannot be read", { timeout: 120_000 }, () => {
@@ -168,7 +244,7 @@ describe("entry points outside the calc-v3 phases", () => {
     }
     const topLevel = new Set(["dashboard", "api", "login"]);
     for (const text of ['await app.open("/dashboard/profile");', "await open(`/dashboard/profile?tab=${tab}`);",
-      "await expect(browser).toHaveURL(/\\/dashboard\\/profile/);"]) {
+      "await expect(browser).toHaveURL(/\\/dashboard\\/profile/);", 'await app.open("http://127.0.0.1:3000/dashboard/profile");']) {
       expect(pathReferences(text, topLevel), text).toContainEqual(expect.objectContaining({ segments: ["dashboard", "profile"] }));
     }
   });
@@ -177,7 +253,7 @@ describe("entry points outside the calc-v3 phases", () => {
     for (const area of CALC_V3_OUTSIDE_AREAS) {
       const entries = repository.files.filter((file) => matchesAny(file, area.paths) && isEntryPoint(repository.graph, file));
       expect(entries.length, area.id).toBeGreaterThan(0);
-      expect(entries.some((file) => repository.outside.entry(file, file)), area.id).toBe(true);
+      expect(entries.some((file) => repository.outside.entry(file)), area.id).toBe(true);
     }
   });
 
@@ -186,7 +262,7 @@ describe("entry points outside the calc-v3 phases", () => {
     const client = "src/components/ai/ai-access-api.ts", editor = "src/app/dashboard/estimates/[versionId]/edit/page.tsx";
     const importers = new Map(graph.importers).set(client, new Set([...graph.importers.get(client) ?? [], editor]));
     const changed = { ...graph, importers };
-    const outside = calcV3Outside({ root, map, graph: changed, repositoryFiles: files, runner, ownInputs: [] });
+    const outside = calcV3Outside({ root, map, graph: changed, repositoryFiles: files, runner, ownInputs: [], seconds: measured });
     expect(calcV3Impact(map, changed, runner, "src/app/api/ai-access/api-key/test/route.ts", outside)).toEqual({ all: expect.stringMatching(/^Impact not mapped/u) });
   });
 
@@ -200,44 +276,54 @@ describe("entry points outside the calc-v3 phases", () => {
     const { map, graph, runner, files } = repository;
     const phase = "e2e/army/local/estimate-totals-order.e2e.ts";
     const imports = new Map(graph.imports).set(phase, new Set([...graph.imports.get(phase) ?? [], "scripts/dev-local.mjs"]));
-    const outside = calcV3Outside({ root, map, graph: { ...graph, imports }, repositoryFiles: files, runner, ownInputs: [] });
+    const outside = calcV3Outside({ root, map, graph: { ...graph, imports }, repositoryFiles: files, runner, ownInputs: [], seconds: measured });
     expect(calcV3Impact(map, graph, runner, "scripts/dev-chatgpt-local.mjs", outside)).toEqual({ all: expect.stringMatching(/^Run by a calc-v3 job: /u) });
-  });
-
-  it("calls the login page proven only for sign-ins the critical login setup performs, on a change the critical selection runs", () => {
-    expect(repository.outside.login()).toMatchObject({ proven: true });
-    const setup = { file: "setup", text: [
-      'await app.open("/login");', 'await screen.getByLabel("Email", { exact: true }).fill(user);',
-      'await screen.getByRole("button", "Se connecter", { exact: true }).tap();', "await expect(browser).toHaveURL(/\\/dashboard/);",
-    ].join("\n") };
-    expect(signInProof(setup, [{ file: "phase", text: setup.text }]).proven).toBe(true);
-    expect(signInProof(setup, [{ file: "phase", text: "readyUrl: `${origin}/login`," }]).proven).toBe(true);
-    for (const text of [setup.text.replace('"Se connecter"', '"Mot de passe oublié"'), "await expect(browser).toHaveURL(/\\/login(?:\\?|$)/);"]) {
-      expect(signInProof(setup, [{ file: "phase", text }]), text).toMatchObject({ proven: false });
-    }
-    // A change the critical selection runs no journey for proves nothing there.
-    expect(repository.outside.entry("src/app/login/page.tsx", "docs/testing/notes.md")).toBeNull();
   });
 });
 
 describe("what CI invokes", () => {
   it("knows the scripts the workflows, the build and the runners invoke, and not the development ones", () => {
     for (const name of ["build", "build:compile", "lint", "typecheck", "test:ci:node", "validate-openapi", "e2e:army:ci"]) expect(ci.scripts.has(name), name).toBe(true);
-    for (const name of ["dev:devices", "dev"]) expect(ci.scripts.has(name), name).toBe(false);
+    expect(ci.invokes("dev:devices")).toBeNull();
     expect(ci.files.has("scripts/next-build.mjs")).toBe(true);
     expect(ci.files.has("scripts/dev-devices.mjs")).toBe(false);
   });
 
   it("reads npm invocations in their usual forms, and every word of a file that computes the name", () => {
-    const defined = new Map(["a", "b:c", "test", "prepare", "x", "y"].map((name) => [name, ""]));
-    expect(invokedScriptNames("run: npm run b:c -- --flag", defined)).toEqual(["b:c"]);
-    expect(invokedScriptNames('spawn("npm", ["run", "--silent", "a"]);', defined)).toEqual(["a"]);
+    const defined = new Map(["seed", "lint", "test", "prepare", "x", "y"].map((name) => [name, ""]));
+    for (const text of [
+      "run: npm run seed -- --flag", 'run: npm run "seed"', "run: npm run 'seed'", "run: npm --silent run-script seed", "run: npm run -w tools/x seed",
+      "run: npm run --workspace tools/x seed", "run: |\n  npm \\\n    run seed", 'spawn("npm", ["--silent", "run", "seed"]);',
+      'spawn(npmCommand, [...prefix, "run", "seed"]);', "run: node --run seed", "run: yarn seed", "run: pnpm run seed", "run: bun run seed",
+      'run: npx concurrently "npm:seed"', "await $`npm run seed`",
+    ]) expect(invokedScriptNames(text, defined), text).toEqual(["seed"]);
+    for (const text of ["run: npx run-s seed lint", "run: run-p seed lint", "run: npx npm-run-all seed lint"]) {
+      expect(invokedScriptNames(text, defined).sort(), text).toEqual(["lint", "seed"]);
+    }
+    expect(invokedScriptNames('spawn("npm", ["test"]);', defined)).toEqual(["test"]);
     expect(invokedScriptNames("npm ci && npm test", defined).sort()).toEqual(["prepare", "test"]);
+    expect(invokedScriptNames("run: yarn install", defined)).toEqual(["prepare"]);
+    // A computed name: every word of the text (in the corpus: of the whole corpus); names from package.json: every script.
     expect(invokedScriptNames('const steps = { x: 1 }; spawn("npm", ["run", step]);', defined)).toEqual(["x"]);
+    expect(invokedScriptNames("execSync('npm run ' + name); // y", defined)).toEqual(["y"]);
     expect(invokedScriptNames('spawn("npm", ["run", name]); Object.keys(pkg.scripts);', defined).sort()).toEqual([...defined.keys()].sort());
+    expect(invokedScriptNames("run: npx run-s 'check:*'", defined).sort()).toEqual([...defined.keys()].sort());
+    // Not npm's: another tool's run, a list of words.
+    expect(invokedScriptNames('spawn(process.execPath, [vitest, "run", ...files]); ["seed", "run"]', defined)).toEqual([]);
     expect(invokedScriptNames("// a comment about `run`, never a call\nnpm install", defined)).toEqual(["prepare"]);
     expect(executableText("tool.mjs", "// npm run a\n/* npm run b */\nrun(); // npm run x")).not.toMatch(/npm run [ab]/u);
     expect(executableText("tool.mjs", "run(); // npm run x")).toContain("npm run x");
     expect(executableText("ci.yml", "  # npm run a\n  run: npm run b")).not.toContain("npm run a");
+  });
+
+  it("reads the files a long text names in linear time", () => {
+    // 400 kB of slashes and words with no file name (an inlined fixture): quadratic, this takes minutes and the
+    // test times out; linear, milliseconds.
+    expect(namedFiles("ab/".repeat(140_000))).toEqual({ basenames: [], paths: [] });
+    expect(namedFiles(`${"a".repeat(400_000)} x`)).toEqual({ basenames: [], paths: [] });
+    expect(namedFiles('run("node ./scripts/dev-local.mjs", "e2e/fixtures/sample.csv")')).toEqual({
+      basenames: ["dev-local.mjs", "sample.csv"],
+      paths: ["./scripts/dev-local.mjs", "scripts/dev-local.mjs", "e2e/fixtures/sample.csv", "fixtures/sample.csv"],
+    });
   });
 });

@@ -60,7 +60,7 @@ export function calcV3RunnerClosure(graph: SourceGraph): Set<string> {
  * loads it or names its API route. Each entry point it reaches must be accounted for: the journey of a phase,
  * a domain rule, or an entry point no phase loads (what the critical map calls non-runtime, the journeys of the
  * critical suite, and, with `outside`, the proven entry points of calc-v3-outside.ts: unvisited pages and routes,
- * the login page, scripts no calc-v3 job runs). One the selector does not know runs every phase, whatever else
+ * the login page, which adds its sign-in witnesses, scripts no calc-v3 job runs). One the selector does not know runs every phase, whatever else
  * was reached: a page no rule maps is not proven by the phases of a test that happens to name the same API.
  * No phase at all is the answer only for a file that is itself outside the phases (a unit test, tooling, a
  * journey of another suite), or whose impact reaches a proven entry point. Application code that reaches only
@@ -96,9 +96,10 @@ export function calcV3Impact(map: ImpactMap, graph: SourceGraph, runner: Set<str
     ];
     reached.forEach((phase) => phases.add(phase));
     if (reached.length || !isEntryPoint(graph, member) || outsidePhases(member)) continue;
-    const proven = outside?.entry(member, file);
+    const proven = outside?.entry(member);
     if (proven) {
-      notes.push(proven);
+      notes.push(proven.reason);
+      proven.phases.forEach((phase) => phases.add(phase));
       continue;
     }
     return { all: `Impact not mapped: ${through}` };
@@ -121,7 +122,9 @@ export type CalcV3Repository = { root: string; files: readonly string[]; map: Im
 export function loadCalcV3Repository(root: string, map = loadImpactMap(root).map, files = listRepositoryFiles(root)): CalcV3Repository {
   const graph = buildSourceGraph(root, map, files);
   const runner = calcV3RunnerClosure(graph);
-  return { root, files, map, graph, runner, outside: calcV3Outside({ root, map, graph, repositoryFiles: files, runner, ownInputs: CALC_V3_OWN_INPUTS }) };
+  const durations = loadCalcV3GroupDurations(root);
+  const seconds = (phase: CalcV3Phase) => durations?.seconds[phase] ?? durations?.defaultSeconds ?? 0;
+  return { root, files, map, graph, runner, outside: calcV3Outside({ root, map, graph, repositoryFiles: files, runner, ownInputs: CALC_V3_OWN_INPUTS, seconds }) };
 }
 
 const documentationOnly = (map: ImpactMap, paths: string[]) => paths.every((file) => matchesAny(file, map.docs));

@@ -5,8 +5,9 @@
 // A corpus starts from files that run without anything naming them (workflows, runners, journeys, the application),
 // then grows to a fixed point: an npm script invoked by its text joins with its command line, a file its text names
 // or imports joins with its own text. Over-approximation is the safe direction: a name that only looks like an
-// invocation still counts. What no text names (a path computed at run time) is the limit it shares with the import
-// graph of the selectors.
+// invocation still counts, and a script name the text computes counts for every word of the corpus, or for every
+// script when the names come from package.json itself. What no text names (a path or a name assembled from pieces
+// at run time) is the limit it shares with the import graph of the selectors.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -15,38 +16,52 @@ import { matchesAny, SELECTION_DATA, type ImpactMap, type SourceGraph } from "./
 export type InvocationCorpus = {
   /** Every file the corpus runs, loads or names, with the first file or script that brought it in. */
   files: Map<string, string>;
-  /** Every package.json script the corpus invokes, with the first file or script that invokes it. */
+  /** Every script of package.json the corpus runs, with the first file or script that invokes it. */
   scripts: Map<string, string>;
+  /**
+   * Whether the corpus may run a script of this name, defined in this package.json or not (a removed or renamed
+   * one): the file or rule that runs it, or null.
+   */
+  invokes: (name: string) => string | null;
 };
 
 /**
- * Scripts npm or the platforms run without a name in any command line: `npm ci` and `npm install` run the install
- * hooks, and Vercel runs `vercel-build`, else `build`.
+ * Scripts npm and the platforms run with no name on a command line, for npm 11 (Node 26, .nvmrc), docs/content/
+ * using-npm/scripts.md: `npm ci` and `npm install` run preinstall, install, postinstall, prepublish, preprepare, prepare
+ * and postprepare; dependencies runs after any change to node_modules; pack and publish run prepublishOnly, prepack,
+ * postpack, publish and postpublish; version runs its own. Vercel runs vercel-build, else build.
  */
-const IMPLICIT_SCRIPTS = ["preinstall", "install", "postinstall", "prepare", "dependencies", "build", "vercel-build"];
+const INSTALL = ["preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare", "dependencies"];
+const IMPLICIT_SCRIPTS = [...INSTALL, "prepublishOnly", "prepack", "postpack", "publish", "postpublish", "preversion", "version", "postversion",
+  "build", "vercel-build"];
+/** The npm commands that run scripts of their own (each also runs its pre and post scripts). */
 const LIFECYCLE: Record<string, string[]> = {
   test: ["test"], t: ["test"], tst: ["test"], start: ["start"], stop: ["stop"], restart: ["restart", "stop", "start"],
-  ci: IMPLICIT_SCRIPTS, install: IMPLICIT_SCRIPTS, i: IMPLICIT_SCRIPTS, "install-test": [...IMPLICIT_SCRIPTS, "test"],
-  it: [...IMPLICIT_SCRIPTS, "test"], "install-ci-test": [...IMPLICIT_SCRIPTS, "test"], cit: [...IMPLICIT_SCRIPTS, "test"],
+  ci: INSTALL, install: INSTALL, i: INSTALL, in: INSTALL, add: INSTALL, update: INSTALL, up: INSTALL, rebuild: INSTALL, dedupe: INSTALL,
+  link: INSTALL, "install-test": [...INSTALL, "test"], it: [...INSTALL, "test"], "install-ci-test": [...INSTALL, "test"], cit: [...INSTALL, "test"],
+  pack: ["prepack", "prepare", "postpack"], publish: ["prepublishOnly", "prepack", "prepare", "postpack", "publish", "postpublish"], version: ["version"],
 };
-const FLAGS = String.raw`(?:\s+--?[\w-]+(?:=\S*)?)*`;
-/** `npm run name`, `npm run-script --silent name`, on one line. */
-const NPM_RUN = new RegExp(String.raw`\bnpm\b[^\n]*?\brun(?:-script)?\b${FLAGS}\s+([\w@:./-]+)`, "gu");
-/** `npm test`, `npm ci`, `npm start`... */
-const NPM_LIFECYCLE = new RegExp(String.raw`\bnpm\b${FLAGS}\s+(${Object.keys(LIFECYCLE).join("|")})(?![\w:-])`, "gu");
-/** spawn("npm", ["run", "name"]) and ["npm", "run", "name"], in a file that mentions npm. */
-const ARRAY_RUN = String.raw`(?:\[|["'\x60]npm["'\x60]\s*,)\s*["'\x60]run(?:-script)?["'\x60]\s*,\s*`;
-const RUN_ARRAY = new RegExp(String.raw`${ARRAY_RUN}(?:["'\x60]--?[\w-]+["'\x60]\s*,\s*)*["'\x60]([^"'\x60$\s]+)["'\x60]`, "gu");
-/** concurrently "npm:name". */
-const NPM_COLON = /\bnpm:([\w@:./-]+)/gu;
-/** A script name the file computes: every word of the file may be one. */
-const DYNAMIC_RUN = new RegExp(String.raw`${ARRAY_RUN}(?:\.\.\.)?[A-Za-z_$]|\bnpm\s+run(?:-script)?\s+(?:--?[\w-]+\s+)*["'\x60]?\$`, "u");
-/** Every word of the file, quoted or not (an object key, a YAML matrix value). */
-const TOKEN = /[\w@:./-]+/gu;
+/** A flag of npm or yarn that takes the next word as its value. */
+const VALUE_FLAGS = new Set(["-w", "--workspace", "--prefix", "-C", "--cwd", "--filter", "-F", "--userconfig", "--cache"]);
+const RUNNER = /\b(?:npm|yarn|pnpm|bun|npx|npm-run-all|run-s|run-p|concurrently)\b|\bnpm_execpath\b|\bnode\b[^\n]{0,200}--run\b/u;
+/** `npm run name`, `npm --silent run-script -w tools/x "name"`: run between spaces, on one (joined) line. */
+const NPM_RUN = /\bnpm\s+(?:[^\n]{0,200}?\s)??run(?:-script)?\s+([^\n]*)/gu;
+const NPM_COMMAND = new RegExp(String.raw`\bnpm\b((?:\s+--?[\w-]+(?:=\S*)?)*)\s+(${Object.keys(LIFECYCLE).join("|")})(?![\w:-])`, "gu");
+const NODE_RUN = /\bnode\b[^\n]{0,200}?--run(?:=|\s+)([^\n]*)/gu;
+const OTHER_MANAGER = /(?:^|[\s"'`(;&|])(?:yarn|pnpm|bun)\s+([^\n]*)/gmu;
+const RUN_ALL = /\b(?:npm-run-all|run-s|run-p)\s+([^\n]*)/gu;
+const NPM_COLON = /\bnpm:([^\s"'`]+)/gu;
+/** An array literal, without nested brackets: its elements are read one by one. */
+const ARRAY = /\[([^[\]]{0,4000})\]/gu;
+/** spawn("npm", args) and the npm the shell resolved: arguments the text does not show. */
+const OPAQUE_NPM = /["'`]npm["'`]\s*,\s*(?:\.\.\.)?[A-Za-z_$]|\bnpm_execpath\b/u;
 const READS_SCRIPTS = /\.scripts\b(?![/\w-])|\[\s*["'`]scripts["'`]\s*\]/u;
-/** A file name with an extension, alone or at the end of a path. */
-const FILE_TOKEN = /[\w@.[\]()-]+\.(?:[cm]?[jt]sx?|py|sh|sql|json|ya?ml|toml|csv)(?![\w-])/gu;
-const RELATIVE_PATH = /(?:[\w@.[\]()-]+\/)+[\w@.[\]()-]+\.\w+/gu;
+const WORD = /[\w@:./-]+/gu;
+/** The extensions a text can name a file by (FILE_EXTENSION): an entry the map declares with another one is invisible. */
+export const NAMEABLE_FILE = /\.(?:[cm]?[jt]sx?|py|sh|sql|json|ya?ml|toml|csv)$/u;
+const FILE_EXTENSION = /\.(?:[cm]?[jt]sx?|py|sh|sql|json|ya?ml|toml|csv)(?![\w-])/gu;
+/** The characters of a path: one class, so that reading a long text stays linear. */
+const PATH_CHARACTERS = /[\w@.[\]()/-]+/gu;
 /** Run by name, not imported: under scripts/ any file, elsewhere what an interpreter runs. */
 const EXECUTABLE = /\.(?:[cm]?js|py|sh|sql)$/u;
 const TEXT = /\.(?:[cm]?[jt]sx?|json|ya?ml|toml|sh|py|sql)$/u;
@@ -55,18 +70,19 @@ const JOURNEY = /\.e2e\.[cm]?[jt]sx?$/u;
 const UNIT_TEST = /\.test\.[cm]?[jt]sx?$/u;
 
 /**
- * The text that can run: whole-line comments removed (// and block comments of code, -- of SQL, # of YAML, TOML, shell and
- * Python), which name files and scripts without running them. A comment after code stays: reading it is only wider.
+ * The text that can run: whole-line comments removed (// and block comments of code, -- of SQL, # of YAML, TOML,
+ * shell and Python), which name files and scripts without running them, and shell line continuations joined. A comment
+ * after code stays: reading it is only wider.
  */
 export function executableText(file: string, text: string): string {
-  if (SCRIPT_COMMENT.test(file)) return text.replace(/^[ \t]*#.*$/gmu, "");
-  if (file.endsWith(".sql")) return text.replace(/^[ \t]*--.*$/gmu, "");
-  if (!/\.[cm]?[jt]sx?$/u.test(file)) return text;
-  return text.replace(/^[ \t]*\/\*[\s\S]*?\*\//gmu, "").replace(/^[ \t]*\/\/.*$/gmu, "");
+  const joined = text.replace(/\\\r?\n[ \t]*/gu, " ");
+  if (SCRIPT_COMMENT.test(file)) return joined.replace(/^[ \t]*#.*$/gmu, "");
+  if (file.endsWith(".sql")) return joined.replace(/^[ \t]*--.*$/gmu, "");
+  if (!/\.[cm]?[jt]sx?$/u.test(file)) return joined;
+  return joined.replace(/^[ \t]*\/\*[\s\S]*?\*\//gmu, "").replace(/^[ \t]*\/\/.*$/gmu, "");
 }
 
-/** The package.json scripts of a tree: name to command line; empty when unreadable. */
-export function packageScripts(root: string): Map<string, string> {
+function packageScripts(root: string): Map<string, string> {
   try {
     const scripts = (JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as { scripts?: unknown }).scripts;
     if (!scripts || typeof scripts !== "object" || Array.isArray(scripts)) return new Map();
@@ -76,31 +92,122 @@ export function packageScripts(root: string): Map<string, string> {
   }
 }
 
-/** The npm script names a text invokes (only names the package defines count). */
-export function invokedScriptNames(text: string, defined: ReadonlyMap<string, string>): string[] {
-  const names = new Set<string>();
-  const add = (name: string) => { if (defined.has(name)) names.add(name); };
-  for (const match of text.matchAll(NPM_RUN)) add(match[1]);
-  for (const match of text.matchAll(NPM_LIFECYCLE)) LIFECYCLE[match[1]].forEach(add);
-  for (const match of text.matchAll(NPM_COLON)) add(match[1]);
-  if (/\bnpm\b/u.test(text)) {
-    for (const match of text.matchAll(RUN_ARRAY)) add(match[1]);
-    if (DYNAMIC_RUN.test(text)) {
-      // Names read from package.json itself: any script may be the one it runs.
-      if (READS_SCRIPTS.test(text)) return [...defined.keys()];
-      for (const match of text.matchAll(TOKEN)) [match[0], match[0].replace(/[:./-]+$/u, "")].forEach(add);
+/**
+ * How a text invokes scripts. `names`: every name it runs in a form read literally, defined or not. `computed`: it
+ * runs a name it computes (an identifier, a shell variable, a template). `everything`: the names come from
+ * package.json itself, or from a pattern (run-s "check:*").
+ */
+type Invocations = { names: Set<string>; computed: boolean; everything: boolean };
+
+/**
+ * The words after a command, up to the end of the command, each a name (flags and their values skipped). A word that
+ * is not a plain name (a variable, a template, a quote alone) sets `computed`; a pattern sets `everything`. For yarn,
+ * pnpm and bun (`manager`), a first word `run` is skipped and an install or test command maps to its scripts.
+ */
+function commandWords(rest: string, into: Invocations, manager = false) {
+  const command = rest.split(/&&|\|\||[;|`)]|\s--(?:\s|$)/u)[0];
+  const words = command.trim().split(/\s+/u).filter(Boolean);
+  let first = true;
+  for (let index = 0; index < words.length; index += 1) {
+    const word = words[index];
+    if (word.startsWith("-")) {
+      if (VALUE_FLAGS.has(word)) index += 1;
+      continue;
     }
+    const name = word.replace(/^["']|["',]+$/gu, "");
+    if (!name || /[$*{}+]/u.test(word) || !/^[\w@:./-]+$/u.test(name)) {
+      if (word.includes("*")) into.everything = true;
+      else if (first) into.computed = true;
+      first = false;
+      continue;
+    }
+    if (manager && first && name === "run") continue;
+    if (manager && first && name in LIFECYCLE) LIFECYCLE[name].forEach((hook) => into.names.add(hook));
+    else into.names.add(name);
+    first = false;
   }
-  return [...names];
+  if (first && !manager) into.computed = true;
+}
+
+/** The scripts a text invokes (scan of one text, comments already removed). */
+function scanInvocations(source: string): Invocations {
+  const into: Invocations = { names: new Set(), computed: false, everything: false };
+  const text = source.replace(/\\\r?\n[ \t]*/gu, " ");
+  // An argument array names its script whatever the command variable is called (spawn(npmCommand, [..."run", x])).
+  scanArrays(text, into);
+  if (!RUNNER.test(text)) return into;
+  for (const match of text.matchAll(NPM_RUN)) commandWords(match[1], into);
+  for (const match of text.matchAll(NPM_COMMAND)) LIFECYCLE[match[2]].forEach((hook) => into.names.add(hook));
+  for (const match of text.matchAll(NODE_RUN)) commandWords(match[1], into);
+  for (const match of text.matchAll(OTHER_MANAGER)) commandWords(match[1], into, true);
+  for (const match of text.matchAll(RUN_ALL)) commandWords(match[1], into);
+  for (const match of text.matchAll(NPM_COLON)) {
+    if (match[1].includes("*")) into.everything = true;
+    else into.names.add(match[1]);
+  }
+  if (OPAQUE_NPM.test(text)) into.computed = true;
+  if (into.computed && READS_SCRIPTS.test(text)) into.everything = true;
+  return into;
+}
+
+/** ["run", "name"] in an array of npm arguments; a computed name sets `computed`. */
+function scanArrays(text: string, into: Invocations) {
+  const literal = (element: string) => /^(["'`])([^"'`$]*)\1$/u.exec(element)?.[2];
+  for (const match of text.matchAll(ARRAY)) {
+    const elements = match[1].split(",").map((element) => element.trim()).filter(Boolean);
+    const run = elements.findIndex((element) => literal(element) === "run" || literal(element) === "run-script");
+    // npm's arguments: before run, only spreads, flags or npm itself ([...npm.argsPrefix, "run", x], [npmCli, "run", x]);
+    // [vitestEntry, "run", ...files] and [e2eBin, "run", "--config", ...] run another tool.
+    const npmArguments = run !== -1 && elements.slice(0, run).every((element) =>
+      element.startsWith("...") || literal(element)?.startsWith("-") || /npm/iu.test(element));
+    if (npmArguments) {
+      const after = elements.slice(run + 1).filter((element) => !literal(element)?.startsWith("-"));
+      // A computed name counts only where a script runner is in sight: ["seed", "run"] alone is a list of words.
+      if (!after.length || literal(after[0]) === undefined) into.computed ||= RUNNER.test(text);
+      else into.names.add(literal(after[0])!);
+      continue;
+    }
+    // spawn("npm", ["test"]), spawn(npmCommand, [...prefix, "ci"]), ["npm", "start"]: an npm command as an argument of npm.
+    const words = elements.filter((element) => !element.startsWith("...") && !literal(element)?.startsWith("-")).map(literal);
+    const calledWithNpm = /npm[\w.]*["'`]?\s*,\s*$/iu.test(text.slice(Math.max(0, match.index - 40), match.index));
+    const command = calledWithNpm ? words[0] : words[0] === "npm" ? words[1] : undefined;
+    if (command && command in LIFECYCLE) LIFECYCLE[command].forEach((hook) => into.names.add(hook));
+  }
+}
+
+/** The scripts of `defined` a text invokes on its own: its names, and, when it computes one, its own words. */
+export function invokedScriptNames(text: string, defined: ReadonlyMap<string, string>): string[] {
+  const found = scanInvocations(text);
+  if (found.everything) return [...defined.keys()];
+  const words = found.computed ? new Set(text.match(WORD)?.flatMap((word) => [word, word.replace(/[:./-]+$/u, "")]) ?? []) : new Set<string>();
+  return [...defined.keys()].filter((name) => found.names.has(name) || words.has(name));
 }
 
 /**
- * Grows a corpus from its roots to a fixed point. `byBasename` lists the files a text may run by name: under
- * scripts/ every file, elsewhere what an interpreter runs (.mjs, .js, .py, .sh, .sql); a repository path written in
- * full brings in any file. A file's imports (graph) join with it. Selection data (the impact map, the shard
- * durations) and package.json are lists, not command lines: never part of the text.
+ * The files a text names: each file name with a known extension (FILE_EXTENSION), alone or ending a path, and each
+ * repository path written in full, read through its last twelve segments. Linear in the text: one character class
+ * cuts it into words, and each word is read from its separators only.
  */
-export function buildInvocationCorpus(input: {
+export function namedFiles(text: string): { basenames: string[]; paths: string[] } {
+  const basenames: string[] = [], paths: string[] = [];
+  for (const [word] of text.matchAll(PATH_CHARACTERS)) {
+    const slash = word.lastIndexOf("/");
+    const last = word.slice(slash + 1);
+    for (const match of last.matchAll(FILE_EXTENSION)) basenames.push(last.slice(0, match.index + match[0].length));
+    if (slash === -1 || !/\.\w+$/u.test(last)) continue;
+    const segments = word.split("/").slice(-12);
+    for (let start = 0; start < segments.length - 1; start += 1) paths.push(segments.slice(start).join("/"));
+  }
+  return { basenames, paths };
+}
+
+/**
+ * Grows a corpus from its roots to a fixed point. A text may run by name, under scripts/, any file, and elsewhere what
+ * an interpreter runs (.mjs, .js, .py, .sh, .sql); a repository path written in full brings in any file. A file's
+ * imports (graph) join with it. Selection data (the impact map, the shard durations) and package.json are lists, not
+ * command lines: never part of the text.
+ */
+function buildInvocationCorpus(input: {
   root: string; repositoryFiles: readonly string[]; graph: SourceGraph; roots: Iterable<string>; scripts: ReadonlyMap<string, string>;
 }): InvocationCorpus {
   const { root, graph, scripts } = input;
@@ -114,6 +221,9 @@ export function buildInvocationCorpus(input: {
   }
   const files = new Map<string, string>();
   const invoked = new Map<string, string>();
+  const mentioned = new Map<string, string>();
+  const texts: string[] = [];
+  let computed: string | null = null, everything: string | null = null;
   const pending: Array<{ text: string; source: string }> = [];
   const skip = new Set(["package.json", "package-lock.json", ...SELECTION_DATA]);
   const join = (file: string, source: string, named = false) => {
@@ -121,8 +231,8 @@ export function buildInvocationCorpus(input: {
     // The e2e runner runs a journey from its configuration's selection, never because a text names it: journey
     // lists shared by every job (journey-selections.mjs) do not bring other suites' journeys in.
     if (named && JOURNEY.test(file)) return;
-    // A unit test runs in the quality gate of every pull request, whatever the selection: what it runs is proven
-    // there, and no journey observes it. A workflow naming one (ci-guardrails.test.ts) does not bring it in.
+    // No journey or phase observes what a unit test runs. For the changes this corpus decides (package.json, a
+    // script under scripts/, the impact map), the quality gate runs every Node unit test (scripts/ci-vitest-plan.mjs).
     if (UNIT_TEST.test(file)) return;
     files.set(file, source);
     if (!skip.has(file) && TEXT.test(file)) {
@@ -137,18 +247,46 @@ export function buildInvocationCorpus(input: {
       pending.push({ text: scripts.get(hook)!, source: `package.json scripts.${hook}` });
     }
   };
+  let words: Set<string> | undefined;
+  const corpusWords = () => {
+    words ??= new Set();
+    for (const text of texts.splice(0)) for (const [word] of text.matchAll(WORD)) words.add(word).add(word.replace(/[:./-]+$/u, ""));
+    return words;
+  };
   for (const name of IMPLICIT_SCRIPTS) invoke(name, "npm and the platforms, without a command line");
   for (const file of input.roots) join(file, "root");
-  while (pending.length) {
-    const { text, source } = pending.pop()!;
-    for (const name of invokedScriptNames(text, scripts)) invoke(name, source);
-    for (const match of text.matchAll(FILE_TOKEN)) for (const file of byBasename.get(path.posix.basename(match[0])) ?? []) join(file, source, true);
-    for (const match of text.matchAll(RELATIVE_PATH)) {
-      const file = match[0].replace(/^\.\//u, "");
-      if (!file.startsWith(".github/")) join(file, source, true);
+  for (;;) {
+    while (pending.length) {
+      const { text, source } = pending.pop()!;
+      texts.push(text);
+      const found = scanInvocations(text);
+      computed ??= found.computed ? source : null;
+      everything ??= found.everything ? source : null;
+      for (const name of found.names) {
+        if (!mentioned.has(name)) mentioned.set(name, source);
+        invoke(name, source);
+      }
+      const named = namedFiles(text);
+      for (const name of named.basenames) for (const file of byBasename.get(name) ?? []) join(file, source, true);
+      for (const file of named.paths) if (!file.startsWith(".github/")) join(file, source, true);
     }
+    if (everything) for (const name of scripts.keys()) invoke(name, `every script: ${everything} reads their names from package.json`);
+    else if (computed) {
+      const known = corpusWords();
+      for (const name of scripts.keys()) if (known.has(name)) invoke(name, `a name computed in ${computed}, and written in the corpus`);
+    }
+    if (!pending.length) break;
   }
-  return { files, scripts: invoked };
+  const invokes = (name: string): string | null => {
+    if (IMPLICIT_SCRIPTS.includes(name)) return "npm and the platforms, without a command line";
+    const direct = invoked.get(name) ?? mentioned.get(name);
+    if (direct) return direct;
+    if (everything) return `every script: ${everything} reads their names from package.json`;
+    if (computed && corpusWords().has(name)) return `a name computed in ${computed}, and written in the corpus`;
+    const hook = /^(?:pre|post)(.+)$/u.exec(name);
+    return hook ? invokes(hook[1]) : null;
+  };
+  return { files, scripts: invoked, invokes };
 }
 
 const ROOT_CONFIG = /^[^/]+\.(?:[cm]?[jt]s|json|ya?ml|toml)$/u;
@@ -161,8 +299,7 @@ const runners = (files: readonly string[]) => files.filter((file) => file.starts
 
 /**
  * Everything the CI of the repository can run: every workflow, the runners, every journey and its fixtures, the root
- * configurations, the lint plugin and the application, then what they invoke or name. Unit tests are left out: the
- * quality gate runs them on every pull request whatever the selection, and no journey observes what they run.
+ * configurations, the lint plugin and the application, then what they invoke or name.
  */
 export function ciCorpus(root: string, map: ImpactMap, graph: SourceGraph, repositoryFiles: readonly string[]): InvocationCorpus {
   const roots = [
