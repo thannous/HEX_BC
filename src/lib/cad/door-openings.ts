@@ -3,25 +3,26 @@ import { cadOpenGates, type CadDrawing } from "./model";
 const doorName = /porte|door|menui/i;
 const doorTag = /^(?:rep[eè]re[_ -]porte|door[_ -]?(?:mark|id)|num[eé]ro[_ -]?porte)$/i;
 const genericTag = /^(?:rep[eè]re|mark)$/i;
-const fittingName = /poignee|paumelle|charniere|gond|serrure|quincaillerie|ferrure|loquet|cadre|chambranle|huisserie|dormant|bequille|gache|handle|hinge|lockset|hardware|latch|closer|frame|jamb|escutcheon|knob|doorstop/;
+const fittingName = /poignee|paumelle|charniere|gond|serrure|quincaillerie|ferrure|loquet|cadre|chambranle|huisserie|dormant|bequille|gache|handle|hinge|lockset|hardware|latch|closer|frame|jamb|escutcheon|knob|doorstop|vant(?:ail|aux)|lea(?:f|ves)/;
+const openingDescription = /(?:avec|with)[ _-]|(?:\d+|single|double|simple|deux|un)[ _-]*(?:vant(?:ail|aux)|lea(?:f|ves))/;
 const assemblyName = /ensemble|assemblage|assembly|groupe|group|collection|container/;
 
 /** One occurrence per opening. The DXF reader emits parent INSERTs before their children. */
 export function drawingDoorOpenings(drawing: CadDrawing, shown: readonly boolean[]) {
   const gates = cadOpenGates(drawing, (layer) => shown[layer]);
-  const ignored = new Uint8Array(drawing.inserts.length);
+  const insideFitting = new Uint8Array(drawing.inserts.length);
   const candidates = drawing.inserts.map((insert, index) => {
+    if (!shown[insert.layer] || (insert.gate >= 0 && !gates[insert.gate])) return null;
     const block = drawing.blocks[insert.block]?.label ?? "";
     const name = block.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-    if (ignored[insert.parent] || !shown[insert.layer] ||
-        (insert.gate >= 0 && !gates[insert.gate]) || fittingName.test(name)) {
-      ignored[index] = 1;
+    const mark = insert.attributes.find((attribute) => attribute.value.trim() && doorTag.test(attribute.tag));
+    const named = doorName.test(name);
+    if (!mark && (insideFitting[insert.parent] || (fittingName.test(name) && !(named && openingDescription.test(name))))) {
+      insideFitting[index] = 1;
       return null;
     }
-    const mark = insert.attributes.find((attribute) => attribute.value.trim() && doorTag.test(attribute.tag));
     const tag = mark ?? insert.attributes.find((attribute) => attribute.value.trim() && genericTag.test(attribute.tag));
     const onDoorLayer = doorName.test(drawing.layers[insert.layer].name);
-    const named = doorName.test(name);
     const assembly = assemblyName.test(name);
     // An attributed opening outranks a block name, and a block name outranks the inherited layer.
     let rank = onDoorLayer || named ? 1 : 0;
