@@ -20,15 +20,19 @@ export function affaireTakeoffZoneHref(projectId: string, options?: { openOption
 
 export function affaireSectionFromLocation(params: URLSearchParams, hash: string): AffaireWorkbenchSection {
   if (params.get("metreOptions") === "1") return "takeoff";
-  if (hash === "#brief" || hash === "#intake") return "dossier";
+  const view = params.get("view");
+  const named = AFFAIRE_WORKBENCH_SECTION_IDS.find((section) => section === view);
+  // The documents' drawer opens over the section the address names (a piece opened from the overview stays there);
+  // without one, over the dossier.
+  if (hash === "#intake") return named ?? "dossier";
+  if (hash === "#brief") return "dossier";
   if (hash === `#${AFFAIRE_TAKEOFF_ZONE_ID}`) {
     return params.get("view") === "estimate" ? "estimate" : "takeoff";
   }
   if (hash === "#register") return "register";
   if (["#financial", "#timeline", "#plans", "#dpgf"].includes(hash)) return "estimate";
   if (["#approval", "#finish-line-orders", "#finish-line-output"].includes(hash)) return "submission";
-  const view = params.get("view");
-  if (AFFAIRE_WORKBENCH_SECTION_IDS.some((section) => section === view)) return view as AffaireWorkbenchSection;
+  if (named) return named;
   if ([...params.keys()].some((key) => key.startsWith("register"))) return "register";
   if ([...params.keys()].some((key) => key.startsWith("approval"))) return "submission";
   if ([...params.keys()].some((key) => key.startsWith("timeline"))) return "estimate";

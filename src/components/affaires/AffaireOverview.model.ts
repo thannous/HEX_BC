@@ -12,7 +12,6 @@ import {
   describeAffaireTakeoffPlanProgress,
   describeAffaireTakeoffRequest,
   type AffaireTakeoffZoneData,
-  type AffaireTakeoffZoneJob,
 } from "@/lib/takeoff/affaire-takeoff-zone";
 import { isTakeoffVisibleJobInFlight, type TakeoffVisibleJobStatus } from "@/lib/takeoff/visible-status";
 import { plural } from "@/lib/text/plural";
@@ -61,6 +60,10 @@ export type OverviewInput = {
   lineCount: number;
   /** The remise date the dossier states, when it states one. */
   deadline: string | null;
+  /** The member may prepare and launch a takeoff here (the takeoff zone's rule, never in a director's review). */
+  canPrepareTakeoff: boolean;
+  /** The member may create an estimate (admins and estimators): without a version, the chiffrage step creates one. */
+  canCreateEstimate: boolean;
 };
 
 const SHORT_DATE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Europe/Paris" });
@@ -77,6 +80,15 @@ export const VERSION_STATUS_WORDS: Record<EstimateStatus, string> = {
 
 export function estimateHref(projectId: string, version: Pick<OverviewVersion, "id" | "status"> | null) {
   return version ? `/dashboard/estimates/${version.id}${version.status === "draft" ? "/edit" : ""}` : `/dashboard/estimates/new?projectId=${projectId}`;
+}
+
+/**
+ * The head's estimate action: « Ouvrir le chiffrage » for whoever reads the current version; without one, « Créer le
+ * chiffrage » for a member who may create an estimate (admins and estimators), nothing for the others.
+ */
+export function overviewEstimateAction(projectId: string, version: Pick<OverviewVersion, "id" | "status"> | null, canCreateEstimate: boolean) {
+  if (version) return { label: "Ouvrir le chiffrage", href: estimateHref(projectId, version) };
+  return canCreateEstimate ? { label: "Créer le chiffrage", href: estimateHref(projectId, null) } : null;
 }
 
 /** The pieces the affaire holds, those on their way out of it set aside. */
@@ -106,12 +118,65 @@ export function dossierDeadline(documents: AffaireIntakeWorkspace["documents"] |
   return primary.length === 1 ? primary[0].extractedMetadata.deadlineAt : null;
 }
 
-/** The affaire's latest analysis: the takeoff zone's (live per member), else the plans summary's. */
-function latestAnalysis(input: OverviewInput): { status: TakeoffVisibleJobStatus; job: AffaireTakeoffZoneJob | null } | null {
+/**
+ * Where the plan reading stands, from the takeoff zone (the server's projection for this member, read live) and, when
+ * the page has no zone, from the plans' summary:
+ * - waiting: a request that has not started and will start alone (its plans being checked, its dossier, its Mac);
+ * - held: a request that has not started and needs a gesture (a mandate, a key, the operator);
+ * - running: an admitted request, or an analysis in flight, whatever an older analysis says;
+ * - stopped: the latest reading failed or was cancelled;
+ * - done: a request closed with its plans read (all or part), or, without a live request, a finished analysis;
+ * - none: nothing was asked yet.
+ * A request another replaced counts for nothing: what came before it speaks.
+ */
+export type OverviewReading = {
+  phase: "none" | "waiting" | "held" | "running" | "stopped" | "done";
+  /** The result's status once read (review_required or completed), for the review. */
+  result: TakeoffVisibleJobStatus | null;
+  /** What the reading says now, in a sentence; null when the step's own words say it. */
+  message: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+};
+
+/** The reading began: it runs, stopped or ended. A request that waits has not. */
+export const readingStarted = (reading: OverviewReading) =>
+  reading.phase === "running" || reading.phase === "stopped" || reading.phase === "done";
+
+export function overviewReading(input: Pick<OverviewInput, "takeoffZone" | "plansSummary">): OverviewReading {
   const zone = input.takeoffZone;
-  const job = zone?.request?.jobs[0] ?? zone?.latestJob ?? null;
-  const status = input.plansSummary?.latestJob?.status ?? job?.status ?? null;
-  return status ? { status, job } : null;
+  const request = zone?.request && zone.request.state !== "superseded" ? zone.request : null;
+  const none: OverviewReading = { phase: "none", result: null, message: null, startedAt: null, finishedAt: null };
+  if (request) {
+    const said = describeAffaireTakeoffRequest(request);
+    const base = { result: null, message: said.message ?? said.status, startedAt: request.createdAt, finishedAt: null };
+    if (request.state === "admitted" || request.jobs.some((job) => isTakeoffVisibleJobInFlight(job.status))) {
+      return { ...base, message: said.message, phase: "running" };
+    }
+    if (request.state === "evaluating" || request.state === "not_eligible" || request.state === "blocked") {
+      return { ...base, phase: said.tone === "warning" || said.tone === "danger" ? "held" : "waiting" };
+    }
+    if (request.outcome === "success" || request.outcome === "partial") {
+      return { phase: "done", result: request.jobs.some((job) => job.status === "review_required") ? "review_required" : "completed",
+        message: request.outcome === "partial" ? said.message : null, startedAt: request.createdAt, finishedAt: request.closedAt };
+    }
+    return { ...base, phase: "stopped", finishedAt: request.closedAt };
+  }
+  if (zone) {
+    const job = zone.latestJob;
+    if (job && isTakeoffVisibleJobInFlight(job.status)) return { ...none, phase: "running", startedAt: job.createdAt };
+    if (job?.status === "action_required") {
+      return { phase: "stopped", result: null, message: job.failure, startedAt: job.createdAt, finishedAt: job.finishedAt };
+    }
+    const read = job?.status === "completed" || job?.status === "review_required" ? job : zone.latestReview;
+    return read ? { phase: "done", result: read.status, message: null, startedAt: read.createdAt, finishedAt: read.finishedAt } : none;
+  }
+  const job = input.plansSummary?.latestJob ?? null;
+  if (!job) return none;
+  const startedAt = job.createdAt ?? null;
+  if (isTakeoffVisibleJobInFlight(job.status)) return { ...none, phase: "running", startedAt };
+  if (job.status === "action_required") return { ...none, phase: "stopped", message: input.plansSummary?.failureReasonLabel ?? null, startedAt };
+  return { ...none, phase: "done", result: job.status, startedAt };
 }
 
 function readingProgress(zone: AffaireTakeoffZoneData | null): StepProgress | undefined {
@@ -121,45 +186,68 @@ function readingProgress(zone: AffaireTakeoffZoneData | null): StepProgress | un
   return { value: read / units.expected, label: "Lecture des plans", valueText: describeAffaireTakeoffPlanProgress(units) ?? undefined };
 }
 
+const STEP_ORDER: readonly OverviewStepId[] = ["pieces", "brief", "preparation", "lecture", "revue", "chiffrage", "remise"];
+
+/**
+ * The seven steps. Each is done, the current one (or the current one stopped: `blocked`), still ahead, or `skipped`
+ * when the work passed it by and will not take it (the takeoff not used, an affaire priced without a dossier): its
+ * words say why. Done wins over current: a step whose work is done reads done even where the affaire's stage stands.
+ */
 export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
   const { journey, currentVersion, projectId, takeoffZone } = input;
   const documents = keptDocuments(input.documents);
   const brief = input.briefDraft;
   const planFileCount = input.plansSummary?.planFileCount ?? 0;
-  const analysis = latestAnalysis(input);
-  const status = analysis?.status ?? null;
-  // The plans' summary follows the dossier's reads; the takeoff zone is the server's render, its units the progress.
-  const reading = status ? isTakeoffVisibleJobInFlight(status) : takeoffZone?.request?.state === "admitted";
-  const readingFailed = status === "action_required";
+  const reading = overviewReading(input);
   const exceptionCount = input.plansSummary?.exceptionCount ?? null;
-  const reviewPending = status === "review_required" || (status === "completed" && (exceptionCount ?? 0) > 0);
-  const reviewDone = status === "completed" && !reviewPending;
-  const hasAnalysis = Boolean(takeoffZone?.request || takeoffZone?.latestJob || input.plansSummary?.latestJob);
+  const reviewPending = reading.phase === "done" && (reading.result === "review_required" || (exceptionCount ?? 0) > 0);
+  const reviewDone = reading.phase === "done" && !reviewPending;
+  const started = readingStarted(reading);
+  const preparing = reading.phase === "waiting" || reading.phase === "held";
   const piecesDone = documents.length > 0 && journey.reviewCount === 0 && journey.processingCount === 0 &&
     !documents.some((document) => document.classificationStatus === "awaiting_launch");
   const remiseDone = journey.accepted || (journey.issued && currentVersion?.status !== "sending");
 
   const current: OverviewStepId | null = journey.current === "cadrage" ? (piecesDone ? "brief" : "pieces")
     : journey.current === "etude"
-      ? reading || readingFailed ? "lecture"
+      ? reading.phase === "running" || reading.phase === "stopped" ? "lecture"
         : reviewPending ? "revue"
-          : input.takeoffEnabled && planFileCount > 0 && !hasAnalysis && input.lineCount === 0 ? "preparation" : "chiffrage"
+          // A request that waits keeps the preparation current, unless the work went on to the estimate meanwhile.
+          : input.takeoffEnabled && input.lineCount === 0 && (preparing || (planFileCount > 0 && reading.phase === "none")) ? "preparation"
+            : "chiffrage"
       : journey.current === "remise" ? "remise" : null;
-  const stateOf = (id: OverviewStepId, done: boolean): StepState =>
-    id === current ? (id === "lecture" && readingFailed ? "blocked" : "current") : done ? "done" : "upcoming";
+  const currentRank = current === null ? STEP_ORDER.length : STEP_ORDER.indexOf(current);
+  const passed = (id: OverviewStepId) => STEP_ORDER.indexOf(id) < currentRank;
+  // Stages the work passed by: no dossier on an affaire priced without one; no reading where the takeoff is off, or
+  // once the work went on to the estimate without one.
+  const noDossier = input.documents !== null && documents.length === 0;
+  const takeoffSkipped = !input.takeoffEnabled || (reading.phase === "none" && passed("revue"));
+  const skippedWhy: Partial<Record<OverviewStepId, string>> = {
+    ...(noDossier && passed("brief") ? { pieces: "Chiffrée sans dossier", brief: "Sans dossier, pas de brief" } : {}),
+    ...(takeoffSkipped ? {
+      preparation: !input.takeoffEnabled ? "Métré non utilisé pour cette affaire" : planFileCount ? "Chiffrée sans métré" : "Aucun plan au dossier",
+      lecture: !input.takeoffEnabled ? "Métré non utilisé" : "Aucune lecture des plans",
+      revue: !input.takeoffEnabled ? "Métré non utilisé" : "Aucune quantité proposée",
+    } : {}),
+  };
+  const stateOf = (id: OverviewStepId, done: boolean): StepState => done ? "done"
+    : skippedWhy[id] ? "skipped"
+      : id === current ? (reading.phase === "stopped" && id === "lecture") || (reading.phase === "held" && id === "preparation") ? "blocked" : "current"
+        : "upcoming";
+  // A step passed by says why, and leads nowhere.
+  const step = (value: OverviewStep): OverviewStep =>
+    value.state === "skipped" ? { ...value, detail: skippedWhy[value.id]!, value: null, href: null, progress: undefined } : value;
 
-  const request = takeoffZone?.request ?? null;
-  const requestState = request ? describeAffaireTakeoffRequest(request) : null;
-  const analysisDate = request?.createdAt ?? analysis?.job?.createdAt ?? input.plansSummary?.latestJob?.createdAt ?? null;
-  const finishedAt = request?.closedAt ?? analysis?.job?.finishedAt ?? null;
-  const progress = reading ? readingProgress(takeoffZone) : undefined;
+  const progress = reading.phase === "running" ? readingProgress(takeoffZone) : undefined;
   const reviewHref = takeoffZone?.latestReview?.reviewHref ?? null;
   const coverage = input.plansSummary?.coveragePercent ?? null;
   const versionStatus = currentVersion ? VERSION_STATUS_WORDS[currentVersion.status] : null;
   const total = currentVersion && (currentVersion.totalHtCents !== 0 || input.lineCount > 0) ? formatEUR(currentVersion.totalHtCents) : null;
+  // Without a version the step creates one: only for a member who may create an estimate.
+  const estimateStepHref = currentVersion || input.canCreateEstimate ? estimateHref(projectId, currentVersion) : null;
 
   return [
-    {
+    step({
       id: "pieces", title: "Pièces reçues", state: stateOf("pieces", piecesDone),
       detail: input.documents === null ? "Dossier indisponible"
         : documents.length === 0 ? "Aucune pièce reçue"
@@ -167,51 +255,67 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
             : journey.reviewCount ? `${plural(journey.reviewCount, "pièce", "pièces")} à vérifier` : describeKinds(documents),
       value: documents.length ? plural(documents.length, "pièce", "pièces") : null,
       href: affaireSectionHref(projectId, "dossier"),
-    },
-    {
+    }),
+    step({
       id: "brief", title: journey.briefConfirmed ? "Brief confirmé" : "Brief à confirmer", state: stateOf("brief", journey.briefConfirmed),
       detail: brief ? brief.lots.join(", ") || brief.scope[0] || brief.projectObject : "Préparé à partir des pièces reçues",
       value: journey.briefConfirmed && brief?.confirmedAt ? shortDate(brief.confirmedAt) : null,
       href: brief ? "#brief" : null,
-    },
-    {
-      id: "preparation", title: "Préparation du métré", state: stateOf("preparation", hasAnalysis),
-      detail: !input.takeoffEnabled ? "Métré non activé pour cette affaire"
+    }),
+    step({
+      id: "preparation", title: "Préparation du métré", state: stateOf("preparation", started),
+      detail: reading.phase === "waiting" ? `En attente : ${reading.message}` : reading.phase === "held" ? reading.message!
         : planFileCount ? `${plural(planFileCount, "plan", "plans")} au dossier` : "Aucun plan au dossier",
-      value: hasAnalysis && analysisDate ? shortDate(analysisDate) : null,
-      href: input.takeoffEnabled ? affaireTakeoffZoneHref(projectId, { openOptions: true }) : null,
-    },
-    {
-      id: "lecture", title: "Lecture des plans", state: stateOf("lecture", status === "review_required" || status === "completed"),
-      detail: readingFailed ? input.plansSummary?.failureReasonLabel ?? analysis?.job?.failure ?? "La lecture s’est arrêtée"
-        : reading ? requestState?.message ?? "Lecture en cours"
-          : hasAnalysis && finishedAt ? `Terminée le ${shortDate(finishedAt)}` : hasAnalysis ? "Lecture terminée" : "À lancer après la préparation",
+      value: started && reading.startedAt ? shortDate(reading.startedAt) : null,
+      // The preparation's options are the operator's: a member who cannot launch a takeoff reads the step only.
+      href: input.takeoffEnabled && input.canPrepareTakeoff ? affaireTakeoffZoneHref(projectId, { openOptions: true }) : null,
+    }),
+    step({
+      id: "lecture", title: "Lecture des plans", state: stateOf("lecture", reading.phase === "done"),
+      detail: reading.phase === "stopped" ? reading.message ?? "La lecture s’est arrêtée"
+        : reading.phase === "running" ? reading.message ?? "Lecture en cours"
+          : reading.phase === "done" ? reading.message ?? (reading.finishedAt ? `Terminée le ${shortDate(reading.finishedAt)}` : "Lecture terminée")
+            : "À lancer après la préparation",
       value: progress ? `${Math.round(progress.value * 100)} %` : null,
-      href: input.takeoffEnabled && hasAnalysis ? affaireSectionHref(projectId, "takeoff") : null,
+      href: input.takeoffEnabled && started ? affaireSectionHref(projectId, "takeoff") : null,
       progress,
-    },
-    {
+    }),
+    step({
       id: "revue", title: "Revue des quantités", state: stateOf("revue", reviewDone),
       detail: reviewPending ? exceptionCount ? `${plural(exceptionCount, "écart", "écarts")} à revoir` : "Écarts à revoir"
         : reviewDone ? "Quantités proposées sans écart" : "Après la lecture des plans",
       value: coverage !== null && (reviewPending || reviewDone) ? `${coverage} % prouvés` : null,
       href: reviewHref,
-    },
-    {
+    }),
+    step({
       id: "chiffrage", title: currentVersion ? `Chiffrage V${currentVersion.versionNumber}` : "Chiffrage",
       state: stateOf("chiffrage", journey.canShowOutput || journey.issued),
       detail: currentVersion ? `${versionStatus![0].toUpperCase()}${versionStatus!.slice(1)}, ${plural(input.lineCount, "ligne", "lignes")}` : "Aucun devis",
-      value: total, href: estimateHref(projectId, currentVersion),
-    },
-    {
+      value: total, href: estimateStepHref,
+    }),
+    step({
       id: "remise", title: "Remise", state: stateOf("remise", remiseDone),
       detail: journey.accepted ? "Accepté par le client" : currentVersion?.status === "sent" ? "Envoyé, réponse du client attendue"
         : currentVersion?.status === "sending" ? "Envoi à reprendre" : currentVersion?.status === "archived" ? "Version archivée"
           : "Offre à envoyer au client",
       value: input.deadline ? shortDate(input.deadline) : null,
       href: affaireSectionHref(projectId, "submission"),
-    },
+    }),
   ];
+}
+
+/**
+ * The card's fact: the current step's own number in the list (« Étape 4 sur 7 », as its circle says), or, once no step
+ * is current, the steps done among those that apply, the ones passed by named apart (« 4 étapes sur 4 faites, 3 sans
+ * objet »).
+ */
+export function overviewStepsFact(steps: readonly Pick<OverviewStep, "state">[]) {
+  const currentIndex = steps.findIndex((step) => step.state === "current" || step.state === "blocked");
+  if (currentIndex >= 0) return `Étape ${currentIndex + 1} sur ${steps.length}`;
+  const done = steps.filter((step) => step.state === "done").length;
+  const skipped = steps.filter((step) => step.state === "skipped").length;
+  const applying = steps.length - skipped;
+  return `${plural(done, "étape", "étapes")} sur ${applying} ${done > 1 ? "faites" : "faite"}${skipped ? `, ${skipped} sans objet` : ""}`;
 }
 
 /** The affaire's status as its head's tag says it, from its stage and its current version. */

@@ -3,6 +3,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 
+import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge } from "@/components/ui/badge";
 import { DefinitionList } from "@/components/ui/definition-list";
 import { KeyFigure } from "@/components/ui/key-figure";
@@ -15,7 +16,7 @@ import { StateSign } from "@/components/ui/state-sign";
 import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS } from "@/lib/affaires/intake";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import { AFFAIRE_REGISTER_KIND_LABELS, buildAffaireRegisterHubHref, type AffaireRegisterEntry } from "@/lib/affaires/register";
-import type { AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
+import type { AffaireOverviewTab, AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 import { affaireSectionHref } from "@/lib/affaires/sections";
 import type { AffaireHubMarginCardData } from "@/lib/affaires/server";
 import { dossierDocumentState } from "@/lib/affaires/document-triage";
@@ -50,9 +51,24 @@ export function SectionLink({ projectId, section, onSelect, className = "journey
   }}>{children}</a>;
 }
 
-/** The address that opens a piece of the dossier in its drawer, from the overview. */
-export const pieceHref = (projectId: string, documentId: string) =>
-  `/dashboard/affaires/${projectId}?view=overview&intakeDocument=${encodeURIComponent(documentId)}#intake`;
+/**
+ * The address that opens a piece of the dossier in its drawer, from the overview: the drawer opens over the overview
+ * (`view`), on the tab it was opened from (`tab`), which stay once it closes.
+ */
+export function pieceHref(projectId: string, documentId: string, tab: AffaireOverviewTab = "avancement") {
+  const query = new URLSearchParams({ view: "overview" });
+  if (tab !== "avancement") query.set("tab", tab);
+  query.set("intakeDocument", documentId);
+  return `/dashboard/affaires/${projectId}?${query}#intake`;
+}
+
+/**
+ * A link of the overview: an anchor of the affaire page stays a plain link (the page hears the new hash); any other
+ * address goes through the application's router, the page and the shell kept, never a whole reload.
+ */
+export function OverviewLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
+  return href.startsWith("#") ? <a className={className} href={href}>{children}</a> : <Link className={className} href={href}>{children}</Link>;
+}
 
 /**
  * The current version's total: its figure, and where the margin is shown to this member (expert mode), its split into
@@ -114,9 +130,9 @@ export function registerPoints(projectId: string, entries: readonly AffaireRegis
         {entry.sourceDocumentId && entry.sourceFileName ? <a className="journey-text-action affaire-point-source" href={pieceHref(projectId, entry.sourceDocumentId)}>
           <OneLine>{entry.sourceFileName}</OneLine>
         </a> : null}
-        <a className="journey-text-action" href={`${buildAffaireRegisterHubHref({ projectId, status: entry.status, severity: entry.severity, focusEntryId: entry.id })}#register`}>
+        <OverviewLink className="journey-text-action" href={`${buildAffaireRegisterHubHref({ projectId, status: entry.status, severity: entry.severity, focusEntryId: entry.id })}#register`}>
           Dans le registre<ArrowRight size={14} aria-hidden="true" />
-        </a>
+        </OverviewLink>
       </div>,
     };
   });

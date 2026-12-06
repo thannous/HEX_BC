@@ -16,8 +16,9 @@ import type { AffaireHubTimelineResult } from "@/lib/affaires/server";
 import type { EstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal";
 import { formatCurrency, formatEUR, normalizeEstimateCurrency } from "@/lib/money";
 import type { AffaireTakeoffZoneData, AffaireTakeoffZoneJob } from "@/lib/takeoff/affaire-takeoff-zone";
+import { plural } from "@/lib/text/plural";
 
-import { pieceHref } from "./AffaireOverviewCards";
+import { OverviewLink, pieceHref } from "./AffaireOverviewCards";
 import { longDate, VERSION_STATUS_WORDS } from "./AffaireOverview.model";
 
 const DATE_TIME = new Intl.DateTimeFormat("fr-FR", {
@@ -45,8 +46,9 @@ export type ActivityEvent = {
 const capitalized = (text: string) => `${text[0]?.toUpperCase() ?? ""}${text.slice(1)}`;
 
 /**
- * The affaire's activity, most recent first, gathered from what the page already read: the dossier's pieces and its
- * brief, the takeoff's analyses, the versions, the register's events and the validation's decisions.
+ * The affaire's recent activity, most recent first, gathered from what the page already read: the dossier's pieces and
+ * its brief, the takeoff's latest analyses, the versions' first page, the register's latest events and the
+ * validation's decisions. Not the whole history: each source gives its latest.
  */
 export function buildAffaireActivity(input: {
   projectId: string;
@@ -63,7 +65,7 @@ export function buildAffaireActivity(input: {
     if (document.isBeingDeleted || !document.classificationUpdatedAt || document.classificationStatus !== "classified") continue;
     events.push({ id: `document-${document.documentId}`, at: document.classificationUpdatedAt, source: "Dossier",
       title: `Pièce classée : ${AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[document.detectedCategory]}`, detail: document.fileName,
-      href: pieceHref(projectId, document.documentId) });
+      href: pieceHref(projectId, document.documentId, "activite") });
   }
   const brief = input.briefDraft;
   if (brief?.lastGeneratedAt) events.push({ id: "brief-generated", at: brief.lastGeneratedAt, source: "Dossier", title: "Brief préparé",
@@ -95,21 +97,23 @@ export function buildAffaireActivity(input: {
   return events.sort((left, right) => right.at.localeCompare(left.at));
 }
 
-/** « Activité »: the affaire's events in one table, each leading to where it happened. */
+/** « Activité »: the affaire's recent events in one table, each leading to where it happened. */
 export function OverviewActivityPanel({ events, pending }: { events: ActivityEvent[]; pending?: ReactNode }) {
   return (
-    <RegisterCard title="Activité de l’affaire" flush fact={events.length ? `${events.length} événement${events.length > 1 ? "s" : ""}` : undefined}>
+    <RegisterCard title="Activité récente" flush fact={events.length ? plural(events.length, "événement", "événements") : undefined}>
       {pending ? <div className="px-6 pb-4">{pending}</div> : null}
-      {events.length > 0 ? <RegisterTableScroll label="Activité de l’affaire">
-        <table className="register-table" data-register="synthese" aria-label="Activité de l’affaire">
+      {events.length > 0 ? <RegisterTableScroll label="Activité récente">
+        <table className="register-table" data-register="synthese" aria-label="Activité récente">
           <thead><tr><th scope="col">Date</th><th scope="col">Événement</th><th scope="col">Source</th></tr></thead>
           <tbody>
             {events.map((event) => (
               <tr key={event.id}>
                 <td className="typo-data text-muted-foreground whitespace-nowrap">{DATE_TIME.format(new Date(event.at))}</td>
-                <th scope="row" className="affaire-overview-event">
-                  {event.href ? <a href={event.href}>{event.title}</a> : <span>{event.title}</span>}
-                  {event.detail ? <span className="text-muted-foreground">{event.detail}</span> : null}
+                <th scope="row">
+                  <div className="affaire-overview-event">
+                    {event.href ? <OverviewLink href={event.href}>{event.title}</OverviewLink> : <span>{event.title}</span>}
+                    {event.detail ? <span className="text-muted-foreground">{event.detail}</span> : null}
+                  </div>
                 </th>
                 <td>{event.source}</td>
               </tr>
@@ -134,7 +138,7 @@ export function OverviewVersionsPanel({ versions, pending, currentVersionId, acc
   const total = versions?.pagination.total_count ?? items.length;
   return (
     <RegisterCard title="Versions du devis" flush fact={versions ? `${total} version${total > 1 ? "s" : ""}` : undefined}
-      actions={versions && versions.pagination.total_pages > 1 ? <a className="journey-text-action" href={allHref}>Tout l’historique</a> : undefined}>
+      actions={versions && versions.pagination.total_pages > 1 ? <OverviewLink className="journey-text-action" href={allHref}>Tout l’historique</OverviewLink> : undefined}>
       {pending ? <div className="px-6 pb-4">{pending}</div> : null}
       {items.length > 0 ? <RegisterTableScroll label="Versions du devis">
         <table className="register-table" data-register="synthese" aria-label="Versions du devis">
@@ -145,10 +149,10 @@ export function OverviewVersionsPanel({ versions, pending, currentVersionId, acc
               return (
                 <tr key={version.id} aria-current={version.id === currentVersionId ? "true" : undefined}>
                   <th scope="row">
-                    <a className="affaire-overview-piece" href={`/dashboard/estimates/${version.id}`}>
+                    <OverviewLink className="affaire-overview-piece" href={`/dashboard/estimates/${version.id}`}>
                       <span className="typo-data">V{version.version_number}</span>
                       {version.title ? <span className="truncate">{version.title}</span> : null}
-                    </a>
+                    </OverviewLink>
                   </th>
                   <td>
                     <span className="inline-flex flex-wrap items-center gap-2">

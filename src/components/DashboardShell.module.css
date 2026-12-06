@@ -742,7 +742,10 @@
     color: var(--muted-foreground);
   }
 
-  .fold:hover { background: var(--muted); color: var(--foreground); }
+  /* Quiet in both states: aria-expanded says the state, the glyph shows it; the ground comes only under the pointer or
+     the focus, never as a permanent pressed look. */
+  .fold[aria-expanded] { background: transparent; color: var(--muted-foreground); }
+  .fold:is(:hover, :focus-visible) { background: var(--muted); color: var(--foreground); }
   .fold:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .fold svg { inline-size: 1rem; block-size: 1rem; }
 

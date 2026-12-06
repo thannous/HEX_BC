@@ -50,7 +50,7 @@ import { IntakeWorkspace } from "./IntakeWorkspace";
 import { AffaireTakeoffZone } from "./AffaireTakeoffZone";
 import { MarginAnalysisWidget } from "./MarginAnalysisWidget";
 import { AffaireHubHeader } from "./AffaireHubHeader";
-import { dossierDeadline, estimateHref, overviewStatus } from "./AffaireOverview.model";
+import { dossierDeadline, overviewEstimateAction, overviewStatus } from "./AffaireOverview.model";
 import { AffaireDirectionAlertsLine, AffaireDirectionAlertsPanel } from "./AffaireDirectionAlerts";
 import { toSiteContactDrafts } from "./AffaireProjectDetailsCard";
 import { PlansMetresCard } from "./PlansMetresCard";
@@ -139,6 +139,8 @@ type AffaireHubProps = {
     alerts: DirectionSyntheticAlert[];
   };
   isReadOnlyReview?: boolean;
+  /** The member may create an estimate (admins and estimators, canWriteEstimateWorkflows). */
+  canCreateEstimate?: boolean;
   plansSummary?: AffaireHubPlansSummaryData | null;
   takeoffEnabled?: boolean;
   projectVersions?: Array<{
@@ -474,6 +476,7 @@ export function AffaireHub({
   approvalJournal,
   directionSignals,
   isReadOnlyReview = false,
+  canCreateEstimate = false,
   plansSummary: serverPlansSummary,
   takeoffEnabled = false,
   projectVersions = [],
@@ -1207,7 +1210,8 @@ export function AffaireHub({
         editPortalTarget={projectEditorTarget}
         overview={activeSection === "overview" && !isFreshStartState ? {
           status: overviewStatus(journey, summary.currentVersion ?? null), scope: briefDraft?.lots.join(", ") || null,
-          deadline: dossierDeadline(intakeWorkspace?.documents ?? null), estimateHref: estimateHref(summary.project.id, summary.currentVersion ?? null),
+          deadline: dossierDeadline(intakeWorkspace?.documents ?? null),
+          estimate: overviewEstimateAction(summary.project.id, summary.currentVersion ?? null, canCreateEstimate),
           onAddDocuments: intakeWorkspace?.canManageDocuments ? addDocuments : undefined,
         } : undefined}
       />
@@ -1349,6 +1353,7 @@ export function AffaireHub({
             <AffaireDirectionAlertsPanel alerts={directionSignals?.alerts ?? []} focusRequest={alertsFocusRequest} />
           </>) : journeyRequested ? (
             <AffaireOverview {...journeyProps} section={activeSection === "submission" ? "submission" : "overview"} tab={overviewTab} onTabChange={selectOverviewTab} onSelectSection={selectGuardedSection}
+              readOnlyReview={isReadOnlyReview} canCreateEstimate={canCreateEstimate}
               registerSummary={registerSummary ?? null} registerEntries={registerPage?.items ?? []} registerTimeline={registerTimeline ?? []}
               approvalJournal={approvalJournal ?? null} takeoffZone={takeoffZone} versionsCount={summary.versionsCount} acceptedVersionId={acceptedVersionId}
               totalHtCents={summary.currentVersion?.totalHtCents ?? null} marginPercent={isExpert ? summary.currentVersion?.marginPercent ?? null : null}

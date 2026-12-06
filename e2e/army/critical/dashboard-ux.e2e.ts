@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import type { AxeResults } from "axe-core";
 import { expect } from "e2e";
 
+import { showLeftColumns } from "../shell-columns-support";
 import { readWidthThreshold } from "../stylesheet-threshold-support";
 import { apiRequest, armyTest, createEstimateViaWizard, ownEstimate, recordEvidence } from "./fixtures";
 
@@ -204,14 +205,18 @@ armyTest("UX30 without a header, every space, the account, the new affaire and t
   await expect(foldColumns).toHaveAttribute("aria-expanded", "false");
   await expect(shell).toBeHidden();
   await expect.poll(sections).toEqual([]);
-  await foldColumns.click();
+  // A press before the page hydrates is lost: the helper presses until the columns show.
+  await showLeftColumns(screen);
   await expect(shell).toBeVisible();
   await expect.poll(sections).toEqual(["column"]);
 
-  // Under 64rem: the bottom bar and its « Menu ».
+  // Under 64rem: the bottom bar, its brand (the mark and the wordmark, leading home) and its « Menu ».
   await browser.setViewport({ width: 390, height: 844 });
-  await app.open("/dashboard");
-  await expect(shell.getByText("MergeOne", { exact: true })).toBeVisible();
+  await app.open("/dashboard/affaires");
+  const home = shell.getByRole("link", "MergeOne — Accueil", { exact: true });
+  await expect(home.getByText("MergeOne", { exact: true })).toBeVisible();
+  await home.click();
+  await expect(browser).toHaveURL("/dashboard");
   await expect(shell.getByRole("navigation", "Navigation globale", { exact: true })).toBeHidden();
   const opener = shell.getByRole("button", "Ouvrir le menu principal", { exact: true });
   const menu = screen.getByRole("dialog", "MergeOne — Menu", { exact: true });

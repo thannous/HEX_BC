@@ -28,6 +28,7 @@ import {
 } from "@/lib/affaires/server";
 import { readApprovalSummaryForPage } from "@/lib/estimates/approval-summary-page";
 import { fetchVersionZeroDraftSummary } from "@/lib/estimates/version-zero-drafts";
+import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
 import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
 import { fetchCockpitCommandPreferences } from "@/lib/cockpit/preferences";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
@@ -358,6 +359,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       approvalJournal={approvalJournal}
       directionSignals={directionSignals}
       isReadOnlyReview={isReadOnlyReview}
+      canCreateEstimate={canWriteEstimateWorkflows(viewerRole)}
       plansSummary={effectivePlansSummary}
       takeoffEnabled={takeoffEnabled}
       projectVersions={projectVersions.map((version) => ({

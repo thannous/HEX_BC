@@ -16,7 +16,7 @@ import type { AffaireRegisterEntry, AffaireRegisterSummary, AffaireRegisterTimel
 import { affaireSectionHref } from "@/lib/affaires/sections";
 import type { AffaireHubMarginCardData, AffaireHubTimelineResult } from "@/lib/affaires/server";
 import type { EstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal";
-import { describeAffaireTakeoffRequest, type AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
+import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
 import { plural } from "@/lib/text/plural";
 
 import { buildPilotageExceptions } from "./AffairePilotagePanel.logic";
@@ -25,7 +25,9 @@ import { buildAffaireJourney } from "./AffaireJourneyPanel.model";
 import {
   AffaireRemisePanel, JourneyAction, JourneyLink, JourneyStageContent, StageContent, StudyTools, type JourneyStageProps,
 } from "./AffaireJourneyPanel";
-import { buildOverviewSteps, dossierDeadline, estimateHref, type OverviewStep, type OverviewVersion } from "./AffaireOverview.model";
+import {
+  buildOverviewSteps, dossierDeadline, estimateHref, overviewReading, overviewStepsFact, type OverviewReading, type OverviewStep, type OverviewVersion,
+} from "./AffaireOverview.model";
 import { OverviewPiecesCard, OverviewPointsCard, OverviewTotalCard, registerPoints, SectionLink } from "./AffaireOverviewCards";
 import { buildAffaireActivity, OverviewActivityPanel, OverviewVersionsPanel } from "./AffaireOverviewHistory";
 import { criticalCountLabel } from "./affaire-page-navigation";
@@ -58,23 +60,43 @@ export type AffaireOverviewProps = JourneyStageProps & {
   onSelectSection?: (section: AffaireWorkbenchSection) => void;
   /** « Remise » shows the remise's panel instead, the same element so that what the overview answered stays answered. */
   section?: "overview" | "submission";
+  /** A director's review: the affaire is read, never prepared. */
+  readOnlyReview?: boolean;
+  /** The member may create an estimate (admins and estimators): without a version, the chiffrage step creates one. */
+  canCreateEstimate?: boolean;
 };
 
-/** What the current step asks now: its sentence and its one ink action. */
-function CurrentStepContent({ step, props, journey }: { step: OverviewStep; props: AffaireOverviewProps; journey: ReturnType<typeof buildAffaireJourney> }) {
-  const request = props.takeoffZone?.request ?? null;
+/** What the current step asks now: its sentence and its one ink action, the action only for a member it is open to. */
+function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }: {
+  step: OverviewStep;
+  props: AffaireOverviewProps;
+  journey: ReturnType<typeof buildAffaireJourney>;
+  reading: OverviewReading;
+  canPrepareTakeoff: boolean;
+}) {
+  const zoneLink = (label: string, href: string) => canPrepareTakeoff
+    ? <Link href={href} className={buttonVariants({ variant: "primary", size: "lg" })}>{label}<ArrowRight aria-hidden="true" /></Link> : null;
   switch (step.id) {
     case "pieces":
     case "brief":
       return <JourneyStageContent stage="cadrage" journey={journey} {...props} />;
     case "preparation":
+      if (reading.phase === "waiting" || reading.phase === "held") {
+        return <StageContent title={reading.phase === "held" ? "Lecture non démarrée" : "Lecture en attente"} sentence={reading.message}
+          action={zoneLink("Ouvrir le métré", affaireTakeoffZoneHref(props.projectId))} />;
+      }
+      if (!canPrepareTakeoff) {
+        return <StageContent title="Préparation du métré"
+          sentence="Les plans attendent leur préparation : un membre qui chiffre l’affaire choisit les plans à lire, leur échelle et les conventions." />;
+      }
       return <StageContent title="Préparer le métré" sentence="Choisissez les plans à lire, leur échelle et les conventions avant la lecture."
-        action={<Link href={affaireTakeoffZoneHref(props.projectId, { openOptions: true })} className={buttonVariants({ variant: "primary", size: "lg" })}>Préparer le métré<ArrowRight aria-hidden="true" /></Link>}
-        secondary={<JourneyLink href={estimateHref(props.projectId, props.currentVersion)}>Chiffrer sans métré</JourneyLink>} />;
+        action={zoneLink("Préparer le métré", affaireTakeoffZoneHref(props.projectId, { openOptions: true }))}
+        secondary={props.currentVersion || props.canCreateEstimate
+          ? <JourneyLink href={estimateHref(props.projectId, props.currentVersion)}>Chiffrer sans métré</JourneyLink> : undefined} />;
     case "lecture":
-      return <StageContent title={step.state === "blocked" ? "Lecture arrêtée" : "Lecture des plans en cours"}
-        sentence={step.state === "blocked" ? step.detail : request ? describeAffaireTakeoffRequest(request).message ?? step.detail : step.detail}
-        action={<Link href={affaireSectionHref(props.projectId, "takeoff")} className={buttonVariants({ variant: "primary", size: "lg" })}>Suivre la lecture<ArrowRight aria-hidden="true" /></Link>} />;
+      return <StageContent title={step.state === "blocked" ? "Lecture arrêtée" : "Lecture des plans en cours"} sentence={step.detail}
+        action={<Link href={affaireSectionHref(props.projectId, "takeoff")} className={buttonVariants({ variant: "primary", size: "lg" })}>
+          {step.state === "blocked" ? "Ouvrir le métré" : "Suivre la lecture"}<ArrowRight aria-hidden="true" /></Link>} />;
     case "revue":
       return <StageContent title="Revoir les quantités" sentence={`${step.detail}. Vérifiez les quantités proposées avant de les envoyer au devis.`}
         action={step.href ? <Link href={step.href} className={buttonVariants({ variant: "primary", size: "lg" })}>Revoir les quantités<ArrowRight aria-hidden="true" /></Link> : null} />;
@@ -96,12 +118,16 @@ export function AffaireOverview(props: AffaireOverviewProps) {
   const documents = intakeWorkspace ? intakeWorkspace.documents : null;
   const version: OverviewVersion | null = currentVersion
     ? { ...currentVersion, totalHtCents: props.totalHtCents ?? 0 } : null;
-  const steps = buildOverviewSteps({
+  // The takeoff zone's own rule for this member (the preparation's write rule), never in a director's review.
+  const canPrepareTakeoff = !props.readOnlyReview && takeoffZone?.canOperate === true;
+  const stepInput = {
     projectId, journey, documents, briefDraft: intakeWorkspace?.briefDraft ?? null, takeoffEnabled: props.takeoffEnabled ?? false,
     plansSummary: props.plansSummary, takeoffZone, currentVersion: version, lineCount: props.lineCount, deadline: dossierDeadline(documents),
-  });
+    canPrepareTakeoff, canCreateEstimate: props.canCreateEstimate ?? false,
+  };
+  const steps = buildOverviewSteps(stepInput);
+  const reading = overviewReading(stepInput);
   const currentIndex = steps.findIndex((step) => step.state === "current" || step.state === "blocked");
-  const doneCount = steps.filter((step) => step.state === "done").length;
 
   const alertDecision = useDirectionAlertDecision();
   const { onTabChange } = props;
@@ -131,6 +157,8 @@ export function AffaireOverview(props: AffaireOverviewProps) {
 
   const stepRows: Step[] = steps.map((step, index) => {
     const reachable = step.state !== "upcoming" && step.href !== null;
+    // « à venir » is for the steps after the current one; one left behind it says its own words.
+    const ahead = step.state === "upcoming" && (currentIndex < 0 || index > currentIndex);
     return {
       id: step.id,
       title: step.title,
@@ -138,9 +166,11 @@ export function AffaireOverview(props: AffaireOverviewProps) {
       state: step.state,
       href: reachable ? step.href! : undefined,
       end: step.value ? <span className="typo-data">{step.value}</span>
-        : step.state === "upcoming" ? <span className="affaire-overview-later">à venir</span> : undefined,
+        : ahead ? <span className="affaire-overview-later">à venir</span>
+          : step.state === "skipped" ? <span className="affaire-overview-later">sans objet</span> : undefined,
       progress: step.progress,
-      content: index === currentIndex ? <CurrentStepContent step={step} props={props} journey={journey} /> : undefined,
+      content: index === currentIndex
+        ? <CurrentStepContent step={step} props={props} journey={journey} reading={reading} canPrepareTakeoff={canPrepareTakeoff} /> : undefined,
     };
   });
   const purchases = journey.showPurchases
@@ -159,7 +189,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
       <TabsContent value="avancement" keepMounted>
         <div className="affaire-overview-grid">
           <RegisterCard title="Du plan au prix" className="affaire-overview-steps"
-            fact={currentIndex >= 0 ? `Étape ${currentIndex + 1} sur ${steps.length}` : `${doneCount} étapes sur ${steps.length} faites`}>
+            fact={overviewStepsFact(steps)}>
             <Steps label="Du plan au prix" steps={stepRows} />
             {/* The study's tools (the estimate's base, the takeoffs), folded, whatever the step. */}
             <StudyTools>{props.studyContent}</StudyTools>

@@ -1,8 +1,10 @@
 /* The affaire's overview, as the validated board (« Papier & instruments », synthèse register): its tabs, then the
    steps and the pieces on the left, the total and the points to handle on the right. In the page's order (steps, total,
-   points, pieces) everything stacks in one column; the two columns start at the shell's 64rem. */
+   points, pieces) everything stacks in one column; the two columns start where the overview itself has the room for
+   them (a container query on its own width: the shell's rail and the affaire's column take their part of the screen
+   first, so a 1024 px screen leaves it one column). */
 
-.affaire-overview { gap: var(--space-6); }
+.affaire-overview { gap: var(--space-6); container: affaire-overview / inline-size; }
 
 /* The head's status line: the status tag, the scope, the remise date. */
 .affaire-overview-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); font-size: var(--font-size-sm); color: var(--foreground-secondary); }
@@ -17,7 +19,8 @@
 .affaire-overview-aside { grid-area: aside; display: flex; flex-direction: column; gap: var(--space-6); min-inline-size: 0; }
 .affaire-overview-pieces-slot { grid-area: pieces; min-inline-size: 0; }
 
-@media (width >= 64rem) {
+/* The steps keep 28rem at least beside the aside's 22.5rem: two columns from a 1280 px screen with the affaire's column, one at 1024 px. */
+@container affaire-overview (width >= 52rem) {
   /* The aside spans both rows: its extra height goes to the flexible second row, so the pieces follow the steps. */
   .affaire-overview-grid { grid-template-columns: minmax(0, 1fr) minmax(16rem, 22.5rem); grid-template-rows: auto 1fr; grid-template-areas: "steps aside" "pieces aside"; }
 }

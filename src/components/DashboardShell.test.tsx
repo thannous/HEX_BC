@@ -234,6 +234,7 @@ describe("the shell without a header", () => {
     const opener = screen.getByRole("button", { name: "Menu MergeOne" });
     const page = screen.getByRole("button", { name: "Action de la page" });
     fireEvent.pointerOver(opener, { pointerType: "mouse" });
+    fireEvent.pointerMove(opener, { pointerType: "mouse" });
     expect(opener).toHaveAttribute("aria-expanded", "false");
     // The rest the stylesheet asks before opening has passed.
     act(() => { vi.runOnlyPendingTimers(); });
@@ -247,6 +248,51 @@ describe("the shell without a header", () => {
     expect(opener).toHaveAttribute("aria-expanded", "true");
     // A second press closes it.
     fireEvent.click(opener);
+    expect(opener).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens nothing for a mouse the page rendered under until it moves, nor for one that came to press a control", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    renderShell("/dashboard", SIDEBAR_FROM + 4, <button type="button">Action de la page</button>);
+    const opener = screen.getByRole("button", { name: "Menu MergeOne" });
+    const account = screen.getByRole("button", { name: "Compte de Camille Fictive, CF" });
+    const page = screen.getByRole("button", { name: "Action de la page" });
+
+    // The page rendered under a resting mouse: the browser says it is over the rail, but it did not move there.
+    fireEvent.pointerOver(account, { pointerType: "mouse" });
+    act(() => { vi.runOnlyPendingTimers(); });
+    expect(opener).toHaveAttribute("aria-expanded", "false");
+
+    // The mouse came to press the account: the press is the account's, the menu stays as it was while the mouse rests
+    // there, even as it stirs.
+    fireEvent.pointerMove(account, { pointerType: "mouse" });
+    fireEvent.pointerDown(account, { pointerType: "mouse" });
+    fireEvent.pointerUp(account, { pointerType: "mouse" });
+    act(() => { vi.runOnlyPendingTimers(); });
+    fireEvent.pointerMove(account, { pointerType: "mouse" });
+    act(() => { vi.runOnlyPendingTimers(); });
+    expect(opener).toHaveAttribute("aria-expanded", "false");
+
+    // Once it left, a mouse moving back onto the rail and resting there opens it, as before.
+    fireEvent.pointerOut(account, { pointerType: "mouse", relatedTarget: page });
+    act(() => { vi.runOnlyPendingTimers(); });
+    fireEvent.pointerOut(page, { pointerType: "mouse", relatedTarget: account });
+    fireEvent.pointerMove(account, { pointerType: "mouse" });
+    expect(opener).toHaveAttribute("aria-expanded", "false");
+    act(() => { vi.runOnlyPendingTimers(); });
+    expect(opener).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("closes the menu the keyboard opened when the focus goes to the page, a mouse resting on the rail or not", async () => {
+    const user = userEvent.setup();
+    renderShell("/dashboard", SIDEBAR_FROM + 4, <button type="button">Action de la page</button>);
+    const rail = screen.getByRole("banner", { name: "MergeOne" });
+    const opener = within(rail).getByRole("button", { name: "Menu MergeOne" });
+    // A mouse rests on the rail without having moved there: it holds nothing open.
+    fireEvent.pointerOver(within(rail).getByRole("button", { name: "Recherche rapide" }), { pointerType: "mouse" });
+    while (!rail.contains(document.activeElement)) await user.tab();
+    expect(opener).toHaveAttribute("aria-expanded", "true");
+    act(() => screen.getByRole("button", { name: "Action de la page" }).focus());
     expect(opener).toHaveAttribute("aria-expanded", "false");
   });
 

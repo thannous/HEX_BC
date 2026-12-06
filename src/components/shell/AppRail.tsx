@@ -1,7 +1,7 @@
 "use client";
 
 import { PlusIcon, SearchIcon } from "lucide-react";
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Button } from "@/components/ui/button";
@@ -40,11 +40,15 @@ function cssDuration(element: Element, name: string) {
  * the wordmark leading home, the search, the analyses, the assistant and the « Menu » holding the rest).
  *
  * From 64rem the « M » opens the full menu over the page, the wordmark beside it and each control's label beside its
- * icon: a press on it (a mouse, a finger, a pencil, Enter or Space), a mouse resting on the rail, or Tab (Shift+Tab)
- * bringing the focus into it. A focus given back to one of its controls (a popup closed with Escape, a dialog closing)
- * or moved by a script opens nothing. Escape, a press outside, the focus leaving, the mouse leaving (when it opened it)
- * or following a link closes it. Every label is in the DOM at every width, so no control's name changes as the menu
- * opens; the state is the rail's alone.
+ * icon: a press on it (a mouse, a finger, a pencil, Enter or Space) pins it open; a mouse that moves onto the rail and
+ * rests there, or Tab (Shift+Tab) bringing the focus into it, open it while they stay. A pointer that was already
+ * resting there when the page rendered opens nothing until it moves, and a press on one of the rail's controls (the
+ * account, the analyses, a space) is that control's: it cancels a pending opening and opens nothing until the mouse
+ * leaves the rail. A focus given back to one of its controls (a popup closed with Escape, a dialog closing) or moved by
+ * a script opens nothing. Escape, a press outside, the focus going to the page (unless the mouse holds it open), the
+ * mouse leaving (when it opened it) or following a link closes it. Only a press on the « M » keeps it over the work.
+ * Every label is in the DOM at every width, so no control's name changes as the menu opens; the state is the rail's
+ * alone.
  *
  * The fold of the left columns (ColumnsFold) hides the rail with the sidebar from 64rem; it lives in the status band.
  */
@@ -78,8 +82,12 @@ export function AppRail({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState<Opened | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The opening a resting mouse asks, and the closing a leaving one does: each waits its delay.
+  const opening = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const hovering = useRef(false);
+  // A press on one of the rail's controls spends the mouse's opening until it leaves the rail.
+  const pressed = useRef(false);
   // Whether the member's last gesture was Tab (or Shift+Tab): only a focus that follows it is the keyboard walking into
   // the rail. A focus given back after Escape, after a press (a mouse, a finger, a pencil) or by a script is not.
   const tabbing = useRef(false);
@@ -92,7 +100,31 @@ export function AppRail({
     setOpened(null);
   }
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => {
+    clearTimeout(opening.current);
+    clearTimeout(closing.current);
+  }, []);
+  const cancelOpening = () => {
+    clearTimeout(opening.current);
+    opening.current = undefined;
+  };
+  const cancel = () => {
+    cancelOpening();
+    clearTimeout(closing.current);
+    closing.current = undefined;
+  };
+  /** The menu the mouse opened closes once the delay the stylesheet gives has passed; a mouse back on it cancels. */
+  const closeLater = useCallback((element: Element) => {
+    clearTimeout(closing.current);
+    closing.current = setTimeout(() => {
+      closing.current = undefined;
+      setOpened((current) => current === "pointer" ? null : current);
+    }, cssDuration(element, "--shell-rail-close-delay"));
+  }, []);
+  const cancelClosing = () => {
+    clearTimeout(closing.current);
+    closing.current = undefined;
+  };
 
   useEffect(() => {
     const key = (event: globalThis.KeyboardEvent) => { tabbing.current = event.key === "Tab"; };
@@ -119,13 +151,11 @@ export function AppRail({
     const observer = new MutationObserver(() => {
       if (popupOpen() || element.querySelector("[data-app-rail]")?.matches(":hover")) return;
       hovering.current = false;
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => setOpened((current) => current === "pointer" ? null : current),
-        cssDuration(element, "--shell-rail-close-delay"));
+      closeLater(element);
     });
     observer.observe(element, { subtree: true, attributes: true, attributeFilter: ["aria-expanded"] });
     return () => observer.disconnect();
-  }, [opened]);
+  }, [opened, closeLater]);
 
   // A press outside closes it, unless it lands in the popup the rail opened.
   useEffect(() => {
@@ -141,34 +171,52 @@ export function AppRail({
   }, [opened]);
 
   function pointerEnter(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType !== "mouse") return;
+    hovering.current = true;
+    // Back before the closing: it stays. Arriving opens nothing yet: a pointer the page rendered under is not a move.
+    cancelClosing();
+  }
+
+  function pointerMove(event: PointerEvent<HTMLElement>) {
     if (event.pointerType !== "mouse" || folded || !railShown()) return;
     hovering.current = true;
-    clearTimeout(timer.current);
-    if (opened) return;
+    cancelClosing();
+    if (opened || pressed.current || opening.current !== undefined) return;
     // A pointer crossing the rail on its way to the page opens nothing: it must rest there a moment.
-    timer.current = setTimeout(() => setOpened((current) => current ?? "pointer"),
-      cssDuration(event.currentTarget, "--shell-rail-open-delay"));
+    opening.current = setTimeout(() => {
+      opening.current = undefined;
+      setOpened((current) => current ?? "pointer");
+    }, cssDuration(event.currentTarget, "--shell-rail-open-delay"));
+  }
+
+  function pointerDown(event: PointerEvent<HTMLElement>) {
+    // A press on a control is that control's: the menu the mouse was about to open waits for it to leave. The « M »
+    // decides its own state (its click).
+    if (event.pointerType !== "mouse" || opened) return;
+    pressed.current = true;
+    cancelOpening();
   }
 
   function pointerLeave(event: PointerEvent<HTMLElement>) {
     if (event.pointerType !== "mouse") return;
     hovering.current = false;
-    clearTimeout(timer.current);
+    pressed.current = false;
+    cancelOpening();
     if (popupOpen()) return;
-    timer.current = setTimeout(() => setOpened((current) => current === "pointer" ? null : current),
-      cssDuration(event.currentTarget, "--shell-rail-close-delay"));
+    closeLater(event.currentTarget);
   }
 
   function focusEnter(event: FocusEvent<HTMLElement>) {
     // Only Tab walking in from outside the rail: a move within it, or a focus given back, keeps the state it has.
     if (!tabbing.current || inRail(event.relatedTarget) || folded || !railShown()) return;
-    clearTimeout(timer.current);
+    cancel();
     setOpened((current) => current ?? "focus");
   }
 
   function focusLeave(event: FocusEvent<HTMLElement>) {
     if (inRail(event.relatedTarget)) return;
-    if (!opened || hovering.current || popupOpen()) return;
+    // Only the mouse that opened the menu holds it while the focus goes: one resting there keeps nothing else open.
+    if (!opened || (opened === "pointer" && hovering.current) || popupOpen()) return;
     setOpened(null);
   }
 
@@ -176,7 +224,7 @@ export function AppRail({
     // Escape in a popup of the rail is the popup's; the focus stays on the control that had it.
     if (event.key !== "Escape" || !opened || event.defaultPrevented || !inRail(event.target) || popupOpen()) return;
     event.preventDefault();
-    clearTimeout(timer.current);
+    cancel();
     setOpened(null);
   }
 
@@ -186,6 +234,8 @@ export function AppRail({
       className={styles.railRoot}
       data-expanded={expanded || undefined}
       onPointerEnter={pointerEnter}
+      onPointerMove={pointerMove}
+      onPointerDown={pointerDown}
       onPointerLeave={pointerLeave}
       onFocus={focusEnter}
       onBlur={focusLeave}
@@ -208,7 +258,7 @@ export function AppRail({
             aria-controls={APP_RAIL_MENU_ID}
             aria-label="Menu MergeOne"
             onClick={() => {
-              clearTimeout(timer.current);
+              cancel();
               // Resting on the « M » opens the menu before the click lands: that click pins it rather than closing it.
               // Pinned, it no longer closes when the mouse leaves; a second press closes it.
               setOpened(opened === "pointer" ? "press" : expanded ? null : "press");

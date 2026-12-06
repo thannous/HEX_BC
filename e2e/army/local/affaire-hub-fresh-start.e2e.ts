@@ -68,12 +68,17 @@ async function readHub(ui: Ui, projectId: string) {
     await expect(link).toHaveAttribute("aria-current", "page");
   };
   /** The cards of these titles shown now, each once (« ×n » when shown twice, so the exact expectation fails). The
-   *  overview's pilotage and the workbench's opening of an empty view title themselves like a card: neither answers. */
+   *  overview's « Avancement » (its own « Points à traiter ») and the workbench's opening of an empty view title
+   *  themselves like a card: neither answers. */
   const shownCards = (titles: string[]) => titles.flatMap((title) => {
     const text = (node: Element | null | undefined) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
     const notACard = ["Suivi du dossier", "Préparation de la remise"];
+    const inOverview = (node: Element) => {
+      const panel = node.closest("[role='tabpanel']");
+      return text(panel && document.getElementById(panel.getAttribute("aria-labelledby") ?? "")) === "Avancement";
+    };
     const count = Array.from(document.querySelectorAll("h2")).filter((node) => text(node) === title && node.checkVisibility()
-      && node.id !== "affaire-pilotage-points" && !notACard.includes(node.closest("section")?.getAttribute("aria-label") ?? "")).length;
+      && !inOverview(node) && !notACard.includes(node.closest("section")?.getAttribute("aria-label") ?? "")).length;
     return count === 0 ? [] : count === 1 ? [title] : [`${title} ×${count}`];
   });
   await openView("Chiffrage");

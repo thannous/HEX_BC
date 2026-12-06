@@ -31,8 +31,9 @@ export type AffaireOverviewHead = {
   scope: string | null;
   /** The remise date the dossier states. */
   deadline: string | null;
-  /** The current estimate, or the creation of the first one. */
-  estimateHref: string;
+  /** « Ouvrir le chiffrage » (the current version), « Créer le chiffrage » (the first one, for a member who may create
+   *  it), or nothing. */
+  estimate: { label: string; href: string } | null;
   /** Opens the dossier's drawer on its upload; absent when the member cannot add pieces. */
   onAddDocuments?: () => void;
 };
@@ -50,7 +51,7 @@ function OverviewStatusLine({ head }: { head: AffaireOverviewHead }) {
 function OverviewActions({ head }: { head: AffaireOverviewHead }) {
   return <>
     {head.onAddDocuments ? <Button variant="outline" size="lg" onClick={head.onAddDocuments}><Plus aria-hidden="true" />Ajouter des pièces</Button> : null}
-    <Link href={head.estimateHref} className={buttonVariants({ variant: "primary", size: "lg" })}>Ouvrir le chiffrage</Link>
+    {head.estimate ? <Link href={head.estimate.href} className={buttonVariants({ variant: "primary", size: "lg" })}>{head.estimate.label}</Link> : null}
   </>;
 }
 

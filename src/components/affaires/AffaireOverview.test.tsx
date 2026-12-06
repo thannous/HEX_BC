@@ -11,9 +11,10 @@ import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-ser
 import type { AffaireHubTimelineResult } from "@/lib/affaires/server";
 import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
 
+// The application's link, which follows an address through the router (the page and the shell kept, no reload).
 vi.mock("@/components/navigation/NavigationFeedback", () => ({
   NavigationLink: ({ prefetch, ...props }: React.ComponentProps<"a"> & { prefetch?: boolean }) => (
-    <a data-prefetch={String(prefetch)} {...props} />
+    <a data-prefetch={String(prefetch)} data-navigation="router" {...props} />
   ),
 }));
 vi.mock("@/app/dashboard/_actions/direction", () => ({ updateDirectionAlertStatusAction: vi.fn() }));
@@ -21,7 +22,8 @@ vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ succ
 vi.mock("./AffaireFinishLineActions", () => ({ AffaireFinishLineActions: () => null }));
 vi.mock("./AffaireOrderDraftsPanel", () => ({ AffaireOrderDraftsPanel: () => null }));
 
-import { AffaireOverview } from "./AffaireOverview";
+import { AffaireOverview, type AffaireOverviewProps } from "./AffaireOverview";
+import { overviewEstimateAction, overviewStepsFact } from "./AffaireOverview.model";
 import { ControlledOverview, OVERVIEW_PROJECT as PROJECT, overviewProps } from "./AffaireOverview.test-utils";
 
 const HUB = `/dashboard/affaires/${PROJECT}`;
@@ -89,6 +91,8 @@ const VERSIONS: AffaireHubTimelineResult = {
 };
 
 const steps = () => within(screen.getByRole("list", { name: "Du plan au prix" })).getAllByRole("listitem");
+/** The step said current: its item, or its row when the row is a link. */
+const isCurrent = (step: HTMLElement) => step.getAttribute("aria-current") === "step" || step.querySelector("[aria-current='step']") !== null;
 
 describe("the affaire's overview, from the plan to the price", () => {
   it("leads a new affaire to its pieces, its later steps muted and its total still to come", async () => {
@@ -168,8 +172,9 @@ describe("the points to handle", () => {
     // Its source opens the piece; its place in the register is one link away.
     expect(within(items[0]).getByRole("link", { name: "Plan RDC fictif.pdf" }))
       .toHaveAttribute("href", `${HUB}?view=overview&intakeDocument=doc-plan#intake`);
-    expect(within(items[0]).getByRole("link", { name: "Dans le registre" }))
-      .toHaveAttribute("href", `${HUB}?registerStatus=open&registerSeverity=critical&registerFocus=entry-blocking#register`);
+    const inRegister = within(items[0]).getByRole("link", { name: "Dans le registre" });
+    expect(inRegister).toHaveAttribute("href", `${HUB}?registerStatus=open&registerSeverity=critical&registerFocus=entry-blocking#register`);
+    expect(inRegister).toHaveAttribute("data-navigation", "router");
     expect(within(items[1]).getByText("À noter")).toBeVisible();
     expect(within(card).getByRole("link", { name: "Ouvrir le registre" })).toHaveAttribute("href", `${HUB}?view=register`);
   });
@@ -220,8 +225,9 @@ describe("the dossier's pieces", () => {
 describe("the overview's tabs", () => {
   it("switches in place between progress, activity and versions, by pointer or by keyboard", async () => {
     const onTabChange = vi.fn();
+    const classified = { documents: [{ ...PLAN, classificationUpdatedAt: "2026-12-03T08:00:00.000Z" }, CCTP], missingPieces: [], briefDraft: BRIEF } as never;
     render(<ControlledOverview {...overviewProps({
-      onTabChange, intakeWorkspace: WORKSPACE, versions: VERSIONS, versionsCount: 2, registerEntries: ENTRIES,
+      onTabChange, intakeWorkspace: classified, versions: VERSIONS, versionsCount: 2, registerEntries: ENTRIES,
       registerTimeline: [{ id: "event-1", entryId: "entry-blocking", eventType: "created", entryKind: "missing_piece", entryText: "Échelle absente sur le sous-sol",
         scopeLabel: "Dossier", actorUserId: null, actorUserName: null, comment: null, beforeStatus: null, afterStatus: "open", createdAt: "2026-12-04T12:00:00.000Z" }],
     })} />);
@@ -231,11 +237,19 @@ describe("the overview's tabs", () => {
 
     await userEvent.click(within(tabs).getByRole("tab", { name: "Activité" }));
     expect(onTabChange).toHaveBeenLastCalledWith("activite");
-    const activity = screen.getByRole("table", { name: "Activité de l’affaire" });
+    // The recent events the page read (each source's latest), not the whole history.
+    const activity = screen.getByRole("table", { name: "Activité récente" });
     const rows = within(activity).getAllByRole("row").slice(1);
     // Most recent first: the V2, the register's event, the brief confirmed then prepared, the V1.
     expect(rows[0]).toHaveTextContent("Version V2 créée");
-    expect(within(rows[0]).getByRole("link", { name: "Version V2 créée" })).toHaveAttribute("href", "/dashboard/estimates/version-2");
+    const v2Event = within(rows[0]).getByRole("link", { name: "Version V2 créée" });
+    expect(v2Event).toHaveAttribute("href", "/dashboard/estimates/version-2");
+    expect(v2Event).toHaveAttribute("data-navigation", "router");
+    // A piece opens in the drawer over this very tab, which stays once it closes.
+    expect(within(activity).getByRole("link", { name: "Pièce classée : Plans" }))
+      .toHaveAttribute("href", `${HUB}?view=overview&tab=activite&intakeDocument=doc-plan#intake`);
+    // An anchor of the page stays a plain link, for the page to hear its hash.
+    expect(within(rows[2]).getByRole("link", { name: "Brief confirmé" })).not.toHaveAttribute("data-navigation");
     expect(rows[1]).toHaveTextContent("Entrée créée");
     expect(rows[2]).toHaveTextContent("Brief confirmé");
     expect(rows.at(-1)).toHaveTextContent("Version V1 créée");
@@ -249,6 +263,7 @@ describe("the overview's tabs", () => {
     const versions = screen.getByRole("table", { name: "Versions du devis" });
     const v2 = within(versions).getByRole("row", { name: /V2/ });
     expect(within(v2).getByRole("link", { name: /V2/ })).toHaveAttribute("href", "/dashboard/estimates/version-2");
+    expect(within(v2).getByRole("link", { name: /V2/ })).toHaveAttribute("data-navigation", "router");
     expect(v2).toHaveTextContent("Brouillon");
     expect(v2).toHaveTextContent(/1\s418,44\s€/);
     expect(within(versions).getByRole("row", { name: /V1/ })).toHaveTextContent("Envoyé");
@@ -260,19 +275,167 @@ describe("the overview's tabs", () => {
     expect(screen.getByRole("table", { name: "Versions du devis" })).toBeVisible();
   });
 
-  it("lays the board's two columns out from the stylesheet's breakpoint, in reading order below it", () => {
+  it("lays the board's two columns out from the overview's own width, in reading order below it", () => {
     render(<AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE })} />);
     const order = [...document.querySelectorAll("section[aria-label], section[aria-labelledby]")]
       .map((element) => element.getAttribute("aria-label") ?? document.getElementById(element.getAttribute("aria-labelledby")!)?.textContent)
       .filter((name) => ["Du plan au prix", "Total HT", "Points à traiter", "Pièces"].includes(name ?? ""));
     expect(order).toEqual(["Du plan au prix", "Total HT", "Points à traiter", "Pièces"]);
     const sheet = postcss.parse(readFileSync(join(process.cwd(), "src/components/affaires/AffaireOverview.css"), "utf8"));
+    // The overview is the container its columns answer to: the shell's rail and the affaire's column take their part of
+    // the screen first.
+    const containers: string[] = [];
+    sheet.walkDecls("container", (declaration) => { containers.push(`${(declaration.parent as postcss.Rule).selector} ${declaration.value}`); });
+    const [, name] = /^\.affaire-overview (\S+) \/ inline-size$/.exec(containers.find((line) => line.startsWith(".affaire-overview ")) ?? "") ?? [];
+    expect(name).toBeTruthy();
     const columns: string[] = [];
-    sheet.walkAtRules("media", (media) => media.walkDecls("grid-template-areas", (declaration) => {
-      if ((declaration.parent as postcss.Rule).selector === ".affaire-overview-grid") columns.push(`${media.params} ${declaration.value}`);
+    sheet.walkAtRules(/^(media|container)$/, (rule) => rule.walkDecls("grid-template-areas", (declaration) => {
+      if ((declaration.parent as postcss.Rule).selector === ".affaire-overview-grid") columns.push(`@${rule.name} ${rule.params} ${declaration.value}`);
     }));
-    // One breakpoint, where the steps and the pieces take the first column and the total and the points the second.
+    // One threshold, on the overview's own width, where the steps and the pieces take the first column and the total
+    // and the points the second.
     expect(columns).toHaveLength(1);
-    expect(columns[0]).toMatch(/^\(width >= \d+(\.\d+)?rem\) "steps aside" "pieces aside"$/);
+    expect(columns[0]).toMatch(new RegExp(`^@container ${name} \\(width >= \\d+(\\.\\d+)?rem\\) "steps aside" "pieces aside"$`));
+  });
+});
+
+describe("the plan reading, as the takeoff zone says it", () => {
+  type Request = NonNullable<AffaireTakeoffZoneData["request"]>;
+  type Job = Request["jobs"][number];
+  const job = (status: Job["status"], overrides: Partial<Job> = {}): Job => ({
+    id: `job-${status}`, name: "Plan RDC fictif.pdf", status, statusLabel: status, failure: null, reviewHref: null,
+    createdAt: "2026-12-04T09:05:00.000Z", finishedAt: null, ...overrides,
+  });
+  const zoneWith = (request: Partial<Request> | null, overrides: Partial<AffaireTakeoffZoneData> = {}) => ({
+    ...ZONE, ...overrides, request: request ? { ...ZONE.request!, admittedAt: null, jobs: [], units: { expected: null, succeeded: 0, failed: 0, canceled: 0 }, ...request } : null,
+  }) as AffaireTakeoffZoneData;
+  // The plans' summary still says an older analysis ended: the zone, read live, speaks first.
+  const OLD_SUMMARY = { ...PLANS, latestJob: { ...PLANS.latestJob, status: "completed" as const } };
+  const renderReading = (takeoffZone: AffaireTakeoffZoneData, overrides: Partial<AffaireOverviewProps> = {}) =>
+    render(<AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, plansSummary: OLD_SUMMARY, takeoffZone, takeoffEnabled: true, ...overrides })} />);
+  const card = () => screen.getByRole("region", { name: "Du plan au prix" });
+  const currentStep = () => steps().find(isCurrent);
+
+  it("reads an admitted request without an analysis yet as a reading in progress, whatever an older one said", () => {
+    renderReading(zoneWith({ state: "admitted", admittedAt: "2026-12-04T09:05:00.000Z", units: { expected: 2, succeeded: 0, failed: 0, canceled: 0 } }));
+    expect(within(card()).getByText("Étape 4 sur 7")).toBeVisible();
+    expect(currentStep()).toHaveTextContent("Lecture des plans");
+    expect(card()).not.toHaveTextContent("Lecture terminée");
+    expect(within(card()).getByRole("link", { name: "Suivre la lecture" })).toBeVisible();
+  });
+
+  it("keeps the preparation current, in words, while a request is being checked or waits for its dossier", () => {
+    const { unmount } = renderReading(zoneWith({ state: "evaluating" }));
+    expect(currentStep()).toHaveTextContent("Préparation du métré");
+    expect(currentStep()).toHaveTextContent("En attente : Dossier confirmé : le Mac connecté vérifie les plans avant de lancer l’analyse détaillée.");
+    expect(within(card()).getByText("Lecture en attente")).toBeVisible();
+    expect(steps()[3]).not.toHaveTextContent("Lecture terminée");
+    expect(within(card()).getByText("Étape 3 sur 7")).toBeVisible();
+    unmount();
+
+    renderReading(zoneWith({ state: "not_eligible", reason: "DOSSIER_PROCESSING" }));
+    expect(currentStep()).toHaveTextContent(/Préparation du métré.*En attente :/);
+    expect(steps()[2]).not.toHaveTextContent("Lecture terminée");
+  });
+
+  it("stops at the preparation, its content shown, when the request needs a gesture to start", () => {
+    renderReading(zoneWith({ state: "blocked", reason: "MANDATE_REQUIRED" }));
+    expect(currentStep()).toHaveTextContent("Préparation du métré");
+    expect(within(card()).getByText("Lecture non démarrée")).toBeVisible();
+    expect(within(card()).getByText("Étape 3 sur 7")).toBeVisible();
+  });
+
+  it.each([
+    ["failed", { outcome: "failure", jobs: [job("action_required", { failure: "Plan illisible" })] }, /L’analyse s’est arrêtée : Plan illisible/],
+    ["cancelled", { outcome: "canceled", jobs: [] }, /Analyse annulée/],
+  ] as Array<[string, Partial<Request>, RegExp]>)("stops the reading, the step current and its content shown, when the request %s", (_, request, words) => {
+    renderReading(zoneWith({ state: "closed", closedAt: "2026-12-04T10:00:00.000Z", ...request }));
+    expect(currentStep()).toHaveTextContent("Lecture des plans");
+    expect(currentStep()).toHaveTextContent(words);
+    expect(within(card()).getByText("Lecture arrêtée")).toBeVisible();
+    expect(within(card()).getByRole("link", { name: "Ouvrir le métré" })).toHaveAttribute("href", `${HUB}?view=takeoff`);
+    // Never « done »: the preparation is, the reading is not.
+    expect(card()).not.toHaveTextContent("Lecture terminée");
+    expect(within(card()).getByText("Étape 4 sur 7")).toBeVisible();
+  });
+
+  it("ends the reading only when its request closed with its plans read, and goes on to the review", () => {
+    renderReading(zoneWith({ state: "closed", outcome: "success", closedAt: "2026-12-04T10:00:00.000Z",
+      jobs: [job("review_required", { finishedAt: "2026-12-04T10:00:00.000Z" })] }), { plansSummary: PLANS });
+    expect(steps()[3]).toHaveTextContent("Terminée le 4 déc.");
+    expect(currentStep()).toHaveTextContent("Revue des quantités");
+  });
+
+  it("reads a request another replaced as nothing: the preparation is to do", () => {
+    renderReading(zoneWith({ state: "superseded" }), { plansSummary: PLANS && { ...PLANS, latestJob: null } });
+    expect(currentStep()).toHaveTextContent("Préparation du métré");
+    expect(within(card()).getByRole("link", { name: "Préparer le métré" })).toHaveAttribute("href", `${HUB}?view=takeoff&metreOptions=1#metre`);
+  });
+});
+
+describe("what the overview offers each member", () => {
+  const NO_READING = { ...PLANS, latestJob: null };
+  const NEVER_LAUNCHED = { ...ZONE, request: null } as AffaireTakeoffZoneData;
+
+  it("offers the preparation only to a member the takeoff zone lets launch it, never in a director's review", () => {
+    const props = { intakeWorkspace: WORKSPACE, plansSummary: NO_READING, takeoffEnabled: true };
+    const { unmount } = render(<AffaireOverview {...overviewProps({ ...props, takeoffZone: { ...NEVER_LAUNCHED, canOperate: false } })} />);
+    const card = screen.getByRole("region", { name: "Du plan au prix" });
+    expect(within(card).getByText("Étape 3 sur 7")).toBeVisible();
+    expect(within(card).queryByRole("link", { name: "Préparer le métré" })).toBeNull();
+    expect(within(card).queryByRole("link", { name: "3. Préparation du métré" })).toBeNull();
+    expect(within(card).getByText(/Les plans attendent leur préparation/)).toBeVisible();
+    unmount();
+
+    render(<AffaireOverview {...overviewProps({ ...props, takeoffZone: NEVER_LAUNCHED, readOnlyReview: true })} />);
+    expect(screen.queryByRole("link", { name: "Préparer le métré" })).toBeNull();
+  });
+
+  it("leads the chiffrage step to the estimate's creation only for a member who may create one", () => {
+    const { unmount } = render(<AffaireOverview {...overviewProps({ currentVersion: null, intakeWorkspace: WORKSPACE })} />);
+    expect(screen.queryByRole("link", { name: "6. Chiffrage" })).toBeNull();
+    unmount();
+    render(<AffaireOverview {...overviewProps({ currentVersion: null, intakeWorkspace: WORKSPACE, canCreateEstimate: true })} />);
+    expect(screen.getByRole("link", { name: "6. Chiffrage" })).toHaveAttribute("href", `/dashboard/estimates/new?projectId=${PROJECT}`);
+  });
+
+  it("opens the current version for whoever reads it, and offers its creation only to a member who may create one", () => {
+    const version = { id: "version-1", status: "sent" as const };
+    expect(overviewEstimateAction(PROJECT, version, false)).toEqual({ label: "Ouvrir le chiffrage", href: "/dashboard/estimates/version-1" });
+    expect(overviewEstimateAction(PROJECT, null, false)).toBeNull();
+    expect(overviewEstimateAction(PROJECT, null, true)).toEqual({ label: "Créer le chiffrage", href: `/dashboard/estimates/new?projectId=${PROJECT}` });
+  });
+});
+
+describe("steps the work passed by", () => {
+  it("says « sans objet » and why for the takeoff an affaire never used, and reads an accepted remise done", () => {
+    render(<AffaireOverview {...overviewProps({
+      intakeWorkspace: WORKSPACE, takeoffEnabled: false, lineCount: 3, totalHtCents: 120_000,
+      currentVersion: { id: "version-1", status: "accepted", versionNumber: 1 },
+    })} />);
+    const card = screen.getByRole("region", { name: "Du plan au prix" });
+    for (const index of [2, 3, 4]) {
+      expect(within(steps()[index]).getByText("sans objet")).toBeVisible();
+      expect(within(steps()[index]).queryByText("à venir")).toBeNull();
+    }
+    expect(steps()[2]).toHaveTextContent("Métré non utilisé pour cette affaire");
+    // Done wins over current: no step is current once the client accepted.
+    expect(steps().some(isCurrent)).toBe(false);
+    expect(within(card).getByText("4 étapes sur 4 faites, 3 sans objet")).toBeVisible();
+  });
+
+  it("passes by the dossier and the takeoff of an affaire priced by hand without either", () => {
+    render(<AffaireOverview {...overviewProps({ takeoffEnabled: true, lineCount: 2, totalHtCents: 50_000 })} />);
+    expect(steps()[0]).toHaveTextContent("Chiffrée sans dossier");
+    expect(steps()[2]).toHaveTextContent("Aucun plan au dossier");
+    expect(within(steps()[6]).queryByText("à venir")).toBeNull();
+    expect(screen.getByText("Étape 7 sur 7")).toBeVisible();
+  });
+
+  it("counts the steps done in words that agree with the count", () => {
+    const states = (...list: Array<"done" | "upcoming" | "skipped">) => list.map((state) => ({ state }));
+    expect(overviewStepsFact(states("upcoming", "upcoming"))).toBe("0 étape sur 2 faite");
+    expect(overviewStepsFact(states("done", "upcoming", "skipped"))).toBe("1 étape sur 2 faite, 1 sans objet");
+    expect(overviewStepsFact(states("done", "done", "done"))).toBe("3 étapes sur 3 faites");
   });
 });

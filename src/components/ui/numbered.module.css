@@ -46,6 +46,11 @@
   border-color: var(--danger-border);
 }
 
+/* A step the work passed by (sans objet): a dashed ring, so it never reads as one still to come. */
+.marker[data-state="skipped"] {
+  border-style: dashed;
+}
+
 /* ---------- steps ---------- */
 
 .step {
@@ -74,7 +79,7 @@
   text-decoration: none;
 }
 
-.step[data-state="current"] > .header {
+.step:is([data-state="current"], [data-state="blocked"]) > .header {
   background: var(--background);
 }
 
@@ -104,8 +109,8 @@
   font-weight: var(--font-weight-medium);
 }
 
-/* A step still ahead reads quieter, as the board's last steps. */
-.step[data-state="upcoming"] .title {
+/* A step still ahead, or one the work passed by, reads quieter, as the board's last steps. */
+.step:is([data-state="upcoming"], [data-state="skipped"]) .title {
   color: var(--muted-foreground);
 }
 
