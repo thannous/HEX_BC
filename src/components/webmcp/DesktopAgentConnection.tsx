@@ -27,6 +27,9 @@ export function DesktopAgentConnection({ scope }: { scope: string }) {
     const lifetime = new AbortController();
     pageLifetime.current = lifetime;
     setActive(false);
+    setConnecting(false);
+    setCode("");
+    setOpen(false);
     setMessage("");
     return () => {
       lifetime.abort();
@@ -49,13 +52,22 @@ export function DesktopAgentConnection({ scope }: { scope: string }) {
       );
       return;
     }
+    disconnect();
+    const controller = new AbortController();
+    session.current = controller;
     setConnecting(true);
     try {
       const dir = await pick.call(window, { mode: "readwrite" });
       const { claimDesktopSession, readDesktopMessage, writeDesktopMessage } =
         await import("@/lib/webmcp/desktop-files");
       const handshake = await readDesktopMessage(dir, "mergeone-session.json");
-      if (!lifetime || lifetime.signal.aborted || requestedPage !== window.location.href || sheetChanged())
+      if (
+        controller.signal.aborted ||
+        !lifetime ||
+        lifetime.signal.aborted ||
+        requestedPage !== window.location.href ||
+        sheetChanged()
+      )
         return;
       if (
         handshake.protocol !== 2 ||
@@ -66,9 +78,6 @@ export function DesktopAgentConnection({ scope }: { scope: string }) {
         handshake.expires > Date.now() + 30 * 60_000
       )
         throw new Error("Dossier ou code d’appairage invalide.");
-      disconnect();
-      const controller = new AbortController();
-      session.current = controller;
       let last = "";
       const stop = () =>
         controller.signal.aborted ||
@@ -147,10 +156,15 @@ export function DesktopAgentConnection({ scope }: { scope: string }) {
       };
       void handle();
     } catch (e) {
-      if (lifetime && !lifetime.signal.aborted && !(e instanceof DOMException && e.name === "AbortError"))
+      if (
+        !controller.signal.aborted &&
+        lifetime &&
+        !lifetime.signal.aborted &&
+        !(e instanceof DOMException && e.name === "AbortError")
+      )
         setMessage(e instanceof Error ? e.message : "Liaison impossible.");
     } finally {
-      if (!lifetime?.signal.aborted) setConnecting(false);
+      if (!lifetime?.signal.aborted && session.current === controller) setConnecting(false);
     }
   }
   return (
@@ -158,7 +172,16 @@ export function DesktopAgentConnection({ scope }: { scope: string }) {
       <Button size="xs" variant="ghost" onClick={() => setOpen(true)}>
         {active ? "Agent connecté" : "Agent du poste"}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next && connecting) {
+            disconnect();
+            setConnecting(false);
+          }
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Agent du poste</DialogTitle>

@@ -40,6 +40,13 @@ const identity = (s: string) => s;
 let browserDictionary: Dictionary = {};
 const lookup = (messages: Dictionary, value: string) => {
   const key = value.replace(/\s+/gu, " ").trim();
+  // The number was already converted by the measuring tool. Its physical unit must stay attached to it.
+  if (
+    /^[\s/()±·:.,+\-]*(?:mm[²³]?|cm[²³]?|dm[²³]?|km[²³]?|m[²³]?|ml|kg|kWh|kW|kVA|Pa|kPa|MPa|mL|L|h|min|s|°C|kN|u)[\s/()±·:.,+\-]*$/u.test(
+      key,
+    )
+  )
+    return value;
   return Object.hasOwn(messages, key) && typeof messages[key] === "string" ? messages[key] : value;
 };
 /** For literal feedback created by a client-side action, outside a React render. */

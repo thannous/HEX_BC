@@ -5,10 +5,39 @@ import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { DesktopAgentConnection } from "./DesktopAgentConnection";
 import { writeDesktopMessage } from "@/lib/webmcp/desktop-files";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/plans" }));
+const route = vi.hoisted(() => ({ path: "/plans" }));
+vi.mock("next/navigation", () => ({ usePathname: () => route.path }));
 afterEach(() => {
+  route.path = "/plans";
   cleanup();
   vi.unstubAllGlobals();
+});
+
+it("allows pairing on the next page while the old directory picker is still pending", async () => {
+  let dismiss!: () => void;
+  const picker = vi.fn(
+    () =>
+      new Promise<never>((_, reject) => {
+        dismiss = () => reject(new DOMException("Cancelled", "AbortError"));
+      }),
+  );
+  vi.stubGlobal("showDirectoryPicker", picker);
+  const view = render(<DesktopAgentConnection scope="tenant/personne" />);
+  const open = () => fireEvent.click(screen.getByRole("button", { name: "Agent du poste" }));
+  const enterCode = () =>
+    fireEvent.change(screen.getByLabelText("Code d’appairage"), { target: { value: "ARMY-12345" } });
+  const authorize = () => screen.getByRole("button", { name: "Autoriser la lecture de cet écran" });
+  open();
+  enterCode();
+  fireEvent.click(authorize());
+  expect(authorize()).toBeDisabled();
+  route.path = "/devis";
+  view.rerender(<DesktopAgentConnection scope="tenant/personne" />);
+  open();
+  enterCode();
+  expect(authorize()).toBeEnabled();
+  await act(async () => dismiss());
+  expect(authorize()).toBeEnabled();
 });
 
 it("closes a pairing when a different sheet registers the same tool during an outstanding read", async () => {

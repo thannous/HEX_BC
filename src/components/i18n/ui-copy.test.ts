@@ -35,6 +35,9 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
       keys.filter((key) => !dict[key]?.trim() || (dict[key].includes("⁇") && !key.includes("⁇"))),
       locale,
     ).toEqual([]);
+    for (const symbol of ["m", "mm", "mm (", "m²", "/h)"]) expect(dict[symbol], locale).toBe(symbol);
+    expect(dict["PU HT :"], locale).toBe(dict["PU HT"] + " :");
+    expect(dict["Prix unitaire HT (EUR)"], locale).toBe(dict["Prix unitaire HT"] + " (EUR)");
   }
 });
 it("marks interface literals, preserving entered data, scripts, submission values and render callbacks", () => {
