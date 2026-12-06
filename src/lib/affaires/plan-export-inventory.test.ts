@@ -47,7 +47,7 @@ describe("plan export originals", () => {
     expect(reconcilePlanSelection(groups, paths)).toEqual([]);
     expect(reconcilePlanSelection(applyPlanFolderChoices(groups, new Set(paths)), paths)).toEqual(paths);
   });
-  it("requires a fresh choice in any group merged by a register edit", () => {
+  it("keeps revision hints on their own sheet and validates split deposits using only declared identities", () => {
     const paths = ["Plan.pdf", "Plan.dwg", "Plan.dxf"];
     const plans = paths.map(path => ({ path }));
     const facts = new Map([
@@ -55,9 +55,14 @@ describe("plan export originals", () => {
       [paths[1], { sheetNumber: "S-1", declaredRevision: "A" }],
       [paths[2], { sheetNumber: "S-2", declaredRevision: "B" }],
     ]);
+    expect(reconcilePlanSelection(groupPlanRepresentations(plans, facts), paths)).toEqual([paths[2]]);
+    expect(reconcilePlanSelection(groupPlanRepresentations(plans.slice(0, 2), facts, "deposit"), paths.slice(0, 2))).toEqual(paths.slice(0, 2));
+    facts.set(paths[0], { sheetNumber: "S-1", declaredRevision: "B" });
     expect(reconcilePlanSelection(groupPlanRepresentations(plans, facts), paths)).toEqual(paths);
+    facts.set(paths[0], { sheetNumber: "S-1", declaredRevision: "A" });
     facts.set(paths[2], { sheetNumber: "S-2", declaredRevision: "A" });
     expect(reconcilePlanSelection(groupPlanRepresentations(plans, facts), paths)).toEqual([paths[2]]);
+    expect(reconcilePlanSelection(groupPlanRepresentations(plans.slice(0, 2), facts, "deposit"), paths.slice(0, 2))).toEqual([]);
   });
   it("rejects ambiguous paths and limits the entire delivery including unselected files", async () => {
     await expect(inspectPlanExport([drawing("DCE/a.pdf"), drawing("DCE/A.pdf")])).rejects.toThrow(/plusieurs fois/);

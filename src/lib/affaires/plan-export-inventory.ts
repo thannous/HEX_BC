@@ -61,16 +61,19 @@ export const planExportFolder = (path: string) => path.split("/").slice(0, -1)
   .filter(part => !/^(?:pdf|dwg|dxf|cad|cao)$/i.test(part)).join("/").normalize("NFC").toLowerCase();
 
 /** Present alternative formats together. Identically named files of the same format remain individually selectable. */
-export function groupPlanRepresentations<T extends { path: string }>(drawings: T[], metadata: ReadonlyMap<string, { sheetNumber?: string; declaredRevision?: string }>) {
+export function groupPlanRepresentations<T extends { path: string }>(drawings: T[], metadata: ReadonlyMap<string, { sheetNumber?: string; declaredRevision?: string }>, mode: "inventory" | "deposit" = "inventory") {
   const normalize = (value: string) => value.normalize("NFC").toLowerCase();
-  const hints = new Map<string, { numbers: Set<string>; revisions: Set<string> }>();
+  const numbers = new Map<string, Set<string>>();
+  const revisions = new Map<string, Set<string>>();
   const stemOf = (path: string) => normalize(path.split("/").at(-1)!.replace(/\.[^.]+$/, ""));
-  for (const [path, row] of metadata) {
+  function remember(index: Map<string, Set<string>>, key: string, value: string) {
+    const known = index.get(key);
+    if (known) known.add(normalize(value)); else index.set(key, new Set([normalize(value)]));
+  }
+  if (mode === "inventory") for (const [path, row] of metadata) {
     const stem = JSON.stringify([planExportFolder(path), stemOf(path)]);
-    const hint = hints.get(stem) ?? { numbers: new Set<string>(), revisions: new Set<string>() };
-    if (row.sheetNumber) hint.numbers.add(normalize(row.sheetNumber));
-    if (row.declaredRevision) hint.revisions.add(normalize(row.declaredRevision));
-    hints.set(stem, hint);
+    if (row.sheetNumber) remember(numbers, stem, row.sheetNumber);
+    if (row.declaredRevision) remember(revisions, JSON.stringify([stem, normalize(row.sheetNumber ?? "")]), row.declaredRevision);
   }
   const unique = (values?: Set<string>) => values?.size === 1 ? values.values().next().value : undefined;
   const groups = new Map<string, T[]>();
@@ -78,10 +81,14 @@ export function groupPlanRepresentations<T extends { path: string }>(drawings: T
     const row = metadata.get(drawing.path);
     const stem = stemOf(drawing.path);
     const scope = planExportFolder(drawing.path);
-    const hint = hints.get(JSON.stringify([scope, stem]));
-    const number = row?.sheetNumber || unique(hint?.numbers);
-    const revision = row?.declaredRevision || unique(hint?.revisions);
-    const key = normalize(JSON.stringify([number && revision ? null : scope, number || stem, revision || ""]));
+    const base = JSON.stringify([scope, stem]);
+    const number = row?.sheetNumber || unique(numbers.get(base));
+    const revision = row?.declaredRevision || unique(revisions.get(JSON.stringify([base, normalize(number ?? "")])));
+    // A multipart request may contain just one batch of the reviewed inventory.
+    // Only fully declared sheet identities or wholly unnamed local alternatives can be verified again from that batch.
+    const partial = mode === "deposit" && Boolean(number) !== Boolean(revision);
+    const key = partial ? JSON.stringify(["partial", drawing.path]) :
+      normalize(JSON.stringify([number && revision ? null : scope, number || stem, revision || ""]));
     const group = groups.get(key) ?? [];
     group.push(drawing);
     groups.set(key, group);

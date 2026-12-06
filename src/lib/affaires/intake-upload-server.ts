@@ -92,7 +92,7 @@ function readPlanOrigins(form: FormData, files: File[]) {
     paths.add(path.toLowerCase());
   }
   const drawings = result.data.map(origin => ({ path: origin.relativePath, ...origin }));
-  const groups = groupPlanRepresentations(drawings, new Map(drawings.map(file => [file.path, file])));
+  const groups = groupPlanRepresentations(drawings, new Map(drawings.map(file => [file.path, file])), "deposit");
   const distinct = new Set(drawings.filter(file => file.distinctByFolder).map(file => file.path));
   if (applyPlanFolderChoices(groups, distinct).some(group => group.length > 1)) {
     throw badRequest("Choisissez une représentation par feuille avant le dépôt.");
