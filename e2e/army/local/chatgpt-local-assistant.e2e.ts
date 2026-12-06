@@ -1993,6 +1993,10 @@ if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste de
     await ui.app.open(`/dashboard/estimates/${copiedVersion}/edit`);
     await browser.locator(`[role="gridcell"]:has(input:enabled[aria-label="Quantité pour ${label}"])`).click(work);
     const copyPanel = await openProjectAssistant(screen);
+    // The copy belongs to the same affaire: the chatbox opens on the affaire's conversation last open, with its answers.
+    await expect(copyPanel.getByTestId("assistant-message-assistant")).toContainText("Source à revoir.", work);
+    await copyPanel.getByTestId("assistant-new-thread").click(work);
+    await expect(copyPanel.getByTestId("assistant-message-assistant")).toHaveCount(0);
     await copyPanel.getByTestId("assistant-input").fill("ASSIST13-COPIE D’où vient la quantité de cette ligne copiée ?");
     await expect(copyPanel.getByTestId("assistant-send")).toBeEnabled(work);
     await copyPanel.getByTestId("assistant-send").click();
