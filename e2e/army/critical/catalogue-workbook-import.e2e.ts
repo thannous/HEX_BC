@@ -1480,10 +1480,12 @@ armyTest(
     // References of an office's length; nothing is imported, the token only keeps them apart from other runs.
     const token = `L${createHash("sha256").update(prefix).digest("hex").slice(0, 4).toUpperCase()}`;
     const reference = (index: number) => `${token}-${String(index).padStart(2, "0")}`;
-    // A list of 24 invented articles: sheet rows 3 and 5 are hidden in Excel.
+    // A list of 24 invented articles: sheet rows 3 and 5 are hidden in Excel. Their designations are short: the rows
+    // counted under the pinned block are one-line rows, and a designation at the edge of its column wraps on one
+    // platform's fonts and not on another's (two lines on the CI's, one on a Mac's).
     const sheetRows: Cell[][] = [
       ["Référence", "Désignation", "Unité", "Prix HT"],
-      ...Array.from({ length: 24 }, (_, index): Cell[] => [reference(index + 1), `Tube acier galvanisé fictif DN${20 + index}`, "ml", 10 + index]),
+      ...Array.from({ length: 24 }, (_, index): Cell[] => [reference(index + 1), `Tube fictif DN${20 + index}`, "ml", 10 + index]),
     ];
     const sheet = XLSX.utils.aoa_to_sheet(sheetRows);
     sheet["!rows"] = sheetRows.map((_, index) => (index === 2 || index === 4 ? { hidden: true } : {}));
