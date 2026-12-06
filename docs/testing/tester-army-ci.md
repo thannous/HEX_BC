@@ -98,10 +98,9 @@ Lire la base SHA et les chemins dans `army-critical-selection`, phases et
 `notes` dans `army-calc-v3-selection`. Commiter avant de comparer deux commits.
 
 Sur une PR, un script ajouté à `package.json` ou `nonRuntime` qu’aucun job CI
-ne lance ni ne nomme ne déclenche rien. Calc-v3 écarte pages et scripts hors
-de ses phases (`calc-v3-outside.ts`) ; clic et URL calculée y échappent,
-`main` les couvre. `/login` ne lance que la phase la moins chère par setup de
-connexion, cible et mode.
+ne lance ne déclenche rien. Calc-v3 écarte pages et scripts hors phases ; clic,
+URL calculée et arrivée muette sur `/login` y échappent, `main` les couvre.
+`/login` lance la phase la moins chère par setup, cible et mode.
 
 ## Filtre par modèle de décision
 
@@ -122,7 +121,7 @@ testé par sa preuve et l’arbre courant n’atteint pas.
 
 Une fusion de `main` qui touche un chemin partagé, comme la coquille, annule
 les preuves : fusionner `main` avant une série de corrections. Le label
-`army-full` ignore les ledgers.
+`army-full` ignore les ledgers, et Full rejoue tout sur `main`.
 
 ## Check rouge sur une pull request
 

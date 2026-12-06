@@ -10,8 +10,11 @@
 //   an absolute URL or a regular expression. An API route also needs every application file that names its family
 //   (/api/<name>, with a computed suffix too) to be loaded only by entry points outside the phases.
 // - The login page: the phases go there only to sign in, with the controls of their login setups (signInProof). A
-//   change there runs its sign-in witnesses (signInWitnesses): for each login setup, browser target and server mode
-//   the phases use, the phase with the shortest measured journeys. Unproven, every phase runs.
+//   change there runs its sign-in witnesses (signInWitnesses): for each login setup, browser target, server mode and
+//   collector setting the phases use, the phase with the shortest measured journeys. Unproven, every phase runs. A
+//   phase can also land on the login page without naming it: clearState() reopens app.url, /login for the phases
+//   with the collector, and an anonymous open of a dashboard page redirects there. The witness of each pair lands
+//   there the same way only if its own journeys do: that landing is a stated limit, not a proof.
 // - A script under scripts/ that no calc-v3 job runs, loads or names (ci-invocations.ts, calcV3JobCorpus).
 // The limit is the graph's: a page reached only by a click, or a URL computed with no literal (`"/dashboard/" + x`
 // names /dashboard only), is not seen. The calc-v3 campaign of main, after each push, and the nightly one still run
@@ -43,6 +46,8 @@ const APP = "src/app/";
 const ROUTE_FILE = /\/(?:page|route)\.[cm]?[jt]sx?$/u;
 /** The control calls of a sign-in, compared without whitespace. */
 const CONTROL = /\.(getBy\w+|locator)\(((?:[^()]|\([^()]*\))*)\)/gu;
+/** A locator kept in a variable: its name and the call that builds it. */
+const DECLARED_CONTROL = /\b(?:const|let|var)\s+(\w+)\s*=\s*[^;\n]*?(\.(?:getBy\w+|locator)\((?:[^()\n]|\([^()\n]*\))*\))/gu;
 /** Any /login, whatever comes before it (a quote, an origin, an escaped slash in a regular expression). */
 const LOGIN = /\/login(?![\w-])/gu;
 const REGEX_PATH = /\\\/([\w-]+(?:\\\/[\w-]+)*)(\\\/)?/gu;
@@ -113,10 +118,11 @@ function controls(text: string): string[] {
 
 /**
  * Whether the phases go to the login page only to sign in as their login setups do. Every /login of a phase file, in
- * any form (a path, an absolute URL, a regular expression), must be the readiness URL of a profile (a `readyUrl:` or
- * `url:` property, a GET as the critical runner's own) or open a sign-in that, up to its check of a dashboard URL,
- * uses only controls the setups use. Each setup must itself sign in there: an empty proof proves nothing. Anything
- * else (a link to the page, a redirect expected there, another control) leaves it unproven.
+ * any form (a path, an absolute URL, a regular expression), must be the readiness URL of a profile (a `readyUrl:`
+ * property; a `url:` property only beside one, the profile's own app.url) or open a sign-in that, up to its check of
+ * a dashboard URL (a negated check does not end it), uses only controls the setups use, declared in the window or
+ * before it. Each setup must itself sign in there: an empty proof proves nothing. Anything else (a link to the page, a
+ * redirect expected there, another control) leaves it unproven.
  */
 export function signInProof(setups: ReadonlyArray<{ file: string; text: string }>,
   phases: ReadonlyArray<{ file: string; text: string }>): { proven: boolean; reason: string } {
@@ -124,15 +130,22 @@ export function signInProof(setups: ReadonlyArray<{ file: string; text: string }
   const signedIn = new Set<string>();
   for (const phase of phases) {
     const text = executableText(phase.file, phase.text);
+    // Locators kept in a variable: `const forgotten = screen.getByRole(...)` before the sign-in, `forgotten.tap()` in it.
+    const declared = [...text.matchAll(DECLARED_CONTROL)].map((match) => ({ index: match.index, name: match[1], control: controls(match[2])[0] }));
     for (const match of text.matchAll(LOGIN)) {
       const line = text.slice(text.lastIndexOf("\n", match.index) + 1, match.index);
       const opens = /\b(?:open|goto)\(/u.test(line);
-      if (!opens && /^\s*(?:readyUrl|url)\s*:/u.test(line)) continue;
+      const near = text.slice(Math.max(0, match.index - 300), match.index + 300);
+      if (!opens && (/^\s*readyUrl\s*:/u.test(line) || (/^\s*url\s*:/u.test(line) && /\breadyUrl\s*:/u.test(near)))) continue;
       // The sign-in ends at the first URL check that names the dashboard.
       let end = text.indexOf("toHaveURL(", match.index);
-      while (end !== -1 && !/dashboard/u.test(text.slice(end, text.indexOf(")", end + 10) + 1))) end = text.indexOf("toHaveURL(", end + 1);
+      while (end !== -1 && (text.slice(end - 4, end) === "not." || !/dashboard/u.test(text.slice(end, text.indexOf(")", end + 10) + 1)))) {
+        end = text.indexOf("toHaveURL(", end + 1);
+      }
       if (!opens || end === -1 || end - match.index > 6_000) return { proven: false, reason: `${phase.file} names /login outside a sign-in` };
-      const extra = controls(text.slice(match.index, end)).find((control) => !proven.has(control));
+      const window = text.slice(match.index, end);
+      const used = declared.filter((entry) => entry.index < match.index && entry.control && new RegExp(`\\b${entry.name}\\b`, "u").test(window));
+      const extra = [...controls(window), ...used.map((entry) => entry.control!)].find((control) => !proven.has(control));
       if (extra) return { proven: false, reason: `${phase.file} signs in with ${extra}, which no login setup of the phases uses` };
       signedIn.add(phase.file);
     }
@@ -142,12 +155,15 @@ export function signInProof(setups: ReadonlyArray<{ file: string; text: string }
   return { proven: true, reason: `the phases sign in there only as ${setups.map((setup) => setup.file).join(" and ")} do` };
 }
 
-/** The (login setup, browser target, server mode) of each phase: what signing in depends on beside the login page. */
+/**
+ * The (login setup, browser target, server mode, collector) of each phase: what signing in depends on beside the login
+ * page. The collector changes the server's network guard and the profile's app.url (/login).
+ */
 export function signInPairs(definitions: Readonly<Record<CalcV3Phase, CalcV3PhaseDefinition>> = CALC_V3_PHASE_DEFINITIONS): Map<string, CalcV3Phase[]> {
   const pairs = new Map<string, CalcV3Phase[]>();
   for (const phase of CALC_V3_PHASES) {
     const definition = definitions[phase];
-    const key = `${definition.tests[0]} on ${definition.target ?? "chromium-desktop"} (${definition.serverMode})`;
+    const key = `${definition.tests[0]} on ${definition.target ?? "chromium-desktop"} (${definition.serverMode}${definition.sentinelCollector ? ", collector" : ""})`;
     pairs.set(key, [...(pairs.get(key) ?? []), phase]);
   }
   return pairs;

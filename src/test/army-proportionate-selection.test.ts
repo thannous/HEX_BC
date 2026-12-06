@@ -47,8 +47,8 @@ function edited<T>(file: string, edit: (json: T) => void): string {
 }
 const scripts = (edit: (scripts: Record<string, string>) => void) => edited<PackageJson>(PACKAGE_JSON, (json) => edit(json.scripts));
 const packageChange = (base: string | null, head: string | null = read(PACKAGE_JSON)) => packageJsonChange(base, head, () => ci);
-const mapChange = (base: string | null, head: string | null = read(MAP_PATH)) =>
-  impactMapChange(base, head, { map: repository.map, graph: repository.graph, repositoryFiles: repository.files, corpus: () => ci });
+const mapChange = (base: string | null, head: string | null = read(MAP_PATH), extraFiles: string[] = []) =>
+  impactMapChange(base, head, { map: repository.map, graph: repository.graph, repositoryFiles: [...repository.files, ...extraFiles], corpus: () => ci });
 
 describe("proportionate selection of the three development-tooling pull requests", () => {
   it("runs only the sign-in witnesses for the login page and the development launchers (#1000)", () => {
@@ -114,9 +114,11 @@ describe("the login page and its sign-in witnesses", () => {
       expect(witness, pair).toHaveLength(1);
       expect(Math.min(...phases.map(measured)), pair).toBe(measured(witness[0]));
     }
-    // A phase that signs in on a new target brings its own witness.
+    // A phase that signs in on a new target, or with the collector (another network guard, app.url /login), brings its own witness.
     const tablet = { ...CALC_V3_PHASE_DEFINITIONS, journeys: { ...CALC_V3_PHASE_DEFINITIONS.journeys, target: "chromium-mobile" as const, serverMode: "development" as const } };
     expect(signInWitnesses(measured, tablet)).toContain("journeys");
+    const collected = { ...CALC_V3_PHASE_DEFINITIONS, journeys: { ...CALC_V3_PHASE_DEFINITIONS.journeys, sentinelCollector: true } };
+    expect(signInWitnesses(measured, collected)).toContain("journeys");
   });
 
   it("proves the login page only for sign-ins the phases' setups perform, and never for an empty proof", () => {
@@ -126,7 +128,7 @@ describe("the login page and its sign-in witnesses", () => {
       'await screen.getByRole("button", "Se connecter", { exact: true }).tap();', "await expect(browser).toHaveURL(/\\/dashboard/);",
     ].join("\n") };
     const forgotten = 'await screen.getByRole("link", "Mot de passe oublié").tap();';
-    expect(signInProof([setup], [setup, { file: "profile", text: "readyUrl: `${origin}/login`," }]).proven).toBe(true);
+    expect(signInProof([setup], [setup, { file: "profile", text: "app: {\n  url: `${origin}/login`,\n  readyUrl: `${origin}/login`," }]).proven).toBe(true);
     for (const [what, setups, phases] of [
       ["another control", [setup], [setup, { file: "phase", text: setup.text.replace('"Se connecter"', '"Mot de passe oublié"') }]],
       ["a redirect expected on the login page", [setup], [setup, { file: "phase", text: "await expect(browser).toHaveURL(/\\/login(?:\\?|$)/);" }]],
@@ -134,6 +136,12 @@ describe("the login page and its sign-in witnesses", () => {
       ["a control after a URL check that is not the dashboard", [setup], [setup, { file: "phase",
         text: `await app.open("/login");\nawait expect(browser).toHaveURL(/connexion/);\n${forgotten}\nawait expect(browser).toHaveURL(/\\/dashboard/);` }]],
       ["a url property opened", [setup], [setup, { file: "phase", text: `await app.open({ url: "/login" });\n${forgotten}\nawait expect(browser).toHaveURL(/\\/dashboard/);` }]],
+      ["a negated URL check before another control", [setup], [setup, { file: "phase",
+        text: `await app.open("/login");\nawait expect(browser).not.toHaveURL(/\\/dashboard/);\n${forgotten}\nawait expect(browser).toHaveURL(/\\/dashboard/);` }]],
+      ["a url property that is not a profile's", [setup], [setup, { file: "phase",
+        text: 'await expect(page).toMatchObject({\n  url: expect.stringContaining("/login?next="),\n});' }]],
+      ["a control declared before the sign-in", [setup], [setup, { file: "phase",
+        text: `const forgotten = screen.getByRole("link", "Mot de passe oublié");\nawait app.open("/login");\nawait forgotten.tap();\nawait expect(browser).toHaveURL(/\\/dashboard/);` }]],
       ["no phase file", [setup], []],
       ["a setup that never names /login", [{ file: "setup", text: "await app.open(routes.login);" }], [{ file: "setup", text: "await app.open(routes.login);" }]],
       ["no setup", [], [setup]],
@@ -193,7 +201,6 @@ describe("package.json and the impact map compared with their base", () => {
       ["a removed entry", add("scripts/removed-tool.mjs"), read(MAP_PATH), /nonRuntime loses scripts\/removed-tool\.mjs/u],
       ["a glob", read(MAP_PATH), add("scripts/dev-*.mjs"), /is a glob/u],
       ["application code", read(MAP_PATH), add("src/lib/browser-download.ts"), /is not under scripts\//u],
-      ["an extension no text names a file by", read(MAP_PATH), add("scripts/seed/base.txt"), /has an extension the CI scan cannot find a name with \(\.txt\)/u],
       ["a missing file", read(MAP_PATH), add("scripts/zz-missing-tool.mjs"), /is not a file of the tree/u],
       ["a shared input", read(MAP_PATH), add("scripts/next-build.mjs"), /is a shared input \(full\)/u],
       ["an imported script", read(MAP_PATH), add("scripts/dev-supabase-env.mjs"), /is imported by scripts\//u],
@@ -207,6 +214,10 @@ describe("package.json and the impact map compared with their base", () => {
       expect(calc([MAP_PATH], changes).phases, what).toEqual(CALC_V3_PHASES);
     }
     expect(mapChange(read(MAP_PATH), `${read(MAP_PATH)}\n`).reason).toMatch(/no entry added, the rest equal as JSON/u);
+    // A file of the tree no text can name by its extension (read through path.join pieces, say): refused for that reason.
+    const data = "scripts/seed/base.txt";
+    expect(mapChange(read(MAP_PATH), add(data), [data])).toEqual({ inert: false,
+      reason: `${MAP_PATH}: the added entry ${data} has an extension the CI scan cannot find a name with (.txt)` });
   });
 
   it("compares with a git revision, and leaves both shared inputs when the base cannot be read", { timeout: 120_000 }, () => {
@@ -296,8 +307,23 @@ describe("what CI invokes", () => {
       "run: npm run seed -- --flag", 'run: npm run "seed"', "run: npm run 'seed'", "run: npm --silent run-script seed", "run: npm run -w tools/x seed",
       "run: npm run --workspace tools/x seed", "run: |\n  npm \\\n    run seed", 'spawn("npm", ["--silent", "run", "seed"]);',
       'spawn(npmCommand, [...prefix, "run", "seed"]);', "run: node --run seed", "run: yarn seed", "run: pnpm run seed", "run: bun run seed",
-      'run: npx concurrently "npm:seed"', "await $`npm run seed`",
+      'run: npx concurrently "npm:seed"', "await $`npm run seed`", "npm.cmd run seed", '"npm" run seed', "${npm} run seed",
     ]) expect(invokedScriptNames(text, defined), text).toEqual(["seed"]);
+    // Arrays with nested brackets: a conditional spread, an index; a computed name read from the text's words.
+    const icons = new Map([["gen:icons", ""], ["seed", ""]]);
+    for (const text of [
+      'spawn("npm", ["run", "gen:icons", ...(verbose ? ["--verbose"] : [])]);', 'spawn("npm", ["run", "gen:icons", argv[2]]);',
+      'spawn("npm", ["run", process.argv[2]]); // gen:icons', 'spawn("npm", ["run", names[index]]); const names = ["gen:icons"];',
+    ]) expect(invokedScriptNames(text, icons), text).toEqual(["gen:icons"]);
+    // A computed name after a literal start: every script with that start; a GitHub expression alone: every script.
+    const families = new Map(["gen:icons", "gen:fonts", "test:ci:node", "test:ci:jsdom", "seed"].map((name) => [name, ""]));
+    for (const [text, start] of [
+      ["execSync(`npm run gen:${asset}`);", "gen:"], ["execSync('npm run test:ci:' + kind);", "test:ci:"], ["run: npm run test:ci:$KIND", "test:ci:"],
+      ["run: npm run gen:${{ matrix.asset }}", "gen:"], ['spawn("npm", ["run", `gen:${asset}`]);', "gen:"], ['spawn("npm", ["run", "test:ci:" + kind]);', "test:ci:"],
+    ] as const) {
+      expect(invokedScriptNames(text, families).sort(), text).toEqual([...families.keys()].filter((name) => name.startsWith(start)).sort());
+    }
+    expect(invokedScriptNames("run: npm run ${{ matrix.script }}", families).sort()).toEqual([...families.keys()].sort());
     for (const text of ["run: npx run-s seed lint", "run: run-p seed lint", "run: npx npm-run-all seed lint",
       "npm run seed && npm run lint", "npm run seed | tee log; yarn lint"]) {
       expect(invokedScriptNames(text, defined).sort(), text).toEqual(["lint", "seed"]);
@@ -316,6 +342,10 @@ describe("what CI invokes", () => {
     expect(executableText("tool.mjs", "// npm run a\n/* npm run b */\nrun(); // npm run x")).not.toMatch(/npm run [ab]/u);
     expect(executableText("tool.mjs", "run(); // npm run x")).toContain("npm run x");
     expect(executableText("ci.yml", "  # npm run a\n  run: npm run b")).not.toContain("npm run a");
+    // A whole-line comment ending with a backslash does not swallow the line after it.
+    for (const [file, comment] of [["ci.yml", "# every path under C:\\cache\\"], ["tool.mjs", "// every path under C:\\cache\\"], ["tool.sh", "# C:\\cache\\"]]) {
+      expect(invokedScriptNames(executableText(file, `  ${comment}\n  npm run seed`), defined), file).toEqual(["seed"]);
+    }
   });
 
   it("reads the files a long text names in linear time", () => {
@@ -323,9 +353,17 @@ describe("what CI invokes", () => {
     // test times out; linear, milliseconds.
     expect(namedFiles("ab/".repeat(140_000))).toEqual({ basenames: [], paths: [] });
     expect(namedFiles(`${"a".repeat(400_000)} x`)).toEqual({ basenames: [], paths: [] });
+    // A segment longer than any file name names nothing: 100 kB of "a.js." would otherwise yield 20,000 growing names.
+    expect(namedFiles("a.js.".repeat(20_000))).toEqual({ basenames: [], paths: [] });
     expect(namedFiles('run("node ./scripts/dev-local.mjs", "e2e/fixtures/sample.csv")')).toEqual({
       basenames: ["dev-local.mjs", "sample.csv"],
       paths: ["./scripts/dev-local.mjs", "scripts/dev-local.mjs", "e2e/fixtures/sample.csv", "fixtures/sample.csv"],
     });
+    // A path closed by punctuation, and one deeper than the deepest file of this tree.
+    expect(namedFiles("$(node --import tsx e2e/army/local/calc-v3.config.ts)").paths).toContain("e2e/army/local/calc-v3.config.ts");
+    expect(namedFiles("cat e2e/fixtures/sample.csv).").paths).toContain("e2e/fixtures/sample.csv");
+    const deepest = repository.files.reduce((deep, file) => (file.split("/").length > deep.split("/").length ? file : deep));
+    expect(namedFiles(`open ${deepest}`).paths).toContain(deepest);
+    expect(namedFiles(`${"d/".repeat(20)}x.ts`).paths).toContain(`${"d/".repeat(20)}x.ts`);
   });
 });
