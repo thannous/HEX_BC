@@ -25,7 +25,7 @@ insert into public.estimate_items(id,tenant_id,version_id,parent_id,item_type,po
  values(pg_temp.fx(9),current_setting('test.tenant')::uuid,pg_temp.fx(3),pg_temp.fx(8),'line',1,'Base',5,0,pg_temp.fx(4),'m',0,1,0,1,0,0,0,0),
  (pg_temp.fx(10),current_setting('test.tenant')::uuid,pg_temp.fx(3),pg_temp.fx(8),'line',2,'Déduction',0,0,pg_temp.fx(4),'m',0,1,0,1,0,0,0,0);
 select set_config('test.stamp',public.takeoff_geometry_price_stamp(current_setting('test.tenant')::uuid,pg_temp.fx(4),pg_temp.fx(7),pg_temp.fx(6)),true);
-create temp table command as select jsonb_build_object('job',pg_temp.fx(4),'page',pg_temp.fx(7),'geometry',pg_temp.fx(6),'part',0,
+create temp table command as select jsonb_build_object('job',pg_temp.fx(4),'page',pg_temp.fx(7),'geometry',pg_temp.fx(6),'contribution',pg_temp.fx(6),'part',0,
   'quantity',2,'line_id',pg_temp.fx(9),'mode','deduction','source_stamp',current_setting('test.stamp'),'shape_revision','shape1') proof,
   jsonb_build_array(jsonb_build_object('op','update','id',pg_temp.fx(9),'data',jsonb_build_object('quantity',3))) operations,
   clock_timestamp() token;
@@ -55,5 +55,15 @@ select set_config('request.jwt.claims',jsonb_build_object('sub',pg_temp.fx(1),'r
 select set_config('test.copy',public.duplicate_estimate_version(pg_temp.fx(3),false)::text,true);
 select is(pg_temp.balance(current_setting('test.copy')::uuid,(select id from public.estimate_items where version_id=current_setting('test.copy')::uuid and title='Base'),'shape1'),
   '{"allocated":true,"deducted":2,"changed":false}'::jsonb,'ordinary duplication inherits allocations and maps the new base line even when no witness remains');
+-- The native receipt carries an alternative contour under the model contribution already sent to this line.
+insert into takeoff_internal.geometry_price_allocations(version_id,job_id,page_id,geometry_id,contribution_id,part,shape_revision,base_line_id,quantity,mode)
+  values(pg_temp.fx(3),pg_temp.fx(4),pg_temp.fx(7),pg_temp.fx(11),pg_temp.fx(12),0,'net',pg_temp.fx(9),1,'deduction');
+select is(public.takeoff_geometry_price_balance(current_setting('test.tenant')::uuid,pg_temp.fx(3),pg_temp.fx(4),pg_temp.fx(7),pg_temp.fx(11),0,pg_temp.fx(9),array[pg_temp.fx(12)],'net')->>'deducted',
+  '1','the stored contribution, distinct from its vector alternative, provides the deducted balance');
+select is(public.takeoff_geometry_price_balance(current_setting('test.tenant')::uuid,pg_temp.fx(3),pg_temp.fx(4),pg_temp.fx(7),pg_temp.fx(11),0,pg_temp.fx(9),array[pg_temp.fx(11)],'net')->>'deducted',
+  '0','the contour alone cannot consume another contribution balance');
+select ok(not has_function_privilege('authenticated','public.takeoff_geometry_price_bindings(uuid,uuid,uuid)','execute')
+  and not has_function_privilege('anon','public.takeoff_geometry_price_bindings(uuid,uuid,uuid)','execute'),
+  'bound price sources require the estimating server');
 select * from finish();
 rollback;

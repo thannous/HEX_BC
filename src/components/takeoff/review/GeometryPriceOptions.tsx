@@ -1,7 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { applyGeometryPrice, geometryPriceTargets } from "@/app/dashboard/affaires/_actions/geometry-prices";
+import { useEffect, useState } from "react";
+import {
+  applyGeometryPrice,
+  geometryPriceSurfaceLabels,
+  geometryPriceTargets,
+} from "@/app/dashboard/affaires/_actions/geometry-prices";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -14,8 +18,11 @@ type Targets = Extract<Awaited<ReturnType<typeof geometryPriceTargets>>, { ok: t
 const money = (c: number, currency: string) =>
   new Intl.NumberFormat("fr-FR", { style: "currency", currency }).format(c / 100);
 export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: MetreDxfPage }) {
-  const items = page.items.filter((i) => i.dxf_label && !i.pipe_trace_excluded);
-  const [id, setId] = useState(items[0]?.takeoff_item_id ?? ""),
+  const [boundLabels, setBoundLabels] = useState<Record<string, string> | null>(null);
+  const items = page.items.filter(
+    (i) => (boundLabels?.[i.takeoff_item_id] || i.dxf_label) && !i.pipe_trace_excluded,
+  );
+  const [selection, setId] = useState(""),
     [part, setPart] = useState(0),
     [targets, setTargets] = useState<Targets | null>(null);
   const [mode, setMode] = useState<"option" | "deduction">("option"),
@@ -23,11 +30,29 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
     [lineId, setLineId] = useState(""),
     [price, setPrice] = useState(""),
     [label, setLabel] = useState("");
-  const [preview, setPreview] = useState<{ signature: string; after: number } | null>(null),
+  const [preview, setPreview] = useState<{
+      signature: string;
+      after: number;
+    } | null>(null),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
-  const item = items.find((i) => i.takeoff_item_id === id),
-    parts = item ? priceableTraces(item) : [],
+  useEffect(() => {
+    let active = true;
+    void geometryPriceSurfaceLabels({ jobId, pageId: page.id })
+      .then(unwrapTakeoffActionResult)
+      .then((labels) => {
+        if (active) setBoundLabels(labels);
+      })
+      .catch((e) => {
+        if (active) setMessage(e instanceof Error ? e.message : "Destinations indisponibles.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [jobId, page.id]);
+  const id = selection || items[0]?.takeoff_item_id || "",
+    item = items.find((i) => i.takeoff_item_id === id),
+    parts = item ? priceableTraces(item, boundLabels?.[id]) : [],
     target = { jobId, pageId: page.id, itemId: id, part };
   const versions = targets?.versions.filter((v) => Boolean(v.variant_label) === (mode === "option")) ?? [],
     v = versions.find((v) => v.id === versionId);
@@ -90,7 +115,7 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
   }
   return (
     <section className="space-y-2" aria-label="Variante de prix par tracé">
-      <fieldset disabled={busy} onChange={invalidate}>
+      <fieldset disabled={busy || !boundLabels} onChange={invalidate}>
         <label>
           Poste mesuré
           <NativeSelect
@@ -103,7 +128,7 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
           >
             {items.map((i) => (
               <option key={i.takeoff_item_id} value={i.takeoff_item_id}>
-                {i.dxf_label}
+                {boundLabels?.[i.takeoff_item_id] || i.dxf_label}
               </option>
             ))}
           </NativeSelect>
@@ -119,7 +144,11 @@ export function GeometryPriceOptions({ jobId, page }: { jobId: string; page: Met
           >
             {parts.map((p) => (
               <option key={p.index} value={p.index}>
-                {p.index + 1} · {p.quantity.toLocaleString("fr-FR", { maximumFractionDigits: 3 })} {p.unit}
+                {p.index + 1} ·{" "}
+                {p.quantity.toLocaleString("fr-FR", {
+                  maximumFractionDigits: 3,
+                })}{" "}
+                {p.unit}
               </option>
             ))}
           </NativeSelect>

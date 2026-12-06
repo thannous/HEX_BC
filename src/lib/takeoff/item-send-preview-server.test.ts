@@ -58,7 +58,7 @@ type Row = Record<string, unknown>;
 type Calls = { reads: Array<{ client: string; table: string; select: string }>; writes: string[]; rpcs: string[] };
 
 /** The read functions granted to the service role only: a member's session may call none of them. */
-const SERVICE_READ_FUNCTIONS = ["read_estimate_dpgf_raw_rows", "takeoff_rule_job_stamp", "takeoff_send_peers_stamp", "read_takeoff_send_context",
+const SERVICE_READ_FUNCTIONS = ["read_estimate_dpgf_raw_rows", "takeoff_geometry_price_offsets", "takeoff_rule_job_stamp", "takeoff_send_peers_stamp", "read_takeoff_send_context",
   "dpgf_import_review_state", "takeoff_mapping_rules_stamp"];
 /** The writer: the service role's only (public.send_takeoff_item_plan), never a member's session. */
 const WRITER = "send_takeoff_item_plan";
@@ -179,6 +179,7 @@ function setUp(input: { manifest?: unknown; versions?: Row[]; items?: Row[]; rol
   };
   const functions: Record<string, (args: Row) => unknown> = {
     read_takeoff_measure_destination_reviews: () => input.measureReviews ?? [],
+    takeoff_geometry_price_offsets: () => [],
     read_estimate_dpgf_raw_rows: (args) => (args.p_tenant_id === TENANT && args.p_version_id === VERSION ? input.lineage ?? [] : []),
     dpgf_import_review_state: (args) => (args.p_tenant_id === TENANT ? [{ mapping_id: "mapping-1", column_mapping: {}, rows_sha256: "r".repeat(64) }] : []),
     takeoff_rule_job_stamp: () => "job-stamp",
