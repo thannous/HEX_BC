@@ -1,9 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import postcss from "postcss";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { SWRConfig } from "swr";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Mounted as the app mounts them: the global SWR configuration (a 4 s deduping window).
+import { APP_SWR_CONFIG } from "@/app/providers";
 
 import type { DirectionSyntheticAlert } from "@/lib/direction/alerts";
 import type { AffaireRegisterEntry, AffaireRegisterSummary } from "@/lib/affaires/register";
@@ -18,6 +22,9 @@ vi.mock("@/components/navigation/NavigationFeedback", () => ({
   ),
 }));
 vi.mock("@/app/dashboard/_actions/direction", () => ({ updateDirectionAlertStatusAction: vi.fn() }));
+// The takeoff zone's own read, which the hub's overview follows live.
+const { readZone } = vi.hoisted(() => ({ readZone: vi.fn() }));
+vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ readAffaireTakeoffZoneAction: readZone }));
 vi.mock("@/components/feedback/toast-provider", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock("./AffaireFinishLineActions", () => ({ AffaireFinishLineActions: () => null }));
 vi.mock("./AffaireOrderDraftsPanel", () => ({ AffaireOrderDraftsPanel: () => null }));
@@ -176,7 +183,23 @@ describe("the points to handle", () => {
     expect(inRegister).toHaveAttribute("href", `${HUB}?registerStatus=open&registerSeverity=critical&registerFocus=entry-blocking#register`);
     expect(inRegister).toHaveAttribute("data-navigation", "router");
     expect(within(items[1]).getByText("À noter")).toBeVisible();
+    // Its one critical point is listed: the summary that counted it gives way to it.
+    expect(within(card).queryByText(/à arbitrer/)).toBeNull();
     expect(within(card).getByRole("link", { name: "Ouvrir le registre" })).toHaveAttribute("href", `${HUB}?view=register`);
+  });
+
+  // The register is read by its latest changes: an older critical point may be outside the entries read.
+  it.each([
+    ["a critical point is outside the entries read", 1, ENTRIES.filter((item) => item.severity !== "critical")],
+    ["fewer critical points are listed than counted", 2, ENTRIES],
+  ] as const)("keeps the critical summary, its words and its way to the critical points, when %s", (_case, criticalOpenCount, registerEntries) => {
+    render(<AffaireOverview {...overviewProps({ registerSummary: { ...REGISTER, criticalOpenCount, openQuestionsCount: 3 }, registerEntries })} />);
+    const card = screen.getByRole("region", { name: "Points à traiter" });
+    const items = within(within(card).getByRole("list", { name: "Points à traiter" })).getAllByRole("listitem");
+    const summary = items.find((item) => item.textContent?.includes(`${criticalOpenCount} point${criticalOpenCount > 1 ? "s" : ""} critique`))!;
+    expect(summary).toHaveTextContent("Traitez d'abord les points qui bloquent la lecture fiable du dossier");
+    expect(within(summary).getByRole("link", { name: "Ouvrir le registre" }))
+      .toHaveAttribute("href", `${HUB}?registerStatus=open&registerSeverity=critical#register`);
   });
 
   it("says when there is no point open", () => {
@@ -370,6 +393,87 @@ describe("the plan reading, as the takeoff zone says it", () => {
     renderReading(zoneWith({ state: "superseded" }), { plansSummary: PLANS && { ...PLANS, latestJob: null } });
     expect(currentStep()).toHaveTextContent("Préparation du métré");
     expect(within(card()).getByRole("link", { name: "Préparer le métré" })).toHaveAttribute("href", `${HUB}?view=takeoff&metreOptions=1#metre`);
+  });
+
+  // The hub opens on the overview: an analysis that starts, progresses or ends while it is open moves its steps without a
+  // navigation, read again with the takeoff zone's own read when the affaire's takeoff marker moved, never on a timer.
+  describe("followed live on the hub", () => {
+    const marker = { value: "m1" };
+    const checks: number[] = [];
+    const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    const live = (request: Partial<Request>) => ({ ...zoneWith(request), activityMarker: marker.value }) as AffaireTakeoffZoneData;
+    /** The affaire's takeoff moves: its marker changes, and the zone's read answers the new state. */
+    const moves = (next: string, request: Partial<Request>) => {
+      marker.value = next;
+      readZone.mockResolvedValue({ ok: true, data: live(request) });
+    };
+    const WAITING: Partial<Request> = { state: "evaluating" };
+    const RUNNING: Partial<Request> = { state: "admitted", admittedAt: "2026-12-04T09:05:00.000Z", units: { expected: 2, succeeded: 1, failed: 0, canceled: 0 },
+      jobs: [job("processing")] };
+    const DONE: Partial<Request> = { state: "closed", outcome: "success", closedAt: "2026-12-04T10:00:00.000Z",
+      units: { expected: 2, succeeded: 2, failed: 0, canceled: 0 }, jobs: [job("review_required", { finishedAt: "2026-12-04T10:00:00.000Z" })] };
+    const renderLive = (takeoffOnView: boolean) => {
+      const overview = (onView: boolean) => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+        <AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, plansSummary: OLD_SUMMARY, takeoffZone: live(WAITING), takeoffEnabled: true,
+          takeoffOnView: onView })} />
+      </SWRConfig>;
+      const view = render(overview(takeoffOnView));
+      return { ...view, setOnView: (onView: boolean) => view.rerender(overview(onView)) };
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+      vi.setSystemTime(new Date("2026-12-04T09:10:00.000Z"));
+      marker.value = "m1";
+      checks.length = 0;
+      readZone.mockReset();
+      vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+        expect(url).toBe(`/api/takeoff/activity-center/marker?project_id=${PROJECT}`);
+        checks.push(Date.now());
+        return new Response(JSON.stringify({ ok: true, data: { marker: marker.value, pace: "reading", viewer: ZONE.viewer } }));
+      }));
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
+
+    it("moves the reading step from waiting to running to done as the analysis starts and ends, without a navigation", async () => {
+      renderLive(true);
+      await advance(100);
+      expect(currentStep()).toHaveTextContent("Préparation du métré");
+      expect(within(card()).getByText("Lecture en attente")).toBeVisible();
+      expect(readZone).not.toHaveBeenCalled();
+
+      moves("m2", RUNNING);
+      await advance(10_000);
+      expect(readZone).toHaveBeenCalledTimes(1);
+      expect(readZone).toHaveBeenCalledWith({ projectId: PROJECT });
+      expect(currentStep()).toHaveTextContent("Lecture des plans");
+      expect(steps()[3]).toHaveTextContent("50 %");
+      expect(within(card()).getByRole("link", { name: "Suivre la lecture" })).toBeVisible();
+
+      moves("m3", DONE);
+      await advance(10_000);
+      expect(readZone).toHaveBeenCalledTimes(2);
+      expect(steps()[3]).toHaveTextContent("Terminée le 4 déc.");
+      expect(currentStep()).toHaveTextContent("Revue des quantités");
+      // Nothing more is read while the marker stays.
+      await advance(60_000);
+      expect(readZone).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads nothing while another section of the hub is shown, and once when the overview is shown again", async () => {
+      const { setOnView } = renderLive(false);
+      await advance(100);
+      moves("m2", RUNNING);
+      await advance(60_000);
+      expect(readZone).not.toHaveBeenCalled();
+      setOnView(true);
+      await advance(100);
+      expect(readZone).toHaveBeenCalledTimes(1);
+      expect(currentStep()).toHaveTextContent("Lecture des plans");
+    });
   });
 });
 

@@ -28,20 +28,27 @@ import {
 import {
   buildOverviewSteps, dossierDeadline, estimateHref, overviewReading, overviewStepsFact, type OverviewReading, type OverviewStep, type OverviewVersion,
 } from "./AffaireOverview.model";
-import { OverviewPiecesCard, OverviewPointsCard, OverviewTotalCard, registerPoints, SectionLink } from "./AffaireOverviewCards";
+import {
+  OverviewPiecesCard, OverviewPointsCard, OverviewTotalCard, registerPoints, registerSummaryListed, SectionLink,
+} from "./AffaireOverviewCards";
 import { buildAffaireActivity, OverviewActivityPanel, OverviewVersionsPanel } from "./AffaireOverviewHistory";
+import { useAffaireTakeoffZoneRead } from "./useAffaireTakeoffZoneRead";
 import { criticalCountLabel } from "./affaire-page-navigation";
 import "./AffaireOverview.css";
-
-/** The register's summed points, listed one by one here when the register's entries are known. */
-const REGISTER_SUMMED = new Set(["register-critical", "register-clarify", "register-open"]);
 
 export type AffaireOverviewProps = JourneyStageProps & {
   registerSummary: AffaireRegisterSummary | null;
   registerEntries: readonly AffaireRegisterEntry[];
   registerTimeline: readonly AffaireRegisterTimelineEvent[];
   approvalJournal: EstimateApprovalDecisionJournal | null;
+  /** The zone as the server read it for this member: the overview follows it live while `takeoffOnView` is given. */
   takeoffZone: AffaireTakeoffZoneData | null;
+  /**
+   * The hub's overview follows the takeoff zone live, with the zone's own read (one per move of the affaire's takeoff
+   * marker), while it is on view (true), and reads once when shown again if the takeoff moved meanwhile (false). Left
+   * out, the overview shows the server's zone alone.
+   */
+  takeoffOnView?: boolean;
   /** The current version's figures: its total, and its margin only where the page shows it (expert mode). */
   totalHtCents: number | null;
   marginPercent: number | null;
@@ -113,7 +120,10 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
  * what happened on the affaire; « Versions » its estimate versions. The tab is in the address (`tab`).
  */
 export function AffaireOverview(props: AffaireOverviewProps) {
-  const { projectId, intakeWorkspace, currentVersion, takeoffZone, registerSummary, onSelectSection } = props;
+  const { projectId, intakeWorkspace, currentVersion, registerSummary, onSelectSection } = props;
+  // An analysis that starts, progresses or ends while the overview is open moves its steps without a navigation.
+  const takeoffZone = useAffaireTakeoffZoneRead({ projectId, initialData: props.takeoffZone,
+    enabled: props.takeoffOnView !== undefined, hold: props.takeoffOnView === false }).shown;
   const journey = buildAffaireJourney(props);
   const documents = intakeWorkspace ? intakeWorkspace.documents : null;
   const version: OverviewVersion | null = currentVersion
@@ -141,7 +151,8 @@ export function AffaireOverview(props: AffaireOverviewProps) {
   const exceptions = buildPilotageExceptions({ ...props, allowSurfaceActions: Boolean(props.onOpenSurface) })
     .filter((item) => /^(missing|register|takeoff|dpgf)/.test(item.id))
     .filter((item) => item.id !== "missing-pieces" || (registerSummary?.criticalOpenCount ?? 0) === 0)
-    .filter((item) => !(listed.items.length > 0 && REGISTER_SUMMED.has(item.id)))
+    // A register summary gives way to its points once they are all listed one by one, never before.
+    .filter((item) => !registerSummaryListed(item.id, registerSummary, listed))
     // The hub hides the plan launch its dominant action outranks or already carries (getAffaireHubHiddenPilotageExceptionIds).
     .filter((item) => !(/^(takeoff|dpgf)/.test(item.id) && hidden.has(item.id)));
   const points: NumberedItem[] = [

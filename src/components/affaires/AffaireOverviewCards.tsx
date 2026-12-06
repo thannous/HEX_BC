@@ -15,7 +15,9 @@ import { StackedBar, StackedBarSwatch } from "@/components/ui/stacked-bar";
 import { StateSign } from "@/components/ui/state-sign";
 import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS } from "@/lib/affaires/intake";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
-import { AFFAIRE_REGISTER_KIND_LABELS, buildAffaireRegisterHubHref, type AffaireRegisterEntry } from "@/lib/affaires/register";
+import {
+  AFFAIRE_REGISTER_KIND_LABELS, buildAffaireRegisterHubHref, type AffaireRegisterEntry, type AffaireRegisterSummary,
+} from "@/lib/affaires/register";
 import type { AffaireOverviewTab, AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 import { affaireSectionHref } from "@/lib/affaires/sections";
 import type { AffaireHubMarginCardData } from "@/lib/affaires/server";
@@ -119,7 +121,8 @@ const entryRank = (entry: AffaireRegisterEntry) =>
 export function registerPoints(projectId: string, entries: readonly AffaireRegisterEntry[]) {
   const open = entries.filter((entry) => entry.status === "open" || entry.status === "clarify_with_client")
     .sort((left, right) => entryRank(left) - entryRank(right));
-  const items: NumberedItem[] = open.slice(0, VISIBLE_POINTS).map((entry) => {
+  const shown = open.slice(0, VISIBLE_POINTS);
+  const items: NumberedItem[] = shown.map((entry) => {
     const rank = entryRank(entry);
     return {
       id: `register-${entry.id}`,
@@ -136,7 +139,29 @@ export function registerPoints(projectId: string, entries: readonly AffaireRegis
       </div>,
     };
   });
-  return { items, openCount: open.length };
+  return {
+    items, openCount: open.length,
+    /** The listed points by what the register's summaries count: its critical open points, its client clarifications. */
+    listedCounts: {
+      critical: shown.filter((entry) => entry.status === "open" && entry.severity === "critical").length,
+      clarify: shown.filter((entry) => entry.status === "clarify_with_client").length,
+    },
+  };
+}
+
+/**
+ * A register summary (« 2 points critiques à arbitrer ») the listed points already say one by one: every point it counts
+ * is listed. The register is read by its latest changes, so a point it counts may be outside the entries read: the
+ * summary then stays, with its own words and its filtered way into the register.
+ */
+export function registerSummaryListed(id: string, summary: AffaireRegisterSummary | null, listed: ReturnType<typeof registerPoints>) {
+  if (!summary) return false;
+  switch (id) {
+    case "register-critical": return listed.listedCounts.critical >= summary.criticalOpenCount;
+    case "register-clarify": return listed.listedCounts.clarify >= summary.clarifyWithClientCount;
+    case "register-open": return listed.items.length >= summary.openQuestionsCount;
+    default: return false;
+  }
 }
 
 /** « Points à traiter »: its count as the affaire's column says it, its points, and the way to all of them. */
