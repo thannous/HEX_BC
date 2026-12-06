@@ -3,14 +3,17 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { calcV3Outside, outsidePhaseSuites, type CalcV3Outside } from "./calc-v3-outside.ts";
 import { CALC_V3_PHASES, CALC_V3_PHASE_DEFINITIONS, isCalcV3Phase, type CalcV3Phase } from "./calc-v3-phases.ts";
 import { SOURCE_COVERAGE_PHASES } from "./coverage-phases.ts";
 import {
   buildSourceGraph, hasAuditedPasteConsumers, PASTE_JOURNEYS, isEntryPoint, listRepositoryFiles, loadImpactMap, matchesAny, reverseClosure, SHARDS_PATH,
   type ImpactMap, type SourceGraph,
 } from "./select-journeys.ts";
+import { selectionDataChanges, type DataChange } from "./selection-data-diff.ts";
 
-export type CalcSelection = { phases: (CalcV3Phase | "all")[]; reason: string; changedPaths: string[] };
+/** notes: why a changed path or an entry point it reaches runs no phase, when a proof of calc-v3-outside.ts or selection-data-diff.ts says so. */
+export type CalcSelection = { phases: (CalcV3Phase | "all")[]; reason: string; changedPaths: string[]; notes?: string[] };
 /**
  * army-shards.json, calcV3: the most group jobs of a campaign, the measured journey seconds one job carries
  * before another is worth its own stack, and the measured journey seconds of each phase.
@@ -39,15 +42,6 @@ export const CALC_V3_OWN_INPUTS = [
 ];
 /** The profile, the campaign and this selector: what they import can alter every phase. */
 export const CALC_V3_RUNNER_ENTRIES = ["e2e/army/local/calc-v3.config.ts", "scripts/tester-army/calc-v3-campaign.ts", "scripts/tester-army/select-calc-v3.ts"];
-/** Journey code of the critical suite: a phase runs one of its journeys only when its table lists the file. */
-const CRITICAL_JOURNEY_CODE = /^e2e\/army\/critical\/.+\.ts$/u;
-/**
- * Under src/, only a unit test is outside the phases. The owned build of every phase type-checks the rest of
- * what the map calls non-runtime there (declarations, test utilities, the helpers of src/test), and the stack
- * preparation and campaign scripts spawn or read some by path (large-estimate-workbook.ts, src/test/fixtures).
- */
-const UNIT_TEST = /\.test\.tsx?$/u;
-
 /** The files the calc-v3 profile, campaign and selector load, transitively. */
 export function calcV3RunnerClosure(graph: SourceGraph): Set<string> {
   const closure = new Set<string>();
@@ -64,15 +58,18 @@ export function calcV3RunnerClosure(graph: SourceGraph): Set<string> {
 /**
  * The phases one changed file can alter, or why every phase must run. The file's impact is everything that
  * loads it or names its API route. Each entry point it reaches must be accounted for: the journey of a phase,
- * a domain rule, or an entry point no phase loads (what the critical map calls non-runtime, and the journeys
- * of the critical suite). One the selector does not know runs every phase, whatever else was reached: a page
- * no rule maps is not proven by the phases of a test that happens to name the same API.
+ * a domain rule, or an entry point no phase loads (what the critical map calls non-runtime, the journeys of the
+ * critical suite, and, with `outside`, the proven entry points of calc-v3-outside.ts: unvisited pages and routes,
+ * the login page, scripts no calc-v3 job runs). One the selector does not know runs every phase, whatever else
+ * was reached: a page no rule maps is not proven by the phases of a test that happens to name the same API.
  * No phase at all is the answer only for a file that is itself outside the phases (a unit test, tooling, a
- * journey of another suite). Application code that reaches none still runs every phase, and so does a path
- * absent from the tree: the graph sees the static imports and API literals of the tree, not every way a file
- * is loaded, nor what still imports a deleted one.
+ * journey of another suite), or whose impact reaches a proven entry point. Application code that reaches only
+ * the journeys of other suites still runs every phase, and so does a path absent from the tree: the graph sees
+ * the static imports and API literals of the tree, not every way a file is loaded, nor what still imports a
+ * deleted one.
  */
-export function calcV3Impact(map: ImpactMap, graph: SourceGraph, runner: Set<string>, file: string): { phases: CalcV3Phase[] } | { all: string } {
+export function calcV3Impact(map: ImpactMap, graph: SourceGraph, runner: Set<string>, file: string, outside?: CalcV3Outside):
+  { phases: CalcV3Phase[]; notes?: string[] } | { all: string } {
   // Global runners, migrations, calculations and unknown dependencies must
   // exercise every phase; a map miss must never silently discard a journey.
   if (matchesAny(file, map.full)) return { all: `Shared input: ${file}` };
@@ -81,14 +78,17 @@ export function calcV3Impact(map: ImpactMap, graph: SourceGraph, runner: Set<str
     return { phases: CALC_V3_PHASES.filter((phase) =>
       CALC_V3_PHASE_DEFINITIONS[phase].tests.some((journey) => PASTE_JOURNEYS.includes(journey))) };
   }
-  const outsidePhases = (member: string) => CRITICAL_JOURNEY_CODE.test(member) ||
-    (matchesAny(member, map.nonRuntime) && (!member.startsWith("src/") || UNIT_TEST.test(member)));
+  const outsidePhases = (member: string) => outsidePhaseSuites(map, member);
   const phases = new Set<CalcV3Phase>();
+  const notes: string[] = [];
   for (const member of [...reverseClosure(graph, file)].sort()) {
     const through = member === file ? file : `${file} (through ${member})`;
     if (graph.runnerClosure.has(member)) return { all: `Loaded by the critical runner, whose fixtures the phases share: ${through}` };
     if (runner.has(member) || CALC_V3_OWN_INPUTS.includes(member)) return { all: `calc-v3 input: ${through}` };
     if (member !== file && matchesAny(member, map.full) && !matchesAny(member, map.graph.escalationExcluded)) return { all: `Shared input: ${through}` };
+    // A script a calc-v3 job runs, loads or names by path: the graph's imports alone do not show it.
+    const job = outside && member.startsWith("scripts/") ? outside.runByJob(member) : null;
+    if (job) return { all: `Run by a calc-v3 job: ${through} (${job})` };
     // A non-runtime file (a unit test beside the code of a domain rule) matches no rule: the app never loads it.
     const reached = [
       ...CALC_V3_PHASES.filter((phase) => CALC_V3_PHASE_DEFINITIONS[phase].tests.includes(member)),
@@ -96,14 +96,22 @@ export function calcV3Impact(map: ImpactMap, graph: SourceGraph, runner: Set<str
     ];
     reached.forEach((phase) => phases.add(phase));
     if (reached.length || !isEntryPoint(graph, member) || outsidePhases(member)) continue;
+    const proven = outside?.entry(member, file);
+    if (proven) {
+      notes.push(proven);
+      continue;
+    }
     return { all: `Impact not mapped: ${through}` };
   }
-  if (!phases.size && !outsidePhases(file)) return { all: `Impact not mapped: ${file}` };
-  return { phases: CALC_V3_PHASES.filter((phase) => phases.has(phase)) };
+  if (!phases.size && !outsidePhases(file) && !notes.length) return { all: `Impact not mapped: ${file}` };
+  return { phases: CALC_V3_PHASES.filter((phase) => phases.has(phase)), ...(notes.length ? { notes } : {}) };
 }
 
-/** What a selection reads from the working tree: the impact map, its source graph and the closure of the calc-v3 runner. */
-export type CalcV3Repository = { map: ImpactMap; graph: SourceGraph; runner: Set<string> };
+/**
+ * What a selection reads from the working tree: the impact map, its source graph, the closure of the calc-v3 runner,
+ * and the proofs of calc-v3-outside.ts, computed on first use.
+ */
+export type CalcV3Repository = { root: string; files: readonly string[]; map: ImpactMap; graph: SourceGraph; runner: Set<string>; outside: CalcV3Outside };
 
 /**
  * Reads the working tree once: git ls-files, then every source file for its imports and API literals (about
@@ -112,38 +120,59 @@ export type CalcV3Repository = { map: ImpactMap; graph: SourceGraph; runner: Set
  */
 export function loadCalcV3Repository(root: string, map = loadImpactMap(root).map, files = listRepositoryFiles(root)): CalcV3Repository {
   const graph = buildSourceGraph(root, map, files);
-  return { map, graph, runner: calcV3RunnerClosure(graph) };
+  const runner = calcV3RunnerClosure(graph);
+  return { root, files, map, graph, runner, outside: calcV3Outside({ root, map, graph, repositoryFiles: files, runner, ownInputs: CALC_V3_OWN_INPUTS }) };
 }
 
 const documentationOnly = (map: ImpactMap, paths: string[]) => paths.every((file) => matchesAny(file, map.docs));
 const docsSelection = (paths: string[]): CalcSelection => ({ phases: [], reason: "Documentation only; no journey execution claimed.", changedPaths: paths });
 const failedSelection = (error: unknown, paths: string[]) => all(`Selection failed: ${error instanceof Error ? error.message : String(error)}`, paths);
 
-/** The phases a diff reaches in an already read working tree; selectCalcV3 without reading the tree again. */
-export function selectCalcV3FromRepository({ map, graph, runner }: CalcV3Repository, paths: string[]): CalcSelection {
+/**
+ * The phases a diff reaches in an already read working tree; selectCalcV3 without reading the tree again. With
+ * `base` (a pull request's), package.json and the impact map are compared with it (selection-data-diff.ts, as the
+ * critical selection does); without, they run every phase. `base` may also be the comparison itself.
+ */
+export function selectCalcV3FromRepository(repository: CalcV3Repository, paths: string[],
+  base: string | ReadonlyMap<string, DataChange> | null = null): CalcSelection {
   if (!paths.length) return all("Empty or unavailable diff: all phases.");
+  const { map, graph, runner, outside } = repository;
   try {
     if (documentationOnly(map, paths)) return docsSelection(paths);
+    const data = typeof base === "string"
+      ? selectionDataChanges({ root: repository.root, base, paths, map, graph, repositoryFiles: repository.files })
+      : base ?? new Map<string, DataChange>();
     const selected = new Set<CalcV3Phase>();
+    const notes: string[] = [];
     for (const file of paths) {
       if (matchesAny(file, map.docs)) continue;
-      const impact = calcV3Impact(map, graph, runner, file);
+      const change = data.get(file);
+      if (change && !change.inert) return all(change.reason, paths);
+      if (change) {
+        notes.push(change.reason);
+        continue;
+      }
+      const impact = calcV3Impact(map, graph, runner, file, outside);
       if ("all" in impact) return all(impact.all, paths);
       impact.phases.forEach((phase) => selected.add(phase));
+      notes.push(...(impact.notes ?? []));
     }
+    const explained = notes.length ? { notes: [...new Set(notes)] } : {};
     return selected.size
-      ? { phases: CALC_V3_PHASES.filter((phase) => selected.has(phase)), reason: "Affected phases from imports, API references and domain rules.", changedPaths: paths }
-      : { phases: [], reason: "No phase loads the change: unit tests, tooling or journeys of other suites only.", changedPaths: paths };
+      ? { phases: CALC_V3_PHASES.filter((phase) => selected.has(phase)), reason: "Affected phases from imports, API references and domain rules.", changedPaths: paths, ...explained }
+      : { phases: [], reason: notes.length
+        ? "No phase loads the change: what it reaches is outside the phases (notes)."
+        : "No phase loads the change: unit tests, tooling or journeys of other suites only.", changedPaths: paths, ...explained };
   } catch (error) { return failedSelection(error, paths); }
 }
 
-export function selectCalcV3(root: string, paths: string[]): CalcSelection {
+export function selectCalcV3(root: string, paths: string[], base: string | null = null): CalcSelection {
   if (!paths.length) return all("Empty or unavailable diff: all phases.");
   try {
     const files = listRepositoryFiles(root), { map } = loadImpactMap(root, files);
     // A documentation-only diff needs no source graph.
     if (documentationOnly(map, paths)) return docsSelection(paths);
-    return selectCalcV3FromRepository(loadCalcV3Repository(root, map, files), paths);
+    return selectCalcV3FromRepository(loadCalcV3Repository(root, map, files), paths, base);
   } catch (error) { return failedSelection(error, paths); }
 }
 
@@ -158,7 +187,7 @@ export function planCalcV3(root: string, environment: NodeJS.ProcessEnv): CalcSe
   const second = git("rev-parse", "--verify", "HEAD^2");
   if (second.status !== 0 || second.stdout.trim() !== environment.PR_HEAD_SHA) return all("Unproven pull-request merge commit.");
   const diff = git("diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD");
-  return diff.status === 0 ? selectCalcV3(root, diff.stdout.split("\0").filter(Boolean)) : all("Git diff failed.");
+  return diff.status === 0 ? selectCalcV3(root, diff.stdout.split("\0").filter(Boolean), "HEAD^1") : all("Git diff failed.");
 }
 
 /** Problems that make the calcV3 section of army-shards.json unusable. */

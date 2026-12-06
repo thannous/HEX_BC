@@ -6,7 +6,8 @@
 // Decision, per changed path (git diff --name-only --no-renames base...head):
 // 1. docs globs skip both events, except fixtures explicitly used by a journey. On push, anything
 //    else runs the full suite;
-// 2. full globs, or a file the critical runner itself imports: full suite;
+// 2. full globs, or a file the critical runner itself imports: full suite; on a pull request, package.json and
+//    this map unless their base version proves the change inert (selection-data-diff.ts);
 // 3. otherwise the reverse closure of the path (files that import it, and for
 //    an API route the files whose code names its /api/... path) is walked:
 //    - a member under a full glob (outside escalationExcluded): full suite;
@@ -43,6 +44,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { CRITICAL_JOURNEY_FILE, FULL_JOURNEY_FILE, FULL_ONLY_JOURNEY_FILE } from "./journey-files.mjs";
+import { selectionDataChanges, type DataChange } from "./selection-data-diff.ts";
 import { durationWarnings } from "./file-durations.ts";
 import { FULL_SELECTION, LOCAL_BUSINESS_SUITE, LOGIN_SETUP, TAKEOFF_JOURNEYS } from "./journey-selections.mjs";
 import {
@@ -298,11 +300,12 @@ function readSourceSyntax(text: string): SourceSyntax {
  * /api/... paths named in code: ${...}, {param}, [param] and :param are
  * one-segment wildcards. A trailing ${...} may hide a sub-path (a base URL
  * completed elsewhere), so it matches every route below, unless the literal
- * is a direct call argument that ends (or starts its query) right after it.
+ * is a direct call argument that ends (or starts its query) right after it. `marker` "/" reads page paths too
+ * (calc-v3-outside.ts): the segments then start with the top-level one.
  */
-export function scanApiReferences(text: string): ApiReference[] {
+export function scanApiReferences(text: string, marker = "/api/"): ApiReference[] {
   const references: ApiReference[] = [];
-  for (let index = text.indexOf("/api/"); index !== -1; index = text.indexOf("/api/", index + 5)) {
+  for (let index = text.indexOf(marker); index !== -1; index = text.indexOf(marker, index + marker.length)) {
     // src/app/api/... or http://host/api/... is a file or an absolute URL, not a call path.
     if (index > 0 && /[A-Za-z0-9_$./-]/.test(text[index - 1])) continue;
     const quote = index > 0 && ["`", "\"", "'"].includes(text[index - 1]) ? text[index - 1] : "";
@@ -313,7 +316,7 @@ export function scanApiReferences(text: string): ApiReference[] {
     let current = "";
     let wildcard = false;
     let trailing: "interpolation" | "param" | "rest" = "interpolation";
-    let cursor = index + 5;
+    let cursor = index + marker.length;
     for (; cursor < text.length; cursor += 1) {
       const char = text[cursor];
       if (char === "$" && text[cursor + 1] === "{") {
@@ -359,7 +362,7 @@ function routeSegments(file: string, apiRouteRoot: string): string[] | undefined
   return match ? match[1].split("/") : undefined;
 }
 
-function referenceMatchesRoute(reference: ApiReference, route: string[], asPrefix: boolean): boolean {
+export function referenceMatchesRoute(reference: ApiReference, route: string[], asPrefix: boolean): boolean {
   for (let index = 0; index < reference.segments.length; index += 1) {
     const segment = route[index];
     if (segment === undefined) return false;
@@ -906,6 +909,8 @@ export function selectJourneys(input: {
   mapSha256?: string | null;
   /** The critical suite listing and the measured durations; absent, every plan is one shard. */
   shards?: ShardInput;
+  /** package.json and the impact map compared with the base (selection-data-diff.ts); a pull request's only. */
+  dataChanges?: ReadonlyMap<string, DataChange>;
 }): Selection {
   const { map, graph, event } = input;
   // When the critical decision is unsure, every full-only journey runs too.
@@ -923,7 +928,10 @@ export function selectJourneys(input: {
   const paths = [...new Set(input.paths)].sort();
   if (paths.length === 0) return selection("full", "no changed path could be determined", [], []);
   const cache = new Map<string, FileImpact>();
-  const decisions = paths.map((file) => classifyPath(map, graph, file, event, cache));
+  const decisions = paths.map((file): PathDecision => {
+    const data = event === "pull_request" ? input.dataChanges?.get(file) : undefined;
+    return data ? { path: file, class: data.inert ? "non-runtime" : "full", reason: data.reason } : classifyPath(map, graph, file, event, cache);
+  });
   const blocking = decisions.filter((decision) => decision.class === "full" || decision.class === "unmapped");
   if (blocking.length) return selection("full", `${blocking.length} path(s) require the full suite, first: ${blocking[0].path} (${blocking[0].reason})`, [], decisions);
   const reached = new Set(decisions.flatMap((decision) => decision.journeys ?? []));
@@ -1397,7 +1405,8 @@ export function selectFromRepository(root: string, request: SelectionRequest): S
     const durations = usableShardDurations(root);
     const shards = { suiteJourneys: map.suite.journeys, durations: durations.durations, durationsSha256: durations.sha256 };
     const graph = buildSourceGraph(root, map, repositoryFiles);
-    let selection = selectJourneys({ map, graph, event, paths, forceFull, base, head: givenPaths ? null : head, mapSha256: sha256, shards });
+    const dataChanges = event === "pull_request" ? selectionDataChanges({ root, base, paths, map, graph, repositoryFiles }) : undefined;
+    let selection = selectJourneys({ map, graph, event, paths, forceFull, base, head: givenPaths ? null : head, mapSha256: sha256, shards, dataChanges });
     if (request.prHead) {
       // Before the decision model, which is then not asked about the carried journeys.
       const pullRequest = request.pullRequest ?? null;
