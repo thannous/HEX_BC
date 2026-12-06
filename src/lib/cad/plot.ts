@@ -6,7 +6,8 @@
 
 import { PDFDocument, PDFHexString, PDFName, StandardFonts, type PDFRef } from "pdf-lib";
 
-import { CAD_PATH_CLOSED, CAD_PATH_COMPOUND, CAD_PATH_FILLED, cadOpenGates, type CadDrawing } from "./model";
+import { CAD_PATH_COMPOUND, CAD_PATH_FILLED, cadOpenGates, type CadDrawing } from "./model";
+import { cadPdfPath, pdfColor as colorOps } from "./pdf-operators";
 import { CAD_PLOT_DENOMINATORS } from "./plot-scales";
 import { CAD_CAP_HEIGHT as CAP_HEIGHT, CAD_LINE_SPACING as LINE_SPACING, cadFirstBaseline, cadTextLines } from "./text-layout";
 
@@ -24,7 +25,7 @@ const SCALE_VALUE = /(?:^|[^\d/])1\s*[/:]\s*(\d{1,4})(?![\d/])/g;
 /** `maxSheetMm` is the longest side a PDF page can have (14 400 points). */
 export const CAD_PLOT_LIMITS = { maxTexts: 40_000, maxBytes: 50 * 1024 * 1024, maxSheetMm: 5080 };
 
-export type CadPlotErrorReason = "truncated" | "unknown_unit" | "invalid_denominator" | "empty" | "does_not_fit" | "too_large";
+export type CadPlotErrorReason = "truncated" | "unknown_unit" | "invalid_denominator" | "empty" | "does_not_fit" | "too_large" | "unsupported_layout" | "layout_limit";
 
 export class CadPlotError extends Error {
   constructor(readonly reason: CadPlotErrorReason) {
@@ -34,6 +35,8 @@ export class CadPlotError extends Error {
 }
 
 export type CadPlotOptions = {
+  /** One native paper tab per PDF page, in the file's tab order. */
+  layouts?: string[];
   /** Layers plotted, by layer index; the layers the file shows when left out. */
   shown?: readonly boolean[];
   /** Unit picked by the user; the unit of the file when left out. */
@@ -48,9 +51,10 @@ export type CadPlotOptions = {
 
 export type CadPlot = {
   bytes: Uint8Array;
-  denominator: number;
+  denominator: number | null;
   /** Where the scale comes from: asked for, announced by a text of the drawing, or the first that fits A0. */
-  scaleSource: "requested" | "drawing" | "fit";
+  scaleSource: "requested" | "drawing" | "fit" | "layout";
+  layoutPages?: { name: string; sheet: [number, number]; scales: number[] }[];
   /** Scales the texts of the drawing announce and the plot does not follow: the métré will ask which one holds. */
   otherScales: number[];
   sheet_mm: [number, number];
@@ -79,12 +83,6 @@ function follows(label: ScaleMark, value: ScaleMark): boolean {
 
 const fixed = (value: number) => String(Math.round(value * 1000) / 1000);
 
-function colorOps(color: number, operator: "RG" | "rg") {
-  // White on screen is black on paper.
-  const rgb = color === 0xffffff ? 0 : color;
-  return `${fixed(((rgb >> 16) & 255) / 255)} ${fixed(((rgb >> 8) & 255) / 255)} ${fixed((rgb & 255) / 255)} ${operator}`;
-}
-
 function sheetFor(box: Box, mmPerUnit: number): [number, number] {
   const side = (extent: number, margins: number) => Math.max(MIN_SIDE_MM, Math.ceil(extent * mmPerUnit - 1e-6) + margins);
   return [side(box.x1 - box.x0, 2 * MARGIN_MM), side(box.y1 - box.y0, 2 * MARGIN_MM + CARTOUCHE_MM)];
@@ -92,7 +90,12 @@ function sheetFor(box: Box, mmPerUnit: number): [number, number] {
 
 const fitsIn = ([width, height]: [number, number], [long, short]: number[]) => (width <= long && height <= short) || (width <= short && height <= long);
 
-export async function plotCadDrawing(drawing: CadDrawing, options: CadPlotOptions = {}): Promise<CadPlot> {
+export async function plotCadDrawing(drawing: CadDrawing, options: CadPlotOptions = {}, source?: Uint8Array): Promise<CadPlot> {
+  if (options.layouts) {
+    if (!source) throw new CadPlotError("unsupported_layout");
+    const { plotLayouts } = await import("./plot-layouts");
+    return plotLayouts(drawing, source, options);
+  }
   const { layers, paths, points, texts } = drawing;
   const limits = { ...CAD_PLOT_LIMITS, ...options.limits };
   if (drawing.truncated) throw new CadPlotError("truncated");
@@ -211,10 +214,7 @@ export async function plotCadDrawing(drawing: CadDrawing, options: CadPlotOption
       const filled = (paths.flags[index] & CAD_PATH_FILLED) !== 0, color = paths.color[index];
       if (filled && color !== fill) { out.push(colorOps(color, "rg")); fill = color; }
       if (!filled && color !== stroke) { out.push(colorOps(color, "RG")); stroke = color; }
-      const start = paths.start[index];
-      let ops = `${px(points[2 * start])} ${py(points[2 * start + 1])} m`;
-      for (let at = start + 1, end = start + paths.size[index]; at < end; at += 1) ops += ` ${px(points[2 * at])} ${py(points[2 * at + 1])} l`;
-      out.push(`${ops} ${filled ? "h f" : (paths.flags[index] & CAD_PATH_CLOSED) !== 0 ? "h S" : "S"}`);
+      out.push(cadPdfPath(drawing, index, px, py));
     }
     for (const line of linesOf[layer]) {
       const entry = texts[line.text], cos = Math.cos(entry.angle), sin = Math.sin(entry.angle), wide = entry.stretch ?? 1;

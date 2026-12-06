@@ -6,10 +6,37 @@ import { PDFDocument } from "pdf-lib";
 import { zipSync } from "fflate";
 import { utils, write } from "xlsx";
 import { circle, dxfBytes, insert, layer, line, lwpolyline, text } from "@/lib/cad/dxf.test-utils";
+import { paperLayoutFixture } from "@/lib/cad/layout.test-utils";
 import { BOILER_ROOM, SKETCHED_ROOM, documentXml, fcstd } from "@/lib/cad/fcstd.test-utils";
 import { boilerRoomIfc } from "@/lib/cad/ifc.test-utils";
 import { armyTest, createEstimateViaWizard, recordEvidence, resolveDownload } from "../critical/fixtures";
 import { localClient } from "../takeoff/native-ui";
+
+armyTest("CAD07 plots the native presentations of a DXF in tab order", {
+  session: "army", trace: "off", tags: ["critical", "intake-cad", "local"], timeout: 180_000,
+}, async ({ app, screen, browser, army }) => {
+  const ids = await createEstimateViaWizard({ app, screen, browser }, { projectName: army.runPrefix + "-CAD07", title: "Présentations" }, army);
+  const { client } = await localClient();
+  const file = await browser.evaluate(async ({ id, bytes }) => {
+    const form = new FormData();
+    form.append("files", new Blob([new Uint8Array(bytes)], { type: "application/dxf" }), "Feuilles.dxf");
+    const response = await fetch("/api/affaires/" + id + "/intake/files", { method: "POST", body: form });
+    return (await response.json()).data.files[0].documentId;
+  }, { id: ids.projectId, bytes: Array.from(paperLayoutFixture()) });
+  await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${file}#intake`);
+  await screen.getByRole("button", "Calques et quantités", { exact: true }).click();
+  await screen.getByLabel("Vue du dessin").selectOption({ label: "Etage" });
+  await expect(screen.getByRole("img", "Présentation Etage")).toBeVisible();
+  await screen.getByRole("button", "Ajouter toutes les présentations en PDF (2 pages)").click();
+  const stored = client.from("affaire_intake_documents").select("storage_path").eq("project_id", ids.projectId)
+    .eq("file_name", "Feuilles (présentation 2 feuilles).pdf").eq("upload_status", "uploaded");
+  await expect.poll(async () => (await stored).data?.length, { timeout: 60_000 }).toBe(1);
+  const row = (await stored).data![0];
+  const { data } = await client.storage.from("affaire-intake").download(row.storage_path!);
+  const result = await PDFDocument.load(await data!.arrayBuffer());
+  expect(result.getPages().map(p => Math.round(p.getWidth() * 25.4 / 72))).toEqual([297, 420]);
+  await recordEvidence(army, "CAD07-layouts", { pages: ["RDC","Etage"], widthsMm: [297,420] });
+});
 
 armyTest("CAD06 imports the chosen Dalux plan with its export path, version and separate drawing revision", {
   session: "army", trace: "off", tags: ["critical", "intake-cad", "local"], timeout: 180_000,

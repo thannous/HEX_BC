@@ -10,6 +10,7 @@ import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
 import { downloadBlob } from "@/lib/browser-download";
 import {
   cadLayerSummary,
+  cadLayoutPlotFileName,
   cadModelSummary,
   cadPlotFileName,
   cadPlotMessage,
@@ -27,6 +28,7 @@ import type { CadSummary } from "@/lib/cad/summary";
 import { buildCadScene, cadDisplayColor } from "@/lib/cad/view";
 import { IntakeCadCanvas } from "./IntakeCadCanvas";
 import { IntakeCadModel } from "./IntakeCadModel";
+import { CadLayoutPreview } from "./CadLayoutPreview";
 import { IntakeIfcModel } from "./IntakeIfcModel";
 
 /** Blocks listed on the screen at most: the export has them all. */
@@ -176,6 +178,8 @@ function CadDrawingView({
   const [shown, setShown] = useState<boolean[]>(() => drawing.layers.map((layer) => layer.visible));
   const [unitValue, setUnitValue] = useState(units[0].value);
   const [denominator, setDenominator] = useState("");
+  const [tabName, setTabName] = useState(() => drawing.layouts?.find(tab => !tab.unsupported)?.name ?? "");
+  const tab = drawing.layouts?.find(entry => entry.name === tabName);
   const [plotState, setPlotState] = useState<PlotState>({ status: "idle" });
 
   const metresPerUnit = units.find((choice) => choice.value === unitValue)?.metresPerUnit ?? null;
@@ -192,11 +196,12 @@ function CadDrawingView({
     ? drawing.version.label
     : sketched ? `Esquisses de la maquette ${source.version?.label ?? "FreeCAD"}` : `DWG ${source.version?.label ?? drawing.version.label}, converti par LibreDWG`;
 
-  const addPlot = async () => {
+  const addPlot = async (all = false) => {
     setPlotState({ status: "running" });
     try {
-      const plotted = await plot({ shown, metresPerUnit, denominator: denominator ? Number(denominator) : undefined, title: fileName, date: new Date() });
-      const name = cadPlotFileName(fileName, plotted.denominator);
+      const layouts = all ? drawing.layouts?.map(entry => entry.name) : tab ? [tab.name] : undefined;
+      const plotted = await plot({ shown, metresPerUnit, ...(layouts ? { layouts } : { denominator: denominator ? Number(denominator) : undefined }), title: fileName, date: new Date() });
+      const name = layouts ? cadLayoutPlotFileName(fileName, layouts) : cadPlotFileName(fileName, plotted.denominator!);
       const added = await addFileToDossier(projectId, new File([plotted.bytes as Uint8Array<ArrayBuffer>], name, { type: "application/pdf" }));
       if (!added.ok) return setPlotState({ status: "error", message: added.message });
       setPlotState({ status: "done", fileName: added.fileName, plot: plotted });
@@ -227,8 +232,15 @@ function CadDrawingView({
             </DialogDescription>
           </DialogHeader>
           <div className="document-cad-workspace">
-            <IntakeCadCanvas scene={scene} shown={shown} label={label} large />
+            {expanded && tab ? <CadLayoutPreview key={tab.name} layout={tab} shown={shown} plot={plot} />
+              : <IntakeCadCanvas scene={scene} shown={shown} label={label} large />}
             <div className="document-cad-panel">
+              {!!drawing.layouts?.length && <label>Vue du dessin
+                <select aria-label="Vue du dessin" value={tabName} onChange={event => { setTabName(event.target.value); setPlotState({ status: "idle" }); }}>
+                  <option value="">Espace objet</option>
+                  {drawing.layouts.map(entry => <option key={entry.name} value={entry.name}>{entry.name}{entry.unsupported ? " · tracé non pris en charge" : ""}</option>)}
+                </select>
+              </label>}
               {(warnings.length > 0 || quantities.partial) && (
                 <div className="document-cad-warnings" role="alert">
                   {warnings.map((warning) => <p key={warning}>{warning}</p>)}
@@ -326,30 +338,34 @@ function CadDrawingView({
                 <section aria-labelledby="cad-plot-title" className="document-cad-plot">
                   <header>
                     <h3 id="cad-plot-title">Tracé PDF pour le métré</h3>
-                    <select aria-label="Échelle du tracé" value={denominator} onChange={(event) => setDenominator(event.target.value)}>
+                    {!tab && <select aria-label="Échelle du tracé" value={denominator} onChange={(event) => setDenominator(event.target.value)}>
                       <option value="">Échelle automatique</option>
                       {CAD_PLOT_DENOMINATORS.map((value) => <option key={value} value={value}>1/{value}</option>)}
-                    </select>
+                    </select>}
                   </header>
                   <p className="document-cad-hint">
-                    {metresPerUnit === null
+                    {tab ? "La feuille conserve son format, son cartouche et l’échelle de chaque fenêtre." : metresPerUnit === null
                       ? "Choisissez l’unité du dessin pour tracer à l’échelle."
                       : "Les calques affichés sont tracés à l’échelle sur un PDF, que le métré sait relire."}
                   </p>
                   <button
                     type="button"
                     className="document-desk-button document-desk-primary"
-                    disabled={plotState.status === "running" || metresPerUnit === null || nothingShown}
+                    disabled={plotState.status === "running" || (tab ? tab.unsupported : metresPerUnit === null || nothingShown)}
                     onClick={() => void addPlot()}
                   >
                     {plotState.status === "running" && <LoaderCircle className="animate-spin" size={14} />}
                     {plotState.status === "running" ? "Tracé en cours…" : "Ajouter le tracé PDF au dossier"}
                   </button>
+                  {(drawing.layouts?.length ?? 0) > 1 && <button type="button" className="document-desk-button"
+                    disabled={plotState.status === "running" || drawing.layouts?.some(entry => entry.unsupported)}
+                    onClick={() => void addPlot(true)}>Ajouter toutes les présentations en PDF ({drawing.layouts?.length} pages)</button>}
                   {plotState.status === "error" && <p className="document-cad-error" role="alert">{plotState.message}</p>}
                   {plotState.status === "done" && (
                     <div className="document-cad-done" role="status">
                       <p>
-                        « {plotState.fileName} » est dans le dossier : 1/{plotState.plot.denominator} sur une feuille de {plotState.plot.sheet_mm[0]} × {plotState.plot.sheet_mm[1]} mm.
+                        « {plotState.fileName} » est dans le dossier{plotState.plot.scaleSource === "layout" ? ". Présentations à leurs échelles d’origine."
+                          : ` : 1/${plotState.plot.denominator} sur une feuille de ${plotState.plot.sheet_mm[0]} × ${plotState.plot.sheet_mm[1]} mm.`}
                       </p>
                       {plotState.plot.scaleSource === "drawing" && <p>L’échelle est celle que le plan annonce.</p>}
                       {plotState.plot.scaleSource === "fit" && plotState.plot.otherScales.length === 0 && <p>Le plan n’annonce pas d’échelle : c’est la plus grande qui tient sur une feuille A0.</p>}

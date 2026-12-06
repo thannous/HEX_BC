@@ -7,6 +7,7 @@ import { aciColor } from "./aci";
 import { BYBLOCK, BYLAYER, EntityReader, isSubRecord, type EntitySink, type RawDimension, type RawInsert, type RawText } from "./dxf-entities";
 import { DxfRecords, NO_UNITS, num, readHeader, type DxfHeader } from "./dxf-records";
 import { decodeDxf } from "./dxf-text";
+import { DxfLayoutIndex, isPaperBlock, paperSpace, type CadLayout } from "./dxf-layouts";
 import { chainLength, compose, determinant, IDENTITY, rotation, scaling, similarityScale, translation, turnedAngle, type Affine } from "./geometry";
 import type { CadBlock, CadDrawing, CadInsert, CadLayer, CadText, CadWarning, CadWarningCode } from "./model";
 
@@ -64,7 +65,7 @@ function decoded(bytes: Uint8Array, maxBytes: number): string {
   return !text.includes("\n") && text.includes("\r") ? text.replace(/\r/g, "\n") : text;
 }
 
-export function readDxf(bytes: Uint8Array, options: { limits?: Partial<CadLimits> } = {}): CadDrawing {
+export function readDxf(bytes: Uint8Array, options: { limits?: Partial<CadLimits>; paper?: CadLayout } = {}): CadDrawing {
   const limits: CadLimits = { ...CAD_LIMITS, ...options.limits };
   const records = new DxfRecords(decoded(bytes, limits.maxBytes));
   if (records.peekType() !== "SECTION") throw new CadReadError("not_dxf");
@@ -74,6 +75,7 @@ export function readDxf(bytes: Uint8Array, options: { limits?: Partial<CadLimits
   const blocks: CadBlock[] = [], defs = new Map<string, BlockDef>();
   const gates: number[][] = [], gateIndex = new Map<string, number>();
   const recordNames = new Map<string, string>(), dynamicSources = new Map<string, string>();
+  const layoutIndex = new DxfLayoutIndex();
   const texts: CadText[] = [], inserts: CadInsert[] = [], warnings: CadWarning[] = [];
   const counts = { entities: 0, skipped_paper_space: 0, skipped_invisible: 0 };
   const unsupported = new Map<string, number>(), warned = new Set<string>(), active = new Set<BlockDef>();
@@ -294,7 +296,7 @@ export function readDxf(bytes: Uint8Array, options: { limits?: Partial<CadLimits
     insert: (insert) => { deferred.push({ item: "insert", insert }); },
     dimension: (dimension) => { deferred.push({ item: "dimension", dimension }); },
     skipped: (why) => { if (why === "paper") counts.skipped_paper_space += 1; else counts.skipped_invisible += 1; },
-  } satisfies EntitySink);
+  } satisfies EntitySink, !!options.paper);
   const blockReader = new EntityReader({
     ...shared,
     // A definition holds no more points than a drawing: what does not fit is left out, and the reading goes on.
@@ -316,6 +318,8 @@ export function readDxf(bytes: Uint8Array, options: { limits?: Partial<CadLimits
   function readLayer(): void {
     const index = layerOf(records.first(2) ?? "0"), aci = num(records.first(62) ?? "7"), rgb = records.first(420);
     const on = aci >= 0, frozen = (num(records.first(70)) & 1) === 1;
+    const handle = records.first(5)?.trim().toUpperCase();
+    if (handle) layoutIndex.layerNames.set(handle, layers[index].name);
     layers[index] = {
       name: layers[index].name, color: rgb !== undefined ? num(rgb) & 0xffffff : aciColor(Math.abs(aci)),
       on, frozen, plot: num(records.first(290) ?? "1") !== 0, visible: on && !frozen,
@@ -356,7 +360,19 @@ export function readDxf(bytes: Uint8Array, options: { limits?: Partial<CadLimits
     return true;
   }
 
-  let section = "";
+  let section = "", containing = "", space = "";
+  function readSpace(type: string) {
+    if (!isSubRecord(type)) {
+      modelReader.flush();
+      space = paperSpace(records, containing, recordNames);
+    }
+    if (!options.paper && space) {
+      if (!isSubRecord(type)) { counts.skipped_paper_space++; layoutIndex.entity(space, records); }
+      return;
+    }
+    if (options.paper && (!space || (space !== options.paper.block && space !== "LAYOUT:" + options.paper.name.toUpperCase()))) return;
+    if (type !== "VIEWPORT" || !space) modelReader.read(records);
+  }
   while (!stopped && records.next()) {
     const type = records.type;
     if (type === "SECTION") {
@@ -364,16 +380,18 @@ export function readDxf(bytes: Uint8Array, options: { limits?: Partial<CadLimits
       if (section === "HEADER") header = readHeader(records);
     } else if (type === "ENDSEC") {
       if (section === "ENTITIES") modelReader.flush();
-      if (section === "BLOCKS") closeBlock();
+      if (section === "BLOCKS") { closeBlock(); modelReader.flush(); containing = ""; }
       section = "";
     } else if (section === "TABLES") {
       if (type === "LAYER") readLayer();
       else if (type === "BLOCK_RECORD") readBlockRecord();
     } else if (section === "BLOCKS") {
-      if (type === "BLOCK") { closeBlock(); openBlock(); }
-      else if (type === "ENDBLK") closeBlock();
+      if (type === "BLOCK") { closeBlock(); containing = (records.first(2) ?? "").trim(); openBlock(); }
+      else if (type === "ENDBLK") { closeBlock(); modelReader.flush(); containing = ""; }
+      else if (isPaperBlock(containing) && counted(type, false)) readSpace(type);
       else if (open && counted(type, false)) blockReader.read(records);
-    } else if (section === "ENTITIES" && counted(type, true)) modelReader.read(records);
+    } else if (section === "ENTITIES" && counted(type, true)) readSpace(type);
+    else if (!options.paper && section === "OBJECTS" && type === "LAYOUT") layoutIndex.addTab(records);
   }
   // A limit stops the reading before the end: only a file that ends by itself too early is a cut file.
   if (!stopped && !records.ended) { truncated = true; warnings.push({ code: "truncated_file" }); }
@@ -390,8 +408,10 @@ export function readDxf(bytes: Uint8Array, options: { limits?: Partial<CadLimits
     if (label !== undefined && label !== "") block.label = label;
   }
 
+  const layouts = options.paper ? [] : layoutIndex.finish(recordNames);
   return {
     format: "dxf", version: header.version, units: header.units, layers, blocks, gates,
+    ...(layouts.length && { layouts }),
     paths: {
       count: pathCount, layer: pLayer.slice(0, pathCount), gate: pGate.slice(0, pathCount), block: pBlock.slice(0, pathCount),
       color: pColor.slice(0, pathCount), kind: pKind.slice(0, pathCount), flags: pFlags.slice(0, pathCount), start: pStart.slice(0, pathCount),

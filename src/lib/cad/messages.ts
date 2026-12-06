@@ -29,6 +29,8 @@ const READ_MESSAGES: Record<CadReadErrorReason, string> = {
 const PLOT_MESSAGES: Record<CadPlotErrorReason | "no_drawing", string> = {
   truncated: "Ce dessin n’a pas été lu en entier : son tracé serait incomplet.",
   unknown_unit: "Choisissez l’unité du dessin avant de tracer.",
+  unsupported_layout: "Cette présentation utilise une fenêtre ou un réglage de tracé non pris en charge. Choisissez une autre présentation ou l’espace objet.",
+  layout_limit: "Ce lot de présentations est trop volumineux. Tracez une présentation à la fois.",
   invalid_denominator: "Cette échelle n’est pas proposée.",
   empty: "Aucun calque affiché ne porte de tracé.",
   does_not_fit: "Le plan ne tient pas sur une feuille à cette échelle : choisissez une échelle plus petite.",
@@ -148,6 +150,11 @@ function derivedFileName(original: string, suffix: string): string {
 /** The plotted PDF is named after its original and its scale, so that two plots of one plan are told apart in the dossier. */
 export function cadPlotFileName(original: string, denominator: number): string {
   return derivedFileName(original, ` (tracé 1-${denominator}).pdf`);
+}
+
+export function cadLayoutPlotFileName(original: string, names: string[]) {
+  const name = names.length === 1 ? names[0].replace(/[^\p{L}\p{N} ._-]/gu, "-").slice(0, 60) : names.length + " feuilles";
+  return derivedFileName(original, " (présentation " + name + ").pdf");
 }
 
 export function cadQuantitiesFileName(original: string): string {
