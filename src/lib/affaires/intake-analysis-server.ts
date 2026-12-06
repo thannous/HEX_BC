@@ -25,6 +25,7 @@ import {
   deriveAffaireIntakeClassificationStatus,
   deriveAffaireIntakeUploadStatusFromDocuments,
   inferAffaireIntakeMimeType,
+  intakeDocumentSourceMetadata,
   isAffaireIntakeAnalysisStale,
   isAffaireIntakeReanalysisPending,
   AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE,
@@ -273,7 +274,7 @@ async function processClaimedAffaireIntakeUpload(input: {
             confidence: classification.result.confidence,
             issues: classification.result.issues,
             extracted_metadata: { ...classification.result.extractedMetadata,
-              ...(document.extracted_metadata.planRevisionProof !== undefined && { planRevisionProof: document.extracted_metadata.planRevisionProof }) },
+              ...intakeDocumentSourceMetadata(document.extracted_metadata) },
             classification_source: classification.source,
             classified_at: nowIso,
             ...(claim.launch && (!claim.launch.readScans || !canTranscribeIntakeDocument(mimeType))

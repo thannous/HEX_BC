@@ -106,8 +106,39 @@ test("Intake content identity prevents batch, repeated, legacy and concurrent du
   expect(lateWriter.error).not.toBeNull();
   expect(lateWriter.data).toBeNull();
   expect((await documents()).filter(row => row.content_sha256 === interruptedHash && row.upload_status === "uploaded")).toHaveLength(1);
+
+  // Hold a real reservation at the boundary between the document insert and the storage commit.
+  const pendingId = randomUUID();
+  const pendingUploadId = randomUUID();
+  const planName = "Reservation.pdf";
+  const plan = await PDFDocument.create();
+  plan.addPage().drawText("Plan fictif en cours de depot");
+  const planBytes = Buffer.from(await plan.save());
+  const planHash = createHash("sha256").update(planBytes).digest("hex");
+  const planPath = buildAffaireIntakeStoragePath({ tenantId, projectId, uploadId: pendingUploadId, documentId: pendingId, fileName: planName });
+  expect((await client.from("affaire_intake_uploads").insert({ id: pendingUploadId, project_id: projectId, created_by: userId, status: "deposited" })).error).toBeNull();
+  expect((await client.from("affaire_intake_documents").insert({ id: pendingId, upload_id: pendingUploadId, created_by: userId, file_name: planName,
+    mime_type: "application/pdf", size_bytes: planBytes.length, storage_path: planPath, content_sha256: planHash,
+    upload_status: "pending", classification_status: "awaiting_launch" })).error).toBeNull();
+  const origin = { importId: randomUUID(), source: "dalux_sync", relativePath: "Livraison/Reservation.pdf", daluxVersion: "5" };
+  const delivered = await page.request.post(`/api/affaires/${projectId}/intake/files`, { multipart: {
+    files: { name: planName, mimeType: "application/pdf", buffer: planBytes }, planOrigins: JSON.stringify([origin]),
+  } });
+  expect(delivered.status()).toBe(201);
+  expect((await delivered.json() as { data: { files: unknown[] } }).data.files).toMatchObject([{ documentId: pendingId, status: "rejected" }]);
+  const receipt = await client.from("affaire_intake_events").select("after_payload").eq("document_id", pendingId)
+    .contains("after_payload", { duplicate_plan_export: true }).single();
+  expect(receipt.data?.after_payload).toMatchObject({ plan_origin: origin, original_status_at_deposit: "pending" });
+  expect((await client.storage.from("affaire-intake").upload(planPath, planBytes, { contentType: "application/pdf" })).error).toBeNull();
+  expect((await client.from("affaire_intake_documents").update({ upload_status: "uploaded" }).eq("id", pendingId)
+    .eq("upload_status", "pending").select("id").single()).error).toBeNull();
+  await page.app.open(`/dashboard/affaires/${projectId}?intakeDocument=${pendingId}#intake`);
+  await page.getByRole("button", { name: "Détails de Reservation.pdf", exact: true }).click();
+  await page.getByRole("button", { name: "Derniers dépôts identiques", exact: true }).click();
+  await expect(page.getByText("Version Dalux · 5", { exact: true })).toBeVisible();
   await recordEvidence(page.army, "intake-content-identity", { projectId, batch: true, renamed: true, differentBytesSameName: true,
-    repeated: true, legacy: true, concurrent: true, interruptedTransfer: true, uploadedDocumentCount: 5, scope: "Owned local stack; real multipart, RLS, Storage and UI feedback." });
+    repeated: true, legacy: true, concurrent: true, interruptedTransfer: true, pendingDeliveryReceipt: true,
+    uploadedDocumentCount: 6, scope: "Owned local stack; real multipart, RLS, Storage and UI feedback." });
 });
 
 test("PLAN-INDICE the intake presents a new index and a same-index re-export of the same drawing", {

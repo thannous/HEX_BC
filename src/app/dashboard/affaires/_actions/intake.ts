@@ -17,6 +17,7 @@ import { briefTakeoffChoiceSchema } from "@/lib/takeoff/brief-takeoff-framing";
 import { z } from "zod";
 import { deleteIntakeDocumentCopy } from "@/lib/affaires/intake-document-store";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
+import { planExportOriginSchema } from "@/lib/affaires/plan-export-origin";
 import { refreshAffaireIntakeFromActiveDocuments } from "@/lib/affaires/intake-derived-state-server";
 import { syncAffaireIntakeDocumentPriorities } from "@/lib/affaires/intake-document-priorities";
 
@@ -44,7 +45,7 @@ const reclassifyAffaireDocumentInputSchema = z.object({
   documentId: z.string().uuid("documentId invalide."),
   category: affaireIntakeDocumentKindSchema,
 });
-const setAffaireDocumentAsPrimaryInputSchema = z.object({
+const affaireDocumentIdSchema = z.object({
   projectId: z.string().uuid("projectId invalide."),
   documentId: z.string().uuid("documentId invalide."),
 });
@@ -53,8 +54,29 @@ export type ReclassifyAffaireDocumentInput = z.infer<
   typeof reclassifyAffaireDocumentInputSchema
 >;
 export type SetAffaireDocumentAsPrimaryInput = z.infer<
-  typeof setAffaireDocumentAsPrimaryInputSchema
+  typeof affaireDocumentIdSchema
 >;
+
+export async function readPlanExportReceipts(input: { projectId: string; documentId: string }) {
+  const { projectId, documentId } = affaireDocumentIdSchema.parse(input);
+  const { context } = await requireAffaireAccess(projectId, "read");
+  const document = await context.supabase.from("affaire_intake_documents").select("id,upload_status")
+    .eq("tenant_id", context.tenantId).eq("project_id", projectId).eq("id", documentId)
+    .is("deleted_at", null).is("deletion_token", null).maybeSingle();
+  if (document.error) throw internalError("Impossible de lire le document.");
+  if (!document.data) throw notFound("Document introuvable.");
+  // A concurrent delivery may already have left a receipt on the pending reservation.
+  // Its provenance becomes visible as soon as the original's bytes are committed.
+  if (document.data.upload_status !== "uploaded") return [];
+  const { data, error } = await context.supabase.from("affaire_intake_events").select("id,created_at,after_payload")
+    .eq("tenant_id", context.tenantId).eq("project_id", projectId).eq("document_id", documentId).eq("event_type", "document.rejected")
+    .contains("after_payload", { duplicate_plan_export: true }).order("created_at", { ascending: false }).order("id").limit(20);
+  if (error) throw internalError("Impossible de lire les dépôts de ce plan.");
+  return (data ?? []).flatMap(event => {
+    const payload = z.object({ plan_origin: planExportOriginSchema }).safeParse(event.after_payload);
+    return payload.success ? [{ id: event.id, date: event.created_at, origin: payload.data.plan_origin }] : [];
+  });
+}
 
 const updateAffaireBriefInputSchema = z.object({
   projectId: z.string().uuid("projectId invalide."),
@@ -273,7 +295,7 @@ export async function retryAffaireDocumentAnalysis(input: {
 export async function setAffaireDocumentAsPrimary(
   input: SetAffaireDocumentAsPrimaryInput
 ) {
-  const parsed = setAffaireDocumentAsPrimaryInputSchema.parse(input);
+  const parsed = affaireDocumentIdSchema.parse(input);
   const result = await setAffaireDocumentAsPrimaryServer(parsed);
 
   revalidatePath("/dashboard/affaires");
@@ -283,7 +305,7 @@ export async function setAffaireDocumentAsPrimary(
 }
 
 export async function deleteAffaireIntakeDocument(input: { projectId: string; documentId: string }) {
-  const parsed = setAffaireDocumentAsPrimaryInputSchema.parse(input);
+  const parsed = affaireDocumentIdSchema.parse(input);
   const access = await requireAffaireAccess(parsed.projectId, "write");
   const syncPriorities = () => syncAffaireIntakeDocumentPriorities({ supabase: access.context.supabase, projectId: parsed.projectId });
   let result: Awaited<ReturnType<typeof deleteIntakeDocumentCopy>>;

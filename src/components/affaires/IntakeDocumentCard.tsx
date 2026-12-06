@@ -30,6 +30,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { cn } from "@/lib/utils";
 import { IntakePlanRevision } from "./IntakePlanRevision";
+import { PLAN_EXPORT_SOURCES, isPlanExportDrawing } from "@/lib/affaires/plan-export-origin";
+import { PlanExportProvenance } from "./PlanExportProvenance";
 
 export type IntakeDocumentData = {
   documentId: string;
@@ -188,6 +190,7 @@ export function IntakeDocumentCard({
   }, [doc.documentId, onReclassified, projectId]);
 
   const meta = doc.extractedMetadata;
+  const origin = meta.planOrigin;
   const revision = doc.planRevisionNotice;
   const revisionNotice = revision ? <IntakePlanRevision projectId={projectId} notice={revision} impacts={doc.planRevisionImpacts} /> : null;
   const proposal = meta.aiCategoryProposal;
@@ -218,6 +221,7 @@ export function IntakeDocumentCard({
         <span className={`text-micro font-bold uppercase leading-none ${fileType.color}`}>{fileType.label}</span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm text-foreground-secondary" title={doc.fileName}>{doc.fileName}</p>
+          {origin && <p className="text-xs text-muted-foreground">{PLAN_EXPORT_SOURCES[origin.source]}</p>}
           {revisionNotice}
         </div>
         <Badge variant={getCategoryBadgeVariant(doc.detectedCategory)}>
@@ -253,6 +257,8 @@ export function IntakeDocumentCard({
               {doc.fileName}
             </p>
             {revisionNotice}
+            {isPlanExportDrawing(doc.fileName) && !doc.driveSource && <PlanExportProvenance key={doc.documentId} projectId={projectId}
+              documentId={doc.documentId} origin={origin} proof={meta.planRevisionProof} />}
 
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {waiting ? <Badge variant="neutral">{AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL}</Badge> : isProcessing ? (

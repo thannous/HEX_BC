@@ -1,7 +1,10 @@
 import { hashIntakeContent, releaseInterruptedAndFindDuplicateIntakeDocument } from "@/lib/affaires/intake-content-identity";
 import { AFFAIRE_INTAKE_MAX_BATCH_FILES, AFFAIRE_INTAKE_MAX_BATCH_FILE_BYTES } from "@/lib/affaires/intake-limits";
-import { randomUUID } from "node:crypto";
-import { badRequest, internalError, mapSupabaseError } from "@/lib/http/api-response";
+import { createHash, randomUUID } from "node:crypto";
+import { z } from "zod";
+import { planExportOriginSchema, type PlanExportOrigin } from "./plan-export-origin";
+import { applyPlanFolderChoices, groupPlanRepresentations } from "./plan-export-inventory";
+import { badRequest, conflict, internalError, mapSupabaseError } from "@/lib/http/api-response";
 import { validateFileForUpload } from "@/lib/file-validation";
 import {
   AFFAIRE_INTAKE_BUCKET,
@@ -15,6 +18,7 @@ import {
   inferAffaireIntakeMimeType,
 } from "@/lib/affaires/intake";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
+import type { AffaireAccess } from "@/lib/affaires/access-server";
 import { readIntakePlanIdentity } from "@/lib/affaires/intake-plan-revisions-server";
 import { isRecord } from "@/lib/value-guards";
 import { UPLOAD_SELECT, resolveSupabaseQuery, normalizeUploadRow, insertAffaireIntakeEvent } from "@/lib/affaires/intake-rows";
@@ -70,6 +74,56 @@ function validateAffaireIntakeUploadBatch(files: File[]) {
   }
 }
 
+function readPlanOrigins(form: FormData, files: File[]) {
+  const entries = form.getAll("planOrigins");
+  if (!entries.length) return [];
+  const [raw] = entries;
+  const invalid = () => badRequest("Les origines des plans doivent correspondre aux fichiers du lot, dans le même ordre.");
+  if (entries.length !== 1 || typeof raw !== "string" || raw.length > 100_000) throw invalid();
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { throw invalid(); }
+  const result = z.array(planExportOriginSchema).length(files.length).safeParse(value);
+  if (!result.success) throw invalid();
+  const paths = new Set<string>();
+  for (const [index, origin] of result.data.entries()) {
+    const path = origin.relativePath.normalize("NFC");
+    if (path.split("/").at(-1) !== files[index].name.normalize("NFC") || paths.has(path.toLowerCase())
+      || origin.importId !== result.data[0].importId || origin.source !== result.data[0].source) throw invalid();
+    paths.add(path.toLowerCase());
+  }
+  const drawings = result.data.map(origin => ({ path: origin.relativePath, ...origin }));
+  const groups = groupPlanRepresentations(drawings, new Map(drawings.map(file => [file.path, file])), "deposit");
+  const distinct = new Set(drawings.filter(file => file.distinctByFolder).map(file => file.path));
+  if (applyPlanFolderChoices(groups, distinct).some(group => group.length > 1)) {
+    throw badRequest("Choisissez une représentation par feuille avant le dépôt.");
+  }
+  return result.data;
+}
+
+async function recordRepeatedPlanDelivery(access: AffaireAccess, uploadId: string, documentId: string, planOrigin: PlanExportOrigin, sha: string, reason: string) {
+  const { context, project } = access;
+  const original = await context.supabase.from("affaire_intake_documents").select("upload_status,extracted_metadata")
+    .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("id", documentId)
+    .is("deleted_at", null).is("deletion_token", null).maybeSingle();
+  if (original.error) throw internalError("Impossible de vérifier le dépôt précédent.");
+  const status = original.data?.upload_status;
+  if (!original.data || (status !== "pending" && status !== "uploaded")) throw conflict("L’original a changé pendant le dépôt. Réessayez l’import.");
+  const facts = original.data.extracted_metadata;
+  const first = planExportOriginSchema.safeParse(isRecord(facts) ? facts.planOrigin : undefined);
+  const path = planOrigin.relativePath.normalize("NFC").toLowerCase();
+  if (first.success && first.data.importId === planOrigin.importId && first.data.source === planOrigin.source
+    && first.data.relativePath.normalize("NFC").toLowerCase() === path) return;
+  const identity = ["plan-export-receipt-v1", project.id, documentId, sha, planOrigin.importId, planOrigin.source, path];
+  const bytes = createHash("sha256").update(JSON.stringify(identity)).digest().subarray(0, 16);
+  bytes[6] = (bytes[6] & 15) | 0x80;
+  bytes[8] = (bytes[8] & 63) | 0x80;
+  const hex = bytes.toString("hex");
+  const receiptId = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+  await insertAffaireIntakeEvent({ supabase: context.supabase, uploadId, documentId, actorUserId: context.userId,
+    eventType: "document.rejected", reason, receiptId,
+    afterPayload: { duplicate_plan_export: true, plan_origin: planOrigin, content_sha256: sha, original_status_at_deposit: status } });
+}
+
 export async function createAffaireIntakeUpload(
   projectId: string,
   formData: FormData
@@ -81,6 +135,7 @@ export async function createAffaireIntakeUpload(
     throw badRequest("Aucun fichier fourni.");
   }
   validateAffaireIntakeUploadBatch(files);
+  const planOrigins = readPlanOrigins(formData, files);
 
   const { data: uploadData, error: uploadError } = await context.supabase
     .from("affaire_intake_uploads")
@@ -118,7 +173,9 @@ export async function createAffaireIntakeUpload(
 
   const responses: UploadCreateResponseFile[] = [];
 
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
+    const planOrigin = planOrigins[index];
+    const metadata = { ...createEmptyAffaireIntakeExtractedMetadata(), ...(planOrigin && { planOrigin }) };
     const documentId = randomUUID();
     const { mimeType, body: storedBody } = toStoredUpload(file);
     const storagePath = buildAffaireIntakeStoragePath({
@@ -138,14 +195,15 @@ export async function createAffaireIntakeUpload(
     });
 
     const contentSha256 = validation.valid ? await hashIntakeContent(file) : null;
-    const rejectDuplicate = (duplicate: { documentId: string; message: string }) => {
+    const rejectDuplicate = async (duplicate: { documentId: string; message: string }) => {
+      if (planOrigin && contentSha256) await recordRepeatedPlanDelivery({ context, project }, upload.id, duplicate.documentId, planOrigin, contentSha256, duplicate.message);
       responses.push({ documentId: duplicate.documentId, fileName: file.name, mimeType, sizeBytes: file.size,
         status: "rejected", rejectionReason: duplicate.message });
     };
     if (contentSha256) {
       const duplicate = await releaseInterruptedAndFindDuplicateIntakeDocument({ context, project }, contentSha256, file.size);
       if (duplicate) {
-        rejectDuplicate(duplicate);
+        await rejectDuplicate(duplicate);
         continue;
       }
     }
@@ -169,7 +227,7 @@ export async function createAffaireIntakeUpload(
           classification_status: validation.valid ? "awaiting_launch" : "failed",
           document_kind: "a_classer",
           issues: validation.valid ? [] : [validation.error],
-          extracted_metadata: createEmptyAffaireIntakeExtractedMetadata(),
+          extracted_metadata: metadata,
         } as never)
     );
 
@@ -178,7 +236,7 @@ export async function createAffaireIntakeUpload(
       if (contentSha256 && isRecord(insertError) && insertError.code === "23505") {
         const duplicate = await releaseInterruptedAndFindDuplicateIntakeDocument({ context, project }, contentSha256, file.size);
         if (duplicate) {
-          rejectDuplicate(duplicate);
+          await rejectDuplicate(duplicate);
           continue;
         }
       }
@@ -266,7 +324,7 @@ export async function createAffaireIntakeUpload(
         .from("affaire_intake_documents")
         .update({
           upload_status: "uploaded",
-          ...(planRevisionProof !== undefined && { extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(), planRevisionProof } }),
+          ...(planRevisionProof !== undefined && { extracted_metadata: { ...metadata, planRevisionProof } }),
         } as never)
         .eq("id", documentId)
         .eq("upload_status", "pending")
@@ -291,6 +349,7 @@ export async function createAffaireIntakeUpload(
         file_name: file.name,
         mime_type: mimeType,
         size_bytes: file.size,
+        ...(planOrigin && { plan_origin: planOrigin }),
       },
     });
 

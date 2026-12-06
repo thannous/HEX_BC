@@ -96,12 +96,14 @@ describe("reanalysis preserves human classification", () => {
     expect(manualFields().classification_source).toBe("manual");
   });
   it("calls AI and saves its extraction without changing any manual classification field", async () => {
+    const planOrigin = { source: "dalux_box", importId: uploadId, relativePath: "DCE/plan.pdf", daluxVersion: "7", declaredRevision: "B" };
+    document.extracted_metadata = { ...createEmptyAffaireIntakeExtractedMetadata(), planOrigin };
     const before = manualFields();
     await expect(retry()).resolves.toMatchObject({ analyzed: true, usedFallback: false, preservedManualClassification: true });
     expect(callStructuredAi).toHaveBeenCalledOnce();
     expect(manualFields()).toEqual(before);
     expect(document.classification_status).toBe("classified");
-    expect(document.extracted_metadata).toMatchObject({ clientName: "Client fictif" });
+    expect(document.extracted_metadata).toMatchObject({ clientName: "Client fictif", planOrigin });
     expect(events[0].after_payload).toMatchObject({ document_kind: "annexes", proposed_document_kind: "plans", analysis_source: "ai" });
   });
   it("keeps a failed provider from replacing the manual classification or existing extraction", async () => {

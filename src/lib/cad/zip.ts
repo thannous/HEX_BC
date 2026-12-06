@@ -34,6 +34,29 @@ function crc32(bytes: Uint8Array): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
+// ZIP's original character set (bytes 0x80–0xff). TextDecoder has no CP437 decoder.
+const CP437 = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐" +
+  "└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0";
+const utf8Path = new TextDecoder("utf-8", { fatal: true });
+
+function exportEntryName(raw: Uint8Array, extra: Uint8Array, flags: number): string | null {
+  try {
+    if (flags & 0x0800) return utf8Path.decode(raw);
+    const view = new DataView(extra.buffer, extra.byteOffset, extra.byteLength);
+    for (let at = 0; at + 4 <= extra.length;) {
+      const tag = view.getUint16(at, true), length = view.getUint16(at + 2, true);
+      const data = at + 4;
+      if (data + length > extra.length) return null;
+      // Info-ZIP Unicode Path is bound to the legacy name by its CRC.
+      if (tag === 0x7075 && length >= 5 && extra[data] === 1 && view.getUint32(data + 1, true) === crc32(raw)) {
+        return utf8Path.decode(extra.subarray(data + 5, data + length));
+      }
+      at = data + length;
+    }
+    return Array.from(raw, byte => byte < 128 ? String.fromCharCode(byte) : CP437[byte - 128]).join("");
+  } catch { return null; }
+}
+
 export function isZip(bytes: Uint8Array): boolean {
   return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
 }
@@ -67,7 +90,7 @@ async function inflate(packed: Uint8Array, size: number): Promise<Uint8Array | n
 }
 
 /** Null when the bytes are not a zip whose directory can be read whole. */
-export function openZip(bytes: Uint8Array): ZipArchive | null {
+export function openZip(bytes: Uint8Array, options?: { maxEntries: number; uniqueNames: boolean }): ZipArchive | null {
   if (!isZip(bytes) || bytes.length < END_SIZE) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   // The end record closes the file, or stands before a comment.
@@ -81,6 +104,8 @@ export function openZip(bytes: Uint8Array): ZipArchive | null {
   if (end < 0) return null;
   const count = view.getUint16(end + 10, true), directorySize = view.getUint32(end + 12, true), directory = view.getUint32(end + 16, true);
   if (count === 0xffff || directory === ZIP64 || directory + directorySize > end) return null;
+  if (options && (count > options.maxEntries || view.getUint16(end + 4, true) !== 0
+    || view.getUint16(end + 6, true) !== 0 || view.getUint16(end + 8, true) !== count)) return null;
 
   const decoder = new TextDecoder("utf-8");
   const entries = new Map<string, ZipEntry>();
@@ -88,7 +113,10 @@ export function openZip(bytes: Uint8Array): ZipArchive | null {
     if (at + 46 > end || view.getUint32(at, true) !== DIRECTORY_ENTRY) return null;
     const nameLength = view.getUint16(at + 28, true), next = at + 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
     if (next > end) return null;
-    const name = decoder.decode(bytes.subarray(at + 46, at + 46 + nameLength));
+    const nameEnd = at + 46 + nameLength;
+    const raw = bytes.subarray(at + 46, nameEnd);
+    const name = options ? exportEntryName(raw, bytes.subarray(nameEnd, nameEnd + view.getUint16(at + 30, true)), view.getUint16(at + 8, true)) : decoder.decode(raw);
+    if (name === null || (options?.uniqueNames && entries.has(name))) return null;
     // A name met twice keeps its first entry: what the directory lists first is what is read.
     if (!entries.has(name)) {
       entries.set(name, {
