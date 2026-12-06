@@ -1,10 +1,9 @@
 import { usesPerUnitLabor, type EstimateEngineVersion } from "@/lib/estimates/engine/capabilities";
 import {
   composeDpgfTarget,
-  upgradeDpgfComposition,
   type DpgfContribution,
-  type StoredDpgfComposition,
 } from "@/lib/takeoff/dpgf-composition";
+import { afterGeometryDeductions, storedParts } from "./item-send-contributions";
 import { round4 } from "@/lib/takeoff/dpgf-quantity-policy";
 import { itemSendDiameter, itemSendFolded } from "@/lib/takeoff/item-send-fold";
 import type {
@@ -509,31 +508,6 @@ function sectionPath(item: ItemSendListItem, compartment: ItemSendCompartment, w
   }
   if (compartment.key === "together" || compartment.key === "dpgf") return path;
   return [...path, { key: `${path.at(-1)!.key}/${compartment.key}`, title: compartment.label }];
-}
-
-/** What a DPGF line holds of earlier takeoffs of the first format (its stored composition), other than this job's. */
-function storedParts(stored: StoredDpgfComposition, jobId: string): DpgfContribution[] {
-  if (stored.version === 2) return stored.contributions.filter((part) => part.job_id !== jobId);
-  if (stored.version === 1) return stored.job_id === jobId ? [] : upgradeDpgfComposition(stored, []).contributions;
-  return [];
-}
-
-/** A deduction follows its measured source while that source still contributes to the base line. */
-function afterGeometryDeductions(line: ItemSendDraftLine, gross: number, groups: DpgfContribution[]) {
-  if (!line.geometryDeductions?.length) return gross;
-  const taken = new Set<string>();
-  let deducted = 0;
-  for (const group of groups) {
-    let fromGroup = 0;
-    for (const entry of line.geometryDeductions) {
-      if (entry.job !== group.job_id || taken.has(entry.source) ||
-          !(group.item_ids.includes(entry.source) || (entry.observation && group.item_ids.includes(entry.observation)))) continue;
-      taken.add(entry.source);
-      fromGroup += entry.quantity;
-    }
-    deducted += Math.min(group.quantity, fromGroup);
-  }
-  return Math.max(0, round4(gross - deducted));
 }
 
 /** The policy's gap (composeDpgfTarget): the cumulative gap, printed gaps included, judged against 1 % of the reference. */
