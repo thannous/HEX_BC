@@ -203,7 +203,7 @@ export function AffaireDossierOverview({ workspace, clientName, registerSummary,
                             onClick={() => classify([document])}
                           ><Check aria-hidden="true" />Valider</Button> : null}
                         </span>
-                        {workspace && document.planRevisionNotice ? <IntakePlanRevision projectId={workspace.projectId} notice={document.planRevisionNotice}
+                        {workspace && document.planRevisionNotice ? <IntakePlanRevision projectId={workspace.projectId} documentId={document.documentId} name={document.fileName} notice={document.planRevisionNotice}
                           impacts={document.planRevisionImpacts} className="affaire-piece-revision" /> : null}
                       </td>
                       <td data-figure>{typeof document.sizeBytes === "number" ? formatFileSize(document.sizeBytes) : "—"}</td>

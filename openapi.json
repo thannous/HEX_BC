@@ -145032,6 +145032,9 @@
                             ],
                             "additionalProperties": false
                           },
+                          "dxf_label": {
+                            "type": "string"
+                          },
                           "pipe_trace_excluded": {
                             "type": "boolean",
                             "const": true

@@ -37,7 +37,7 @@ import { TAKEOFF_VECTOR_READ_LIMITS, takeoffVectorReadingResponseSchema, type Ta
 // upload (no plan file) come with that PDF's signed URL, for the viewer.
 
 type PageRow = { id: string; plan_file_id: string | null; source_file_name: string | null; source_page: number; reading: unknown };
-type GeometryRow = { takeoff_item_id: string; vector_page_id: string; geometry: unknown; surface_deductions: unknown; item?: { designation: string; exclusion_reason: string | null } | null };
+type GeometryRow = { takeoff_item_id: string; vector_page_id: string; geometry: unknown; surface_deductions: unknown; item?: { designation: string; exclusion_reason: string | null; is_excluded: boolean } | null };
 
 const GEOMETRY_PAGE_ROWS = 500;
 /** Life of a direct upload's signed URL, as a plan file's (plans.ts): the viewer opens the PDF as soon as it reads the pages. */
@@ -155,7 +155,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
   const networkPages = new Set<string>();
   for (let start = 0; ; start += GEOMETRY_PAGE_ROWS) {
     const { data, error, count } = await context.supabase.from("takeoff_item_geometries" as never)
-      .select("takeoff_item_id,vector_page_id,geometry,surface_deductions,item:takeoff_items(designation,exclusion_reason)" as never, { count: "exact" })
+      .select("takeoff_item_id,vector_page_id,geometry,surface_deductions,item:takeoff_items(designation,exclusion_reason,is_excluded)" as never, { count: "exact" })
       .eq("tenant_id" as never, context.tenantId as never).eq("job_id" as never, jobId as never)
       .order("takeoff_item_id" as never).range(start, start + GEOMETRY_PAGE_ROWS - 1);
     if (error) readError(jobId, "Impossible de charger la géométrie du métré.", error);
@@ -228,6 +228,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
           const geometry = mayHaveSurface ? StoredVectorItemGeometrySchema.parse(stored) : null;
           const usable = geometry && scale ? surfaceDeductionScaleUsable(scale, geometry, saved?.zones ?? []) : false;
           return { takeoff_item_id: row.takeoff_item_id, geometry: drawing,
+            ...(row.item?.is_excluded === false && { dxf_label: row.item.designation }),
             ...(row.pipe_trace_excluded && { pipe_trace_excluded: true }),
             ...(geometry && { surface_scale_usable: usable }),
             ...(geometry && usable && surfacePolygon(geometry) && { can_deduct_surface: true as const }),

@@ -84,7 +84,7 @@ export class EntityReader {
   private color = BYLAYER;
   private ocs: Affine = IDENTITY;
 
-  constructor(private readonly sink: EntitySink) {}
+  constructor(private readonly sink: EntitySink, private readonly includePaper = false) {}
 
   /** Closes what a missing SEQEND left open. */
   flush(): void {
@@ -256,7 +256,7 @@ export class EntityReader {
     this.layer = this.sink.layerOf(layer ?? "0");
     this.color = rgb !== undefined ? rgb : aci === undefined || aci === 256 || aci < 0 ? BYLAYER : aci === 0 ? BYBLOCK : aciColor(aci);
     this.ocs = ocsAffine(nx, ny, nz);
-    return paper ? "paper" : invisible ? "invisible" : null;
+    return paper && !this.includePaper ? "paper" : invisible ? "invisible" : null;
   }
 
   /** True, and said to the sink, when that many points would not fit: the curve is then not drawn at all. */

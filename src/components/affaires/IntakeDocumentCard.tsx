@@ -192,7 +192,7 @@ export function IntakeDocumentCard({
   const meta = doc.extractedMetadata;
   const origin = meta.planOrigin;
   const revision = doc.planRevisionNotice;
-  const revisionNotice = revision ? <IntakePlanRevision projectId={projectId} notice={revision} impacts={doc.planRevisionImpacts} /> : null;
+  const revisionNotice = revision ? <IntakePlanRevision projectId={projectId} documentId={doc.documentId} name={doc.fileName} notice={revision} impacts={doc.planRevisionImpacts} /> : null;
   const proposal = meta.aiCategoryProposal;
   const applyProposal = () => {
     if (!proposal || !canManage || !canClassify || isPending || proposal.category === doc.detectedCategory) return;

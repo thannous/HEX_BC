@@ -16,6 +16,7 @@ export type DxfFixture = {
   blockRecords?: DxfRecord[];
   blocks?: DxfBlockFixture[];
   entities?: DxfRecord[];
+  objects?: DxfRecord[];
   /** Line ending, CRLF by default as AutoCAD writes. */
   eol?: string;
   /** False cuts the file before « EOF ». */
@@ -37,6 +38,7 @@ export function dxfText(fixture: DxfFixture): string {
   }
   lines.push("0", "ENDSEC");
   lines.push("0", "SECTION", "2", "ENTITIES", ...(fixture.entities ?? []).flat(), "0", "ENDSEC");
+  if (fixture.objects) lines.push("0", "SECTION", "2", "OBJECTS", ...fixture.objects.flat(), "0", "ENDSEC");
   if (fixture.eof !== false) lines.push("0", "EOF");
   const eol = fixture.eol ?? "\r\n";
   return lines.join(eol) + eol;

@@ -17,6 +17,18 @@ function drawing(id: number, revision: string, level: string | null = "rdc", has
 }
 
 describe("Indices des plans du dossier", () => {
+  it("compare les PDF Dalux scannés par feuille et dossier, même si seul le numéro de version est connu", () => {
+    const scan = (id: number, version: string, folder: string, index?: string) => ({
+      ...drawing(id, "X"), extracted_metadata: { planOrigin: { source: "dalux_box" as const, importId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        relativePath: folder + "/scan.pdf", sheetNumber: "P-1", daluxVersion: version, declaredRevision: index } },
+    });
+    const history = intakePlanRevisionHistory([scan(1,"4","Ouest"),scan(2,"5","Est"),scan(3,"6","Ouest"),
+      scan(4,"8","Nord","B"),scan(5,"9","Nord","C")]);
+    expect(history.notices.get("3")).toMatchObject({kind:"dalux_version",previousDocumentId:"1",previousRevision:"4",currentRevision:"6"});
+    expect(history.notices.get("5")).toMatchObject({kind:"new_revision",previousRevision:"B",currentRevision:"C",dalux:{currentVersion:"9"}});
+    expect(history.notices.has("2")).toBe(false);
+    expect(history.earlierCopies.size).toBe(0);
+  });
   it("sépare une révision, un réexport, une copie exacte et un autre niveau", () => {
     const notices = noticesFor([drawing(6, "A"), drawing(5, "B", "r+1"), drawing(4, "B", "rdc", "3"),
       drawing(2, "B"), drawing(1, "A"), drawing(3, "B")]);
@@ -25,6 +37,27 @@ describe("Indices des plans du dossier", () => {
       3: { kind: "probable_reexport", previousDocumentId: "2", previousName: "plan-2.pdf", previousRevision: "B", currentRevision: "B" },
       6: { kind: "probable_reexport", previousDocumentId: "1", previousName: "plan-1.pdf", previousRevision: "A", currentRevision: "A" },
     });
+  });
+
+  it("distingue deux feuilles dont le chemin Dalux a été réutilisé", () => {
+    const sheet = (id: number, number: string) => {
+      const doc = drawing(id, String(id));
+      return { ...doc, extracted_metadata: { planOrigin: { source: "dalux_box" as const, importId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        relativePath: "Dossier/scan.pdf", daluxVersion: String(id) }, planRevisionProof: { ...doc.extracted_metadata.planRevisionProof,
+        identity: { ...doc.extracted_metadata.planRevisionProof.identity, number } } } };
+    };
+    expect(noticesFor([sheet(1,"P-100"), sheet(2,"P-200")]).size).toBe(0);
+  });
+
+  it("garde les métrés de deux dossiers homonymes dans leurs bâtiments", () => {
+    const sheet = (id: number, index: string, folder: string) => {
+      const doc = drawing(id, index);
+      return { ...doc, extracted_metadata: { ...doc.extracted_metadata, planOrigin: { source: "dalux_box" as const,
+        importId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", relativePath: folder + "/P-100.pdf", distinctByFolder: true as const } } };
+    };
+    const history = intakePlanRevisionHistory([sheet(1,"A","Nord"), sheet(2,"A","Sud"), sheet(3,"B","Nord")]);
+    expect(history.notices.get("3")?.previousDocumentId).toBe("1");
+    expect([...history.earlierCopies.get("3")!]).toEqual([["1","A"]]);
   });
 
   it("n'affirme pas un réexport pour une ancienne pièce sans empreinte ou une feuille ambiguë", () => {

@@ -129,6 +129,7 @@ export type CadWarning = { code: CadWarningCode; detail?: string };
 
 export type CadDrawing = {
   format: "dxf";
+  layouts?: import("./dxf-layouts").CadLayout[];
   /** $ACADVER and the release it names (« AC1027 », « AutoCAD 2013 »). */
   version: { code: string; label: string };
   units: CadUnits;

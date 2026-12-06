@@ -19,6 +19,9 @@ import { useWorkspaceFreeArea } from "../workshop/useWorkspaceFreeArea";
 import styles from "../AtelierTypography.module.css";
 import type { ItemDetailAnswer, ItemDetailLine, ItemDetailReading } from "@/lib/takeoff/item-detail";
 import { formatItemQuantity } from "@/lib/takeoff/item-table-labels";
+import { takeoffVectorReadingResponseSchema } from "@/lib/takeoff/vectors/read-contracts";
+import { sameCountPage } from "@/lib/takeoff/count-marks-view";
+import { MetreDxfDownload } from "../review/MetreDxfDownload";
 
 function CountNavigationGuard({ blocksNavigation }: { blocksNavigation: RefObject<(() => boolean) | null> }) {
   const marks = useCountMarks();
@@ -69,9 +72,23 @@ function CountPanel({ line, sent, confirmationHref }: { line: ItemDetailLine; se
   // The marks' scope holds the choice and counts every ask to open it; the frame's fold stays here, apart from it.
   const outsideScope = useWorkspacePanelState(false);
   const control = useWorkspacePanel(marks?.panel ?? outsideScope);
+  const loaded = marks?.loaded, jobId = marks?.answer?.jobId, geometry = loaded?.view.geometry;
+  const verified = loaded?.view.summary.pages.find(entry => entry.page === loaded.page)?.state === "verified";
+  const exportable = verified && marks?.status === "ready" && !marks.pointingBlocked && !marks.readFailed && !marks.reloading
+    && !marks.draft?.entries.length && loaded && !loaded.nextAfter && !["comparison", "replaced"].includes(loaded.view.edit.reason ?? "");
   return <WorkspacePanel title="Comptage" control={control}
     bodyClassName={workspaceContent.flush}>
     <CountReferenceComparison line={line} />
+    {exportable && geometry && jobId && <MetreDxfDownload key={[jobId, loaded.page, loaded.view.revision].join("/")}
+      label="Exporter les repères vérifiés (DXF)" prepare={async () => {
+        const response = await fetch(`/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-pages`, { cache: "no-store" });
+        if (!response.ok) throw new Error("Impossible de lire l’échelle de la feuille.");
+        const reading = takeoffVectorReadingResponseSchema.parse((await response.json()).data);
+        const page = reading.pages.find(entry => entry.plan_file_id === geometry.plan_file_id && entry.source_page === loaded.page);
+        if (!page || !sameCountPage(geometry, { width: page.reading.size_pt[0], height: page.reading.size_pt[1] })
+            || geometry.rotation !== page.reading.rotate) throw new Error("Aucune échelle vérifiée pour cette feuille de comptage.");
+        return [page, { count: { label: line.label, points: loaded.marks.filter(mark => mark.state === "retained") } }];
+      }} />}
     <CountMarksPanel sent={sent} className={styles.countPanel} confirmationHref={confirmationHref} />
   </WorkspacePanel>;
 }

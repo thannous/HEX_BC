@@ -29,12 +29,14 @@ function alone(bytes: Uint8Array): Uint8Array {
 /** `ifcWasmUrl`: where the WebAssembly that reads an IFC model is fetched from; asked only when one is read. */
 export function createCadReader(options: { ifcWasmUrl?(): string } = {}): (request: CadWorkerRequest) => Promise<CadWorkerReply> {
   let drawing: CadDrawing | null = null;
+  let layoutSource: Uint8Array | undefined;
 
   return async (request) => {
     const { requestId, type } = request;
     try {
       if (request.type === "read") {
         drawing = null;
+        layoutSource = undefined;
         const original = await readCadOriginal(request.fileName, new Uint8Array(request.buffer), { ifcWasmUrl: options.ifcWasmUrl?.() });
         if (original.kind === "ifc") {
           // The mesh is heavy and the worker has no more use for it: its buffers are handed over.
@@ -47,11 +49,12 @@ export function createCadReader(options: { ifcWasmUrl?(): string } = {}): (reque
         const transfer = thumbnail ? [thumbnail.bytes.buffer] : [];
         if (original.kind === "summary") return { response: { requestId, ok: true, type: "read", original: { kind: "summary", summary: { ...original.summary, thumbnail: thumbnail ?? null } } }, transfer };
         drawing = original.drawing;
+        if (drawing.layouts?.length) layoutSource = new Uint8Array(request.buffer);
         const posted: CadOriginal = original.source ? { ...original, source: { ...original.source, thumbnail: thumbnail ?? null } } : original;
         return { response: { requestId, ok: true, type: "read", original: posted }, transfer };
       }
       if (!drawing) return { response: { requestId, ok: false, type, reason: "no_drawing" }, transfer: [] };
-      const plotted = await plotCadDrawing(drawing, request.options), plot = { ...plotted, bytes: alone(plotted.bytes) };
+      const plotted = await plotCadDrawing(drawing, request.options, layoutSource), plot = { ...plotted, bytes: alone(plotted.bytes) };
       return { response: { requestId, ok: true, type: "plot", plot }, transfer: [plot.bytes.buffer] };
     } catch (error) {
       const reason = error instanceof CadReadError || error instanceof CadPlotError ? error.reason : "failed";

@@ -673,7 +673,7 @@ export function AffaireDocumentDesk({
                             Mo
                           </small>
                         )}
-                        {document.planRevisionNotice && <IntakePlanRevision projectId={projectId} notice={document.planRevisionNotice}
+                        {document.planRevisionNotice && <IntakePlanRevision projectId={projectId} documentId={document.documentId} name={document.fileName} notice={document.planRevisionNotice}
                           impacts={document.planRevisionImpacts} className="mt-1" />}
                       </td>
                       <td>
