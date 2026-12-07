@@ -565,11 +565,11 @@ for (const scenario of copyScenarios) {
       if (scenario.startsWith("AUTO09")) {
         await first.check();
         await twin.check();
-        // The copied plans block launch even after the four steps have been confirmed.
+        // The working copy lacks a recorded hash. The server verifies both selected files before launch.
         const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
         await validateTakeoffPreparation(dialog);
-        await expect(launch).toBeDisabled();
-        const refusal = dialog.getByText(/gardez une seule copie|gardez-en un seul/i);
+        await launch.click();
+        const refusal = dialog.getByText(/gardez-en un seul/i);
         await expect(refusal).toBeVisible(DEV_SERVER_WORK);
         await expect(refusal).toContainText(name);
         await expect(refusal).toContainText(copy);
