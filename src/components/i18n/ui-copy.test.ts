@@ -39,7 +39,10 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
     for (const token of ["{lignes}", "{désignation}", "{conditionnement}", "E", "I", "V", "F2"]) {
       expect(dict[token], locale).toBe(token);
     }
+    expect(dict["FO HT"], locale).not.toBe(dict["MO HT"]);
+    expect(dict["P.U. HT"], locale).toBe(dict["PU HT"]);
     if (locale === "en") {
+      expect([dict["FO HT"], dict["MO HT"]]).toEqual(["Materials excl. tax", "Labour excl. tax"]);
       expect(dict["Sous-ouvrages"]).toBe("Subassemblies");
       expect(dict["Chargement…"]).toBe("Loading…");
       expect(dict["Chargement des indices…"]).toBe("Loading material price indices…");
@@ -47,6 +50,9 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
       expect(dict["Chargement des modèles…"]).toBe("Loading templates…");
     }
     if (locale === "es") expect(dict["Aucun ouvrage disponible"]).toBe("No hay unidades de obra disponibles");
+    if (locale === "de") expect(dict.Conditionnement).toBe("Verpackungseinheit");
+    if (locale === "zh-Hans") expect([dict.Conditionnement, dict.Lignes]).toEqual(["包装单位", "明细行"]);
+    if (locale === "ru") expect(dict.Référence).toBe("Код");
     if (locale === "it") expect(dict["Sous-ouvrages"]).toBe("Sottolavorazioni");
     const profiles = "Profils successifs · abscisse (m), surface de déblai (m²), surface de remblai (m²)";
     expect(dict[profiles], locale).not.toBe(profiles);

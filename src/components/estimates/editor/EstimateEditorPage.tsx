@@ -10,7 +10,7 @@ import { EstimateEditorSkeleton } from "@/components/estimates/EstimateEditorSke
 import { EstimateEditorTable } from "@/components/estimates/EstimateEditorTable";
 import { EstimateSettingsSummaryBar } from "@/components/estimates/EstimateSettingsSummaryBar";
 import {
-  EstimateLineFocusContext, EstimateLinesToPriceContext, GridSelectionContext, type GridSelection, type LineFocus, type LinesToPrice,
+  EstimateLineFocusContext, EstimateLinesToPriceContext, GridSelectionContext, findDesktopEstimateRow, type GridSelection, type LineFocus, type LinesToPrice,
 } from "@/components/estimates/editor/estimate-line-focus-context";
 import { EstimateEditorAlerts } from "@/components/estimates/editor/EstimateEditorAlerts";
 import { EstimateEditorHistoryFeedback } from "@/components/estimates/editor/EstimateEditorHistoryFeedback";
@@ -124,10 +124,8 @@ const COMPACT_EDITOR_LIST = '[data-testid="estimate-mobile-list"][data-mobile-vi
 function findEditorRow(itemId: string) {
   const compactList = document.querySelector(COMPACT_EDITOR_LIST);
   return compactList
-    ? compactList.querySelector<HTMLElement>(`[data-estimate-mobile-item-id="${itemId}"]`)
-    : document.querySelector<HTMLElement>(
-        `[role="grid"][aria-label="Lignes de devis"] [data-estimate-item-id="${itemId}"]`
-      );
+    ? compactList.querySelector<HTMLElement>(`[data-estimate-mobile-item-id="${CSS.escape(itemId)}"]`)
+    : findDesktopEstimateRow(itemId);
 }
 
 function focusEditorRow(row: HTMLElement) {

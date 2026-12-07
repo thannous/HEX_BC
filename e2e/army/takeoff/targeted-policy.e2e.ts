@@ -122,6 +122,10 @@ armyTest("TKQ02 usable vector measurement takes priority with a visible gap and 
   await expect(gaps).toContainText(`vectoriel ${network.length_m} ml`);
   await expect(gaps).toContainText(`ChatGPT ${network.length_m + 2} ml`);
   await expect(gaps).toContainText("écart 2 ml");
+  await browser.evaluate(() => { localStorage.setItem("mergeone.ui.language", "en"); return null; });
+  await browser.reload();
+  await screen.getByRole("button", "View coverage", { exact: true }).click();
+  await expect(screen.getByRole("list", "Differences between readings", { exact: true })).toHaveAttribute("data-coverage-point", "gaps");
   await recordEvidence(ui.army, "TKQ02-source-priority", { ids, jobId, retained, applied,
     boundary: "Real extraction of an owned fictional PDF; controlled model interpretation; no human timing measurement." });
 });

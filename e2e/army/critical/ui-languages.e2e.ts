@@ -1,7 +1,7 @@
 import { test } from "@e2e-dev/web";
 import { expect } from "e2e";
 import { waitForHydration } from "./hydration-support";
-import { armyTest, createEstimateViaWizard } from "./fixtures";
+import { armyTest, createEstimateViaWizard, createLineViaApi } from "./fixtures";
 
 const signs = {
   en: "Sign in",
@@ -88,6 +88,15 @@ armyTest(
     await screen.getByRole("group", "Insert into the message", { exact: true })
       .getByRole("button", "Insert into the message : Lines", { exact: true }).click();
     await expect(message).toHaveValue("{lignes}");
+    const line = await createLineViaApi(browser, ids.versionId, "ARMY tuyau témoin", { quantity: 1, unit_price_ht_cents: 5000 });
+    await browser.setViewport({ width: 1440, height: desktop.height });
+    await app.open(`/dashboard/estimates/${ids.versionId}/edit?focusItemId=${line.id}`);
+    await expect(screen.getByRole("grid", "Estimate lines", { exact: true })).toBeVisible();
+    await expect.poll(() => browser.evaluate(() => document.activeElement?.closest("[data-estimate-item-id]")?.getAttribute("data-estimate-item-id") ?? null)).toBe(line.id);
+    await app.open(`/dashboard/estimates/${ids.versionId}/print?preset=fo_mo&price_mode=fo_mo_and_total&detail_level=lines`);
+    await expect(screen.getByRole("columnheader", "Materials excl. tax", { exact: true })).toBeVisible();
+    await expect(screen.getByRole("columnheader", "Labour excl. tax", { exact: true })).toBeVisible();
+    await browser.setViewport(desktop);
     await app.open(`/dashboard/affaires/${ids.projectId}`);
     await expect(screen.getByRole("link", "Bid submission", { exact: true })).toBeVisible();
     await expect(screen.getByRole("link", "Purchasing", { exact: true })).toBeVisible();

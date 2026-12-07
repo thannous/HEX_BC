@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
 import { createRef, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -178,4 +178,13 @@ it("lets the editor focus a line with the assistant disabled and withdraws the c
 
   hook.unmount();
   expect(lineFocus.current).toBeNull();
+});
+
+it("focuses a read-only estimate row when the visible grid name is translated", () => {
+  const { getByRole } = render(<div role="grid" aria-label="Estimate lines" data-estimate-grid="">
+    <div role="row" data-estimate-item-id={priced.id}>Copper pipe</div>
+  </div>);
+  const { lineFocus } = setup({ rows: [row(priced)], isReadOnly: true });
+  act(() => { expect(lineFocus.current?.(priced.id)).toBe(true); });
+  expect(getByRole("row")).toHaveFocus();
 });

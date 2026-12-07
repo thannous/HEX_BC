@@ -2,6 +2,12 @@
 
 import { createContext, type RefObject } from "react";
 
+export function findDesktopEstimateRow(itemId: string) {
+  return document.querySelector<HTMLElement>(
+    `[data-estimate-grid] [data-estimate-item-id="${CSS.escape(itemId)}"]`,
+  );
+}
+
 /**
  * Shows a line of the draft in the grid and selects it. `focus: false` (TI-746): a move asked by an assistant's answer
  * leaves the keyboard where the member types; the member's own click takes it.

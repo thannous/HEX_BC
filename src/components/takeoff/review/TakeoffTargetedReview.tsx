@@ -719,9 +719,9 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       unmeasuredQuantities.length > 1 ? `${unmeasuredQuantities.length} quantités à vérifier.` : "1 quantité à vérifier." }] : []),
     ...(unlinked > 0 ? [{ key: "unlinked", target: '[data-review-policy="unlinked"]',
       sentence: `${plural(unlinked, "ligne sans rattachement chiffré", "lignes sans rattachement chiffré")} : contrôle recommandé.` }] : []),
-    ...(sourceGaps > 0 ? [{ key: "gaps", target: '[aria-label="Écarts entre les lectures"]',
+    ...(sourceGaps > 0 ? [{ key: "gaps", target: '[data-coverage-point="gaps"]',
       sentence: `${plural(sourceGaps, "écart", "écarts")} entre les lectures vectorielle et ChatGPT.` }] : []),
-    ...(postsToCheck > 0 ? [{ key: "posts", target: '[aria-label="Postes à contrôler"]',
+    ...(postsToCheck > 0 ? [{ key: "posts", target: '[data-coverage-point="posts"]',
       sentence: `${plural(postsToCheck, "poste du devis à contrôler", "postes du devis à contrôler")}.` }] : []),
   ];
   const coverageCount = targetedCoverageCount(coveragePoints);

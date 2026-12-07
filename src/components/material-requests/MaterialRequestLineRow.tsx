@@ -518,7 +518,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
   };
 
   return (
-    <li id={`material-request-line-${line.id}`} tabIndex={-1} aria-label={`Ligne ${n}`}
+    <li id={`material-request-line-${line.id}`} data-line-position={n} tabIndex={-1} aria-label={`Ligne ${n}`}
       className={cn(LINE, LINE_GRID, moreOpen && "sheet:border-border-strong", selected && "border-primary/50 bg-primary/5 sheet:hover:bg-primary/5")}>
       <MaterialRequestLineToggle
         label={`Détails de la ligne ${n}`}

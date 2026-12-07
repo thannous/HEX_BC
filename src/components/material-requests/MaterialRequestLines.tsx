@@ -236,9 +236,10 @@ export function MaterialRequestLines({
   useEffect(() => {
     const target = focusQuantity.current;
     if (!target || ("afterCount" in target && lines.length <= target.afterCount)) return;
-    const quantities = section.current?.querySelectorAll<HTMLInputElement>('input[aria-label^="Quantité, ligne"]');
+    const quantityField = '[data-line-field="quantity"] input';
+    const quantities = section.current?.querySelectorAll<HTMLInputElement>(quantityField);
     const input = "position" in target
-      ? section.current?.querySelector<HTMLInputElement>(`input[aria-label="Quantité, ligne ${target.position}"]`)
+      ? section.current?.querySelector<HTMLInputElement>(`[data-line-position="${target.position}"] ${quantityField}`)
       : quantities?.[quantities.length - 1];
     if (!input) return;
     focusQuantity.current = null;
