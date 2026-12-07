@@ -127,8 +127,10 @@ export function AffairesPageClient({
 
   const [searchValue, setSearchValue] = useState(initialQ);
   const [debouncedSearch, setDebouncedSearch] = useState(initialQ);
+  const [lastResultSearch, setLastResultSearch] = useState(initialQ);
+  const requestedSearches = useRef<string[]>([]);
   const searchTerm = normalizeAffaireSearch(searchValue) ?? "";
-  const isSearchPending = searchTerm !== debouncedSearch || debouncedSearch !== initialQ || isFiltering;
+  const isSearchPending = searchTerm !== debouncedSearch || debouncedSearch !== initialQ || lastResultSearch !== initialQ || isFiltering;
   const listPending = !isHydrated || isSearchPending;
 
   const [selectedStatuses, setSelectedStatuses] =
@@ -299,6 +301,24 @@ export function AffairesPageClient({
   const prevCursorRef = useRef(currentCursor);
 
   useEffect(() => {
+    if (lastResultSearch === initialQ) return;
+    setLastResultSearch(initialQ);
+    const index = requestedSearches.current.indexOf(initialQ);
+    if (index >= 0) {
+      // An earlier response may arrive while the user is already typing the next search.
+      requestedSearches.current.splice(0, index + 1);
+      return;
+    }
+    // A link or browser navigation brought a different result set into this same component.
+    requestedSearches.current = [];
+    prevSearchRef.current = initialQ;
+    setSearchValue(initialQ);
+    setDebouncedSearch(initialQ);
+    setSelectedProjectIds([]);
+  }, [initialQ, lastResultSearch]);
+
+  useEffect(() => {
+    if (lastResultSearch !== initialQ) return;
     const searchChanged = prevSearchRef.current !== debouncedSearch;
     const statusChanged = prevStatusRef.current !== selectedStatuses;
     const favoritesChanged = prevFavoritesRef.current !== favoritesOnly;
@@ -369,9 +389,12 @@ export function AffairesPageClient({
     if (qs === currentQs) return;
 
     const newPath = qs ? `${pathname}?${qs}` : pathname;
+    if (searchChanged) requestedSearches.current.push(debouncedSearch);
     startFiltering(() => router.replace(newPath, { scroll: false }));
   }, [
     debouncedSearch,
+    initialQ,
+    lastResultSearch,
     selectedStatuses,
     favoritesOnly,
     managerFilter,
@@ -755,6 +778,7 @@ export function AffairesPageClient({
             variant="outline"
             size="md"
             leftIcon={<ArchiveIcon aria-hidden="true" />}
+            disabled={listPending}
             onClick={() => bulkArchive.requestArchive(selectedProjectIds)}
           >
             Archiver
@@ -763,6 +787,7 @@ export function AffairesPageClient({
             variant="danger"
             size="md"
             leftIcon={<TrashIcon aria-hidden="true" />}
+            disabled={listPending}
             onClick={() => bulkDelete.requestDelete(selectedProjectIds)}
           >
             Supprimer

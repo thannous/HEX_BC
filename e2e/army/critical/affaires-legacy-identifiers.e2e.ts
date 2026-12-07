@@ -102,6 +102,13 @@ for (const action of ["archive", "delete"] as const) {
             };
           }, projects[0].name);
           expect(serverControls).toEqual({ boxes: [true, true], details: true, favorites: true });
+
+          await screen.getByRole("link", "Affaires", { exact: true }).first().click();
+          await expect(screen.getByRole("searchbox")).toHaveValue("");
+          await expect(screen.getByRole("toolbar", "Actions groupées sur les brouillons", { exact: true })).toHaveCount(0);
+          const box = screen.getByRole("checkbox", `Sélectionner l'affaire ${projects[0].name}`, { exact: true });
+          await expect(box).not.toBeChecked();
+          await box.check();
         }
         await screen.getByRole("toolbar", "Actions groupées sur les brouillons", { exact: true })
           .getByRole("button", verb, { exact: true }).tap();
