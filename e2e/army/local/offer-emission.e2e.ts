@@ -947,8 +947,12 @@ offerTest("OF02 resend retains the original commercial identity and PDF", option
   await ui.screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
   const newName = `${ui.army.runPrefix}-OF02-MODIFIE`;
   await ui.screen.getByLabel(/Nom du projet/).fill(newName);
-  await ui.screen.getByLabel("Client", { exact: true }).fill("ARMY client modifié");
+  // TI-768: a name without fiche, typed then left (the next field), stays the client as free text: no fiche, no interlocutor.
+  const client = ui.screen.getByRole("combobox", "Client", { exact: true });
+  await client.fill("ARMY client modifié");
   await ui.screen.getByLabel("Référence", { exact: true }).fill("ARMY-REF-MODIFIEE");
+  await expect(client).toHaveValue("ARMY client modifié");
+  await expect(ui.screen.getByRole("combobox", "Interlocuteur du devis", { exact: true })).toHaveCount(0);
   await ui.screen.getByLabel("Adresse du chantier", { exact: true }).fill("ARMY chantier modifié");
   await ui.screen.getByRole("button", "Enregistrer", { exact: true }).click();
   await expect(ui.screen.getByLabel(/Nom du projet/)).toHaveCount(0);

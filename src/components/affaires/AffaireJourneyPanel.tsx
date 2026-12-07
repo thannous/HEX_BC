@@ -19,6 +19,8 @@ import "@/components/journey/journey.css";
 export type JourneyStageProps = JourneyInput & {
   projectId: string;
   projectName: string;
+  /** TI-768: the e-mail of the affaire's interlocutor, the recipient « Préparer l'envoi » proposes. */
+  recipientEmail?: string | null;
   onOpenSurface?: (surfaceId: CockpitSurfaceId) => void;
   onOpenDocuments?: () => void;
   studyContent?: ReactNode;
@@ -104,7 +106,7 @@ export function JourneyStageContent({ stage, journey, hash = "", ...props }: Jou
     title={journey.accepted ? "Devis accepté par le client" : currentVersion?.status === "archived" ? "Version archivée" : currentVersion?.status === "sent" ? "Devis envoyé au client" : currentVersion?.status === "sending" ? "Envoi à reprendre" : "Préparer la remise du devis"}
     sentence={journey.accepted ? "L'accord du client est enregistré sur cette version." : currentVersion?.status === "sent" ? "La réponse du client reste attendue. Retrouvez le document de cette version ci-dessous." : "Vérifiez la validation et les points bloquants, puis préparez le PDF et l'email client."}
   >
-    {journey.canShowOutput ? <AffaireFinishLineActions projectId={projectId} projectName={projectName} currentVersion={currentVersion} finishLineSummary={props.finishLineSummary} /> : null}
+    {journey.canShowOutput ? <AffaireFinishLineActions projectId={projectId} projectName={projectName} currentVersion={currentVersion} finishLineSummary={props.finishLineSummary} recipientEmail={props.recipientEmail} /> : null}
   </StageContent>;
   return currentVersion && journey.showPurchases ? <AffaireOrderDraftsPanel projectId={projectId} currentVersion={currentVersion} allowCreate={Boolean(onOpenSurface) && (journey.accepted || hash === "#finish-line-orders")} refreshSignal={props.finishLineSummary?.readyToOrder} /> : null;
 }

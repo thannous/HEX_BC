@@ -454,3 +454,45 @@ it("retains a true-only kit marker on contract 1 sections", () => {
   Object.assign(contract.rows[0], { kitMetier: false });
   expectInvalid(() => api.parseClientContractSnapshot(contract), "OFFER_CLIENT_CONTRACT_INVALID");
 });
+
+// TI-768: the affaire's interlocutor is an optional key of the project, absent when the affaire has none. A copy
+// sealed before it keeps its bytes: the seal below was computed on this fixture before the key existed.
+describe("TI-768 project.clientContact", () => {
+  const SEAL_BEFORE_TI768 = "5980aa6da9019e60052c4a2dbad3065f8163db4972f920922697b48467f9eb82";
+  const contact = { name: "Camille Fictive", jobTitle: "Conductrice de travaux", phone: "06 00 00 00 09",
+    email: "camille.fictive@example.invalid" };
+  it("keeps an old copy byte-identical: no key added, the same seal", () => {
+    const parsed = api.parseClientContractSnapshot(snapshot());
+    expect(Object.hasOwn(parsed.project, "clientContact")).toBe(false);
+    expect(api.computeOfferSealHash({ calculationHash: CALCULATION_HASH, snapshot: snapshot(), documentProof: proof() }))
+      .toBe(SEAL_BEFORE_TI768);
+  });
+  it("keeps an interlocutor, binds it in the seal, and keeps its key order out of the hash", () => {
+    const captured = snapshot();
+    Object.assign(captured.project, { clientContact: contact });
+    expect(api.parseClientContractSnapshot(captured).project.clientContact).toEqual(contact);
+    const sealed = api.computeOfferSealHash({ calculationHash: CALCULATION_HASH, snapshot: captured, documentProof: proof(captured) });
+    expect(sealed).not.toBe(SEAL_BEFORE_TI768);
+    const reordered = reverseObjectKeys(captured) as ReturnType<typeof snapshot>;
+    expect(api.computeOfferSealHash({ calculationHash: CALCULATION_HASH, snapshot: reordered, documentProof: proof(reordered) }))
+      .toBe(sealed);
+    const changed = copy(captured);
+    setAt(changed, "project.clientContact.phone", "06 00 00 00 10");
+    expect(api.computeOfferSealHash({ calculationHash: CALCULATION_HASH, snapshot: changed, documentProof: proof(changed) }))
+      .not.toBe(sealed);
+  });
+  it.each<[string, unknown]>([
+    ["an unknown key", { ...contact, mobile: "06" }],
+    ["a missing name", { jobTitle: null, phone: null, email: null }],
+    ["a blank name", { ...contact, name: " " }],
+    ["an empty job title", { ...contact, jobTitle: "" }],
+    ["a missing e-mail key", { name: contact.name, jobTitle: null, phone: null }],
+    ["a null interlocutor", null],
+    ["an undefined interlocutor", undefined],
+    ["a string", "Camille Fictive"],
+  ])("refuses %s in project.clientContact", (_name, value) => {
+    const captured = snapshot();
+    Object.assign(captured.project, { clientContact: value });
+    expectInvalid(() => api.parseClientContractSnapshot(captured), "OFFER_CLIENT_CONTRACT_INVALID");
+  });
+});

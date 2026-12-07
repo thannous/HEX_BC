@@ -161,6 +161,39 @@ export function address(value: unknown, location: string): OfferAddress {
   };
 }
 
+/** TI-768 : l'interlocuteur de l'affaire figé dans la copie émise (« Prénom Nom », fonction, téléphone, e-mail). */
+export type OfferClientContact = { name: string; jobTitle: string | null; phone: string | null; email: string | null };
+
+/** Bloc `project` des contrats client 1 et 2. */
+export type OfferProject = {
+  name: string;
+  reference: string | null;
+  estimateReference: string | null;
+  clientName: string | null;
+  siteAddress: string | null;
+  /**
+   * TI-768 : présent quand l'affaire a un interlocuteur à l'émission, absent sinon (jamais `undefined` ni `null`) :
+   * une copie d'avant TI-768 reste valide à l'identique, sceau compris.
+   */
+  clientContact?: OfferClientContact;
+};
+
+/** Mêmes règles que `public.estimate_offer_identity_valid` : clés connues seulement, `clientContact` facultatif. */
+export function parseOfferProject(value: unknown): OfferProject {
+  const source = object(value, ["name", "reference", "estimateReference", "clientName", "siteAddress"], "project", ["clientContact"]);
+  const project: OfferProject = {
+    name: text(source.name, "project.name"), reference: nullableText(source.reference, "project.reference"),
+    estimateReference: nullableText(source.estimateReference, "project.estimateReference"),
+    clientName: nullableText(source.clientName, "project.clientName"), siteAddress: nullableText(source.siteAddress, "project.siteAddress"),
+  };
+  if (!Object.hasOwn(source, "clientContact")) return project;
+  const contact = object(source.clientContact, ["name", "jobTitle", "phone", "email"], "project.clientContact");
+  return { ...project, clientContact: {
+    name: text(contact.name, "project.clientContact.name"), jobTitle: nullableText(contact.jobTitle, "project.clientContact.jobTitle"),
+    phone: nullableText(contact.phone, "project.clientContact.phone"), email: nullableText(contact.email, "project.clientContact.email"),
+  } };
+}
+
 export function parseLayout(value: unknown): EstimatePdfLayoutOptions {
   const source = object(value, ["preset", "detailLevel", "priceMode", "density", "showNumbering", "showSectionSubtotals", "conditionsPlacement", "includeTerms"], "layoutOptions");
   return {

@@ -5,7 +5,7 @@ import {
   parseClientContractSnapshot,
   parseOfferDocumentProof,
 } from "@/lib/estimates/offer-contract";
-import { parseClientContract2Snapshot } from "@/lib/estimates/offer-contract-v2";
+import { computeOfferSealHashV2, parseClientContract2Snapshot } from "@/lib/estimates/offer-contract-v2";
 
 // Lot 2, sous-lot 2.7 (docs/testing/estimate-engine-v3-2.7.md §11, F27-V01 à F27-V12).
 // Isolation justifiée (parseur strict, intégrité du document émis) : une copie commerciale v3
@@ -633,5 +633,25 @@ describe("Preuve de document au marqueur de contrat 2 (D14, offer-contract.ts)",
       hiddenPortions, missingPortions, legacyPurpose]) {
       expectInvalid(() => parseOfferDocumentProof(changed), "OFFER_DOCUMENT_PROOF_INVALID");
     }
+  });
+});
+
+// TI-768: an issued v3 copy made before the interlocutor existed keeps its seal (computed on this fixture before).
+describe("TI-768 project.clientContact (contrat 2)", () => {
+  const SEAL_V2_BEFORE_TI768 = "e61bce4449c1d3bac96372f9ebf46d7b2a06b08786784f6926f1bec04bf4d095";
+  it("keeps an old copy byte-identical: no key added, the same seal", () => {
+    const parsed = parseClientContract2Snapshot(contract());
+    expect(Object.hasOwn(parsed.project, "clientContact")).toBe(false);
+    expect(computeOfferSealHashV2({ calculationHash: "c".repeat(64), snapshot: contract(), documentProof: proof() }))
+      .toBe(SEAL_V2_BEFORE_TI768);
+  });
+  it("keeps an interlocutor and refuses an unknown key in it", () => {
+    const contact = { name: "Camille Fictive", jobTitle: null, phone: "06 00 00 00 09", email: null };
+    const withContact = { ...contract(), project: { ...contract().project, clientContact: contact } };
+    expect(parseClientContract2Snapshot(withContact).project.clientContact).toEqual(contact);
+    expect(computeOfferSealHashV2({ calculationHash: "c".repeat(64), snapshot: withContact, documentProof: proof(withContact) }))
+      .not.toBe(SEAL_V2_BEFORE_TI768);
+    const unknownKey = { ...contract(), project: { ...contract().project, clientContact: { ...contact, fax: "01" } } };
+    expect(() => parseClientContract2Snapshot(unknownKey)).toThrow(OfferContractError);
   });
 });

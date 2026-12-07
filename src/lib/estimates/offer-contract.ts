@@ -16,10 +16,12 @@ import {
   nullableUuid,
   object,
   parseLayout,
+  parseOfferProject,
   parseTerms,
   parseWithOfferContractError,
   text,
   uuid,
+  type OfferProject,
   type OfferProofParseOptions,
   type OfferTermsSnapshot,
 } from "@/lib/estimates/offer-contract-core";
@@ -32,7 +34,9 @@ import type { EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
 
 export {
   OfferContractError,
+  type OfferClientContact,
   type OfferContractErrorCode,
+  type OfferProject,
   type OfferProofParseOptions,
   type OfferTermsSnapshot,
 } from "@/lib/estimates/offer-contract-core";
@@ -78,13 +82,8 @@ export type ClientContract1 = {
     contractorRole: "principal" | "subcontractor";
     taxRateBp: number;
   };
-  project: {
-    name: string;
-    reference: string | null;
-    estimateReference: string | null;
-    clientName: string | null;
-    siteAddress: string | null;
-  };
+  /** TI-768 : `clientContact` facultatif, absent d'une copie sans interlocuteur. */
+  project: OfferProject;
   issuer: {
     userId: string;
     displayName: string;
@@ -236,7 +235,6 @@ function parseSnapshot(value: unknown): ClientContract1 {
   choice(source.schemaVersion, [1], "snapshot.schemaVersion");
   const version = object(source.version, ["id", "tenantId", "projectId", "number", "contentRevision", "calcEngineVersion",
     "dateDevis", "validiteJours", "currency", "contractorRole", "taxRateBp"], "version");
-  const project = object(source.project, ["name", "reference", "estimateReference", "clientName", "siteAddress"], "project");
   const issuer = object(source.issuer, ["userId", "displayName", "displayRole", "phone", "email"], "issuer");
   const company = object(source.company, ["name", "tagline", "address", "registeredOffice", "phone", "legal"], "company");
   const phone = object(company.phone, ["landline", "mobile"], "company.phone");
@@ -264,9 +262,7 @@ function parseSnapshot(value: unknown): ClientContract1 {
       contractorRole: choice(version.contractorRole, ["principal", "subcontractor"], "version.contractorRole"),
       taxRateBp: integer(version.taxRateBp, 0, 10_000, "version.taxRateBp"),
     },
-    project: { name: text(project.name, "project.name"), reference: nullableText(project.reference, "project.reference"),
-      estimateReference: nullableText(project.estimateReference, "project.estimateReference"),
-      clientName: nullableText(project.clientName, "project.clientName"), siteAddress: nullableText(project.siteAddress, "project.siteAddress") },
+    project: parseOfferProject(source.project),
     issuer: { userId: uuid(issuer.userId, "issuer.userId"), displayName: text(issuer.displayName, "issuer.displayName"),
       displayRole: nullableText(issuer.displayRole, "issuer.displayRole"), phone: nullableText(issuer.phone, "issuer.phone"),
       email: nullableText(issuer.email, "issuer.email") },

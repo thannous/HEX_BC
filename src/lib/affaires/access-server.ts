@@ -2,6 +2,7 @@ import "server-only";
 
 import { getAuthenticatedContext, type AuthenticatedTenantContext, type ServerSupabaseClient, type TenantRole } from "@/lib/auth/tenant-context";
 import { forbidden, mapSupabaseError, notFound } from "@/lib/http/api-response";
+import { AFFAIRE_CUSTOMER_CONTACT_EMBED } from "@/lib/customers/repository";
 import { requestMemo } from "@/lib/supabase/request-memo";
 
 export type AffaireAccessMode = "read" | "write";
@@ -18,7 +19,9 @@ const MODES_ON_ANY_AFFAIRE: Record<TenantRole, readonly AffaireAccessMode[]> = {
 };
 
 export const AFFAIRE_ACCESS_PROJECT_COLUMNS = "id, tenant_id, user_id, name, reference, client_name, is_archived";
-const AFFAIRE_ROW_COLUMNS = `${AFFAIRE_ACCESS_PROJECT_COLUMNS}, site_address, site_contacts`;
+// TI-768: the affaire's fiche client and interlocutor, read with it (the interlocutor by its composite key, in the
+// member's active tenant like the affaire).
+const AFFAIRE_ROW_COLUMNS = `${AFFAIRE_ACCESS_PROJECT_COLUMNS}, site_address, site_contacts, customer_id, customer_contact_id, ${AFFAIRE_CUSTOMER_CONTACT_EMBED}`;
 
 export type AffaireAccessProject = {
   id: string;

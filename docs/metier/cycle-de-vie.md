@@ -26,6 +26,8 @@ Annuler une suppression recrée la ligne sans son motif ni le souvenir de son an
 La **pose seule** est un choix explicite. La main-d'œuvre reste due et une petite fourniture de supportage peut rester nécessaire. Un prix vide ne suffit pas à qualifier la ligne.
 La nature d'une ligne de pose seule doit être conservée par duplication et sa mention doit suivre le document émis sur l'aperçu, le PDF et le portail.
 
+L'interlocuteur choisi sur l'affaire, parmi ceux de sa fiche client, est figé dans la copie émise. Le modifier ou le retirer ensuite ne change ni le PDF ni le portail d'un devis déjà émis.
+
 ## Email et reprise
 
 Réconcilier un résultat fournisseur ambigu avant toute reprise pour éviter un double envoi.

@@ -32,6 +32,8 @@ type AffaireFinishLineActionsProps = {
       }
     | null;
   finishLineSummary?: AffaireHubFinishLineSummaryResult | null;
+  /** TI-768: the e-mail of the affaire's interlocutor, proposed as the recipient of the send; still editable. */
+  recipientEmail?: string | null;
 };
 
 type FeedbackState =
@@ -148,6 +150,7 @@ export function AffaireFinishLineActions({
   projectName,
   currentVersion,
   finishLineSummary,
+  recipientEmail,
 }: Readonly<AffaireFinishLineActionsProps>) {
   const router = useRouter();
   const toast = useToast();
@@ -394,6 +397,7 @@ export function AffaireFinishLineActions({
             versionStatus={currentVersion.status}
             versionUpdatedAt={currentVersion.updatedAt}
             defaultSubject={defaultSubject}
+            defaultRecipient={recipientEmail ?? undefined}
             onPdfPrepared={() => startPdfRefresh(() => router.refresh())}
             onSent={() => {
               setSendModalOpen(false);

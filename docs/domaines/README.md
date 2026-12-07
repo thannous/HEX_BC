@@ -7,6 +7,7 @@ client et à la préparation des achats.
 
 Le registre conserve les décisions humaines et les pièces, questions ou hypothèses à résoudre avant émission.
 À l'import DPGF, ne pas assimiler les heures de ligne à des heures par unité.
+Une fiche client se réutilise d'une affaire à l'autre. Tant qu'une affaire y est liée, son client porte le nom de la fiche, et renommer la fiche renomme toutes ses affaires. Délier l'affaire garde ce nom en texte libre.
 
 ## Chiffrage et bibliothèque
 
@@ -43,3 +44,4 @@ Une réponse tardive d'une autre ouverture ne doit pas fermer le dialogue couran
 | Déboursé | Coût direct calculé avant coefficients de vente ; voir les règles du moteur. |
 | Snapshot / sceau | Données de calcul figées / empreinte d'intégrité de l'offre. |
 | Variante | Alternative de chiffrage ; ne vaut pas avenant contractuel. |
+| Fiche client | Client réutilisable de l'entreprise, avec ses interlocuteurs ; une affaire liée en prend le nom. |
