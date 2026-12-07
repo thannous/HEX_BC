@@ -30,7 +30,7 @@ export function TakeoffScalePreview({ projectId, plans }: { projectId: string; p
   const validPage = Number.isSafeInteger(page) && page > 0 && (plan.page_count == null || page <= plan.page_count)
     && (plan.pages.length === 0 || plan.pages.includes(page));
 
-  return <details className="space-y-3 text-sm">
+  return <details className="space-y-2 text-sm">
     <summary className="min-h-11 cursor-pointer py-2 font-medium sm:min-h-0">Vérifier l’échelle sur une page</summary>
     <div className="space-y-2">
       <p className="takeoff-prep-note">Le résultat s’affiche dans l’aperçu. Les plans et pages retenus pour le métré restent sélectionnés.</p>
@@ -96,7 +96,7 @@ export function TakeoffScaleDialog({ projectId, target, calibration, onApply, di
   return <Dialog open={open} onOpenChange={changeOpen}>
     <DialogTrigger disabled={disabled} render={<Button type="button" size="sm" variant="outline" />}>Vérifier l’échelle sur le plan</DialogTrigger>
     <DialogContent size={pointing ? "full" : "lg"}
-      className={pointing ? "h-dvh max-h-dvh max-w-none gap-2 rounded-none border-0 p-3 sm:max-w-none sm:p-3" : undefined}>
+      className={pointing ? "h-dvh max-h-dvh max-w-none gap-2 rounded-none border-0 p-2 sm:max-w-none sm:p-2" : undefined}>
       <DialogHeader className="shrink-0 gap-1">
         <DialogTitle>Vérifier l’échelle du plan</DialogTitle>
         <DialogDescription className="wrap-anywhere">{target.name} · page {target.page}</DialogDescription>

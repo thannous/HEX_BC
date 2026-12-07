@@ -230,7 +230,7 @@ export function TakeoffCalibrationReferencePicker({ projectId, documentId, page,
         onClick={() => setSelected(index)} onKeyDown={(event) => move(event, index)}
         onPointerDown={(event) => startDrag(event, index, point)} onPointerMove={(event) => moveDrag(event, index)}
         onLostPointerCapture={() => { drag.current = null; }}>
-        <span aria-hidden className={cn("size-3 rounded-full border-2 border-white bg-info", selected === index && "ring-2 ring-primary")} />
+        <span aria-hidden className={cn("size-3 rounded-full border-2 border-paper bg-info", selected === index && "ring-2 ring-primary")} />
       </Button>)}
       {size && selectedPoint && selected !== null && <Button type="button" size="xs" variant="outline" disabled={saving}
         className="absolute -translate-x-1/2"

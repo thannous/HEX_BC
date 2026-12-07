@@ -181,7 +181,7 @@ export function TakeoffPreparationAssistance({ projectId, draft, onChange, save,
           <Button type="button" size="sm" variant="ghost" onClick={() => setEditingExclusion(null)}>Annuler</Button>
         </div>
       </div> : <Button type="button" size="sm" variant="outline" disabled={disabled || busy} onClick={() => { setManualNotice(""); setEditingExclusion({ text: "" }); }}>Renseigner une exclusion manuellement</Button>}
-      <div className="space-y-2 border-t border-border pt-3 text-sm">
+      <div className="space-y-2 border-t border-border pt-4 text-sm">
         <h4 className="font-semibold">Périmètre transmis au lecteur de plans au lancement</h4>
         {manualNotice && <p role="status">{manualNotice}</p>}
         {scopeRows.length > 0 ? <dl className="space-y-1">
