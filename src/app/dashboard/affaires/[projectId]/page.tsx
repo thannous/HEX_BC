@@ -35,6 +35,7 @@ import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
 import { readAffaireTakeoffZone } from "@/lib/takeoff/affaire-takeoff-zone-server";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
+import { readIssuedOfferContactEmail } from "@/lib/customers/repository";
 import { computeCockpitSuggestions } from "@/lib/cockpit/suggestions";
 import { AffaireTakeoffContent } from "./_components/AffaireTakeoffContent";
 import { notFoundOrRethrow } from "./_lib/not-found";
@@ -137,6 +138,13 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
     const currentVersion = await currentVersionPromise;
     return fetchAffaireHubCurrentVersionAfterApproval(projectId, currentVersion?.id ?? null);
   });
+  // TI-768: a resend proposes the interlocutor frozen in the issued copy (its failure proposes nothing); a draft, the
+  // affaire's own, which the hub already holds (undefined: no read).
+  const sendRecipientPromise: Promise<string | null | undefined> = devHubScenario ? Promise.resolve(undefined)
+    : currentVersionAfterApprovalPromise.then((version) => version && version.status !== "draft"
+      ? getAuthenticatedContext().then((context) => readIssuedOfferContactEmail(
+        { supabase: context.supabase, tenantId: context.tenantId }, version.id))
+      : undefined).catch(() => null);
   // Finish-line readiness only needs approvalDataPromise to have settled its projection; run
   // it concurrently with currentVersionAfterApprovalPromise instead of chaining after it.
   const finishLineDataPromise = approvalDataPromise.then(async () => {
@@ -375,6 +383,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       registerTimeline={effectiveRegisterTimeline}
       versionZeroSummary={effectiveVersionZeroSummary}
       finishLineSummary={effectiveFinishLineSummary}
+      sendRecipientEmail={await sendRecipientPromise}
       cockpitSuggestions={cockpitSuggestions}
       cockpitPreferences={effectiveCockpitPreferences}
       deferredPanels={AFFAIRE_HUB_PANELS.filter((panel) => !readsPanel(panel))}

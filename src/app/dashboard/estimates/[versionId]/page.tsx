@@ -56,7 +56,7 @@ import { verifyEstimateSeal } from "@/lib/estimates/version-seal-server";
 import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { readAffaireContactEmail } from "@/lib/customers/repository";
+import { readProposedRecipientEmail } from "@/lib/customers/repository";
 import { describeEstimateSend, type EstimateLastSend } from "@/lib/email/describe-estimate-send";
 import type { Database } from "@/types/database";
 import reading from "@/components/estimates/estimate-reading.module.css";
@@ -179,7 +179,7 @@ function EstimateDeliveryPanel({
   items: Awaited<ReturnType<typeof readAllEstimateItems>>;
   canEditVersion: boolean;
   emailDispatch: EstimateEmailDispatchState;
-  /** TI-768: the e-mail of the affaire's interlocutor, the recipient the send proposes. */
+  /** TI-768: the recipient the send proposes: the affaire's interlocutor for a draft, the one its issued copy froze otherwise. */
   clientEmail: string | null;
 }>) {
   const hasActions = canEditVersion && (version.status !== "archived" || Boolean(emailDispatch.problem));
@@ -260,7 +260,8 @@ async function renderEstimateV3Detail(input: {
     fetchAffaireHubPlansSummary(version.project_id).catch(() => null),
     fetchAffaireRegisterSummary({ projectId: version.project_id, versionId }).catch(() => null),
     loadEmailDispatchState(input.supabase, versionId, version.tenant_id),
-    readAffaireContactEmail({ supabase: input.supabase, tenantId: version.tenant_id }, version.project_id),
+    readProposedRecipientEmail({ supabase: input.supabase, tenantId: version.tenant_id },
+      { projectId: version.project_id, version: { id: versionId, status: version.status } }),
   ]);
   const seal = await resolveSealIntegrity(version, versionId);
   await assertEstimateVersionUnchanged({ supabase: input.supabase, version });
@@ -480,7 +481,8 @@ export default async function EstimateDetailPage({
       versionId,
     }).catch(() => null),
     loadEmailDispatchState(supabase, versionId, version.tenant_id),
-    readAffaireContactEmail({ supabase, tenantId: version.tenant_id }, version.project_id),
+    readProposedRecipientEmail({ supabase, tenantId: version.tenant_id },
+      { projectId: version.project_id, version: { id: versionId, status: version.status } }),
   ]);
   const laborRoleIds = preserveStoredSnapshot ? [] : Array.from(
     new Set(

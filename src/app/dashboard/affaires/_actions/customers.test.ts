@@ -137,14 +137,29 @@ describe("fiche client actions (TI-768)", () => {
     expect(scopedToTenant(update)).toBe(true);
   });
 
-  it("adds an interlocutor at the end of the fiche, its texts cleaned and empty ones null", async () => {
-    state.answer = () => ({ data: customerRow([contactRow({ position: 3 })]), error: null });
-    await saveCustomerContactAction({ customerId: CUSTOMER_ID, lastName: " Fictive ", firstName: " ", jobTitle: "Gérante",
+  it("adds an interlocutor at the end of the fiche, its texts cleaned and empty ones null, and answers its id with the fiche", async () => {
+    const addedId = "55555555-5555-4555-8555-555555555555";
+    const before = customerRow([contactRow({ position: 3 })]);
+    const after = customerRow([contactRow({ position: 3 }), contactRow({ id: addedId, last_name: "Fictive", position: 4 })]);
+    state.answer = (call) => ({ data: call.op === "insert" ? { id: addedId } : writes().length ? after : before, error: null });
+    const result = await saveCustomerContactAction({ customerId: CUSTOMER_ID, lastName: " Fictive ", firstName: " ", jobTitle: "Gérante",
       phone: " 06 00 00 00 09 ", email: "" });
     const [insert] = writes();
-    expect(insert).toMatchObject({ table: "customer_contacts", op: "insert", payload: { tenant_id: TENANT, customer_id: CUSTOMER_ID,
-      created_by: "engineer", position: 4, last_name: "Fictive", first_name: null, job_title: "Gérante", phone: "06 00 00 00 09",
-      email: null } });
+    expect(insert).toMatchObject({ table: "customer_contacts", op: "insert", columns: "id", payload: { tenant_id: TENANT,
+      customer_id: CUSTOMER_ID, created_by: "engineer", position: 4, last_name: "Fictive", first_name: null, job_title: "Gérante",
+      phone: "06 00 00 00 09", email: null } });
+    expect(result.ok && { contactId: result.value.contactId, customer: result.value.customer.id,
+      contacts: result.value.customer.contacts.map((contact) => contact.id) })
+      .toEqual({ contactId: addedId, customer: CUSTOMER_ID, contacts: [CONTACT_ID, addedId] });
+  });
+
+  it("changes an interlocutor of the fiche and answers its id with the fiche", async () => {
+    state.answer = (call) => ({ data: call.op === "update" ? { id: CONTACT_ID } : customerRow([contactRow({ job_title: "Gérant" })]),
+      error: null });
+    const result = await saveCustomerContactAction({ customerId: CUSTOMER_ID, contactId: CONTACT_ID, lastName: "Fictif",
+      jobTitle: "Gérant" });
+    expect(result.ok && { contactId: result.value.contactId, jobTitle: result.value.customer.contacts[0]?.jobTitle })
+      .toEqual({ contactId: CONTACT_ID, jobTitle: "Gérant" });
   });
 
   it("changes an interlocutor only on its fiche and tenant, and says when it is not there", async () => {

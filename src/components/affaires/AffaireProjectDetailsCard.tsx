@@ -4,7 +4,11 @@ import "./AffaireProjectDetailsCard.css";
 
 import { PencilIcon, Plus, Trash2 } from "lucide-react";
 
-import { AffaireCustomerField, type AffaireCustomerSelection } from "@/components/affaires/AffaireCustomerField";
+import {
+  AffaireCustomerField,
+  type AffaireCustomerChangeOrigin,
+  type AffaireCustomerSelection,
+} from "@/components/affaires/AffaireCustomerField";
 import { ProjectIcon, PROJECT_ICONS, type ProjectIconKey } from "@/components/affaires/ProjectIconPicker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -140,7 +144,7 @@ type AffaireProjectDetailsCardProps = {
    * TI-768: the « Client » field searches the tenant's fiches client and picks the interlocutor of the offers. Without
    * it, « Client » is a free text (onClientNameChange).
    */
-  onCustomerChange?: (value: AffaireCustomerSelection) => void;
+  onCustomerChange?: (value: AffaireCustomerSelection, origin: AffaireCustomerChangeOrigin) => void;
   onEdit?: () => void;
   footer?: React.ReactNode;
   /** Page heading kept while the fiche is edited in place (the view mode renders the h1). */

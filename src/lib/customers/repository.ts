@@ -8,7 +8,10 @@ import {
   type AffaireCustomerContact,
   type Customer,
   type CustomerContact,
+  type SavedCustomerContact,
 } from "@/lib/customers/contracts";
+import { parseClientContractSnapshot } from "@/lib/estimates/offer-contract";
+import { parseClientContract2Snapshot } from "@/lib/estimates/offer-contract-v2-parser";
 import type { Database } from "@/types/database";
 
 /**
@@ -172,26 +175,30 @@ function contactColumns(fields: CustomerContactFields) {
   };
 }
 
-/** Ajoute un interlocuteur en fin de fiche, ou modifie celui de la fiche qui porte `contactId`. Rend la fiche. */
+/** Ajoute un interlocuteur en fin de fiche, ou modifie celui de la fiche qui porte `contactId`. Rend la fiche et son id. */
 export async function saveCustomerContact(
   scope: CustomerScope & { userId: string },
   input: CustomerContactFields & { customerId: string; contactId?: string },
-): Promise<Customer> {
+): Promise<SavedCustomerContact> {
   const customer = await requireCustomer(scope, input.customerId);
+  let contactId: string;
   if (input.contactId) {
     const { data, error } = await scope.supabase.from("customer_contacts").update(contactColumns(input))
       .eq("tenant_id", scope.tenantId).eq("customer_id", input.customerId).eq("id", input.contactId)
       .select("id").maybeSingle();
     if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible d'enregistrer l'interlocuteur."));
     if (!data) throw new CustomerRecordError("Interlocuteur introuvable sur cette fiche client.");
+    contactId = data.id;
   } else {
     const position = customer.contacts.reduce((highest, contact) => Math.max(highest, contact.position + 1), 0);
-    const { error } = await scope.supabase.from("customer_contacts").insert({
+    const { data, error } = await scope.supabase.from("customer_contacts").insert({
       tenant_id: scope.tenantId, customer_id: input.customerId, created_by: scope.userId, position, ...contactColumns(input),
-    });
+    }).select("id").single();
     if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible d'ajouter l'interlocuteur."));
+    if (!data) throw new CustomerRecordError("Impossible d'ajouter l'interlocuteur.");
+    contactId = data.id;
   }
-  return requireCustomer(scope, input.customerId);
+  return { customer: await requireCustomer(scope, input.customerId), contactId };
 }
 
 /** Retire un interlocuteur ; la base le retire aussi des affaires qui l'avaient choisi. Rend sa fiche. */
@@ -218,6 +225,38 @@ export async function readAffaireContactEmail(scope: CustomerScope, projectId: s
   } catch {
     return null;
   }
+}
+
+/**
+ * L'e-mail de l'interlocuteur figé dans la copie émise d'une version (contrat client, `project.clientContact`), lu dans
+ * l'entreprise : une modification ultérieure de la fiche ne le change pas. Null sans interlocuteur figé, sans e-mail,
+ * sans copie, ou si la copie ne se lit pas.
+ */
+export async function readIssuedOfferContactEmail(scope: CustomerScope, versionId: string): Promise<string | null> {
+  try {
+    const { data, error } = await scope.supabase.from("estimate_documents")
+      .select("client_contract_version, client_contract_snapshot")
+      .eq("tenant_id", scope.tenantId).eq("version_id", versionId).maybeSingle();
+    if (error || !data) return null;
+    const contract = data.client_contract_version === 2 ? parseClientContract2Snapshot(data.client_contract_snapshot)
+      : data.client_contract_version === 1 ? parseClientContractSnapshot(data.client_contract_snapshot) : null;
+    return contract?.project.clientContact?.email?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Le destinataire que l'envoi d'une version propose (TI-768) : pour un brouillon, l'e-mail vivant de l'interlocuteur de
+ * l'affaire ; pour une version émise (un renvoi), celui de l'interlocuteur figé à son émission, ou rien.
+ */
+export async function readProposedRecipientEmail(
+  scope: CustomerScope,
+  input: { projectId: string; version: { id: string; status: string } | null },
+): Promise<string | null> {
+  return input.version && input.version.status !== "draft"
+    ? readIssuedOfferContactEmail(scope, input.version.id)
+    : readAffaireContactEmail(scope, input.projectId);
 }
 
 /**

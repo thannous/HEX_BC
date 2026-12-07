@@ -48,6 +48,9 @@ const BASE: AffaireProjectDetailsValues = {
   customerId: null, customerContactId: null, customerContact: null,
 };
 
+const LINKED: Partial<AffaireProjectDetailsValues> = { clientName: "Ateliers Fictifs", customerId: FICHE_ID, customerContactId: LEA.id,
+  customerContact: { id: LEA.id, firstName: "Léa", lastName: "Fictive", jobTitle: "Conductrice de travaux", phone: LEA.phone, email: LEA.email } };
+
 function ok<T>(value: T) {
   return Promise.resolve({ ok: true as const, value });
 }
@@ -198,7 +201,8 @@ describe("the client of an affaire's fiche", () => {
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
 
-    await waitFor(() => expect(actions.update).toHaveBeenCalledWith(expect.objectContaining({ clientName: "Durand Fictif", customerId: null })));
+    await waitFor(() => expect(actions.update).toHaveBeenCalledWith(expect.objectContaining({ clientName: "Durand Fictif" })));
+    expect(actions.update.mock.calls[0]?.[0]).not.toHaveProperty("customerId");
     expect(actions.create).not.toHaveBeenCalled();
     expect(await screen.findByRole("button", { name: "Modifier la fiche" })).toBeVisible();
     expect(fact("Client")).toBe("Durand Fictif");
@@ -212,7 +216,7 @@ describe("the client of an affaire's fiche", () => {
       firstName: "Inès", jobTitle: "Acheteuse", phone: "01 00 00 00 03", email: "ines.fictive@example.test", position: 0 };
     actions.saveContact.mockImplementation(() => {
       fiches[1] = { ...fiches[1], contacts: [added] };
-      return ok(fiches[1]);
+      return ok({ customer: fiches[1], contactId: added.id });
     });
     actions.removeContact.mockImplementation(() => {
       fiches[1] = { ...fiches[1], contacts: [] };
@@ -261,7 +265,10 @@ describe("the client of an affaire's fiche", () => {
 
     expect(screen.getByRole("combobox", { name: "Interlocuteur du devis" })).toHaveValue("");
     await user.click(screen.getByRole("button", { name: "Enregistrer" }));
-    await waitFor(() => expect(actions.update).toHaveBeenCalledWith(expect.objectContaining({ customerId: OTHER_ID, customerContactId: null })));
+    // The fiche did not change in this edit, and the interlocutor is back to none: neither is sent, the link stays.
+    await waitFor(() => expect(actions.update).toHaveBeenCalled());
+    expect(actions.update.mock.calls[0]?.[0]).not.toHaveProperty("customerId");
+    expect(actions.update.mock.calls[0]?.[0]).not.toHaveProperty("customerContactId");
   });
 
   it("renames the fiche from its dialog: the form takes the new name", async () => {
@@ -325,5 +332,228 @@ describe("the fiche read, and at the creation of an affaire", () => {
     expect(onClientNameChange).toHaveBeenCalledWith("C");
     expect(screen.queryByRole("combobox", { name: "Client" })).toBeNull();
     expect(actions.search).not.toHaveBeenCalled();
+  });
+});
+
+describe("what leaves the « Client » field unchanged", () => {
+  let fiches: Customer[];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fiches = [structuredClone(ATELIERS), structuredClone(DURAND)];
+    actions.search.mockImplementation(() => ok(fiches));
+    actions.get.mockImplementation(({ customerId }: { customerId: string }) => ok(fiches.find((fiche) => fiche.id === customerId)!));
+    actions.update.mockImplementation((input: Parameters<typeof savedAs>[0]) => ok(savedAs(input, fiches)));
+  });
+
+  const contactField = () => screen.getByRole("combobox", { name: "Interlocuteur du devis" });
+
+  it("keeps the fiche and its interlocutor when a text typed is dismissed with Escape", async () => {
+    const user = userEvent.setup();
+    renderFiche(LINKED);
+    const client = await openForm(user);
+
+    await user.type(client, "{Control>}a{/Control}Mar");
+    await user.keyboard("{Escape}");
+
+    expect(client).toHaveValue("Ateliers Fictifs");
+    expect(contactField()).toHaveValue(LEA.id);
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(actions.update).toHaveBeenCalled());
+    expect(actions.update.mock.calls[0]?.[0]).not.toHaveProperty("customerId");
+    expect(actions.update.mock.calls[0]?.[0]).not.toHaveProperty("customerContactId");
+  });
+
+  it("keeps the fiche and its interlocutor when a text typed is left", async () => {
+    const user = userEvent.setup();
+    renderFiche(LINKED);
+    const client = await openForm(user);
+
+    await user.type(client, "{Control>}a{/Control}Mar");
+    await user.click(screen.getByLabelText("Référence"));
+
+    expect(client).toHaveValue("Ateliers Fictifs");
+    expect(contactField()).toHaveValue(LEA.id);
+  });
+
+  it("brings the fiche back with its interlocutor when the field emptied is dismissed with Escape", async () => {
+    const user = userEvent.setup();
+    renderFiche(LINKED);
+    const client = await openForm(user);
+
+    await user.clear(client);
+    expect(screen.queryByRole("combobox", { name: "Interlocuteur du devis" })).toBeNull();
+    await user.type(client, "Mar");
+    await user.keyboard("{Escape}");
+
+    expect(client).toHaveValue("Ateliers Fictifs");
+    expect(contactField()).toHaveValue(LEA.id);
+  });
+
+  it("keeps a name without fiche typed and left, and puts the former one back on Escape", async () => {
+    const user = userEvent.setup();
+    renderFiche({ clientName: "Durand Fictif" });
+    const client = await openForm(user);
+
+    await user.type(client, "{Control>}a{/Control}Martin Fictif");
+    await user.keyboard("{Escape}");
+    expect(client).toHaveValue("Durand Fictif");
+
+    await user.type(client, "{Control>}a{/Control}Martin Fictif");
+    await user.click(screen.getByLabelText("Référence"));
+    expect(client).toHaveValue("Martin Fictif");
+    expect(screen.queryByRole("combobox", { name: "Interlocuteur du devis" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(actions.update).toHaveBeenCalledWith(expect.objectContaining({ clientName: "Martin Fictif" })));
+    expect(actions.update.mock.calls[0]?.[0]).not.toHaveProperty("customerId");
+  });
+
+  it("sends the interlocutor alone when only it changed, and nothing of the link for an unrelated change", async () => {
+    const user = userEvent.setup();
+    renderFiche(LINKED);
+    await openForm(user);
+    await user.selectOptions(contactField(), "Marc Fictif");
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(actions.update).toHaveBeenCalledTimes(1));
+    expect(actions.update.mock.calls[0]?.[0]).toMatchObject({ customerContactId: MARC.id });
+    expect(actions.update.mock.calls[0]?.[0]).not.toHaveProperty("customerId");
+
+    await openForm(user);
+    await user.type(screen.getByLabelText("Référence"), "REF-FICTIVE");
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(actions.update).toHaveBeenCalledTimes(2));
+    expect(actions.update.mock.calls[1]?.[0]).toMatchObject({ reference: "REF-FICTIVE" });
+    expect(actions.update.mock.calls[1]?.[0]).not.toHaveProperty("customerId");
+    expect(actions.update.mock.calls[1]?.[0]).not.toHaveProperty("customerContactId");
+  });
+
+  it("says a failed search, until a later one succeeds", async () => {
+    const user = userEvent.setup();
+    actions.search.mockReturnValueOnce(Promise.resolve({ ok: false, message: "La recherche des fiches clients a échoué. Réessayez." }));
+    renderFiche();
+    const client = await openForm(user);
+    expect(await screen.findByRole("alert")).toHaveTextContent("La recherche des fiches clients a échoué. Réessayez.");
+
+    await user.type(client, "Atel");
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(client).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("says a failed read of the fiche and keeps « Fiche client » closed until it is read", async () => {
+    const user = userEvent.setup();
+    actions.get.mockReturnValueOnce(Promise.resolve({ ok: false, message: "Fiche client introuvable." }));
+    renderFiche(LINKED);
+    await openForm(user);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Fiche client introuvable.");
+    expect(screen.getByRole("button", { name: "Fiche client" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Réessayer" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Fiche client" })).toBeEnabled());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(within(contactField()).getAllByRole("option").map((option) => option.textContent))
+      .toEqual(["Aucun", "Léa Fictive — Conductrice de travaux", "Marc Fictif"]);
+  });
+});
+
+describe("« Fiche client », its interlocutors and the focus", () => {
+  let fiches: Customer[];
+  const INES: CustomerContact = { id: "00000000-0000-4000-8000-0000000000e1", customerId: OTHER_ID, lastName: "Fictive",
+    firstName: "Inès", jobTitle: "Acheteuse", phone: null, email: null, position: 0 };
+  const HUGO: CustomerContact = { id: "00000000-0000-4000-8000-0000000000e2", customerId: OTHER_ID, lastName: "Fictif",
+    firstName: "Hugo", jobTitle: "Gérant", phone: null, email: null, position: 1 };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fiches = [structuredClone(ATELIERS), structuredClone(DURAND)];
+    actions.search.mockImplementation(() => ok(fiches));
+    actions.get.mockImplementation(({ customerId }: { customerId: string }) => ok(fiches.find((fiche) => fiche.id === customerId)!));
+    actions.update.mockImplementation((input: Parameters<typeof savedAs>[0]) => ok(savedAs(input, fiches)));
+    const queue = [INES, HUGO];
+    actions.saveContact.mockImplementation((input: { contactId?: string; lastName: string; firstName?: string }) => {
+      const saved = input.contactId ? { ...fiches[1].contacts.find((entry) => entry.id === input.contactId)!, lastName: input.lastName }
+        : queue.shift()!;
+      fiches[1] = { ...fiches[1], contacts: [...fiches[1].contacts.filter((entry) => entry.id !== saved.id), saved] };
+      return ok({ customer: fiches[1], contactId: saved.id });
+    });
+    actions.removeContact.mockImplementation(({ contactId }: { contactId: string }) => {
+      fiches[1] = { ...fiches[1], contacts: fiches[1].contacts.filter((entry) => entry.id !== contactId) };
+      return ok(fiches[1]);
+    });
+  });
+
+  async function openDialog(user: ReturnType<typeof userEvent.setup>) {
+    renderFiche({ clientName: "Durand Fictif SA", customerId: OTHER_ID });
+    await openForm(user);
+    await user.click(await screen.findByRole("button", { name: "Fiche client" }));
+    return screen.findByRole("dialog", { name: "Fiche client « Durand Fictif SA »" });
+  }
+
+  async function add(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, lastName: string) {
+    await user.click(within(dialog).getByRole("button", { name: "Ajouter un interlocuteur" }));
+    const form = within(dialog).getByRole("form", { name: "Nouvel interlocuteur" });
+    await user.type(within(form).getByLabelText(/^Nom/), lastName);
+    await user.click(within(form).getByRole("button", { name: "Enregistrer l’interlocuteur" }));
+  }
+
+  it("makes the first interlocutor added the choice of an affaire that had none", async () => {
+    const user = userEvent.setup();
+    const dialog = await openDialog(user);
+    await add(user, dialog, "Fictive");
+    await within(dialog).findByText("Inès Fictive — Acheteuse");
+    await add(user, dialog, "Fictif");
+    await within(dialog).findByText("Hugo Fictif — Gérant");
+    await user.click(within(dialog).getByRole("button", { name: "Terminer" }));
+
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Interlocuteur du devis" })).toHaveValue(INES.id));
+  });
+
+  it("says the fields to correct and puts the focus in the first one", async () => {
+    const user = userEvent.setup();
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByRole("button", { name: "Ajouter un interlocuteur" }));
+    const form = within(dialog).getByRole("form", { name: "Nouvel interlocuteur" });
+    await user.type(within(form).getByLabelText("E-mail"), "sans-arobase");
+    await user.click(within(form).getByRole("button", { name: "Enregistrer l’interlocuteur" }));
+
+    expect(within(form).getByText("2 champs à corriger : Nom, E-mail.")).toHaveAttribute("role", "alert");
+    expect(within(form).getByLabelText(/^Nom/)).toHaveFocus();
+    expect(within(form).getByLabelText(/^Nom/)).toHaveAccessibleDescription("Le nom de l'interlocuteur est requis.");
+  });
+
+  it("gives the focus back to the button that opened a form or a confirmation once it closes", async () => {
+    const user = userEvent.setup();
+    const dialog = await openDialog(user);
+    const addButton = () => within(dialog).getByRole("button", { name: "Ajouter un interlocuteur" });
+
+    await user.click(addButton());
+    await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    expect(addButton()).toHaveFocus();
+
+    await add(user, dialog, "Fictive");
+    await waitFor(() => expect(addButton()).toHaveFocus());
+
+    await user.click(within(dialog).getByRole("button", { name: "Modifier Inès Fictive" }));
+    await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    expect(within(dialog).getByRole("button", { name: "Modifier Inès Fictive" })).toHaveFocus();
+    await user.click(within(dialog).getByRole("button", { name: "Modifier Inès Fictive" }));
+    const edit = within(dialog).getByRole("form", { name: "Modifier Inès Fictive" });
+    await user.clear(within(edit).getByLabelText(/^Nom/));
+    await user.type(within(edit).getByLabelText(/^Nom/), "Fictivé");
+    await user.click(within(edit).getByRole("button", { name: "Enregistrer l’interlocuteur" }));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Modifier Inès Fictivé" })).toHaveFocus());
+
+    await user.click(within(dialog).getByRole("button", { name: "Retirer Inès Fictivé" }));
+    const keep = within(dialog).getByRole("button", { name: "Garder" });
+    expect(keep).toHaveFocus();
+    expect(keep).toHaveAccessibleDescription("Les affaires qui l’ont choisi n’en auront plus.");
+    await user.click(keep);
+    expect(within(dialog).getByRole("button", { name: "Retirer Inès Fictivé" })).toHaveFocus();
+
+    await user.click(within(dialog).getByRole("button", { name: "Retirer Inès Fictivé" }));
+    await user.click(within(within(dialog).getByRole("group", { name: "Retirer Inès Fictivé" }))
+      .getByRole("button", { name: "Retirer Inès Fictivé" }));
+    await within(dialog).findByText("Aucun interlocuteur sur cette fiche.");
+    await waitFor(() => expect(addButton()).toHaveFocus());
   });
 });

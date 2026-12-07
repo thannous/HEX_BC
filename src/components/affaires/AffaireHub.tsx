@@ -165,6 +165,11 @@ type AffaireHubProps = {
   registerTimeline?: AffaireRegisterTimelineEvent[];
   versionZeroSummary?: VersionZeroDraftSummary | null;
   finishLineSummary?: AffaireHubFinishLineSummaryResult | null;
+  /**
+   * TI-768: for a resend, the recipient « Préparer l'envoi » proposes, as the page read it: the interlocutor frozen in the
+   * issued copy, or none. Left out, a draft proposes the affaire's interlocutor and a resend none.
+   */
+  sendRecipientEmail?: string | null;
   cockpitSuggestions?: CockpitSuggestion[];
   // What the server computed the suggestions with, so that the hub computes them again over a read of
   // the dossier (TI-722).
@@ -492,6 +497,7 @@ export function AffaireHub({
   registerTimeline,
   versionZeroSummary,
   finishLineSummary,
+  sendRecipientEmail,
   cockpitSuggestions: serverCockpitSuggestions,
   cockpitPreferences,
   liveDossier = true,
@@ -1057,8 +1063,9 @@ export function AffaireHub({
   // What the overview and the remise share: the affaire's stage, its dossier, its version, and the study's tools.
   const journeyProps = {
     projectId: summary.project.id, projectName: summary.project.name, intakeWorkspace: intakeWorkspace ?? null, dpgfSource,
-    // TI-768: « Préparer l'envoi » proposes the e-mail of the affaire's interlocutor.
-    recipientEmail: summary.project.customerContact?.email ?? null,
+    // TI-768: « Préparer l'envoi » proposes the interlocutor's e-mail: the affaire's for a draft, the issued copy's for a resend.
+    recipientEmail: sendRecipientEmail !== undefined ? sendRecipientEmail
+      : summary.currentVersion?.status === "draft" ? summary.project.customerContact?.email ?? null : null,
     plansSummary: plansSummary ?? null, approvalSummary: approvalSummary ?? null, lineCount: summary.lineCount,
     currentVersion: summary.currentVersion ? { id: summary.currentVersion.id, status: summary.currentVersion.status,
       versionNumber: summary.currentVersion.versionNumber, updatedAt: summary.currentVersion.updatedAt } : null,

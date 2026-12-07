@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { PencilIcon, Plus, Trash2 } from "lucide-react";
 
 import {
@@ -29,7 +29,7 @@ import {
   type CustomerContact,
 } from "@/lib/customers/contracts";
 
-/** What the dialog changed on the fiche while it was open: the interlocutors it added, in order. */
+/** What the dialog changed on the fiche while it was open: the interlocutors it added and still holds, in order. */
 export type AffaireCustomerDialogOutcome = { addedContactIds: string[] };
 
 type ContactField = "lastName" | "firstName" | "jobTitle" | "phone" | "email";
@@ -44,6 +44,9 @@ const CONTACT_FIELDS: { key: ContactField; label: string; max: number; type?: "t
 ];
 
 const EMPTY_CONTACT: ContactDraft = { lastName: "", firstName: "", jobTitle: "", phone: "", email: "" };
+
+/** The button the focus returns to: « Ajouter un interlocuteur », or one of a row's (« Garder » in its confirmation). */
+type FocusTarget = { kind: "add" } | { kind: "edit" | "remove" | "keep"; contactId: string };
 
 function draftOf(contact: CustomerContact): ContactDraft {
   return {
@@ -64,6 +67,8 @@ function ContactForm({ customerId, contact, pending, onSubmit, onCancel }: Reado
   const ids = useId();
   const [draft, setDraft] = useState<ContactDraft>(() => (contact ? draftOf(contact) : EMPTY_CONTACT));
   const [errors, setErrors] = useState<Partial<Record<ContactField, string>>>({});
+  // What a refused submission says at once: how many fields to correct, which ones (each field also says why).
+  const [summary, setSummary] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const title = contact ? `Modifier ${customerContactName(contact)}` : "Nouvel interlocuteur";
 
@@ -75,10 +80,16 @@ function ContactForm({ customerId, contact, pending, onSubmit, onCancel }: Reado
         const field = issue.path[0] as ContactField;
         if (CONTACT_FIELDS.some((entry) => entry.key === field)) next[field] ??= issue.message;
       }
+      const invalid = CONTACT_FIELDS.filter((field) => next[field.key]);
       setErrors(next);
+      setSummary(invalid.length === 1 ? `Un champ à corriger : ${invalid[0].label}.`
+        : `${invalid.length} champs à corriger : ${invalid.map((field) => field.label).join(", ")}.`);
+      // The first field to correct takes the focus; its message is read with it.
+      if (invalid[0]) document.getElementById(`${ids}-${invalid[0].key}`)?.focus();
       return;
     }
     setErrors({});
+    setSummary("");
     setFailure(await onSubmit(draft));
   };
 
@@ -126,6 +137,7 @@ function ContactForm({ customerId, contact, pending, onSubmit, onCancel }: Reado
           );
         })}
       </div>
+      <p role="alert" className="sr-only">{summary}</p>
       {failure ? <p role="alert" className="m-0 flex items-center gap-2 text-sm text-danger"><StateSign kind="blocking" />{failure}</p> : null}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="outline" size="lg" disabled={pending} onClick={onCancel}>Annuler</Button>
@@ -156,6 +168,18 @@ export function AffaireCustomerDialog({ customer, open, onCustomerChange, onClos
   const [removalError, setRemovalError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const added = useRef<string[]>([]);
+  // Where the focus goes once the list is drawn again: a form or a confirmation closed takes its button away.
+  const [focusTo, setFocusTo] = useState<FocusTarget | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focusTo || pending) return;
+    const selector = focusTo.kind === "add" ? "[data-contact-action=\"add\"]"
+      : `[data-contact-action="${focusTo.kind}"][data-contact-id="${focusTo.contactId}"]`;
+    const target = bodyRef.current?.querySelector<HTMLElement>(selector)
+      ?? bodyRef.current?.querySelector<HTMLElement>("[data-contact-action=\"add\"]");
+    target?.focus();
+    setFocusTo(null);
+  }, [focusTo, pending]);
 
   const close = () => {
     const outcome = { addedContactIds: added.current };
@@ -165,6 +189,7 @@ export function AffaireCustomerDialog({ customer, open, onCustomerChange, onClos
     setRemovalError(null);
     setNameError(null);
     setStatus("");
+    setFocusTo(null);
     onClose(outcome);
   };
 
@@ -196,19 +221,24 @@ export function AffaireCustomerDialog({ customer, open, onCustomerChange, onClos
   };
 
   const saveContact = async (contact: CustomerContact | null, draft: ContactDraft): Promise<string | null> => {
-    const before = new Set(customer.contacts.map((entry) => entry.id));
     const result = await run(() => saveCustomerContactAction({
       customerId: customer.id, ...(contact ? { contactId: contact.id } : {}),
       lastName: draft.lastName, firstName: draft.firstName, jobTitle: draft.jobTitle, phone: draft.phone, email: draft.email,
     }));
     if (!result.ok) return result.message;
-    const created = contact ? null : result.value.contacts.find((entry) => !before.has(entry.id)) ?? null;
-    if (created) added.current = [...added.current, created.id];
-    const saved = created ?? result.value.contacts.find((entry) => entry.id === contact?.id) ?? null;
+    const { customer: next, contactId } = result.value;
+    if (!contact && !added.current.includes(contactId)) added.current = [...added.current, contactId];
+    const saved = next.contacts.find((entry) => entry.id === contactId) ?? null;
     setEditing(null);
+    setFocusTo(contact ? { kind: "edit", contactId } : { kind: "add" });
     setStatus(saved ? `${customerContactName(saved)} ${contact ? "enregistré" : "ajouté"}.` : "Interlocuteur enregistré.");
-    onCustomerChange(result.value);
+    onCustomerChange(next);
     return null;
+  };
+
+  const cancelContact = (contact: CustomerContact | null) => {
+    setEditing(null);
+    setFocusTo(contact ? { kind: "edit", contactId: contact.id } : { kind: "add" });
   };
 
   const removeContact = async (contact: CustomerContact) => {
@@ -220,6 +250,7 @@ export function AffaireCustomerDialog({ customer, open, onCustomerChange, onClos
     added.current = added.current.filter((id) => id !== contact.id);
     setConfirmingRemoval(null);
     setRemovalError(null);
+    setFocusTo({ kind: "add" });
     setStatus(`${customerContactName(contact)} retiré de la fiche.`);
     onCustomerChange(result.value);
   };
@@ -286,66 +317,83 @@ export function AffaireCustomerDialog({ customer, open, onCustomerChange, onClos
           </TaskSection>
 
           <TaskSection id={contactsTitleId} title="Interlocuteurs" count={customer.contacts.length}>
-            {customer.contacts.length > 0 ? (
-              <ul aria-labelledby={contactsTitleId} className="m-0 flex list-none flex-col gap-2 p-0">
-                {customer.contacts.map((contact) => {
-                  const label = customerContactName(contact);
-                  if (editing === contact.id) {
+            <div ref={bodyRef} className="contents">
+              {customer.contacts.length > 0 ? (
+                <ul aria-labelledby={contactsTitleId} className="m-0 flex list-none flex-col gap-2 p-0">
+                  {customer.contacts.map((contact) => {
+                    const label = customerContactName(contact);
+                    if (editing === contact.id) {
+                      return (
+                        <li key={contact.id}>
+                          <ContactForm customerId={customer.id} contact={contact} pending={pending}
+                            onSubmit={(draft) => saveContact(contact, draft)} onCancel={() => cancelContact(contact)} />
+                        </li>
+                      );
+                    }
+                    const reach = customerContactReach(contact);
                     return (
-                      <li key={contact.id}>
-                        <ContactForm customerId={customer.id} contact={contact} pending={pending}
-                          onSubmit={(draft) => saveContact(contact, draft)} onCancel={() => setEditing(null)} />
+                      <li key={contact.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border-subtle pb-2 last:border-b-0">
+                        <div className="min-w-0 flex-[1_1_14rem]">
+                          <p className="m-0 text-sm font-medium break-words text-foreground">{customerContactLabel(contact)}</p>
+                          {reach ? <p className="m-0 text-sm break-words text-muted-foreground">{reach}</p> : null}
+                        </div>
+                        {confirmingRemoval === contact.id ? (
+                          <div role="group" aria-label={`Retirer ${label}`} aria-describedby={`${ids}-removal-${contact.id}`}
+                            className="flex flex-wrap items-center gap-2">
+                            <span id={`${ids}-removal-${contact.id}`} className="text-sm text-foreground">
+                              Les affaires qui l’ont choisi n’en auront plus.
+                            </span>
+                            {/* The safe answer takes the focus from « Retirer », with the warning read with it. */}
+                            <Button variant="outline" size="lg" disabled={pending} data-contact-action="keep" data-contact-id={contact.id}
+                              aria-describedby={`${ids}-removal-${contact.id}`}
+                              onClick={() => { setConfirmingRemoval(null); setFocusTo({ kind: "remove", contactId: contact.id }); }}>
+                              Garder
+                            </Button>
+                            <Button variant="danger" size="lg" loading={pending} onClick={() => void removeContact(contact)}>
+                              Retirer {label}
+                            </Button>
+                            {removalError ? (
+                              <p role="alert" className="m-0 flex w-full items-center gap-2 text-xs text-danger">
+                                <StateSign kind="blocking" />{removalError}
+                              </p>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <div className="flex gap-2">
+                            <Button variant="ghost" size="lg" disabled={pending || editing !== null} aria-label={`Modifier ${label}`}
+                              data-contact-action="edit" data-contact-id={contact.id}
+                              onClick={() => { setEditing(contact.id); setStatus(""); }}>
+                              <PencilIcon aria-hidden="true" />Modifier
+                            </Button>
+                            <Button variant="ghost" size="lg" disabled={pending || editing !== null} aria-label={`Retirer ${label}`}
+                              data-contact-action="remove" data-contact-id={contact.id}
+                              onClick={() => {
+                                setConfirmingRemoval(contact.id);
+                                setRemovalError(null);
+                                setStatus("");
+                                setFocusTo({ kind: "keep", contactId: contact.id });
+                              }}>
+                              <Trash2 aria-hidden="true" />Retirer
+                            </Button>
+                          </div>
+                        )}
                       </li>
                     );
-                  }
-                  const reach = customerContactReach(contact);
-                  return (
-                    <li key={contact.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border-subtle pb-2 last:border-b-0">
-                      <div className="min-w-0 flex-[1_1_14rem]">
-                        <p className="m-0 text-sm font-medium break-words text-foreground">{customerContactLabel(contact)}</p>
-                        {reach ? <p className="m-0 text-sm break-words text-muted-foreground">{reach}</p> : null}
-                      </div>
-                      {confirmingRemoval === contact.id ? (
-                        <div role="group" aria-label={`Retirer ${label}`} className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm text-foreground">Les affaires qui l’ont choisi n’en auront plus.</span>
-                          <Button variant="outline" size="lg" disabled={pending} onClick={() => setConfirmingRemoval(null)}>Garder</Button>
-                          <Button variant="danger" size="lg" loading={pending} onClick={() => void removeContact(contact)}>
-                            Retirer {label}
-                          </Button>
-                          {removalError ? (
-                            <p role="alert" className="m-0 flex w-full items-center gap-2 text-xs text-danger">
-                              <StateSign kind="blocking" />{removalError}
-                            </p>
-                          ) : null}
-                        </div>
-                      ) : (
-                        <div className="flex gap-2">
-                          <Button variant="ghost" size="lg" disabled={pending || editing !== null} aria-label={`Modifier ${label}`}
-                            onClick={() => { setEditing(contact.id); setStatus(""); }}>
-                            <PencilIcon aria-hidden="true" />Modifier
-                          </Button>
-                          <Button variant="ghost" size="lg" disabled={pending || editing !== null} aria-label={`Retirer ${label}`}
-                            onClick={() => { setConfirmingRemoval(contact.id); setRemovalError(null); setStatus(""); }}>
-                            <Trash2 aria-hidden="true" />Retirer
-                          </Button>
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : editing !== "new" ? (
-              <p className="m-0 text-sm text-muted-foreground">Aucun interlocuteur sur cette fiche.</p>
-            ) : null}
-            {editing === "new" ? (
-              <ContactForm customerId={customer.id} contact={null} pending={pending}
-                onSubmit={(draft) => saveContact(null, draft)} onCancel={() => setEditing(null)} />
-            ) : (
-              <Button variant="outline" size="lg" className="w-fit" disabled={pending || editing !== null}
-                onClick={() => { setEditing("new"); setConfirmingRemoval(null); setStatus(""); }}>
-                <Plus aria-hidden="true" />Ajouter un interlocuteur
-              </Button>
-            )}
+                  })}
+                </ul>
+              ) : editing !== "new" ? (
+                <p className="m-0 text-sm text-muted-foreground">Aucun interlocuteur sur cette fiche.</p>
+              ) : null}
+              {editing === "new" ? (
+                <ContactForm customerId={customer.id} contact={null} pending={pending}
+                  onSubmit={(draft) => saveContact(null, draft)} onCancel={() => cancelContact(null)} />
+              ) : (
+                <Button variant="outline" size="lg" className="w-fit" disabled={pending || editing !== null} data-contact-action="add"
+                  onClick={() => { setEditing("new"); setConfirmingRemoval(null); setStatus(""); }}>
+                  <Plus aria-hidden="true" />Ajouter un interlocuteur
+                </Button>
+              )}
+            </div>
           </TaskSection>
         </TaskDialogContent>
       ) : null}

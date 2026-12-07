@@ -1209,8 +1209,9 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
   // TI-768 — V3M09 : une fiche client fictive, deux interlocuteurs, liée à deux affaires qui en choisissent chacune un.
   // Défaillances observables : après rechargement, une affaire montre l'interlocuteur de l'autre (vue d'ensemble, aperçu
   // d'impression du brouillon, destinataire proposé par « Préparer l'envoi ») ; l'offre émise n'imprime pas le sien
-  // (impression, PDF) ; une modification ultérieure de la fiche change l'offre émise, ou n'atteint pas le brouillon.
-  offerTest("V3M09 one fiche client linked to two affaires keeps each affaire's interlocutor after reload on its overview, its draft print and the recipient its send proposes; the issued offer prints its interlocutor and keeps its print and PDF when the fiche changes, while the other draft follows the fiche",
+  // (impression, PDF) ; une modification ultérieure de la fiche change l'offre émise ou le destinataire de son renvoi, ou
+  // n'atteint pas le brouillon (aperçu, destinataire proposé par la remise et par la page du devis).
+  offerTest("V3M09 one fiche client linked to two affaires keeps each affaire's interlocutor after reload on its overview, its draft print and the recipient its send proposes; the issued offer prints its interlocutor and keeps its print, PDF and resend recipient when the fiche changes, while the other draft and its sends follow the fiche",
     { session: "army", trace: "off", tags: ["engine-v3", "offer-emission"], timeout: 600_000 }, async ({ app, screen, browser, army }) => {
       const ui = { app, screen, browser, army };
       emissionFixture();
@@ -1245,16 +1246,11 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       await chooseInterlocutor(ui, contactLabel(marc));
       await saveAffaireFiche(ui);
 
-      // Après rechargement, chaque affaire retrouve le sien : vue d'ensemble, aperçu du brouillon, destinataire proposé.
-      const readAffaire = async (ids: { projectId: string; versionId: string }) => {
-        await app.open(`/dashboard/affaires/${ids.projectId}`);
-        await expect(screen.getByRole("button", "Modifier la fiche", { exact: true })).toBeVisible({ timeout: 30_000 });
-        const overview = await browser.evaluate(() => Array.from(document.querySelectorAll("[data-testid=\"affaire-interlocutor\"]"))
-          .map((node) => (node.textContent ?? "").replace(/\s+/g, " ").trim()));
-        await app.open(`/dashboard/affaires/${ids.projectId}?view=submission`);
-        // A press before hydration focuses the button without opening the window.
+      // Le destinataire que propose la fenêtre d'envoi ouverte par `open`, sans rien envoyer. A press before hydration
+      // focuses the button without opening the window.
+      const proposedRecipient = async (path: string, open: ReturnType<typeof screen.getByRole>) => {
+        await app.open(path);
         await waitForHydration(browser);
-        const open = screen.getByTestId("affaire-finish-line-email").getByRole("button", "Préparer l'envoi", { exact: true });
         await expect(open).toBeEnabled({ timeout: 30_000 });
         await open.click();
         const modal = screen.getByRole("dialog", "Envoyer le devis par email", { exact: true });
@@ -1263,6 +1259,18 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
         const recipient = await field.inputValue();
         await modal.getByRole("button", "Annuler", { exact: true }).click();
         await expect(modal).toBeHidden({ timeout: 30_000 });
+        return recipient;
+      };
+      // « Préparer l'envoi » de la remise : un brouillon, ou le renvoi d'une version émise.
+      const submissionRecipient = (projectId: string) => proposedRecipient(`/dashboard/affaires/${projectId}?view=submission`,
+        screen.getByTestId("affaire-finish-line-email").getByRole("button", "Préparer l'envoi", { exact: true }));
+      // Après rechargement, chaque affaire retrouve le sien : vue d'ensemble, aperçu du brouillon, destinataire proposé.
+      const readAffaire = async (ids: { projectId: string; versionId: string }) => {
+        await app.open(`/dashboard/affaires/${ids.projectId}`);
+        await expect(screen.getByRole("button", "Modifier la fiche", { exact: true })).toBeVisible({ timeout: 30_000 });
+        const overview = await browser.evaluate(() => Array.from(document.querySelectorAll("[data-testid=\"affaire-interlocutor\"]"))
+          .map((node) => (node.textContent ?? "").replace(/\s+/g, " ").trim()));
+        const recipient = await submissionRecipient(ids.projectId);
         const print = await printIdentity(ui, ids.versionId, emails);
         return { overview, recipient, client: print.client };
       };
@@ -1285,23 +1293,32 @@ if (process.env.E2E_ARMY_SUITE === "calc-v3" && process.env.E2E_CALC_V3_PHASE ==
       expect(issued).toEqual(expectedIssued);
       const storedBefore = await storedPdfState(browser, affaires.a.versionId);
 
-      // La fiche change depuis B : nouveau nom, téléphone et e-mail de Léa.
+      // La fiche change depuis B : nouveau nom, téléphone et e-mail de Léa et de Marc.
       const renamed = `${name} renommée`;
       const leaAfter: FicheContact = { ...lea, phone: "01 00 00 00 09", email: "lea.nouvelle.v3m09@example.test" };
+      const marcAfter: FicheContact = { ...marc, phone: "01 00 00 00 08", email: "marc.nouveau.v3m09@example.test" };
       await editAffaireFiche(ui, affaires.b.projectId);
       const shared = await openFicheDialog(ui, name);
       await renameFiche(shared, renamed);
       await editInterlocutor(shared, lea, leaAfter);
+      await editInterlocutor(shared, marc, marcAfter);
       await closeFicheDialog(shared);
       await screen.getByRole("button", "Annuler", { exact: true }).click();
 
-      // A émis ne change pas (impression, PDF stocké) ; le brouillon B prend le nouveau nom.
+      // A émis ne change pas : impression, PDF stocké, et son renvoi propose Léa telle qu'à l'émission. Le brouillon B suit
+      // la fiche : nom et Marc à jour dans son aperçu, et sa remise comme la page de son devis proposent le nouvel e-mail.
       const after = {
         issued: (await printIdentity(ui, affaires.a.versionId, { ...emails, [leaAfter.email]: leaAfter.email })).client,
         pdf: (await storedPdfState(browser, affaires.a.versionId)).sha256,
-        draftB: (await printIdentity(ui, affaires.b.versionId, emails)).client,
+        resendA: await submissionRecipient(affaires.a.projectId),
+        draftB: await readAffaire(affaires.b),
+        estimateB: await proposedRecipient(`/dashboard/estimates/${affaires.b.versionId}`,
+          screen.getByRole("button", "Envoyer par email", { exact: true })),
       };
-      const expectedAfter = { issued: [name, ...printedContact(lea)], pdf: storedBefore.sha256, draftB: [renamed, ...printedContact(marc)] };
+      const expectedAfter = { issued: [name, ...printedContact(lea)], pdf: storedBefore.sha256, resendA: lea.email,
+        draftB: { overview: [`À l’attention de ${contactName(marcAfter)}`], recipient: marcAfter.email,
+          client: [renamed, ...printedContact(marcAfter)] },
+        estimateB: marcAfter.email };
       await record("fiche-changed", { expected: expectedAfter, actual: after });
       expect(storedBefore.sha256).toBe(digest(sent.pdf));
       expect(after).toEqual(expectedAfter);

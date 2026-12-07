@@ -18,6 +18,7 @@ import {
   type GetCustomerInput,
   type RemoveCustomerContactInput,
   type RenameCustomerInput,
+  type SavedCustomerContact,
   type SaveCustomerContactInput,
   type SearchCustomersInput,
 } from "@/lib/customers/contracts";
@@ -118,8 +119,10 @@ export async function renameCustomerAction(input: RenameCustomerInput): Promise<
   return result;
 }
 
-/** Ajoute un interlocuteur (sans `contactId`) ou modifie le sien ; rend la fiche à jour. */
-export async function saveCustomerContactAction(input: SaveCustomerContactInput): Promise<CustomerActionResult<Customer>> {
+/** Ajoute un interlocuteur (sans `contactId`) ou modifie le sien ; rend la fiche à jour et l'id de l'interlocuteur. */
+export async function saveCustomerContactAction(
+  input: SaveCustomerContactInput,
+): Promise<CustomerActionResult<SavedCustomerContact>> {
   const result = await run(saveCustomerContactSchema, input, "write", (scope, value) => saveCustomerContact(scope, value));
   if (result.ok && input.contactId) revalidateCustomerPages();
   return result;

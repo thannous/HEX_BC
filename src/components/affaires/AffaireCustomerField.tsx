@@ -27,8 +27,16 @@ export type AffaireCustomerSelection = {
   customerContact: AffaireCustomerContact | null;
 };
 
+/**
+ * Why the selection changes: a choice or an edit of the user (`"user"`), or the fiche as the server reads it again
+ * (`"sync"`: read as the field opens, renamed or an interlocutor removed from « Fiche client »). Only the user's changes
+ * are saved with the affaire; the others are already the server's.
+ */
+export type AffaireCustomerChangeOrigin = "user" | "sync";
+
 /** How long the search waits for the typing to pause before it asks the server. */
 const SEARCH_DELAY_MS = 250;
+const READ_FAILURE = "La fiche client n’a pas pu être lue. Réessayez.";
 
 function toAffaireContact(contact: CustomerContact): AffaireCustomerContact {
   return {
@@ -64,12 +72,16 @@ function selectionOf(customer: Customer, contactId: string | null): AffaireCusto
  * no fiche bears. A name without fiche (an affaire saved before fiches, or typed and left) stays the affaire's client,
  * as it is, with a note that says so; the search then offers its fiche or its creation. Emptied, the affaire has no
  * client. Once a fiche is chosen, « Interlocuteur du devis » picks one of its interlocutors, or none, and « Fiche
- * client » opens the fiche to rename it and to add, edit or remove its interlocutors, saved at once. The choice of the
- * fiche and of the interlocutor is saved with the affaire.
+ * client » opens the fiche to rename it and to add, edit or remove its interlocutors, saved at once, once the fiche is
+ * read. The choice of the fiche and of the interlocutor is saved with the affaire.
+ *
+ * Nothing changes the client without a choice or an edit: with a fiche, a text typed then left, or Escape, puts the
+ * fiche back (switching to a name without fiche starts by emptying the field, and Escape then brings the fiche back with
+ * its interlocutor); without one, leaving keeps the text typed as the name, and Escape puts back the name it had.
  */
 export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
   value: AffaireCustomerSelection;
-  onChange: (next: AffaireCustomerSelection) => void;
+  onChange: (next: AffaireCustomerSelection, origin: AffaireCustomerChangeOrigin) => void;
   /** The search's id, for the field's label. */
   inputId: string;
 }>) {
@@ -78,7 +90,11 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
   const [results, setResults] = useState<Customer[]>([]);
   const [searching, setSearching] = useState(false);
   const [creating, setCreating] = useState(false);
+  // A refused creation, the last search's failure, and the read of the chosen fiche (its id once read whole).
   const [error, setError] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [readId, setReadId] = useState<string | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   // Each rename of the chosen fiche starts the search again under its new name (the field keeps the text it showed).
   const [renames, setRenames] = useState(0);
@@ -86,6 +102,12 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
   latest.current = { value, onChange };
   const searchRun = useRef(0);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The fiche last chosen and its interlocutor: emptying the field then Escape brings both back.
+  const lastLinked = useRef<{ customerId: string; customerContactId: string | null } | null>(
+    value.customerId ? { customerId: value.customerId, customerContactId: value.customerContactId } : null);
+  useEffect(() => {
+    if (value.customerId) lastLinked.current = { customerId: value.customerId, customerContactId: value.customerContactId };
+  }, [value.customerId, value.customerContactId]);
 
   const search = (query: string, delay = SEARCH_DELAY_MS) => {
     if (searchTimer.current) clearTimeout(searchTimer.current);
@@ -95,11 +117,13 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
       void searchCustomersAction({ query: query.trim().slice(0, 200) })
         .then((result) => {
           if (run !== searchRun.current) return;
-          if (result.ok) setResults(result.value);
-          else setError(result.message);
+          if (result.ok) {
+            setResults(result.value);
+            setSearchError(null);
+          } else setSearchError(result.message);
         })
         .catch(() => {
-          if (run === searchRun.current) setError("La recherche des fiches clients a échoué. Réessayez.");
+          if (run === searchRun.current) setSearchError("La recherche des fiches clients a échoué. Réessayez.");
         })
         .finally(() => {
           if (run === searchRun.current) setSearching(false);
@@ -107,22 +131,31 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
     }, delay);
   };
 
-  // The first list: the fiches that bear the name without fiche, or the first fiches of the tenant. The chosen fiche is
-  // read whole, its interlocutors with it.
+  /** Reads the chosen fiche whole, its interlocutors with it; « Fiche client » waits for it. */
+  const readFiche = (customerId: string) => {
+    setReadError(null);
+    void getCustomerAction({ customerId }).then((result) => {
+      const current = latest.current.value;
+      if (current.customerId !== customerId) return;
+      if (!result.ok) {
+        setReadError(result.message);
+        return;
+      }
+      setCustomer(result.value);
+      setReadId(result.value.id);
+      const next = selectionOf(result.value, current.customerContactId);
+      if (next.clientName !== current.clientName || next.customerContactId !== current.customerContactId
+        || JSON.stringify(next.customerContact) !== JSON.stringify(current.customerContact)) latest.current.onChange(next, "sync");
+    }).catch(() => {
+      if (latest.current.value.customerId === customerId) setReadError(READ_FAILURE);
+    });
+  };
+
+  // The first list: the fiches that bear the name without fiche, or the first fiches of the tenant; and the chosen fiche.
   useEffect(() => {
     const { value: start } = latest.current;
     search(start.customerId ? "" : start.clientName, 0);
-    if (start.customerId) {
-      const customerId = start.customerId;
-      void getCustomerAction({ customerId }).then((result) => {
-        const current = latest.current.value;
-        if (!result.ok || current.customerId !== customerId) return;
-        setCustomer(result.value);
-        const next = selectionOf(result.value, current.customerContactId);
-        if (next.clientName !== current.clientName || next.customerContactId !== current.customerContactId
-          || JSON.stringify(next.customerContact) !== JSON.stringify(current.customerContact)) latest.current.onChange(next);
-      }).catch(() => undefined);
-    }
+    if (start.customerId) readFiche(start.customerId);
     return () => {
       searchRun.current += 1;
       if (searchTimer.current) clearTimeout(searchTimer.current);
@@ -141,15 +174,19 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
     [known],
   );
 
+  /** A fiche of the list or just created is read whole: the search and the creation answer its interlocutors. */
   const choose = (next: Customer | null, freeName = "") => {
     setError(null);
+    setReadError(null);
     setCustomer(next);
     if (!next) {
-      onChange({ clientName: freeName, customerId: null, customerContactId: null, customerContact: null });
+      onChange({ clientName: freeName, customerId: null, customerContactId: null, customerContact: null }, "user");
       return;
     }
-    // The same fiche keeps its interlocutor; another starts without one.
-    onChange(selectionOf(next, next.id === value.customerId ? value.customerContactId : null));
+    setReadId(next.id);
+    // The same fiche keeps its interlocutor, also when it comes back after the field was emptied; another starts without.
+    const kept = lastLinked.current?.customerId === next.id ? lastLinked.current.customerContactId : null;
+    onChange(selectionOf(next, kept), "user");
   };
 
   const create = async (name: string) => {
@@ -176,37 +213,43 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
     setCustomer(next);
     setResults((current) => current.map((entry) => (entry.id === next.id ? next : entry)));
     const current = latest.current.value;
-    if (current.customerId === next.id) latest.current.onChange(selectionOf(next, current.customerContactId));
+    if (current.customerId === next.id) latest.current.onChange(selectionOf(next, current.customerContactId), "sync");
   };
 
   const closeDialog = ({ addedContactIds }: AffaireCustomerDialogOutcome) => {
     setDialogOpen(false);
     const current = latest.current.value;
     if (!customer || current.customerId !== customer.id || current.customerContactId) return;
-    // An interlocutor just added to a fiche without a chosen one becomes the choice.
-    const addedId = [...addedContactIds].reverse().find((id) => customer.contacts.some((entry) => entry.id === id));
-    if (addedId) latest.current.onChange(selectionOf(customer, addedId));
+    // The affaire had no interlocutor: the first one added while the fiche was open, still on it, becomes the choice.
+    const addedId = addedContactIds.find((id) => customer.contacts.some((entry) => entry.id === id));
+    if (addedId) latest.current.onChange(selectionOf(customer, addedId), "user");
   };
 
   const freeName = value.customerId ? "" : value.clientName.trim();
   const noteId = `${ids}-note`;
   const errorId = `${ids}-error`;
+  const fieldError = error ?? searchError;
   const contactId = `${ids}-contact`;
   const reachId = `${ids}-reach`;
+  const readErrorId = `${ids}-read-error`;
+  const ficheRead = customer !== null && readId === customer.id;
   const chosenContact = customer && value.customerContactId
     ? customer.contacts.find((entry) => entry.id === value.customerContactId) ?? null : null;
   const reach = chosenContact ? customerContactReach(chosenContact) : "";
 
   return (
     <>
-      <div className="affaire-fiche-field">
+      {/* Its row's whole width, as « Interlocuteur du devis » under it: the fiche and its interlocutor read in full. */}
+      <div className="affaire-fiche-field affaire-fiche-wide">
         <label htmlFor={inputId}>Client</label>
         <Combobox
           key={renames}
           id={inputId}
           options={options}
           value={value.customerId ?? value.clientName}
-          allowCustomValue
+          // A name without fiche is a text: what is typed and left stays. A fiche is a choice: only another choice, or
+          // the field emptied, changes it.
+          allowCustomValue={!value.customerId}
           onValueChange={(next) => {
             const fiche = known.get(next);
             if (fiche) choose(fiche);
@@ -220,41 +263,49 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
           loadingMessage={creating ? "Création de la fiche…" : "Recherche…"}
           isLoading={searching || creating}
           disabled={creating}
-          aria-describedby={[freeName ? noteId : null, error ? errorId : null].filter(Boolean).join(" ") || undefined}
-          aria-invalid={error ? true : undefined}
+          aria-describedby={[freeName ? noteId : null, fieldError ? errorId : null].filter(Boolean).join(" ") || undefined}
+          aria-invalid={fieldError ? true : undefined}
         />
         {freeName ? (
           <p id={noteId} className="m-0 text-xs text-muted-foreground">
             « {freeName} » n’a pas encore de fiche client : ouvrez la liste pour choisir sa fiche ou la créer.
           </p>
         ) : null}
-        {error ? (
-          <p id={errorId} className="affaire-fiche-error" role="alert"><StateSign kind="blocking" />{error}</p>
+        {fieldError ? (
+          <p id={errorId} className="affaire-fiche-error" role="alert"><StateSign kind="blocking" />{fieldError}</p>
         ) : null}
       </div>
       {customer && value.customerId === customer.id ? (
-        <div className="affaire-fiche-field">
+        // Wide, the list shows « Prénom Nom — Fonction » whole; « Fiche client » goes under it on a narrow card.
+        <div className="affaire-fiche-field affaire-fiche-wide">
           <label htmlFor={contactId}>Interlocuteur du devis</label>
-          <div className="flex min-w-0 gap-2">
+          <div className="flex min-w-0 flex-wrap gap-2">
             <NativeSelect
               id={contactId}
-              wrapperClassName="min-w-0 flex-1"
+              wrapperClassName="min-w-0 flex-[1_1_16rem]"
               value={value.customerContactId ?? ""}
-              aria-describedby={reach ? reachId : undefined}
-              onChange={(event) => onChange(selectionOf(customer, event.target.value || null))}
+              aria-describedby={[reach ? reachId : null, readError ? readErrorId : null].filter(Boolean).join(" ") || undefined}
+              onChange={(event) => onChange(selectionOf(customer, event.target.value || null), "user")}
             >
               <option value="">Aucun</option>
               {customer.contacts.map((contact) => (
                 <option key={contact.id} value={contact.id}>{customerContactLabel(contact)}</option>
               ))}
             </NativeSelect>
-            <Button type="button" variant="outline" size="lg" className="shrink-0" onClick={() => setDialogOpen(true)}>
+            <Button type="button" variant="outline" size="lg" className="shrink-0" disabled={!ficheRead}
+              loading={!ficheRead && !readError} onClick={() => setDialogOpen(true)}>
               <ContactRound aria-hidden="true" />Fiche client
             </Button>
           </div>
           {reach ? <p id={reachId} className="m-0 text-xs break-words text-muted-foreground">{reach}</p> : null}
-          {customer.contacts.length === 0 ? (
+          {ficheRead && customer.contacts.length === 0 ? (
             <p className="m-0 text-xs text-muted-foreground">Ajoutez ses interlocuteurs depuis « Fiche client ».</p>
+          ) : null}
+          {readError ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <p id={readErrorId} className="affaire-fiche-error" role="alert"><StateSign kind="blocking" />{readError}</p>
+              <Button type="button" variant="ghost" size="sm" onClick={() => readFiche(customer.id)}>Réessayer</Button>
+            </div>
           ) : null}
           {dialogOpen ? (
             <AffaireCustomerDialog customer={customer} open onCustomerChange={applyCustomer} onClose={closeDialog} />

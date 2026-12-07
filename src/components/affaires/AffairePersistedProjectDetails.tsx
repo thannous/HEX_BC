@@ -67,6 +67,37 @@ function siteContactsToSave(
   };
 }
 
+/** TI-768: the fiche and interlocutor an edit started from, and whether the user changed either. */
+type CustomerEdits = {
+  start: { customerId: string | null; customerContactId: string | null };
+  customer: boolean;
+  contact: boolean;
+};
+
+function customerEditsFrom(values: AffaireProjectDetailsValues): CustomerEdits {
+  return { start: { customerId: values.customerId ?? null, customerContactId: values.customerContactId ?? null }, customer: false,
+    contact: false };
+}
+
+/**
+ * TI-768: the link fields of a save. A fiche changed: the fiche and its interlocutor (none clears it), or no fiche
+ * (the name stays as free text). Only the interlocutor changed: it alone. Nothing changed: nothing, the link stays.
+ */
+function customerFieldsToSave(
+  values: AffaireProjectDetailsValues,
+  edits: CustomerEdits,
+): { customerId?: string | null; customerContactId?: string | null } {
+  if (values.customerId === undefined) return {};
+  const customerId = values.customerId ?? null;
+  const contactId = values.customerContactId ?? null;
+  // A change undone in the same edit is no change.
+  if (edits.customer && customerId !== edits.start.customerId) {
+    return customerId ? { customerId, customerContactId: contactId } : { customerId: null };
+  }
+  return customerId && (edits.customer || edits.contact) && contactId !== edits.start.customerContactId
+    ? { customerContactId: contactId } : {};
+}
+
 export function AffairePersistedProjectDetails({
   projectId,
   initialValues,
@@ -92,6 +123,7 @@ export function AffairePersistedProjectDetails({
   };
   const startEditing = () => {
     setDraftValues(savedValues);
+    customerEdits.current = customerEditsFrom(savedValues);
     setMode("edit");
   };
   const [savedValues, setSavedValues] =
@@ -101,6 +133,9 @@ export function AffairePersistedProjectDetails({
   const [projectIcon, setProjectIcon] = useState<ProjectIconKey>("building");
   const [projectNameError, setProjectNameError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // TI-768: whether the user changed the fiche, or its interlocutor, in this edit. The save sends only those: what it
+  // leaves out the server keeps, so a colleague's change made meanwhile is not reverted by an unrelated save.
+  const customerEdits = useRef<CustomerEdits>(customerEditsFrom(initialValues));
 
   // The server's values replace the saved ones; what is being typed stays (a change of the fiche client saved from its
   // dialog refreshes the page while the form is open).
@@ -132,12 +167,8 @@ export function AffairePersistedProjectDetails({
           reference: draftValues.reference || null,
           siteAddress: draftValues.siteAddress || null,
           ...(draftValues.siteContacts !== undefined ? { siteContacts: contacts.contacts } : {}),
-          // TI-768: the fiche and its interlocutor as the form shows them; no fiche keeps the name as free text.
-          ...(draftValues.customerId !== undefined
-            ? draftValues.customerId
-              ? { customerId: draftValues.customerId, customerContactId: draftValues.customerContactId ?? null }
-              : { customerId: null }
-            : {}),
+          // TI-768: the fiche and its interlocutor when the user changed them; no fiche keeps the name as free text.
+          ...customerFieldsToSave(draftValues, customerEdits.current),
         });
         if (!answer.ok) {
           setErrorMessage(answer.message);
@@ -212,8 +243,14 @@ export function AffairePersistedProjectDetails({
           setErrorMessage(null);
         }
       }}
-      onCustomerChange={savedValues.customerId !== undefined ? (value) => {
-        setDraftValues((current) => ({ ...current, ...value }));
+      onCustomerChange={savedValues.customerId !== undefined ? (value, origin) => {
+        setDraftValues((current) => {
+          if (origin === "user") {
+            if (value.customerId !== current.customerId) customerEdits.current.customer = true;
+            if (value.customerContactId !== current.customerContactId) customerEdits.current.contact = true;
+          }
+          return { ...current, ...value };
+        });
         if (errorMessage) {
           setErrorMessage(null);
         }

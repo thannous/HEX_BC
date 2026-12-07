@@ -70,3 +70,22 @@ it("puts the selection back when a text was typed and left, unless it allows one
 
   expect(field).not.toHaveValue("Dépôt Gamma");
 });
+
+it("puts back the value when a text typed is dismissed with Escape, even when it allows one", async () => {
+  const user = userEvent.setup();
+  const changes: string[] = [];
+  function Field() {
+    const [value, setValue] = useState("Quincaillerie Delta");
+    return <Combobox aria-label="Fournisseur" options={OPTIONS} allowCustomValue value={value}
+      onValueChange={(next) => { changes.push(next); setValue(next); }} />;
+  }
+  render(<Field />);
+  const field = screen.getByRole("combobox", { name: "Fournisseur" });
+
+  await user.clear(field);
+  await user.type(field, "Dépôt Gamma");
+  await user.keyboard("{Escape}");
+
+  expect(field).toHaveValue("Quincaillerie Delta");
+  expect(changes.at(-1)).toBe("Quincaillerie Delta");
+});

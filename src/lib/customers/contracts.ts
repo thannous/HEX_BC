@@ -128,5 +128,8 @@ export type RenameCustomerInput = z.input<typeof renameCustomerSchema>;
 export type SaveCustomerContactInput = z.input<typeof saveCustomerContactSchema>;
 export type RemoveCustomerContactInput = z.input<typeof removeCustomerContactSchema>;
 
+/** Un interlocuteur enregistré : la fiche à jour, et l'id de celui-ci (ajouté ou modifié). */
+export type SavedCustomerContact = { customer: Customer; contactId: string };
+
 /** La réponse d'une action sur les fiches : son résultat, ou un message en français à montrer tel quel. */
 export type CustomerActionResult<T> = { ok: true; value: T } | { ok: false; message: string };

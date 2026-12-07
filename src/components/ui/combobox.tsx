@@ -38,8 +38,9 @@ type ComboboxProps = {
   defaultInputValue?: string
   /**
    * A text that no option bears stays the value (a name without its record): Enter, or leaving the field, keeps what
-   * was typed instead of putting back the selection, and the field shows it. While such a text is the value, the list
-   * offers to create it (with `onCreate`). The value is then the text itself: tell it from an option's value.
+   * was typed instead of putting back the selection, and the field shows it; Escape puts back the value as it was.
+   * While such a text is the value, the list offers to create it (with `onCreate`). The value is then the text itself:
+   * tell it from an option's value.
    */
   allowCustomValue?: boolean
   /** Put on the input: pair it with `<FieldLabel htmlFor>`. */
@@ -218,7 +219,16 @@ function Combobox({
       required={required}
       disabled={disabled}
     >
-      <div data-slot="combobox" className={cn("relative w-full min-w-0", className)}>
+      <div
+        data-slot="combobox"
+        className={cn("relative w-full min-w-0", className)}
+        onKeyDownCapture={(event) => {
+          // UI SDK keeps a typed text as the value whenever the list closes, Escape included. Escape is a way out, not
+          // a choice: with the text emptied first, the list closes as after an erasure, which puts the value back. Its
+          // layer closes the list on the document's keydown, after this field's own handlers.
+          if (event.key === "Escape" && allowCustomValue && controller.isOpen()) controller.setQuery("")
+        }}
+      >
         <ComboboxPrimitive.ComboboxInput
           id={id}
           placeholder={placeholder}
