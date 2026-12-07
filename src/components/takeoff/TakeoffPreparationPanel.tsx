@@ -296,7 +296,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
   const displayedSources = launchSources ?? effective.sources;
   const selectedPlanCount = displayedSources.filter((source) => source.active && source.kind === "plan").length;
 
-  const paymentSummary = !keyPayment && !payment.choice && <p className="text-sm text-muted-foreground">
+  const paymentSummary = !keyPayment && !payment.hasExplicitSelection && !payment.choice && <p className="text-sm text-muted-foreground">
       {support.chatGpt ? `${support.chatGpt.model} · Effort ${support.chatGpt.reasoningEffort ? CHATGPT_REASONING_EFFORT_LABELS[support.chatGpt.reasoningEffort].toLocaleLowerCase("fr") : "par défaut"}.` : "Connectez votre forfait ChatGPT et choisissez un modèle dans Mon profil pour lancer le métré."}{" "}
       <Link href="/dashboard/profile" className="underline">Gérer mon forfait ChatGPT</Link>
     </p>;
@@ -422,9 +422,9 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
     ];
     const payer = !launchDisabled && (briefConfirmation ? briefPayer : <p>{keyPayment ? "Avec votre clé API OpenAI" : "Avec votre forfait ChatGPT"}</p>);
     const recovery = launchDisabled ? launchRecovery : null;
-    // A launch that spends on the member's key, follows a changed default or needs a plan connected shows its AI settings
-    // (the ceiling, the change, the link) above its button, never only inside the collapsed settings.
-    const paymentAtLaunch = Boolean(paymentShown && !briefConfirmation && (keyPayment || payment.defaultSourceChanged || !support.chatGpt));
+    // Keep an explicit choice visible while changing the source or model before launch.
+    const paymentAtLaunch = Boolean(paymentShown && !briefConfirmation &&
+      (keyPayment || payment.hasExplicitSelection || payment.defaultSourceChanged || !support.chatGpt));
     if (paymentShown && !payment.loading && (!paymentReady || stale || paymentQuote?.error)) {
       extraMissing.push({ key: "ai-settings", target: paymentAtLaunch ? "payment" : "ai",
         message: stale || paymentQuote?.error ? "Rechargez les réglages IA." : "Choisissez qui paie le métré dans les réglages IA." });

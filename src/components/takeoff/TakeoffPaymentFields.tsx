@@ -17,12 +17,14 @@ export function TakeoffPaymentFields({ settings, disabled, stale, onReload, onCh
   if (settings.loading) return <p role="status" className="text-sm text-muted-foreground">Lecture des réglages du métré…</p>;
   const { sources, unlisted } = shownTakeoffPaymentSources(settings.sources, settings.pinnedSetting);
   return <>
-    {settings.data && (settings.data.defaultSource !== "chatgpt_plan" || Object.values(settings.sources).some((source) => source?.available)) && (
+    {settings.data && (settings.hasExplicitSelection || settings.data.defaultSource !== "chatgpt_plan"
+      || Object.values(settings.sources).some((source) => source?.available)) && (
       <AiRequestSettings
         sources={sources}
         defaultSource={settings.data.defaultSource}
         value={settings.shown}
-        keepUnofferedEffort={settings.pinned}
+        keepUnofferedEffort={settings.pinned || settings.hasExplicitSelection}
+        keepUnofferedModel={settings.hasExplicitSelection}
         onChange={(value: AiRequestSettingsValue) => { settings.setValue(value); onChange?.(); }}
         sourcePicker={{ label: "Source IA" }}
         fieldsClassName="grid grid-cols-1 gap-4 sm:grid-cols-2"
