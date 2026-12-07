@@ -26,8 +26,9 @@ type Value = { line: ItemTableResponseLine; quantity: number; unit: string };
  * `proposedBy`: a sentence saying who proposed the quantities (an agent), shown with what they rest on, which it never
  * chooses: the member does.
  */
-export function EntryDialog({ projectId, viewScope, values, resume, dpgf, proposedBy, onClose, onRefused, onFinished }: {
+export function EntryDialog({ projectId, viewScope, values, resume, dpgf, proposedBy, preferWholeEntry, onClose, onRefused, onFinished }: {
   projectId: string; viewScope: ItemTableScope; values: Value[]; resume?: EntryBatch; dpgf?: ItemDpgfProposal; proposedBy?: string; onClose: () => void;
+  preferWholeEntry?: boolean;
   onRefused: (error: unknown) => boolean;
   onFinished: (result: ItemReviewResult, batch: EntryBatch, failure?: unknown) => void;
 }) {
@@ -58,9 +59,11 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
   }, [needsRead, projectId, seen]);
   const plans = items[0]?.plans.filter(plan => plan.eligible && items.every(i => i.plans.some(p => p.key === plan.key && p.eligible))) ?? [];
   const canSplit = items.length > 1 && items.some(i => i.plans.some(p => p.eligible));
+  const canEnterWhole = items.length > 0 && items.every(item => item.wholeEligible);
   const [choice, setChoice] = useState<string | null>(null);
   const sole = plans[0]?.key;
-  const suggested = filtered ? plans.find(p => p.key === filtered)?.key : sole && items.every(i => i.plans.length === 1) ? sole : "";
+  const suggestedPlan = filtered ? plans.find(p => p.key === filtered)?.key : sole && items.every(i => i.plans.length === 1) ? sole : "";
+  const suggested = preferWholeEntry ? (canEnterWhole ? "affaire" : "") : suggestedPlan;
   const selected = choice ?? suggested ?? "";
   const [perItem, setPerItem] = useState<Record<string, string>>({});
   const rows = items.map((item, index) => {
@@ -146,7 +149,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
             <option value="">Choisir une portée…</option>
             {plans.map(plan => <option key={plan.key} value={plan.key}>{plan.name}</option>)}
             {canSplit && <option value="individual">Chaque valeur sur son plan</option>}
-            <option value="affaire" disabled={!items.length || !items.every(i => i.wholeEligible)}>Total de toute l’affaire</option>
+            <option value="affaire" disabled={!canEnterWhole}>Total de toute l’affaire</option>
           </NativeSelect>
           {selected === "individual" && <FieldDescription>Les valeurs sont enregistrées plan par plan.</FieldDescription>}
           {loadError && <FieldDescription role="alert">{loadError}</FieldDescription>}

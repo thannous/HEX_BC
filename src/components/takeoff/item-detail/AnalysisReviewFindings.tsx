@@ -8,7 +8,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { OneLine } from "@/components/ui/one-line";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { WorkspacePanel, workspaceContent } from "@/components/workspace";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { foundArticleQualifiers, proposeFoundArticles } from "@/lib/takeoff/found-articles";
@@ -33,7 +33,7 @@ type PendingMeasure = Omit<FindMeasureSelection, "revisionId"> & {
 
 /**
  * Where a find was seen, in the panel's compact form: its plan and page as a link opening that page, then the sentence
- * that found it on one line (the whole sentence in its title).
+ * that found it on one line, with the full evidence in a tooltip.
  */
 function FindPlace({ find }: { find: UnlistedFind }) {
   return (
@@ -41,7 +41,17 @@ function FindPlace({ find }: { find: UnlistedFind }) {
       <a className="typo-data block w-fit max-w-full truncate text-primary underline underline-offset-2" target="_blank" rel="noreferrer"
         title={`Voir le plan — page ${find.page}`}
         href={`/api/takeoff/jobs/${find.jobId}/vector-plans/${find.fileId}#page=${find.page}`}>{find.planName} · page {find.page}</a>
-      {find.evidence ? <OneLine as="p" className="text-xs text-muted-foreground">{find.evidence}</OneLine> : null}
+      {find.evidence ? (
+        <Tooltip>
+          <TooltipTrigger render={<span tabIndex={0} />}
+            className="block min-w-0 cursor-help truncate rounded-tag text-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            {find.evidence}
+          </TooltipTrigger>
+          <TooltipContent align="start" className="max-w-[min(24rem,calc(100vw-2rem))] [overflow-wrap:anywhere]">
+            {find.evidence}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
     </>
   );
 }

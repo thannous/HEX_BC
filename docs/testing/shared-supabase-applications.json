@@ -1710,6 +1710,19 @@
         "Le propriétaire, SECURITY DEFINER, search_path et les droits EXECUTE de public.review_takeoff_items sont identiques au relevé préalable. La fonction publique vérifie la référence DPGF et les repères vérifiés. Le corps du rédacteur existe à l’identique dans private.write_takeoff_item_review et seul son propriétaire peut l’exécuter.",
         "Les avis de sécurité renvoyés par le connecteur Supabase étaient identiques avant et après l’application (1 INFO, 3 WARN)."
       ]
+    },
+    {
+      "date": "2026-12-08",
+      "title": "Métré · articles issus du même repérage (PR #1048)",
+      "migrations": [
+        "20261207225712_takeoff_find_article_splits"
+      ],
+      "checks": [
+        "La PR #1048 a été fusionnée dans main au commit 6e8bbaac2. Les 6 842 octets du SQL portent le SHA-256 d944d0c5c06eb973b07885e889e97fe593363fd18faccbac89f138b126c21fda du manifeste. https://github.com/thannous/HEX_BC/pull/1048",
+        "Le registre partagé est passé de 523 à 524 entrées. La version 20261207232524 contient le SQL fusionné en un seul bloc de même longueur et de même empreinte. Les paires version et nom des 523 entrées précédentes sont identiques.",
+        "Le prévol a vérifié l’ancien index et les corps des deux fonctions. Les index de recherche par repérage et de mise à l’écart sont présents après application. Les deux nouveaux corps correspondent au SQL fusionné. RLS reste actif sur takeoff_find_decisions et seul service_role peut exécuter les deux fonctions parmi les rôles API vérifiés.",
+        "Le projet partagé a répondu ACTIVE_HEALTHY et le connecteur de sécurité a renvoyé les quatre mêmes avis. Le scénario de scission, de rejeu et de préparation de la mesure a été exécuté sur une pile locale jetable."
+      ]
     }
   ]
 }
