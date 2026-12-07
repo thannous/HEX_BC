@@ -25,7 +25,7 @@ async function prepare(ui: NativeUi, names: string[]) {
   const entry = async (value: string) => {
     await ui.screen.getByRole("textbox", `Quantité saisie pour « ${label} »`).fill(value);
     await button("Enregistrer les saisies (1)").click();
-    await dialog.getByLabel("Ce qui fonde ces quantités").selectOption({ value: "site_survey" });
+    await dialog.getByLabel("Source de la quantité").selectOption({ value: "site_survey" });
   };
   const save = async () => { await dialog.getByRole("button", "Enregistrer", { exact: true }).click();
     await expect(ui.screen.getByTestId("poste-notice")).toContainText("saisi"); };
@@ -114,7 +114,7 @@ test("POSTE-PORTEE04 une saisie modifiée reste en place, puis son retrait rend 
   await ui.screen.getByRole("listbox", "Postes", { exact: true }).press("F2");
   await f.dialog.getByLabel("Quantité", { exact: true }).fill("4");
   await f.dialog.getByRole("button", "Continuer").click();
-  await f.dialog.getByLabel("Ce qui fonde ces quantités").selectOption({ value: "site_survey" });
+  await f.dialog.getByLabel("Source de la quantité").selectOption({ value: "site_survey" });
   await expect(f.scope).toHaveValue(f.seeded.plans[0].fileId);
   await f.scope.selectOption({ label: "Total de toute l’affaire" });
   await f.dialog.getByRole("button", "Enregistrer", { exact: true }).click();

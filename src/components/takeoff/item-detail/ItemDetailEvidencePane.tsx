@@ -107,6 +107,7 @@ type Props = {
    * table's command.
    */
   decide: ItemDetailDecide;
+  inlineEntry?: ReactNode;
   /**
    * For an earlier reading: whether the server proved that this analysis answered the item on this plan (`proven`), is
    * checking it (`pending`) or could not (`unproven`). Nothing calls it an earlier reading of the item before it is proven.
@@ -315,7 +316,7 @@ function ItemDetailInlineQuantities({ measured, retained, unit, whole, disabled,
 
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage,
-    decide, entryScopeActions, measureRetention, measure, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", analysisReview, proof = null }, heading) {
+    decide, inlineEntry, entryScopeActions, measureRetention, measure, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", analysisReview, proof = null }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -348,7 +349,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
     || reading?.attempt?.unit === "queued" || reading?.attempt?.unit === "running";
   const enterInline = !wholeAffaire && !earlier && planKey && showPosteDecision && retainedScope === "current"
     && !reading?.sent && !readingInFlight && canEnter.offered ? decide.onEnterQuantity : undefined;
-  const inlineRetained = enterInline ? line.retained : null;
+  const showInlineQuantities = Boolean(enterInline || inlineEntry);
+  const inlineRetained = showInlineQuantities ? line.retained : null;
   const inlineUnit = inlineRetained?.unit ?? line.expectedUnit;
   const inlineWhole = inlineRetained?.source === "entered" && wholeEntry?.included === true;
   const rawMeasuredText = unavailable ? "Indisponible" : answer?.outcome === "uncertain" ? COMPARED.toVerify
@@ -385,17 +387,18 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           {line.label}
         </h2>
         {outsideFilter ? <Badge size="sm" variant="outline">Hors du filtre</Badge> : null}
-        {!enterInline ? <KeyFigure size="atelier" className="pt-1" label={figure?.label} value={figure ? QUANTITY_FORMAT.format(figure.quantity) : null}
+        {!showInlineQuantities ? <KeyFigure size="atelier" className="pt-1" label={figure?.label} value={figure ? QUANTITY_FORMAT.format(figure.quantity) : null}
           unit={figureUnit ?? undefined} note={figure ? figure.partial ? "Quantité partielle" : undefined : figureReason} /> : null}
       </header>
 
-      {enterInline ? (
+      {showInlineQuantities ? (
         <ItemDetailInlineQuantities
           key={JSON.stringify([projectId, line.itemId, planKey, answer?.answerId, inlineRetained?.quantity, inlineUnit, inlineWhole])}
           measured={rawMeasuredText} retained={inlineRetained?.quantity ?? null}
-          unit={inlineUnit} whole={inlineWhole} disabled={decide.inlineDisabled}
-          onContinue={(text) => enterInline(text, { unit: inlineUnit, whole: inlineWhole })} />
+          unit={inlineUnit} whole={inlineWhole} disabled={decide.inlineDisabled || !enterInline}
+          onContinue={(text) => enterInline?.(text, { unit: inlineUnit, whole: inlineWhole })} />
       ) : null}
+      {inlineEntry}
       {reading?.sent ? (
         <p role="status" className="rounded-control bg-surface-subtle px-2 py-2 text-xs" data-testid="poste-detail-sent">
           Ce plan est envoyé au devis : sa lecture se consulte ici, aucune décision ne s’y prend plus.
@@ -404,14 +407,14 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
 
       <div className="space-y-2">
         <DefinitionList items={[
-          ...(!enterInline ? [{ term: COMPARED.measured, value: earlier ? historical?.quantity
+          ...(!showInlineQuantities ? [{ term: COMPARED.measured, value: earlier ? historical?.quantity
             ? formatItemQuantity(historical.quantity.value, historical.quantity.unit) : "—" : measuredText,
           mono: true, tone: !earlier && comparison.measured.kind === "to_verify" ? "warning" as const : "default" as const }] : []),
           ...(earlier ? reference ? [{ term: COMPARED.reference, value: formatItemQuantity(reference.value, reference.unit), mono: true }] : []
             : referenceText ? [{ term: COMPARED.reference, value: referenceText, mono: true }] : []),
           ...(!earlier && comparison.reference.kind === "value"
             ? [{ term: COMPARED.gap, value: gapText, mono: true, tone: line.gap?.requiresReview ? "warning" as const : "default" as const }] : []),
-          ...(!earlier && showPosteDecision && (!enterInline || retainedScope !== "current")
+          ...(!earlier && showPosteDecision && (!showInlineQuantities || retainedScope !== "current")
             ? [{ term: retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : COMPARED.retained, value: retainedText, mono: true }] : []),
           { term: "Plan", value: shownPlanName ? sourcePage !== null ? (
             <Button variant="link" size="xs" className="inline-flex h-auto max-w-36 gap-1 p-0 font-mono text-xs"

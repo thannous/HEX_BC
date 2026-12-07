@@ -3,7 +3,7 @@ import { PDFDocument, StandardFonts } from "pdf-lib";
 import { querySql } from "../local/calculation-gate-support";
 import { recordEvidence } from "../critical/fixtures";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
-import { countOwnedReviewEvents, readOwnedDecisions, readOwnedRows, seedPublishedItemTable, type SeededAnswer } from "./item-table-support";
+import { countOwnedReviewEvents, readOwnedDecisions, readOwnedEntries, readOwnedRows, seedPublishedItemTable, type SeededAnswer } from "./item-table-support";
 import { describe, expect, nativeTest as test } from "./native-ui";
 import { map, pipeFixture, PIPE_SHEET } from "./pipe-trace-fixture";
 import { fictionalSendPlanPdf, seedItemSendAffaire, seedUnansweredPlanRevision } from "./poste-send-support";
@@ -263,15 +263,36 @@ describe("Détail du poste", () => {
       await expect(quantities.getByText("Mesuré sur plan", { exact: true })).toBeVisible();
       await expect(quantities.getByText("Non trouvé", { exact: true })).toBeVisible();
       const eventsBeforeEntry = await countOwnedReviewEvents(seeded.projectId);
-      await quantities.getByRole("textbox", "Quantité retenue", { exact: true }).fill("2,5");
+      const retained = quantities.getByRole("textbox", "Quantité retenue", { exact: true });
+      await retained.fill("2,5");
       await quantities.getByRole("button", "Continuer", { exact: true }).click();
-      const entry = screen.getByRole("dialog", "Enregistrer les quantités saisies", { exact: true });
-      await expect(entry).toContainText("Siphon de sol : 2,5 u");
-      await expect(entry.getByRole("button", "Enregistrer", { exact: true })).toBeDisabled();
+      const entry = evidence.getByRole("region", "Justification de la quantité", { exact: true });
+      await expect(entry.getByLabel("Portée de la saisie", { exact: true })).toHaveValue(seeded.planId);
+      await expect(screen.getByRole("dialog")).toHaveCount(0);
+      await expect(retained).toHaveValue("2,5");
+      const saveEntry = entry.getByRole("button", "Enregistrer", { exact: true });
+      await expect(saveEntry).toBeDisabled();
       await entry.getByRole("button", "Annuler", { exact: true }).click();
       await expect(entry).toHaveCount(0);
       await expect(quantities.getByText("Non trouvé", { exact: true })).toBeVisible();
       expect(await countOwnedReviewEvents(seeded.projectId)).toBe(eventsBeforeEntry);
+
+      await retained.fill("2,5");
+      await retained.press("Enter");
+      await entry.getByLabel("Source de la quantité", { exact: true }).selectOption({ value: "site_survey" });
+      await expect(entry.getByLabel("Note (facultative)", { exact: true })).toBeVisible();
+      await expect(entry.getByText(/La même note est écrite sur chaque poste/)).toHaveCount(0);
+      await expect(saveEntry).toBeEnabled();
+      expect(await countOwnedReviewEvents(seeded.projectId)).toBe(eventsBeforeEntry);
+      const savedEntry = ui.browser.waitForResponse(`**/api/affaires/${seeded.projectId}/takeoff/items/review`);
+      await saveEntry.click();
+      expect((await savedEntry).status).toBe(200);
+      await expect(entry).toHaveCount(0);
+      await expect(ui.locator('[data-testid="poste-detail-decision"]')).toHaveText("Poste saisi.");
+      await expect(quantities.getByText("Non trouvé", { exact: true })).toBeVisible();
+      expect(await readOwnedEntries(seeded.projectId)).toEqual([
+        expect.objectContaining({ item_id: item(2), quantity: 2.5, unit: "u", category: "site_survey" }),
+      ]);
 
       // 7. A plan already sent to the estimate: read in the detail, no decision offered. (The send is another pull
       // request's: the state it leaves on the analysis is written here, its job marked applied.)

@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -193,7 +194,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     fireEvent.change(dialog().getByLabelText("Quantité"), { target: { value: "2,5" } });
     fireEvent.click(dialog().getByRole("button", { name: "Continuer" }));
     fireEvent.change(dialog().getByLabelText("Portée de la saisie"), { target: { value: PLAN_RDC } });
-    fireEvent.change(dialog().getByLabelText("Ce qui fonde ces quantités"), { target: { value: "site_survey" } });
+    fireEvent.change(dialog().getByLabelText("Source de la quantité"), { target: { value: "site_survey" } });
     fireEvent.click(dialog().getByRole("button", { name: "Enregistrer" }));
     await settle();
     expect(client.sendItemReviewCommand).toHaveBeenLastCalledWith(DETAIL_PROJECT, expect.objectContaining({
@@ -208,6 +209,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
       return { outcome: "applied", applied: [{ itemId: ITEMS.notFound, label: "Siphon de sol", answers: 1 }], skipped: [] };
     });
     const line = tableOf().page.lines.find(({ itemId }) => itemId === ITEMS.notFound)!;
+    const user = userEvent.setup();
     client.fetchFrozenItemSelection.mockResolvedValueOnce({ items: [{ itemId: line.itemId, target: line.targets, entryPlans: entryPlans(line),
       eligible: ["enter_quantity"], wholeEntry: null }] });
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
@@ -221,21 +223,27 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     fireEvent.change(retained, { target: { value: "0" } });
     fireEvent.click(next);
     expect(quantities.getByRole("alert")).toHaveTextContent("Saisissez une quantité positive.");
+    expect(evidence().queryByRole("region", { name: "Justification de la quantité" })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.change(retained, { target: { value: "2,5" } });
     expect(quantities.getByText("Non trouvé")).toBeVisible();
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
-    fireEvent.click(next);
+    await user.click(retained);
+    await user.keyboard("{Enter}");
 
-    await screen.findByRole("dialog", { name: "Enregistrer les quantités saisies" });
-    expect(dialog().getByText("Siphon de sol : 2,5 u")).toBeVisible();
-    await waitFor(() => expect(dialog().getByLabelText("Portée de la saisie")).toHaveValue(PLAN_RDC));
-    expect(dialog().getByLabelText("Ce qui fonde ces quantités")).toHaveValue("");
-    const confirm = dialog().getByRole("button", { name: "Enregistrer" });
+    const justification = within(await evidence().findByRole("region", { name: "Justification de la quantité" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(retained).toHaveValue("2,5");
+    await waitFor(() => expect(justification.getByLabelText("Portée de la saisie")).toHaveValue(PLAN_RDC));
+    const source = justification.getByLabelText("Source de la quantité");
+    expect(source).toHaveValue("");
+    expect(justification.getByLabelText("Note (facultative)")).toBeVisible();
+    expect(justification.queryByText(/La même note est écrite sur chaque poste/)).toBeNull();
+    const confirm = justification.getByRole("button", { name: "Enregistrer" });
     expect(confirm).toBeDisabled();
     fireEvent.click(confirm);
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
-    fireEvent.change(dialog().getByLabelText("Ce qui fonde ces quantités"), { target: { value: "site_survey" } });
+    fireEvent.change(source, { target: { value: "site_survey" } });
     expect(confirm).toBeEnabled();
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
     fireEvent.click(confirm);
@@ -246,6 +254,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
       values: [{ item_id: ITEMS.notFound, quantity: 2.5, unit: "u" }], entry: { category: "site_survey" },
     }));
     expect(await screen.findByText("Poste saisi.")).toBeVisible();
+    expect(evidence().queryByRole("region", { name: "Justification de la quantité" })).toBeNull();
     const updated = within(evidence().getByRole("form", { name: "Quantités du poste sur ce plan" }));
     expect(updated.getByText("Non trouvé")).toBeVisible();
     expect(updated.getByRole("textbox", { name: "Quantité retenue" })).toHaveValue("2,5");
@@ -253,16 +262,28 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
 
   it("preserves the typed decimal and asks for the unit if the poste has none", async () => {
     scenario.items = DETAIL_ITEMS.map((item) => item.id === ITEMS.notFound ? { ...item, expectedUnit: null } : item);
+    const line = tableOf().page.lines.find(({ itemId }) => itemId === ITEMS.notFound)!;
+    client.fetchFrozenItemSelection.mockResolvedValueOnce({ items: [{ itemId: line.itemId, target: line.targets, entryPlans: entryPlans(line),
+      eligible: ["enter_quantity"], wholeEntry: null }] });
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
     await settle();
     const quantities = within(evidence().getByRole("form", { name: "Quantités du poste sur ce plan" }));
     fireEvent.change(quantities.getByRole("textbox", { name: "Quantité retenue" }), { target: { value: "2,5" } });
     fireEvent.click(quantities.getByRole("button", { name: "Continuer" }));
 
-    await screen.findByRole("dialog", { name: "Saisir une quantité" });
-    expect(dialog().getByRole("textbox", { name: "Quantité" })).toHaveValue("2,5");
-    expect(dialog().getByRole("textbox", { name: "Unité" })).toHaveValue("");
-    expect(dialog().getByRole("button", { name: "Continuer" })).toBeDisabled();
+    const unitPanel = within(await evidence().findByRole("form", { name: "Unité de la quantité" }));
+    const unit = unitPanel.getByRole("textbox", { name: "Unité" });
+    expect(unit).toHaveValue("");
+    expect(quantities.getByRole("textbox", { name: "Quantité retenue" })).toHaveValue("2,5");
+    const next = unitPanel.getByRole("button", { name: "Continuer" });
+    expect(next).toBeDisabled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.change(unit, { target: { value: "ml" } });
+    fireEvent.click(next);
+    const justification = await evidence().findByRole("region", { name: "Justification de la quantité" });
+    expect(justification).toBeVisible();
+    expect(within(justification).getByText("2,5 ml")).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 
@@ -288,10 +309,10 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     fireEvent.change(total, { target: { value: "5" } });
     fireEvent.click(quantities.getByRole("button", { name: "Continuer" }));
 
-    await screen.findByRole("dialog", { name: "Enregistrer les quantités saisies" });
-    await waitFor(() => expect(dialog().getByLabelText("Portée de la saisie")).toHaveValue("affaire"));
-    expect(dialog().getByText(/La saisie en place sera remplacée.+4 u/)).toBeVisible();
-    expect(dialog().getByRole("button", { name: "Remplacer la saisie" })).toBeDisabled();
+    const justification = within(await evidence().findByRole("region", { name: "Justification de la quantité" }));
+    await waitFor(() => expect(justification.getByLabelText("Portée de la saisie")).toHaveValue("affaire"));
+    expect(justification.getByText(/La saisie en place sera remplacée.+4 u/)).toBeVisible();
+    expect(justification.getByRole("button", { name: "Remplacer la saisie" })).toBeDisabled();
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 
@@ -879,7 +900,7 @@ describe("TakeoffItemDetailScreen, check of #483", () => {
     fireEvent.keyDown(quantityInput, { key: "Enter", keyCode: 229 });
     expect(dialog().getByRole("button", { name: "Continuer" })).toBeInTheDocument();
     fireEvent.keyDown(quantityInput, { key: "Enter" });
-    expect(dialog().getByLabelText("Ce qui fonde ces quantités")).toBeInTheDocument();
+    expect(dialog().getByLabelText("Source de la quantité")).toBeInTheDocument();
   });
 
   it("draws the sealed PDF for an old dossier bookmark naming a measured piece",async()=>{
@@ -951,6 +972,33 @@ describe("the retention panel checks the current measure", () => {
     await screen.findByText("Retenu sur ce plan · 3 u");
   });
 
+  it("keeps the justification draft when the same poste is checked again", async () => {
+    scenario.readings = DETAIL_READINGS.map(reading => reading.itemId === ITEMS.notFound && reading.planKey === PLAN_RDC
+      ? { ...reading, verifiedMarks: { revision: 1, verified: true, counted: true, quantity: 1, unit: "u", pages: [1] } } : reading);
+    const line = tableOf().page.lines.find(({ itemId }) => itemId === ITEMS.notFound)!;
+    const measure = fixtureMeasureReview(line.readings.find(({ planKey }) => planKey === PLAN_RDC)!.answer!.answerId, scenario.readings);
+    const review = vi.spyOn(itemClient, "fetchMeasureReview").mockResolvedValue(measure);
+    client.fetchFrozenItemSelection.mockResolvedValueOnce({ items: [{ itemId: line.itemId, target: line.targets, entryPlans: entryPlans(line),
+      eligible: ["enter_quantity"], wholeEntry: null }] });
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
+    fireEvent.change(await screen.findByRole("textbox", { name: "Quantité retenue" }), { target: { value: "2,5" } });
+    fireEvent.click(evidence().getByRole("button", { name: "Continuer" }));
+    const justification = await evidence().findByRole("region", { name: "Justification de la quantité" });
+    const note = within(justification).getByLabelText("Note (facultative)");
+    fireEvent.change(note, { target: { value: "Contrôlé sur place" } });
+
+    const recheck = Promise.withResolvers<MeasureReview>();
+    review.mockReturnValueOnce(recheck.promise);
+    act(() => window.dispatchEvent(new Event("focus")));
+    await evidence().findByText("Vérification de la décision sur cette mesure…");
+    expect(evidence().getByRole("textbox", { name: "Quantité retenue" })).toHaveValue("2,5");
+    expect(note).toBeVisible();
+    await act(async () => recheck.resolve(measure));
+    expect(await evidence().findByRole("textbox", { name: "Quantité retenue" })).toBeVisible();
+    expect(within(justification).getByLabelText("Note (facultative)")).toHaveValue("Contrôlé sur place");
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+  });
+
   it("withdraws the accepted amount when a different verified count requires a quantity choice", async () => {
     const read = vi.spyOn(itemClient, "fetchMeasureReview").mockResolvedValue(retained);
     show();
@@ -993,7 +1041,7 @@ it("keeps F2's uncertain entry and retries the identical command before refreshi
   fireEvent.change(dialog().getByLabelText("Quantité"), { target: { value: "2" } });
   fireEvent.click(dialog().getByRole("button", { name: "Continuer" }));
   fireEvent.change(dialog().getByLabelText("Portée de la saisie"), { target: { value: PLAN_RDC } });
-  fireEvent.change(dialog().getByLabelText("Ce qui fonde ces quantités"), { target: { value: "site_survey" } });
+  fireEvent.change(dialog().getByLabelText("Source de la quantité"), { target: { value: "site_survey" } });
   fireEvent.click(dialog().getByRole("button", { name: "Enregistrer" }));
   await settle();
   fireEvent.click(dialog().getByRole("button", { name: "Réessayer la même saisie" }));
@@ -1201,7 +1249,7 @@ describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
     const mention = "Quantité proposée par l’agent : vérifiez-la, puis dites ce qui la fonde.";
     const dpgfMention = "Quantité proposée par l’agent, égale à la quantité DPGF : vérifiez-la, puis dites ce qui la fonde.";
     const agentSaid = () => screen.queryByText(/proposée par l’agent/);
-    const category = () => dialog().getByLabelText("Ce qui fonde ces quantités");
+    const category = () => dialog().getByLabelText("Source de la quantité");
     const dpgfItem = (extra: Partial<ItemTablePoste> = {}) => DETAIL_ITEMS.map((item) => item.id === ITEMS.notFound
       ? { ...item, referenceQuantity: 12, dpgfReference: "3.1.4", origin: "dpgf" as const, ...extra } : item);
     function pageTools(views: ReturnType<typeof createTakeoffToolViewStore>) {
