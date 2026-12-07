@@ -1,15 +1,24 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import { lazy, Suspense, useState, type CSSProperties, type ReactNode } from "react";
 import { KeyboardIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { DesktopAgentConnection } from "@/components/webmcp/DesktopAgentConnection";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import type { PageStatus } from "./page-status";
 
 import styles from "../DashboardShell.module.css";
+
+const AgentConnection = lazy(async () => ({
+  default: (await import("@/components/webmcp/DesktopAgentConnection")).DesktopAgentConnection,
+}));
+
+function DesktopAgentButton({ scope }: { scope: string }) {
+  const [requested, setRequested] = useState(false);
+  const button = <Button size="xs" variant="ghost" onClick={() => setRequested(true)}>Agent du poste</Button>;
+  return requested ? <Suspense fallback={button}><AgentConnection scope={scope} initiallyOpen /></Suspense> : button;
+}
 
 /** The status bar: the product's name, the page's trail and the facts of the document on screen on the left; the
  *  shortcuts and the version on the right. The organisation is in the account's menu. */
@@ -32,7 +41,7 @@ export function AppStatusBar({ agentScope, appVersion, appBuildId, onShowShortcu
       {trail}
       {status ? <StatusFacts status={status} /> : null}
       <div className={styles.statusEnd}>
-        {agentScope && <DesktopAgentConnection key={agentScope} scope={agentScope}/>}
+        {agentScope && <DesktopAgentButton key={agentScope} scope={agentScope}/>}
         <Button
           variant="ghost"
           size="xs"

@@ -9,11 +9,12 @@ import { desktopReadTools } from "@/lib/webmcp/desktop-tools";
 
 type Directory = FileSystemDirectoryHandle;
 type Picker = (options: { mode: "readwrite" }) => Promise<Directory>;
-export function DesktopAgentConnection({ scope }: { scope: string }) {
+export function DesktopAgentConnection({ scope, initiallyOpen = false }: { scope: string; initiallyOpen?: boolean }) {
   const pathname = usePathname(),
+    location = useRef({ pathname, scope }),
     pageLifetime = useRef<AbortController | null>(null),
     session = useRef<AbortController | null>(null);
-  const [open, setOpen] = useState(false),
+  const [open, setOpen] = useState(initiallyOpen),
     [active, setActive] = useState(false),
     [connecting, setConnecting] = useState(false),
     [code, setCode] = useState(""),
@@ -29,7 +30,8 @@ export function DesktopAgentConnection({ scope }: { scope: string }) {
     setActive(false);
     setConnecting(false);
     setCode("");
-    setOpen(false);
+    if (location.current.pathname !== pathname || location.current.scope !== scope) setOpen(false);
+    location.current = { pathname, scope };
     setMessage("");
     return () => {
       lifetime.abort();
