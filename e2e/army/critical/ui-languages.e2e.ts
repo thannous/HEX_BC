@@ -83,7 +83,15 @@ armyTest(
     await app.open("/dashboard/catalogue");
     await expect(screen.getByRole("heading", "Catalog", { exact: true })).toBeVisible();
     await screen.getByRole("button", /^Account for /).click();
-    await screen.getByLabel("Interface language", { exact: true }).selectOption({ value: "fr" });
+    await screen.getByLabel("Interface language", { exact: true }).selectOption({ value: "es" });
+    await expect(screen.getByRole("heading", "Catálogo", { exact: true })).toBeVisible();
+    await app.open("/dashboard/estimates/assemblies");
+    await screen.getByRole("searchbox").fill(army.runPrefix + "-sin-coincidencias");
+    await expect(screen.getByText("No hay unidades de obra disponibles", { exact: true })).toBeVisible();
+    await expect(screen.getByText("Cree una unidad de obra para reutilizar un grupo de partidas en sus presupuestos.", { exact: true })).toBeVisible();
+    await app.open("/dashboard/catalogue");
+    await screen.getByRole("button", /^Cuenta de /).click();
+    await screen.getByLabel("Idioma de la interfaz", { exact: true }).selectOption({ value: "fr" });
     await expect(screen.getByRole("heading", "Catalogue", { exact: true })).toBeVisible();
   },
 );
