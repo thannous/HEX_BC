@@ -14,6 +14,7 @@ const client = vi.hoisted(() => ({ fetchUnlistedFinds: vi.fn(), sendFindDecision
 const view = vi.hoisted(() => ({ refresh: vi.fn(), measure: vi.fn() }));
 vi.mock("@/lib/takeoff/item-table-client", () => client);
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: view.refresh }) }));
+vi.mock("./SaveFindsTemplate", () => ({ SaveFindsTemplate: () => null }));
 vi.mock("../item-table/FindMeasureDialog", () => ({
   FindMeasureDialog: function MockFindMeasureDialog({ projectId, selection, onClose }: {
     projectId: string; selection: FindMeasureSelection; onClose: () => void;
@@ -71,6 +72,63 @@ async function openFindings() {
 }
 
 describe("AnalysisReviewFindings", () => {
+  it("keeps a reducer with two connected diameters as one article", async () => {
+    const source = finding(12, "Réduction DN 125/DN 100");
+    client.fetchUnlistedFinds.mockReset().mockResolvedValue({ ...FOUND, finds: [source] });
+    const { user } = await openFindings();
+    await user.click(screen.getByRole("button", { name: "Ajouter et mesurer" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Ajouter et mesurer" }));
+    expect(dialog.getByRole("textbox", { name: "Désignation" })).toHaveValue(source.designation);
+    expect(dialog.queryByRole("group", { name: "Article 2" })).not.toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Ajouter le poste" })).toBeVisible();
+  });
+
+  it("proposes and edits one article per explicit DN and submits both under the same plan finding", async () => {
+    const source = finding(12, "Évacuation EV en PVC Me DN 125 et DN 140");
+    const viewOfSource = { ...FOUND, finds: [source] };
+    client.fetchUnlistedFinds.mockReset().mockResolvedValueOnce(viewOfSource)
+      .mockResolvedValue({ ...viewOfSource, revisionId: NEW_REVISION, revision: 5 });
+    const { user } = await openFindings();
+    await user.click(screen.getByRole("button", { name: "Ajouter et mesurer" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Ajouter et mesurer" }));
+    const group = within(dialog.getByRole("group", { name: source.designation }));
+    const first = within(group.getByRole("group", { name: "Article 1" }));
+    const second = within(group.getByRole("group", { name: "Article 2" }));
+    expect(first.getByRole("textbox", { name: "Désignation" })).toHaveValue("Évacuation EV en PVC Me – DN 125");
+    expect(second.getByRole("textbox", { name: "Désignation" })).toHaveValue("Évacuation EV en PVC Me – DN 140");
+    expect(first.getByRole("textbox", { name: "Unité" })).toHaveValue("m");
+    expect(second.getByRole("textbox", { name: "Unité" })).toHaveValue("m");
+
+    await user.click(first.getByRole("button", { name: "Retirer l’article" }));
+    expect(group.queryByRole("button", { name: "Retirer l’article" })).not.toBeInTheDocument();
+    const retained = within(group.getByRole("group", { name: "Article 1" }));
+    expect(retained.getByRole("textbox", { name: "Désignation" })).toHaveFocus();
+    expect(retained.getByRole("textbox", { name: "Désignation" })).toHaveValue("Évacuation EV en PVC Me – DN 140");
+
+    await user.click(group.getByRole("button", { name: "Ajouter un article" }));
+    const added = within(group.getByRole("group", { name: "Article 2" }));
+    const label = added.getByRole("textbox", { name: "Désignation" });
+    expect(label).toHaveFocus();
+    await user.type(label, "Évacuation EV en PVC Me DN 160");
+    const unit = added.getByRole("textbox", { name: "Unité" });
+    await user.clear(unit);
+    await user.type(unit, "ml");
+    await user.click(dialog.getByRole("button", { name: "Ajouter les 2 postes" }));
+
+    expect(await screen.findByRole("dialog", { name: "Mesure des ouvrages ajoutés" })).toBeVisible();
+    expect(client.sendFindDecision).toHaveBeenCalledExactlyOnceWith(FIXTURE_ITEM_PROJECT, {
+      kind: "add", intentKey: expect.any(String), expectedRevision: FOUND.revision,
+      entries: [
+        { jobId: JOB, index: source.index, article: 1, label: "Évacuation EV en PVC Me – DN 140", unit: "m",
+          qualifiers: { network: "EV", material: "PVC Me", diameter: "DN 140" }, section: { kind: "default" } },
+        { jobId: JOB, index: source.index, article: 2, label: "Évacuation EV en PVC Me DN 160", unit: "ml",
+          qualifiers: { network: "EV", material: "PVC Me", diameter: "DN 160" }, section: { kind: "default" } },
+      ],
+    });
+    expect(view.measure).toHaveBeenCalledExactlyOnceWith(FIXTURE_ITEM_PROJECT,
+      expect.objectContaining({ plan: PLAN, items: ITEM_IDS, revisionId: NEW_REVISION }));
+  });
+
   it("selects and clears all scoped finds, keeping the native mixed state when individual rows change", async () => {
     const { user } = await openFindings();
     const all = screen.getByRole("checkbox", { name: "Tout sélectionner" });

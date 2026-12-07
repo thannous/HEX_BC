@@ -6,7 +6,7 @@ import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { conflict } from "@/lib/http/api-response";
 import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
 import { listItemTemplatesForAgent, readItemTemplateForAgent } from "@/lib/takeoff/item-template-agent-server";
-import { deletePersonalItemTemplate, savePersonalItemTemplate } from "@/lib/takeoff/personal-item-template-server";
+import { deletePersonalItemTemplate, listPersonalItemTemplatesForFinds, saveFindsPersonalItemTemplate, savePersonalItemTemplate } from "@/lib/takeoff/personal-item-template-server";
 
 export async function savePersonalTemplateAction(tenantId: string, target: unknown, definition: unknown, creationIntent: string | null) {
   return runSafeTakeoffAction(async () => {
@@ -20,6 +20,18 @@ export async function deletePersonalTemplateAction(tenantId: string, target: unk
     await deletePersonalItemTemplate(tenantId, target);
     revalidatePath("/dashboard/takeoff/gabarits");
   }, "Impossible de supprimer le gabarit personnel.");
+}
+
+export async function listPersonalTemplatesForFindsAction(viewerKey: string) {
+  return runSafeTakeoffAction(() => listPersonalItemTemplatesForFinds(viewerKey), "Impossible de charger vos gabarits personnels.");
+}
+
+export async function saveFindsPersonalTemplateAction(viewerKey: string, request: unknown) {
+  return runSafeTakeoffAction(async () => {
+    const saved = await saveFindsPersonalItemTemplate(viewerKey, request);
+    revalidatePath("/dashboard/takeoff/gabarits");
+    return saved;
+  }, "Impossible d’enregistrer le gabarit personnel.");
 }
 
 /** A tab reads templates only while its member and company still match the active session. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 
@@ -11,18 +11,25 @@ import { Input } from "@/components/ui/input";
 import { OneLine } from "@/components/ui/one-line";
 import { WorkspacePanel, workspaceContent } from "@/components/workspace";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
+import { foundArticleQualifiers, proposeFoundArticles } from "@/lib/takeoff/found-articles";
 import { ITEM_REVIEW_LIMITS } from "@/lib/takeoff/item-table";
 import { fetchUnlistedFinds, sendFindDecision } from "@/lib/takeoff/item-table-client";
 import type { FindCommand, UnlistedFind } from "@/lib/takeoff/unlisted-finds";
 import { FindMeasureDialog, type FindMeasureSelection } from "../item-table/FindMeasureDialog";
 import { isTakeoffReadRefusal } from "../useTakeoffRequestActivity";
+import { SaveFindsTemplate } from "./SaveFindsTemplate";
 
 type AddCommand = Extract<FindCommand, { kind: "add" }>;
-type Editor = { finds: UnlistedFind[]; open: boolean; error: string; stale: boolean } & (
+type Article = { id: string; label: string; unit: string };
+type ArticleGroup = { find: UnlistedFind; articles: Article[] };
+type Editor = { groups: ArticleGroup[]; open: boolean; error: string; stale: boolean } & (
   | { kind: "editing"; revision: number; intent: string }
   | { kind: "retry"; command: AddCommand }
 );
-type PendingMeasure = Omit<FindMeasureSelection, "revisionId"> & { finds: UnlistedFind[]; scope: string };
+type PendingMeasure = Omit<FindMeasureSelection, "revisionId"> & {
+  articles: { find: UnlistedFind; id: string; label: string }[];
+  scope: string;
+};
 
 /**
  * Where a find was seen, in the panel's compact form: its plan and page as a link opening that page, then the sentence
@@ -54,20 +61,35 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
   const [checked, setChecked] = useState<{ scope: string; indices: number[] } | null>(null);
   const [editors, setEditors] = useState(() => new Map<string, Editor>());
   const [saving, setSaving] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
   const [pending, setPending] = useState<PendingMeasure[]>([]);
   const [preparing, setPreparing] = useState(false);
   const [selection, setSelection] = useState<(FindMeasureSelection & { scope: string }) | null>(null);
   const [status, setStatus] = useState("");
   const [measureError, setMeasureError] = useState("");
+  const formId = useId();
   const submitting = useRef(false);
+  const articleToFocus = useRef<string | null>(null);
 
   const denied = isTakeoffReadRefusal(error);
   const canWrite = Boolean(!denied && data?.canWrite);
   const editor = editors.get(scope);
   const retrying = editor?.kind === "retry";
+  const entries: AddCommand["entries"] = editor?.groups.flatMap(({ find, articles }) => articles.map((article, index) => {
+    const label = article.label.trim();
+    const qualifiers = foundArticleQualifiers(label);
+    return {
+      jobId: find.jobId, index: find.index, label, unit: article.unit.trim(), section: { kind: "default" },
+      ...(articles.length > 1 ? { article: index + 1 } : {}),
+      ...(qualifiers ? { qualifiers } : {}),
+    };
+  })) ?? [];
+  const articleCount = entries.length;
+  const articleLimit = ITEM_REVIEW_LIMITS.items;
+  const locked = saving || retrying || editor?.stale;
   const pendingInScope = pending.filter((entry) => entry.scope === scope);
   const finds = (denied ? [] : data?.finds ?? []).filter((find) => find.jobId === jobId && find.planKey === planKey
-    && !pendingInScope.some((entry) => entry.finds.some((added) => added.index === find.index)));
+    && !pendingInScope.some((entry) => entry.articles.some((added) => added.find.index === find.index)));
   const selectedFinds = checked?.scope === scope ? finds.filter((find) => checked.indices.includes(find.index)) : [];
   const selectedIndices = new Set(selectedFinds.map((find) => find.index));
   const selectionFull = selectedFinds.length >= ITEM_REVIEW_LIMITS.items;
@@ -85,11 +107,20 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
 
   function openEditor(works: UnlistedFind[]) {
     if (!data?.canWrite || denied || busy || !works.length) return;
-    updateEditor({ kind: "editing", open: true, error: "", stale: false, finds: works, revision: data.revision, intent: crypto.randomUUID() });
+    const groups = works.map((find) => ({
+      find,
+      articles: proposeFoundArticles(find.designation).map((article) => ({ ...article, id: crypto.randomUUID() })),
+    }));
+    updateEditor({ kind: "editing", open: true, error: "", stale: false, groups, revision: data.revision, intent: crypto.randomUUID() });
   }
 
   function closeEditor() {
     updateEditor(editor?.kind === "retry" && !editor.stale ? { ...editor, open: false } : undefined);
+  }
+
+  function updateArticles(group: ArticleGroup, articles: Article[]) {
+    if (editor?.kind !== "editing" || locked) return;
+    updateEditor({ ...editor, groups: editor.groups.map((current) => current === group ? { ...group, articles } : current) });
   }
 
   async function prepareMeasure(entry: PendingMeasure) {
@@ -108,16 +139,9 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
 
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editor || !canWrite || submitting.current || editor.stale) return;
-    const fields = new FormData(event.currentTarget);
+    if (!editor || !canWrite || submitting.current || savingTemplate || editor.stale || articleCount > articleLimit) return;
     const command: AddCommand = editor.kind === "retry" ? editor.command : {
-      kind: "add", intentKey: editor.intent, expectedRevision: editor.revision,
-      entries: editor.finds.map((find) => ({
-        jobId: find.jobId, index: find.index,
-        label: String(fields.get(`designation-${find.index}`) ?? "").trim(),
-        unit: String(fields.get(`unit-${find.index}`) ?? "").trim(),
-        section: { kind: "default" },
-      })),
+      kind: "add", intentKey: editor.intent, expectedRevision: editor.revision, entries,
     };
     if (command.entries.some(({ label, unit }) => !label || !unit)) {
       updateEditor({ ...editor, error: "Renseignez une désignation et une unité pour chaque poste." });
@@ -148,10 +172,11 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
     submitting.current = false;
     setSaving(false);
     if (receipt) {
-      const added = editor.finds;
-      const entry = { scope, finds: added, plan: planKey, name: added[0].planName, items: receipt.itemIds, intent: crypto.randomUUID() };
+      const { groups } = editor;
+      const articles = groups.flatMap(({ find, articles }) => articles.map(({ id, label }) => ({ find, id, label: label.trim() })));
+      const entry = { scope, articles, plan: planKey, name: groups[0].find.planName, items: receipt.itemIds, intent: crypto.randomUUID() };
       setPending((current) => [...current, entry]);
-      const addedIndices = new Set(added.map((find) => find.index));
+      const addedIndices = new Set(groups.map(({ find }) => find.index));
       setChecked((current) => current?.scope === scope ? { scope, indices: current.indices.filter((index) => !addedIndices.has(index)) } : current);
       updateEditor(undefined);
       router.refresh();
@@ -219,11 +244,11 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
       </ul> : null}
       {!denied ? pendingInScope.map((entry) => (
         <div key={entry.intent} className="flex min-w-0 flex-col gap-1">
-          <p className="text-sm font-medium">{entry.finds.length === 1 ? "Poste ajouté" : `${entry.finds.length} postes ajoutés`}</p>
+          <p className="text-sm font-medium">{entry.articles.length === 1 ? "Poste ajouté" : `${entry.articles.length} postes ajoutés`}</p>
           <ul className="m-0 list-none space-y-2 p-0">
-            {entry.finds.map((find) => (
-              <li key={find.index} className="min-w-0 space-y-1">
-                <p className="line-clamp-2 text-sm [overflow-wrap:anywhere]" title={find.designation}>{find.designation}</p>
+            {entry.articles.map(({ find, id, label }) => (
+              <li key={id} className="min-w-0 space-y-1">
+                <p className="line-clamp-2 text-sm [overflow-wrap:anywhere]" title={label}>{label}</p>
                 <FindPlace find={find} />
               </li>
             ))}
@@ -243,40 +268,75 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
   return <>
     {children(findings)}
     {editor?.open && canWrite ? (
-      <Dialog open onOpenChange={(open) => { if (!open && !saving) closeEditor(); }}>
-        <DialogContent size={editor.finds.length === 1 ? "sm" : "md"} showCloseButton={!saving && !retrying}>
+      <Dialog open onOpenChange={(open) => { if (!open && !saving && !savingTemplate) closeEditor(); }}>
+        <DialogContent size={articleCount === 1 ? "sm" : "md"} showCloseButton={!saving && !savingTemplate && !retrying}>
           <DialogHeader>
             <DialogTitle>Ajouter et mesurer</DialogTitle>
-            <DialogDescription>{editor.finds.length === 1
+            <DialogDescription>{articleCount === 1
               ? "Ajoutez le poste à l’affaire, puis confirmez sa mesure sur le plan."
-              : `Ajoutez les ${editor.finds.length} postes à l’affaire, puis confirmez leur mesure groupée sur le plan.`}
+              : `Ajoutez les ${articleCount} postes à l’affaire, puis confirmez leur mesure groupée sur le plan.`}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={add} className="space-y-4">
-            {editor.finds.map((find, index) => (
-              <fieldset key={find.index} disabled={saving || retrying || editor.stale} className="min-w-0 space-y-2 rounded-tag border p-4">
-                <legend className="px-1 text-sm font-medium [overflow-wrap:anywhere]">{find.designation}</legend>
-                <label className="block space-y-1 text-sm">
-                  <span>Désignation</span>
-                  <Input name={`designation-${find.index}`} defaultValue={editor.kind === "retry" ? editor.command.entries[index].label : find.designation} required maxLength={4000} />
-                </label>
-                <label className="block space-y-1 text-sm">
-                  <span>Unité</span>
-                  <Input name={`unit-${find.index}`} defaultValue={editor.kind === "retry" ? editor.command.entries[index].unit : undefined}
-                    placeholder="u, m, m²…" required maxLength={32} />
-                </label>
+          <form id={formId} onSubmit={add} className="space-y-4">
+            {editor.groups.map((group) => (
+              <fieldset key={group.find.index} disabled={locked || savingTemplate} className="min-w-0 space-y-2 rounded-tag border p-4">
+                <legend className="px-1 text-sm font-medium [overflow-wrap:anywhere]">{group.find.designation}</legend>
+                {group.articles.map((article, index) => (
+                  <div key={article.id} role="group" aria-label={`Article ${index + 1}`}
+                    className="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_6rem]">
+                    <label className="block space-y-1 text-sm">
+                      <span>Désignation</span>
+                      <Input value={article.label} required maxLength={4000}
+                        ref={(input) => {
+                          if (input && articleToFocus.current === article.id) {
+                            articleToFocus.current = null;
+                            input.focus();
+                          }
+                        }}
+                        onChange={(event) => updateArticles(group, group.articles.map((row) =>
+                          row.id === article.id ? { ...row, label: event.target.value } : row))} />
+                    </label>
+                    <label className="block space-y-1 text-sm">
+                      <span>Unité</span>
+                      <Input value={article.unit} placeholder="u, m, m²…" required maxLength={32}
+                        onChange={(event) => updateArticles(group, group.articles.map((row) =>
+                          row.id === article.id ? { ...row, unit: event.target.value } : row))} />
+                    </label>
+                    {group.articles.length > 1 && !locked ? (
+                      <Button type="button" size="xs" variant="ghost" className="w-fit sm:col-span-2"
+                        onClick={() => {
+                          articleToFocus.current = (group.articles[index + 1] ?? group.articles[index - 1]).id;
+                          updateArticles(group, group.articles.filter((row) => row.id !== article.id));
+                        }}>Retirer l’article</Button>
+                    ) : null}
+                  </div>
+                ))}
+                {!locked ? (
+                  <Button type="button" size="xs" variant="outline" disabled={articleCount >= articleLimit}
+                    onClick={() => {
+                      const id = crypto.randomUUID();
+                      articleToFocus.current = id;
+                      updateArticles(group, [...group.articles, { id, label: "", unit: group.articles[0].unit }]);
+                    }}>Ajouter un article</Button>
+                ) : null}
               </fieldset>
             ))}
+            {articleCount > articleLimit ? <Alert variant="danger">
+              Limite de {articleLimit.toLocaleString("fr-FR")} articles par mesure. Retirez des articles ou réduisez la sélection.
+            </Alert> : null}
             {editor.error ? <Alert variant="danger">{editor.error}</Alert> : null}
             {retrying && !editor.stale ? <p className="text-sm">L’ajout reste à confirmer. Réessayez pour renvoyer la même demande.</p> : null}
-            <DialogFooter>
-              <Button type="button" variant="outline" disabled={saving} onClick={closeEditor}>{retrying ? "Fermer" : "Annuler"}</Button>
-              <Button type="submit" disabled={saving || editor.stale}>
-                {saving ? "Ajout en cours…" : retrying ? "Réessayer l’ajout"
-                  : editor.finds.length === 1 ? "Ajouter le poste" : `Ajouter les ${editor.finds.length} postes`}
-              </Button>
-            </DialogFooter>
           </form>
+          {editor.kind === "editing" ? <SaveFindsTemplate key={editor.intent} viewerKey={viewerKey}
+            lines={entries.map(({ label, unit, qualifiers }) => ({ label, unit, ...(qualifiers ? { qualifiers } : {}) }))}
+            disabled={locked} onSavingChange={setSavingTemplate} /> : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={saving || savingTemplate} onClick={closeEditor}>{retrying ? "Fermer" : "Annuler"}</Button>
+            <Button type="submit" form={formId} disabled={saving || savingTemplate || editor.stale || articleCount > articleLimit}>
+              {saving ? "Ajout en cours…" : retrying ? "Réessayer l’ajout"
+                : articleCount === 1 ? "Ajouter le poste" : `Ajouter les ${articleCount} postes`}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     ) : null}

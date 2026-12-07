@@ -173,8 +173,10 @@ export async function decideUnlistedFinds(projectId: string, command: FindComman
     const path = section.kind === "new" ? [{ id: `section-${itemListGestureDigest({ title: section.title }).slice(0,32)}`,
       title: section.title, order: 1000000 }] : section.kind === "existing" ? currentItems.get(section.itemId)?.sections : null;
     if (current && section.kind === "existing" && !path) throw conflict("La section choisie a changé.");
-    return { label: entry.label, expectedUnit: entry.unit, measurementBasis: null, qualifiers: {}, sectionPath: path ?? null,
-      addedBy: actor, addedAt, intentId: derivedIntent(command.intentKey,`${entry.jobId}:${entry.index}`) };
+    // Keep the original identity for unsplit additions so previously issued intents can still be replayed.
+    const source = entry.article === undefined ? `${entry.jobId}:${entry.index}` : `${entry.jobId.toLowerCase()}:${entry.index}:article:${entry.article}`;
+    return { label: entry.label, expectedUnit: entry.unit, measurementBasis: null, qualifiers: entry.qualifiers ?? {}, sectionPath: path ?? null,
+      addedBy: actor, addedAt, intentId: derivedIntent(command.intentKey,source) };
   });
   const refs = additions.map((a,i) => ({ job_id: command.entries[i].jobId, finding_index: command.entries[i].index,
     item_id: posteSourceId(scope,{ kind: "manual", intentId: a.intentId, addedBy: actor, addedAt,
