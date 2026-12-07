@@ -15,10 +15,27 @@ const section = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("existing"), itemId: uuid }).strict(),
   z.object({ kind: z.literal("new"), title: z.string().trim().min(1).max(120) }).strict(),
 ]);
+const qualifier = z.string().trim().min(1).max(120);
+const addEntries = z.array(coordinate.extend({
+  label: z.string().trim().min(1).max(4000), unit: z.string().trim().min(1).max(32), section,
+  article: z.number().int().positive().max(10000).optional(),
+  qualifiers: z.object({ network: qualifier.optional(), material: qualifier.optional(), diameter: qualifier.optional() }).strict().optional(),
+}).strict()).min(1).max(10000).superRefine((entries, context) => {
+  const articlesByFind = new Map<string, Array<number | undefined>>();
+  for (const { jobId, index, article } of entries) {
+    const key = `${jobId.toLowerCase()}:${index}`;
+    const articles = articlesByFind.get(key) ?? [];
+    articles.push(article);
+    articlesByFind.set(key, articles);
+  }
+  if ([...articlesByFind.values()].some((articles) => articles.length === 1
+    ? articles[0] !== undefined : articles.some((article, offset) => article !== offset + 1))) {
+    context.addIssue({ code: "custom", message: "Numérotez les articles de chaque ouvrage scindé à partir de 1, dans l’ordre." });
+  }
+});
 export const findCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("add"), intentKey: uuid, expectedRevision: z.number().int().positive(),
-    entries: z.array(coordinate.extend({ label: z.string().trim().min(1).max(4000), unit: z.string().trim().min(1).max(32),
-      section }).strict()).min(1).max(10000) }).strict(),
+    entries: addEntries }).strict(),
   coordinate.extend({ kind: z.literal("dismiss"), intentKey: uuid, reason, detail: z.string().trim().min(1).max(300).optional() }).strict(),
   z.object({ kind: z.literal("undo"), decisionId: uuid }).strict(),
 ]);

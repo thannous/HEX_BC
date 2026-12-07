@@ -87,4 +87,18 @@ describe("unlisted find decisions", () => {
       expect(findCommandSchema.safeParse({ ...command,[name]: uuid }).success).toBe(false);
     }
   });
+  it("only accepts repeated coordinates when explicitly split into ordered articles", () => {
+    const jobId = "c0000000-0000-4000-8000-000000000001";
+    const base = { jobId, index: 0, label: "Évacuation EV en PVC Me", unit: "m", section: { kind: "default" } };
+    const command = { kind: "add", intentKey: jobId, expectedRevision: 1 };
+    const parse = (entries: unknown[]) => findCommandSchema.safeParse({ ...command, entries });
+    expect(parse([base]).success).toBe(true);
+    const first = { ...base, article: 1, qualifiers: { diameter: "DN 125" } };
+    const second = { ...base, jobId: jobId.toUpperCase(), article: 2, qualifiers: { diameter: "DN 140" } };
+    expect(parse([first, second]).success).toBe(true);
+    expect(parse([base, { ...base, jobId: jobId.toUpperCase() }]).success).toBe(false);
+    expect(parse([first, { ...second, article: 1 }]).success).toBe(false);
+    expect(parse([first, { ...second, article: 3 }]).success).toBe(false);
+    expect(parse([first]).success).toBe(false);
+  });
 });

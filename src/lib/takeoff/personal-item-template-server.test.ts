@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest";
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { getFreshAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
-import { readPersonalItemTemplate, savePersonalItemTemplate } from "./personal-item-template-server";
+import { readPersonalItemTemplate, saveFindsPersonalItemTemplate, savePersonalItemTemplate } from "./personal-item-template-server";
+import { itemTemplateDefinitionSchema, type ItemTemplateDefinition } from "./item-template";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/tenant-context", () => ({ getFreshAuthenticatedTenantContext: vi.fn() }));
@@ -15,6 +16,9 @@ const unicodeDefinition = {
   title: "😀".repeat(120),
   families: [{ ...definition.families[0], lines: [{ ...definition.families[0].lines[0], label: "😀".repeat(300) }] }],
 };
+const templateId = "4964457c-24cd-42c3-8f8d-f4eeb336eb92";
+const articles = [{ label: " Trappe carrée ", unit: "u", qualifiers: { material: "Inox" } },
+  { label: "Conduite PEHD", unit: "m", qualifiers: { diameter: "DN 32" } }];
 
 function withReceipt(result: { data?: boolean; error: { code: string; message: string } | null }) {
   const rpc = vi.fn().mockResolvedValue(result);
@@ -37,6 +41,93 @@ it("reports a conflict when the creation intent was already used for a different
   await expect(savePersonalItemTemplate("company", null, definition, intent)).rejects.toMatchObject({
     status: 409, message: expect.stringContaining("autre contenu"),
   });
+});
+
+it("creates a named personal template from reusable article fields using the original intent", async () => {
+  const rpc = withReceipt({ data: true, error: null });
+  await expect(saveFindsPersonalItemTemplate("company:member", {
+    intent, destination: { kind: "new", title: " Ventilation " }, articles,
+  })).resolves.toEqual({ title: "Ventilation", articleCount: 2 });
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("create_takeoff_personal_item_template", {
+    p_tenant_id: "company", p_creation_intent: intent,
+    p_definition: { contract: 1, title: "Ventilation", families: [{ id: `articles-${intent}`, title: "Articles du Labo", lines: [
+      { id: `article-${intent}-1`, label: "Trappe carrée", expectedUnit: "u", measurementBasis: null,
+        qualifiers: { material: "Inox" }, synonyms: [] },
+      { id: `article-${intent}-2`, label: "Conduite PEHD", expectedUnit: "m", measurementBasis: null,
+        qualifiers: { diameter: "DN 32" }, synonyms: [] },
+    ] }] },
+  });
+});
+
+it("rejects unexpected evidence or a stale viewer before touching any template", async () => {
+  const rpc = withReceipt({ error: null });
+  const request = { intent, destination: { kind: "new", title: "Ventilation" }, articles };
+  await expect(saveFindsPersonalItemTemplate("company:member", { ...request,
+    articles: [{ ...articles[0], evidence: "Sur la page 3 du dossier" }],
+  })).rejects.toMatchObject({ issues: [expect.objectContaining({ code: "unrecognized_keys" })] });
+  await expect(saveFindsPersonalItemTemplate("company:former-member", request)).rejects.toMatchObject({ status: 409 });
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+it("appends without changing prior families or lines and recognises the same request after the revision advanced", async () => {
+  let record: { id: string; revision: number; definition: ItemTemplateDefinition } = {
+    id: templateId, revision: 3, definition: itemTemplateDefinitionSchema.parse({ ...definition, families: [
+      ...definition.families, { id: "articles", title: "Articles du Labo", lines: [] },
+    ] }),
+  };
+  const rpc = vi.fn(async (_operation: string, input: { p_definition: ItemTemplateDefinition }) => {
+    record = { ...record, definition: input.p_definition, revision: record.revision + 1 };
+    return { error: null };
+  });
+  const filters = new Map<string, string>();
+  const query = {
+    eq(field: string, value: string) { filters.set(field, value); return query; },
+    async maybeSingle() { return { data: record, error: null }; },
+  };
+  vi.mocked(getFreshAuthenticatedTenantContext).mockResolvedValue({
+    supabase: { rpc, from: () => ({ select: () => query }) }, tenantId: "company", userId: "member",
+  } as unknown as AuthenticatedTenantContext);
+  const request = { intent, destination: { kind: "existing", id: templateId, revision: 3 }, articles };
+  const expected = { title: definition.title, articleCount: 2 };
+  await expect(saveFindsPersonalItemTemplate("company:member", request)).resolves.toEqual(expected);
+  await expect(saveFindsPersonalItemTemplate("company:member", request)).resolves.toEqual(expected);
+  expect(Object.fromEntries(filters)).toEqual({ tenant_id: "company", owner_id: "member", id: templateId });
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("update_takeoff_personal_item_template", {
+    p_id: templateId, p_expected_revision: 3, p_definition: record.definition,
+  });
+  expect(record.definition.families).toHaveLength(2);
+  expect(record.definition.families[0]).toEqual(definition.families[0]);
+  expect(record.definition.families[1]).toMatchObject({ id: "articles", lines: [
+    { label: "Trappe carrée", qualifiers: { material: "Inox" } }, { label: "Conduite PEHD", qualifiers: { diameter: "DN 32" } },
+  ] });
+  await expect(saveFindsPersonalItemTemplate("company:member", { ...request, articles: [{ label: "Autre", unit: "u" }] }))
+    .rejects.toMatchObject({ status: 409 });
+  await expect(saveFindsPersonalItemTemplate("company:member", { ...request, articles: [articles[0]] }))
+    .rejects.toMatchObject({ status: 409 });
+  expect(rpc).toHaveBeenCalledTimes(1);
+});
+
+it.each([true, false])("recognises a concurrent write at the selected revision only for a matching frozen intent (%s)", async (sameAppend) => {
+  let record = { id: templateId, revision: 3, definition: itemTemplateDefinitionSchema.parse(definition) };
+  const rpc = vi.fn(async (_operation: string, input: { p_definition: ItemTemplateDefinition }) => {
+    record = { ...record, definition: sameAppend ? input.p_definition : record.definition, revision: 4 };
+    return { error: { code: "40001", message: "TAKEOFF_PERSONAL_ITEM_TEMPLATE_STALE" } };
+  });
+  const maybeSingle = vi.fn(async () => ({ data: record, error: null }));
+  const query = { eq: () => query, maybeSingle };
+  vi.mocked(getFreshAuthenticatedTenantContext).mockResolvedValue({
+    supabase: { rpc, from: () => ({ select: () => query }) }, tenantId: "company", userId: "member",
+  } as unknown as AuthenticatedTenantContext);
+  const result = saveFindsPersonalItemTemplate("company:member", {
+    intent, destination: { kind: "existing", id: templateId, revision: 3 }, articles,
+  });
+  if (sameAppend) {
+    await expect(result).resolves.toEqual({ title: definition.title, articleCount: 2 });
+  } else {
+    await expect(result).rejects.toMatchObject({ status: 409 });
+  }
+  expect(maybeSingle).toHaveBeenCalledTimes(2);
+  expect(rpc).toHaveBeenCalledTimes(1);
 });
 
 it("reads personal template text persisted within the PostgreSQL character limits", async () => {

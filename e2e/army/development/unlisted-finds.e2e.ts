@@ -145,11 +145,12 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       expect(reread.result?.outcome).toBe("admitted");
       const next = (await readOwnedPlanJobs(project)).find(j => j.launch_request_id === reread.result?.requestId)!;
       const changed = finds.map(f => ({ ...f, designation: f.designation.toUpperCase().normalize("NFD").replace(/\p{M}/gu,"").replaceAll(" ","  ") }));
+      const splitFind = "Évacuation EV en PVC Me DN 125 et DN 140";
       await runOwnedPlanDispatch(ui,owner,project,{ itemAnswers: { [next.id]: { finds: [...changed,
-        { designation: "Registre circulaire", evidence: "Repère fictif V4", page: 1 }] } } });
+        { designation: splitFind, evidence: "Repère fictif V4", page: 1 }] } } });
       await open();
       await expect(block).toContainText("Ouvrages vus sur le plan, hors liste (1)");
-      await expect(block).toContainText("Registre circulaire");
+      await expect(block).toContainText(splitFind);
       await block.getByText("1 écarté",{ exact: true }).click();
       await button("Annuler la mise à l’écart").click();
       await expect(block).toContainText("Ouvrages vus sur le plan, hors liste (2)");
@@ -161,7 +162,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await button("Ouvrages repérés").click();
       const workshopFinds = ui.screen.getByRole("region", "Ouvrages repérés", { exact: true });
       const allFinds = workshopFinds.getByRole("checkbox", "Tout sélectionner", { exact: true });
-      const newFind = workshopFinds.getByRole("checkbox", /Registre circulaire/);
+      const newFind = workshopFinds.getByRole("checkbox", /Évacuation EV en PVC Me/);
       await expect(workshopFinds.getByRole("checkbox")).toHaveCount(3);
       await newFind.check();
       expect(await ui.browser.evaluate(() => Array.from(document.querySelectorAll("label"))
@@ -174,14 +175,24 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await allFinds.check();
       await button("Ajouter et mesurer (2)").click();
       const grouped = ui.screen.getByRole("dialog", "Ajouter et mesurer", { exact: true });
-      for (const designation of [changed[2].designation, "Registre circulaire"]) {
-        await grouped.getByRole("group", designation, { exact: true }).getByLabel("Unité", { exact: true }).fill("u");
+      await grouped.getByRole("group", changed[2].designation, { exact: true }).getByLabel("Unité", { exact: true }).fill("u");
+      const split = grouped.getByRole("group", splitFind, { exact: true });
+      for (const [offset, diameter] of [125, 140].entries()) {
+        const article = split.getByRole("group", `Article ${offset + 1}`, { exact: true });
+        await expect(article.getByLabel("Désignation", { exact: true })).toHaveValue(`Évacuation EV en PVC Me – DN ${diameter}`);
+        await expect(article.getByLabel("Unité", { exact: true })).toHaveValue("m");
       }
-      await grouped.getByRole("button", "Ajouter les 2 postes", { exact: true }).click();
-      await expect(ui.screen.getByTestId("poste-remeasure-reading")).toContainText("Lecture de 2 postes sur 1 plan");
-      const workshopDecisions = await dossier.setup.from("takeoff_find_decisions").select("item_id").eq("job_id", next.id);
+      await grouped.getByRole("button", "Enregistrer en gabarit personnel", { exact: true }).click();
+      await grouped.getByLabel("Nom du gabarit", { exact: true }).fill("Articles du plan témoin");
+      await grouped.getByRole("button", "Enregistrer le gabarit", { exact: true }).click();
+      await expect(grouped.getByText(/3 articles enregistrés dans « Articles du plan témoin »/)).toBeVisible();
+      await grouped.getByRole("button", "Ajouter les 3 postes", { exact: true }).click();
+      await expect(ui.screen.getByTestId("poste-remeasure-reading")).toContainText("Lecture de 3 postes sur 1 plan");
+      const workshopDecisions = await dossier.setup.from("takeoff_find_decisions").select("item_id,designation,evidence").eq("job_id", next.id);
       expect(workshopDecisions.error).toBeNull();
-      expect(workshopDecisions.data?.filter(decision => decision.item_id)).toHaveLength(2);
+      expect(workshopDecisions.data?.filter(decision => decision.item_id)).toHaveLength(3);
+      expect(workshopDecisions.data?.filter(decision => decision.item_id && decision.designation === splitFind)
+        .map(decision => decision.evidence)).toEqual(["Repère fictif V4", "Repère fictif V4"]);
       expect(await readOwnedPlanJobs(project)).toHaveLength(3);
       await button("Annuler").click();
 

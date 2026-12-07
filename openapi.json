@@ -59850,6 +59850,32 @@
                           "additionalProperties": false
                         }
                       ]
+                    },
+                    "article": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 10000
+                    },
+                    "qualifiers": {
+                      "type": "object",
+                      "properties": {
+                        "network": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "material": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        },
+                        "diameter": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120
+                        }
+                      },
+                      "additionalProperties": false
                     }
                   },
                   "required": [

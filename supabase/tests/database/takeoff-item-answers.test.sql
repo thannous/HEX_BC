@@ -711,17 +711,18 @@ select tenant_id, project_id, source_key, item_id, 'origin', 1, pg_temp.f(1)
 from public.takeoff_list_revision_entries where revision_id = pg_temp.f(310);
 
 -- The revision and its find links form one transaction, using the ordinary manual origin.
-create function pg_temp.add_finds(refs jsonb, intent integer) returns table (revision integer, replayed boolean)
+create function pg_temp.add_finds(refs jsonb, intent integer, expected_revision integer default 1)
+returns table (revision integer, replayed boolean)
 language sql as $$
   select r.revision, r.replayed from public.add_takeoff_finds_to_list(pg_temp.f(10), pg_temp.f(20), pg_temp.f(1),
-    1, pg_temp.f(intent), repeat('d', 64),
+    expected_revision, pg_temp.f(intent), repeat('d', 64),
     (select jsonb_agg(to_jsonb(e) - array['revision_id','tenant_id','project_id','position','origin_kind'] order by position)
-      from public.takeoff_list_revision_entries e where revision_id = pg_temp.f(310))
-      || jsonb_build_array(jsonb_build_object('item_id', pg_temp.f(950), 'source_key', 'manual:ce', 'label',
-        'Chauffe-eau (fictif)', 'expected_unit', 'u', 'origin', jsonb_build_object('kind','manual',
-        'addedBy',pg_temp.f(1),'addedInRevision',2)), jsonb_build_object('item_id', pg_temp.f(954),
-        'source_key','manual:ce-2','label','Chauffe-eau (fictif)','expected_unit','u','origin',
-        jsonb_build_object('kind','manual','addedBy',pg_temp.f(1),'addedInRevision',2))), refs) r
+      from public.takeoff_list_revision_entries e join public.takeoff_list_revisions previous on previous.id = e.revision_id
+      where previous.tenant_id = pg_temp.f(10) and previous.project_id = pg_temp.f(20) and previous.revision = expected_revision)
+      || (select jsonb_agg(jsonb_build_object('item_id', ref.item_id, 'source_key', 'manual:' || ref.item_id::text,
+        'label', 'Chauffe-eau (fictif)', 'expected_unit', 'u', 'origin', jsonb_build_object('kind', 'manual',
+        'addedBy', pg_temp.f(1), 'addedInRevision', expected_revision + 1)) order by ref.item_id)
+        from jsonb_to_recordset(refs) ref(item_id uuid)), refs) r
 $$;
 create function pg_temp.ref(finding integer) returns jsonb language sql as $$
   select jsonb_build_array(jsonb_build_object('job_id',pg_temp.job(20, 2),'finding_index',0,'item_id',pg_temp.f(950)),
@@ -731,6 +732,26 @@ select throws_ok($$select * from pg_temp.add_finds(pg_temp.ref(2), 955)$$,'22023
   'an index outside the actual publication cannot supply a finding');
 select is((select max(revision) from public.takeoff_list_revisions where project_id = pg_temp.f(20)), 1,
   'the invalid source rolls back the list revision too');
+
+savepoint split_find;
+select results_eq($$select * from pg_temp.add_finds(pg_temp.ref(0), 955)$$, $$values (2,false)$$,
+  'splitting one finding creates both articles in one revision');
+select results_eq($$select * from pg_temp.add_finds(pg_temp.ref(0), 955)$$, $$values (2,true)$$,
+  'replaying the split returns the original revision');
+select results_eq($$select item_id, job_id, finding_index, page, evidence from public.takeoff_find_decisions
+  where undone_at is null order by item_id$$,
+  $$values (pg_temp.f(950), pg_temp.job(20, 2), 0, 2, 'Symbole CE fictif'::text),
+    (pg_temp.f(954), pg_temp.job(20, 2), 0, 2, 'Symbole CE fictif'::text)$$,
+  'both split articles retain the same authentic published evidence');
+select throws_ok($$select pg_temp.dismiss(1, 2, 'outside_scope', 956)$$, '23505', 'TAKEOFF_FIND_ALREADY_DECIDED',
+  'a split finding cannot then be dismissed');
+select throws_ok($$select * from pg_temp.add_finds(jsonb_build_array(jsonb_build_object('job_id', pg_temp.job(20, 2),
+  'finding_index', 0, 'item_id', pg_temp.f(957))), 958, 2)$$, '23505', 'TAKEOFF_FIND_ALREADY_DECIDED',
+  'a new add command cannot append another article to the already active split');
+select is((select max(revision) from public.takeoff_list_revisions where project_id = pg_temp.f(20)), 2,
+  'rejecting a new decision preserves the split revision');
+rollback to split_find;
+
 select results_eq($$select * from pg_temp.add_finds(pg_temp.ref(1), 955)$$,$$values (2,false)$$,
   'two finds with the same designation on different pages of one reading enter one revision');
 select results_eq($$select * from pg_temp.add_finds(pg_temp.ref(1), 955)$$,$$values (2,true)$$,
