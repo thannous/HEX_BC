@@ -170,7 +170,7 @@ describe("the affaire in the sidebar", () => {
   });
 
   it("highlights the item an affaire page stands for, announcing as current only the page it leads to", () => {
-    expect(currentAndActive(read(`/dashboard/affaires/${PROJECT}`))).toEqual({ current: ["Dossier"], active: ["Dossier"] });
+    expect(currentAndActive(read(`/dashboard/affaires/${PROJECT}`))).toEqual({ current: ["Vue d’ensemble"], active: ["Vue d’ensemble"] });
     expect(currentAndActive(read(`/dashboard/affaires/${PROJECT}/plans`))).toEqual({ current: [], active: ["Métrés"] });
     expect(currentAndActive(read(`/dashboard/affaires/${PROJECT}/takeoff`))).toEqual({ current: [], active: ["Métrés"] });
     expect(currentAndActive(read(`/dashboard/affaires/${PROJECT}/prices`))).toEqual({ current: [], active: ["Chiffrage"] });
