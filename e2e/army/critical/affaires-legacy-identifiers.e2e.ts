@@ -60,6 +60,43 @@ async function seedProjects(context: Context, army: ArmyState, ids: string[], la
   return projects;
 }
 
+armyTest("LEGACY-ID clearing a search keeps the current list when an older answer arrives", options,
+  async ({ app, browser, screen, army }) => {
+    const context = await localContext(browser, app, army);
+    const [first, second] = await seedProjects(context, army, historicalIds().slice(0, 2), "search");
+    await app.open("/dashboard/affaires");
+    const search = screen.getByRole("searchbox");
+    const box = screen.getByRole("checkbox", `Sélectionner l'affaire ${second.name}`, { exact: true });
+    await expect(box).toBeEnabled();
+    await browser.clock.install();
+    const pattern = /\/dashboard\/affaires\?/;
+    let captured = false;
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    await browser.route(pattern, async (route) => {
+      if (new URL(route.request.url).searchParams.get("q") === first.name) {
+        captured = true;
+        await hold;
+      }
+      await route.fallback();
+    });
+    try {
+      await search.fill(first.name);
+      await expect.poll(() => captured).toBe(true);
+      await search.fill("");
+      // Run past the 250 ms debounce with the older navigation still held.
+      await browser.clock.runFor(300);
+    } finally {
+      release();
+      await browser.unroute(pattern);
+    }
+    await expect(screen.getByRole("region", "Liste des affaires")).toHaveAttribute("aria-busy", "false");
+    await box.check();
+    await expect(box).toBeChecked();
+    await expect(search).toHaveValue("");
+    await expect.poll(() => browser.evaluate(() => new URL(location.href).searchParams.get("q"))).toBe(null);
+  });
+
 async function storedProjects(client: SupabaseClient, ids: string[]) {
   const result = await client.from("estimate_projects").select("id,is_archived").in("id", ids).order("id");
   if (result.error) throw new Error(`Project readback failed: ${result.error.code}`);

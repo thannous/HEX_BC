@@ -307,6 +307,7 @@ export function AffairesPageClient({
     if (index >= 0) {
       // An earlier response may arrive while the user is already typing the next search.
       requestedSearches.current.splice(0, index + 1);
+      if (initialQ !== debouncedSearch) prevSearchRef.current = initialQ;
       return;
     }
     // A link or browser navigation brought a different result set into this same component.
@@ -315,7 +316,7 @@ export function AffairesPageClient({
     setSearchValue(initialQ);
     setDebouncedSearch(initialQ);
     setSelectedProjectIds([]);
-  }, [initialQ, lastResultSearch]);
+  }, [debouncedSearch, initialQ, lastResultSearch]);
 
   useEffect(() => {
     if (lastResultSearch !== initialQ) return;
@@ -386,10 +387,12 @@ export function AffairesPageClient({
 
     const qs = params.toString();
     const currentQs = searchParams.toString();
-    if (qs === currentQs) return;
+    const lastRequest = requestedSearches.current.at(-1);
+    const replacesPendingSearch = searchChanged && lastRequest !== undefined && lastRequest !== debouncedSearch;
+    if (qs === currentQs && !replacesPendingSearch) return;
 
     const newPath = qs ? `${pathname}?${qs}` : pathname;
-    if (searchChanged) requestedSearches.current.push(debouncedSearch);
+    if (searchChanged && lastRequest !== debouncedSearch) requestedSearches.current.push(debouncedSearch);
     startFiltering(() => router.replace(newPath, { scroll: false }));
   }, [
     debouncedSearch,
