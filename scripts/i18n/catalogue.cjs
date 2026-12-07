@@ -5,7 +5,7 @@ const ts = require("typescript");
 const { inspect, isFixedReference } = require("./ui-copy.cjs");
 
 function uiMessages(root = process.cwd()) {
-  const keys = new Set(["Langue de l’interface", "Impossible de charger la langue.", "Remise de l’offre", "Projection 3D des ouvrages mesurés",
+  const keys = new Set(["Langue de l’interface", "Impossible de charger la langue.", "Remise de l’offre", "Projection 3D des ouvrages mesurés", "Ouvrir le menu principal",
     "Géométrie, source ou échelle à vérifier.", "La quantité retenue diffère de la géométrie mesurée.",
     "L’échelle physique du nouvel indice reste à vérifier.", "Tracé hors du nouveau cadre.",
     "Modification sur le tracé ou dans la zone.", "mur", "cloison", "retombée", "comptoir",

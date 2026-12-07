@@ -383,7 +383,7 @@ export function DashboardShell({
         ref={menuButtonRef}
         render={<Button variant="ghost" />}
         className={cn(styles.action, styles.compactMenu)}
-        aria-label="Ouvrir le menu principal"
+        aria-label={uiText("Ouvrir le menu principal")}
       >
         <span className={styles.railLabel}>Menu</span>
       </PopoverTrigger>

@@ -82,9 +82,12 @@ armyTest(
     await expect.poll(search).toBe("Title or V12");
     await app.open("/dashboard/catalogue");
     await expect(screen.getByRole("heading", "Catalog", { exact: true })).toBeVisible();
-    await screen.getByRole("button", /^Account for /).click();
+    const desktop = await browser.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    await browser.setViewport({ width: 390, height: 844 });
+    await screen.getByRole("button", "Open main menu", { exact: true }).click();
     await screen.getByLabel("Interface language", { exact: true }).selectOption({ value: "es" });
     await expect(screen.getByRole("heading", "Catálogo", { exact: true })).toBeVisible();
+    await browser.setViewport(desktop);
     await app.open("/dashboard/estimates/assemblies");
     await screen.getByRole("searchbox").fill(army.runPrefix + "-sin-coincidencias");
     await expect(screen.getByText("No hay unidades de obra disponibles", { exact: true })).toBeVisible();
