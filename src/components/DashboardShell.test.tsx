@@ -6,19 +6,23 @@ import userEvent from "@testing-library/user-event";
 import postcss, { type AtRule } from "postcss";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ pathname: "/dashboard", widthRem: 90 }));
+const state = vi.hoisted(() => ({ pathname: "/dashboard", widthRem: 90, followed: [] as string[] }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => state.pathname,
   useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
 }));
-// A plain anchor: following a link is not this file's subject.
+// A plain anchor that records the links a click would follow (those its handler did not hold back), and stays.
 vi.mock("@/components/navigation/NavigationFeedback", () => ({
   NavigationLink: ({ prefetch, ...props }: React.ComponentProps<"a"> & { prefetch?: boolean; onNavigate?: unknown }) => {
     const { onNavigate: _followed, ...anchor } = props;
     void _followed;
-    return <a data-prefetch={String(prefetch)} {...anchor} onClick={(event) => { event.preventDefault(); anchor.onClick?.(event); }} />;
+    return <a data-prefetch={String(prefetch)} {...anchor} onClick={(event) => {
+      anchor.onClick?.(event);
+      if (!event.defaultPrevented) state.followed.push(anchor.href ?? "");
+      event.preventDefault();
+    }} />;
   },
 }));
 const member = vi.hoisted(() => ({
@@ -139,7 +143,10 @@ function renderShell(pathname: string, widthRem: number, children: React.ReactNo
   return { ...rendered, navigate };
 }
 
-beforeEach(() => { state.pathname = "/dashboard"; });
+beforeEach(() => {
+  state.pathname = "/dashboard";
+  state.followed = [];
+});
 afterEach(() => {
   vi.useRealTimers();
   removeRules();
@@ -504,5 +511,183 @@ describe("the shell without a header", () => {
     // Folded, the column leaves and no list of the sections comes into the page.
     await user.click(screen.getByRole("button", { name: "Colonnes de gauche" }));
     expect(screen.queryAllByRole("navigation", { name: "Navigation de l'affaire" })).toHaveLength(0);
+  });
+});
+
+describe("a space's pages beside the rail, from 64rem", () => {
+  const spaceLink = (name: string) => within(screen.getByRole("navigation", { name: "Navigation globale" })).getByRole("link", { name });
+  const pagesOf = (name: string) => screen.queryByRole("group", { name });
+  /** The space's pages come after the shell (a lazy chunk): its link says when they are there to show. */
+  const ready = (name: string) => waitFor(() => expect(spaceLink(name)).toHaveAttribute("aria-expanded", "false"));
+  /** The mouse leaving a space (its link and its pages) for another element. */
+  const leave = (name: string) => fireEvent.pointerLeave(spaceLink(name).parentElement!, { pointerType: "mouse" });
+
+  it("shows a space's pages to a mouse resting on it, the page on screen marked, and follows it from space to space", async () => {
+    renderShell("/dashboard/prices", SIDEBAR_FROM + 4, <button type="button">Action de la page</button>);
+    await ready("Outils");
+    // The rail's own delays, on a clock the test moves.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const tools = spaceLink("Outils");
+    expect(pagesOf("Outils")).not.toBeInTheDocument();
+
+    // A mouse the page rendered under shows nothing until it moves; resting there shows the pages.
+    fireEvent.pointerOver(tools, { pointerType: "mouse" });
+    act(() => { vi.runOnlyPendingTimers(); });
+    expect(pagesOf("Outils")).not.toBeInTheDocument();
+    fireEvent.pointerMove(tools, { pointerType: "mouse" });
+    act(() => { vi.runOnlyPendingTimers(); });
+    const pages = pagesOf("Outils")!;
+    expect(pages).toBeVisible();
+    expect(tools).toHaveAttribute("aria-expanded", "true");
+    expect(tools).toHaveAttribute("aria-controls", pages.id);
+    expect(within(pages).getAllByRole("link").map((link) => link.textContent)).toEqual(["Référentiel", "Tarifs", "Performances"]);
+    expect(within(pages).getByRole("link", { name: "Tarifs" })).toHaveAttribute("aria-current", "page");
+    expect(within(pages).getByRole("link", { name: "Référentiel" })).not.toHaveAttribute("aria-current");
+    // The rail's full menu opened with them, as for any rest on the rail.
+    expect(screen.getByRole("button", { name: "Menu MergeOne" })).toHaveAttribute("aria-expanded", "true");
+
+    // The mouse goes to them: they stay.
+    fireEvent.pointerMove(within(pages).getByRole("link", { name: "Tarifs" }), { pointerType: "mouse" });
+    act(() => { vi.runOnlyPendingTimers(); });
+    expect(pagesOf("Outils")).toBeVisible();
+
+    // Resting on another space with several pages shows that one's instead.
+    leave("Outils");
+    fireEvent.pointerMove(spaceLink("Validation"), { pointerType: "mouse" });
+    act(() => { vi.runOnlyPendingTimers(); });
+    expect(pagesOf("Outils")).not.toBeInTheDocument();
+    expect(within(pagesOf("Validation")!).getAllByRole("link").map((link) => link.textContent)).toEqual(["Approbations", "Cockpit direction"]);
+
+    // Leaving for the page closes them once the grace has passed; coming back within it keeps them.
+    leave("Validation");
+    fireEvent.pointerMove(spaceLink("Validation"), { pointerType: "mouse" });
+    act(() => { vi.runOnlyPendingTimers(); });
+    expect(pagesOf("Validation")).toBeVisible();
+    leave("Validation");
+    expect(pagesOf("Validation")).toBeVisible();
+    act(() => { vi.runOnlyPendingTimers(); });
+    expect(pagesOf("Validation")).not.toBeInTheDocument();
+  });
+
+  it("leads a mouse click on a space to its first page, and a click on one of its pages to that page", async () => {
+    const { navigate } = renderShell("/dashboard", SIDEBAR_FROM + 4);
+    await ready("Outils");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const tools = spaceLink("Outils");
+    fireEvent.pointerMove(tools, { pointerType: "mouse" });
+    act(() => { vi.runOnlyPendingTimers(); });
+    const performances = within(pagesOf("Outils")!).getByRole("link", { name: "Performances" });
+    fireEvent.pointerDown(performances, { pointerType: "mouse" });
+    fireEvent.click(performances);
+    expect(state.followed).toEqual(["/dashboard/analytics"]);
+    navigate("/dashboard/analytics");
+    expect(pagesOf("Outils")).not.toBeInTheDocument();
+
+    fireEvent.pointerDown(tools, { pointerType: "mouse" });
+    fireEvent.click(tools);
+    expect(state.followed).toEqual(["/dashboard/analytics", "/dashboard/products"]);
+    // The press spent the mouse's opening: resting there shows nothing until it leaves the space.
+    fireEvent.pointerMove(tools, { pointerType: "mouse" });
+    act(() => { vi.runOnlyPendingTimers(); });
+    expect(pagesOf("Outils")).not.toBeInTheDocument();
+    leave("Outils");
+    fireEvent.pointerMove(tools, { pointerType: "mouse" });
+    act(() => { vi.runOnlyPendingTimers(); });
+    expect(pagesOf("Outils")).toBeVisible();
+  });
+
+  it("shows a space's pages at a first press of a finger or a pencil, and follows the link at the second", async () => {
+    const user = userEvent.setup();
+    const { navigate } = renderShell("/dashboard", SIDEBAR_FROM + 4, <button type="button">Action de la page</button>);
+    await ready("Outils");
+    const tools = spaceLink("Outils");
+
+    await user.pointer({ keys: "[TouchA]", target: tools });
+    expect(state.followed).toEqual([]);
+    expect(pagesOf("Outils")).toBeVisible();
+    expect(tools).toHaveAttribute("aria-expanded", "true");
+    // The rail's full menu stays as it was: the press was the space's.
+    expect(screen.getByRole("button", { name: "Menu MergeOne" })).toHaveAttribute("aria-expanded", "false");
+
+    // A press on another space shows its pages instead; a press on the page closes them.
+    await user.pointer({ keys: "[TouchA]", target: spaceLink("Affaires") });
+    expect(pagesOf("Outils")).not.toBeInTheDocument();
+    expect(within(pagesOf("Affaires")!).getByRole("link", { name: "Chiffrages" })).toBeVisible();
+    await user.pointer({ keys: "[TouchA]", target: screen.getByRole("button", { name: "Action de la page" }) });
+    expect(pagesOf("Affaires")).not.toBeInTheDocument();
+
+    await user.pointer({ keys: "[TouchA]", target: tools });
+    await user.pointer({ keys: "[TouchA]", target: tools });
+    expect(state.followed).toEqual(["/dashboard/products"]);
+    // The new page closes them; a first press shows them again, a press on a page follows it.
+    navigate("/dashboard/products");
+    expect(pagesOf("Outils")).not.toBeInTheDocument();
+    await user.pointer({ keys: "[TouchA]", target: tools });
+    expect(state.followed).toEqual(["/dashboard/products"]);
+    await user.pointer({ keys: "[TouchA]", target: within(pagesOf("Outils")!).getByRole("link", { name: "Tarifs" }) });
+    expect(state.followed).toEqual(["/dashboard/products", "/dashboard/prices"]);
+  });
+
+  it("shows a space's pages to Tab, walks into them with Tab or the arrows, and closes them on Escape before the full menu", async () => {
+    const user = userEvent.setup();
+    renderShell("/dashboard", SIDEBAR_FROM + 4, <button type="button">Action de la page</button>);
+    await ready("Outils");
+    const opener = screen.getByRole("button", { name: "Menu MergeOne" });
+    const tools = spaceLink("Outils");
+    while (document.activeElement !== tools) await user.tab();
+    expect(opener).toHaveAttribute("aria-expanded", "true");
+    const pages = pagesOf("Outils")!;
+    expect(pages).toBeVisible();
+    // The focus stays on the space; the next Tab is its first page.
+    expect(tools).toHaveFocus();
+    await user.tab();
+    expect(within(pages).getByRole("link", { name: "Référentiel" })).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(within(pages).getByRole("link", { name: "Tarifs" })).toHaveFocus();
+    await user.keyboard("{ArrowUp}{ArrowUp}");
+    expect(within(pages).getByRole("link", { name: "Performances" })).toHaveFocus();
+    await user.keyboard("{ArrowLeft}");
+    expect(tools).toHaveFocus();
+    expect(pages).toBeVisible();
+    await user.keyboard("{ArrowRight}");
+    expect(within(pages).getByRole("link", { name: "Référentiel" })).toHaveFocus();
+
+    // Escape closes the pages and gives the focus back to the space; the next Escape closes the full menu.
+    await user.keyboard("{Escape}");
+    expect(pagesOf("Outils")).not.toBeInTheDocument();
+    expect(tools).toHaveFocus();
+    expect(opener).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{Escape}");
+    expect(opener).toHaveAttribute("aria-expanded", "false");
+    expect(tools).toHaveFocus();
+
+    // → shows them from the space again, its first page focused; Tab past the last one goes on to the next space.
+    await user.keyboard("{ArrowRight}");
+    expect(within(pagesOf("Outils")!).getByRole("link", { name: "Référentiel" })).toHaveFocus();
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expect(spaceLink("Administration")).toHaveFocus();
+    expect(pagesOf("Outils")).not.toBeInTheDocument();
+  });
+
+  it("keeps a space with one page a plain link, and shows no space's pages under 64rem", async () => {
+    const user = userEvent.setup();
+    renderShell("/dashboard", SIDEBAR_FROM + 4);
+    await ready("Outils");
+    const orders = spaceLink("Commandes");
+    expect(orders).not.toHaveAttribute("aria-expanded");
+    await user.pointer({ keys: "[TouchA]", target: orders });
+    expect(state.followed).toEqual(["/dashboard/orders"]);
+    expect(screen.queryAllByRole("group").filter((group) => group.id.startsWith("app-rail-space-"))).toEqual([]);
+    cleanup();
+
+    // Under 64rem the « Menu » lists every space's pages: the rail's spaces are out of sight, so are their pages.
+    renderShell("/dashboard", RAIL_FROM / 2);
+    expect(screen.queryByRole("navigation", { name: "Navigation globale" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ouvrir le menu principal" }));
+    const menu = await screen.findByRole("navigation", { name: "Menu principal" });
+    for (const name of ["Référentiel", "Tarifs", "Performances"]) expect(within(menu).getByRole("link", { name })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Outils" })).not.toBeInTheDocument();
   });
 });

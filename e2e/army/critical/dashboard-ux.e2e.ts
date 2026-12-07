@@ -99,6 +99,7 @@ armyTest("UX29 mobile menu supports keyboard focus and leaves the bottom bar's a
 // shell's actions, the spaces and the account, and the status bar begins with the wordmark; under 64rem a bar along
 // the bottom edge holds the brand and the wordmark, the search and a « Menu » holding the rest. The rail and the page's
 // sidebar fold together with one button at the status band's start, folded by default where the work is the plan.
+// From 64rem a space with several pages shows them beside the rail to a resting mouse.
 // Failure modes: a space, the account, « Nouvelle affaire » or the way back from an affaire out of reach at one width;
 // the wordmark gone; the rail's full form or the fold of the columns unreachable; the fold moving or saying a state the
 // screen does not show; an affaire's sections twice (or none) from 64rem; a plan viewer whose sections no press brings.
@@ -114,8 +115,9 @@ armyTest("UX30 without a header, every space, the account, the new affaire and t
   ownEstimate(army, estimate);
   const affaire = `/dashboard/affaires/${estimate.projectId}`;
   const shell = screen.getByRole("banner", "MergeOne", { exact: true });
+  // The spaces' own links, not the pages a space shows beside the rail.
   const spaces = () => browser.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>("nav[aria-label='Navigation globale'] a")]
-    .map((link) => link.getAttribute("href")));
+    .filter((link) => !link.closest("[role='group']")).map((link) => link.getAttribute("href")));
 
   // From 64rem: the rail.
   await browser.setViewport({ width: 1440, height: 900 });
@@ -140,6 +142,19 @@ armyTest("UX30 without a header, every space, the account, the new affaire and t
   expect((await screen.getByRole("main").boundingBox())!.x, "the page never moves for the rail's full form").toBe(main.x);
   await browser.mouse.move(main.x + main.width / 2, main.y + main.height / 2);
   await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+  // A space with several pages shows them beside the rail, over the page, to a mouse resting on it; a click on one
+  // follows it. (A finger's or a pencil's press is the unit tests': the journey's tap is a mouse's press.)
+  const affairesSpace = shell.getByRole("navigation", "Navigation globale", { exact: true }).getByRole("link", "Affaires", { exact: true }).first();
+  const affairesPages = shell.getByRole("group", "Affaires", { exact: true });
+  // Across the folded rail: the link may still be as wide as the full menu that is closing.
+  const spaceBox = (await affairesSpace.boundingBox())!;
+  await browser.mouse.move(rail.x + rail.width / 2, spaceBox.y + spaceBox.height / 2);
+  expect((await affairesPages.boundingBox())!.x, "a space's pages stand beside the rail").toBeGreaterThanOrEqual(rail.x + rail.width);
+  expect((await screen.getByRole("main").boundingBox())!.x, "the page never moves for a space's pages").toBe(main.x);
+  await affairesPages.getByRole("link", "Chiffrages", { exact: true }).click();
+  await expect(browser).toHaveURL("/dashboard/estimates/list");
+  await browser.mouse.move(main.x + main.width / 2, main.y + main.height / 2);
+  await expect(affairesPages).toBeHidden();
   // A press on the « M » opens it too (a finger, a pencil), and Escape closes it, the focus kept there.
   await menuButton.tap();
   await expect(menuButton).toHaveAttribute("aria-expanded", "true");
