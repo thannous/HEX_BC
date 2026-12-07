@@ -3,6 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { RotateCcw, SaveIcon } from "lucide-react";
 
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FieldLabel } from "@/components/ui/field";
@@ -22,21 +23,6 @@ import {
  * administration (the company's): the two texts, buttons that insert a field where the cursor is, a preview of both
  * variants on invented lines, a reset and a save that says how it went.
  */
-
-const MESSAGE_FIELDS = [
-  { token: "{affaire}", label: "Affaire" },
-  { token: "{fournisseur}", label: "Fournisseur" },
-  { token: "{lignes}", label: "Lignes" },
-  { token: "{livraison}", label: "Livraison" },
-] as const;
-
-const LINE_FIELDS = [
-  { token: "{quantité}", label: "Quantité" },
-  { token: "{désignation}", label: "Désignation" },
-  { token: "{référence}", label: "Référence" },
-  { token: "{ligne}", label: "N° de ligne" },
-  { token: "{conditionnement}", label: "Conditionnement" },
-] as const;
 
 function sample(partial: Partial<ConsultationLine>): ConsultationLine {
   return {
@@ -87,13 +73,29 @@ export function ConsultationTemplateEditor({
   /** Removes the saved template and answers the template then in force, shown in the editor. */
   onReset: () => Promise<({ ok: true; template: ConsultationTemplate }) | { ok: false; message: string }>;
 }>) {
+  const { text: uiText } = useUiLanguage();
   const ids = useId();
+  const messageFields = [
+    { token: "{affaire}", label: uiText("Affaire") },
+    { token: "{fournisseur}", label: uiText("Fournisseur") },
+    { token: "{lignes}", label: uiText("Lignes") },
+    { token: "{livraison}", label: uiText("Livraison") },
+  ] as const;
+
+  const lineFields = [
+    { token: "{quantité}", label: uiText("Quantité") },
+    { token: "{désignation}", label: uiText("Désignation") },
+    { token: "{référence}", label: uiText("Référence") },
+    { token: "{ligne}", label: uiText("N° de ligne") },
+    { token: "{conditionnement}", label: uiText("Conditionnement") },
+  ] as const;
+
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const lineRef = useRef<HTMLTextAreaElement>(null);
   const [message, setMessage] = useState(initial.message);
   const [line, setLine] = useState(initial.line);
   const [busy, setBusy] = useState<"save" | "reset" | null>(null);
-  const [status, setStatus] = useState<{ kind: "success" | "danger"; text: string } | null>(null);
+  const [status, setStatus] = useState<{ kind: "success"; action: "save" | "reset" } | { kind: "danger"; text: string } | null>(null);
   const draft: ConsultationTemplate = { message, line };
   const issues = consultationTemplateIssues(draft);
   const refusals = [
@@ -132,7 +134,7 @@ export function ConsultationTemplateEditor({
     setStatus(null);
     const result = await onSave(draft);
     setBusy(null);
-    setStatus(result.ok ? { kind: "success", text: "Modèle enregistré. Il s’applique aux prochains messages." } : { kind: "danger", text: result.message });
+    setStatus(result.ok ? { kind: "success", action: "save" } : { kind: "danger", text: result.message });
   }
 
   async function reset() {
@@ -146,7 +148,7 @@ export function ConsultationTemplateEditor({
     }
     setMessage(result.template.message);
     setLine(result.template.line);
-    setStatus({ kind: "success", text: resetDone });
+    setStatus({ kind: "success", action: "reset" });
   }
 
   const preview = (withReferences: boolean, supplierName: string, deliveryPlace: "site" | null) =>
@@ -156,7 +158,7 @@ export function ConsultationTemplateEditor({
     <form noValidate onSubmit={(event) => void save(event)} className="flex min-w-0 flex-col gap-6">
       <div className="flex min-w-0 flex-col gap-2">
         <FieldLabel htmlFor={`${ids}-message`}>Modèle du message</FieldLabel>
-        <FieldButtons label="Insérer dans le message" fields={MESSAGE_FIELDS} onInsert={(token) => insert(messageRef, message, setMessage, token)} />
+        <FieldButtons label={uiText("Insérer dans le message")} fields={messageFields} onInsert={(token) => insert(messageRef, message, setMessage, token)} />
         <Textarea
           ref={messageRef}
           id={`${ids}-message`}
@@ -175,7 +177,7 @@ export function ConsultationTemplateEditor({
 
       <div className="flex min-w-0 flex-col gap-2">
         <FieldLabel htmlFor={`${ids}-line`}>Modèle de chaque ligne</FieldLabel>
-        <FieldButtons label="Insérer dans la ligne" fields={LINE_FIELDS} onInsert={(token) => insert(lineRef, line, setLine, token)} />
+        <FieldButtons label={uiText("Insérer dans la ligne")} fields={lineFields} onInsert={(token) => insert(lineRef, line, setLine, token)} />
         <Textarea
           ref={lineRef}
           id={`${ids}-line`}
@@ -220,15 +222,19 @@ export function ConsultationTemplateEditor({
       ) : null}
 
       <div className="grid min-w-0 gap-4 md:grid-cols-2">
-        <Preview title="Aperçu au fournisseur habituel (avec références)" text={preview(true, "Négoce Alpha", "site")} />
-        <Preview title="Aperçu en concurrence (sans référence)" text={preview(false, "Comptoir Bêta", null)} />
+        <Preview title={uiText("Aperçu au fournisseur habituel (avec références)")} text={preview(true, "Négoce Alpha", "site")} />
+        <Preview title={uiText("Aperçu en concurrence (sans référence)")} text={preview(false, "Comptoir Bêta", null)} />
       </div>
       <p className="-mt-4 text-xs text-muted-foreground">
         Lignes d’exemple, inventées. Livraison sur chantier dans le premier aperçu, lieu de livraison inconnu dans le
         second.
       </p>
 
-      {status ? <Alert variant={status.kind}>{status.text}</Alert> : null}
+      {status ? (
+        <Alert variant={status.kind}>
+          {status.kind === "danger" ? status.text : status.action === "reset" ? resetDone : uiText("Modèle enregistré. Il s’applique aux prochains messages.")}
+        </Alert>
+      ) : null}
       {unchanged && !unavailable ? (
         <p className="text-xs text-muted-foreground">Modifiez le modèle pour enregistrer le vôtre.</p>
       ) : null}
