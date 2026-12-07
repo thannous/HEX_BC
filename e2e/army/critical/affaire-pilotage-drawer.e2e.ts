@@ -136,8 +136,6 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
   }
   await page.browser.setViewport({ width: 1440, height: 1024 });
   await page.goto(`/dashboard/affaires/${projectId}?view=dossier`);
-  // A category chosen before hydration is reset by it: choose once the page handles the select.
-  await waitForHydration(page.browser);
   const received = page.getByRole("table", { name: "Documents reçus", exact: true });
   await expect(received.getByRole("row", { name: /Confidence-IA.txt/ }).getByText("99 %", { exact: true })).toBeVisible();
   await expect(received.getByRole("row", { name: /Confidence-format.txt/ }).getByText("99 %", { exact: true })).toHaveCount(0);
@@ -192,7 +190,6 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
   await drawer.getByRole("button", { name: "Fermer", exact: true }).click();
   await expect(inlineAiCategory).toHaveValue("cctp");
   await page.goto(`/dashboard/affaires/${projectId}?view=dossier`);
-  await waitForHydration(page.browser);
   const inlineRow = received.getByRole("row", { name: /Confidence-format.txt/ });
   const inlineCategory = inlineRow.getByRole("combobox", { name: `Catégorie de ${documents[1].name}`, exact: true });
   const original = await client.from("affaire_intake_documents").select("storage_path,file_name,size_bytes,extracted_metadata")
