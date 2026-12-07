@@ -37,5 +37,6 @@ MERGEONE_DEV_HTTPS_ORIGINS=https://poste.exemple.ts.net \
 npm run dev:chatgpt -- --supabase=local --port 3000
 ```
 
-`MERGEONE_DEV_QUICK_LOGIN_ORIGINS`, limitée à ces origines, ouvre les boutons.
+`MERGEONE_DEV_QUICK_LOGIN_ORIGINS`, limitée à ces origines, ouvre les boutons,
+sur ces origines et en boucle locale.
 Valider avec le compte Lecteur : tableau de bord, rechargement, pièce jointe.

@@ -23,15 +23,15 @@ export function localAccountsEnabled() {
  * The origin on which this request may sign in to a test account, or null.
  * Loopback: the browser reached Next directly (Next fills X-Forwarded-Host with
  * Host). Proxied: an opted-in HTTPS proxy forwarded the request for its own
- * name (declaredProxyOrigin).
+ * name (declaredProxyOrigin). A launch that opts a proxy origin in opens both.
  */
 export function localLoginOrigin(request: Pick<Headers, "get">) {
   if (!localAccountsEnabled()) return null;
   const host = request.get("host");
   const forwardedHost = request.get("x-forwarded-host");
   if (!host) return null;
-  if (process.env.MERGEONE_DEV_QUICK_LOGIN === "1") {
-    return loopbackHost.test(host) && (!forwardedHost || forwardedHost === host) ? `http://${host}` : null;
+  if (process.env.MERGEONE_DEV_QUICK_LOGIN === "1" && loopbackHost.test(host) && (!forwardedHost || forwardedHost === host)) {
+    return `http://${host}`;
   }
   return declaredProxyOrigin(request, quickLoginProxyOrigins());
 }

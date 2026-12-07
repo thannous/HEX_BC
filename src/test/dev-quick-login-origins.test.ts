@@ -65,20 +65,20 @@ describe("test-account buttons behind an HTTPS proxy", () => {
     });
   });
 
-  it("hands the opted-in proxy origin to the server, and only it", async () => {
+  it("hands the opted-in proxy origin to the server, and only it, with loopback kept open", async () => {
     const result = await start({
       MERGEONE_DEV_HTTPS_ORIGINS: `${proxyOrigin},https://other.dev.test`,
       MERGEONE_DEV_QUICK_LOGIN_ORIGINS: "https://MergeOne.dev.test/",
     });
     expect(nextEnvironment(result.stdout)).toEqual({
-      MERGEONE_DEV_QUICK_LOGIN: "0",
+      MERGEONE_DEV_QUICK_LOGIN: "1",
       MERGEONE_DEV_QUICK_LOGIN_ORIGINS: proxyOrigin,
       NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS: `${proxyOrigin},https://other.dev.test`,
     });
   });
 
   it("says at start-up which origin signs in without a password, and nothing without the opt-in", async () => {
-    expect((await start(optedIn)).stdout).toContain(`Test accounts sign in without a password on: ${proxyOrigin}`);
+    expect((await start(optedIn)).stdout).toContain(`Test accounts sign in without a password on: loopback, ${proxyOrigin}`);
     expect((await start({ MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigin })).stdout).not.toContain("without a password");
   });
 

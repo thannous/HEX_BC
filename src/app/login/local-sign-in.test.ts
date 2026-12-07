@@ -162,6 +162,25 @@ describe("local test account sign-in", () => {
       expectNoCredentialsRead();
     });
 
+    describe("with loopback opened by the same launch", () => {
+      beforeEach(() => vi.stubEnv("MERGEONE_DEV_QUICK_LOGIN", "1"));
+
+      it("signs in on loopback and on the opted-in origin", async () => {
+        const signIn = acceptSignIn();
+        expect(await showsLocalAccounts(loopback())).toBe(true);
+        expect(await signInAsLocalAccount("engineer")).toBe(true);
+        expect(await showsLocalAccounts(proxied())).toBe(true);
+        expect(await signInAsLocalAccount("viewer")).toBe(true);
+        expect(signIn).toHaveBeenCalledTimes(2);
+      });
+
+      it("still refuses a loopback host forwarded under another name", async () => {
+        expect(await showsLocalAccounts(loopback({ "x-forwarded-host": "tunnel.example.test" }))).toBe(false);
+        expect(await signInAsLocalAccount("admin")).toBe(false);
+        expectNoCredentialsRead();
+      });
+    });
+
     it("stays closed on a proxied launch without the opt-in", async () => {
       vi.stubEnv("MERGEONE_DEV_QUICK_LOGIN_ORIGINS", "");
       expect(await signInAsLocalAccount("admin")).toBe(false);

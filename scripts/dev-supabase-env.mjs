@@ -156,7 +156,9 @@ export function supabaseDevEnvironment(mode, hostnames, environment) {
   }
   return {
     MERGEONE_DEV_SUPABASE_TARGET: mode,
-    MERGEONE_DEV_QUICK_LOGIN: !hosted && !proxyOrigins.length && environment.E2E_ARMY !== "1" && hostnames.every(isLoopback) ? "1" : "0",
+    // Opting a proxy origin in opens loopback too: a browser on this machine reaches Next directly.
+    MERGEONE_DEV_QUICK_LOGIN: !hosted && (!proxyOrigins.length || quickProxyOrigins.length > 0) &&
+      environment.E2E_ARMY !== "1" && hostnames.every(isLoopback) ? "1" : "0",
     // Always set, even empty, so neither the shell nor a .env file opts a proxy origin in unchecked.
     MERGEONE_DEV_QUICK_LOGIN_ORIGINS: quickProxyOrigins.join(","),
     NEXT_PUBLIC_MERGEONE_DEV_HTTPS_ORIGINS: proxyOrigins.join(","),
