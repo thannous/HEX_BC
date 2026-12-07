@@ -93,15 +93,53 @@ armyTest(
     await screen.getByLabel("Interface language", { exact: true }).selectOption({ value: "es" });
     await expect(screen.getByRole("heading", "Catálogo", { exact: true })).toBeVisible();
     await browser.keyboard.press("Escape");
-    const footerFits = () => browser.evaluate(() => {
+    const footerIssues = (checkPageWidth: boolean) => browser.evaluate((checkPageWidth) => {
       const footer = [...document.querySelectorAll("footer")].find((item) => item.querySelector('[role="note"]'));
       const controls = footer ? [...footer.querySelectorAll("button")] : [];
-      return controls.length >= 2 && controls.every((control) => {
+      const issues: string[] = [];
+      if (controls.length < 2) issues.push("Missing footer controls");
+      for (const control of controls) {
         const bounds = control.getBoundingClientRect();
-        return bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth;
-      }) && document.documentElement.scrollWidth <= innerWidth;
+        if (!bounds.width || bounds.left < 0 || bounds.right > innerWidth + 1) issues.push("Offscreen: " + control.textContent);
+        const words = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
+        for (let word = words.nextNode(); word; word = words.nextNode()) {
+          if (!word.textContent?.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(word);
+          if ([...range.getClientRects()].some((rect) => rect.top < bounds.top - 1 || rect.bottom > bounds.bottom + 1))
+            issues.push("Clipped: " + word.textContent);
+        }
+      }
+      if (checkPageWidth && document.documentElement.scrollWidth > innerWidth + 1) {
+        const overflowing = [...document.querySelectorAll("main *")].filter((element) => {
+          const box = element.getBoundingClientRect();
+          return box.width > 0 && box.right > innerWidth + 1;
+        }).slice(0, 6).map((element) => element.tagName + "." + (element.getAttribute("class") ?? ""));
+        issues.push("Page width " + document.documentElement.scrollWidth + "/" + innerWidth + " " + overflowing.join(", "));
+      }
+      return issues;
+    }, checkPageWidth);
+    await expect.poll(() => footerIssues(true)).toEqual([]);
+    await expect(screen.getByRole("heading", "Añadir un artículo", { exact: true })).toBeVisible();
+    await screen.getByRole("button", "Abrir el menú principal", { exact: true }).click();
+    await screen.getByLabel("Idioma de la interfaz", { exact: true }).selectOption({ value: "ja" });
+    await expect.poll(() => browser.evaluate(() => document.documentElement.lang)).toBe("ja");
+    await browser.keyboard.press("Escape");
+    await expect(screen.getByRole("button", "デスクトップエージェント", { exact: true })).toBeVisible();
+    const originalSize = await browser.evaluate(() => {
+      const root = document.documentElement;
+      const before = root.style.fontSize;
+      root.style.fontSize = "200%";
+      return before;
     });
-    await expect.poll(footerFits).toBe(true);
+    try {
+      await expect.poll(() => footerIssues(false)).toEqual([]);
+    } finally {
+      await browser.evaluate((before) => { document.documentElement.style.fontSize = before; }, originalSize);
+    }
+    await screen.getByRole("button", "メインメニューを開く", { exact: true }).click();
+    await screen.getByLabel("表示言語", { exact: true }).selectOption({ value: "es" });
+    await expect(screen.getByRole("heading", "Catálogo", { exact: true })).toBeVisible();
     await browser.setViewport(desktop);
     await app.open("/dashboard/estimates/assemblies");
     await screen.getByRole("searchbox").fill(army.runPrefix + "-sin-coincidencias");

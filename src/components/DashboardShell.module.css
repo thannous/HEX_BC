@@ -641,8 +641,11 @@
     max-inline-size: 100%;
     gap: var(--space-1) var(--space-2);
   }
-  .statusEnd > button {
+  .statusBar .statusEnd > button {
+    block-size: auto;
+    min-block-size: 1.75rem;
     max-inline-size: 100%;
+    padding-block: var(--space-1);
     white-space: normal;
   }
 }
