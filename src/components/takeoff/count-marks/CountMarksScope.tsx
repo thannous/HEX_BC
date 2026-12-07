@@ -1,27 +1,17 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
-import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
-import { useWorkspacePanelState, type WorkspacePanelState } from "@/components/workspace";
-import { isRightRefusal, useCompletions, type Completion, type CompletionTarget } from "@/components/takeoff/item-detail/useCompletions";
+import { useWorkspacePanelState } from "@/components/workspace";
+import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
-import {
-  TAKEOFF_COUNT_MARK_EDIT_REFUSALS,
-  type TakeoffCountMark,
-  type TakeoffCountMarkGesture,
-  type TakeoffCountMarkRemovalReason,
-  type TakeoffCountMarkSummary,
-  type TakeoffCountPageGeometry,
-} from "@/lib/takeoff/count-marks";
+import type { TakeoffCountMarkRemovalReason, TakeoffCountPageGeometry } from "@/lib/takeoff/count-marks";
 import { createCountMarksReader, type CountMarksReader } from "@/lib/takeoff/count-marks-client";
 import {
   ChangingMarksError,
   isChanging,
-  isReadRefusal,
   readCountMarkLots,
-  readNamedRetained,
   readSession,
   refusalSentence,
   storeSession,
@@ -32,7 +22,6 @@ import {
   countMarksEditRequestSchema,
   TAKEOFF_COUNT_MARKS_PLAN_SENT_MESSAGE,
   TAKEOFF_COUNT_MARKS_READ_CHANGING_MESSAGE,
-  type CountMarksView,
 } from "@/lib/takeoff/count-marks-contracts";
 import {
   COUNT_MARK_SHOWN_STATE_LABELS,
@@ -44,18 +33,13 @@ import {
   draftAdd,
   draftCommand,
   draftDecide,
-  draftDistinct,
   draftCommandEntries,
   draftMarkId,
   draftMove,
   draftReattribute,
   draftRemove,
-  draftSameAs,
-  draftVerify,
-  draftWithout,
   emptyCountMarkDraft,
   isDraftMarkId,
-  rebaseCountMarkDraft,
   retainedNeighbours,
   sameCountPage,
   shownCountMarks,
@@ -66,12 +50,32 @@ import {
   type CountMarkPageSize,
   type CountMarkPoint,
   type CountMarkShown,
-  type CountMarkShownState,
-  type CountRegion,
 } from "@/lib/takeoff/count-marks-view";
-import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
 
-import { IN_FLIGHT_NOTICE, NOTHING_IN_FRAME_NOTICE, PAGE_NOT_DRAWN_NOTICE, PAGE_NOT_SHOWN_NOTICE, UNSAVED_REATTRIBUTION_NOTICE } from "./countMarksNotices";
+import {
+  CountMarksContext,
+  newKey,
+  removedOf,
+  UNDECIDED_STATES,
+  type CountMarkNeighbour,
+  type CountMarksAnswer,
+  type CountMarksContextValue,
+  type CountMarksDialog,
+  type CountMarksMode,
+  type CountMarksPlanFrame,
+  type CountMarksQuestion,
+  type CountMarksRefusedQuestion,
+  type CountMarksStatus,
+  type CountMarksTarget,
+  type Removed,
+  type Session,
+} from "./countMarksContext";
+import { IN_FLIGHT_NOTICE, NOTHING_IN_FRAME_NOTICE, UNSAVED_REATTRIBUTION_NOTICE } from "./countMarksNotices";
+import { useCountMarksPageVerification } from "./useCountMarksPageVerification";
+import { useCountMarksRefusals } from "./useCountMarksRefusals";
+import { useCountMarksRemoved } from "./useCountMarksRemoved";
+import { useCountMarksSaveRecovery } from "./useCountMarksSaveRecovery";
+import { useCountMarksSessionEntries } from "./useCountMarksSessionEntries";
 
 /**
  * The counted marks of the answer the detail of an item shows (lot 5): one state for the layer on the plan, the
@@ -91,153 +95,19 @@ import { IN_FLIGHT_NOTICE, NOTHING_IN_FRAME_NOTICE, PAGE_NOT_DRAWN_NOTICE, PAGE_
  *   shown only while it is still that, a failure as a success.
  */
 
-/** The states a member still decides on a page before declaring it verified. */
-const UNDECIDED_STATES: readonly string[] = ["proposed", "to_attribute"];
-
-export type CountMarksAnswer = {
-  answerId: string;
-  jobId: string;
-  /** The pages the answer's reading covered (searched and unreadable): the only pages it has marks on. */
-  scopePages: readonly number[];
-};
-
-export type CountMarksTarget = { answerId: string; itemId: string; label: string;
-  /** The pages the destination's answer read: a mark goes to it only from one of them (the command checks it). */
-  scopePages: number[] };
-
-/** What the plan shows of the page now: its size at scale 1 and its geometry, and how to bring a point to the centre. */
-export type CountMarksPlanFrame = {
-  page: number;
-  size: CountMarkPageSize;
-  geometry: { viewBox: readonly [number, number, number, number]; rotation: PdfPageRotation; userUnit: number } | null;
-  centre: (point: CountMarkPoint) => void;
-  /** The part of the page the frame shows, normalised: where a mark placed by the keyboard starts; null when none is. */
-  visible: CountRegion | null;
-  /** Whether the sheet of this page is drawn (its render completed): a page is verified on its sheet only. */
-  painted: boolean;
-  drawing?: ItemDetailPageFrame["drawing"];
-  fittedByUser?: boolean;
-};
-
-export type CountMarksMode =
-  | { kind: "idle" }
-  | { kind: "add"; point: CountMarkPoint }
-  | { kind: "move"; markId: string; point: CountMarkPoint };
-
-/** The member's word asked before a gesture is put in the session: never decided by the screen. */
-export type CountMarksQuestion = {
-  kind: "add" | "move" | "retain" | "restore";
-  /** The mark the gesture is on; null for an add. */
-  mark: CountMarkShown | null;
-  point: CountMarkPoint;
-  neighbours: CountMarkShown[];
-};
-
-/**
- * A gesture of the session the database refused beside retained marks it named (a possible duplicate): the member says,
- * about each, whether it is the same object or a distinct one. twins: marks the database knows; additions: marks added in
- * the session (by their key).
- */
-export type CountMarksRefusedQuestion = { entryId: string; op: TakeoffCountMarkGesture["op"]; twins: string[]; additions: string[];
-  /** The answer the twins are retained for: the shown one, or a reattribution's target (its marks are read for them). */
-  answerId: string;
-  /** The refused gesture's page: the twins are on it. */
-  page: number };
-
-/** A retained mark a refusal named, read for its question: where it is, on which page. */
-export type CountMarkNeighbour = CountMarkPoint & { page: number };
-
-export type CountMarksStatus = "none" | "outside" | "loading" | "ready" | "refused" | "error" | "changing" | "sent-changed";
-
-/** The dialog a gesture opens, from the list or the plan: the reason of a removal, the item a mark is given to. */
-export type CountMarksDialog = { kind: "remove" | "reattribute"; markId: string } | null;
-
-type Session = { viewerId: string; draft: CountMarkDraft };
-
-/** The removed marks of the page, read at one revision (the page's). */
-type Removed = { marks: TakeoffCountMark[]; total: number; nextAfter: string | null; revision: number };
-const removedOf = (read: CountMarksView): Removed => ({ marks: read.marks, total: read.total, nextAfter: read.nextAfter,
-  revision: read.revision });
-
-export type CountMarksContextValue = {
-  status: CountMarksStatus;
-  answer: CountMarksAnswer | null;
-  page: number;
-  loaded: Loaded | null;
-  reloading: boolean;
-  readFailed: boolean;
-  shown: CountMarkShown[];
-  removed: Removed | null;
-  refusedQuestion: CountMarksRefusedQuestion | null;
-  /** The retained marks a refusal named that the page shown does not hold (another page, a reattribution's target). */
-  refusedNeighbours: Record<string, CountMarkNeighbour>;
-  /** Brings a point of a page to the centre, that page's sheet shown first when it is another one. */
-  centreOn: (page: number, point: CountMarkPoint) => void;
-  answerRefused: (answer: { object: "same"; sameAs: string } | { object: "distinct" } | "cancel") => void;
-  /** The gestures being sent: they are changed once the save ends. */
-  inFlight: ReadonlySet<string>;
-  loadMoreRemoved: () => void;
-  retry: () => void;
-  draft: CountMarkDraft | null;
-  staleEntries: Set<string>;
-  askWords: boolean;
-  activeId: string | null;
-  mode: CountMarksMode;
-  question: CountMarksQuestion | null;
-  notice: string;
-  announcement: string;
-  saving: boolean;
-  canEdit: boolean;
-  /** Why the marks cannot be pointed on this page drawing (other bytes than those recorded), or null. */
-  pointingBlocked: string | null;
-  planFrame: CountMarksPlanFrame | null;
-  itemLabels: Record<string, string>;
-  targets: CountMarksTarget[];
-  historyVersion: number;
-  pageSize: CountMarkPageSize | null;
-  summary: TakeoffCountMarkSummary | null;
-  reader: CountMarksReader;
-  dialog: CountMarksDialog;
-  panel: WorkspacePanelState; // The marks' panel's choice: every ask to open it ends a fold of the frame.
-  openDialog: (kind: "remove" | "reattribute", markId?: string | null) => void;
-  closeDialog: () => void;
-  /** A refused read met elsewhere (the history): everything is withdrawn. Returns whether it was one. */
-  refuse: (error: unknown) => boolean;
-  setPlanFrame: (frame: CountMarksPlanFrame | null) => void;
-  select: (markId: string | null, options?: { centre?: boolean; announce?: boolean }) => void;
-  step: (step: -1 | 1 | "first" | "last") => void;
-  startAdd: () => void;
-  startMove: (markId?: string | null) => void;
-  movePointer: (point: CountMarkPoint) => void;
-  place: (point?: CountMarkPoint) => void;
-  cancelMode: () => void;
-  answerQuestion: (word: CountMarkObjectAnswer | "cancel") => void;
-  remove: (markId: string, reason: TakeoffCountMarkRemovalReason, note: string | null) => void;
-  removeLegendMarks: (markIds: readonly string[]) => boolean;
-  decide: (op: "retain" | "restore", markId?: string | null) => void;
-  reattribute: (markId: string, target: CountMarksTarget) => Promise<void>;
-  verifyPage: () => void;
-  withoutEntry: (id: string) => boolean;
-  giveDistinct: (id: string) => void;
-  save: () => Promise<void>;
-  discard: () => void;
-  loadMore: () => void;
-  showRemoved: (show: boolean) => void;
-  dismissNotice: () => void;
-  /** The screen's completions (the detail's rule): what started for this answer, and the screen it belongs to. */
-  start: (target: CompletionTarget) => Completion;
-  screen: string;
-  /** Reads the screen again (a read of it met a later revision): the gestures kept, the member told. */
-  readAgain: () => void;
-};
-
-const CountMarksContext = createContext<CountMarksContextValue | null>(null);
-
-export function useCountMarks() {
-  return useContext(CountMarksContext);
-}
-
-const newKey = () => crypto.randomUUID();
+export {
+  useCountMarks,
+  type CountMarkNeighbour,
+  type CountMarksAnswer,
+  type CountMarksContextValue,
+  type CountMarksDialog,
+  type CountMarksMode,
+  type CountMarksPlanFrame,
+  type CountMarksQuestion,
+  type CountMarksRefusedQuestion,
+  type CountMarksStatus,
+  type CountMarksTarget,
+} from "./countMarksContext";
 
 export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiven, reader: given, onSaved, readOnly = false, revisionVersion, sentRevision,
   onRefused, showPage, symbolSearchItemId, defaultPanelOpen = true, children }: {
@@ -344,37 +214,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     setQuestion(null);
     setDialog(null);
   }, []);
-  // A refusal of the member's right withdraws the marks and the screen that owns them (the detail), with its data and
-  // its decisions: never the marks alone.
-  const onRefusedRef = useRef(onRefused);
-  useLayoutEffect(() => {
-    onRefusedRef.current = onRefused;
-  });
-  const withdrawForRight = useCallback((error: unknown) => {
-    withdraw();
-    onRefusedRef.current?.(error);
-  }, [withdraw]);
-  const refuse = useCallback((error: unknown) => {
-    if (!isReadRefusal(error)) return false;
-    if (isRightRefusal(error)) withdrawForRight(error);
-    else withdraw();
-    return true;
-  }, [withdraw, withdrawForRight]);
-  /**
-   * A refused read or command that ended later: a refusal of the member's right (401, 403) withdraws the marks at once
-   * while this is still the screen that started it, whatever answer is shown now; a refusal for an answer gone (404)
-   * only while that answer is shown. Either is then settled (a refusal for a previous screen stays discarded); any
-   * other failure is the caller's, told only while what started it is shown.
-   */
-  const refusedBy = useCallback((error: unknown, done: Completion) => {
-    if (isRightRefusal(error)) {
-      if (done.ownScreen()) withdrawForRight(error);
-      return true;
-    }
-    if (!isReadRefusal(error)) return false;
-    if (done.current()) withdraw();
-    return true;
-  }, [withdraw, withdrawForRight]);
+  const { withdrawForRight, refuse, refusedBy } = useCountMarksRefusals({ withdraw, onRefused });
 
   const readLots = useCallback((target: { answerId: string; page: number }, from: Loaded | null) =>
     readCountMarkLots(reader, target, from, symbolSearchItemId, sentRevision === undefined ? undefined : ["retained"]), [reader, sentRevision, symbolSearchItemId]);
@@ -795,61 +635,8 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     }
   }, [answerId, markOf, page, reader, refuseGesture, screen, start, updateDraft, withdrawForRight]);
 
-  /**
-   * How many marks of a page the session leaves to decide, as the command will judge it: the server's count for that page
-   * at the revision read (its summary lists every page of the scope), or for the page shown with all its lots read, its
-   * marks; then each mark the session's gestures on that page take from its first state to its last. null when it
-   * cannot be told (the page shown with lots still to read, or another page the summary does not list).
-   */
-  const undecidedOn = useCallback((value: CountMarkDraft | null, onPage: number): number | null => {
-    if (!current) return null;
-    const facts = current.view.summary.pages.find((entry) => entry.page === onPage);
-    const base = facts ? facts.proposed + facts.toAttribute
-      : onPage === page && !current.nextAfter ? current.marks.filter((mark) => UNDECIDED_STATES.includes(mark.state)).length : null;
-    if (base === null) return null;
-    const first = new Map<string, CountMarkShownState | null>();
-    const last = new Map<string, CountMarkShownState>();
-    for (const entry of value?.entries ?? []) {
-      if (entry.page !== onPage || !entry.markId || entry.gesture.op === "verify") continue;
-      if (!first.has(entry.markId)) first.set(entry.markId, entry.from);
-      last.set(entry.markId, entry.to);
-    }
-    let left = base;
-    for (const [markId, from] of first) {
-      left += (UNDECIDED_STATES.includes(last.get(markId)!) ? 1 : 0) - (from !== null && UNDECIDED_STATES.includes(from) ? 1 : 0);
-    }
-    return left;
-  }, [current, page]);
-
-  const verifyPage = useCallback(() => {
-    if (refuseGesture()) return;
-    if (!drawn || pointingBlocked) {
-      setNotice(pointingBlocked ?? PAGE_NOT_SHOWN_NOTICE);
-      return;
-    }
-    // Its sheet drawn: a size known and a render still pending is not a page seen.
-    if (!drawn.painted) {
-      setNotice(PAGE_NOT_DRAWN_NOTICE);
-      return;
-    }
-    // Every mark of the page counts, those beyond the lots read included (the server's count of the page).
-    const left = undecidedOn(draft, page);
-    if (left === null) {
-      setNotice("La page a d’autres repères à lire : chargez la suite avant de la déclarer vérifiée.");
-      return;
-    }
-    const undecided = shown.filter((mark) => mark.state === "proposed" || mark.state === "to_attribute");
-    if (left > 0 || undecided.length) {
-      // A removed mark restored to a proposal in this session is one of them: say so, it is not on the page as read.
-      setNotice(undecided.some((mark) => mark.unsaved && draft?.entries.some((entry) => entry.markId === mark.markId
-        && entry.gesture.op === "restore"))
-        ? "Un repère rétabli reste à décider sur cette page : retenez-le ou retirez-le avant de la déclarer vérifiée."
-        : TAKEOFF_COUNT_MARK_EDIT_REFUSALS.TAKEOFF_MARKS_UNDECIDED);
-      return;
-    }
-    updateDraft((value) => draftVerify(value, { id: newKey(), page }, newKey()));
-    setAnnouncement(`Page ${page} déclarée vérifiée, non enregistrée.`);
-  }, [draft, drawn, page, pointingBlocked, refuseGesture, shown, undecidedOn, updateDraft]);
+  const { undecidedOn, verifyPage } = useCountMarksPageVerification({ current, page, draft, drawn, pointingBlocked, shown,
+    refuseGesture, updateDraft, setNotice, setAnnouncement });
 
   const openDialog = useCallback((kind: "remove" | "reattribute", markId?: string | null) => {
     if (refuseGesture()) return;
@@ -903,133 +690,11 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     });
   }, [activeId, answerId, destinations, markOf, page, reader, refuseGesture, refusedBy, screen, start]);
 
-  const withoutEntry = useCallback((id: string) => {
-    if (inFlightRef.current.has(id)) {
-      setNotice(IN_FLIGHT_NOTICE);
-      return false;
-    }
-    // Undone, a gesture made on an undecided mark leaves it undecided again: its page's pending verification goes with
-    // it (the command would refuse the whole batch), and the member is told.
-    const value = sessionRef.current?.draft ?? null;
-    const entry = value?.entries.find((candidate) => candidate.id === id);
-    if (!entry || !value) return false;
-    const verification = entry.gesture.op !== "verify"
-      ? value.entries.find((candidate) => candidate.gesture.op === "verify" && candidate.page === entry.page) : undefined;
-    // Only when the page really is undecided once the gesture is undone (a later gesture may still decide its mark); when
-    // that cannot be told, when the undone gesture had decided an undecided mark.
-    const after = verification ? draftWithout(value, id, "") : null;
-    const left = after ? undecidedOn(after, entry.page) : null;
-    const goes = Boolean(verification && (left !== null ? left > 0
-      : entry.from !== null && UNDECIDED_STATES.includes(entry.from)));
-    const undone = updateDraft((draftValue) => {
-      const next = draftWithout(draftValue, id, newKey());
-      return goes && verification ? draftWithout(next, verification.id, newKey()) : next;
-    });
-    if (undone && goes) {
-      setNotice(`La déclaration de la page ${entry.page} vérifiée est retirée : un repère y redevient à décider.`);
-    }
-    return undone;
-  }, [undecidedOn, updateDraft]);
-  const giveDistinct = useCallback((id: string) => {
-    if (inFlightRef.current.has(id)) {
-      setNotice(IN_FLIGHT_NOTICE);
-      return;
-    }
-    updateDraft((value) => draftDistinct(value, id, newKey()));
-  }, [updateDraft]);
+  const { withoutEntry, giveDistinct, answerRefused, discard } = useCountMarksSessionEntries({ answerId, current, refusedQuestion,
+    setRefusedQuestion, setAskWords, setNotice, undecidedOn, updateDraft, sessionRef, inFlightRef, savingRef });
 
-  /** The member's word on a gesture the database refused beside retained marks it named. */
-  const answerRefused = useCallback((word: { object: "same"; sameAs: string } | { object: "distinct" } | "cancel") => {
-    const asked = refusedQuestion;
-    setRefusedQuestion(null);
-    if (!asked || word === "cancel") return;
-    let noted = true;
-    if (word.object === "distinct") giveDistinct(asked.entryId);
-    else if (isDraftMarkId(word.sameAs)) {
-      // The same object as an addition of the session: the addition is withdrawn, the gesture goes as it was.
-      const addition = word.sameAs.slice("draft:".length);
-      noted = updateDraft((value) => draftWithout(value, addition, newKey()));
-    } else if (asked.op === "retain" || asked.op === "restore") {
-      noted = updateDraft((value) => draftSameAs(value, asked.entryId, word.sameAs, newKey()));
-    } else {
-      // An addition, a move or a reattribution onto an object already retained: the gesture is withdrawn.
-      withoutEntry(asked.entryId);
-    }
-    if (noted) setNotice("Votre réponse est notée : enregistrez de nouveau.");
-  }, [giveDistinct, refusedQuestion, updateDraft, withoutEntry]);
-
-  const discard = useCallback(() => {
-    if (!answerId || !current || savingRef.current) return;
-    updateDraft(() => emptyCountMarkDraft(answerId, current.view.revision, newKey()), { discard: true });
-    setAskWords(false);
-    setNotice("Modifications abandonnées.");
-  }, [answerId, current, updateDraft]);
-
-  /** The session made again on what was read since: this answer's revision and the others' as the command needs them. */
-  const rebase = useCallback(async (next: Loaded, done: Completion) => {
-    const value = sessionRef.current?.draft;
-    if (!value || value.answerId !== next.answerId) return;
-    const named = [...new Set(value.entries.flatMap((entry) => Object.keys(entry.others)))];
-    const revisions: Record<string, number> = {};
-    for (const mark of next.marks) for (const other of mark.others) revisions[other.answerId] = other.revision;
-    for (const other of named.filter((answer) => revisions[answer] === undefined)) {
-      const entry = value.entries.find((candidate) => other in candidate.others);
-      try {
-        revisions[other] = (await reader.readPage({ answerId: other, page: entry?.page ?? next.page, limit: 1 })).revision;
-      } catch (error) {
-        // A refusal of the member's right reaches the screen that owns the marks; any other failure leaves that answer
-        // unread: the command names it as before and refuses it if it changed.
-        if (isRightRefusal(error)) {
-          if (done.ownScreen()) withdrawForRight(error);
-          return;
-        }
-      }
-    }
-    if (!done.current()) return;
-    updateDraft((draftValue) => rebaseCountMarkDraft(draftValue, { revision: next.view.revision, others: revisions }, newKey()),
-      { bySave: true });
-  }, [reader, updateDraft, withdrawForRight]);
-
-  /**
-   * The page's next lots until every mark a refusal named is loaded (or the page ends), so that the member sees each one
-   * before answering about it.
-   */
-  const loadNamed = useCallback(async (markIds: readonly string[], done: Completion, of: string, on: number) => {
-    try {
-      if (of !== loadedRef.current?.answerId || on !== loadedRef.current.page) {
-        // The retained marks of another answer (a reattribution's target), or of another page than the one shown: read on
-        // the refused gesture's page at one revision, else the member is told the marks are changing.
-        const found = await readNamedRetained(reader, { answerId: of, page: on, markIds }, done.current);
-        if (found === "gone") return;
-        if (found) setRefusedNeighbours(found);
-        else setNotice(TAKEOFF_COUNT_MARKS_READ_CHANGING_MESSAGE);
-        return;
-      }
-      let value = loadedRef.current;
-      const missing = (loaded: Loaded) => markIds.some((markId) => !loaded.marks.some((mark) => mark.markId === markId));
-      while (value && value.nextAfter && missing(value) && done.current()) {
-        const previous: Loaded = value;
-        const next = await readLots({ answerId: previous.answerId, page: previous.page }, previous);
-        if (!done.current()) return;
-        if (next.view.revision !== previous.view.revision) {
-          // Read at another revision: the screen is read again, its removed marks included.
-          await reload({ say: true });
-          return;
-        }
-        loadedRef.current = next;
-        setLoaded(next);
-        value = next;
-      }
-    } catch (error) {
-      // Another answer's page refused is not this one's: there, only a refusal of the member's right withdraws the marks.
-      if (isRightRefusal(error)) {
-        if (done.ownScreen()) withdrawForRight(error);
-        return;
-      }
-      if (of === loadedRef.current?.answerId && refusedBy(error, done)) return;
-      if (done.current()) setNotice("Les repères nommés par l’enregistrement n’ont pas pu être lus.");
-    }
-  }, [readLots, reader, refusedBy, reload, withdrawForRight]);
+  const { rebase, loadNamed } = useCountMarksSaveRecovery({ reader, readLots, reload, refusedBy, withdrawForRight, updateDraft,
+    sessionRef, loadedRef, setLoaded, setNotice, setRefusedNeighbours });
 
   /** A point of a page brought to the centre: that page's sheet shown first when it is another one. */
   const centreOn = useCallback((onPage: number, point: CountMarkPoint) => {
@@ -1198,50 +863,8 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     });
   }, [answerId, current, page, readApplied, readLots, readStarted, refusedBy, reload, screen, start]);
 
-  const showRemoved = useCallback((show: boolean) => {
-    setWantRemoved(show);
-    wantRemovedRef.current = show;
-    if (!show || !answerId || !inScope) {
-      setRemoved(null);
-      return;
-    }
-    const done = start({ screen, item: answerId, reading: String(page) });
-    reader.readPage({ answerId, page, states: ["removed"] }).then((read) => {
-      if (!done.current() || !wantRemovedRef.current) return;
-      // Read at another revision than the page shown: both are read again, at one.
-      if (read.revision !== loadedRef.current?.view.revision) {
-        readAgain();
-        return;
-      }
-      setRemoved(removedOf(read));
-    }).catch((error: unknown) => {
-      if (refusedBy(error, done) || !done.current()) return;
-      setNotice("Les repères retirés n’ont pas pu être lus.");
-    });
-  }, [answerId, inScope, page, readAgain, reader, refusedBy, screen, start]);
-
-  /** The next lot of the removed marks, after the last one read, to the last cursor; one read per cursor. */
-  const removedCursor = useRef<string | null>(null);
-  const loadMoreRemoved = useCallback(() => {
-    const cursor = removed?.nextAfter;
-    if (!cursor || !answerId || removedCursor.current === cursor) return;
-    removedCursor.current = cursor;
-    const done = start({ screen, item: answerId, reading: String(page) });
-    reader.readPage({ answerId, page, states: ["removed"], after: cursor }).then((read) => {
-      if (!done.current()) return;
-      if (read.revision !== loadedRef.current?.view.revision) {
-        readAgain();
-        return;
-      }
-      setRemoved((value) => (value && value.nextAfter === cursor ? { marks: [...value.marks, ...read.marks], total: read.total,
-        nextAfter: read.nextAfter, revision: read.revision } : value));
-    }).catch((error: unknown) => {
-      if (refusedBy(error, done) || !done.current()) return;
-      setNotice("La suite des repères retirés n’a pas pu être lue.");
-    }).finally(() => {
-      if (removedCursor.current === cursor) removedCursor.current = null;
-    });
-  }, [answerId, page, readAgain, reader, refusedBy, removed?.nextAfter, screen, start]);
+  const { showRemoved, loadMoreRemoved } = useCountMarksRemoved({ answerId, inScope, page, removed, reader, screen, start,
+    refusedBy, readAgain, setRemoved, setWantRemoved, setNotice, wantRemovedRef, loadedRef });
 
   // The destinations the command accepts for a mark of this page: an answer that read it.
   const shownTargets = useMemo(() => (answerId && destinations[answerId]

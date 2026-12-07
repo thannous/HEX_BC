@@ -106,7 +106,6 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     expect(before.find(line => line.id === quote.line)).toMatchObject({ quantity: 12, title: collars });
     const startedAt = performance.now();
     await app.open("/dashboard");
-    await waitForHydration(browser);
     const dossierHref = `/dashboard/affaires/${affaire.projectId}`;
     await ui.locator(`main a[href="${dossierHref}"]`).first().click();
     await expect(browser).toHaveURL(dossierHref);
@@ -643,7 +642,6 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await browser.unroute(traceRoute);
     expect(validation).toMatchObject({ reason });
     await browser.reload();
-    await waitForHydration(browser);
     await ready();
     await expect(inspector).toBeHidden();
     // A reload is a new visit: the panels open again as the width has them.
@@ -742,7 +740,6 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
 
     await querySql(`update public.tenant_memberships set role = 'viewer' where user_id = '${owner.userId}' and tenant_id = '${owner.tenantId}';`);
     await browser.reload();
-    await waitForHydration(browser);
     await openWorkshop.click();
     await expect(viewer.getByRole("button", "Ajuster", { exact: true })).toBeVisible();
     await expect(follow).toBeDisabled();
@@ -786,7 +783,6 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     const missingRoute = `**/api/takeoff/jobs/${missingJob}/vector-pages`;
     await browser.setViewport({ width: 1440, height: 960 });
     await app.open(`/dashboard/affaires/${affaire.projectId}/takeoff`);
-    await waitForHydration(browser);
     await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
     await expect(browser).toHaveURL(/revue=affaire/);
     const pins = screen.getByRole("button", "Postes", { exact: true });
@@ -918,7 +914,6 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     expect(before.find(line => line.id === quote.line)).toMatchObject({ title: collars, quantity: 12 });
     await browser.setViewport({ width: 1440, height: 960 });
     await app.open(`/dashboard/affaires/${affaire.projectId}/takeoff`);
-    await waitForHydration(browser);
     await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
     await expect(browser).toHaveURL(/revue=affaire/);
     const lot = screen.getByLabel("Lot", { exact: true });

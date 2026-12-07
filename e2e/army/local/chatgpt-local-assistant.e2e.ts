@@ -6,7 +6,8 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { PDFDocument } from "pdf-lib";
-import { afterAll, beforeAll, test } from "@e2e-dev/web";
+import { afterAll, beforeAll } from "@e2e-dev/web";
+import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect, secrets } from "e2e";
 
 import { buildAffaireIntakeStoragePath, createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
@@ -683,6 +684,9 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
       channel = new FakeChannel();
       iceGatheringState = "new";
       localDescription: { type: string; sdp: string } | null = null;
+      addTrack(track: { enabled: boolean }) {
+        (window as Window & { __assistantOutgoingTrack?: { enabled: boolean } }).__assistantOutgoingTrack = track;
+      }
       createDataChannel(label: string) {
         if (label !== "oai-events") throw new Error("Unexpected channel");
         return this.channel;
@@ -708,7 +712,10 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
       }
     }
     Object.defineProperty(window, "RTCPeerConnection", { value: FakePeer });
-    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => new MediaStream() });
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {
+      const track = { enabled: true, stop() {} };
+      return { getAudioTracks: () => [track], getTracks: () => [track] };
+    } });
   });
   const endpoint = "**/api/assistant/voice/session";
   const events = "**/api/assistant/voice/session?id=*";
@@ -779,7 +786,27 @@ if (!existsSync(liveProbePath)) test("ASSIST06 voice uses the current WebMCP pag
     await browser.setViewport({ width: 1280, height: 800 });
     await app.screenshot("assistant-chatbox-voice-1280");
     await browser.setViewport({ width: 390, height: 844 });
+    const microphoneEnabled = () => browser.evaluate(() =>
+      (window as Window & { __assistantOutgoingTrack?: { enabled: boolean } }).__assistantOutgoingTrack?.enabled ?? null);
+    await expect.poll(microphoneEnabled).toBe(true);
+    await assistant.getByRole("button", "Couper le micro", { exact: true }).click();
+    await expect(assistant.getByText("Micro coupé", { exact: true })).toBeVisible();
+    await expect.poll(microphoneEnabled).toBe(false);
     await expect(assistant.getByRole("button", "Arrêter la voix", { exact: true })).toBeVisible();
+    await expect(conversation.getByText("L’écart est de 2 140,50 € HT.", { exact: true })).toBeVisible();
+    expect(stops).toBe(0);
+    expect(sources).toEqual(["personal_api_key"]);
+    await expect.poll(() => browser.evaluate(() => {
+      const controls = document.querySelectorAll('#mergeone-assistant button[aria-label="Réactiver le micro"], #mergeone-assistant button[aria-label="Arrêter la voix"]');
+      return controls.length === 2 && Array.from(controls).every((control) => {
+        const { left, right, width } = control.getBoundingClientRect();
+        return width > 0 && left >= 0 && right <= window.innerWidth;
+      });
+    })).toBe(true);
+    await app.screenshot("assistant-chatbox-microphone-muted-390");
+    await assistant.getByRole("button", "Réactiver le micro", { exact: true }).click();
+    await expect(assistant.getByText("À l’écoute", { exact: true })).toBeVisible();
+    await expect.poll(microphoneEnabled).toBe(true);
     await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await app.screenshot("assistant-chatbox-voice-390");
     await browser.setViewport({ width: 1280, height: 800 });

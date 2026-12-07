@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { AssistantWorkflow } from "./workflow-contract";
 import type { VoiceStart } from "./voice-contract";
-import { connectAssistantVoice, createVoiceDisplay, waitForVoiceIce, type VoiceView } from "./voice-client";
+import { connectAssistantVoice, createVoiceDisplay, waitForVoiceIce, type VoiceConnection, type VoiceView } from "./voice-client";
 
 class FakePeer extends EventTarget {
   iceGatheringState: RTCIceGatheringState = "gathering";
@@ -70,7 +70,12 @@ const input: VoiceStart = {
 
 async function connection(
   stopResponse = () => Response.json({ ok: true, data: { status: "closed" } }),
-  options?: { input?: VoiceStart; patch?: () => Promise<Response>; showWorkflow?(workflow: AssistantWorkflow): boolean },
+  options?: {
+    input?: VoiceStart;
+    patch?: () => Promise<Response>;
+    showWorkflow?(workflow: AssistantWorkflow): boolean;
+    beforeCapture?(voice: VoiceConnection): void;
+  },
 ) {
   const channel = new EventTarget();
   const events = new EventTarget();
@@ -78,9 +83,10 @@ async function connection(
   const trackStopped = vi.fn();
   const track = { enabled: true, stop: trackStopped };
   const peerClosed = vi.fn();
+  const initialTrackStates: boolean[] = [];
   class Peer extends FakePeer {
     createDataChannel() { return channel; }
-    addTrack() {}
+    addTrack(outgoing: typeof track) { initialTrackStates.push(outgoing.enabled); }
     createOffer() { return Promise.resolve({ type: "offer", sdp: "v=0 fixture" }); }
     setLocalDescription() { this.gathered(); return Promise.resolve(); }
     setRemoteDescription() {
@@ -104,13 +110,63 @@ async function connection(
   vi.stubGlobal("fetch", fetch);
   const change = vi.fn<(view: VoiceView) => void>();
   const voice = connectAssistantVoice(options?.input ?? input, { srcObject: null } as HTMLAudioElement, change, options?.showWorkflow);
+  options?.beforeCapture?.(voice);
   await vi.advanceTimersByTimeAsync(0);
   expect(change).toHaveBeenLastCalledWith(expect.objectContaining({ status: "listening" }));
-  return { ...voice, change, fetch, peerClosed, track, trackStopped, streamClosed,
+  return { ...voice, change, fetch, peerClosed, track, trackStopped, streamClosed, initialTrackStates,
     speak: (type: string) => channel.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ type, delta: "Parole" }) })),
     server: (data: object) => events.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(data) })),
   };
 }
+
+it("starts the outgoing track muted on request, keeps replies, then resumes it in the same session", async () => {
+  const voice = await connection(undefined, { beforeCapture: (voice) => voice.setMicrophoneMuted(true) });
+  expect(voice.initialTrackStates).toEqual([false]);
+  expect(voice.track.enabled).toBe(false);
+  voice.speak("session.output_transcript.delta");
+  expect(voice.change).toHaveBeenLastCalledWith(expect.objectContaining({
+    status: "speaking", microphoneMuted: true, transcript: "Parole",
+  }));
+  voice.setMicrophoneMuted(false);
+  expect(voice.track.enabled).toBe(true);
+  expect(voice.change).toHaveBeenLastCalledWith(expect.objectContaining({ microphoneMuted: false }));
+  expect(voice.fetch.mock.calls.map(([, request]) => request.method)).toEqual(["POST"]);
+
+  voice.setMicrophoneMuted(true);
+  voice.stop();
+  expect(voice.trackStopped).toHaveBeenCalledOnce();
+  expect(voice.peerClosed).toHaveBeenCalledOnce();
+  expect(voice.fetch).toHaveBeenLastCalledWith("/api/assistant/voice/session",
+    expect.objectContaining({ method: "DELETE", body: JSON.stringify({ id: "fixture-session" }) }));
+  await vi.advanceTimersByTimeAsync(0);
+});
+
+it("keeps the outgoing track off until manual mute and both page synchronizations are cleared", async () => {
+  const versionId = crypto.randomUUID();
+  const pending: Array<(response: Response) => void> = [];
+  const voice = await connection(undefined, {
+    input: { ...input, scope: { context: { kind: "estimate", versionId } }, takeoffItemId: crypto.randomUUID() },
+    patch: () => new Promise((resolve) => pending.push(resolve)),
+  });
+  voice.selectLine(crypto.randomUUID());
+  voice.selectTakeoffItem?.(crypto.randomUUID());
+  expect(pending).toHaveLength(2);
+  expect(voice.track.enabled).toBe(false);
+  voice.setMicrophoneMuted(true);
+  pending[0](Response.json({ ok: true }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(voice.track.enabled).toBe(false);
+  voice.setMicrophoneMuted(false);
+  expect(voice.track.enabled).toBe(false);
+  voice.setMicrophoneMuted(true);
+  pending[1](Response.json({ ok: true }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(voice.track.enabled).toBe(false);
+  voice.setMicrophoneMuted(false);
+  expect(voice.track.enabled).toBe(true);
+  voice.stop();
+  await vi.advanceTimersByTimeAsync(0);
+});
 
 it("closes the local peer and microphone at ten minutes while speech still resets silence", async () => {
   const voice = await connection();

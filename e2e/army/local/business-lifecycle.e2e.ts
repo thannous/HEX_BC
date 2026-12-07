@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { test, type Browser } from "@e2e-dev/web";
+import type { Browser } from "@e2e-dev/web";
+import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { credentials, expect, secrets, type App, type Screen } from "e2e";
 
 import type { EstimateApprovalSummary } from "../../../src/lib/estimates/approval-types";

@@ -71,6 +71,7 @@ export function AffaireHubHeader({
   onEditingChange,
   editPortalTarget,
   overview,
+  interlocutor = null,
 }: Readonly<{
   projectId: string;
   values: AffaireProjectDetailsValues;
@@ -81,8 +82,13 @@ export function AffaireHubHeader({
   onEditingChange: (editing: boolean) => void;
   editPortalTarget: HTMLElement | null;
   overview?: AffaireOverviewHead;
+  /** TI-768: « Prénom Nom », the interlocutor of the offers, said in every section when the affaire has one. */
+  interlocutor?: string | null;
 }>) {
-  const context = overview ? <OverviewStatusLine head={overview} /> : <span className="typo-data">{affaireVersionLabel(currentVersion)}</span>;
+  const state = overview ? <OverviewStatusLine head={overview} /> : <span className="typo-data">{affaireVersionLabel(currentVersion)}</span>;
+  const context = interlocutor
+    ? <span className="affaire-hub-context">{state}<span data-testid="affaire-interlocutor">À l’attention de {interlocutor}</span></span>
+    : state;
   if (!readOnlyReview) {
     return (
       <AffairePersistedProjectDetails

@@ -145,6 +145,23 @@ describe("SendEstimateModal", () => {
       .toBe(new Headers(calls[0][1]?.headers).get("Idempotency-Key"));
   });
 
+  // TI-768: the interlocutor chosen after the page opened is proposed at the next opening, never over a typed address.
+  it("proposes a newer recipient at its next opening while the field still holds the former proposal", async () => {
+    const user = userEvent.setup();
+    const { props, rerender } = renderModal({ defaultRecipient: "" });
+    expect(screen.getByLabelText(/Destinataire/)).toHaveValue("");
+
+    rerender(<SendEstimateModal {...props} open={false} defaultRecipient="lea.fictive@example.test" />);
+    rerender(<SendEstimateModal {...props} open defaultRecipient="lea.fictive@example.test" />);
+    expect(screen.getByLabelText(/Destinataire/)).toHaveValue("lea.fictive@example.test");
+
+    await user.clear(screen.getByLabelText(/Destinataire/));
+    await user.type(screen.getByLabelText(/Destinataire/), "saisi@example.test");
+    rerender(<SendEstimateModal {...props} open={false} defaultRecipient="marc.fictif@example.test" />);
+    rerender(<SendEstimateModal {...props} open defaultRecipient="marc.fictif@example.test" />);
+    expect(screen.getByLabelText(/Destinataire/)).toHaveValue("saisi@example.test");
+  });
+
   it("recovers an unconfirmed idempotency key after closing and reopening", async () => {
     const user = userEvent.setup();
     (global.fetch as ReturnType<typeof vi.fn>)

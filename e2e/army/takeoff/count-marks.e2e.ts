@@ -4,7 +4,6 @@ import { COUNT_MARKS_GEOMETRY } from "./count-marks-support";
 import { randomUUID } from "node:crypto";
 
 import { apiRequest, recordEvidence } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { readCountAnswers, readSentInputs, seedCountMarks, setJobSent, setOwnerRole } from "./count-marks-support";
@@ -53,7 +52,6 @@ describe("Repères comptés d’un poste", () => {
       const edit = (body: unknown) => apiRequest<Envelope<EditResult>>(ui.browser, "POST", base, body);
 
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-      await waitForHydration(ui.browser);
 
       // The machine marks alone: proposed, to check, no quantity; the server's total apart from the number loaded.
       const first = await read(basin, 2);
@@ -306,7 +304,6 @@ describe("Propositions de repères", () => {
     const answer = answers[seeded.itemIds[0]]!;
     const detail = `/dashboard/affaires/${seeded.projectId}/takeoff?poste=${seeded.itemIds[0]}&plan=${seeded.planId}`;
     await app.open(detail + "&page=2");
-    await waitForHydration(ui.browser);
     const panel = screen.getByRole("button","Repères du poste", { exact: true });
     if (await panel.getAttribute("aria-expanded") !== "true") await panel.click();
     const list = screen.getByRole("grid","Repères du poste sur la page");
@@ -325,7 +322,6 @@ describe("Propositions de repères", () => {
     await screen.getByRole("button","Enregistrer (2)").click();
     await expect(ui.locator('[data-testid="reperes-proposes"]')).toContainText("5000");
     await app.open(detail + "&page=2");
-    await waitForHydration(ui.browser);
     if (await panel.getAttribute("aria-expanded") !== "true") await panel.click();
     await expect(list).toContainText("Retenu");
     await expect(list.getByRole("row", /Lecture par tuile n° 2/)).toHaveCount(0);
@@ -345,7 +341,6 @@ describe("Propositions de repères", () => {
     expect(loaded).toBe(5000);
     const openStart = performance.now();
     await app.open(detail + "&page=7");
-    await waitForHydration(ui.browser);
     await expect(screen.getByRole("img", "plan-1.pdf, page 7", { exact: true })).toBeVisible({ timeout: 30_000 });
     if (await panel.getAttribute("aria-expanded") !== "true") await panel.click();
     await expect(ui.locator('[data-testid="reperes-charges"]')).toContainText("5000 au total");

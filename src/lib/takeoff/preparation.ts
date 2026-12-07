@@ -513,6 +513,23 @@ export class TakeoffPreparationNotReadyError extends Error {
   }
 }
 
+/**
+ * What a member's confirmation read of the CCTP the reading receives (M653-02), in the shapes of a launch manifest's
+ * coverage, which copies them as they are: a CCTP the reading rule attaches nothing of (`references_omitted`: no
+ * readable text, or no passage of prescription; the piece stays retained), and a CCTP attached less a part
+ * (`references_withheld`: how many passages were withheld, how many pages were not read whole; never their text).
+ */
+const coveredPiece = { id: z.string().min(1).max(4000), name: z.string().min(1).max(4000) };
+export const takeoffPreparationReferenceCoverageSchema = z.object({
+  references_omitted: z.array(z.object({
+    ...coveredPiece, reason: z.enum(["no_text", "no_prescription"]),
+  }).strict()),
+  references_withheld: z.array(z.object({
+    ...coveredPiece, passages: z.number().int().nonnegative(), unread_pages: z.number().int().positive().optional(),
+  }).strict()),
+}).strict();
+export type TakeoffPreparationReferenceCoverage = z.infer<typeof takeoffPreparationReferenceCoverageSchema>;
+
 export type TakeoffPreparationSnapshot = {
   schema_version: 1;
   preparation_revision: number;
@@ -521,6 +538,8 @@ export type TakeoffPreparationSnapshot = {
   preparation: TakeoffPreparation;
   readiness: TakeoffPreparationReadiness;
   execution_selection?: TakeoffExecutionSelection;
+  /** Recorded by a member's confirmation only when it has something to say; absent from a snapshot sealed before. */
+  reference_coverage?: TakeoffPreparationReferenceCoverage;
 };
 
 export const takeoffExecutionSelectionSchema = chatGptPreferencesSchema.extend({
@@ -547,6 +566,8 @@ export function createTakeoffPreparationSnapshot(input: {
   confirmedAt: string;
   revision: number;
   executionSelection?: TakeoffExecutionSelection;
+  /** What the confirmation read of the CCTP; kept by every snapshot derived from the confirmed one. */
+  referenceCoverage?: TakeoffPreparationReferenceCoverage;
 }): TakeoffPreparationSnapshot {
   const preparation = takeoffPreparationSchema.parse(input.preparation);
   const readiness = evaluateTakeoffPreparation(preparation, { sealed: true });
@@ -554,6 +575,7 @@ export function createTakeoffPreparationSnapshot(input: {
   if (!input.confirmedBy.trim() || !Number.isFinite(Date.parse(input.confirmedAt)) || !Number.isInteger(input.revision) || input.revision < 1) {
     throw new Error("L'auteur, la date et la révision de confirmation sont requis.");
   }
+  const referenceCoverage = input.referenceCoverage && takeoffPreparationReferenceCoverageSchema.parse(input.referenceCoverage);
   return {
     schema_version: 1,
     preparation_revision: input.revision,
@@ -562,6 +584,8 @@ export function createTakeoffPreparationSnapshot(input: {
     preparation,
     readiness,
     ...(input.executionSelection ? { execution_selection: takeoffExecutionSelectionSchema.parse(input.executionSelection) } : {}),
+    ...(referenceCoverage && (referenceCoverage.references_omitted.length || referenceCoverage.references_withheld.length)
+      ? { reference_coverage: referenceCoverage } : {}),
   };
 }
 

@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -153,6 +154,40 @@ describe("entering the count under 64rem", () => {
 });
 
 describe("the search by example's rectangle", () => {
+  it("folds the tools with the keyboard and restores the current example on reopening", async () => {
+    const user = userEvent.setup();
+    const drawn = frame();
+    render(<Screen pageFrame={drawn} />);
+
+    await user.click(await screen.findByRole("button", { name: "Encadrer le symbole" }));
+    const rectangle = screen.getByRole("group", { name: "Rectangle de l’exemple" });
+    sheetBox(rectangle, drawn);
+    fireEvent.pointerDown(rectangle, { button: 0, isPrimary: true, pointerId: 1, clientX: 90, clientY: 45 });
+    fireEvent.pointerUp(rectangle, { button: 0, isPrimary: true, pointerId: 1, clientX: 135, clientY: 90 });
+    const equipment = screen.getByRole("checkbox", { name: "L’exemple est un équipement à compter" });
+    await user.click(equipment);
+    expect(equipment).toBeChecked();
+
+    const toggle = screen.getByRole("button", { name: "Recherche de symboles" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const controls = document.getElementById(toggle.getAttribute("aria-controls")!);
+    expect(controls).toBeVisible();
+    toggle.focus();
+    await user.keyboard(" ");
+
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(controls).not.toBeVisible();
+    expect(screen.queryByRole("button", { name: "Changer d’exemple" })).not.toBeInTheDocument();
+
+    await user.keyboard("{Enter}");
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Changer d’exemple" })).toBeVisible();
+    expect(screen.getByRole("checkbox", { name: "L’exemple est un équipement à compter" })).toBe(equipment);
+    expect(equipment).toBeChecked();
+  });
+
   // Written with the fix (redrawn detail): starting the tool grows its card above the toolbar, which refits the sheet; the
   // sheet then drew itself again at its new scale and the rectangle left the plan meanwhile, so a drag begun then was lost
   // and the rectangle came back empty, the example never framed.

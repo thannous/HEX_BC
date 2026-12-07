@@ -56,6 +56,7 @@ import { verifyEstimateSeal } from "@/lib/estimates/version-seal-server";
 import { formatCurrency, normalizeEstimateCurrency } from "@/lib/money";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { readProposedRecipientEmail } from "@/lib/customers/repository";
 import { describeEstimateSend, type EstimateLastSend } from "@/lib/email/describe-estimate-send";
 import type { Database } from "@/types/database";
 import reading from "@/components/estimates/estimate-reading.module.css";
@@ -171,12 +172,15 @@ function EstimateDeliveryPanel({
   items,
   canEditVersion,
   emailDispatch,
+  clientEmail,
 }: Readonly<{
   version: EstimateVersion;
   projectName: string | null | undefined;
   items: Awaited<ReturnType<typeof readAllEstimateItems>>;
   canEditVersion: boolean;
   emailDispatch: EstimateEmailDispatchState;
+  /** TI-768: the recipient the send proposes: the affaire's interlocutor for a draft, the one its issued copy froze otherwise. */
+  clientEmail: string | null;
 }>) {
   const hasActions = canEditVersion && (version.status !== "archived" || Boolean(emailDispatch.problem));
   if (!hasActions && !emailDispatch.lastSend) return null;
@@ -193,6 +197,7 @@ function EstimateDeliveryPanel({
           projectId={version.project_id}
           sendBlockerLines={version.status === "draft" ? estimateLinesInOrder(items) : undefined}
           emailDispatchProblem={emailDispatch.problem}
+          clientEmail={clientEmail ?? undefined}
         />
       ) : null}
       <EstimateLastSendLine send={emailDispatch.lastSend} />
@@ -245,7 +250,7 @@ async function renderEstimateV3Detail(input: {
 }) {
   const { version, versionId, items } = input;
   const project = resolveEmbeddedOne(version.estimate_projects);
-  const [versionTimeline, plansSummary, registerSummary, emailDispatch] = await Promise.all([
+  const [versionTimeline, plansSummary, registerSummary, emailDispatch, clientEmail] = await Promise.all([
     listEstimateProjectVersions({
       projectId: version.project_id,
       page: input.timelinePage,
@@ -255,6 +260,8 @@ async function renderEstimateV3Detail(input: {
     fetchAffaireHubPlansSummary(version.project_id).catch(() => null),
     fetchAffaireRegisterSummary({ projectId: version.project_id, versionId }).catch(() => null),
     loadEmailDispatchState(input.supabase, versionId, version.tenant_id),
+    readProposedRecipientEmail({ supabase: input.supabase, tenantId: version.tenant_id },
+      { projectId: version.project_id, version: { id: versionId, status: version.status } }),
   ]);
   const seal = await resolveSealIntegrity(version, versionId);
   await assertEstimateVersionUnchanged({ supabase: input.supabase, version });
@@ -334,7 +341,7 @@ async function renderEstimateV3Detail(input: {
       <div className={reading.detailColumns}>
         <EstimateV3DraftSummary summary={summary} items={items} currency={currency} issued={version.status !== "draft"} />
         <div className={reading.sidebar}>
-          <EstimateDeliveryPanel version={version} projectName={project?.name} items={items} canEditVersion={input.canEditVersion} emailDispatch={emailDispatch} />
+          <EstimateDeliveryPanel version={version} projectName={project?.name} items={items} canEditVersion={input.canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
           {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}
           <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} inVersionCurrency />
           {input.approvalSummary ? (
@@ -467,13 +474,15 @@ export default async function EstimateDetailPage({
           supabase,
         }),
   ]);
-  const [plansSummary, registerSummary, emailDispatch] = await Promise.all([
+  const [plansSummary, registerSummary, emailDispatch, clientEmail] = await Promise.all([
     fetchAffaireHubPlansSummary(version.project_id).catch(() => null),
     fetchAffaireRegisterSummary({
       projectId: version.project_id,
       versionId,
     }).catch(() => null),
     loadEmailDispatchState(supabase, versionId, version.tenant_id),
+    readProposedRecipientEmail({ supabase, tenantId: version.tenant_id },
+      { projectId: version.project_id, version: { id: versionId, status: version.status } }),
   ]);
   const laborRoleIds = preserveStoredSnapshot ? [] : Array.from(
     new Set(
@@ -712,7 +721,7 @@ export default async function EstimateDetailPage({
           />
         </div>
         <div className={reading.sidebar}>
-          <EstimateDeliveryPanel version={version} projectName={project?.name} items={items} canEditVersion={canEditVersion} emailDispatch={emailDispatch} />
+          <EstimateDeliveryPanel version={version} projectName={project?.name} items={items} canEditVersion={canEditVersion} emailDispatch={emailDispatch} clientEmail={clientEmail} />
           {approvalSummary ? (
             <EstimateApprovalSummaryCard summary={approvalSummary}>
               <EstimateApprovalActions

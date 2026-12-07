@@ -1209,6 +1209,12 @@
         "src/components/takeoff/count-marks/CountMarksLayer.tsx",
         "src/components/takeoff/count-marks/CountMarksPanel.tsx",
         "src/components/takeoff/count-marks/CountMarksScope.tsx",
+        "src/components/takeoff/count-marks/countMarksContext.ts",
+        "src/components/takeoff/count-marks/useCountMarksPageVerification.ts",
+        "src/components/takeoff/count-marks/useCountMarksRefusals.ts",
+        "src/components/takeoff/count-marks/useCountMarksRemoved.ts",
+        "src/components/takeoff/count-marks/useCountMarksSaveRecovery.ts",
+        "src/components/takeoff/count-marks/useCountMarksSessionEntries.ts",
         "src/components/takeoff/count-marks/CountMarksTools.tsx",
         "src/components/takeoff/count-marks/countMarksReads.ts",
         "src/components/takeoff/item-detail/TakeoffItemDetail.tsx",
@@ -1508,7 +1514,7 @@
     {
       "id": "takeoff-network-legends",
       "paths": [
-        "src/lib/takeoff/vectors/{legend,classify,labels,label-review,measure,pipeline,persistence,pipe-insulation,pipe-callouts,pipe-profile}.ts",
+        "src/lib/takeoff/vectors/{legend,classify,labels,label-review,measure,measure-tolerances,drawing-frames,run-bundling,label-leaders,label-votes,run-labels,pipeline,persistence,pipe-insulation,pipe-callouts,pipe-profile}.ts",
         "docs/test-fixtures/takeoff-fictional-plans/raw/d-plan-{77,79,81}.pdf",
         "e2e/fixtures/sample-plan.pdf",
         "e2e/army/takeoff/worker-support.ts",
@@ -1519,7 +1525,7 @@
     {
       "id": "takeoff-local-scales",
       "paths": [
-        "src/lib/takeoff/vectors/{scale,scale-regions,persistence,pipeline,measure,calibration-check,calibration-check-server}.ts",
+        "src/lib/takeoff/vectors/{scale,scale-regions,persistence,pipeline,measure,measure-tolerances,drawing-frames,run-bundling,label-leaders,label-votes,run-labels,calibration-check,calibration-check-server}.ts",
         "src/components/takeoff/review/TakeoffVectorViewer.tsx",
         "docs/test-fixtures/takeoff-fictional-plans/raw/d-plan-75.pdf",
         "e2e/fixtures/sample-plan.pdf",
@@ -1633,7 +1639,7 @@
       "id": "takeoff-page-surface-basis",
       "paths": [
         "src/lib/takeoff/page-surface-basis*.ts",
-        "src/lib/takeoff/rules/{area-context,evaluate,recompute-server,verification}.ts",
+        "src/lib/takeoff/rules/{area-context,evaluate,evaluation-types,rule-results,reason-quantities,recompute-server,verification}.ts",
         "src/lib/takeoff/quantity-{policy,entry}.ts",
         "src/lib/takeoff/item-patch-preparation.ts",
         "src/lib/takeoff/targeted-review.ts",

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import postcss from "postcss";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -103,7 +103,7 @@ const isCurrent = (step: HTMLElement) => step.getAttribute("aria-current") === "
 
 describe("the affaire's overview, from the plan to the price", () => {
   it("leads a new affaire to its pieces, its later steps muted and its total still to come", async () => {
-    render(<AffaireOverview {...overviewProps({ studyContent: <p>Bases du devis</p> })} />);
+    render(<AffaireOverview {...overviewProps({ studyContent: <p>Bases du devis</p>, canAddPieces: true, freshStart: true })} />);
     const progress = screen.getByRole("tabpanel", { name: "Avancement" });
     const card = within(progress).getByRole("region", { name: "Du plan au prix" });
     expect(within(card).getByText("Étape 1 sur 7")).toBeVisible();
@@ -112,7 +112,7 @@ describe("the affaire's overview, from the plan to the price", () => {
     ]);
     // The current step leads to its place and says what it asks now, with its action.
     expect(within(card).getByRole("link", { name: "1. Pièces reçues" })).toHaveAttribute("href", `${HUB}?view=dossier`);
-    expect(within(card).getByRole("button", { name: "Ouvrir les documents" })).toBeVisible();
+    expect(within(card).getByRole("button", { name: "Ajouter des pièces" })).toBeVisible();
     // A step still ahead is no link, and has no figure yet.
     expect(within(card).queryByRole("link", { name: "7. Remise" })).toBeNull();
     expect(within(steps()[6]).getByText("à venir")).toBeVisible();
@@ -642,5 +642,65 @@ describe("steps the work passed by", () => {
     expect(overviewStepsFact(states("upcoming", "upcoming"))).toBe("0 étape sur 2 faite");
     expect(overviewStepsFact(states("done", "upcoming", "skipped"))).toBe("1 étape sur 2 faite, 1 sans objet");
     expect(overviewStepsFact(states("done", "done", "done"))).toBe("3 étapes sur 3 faites");
+  });
+});
+
+describe("an affaire without any piece, on its overview", () => {
+  // What the step asks of the page: the dossier's upload (the file picker, dropped files) and Google Drive, heard by
+  // the hub's intake and its Drive dialog.
+  const requests = () => vi.mocked(document.dispatchEvent).mock.calls.map(([event]) => event as CustomEvent)
+    .filter((event) => ["cockpit-open-surface", "affaire-open-google-drive-import"].includes(event.type))
+    .map((event) => ({ type: event.type, detail: event.detail as Record<string, unknown> }));
+  beforeEach(() => { vi.spyOn(document, "dispatchEvent"); });
+  afterEach(() => { vi.mocked(document.dispatchEvent).mockRestore(); });
+
+  it("keeps the board, the add-pieces step current and the others to come, with the dossier's sources in small", async () => {
+    render(<AffaireOverview {...overviewProps({ takeoffEnabled: true, currentVersion: null, canCreateEstimate: true, canAddPieces: true, freshStart: true })} />);
+    const card = screen.getByRole("region", { name: "Du plan au prix" });
+    expect(within(card).getByText("Étape 1 sur 7")).toBeVisible();
+    const [pieces, ...later] = steps();
+    expect(isCurrent(pieces)).toBe(true);
+    expect(pieces).toHaveTextContent("Aucune pièce reçue");
+    for (const step of later) {
+      expect(isCurrent(step)).toBe(false);
+      expect(within(step).getByText("à venir")).toBeVisible();
+    }
+    // The step in small: a heading, the add action, Drive and the manual path; never the dossier's full step.
+    expect(within(card).getByRole("heading", { name: "Ajouter les pièces" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Ajoutez le dossier de consultation" })).toBeNull();
+    expect(screen.queryByText(/^Étape 1 sur 6/)).toBeNull();
+    await userEvent.click(within(card).getByRole("button", { name: "Ajouter des pièces" }));
+    await userEvent.click(within(card).getByRole("button", { name: "Choisir dans Drive" }));
+    const asked = requests();
+    expect(asked[0]).toEqual({ type: "cockpit-open-surface",
+      detail: expect.objectContaining({ projectId: PROJECT, surfaceId: "intake-upload", triggerFilePicker: true }) });
+    expect(asked[1].detail).toEqual(expect.objectContaining({ projectId: PROJECT }));
+    expect(within(card).getByRole("link", { name: "Continuer en manuel" })).toHaveAttribute("href", `/dashboard/estimates/new?projectId=${PROJECT}`);
+    // No piece, no table: the cards without data say so honestly, the pieces' table is left out.
+    expect(screen.queryByRole("region", { name: "Pièces" })).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Total HT" })).getByText("Aucun devis pour l’instant")).toBeVisible();
+  });
+
+  it("takes files dropped on the step to the dossier's upload", () => {
+    render(<AffaireOverview {...overviewProps({ canAddPieces: true, freshStart: true })} />);
+    const step = screen.getByRole("heading", { name: "Ajouter les pièces" }).parentElement!;
+    const file = new File(["fictif"], "Plan fictif.pdf", { type: "application/pdf" });
+    fireEvent.drop(step, { dataTransfer: { files: [file] } });
+    expect(requests().at(-1)).toEqual({ type: "cockpit-open-surface",
+      detail: expect.objectContaining({ projectId: PROJECT, surfaceId: "intake-upload", files: [file] }) });
+  });
+
+  it("leaves an affaire that once held pieces to the documents, not the small step", () => {
+    render(<AffaireOverview {...overviewProps({ canAddPieces: true })} />);
+    expect(screen.queryByRole("heading", { name: "Ajouter les pièces" })).toBeNull();
+  });
+
+  it("only says the dossier is empty to a member who may not add pieces", () => {
+    render(<AffaireOverview {...overviewProps({ readOnlyReview: true, canAddPieces: true, freshStart: true })} />);
+    const card = screen.getByRole("region", { name: "Du plan au prix" });
+    expect(within(card).getByRole("heading", { name: "Pièces du dossier" })).toBeVisible();
+    expect(within(card).queryByRole("button", { name: "Ajouter des pièces" })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Choisir dans Drive" })).toBeNull();
+    expect(within(card).queryByRole("link", { name: "Continuer en manuel" })).toBeNull();
   });
 });

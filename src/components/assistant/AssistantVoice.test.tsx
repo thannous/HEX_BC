@@ -30,13 +30,15 @@ const withKey: AssistantAiOptions = { ...planOnly, keyConnectionId: "9fa6211a-c3
 
 let update: Parameters<typeof connectAssistantVoice>[2] = () => {};
 const stop = vi.fn();
+const setMicrophoneMuted = vi.fn();
 beforeEach(() => {
   vi.mocked(connectAssistantVoice).mockReset();
   stop.mockReset();
+  setMicrophoneMuted.mockReset();
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
     update = change;
     change({ ...IDLE_VOICE, status: "connecting" });
-    return { stop, selectLine: vi.fn() };
+    return { stop, setMicrophoneMuted, selectLine: vi.fn() };
   });
 });
 afterEach(() => { vi.restoreAllMocks(); });
@@ -110,6 +112,23 @@ it("describes the price on the microphone, folds into the voice bar, adds each w
   expect(stop).toHaveBeenCalledTimes(2);
 });
 
+it("switches the microphone control and status within the running conversation", async () => {
+  const user = userEvent.setup();
+  render(<Conversation options={withKey} />);
+  await user.click(screen.getByRole("button", { name: "Démarrer la voix" }));
+  act(() => update({ ...IDLE_VOICE, status: "listening" }));
+  await user.click(screen.getByRole("button", { name: "Couper le micro" }));
+  expect(setMicrophoneMuted).toHaveBeenLastCalledWith(true);
+  act(() => update({ ...IDLE_VOICE, status: "listening", microphoneMuted: true }));
+  expect(screen.getByRole("status")).toHaveTextContent("Micro coupé");
+  await user.click(screen.getByRole("button", { name: "Réactiver le micro" }));
+  expect(setMicrophoneMuted).toHaveBeenLastCalledWith(false);
+  act(() => update({ ...IDLE_VOICE, status: "listening" }));
+  expect(screen.getByRole("status")).toHaveTextContent("À l’écoute");
+  expect(stop).not.toHaveBeenCalled();
+  expect(connectAssistantVoice).toHaveBeenCalledOnce();
+});
+
 it("hands each answer the readings made since the previous one", async () => {
   const user = userEvent.setup();
   const onAnswer = vi.fn();
@@ -131,7 +150,7 @@ it("hands each answer its own readings beyond the last 24 the client keeps", asy
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
     display = createVoiceDisplay(change, vi.fn(), vi.fn());
     display.onMedia(JSON.stringify({ type: "session.started" }));
-    return { stop, selectLine: vi.fn() };
+    return { stop, setMicrophoneMuted, selectLine: vi.fn() };
   });
   const onAnswer = vi.fn();
   render(<Conversation options={withKey} onAnswer={onAnswer} />);
@@ -172,7 +191,7 @@ it("counts each connection's readings from zero when the voice starts again on t
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
     display = createVoiceDisplay(change, vi.fn(), vi.fn());
     display.onMedia(JSON.stringify({ type: "session.started" }));
-    return { stop, selectLine: vi.fn() };
+    return { stop, setMicrophoneMuted, selectLine: vi.fn() };
   });
   const onAnswer = vi.fn();
   render(<Conversation options={withKey} onAnswer={onAnswer} />);
@@ -272,7 +291,7 @@ it("sends the takeoff item shown when the voice starts, and each item shown next
   const selectTakeoffItem = vi.fn();
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
     change({ ...IDLE_VOICE, status: "connecting" });
-    return { stop, selectLine: vi.fn(), selectTakeoffItem };
+    return { stop, setMicrophoneMuted, selectLine: vi.fn(), selectTakeoffItem };
   });
   show(first);
   render(<AssistantInteractionContext.Provider value={{ selection: null, materialDraftOnPage: false, showWorkflow: () => true, takeoffReview }}>
@@ -290,7 +309,7 @@ it("sends the page's material draft when the voice starts, and each change the p
   const followMaterial = vi.fn();
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
     change({ ...IDLE_VOICE, status: "connecting" });
-    return { stop, selectLine: vi.fn(), followMaterial };
+    return { stop, setMicrophoneMuted, selectLine: vi.fn(), followMaterial };
   });
   const view = (productType: string) => ({ id: "8c0c5a63-5f29-4c6a-9a35-1f0c3c2a0200", lines: [{ id: 0, productType }] });
   let page: { blocked?: "open" | "pending"; draft?: ReturnType<typeof view> } = { blocked: "open", draft: view("Coude") };

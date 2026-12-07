@@ -48,6 +48,19 @@ describe("explicit acceptance of preparation proposals", () => {
     expect(applyTakeoffPreparationProposal(preparation, { ...proposal, source_document_ids: ["other-tenant-file"] })).toBe(preparation);
   });
 
+  it("accepts an explicitly attributed instruction for exclusions only and avoids duplicate entries", () => {
+    const preparation = draft();
+    preparation.scope.exclusions = ["Locaux techniques"];
+    const instruction: TakeoffPreparationProposal = { ...proposal, field: "scope.exclusions", origin: "instruction",
+      source_document_ids: [], values: ["locaux techniques", "Terrasse"] };
+    const result = applyTakeoffPreparationProposal(preparation, instruction);
+    expect(result.scope.exclusions).toEqual(["Locaux techniques", "Terrasse"]);
+    expect(result.scope.confirmed).toBe(false);
+    expect(applyTakeoffPreparationProposal(result, instruction)).toBe(result);
+    expect(applyTakeoffPreparationProposal(preparation, { ...instruction, field: "scope.zones" })).toBe(preparation);
+    expect(applyTakeoffPreparationProposal(preparation, { ...instruction, field: "conventions.unit", values: ["m"] })).toBe(preparation);
+  });
+
   it("records an unanswered clarification with no invented responsible person or answer", () => {
     const preparation = draft();
     const result = createTakeoffPreparationQuestion(preparation, { id: "question:a", question: "La zone terrasse est-elle incluse ?",

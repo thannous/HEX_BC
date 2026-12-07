@@ -238,7 +238,6 @@ test("POSTE-PORTEE08 chaque valeur sur son plan, même avec une lecture mesurée
       name, pdf: await fictionalSendPlanPdf(name), measures: { [labels[index]]: { quantity: 1, page: 2 } },
     }))) });
   await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-  await waitForHydration(ui.browser);
   for (const [index, item] of labels.entries()) {
     await ui.screen.getByRole("textbox", `Quantité saisie pour « ${item} »`).fill(String(index + 2));
   }
@@ -269,7 +268,6 @@ for (const lost of [false, true]) {
       plans: await Promise.all(files.map(async name => ({ name, pdf: await fictionalSendPlanPdf(name), measures: {} }))) });
     const base = `/api/affaires/${seeded.projectId}/takeoff/items`;
     await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-    await waitForHydration(ui.browser);
     for (const [i, name] of labels.entries()) await ui.screen.getByLabel(`Quantité saisie pour « ${name} »`).fill(String(i + 2));
     await ui.screen.getByRole("button", "Enregistrer les saisies (3)").click();
     const dialog = ui.screen.getByRole("dialog");

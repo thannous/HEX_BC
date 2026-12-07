@@ -27,7 +27,6 @@ async function rows(sql: string) {
 
 async function openList(ui: NativeUi, projectId: string) {
   await ui.app.open(`/dashboard/affaires/${projectId}/takeoff`);
-  await waitForHydration(ui.browser);
   return ui.screen.getByRole("table", "Postes à mesurer", { exact: true });
 }
 
@@ -48,7 +47,6 @@ describe("Gabarit de postes de l’entreprise", () => {
 
     // The administrator corrects one line, sees what publishing changes, and publishes version 2.
     await app.open("/dashboard/admin/takeoff/item-template");
-    await waitForHydration(browser);
     await expect(screen.getByText("Version publiée : 1 (livrée avec l’application).", { exact: false })).toBeVisible();
     // A draft saved then discarded leaves nothing: the editor starts again from the published version, and the next
     // draft is saved without a reload, never refused as a stale one.
@@ -124,7 +122,6 @@ describe("Gabarit de postes de l’entreprise", () => {
 
     // Retired, `lavabo` is never given again: « Lavabo » added to another family gets an identifier of its own.
     await app.open("/dashboard/admin/takeoff/item-template");
-    await waitForHydration(browser);
     await screen.getByRole("button", "Retirer le poste lavabo", { exact: true }).click();
     await screen.getByRole("textbox", "Nouveau poste de Robinetterie", { exact: true }).fill("Lavabo");
     await screen.getByRole("button", "Ajouter à Robinetterie", { exact: true }).click();
@@ -148,7 +145,6 @@ describe("Gabarit de postes de l’entreprise", () => {
     expect(await rows(`select max(version) as version from public.takeoff_item_template_versions
       where tenant_id = '${owner.tenantId}'`)).toEqual([{ version: 2 }]);
     await browser.reload();
-    await waitForHydration(browser);
     await screen.getByRole("button", "Publier la version 3", { exact: true }).click();
     await expect(screen.getByText("Version publiée : 3.", { exact: false })).toBeVisible();
 
@@ -202,7 +198,6 @@ describe("Gabarit de postes de l’entreprise", () => {
     const projectId = await affaire(owner.tenantId, owner.userId, `${army.runPrefix} ajouts`);
     const add = async (label: string, recorded: string) => {
       await app.open(`/dashboard/affaires/${projectId}/takeoff?postes=liste`);
-      await waitForHydration(browser);
       await screen.getByText("Ajouter un poste", { exact: true }).click();
       const form = screen.getByRole("form", "Ajouter un poste", { exact: true });
       await form.getByRole("textbox", "Désignation", { exact: true }).fill(label);
@@ -215,7 +210,6 @@ describe("Gabarit de postes de l’entreprise", () => {
     // never arrives: the form is released with a French message and what was typed stays; the next click sends the same
     // gesture, answered by its receipt (the item is added once).
     await app.open(`/dashboard/affaires/${projectId}/takeoff?postes=liste`);
-    await waitForHydration(browser);
     await screen.getByText("Ajouter un poste", { exact: true }).click();
     const form = screen.getByRole("form", "Ajouter un poste", { exact: true });
     await form.getByRole("textbox", "Désignation", { exact: true }).fill("Robinet de puisage");
@@ -301,7 +295,6 @@ async function switchTemplateMember(ui: NativeUi, email: string) {
 
 async function openPersonalTemplates(ui: NativeUi) {
   await ui.app.open(personalTemplatesPath);
-  await waitForHydration(ui.browser);
   await expect(ui.screen.getByRole("heading", "Gabarits de postes", exact)).toBeVisible();
 }
 
@@ -336,7 +329,6 @@ async function switchFixtureTenant(userId: string, tenantId: string) {
 
 async function openTemplateDossier(ui: NativeUi, projectId: string) {
   await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff&metreDetails=1&postes=liste`);
-  await waitForHydration(ui.browser);
   return ui.screen.getByRole("table", "Postes à mesurer", exact);
 }
 
@@ -406,7 +398,6 @@ describe("Gabarits personnels de postes", () => {
     });
     const companyDesignation = "Lavabo suspendu collectif";
     await app.open(companyTemplatePath);
-    await waitForHydration(browser);
     await screen.getByRole("textbox", "Désignation du poste lavabo", exact).fill(companyDesignation);
     await screen.getByRole("button", "Enregistrer le brouillon", exact).click();
     await screen.getByRole("button", "Publier la version 2", exact).click();
@@ -561,7 +552,6 @@ describe("Gabarits personnels de postes", () => {
     const evidence = screen.getByRole("complementary", "Preuve et décisions du poste", exact);
     const openProof = async () => {
       await app.open(`/dashboard/affaires/${projectId}/takeoff?postePlan=${plan.fileId}`);
-      await waitForHydration(browser);
       await screen.getByRole("link", `Détail de « ${label} » sur le plan`, exact).click();
       await expect(screen.getByRole("img", `${planName}, page 2`, exact)).toBeVisible({ timeout: 30_000 });
       // A narrow workspace folds the « Poste » panel into a sheet: it is opened when folded.
@@ -607,7 +597,6 @@ describe("Gabarits personnels de postes", () => {
     const added = "Tronçon EF témoin";
     await createSinglePostTemplate(ui, title, added, "m");
     await app.open(companyTemplatePath);
-    await waitForHydration(browser);
     await screen.getByRole("textbox", "Unité du poste lavabo", exact).fill("m");
     await screen.getByRole("button", "Enregistrer le brouillon", exact).click();
     await screen.getByRole("button", "Publier la version 2", exact).click();

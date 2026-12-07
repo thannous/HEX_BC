@@ -87,6 +87,8 @@ type PdfMockInput = {
   calcSnapshotContentRevision?: number | null;
   calcEngineVersion?: number;
   itemOverrides?: Record<string, unknown>;
+  /** TI-768: the interlocutor read with the affaire (its composite-key embed), null without one. */
+  customerContact?: Record<string, unknown> | null;
   versionTotals?: {
     total_ht_cents: number;
     total_tax_cents: number;
@@ -159,6 +161,7 @@ function createSupabasePdfMock(input?: PdfMockInput) {
           estimate_reference: "HEX_D26001MM",
           client_name: "Client test",
           site_address: "12 rue du Test\n75001 Paris",
+          customer_contact: input?.customerContact ?? null,
         },
       },
       error: null,
@@ -618,6 +621,30 @@ describe("estimate pdf generator", () => {
     for (const printed of [provision.contract, provision.document]) {
       expect(printed).not.toMatch(/takeoff_provision|Provision interne|Hypothèse|forç|dérogation/);
     }
+  });
+
+  // TI-768: the affaire's interlocutor is captured in the published copy as public.capture_estimate_offer_identity
+  // captures it (the publication compares both), and printed under the client; absent, the key is absent.
+  it("publishes and prints the affaire's interlocutor, built as the SQL capture builds it", async () => {
+    vi.mocked(renderToBuffer).mockResolvedValue(Buffer.from("pdf-binary") as never);
+    const withContact = usePdfClients({ customerContact: { first_name: "Jean \t Marc", last_name: "Fictif",
+      job_title: "Conducteur de travaux", phone: "06 00 00 00 01", email: null } });
+    await generateEstimatePdfNow(VERSION_ID, { force: true, triggeredBy: "manual" });
+    const published = vi.mocked(withContact.serviceRoleSupabase.rpc).mock.calls
+      .find(([name]) => name === "publish_estimate_pdf_generation")?.[1] as { p_client_contract_snapshot: { project: unknown } };
+    expect(published.p_client_contract_snapshot.project).toEqual({ name: "Projet test", reference: "REF-001",
+      estimateReference: "HEX_D26001MM", clientName: "Client test", siteAddress: "12 rue du Test\n75001 Paris",
+      clientContact: { name: "Jean Marc Fictif", jobTitle: "Conducteur de travaux", phone: "06 00 00 00 01", email: null } });
+    const printed = JSON.stringify(vi.mocked(renderToBuffer).mock.calls.at(-1)?.[0]);
+    expect(printed).toContain("À l'attention de Jean Marc Fictif");
+    expect(printed).toContain("Tél. 06 00 00 00 01");
+
+    const withoutContact = usePdfClients({ customerContact: null });
+    await generateEstimatePdfNow(VERSION_ID, { force: true, triggeredBy: "manual" });
+    const bare = vi.mocked(withoutContact.serviceRoleSupabase.rpc).mock.calls
+      .find(([name]) => name === "publish_estimate_pdf_generation")?.[1] as { p_client_contract_snapshot: { project: object } };
+    expect(Object.hasOwn(bare.p_client_contract_snapshot.project, "clientContact")).toBe(false);
+    expect(JSON.stringify(vi.mocked(renderToBuffer).mock.calls.at(-1)?.[0])).not.toContain("attention de");
   });
 
   // A version that is no longer a draft is read from its frozen amounts on every surface. The line of

@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
 import { apiRequest, ownEstimate, readEstimate, recordEvidence, type ApiEnvelope, type ArmyEstimate } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { readCountAnswers } from "./count-marks-support";
@@ -49,7 +48,6 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
   const planPath = `/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.documentId}`;
   await acceptOnPlan(owner, seeded.projectId, plan, [seeded.items[equipment[2].title]]);
   await app.open(planPath);
-  await waitForHydration(browser);
   for (const item of equipment.filter(({ option }) => option)) {
     const answerId = answers[seeded.items[item.title]];
     const authored = await apiRequest(browser, "POST", `/api/affaires/${seeded.projectId}/takeoff/count-marks`, {
@@ -61,7 +59,6 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
     });
     expect(authored.status).toBe(200);
     await app.open(planPath);
-    await waitForHydration(browser);
     await page.getByRole("link", { name: item.title, exact: true }).click();
     const detail = page.getByTestId("poste-detail");
     await detail.getByRole("button", { name: `Retenir le comptage vérifié (1 ${item.unit})`, exact: true }).click();
@@ -69,7 +66,6 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
   }
 
   await app.open(planPath);
-  await waitForHydration(browser);
   await page.getByTestId("poste-plan-send").getByRole("button", { name: "Envoyer ce plan au devis", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: /^Créer le devis et y envoyer \d+ postes?$/ }).click();
   await expect(browser).toHaveURL(/\/dashboard\/estimates\/[0-9a-f-]{36}\/edit\?focusItemId=/, { timeout: 60_000 });
@@ -79,7 +75,6 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
 
   async function editDraft(versionId: string, edit: () => Promise<void>) {
     await app.open(`/dashboard/estimates/${versionId}`);
-    await waitForHydration(browser);
     await expect.poll(async () => Number((await querySql(`select count(*) from public.draft_locks where version_id='${versionId}';`)).at(-1)),
       { timeout: 30_000 }).toBe(0);
     const lockPath = `/api/estimates/${versionId}/lock`;
@@ -117,7 +112,6 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
 
   await price(base.id, new Map(equipment.map(({ title }) => [title, { amount: 5000 }])));
   await app.open(basePath);
-  await waitForHydration(browser);
   await page.getByRole("button", { name: "Plus d'actions", exact: true }).click();
   await page.getByRole("button", { name: "Créer une variante", exact: true }).click();
   await expect(browser).toHaveURL(/\/dashboard\/estimates\/[0-9a-f-]{36}\/edit$/, { timeout: 45_000 });
@@ -136,7 +130,6 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
 
   const variantPath = `/dashboard/estimates/${variant.id}`;
   await app.open(`${variantPath}/edit`);
-  await waitForHydration(browser);
   await page.getByRole("button", { name: "Envoyer", exact: true }).click();
   const gate = page.getByRole("dialog", { name: "Vérification avant envoi", exact: true });
   await expect(gate.getByText("PDF absent", { exact: true })).toBeVisible();
@@ -144,7 +137,6 @@ test("VARIANTE-PLAN remplace deux équipements chiffrés et retrouve leurs repè
   await gate.getByRole("button", { name: "Fermer", exact: true }).click();
   expect((await readEstimate(browser, variant.id)).version.status).toBe("draft");
   await app.open(variantPath);
-  await waitForHydration(browser);
   await page.getByRole("link", { name: "Comparer", exact: true }).click();
   await expect(page.getByRole("region", { name: "Montants par version" })).toContainText(/150,00\s*€/);
   await expect(page.getByText("Écart net HT", { exact: true })).toBeVisible();

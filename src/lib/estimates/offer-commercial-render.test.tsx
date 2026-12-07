@@ -177,4 +177,29 @@ describe("captured commercial company — real HTML/PDF integration before rende
     const bytes = await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...local, logoDataUri: null }));
     expect((await pdfText(bytes)).join(" ")).toContain("CAPTURED SYNTHETIC TERMS A");
   }, 20_000);
+
+  // TI-768: the interlocutor frozen in the copy is printed under the client's name, each line only when filled.
+  it("prints the captured interlocutor under the client, in HTML and in the PDF", async () => {
+    const contract = captured();
+    contract.project.clientContact = { name: "Camille Fictive", jobTitle: "Conductrice de travaux", phone: "06 00 00 00 09",
+      email: "camille.fictive@example.invalid" };
+    const input: Props = { contract, layout: layout(), terms: terms() };
+    const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input))).replace(/&#x27;/g, "'");
+    const pdf = normalized((await pdfText(await renderToBuffer(renderer.buildCommercialEstimatePdfDocument({ ...input, logoDataUri: null }))))
+      .join(" "));
+    for (const actual of [html, pdf]) {
+      expect(actual).toContain("CAPTURED CLIENT A À l'attention de Camille Fictive Conductrice de travaux Tél. 06 00 00 00 09 camille.fictive@example.invalid");
+    }
+
+    const partial = captured();
+    partial.project.clientContact = { name: "Camille Fictive", jobTitle: null, phone: null, email: null };
+    const partialHtml = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument,
+      { contract: partial, layout: layout(), terms: terms() }))).replace(/&#x27;/g, "'");
+    expect(partialHtml).toContain("CAPTURED CLIENT A À l'attention de Camille Fictive Référence projet");
+    expect(partialHtml).not.toContain("Tél.");
+
+    const withoutContact = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument,
+      { contract: captured(), layout: layout(), terms: terms() })));
+    expect(withoutContact).not.toContain("attention de");
+  }, 20_000);
 });

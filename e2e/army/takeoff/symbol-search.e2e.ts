@@ -7,7 +7,6 @@ import type { CountMarksView } from "@/lib/takeoff/count-marks-contracts";
 import type { SymbolSearchResponse } from "@/lib/takeoff/count-marks-symbol-contracts";
 import type { ItemTableLine } from "@/lib/takeoff/item-table";
 import { apiRequest, recordEvidence } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { isOwnedLoopback } from "../local/owned-business-inputs";
@@ -87,7 +86,6 @@ describe("Recherche de symboles par exemple", () => {
       const candidateProof = ui.locator('[data-testid="symbol-proof"]');
       const row = (id: string) => ui.locator(`[data-testid="repere-ligne"][data-mark="${id}"]`);
       await app.open(`${root}?revue=affaire`);
-      await waitForHydration(browser);
       if (mode === "vector") {
         await screen.getByRole("button", "Vue du plan", { exact: true }).click();
         await screen.getByRole("button", "Comptage des symboles", { exact: true }).click();
@@ -247,7 +245,6 @@ describe("Recherche de symboles par exemple", () => {
       }
       expect((await readOwnedLines(fixture.projectId)).find(({ id }) => id === destination.line)?.quantity).toBe(8);
       await app.open(root);
-      await waitForHydration(browser);
       await screen.getByRole("button", `Envoyer ce plan au devis : « ${name} »`, { exact: true }).click();
       const send = screen.getByRole("dialog", `Envoyer le plan « ${name} » au devis`, { exact: true });
       const contribution = send.getByTestId(`item-send-line-${itemId}-dpgf`);
@@ -339,7 +336,6 @@ describe("Recherche de symboles par exemple", () => {
       const grid = screen.getByRole("grid", "Repères du poste sur la page");
       const summary = ui.locator('[data-testid="reperes-quantite"]');
       await app.open(detail);
-      await waitForHydration(browser);
       const frame = '[data-testid="poste-detail-plan"]';
       await expect(screen.getByRole("img", `${name}, page 2`, { exact: true })).toBeVisible();
 
@@ -512,7 +508,6 @@ describe("Recherche de symboles par exemple", () => {
         expect((await read(replaced.answerId, 2)).marks).toHaveLength(0);
         const annexPages = ui.locator(`[data-plan="${additional.fileId}"]`);
         await app.open(`${detail.replace(/page=2$/, "page=7")}&postePlan=${plan.planKey}`);
-        await waitForHydration(browser);
         await showMarks(screen);
         const guided = screen.getByRole("region", "Revue guidée des symboles");
         await guided.getByRole("button", "Revoir les candidats", { exact: true }).click();
@@ -554,7 +549,6 @@ describe("Recherche de symboles par exemple", () => {
           mark.origin === "manual" && mark.state === "retained" && distance(mark, ANNEX_MISSING) < 3)).toBe(true);
         await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveText("Total vérifié du périmètre · 6");
         await app.open(`${detail}&postePlan=${plan.planKey}`);
-        await waitForHydration(browser);
         await showMarks(screen);
         await annexPages.getByRole("button", /Page 2 · 1 détection/).click();
         await expect(browser).toHaveURL(new RegExp(`[?&]postePlan=${additional.planKey}(?:&|$)`));
@@ -562,7 +556,6 @@ describe("Recherche de symboles par exemple", () => {
       }
 
       await app.open(detail);
-      await waitForHydration(browser);
       await showMarks(screen);
       await expect(summary).toHaveText("4 u");
       await expect(report).toBeVisible();
@@ -583,7 +576,6 @@ describe("Recherche de symboles par exemple", () => {
         const old = fixture.plans.find((entry) => entry.name === older)!;
         const showPreviousScope = async (lastTotal: number) => {
           await app.open(detail);
-          await waitForHydration(browser);
           await showMarks(screen);
           await expect(ui.locator('[data-testid="symbol-search-stale"]')).toBeVisible();
           await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveCount(0);
@@ -696,7 +688,6 @@ describe("Recherche de symboles par exemple", () => {
     const row = (id: string) => ui.locator(`[data-testid="repere-ligne"][data-mark="${id}"]`);
 
     await app.open(detail);
-    await waitForHydration(browser);
     await screen.getByRole("button", "Encadrer le symbole", { exact: true }).click();
     await expect(ui.locator('[data-testid="symbol-search-rectangle"]')).toBeVisible();
     const rectangle = await browser.evaluate(({ frame, size, point }) => {
@@ -887,14 +878,12 @@ describe("Recherche de symboles par exemple", () => {
     await expect(screen.getByText("Comptage vérifié retenu · 10 u", { exact: true })).toBeVisible();
     const confirmed = await app.screenshot("symbole-revue-quantite-confirmee");
     await app.open(table);
-    await waitForHydration(browser);
     await expect(ui.locator(`[data-testid="poste-${itemId}"]`)).toContainText("10 u comptage vérifié");
     const posted = await apiRequest<Envelope<{ page: { lines: ItemTableLine[] } }>>(browser, "GET", `${api}/items`);
     expect(posted.status).toBe(200);
     const item = posted.body.data.page.lines.find((line) => line.itemId === itemId);
     expect(item).toMatchObject({ observed: { quantity: 13 }, retained: { quantity: 10, source: "verified_count" } });
     await app.open(detail);
-    await waitForHydration(browser);
     await showMarks(screen);
     await expect(total).toHaveText("10 u");
     await expect(countingExample).toBeChecked();

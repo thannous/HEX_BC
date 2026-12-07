@@ -7,7 +7,6 @@ import { expect } from "e2e";
 import type { TakeoffJobDetailResponse } from "@/lib/takeoff/types";
 
 import { apiRequest, armyTest, recordEvidence } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { openTemplateSelection, selectNamedTemplate, showTemplatePreview } from "./item-template-application-support";
 import {
@@ -244,7 +243,6 @@ armyTest("TKPR04 les indices provisoires restent hors des totaux et le motif ouv
     const row = (label: string) => ui.screen.getByTestId(`poste-${ids[label]}`);
     await ui.browser.setViewport({ width: 1440, height: 900 });
     await ui.app.open(href);
-    await waitForHydration(ui.browser);
     await row(WC).getByRole("button", "2 plans incertains", { exact: true }).click();
     await expect(row(WC).getByText("Quantité provisoire partielle · 3 u", { exact: true })).toBeVisible();
     await expect(row(WC).getByText("Quantité provisoire partielle · 6 u", { exact: true })).toBeVisible();
@@ -263,7 +261,6 @@ armyTest("TKPR04 les indices provisoires restent hors des totaux et le motif ouv
 
     await ui.browser.setViewport({ width: 390, height: 844 });
     await ui.app.open(`${href}?postePlan=${planA}`);
-    await waitForHydration(ui.browser);
     // In a plan's scope the uncertain plan folds behind its chevron too, so the closed row keeps one line.
     await row(WC).getByRole("button", "1 plan incertain", { exact: true }).click();
     await expect(row(WC).getByText("Quantité provisoire partielle · 3 u", { exact: true })).toBeVisible();
@@ -317,7 +314,6 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       const { dossier, jobA, jobB } = await admittedRequest(ui, owner, { done: false }, undefined, async (first) => {
         const takeoff = `/dashboard/affaires/${first.projectId}/takeoff`;
         await ui.app.open(`${takeoff}?postes=liste`);
-        await waitForHydration(ui.browser);
         const picker = await openTemplateSelection(ui.screen);
         await selectNamedTemplate(picker, "Entreprise", "Plomberie");
         const preview = await showTemplatePreview(ui.screen);
@@ -326,7 +322,6 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
         await expect(ui.screen.getByText("3 postes · révision 1", { exact: false })).toBeVisible();
         const ids = await itemIdsByLabel(first.projectId);
         await ui.app.open(`${takeoff}?poste=${ids[WC]}`);
-        await waitForHydration(ui.browser);
         // The item's plans are the tabs of its workshop, each named with its state.
         const plans = ui.screen.getByRole("tablist", "Plans du poste", { exact: true });
         await expect(plans.getByRole("tab", /plan-a.pdf.*À mesurer/)).toBeVisible();
@@ -349,7 +344,6 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       const { screen } = ui;
       const row = (label: string) => screen.getByTestId(`poste-${ids[label]}`);
       await ui.app.open(`/dashboard/affaires/${dossier.projectId}/takeoff`);
-      await waitForHydration(ui.browser);
       await expect(screen.getByRole("table", "Postes du métré", { exact: true })).toBeVisible();
       await expect(row(WC)).toContainText("Non trouvé");
       await screen.getByRole("checkbox", `Sélectionner le poste « ${WC} »`, { exact: true }).check();
@@ -391,7 +385,6 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
 
       // The WC reads « En lecture » at once; the lavabo and the tap keep their answers.
       await ui.browser.reload();
-      await waitForHydration(ui.browser);
       await expect(row(WC)).toContainText("En lecture");
       await expect(row(LAVABO)).toContainText("Mesuré");
       await expect(row(ROBINET)).toContainText("Non trouvé");
@@ -417,7 +410,6 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
 
       // The table shows the WC measured, its new readings to decide; the lavabo and the tap as they were.
       await ui.browser.reload();
-      await waitForHydration(ui.browser);
       await expect(row(WC)).toContainText("Mesuré");
       await expect(row(WC)).toContainText("À décider");
       expect(Number((await querySql(`select count(*) from public.takeoff_item_answer_decisions where answer_id in
@@ -430,7 +422,6 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       await expect(detail).toContainText("Non trouvé");
       const address = `/dashboard/affaires/${dossier.projectId}/takeoff?poste=${ids[WC]}&plan=${planA}&page=1`;
       await ui.app.open(address);
-      await waitForHydration(ui.browser);
       await screen.getByRole("button", "Mesurer ce poste", { exact: true }).click();
       const summary = screen.getByRole("dialog", "Mesurer ce poste", { exact: true });
       await expect(summary).toContainText("Couverture précédente · 1, 2");
@@ -450,7 +441,6 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
       const detailJob = admission.result!.receipt!.jobId;
       const detailRequest = admission.result!.requestId!;
       await ui.browser.reload();
-      await waitForHydration(ui.browser);
       const comparison = screen.getByTestId("poste-mesure-resultat");
       const expectPageComparison = async () => {
         await expect(comparison.getByText("Lecture précédente · actuelle · 2 u · pages 1, 2", { exact: true })).toBeVisible();
@@ -476,7 +466,6 @@ armyTest("TKPR03 a new measure of one item reads it alone on its plans, and the 
         .eq("id", next.result!.requestId).single();
       expect(predecessor.data?.predecessor_job_id).toBe(newA.id);
       await ui.browser.reload();
-      await waitForHydration(ui.browser);
       await expect(comparison).toContainText(detailRequest);
       await expect(comparison).toContainText("Lecture terminée");
       await expectPageComparison();

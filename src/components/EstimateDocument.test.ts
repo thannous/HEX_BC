@@ -169,6 +169,19 @@ function expectSectionSummary(
   expectSectionSummaryInRow(rowMarkup, totals);
 }
 
+// TI-768: the v3 print preview shows the affaire's interlocutor under the client, each line only when filled.
+describe("EstimateDocument - interlocuteur du devis (TI-768)", () => {
+  const text = (markup: string) => markup.replace(/<[^>]*>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+  it("imprime l'interlocuteur sous le nom du client", () => {
+    const markup = text(renderEstimateDocument([], { projectClient: "SCI Les Pins Fictive", projectClientContact: {
+      name: "Camille Fictive", jobTitle: null, phone: "06 00 00 00 09", email: "camille.fictive@example.invalid" } }));
+    expect(markup).toContain("SCI Les Pins Fictive À l'attention de Camille Fictive Tél. 06 00 00 00 09 camille.fictive@example.invalid");
+  });
+  it("n'imprime rien sans interlocuteur", () => {
+    expect(text(renderEstimateDocument([], { projectClient: "SCI Les Pins Fictive" }))).not.toContain("attention de");
+  });
+});
+
 describe("EstimateDocument - EST-121", () => {
   it("garde un seul total principal en autoliquidation", () => {
     const totalHtCents = 123_456;

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 
 import { apiRequest, recordEvidence } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { readCountAnswers } from "./count-marks-support";
@@ -21,7 +20,6 @@ describe("Quantité vérifiée d’un poste sur un plan", () => {
       const answerId = (await readCountAnswers(seeded.projectId))[itemId];
       const table = `/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}`;
       await app.open(table);
-      await waitForHydration(ui.browser);
       const marked = await apiRequest(ui.browser, "POST", `/api/affaires/${seeded.projectId}/takeoff/count-marks`, {
         intentKey: randomUUID(), revisions: { [answerId]: 0 },
         gestures: [{ op: "add", answer_id: answerId, key: randomUUID(), page: 2, x: 0.4, y: 0.5,
@@ -30,7 +28,6 @@ describe("Quantité vérifiée d’un poste sur un plan", () => {
       });
       expect(marked.status).toBe(200);
       await app.open(table);
-      await waitForHydration(ui.browser);
       await screen.getByRole("link", "Lavabo", { exact: true }).click();
       const detail = ui.locator('[data-testid="poste-detail"]');
       await expect(detail.getByTestId("reperes-calque")).toHaveAttribute("data-drawn", "1");
@@ -40,7 +37,6 @@ describe("Quantité vérifiée d’un poste sur un plan", () => {
       await expect(detail).toContainText("Comptage vérifié retenu");
       const choice = await app.screenshot("poste-comptage-accepte");
       await app.open(table);
-      await waitForHydration(ui.browser);
       await expect(ui.locator(`[data-testid="poste-${itemId}"]`)).toContainText("1 u");
       await ui.locator('[data-testid="poste-plan-send"]').getByRole("button", "Envoyer ce plan au devis", { exact: true }).click();
       const dialog = screen.getByRole("dialog");

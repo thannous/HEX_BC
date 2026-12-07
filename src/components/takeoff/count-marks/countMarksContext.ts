@@ -1,0 +1,182 @@
+"use client";
+
+import { createContext, useContext } from "react";
+
+import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import type { WorkspacePanelState } from "@/components/workspace";
+import type { Completion, CompletionTarget } from "@/components/takeoff/item-detail/useCompletions";
+import type {
+  TakeoffCountMark,
+  TakeoffCountMarkGesture,
+  TakeoffCountMarkRemovalReason,
+  TakeoffCountMarkSummary,
+} from "@/lib/takeoff/count-marks";
+import type { CountMarksReader } from "@/lib/takeoff/count-marks-client";
+import type { Loaded } from "@/components/takeoff/count-marks/countMarksReads";
+import type { CountMarksView } from "@/lib/takeoff/count-marks-contracts";
+import type {
+  CountMarkDraft,
+  CountMarkObjectAnswer,
+  CountMarkPageSize,
+  CountMarkPoint,
+  CountMarkShown,
+  CountRegion,
+} from "@/lib/takeoff/count-marks-view";
+import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
+
+/**
+ * What the counted marks' scope (CountMarksScope) shares: the types of its context, the context the layer, the list, the
+ * tools and the history read through useCountMarks, and the values the scope's hooks use with it.
+ */
+
+/** The states a member still decides on a page before declaring it verified. */
+export const UNDECIDED_STATES: readonly string[] = ["proposed", "to_attribute"];
+
+export type CountMarksAnswer = {
+  answerId: string;
+  jobId: string;
+  /** The pages the answer's reading covered (searched and unreadable): the only pages it has marks on. */
+  scopePages: readonly number[];
+};
+
+export type CountMarksTarget = { answerId: string; itemId: string; label: string;
+  /** The pages the destination's answer read: a mark goes to it only from one of them (the command checks it). */
+  scopePages: number[] };
+
+/** What the plan shows of the page now: its size at scale 1 and its geometry, and how to bring a point to the centre. */
+export type CountMarksPlanFrame = {
+  page: number;
+  size: CountMarkPageSize;
+  geometry: { viewBox: readonly [number, number, number, number]; rotation: PdfPageRotation; userUnit: number } | null;
+  centre: (point: CountMarkPoint) => void;
+  /** The part of the page the frame shows, normalised: where a mark placed by the keyboard starts; null when none is. */
+  visible: CountRegion | null;
+  /** Whether the sheet of this page is drawn (its render completed): a page is verified on its sheet only. */
+  painted: boolean;
+  drawing?: ItemDetailPageFrame["drawing"];
+  fittedByUser?: boolean;
+};
+
+export type CountMarksMode =
+  | { kind: "idle" }
+  | { kind: "add"; point: CountMarkPoint }
+  | { kind: "move"; markId: string; point: CountMarkPoint };
+
+/** The member's word asked before a gesture is put in the session: never decided by the screen. */
+export type CountMarksQuestion = {
+  kind: "add" | "move" | "retain" | "restore";
+  /** The mark the gesture is on; null for an add. */
+  mark: CountMarkShown | null;
+  point: CountMarkPoint;
+  neighbours: CountMarkShown[];
+};
+
+/**
+ * A gesture of the session the database refused beside retained marks it named (a possible duplicate): the member says,
+ * about each, whether it is the same object or a distinct one. twins: marks the database knows; additions: marks added in
+ * the session (by their key).
+ */
+export type CountMarksRefusedQuestion = { entryId: string; op: TakeoffCountMarkGesture["op"]; twins: string[]; additions: string[];
+  /** The answer the twins are retained for: the shown one, or a reattribution's target (its marks are read for them). */
+  answerId: string;
+  /** The refused gesture's page: the twins are on it. */
+  page: number };
+
+/** A retained mark a refusal named, read for its question: where it is, on which page. */
+export type CountMarkNeighbour = CountMarkPoint & { page: number };
+
+export type CountMarksStatus = "none" | "outside" | "loading" | "ready" | "refused" | "error" | "changing" | "sent-changed";
+
+/** The dialog a gesture opens, from the list or the plan: the reason of a removal, the item a mark is given to. */
+export type CountMarksDialog = { kind: "remove" | "reattribute"; markId: string } | null;
+
+export type Session = { viewerId: string; draft: CountMarkDraft };
+
+/** The removed marks of the page, read at one revision (the page's). */
+export type Removed = { marks: TakeoffCountMark[]; total: number; nextAfter: string | null; revision: number };
+export const removedOf = (read: CountMarksView): Removed => ({ marks: read.marks, total: read.total, nextAfter: read.nextAfter,
+  revision: read.revision });
+
+export type CountMarksContextValue = {
+  status: CountMarksStatus;
+  answer: CountMarksAnswer | null;
+  page: number;
+  loaded: Loaded | null;
+  reloading: boolean;
+  readFailed: boolean;
+  shown: CountMarkShown[];
+  removed: Removed | null;
+  refusedQuestion: CountMarksRefusedQuestion | null;
+  /** The retained marks a refusal named that the page shown does not hold (another page, a reattribution's target). */
+  refusedNeighbours: Record<string, CountMarkNeighbour>;
+  /** Brings a point of a page to the centre, that page's sheet shown first when it is another one. */
+  centreOn: (page: number, point: CountMarkPoint) => void;
+  answerRefused: (answer: { object: "same"; sameAs: string } | { object: "distinct" } | "cancel") => void;
+  /** The gestures being sent: they are changed once the save ends. */
+  inFlight: ReadonlySet<string>;
+  loadMoreRemoved: () => void;
+  retry: () => void;
+  draft: CountMarkDraft | null;
+  staleEntries: Set<string>;
+  askWords: boolean;
+  activeId: string | null;
+  mode: CountMarksMode;
+  question: CountMarksQuestion | null;
+  notice: string;
+  announcement: string;
+  saving: boolean;
+  canEdit: boolean;
+  /** Why the marks cannot be pointed on this page drawing (other bytes than those recorded), or null. */
+  pointingBlocked: string | null;
+  planFrame: CountMarksPlanFrame | null;
+  itemLabels: Record<string, string>;
+  targets: CountMarksTarget[];
+  historyVersion: number;
+  pageSize: CountMarkPageSize | null;
+  summary: TakeoffCountMarkSummary | null;
+  reader: CountMarksReader;
+  dialog: CountMarksDialog;
+  panel: WorkspacePanelState; // The marks' panel's choice: every ask to open it ends a fold of the frame.
+  openDialog: (kind: "remove" | "reattribute", markId?: string | null) => void;
+  closeDialog: () => void;
+  /** A refused read met elsewhere (the history): everything is withdrawn. Returns whether it was one. */
+  refuse: (error: unknown) => boolean;
+  setPlanFrame: (frame: CountMarksPlanFrame | null) => void;
+  select: (markId: string | null, options?: { centre?: boolean; announce?: boolean }) => void;
+  step: (step: -1 | 1 | "first" | "last") => void;
+  startAdd: () => void;
+  startMove: (markId?: string | null) => void;
+  movePointer: (point: CountMarkPoint) => void;
+  place: (point?: CountMarkPoint) => void;
+  cancelMode: () => void;
+  answerQuestion: (word: CountMarkObjectAnswer | "cancel") => void;
+  remove: (markId: string, reason: TakeoffCountMarkRemovalReason, note: string | null) => void;
+  removeLegendMarks: (markIds: readonly string[]) => boolean;
+  decide: (op: "retain" | "restore", markId?: string | null) => void;
+  reattribute: (markId: string, target: CountMarksTarget) => Promise<void>;
+  verifyPage: () => void;
+  withoutEntry: (id: string) => boolean;
+  giveDistinct: (id: string) => void;
+  save: () => Promise<void>;
+  discard: () => void;
+  loadMore: () => void;
+  showRemoved: (show: boolean) => void;
+  dismissNotice: () => void;
+  /** The screen's completions (the detail's rule): what started for this answer, and the screen it belongs to. */
+  start: (target: CompletionTarget) => Completion;
+  screen: string;
+  /** Reads the screen again (a read of it met a later revision): the gestures kept, the member told. */
+  readAgain: () => void;
+};
+
+export const CountMarksContext = createContext<CountMarksContextValue | null>(null);
+
+export function useCountMarks() {
+  return useContext(CountMarksContext);
+}
+
+export const newKey = () => crypto.randomUUID();
+
+/** A change of the session shown, as the scope makes it (its updateDraft): returns whether it applied. */
+export type UpdateCountMarkDraft = (change: (draft: CountMarkDraft) => CountMarkDraft,
+  options?: { bySave?: boolean; discard?: boolean }) => boolean;

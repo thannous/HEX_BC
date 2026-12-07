@@ -10,6 +10,7 @@ import {
   ownEstimate,
   recordEvidence,
 } from "./fixtures";
+import { waitForHydration } from "./hydration-support";
 
 type Envelope<T> = { ok: boolean; data: T; error?: { code: string; message: string } };
 type Line = { id: string; position: number; status: string; supplier_id: string | null; price_quote_id: string | null };
@@ -95,7 +96,10 @@ armyTest(
 
     // The office enters two site contacts on the affaire's fiche; the drafts print them in their instructions.
     await browser.goto(`/dashboard/affaires/${ids.projectId}`, { waitUntil: "domcontentloaded" });
-    await screen.getByRole("button", "Modifier la fiche", { exact: true }).tap({ timeout: 60_000 });
+    // The fiche's button is server-drawn: a press before hydration is lost.
+    await expect(screen.getByRole("button", "Modifier la fiche", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await waitForHydration(browser);
+    await screen.getByRole("button", "Modifier la fiche", { exact: true }).tap();
     await screen.getByRole("button", "Ajouter un contact", { exact: true }).tap();
     await screen.getByLabel("Nom, contact 1", { exact: true }).fill("Jean Fictif");
     await screen.getByLabel("Rôle, contact 1", { exact: true }).fill("chef de chantier");

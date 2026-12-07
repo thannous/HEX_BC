@@ -470,6 +470,7 @@
     "20261205014804_estimate_v1_tiered_line_projection.sql": "9a278262149cb64d7ad6f436ac08861b347c0e95f2521e68ff10f45103646239",
     "20261205101937_estimate_v1_batch_item_conversion.sql": "32b299d2f620e654da50483a0dc17ebba31f5ce1d26b593375ca9e679ffe5a0d",
     "20261205115406_confirm_takeoff_dpgf_reference.sql": "58f4099609a2d96ce29078905bd18221f85126e9f0f41329e87def34d3e873dc",
-    "20261206201400_takeoff_geometry_price_allocations.sql": "104eccdaef8d7fa06fb4e2cd838911e256417009042180ca7899980d62b7b491"
+    "20261206201400_takeoff_geometry_price_allocations.sql": "104eccdaef8d7fa06fb4e2cd838911e256417009042180ca7899980d62b7b491",
+    "20261207173715_customer_records.sql": "2f8e067dc8c4ee0b379d98150f252a8a5ef6d8f33f97748ba5b26613ecb3c4c7"
   }
 }

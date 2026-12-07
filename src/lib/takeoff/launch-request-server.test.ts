@@ -2205,6 +2205,64 @@ describe("launchTakeoffRelaunch", () => {
       p_plan_file_ids: null, p_plans_named: false })]);
   });
 
+  // TI-779: a member's command tells in its coverage, as an automatic start does, what its confirmation recorded the reading
+  // receives of each CCTP: one the reading rule attaches nothing of, named with its reason, and how many passages of another
+  // were withheld. Only a CCTP still active in the snapshot is told; a snapshot sealed before the record says nothing.
+  describe("the CCTP its confirmation recorded", () => {
+    const SCAN = "aaaaaaaa-0000-4000-8000-000000000071";
+    const FIGURES = "aaaaaaaa-0000-4000-8000-000000000072";
+    const SET_ASIDE = "aaaaaaaa-0000-4000-8000-000000000073";
+    const recorded = {
+      references_omitted: [{ id: SCAN, name: "CCTP numérisé.pdf", reason: "no_text" as const },
+        { id: SET_ASIDE, name: "CCTP ancien.pdf", reason: "no_prescription" as const }],
+      references_withheld: [{ id: FIGURES, name: "CCTP chiffré.pdf", passages: 1 }],
+    };
+    const told = { references_omitted: [recorded.references_omitted[0]], references_withheld: recorded.references_withheld };
+    const cctp = (id: string, name: string, active: boolean) => takeoffPreparationSourceSchema.parse({ document_id: id,
+      document_name: name, kind: "cctp", revision: null, source_version: `version-${id}`, pages: [], active, confirmed: true,
+      plan_set_id: null, file_path: `${TENANT}/${PROJECT}/${UPLOAD}/${id}/${name}`, page_count: null,
+      source_updated_at: "2026-11-21T08:00:00Z", mime_type: "application/pdf", content_hash: createHash("sha256").update(id).digest("hex") });
+    /** The case's confirmed snapshot with its CCTP (one set aside since its confirmation) and what it recorded of them. */
+    async function confirmedWithCctp() {
+      const base = await vi.mocked(assertConfirmedTakeoffPreparation).getMockImplementation()!({} as never);
+      vi.mocked(assertConfirmedTakeoffPreparation).mockResolvedValue({ ...base, reference_coverage: recorded,
+        preparation: { ...base.preparation, sources: [...base.preparation.sources, cctp(SCAN, "CCTP numérisé.pdf", true),
+          cctp(FIGURES, "CCTP chiffré.pdf", true), cctp(SET_ASIDE, "CCTP ancien.pdf", false)] } } as never);
+    }
+
+    it("tells them in a grouped command's coverage", async () => {
+      const { launch, launched } = command({ data: [{ outcome: "admitted", request_id: REQUEST, job_id: "aaaaaaaa-0000-4000-8000-0000000000ee" }] });
+      await confirmedWithCctp();
+      await expect(launch("aaaaaaaa-0000-4000-8000-0000000000bb")).resolves.toMatchObject({ outcome: "admitted" });
+      const manifest = launched[0].p_manifest as TakeoffLaunchManifest;
+      expect(manifest.coverage).toMatchObject(told);
+      expect(manifest.references.map((reference) => reference.document_id).sort()).toEqual([FIGURES, SCAN].sort());
+      expect(launched[0].p_snapshot).toMatchObject({ reference_coverage: recorded });
+    });
+
+    it("tells them in a command of plans, whose snapshot of the plans it reads keeps the record", async () => {
+      const { run, runFromDialogue, launched, launchedAll } = planCommand({ a: 3, b: 3 }, null, undefined, null);
+      await confirmedWithCctp();
+      await run([PLAN_FILE]);
+      expect((launched[0].p_manifest as AnyTakeoffLaunchManifest).coverage).toMatchObject(told);
+      expect(launched[0].p_snapshot).toMatchObject({ reference_coverage: recorded });
+      await runFromDialogue();
+      expect((launchedAll[0].p_manifest as AnyTakeoffLaunchManifest).coverage).toMatchObject(told);
+    });
+
+    it("says nothing of them from a snapshot sealed before its confirmation recorded them", async () => {
+      const { run, launched } = planCommand({ a: 3, b: 3 }, null, undefined, null);
+      const base = await vi.mocked(assertConfirmedTakeoffPreparation).getMockImplementation()!({} as never);
+      vi.mocked(assertConfirmedTakeoffPreparation).mockResolvedValue({ ...base, preparation: { ...base.preparation,
+        sources: [...base.preparation.sources, cctp(SCAN, "CCTP numérisé.pdf", true)] } } as never);
+      await run([PLAN_FILE]);
+      const coverage = (launched[0].p_manifest as AnyTakeoffLaunchManifest).coverage;
+      expect(coverage.references_omitted).toEqual([]);
+      expect(coverage).not.toHaveProperty("references_withheld");
+      expect(launched[0].p_snapshot).not.toHaveProperty("reference_coverage");
+    });
+  });
+
 });
 
 // Budget fix round: a request read plan by plan, whichever its measuring order, holds the page limit of a reading on each

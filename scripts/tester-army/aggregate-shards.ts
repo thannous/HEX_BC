@@ -21,7 +21,8 @@
 // A journey that passed only on its CI retry stays red and is named
 // "intermittent", apart from one that failed both attempts; the journeys in
 // quarantine (`test.fail`) are listed with their ticket, and one without a
-// ticket is refused (journey-outcomes.ts).
+// ticket is refused (journey-outcomes.ts). On a pull request, a journey of KNOWN_INTERMITTENT that passed on its
+// retry is a warning (knownIntermittent), never proven.
 // It writes <out>/manifest.json (each unit's manifest SHA-256) beside a copy of
 // every unit's evidence, so one artifact keeps the whole run.
 //
@@ -38,7 +39,7 @@ import { fileURLToPath } from "node:url";
 
 import { calcV3Scope } from "./calc-v3-phases.ts";
 import { durationWarnings, measuredSeconds } from "./file-durations.ts";
-import { journeyOutcomes, quarantineProblems } from "./journey-outcomes.ts";
+import { journeyOutcomes, quarantineProblems, summaryProvesPass, toleratesKnownIntermittent } from "./journey-outcomes.ts";
 import { RUNTIME, ledgerFor, type Ledger, type LedgerEntry, type LedgerSuite } from "./carry-ledger.ts";
 
 import { makeSharedReceipt, sharedDiscovery, sharedFiles, verifySharedReceipt, type SharedReceipt, type SharedSource } from "./shared-journeys.ts";
@@ -66,6 +67,8 @@ export type AggregateInput = {
    */
   run?: { id: number; attempt: number };
   sharing?: { runId: string; receipt?: unknown };
+  /** A pull request's aggregate: a known intermittent journey that passed on its retry is a warning (journey-outcomes.ts). */
+  tolerateKnownIntermittent?: boolean;
 };
 export type AggregateResult = {
   status: "passed" | "failed" | "not-run";
@@ -77,6 +80,8 @@ export type AggregateResult = {
   notPassed: string[];
   /** Every journey marked `test.fail` that ran, as "<ticket> : <unit> : <file> : <title> (<reason>)". */
   quarantined: string[];
+  /** The known intermittent journeys a pull request tolerated, as "<unit> : <file> : <title> (<what happened>)". */
+  knownIntermittent: string[];
   durationWarnings: string[];
   /** The aggregate evidence directory to retain, null when nothing was planned. */
   evidence: string | null;
@@ -323,16 +328,19 @@ function expectedScope(input: AggregateInput, unit: Unit, plan: Plan | undefined
 }
 
 /** What the aggregate lists of the journeys, across its units. */
-type Journeys = { notPassed: string[]; quarantined: string[]; durationWarnings: string[] };
+type Journeys = { notPassed: string[]; quarantined: string[]; knownIntermittent: string[]; durationWarnings: string[]; tolerate?: boolean };
 
 /**
  * Names the journeys of a report's run that did not pass, as "<unit> : <file> : <title> (<what happened>)", and
  * those in quarantine, as "<ticket> : <unit> : <file> : <title> (<reason>)". Returns what it read.
  */
 function nameJourneys(run: Record<string, unknown>, where: string, journeys: Journeys) {
-  const outcomes = journeyOutcomes(run);
+  const outcomes = journeyOutcomes(run, { tolerateKnownIntermittent: journeys.tolerate });
   for (const journey of outcomes.notPassed) {
     journeys.notPassed.push(`${where} : ${path.posix.basename(journey.file)} : ${journey.title} (${journey.label})`);
+  }
+  for (const journey of outcomes.tolerated) {
+    journeys.knownIntermittent.push(`${where} : ${path.posix.basename(journey.file)} : ${journey.title} (${journey.label})`);
   }
   for (const journey of outcomes.quarantined) {
     journeys.quarantined.push(`${journey.ticket ?? "no ticket"} : ${where} : ${path.posix.basename(journey.file)} : ${journey.title} (${journey.reason})`);
@@ -363,8 +371,7 @@ function checkReport(unitDirectory: string, phase: string, where: string, proble
   const red = outcomes.notPassed;
   if (red.length) problems.push(`${where} ${relative}: ${red.length} selected result(s) not passed, first ${red[0].file} (${red[0].label}).`);
   for (const problem of quarantineProblems(outcomes.quarantined)) problems.push(`${where} ${relative}: ${problem}.`);
-  if (["failed", "skipped", "flaky", "interrupted"].some((key) => (summary[key] ?? 0) !== 0) ||
-    ["selected", "executed", "passed"].some((key) => summary[key] !== results.length) || run.exitCode !== 0) {
+  if (!summaryProvesPass(summary, results.length, outcomes.tolerated) || run.exitCode !== 0) {
     // Results the summary does not account for (a partial report): no file of the unit is proven.
     const problem = `${where} ${relative} counts do not add up to every selected result executed and passed.`;
     if (summary.selected !== results.length || summary.executed !== results.length) broken(problem);
@@ -372,7 +379,7 @@ function checkReport(unitDirectory: string, phase: string, where: string, proble
   }
   const discovered = (Array.isArray(run.results) ? run.results : []).map((result) => String(record(result).file));
   const files = sorted(results.map((result) => String(result.file)));
-  const failing = new Set([...outcomes.notPassed, ...outcomes.quarantined].map((journey) => journey.file));
+  const failing = new Set([...outcomes.notPassed, ...outcomes.quarantined, ...outcomes.tolerated].map((journey) => journey.file));
   return { path: relative, sha256: sha256(bytes), summary, files, discovered: sorted(discovered), passed: files.filter((ran) => !failing.has(ran)) };
 }
 
@@ -618,8 +625,10 @@ function checkAcrossUnits(input: AggregateInput, plan: Plan | undefined, records
 export function aggregateEvidence(input: AggregateInput): AggregateResult {
   const startedAt = new Date().toISOString();
   const problems: string[] = [];
-  const journeys: Journeys = { notPassed: [], quarantined: [], durationWarnings: [] };
-  const { notPassed, quarantined } = journeys;
+  const journeys: Journeys = { notPassed: [], quarantined: [], knownIntermittent: [], durationWarnings: [],
+    // A calc-v3 phase keeps every retry red: its campaign (calc-v3-campaign.ts) tolerates none.
+    tolerate: input.tolerateKnownIntermittent && input.suite !== "calc-v3" };
+  const { notPassed, quarantined, knownIntermittent } = journeys;
   if (input.suite === "critical" && record(input.plan).shared !== undefined) {
     const selection = record(input.plan);
     if (!input.sharing || !input.revision || selection.head !== input.revision || selection.event !== "pull_request" || selection.mode === "none" ||
@@ -649,7 +658,7 @@ export function aggregateEvidence(input: AggregateInput): AggregateResult {
     plan: input.suite === "calc-v3" ? { phases: record(input.plan).phases, groups: record(input.plan).groups } : { reason: plan?.reason, files: plan?.files, workers: plan?.workers,
       development: plan?.development, shards: plan?.shards },
     // notPassed: read by nightly-alert.ts to name the red journeys of a scheduled campaign.
-    units: records, ...(shared ? { shared } : {}), ...(union ? { union } : {}), problems, notPassed, quarantined,
+    units: records, ...(shared ? { shared } : {}), ...(union ? { union } : {}), problems, notPassed, quarantined, knownIntermittent,
   };
   fs.mkdirSync(input.out, { recursive: true });
   fs.writeFileSync(path.join(input.out, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
@@ -729,6 +738,13 @@ function summary(input: AggregateInput, result: AggregateResult): string {
         "le check reste rouge. Ce libellé classe l'échec, il ne prouve pas que le changement testé n'y est pour rien.");
     }
   }
+  if (result.knownIntermittent.length) {
+    if (lines.at(-1) !== "") lines.push("");
+    lines.push(`#### Parcours intermittents connus (${result.knownIntermittent.length})`, "",
+      "Déclarés dans `KNOWN_INTERMITTENT` (journey-outcomes.ts) : échoués puis réussis à leur seconde tentative, ils ne rendent pas " +
+      "cette PR rouge. Ils ne prouvent rien, et restent rouges sur `main`.", "");
+    for (const journey of result.knownIntermittent.slice(0, 200)) lines.push(`- ${journey}`);
+  }
   if (result.quarantined.length) {
     // Listed in a green aggregate too: a quarantined journey reports `passed` and proves nothing.
     if (lines.at(-1) !== "") lines.push("");
@@ -779,7 +795,8 @@ function main() {
   }
   const input: AggregateInput = { suite: suite as AggregateSuite, plan, evidence: path.resolve(values.get("--evidence")!),
     out: path.resolve(values.get("--out")!), results, revision: values.get("--revision"),
-    run: { id: Number(process.env.GITHUB_RUN_ID), attempt: Number(process.env.GITHUB_RUN_ATTEMPT) } };
+    run: { id: Number(process.env.GITHUB_RUN_ID), attempt: Number(process.env.GITHUB_RUN_ATTEMPT) },
+    tolerateKnownIntermittent: toleratesKnownIntermittent(process.env) };
   if (process.env.ARMY_SHARE_JOURNEYS === "true" && process.env.GITHUB_RUN_ID) {
     input.sharing = { runId: process.env.GITHUB_RUN_ID, receipt: JSON.parse(process.env.ARMY_SHARED_RECEIPT || "null") };
   }
@@ -806,6 +823,7 @@ function main() {
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary(input, result));
   for (const problem of result.problems) console.log(`::error title=TesterArmy aggregate::${problem.replace(/\r?\n/gu, " ")}`);
   for (const journey of result.quarantined) console.log(`::warning title=TesterArmy quarantine::${journey.replace(/\r?\n/gu, " ")}`);
+  for (const journey of result.knownIntermittent) console.log(`::warning title=Known intermittent journey::${journey.replace(/\r?\n/gu, " ")}`);
   console.log(`TesterArmy ${suite} aggregate ${result.status}${result.evidence ? `; evidence: ${result.evidence}` : ""}.`);
   if (result.status === "failed") process.exitCode = 1;
 }

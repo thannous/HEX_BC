@@ -20,7 +20,10 @@ import { stripAccents } from "@/lib/text/fold";
  * (below).
  *
  * A passage is read with the one that follows it: a line cut between a number and its unit (« Ø 22 x 35 », then « m en
- * vide sanitaire ») is withheld.
+ * vide sanitaire ») is withheld. A page break cuts a line as a line break does: of a PDF a member retained only some
+ * pages of, the passages that end and open a retained page are read with the page beside it in the document, retained
+ * or not; nothing of a page not retained is transmitted. A running header or footer of a PDF may stand between the
+ * two halves (« Page 4/20 », « Lot 12 - Plomberie »): a passage is read both with its neighbours and past them.
  *
  * Known limits on the withholding side (context lost): an installation dimension in metres outside the three
  * phrasings (« sur 2 m de hauteur »), a class or material code (M1, PE100, CO2), a capacity in litres, a list or
@@ -28,7 +31,8 @@ import { stripAccents } from "@/lib/text/fold";
  * 2,5 mm² »), a single-level title number without a dot, the word « neuf » (new, or nine), a passage ending on a
  * diameter before a line that opens with « T », « U » or « Ensemble » or that its reader did not read whole, a waste
  * pipe (« chute ») or a loss (« pertes de charge », « pertes thermiques ») in a passage that also prints a percentage,
- * a percentage on the line after one that ends on such a word (« Pente vers la chute » / « 2 % minimum »).
+ * a percentage on the line after one that ends on such a word (« Pente vers la chute » / « 2 % minimum »), a
+ * percentage on the line after one its reader did not read whole (« Pente de 2 % » after a line cut at its bound).
  *
  * Known limits on the other side (a number of ouvrages can pass), none of them closed by this rule:
  * - « un » and « une » are articles as much as numbers: « un robinet par logement » is transmitted;
@@ -36,6 +40,8 @@ import { stripAccents } from "@/lib/text/fold";
  * - a count written as the first factor of a dimension in mm or cm: « 4 x 15 mm »;
  * - an allowance a line break cut from its percentage with other words between them: « Compter des chutes sur les
  *   tubes de » / « 5 % ». Only a line that ends on the word of the allowance, or on link words after it, is recognised;
+ * - a running header or footer that changes from page to page by more than its digits (« Page iv ») or spans more than
+ *   three lines is not recognised: a quantity a page break cut may be read against it;
  * - the name of a plan, which is not a passage of a CCTP: this rule does not read it.
  */
 
@@ -155,14 +161,17 @@ export function hasPassageContent(passage: string) {
  *
  * `next` is the passage that follows it in its piece, when it has one: a passage that ends on a number is withheld
  * when the next one opens with a unit of quantity, since a line break may have cut a quantity in two. `null` is a
- * passage its reader did not read whole, and gave no text of: it may have opened with that unit.
+ * passage its reader did not read whole, and gave no text of: it may have opened with that unit. After the last line of
+ * a page, it is the first line of the next page of the document, whether a member retained it or not, and it is also,
+ * past a running header or footer, the first line after them (`PlanReadingReference.admit` applies both).
  *
- * `previous` is the last passage read whole before it in its piece. A line break may also have cut an allowance from
- * its percentage: a passage that prints a percentage is withheld when `previous` ends on the word of an allowance
- * without one, and a passage that ends on that word and carries a number is withheld when `next` prints a percentage
- * or was not read whole.
+ * `previous` is the last passage read before it in its piece, across a page break the last line of the page before it
+ * in the document. `null` is one its reader did not read whole, and gave no text of. A line break may also have cut an
+ * allowance from its percentage: a passage that prints a percentage is withheld when `previous` ends on the word of an
+ * allowance without one or was not read whole (the word may be in what is missing), and a passage that ends on that
+ * word and carries a number is withheld when `next` prints a percentage or was not read whole.
  */
-export function prescriptionPassage(passage: string, next?: string | null, previous?: string): string | null {
+export function prescriptionPassage(passage: string, next?: string | null, previous?: string | null): string | null {
   return filterTechnicalPassage(passage, { next, previous });
 }
 
@@ -173,7 +182,7 @@ export function scopePassage(passage: string): string | null {
 
 function filterTechnicalPassage(passage: string, { next, previous, scope }: {
   next?: string | null;
-  previous?: string;
+  previous?: string | null;
   scope?: boolean;
 }) {
   const whole = passage.trim();
@@ -185,7 +194,7 @@ function filterTechnicalPassage(passage: string, { next, previous, scope }: {
   if (WASTE.test(read) && PERCENTAGE.test(read)) return null;
   if (next !== undefined && /\d$/.test(read) && (next === null || OPENS_WITH_QUANTITY_UNIT.test(fold(next)))) return null;
   const endsOnAllowance = (text: string) => ENDS_ON_ALLOWANCE.test(text) && !PERCENTAGE.test(text);
-  if (PERCENTAGE.test(read) && previous !== undefined && endsOnAllowance(fold(previous))) return null;
+  if (PERCENTAGE.test(read) && (previous === null || (previous !== undefined && endsOnAllowance(fold(previous))))) return null;
   if (next !== undefined && /\p{N}/u.test(read) && endsOnAllowance(read) && (next === null || PERCENTAGE.test(fold(next)))) return null;
   const scoped = scope ? read.replace(NUMBERED_SCOPE_LOCATION, "¤") : read;
   const left = CHARACTERISTICS.reduce((text, characteristic) => text.replace(characteristic, "¤"), scoped);

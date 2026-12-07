@@ -190,4 +190,33 @@ describe("AffaireFinishLineActions", () => {
         .length
     ).toBeGreaterThan(0);
   });
+
+  // TI-768: « Préparer l'envoi » proposes the affaire's interlocutor, whose address stays editable.
+  it("proposes the interlocutor's e-mail as the recipient, still editable", async () => {
+    const user = userEvent.setup();
+    renderActions({
+      currentVersion: { id: "version-1", status: "sent", versionNumber: 1 },
+      recipientEmail: "lea.fictive@example.test",
+    });
+
+    await user.click(within(getLatestByTestId("affaire-finish-line-email")).getByRole("button", { name: "Préparer l'envoi" }));
+
+    const recipient = await screen.findByLabelText(/Destinataire/);
+    expect(recipient).toHaveValue("lea.fictive@example.test");
+    await user.clear(recipient);
+    await user.type(recipient, "autre.contact@example.test");
+    expect(recipient).toHaveValue("autre.contact@example.test");
+  });
+
+  it("leaves the recipient empty when the affaire has no interlocutor's e-mail", async () => {
+    const user = userEvent.setup();
+    renderActions({
+      currentVersion: { id: "version-1", status: "sent", versionNumber: 1 },
+      recipientEmail: null,
+    });
+
+    await user.click(within(getLatestByTestId("affaire-finish-line-email")).getByRole("button", { name: "Préparer l'envoi" }));
+
+    expect(await screen.findByLabelText(/Destinataire/)).toHaveValue("");
+  });
 });

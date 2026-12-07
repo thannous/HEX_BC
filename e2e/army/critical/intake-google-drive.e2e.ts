@@ -254,7 +254,8 @@ armyTest("DRV01 Google Drive POC stays disabled until OAuth approval and links n
   const ui = { app, screen, browser, army };
   const ids = await createEstimateViaWizard(ui, { projectName: `${army.runPrefix}-DRV01`, title: "Dossier fictif Drive" }, army);
   await app.open(`/dashboard/affaires/${ids.projectId}`);
-  // A fresh affaire offers Drive beside the computer in its next step.
+  // A fresh affaire offers Drive beside the computer in its next step; a press before hydration is lost.
+  await waitForHydration(browser);
   await screen.getByRole("button", "Choisir dans Drive", { exact: true }).click();
   await expect(screen.getByText("Connexion réelle en attente de validation OAuth pour ce POC. Aucun accès Google activé.", { exact: true })).toBeVisible();
   await expect(screen.getByRole("link", "Ajouter un compte Google", { exact: true })).toHaveCount(0);
@@ -279,6 +280,7 @@ armyTest("DRV01 Google Drive POC stays disabled until OAuth approval and links n
   }, ids.projectId);
   expect(blocked).toEqual({ read: { status: 503, code: "DRIVE_DISABLED" }, list: { status: 503, code: "DRIVE_DISABLED" }, token: { status: 400, code: "VALIDATION_ERROR" }, start: "?drive=disabled" });
   await browser.reload();
+  await waitForHydration(browser);
   await screen.getByRole("button", "Choisir dans Drive", { exact: true }).click();
   await expect(screen.getByText("Fichiers Drive liés à l’affaire", { exact: true })).toHaveCount(0);
   expect((await readEstimate(browser, ids.versionId)).items).toEqual([]);

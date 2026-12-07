@@ -157,6 +157,8 @@ export type VersionAccessQuery = {
   versionColumns: string;
   /** Colonnes de estimate_projects en plus de celles que la règle lit (id, tenant_id, user_id, is_archived). */
   projectColumns?: string;
+  /** Relations embarquées dans l'affaire (`alias:table!fkey(colonnes)`), ajoutées telles quelles après ses colonnes. */
+  projectEmbeds?: string;
   /** Report a failed read as a server error. The legacy callers keep their 404 contract. */
   reportReadFailure?: boolean;
 };
@@ -207,7 +209,7 @@ export async function getVersionAccessOrThrow(
   const projectColumns = [...new Set([
     ...PROJECT_ACCESS_COLUMNS,
     ...(query.projectColumns ?? "").split(",").map((column) => column.trim()).filter(Boolean),
-  ])].join(", ");
+  ]), ...(query.projectEmbeds ? [query.projectEmbeds] : [])].join(", ");
   const request = supabase
     .from("estimate_versions")
     .select(`${query.versionColumns}, estimate_projects!inner(${projectColumns})`)

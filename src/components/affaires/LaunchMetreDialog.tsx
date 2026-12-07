@@ -6,7 +6,7 @@ import {
   beginTakeoffLaunch, isSameTakeoffLaunch, readOutstandingTakeoffLaunch, settleTakeoffLaunch, sha256Hex, type TakeoffLaunchCommand,
 } from "@/lib/takeoff/launch-intent-key";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import useSWR from "swr";
 
 import {
@@ -81,6 +81,8 @@ type LaunchMetreDialogProps = {
   onRegisterSave?: (save: (() => Promise<number | null>) | null) => void;
   onBusyChange?: (busy: boolean) => void;
   launchMode?: LaunchMetreDialogMode;
+  /** Existing request that can be resumed from the preparation. */
+  launchRecovery?: ReactNode;
   onOpenChange: (open: boolean) => void;
   /** The version is null for a request: it has none until its send. */
   onLaunched?: (jobId: string, versionId: string | null) => void;
@@ -207,6 +209,7 @@ function LaunchMetreDialogContent({
   initialPlanSetId = null,
   initialVersionId = null,
   launchMode = { kind: "version" },
+  launchRecovery,
 }: LaunchMetreDialogProps) {
   const toast = useToast();
   const versionMode = launchMode.kind === "version";
@@ -628,6 +631,7 @@ function LaunchMetreDialogContent({
                   launchDisabled={!hasTargetVersion || launchMode.kind === "save_only"}
                   launchNotice={launchMode.kind === "save_only" ? launchMode.reason
                     : asPage && !hasTargetVersion ? "Le métré se lance sur une version de devis : créez-en une première." : null}
+                  launchRecovery={launchMode.kind === "save_only" ? launchRecovery : undefined}
                   planChoice={launchMode.kind === "request" && launchMode.planDispatch ? "required" : undefined}
                   relaunchPlans={predecessorJobId ? relaunchPlans : undefined}
                   onRefreshRelaunchPlans={predecessorJobId ? async () => {

@@ -28,6 +28,8 @@ import {
   parseEstimateTermsClauses,
   type EstimateTermsSnapshot,
 } from "@/lib/estimates/pdf-terms";
+import { offerClientContactLines } from "@/lib/estimates/offer-client-contact";
+import type { OfferClientContact } from "@/lib/estimates/offer-contract-core";
 import { formatEstimateReference } from "@/lib/estimates/reference";
 import {
   formatCurrency,
@@ -39,6 +41,8 @@ export type EstimateDocumentProps = {
   projectName: string;
   projectSiteAddress?: string | null;
   projectClient?: string | null;
+  /** TI-768 : l'interlocuteur du devis (aperçu v3 : celui de l'affaire, version émise : celui de la copie). */
+  projectClientContact?: OfferClientContact | null;
   projectReference?: string | null;
   estimateReference?: string | null;
   portalUrl?: string | null;
@@ -210,6 +214,7 @@ export function EstimateDocument({
   projectName,
   projectSiteAddress,
   projectClient,
+  projectClientContact,
   projectReference,
   estimateReference,
   portalUrl,
@@ -409,6 +414,9 @@ export function EstimateDocument({
             <p className="text-2xl font-extrabold leading-tight text-foreground">
               {projectClient?.trim() || "Client à renseigner"}
             </p>
+            {offerClientContactLines(projectClientContact).map((line, index) => (
+              <p key={`${index}:${line}`} className="mt-1 text-sm text-muted-foreground">{line}</p>
+            ))}
             {projectReference?.trim() ? (
               <p className="mt-2 text-sm text-muted-foreground">
                 Référence projet : {projectReference}

@@ -80,6 +80,7 @@
       "Estimation du 29/11/2026 (run local sur pile possédée, campagne offers-zero-price,offers-purchase-unit,source-coverage-decisions) : offers-zero-price 15 s et offers-purchase-unit 8 s une fois leurs lignes enregistrées par Ctrl+S (35 et 20 retenus pour le runner) ; les phases source-coverage perdent 3 s d'observation par test hors scénario nominal. 1 511 s pour 22 phases : cinq groupes.",
       "Runs 45606531705 et 45616799613 sur pull request, 25/11/2026. Avec 1 892 s de parcours pour 22 phases, 320 s par groupe et un plafond de six groupes répartissent la sélection complète sur six jobs. De quatre à six groupes, le plus lent passe de 9 min 33 s à 7 min 07 s, le délai du début du plan au dernier groupe de 14 min 51 s à 11 min 08 s et le temps runner cumulé des groupes de 34 min 12 s à 38 min 12 s.",
       "Jobs verts « army-calc-v3 <phase> » du 3 au 10/11/2026 (API GitHub Actions des jobs, un job par phase) : médiane par phase de l'étape « Run native database and TesterArmy calc-v3 phases », moins les 133 s de préparation fixe (pile, contrôles de la base et build) qu'un groupe ne paie qu'une fois. Étape entière : offers-zero-price 403 s, source-coverage-decisions 383, source-coverage-edits 381, source-coverage-recovery 315, offers-purchase-unit 269, resend-portal 251, journeys 208, resume 207, emission 206, numeric 196, generated-recovery 188, components 184, emission-v3 181, assembly-totals 173, batch-client 171, navigation-lease 167, mobile 155, generated-atomic 149, access 146. defaultSeconds : moyenne des 19 phases (1806 s / 19).",
+      "emission-v3 (TI-768) : 48 + 14 s, durée de V3M09 mesurée sur une pile possédée le 07/12/2026 (rapport de la phase entière, V3M09 13,5 s avec ses destinataires proposés après le changement de la fiche, V3M06 6,4 s) ; emission inchangée (OF02 8,9 s, nom libre).",
       "emission-redirect (TI-691) : 11 s, durée de la phase RD01 mesurée sur une pile possédée le 14/11/2026 (phase.json, campagne emission-redirect,emission,resend-portal), à remplacer par la médiane de ses jobs verts."
     ],
     "maxGroups": 6,
@@ -94,7 +95,7 @@
       "offers-zero-price": 35,
       "offers-purchase-unit": 20,
       "emission": 73,
-      "emission-v3": 48,
+      "emission-v3": 62,
       "resend-portal": 118,
       "order-send": 45,
       "order-send-redirect": 30,

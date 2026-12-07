@@ -6,6 +6,7 @@ import { expect, type App } from "e2e";
 
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { apiRequest, armyTest, recordEvidence, type ArmyState } from "./fixtures";
+import { withoutHydrationWait } from "./hydrated-navigation";
 
 const options = { session: "army", tags: ["critical", "affaires"], timeout: 90_000 };
 const clientOptions = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
@@ -68,7 +69,8 @@ armyTest("LEGACY-ID the first affaire opens from the empty register and cards be
     try {
       for (const width of [1440, 390]) {
         await browser.setViewport({ width, height: 900 });
-        await browser.goto(new URL("/dashboard/affaires", app.baseUrl).href);
+        // Its scripts are blocked: the page never hydrates, and the harness must not wait for it.
+        await withoutHydrationWait(browser).goto(new URL("/dashboard/affaires", app.baseUrl).href);
         const create = screen.getByRole("region", "Liste des affaires").getByRole("link", "Nouvelle affaire", { exact: true });
         await expect(create).toHaveAttribute("href", "/dashboard/affaires/new");
         await create.click();

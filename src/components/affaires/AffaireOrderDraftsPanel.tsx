@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -16,15 +15,11 @@ import {
 import { isEstimateApiError } from "@/lib/estimates/client-errors";
 import type {
   CreateEstimatePurchaseOrderDraftsInput,
-  EstimatePurchaseOrderDraftBlockedLine,
-  EstimatePurchaseOrderDraftBlockedReason,
   EstimatePurchaseOrderDraftCreationResult,
   EstimatePurchaseOrderDraftPreparation,
-  EstimatePurchaseOrderStatus,
 } from "@/lib/estimates/purchase-order-draft-contracts";
 import { formatEUR } from "@/lib/money";
 import { useUserContext } from "@/lib/auth/user-context";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -32,6 +27,12 @@ import {
   formatPurchaseOrderReadinessSummary,
   type PurchaseOrderReadiness,
 } from "@/lib/estimates/purchase-order-readiness";
+
+import { renderCreatedOrders } from "./AffaireOrderDraftsPanel.created-orders";
+import { MAX_BLOCKED_LINES, renderBlockedLines, renderTransferredLines } from "./AffaireOrderDraftsPanel.excluded-lines";
+import { clearStoredIntent, readStoredIntent, storeIntent } from "./AffaireOrderDraftsPanel.intent";
+import { buildBlockedReasonCounts, getReadyBadgeLabel, getReadyBadgeVariant } from "./AffaireOrderDraftsPanel.labels";
+import { fetchDeliverySites, formatSiteLabel, type DeliverySiteOption } from "./AffaireOrderDraftsPanel.sites";
 
 type AffaireOrderDraftsPanelProps = {
   projectId: string;
@@ -44,20 +45,6 @@ type AffaireOrderDraftsPanelProps = {
   refreshSignal?: PurchaseOrderReadiness | null;
 };
 
-type DeliverySiteOption = {
-  id: string;
-  name: string;
-  projectCode: string | null;
-  address: string | null;
-  postalCode: string | null;
-  city: string | null;
-  contactName: string | null;
-  contactPhone: string | null;
-  updatedAt: string;
-};
-
-const MAX_BLOCKED_LINES = 6;
-const INTENT_STORAGE_PREFIX = "estimate-purchase-intent:v1:";
 const CHECKING_READINESS = {
   status: "checking",
   counts: null,
@@ -68,57 +55,6 @@ const UNAVAILABLE_READINESS = {
   counts: null,
   errorMessage: "Préparation indisponible. Rechargez pour vérifier les lignes.",
 } satisfies PurchaseOrderReadiness;
-
-function readStoredIntent(versionId: string) {
-  const stored = window.localStorage.getItem(
-    `${INTENT_STORAGE_PREFIX}${versionId}`,
-  );
-  if (!stored) return null;
-  const parsed: unknown = JSON.parse(stored);
-  if (
-    typeof parsed !== "object" ||
-    parsed === null ||
-    !("versionId" in parsed) ||
-    !("idempotencyKey" in parsed) ||
-    parsed.versionId !== versionId ||
-    typeof parsed.idempotencyKey !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      parsed.idempotencyKey,
-    )
-  ) {
-    return null;
-  }
-  return parsed.idempotencyKey;
-}
-
-function storeIntent(versionId: string, idempotencyKey: string) {
-  window.localStorage.setItem(
-    `${INTENT_STORAGE_PREFIX}${versionId}`,
-    JSON.stringify({ versionId, idempotencyKey }),
-  );
-  if (readStoredIntent(versionId) !== idempotencyKey)
-    throw new Error("Intention non conservée.");
-}
-
-function clearStoredIntent(versionId: string) {
-  try {
-    window.localStorage.removeItem(`${INTENT_STORAGE_PREFIX}${versionId}`);
-  } catch {
-    // A remaining key can only trigger a read on the next visit, never a creation.
-  }
-}
-
-function orderStatusLabel(status: EstimatePurchaseOrderStatus) {
-  const labels: Record<EstimatePurchaseOrderStatus, string> = {
-    draft: "Brouillon",
-    sent: "Envoyée",
-    confirmed: "Confirmée",
-    received: "Reçue",
-    canceled: "Annulée",
-    deleted: "Supprimée",
-  };
-  return labels[status];
-}
 
 function buildEstimateVersionHref(
   currentVersion: AffaireOrderDraftsPanelProps["currentVersion"],
@@ -132,90 +68,6 @@ function buildEstimateVersionHref(
     : `/dashboard/estimates/${currentVersion.id}`;
 }
 
-function getReadyBadgeVariant(
-  status: PurchaseOrderReadiness["status"],
-) {
-  switch (status) {
-    case "ready":
-    case "prepared":
-      return "success";
-    case "warning":
-      return "warning";
-    case "blocked":
-      return "danger";
-    case "waiting":
-    case "checking":
-    case "unavailable":
-      return "neutral";
-  }
-}
-
-function getReadyBadgeLabel(
-  status: PurchaseOrderReadiness["status"],
-) {
-  switch (status) {
-    case "ready":
-      return "Prêt";
-    case "prepared":
-      return "Déjà préparé";
-    case "warning":
-      return "Partiellement prêt";
-    case "blocked":
-      return "À fiabiliser";
-    case "waiting":
-      return "En attente";
-    case "checking":
-      return "Vérification";
-    case "unavailable":
-      return "Indisponible";
-  }
-}
-
-function formatReasonLabel(reason: EstimatePurchaseOrderDraftBlockedReason) {
-  switch (reason) {
-    case "selection_missing":
-      return "Choix fournisseur à confirmer";
-    case "stale":
-      return "Prix à revalider";
-    case "ambiguous":
-      return "Arbitrage fournisseur nécessaire";
-    case "no_price":
-      return "Aucun prix fournisseur exploitable";
-    case "missing_quantity":
-      return "Quantité à compléter";
-    case "invalid_quantity":
-      return "Quantité invalide (trois décimales maximum)";
-    case "amount_out_of_range":
-      return "Montant hors limites";
-    case "missing_unit_price":
-      return "Prix de ligne incomplet";
-    case "supplier_offer_ineligible":
-      return "Conditions fournisseur à revalider";
-  }
-}
-
-function formatReasonSummary(
-  reason: EstimatePurchaseOrderDraftBlockedReason,
-  count: number,
-) {
-  const label = formatReasonLabel(reason);
-  return `${count} ${label.toLowerCase()}`;
-}
-
-function buildBlockedReasonCounts(
-  blockedLines: EstimatePurchaseOrderDraftBlockedLine[],
-) {
-  const counts = new Map<EstimatePurchaseOrderDraftBlockedReason, number>();
-  blockedLines.forEach((line) => {
-    counts.set(line.reason, (counts.get(line.reason) ?? 0) + 1);
-  });
-  return Array.from(counts.entries());
-}
-
-function formatSiteLabel(site: DeliverySiteOption) {
-  return site.projectCode ? `${site.projectCode} - ${site.name}` : site.name;
-}
-
 function normalizeNullableText(value: string) {
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
@@ -226,40 +78,6 @@ function toSafeErrorMessage(error: unknown, fallback: string) {
     return error.message;
   }
   return fallback;
-}
-
-/**
- * The sites a draft may name: the active company's. create_estimate_purchase_order_drafts writes the orders in the
- * active company and refuses another company's site; its preparation (private.estimate_purchase_access) refuses an
- * affaire of any other company, so the picker only shows for an affaire of the active company. Row policies show a
- * member of several companies the sites of all of them (#620).
- */
-async function fetchDeliverySites(tenantId: string): Promise<DeliverySiteOption[]> {
-  const supabase = createSupabaseBrowserClient();
-  const { data, error } = await supabase
-    .from("delivery_sites")
-    .select(
-      "id, name, project_code, address, postal_code, city, contact_name, contact_phone, updated_at",
-    )
-    .eq("tenant_id", tenantId)
-    .eq("is_active", true)
-    .order("name", { ascending: true });
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  return (data ?? []).map((site) => ({
-    id: site.id,
-    name: site.name,
-    projectCode: site.project_code ?? null,
-    address: site.address ?? null,
-    postalCode: site.postal_code ?? null,
-    city: site.city ?? null,
-    contactName: site.contact_name ?? null,
-    contactPhone: site.contact_phone ?? null,
-    updatedAt: site.updated_at,
-  }));
 }
 
 export function AffaireOrderDraftsPanel({
@@ -803,53 +621,7 @@ export function AffaireOrderDraftsPanel({
             </button>
           </div>
 
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            {creationResult.orders.map((order) => (
-              <div
-                key={order.purchaseOrderId}
-                className="rounded-card border border-success-border bg-surface px-4 py-4"
-              >
-                <p className="text-sm font-semibold text-foreground">
-                  {order.supplierName}
-                </p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {order.reference} · {orderStatusLabel(order.currentStatus)} ·{" "}
-                  {order.itemCount} ligne
-                  {order.itemCount > 1 ? "s" : ""}
-                </p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  HT {formatEUR(order.totalHtCents)} · TVA{" "}
-                  {formatEUR(order.totalTaxCents)} · TTC{" "}
-                  {formatEUR(order.totalTtcCents)}
-                </p>
-                <div className="mt-4 flex flex-wrap gap-4">
-                  {order.canOpen && order.currentStatus !== "deleted" ? (
-                    <Link
-                      href={`/dashboard/orders/${order.purchaseOrderId}`}
-                      className={cn(
-                        buttonVariants({ variant: "outline", size: "md" }),
-                      )}
-                    >
-                      {order.currentStatus === "draft"
-                        ? "Ouvrir le brouillon"
-                        : "Ouvrir la commande"}
-                    </Link>
-                  ) : null}
-                  {order.canOpen && order.currentStatus === "draft" ? (
-                    <Link
-                      href={`/dashboard/orders/${order.purchaseOrderId}/edit`}
-                      className={buttonVariants({
-                        variant: "ghost",
-                        size: "md",
-                      })}
-                    >
-                      Ajuster si besoin
-                    </Link>
-                  ) : null}
-                </div>
-              </div>
-            ))}
-          </div>
+          {renderCreatedOrders(creationResult)}
         </article>
       ) : null}
 
@@ -883,85 +655,13 @@ export function AffaireOrderDraftsPanel({
       ) : preparation && preparation.versionId === versionId ? (
         <>
           {preparation.blockedLines.length > 0 ? (
-            <article className="mt-4 rounded-card border border-warning-border bg-warning-subtle/70 p-4">
-              <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
-                <div>
-                  <p className="text-sm font-semibold text-foreground">
-                    À traiter avant la création
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {preparation.summary.blockedLines} ligne
-                    {preparation.summary.blockedLines > 1
-                      ? "s restent"
-                      : " reste"}{" "}
-                    hors brouillon pour garder une création fiable.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {blockedReasonCounts.map(([reason, count]) => (
-                    <Badge key={reason} variant="warning">
-                      {formatReasonSummary(reason, count)}
-                    </Badge>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                {blockedLinesPreview.map((line) => (
-                  <div
-                    key={line.itemId}
-                    className="rounded-card border border-warning-border bg-surface px-4 py-4"
-                  >
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <p className="text-sm font-semibold text-foreground">
-                          {line.itemTitle}
-                        </p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {line.reasonDetail ?? formatReasonLabel(line.reason)}
-                        </p>
-                      </div>
-                      <Badge variant="warning">
-                        Quantité : {line.quantity ?? "-"}
-                      </Badge>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {preparation.blockedLines.length > MAX_BLOCKED_LINES ? (
-                <p className="mt-4 text-xs text-muted-foreground">
-                  {preparation.blockedLines.length - MAX_BLOCKED_LINES} autre
-                  {preparation.blockedLines.length - MAX_BLOCKED_LINES > 1
-                    ? "s"
-                    : ""}{" "}
-                  ligne
-                  {preparation.blockedLines.length - MAX_BLOCKED_LINES > 1
-                    ? "s restent"
-                    : " reste"}{" "}
-                  a traiter dans la même logique.
-                </p>
-              ) : null}
-
-              <div className="mt-4 flex flex-wrap gap-4">
-                <Link
-                  href={`/dashboard/affaires/${projectId}/prices`}
-                  className={cn(
-                    buttonVariants({ variant: "outline", size: "md" }),
-                  )}
-                >
-                  Revoir les fournisseurs
-                </Link>
-                {versionHref ? (
-                  <Link
-                    href={versionHref}
-                    className={buttonVariants({ variant: "ghost", size: "md" })}
-                  >
-                    Reprendre le devis
-                  </Link>
-                ) : null}
-              </div>
-            </article>
+            renderBlockedLines({
+              preparation,
+              blockedReasonCounts,
+              blockedLinesPreview,
+              projectId,
+              versionHref,
+            })
           ) : (
             <article className="mt-4 rounded-card border border-success-border bg-success-subtle/70 p-4">
               <p className="text-sm font-semibold text-foreground">
@@ -975,47 +675,7 @@ export function AffaireOrderDraftsPanel({
           )}
 
           {preparation.transferredLines.length > 0 ? (
-            <article className="mt-4 rounded-card border border-border bg-surface-subtle p-4">
-              <h4 className="text-sm font-semibold text-foreground">
-                Lignes déjà transférées
-              </h4>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Ces lignes restent rattachées à leur préparation. Une annulation
-                ou une suppression ne permet pas de les commander à nouveau ici.
-              </p>
-              <ul className="mt-4 grid gap-4">
-                {preparation.transferredLines.map((line) => (
-                  <li
-                    key={`${line.purchaseOrderId}:${line.itemId}`}
-                    className="rounded-control border border-border bg-surface px-4 py-4"
-                  >
-                    <p className="font-medium text-foreground">
-                      {line.itemTitle}
-                    </p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Quantité transférée : {line.quantity} · {line.reference} ·{" "}
-                      {orderStatusLabel(line.status)}
-                    </p>
-                    {line.status === "canceled" ? (
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        Commande annulée, hors engagements actifs.
-                      </p>
-                    ) : null}
-                    {line.canOpen && line.status !== "deleted" ? (
-                      <Link
-                        href={`/dashboard/orders/${line.purchaseOrderId}`}
-                        className={cn(
-                          buttonVariants({ variant: "ghost", size: "md" }),
-                          "mt-2",
-                        )}
-                      >
-                        Consulter la commande {line.reference}
-                      </Link>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </article>
+            renderTransferredLines(preparation)
           ) : null}
 
           {allowCreate && preparation.groups.length > 0 ? (

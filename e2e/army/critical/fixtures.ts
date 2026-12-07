@@ -2,11 +2,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { test, type Browser } from "@e2e-dev/web";
+import type { Browser } from "@e2e-dev/web";
 import { expect, type App, type JsonValue, type Screen } from "e2e";
 
 import { COLLECTOR_SENTINEL } from "../../../scripts/tester-army/offer-collector.mjs";
 import { sdkResultsRoot } from "../local/sdk-results";
+import { hydratingTest } from "./hydrated-navigation";
 import { allowsOwnedPurchaseRead, type OwnedPurchaseOrder } from "./owned-purchase-reads";
 
 export type OwnedEstimate = { projectId: string; versionId: string };
@@ -190,7 +191,8 @@ export function ownEstimate(army: ArmyState, estimate: OwnedEstimate) {
   }
 }
 
-export const armyTest = test.extend<{ army: ArmyState }>({
+// Built on hydratingTest: every full-page navigation of its journeys waits for hydration (hydrated-navigation.ts).
+export const armyTest = hydratingTest.extend<{ army: ArmyState }>({
   army: async ({ app, browser }, provideFixture) => {
     const runPrefix = `ARMY-${Date.now()}-${randomUUID().slice(0, 8)}`;
     const army = { runPrefix, projectName: runPrefix, ownedEstimates: [] };

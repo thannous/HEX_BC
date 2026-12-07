@@ -9,6 +9,7 @@ import { ApiError } from "@/lib/http/api-response";
 import { toSafeEstimateErrorLogDetails } from "@/lib/estimates/logging";
 import { OfferContractError } from "@/lib/estimates/offer-contract-core";
 import type { ClientContract2 } from "@/lib/estimates/offer-contract-v2";
+import { embeddedOfferClientContact, offerClientContactOf, type OfferClientContactRow } from "@/lib/estimates/offer-client-contact";
 import { loadVerifiedOfferDocument } from "@/lib/estimates/offer-document";
 import { describeEstimatePdfLayout, type EstimatePdfLayoutOptions } from "@/lib/estimates/pdf-layout";
 import type { EstimateTermsSnapshot } from "@/lib/estimates/pdf-terms";
@@ -48,6 +49,8 @@ type PrintProject = {
   estimate_reference: string | null;
   site_address: string | null;
   client_name: string | null;
+  /** TI-768 : l'interlocuteur de l'affaire (null sans interlocuteur). */
+  customer_contact?: OfferClientContactRow | OfferClientContactRow[] | null;
 };
 
 type EstimateV3PrintPageProps = {
@@ -64,7 +67,7 @@ type EstimateV3PrintPageProps = {
 /** Copie émise au contrat 2, mise en page et CGV de son document scellé (nulles s'il n'en joint pas). */
 type IssuedCopy = { contract: ClientContract2; layout: EstimatePdfLayoutOptions; terms: EstimateTermsSnapshot | null };
 
-type PrintIdentity = Pick<EstimateDocumentProps, "projectName" | "projectSiteAddress" | "projectClient" | "projectReference"
+type PrintIdentity = Pick<EstimateDocumentProps, "projectName" | "projectSiteAddress" | "projectClient" | "projectClientContact" | "projectReference"
   | "estimateReference" | "issuedEstimateReference" | "versionNumber" | "dateDevis" | "validiteJours" | "exclusions"
   | "issuerName" | "issuerRole" | "issuerPhone" | "issuerEmail" | "company">;
 
@@ -76,6 +79,8 @@ function liveIdentityOf(
 ): PrintIdentity {
   return {
     projectName: project?.name ?? "Projet", projectSiteAddress: project?.site_address, projectClient: project?.client_name,
+    // TI-768 : construit comme la capture de l'émission (offer-client-contact.ts).
+    projectClientContact: offerClientContactOf(embeddedOfferClientContact(project?.customer_contact)),
     projectReference: project?.reference, estimateReference: project?.estimate_reference,
     versionNumber: version.version_number, dateDevis: version.date_devis, validiteJours: version.validite_jours,
     exclusions: version.exclusions,
@@ -87,7 +92,8 @@ function liveIdentityOf(
 function capturedIdentityOf(contract: ClientContract2): PrintIdentity {
   return {
     projectName: contract.project.name, projectSiteAddress: contract.project.siteAddress,
-    projectClient: contract.project.clientName, projectReference: contract.project.reference,
+    projectClient: contract.project.clientName, projectClientContact: contract.project.clientContact ?? null,
+    projectReference: contract.project.reference,
     issuedEstimateReference: contract.project.estimateReference,
     versionNumber: contract.version.number, dateDevis: contract.version.dateDevis, validiteJours: contract.version.validiteJours,
     exclusions: contract.exclusions,

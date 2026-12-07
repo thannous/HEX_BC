@@ -9,7 +9,6 @@ import type { TakeoffActivityCenterResponse, TakeoffJobActionResponse, TakeoffJo
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 
 import { apiRequest, armyTest, createLineViaApi, ownEstimate, readEstimate, recordEvidence, resolveDownload } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { ownedEstimateContext, querySql } from "../local/calculation-gate-support";
 import { TAKEOFF_SEND, TAKEOFF_SEND_CONFIRM, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend } from "./fixtures";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
@@ -832,7 +831,6 @@ armyTest("TKW08 a vector plan read at level C persists its measured networks and
     boundary: "Owned worker with MERGEONE_TAKEOFF_VECTORS=1, real extraction and persistence; level C provider controlled; fictional vector plan." });
 
   await app.open("/dashboard/profile");
-  await waitForHydration(browser);
   await screen.getByRole("button", /^Compte de /).click();
   await screen.getByLabel("Langue de l’interface", { exact: true }).selectOption({ value: "en" });
   await expect(screen.getByRole("heading", "My profile", { exact: true })).toBeVisible();
@@ -1108,7 +1106,6 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
   await expect(panel).toContainText("Surface à situer sur le plan pour retenir la quantité.");
   await expect(panel.getByRole("button", /^Accepter/)).toBeDisabled();
   await app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review/targeted?versionId=${ids.versionId}&line=${length.id}`);
-  await waitForHydration(browser);
   // The calibration's control lives in the workshop's « Réglages et preuves » panel, folded on arrival.
   await viewer.getByRole("button", "Réglages et preuves", { exact: true }).click();
   await expect(control.getByText("Dans la tolérance", { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -1148,7 +1145,6 @@ armyTest("TKW20 a second calibration dimension reopens only its zone after reloa
   await replacement.getByRole("button", "Enregistrer le remplacement", { exact: true }).click();
   await expect(control.getByText("Contrôle remplacé.", { exact: true })).toBeVisible();
   await browser.reload();
-  await waitForHydration(browser);
   // Folded again on arrival.
   await viewer.getByRole("button", "Réglages et preuves", { exact: true }).click();
   const active = control.getByRole("list", "Résultats du contrôle d’échelle", { exact: true });

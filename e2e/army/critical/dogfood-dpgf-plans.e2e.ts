@@ -5,7 +5,6 @@ import path from "node:path";
 import { expect } from "e2e";
 
 import { armyTest, createEstimateViaWizard, readEstimate, recordEvidence } from "./fixtures";
-import { waitForHydration } from "./hydration-support";
 import { readPlanFiles, readPlanSets } from "./plans-support";
 import { dpgfZonePdf, ZONE_HEADERS, ZONE_PAGE, ZONE_RECT } from "../takeoff/dpgf-pdf-zone-fixture";
 import { approvePdfImport, projectDpgfImports, readPdfZone } from "../takeoff/dpgf-pdf-zone-support";
@@ -281,7 +280,6 @@ armyTest("DOG04 intake plan copy is recoverable and removed through its source",
   const copy = await seedStoredIntakeCopy(client, { tenantId: project.data!.tenant_id, projectId: ids.projectId, userId, file, bytes,
     classification: { classification_status: "ambiguous", document_kind: "a_classer", confidence: 0.4 } });
   await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
-  await waitForHydration(ui.browser);
   await ui.screen.getByRole("button", "Ouvrir les documents", { exact: true }).click();
   await ui.screen.getByRole("button", `Détails de ${file.name}`, { exact: true }).click();
   const details = ui.screen.getByRole("dialog", "Document et détails", { exact: true });
@@ -337,7 +335,6 @@ armyTest("DOG05 study panel offers the import of a classified DPGF and marks it 
   // the rest: a press on the navigation or « Ouvrir les documents » is lost until then.
   const openHub = async () => {
     await app.open(`/dashboard/affaires/${ids.projectId}`);
-    await waitForHydration(browser);
   };
   const openStudyTools = async () => {
     await navigation.getByRole("link", /^Vue d’ensemble/).click();
@@ -418,7 +415,6 @@ armyTest("DPGFZONE02 importe la zone texte de la page physique 2 depuis la DPGF 
 
   const exact = { exact: true } as const;
   await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${copy.documentId}#intake`);
-  await waitForHydration(browser);
   await screen.getByRole("button", "Importer cette DPGF", exact).click();
   await expect(screen.getByText(/DPGF du dossier.*dpgf-fictive-dossier\.pdf/)).toBeVisible({ timeout: 30_000 });
   await expect(screen.getByRole("button", "Lire une zone du PDF", exact)).toBeVisible({ timeout: 30_000 });

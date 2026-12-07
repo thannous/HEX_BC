@@ -26,13 +26,15 @@ import {
   AffaireRemisePanel, JourneyAction, JourneyLink, JourneyStageContent, StageContent, StudyTools, type JourneyStageProps,
 } from "./AffaireJourneyPanel";
 import {
-  buildOverviewSteps, dossierDeadline, estimateHref, overviewReading, overviewStepsFact, readingSummary,
+  buildOverviewSteps, dossierDeadline, estimateHref, keptDocuments, overviewReading, overviewStepsFact, readingSummary,
   type OverviewReading, type OverviewStep, type OverviewVersion,
 } from "./AffaireOverview.model";
 import {
   OverviewPiecesCard, OverviewPointsCard, OverviewTotalCard, registerPoints, registerSummaryListed, SectionLink,
 } from "./AffaireOverviewCards";
+import { AffaireOverviewAddPieces } from "./AffaireOverviewAddPieces";
 import { buildAffaireActivity, OverviewActivityPanel, OverviewVersionsPanel } from "./AffaireOverviewHistory";
+import { affaireManualEstimateHref } from "./useAffairePieceSources";
 import { useAffaireTakeoffZoneRead } from "./useAffaireTakeoffZoneRead";
 import { criticalCountLabel } from "./affaire-page-navigation";
 import "./AffaireOverview.css";
@@ -77,6 +79,10 @@ export type AffaireOverviewProps = JourneyStageProps & {
   readOnlyReview?: boolean;
   /** The member may create an estimate (admins and estimators): without a version, the chiffrage step creates one. */
   canCreateEstimate?: boolean;
+  /** The member may add pieces to the dossier: an empty dossier's step then offers them. */
+  canAddPieces?: boolean;
+  /** The affaire has never held a piece: the hub then mounts the upload and Drive hosts the small step's actions reach. */
+  freshStart?: boolean;
 };
 
 /** What the current step asks now: its sentence and its one ink action, the action only for a member it is open to. */
@@ -91,6 +97,14 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
     ? <Link href={href} className={buttonVariants({ variant: "primary", size: "lg" })}>{label}<ArrowRight aria-hidden="true" /></Link> : null;
   switch (step.id) {
     case "pieces":
+      // A dossier read without any piece: its step offers the dossier's sources in small, the full step staying the dossier's.
+      if (props.freshStart && props.intakeWorkspace && keptDocuments(props.intakeWorkspace.documents).length === 0) {
+        return <AffaireOverviewAddPieces projectId={props.projectId}
+          canAddPieces={!props.readOnlyReview && props.canAddPieces === true}
+          manualEstimateHref={!props.readOnlyReview && (props.currentVersion || props.canCreateEstimate)
+            ? affaireManualEstimateHref(props.projectId, props.currentVersion) : null} />;
+      }
+      return <JourneyStageContent stage="cadrage" journey={journey} {...props} />;
     case "brief":
       return <JourneyStageContent stage="cadrage" journey={journey} {...props} />;
     case "preparation":
@@ -241,9 +255,10 @@ export function AffaireOverview(props: AffaireOverviewProps) {
                 </SectionLink> : undefined}
             />
           </div>
-          <div className="affaire-overview-pieces-slot">
+          {/* A dossier read without any piece has no table: its « Pièces reçues » step says so and offers to add them. */}
+          {documents === null || keptDocuments(documents).length > 0 ? <div className="affaire-overview-pieces-slot">
             <OverviewPiecesCard projectId={projectId} documents={documents} onSelectSection={onSelectSection} />
-          </div>
+          </div> : null}
         </div>
       </TabsContent>
       <TabsContent value="activite">

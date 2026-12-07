@@ -1,5 +1,4 @@
 import { recordEvidence } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import {
   acceptElsewhere, countOwnedReviewEvents, readOwnedAnswers, readOwnedDecisions, readOwnedEntries, readOwnedRows, seedPublishedItemTable,
@@ -32,7 +31,6 @@ describe("Tableau des postes", () => {
       const notice = ui.locator('[data-testid="poste-notice"]');
 
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?posteLimit=25`);
-      await waitForHydration(ui.browser);
       const table = screen.getByRole("table", "Postes du métré", { exact: true });
       await expect(table).toBeVisible();
       // Read where the width puts it: in « Motifs », or under the designation once « Motifs » has folded.
@@ -62,7 +60,6 @@ describe("Tableau des postes", () => {
 
       // The selection left stays for the tab after a reload, on the page the address keeps.
       await ui.browser.reload();
-      await waitForHydration(ui.browser);
       await expect(count).toContainText("3 postes sélectionnés");
       await expect(row(26)).toBeVisible();
       await screen.getByRole("button", "Vider la sélection", { exact: true }).click();

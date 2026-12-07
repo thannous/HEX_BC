@@ -1,6 +1,6 @@
 "use client";
 
-import { Mic, Square } from "lucide-react";
+import { Mic, MicOff, Square } from "lucide-react";
 import { useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 
 import { assistantTurnSettings } from "@/components/ai/AssistantAiSettings";
@@ -50,8 +50,10 @@ type Session = {
 const newSession = (id: number): Session => ({ id, started: false, connection: null });
 
 function voiceStatusLabel(view: VoiceView) {
-  return view.closing ? "Micro coupé · confirmation en cours…"
-    : view.selectingLine ? "Mise à jour de la ligne sélectionnée…" : view.message ?? LABELS[view.status];
+  if (view.closing) return "Micro coupé · confirmation en cours…";
+  const status = view.selectingLine ? "Mise à jour de la ligne sélectionnée…" : view.message ?? LABELS[view.status];
+  if (!view.microphoneMuted) return status;
+  return status === LABELS.listening ? "Micro coupé" : `Micro coupé · ${status}`;
 }
 
 /**
@@ -223,7 +225,8 @@ export function useAssistantVoice({ enabled, sessionKey, input, follows, options
 
   const meter = voiceMeter(view.startedAt ? now - view.startedAt : 0, aiSettings?.source === "personal_api_key");
   const subtitle = voiceSubtitle(view.transcript);
-  // In the field's place (board, « La voix »): the wave, what it does and what it heard, its time and cost, the stop.
+  const microphoneLabel = view.microphoneMuted ? "Réactiver le micro" : "Couper le micro";
+  const MicrophoneIcon = view.microphoneMuted ? MicOff : Mic;
   const bar = active ? (
     <div className="flex min-w-0 items-center gap-2 text-sm leading-reading text-(--workbook-composer-text)">
       <span aria-hidden="true" className="flex h-6 shrink-0 items-center gap-1">
@@ -237,9 +240,21 @@ export function useAssistantVoice({ enabled, sessionKey, input, follows, options
         <p role="status" className="m-0 font-semibold">{voiceStatusLabel(view)}</p>
         {subtitle ? <p aria-hidden="true" className="m-0 truncate text-(--workbook-composer-muted)">« {subtitle} »</p> : null}
       </div>
-      <p className="m-0 whitespace-nowrap font-mono text-xs tabular-nums text-(--workbook-composer-muted)">
-        <span>{meter.elapsed}</span>{meter.cost ? <>{" · "}<span>{meter.cost}</span></> : null}
+      <p className="m-0 whitespace-nowrap font-mono text-xs tabular-nums text-(--workbook-composer-muted) max-sm:flex max-sm:flex-col max-sm:items-end">
+        <span>{meter.elapsed}</span>
+        {meter.cost && <>
+          <span className="max-sm:hidden"> · </span>
+          <span>{meter.cost}</span>
+        </>}
       </p>
+      <Tooltip>
+        <TooltipTrigger render={<Button type="button" variant="ghost" size="icon" aria-label={microphoneLabel}
+          className={cn(FIELD_CONTROL, "size-11 rounded-full", view.microphoneMuted && "bg-(--workbook-composer-control)")}
+          disabled={view.closing} onClick={() => session.current.connection?.setMicrophoneMuted(!view.microphoneMuted)} />}>
+          <MicrophoneIcon aria-hidden="true" className="size-4" />
+        </TooltipTrigger>
+        <TooltipContent>{microphoneLabel}</TooltipContent>
+      </Tooltip>
       <Button ref={stopButton} type="button" size="icon" aria-label="Arrêter la voix"
         className="size-11 shrink-0 rounded-full border-0 bg-(--workbook-composer-send) text-(--workbook-composer-send-text) shadow-none hover:bg-(--workbook-composer-send-hover) hover:text-(--workbook-composer-send-text)"
         disabled={view.closing} onClick={() => session.current.connection?.stop()}>

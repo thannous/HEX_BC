@@ -33,7 +33,8 @@ import type { Json } from "@/types/database";
 
 // Lot 4 PR 4b: the new measure of a selection of items from the table of items — its plan (for the preview and the
 // admission), its admission (public.launch_takeoff_item_remeasure) and its receipt — on the launch's own planning
-// (launch-request-server.ts: the relaunch's manifest, the plan set's copies, the units' jobs and their dispatch).
+// (relaunch-command-server.ts: the relaunch's manifest; launch-plan-coverage-server.ts: the plan set's copies;
+// launch-request-jobs-server.ts: the units' jobs and their dispatch).
 
 type Context = AuthenticatedTenantContext;
 const FRAME_CONFLICT = "La géométrie des repères existants diffère de celle du PDF. Vérifiez la copie ou désactivez les propositions.";
@@ -152,7 +153,7 @@ export async function planTakeoffItemRemeasure(context: Context, input: {
         source.kind !== "plan" || !source.active ? source : !scope.includes(source.document_id) ? { ...source, active: false }
           : detail?.page ? { ...source, pages: [detail.page] } : source) },
       confirmedBy: context.userId, confirmedAt: new Date().toISOString(), revision: confirmed.preparation_revision,
-      ...(input.selection ? { executionSelection: input.selection } : {}),
+      ...(input.selection ? { executionSelection: input.selection } : {}), referenceCoverage: confirmed.reference_coverage,
     });
   } catch (caught) {
     if (caught instanceof TakeoffPreparationNotReadyError) {

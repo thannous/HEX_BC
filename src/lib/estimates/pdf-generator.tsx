@@ -74,6 +74,12 @@ import {
   type ServerSupabaseClient,
 } from "@/lib/auth/tenant-context";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import {
+  OFFER_CLIENT_CONTACT_EMBED,
+  embeddedOfferClientContact,
+  withOfferClientContact,
+  type OfferClientContactRow,
+} from "@/lib/estimates/offer-client-contact";
 import { captureOfferClientContract } from "@/lib/estimates/offer-contract-capture";
 import { parseOfferPresentation, type ClientContract1 } from "@/lib/estimates/offer-contract";
 import { buildClientContract2, type ClientContract2 } from "@/lib/estimates/offer-contract-v2";
@@ -117,6 +123,8 @@ const PDF_VERSION_ACCESS: VersionAccessQuery = {
   versionColumns:
     "id, tenant_id, project_id, version_number, status, updated_at, date_devis, validite_jours, exclusions, margin_multiplier, margin_mode, discount_bp, discount_amount_cents, discount_mode, discount_steps, global_coefficient, tax_rate_bp, rounding_mode, rounding_step_cents, calc_engine_version, calc_snapshot_content_revision, calc_snapshot_context, contractor_role, total_ht_cents, total_tax_cents, total_ttc_cents, rounding_adjustment_cents, gross_ht_cents, discount_applied_cents, commercial_rounding_cents, currency, content_revision",
   projectColumns: "name, reference, estimate_reference, site_address, client_name",
+  // TI-768 : l'interlocuteur choisi, lu avec l'affaire, comme la capture SQL le lit avec elle.
+  projectEmbeds: OFFER_CLIENT_CONTACT_EMBED,
 };
 type LaborRoleRate = Pick<
   Database["public"]["Tables"]["labor_roles"]["Row"],
@@ -134,6 +142,11 @@ type EmbeddedProject = Pick<
   | "site_address"
   | "client_name"
 >;
+
+/** TI-768 : l'interlocuteur de l'affaire, embarqué par sa clé composite (null sans interlocuteur). */
+type EmbeddedProjectWithContact = EmbeddedProject & {
+  customer_contact?: OfferClientContactRow | OfferClientContactRow[] | null;
+};
 
 type VersionWithProject = Pick<
   EstimateVersionRow,
@@ -170,7 +183,7 @@ type VersionWithProject = Pick<
   | "discount_applied_cents"
   | "commercial_rounding_cents"
 > & {
-  estimate_projects: EmbeddedProject | EmbeddedProject[] | null;
+  estimate_projects: EmbeddedProjectWithContact | EmbeddedProjectWithContact[] | null;
 };
 
 type AuthenticatedContext = {
@@ -181,7 +194,7 @@ type AuthenticatedContext = {
 
 type VersionAccess = {
   version: VersionWithProject;
-  project: EmbeddedProject;
+  project: EmbeddedProjectWithContact;
 };
 
 type PdfReadyPayload = {
@@ -1000,13 +1013,14 @@ async function resolveOfferIdentity(input: {
   publicationClient: Supabase;
 }): Promise<Pick<ClientContract1, "project" | "issuer" | "company">> {
   const { context, access, versionId, claim, issuer, publicationClient } = input;
-  let capturedProject: ClientContract1["project"] = {
+  // TI-768 : l'interlocuteur de l'affaire, absent sans interlocuteur, comme public.capture_estimate_offer_identity.
+  let capturedProject: ClientContract1["project"] = withOfferClientContact({
     name: access.project.name,
     reference: access.project.reference ?? null,
     estimateReference: formatEstimateReference(access.project.estimate_reference, access.version.version_number),
     clientName: access.project.client_name?.trim() || null,
     siteAddress: access.project.site_address?.trim() || null,
-  };
+  }, embeddedOfferClientContact(access.project.customer_contact));
   let capturedIssuer: ClientContract1["issuer"] = {
     userId: context.userId, displayName: issuer.name, displayRole: issuer.role,
     phone: issuer.phone, email: issuer.email,

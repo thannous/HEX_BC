@@ -1,4 +1,3 @@
-import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { countOwnedReceipts, fictionalSendPlanPdf, posteFigure, readOwnedLines, readOwnedParts, seedItemSendAffaire, seedRetainDestination }
@@ -34,7 +33,6 @@ async function retainAndSend(ui: NativeUi, scenario: "rule" | "gap" | "both") {
   const sendDialog = screen.getByRole("dialog", "Envoyer le plan « sanitaires.pdf » au devis", { exact: true });
   const retain = screen.getByRole("button", "Retenir cette mesure", { exact: true });
   await app.open(address);
-  await waitForHydration(ui.browser);
   await screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click();
   async function justify(renew = false) {
     await screen.getByRole("link", /Justifier la contribution/).click();
@@ -108,7 +106,6 @@ test("POSTE-RETENIR04 refuse un échec bloquant et une justification absente, pu
     update public.takeoff_items set confidence=0.1 where job_id='${jobId}' and designation='Compteur';`);
   async function openItem(label: string) {
     await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-    await waitForHydration(ui.browser);
     await screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click();
   }
   const retain = screen.getByRole("button", "Retenir cette mesure", { exact: true });
@@ -157,7 +154,6 @@ test("POSTE-RETENIR05 montre la preuve corrigée sur la révision à confirmer",
   await querySql(`update public.takeoff_items set source_page=7,evidence='Repère bleu corrigé',confidence=0.17
     where job_id='${seeded.plans[0].jobId}';`);
   await ui.app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-  await waitForHydration(ui.browser);
   await ui.screen.getByRole("link", "Détail de « Compteur » sur le plan").click();
   await ui.screen.getByRole("button", "Retenir cette mesure", { exact: true }).click();
   const dialog = ui.screen.getByRole("dialog", "Retenir cette mesure", { exact: true });

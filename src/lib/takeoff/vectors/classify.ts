@@ -7,7 +7,7 @@ import { classOfLayerName, OTHER_CLASSES, type VectorClass } from "@/lib/takeoff
 
 // Class of each group (TI-662 step 3). Keywords first: the layer name
 // (vocabulary.ts), else the legend colour (legend.ts), else the labels whose
-// leaders end on the group (measure.ts classifyByLabels). A near-white or grey
+// leaders end on the group (label-votes.ts classifyByLabels). A near-white or grey
 // group is never a network by keyword. A label naming a fluid outside the
 // nomenclature whose leader strokes land at a tie on several bands goes to the
 // one another label of its fluid holds alone when every other keeps its keyword
@@ -71,7 +71,7 @@ export function acceptedConfidence(source: ClassSource | null): number | null {
 
 /**
  * Share of the labels anchored on a band that a network must agree with, as a label vote needs (LABEL_VOTES.agreement,
- * measure.ts): a leader of the pipe beside may end on the band (TI-704, P1 replay of 1/12/2026: one HW-S label among 34
+ * label-votes.ts): a leader of the pipe beside may end on the band (TI-704, P1 replay of 1/12/2026: one HW-S label among 34
  * CHW-S ones), it never vetoes the band's own labels.
  */
 export const LABEL_AGREEMENT = 0.8;
@@ -102,7 +102,7 @@ export function keepsNamedNetwork(entry: GroupClass, printed: readonly NetworkCo
 
 /**
  * Per fluid outside the nomenclature, the groups a label of it holds by a landing that is no tie (its strokes as near,
- * `ties`, measure.ts landingHit, all on one group) on a band with no competing stroke: the evidence strayLeaderLanding needs.
+ * `ties`, label-votes.ts landingHit, all on one group) on a band with no competing stroke: the evidence strayLeaderLanding needs.
  */
 export function soleFluidBands<Hit extends { id: number; ties?: readonly { id: number }[] }>(model: PageModel,
   landings: ReadonlyArray<readonly [LabelBlock, Hit | null]>,
@@ -118,7 +118,7 @@ export function soleFluidBands<Hit extends { id: number; ties?: readonly { id: n
 
 /**
  * The landing a label naming a fluid outside the nomenclature takes when the strokes of its leader land at a tie
- * (`ties`: as near as the nearest at plot precision, measure.ts landingHit) on several bands, instead of the first one
+ * (`ties`: as near as the nearest at plot precision, label-votes.ts landingHit) on several bands, instead of the first one
  * read (TI-704: a wall stroke starting at such a label ended on a drain the legend names, as near as the label's true
  * leader on its own pipe, and held the drain « à revoir »). It goes to the one tied stroke on a group another label of
  * the same fluid holds by a landing that is no tie (`fluidHeld`, soleFluidBands), when every member of the band there

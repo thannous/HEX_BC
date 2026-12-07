@@ -3,7 +3,6 @@ import { PDFDocument, StandardFonts } from "pdf-lib";
 
 import { nativeTest as test, expect, loginWithUi, localClient } from "../takeoff/native-ui";
 import { buildAffaireIntakeStoragePath } from "@/lib/affaires/intake";
-import { waitForHydration } from "./hydration-support";
 
 // Observable regression: an empty estimate exposes sending/purchasing and opening
 // its documents leaves the hub. The right drawer must preserve the URL, document
@@ -20,7 +19,6 @@ test("Parcours opens its real documents in a right drawer and preserves classifi
   const projectId = payload.data.project.id;
   // The workbench gives empty domains an explanation before any document exists.
   await page.goto(`/dashboard/affaires/${projectId}`);
-  await waitForHydration(page.browser);
   const navigation = page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true });
   await navigation.getByRole("link", { name: "Points à traiter", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Points à traiter", exact: true })).toBeVisible();
@@ -55,7 +53,6 @@ test("Parcours opens its real documents in a right drawer and preserves classifi
 
   const href = `/dashboard/affaires/${projectId}?view=overview`;
   await page.goto(href);
-  await waitForHydration(page.browser);
   await expect(page.getByRole("heading", { name: "Du plan au prix", exact: true })).toBeVisible();
   await expect(page.getByText("Finish line", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Préparer l'envoi", exact: true })).toHaveCount(0);
@@ -88,7 +85,6 @@ test("Parcours opens its real documents in a right drawer and preserves classifi
   expect(stored.data).toEqual({ classification_status: "classified", document_kind: "plans" });
   await drawer.getByRole("button", { name: "Fermer", exact: true }).click();
   await page.reload();
-  await waitForHydration(page.browser);
   await page.getByRole("button", { name: "Ouvrir les documents", exact: true }).click();
   await page.getByRole("dialog", { name: "Documents du dossier", exact: true }).getByRole("button", { name: /Validés/ }).click();
   await expect(page.getByRole("dialog", { name: "Documents du dossier", exact: true }).getByRole("button", { name: fileName, exact: true })).toBeVisible();
@@ -140,8 +136,6 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
   }
   await page.browser.setViewport({ width: 1440, height: 1024 });
   await page.goto(`/dashboard/affaires/${projectId}?view=dossier`);
-  // A category chosen before hydration is reset by it: choose once the page handles the select.
-  await waitForHydration(page.browser);
   const received = page.getByRole("table", { name: "Documents reçus", exact: true });
   await expect(received.getByRole("row", { name: /Confidence-IA.txt/ }).getByText("99 %", { exact: true })).toBeVisible();
   await expect(received.getByRole("row", { name: /Confidence-format.txt/ }).getByText("99 %", { exact: true })).toHaveCount(0);
@@ -196,7 +190,6 @@ test("AI confidence stays distinct from human validation in dossier and drawer",
   await drawer.getByRole("button", { name: "Fermer", exact: true }).click();
   await expect(inlineAiCategory).toHaveValue("cctp");
   await page.goto(`/dashboard/affaires/${projectId}?view=dossier`);
-  await waitForHydration(page.browser);
   const inlineRow = received.getByRole("row", { name: /Confidence-format.txt/ });
   const inlineCategory = inlineRow.getByRole("combobox", { name: `Catégorie de ${documents[1].name}`, exact: true });
   const original = await client.from("affaire_intake_documents").select("storage_path,file_name,size_bytes,extracted_metadata")

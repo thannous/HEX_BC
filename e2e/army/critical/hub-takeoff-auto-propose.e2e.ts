@@ -1,7 +1,6 @@
 import { expect } from "e2e";
 
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
-import { waitForHydration } from "./hydration-support";
 import { createPlanSet, duplicateHubVersion, markOwnedPlansAsIntake, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
 import { openAdvancedSettings, openPreparationStep, openTakeoffPreparation, takeoffZone } from "./preparation-support";
 
@@ -22,7 +21,6 @@ async function openHubZone(ui: Ui, caseId: string, syncedIntake = false) {
   const file = await uploadSamplePlan(ui, ui.army, set);
   if (syncedIntake) await markOwnedPlansAsIntake(ui.army, estimate, set, file);
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}#plans`);
-  await waitForHydration(ui.browser);
   const zone = takeoffZone(ui);
   const plansSection = ui.browser.locator("section").filter({ has: ui.screen.getByRole("heading", "Plans, preuves & exceptions", { exact: true }) });
   await expect(zone).toBeVisible();
@@ -44,7 +42,6 @@ armyTest("HUB06 the takeoff's zone stays after a reload: no snooze, no dismissal
   await expect(ui.screen.getByRole("button", "Ne plus proposer pour cette affaire", { exact: true })).toHaveCount(0);
   await expect(ui.screen.getByRole("region", "Préparation du métré", { exact: true })).toHaveCount(0);
   await ui.browser.reload();
-  await waitForHydration(ui.browser);
   await expect(zone).toBeVisible();
   await expect(zone.getByRole("button", "Options du métré", { exact: true })).toBeVisible();
   expect(await readAutoProposeKeys(ui)).toEqual([]);
@@ -72,7 +69,6 @@ armyTest("HUB07 every former launch of the affaire leads to its zone, by keyboar
   await expect(zone).toBeFocused();
   // The old overview bookmark focuses the zone in « Métrés ».
   await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=overview#metre`);
-  await waitForHydration(ui.browser);
   await expect(ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
     .getByRole("link", "Métrés", { exact: true })).toHaveAttribute("aria-current", "page");
   await expect(zone).toBeFocused();
@@ -102,7 +98,6 @@ armyTest("HUB10 before the automatic start, the zone's options still copy an old
   const { estimate } = await openHubZone(ui, "HUB10");
   const current = await duplicateHubVersion(ui.browser, ui.army, estimate);
   await ui.browser.reload();
-  await waitForHydration(ui.browser);
   const dialog = await openTakeoffPreparation(ui);
   await openAdvancedSettings(dialog);
   const selector = dialog.getByRole("combobox", "Version cible", { exact: true });
