@@ -51,6 +51,35 @@ describe("structured preparation assistance", () => {
     expect(vi.mocked(callStructuredAi).mock.calls[0][1]).toEqual(owner);
   });
 
+  it("keeps source-free exclusions tied to the full label and explicit intent", async () => {
+    const request = input();
+    const explanation = "Interprétation de la consigne saisie";
+    vi.mocked(callStructuredAi).mockResolvedValue({ data: { proposals: [
+      { field: "scope.exclusions", values: ["Locaux techniques"], source_document_ids: [], explanation },
+      { field: "scope.exclusions", values: ["Parking"], source_document_ids: [], explanation },
+      { field: "scope.exclusions", values: ["Locaux techniques", "Parking"], source_document_ids: [], explanation },
+      { field: "scope.zones", values: ["Locaux techniques"], source_document_ids: [], explanation },
+      { field: "conventions.unit", values: ["m"], source_document_ids: [], explanation },
+      { field: "scope.exclusions", values: ["Locaux techniques"], source_document_ids: ["unknown-file"], explanation },
+    ], questions: [] }, provider: "chatgpt", model: "fixture-model", tokenCount: 10 } as never);
+
+    const result = await generateTakeoffPreparationAssistance({ ...request, instruction: "Ne pas considérer les locaux techniques. Unité m." });
+    expect(result.proposals).toEqual([expect.objectContaining({ field: "scope.exclusions", values: ["Locaux techniques"], source_document_ids: [], origin: "instruction" })]);
+    expect(request.preparation.scope.exclusions).toEqual([]);
+    const withoutInstruction = await generateTakeoffPreparationAssistance(request);
+    expect(withoutInstruction.proposals).toEqual([]);
+    expect(withoutInstruction.provenance.preparation_fingerprint).not.toBe(result.provenance.preparation_fingerprint);
+    for (const instruction of [
+      "Inclure les locaux techniques.",
+      "Exclure les locaux techniques ?",
+      "Exclure les locaux techniques si le client le demande.",
+      "Exclure les locaux techniques provisoires.",
+    ]) {
+      const { proposals } = await generateTakeoffPreparationAssistance({ ...request, instruction });
+      expect(proposals, instruction).toEqual([]);
+    }
+  });
+
   it("does not escalate after writing assistance fails", async () => {
     vi.mocked(callStructuredAi).mockRejectedValue(new Error("private provider error"));
     const result = await generateTakeoffPreparationAssistance(input());

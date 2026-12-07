@@ -65,6 +65,8 @@ export type TakeoffPreparationPanelProps = {
   launchDisabled?: boolean;
   /** Why nothing can be launched from here now, said above the launch button. */
   launchNotice?: string | null;
+  /** Payment and confirmation for resuming the existing request from the launch step. */
+  launchRecovery?: ReactNode;
   /** The analysis has no version until its send: the destination is the analysis and its review only. */
   analysisOnly?: boolean;
   /** The estimate version the results go to, said beside the page's launch button. */
@@ -79,7 +81,7 @@ export function TakeoffPreparationPanel(props: TakeoffPreparationPanelProps) {
   return <TakeoffPreparationPanelContent key={`${user?.tenantId ?? "unknown"}:${user?.profile?.id ?? "unknown"}:${props.projectId}`} {...props} />;
 }
 
-function TakeoffPreparationPanelContent({ projectId, asPage = false, destinationSummary = null, planSetId, estimateVersionId, documentControls, destinationControls, onLaunch, briefConfirmation, onBusyChange, onRegisterSave, planChoice, relaunchPlans, onRefreshRelaunchPlans, paymentSettingsStale, explicitPaymentRequired, onReloadPaymentSettings, onPaymentSettingsChange, launchDisabled = false, launchNotice = null, analysisOnly = false, disabled = false }: TakeoffPreparationPanelProps) {
+function TakeoffPreparationPanelContent({ projectId, asPage = false, destinationSummary = null, planSetId, estimateVersionId, documentControls, destinationControls, onLaunch, briefConfirmation, onBusyChange, onRegisterSave, planChoice, relaunchPlans, onRefreshRelaunchPlans, paymentSettingsStale, explicitPaymentRequired, onReloadPaymentSettings, onPaymentSettingsChange, launchDisabled = false, launchNotice = null, launchRecovery, analysisOnly = false, disabled = false }: TakeoffPreparationPanelProps) {
   const stepsId = useId();
   const { record, support, draft, updateDraft, saveState, error, save, saveOptions, renew, reload, confirm, adopt, addProfile } = useTakeoffPreparation(projectId, planSetId);
   const [planChoices, setPlanChoices] = useState<Record<string, boolean>>({});
@@ -419,6 +421,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
       ...(needsTargetDestination ? [{ key: "target-destination", target: "destination" as const, message: "Associez la destination du métré à la version cible sélectionnée." }] : []),
     ];
     const payer = !launchDisabled && (briefConfirmation ? briefPayer : <p>{keyPayment ? "Avec votre clé API OpenAI" : "Avec votre forfait ChatGPT"}</p>);
+    const recovery = launchDisabled ? launchRecovery : null;
     // A launch that spends on the member's key, follows a changed default or needs a plan connected shows its AI settings
     // (the ceiling, the change, the link) above its button, never only inside the collapsed settings.
     const paymentAtLaunch = Boolean(paymentShown && !briefConfirmation && (keyPayment || payment.defaultSourceChanged || !support.chatGpt));
@@ -449,9 +452,9 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
         ? <p role="status" className="text-sm text-muted-foreground">Nouvelle préparation enregistrée. Relisez-la puis lancez le métré.</p> : null}
       launch={{
         summary: describeTakeoffPageLaunch(selectedPlanCount, effective.objective),
-        payer, button: launchButton,
+        payer, button: recovery ? null : launchButton,
         destination: !analysisOnly && destinationSummary ? <p>Destination : {destinationSummary}</p> : null,
-        payment: paymentAtLaunch ? <>{paymentSummary}{paymentFields}</> : null,
+        payment: recovery ?? (paymentAtLaunch ? <>{paymentSummary}{paymentFields}</> : null),
         // A held launch's notice is said above the steps, from every step; the others stay beside the button.
         notices: <>{pagesNotice}{launchDisabled ? selectionNotice && <p role="status" className="text-sm text-muted-foreground">{selectionNotice}</p> : statusNotices}{reservations}</>,
         held: launchDisabled ? launchNotice : null,

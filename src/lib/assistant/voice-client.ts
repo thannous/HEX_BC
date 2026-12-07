@@ -10,6 +10,7 @@ export type VoiceView = {
   transcript: string;
   answers: { id: string; text: string }[];
   activities: string[];
+  microphoneMuted: boolean;
   message?: string;
   closing?: boolean;
   selectingLine?: boolean;
@@ -19,7 +20,7 @@ export type VoiceView = {
   activityCount?: number;
 };
 
-export const IDLE_VOICE: VoiceView = { status: "idle", transcript: "", answers: [], activities: [] };
+export const IDLE_VOICE: VoiceView = { status: "idle", transcript: "", answers: [], activities: [], microphoneMuted: false };
 const CONNECTION_ERROR = "La connexion vocale a échoué. Réessayez.";
 const CONNECT_MS = 45_000;
 const ICE_TIMEOUT_MS = 10_000;
@@ -102,6 +103,7 @@ export function createVoiceDisplay(change: (view: VoiceView) => void, started: (
         update({ answers: [...view.answers, { id: event.id, text: event.text }] });
       }
     },
+    setMicrophoneMuted(microphoneMuted: boolean) { update({ microphoneMuted }); },
     selectingLine(selectingLine: boolean) { update({ selectingLine }); },
     limitStarted(startedAt: number) { if (!finished) update({ startedAt }); },
     closing() {
@@ -120,6 +122,7 @@ export function createVoiceDisplay(change: (view: VoiceView) => void, started: (
 /** A voice session as the chatbox drives it: its end, and what the page selects while it runs. */
 export type VoiceConnection = {
   stop(): void;
+  setMicrophoneMuted(muted: boolean): void;
   selectLine(lineId: string | null): void;
   /** The item the takeoff page shows, on that page only. */
   selectTakeoffItem?(itemId: string | null): void;
@@ -143,6 +146,7 @@ export function connectAssistantVoice(
   let displayEvents: EventSource | undefined;
   let session: VoiceSessionAnswer | undefined;
   let stopping = false;
+  let microphoneMuted = false;
   const estimateVersionId = voiceEstimateVersion(input.scope);
   let desiredLine = input.selectedLineId;
   let syncedLine = desiredLine;
@@ -216,12 +220,21 @@ export function connectAssistantVoice(
     const note = [message, reply?.message].filter(Boolean).join(" ");
     display.finish(status, reply?.status === "unconfirmed" ? `La voix est arrêtée. ${note}` : note || undefined);
   }
+
+  function updateMicrophone() {
+    const enabled = !stopping && !microphoneMuted && !syncingLine && !syncingItem;
+    for (const track of media?.getAudioTracks() ?? []) track.enabled = enabled;
+  }
+
+  function updateSelection() {
+    updateMicrophone();
+    display.selectingLine(syncingLine || syncingItem);
+  }
+
   async function syncLine() {
     if (!session || !estimateVersionId || syncingLine || stopping || desiredLine === syncedLine) return;
     syncingLine = true;
-    const tracks = media?.getAudioTracks() ?? [];
-    for (const track of tracks) track.enabled = false;
-    display.selectingLine(true);
+    updateSelection();
     try {
       // Only the latest selection is sent after a request in flight has finished.
       while (!stopping && desiredLine !== syncedLine) {
@@ -238,10 +251,7 @@ export function connectAssistantVoice(
       if (!stopping) void stop("La ligne sélectionnée n’a pas pu être synchronisée. Redémarrez la voix.");
     } finally {
       syncingLine = false;
-      if (!stopping) {
-        for (const track of tracks) track.enabled = true;
-        display.selectingLine(false);
-      }
+      if (!stopping) updateSelection();
     }
   }
 
@@ -249,9 +259,7 @@ export function connectAssistantVoice(
   async function syncItem() {
     if (!session || !followsItem || syncingItem || stopping || desiredItem === syncedItem) return;
     syncingItem = true;
-    const tracks = media?.getAudioTracks() ?? [];
-    for (const track of tracks) track.enabled = false;
-    display.selectingLine(true);
+    updateSelection();
     try {
       while (!stopping && desiredItem !== syncedItem) {
         const requested = desiredItem;
@@ -267,10 +275,7 @@ export function connectAssistantVoice(
       if (!stopping) void stop("Le poste affiché n’a pas pu être synchronisé. Redémarrez la voix.");
     } finally {
       syncingItem = false;
-      if (!stopping) {
-        for (const track of tracks) track.enabled = true;
-        display.selectingLine(false);
-      }
+      if (!stopping) updateSelection();
     }
   }
 
@@ -310,6 +315,7 @@ export function connectAssistantVoice(
         throw new VoiceStartError("Le micro est indisponible. Vérifiez son autorisation dans le navigateur.");
       }
       if (stopping) { media.getTracks().forEach((track) => track.stop()); return; }
+      updateMicrophone();
       peer = new RTCPeerConnection();
       peer.addEventListener("track", ({ streams, track }) => {
         if (stopping) return;
@@ -381,6 +387,12 @@ export function connectAssistantVoice(
   void open();
   return {
     stop: () => { void stop(); },
+    setMicrophoneMuted(muted) {
+      if (stopping || microphoneMuted === muted) return;
+      microphoneMuted = muted;
+      updateMicrophone();
+      display.setMicrophoneMuted(muted);
+    },
     selectTakeoffItem(itemId: string | null) {
       if (!followsItem || stopping) return;
       desiredItem = itemId;

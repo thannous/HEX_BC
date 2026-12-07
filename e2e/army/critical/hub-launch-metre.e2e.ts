@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { expect } from "e2e";
+import { PDFDocument } from "pdf-lib";
 
 import type { TakeoffPreparation } from "../../../src/lib/takeoff/preparation";
 
@@ -220,7 +221,10 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
 
 armyTest("PRE01 geometry requires a usable measurement basis; without a DPGF the comparison is a reservation, not a block", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
-  const bytes = await buildVectorPlanPdf({ printedScale: false, calibrationDimensions: true });
+  const pdf = await PDFDocument.load(await buildVectorPlanPdf({ printedScale: false, calibrationDimensions: true }));
+  const [secondPage] = await pdf.copyPages(pdf, [0]);
+  pdf.addPage(secondPage);
+  const bytes = await pdf.save();
   const dir = await mkdtemp(join(tmpdir(), "army-calibration-plan-"));
   const fixture = join(dir, "calibration.pdf");
   const { estimate, file, read, jobs } = await (async () => {
@@ -241,9 +245,75 @@ armyTest("PRE01 geometry requires a usable measurement basis; without a DPGF the
     await (enabled ? expect(launch).toBeEnabled() : expect(launch).toBeDisabled());
     await openPreparationStep(dialog, back);
   };
-  // The plan's scale shows next to the chosen length; a calibration left incomplete blocks the launch.
   await openAdvancedSettings(dialog, "Mes documents");
-  await dialog.getByLabel(`Pages de ${file.file_name}`, { exact: true }).fill("1");
+  const pages = dialog.getByLabel(`Pages de ${file.file_name}`, { exact: true });
+  await pages.fill("1, 2");
+  await openPreparationStep(dialog, "Ce que je veux mesurer");
+  await dialog.getByText("Vérifier l’échelle sur une page", { exact: true }).click();
+  await dialog.getByLabel("Page du PDF", { exact: true }).selectOption({ value: "2" });
+  await dialog.getByRole("button", "Vérifier l’échelle sur le plan", { exact: true }).click();
+  const preview = screen.getByRole("dialog", "Vérifier l’échelle du plan", { exact: true });
+  const secondCanvas = preview.getByRole("button", "Plan de calibration, page 2", { exact: true });
+  await expect(secondCanvas).toBeEnabled({ timeout: 30_000 });
+  const wheel = await browser.evaluate(() => {
+    const sheet = document.querySelector<HTMLElement>('[aria-label="Plan de calibration, page 2"]');
+    if (!sheet) throw new Error("The measurement plan is not rendered.");
+    const rect = sheet.getBoundingClientRect();
+    const options = { bubbles: true, cancelable: true, deltaY: -120, clientX: rect.left + rect.width / 2, clientY: rect.top + 100 };
+    return { width: rect.width, unmodified: sheet.dispatchEvent(new WheelEvent("wheel", options)),
+      modified: sheet.dispatchEvent(new WheelEvent("wheel", { ...options, ctrlKey: true })) };
+  });
+  expect(wheel.unmodified).toBe(true);
+  expect(wheel.modified).toBe(false);
+  await expect.poll(() => browser.evaluate(() => document.querySelector('[aria-label="Plan de calibration, page 2"]')?.getBoundingClientRect().width ?? 0))
+    .toBeGreaterThan(wheel.width);
+  await preview.getByRole("button", "Ajuster à la largeur", { exact: true }).click();
+  const enlarge = preview.getByRole("button", "Agrandir le plan de calibration", { exact: true });
+  for (let step = 0; step < 4; step++) await enlarge.click();
+  await expect(enlarge).toBeDisabled();
+  await preview.getByRole("button", "Ajuster à la largeur", { exact: true }).click();
+  await expect(secondCanvas).toBeEnabled({ timeout: 30_000 });
+  const scaleInput = preview.getByLabel("Échelle indiquée sur le plan (facultatif)", { exact: true });
+  await scaleInput.fill("50");
+  await secondCanvas.press("Enter");
+  await secondCanvas.press("Shift+ArrowRight");
+  await secondCanvas.press("Enter");
+  await expect(preview.getByText("3,528 mm sur la feuille", { exact: true })).toBeVisible();
+  await expect(preview.getByText("0,176 m à 1/50", { exact: true })).toBeVisible();
+  await scaleInput.fill("100");
+  await expect(preview.getByText("0,353 m à 1/100", { exact: true })).toBeVisible();
+  const secondPoint = preview.getByRole("button", "Point 2", { exact: true });
+  await secondPoint.scrollIntoView();
+  const drag = await browser.evaluate(() => {
+    const sheet = document.querySelector('[aria-label="Plan de calibration, page 2"]')?.getBoundingClientRect();
+    const point = document.querySelector('[aria-label="Point 2"]')?.getBoundingClientRect();
+    if (!sheet || !point) throw new Error("The measurement point is not rendered.");
+    return { x: point.left + point.width / 2, y: point.top + point.height / 2, width: sheet.width };
+  });
+  await browser.mouse.move(drag.x, drag.y);
+  await browser.mouse.down();
+  await browser.mouse.move(drag.x + 10 * drag.width / VECTOR_PLAN.pageSize[0], drag.y);
+  await browser.mouse.up();
+  await expect(preview.getByText(/^0,(69\d|70\d|71\d) m à 1\/100$/)).toBeVisible();
+  await preview.getByRole("button", "Supprimer ce point", { exact: true }).click();
+  await expect(secondPoint).toHaveCount(0);
+  await expect(preview.getByRole("button", "Point 1", { exact: true })).toBeVisible();
+  await expect(preview.getByText("Pointez deux extrémités", { exact: true })).toBeVisible();
+  await secondCanvas.press("Shift+ArrowRight");
+  await secondCanvas.press("Enter");
+  await expect(preview.getByText("0,353 m à 1/100", { exact: true })).toBeVisible();
+  await scaleInput.fill("");
+  await preview.getByRole("button", "Utiliser cette cote", { exact: true }).click();
+  await expect(secondCanvas).toBeVisible();
+  await preview.getByLabel("Longueur réelle de la référence", { exact: true }).fill("1");
+  await expect(preview.getByText(/^Échelle calculée à partir du pointage/)).toBeVisible();
+  await expect(preview.getByRole("button", "Appliquer la calibration", { exact: true })).toHaveCount(0);
+  await preview.getByRole("button", "Retour à la préparation", { exact: true }).click();
+  await openAdvancedSettings(dialog, "Mes documents");
+  await expect(pages).toHaveValue("1, 2");
+
+  // The plan's scale shows next to the chosen length; a calibration left incomplete blocks the launch.
+  await pages.fill("1");
   await openPreparationStep(dialog, "Ce que je veux mesurer");
   await expect(dialog.getByRole("group", "Échelle du plan", { exact: true })).toBeVisible();
   const basis = () => dialog.getByLabel("Base de mesure", { exact: true });
@@ -400,14 +470,21 @@ armyTest("PRE04 unavailable writing AI and Decisions preserve the manually prepa
   const before = await read();
   await openAdvancedSettings(dialog);
   await dialog.getByText("Assistance au cadrage", { exact: true }).click();
-  await dialog.getByLabel("Décrire le périmètre ou corriger le cadrage", { exact: true }).fill("Compter les vannes au R+1, zone 1, sans le RDC.");
-  await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
-  await expect(dialog.getByText(/Aucune assistance rédactionnelle n.est configurée/).first()).toBeVisible();
-  await expect(dialog.getByText(/Decisions :.*Accès API distinct de la connexion ChatGPT/)).toBeVisible();
-  await expect(dialog.getByRole("button", /^Utiliser la proposition/)).toHaveCount(0);
+  await dialog.getByLabel("Votre consigne pour le métré", { exact: true }).fill("Compter les vannes au R+1, zone 1, sans les locaux techniques.");
+  await dialog.getByRole("button", "Analyser ma consigne", { exact: true }).click();
+  await expect(dialog.getByText(/Aucune assistance rédactionnelle n.est configurée/)).toHaveCount(1);
+  await expect(dialog.getByText("La consigne n’a pas été analysée.", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", /^(Utiliser la proposition|Ajouter au métré$)/)).toHaveCount(0);
   await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeEnabled();
+  expect((await read()).draft).toEqual(before.draft);
+  await dialog.getByRole("button", "Renseigner une exclusion manuellement", { exact: true }).click();
+  await dialog.getByLabel("Exclusion à ajouter", { exact: true }).fill("Locaux techniques");
+  await dialog.getByRole("button", "Ajouter l’exclusion au métré", { exact: true }).click();
+  await expect(dialog.getByRole("heading", "Périmètre transmis au lecteur de plans au lancement", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("RDC · Zone 2 · Locaux techniques", { exact: true })).toBeVisible();
+  await saveTakeoffPreparation(ui);
   const after = await read();
-  expect(after.draft).toEqual(before.draft);
+  expect(after.draft.scope.exclusions).toEqual([...before.draft.scope.exclusions, "Locaux techniques"]);
   expect(after.confirmed_snapshot).toBeNull();
   expect(await jobs.list()).toEqual([]);
   // Page triage without MERGEONE_TAKEOFF_DECISIONS: one line with its reason under the plans; manual pages, among the

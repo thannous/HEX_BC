@@ -25,6 +25,7 @@ import {
   type AffaireTakeoffZoneModel,
   type AffaireTakeoffZoneTone,
 } from "@/lib/takeoff/affaire-takeoff-zone";
+import type { TakeoffLaunchGestureResult } from "@/lib/takeoff/launch-payer-server";
 import { cn } from "@/lib/utils";
 
 import { useAffaireTakeoffZoneRead } from "./useAffaireTakeoffZoneRead";
@@ -104,12 +105,13 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const savePreparation = useRef<(() => Promise<number | null>) | null>(null);
   const [preparing, setPreparing] = useState(false);
+  const [resuming, setResuming] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const registerSave = useCallback((save: (() => Promise<number | null>) | null) => { savePreparation.current = save; }, []);
 
   const leavePreparation = useCallback(async (navigate?: () => void) => {
-    if (!navigate || preparing || leaving) return;
+    if (!navigate || preparing || resuming || leaving) return;
     setLeaving(true);
     setLeaveError(null);
     try {
@@ -120,7 +122,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     } finally {
       setLeaving(false);
     }
-  }, [leaving, preparing]);
+  }, [leaving, preparing, resuming]);
   const { onRegisterPreparationExit } = props;
   useEffect(() => {
     if (!optionsOpen || !onRegisterPreparationExit) return;
@@ -152,13 +154,22 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   }, [mutate, props]);
 
   const options = model?.options;
+  const keyRecovery = options?.mode === "save_only" && shown?.request?.reason === "API_KEY_CONNECTION_CHANGED"
+    && model?.gesture?.kind === "resume" ? model.gesture : null;
   const dialogMode: LaunchMetreDialogMode | null = !options ? null : options.mode === "version" ? { kind: "version" }
     : options.mode === "request" ? { kind: "request", predecessorJobId: options.predecessorJobId, planDispatch: shown?.planDispatch }
-    : { kind: "save_only", reason: options.reason };
+    : { kind: "save_only", reason: keyRecovery ? model?.message ?? options.reason : options.reason };
+  function gestureChanged(result: TakeoffLaunchGestureResult | null, viaKey: boolean) {
+    if (!result) { void mutate(); return; }
+    const verb = model?.gesture?.kind === "resume" ? "Métré repris" : "Métré pris en charge";
+    toast.success({ title: `${verb} avec ${viaKey ? "votre clé API" : "votre forfait"}`,
+      description: result.message ?? "Le Mac connecté vérifie les plans avant de lancer l’analyse détaillée.", durationMs: 6000 });
+    refresh();
+  }
   if (optionsOpen) return (
     <section id={AFFAIRE_TAKEOFF_ZONE_ID} aria-labelledby="affaire-takeoff-preparation-title" className="w-full min-w-0 space-y-6">
       <header className="space-y-1">
-        <Button type="button" variant="link" className="h-auto! min-h-11 px-0 text-muted-foreground hover:text-foreground sm:min-h-0" disabled={preparing} loading={leaving}
+        <Button type="button" variant="link" className="h-auto! min-h-11 px-0 text-muted-foreground hover:text-foreground sm:min-h-0" disabled={preparing || resuming} loading={leaving}
           onClick={() => void leavePreparation(props.onOptionsClose)}>
           <ArrowLeftIcon aria-hidden="true" />Retour aux métrés
         </Button>
@@ -189,9 +200,25 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         }}
       /> : dialogMode ? <LaunchMetreDialog
         asPage
-        pageNavigating={leaving}
+        pageNavigating={leaving || resuming}
         onRegisterSave={registerSave}
         onBusyChange={setPreparing}
+        launchRecovery={keyRecovery && <div className="space-y-2">
+          <h4 className="text-sm font-semibold">Reprendre la demande existante</h4>
+          <p className="text-sm text-muted-foreground">Si son périmètre a déjà été fixé, la demande le conserve. Vos options modifiées s’appliqueront alors à un prochain métré.</p>
+          <TakeoffAssumeControls key={`${keyRecovery.requestId}:${keyRecovery.revision}`}
+            projectId={projectId} requestId={keyRecovery.requestId} revision={keyRecovery.revision} action="resume"
+            label={keyRecovery.label} busyLabel="Reprise du métré…" disabled={leaving || preparing} requireExplicitPayment onBusyChange={setResuming}
+            beforeConfirm={async () => {
+              const save = savePreparation.current;
+              if (!save) throw new Error("Préparation non chargée.");
+              await save();
+            }}
+            onChanged={(result, viaKey) => {
+              gestureChanged(result, viaKey);
+              if (result) props.onOptionsClose?.();
+            }} />
+        </div>}
         open
         onOpenChange={(open) => {
           if (!open) {
@@ -293,13 +320,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
               requestId={model.gesture.requestId} revision={model.gesture.revision} action={model.gesture.kind}
               label={model.gesture.label} busyLabel="Prise en charge…" size="md" className={ACTION_CLASS} wrapperClassName="max-sm:w-full"
               onSource={setGestureViaKey}
-              onChanged={(result, viaKey) => {
-                if (!result) { void mutate(); return; }
-                const verb = model.gesture?.kind === "resume" ? "Métré repris" : "Métré pris en charge";
-                toast.success({ title: `${verb} avec ${viaKey ? "votre clé API" : "votre forfait"}`,
-                  description: result.message ?? "Le Mac connecté vérifie les plans avant de lancer l’analyse détaillée.", durationMs: 6000 });
-                refresh();
-              }} />
+              onChanged={gestureChanged} />
           ) : null}
           {/* One next action in ink: the gesture when there is one, else the first review. */}
           {model.reviews.map((review, index) => (

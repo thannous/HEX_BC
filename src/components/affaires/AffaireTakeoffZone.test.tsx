@@ -1,5 +1,5 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
-import { useEffect, useState, type ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,24 +12,25 @@ import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { UserProvider, type UserProfile } from "@/lib/auth/user-context";
 import { takeoffActivityPace } from "@/lib/takeoff/activity-pace";
 import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
-import { fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
+import { FIXTURE_KEY_CONNECTION, fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
 
-const { assume, read, dialog, payment, save } = vi.hoisted(() => ({
-  assume: vi.fn(), read: vi.fn(), dialog: vi.fn(), payment: vi.fn(), save: vi.fn(),
+const { assume, read, dialog, payment, save, saveRegistration } = vi.hoisted(() => ({
+  assume: vi.fn(), read: vi.fn(), dialog: vi.fn(), payment: vi.fn(), save: vi.fn(), saveRegistration: vi.fn(),
 }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
   assumeTakeoffLaunchRequestAction: assume, readAffaireTakeoffZoneAction: read,
   readTakeoffPaymentOptionsAction: payment,
 }));
 vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
-  LaunchMetreDialog: (props: { open: boolean; asPage?: boolean; launchMode: unknown; onRegisterSave?: (callback: typeof save | null) => void }) => {
+  LaunchMetreDialog: (props: { open: boolean; asPage?: boolean; launchMode: unknown; launchRecovery?: ReactNode; onRegisterSave?: (callback: typeof save | null) => void }) => {
     dialog(props);
     const { onRegisterSave } = props;
     useEffect(() => {
-      onRegisterSave?.(save);
+      onRegisterSave?.(saveRegistration());
       return () => onRegisterSave?.(null);
     }, [onRegisterSave]);
-    return props.open && props.asPage ? <p>Choisissez les documents</p> : null;
+    return props.open && props.asPage ? <><p>Choisissez les documents</p>
+      <section aria-label="Vérifier et lancer">{props.launchRecovery}</section></> : null;
   },
 }));
 vi.mock("@/components/affaires/BriefTakeoffPreparation", () => ({ BriefTakeoffPreparation: () => null }));
@@ -92,6 +93,7 @@ describe("AffaireTakeoffZone", () => {
     read.mockImplementation(async () => ({ ok: true, data: blocked() }));
     payment.mockResolvedValue(NO_PAYMENT_OPTIONS);
     save.mockReset().mockResolvedValue(null);
+    saveRegistration.mockReturnValue(save);
   });
   afterEach(() => cleanup());
 
@@ -117,6 +119,50 @@ describe("AffaireTakeoffZone", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "Prendre en charge avec mon forfait" }));
     expect(assume).toHaveBeenCalledWith({ projectId, requestId, seenRevision: 4, action: "take_on" });
     expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves the options and resumes the same request with the current key only after explicit confirmation", async () => {
+    const data = blocked({ reason: "API_KEY_CONNECTION_CHANGED", action: "resume", hasPayer: true, payerIsViewer: true });
+    read.mockResolvedValue({ ok: true, data });
+    payment.mockResolvedValue(fixtureTakeoffPaymentOptions("personal_api_key"));
+    save.mockRejectedValueOnce(new Error("Fictional save failure")).mockResolvedValueOnce(8);
+    assume.mockResolvedValue({ ok: true, data: { requestId, state: "evaluating", reason: null, message: null, action: "none", actionLabel: null } });
+    const { onChanged } = show(data);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Options du métré" }));
+    const launch = within(screen.getByRole("region", { name: "Vérifier et lancer" }));
+    const resume = await launch.findByRole("button", { name: "Reprendre avec ma clé API" });
+    expect(launch.getByRole("heading", { name: "Reprendre la demande existante" })).toBeVisible();
+    expect(launch.getByText(/Si son périmètre a déjà été fixé/)).toBeVisible();
+    expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ launchMode: { kind: "save_only", reason:
+      "Métré non démarré — la clé API OpenAI du payeur a été remplacée ou retirée. Reprenez avec votre propre connexion." } }));
+    expect(save).not.toHaveBeenCalled();
+    expect(assume).not.toHaveBeenCalled();
+    await user.click(resume);
+    expect(await launch.findByRole("alert")).toHaveTextContent("Impossible d’enregistrer les options du métré. Réessayez.");
+    expect(assume).not.toHaveBeenCalled();
+    await user.click(resume);
+    expect(assume).toHaveBeenCalledExactlyOnceWith({ projectId, requestId, seenRevision: 4, action: "resume", paymentChoice: {
+      source: "personal_api_key", expectedConnectionId: FIXTURE_KEY_CONNECTION, model: "gpt-6.1-sol", effort: "medium", expectedMaxCostCents: 2500,
+    } });
+    expect(save.mock.invocationCallOrder[1]).toBeLessThan(assume.mock.invocationCallOrder[0]!);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("region", { name: "Métré de l’affaire" })).toBeVisible();
+  });
+
+  it("keeps recovery from proceeding before the preparation has registered its save", async () => {
+    const data = blocked({ reason: "API_KEY_CONNECTION_CHANGED", action: "resume", hasPayer: true, payerIsViewer: true });
+    read.mockResolvedValue({ ok: true, data });
+    payment.mockResolvedValue(fixtureTakeoffPaymentOptions("personal_api_key"));
+    saveRegistration.mockReturnValue(null);
+    show(data);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Options du métré" }));
+    const launch = within(screen.getByRole("region", { name: "Vérifier et lancer" }));
+    await user.click(await launch.findByRole("button", { name: "Reprendre avec ma clé API" }));
+    expect(await launch.findByRole("alert")).toHaveTextContent("Impossible d’enregistrer les options du métré. Réessayez.");
+    expect(save).not.toHaveBeenCalled();
+    expect(assume).not.toHaveBeenCalled();
   });
 
   it("says a refused gesture in the zone and keeps the state shown", async () => {

@@ -299,7 +299,7 @@ describe("the affaire's conversation", () => {
     vi.mocked(connectAssistantVoice).mockImplementation((input, _audio, change) => {
       update = change;
       change({ ...IDLE_VOICE, status: "connecting" });
-      return { stop: vi.fn(), selectLine: vi.fn() };
+      return { stop: vi.fn(), setMicrophoneMuted: vi.fn(), selectLine: vi.fn() };
     });
     render(<Conversation />);
     expect(await screen.findByRole("button", { name: "Réessayer" })).toBeVisible();
