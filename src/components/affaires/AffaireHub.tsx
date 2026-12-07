@@ -1152,6 +1152,8 @@ export function AffaireHub({
       }
       if (url.hash === "#intake" && !isFreshStartState) {
         event.preventDefault();
+        // The drawer opens over the section it was opened from, which its dismissal keeps.
+        if (!url.searchParams.has("view")) url.searchParams.set("view", activeSection);
         if (url.href !== window.location.href) writeRouterHistory("push", url);
         openDocuments();
         return;

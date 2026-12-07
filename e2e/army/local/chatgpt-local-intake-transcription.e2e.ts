@@ -271,7 +271,7 @@ test("INTOCR01 a recovered launch reads an image and a scanned PDF on the member
     const readTransport = async () => (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean)
       .map((entry) => JSON.parse(entry) as Record<string, unknown>).filter((entry) => !isAbsorbedClientAbort(entry));
     const before = (await readTransport()).length;
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
     await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles([imagePath, pdfPath]);
     await expect(screen.getByText("2 pièces à classer", { exact: true }).first()).toBeVisible();
     expect((await readTransport()).slice(before).filter(entry => entry.task === "transcription")).toEqual([]);
@@ -442,7 +442,7 @@ for (const unavailableAt of ["classification", "transcription", "lease expiry"] 
       const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAW9JTswAAAABJRU5ErkJggg==", "base64");
       const files = [1, 2, 3].map(n => path.join(directory, `Photo ${n}.png`));
       await Promise.all(files.map((file, index) => writeFile(file, Buffer.concat([png, Buffer.from([index])]))));
-      await ui.app.open(`/dashboard/affaires/${projectId}`);
+      await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
       await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles(files);
       await expect(screen.getByText("3 pièces à classer", { exact: true }).first()).toBeVisible();
       const documents = async () => {
@@ -626,7 +626,7 @@ test("INTOCR02 the analysis retry reads a stopped transcription again after its 
       .map((entry) => JSON.parse(entry) as Record<string, unknown>).filter((entry) => !isAbsorbedClientAbort(entry));
     const readings = async () => (await readTransport()).filter((entry) => entry.task === "transcription").length;
 
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
     await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles(imagePath);
     await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
     const piece = async () => {
@@ -753,7 +753,7 @@ test("INTWORD01 Word analysis reports per-file failures and preserves manual cho
       if (result.error) throw new Error(`Owned Word read failed: ${result.error.code}`);
       return result.data;
     };
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
     await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first()
       .setInputFiles(files.map(file => path.join(directory, file.name)));
     await screen.getByRole("button", "Classer les pièces", { exact: true }).click();

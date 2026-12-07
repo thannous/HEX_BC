@@ -50,7 +50,7 @@ describe("the documents' drawer and its address", () => {
     render(<Probe scope="doc-cctp:cctp" onBriefReturn={vi.fn()} />);
     act(() => probe.drawer!.openDocuments());
     act(() => probe.drawer!.onOpenChange(false));
-    expect(here().search).toBe("?view=dossier");
+    expect(here().search).toBe("?view=overview");
     expect(addressOpensDocuments(here())).toBe(false);
   });
 
