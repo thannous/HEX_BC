@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useRef, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // pdfjs is replaced by a one-page document whose renders say which canvas they drew on.
@@ -52,17 +53,17 @@ describe("the plan's frame mounted again under the same hook", () => {
     reading: null, document: { kind: "attested", href: "/plan-fictif.pdf" },
   } } as unknown as ItemDetailPlanResolution;
 
-  function Detail({ estimate }: { estimate: string }) {
-    const plan = useItemDetailPlan({ resolution: ready, page: 1, pagesOfInterest: [1], emptyMessage: "Aucun plan.", onPage: () => undefined });
+  function Detail({ estimate, insets, onMark, tool }: { estimate: string; insets?: ItemDetailPlanInsets; onMark?: () => void; tool?: ReactNode }) {
+    const plan = useItemDetailPlan({ resolution: ready, page: 1, pagesOfInterest: [1], emptyMessage: "Aucun plan.", onPage: () => undefined, insets });
     // What the estimate keys (the marks' scope) holds the frame; the hook lives above it.
-    return <div key={estimate}><ItemDetailPlanFrame plan={plan} /></div>;
+    return <div key={estimate}><ItemDetailPlanFrame plan={plan} layer={() => tool ?? (onMark && <button type="button" onClick={onMark}>Repère fictif</button>)} /></div>;
   }
 
   async function settle() {
     for (let index = 0; index < 6; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   }
 
-  it("draws its page on the new canvas and zooms with Ctrl + wheel, from the fitted view as a new frame starts", async () => {
+  function stubPdf() {
     vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1000);
     vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(700);
     getDocument.mockImplementation(() => ({
@@ -75,8 +76,17 @@ describe("the plan's frame mounted again under the same hook", () => {
       }) }),
       destroy: () => Promise.resolve(),
     }));
-    const page = () => screen.getByRole("img", { name: "Plan fictif R+1, page 1" }) as HTMLCanvasElement;
-    const shownWidth = () => Number.parseFloat(page().style.width);
+  }
+
+  const page = () => screen.getByRole("img", { name: "Plan fictif R+1, page 1" }) as HTMLCanvasElement;
+  const shownWidth = () => Number.parseFloat(page().style.width);
+  function sheetOffset() {
+    const [, x, y] = /translate\(([^,]+)px, ([^)]+)px\)/.exec(page().parentElement!.style.transform)!;
+    return { x: Number(x), y: Number(y) };
+  }
+
+  it("draws its page on the new canvas and zooms with Ctrl + wheel, from the fitted view as a new frame starts", async () => {
+    stubPdf();
     const zoomIn = () => fireEvent.wheel(screen.getByTestId("poste-detail-plan"), { ctrlKey: true, deltaY: -100 });
 
     const { rerender } = render(<Detail estimate="devis-1" />);
@@ -99,5 +109,116 @@ describe("the plan's frame mounted again under the same hook", () => {
     await settle();
     expect(shownWidth()).toBeGreaterThan(fitted);
     expect(drawnOn.at(-1)).toBe(page());
+  });
+
+  it("zooms the sheet around the pointer, even over a mark, without taking ordinary scrolling", async () => {
+    stubPdf();
+    render(<Detail estimate="devis-1" insets={{ top: 50, right: 250, bottom: 20, left: 100 }} onMark={vi.fn()} />);
+    await settle();
+    const mark = screen.getByRole("button", { name: "Repère fictif" });
+    const before = { width: shownWidth(), offset: sheetOffset() };
+    const anchor = { clientX: 380, clientY: 210, deltaY: -100 };
+
+    expect(fireEvent.wheel(mark, anchor)).toBe(true);
+    expect(shownWidth()).toBe(before.width);
+    expect(fireEvent.wheel(mark, { ...anchor, metaKey: true })).toBe(false);
+    const after = { width: shownWidth(), offset: sheetOffset() };
+    expect(after.width / before.width).toBeCloseTo(1.15);
+    expect((anchor.clientX - after.offset.x) / after.width).toBeCloseTo((anchor.clientX - before.offset.x) / before.width);
+    expect((anchor.clientY - after.offset.y) / after.width).toBeCloseTo((anchor.clientY - before.offset.y) / before.width);
+  });
+
+  it("pans after a drag, keeps a simple mark click, and zooms a two-finger pinch without placing a mark", async () => {
+    stubPdf();
+    const onMark = vi.fn();
+    render(<Detail estimate="devis-1" insets={{ top: 20, right: 200, bottom: 30, left: 100 }} onMark={onMark} />);
+    await settle();
+    const mark = screen.getByRole("button", { name: "Repère fictif" });
+    const frame = screen.getByTestId("poste-detail-plan");
+    const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0 };
+    const first = { pointerId: 2, pointerType: "touch", isPrimary: true, button: 0 };
+    const second = { pointerId: 3, pointerType: "touch", isPrimary: false, button: 0 };
+    const offset = sheetOffset();
+
+    fireEvent.pointerDown(mark, { ...mouse, clientX: 300, clientY: 210 });
+    fireEvent.pointerUp(mark, { ...mouse, clientX: 300, clientY: 210 });
+    fireEvent.click(mark, { detail: 1 });
+    expect(onMark).toHaveBeenCalledTimes(1);
+    expect(sheetOffset()).toEqual(offset);
+
+    fireEvent.pointerDown(mark, { ...mouse, clientX: 300, clientY: 210 });
+    fireEvent.pointerMove(mark, { ...mouse, clientX: 303, clientY: 210 });
+    expect(sheetOffset()).toEqual(offset);
+    fireEvent.pointerMove(mark, { ...mouse, clientX: 360, clientY: 240 });
+    fireEvent.pointerUp(mark, { ...mouse, clientX: 360, clientY: 240 });
+    fireEvent.click(mark, { detail: 1 });
+    expect(onMark).toHaveBeenCalledTimes(1);
+    expect(sheetOffset().x).toBeCloseTo(offset.x + 60);
+    expect(sheetOffset().y).toBeCloseTo(offset.y + 30);
+
+    const before = { width: shownWidth(), offset: sheetOffset() };
+    fireEvent.pointerDown(mark, { ...first, clientX: 300, clientY: 220 });
+    fireEvent.pointerDown(frame, { ...second, clientX: 400, clientY: 220 });
+    fireEvent.pointerMove(frame, { ...second, clientX: 450, clientY: 220 });
+    fireEvent.pointerUp(frame, { ...second, clientX: 450, clientY: 220 });
+    fireEvent.pointerUp(mark, { ...first, clientX: 300, clientY: 220 });
+    fireEvent.click(mark, { detail: 1 });
+    expect(onMark).toHaveBeenCalledTimes(1);
+    const after = { width: shownWidth(), offset: sheetOffset() };
+    expect(after.width / before.width).toBeCloseTo(1.5);
+    expect((375 - after.offset.x) / after.width).toBeCloseTo((350 - before.offset.x) / before.width);
+    expect((220 - after.offset.y) / after.width).toBeCloseTo((220 - before.offset.y) / before.width);
+  });
+
+  it("keeps a mouse rectangle stable during wheel zoom and cancels a touch rectangle when a pinch begins", async () => {
+    stubPdf();
+    const finished = vi.fn();
+    const captures = new Map<number, Element>();
+    vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(function (this: Element, id) {
+      const previous = captures.get(id);
+      captures.set(id, this);
+      if (previous && previous !== this) fireEvent.lostPointerCapture(previous, { pointerId: id });
+    });
+    vi.spyOn(Element.prototype, "hasPointerCapture").mockImplementation(function (this: Element, id) { return captures.get(id) === this; });
+
+    function RectangleTool() {
+      const pointer = useRef<number | null>(null);
+      return <div role="group" aria-label="Rectangle fictif" onPointerDown={(event) => {
+        if (!event.isPrimary) return;
+        event.stopPropagation();
+        pointer.current = event.pointerId;
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }} onLostPointerCapture={() => { pointer.current = null; }} onPointerUp={(event) => {
+        if (pointer.current !== event.pointerId) return;
+        event.stopPropagation();
+        pointer.current = null;
+        finished();
+      }} />;
+    }
+
+    render(<Detail estimate="devis-1" insets={{ top: 20, right: 200, bottom: 30, left: 100 }} tool={<RectangleTool />} />);
+    await settle();
+    const rectangle = screen.getByRole("group", { name: "Rectangle fictif" });
+    const frame = screen.getByTestId("poste-detail-plan");
+    const before = shownWidth();
+    const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0 };
+    fireEvent.pointerDown(rectangle, { ...mouse, clientX: 300, clientY: 220 });
+    expect(fireEvent.wheel(rectangle, { ctrlKey: true, deltaY: -100, clientX: 310, clientY: 220 })).toBe(false);
+    expect(shownWidth()).toBe(before);
+    fireEvent.pointerUp(rectangle, { ...mouse, clientX: 360, clientY: 250 });
+    expect(finished).toHaveBeenCalledTimes(1);
+
+    const first = { pointerId: 2, pointerType: "touch", isPrimary: true, button: 0 };
+    const second = { pointerId: 3, pointerType: "touch", isPrimary: false, button: 0 };
+    fireEvent.pointerDown(rectangle, { ...first, clientX: 300, clientY: 220 });
+    expect(captures.get(first.pointerId)).toBe(rectangle);
+    fireEvent.pointerDown(rectangle, { ...second, clientX: 400, clientY: 220 });
+    expect(captures.get(first.pointerId)).toBe(frame);
+    expect(captures.get(second.pointerId)).toBe(frame);
+    fireEvent.pointerMove(frame, { ...second, clientX: 450, clientY: 220 });
+    fireEvent.pointerUp(frame, { ...second, clientX: 450, clientY: 220 });
+    fireEvent.pointerUp(rectangle, { ...first, clientX: 300, clientY: 220 });
+    expect(shownWidth() / before).toBeCloseTo(1.5);
+    expect(finished).toHaveBeenCalledTimes(1);
   });
 });
