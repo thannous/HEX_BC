@@ -382,6 +382,7 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
       await screen.getByTestId(`takeoff-tracking-job-${failedJobs[1].id}`)
         .getByRole("button", "Relancer ce plan", { exact: true }).click();
       await expect(rowDialog.getByRole("checkbox", "N02.pdf Non lu", { exact: true })).toBeChecked(DEV_SERVER_WORK);
+      await validateTakeoffPreparation(rowDialog);
       await rowDialog.getByRole("button", launchLabel(1), { exact: true }).click();
       await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[2], DEV_SERVER_WORK)
         .toMatchObject({ outcome: "success", manifest_plans: [second.id] });
@@ -491,6 +492,10 @@ if (!existsSync(liveProbePath)) test(throughTwin
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     const launch = dialog.getByRole("button", "Relancer 1 plan avec mon forfait", { exact: true });
     await openRelaunch();
+    await validateTakeoffPreparation(dialog);
+    // Keep an already validated revision in the first tab. After the other tab launches, changing this draft
+    // would correctly conflict with that newer revision before the stale selection can be refreshed.
+    await expect(browser.locator("[data-save-state]")).toHaveAttribute("data-save-state", "saved", DEV_SERVER_WORK);
     const firstTab = browser.tabs().find((tab) => tab.isActive())!;
     const other = await browser.newTab();
     try {
@@ -505,8 +510,9 @@ if (!existsSync(liveProbePath)) test(throughTwin
       await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[1], DEV_SERVER_WORK)
         .toMatchObject({ state: "closed", outcome: "success", manifest_plans: [twin?.id ?? first.id] });
       await firstTab.activate();
+      await openPreparationStep(dialog, "Mes documents");
       await expect(dialog.getByRole("checkbox", "N01.pdf Échec", { exact: true })).toBeChecked();
-      await validateTakeoffPreparation(dialog);
+      await openPreparationStep(dialog, "Vérifier et lancer");
       await launch.click();
       await expect(dialog).toContainText("La sélection a été actualisée", DEV_SERVER_WORK);
       await openPreparationStep(dialog, "Mes documents");
