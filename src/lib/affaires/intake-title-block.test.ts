@@ -62,8 +62,17 @@ describe("labelled title block beyond the corner", () => {
     expect(read(stacked(810, 600, "Nota : voir également", "N° plan : PLB-200", "Indice : B"))).toBeNull();
     expect(read(stacked(810, 600, "Pour les colonnes montantes :", "N° plan : PLB-200", "Indice : B"))).toBeNull();
     expect(read(stacked(810, 600, "Plan du R+1", "N° plan : PLB-200", "Indice : B"))).toBeNull();
+    // Nor a heading above the fields that precede the number (an inset whose scale sits between them, third review).
+    expect(read(stacked(810, 600, "Plan de repérage", "Échelle : 1/200", "N° plan : PLB-000", "Indice : B"))).toBeNull();
+    expect(read(stacked(810, 600, "Résidence « Les Tilleuls »", "Échelle : 1/100", "N° plan : PLB-101", "Indice : B")))
+      .toBe("plb-101/B/-");
     // Nor the index's own line, before its label.
     expect(read(stacked(810, 600, "N° plan : PLB-101", "Niveau : R+1", "Plan support architecte – Indice : D"))).toBeNull();
+  });
+
+  it("reads a basement level as the block's level, not as another drawing's code", () => {
+    expect(read(stacked(810, 620, "N° plan : PLB-101", "Niveau : R-1", "Indice : B"))).toBe("plb-101/B/r-1");
+    expect(read(stacked(810, 620, "N° plan : PLB-102", "Niveau : SS-1", "Indice : C"))).toBe("plb-102/C/ss-1");
   });
 
   it("reads nothing from a number cited in a sentence or an index without a colon", () => {

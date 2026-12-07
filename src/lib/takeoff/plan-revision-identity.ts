@@ -101,9 +101,10 @@ function acceptsValue(label: keyof typeof PLAN_TITLE_BLOCK_LABELS, value: string
     // An index followed on its line by others of its shape is one of a list (« Indice A B C », « Ind. : A | B | C »). After
     // « label : value », one more after a space alone may be the next line of a table that the PDF did not end
     // (« Indice : C » over « C 20/11/26 »).
-    // A token cut by « / » or followed by a month is a date (« 1   12/09/26 », « 2 - 12 sept. 2026 »), not the next index.
+    // A token cut by « / » or followed by a month is a date (« 1   12/09/26 », « 2 - 12 sept. 2026 »), not the next index;
+    // « à » and a word, its accent dropped by normalization, is a status (« B - à vérifier »).
     const shape = listShape(value);
-    const next = (separator: string) => `[ \\t]*${separator}[ \\t]*${shape}(?=[ \\t|,;]|\\n|$)(?![ \\t]+${MONTH})`;
+    const next = (separator: string) => `[ \\t]*${separator}[ \\t]*(?!a[ \\t]+[a-z]{3,})${shape}(?=[ \\t|,;]|\\n|$)(?![ \\t]+${MONTH})`;
     return !new RegExp(`^(?:${next("[|/,;–-]")}|${next("")}${colon ? next("[|/,;–-]?") : ""})`).test(rest);
   }
   const first = value.split(/[ \t]/)[0].replace(/[.:]+$/, "");

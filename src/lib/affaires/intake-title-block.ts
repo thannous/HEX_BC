@@ -87,7 +87,9 @@ export function readLabelledTitleBlock(region: PdfTextItems | undefined): PlanId
   const plain = normalized(text);
   if (!identity?.number || !identity.revision || OTHER_DRAWINGS.test(plain)) return null;
   const own = identity.number.replace(/[^a-z0-9]/g, "");
-  const codes = (plain.match(CODE) ?? []).filter((code) => /[a-z]/.test(code) && /\d/.test(code));
+  // The values of the block's level, building or discipline (« Niveau : R-1 ») are no drawing's.
+  const scope = new Set([identity.level, identity.building, identity.discipline]);
+  const codes = (plain.match(CODE) ?? []).filter((code) => /[a-z]/.test(code) && /\d/.test(code) && !scope.has(code));
   if (codes.some((code) => code.replace(/[^a-z0-9]/g, "") !== own)) return null;
   // The rest of an item's line, from the item on: where its value must be.
   const lineFrom = (item: Item) => (lines.find((line) => line.includes(item)) ?? []).filter((other) => other.x >= item.x);
@@ -120,10 +122,19 @@ export function readLabelledTitleBlock(region: PdfTextItems | undefined): PlanId
   };
   if (!indexes.every((index) => numbers.every((number) => follows(index, number)))) return null;
   for (const number of numbers) {
-    const above = items.filter((item) => item.text && inColumn(item, number) && item.y < number.y && !sameBaseline(item, number)
-      && number.y - item.y <= 2.5 * number.height).toSorted((a, b) => b.y - a.y)[0];
-    const heading = above && normalized(restOfLine(above));
-    if (heading && (heading.endsWith(":") || HEADING.test(heading) || (!heading.includes(":") && /^plan(?![a-z])/.test(heading)))) return null;
+    // Up the column, line by line: the line just above, then, past « label : value » fields (« Échelle : 1/200 »), the
+    // first other line, may introduce another drawing (« Plan de repérage » over an inset's fields).
+    let below = number;
+    for (let first = true; ; first = false) {
+      const above = items.filter((item) => item.text && inColumn(item, number) && item.y < below.y && !sameBaseline(item, below)
+        && below.y - item.y <= 2.5 * number.height).toSorted((a, b) => b.y - a.y)[0];
+      const heading = above && normalized(restOfLine(above));
+      if (!heading) break;
+      if (HEADING.test(heading)) return null;
+      if (first && (heading.endsWith(":") || (!heading.includes(":") && /^plan(?![a-z])/.test(heading)))) return null;
+      if (!field(above)) break;
+      below = above;
+    }
   }
   const near = (others: Item[]) => others.every((other) => other.leftToRight && numbers.every((number) =>
     (inColumn(other, number) && Math.abs(other.y - number.y) <= SAME_BLOCK.down)

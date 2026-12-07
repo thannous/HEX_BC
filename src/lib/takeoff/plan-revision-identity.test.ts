@@ -110,6 +110,10 @@ describe("plan revisions", () => {
     expect(["N° plan : PLB-801\nIndice A B C Date 12/09/26", "N° plan : PLB-801\nInd. : A | B | C", "N° plan : PLB-801\nIndice : A / B",
       "N° plan : PLB-801\nRév. : 1 2 3", "N° plan : PLB-801 Indice A B"].map(reading))
       .toEqual(["plb-801/-/-/-", "plb-801/-/-/-", "plb-801/-/-/-", "plb-801/-/-/-", "plb-801/-/-/-"]);
+    // An index followed by its status is no list (third review).
+    expect(["Indice : B - à vérifier", "Indice : B – à valider", "Indice : A à corriger", "Ind. : A | B | À"]
+      .map((line) => reading(`N° plan : PLB-801\n${line}`)))
+      .toEqual(["plb-801/B/-/-", "plb-801/B/-/-", "plb-801/A/-/-", "plb-801/-/-/-"]);
   });
 
   it("flags suffixed drawing numbers without a readable title block", () => {
