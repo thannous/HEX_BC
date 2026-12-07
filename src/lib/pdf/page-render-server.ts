@@ -69,6 +69,8 @@ export type PdfRenderedPage = {
   textTruncated: boolean;
   /** Independent text excerpt from the requested region, in PDF reading order. */
   regionText?: string;
+  /** The items of `textItems`'s region, in PDF reading order, when requested. */
+  textItems?: PdfTextItems;
   image: PdfPageImage | null;
   imageIssue: PdfPageImageIssue | null;
   /**
@@ -84,6 +86,18 @@ export type PdfRenderedPage = {
   /** The page itself could not be read (`truncate` mode only; `fail` aborts the document). */
   failed: boolean;
 };
+
+/**
+ * A text item of the `textItems` region, in displayed page points (after /Rotate and CropBox, origin top left, y
+ * down): (x, y) is the start of its baseline. `width` (advance along x) and `height` (font size) are 0 when the item
+ * does not run left to right on the displayed page (`leftToRight` false). `eol` is PDF.js's end of line.
+ */
+export type PdfTextItem = { str: string; eol: boolean; x: number; y: number; width: number; height: number; leftToRight: boolean };
+/**
+ * `truncated`: the region held more than `maxChars` characters; the items stop before the first that would pass it.
+ * `pageWidth` and `pageHeight`: the displayed page, in points.
+ */
+export type PdfTextItems = { items: PdfTextItem[]; truncated: boolean; pageWidth: number; pageHeight: number };
 
 export type PdfRenderResult = {
   status: "complete" | "partial" | "failed";
@@ -133,6 +147,13 @@ export type PdfRenderOptions = {
   maxTextItemsPerPage?: number;
   /** Collect a second excerpt by text origin in normalized display coordinates (top left = 0,0). */
   textRegion?: { x0: number; y0: number; x1: number; y1: number; maxChars: number };
+  /**
+   * List the items whose origin lies in this region (normalized display coordinates) with their place on the
+   * displayed page (`textItems`). `minWidthPt` and `minHeightPt` grow the region toward the top left until it spans
+   * that many points of the displayed page, so that a box of a given physical size is read whatever the sheet format;
+   * the growth never goes past half the page's width or height.
+   */
+  textItems?: { x0: number; y0: number; x1: number; y1: number; maxChars: number; minWidthPt?: number; minHeightPt?: number };
   image?: PdfRenderImageOptions | null;
   limits?: Partial<PdfRenderLimits>;
   /** Stop as soon as the document reports more pages (`status: "failed"`, `pageCount` set). */
@@ -290,6 +311,32 @@ function readTextRegion(page, items, region) {
   }
   return text.trim();
 }
+function readTextItems(page, items, region) {
+  const viewport = page.getViewport({ scale: 1 });
+  const right = region.x1 * viewport.width, bottom = region.y1 * viewport.height;
+  // The growth stops at half the page: on a small sheet, the corner would otherwise reach the drawing's notes.
+  const left = Math.max(0, Math.min(region.x0 * viewport.width, right - Math.min(region.minWidthPt || 0, viewport.width / 2)));
+  const top = Math.max(0, Math.min(region.y0 * viewport.height, bottom - Math.min(region.minHeightPt || 0, viewport.height / 2)));
+  const round = value => Math.round(value * 10) / 10;
+  const placed = [];
+  let chars = 0;
+  for (const item of items) {
+    if (typeof item.str !== "string" || !item.str) continue;
+    const [a, b, , , e, f] = item.transform;
+    const [x, y] = viewport.convertToViewportPoint(e, f);
+    if (x < left || x > right || y < top || y > bottom) continue;
+    chars += item.str.length;
+    if (chars > region.maxChars) return { items: placed, truncated: true, pageWidth: round(viewport.width), pageHeight: round(viewport.height) };
+    // The end of the baseline, on the displayed page: only text running left to right gets a width and a height.
+    const length = Math.hypot(a, b);
+    const [endX, endY] = length && item.width > 0
+      ? viewport.convertToViewportPoint(e + a / length * item.width, f + b / length * item.width) : [x, y];
+    const leftToRight = endX - x > 0 && Math.abs(endY - y) <= 0.02 * (endX - x);
+    placed.push({ str: item.str, eol: Boolean(item.hasEOL), x: round(x), y: round(y),
+      width: leftToRight ? round(endX - x) : 0, height: leftToRight ? round(item.height) : 0, leftToRight });
+  }
+  return { items: placed, truncated: false, pageWidth: round(viewport.width), pageHeight: round(viewport.height) };
+}
 
 async function run() {
   let graphics = null;
@@ -335,9 +382,10 @@ async function run() {
         }
         total += text;
         const regionText = input.textRegion ? readTextRegion(page, items, input.textRegion) : undefined;
+        const textItems = input.textItems ? readTextItems(page, items, input.textItems) : undefined;
         page.cleanup();
         const rendered = input.image && input.image.mode === "each" ? await renderImage(graphics, pdf, drawingReading, number, input.image) : { issue: "not_requested" };
-        send({ page: { page: number, text, textTruncated: truncated, regionText, image: rendered.image || null, imageIssue: rendered.issue || null, droppedImages: rendered.droppedImages || 0, renderMs: Date.now() - started, failed: false } });
+        send({ page: { page: number, text, textTruncated: truncated, regionText, textItems, image: rendered.image || null, imageIssue: rendered.issue || null, droppedImages: rendered.droppedImages || 0, renderMs: Date.now() - started, failed: false } });
       } catch (error) {
         // Intake keeps its historical rule (the document stops); a triage reads the next pages.
         if (input.textItemOverflow === "fail") throw error;
@@ -393,7 +441,9 @@ export async function renderPdfPages(bytes: ArrayBuffer | Uint8Array, options: P
   const image = options.image
     ? { ...PDF_THUMBNAIL_DEFAULTS, ...options.image, jpegQualities: options.image.jpegQualities?.length ? options.image.jpegQualities : [...PDF_THUMBNAIL_DEFAULTS.jpegQualities] }
     : null;
-  const maxTextChars = (options.maxTextCharsPerPage ?? PDF_TEXT_DEFAULTS.maxTextCharsPerPage) + (options.textRegion?.maxChars ?? 0);
+  // A listed item repeats its string and adds its place (under 100 bytes): at most one item per character.
+  const maxTextChars = (options.maxTextCharsPerPage ?? PDF_TEXT_DEFAULTS.maxTextCharsPerPage) + (options.textRegion?.maxChars ?? 0)
+    + (options.textItems?.maxChars ?? 0) * 14;
   const maxLineBytes = LINE_OVERHEAD_BYTES + Math.ceil(((image?.maxBytes ?? 0) * 4) / 3) + 8 * maxTextChars;
   const maxOutputBytes = maxLineBytes * (pages.length + 2);
   try {
@@ -413,6 +463,7 @@ export async function renderPdfPages(bytes: ArrayBuffer | Uint8Array, options: P
           maxTextItemsPerPage: options.maxTextItemsPerPage ?? PDF_TEXT_DEFAULTS.maxTextItemsPerPage,
           textItemOverflow: options.textItemOverflow ?? "truncate",
           textRegion: options.textRegion,
+          textItems: options.textItems,
           maxEmbeddedImagePixels: limits.maxEmbeddedImagePixels,
           image,
         }),

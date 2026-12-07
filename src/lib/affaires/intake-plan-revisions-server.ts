@@ -8,6 +8,7 @@ import { readIndexedPlanFilename, readPlanTitleBlock } from "@/lib/takeoff/plan-
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { intakeDrawingNumber, isIntakePlanCandidate } from "./intake-plan-revisions";
+import { INTAKE_TITLE_BLOCK_ITEMS, readLabelledTitleBlock } from "./intake-title-block";
 
 const MAX_HISTORICAL_PDF_BYTES = 12 * 1024 * 1024;
 const HISTORY_READ_CONCURRENCY = 3;
@@ -18,11 +19,12 @@ export async function readIntakePlanIdentity(file: File, timeoutMs = 2000): Prom
   const started = performance.now();
   const bytes = await file.arrayBuffer().then((buffer) => new Uint8Array(buffer)).catch(() => null);
   if (!bytes) return undefined;
-  const read = (textRegion: NonNullable<Parameters<typeof renderPdfPages>[1]["textRegion"]>, remaining: number) => renderPdfPages(bytes, {
+  type Options = Parameters<typeof renderPdfPages>[1];
+  const read = (textRegion: NonNullable<Options["textRegion"]>, remaining: number, textItems?: Options["textItems"]) => renderPdfPages(bytes, {
     ...TAKEOFF_PAGE_TRIAGE_TEXT, pages: [1], textItemOverflow: "truncate",
-    textRegion, limits: { maxPages: 1, timeoutMs: remaining, maxHeapMb: 384 },
+    textRegion, textItems, limits: { maxPages: 1, timeoutMs: remaining, maxHeapMb: 384 },
   }).catch(() => null);
-  const pdf = await read(TAKEOFF_PAGE_TRIAGE_TEXT.textRegion, timeoutMs);
+  const pdf = await read(TAKEOFF_PAGE_TRIAGE_TEXT.textRegion, timeoutMs, INTAKE_TITLE_BLOCK_ITEMS);
   if ((pdf?.pageCount ?? 0) > 1) return null;
   const first = pdf?.pages[0];
   let region = readPlanTitleBlock(first?.regionText ?? "");
@@ -35,6 +37,11 @@ export async function readIntakePlanIdentity(file: File, timeoutMs = 2000): Prom
     if (upper?.timedOut && !upper.pages.length) return undefined;
     const title = readPlanTitleBlock(upper?.pages[0]?.regionText ?? "");
     if (title?.revision) region = title;
+  }
+  if (!numbered(region?.number)) {
+    // A3 and larger sheets: a classic labelled title block beyond the corner, read only when it is one block (TI-783).
+    const block = readLabelledTitleBlock(first?.textItems);
+    if (numbered(block?.number)) region = block;
   }
   const regionNumber = numbered(region?.number);
   const fullNumber = numbered(full?.number);

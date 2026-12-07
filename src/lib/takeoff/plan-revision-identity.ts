@@ -74,20 +74,57 @@ export function inferPlanLogicalReference(source: PlanIdentitySource, confirmedS
   return name ? `version:${source.plan_set_id ?? source.document_id}:${name}` : null;
 }
 
+/** The labels of a title block, on normalized text (lower case, no accents). */
+export const PLAN_TITLE_BLOCK_LABELS = {
+  number: "(?:(?:n[°o]|numero|reference)\\s*(?:(?:de|du)\\s+)?(?:plan|dessin)|(?:plan|dessin)\\s+n[°o])",
+  building: "(?:batiment|bat[.])", level: "(?:niveau|etage)",
+  discipline: "(?:discipline|corps d.etat)", revision: "(?:indice|revision|rev[.]?)",
+} as const;
+/** « Ind » names the index only where it starts a line and a colon follows (« Ind : C », « IND. : C »). */
+const LINE_INDEX_LABEL = "(?:^|\\n)[ \\t]*ind[.]?[ \\t]*:[ \\t]*";
+// Words that label a title block's fields: a value starting with one, or made of one, is the next label, not a value.
+const TITLE_BLOCK_WORDS = new Set(["echelle", "ech", "date", "lot", "phase", "niveau", "niv", "etage", "folio", "planche", "indice",
+  "ind", "revision", "rev", "plan", "dessin", "numero", "n°", "no", "reference", "ref", "batiment", "bat", "discipline", "format",
+  "titre", "objet", "designation"]);
+// A date written with slashes. Dotted or dashed numbers (« 11.01.02 », « 2026-15-03 ») are drawing or affaire numbers
+// too often to be read as dates.
+const DATE = /^\d{1,2}\/\d{1,2}\/(?:\d{2}|\d{4})$/;
+// A French month, whole or cut (« sept. », « novembre »): a number before it is the day of a date.
+const MONTH = "(?:janv|fevr|mars|avr|mai|juin|juil|aout|sept|oct|nov|dec)[a-z]*[.]?(?=[ \\t]|\\n|$)";
+const SCALE = /^1\/\d{1,5}$/;
+const INDEX_SHAPES = { letter: "[a-z]\\d{0,2}", digit: "\\d{1,3}" };
+// The shape of the next index of a list: a letter alone, a letter and digits, or digits.
+const listShape = (value: string) => /^\d/.test(value) ? "\\d{1,3}" : value.length === 1 ? "[a-z]" : "[a-z]\\d{1,2}";
+
+function acceptsValue(label: keyof typeof PLAN_TITLE_BLOCK_LABELS, value: string, rest: string, colon: boolean) {
+  if (label === "revision") {
+    // An index followed on its line by others of its shape is one of a list (« Indice A B C », « Ind. : A | B | C »). After
+    // « label : value », one more after a space alone may be the next line of a table that the PDF did not end
+    // (« Indice : C » over « C 20/11/26 »).
+    // A token cut by « / » or followed by a month is a date (« 1   12/09/26 », « 2 - 12 sept. 2026 »), not the next index.
+    const shape = listShape(value);
+    const next = (separator: string) => `[ \\t]*${separator}[ \\t]*${shape}(?=[ \\t|,;]|\\n|$)(?![ \\t]+${MONTH})`;
+    return !new RegExp(`^(?:${next("[|/,;–-]")}|${next("")}${colon ? next("[|/,;–-]?") : ""})`).test(rest);
+  }
+  const first = value.split(/[ \t]/)[0].replace(/[.:]+$/, "");
+  if (TITLE_BLOCK_WORDS.has(first) || DATE.test(value)) return false;
+  return label !== "number" || (/\d/.test(value) && !SCALE.test(value));
+}
+
 export function readPlanTitleBlock(text: string): PlanIdentity | null {
-  const labels = {
-    number: "(?:(?:n[°o]|numero|reference)\\s*(?:(?:de|du)\\s+)?(?:plan|dessin)|(?:plan|dessin)\\s+n[°o])",
-    building: "(?:batiment|bat[.])", level: "(?:niveau|etage)",
-    discipline: "(?:discipline|corps d.etat)", revision: "(?:indice|revision|rev[.]?)",
-  };
+  const labels = PLAN_TITLE_BLOCK_LABELS;
   const input = normalized(text);
   const read = (label: keyof typeof labels) => {
     const token = "[a-z0-9][a-z0-9+._/-]{0,39}";
-    const value = label === "revision" ? "[a-z]\\d{0,2}|\\d{1,3}"
+    const value = label === "revision" ? `${INDEX_SHAPES.letter}|${INDEX_SHAPES.digit}`
       : label === "number" ? `[a-z]{1,14}[ \\t]+[0-9][a-z0-9+._/-]{0,24}|${token}` : token;
-    const match = new RegExp(`(?:^|\\s)${labels[label]}(?:\\s*[:=]\\s*|[ \\t]+)(${value})(?=\\s|$)`, "g");
-    const values = new Set(Array.from(input.matchAll(match), (entry) => entry[1]));
-    return values.size === 1 ? [...values][0] : null;
+    const prefixes = [`(?:^|\\s)${labels[label]}(?:\\s*[:=]\\s*|[ \\t]+)`, ...(label === "revision" ? [LINE_INDEX_LABEL] : [])];
+    const matches = prefixes.flatMap((prefix) => Array.from(input.matchAll(new RegExp(`${prefix}(${value})(?=\\s|$)`, "g"))));
+    // A value that is no value of its label leaves the label in doubt, as two different values do.
+    const values = new Set(matches.map((entry) => acceptsValue(label, entry[1], input.slice(entry.index + entry[0].length),
+      /[:=]/.test(entry[0])) ? entry[1] : null));
+    const [only] = values;
+    return values.size === 1 ? only : null;
   };
   const identity = { number: read("number"), building: read("building"), level: read("level"), discipline: read("discipline"), revision: read("revision")?.toUpperCase() ?? null };
   return Object.values(identity).some(Boolean) ? identity : null;

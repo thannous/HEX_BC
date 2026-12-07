@@ -105,6 +105,51 @@ it("keeps complete text items at the end of a bounded region excerpt", SPAWN, as
   expect(result.pages[0]).toMatchObject({ text: "PLAN ", textTruncated: true, regionText: "INDEX" });
 });
 
+// TI-783: a title block of ordinary size starts at about 68 % of an A3's width, outside the 20 % corner. Ways its
+// listing could misplace it: the region is not grown or grows past half the page (an A4's body notes), positions
+// ignore /Rotate or the CropBox, text not running left to right gets a width, the bound cuts an item, or the corner
+// excerpt read in the same call changes.
+it("lists the items of a corner grown to a physical size, placed on the displayed page, and keeps the corner excerpt", SPAWN, async () => {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  // Displayed baseline start of the label, top left origin, on a 1190 × 842 landscape sheet: in the grown region only.
+  const [u, v] = [820, 612];
+  const flat = doc.addPage([1190, 842]);
+  flat.drawText("INDICE", { x: u, y: 842 - v, size: 10, font });
+  flat.drawText("COIN", { x: 1100, y: 40, size: 10, font });
+  flat.drawText("HORS REGION", { x: 300, y: 842 - v, size: 10, font });
+  // Stored in portrait, shown in landscape: displayed (u, v) is stored (v, u), the text turned to run left to right.
+  const rotated = doc.addPage([842, 1190]);
+  rotated.setRotation(degrees(90));
+  rotated.drawText("INDICE", { x: v, y: u, size: 10, font, rotate: degrees(90) });
+  // A CropBox inside a larger MediaBox: the displayed page starts at (100, 100).
+  const cropped = doc.addPage([1390, 1042]);
+  cropped.setCropBox(100, 100, 1190, 842);
+  cropped.drawText("INDICE", { x: 100 + u, y: 100 + 842 - v, size: 10, font });
+  // Text running bottom to top on an unrotated sheet is listed without a place along a line.
+  const sideways = doc.addPage([1190, 842]);
+  sideways.drawText("INDICE", { x: u, y: 842 - v, size: 10, font, rotate: degrees(90) });
+  // An A4 portrait: the region stops at half the width (297.6 pt); a body note at x 200 stays out.
+  const a4 = doc.addPage([595.28, 841.89]);
+  a4.drawText("NOTE", { x: 200, y: 200, size: 10, font });
+  a4.drawText("INDICE", { x: 320, y: 200, size: 10, font });
+  const bytes = await doc.save();
+  const corner = { x0: 0.8, y0: 0.8, x1: 1, y1: 1, maxChars: 200 };
+  const grown = { ...corner, minWidthPt: 567, minHeightPt: 283 };
+  const read = await renderPdfPages(bytes, { pages: [1, 2, 3, 4, 5], textRegion: corner, textItems: grown });
+  const [straight, turned, inCrop, edgewise, portrait] = read.pages;
+  expect(straight.regionText).toBe("COIN");
+  expect(straight.textItems?.items.map((item) => item.str)).toEqual(["INDICE", "COIN"]);
+  const [label] = straight.textItems?.items ?? [];
+  expect(Math.abs(label.x - u) < 1 && Math.abs(label.y - v) < 1 && label.width > 30 && label.height === 10 && label.leftToRight).toBe(true);
+  const place = ({ str, x, y, width, height, leftToRight }: typeof label) => ({ str, x, y, width, height, leftToRight });
+  for (const page of [turned, inCrop]) expect(page.textItems?.items.map(place)).toEqual([place(label)]);
+  expect(edgewise.textItems?.items.map((item) => [item.str, item.leftToRight, item.width])).toEqual([["INDICE", false, 0]]);
+  expect(portrait.textItems?.items.map((item) => item.str)).toEqual(["INDICE"]);
+  const bounded = await renderPdfPages(bytes, { pages: [1], textItems: { ...grown, maxChars: 8 } });
+  expect(bounded.pages[0].textItems).toMatchObject({ items: [{ str: "INDICE" }], truncated: true });
+});
+
 // Ways a page that embeds a raster above maxEmbeddedImagePixels (TI-715) could
 // be misread, written before the fix. Under stopAtErrors PDF.js throws on the
 // oversize image, and the render resolves with the operators read so far:
