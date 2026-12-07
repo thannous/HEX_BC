@@ -1508,7 +1508,7 @@
     {
       "id": "takeoff-network-legends",
       "paths": [
-        "src/lib/takeoff/vectors/{legend,classify,labels,label-review,measure,pipeline,persistence,pipe-insulation,pipe-callouts,pipe-profile}.ts",
+        "src/lib/takeoff/vectors/{legend,classify,labels,label-review,measure,measure-tolerances,drawing-frames,run-bundling,label-leaders,label-votes,run-labels,pipeline,persistence,pipe-insulation,pipe-callouts,pipe-profile}.ts",
         "docs/test-fixtures/takeoff-fictional-plans/raw/d-plan-{77,79,81}.pdf",
         "e2e/fixtures/sample-plan.pdf",
         "e2e/army/takeoff/worker-support.ts",
@@ -1519,7 +1519,7 @@
     {
       "id": "takeoff-local-scales",
       "paths": [
-        "src/lib/takeoff/vectors/{scale,scale-regions,persistence,pipeline,measure,calibration-check,calibration-check-server}.ts",
+        "src/lib/takeoff/vectors/{scale,scale-regions,persistence,pipeline,measure,measure-tolerances,drawing-frames,run-bundling,label-leaders,label-votes,run-labels,calibration-check,calibration-check-server}.ts",
         "src/components/takeoff/review/TakeoffVectorViewer.tsx",
         "docs/test-fixtures/takeoff-fictional-plans/raw/d-plan-75.pdf",
         "e2e/fixtures/sample-plan.pdf",
@@ -1633,7 +1633,7 @@
       "id": "takeoff-page-surface-basis",
       "paths": [
         "src/lib/takeoff/page-surface-basis*.ts",
-        "src/lib/takeoff/rules/{area-context,evaluate,recompute-server,verification}.ts",
+        "src/lib/takeoff/rules/{area-context,evaluate,evaluation-types,rule-results,reason-quantities,recompute-server,verification}.ts",
         "src/lib/takeoff/quantity-{policy,entry}.ts",
         "src/lib/takeoff/item-patch-preparation.ts",
         "src/lib/takeoff/targeted-review.ts",

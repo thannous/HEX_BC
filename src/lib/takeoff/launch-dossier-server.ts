@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { PlanFileRow } from "@/lib/affaires/intake-plan-sync";
+import { DOCUMENT_SELECT, normalizeDocumentRow } from "@/lib/affaires/intake-rows";
 import type { AuthenticatedTenantContext as Context } from "@/lib/auth/tenant-context";
 import { readAllRows } from "@/lib/supabase/read-all";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -37,6 +38,13 @@ export async function readPlanSetFiles(service: Service, tenantId: string, planS
   if (files.error) databaseError(files.error, "Impossible de lire les plans de l’affaire.");
   return (files.data ?? []).map((file) => ({ ...file,
     metadata: (file.metadata && typeof file.metadata === "object" && !Array.isArray(file.metadata) ? file.metadata : {}) as Record<string, unknown> }));
+}
+
+export async function readDossierDocuments(service: Service, tenantId: string, projectId: string) {
+  const rows = await readAllRows(() => service.from("affaire_intake_documents").select(DOCUMENT_SELECT as never, { count: "exact" })
+    .eq("tenant_id", tenantId).eq("project_id", projectId).is("deleted_at", null).order("id" as never));
+  if (rows.error) databaseError(rows.error, "Impossible de lire le dossier de l’affaire.");
+  return ((rows.data ?? []) as unknown[]).map(normalizeDocumentRow).filter((row) => row !== null);
 }
 
 export async function readBriefTakeoffFraming(context: Context, projectId: string, plans: BriefPlanSelection, choice: BriefTakeoffChoice) {

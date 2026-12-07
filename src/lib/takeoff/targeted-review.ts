@@ -173,7 +173,7 @@ export function zoneOverlapGuidance(item: ApplyGuardItem & { quantity: number; m
   const duplicate = { ...base, overlap_m: overlap, ...(uncertain ? { reduction_uncertain: true } : {}) };
   if (isUnselectedVectorReading(item)) return { ...base, kind: "candidate", overlap_m: overlap };
   const groupSize = result.details?.group_size ?? null;
-  // The line as measured: the rules read a reduction against it (evaluate.ts), never against a quantity raised above.
+  // The line as measured: the rules read a reduction against it (zone-overlap-rule.ts), never against a quantity raised above.
   const measured = readRuleInputs(item.metadata)?.model_quantity ?? item.quantity;
   if (groupSize !== null && groupSize >= 3) {
     // What the others draw of the line (a quantity reduced by hand settles no group).
