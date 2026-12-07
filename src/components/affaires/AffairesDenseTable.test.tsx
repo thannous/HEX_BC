@@ -157,7 +157,7 @@ describe("the table of affaires", () => {
         }}
       />,
     );
-    const chips = screen.getByRole("group", { name: "Filtrer par relance manager" });
+    const chips = await screen.findByRole("group", { name: "Filtrer par relance manager" });
     expect(within(chips).getByRole("button", { name: "Toutes" })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(within(chips).getByRole("button", { name: "À relancer en priorité (2)" }));
     expect(onFilterChange).toHaveBeenCalledWith("follow_up");
