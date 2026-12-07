@@ -606,13 +606,15 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   }, [status]);
   // « Réessayer » goes with the error it answers: once the marks are read, a keyboard left on nothing goes where the member
   // continues (as after a save), back to « Réessayer » when the read failed again, else to what the panel says instead.
-  const retried = useRef(false);
+  // The intent is the button clicked, held until it has left: React may run the effects of the error the click answers
+  // only once the click is handled, and that error, its « Réessayer » still there, is not what the read gave.
+  const retried = useRef<HTMLButtonElement | null>(null);
   const retry = useRef<HTMLButtonElement>(null);
   const readAgain = useRef<HTMLButtonElement>(null);
   const stateLine = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (!retried.current || status === "loading") return;
-    retried.current = false;
+    if (!retried.current || status === "loading" || retried.current.isConnected) return;
+    retried.current = null;
     if (!focusLost()) return;
     if (status === "error") retry.current?.focus({ preventScroll: true });
     else if (status === "ready") continueInPanel(panel.current, heading.current);
@@ -652,7 +654,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
           <span className="flex flex-wrap items-center gap-2">Les repères de ce poste n’ont pas pu être lus.
             {/* A read already under way (the window regained) holds the button: never two reads at once. */}
             <Button ref={retry} size="xs" variant="outline" loading={marks.reloading} focusableWhenDisabled
-              onClick={() => { retried.current = true; marks.retry(); }}>Réessayer</Button>
+              onClick={() => { retried.current = retry.current; marks.retry(); }}>Réessayer</Button>
           </span>
         </Alert></div>
       ) : marks.status === "changing" ? (
