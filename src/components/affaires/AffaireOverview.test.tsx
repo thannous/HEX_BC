@@ -103,7 +103,7 @@ const isCurrent = (step: HTMLElement) => step.getAttribute("aria-current") === "
 
 describe("the affaire's overview, from the plan to the price", () => {
   it("leads a new affaire to its pieces, its later steps muted and its total still to come", async () => {
-    render(<AffaireOverview {...overviewProps({ studyContent: <p>Bases du devis</p>, canAddPieces: true })} />);
+    render(<AffaireOverview {...overviewProps({ studyContent: <p>Bases du devis</p>, canAddPieces: true, freshStart: true })} />);
     const progress = screen.getByRole("tabpanel", { name: "Avancement" });
     const card = within(progress).getByRole("region", { name: "Du plan au prix" });
     expect(within(card).getByText("Étape 1 sur 7")).toBeVisible();
@@ -655,7 +655,7 @@ describe("an affaire without any piece, on its overview", () => {
   afterEach(() => { vi.mocked(document.dispatchEvent).mockRestore(); });
 
   it("keeps the board, the add-pieces step current and the others to come, with the dossier's sources in small", async () => {
-    render(<AffaireOverview {...overviewProps({ takeoffEnabled: true, currentVersion: null, canCreateEstimate: true, canAddPieces: true })} />);
+    render(<AffaireOverview {...overviewProps({ takeoffEnabled: true, currentVersion: null, canCreateEstimate: true, canAddPieces: true, freshStart: true })} />);
     const card = screen.getByRole("region", { name: "Du plan au prix" });
     expect(within(card).getByText("Étape 1 sur 7")).toBeVisible();
     const [pieces, ...later] = steps();
@@ -682,7 +682,7 @@ describe("an affaire without any piece, on its overview", () => {
   });
 
   it("takes files dropped on the step to the dossier's upload", () => {
-    render(<AffaireOverview {...overviewProps({ canAddPieces: true })} />);
+    render(<AffaireOverview {...overviewProps({ canAddPieces: true, freshStart: true })} />);
     const step = screen.getByRole("heading", { name: "Ajouter les pièces" }).parentElement!;
     const file = new File(["fictif"], "Plan fictif.pdf", { type: "application/pdf" });
     fireEvent.drop(step, { dataTransfer: { files: [file] } });
@@ -690,8 +690,13 @@ describe("an affaire without any piece, on its overview", () => {
       detail: expect.objectContaining({ projectId: PROJECT, surfaceId: "intake-upload", files: [file] }) });
   });
 
+  it("leaves an affaire that once held pieces to the documents, not the small step", () => {
+    render(<AffaireOverview {...overviewProps({ canAddPieces: true })} />);
+    expect(screen.queryByRole("heading", { name: "Ajouter les pièces" })).toBeNull();
+  });
+
   it("only says the dossier is empty to a member who may not add pieces", () => {
-    render(<AffaireOverview {...overviewProps({ readOnlyReview: true, canAddPieces: true })} />);
+    render(<AffaireOverview {...overviewProps({ readOnlyReview: true, canAddPieces: true, freshStart: true })} />);
     const card = screen.getByRole("region", { name: "Du plan au prix" });
     expect(within(card).getByRole("heading", { name: "Pièces du dossier" })).toBeVisible();
     expect(within(card).queryByRole("button", { name: "Ajouter des pièces" })).toBeNull();

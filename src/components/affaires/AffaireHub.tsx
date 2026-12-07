@@ -1342,7 +1342,7 @@ export function AffaireHub({
           </div> : null}
           {journeyRequested ? <div hidden={isFreshStartState && activeSection !== "overview"}>
             <AffaireOverview {...journeyProps} section={!isFreshStartState && activeSection === "submission" ? "submission" : "overview"} tab={overviewTab} onTabChange={selectOverviewTab} onSelectSection={selectGuardedSection}
-              readOnlyReview={isReadOnlyReview} canCreateEstimate={canCreateEstimate} canAddPieces={intakeWorkspace?.canManageDocuments === true} takeoffOnView={takeoffEnabled && liveDossier ? activeSection === "overview" : undefined} reloadPlansSummary={dossier.reload}
+              readOnlyReview={isReadOnlyReview} canCreateEstimate={canCreateEstimate} canAddPieces={intakeWorkspace?.canManageDocuments === true} freshStart={isFreshStartState} takeoffOnView={takeoffEnabled && liveDossier ? activeSection === "overview" : undefined} reloadPlansSummary={dossier.reload}
               registerSummary={registerSummary ?? null} registerEntries={registerPage?.items ?? []} registerTimeline={registerTimeline ?? []}
               approvalJournal={approvalJournal ?? null} takeoffZone={takeoffZone} versionsCount={summary.versionsCount} acceptedVersionId={acceptedVersionId}
               totalHtCents={summary.currentVersion?.totalHtCents ?? null} marginPercent={isExpert ? summary.currentVersion?.marginPercent ?? null : null}
