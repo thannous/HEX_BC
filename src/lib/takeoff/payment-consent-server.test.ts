@@ -90,7 +90,12 @@ vi.mock("@/lib/takeoff/preparation-server", async (original) => ({
     const draft = createEmptyTakeoffPreparation();
     draft.provenance = { kind: "dossier", rule_version: 1, converted_from_legacy: false, plan_set_id: planSet,
       brief_context: { buildings: [], lots: [], zones: [] } };
+    draft.objective = "measure_all";
+    draft.objective_confirmed = true;
     draft.scope.inclusions = ["Tout le plan fictif"];
+    draft.scope.confirmed = true;
+    draft.conventions = { ...draft.conventions, unit_mode: "per_item", measurement_basis: "documentary_evidence", confirmed: true };
+    draft.destination.confirmed = true;
     draft.sources = [takeoffPreparationSourceSchema.parse({ document_id: fixture.id(7), document_name: "Plan fictif.pdf",
       kind: "plan", revision: "A", source_version: "fixture-version", active: true, confirmed: true, pages: [] })];
     return { draft, revision: 3 };
@@ -141,7 +146,7 @@ const choice = { source: "personal_api_key", model: "gpt-6.1-sol", effort: "medi
   expectedConnectionId: fixture.id(8), expectedMaxCostCents: 2500 } as const;
 const launch = { projectId, planSetId, preparationRevision: 3, level: "C", provider: "chatgpt", paymentChoice: choice } as const;
 const brief = { projectId, reviewedSections: [...BRIEF_REVIEW_SECTIONS], expectedUpdatedAt: "2026-11-26T10:00:00Z", plans: [{ id: planId, version: digest }],
-  payerNotice: digest, paymentChoice: choice, framing: { choice: { objective: "measure_all" as const }, preparationRevision: 3 } };
+  payerNotice: digest, paymentChoice: choice, framing: { choice: { objective: "measure_all", useSavedPreparation: true } as const, preparationRevision: 3 } };
 const refusal = { code: TAKEOFF_PAYMENT_SETTINGS_CHANGED, message: expect.stringMatching(/Le plafond du métré a changé.*Rechargez/u), reloadSettings: true };
 
 const remeasureCommand = () => remeasure(new Request("http://localhost/remeasure", { method: "POST", body: JSON.stringify({
