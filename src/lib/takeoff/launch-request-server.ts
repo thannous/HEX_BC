@@ -56,11 +56,11 @@ import { briefTakeoffFramingSchema, scopeBriefTakeoffDraft,
 import { reopenDeducedPlanCandidates, resolveDeducedPlanVersions } from "@/lib/takeoff/preparation-from-dossier";
 import { assertPreparationProjectAccess } from "@/lib/takeoff/preparation-repository";
 import {
-  assertConfirmedTakeoffPreparation, loadPreparation, PreparationPlanBudgetError, PreparationPlanSealError, sealPreparationSources,
+  assertConfirmedTakeoffPreparation, confirmedReferenceCoverage, loadPreparation, PreparationPlanBudgetError, PreparationPlanSealError,
+  sealPreparationSources,
 } from "@/lib/takeoff/preparation-server";
 import { getPlanSetMaxPdfPages } from "@/lib/takeoff/source-loader";
 import { openPreparedPlan } from "@/lib/takeoff/preparation-source-loader";
-import { planReadingReferenceSources } from "@/lib/takeoff/plan-reading-inputs";
 import { getPlanFileDisplayName } from "@/lib/takeoff/plan-file-display-name";
 import { getTakeoffPromptVersion } from "@/lib/takeoff/prompts";
 import { readBriefTakeoffFraming, readDossierPlanSet, readPlanSetFiles, type DossierPlanSet } from "@/lib/takeoff/launch-dossier-server";
@@ -910,20 +910,6 @@ async function relaunchOrder(service: Service, context: Context, projectId: stri
     throw conflict("Validez la liste des postes avant la mesure détaillée.", undefined, "ITEM_LIST_TO_PREPARE");
   }
   return order;
-}
-
-/**
- * What the member's confirmation recorded of the CCTP the reading receives (`reference_coverage`), as a manifest's
- * coverage names it: only the references still active in this snapshot (a piece set aside since is not read, so not told).
- * A snapshot sealed before the confirmation recorded it says nothing.
- */
-function confirmedReferenceCoverage(snapshot: TakeoffPreparationSnapshot) {
-  const attached = new Set(planReadingReferenceSources(snapshot.preparation.sources).map((source) => source.document_id));
-  const recorded = snapshot.reference_coverage;
-  return {
-    omittedReferences: (recorded?.references_omitted ?? []).filter((piece) => attached.has(piece.id)),
-    withheldReferences: (recorded?.references_withheld ?? []).filter((piece) => attached.has(piece.id)),
-  };
 }
 
 export async function relaunchManifest(service: Service, context: Context, planSetId: string, snapshot: TakeoffPreparationSnapshot,

@@ -36,7 +36,7 @@ import {
   PREPARATION_REFERENCE_LIMITS, preparationReferenceFileLimit, PreparationReferenceRefusal, readPreparationReference,
   type PreparationReferenceFormat,
 } from "@/lib/takeoff/preparation-reference-loader";
-import { planReadingRole, type PlanReadingReference } from "@/lib/takeoff/plan-reading-inputs";
+import { planReadingReferenceSources, planReadingRole, type PlanReadingReference } from "@/lib/takeoff/plan-reading-inputs";
 import { inspectPlanSetResourceBudget, PLAN_FILE_MAX_SIZE_BYTES } from "@/lib/takeoff/plans";
 import { getPlanSetMaxPdfPages } from "@/lib/takeoff/source-loader";
 import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
@@ -220,6 +220,20 @@ export type PreparationSealUnattached = PreparationSealOmission & { reason: "no_
  * and the pages its reader did not read whole (`unread_pages`: not read in the time allowed, unreadable, or cut).
  */
 export type PreparationSealWithheld = { id: string; name: string; passages: number; unread_pages?: number };
+
+/**
+ * What the member's confirmation recorded of the CCTP the reading receives (`reference_coverage`), as a launch
+ * manifest's coverage names it: only the references still active in this snapshot (a piece set aside since is not
+ * read, so not told). A snapshot sealed before the confirmation recorded it says nothing.
+ */
+export function confirmedReferenceCoverage(snapshot: TakeoffPreparationSnapshot) {
+  const attached = new Set(planReadingReferenceSources(snapshot.preparation.sources).map((source) => source.document_id));
+  const recorded = snapshot.reference_coverage;
+  return {
+    omittedReferences: (recorded?.references_omitted ?? []).filter((piece) => attached.has(piece.id)),
+    withheldReferences: (recorded?.references_withheld ?? []).filter((piece) => attached.has(piece.id)),
+  };
+}
 
 /**
  * A plan the sealing could not read: no stored copy to read, a copy it cannot download, one larger than a plan may be,
