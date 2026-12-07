@@ -161,6 +161,9 @@ armyTest("DASH02 dashboard tabs paginate the whole authorized portfolio and pres
   await app.open(secondPageUrl);
   await screen.getByRole("link", projects[20].name, { exact: true }).tap();
   await expect(browser).toHaveURL(`/dashboard/affaires/${projects[20].id}`);
+  // An affaire opens on its overview.
+  await expect(screen.getByRole("navigation", "Navigation de l'affaire", { exact: true })
+    .getByRole("link", "Vue d’ensemble", { exact: true })).toHaveAttribute("aria-current", "page");
   await app.back();
   await expect(browser).toHaveURL(secondPageUrl);
   await expect(tableRows).toHaveCount(11);

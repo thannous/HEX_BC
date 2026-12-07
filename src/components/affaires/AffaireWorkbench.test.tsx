@@ -170,9 +170,18 @@ describe("affaireSectionFromLocation", () => {
     expect(affaireSectionFromLocation(new URLSearchParams("view=overview&metreOptions=1"), "")).toBe("takeoff");
   });
 
-  it("opens the documents' drawer over the section the address names, over the dossier without one", () => {
+  it("opens the affaire on its overview, the dossier only when the address names it", () => {
+    expect(affaireSectionFromLocation(new URLSearchParams(), "")).toBe("overview");
+    expect(affaireSectionFromLocation(new URLSearchParams("created=1"), "")).toBe("overview");
+    expect(affaireSectionFromLocation(new URLSearchParams("view=dossier"), "")).toBe("dossier");
+    expect(affaireSectionFromLocation(new URLSearchParams("view=inconnue"), "")).toBe("overview");
+  });
+
+  it("opens the documents' drawer over the section the address names, over the overview without one", () => {
     expect(affaireSectionFromLocation(new URLSearchParams("view=overview&tab=activite&intakeDocument=doc-1"), "#intake")).toBe("overview");
-    expect(affaireSectionFromLocation(new URLSearchParams("intakeDocument=doc-1"), "#intake")).toBe("dossier");
+    expect(affaireSectionFromLocation(new URLSearchParams("view=dossier&intakeDocument=doc-1"), "#intake")).toBe("dossier");
+    expect(affaireSectionFromLocation(new URLSearchParams("intakeDocument=doc-1"), "#intake")).toBe("overview");
+    expect(affaireSectionFromLocation(new URLSearchParams(), "#intake")).toBe("overview");
     expect(affaireSectionFromLocation(new URLSearchParams("view=overview"), "#brief")).toBe("dossier");
   });
 });

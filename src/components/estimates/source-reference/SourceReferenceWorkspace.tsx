@@ -8,6 +8,7 @@ import reading from "@/components/estimates/estimate-reading.module.css";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { affaireSectionHref } from "@/lib/affaires/sections";
 import type { SourceReferenceCopy, SourceReferenceReview } from "@/lib/estimates/source-reference-contracts";
 
 import { sourceReferenceDate, type SourceReferenceDocuments, type SourceReferenceScope } from "./source-reference-state";
@@ -121,7 +122,7 @@ export function SourceReferenceWorkspace({ scope, initialReview, documents, canR
             onClick={() => void controller.prepare(documentId)}>Préparer une copie</Button>
         </div> : <p>Aucun document CCTP PDF disponible sur cette page. Ajoutez ou classez les documents dans le dossier de l’affaire.</p>}
         <div className={reading.reviewActions}>
-          <a href={`/dashboard/affaires/${controller.review.projectId}`} className={buttonVariants({ variant: "link" })}>Ouvrir le dossier de l’affaire</a>
+          <a href={affaireSectionHref(controller.review.projectId, "dossier")} className={buttonVariants({ variant: "link" })}>Ouvrir le dossier de l’affaire</a>
           {documents.page > 1 ? <a href={`?documentsPage=${documents.page - 1}`} className={buttonVariants({ variant: "outline" })}>Documents précédents</a> : null}
           {documents.hasNext && documents.page < 9999 ? <a href={`?documentsPage=${documents.page + 1}`} className={buttonVariants({ variant: "outline" })}>Documents suivants</a> : null}
         </div>
