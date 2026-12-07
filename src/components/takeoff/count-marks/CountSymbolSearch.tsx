@@ -1,6 +1,6 @@
 "use client";
 
-import { ScanSearch } from "lucide-react";
+import { ChevronDown, ChevronUp, ScanSearch } from "lucide-react";
 import {
   createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
   type KeyboardEvent, type PointerEvent, type ReactNode,
@@ -259,11 +259,29 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
 }
 
 export function CountSymbolSearchTools() {
-  const legendHint = useId();
+  const [expanded, setExpanded] = useState(true);
+  const controlsId = useId();
   const state = useCountSymbolSearch();
-  const marks = useCountMarks();
   if (!state?.source) return null;
-  const painted = marks?.planFrame?.painted && marks.planFrame.geometry && marks.planFrame.page === state.source.page;
+  const Chevron = expanded ? ChevronUp : ChevronDown;
+  return (
+    <>
+      <Button size="xs" variant="ghost" className={expanded ? "w-full justify-between" : undefined}
+        aria-expanded={expanded} aria-controls={controlsId} onClick={() => setExpanded((open) => !open)}>
+        Recherche de symboles
+        <Chevron aria-hidden="true" className="size-4" />
+      </Button>
+      <div id={controlsId} hidden={!expanded} className={expanded ? "flex w-full min-w-0 flex-wrap items-center justify-center gap-1" : undefined}>
+        <CountSymbolSearchCommands state={state} source={state.source} />
+      </div>
+    </>
+  );
+}
+
+function CountSymbolSearchCommands({ state, source }: { state: SearchContext; source: Place }) {
+  const marks = useCountMarks();
+  const legendHint = useId();
+  const painted = marks?.planFrame?.painted && marks.planFrame.geometry && marks.planFrame.page === source.page;
   const example = state.selection.example;
   const excluding = state.selecting === "exclusion";
   const selecting = state.selecting === "example";
