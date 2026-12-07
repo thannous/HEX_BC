@@ -136,6 +136,8 @@ function writeDatabaseDxf(database, version, unread, write) {
     put(0, "SEQEND");
     put(8, layer);
   };
+  // A polygon mesh and a polyface mesh are POLYLINE records with these flags: surfaces, never a path to measure.
+  const MESHES = { POLYLINE_MESH: 16, POLYLINE_PFACE: 64 };
   const fourCorners = (entity, deep) => {
     point(10, entity.corner1, deep);
     point(11, entity.corner2, deep);
@@ -203,8 +205,14 @@ function writeDatabaseDxf(database, version, unread, write) {
         extrusion(entity.extrusionDirection);
         return;
       }
-      case "POLYLINE2D":
+      case "POLYLINE2D": {
+        // A mesh handed over as a 2D polyline is written as the mesh it says it is, never as a path.
+        const mesh = whole(entity.flag) & 64 ? MESHES.POLYLINE_PFACE : whole(entity.flag) & 16 ? MESHES.POLYLINE_MESH : 0;
         head("POLYLINE", entity, paper);
+        if (mesh !== 0) {
+          put(70, mesh);
+          return;
+        }
         put(66, 1);
         put(70, whole(entity.flag) & ~(8 | 16 | 64));
         extrusion(entity.extrusionDirection);
@@ -214,6 +222,7 @@ function writeDatabaseDxf(database, version, unread, write) {
           put(70, whole(vertex.flag));
         });
         return;
+      }
       case "POLYLINE3D":
         head("POLYLINE", entity, paper);
         put(66, 1);
@@ -222,6 +231,11 @@ function writeDatabaseDxf(database, version, unread, write) {
           point(10, vertex, true);
           put(70, whole(vertex.flag) | 32);
         });
+        return;
+      // Only its kind is written, with its layer and its sheet: the reader names it and measures nothing of it.
+      case "POLYLINE_MESH": case "POLYLINE_PFACE":
+        head("POLYLINE", entity, paper);
+        put(70, MESHES[type]);
         return;
       case "ARC": case "CIRCLE":
         head(type, entity, paper);
@@ -429,7 +443,7 @@ function writeDatabaseDxf(database, version, unread, write) {
   // reader draws is renamed: with no value of its own, it would be drawn as a point at the origin.
   const DRAWN = ["LINE", "LWPOLYLINE", "POLYLINE", "ARC", "CIRCLE", "ELLIPSE", "SPLINE", "INSERT", "TEXT", "MTEXT", "DIMENSION", "HATCH", "SOLID", "TRACE", "3DFACE", "LEADER", "ATTDEF", "POINT"];
   for (const type of Object.keys(record(unread))) {
-    const mesh = type === "POLYLINE_MESH" ? 16 : type === "POLYLINE_PFACE" ? 64 : 0;
+    const mesh = Object.hasOwn(MESHES, type) ? MESHES[type] : 0;
     const name = mesh ? "POLYLINE" : DRAWN.includes(named(type)) ? named(type) + "_NON_LU" : named(type);
     for (let count = whole(unread[type]); count > 0 && name !== ""; count -= 1) {
       put(0, name);
@@ -474,7 +488,8 @@ const NAMES = { MINSERT: "INSERT", POLYLINE_2D: "POLYLINE2D", POLYLINE_3D: "POLY
   const reader = LibreDwg.createByWasmInstance(libredwg);
   // What the drawing holds, by type, less what LibreDWG's reading hands over: the difference is written as
   // entities of that type and nothing else, so that who reads the DXF says they were left out.
-  const unread = {}, defaults = {};
+  const unread = {}, defaults = {}, meshes = new Map();
+  const handleOf = (entity) => reader.dwg_object_entity_get_handle_object(entity).value.toString(16).toUpperCase();
   for (let index = reader.dwg_get_num_objects(read.data) - 1; index >= 0; index -= 1) {
     const object = reader.dwg_get_object(read.data, index);
     if (!object || reader.dwg_object_get_supertype(object) !== Dwg_Object_Supertype.DWG_SUPERTYPE_ENTITY) continue;
@@ -483,14 +498,23 @@ const NAMES = { MINSERT: "INSERT", POLYLINE_2D: "POLYLINE2D", POLYLINE_3D: "POLY
     if (!/^[A-Z0-9_]{1,64}$/.test(name) || PARTS.includes(name)) continue;
     const type = NAMES[name] || (name.startsWith("DIMENSION_") ? "DIMENSION" : name);
     unread[type] = (unread[type] || 0) + 1;
+    // The reading hands a polyface mesh over as a 2D polyline, whose vertices would be measured as a path: it is
+    // known here, by handle, as the mesh it is.
+    if (type === "POLYLINE_MESH" || type === "POLYLINE_PFACE") {
+      const entity = reader.dwg_object_to_entity(object);
+      if (entity) meshes.set(handleOf(entity), type);
+      continue;
+    }
     if (type !== "ATTDEF") continue;
     // The reading hands an attribute definition over without the text it holds: it is taken here, by handle.
     const entity = reader.dwg_object_to_entity(object), fields = reader.dwg_object_to_entity_tio(object);
-    if (entity && fields) defaults[reader.dwg_object_entity_get_handle_object(entity).value.toString(16).toUpperCase()] = reader.dwg_dynapi_entity_data(fields, "default_value");
+    if (entity && fields) defaults[handleOf(entity)] = reader.dwg_dynapi_entity_data(fields, "default_value");
   }
   const database = reader.convert(read.data);
   for (const block of database.tables.BLOCK_RECORD.entries) {
     for (const entity of block.entities || []) {
+      // Only the 2D polyline the reading makes of a mesh: a handle met twice in a damaged file relabels nothing else.
+      if (entity.type === "POLYLINE2D" && meshes.has(entity.handle)) entity.type = meshes.get(entity.handle);
       if (unread[entity.type] > 0) unread[entity.type] -= 1;
       if (entity.type === "ATTDEF" && entity.text && typeof defaults[entity.handle] === "string") entity.text.text = defaults[entity.handle];
     }
