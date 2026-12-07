@@ -21,7 +21,7 @@ import {
 import { readAffaireTakeoffZone } from "@/lib/takeoff/affaire-takeoff-zone-server";
 import { takeoffPaymentChoiceSchema } from "@/lib/takeoff/payment-choice";
 import { assertTakeoffPaymentMatches, readTakeoffPaymentOptions } from "@/lib/takeoff/payment-server";
-import { usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
+import { takeoffPaymentSettingsChanged, usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
 import { readRelaunchPlanChoice } from "@/lib/takeoff/relaunch-plan-choice-server";
 
 // Identifiers are compared as text by the replay of a launch (its copy receipt is JSON): one spelling, lower case.
@@ -195,12 +195,22 @@ const relaunchTakeoffSchema = z.object({
   planFileIds: z.array(uuidSchema).min(1).max(20).nullish(),
   paymentChoice: takeoffPaymentChoiceSchema.optional(),
 });
+const readTakeoffPaymentOptionsSchema = z.object({
+  projectId: uuidSchema,
+  live: z.boolean().optional(),
+  viewer: z.object({ tenantId: uuidSchema, userId: uuidSchema }).optional(),
+});
+
 /** `live` reads the plan's models from ChatGPT again: only the member's « Recharger les réglages » asks for it. */
-export async function readTakeoffPaymentOptionsAction(input: { projectId: string; live?: boolean }) {
+export async function readTakeoffPaymentOptionsAction(input: z.input<typeof readTakeoffPaymentOptionsSchema>) {
   return runSafeTakeoffAction(async () => {
+    const { projectId, live, viewer } = readTakeoffPaymentOptionsSchema.parse(input);
     const context = await getAuthenticatedContext();
-    return readTakeoffPaymentOptions({ ...context, projectId: uuidSchema.parse(input.projectId) },
-      z.boolean().optional().parse(input.live) ? "live" : "cached");
+    // A tab can retain a previous member's preferences after the session changed in another tab.
+    if (viewer && (viewer.tenantId !== context.tenantId || viewer.userId !== context.userId)) {
+      throw takeoffPaymentSettingsChanged("Le compte ou l’entreprise active a changé. Actualisez la page du métré.");
+    }
+    return readTakeoffPaymentOptions({ ...context, projectId }, live ? "live" : "cached");
   }, "Les réglages IA du métré n’ont pas pu être lus.");
 }
 

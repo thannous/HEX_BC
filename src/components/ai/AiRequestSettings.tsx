@@ -27,6 +27,8 @@ type Props = Readonly<{
   effortFallback?: "automatic" | "model_default";
   /** Show the value's effort even when its model no longer offers it: the request is sent with it as it is. */
   keepUnofferedEffort?: boolean;
+  /** Show a selected model that is absent from the source's catalogue as an unavailable option. */
+  keepUnofferedModel?: boolean;
   keyCeiling?: { nanoUsd: number; message?: (ceiling: string) => string };
   messageId?: string;
 }>;
@@ -35,7 +37,7 @@ type Props = Readonly<{
 export function AiRequestSettings({
   id, sources, defaultSource, value = defaultAiRequestSettings(defaultSource, sources), onChange, sourcePicker, fields = "all",
   modelLabel = "Modèle", fieldsClassName = "flex flex-wrap items-end gap-4", locked = false,
-  effortFallback = "model_default", keepUnofferedEffort = false, keyCeiling, messageId,
+  effortFallback = "model_default", keepUnofferedEffort = false, keepUnofferedModel = false, keyCeiling, messageId,
 }: Props) {
   const generatedId = useId();
   const selectId = id ?? generatedId;
@@ -44,6 +46,7 @@ export function AiRequestSettings({
   const option = source ? sources[source] : undefined;
   const models = option?.available ? option.models : undefined;
   const selectedModel = models?.find((model) => model.id === preferences?.model);
+  const unavailableModel = keepUnofferedModel && !selectedModel ? preferences?.model : undefined;
   const defaultOption = defaultSource ? sources[defaultSource] : undefined;
   const defaultMessage = defaultSource === null ? AI_REQUEST_PROFILE_UNREADABLE
     : !defaultOption?.available ? `Source par défaut indisponible : ${defaultOption?.message ?? "Choisissez une source disponible."}` : null;
@@ -83,7 +86,7 @@ export function AiRequestSettings({
           <>
             <div className="min-w-0 space-y-2">
               <FieldLabel htmlFor={`${selectId}-model`}>{modelLabel}</FieldLabel>
-              <NativeSelect id={`${selectId}-model`} value={selectedModel?.id ?? ""} disabled={locked}
+              <NativeSelect id={`${selectId}-model`} value={selectedModel?.id ?? unavailableModel ?? ""} disabled={locked}
                 onChange={(event) => {
                   const model = models.find((entry) => entry.id === event.currentTarget.value);
                   if (locked || !model) return;
@@ -91,7 +94,11 @@ export function AiRequestSettings({
                     : effortFallback === "automatic" ? null : model.defaultReasoningEffort;
                   onChange({ source, preferences: { model: model.id, reasoningEffort } });
                 }}>
-                {!selectedModel ? <option value="" disabled>Choisir un modèle</option> : null}
+                {!selectedModel ? (
+                  <option value={unavailableModel ?? ""} disabled>
+                    {unavailableModel ? `${unavailableModel} (indisponible)` : "Choisir un modèle"}
+                  </option>
+                ) : null}
                 {models.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
               </NativeSelect>
             </div>

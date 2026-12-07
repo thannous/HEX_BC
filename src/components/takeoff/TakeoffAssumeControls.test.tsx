@@ -32,6 +32,7 @@ const withPlan = () => screen.getByRole("button", { name: "Prendre en charge ave
 const reloadButton = () => screen.getByRole("button", { name: "Recharger les réglages" });
 
 beforeEach(() => {
+  localStorage.clear();
   assume.mockReset().mockResolvedValue({ ok: true, data: {} });
   readPayment.mockReset().mockResolvedValue(NO_PAYMENT_OPTIONS);
 });
@@ -68,7 +69,8 @@ describe("a member whose profile pays with the ChatGPT plan", () => {
     fireEvent.click(reloadButton());
     expect(await screen.findByLabelText("Source IA")).toHaveValue("chatgpt_plan");
     // The member asked: the plan's models are read from ChatGPT again. An opening reads the catalogue already held.
-    expect(readPayment.mock.calls).toEqual([[{ projectId: PROJECT }], [{ projectId: PROJECT, live: true }]]);
+    const viewer = { tenantId: profile.tenant_id, userId: profile.id };
+    expect(readPayment.mock.calls).toEqual([[{ projectId: PROJECT, viewer }], [{ projectId: PROJECT, viewer, live: true }]]);
     expect(screen.queryByRole("button", { name: "Recharger les réglages" })).toBeNull();
   });
 

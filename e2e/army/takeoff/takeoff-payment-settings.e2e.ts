@@ -260,8 +260,8 @@ describe("Paid takeoff request settings", () => {
   // A new measure needs the member's own confirmed preparation and a list of items. The brief's reading on the plan
   // fails (its provider times out); the member relaunches that plan with their key from the options of the takeoff, which
   // confirms their preparation: the plan is read against the affaire's list of two items, both « not found ». The member
-  // then asks a new measure of one of them from the table: the dialog shows the key, the chosen model and effort and the
-  // cap, its request is sealed for that item alone and read with those settings, and the table shows the item measured.
+  // then asks a new measure of one of them from the table: the dialog recalls the key, model and effort after reload.
+  // Its request is sealed for that item alone, and the table shows the item measured.
   // The plan is a page of text: nothing of it goes to the vector classifier, whose calls the fixture does not answer.
   test("PAIDMETRE05 a new measure of one item is previewed, sealed and read with the member's key", options, async ({ app, screen, browser }) => {
     await activateOwnedPlanDispatch();
@@ -312,13 +312,23 @@ describe("Paid takeoff request settings", () => {
       expect(previewStatus).toBe(204);
 
       await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
-      await expect(ui.screen.getByRole("table", "Postes du métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
       const row = ui.browser.locator('table[aria-label="Postes du métré"] tr').filter({ hasText: WC });
-      await expect(row).toContainText("Non trouvé");
-      await ui.screen.getByRole("checkbox", `Sélectionner le poste « ${WC} »`, { exact: true }).check();
-      await ui.screen.getByRole("button", "Demander une nouvelle mesure (1)", { exact: true }).click();
-      const dialog = ui.screen.getByRole("dialog", /mesurer de nouveau la sélection/);
-      await showOverride(dialog);
+      async function openRemeasure() {
+        await expect(ui.screen.getByRole("table", "Postes du métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+        await expect(row).toContainText("Non trouvé");
+        await ui.screen.getByRole("checkbox", `Sélectionner le poste « ${WC} »`, { exact: true }).check();
+        await ui.screen.getByRole("button", "Demander une nouvelle mesure (1)", { exact: true }).click();
+        const dialog = ui.screen.getByRole("dialog", /mesurer de nouveau la sélection/);
+        await expect(dialog.getByRole("combobox", "Source IA", { exact: true })).toHaveValue("personal_api_key", DEV_SERVER_WORK);
+        await expect(dialog.getByRole("combobox", "Modèle", { exact: true })).toHaveValue("gpt-6.2-sol");
+        await expect(dialog.getByRole("combobox", "Effort de raisonnement", { exact: true })).toHaveValue("high");
+        return dialog;
+      }
+      const beforeReload = await openRemeasure();
+      await beforeReload.getByRole("button", "Annuler", { exact: true }).click();
+      await ui.browser.reload();
+      const dialog = await openRemeasure();
+      await expect(dialog.getByText(/Plafond pour cette demande avec votre clé API OpenAI.*25.*US/)).toBeVisible();
       await expect(dialog.getByText(/à votre nom et avec votre clé API OpenAI/)).toBeVisible();
       // The request's bound is the key's dollar ceiling: no token budget is announced for it.
       const reading = ui.screen.getByTestId("poste-remeasure-reading");
@@ -334,7 +344,7 @@ describe("Paid takeoff request settings", () => {
       await expect.poll(async () => (await outcomes()).map(([state]) => state), { timeout: 120_000 }).toEqual(["closed", "closed", "closed"]);
       expect(await analyses()).toEqual(["completed|-|-", "completed|-|-"]);
       expect((await outcomes())[2]).toEqual(["closed", owner.userId, "success"]);
-      // Read once, for the item asked alone, with the model and effort chosen in the dialog.
+      // Read once, for the item asked alone, with the model and effort recalled in the dialog.
       expect((await providerReads()).slice(before)).toMatchObject([{ model: "gpt-6.2-sol", reasoningEffort: "high", askedItems: 1 }]);
       await assertSealedPayingChoice(ids.projectId);
       expect(await querySql(`select r.mandate_selection ->> 'source' || '|' || jsonb_array_length(r.manifest #> '{order,list,asked_item_ids}')
@@ -342,7 +352,7 @@ describe("Paid takeoff request settings", () => {
       await ui.browser.reload();
       await expect(row).toContainText("Mesuré", DEV_SERVER_WORK);
       expect((await readProfile(ui.browser)).analysisPreferences).toMatchObject(defaultSettings);
-      await recordEvidence(army, "paidmetre05-remesure", { screenshot, observed: { ceilingUsd: 25, items: 1, unchangedProfile: true } });
+      await recordEvidence(army, "paidmetre05-remesure", { screenshot, observed: { ceilingUsd: 25, items: 1, unchangedProfile: true, settingsRestoredAfterReload: true } });
     } finally {
       await writeDecisionsControl(local.decisionsControl, {});
       if (subscription) await rm(subscription, { force: true });

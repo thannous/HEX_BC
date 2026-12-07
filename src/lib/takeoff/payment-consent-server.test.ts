@@ -179,10 +179,18 @@ beforeEach(() => {
 
 describe("the amount accepted for a takeoff with a personal key", () => {
   const submission = async () => {
-    const shown = await readTakeoffPaymentOptionsAction({ projectId });
+    const { userId, tenantId } = fixture.context;
+    const shown = await readTakeoffPaymentOptionsAction({ projectId, viewer: { userId, tenantId } });
     expect(shown).toMatchObject({ ok: true, data: { maxCostCents: choice.expectedMaxCostCents } });
     fixture.costCents = 5000;
   };
+
+  it.each(["tenantId", "userId"] as const)("refuses to load payment options for the previous viewer %s", async (field) => {
+    const { userId, tenantId } = fixture.context;
+    const result = await readTakeoffPaymentOptionsAction({ projectId, viewer: { tenantId, userId, [field]: fixture.id(94) } });
+    expect(result).toMatchObject({ ok: false, error: { code: TAKEOFF_PAYMENT_SETTINGS_CHANGED, status: 409 } });
+    expect(fixture.rpc).not.toHaveBeenCalled();
+  });
 
   it.each([
     ["launch on a draft", () => launchPreparedTakeoffFromPlanSetAction({ ...launch, versionId })],
