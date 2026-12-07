@@ -73,7 +73,7 @@ it("reads only granted files and round-trips the paired screen over real MCP std
     await expect.poll(async () => readFile(path, "utf8").catch(() => "")).toContain("list");
     const request = JSON.parse(await readFile(path, "utf8"));
     expect(request.client).toBe(client);
-    // The browser still holds the first write open across the desktop reader's polling interval.
+    // eslint-disable-next-line mergeone/no-fixed-delay -- Assert that an empty first reply stays pending across the 200 ms poll.
     expect(await Promise.race([pending.then(() => "settled"), delay(300, "pending")])).toBe("pending");
     await writeFile(
       replyFile,
