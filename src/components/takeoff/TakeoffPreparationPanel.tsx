@@ -16,7 +16,7 @@ import { TakeoffPreparationProfiles } from "@/components/takeoff/TakeoffPreparat
 import { TakeoffPreparationAssistance } from "@/components/takeoff/TakeoffPreparationAssistance";
 import { TakeoffPageTriage } from "@/components/takeoff/TakeoffPageTriage";
 import { TakeoffLaunchPagesNotice } from "@/components/takeoff/review/TakeoffPagesAlreadyInEstimate";
-import { confirmTakeoffPreparationForLaunch, evaluateTakeoffPreparation, type TakeoffObjective } from "@/lib/takeoff/preparation";
+import { evaluateTakeoffPreparation, type TakeoffObjective, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 import type { BriefPlanOption, BriefPlanSelection } from "@/lib/takeoff/brief-plan-choice";
 import { resolveDeducedPlanVersions, restorePlanSetOptions } from "@/lib/takeoff/preparation-from-dossier";
 import { describeTakeoffRelaunchChoice } from "@/lib/takeoff/launch-request";
@@ -129,6 +129,14 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
 
   const persistedRevision = saveState === "saved" && !record?.needsSave ? record?.revision : null;
   const preparationConfirmed = Boolean(persistedRevision && record?.confirmedAt);
+  const [previousTargetVersion, setPreviousTargetVersion] = useState(estimateVersionId);
+  useEffect(() => {
+    if (previousTargetVersion === estimateVersionId) return;
+    setPreviousTargetVersion(estimateVersionId);
+    updateDraft((latest) => latest.destination.confirmed
+      ? { ...latest, destination: { ...latest.destination, confirmed: false } }
+      : latest);
+  }, [estimateVersionId, previousTargetVersion, updateDraft]);
   const saveLabel = {
     loading: "Chargement de la préparation…",
     saving: "Enregistrement…",
@@ -169,16 +177,14 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
     return offeredBriefPlans?.filter(({ id }) => active.has(id)).map(({ id, version }) => ({ id, version })) ?? [];
   }, [offeredBriefPlans, launchSources]);
   const briefPlanCountInvalid = Boolean(briefConfirmation && (!briefPlans.length || briefPlans.length > 20));
-  // On the page, the launch button stands for the confirmations: the launch is judged on the draft as it confirms it.
-  const launchIds = useMemo(() => launchSources?.filter((source) => source.active).map((source) => source.document_id) ?? [], [launchSources]);
-  const readiness = useMemo(() => {
-    if (!effective || !launchSources) return null;
-    const prepared = { ...effective, sources: launchSources };
-    return asPage ? evaluateTakeoffPreparation(confirmTakeoffPreparationForLaunch(prepared, launchIds), { requireExplicitConfirmations: true })
-      : evaluateTakeoffPreparation(prepared);
-  }, [effective, launchSources, launchIds, asPage]);
-  const needsAnalysisDestination = asPage && analysisOnly && effective?.destination.kind === "estimate_review";
-  const canLaunch = Boolean(readiness?.can_launch && !needsAnalysisDestination && !locked && !launchDisabled && !emptyChoice && !briefPlanCountInvalid
+  const readiness = useMemo(() => effective && launchSources
+    ? evaluateTakeoffPreparation({ ...effective, sources: launchSources }, { requireExplicitConfirmations: true })
+    : null, [effective, launchSources]);
+  const needsAnalysisDestination = analysisOnly && (asPage || !preparationConfirmed) && effective?.destination.kind === "estimate_review";
+  const needsTargetDestination = !preparationConfirmed && !analysisOnly && effective?.destination.kind === "estimate_review"
+    && Boolean(estimateVersionId) && effective.destination.estimate_version_id !== estimateVersionId;
+  const canLaunch = Boolean(readiness?.can_launch && !needsAnalysisDestination && !needsTargetDestination
+    && previousTargetVersion === estimateVersionId && !locked && !launchDisabled && !emptyChoice && !briefPlanCountInvalid
     && saveState !== "error" && !stale && paymentReady);
   const blockerSteps = new Set<number>(readiness?.blockers.map(({ path }) => {
     const field = path.split(".")[0];
@@ -188,15 +194,29 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
   }));
   if (emptyChoice || briefPlanCountInvalid) blockerSteps.add(0);
   if (needsAnalysisDestination) blockerSteps.add(3);
+  if (needsTargetDestination) blockerSteps.add(3);
   const firstIncomplete = STEPS.findIndex((_, index) => blockerSteps.has(index));
   function openStep(index: number) {
     setShowOptions(true);
     setStep(index);
   }
-  /** The page confirms what its launch reads, as the five former checkboxes did, right before saving it. */
-  const confirmForLaunch = () => {
-    if (asPage) updateDraft((latest) => confirmTakeoffPreparationForLaunch(latest, launchIds));
-  };
+  function reopenSourceConfirmation(preparation: TakeoffPreparation): TakeoffPreparation {
+    if (!preparation.sources.some((source) => source.confirmed)) return preparation;
+    return { ...preparation, sources: preparation.sources.map((source) => source.confirmed ? { ...source, confirmed: false } : source) };
+  }
+  function updatePreparationDraft(next: TakeoffPreparation) {
+    updateDraft((latest) => {
+      const activeSources = new Map(latest.sources.filter((source) => source.active).map((source) => [source.document_id, source]));
+      const retained = next.sources.filter((source) => source.active);
+      const selectionChanged = retained.length !== activeSources.size || retained.some((source) => {
+        const previous = activeSources.get(source.document_id);
+        // A copy grouped into another plan in the dialog can still contribute its selected pages.
+        return !previous || previous.source_version !== source.source_version || previous.revision !== source.revision
+          || String(previous.pages_before_deduplication ?? previous.pages) !== String(source.pages_before_deduplication ?? source.pages);
+      });
+      return selectionChanged ? reopenSourceConfirmation(next) : next;
+    });
+  }
   async function launch() {
     if (!canLaunch) return;
     setConfirming(true);
@@ -205,7 +225,6 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
     setSelectionNotice(null);
     try {
       if (briefConfirmation && effective?.objective) {
-        confirmForLaunch();
         const revision = await saveOptions();
         if (revision === null) throw new Error("Préparation non enregistrée.");
         await briefConfirmation.onLaunch(revision, effective.objective, briefPlans, payerNotice?.digest ?? null, briefPaymentChoice);
@@ -226,6 +245,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
         }
         if (removed.length) {
           await reload("if-saved");
+          updateDraft(reopenSourceConfirmation);
           setSelectionNotice(readSince.length
             ? "La sélection a été actualisée. Les plans lus ou en cours de lecture depuis l’ouverture ont été décochés. Vérifiez les plans avant de relancer."
             : "La sélection a été actualisée. Les plans devenus indisponibles ont été décochés. Vérifiez les plans avant de relancer.");
@@ -233,8 +253,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
         }
       }
       const choice = payment.choice ?? (!support?.chatGpt ? payment.explicitChoice : undefined);
-      confirmForLaunch();
-      const confirmed = await confirm(choosePlans ? chosen : undefined, choice, asPage);
+      const confirmed = await confirm(choosePlans ? chosen : undefined, choice, { combineIdenticalPlans: !asPage });
       if (confirmed === null) {
         if (asPage) setRefusals((count) => count + 1);
         else openStep(0);
@@ -260,6 +279,9 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
     onBusyChange?.(true);
     setLaunchError(null);
     try {
+      updateDraft((latest) => ({ ...reopenSourceConfirmation(latest), objective_confirmed: false,
+        scope: { ...latest.scope, confirmed: false }, conventions: { ...latest.conventions, confirmed: false },
+        destination: { ...latest.destination, confirmed: false } }));
       setRenewedRevision(await renew());
     } catch (cause) {
       setLaunchError(cause instanceof TakeoffActionError ? cause.message : "Impossible d'ouvrir une nouvelle préparation. Vos réponses sont conservées.");
@@ -287,7 +309,10 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
         : stop === "before_start" && state === "not_analysed" ? " · Arrêté avant le démarrage"
           : stop === "interrupted" && state === "failed" ? " · Lecture arrêtée" : ""}`;
   };
-  const choosePlan = (id: string, checked: boolean) => setPlanChoices((current) => ({ ...current, [id]: checked }));
+  function choosePlan(id: string, checked: boolean) {
+    setPlanChoices((current) => ({ ...current, [id]: checked }));
+    updateDraft(reopenSourceConfirmation);
+  }
   const planSelection = choosePlans && <fieldset disabled={locked} className="space-y-2">
       <legend className="text-sm font-medium">{isRelaunch ? "Plans à relancer" : "Plans à analyser"}</legend>
       {availablePlans.map((plan) => {
@@ -304,11 +329,11 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
         );
       })}
     </fieldset>;
-  const assistance = (onGoTo: (place: TakeoffAssistancePlace) => void) => <TakeoffPreparationAssistance projectId={projectId} draft={draft} onChange={updateDraft}
+  const assistance = (onGoTo: (place: TakeoffAssistancePlace) => void) => <TakeoffPreparationAssistance projectId={projectId} draft={draft} onChange={updatePreparationDraft}
     save={saveOptions} disabled={locked} onGoTo={onGoTo} onOrderQuestions={setOrderedQuestionIds} />;
   const profiles = <TakeoffPreparationProfiles draft={draft} onChange={updateDraft} profiles={support.profiles}
     loadError={support.profilesError} onSaved={addProfile} />;
-  const triage = (compact: boolean) => <TakeoffPageTriage projectId={projectId} draft={draft} availability={support.pageTriage} onChange={updateDraft}
+  const triage = (compact: boolean) => <TakeoffPageTriage projectId={projectId} draft={draft} availability={support.pageTriage} onChange={updatePreparationDraft}
     save={saveOptions} adopt={adopt} disabled={locked || saveState === "error"} compact={compact}
     onBusyChange={(busy) => { setTriaging(busy); onBusyChange?.(busy); }} />;
   const renderStep = (index: number) => <fieldset disabled={locked} className="min-w-0 space-y-4 disabled:opacity-70">
@@ -322,7 +347,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
       </div>}
     <TakeoffPreparationFields showOptions={showOptions}
       estimateVersionId={estimateVersionId} analysisOnly={analysisOnly} draft={draft} effectiveSources={displayedSources}
-      onChange={updateDraft} step={index} projectId={projectId} availableSources={availableSources} orderedQuestionIds={orderedQuestionIds} />
+      onChange={updatePreparationDraft} step={index} projectId={projectId} availableSources={availableSources} orderedQuestionIds={orderedQuestionIds} />
     {index === 1 && profiles}
     {index === 0 && triage(false)}
   </fieldset>;
@@ -393,6 +418,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
         : isRelaunch ? "Cochez au moins un plan à relancer." : "Cochez au moins un plan à lire." }] : []),
       ...(briefPlanCountInvalid ? [{ key: "brief-plans", target: "plans" as const, message: briefPlans.length ? "Choisissez au maximum 20 plans." : "Retenez au moins un plan disponible." }] : []),
       ...(needsAnalysisDestination ? [{ key: "analysis-destination", target: "destination" as const, message: "Cette préparation visait une version de devis : choisissez « Analyser sans devis »." }] : []),
+      ...(needsTargetDestination ? [{ key: "target-destination", target: "destination" as const, message: "Associez la destination du métré à la version cible sélectionnée." }] : []),
     ];
     const payer = !launchDisabled && (briefConfirmation ? briefPayer : <p>{keyPayment ? "Avec votre clé API OpenAI" : "Avec votre forfait ChatGPT"}</p>);
     const recovery = launchDisabled ? launchRecovery : null;
@@ -404,7 +430,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
         message: stale || paymentQuote?.error ? "Rechargez les réglages IA." : "Choisissez qui paie le métré dans les réglages IA." });
     }
     return <TakeoffPreparationPage projectId={projectId} draft={draft} sources={displayedSources} availableSources={availableSources}
-      onChange={updateDraft} locked={locked} analysisOnly={analysisOnly} estimateVersionId={estimateVersionId} orderedQuestionIds={orderedQuestionIds}
+      onChange={updatePreparationDraft} locked={locked} analysisOnly={analysisOnly} estimateVersionId={estimateVersionId} orderedQuestionIds={orderedQuestionIds}
       saveState={saveState === "saved" && !persistedRevision ? "pending" : saveState} briefPlans={briefConfirmation?.plans}
       unsaved={saveState === "saved" && !persistedRevision} onSaveNow={() => void saveOptions().catch(() => undefined)}
       documentControls={documentControls} destinationControls={destinationControls}

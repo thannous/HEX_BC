@@ -39,9 +39,9 @@ export async function loadTakeoffExecutionPreviewAction(input?: { projectId: str
 
 export async function confirmTakeoffPreparationAction(input: {
   projectId: string; expectedRevision: number; expectedExecutionFingerprint?: string; planFileIds?: string[]; paymentChoice?: TakeoffPaymentChoice;
-  requireExplicitConfirmations?: true;
+  combineIdenticalPlans?: true;
 }) {
-  return runSafeTakeoffAction(() => confirmTakeoffPreparation(input));
+  return runSafeTakeoffAction(() => confirmTakeoffPreparation({ ...input, requireExplicitConfirmations: true }));
 }
 
 export async function assistTakeoffPreparationAction(input: { projectId: string; expectedRevision: number | null; instruction?: string }) {

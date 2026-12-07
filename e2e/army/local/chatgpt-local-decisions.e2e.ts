@@ -16,7 +16,7 @@ import {
   restrictCriticalBrowser,
 } from "../critical/fixtures";
 import { hydratedUi, signIn } from "../critical/hydration-support";
-import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openScopeFilters, openStepContent, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
+import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openScopeFilters, openStepContent, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import { createPlanSet, ownedTakeoffJobs, readPlanFiles, uploadSamplePlan } from "../critical/plans-support";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
 import {
@@ -152,10 +152,12 @@ if (!existsSync(liveProbePath)) test("LOCALREV01 a chosen plan revision supplies
     await takeoffZone({ screen }).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
     const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
-    // The launch finds two indices of one plan: it asks which one to keep, back in the plans' step, and launches nothing.
-    await openPreparationStep(dialog, "Vérifier et lancer");
-    await launch.click();
-    await expect(dialog.getByText("Quelle version retenir ?", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    // The conflict may only be known when the server reads the confirmed files.
+    const revisionChoice = dialog.getByText("Quelle version retenir ?", { exact: true });
+    await validateTakeoffPreparation(dialog);
+    if (await launch.isEnabled()) await launch.click();
+    else await openPreparationStep(dialog, "Mes documents");
+    await expect(revisionChoice).toBeVisible(DEV_SERVER_WORK);
     const screenshot = await app.screenshot("localrev01-plan-choice");
     // Until a version is kept, nothing can be launched.
     await openPreparationStep(dialog, "Vérifier et lancer");
@@ -164,6 +166,7 @@ if (!existsSync(liveProbePath)) test("LOCALREV01 a chosen plan revision supplies
     expect((await readTransport()).slice(start)).toEqual([]);
     await openPreparationStep(dialog, "Mes documents");
     await dialog.getByRole("button", `Retenir ${b}`, { exact: true }).click();
+    await validateTakeoffPreparation(dialog);
     await openAdvancedSettings(dialog);
     await expect(dialog.getByText(/army-plan-model · Effort moyen[.]/)).toBeVisible();
     await setEffort("high");

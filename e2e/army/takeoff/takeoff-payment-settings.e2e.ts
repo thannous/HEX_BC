@@ -9,14 +9,14 @@ import type { ApiKeyAccessState } from "@/lib/ai/access/contracts";
 import { apiRequest, createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
 import { hydratedUi } from "../critical/hydration-support";
 import { createPlanSet, ownedTakeoffJobs, uploadSamplePlan } from "../critical/plans-support";
-import { openAdvancedSettings, openPreparationStep, takeoffZone } from "../critical/preparation-support";
+import { openAdvancedSettings, openPreparationStep, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, fictionalPlanPdf, releaseOwnedHost } from "./plan-dispatch-support";
 import { acceptOwnedTemplate, activateOwnedItemListOrder, deactivateOwnedItemListOrder, publishOwnedItemTemplate } from "./poste-reading-support";
 import { type WorkerOwner } from "./worker-support";
 import { ownedPlanChoices, readOwnedAffaireJobs, readOwnedBrief, readOwnedLaunchRequests } from "../local/automatic-start-support";
 import { querySql } from "../local/calculation-gate-support";
 import { chatGptLocalServer, writeDecisionsControl, writePlanFixture, type ChatGptLocalServer } from "../local/chatgpt-local-journey-support";
-import { createIntakePlanActions, DEFAULT_BRIEF_FRAMING, DEV_SERVER_WORK } from "../local/chatgpt-local-intake-support";
+import { createIntakePlanActions, DEV_SERVER_WORK, saveDossierTakeoffFraming } from "../local/chatgpt-local-intake-support";
 import { createLocalChatGptOwner, TAKEOFF_JOURNEY_WAVES } from "../local/chatgpt-server-support";
 import { callServerAction, serverActionId } from "../local/engine-v3-creators-support";
 
@@ -128,6 +128,7 @@ describe("Paid takeoff request settings", () => {
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=estimate`);
     await takeoffZone(ui).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
+    await validateTakeoffPreparation(dialog);
     await showOverride(dialog);
     expect(await ui.browser.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
@@ -163,6 +164,7 @@ describe("Paid takeoff request settings", () => {
       await expect(dialog.getByText(/Vous autorisez le métré à utiliser votre clé API OpenAI, avec un plafond de 25/)).toBeVisible();
       const screenshot = await app.screenshot("paidmetre02-brief");
 
+      await validateTakeoffPreparation(dialog);
       await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
 
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => [request.state, request.payer_id, request.mandate_kind, request.outcome]),
@@ -182,12 +184,11 @@ describe("Paid takeoff request settings", () => {
       await dossier.uploadDossierPlan(ui, ids.projectId, PLAN_NAME, owner.email);
       await dossier.openBriefConfirmation(ui, ids.projectId, owner.userId, true);
       const brief = (await readOwnedBrief(ids.projectId))!;
-      const { data: preparation } = await owner.client.from("takeoff_preparations").select("revision").eq("project_id", ids.projectId).single();
-      expect(preparation?.revision).toBeGreaterThan(0);
+      const preparationRevision = await saveDossierTakeoffFraming(ui);
       const manifest = `.build/tester-army/next-${local.workspace.id}/dev/server/server-reference-manifest.json`;
       const reserved = await callServerAction(ui.browser, await serverActionId("confirmAffaireBrief", manifest),
         { reviewedSections, projectId: ids.projectId, expectedUpdatedAt: brief.updated_at, plans: await ownedPlanChoices(ids.projectId),
-          framing: { ...DEFAULT_BRIEF_FRAMING, preparationRevision: preparation!.revision }, payerNotice: null });
+          framing: { choice: { objective: "measure_all", useSavedPreparation: true }, preparationRevision }, payerNotice: null });
       expect(reserved.ok).toBe(true);
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map((request) => request.reason_code),
         DEV_SERVER_WORK).toEqual(["MANDATE_REQUIRED"]);
@@ -222,6 +223,7 @@ describe("Paid takeoff request settings", () => {
       await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
       await writeDecisionsControl(local.decisionsControl, { timeoutWriting: true });
       await openPreparationStep(brief, "Vérifier et lancer");
+      await validateTakeoffPreparation(brief);
       await brief.getByRole("button", "Lancer le métré", { exact: true }).click();
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId))[0],
         { timeout: 120_000 }).toMatchObject({ state: "closed", units_failed: 1 });
@@ -279,6 +281,7 @@ describe("Paid takeoff request settings", () => {
       await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
       await writeDecisionsControl(local.decisionsControl, { timeoutWriting: true });
       await openPreparationStep(brief, "Vérifier et lancer");
+      await validateTakeoffPreparation(brief);
       await brief.getByRole("button", "Lancer le métré", { exact: true }).click();
       await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId))[0],
         { timeout: 120_000 }).toMatchObject({ state: "closed", units_failed: 1 });
@@ -364,6 +367,7 @@ describe("Paid takeoff request settings", () => {
       await openPreparationStep(brief, "Mes documents");
       await brief.getByRole("checkbox", /Plan plomberie fictif/).check();
       await openPreparationStep(brief, "Vérifier et lancer");
+      await validateTakeoffPreparation(brief);
       await brief.getByRole("button", "Lancer le métré", { exact: true }).click();
       const requests = async () => (await readOwnedLaunchRequests(ids.projectId))
         .map((request) => [request.state, request.reason_code, request.payer_id, request.outcome]);

@@ -586,15 +586,16 @@ export async function saveTakeoffPreparation(input: {
 
 export async function confirmTakeoffPreparation(input: {
   projectId: string; expectedRevision: number; expectedExecutionFingerprint?: string; planFileIds?: string[]; paymentChoice?: TakeoffPaymentChoice;
-  requireExplicitConfirmations?: true;
+  requireExplicitConfirmations?: true; combineIdenticalPlans?: true;
 }) {
   projectIdSchema.parse(input.projectId);
   revisionSchema.parse(input.expectedRevision);
   z.string().regex(/^[a-f0-9]{64}$/).optional().parse(input.expectedExecutionFingerprint);
   const requireExplicitConfirmations = z.literal(true).optional().parse(input.requireExplicitConfirmations) === true;
+  const combineIdenticalPlans = z.literal(true).optional().parse(input.combineIdenticalPlans) ?? !requireExplicitConfirmations;
   const assertExplicitConfirmation = (draft: TakeoffPreparation) => {
     if (!requireExplicitConfirmations) return;
-    const readiness = evaluateTakeoffPreparation(draft.provenance ? resolveDeducedPlanVersions(draft, { combineIdenticalPlans: false }) : draft,
+    const readiness = evaluateTakeoffPreparation(draft.provenance ? resolveDeducedPlanVersions(draft, { combineIdenticalPlans }) : draft,
       { requireExplicitConfirmations });
     if (!readiness.can_launch) preparationConflict(readiness.blockers[0].message);
   };
@@ -673,7 +674,7 @@ export async function confirmTakeoffPreparation(input: {
   if (draft.provenance) {
     const otherDecisions = ids ? (draft.plan_revision_decisions ?? []).filter(({ left, right }) =>
       !ids.has(left.document_id) || !ids.has(right.document_id)) : [];
-    draft = resolveDeducedPlanVersions(draft, { combineIdenticalPlans: !requireExplicitConfirmations });
+    draft = resolveDeducedPlanVersions(draft, { combineIdenticalPlans });
     draft.plan_revision_decisions?.push(...otherDecisions);
     const readiness = evaluateTakeoffPreparation(draft, { requireExplicitConfirmations });
     if (readiness.blockers.some(({ code }) => code === "source_revision_conflict" || code === "source_revision_mismatch"

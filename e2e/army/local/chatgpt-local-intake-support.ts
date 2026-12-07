@@ -6,13 +6,11 @@ import { expect } from "e2e";
 import { z } from "zod";
 
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
-import { confirmTakeoffPreparationForLaunch, type TakeoffPreparation } from "@/lib/takeoff/preparation";
 import { apiRequest } from "../critical/fixtures";
 import { hydratedUi, signIn, waitForHydration } from "../critical/hydration-support";
-import { openPreparationStep } from "../critical/preparation-support";
+import { validateTakeoffPreparation } from "../critical/preparation-support";
 import { readOwnedIntakeLaunchDiagnostics, readOwnedPayerNoticeBasis } from "./automatic-start-support";
 import { querySql } from "./calculation-gate-support";
-import { callServerAction, serverActionId } from "./engine-v3-creators-support";
 import { localChatGptClient, type ChatGptLocalServer } from "./chatgpt-local-journey-support";
 
 // These requests share the CI runner with the other worker and the built application.
@@ -33,41 +31,22 @@ export async function prepareIntakeBrief(screen: ReturnType<typeof hydratedUi>["
 // surfaces would need a measurement basis that the brief's framing does not carry.
 export const DEFAULT_BRIEF_FRAMING = { choice: { objective: "measure_all" }, preparationRevision: null } as const;
 
-/** The server-action manifest of a ChatGPT local server's Next workspace. */
-export const chatGptActionManifest = (server: Pick<ChatGptLocalServer, "workspace">) =>
-  `.build/tester-army/next-${server.workspace.id}/dev/server/server-reference-manifest.json`;
-
-/**
- * Saves the dossier's preparation confirmed, without launching it, for a brief confirmed afterwards. The page confirms
- * its preparation only at its launch: the journey opens « Paramètres du métré », changes the objective there and back,
- * each change saved, so that the page saves the preparation it shows, then confirms that saved preparation as the launch would and saves
- * it through the member's own save action. Returns the saved revision.
- */
-export async function saveDossierTakeoffFraming(ui: ReturnType<typeof hydratedUi>, manifest: string) {
+/** Saves the member's confirmed preparation for a later brief confirmation. */
+export async function saveDossierTakeoffFraming(ui: ReturnType<typeof hydratedUi>) {
   const nav = ui.screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
   await nav.getByRole("link", "Métrés", { exact: true }).click(DEV_SERVER_WORK);
   const parameters = ui.screen.getByRole("link", "Paramètres du métré", { exact: true });
   await parameters.click(DEV_SERVER_WORK);
   const preparation = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
   await expect(preparation.getByRole("navigation", "Étapes de préparation du métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-  await openPreparationStep(preparation, "Ce que je veux mesurer");
-  // Each change is saved before the next: a draft brought back to what was saved is not saved again.
+  await validateTakeoffPreparation(preparation);
   const saveState = ui.browser.locator("[data-save-state]");
-  await preparation.getByRole("radio", /^Choisir les mesures/).check();
-  await expect(saveState).toHaveAttribute("data-save-state", "saved", DEV_SERVER_WORK);
-  await preparation.getByRole("radio", /^Tout mesurer/).check();
-  await expect(saveState).not.toHaveAttribute("data-save-state", "saved");
   await expect(saveState).toHaveAttribute("data-save-state", "saved", DEV_SERVER_WORK);
   const projectId = z.uuid().parse(new URL(await ui.browser.url()).pathname.split("/")[3]);
-  const [row] = await querySql(`select json_build_object('revision', revision, 'draft', draft) from public.takeoff_preparations where project_id='${projectId}'`);
-  const saved = JSON.parse(row ?? "null") as { revision: number; draft: TakeoffPreparation } | null;
-  if (!saved) throw new Error("The page did not save the dossier's preparation.");
-  const draft = confirmTakeoffPreparationForLaunch(saved.draft, saved.draft.sources.filter((source) => source.active).map((source) => source.document_id));
-  const result = await callServerAction(ui.browser, await serverActionId("saveTakeoffPreparationAction", manifest),
-    { projectId, draft, expectedRevision: saved.revision });
-  expect(result).toMatchObject({ ok: true });
+  const [row] = await querySql(`select revision from public.takeoff_preparations where project_id='${projectId}'`);
+  const revision = z.coerce.number().int().positive().parse(row);
   await nav.getByRole("link", "Dossier", { exact: true }).click();
-  return saved.revision + 1;
+  return revision;
 }
 
 type IntakeReadiness = Pick<AffaireIntakeWorkspace, "launchRunning" | "briefDraft" | "pendingUploadIds">;
@@ -173,7 +152,7 @@ export function createIntakePlanActions(getServer: () => Pick<ChatGptLocalServer
     await waitForHydration(ui.browser);
     await expect(confirm).toBeVisible(DEV_SERVER_WORK);
     if (prepareTakeoff && launchState === "closed") {
-      await saveDossierTakeoffFraming(ui, chatGptActionManifest(getServer()));
+      await saveDossierTakeoffFraming(ui);
       await ui.app.open(`/dashboard/affaires/${projectId}#brief`);
       await expect(confirm).toBeVisible(DEV_SERVER_WORK);
     }

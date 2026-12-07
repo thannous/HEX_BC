@@ -7,7 +7,7 @@ import { ChevronDown } from "lucide-react";
 
 import {
   AnalysisOnlyDestinationNotice, changePreparationSource, DestinationField, ListField, ManualCalibrationFields, PagesField, PlanRevisionChoices,
-  PreparationUnknownItems, PurchaseConventionsFields, ReviewerField, ScopeFilterFields, type PreparationSourceOption,
+  PreparationConfirmation, PreparationUnknownItems, PurchaseConventionsFields, ReviewerField, ScopeFilterFields, type PreparationSourceOption,
 } from "@/components/takeoff/TakeoffPreparationFields";
 import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPreparationQuestionInput";
 import { TakeoffPreparationSourcesTable, type PreparationPlanChoice } from "@/components/takeoff/TakeoffPreparationSourcesTable";
@@ -76,7 +76,9 @@ function targetOf(issue: TakeoffPreparationIssue): TakeoffPageTarget {
   if (issue.code === "source_pages_invalid") return "pages";
   if (issue.path.startsWith("sources")) return "plans";
   if (issue.path.startsWith("scope")) return "scope";
+  if (issue.code === "conventions_confirmation_required") return "questions";
   if (issue.path.startsWith("unknowns")) return "questions";
+  if (issue.code === "destination_confirmation_required") return "launch";
   if (issue.path.startsWith("destination")) return "destination";
   if (issue.path === "conventions.purchase") return "purchase";
   if (issue.path === "conventions.unit") return "unit";
@@ -116,7 +118,7 @@ export type TakeoffPreparationPageProps = {
   destinationControls?: ReactNode;
   /** The plans to read are chosen one by one (a request read plan by plan, a relaunch). */
   planChoice?: PreparationPlanChoice;
-  /** What stops the launch, on the draft as the launch confirms it, and the other reasons the panel knows. */
+  /** What stops the launch on the current draft. */
   blockers: TakeoffPreparationIssue[];
   extraMissing: TakeoffPageMissing[];
   launchDisabled: boolean;
@@ -181,7 +183,10 @@ export function TakeoffPreparationPage({
 
   const pending: TakeoffPageMissing[] = [
     ...extraMissing,
-    ...blockers.map((issue, index) => ({ key: `${issue.code}-${index}`, message: issue.message, target: targetOf(issue) })),
+    ...(blockers.some(({ code }) => code === "source_confirmation_required")
+      ? [{ key: "source-confirmation", message: "Confirmez les documents et les pages à analyser.", target: "plans" as const }] : []),
+    ...blockers.filter(({ code }) => code !== "source_confirmation_required")
+      .map((issue, index) => ({ key: `${issue.code}-${index}`, message: issue.message, target: targetOf(issue) })),
   ];
   // While another analysis holds the launch, the list says nothing: the notice beside the button says why.
   const missing = launchDisabled ? [] : pending;
@@ -208,8 +213,7 @@ export function TakeoffPreparationPage({
   }
   const openAdvanced = (step: number, open: boolean) => setAdvancedOpen((current) => current.map((value, index) => index === step ? open : value));
 
-  // The preparation opens on the first step that still needs the member, an unanswered triage included, else on its
-  // launch: the dossier's defaults stay one click from launching.
+  // Open the first step that still needs the member, including unanswered page triage.
   const [openedOn] = useState(() => Math.min(LAUNCH_STEP, ...pending.map(({ target }) => STEP_OF[target]), ...(pendingTriage ? [STEP_OF.triage] : [])));
   const [step, setStep] = useState(openedOn);
   const [openedForTriage] = useState(pendingTriage && openedOn === STEP_OF.triage);
@@ -340,6 +344,10 @@ export function TakeoffPreparationPage({
           : <p className="takeoff-prep-note">Aucune pièce disponible. Ajoutez vos documents avant de poursuivre.</p>}
         <p className="takeoff-prep-note">Un plan manque ? <Link href={`/dashboard/affaires/${projectId}/plans`} className="text-primary underline">Gérer les plans du dossier</Link></p>
         {edits(<div id={ids.triage} tabIndex={-1} className="min-w-0 scroll-mt-24 outline-none">{triage}</div>)}
+        {retained.length > 0 && edits(<PreparationConfirmation label="Je confirme les documents et les pages à analyser"
+          checked={retained.every((source) => source.confirmed)} onChange={(confirmed) => onChange({ ...draft,
+            sources: draft.sources.map((source) => retainedIds.has(source.document_id) ? { ...source, confirmed } : source),
+          })} />)}
       </>)}
       {foot(0)}
       {retained.length > 0 ? advanced(0, <div id={ids.pages} tabIndex={-1} className="space-y-4 outline-none">
@@ -475,6 +483,12 @@ export function TakeoffPreparationPage({
           <ScopeFilterFields scope={scope} onChange={changeScope} />
         </fieldset>
       </details>
+      {edits(<div className="space-y-2">
+        <PreparationConfirmation label={objectives.length > 1 ? "Je confirme ces objectifs" : "Je confirme cet objectif"}
+          checked={draft.objective_confirmed} onChange={(confirmed) => onChange({ ...draft, objective_confirmed: confirmed })} />
+        <PreparationConfirmation label="Je confirme ce périmètre" checked={scope.confirmed}
+          onChange={(confirmed) => onChange({ ...draft, scope: { ...scope, confirmed } })} />
+      </div>)}
       </>)}
       {foot(1)}
       {advanced(1, <>
@@ -514,6 +528,8 @@ export function TakeoffPreparationPage({
             orderedQuestionIds={orderedQuestionIds} effectiveSources={sources} />
             : <p className="takeoff-prep-note">Aucun point à préciser : le dossier répond à tout ce que le métré demande.</p>}
           <TakeoffPreparationQuestionInput draft={draft} onChange={onChange} />
+          <PreparationConfirmation label="Je confirme les conventions de mesure" checked={draft.conventions.confirmed}
+            onChange={(confirmed) => onChange({ ...draft, conventions: { ...draft.conventions, confirmed } })} />
         </>)}
       </>)}
       {foot(2)}
@@ -532,6 +548,8 @@ export function TakeoffPreparationPage({
         </p>}
         {launch.notices}
         {launch.payment && <div id={ids.payment} tabIndex={-1} className="space-y-4 outline-none">{launch.payment}</div>}
+        {edits(<PreparationConfirmation label="Je confirme la destination et la revue des résultats" checked={draft.destination.confirmed}
+          onChange={(confirmed) => onChange({ ...draft, destination: { ...draft.destination, confirmed } })} />)}
         <div className="takeoff-prep-launch-row">
           <div className="min-w-0 text-sm">
             <p className="font-medium">{launch.summary}</p>

@@ -14,7 +14,7 @@ export function takeoffPreparationPage(ui: Pick<Ui, "screen">) {
   return ui.screen.getByRole("region", "Préparer le métré", { exact: true });
 }
 
-/** The launch of the page (« Lancer le métré ») or of the dialog, which still asks for its confirmations. */
+/** The launch of the page (« Lancer le métré ») or of the dialog. */
 export const LAUNCH_TAKEOFF = /^(?:Confirmer et lancer|Lancer) le métré$/;
 
 type Container = Awaited<ReturnType<typeof openTakeoffOptions>>;
@@ -34,6 +34,30 @@ export async function openPreparationStep(page: Container, title: PreparationSte
  */
 export function openStepContent(page: Container, title: PreparationStep) {
   return page.getByRole("region", new RegExp(`${title}$`));
+}
+
+const CONFIRMATIONS: Record<PreparationStep, readonly RegExp[]> = {
+  "Mes documents": [/^Je confirme les documents et les pages à analyser$/],
+  "Ce que je veux mesurer": [/^Je confirme (cet objectif|ces objectifs)$/, /^Je confirme ce périmètre$/],
+  "Points à préciser": [/^Je confirme les conventions de mesure$/],
+  "Vérifier et lancer": [/^Je confirme la destination et la revue des résultats$/],
+};
+
+export async function confirmPreparationStep(page: Container, title: PreparationStep) {
+  await openPreparationStep(page, title);
+  for (const label of CONFIRMATIONS[title]) {
+    await page.getByLabel(label).check();
+  }
+}
+
+export async function validateTakeoffPreparation(page: Container) {
+  const navigation = page.getByRole("navigation", "Étapes de préparation du métré", { exact: true });
+  const options = page.getByRole("button", "Options du métré", { exact: true });
+  await expect.poll(async () => await navigation.isVisible() || await options.isVisible(), { timeout: 30_000 }).toBe(true);
+  if (!(await navigation.isVisible())) await options.click();
+  for (const title of ["Mes documents", "Ce que je veux mesurer", "Points à préciser", "Vérifier et lancer"] as const) {
+    await confirmPreparationStep(page, title);
+  }
 }
 
 /** What each step's « Réglages avancés » holds, to tell them open. */
@@ -89,7 +113,6 @@ export async function openTakeoffOptions(ui: Ui) {
 
 type PreparationInput = {
   sources: string[];
-  /** Dialog only: the page has no confirmation; its launch confirms the preparation. */
   confirm?: boolean;
   objective?: "count" | "measure_length" | "compare_dpgf" | "prepare_purchase" | "extract_quantities";
   unit?: string;
@@ -147,6 +170,7 @@ export async function fillTakeoffPreparation(ui: Ui, input: PreparationInput) {
   await openAdvancedSettings(dialog);
   const reviewer = dialog.getByLabel("Responsable de la revue", { exact: true });
   if (await reviewer.isVisible()) await reviewer.fill("Réviseur ARMY");
+  if (input.confirm !== false) await validateTakeoffPreparation(dialog);
   return dialog;
 }
 

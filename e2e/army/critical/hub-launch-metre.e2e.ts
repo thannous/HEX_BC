@@ -12,7 +12,7 @@ import { localClient } from "../takeoff/native-ui";
 import { buildVectorPlanPdf, CALIBRATION_DIMENSIONS, calibrationDimensionEnd, VECTOR_PLAN } from "../takeoff/vector-plan-fixture";
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openStepContent, openTakeoffPreparation, saveTakeoffPreparation } from "./preparation-support";
+import { confirmPreparationStep, fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openStepContent, openTakeoffPreparation, saveTakeoffPreparation, validateTakeoffPreparation } from "./preparation-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 type PreparationRow = {
@@ -49,11 +49,9 @@ armyTest("HUB01 retained PDF counting preparation persists exclusions and blocks
   const ui = { app, screen, browser, army };
   const { estimate, planSet, file, read, jobs } = await setup(ui, "HUB01");
   try {
-    let dialog = await fillTakeoffPreparation(ui, { sources: [file.file_name] });
+    let dialog = await fillTakeoffPreparation(ui, { sources: [file.file_name], confirm: false });
     const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
-    await expect(launch).toBeEnabled();
-    // No confirmation to tick: the launch confirms the preparation.
-    await expect(dialog.getByRole("checkbox", /^Je confirme/)).toHaveCount(0);
+    await expect(launch).toBeDisabled();
     await openPreparationStep(dialog, "Mes documents");
     await dialog.getByRole("heading", "Plans à lire", { exact: true }).scrollIntoView();
     const documentsScreenshot = await ui.app.screenshot("HUB01-preparation-plans");
@@ -85,6 +83,7 @@ armyTest("HUB01 retained PDF counting preparation persists exclusions and blocks
     await expect(dialog.getByLabel("Version cible", { exact: true })).toHaveValue(estimate.versionId);
     await expect(dialog.getByText("Avec votre forfait ChatGPT", { exact: true })).toBeVisible();
     await expect(dialog.getByText("1 plan · Comptages", { exact: true })).toBeVisible();
+    await validateTakeoffPreparation(dialog);
     await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
     await expect(dialog.getByText(/forfait ChatGPT.*local/i).first()).toBeVisible();
     expect(await jobs.list()).toEqual([]);
@@ -123,7 +122,7 @@ armyTest("PRE06 long inclusions and exclusions remain readable and survive a rel
     boundary: "Fictional long scope, persisted without launching or applying an estimate." });
 });
 
-armyTest("PRE05 dossier defaults are ready to launch in one click and stay unsaved on reopening, without creating an analysis", options, async ({ app, screen, browser, army }) => {
+armyTest("PRE05 dossier defaults stay unsaved and require confirmation of all four steps before launch", options, async ({ app, screen, browser, army }) => {
   const ui = { app, screen, browser, army };
   const { estimate, file, jobs, dialog, client } = await setup(ui, "PRE05");
   const stored = async () => {
@@ -131,14 +130,12 @@ armyTest("PRE05 dossier defaults are ready to launch in one click and stay unsav
     if (result.error) throw new Error(`Owned preparation read failed: ${result.error.code}`);
     return result.data;
   };
-  // Nothing is left to complete: the page opens on its launch step, its advanced settings closed, and nothing asks for a
-  // confirmation: the launch is enabled.
-  await expect(dialog.getByRole("button", /Vérifier et lancer$/)).toHaveAttribute("aria-current", "step");
+  await expect(dialog.getByRole("button", /Mes documents$/)).toHaveAttribute("aria-current", "step");
+  await openPreparationStep(dialog, "Vérifier et lancer");
   await expect(dialog.getByRole("heading", "Réglages IA", { exact: true })).toBeHidden();
-  await expect(dialog.getByRole("checkbox", /^Je confirme/)).toHaveCount(0);
   await expect(dialog.getByText("1 plan · Tout mesurer", { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeEnabled();
-  await expect(dialog.getByRole("list", "Pour lancer le métré", { exact: true })).toHaveCount(0);
+  const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
+  await expect(launch).toBeDisabled();
   await expect(dialog.getByRole("radio", "Standard", { exact: true })).toHaveCount(0);
   await expect(dialog.getByLabel("Fournisseur IA", { exact: true })).toHaveCount(0);
   await openPreparationStep(dialog, "Mes documents");
@@ -146,14 +143,19 @@ armyTest("PRE05 dossier defaults are ready to launch in one click and stay unsav
   await openPreparationStep(dialog, "Ce que je veux mesurer");
   await expect(dialog.getByRole("radio", /^Tout mesurer/)).toBeChecked();
   await expect(dialog.getByText("Périmètre : tous les ouvrages des plans retenus", { exact: true })).toBeVisible();
-  // What the click saves and confirms (level C, ChatGPT, analysis only, every page) is checked by TakeoffPreparationPage.test.tsx;
-  // the click itself by HUB launches. Here: the defaults alone write nothing.
   const before = await stored();
   await ui.browser.reload();
   const reopened = await openTakeoffPreparation(ui);
   await openPreparationStep(reopened, "Ce que je veux mesurer");
   await expect(reopened.getByRole("radio", /^Tout mesurer/)).toBeChecked();
   expect(await stored()).toEqual(before);
+  for (const title of ["Mes documents", "Ce que je veux mesurer", "Points à préciser"] as const) {
+    await confirmPreparationStep(reopened, title);
+    await openPreparationStep(reopened, "Vérifier et lancer");
+    await expect(launch).toBeDisabled();
+  }
+  await confirmPreparationStep(reopened, "Vérifier et lancer");
+  await expect(launch).toBeEnabled();
   expect(await jobs.list()).toEqual([]);
   await recordEvidence(ui.army, "PRE05-dossier-defaults", { estimate, stored: before, screenshot: await ui.app.screenshot("PRE05-dossier-defaults") });
 });
@@ -238,6 +240,7 @@ armyTest("PRE01 geometry requires a usable measurement basis; without a DPGF the
   const missing = dialog.getByRole("list", "Pour lancer le métré", { exact: true });
   // The launch button lives in the last step; what it still waits for stays beside every step.
   const expectLaunch = async (enabled: boolean, back: "Ce que je veux mesurer" | "Vérifier et lancer" = "Ce que je veux mesurer") => {
+    if (enabled) await validateTakeoffPreparation(dialog);
     await openPreparationStep(dialog, "Vérifier et lancer");
     await (enabled ? expect(launch).toBeEnabled() : expect(launch).toBeDisabled());
     await openPreparationStep(dialog, back);
@@ -396,7 +399,7 @@ armyTest("PRE01 geometry requires a usable measurement basis; without a DPGF the
   await saveTakeoffPreparation(ui);
   const saved = await read();
   expect(saved.draft).toMatchObject({
-    objective: ["measure_length", "compare_dpgf"], objective_confirmed: false,
+    objective: ["measure_length", "compare_dpgf"], objective_confirmed: true,
     conventions: { unit: null, unit_mode: "per_item", measurement_basis: "dimensioned" },
   });
   await recordEvidence(ui.army, "PRE01-conditional-prerequisites", {
@@ -427,6 +430,7 @@ armyTest("PRE02 purchase preparation retains unknown losses across reload and ac
   await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeDisabled();
   await openPreparationStep(dialog, "Ce que je veux mesurer");
   await dialog.getByLabel("Pertes (%)", { exact: true }).fill("0");
+  await validateTakeoffPreparation(dialog);
   await saveTakeoffPreparation(ui);
   const persisted = await read();
   expect(persisted.draft.conventions.purchase).toEqual({ deductions: "Aucune déduction", waste_percent: 0, rounding: "Au mètre supérieur", packaging: "Barres de 3 m" });

@@ -89,7 +89,10 @@ export async function confirmAffaireBriefWithTakeoff(input: {
   let replayOnly = false;
   let framingError = "La préparation a changé. Vérifiez à nouveau les objectifs du métré.";
   if (input.framing) {
-    const checked = await readBriefTakeoffFraming(context, input.projectId, input.plans, input.framing.choice);
+    // Older clients can recover the exact receipt without using their former framing to start a new analysis.
+    const checked = input.framing.choice.useSavedPreparation
+      ? await readBriefTakeoffFraming(context, input.projectId, input.plans, input.framing.choice)
+      : { ready: false as const, messages: ["Validez les quatre étapes de préparation avant de lancer le métré."] };
     const calibration = checked.ready ? checked.framing.preparation.conventions.calibration : null;
     const calibrationChanged = calibration?.reference_line && calibration.document_id
       && choice.plans[calibration.document_id]?.sha256 !== calibration.reference_line.source_sha256;
