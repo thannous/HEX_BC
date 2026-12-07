@@ -81,7 +81,9 @@ it("reads only granted files and round-trips the paired screen over real MCP std
     );
     expect(JSON.parse((await pending).result.content[0].text)).toEqual([{ name: "mesures" }]);
     await writeFile(replyFile, "invalid json");
-    expect((await call("mergeone_page_tools")).result.isError).toBe(true);
+    const invalid = (await call("mergeone_page_tools")).result;
+    expect(invalid.isError).toBe(true);
+    expect(invalid.content[0].text).toMatch(/json/i);
     expect(JSON.parse(await readFile(join(pair.directory, "mergeone-owner.json"), "utf8")).client).toBe(
       client,
     );
