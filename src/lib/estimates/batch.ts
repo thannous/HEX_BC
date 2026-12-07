@@ -28,6 +28,8 @@ export {
 const DEFAULT_MAX_BATCH_OPERATIONS = 100;
 const uuid = z.string().uuid();
 export type ExecuteEstimateBatchOptions = {
+  /** Server actions carry the same page lease that HTTP writers convey in their request header. */
+  draftLockSessionId?: string;
   concurrencyToken?: string;
   operationKey?: string;
   dryRun?: boolean;
@@ -200,6 +202,7 @@ export async function executeEstimateBatch(
       tenantId: context.tenantId,
       versionId,
       userId: context.userId,
+      draftLockSessionId: options.draftLockSessionId,
     })
   );
   if (!options.dryRun && operationKey) {

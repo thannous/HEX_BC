@@ -1,10 +1,9 @@
 import { usesPerUnitLabor, type EstimateEngineVersion } from "@/lib/estimates/engine/capabilities";
 import {
   composeDpgfTarget,
-  upgradeDpgfComposition,
   type DpgfContribution,
-  type StoredDpgfComposition,
 } from "@/lib/takeoff/dpgf-composition";
+import { afterGeometryDeductions, storedParts } from "./item-send-contributions";
 import { round4 } from "@/lib/takeoff/dpgf-quantity-policy";
 import { itemSendDiameter, itemSendFolded } from "@/lib/takeoff/item-send-fold";
 import type {
@@ -511,13 +510,6 @@ function sectionPath(item: ItemSendListItem, compartment: ItemSendCompartment, w
   return [...path, { key: `${path.at(-1)!.key}/${compartment.key}`, title: compartment.label }];
 }
 
-/** What a DPGF line holds of earlier takeoffs of the first format (its stored composition), other than this job's. */
-function storedParts(stored: StoredDpgfComposition, jobId: string): DpgfContribution[] {
-  if (stored.version === 2) return stored.contributions.filter((part) => part.job_id !== jobId);
-  if (stored.version === 1) return stored.job_id === jobId ? [] : upgradeDpgfComposition(stored, []).contributions;
-  return [];
-}
-
 /** The policy's gap (composeDpgfTarget): the cumulative gap, printed gaps included, judged against 1 % of the reference. */
 function gapOf(reference: number | null, composed: ReturnType<typeof composeDpgfTarget>): ItemSendGap | null {
   if (reference === null || composed.absolute_gap === null) return null;
@@ -860,12 +852,15 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
       if (unitCode(line.unitCode) !== unit) { identityConflict(); return; }
       const factor = lengthFactor({ unit_code: line.unitCode, description: null });
       const composed = (all: DpgfContribution[]) => composeDpgfTarget(reference, all);
-      const expectedBefore = earlier.all.length > 0 ? roundedMeasure(composed(earlier.all).priced, factor) : reference;
+      const expectedBefore = earlier.all.length > 0
+        ? afterGeometryDeductions(line, roundedMeasure(composed(earlier.all).priced, factor), earlier.all) : reference;
       const typed = expectedBefore === null ? line.quantity !== 0 : !same(line.quantity, expectedBefore);
-      const total = composed([...earlier.kept, { job_id: input.job.id, item_ids: [answer.answerId], quantity: added, protective: 0,
-        printed_gap: 0 }]);
+      const next = [...earlier.kept, ...sendable.map(part => ({ job_id: input.job.id, item_ids: part.observationIds,
+        quantity: part.quantity, protective: 0, printed_gap: 0 }))];
+      const total = composed(next);
       const retainedRaw = round4(total.priced);
-      const retained = round4(roundedMeasure(retainedRaw, factor));
+      const rounded = round4(roundedMeasure(retainedRaw, factor));
+      const retained = afterGeometryDeductions(line, rounded, next);
       let after = retained;
       let keptEntry = false;
       let choice: ItemSendChoice["kind"] | null = resolution;
@@ -889,13 +884,14 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
         }
         choice = picked.kind;
       }
-      if (!writable(after, { reference, entered: typed ? line.quantity : null, measured: total.measured, retained })) return;
+      const entirelyDeducted = rounded > 0 && retained === 0 && after === 0;
+      if (!entirelyDeducted && !writable(after, { reference, entered: typed ? line.quantity : null, measured: total.measured, retained })) return;
       result.targets.push({ ...base, resolution: choice, replaces: earlier.replaces,
         line: { kind, estimateItemId: line.id, title: line.title, expectedUpdatedAt: line.updatedAt, expectedQuantity: line.quantity },
         quantity: { before: line.quantity, reference, entered: typed ? line.quantity : null,
           earlier: round4(earlier.kept.reduce((sum, part) => sum + part.quantity, 0)),
           replaced: round4(earlier.replaces.reduce((sum, part) => sum + part.quantity, 0)), added, measured: total.measured, retained, after,
-          roundedFrom: retained !== retainedRaw ? retainedRaw : null, gap: gapOf(reference, total), keptEntry } });
+          roundedFrom: rounded !== retainedRaw ? retainedRaw : null, gap: gapOf(reference, total), keptEntry } });
     };
 
     /**
@@ -964,7 +960,7 @@ export function planTakeoffItemSend(input: ItemSendInput): ItemSendPlan {
         return null;
       }
       const contribution = (part: EarlierPart): DpgfContribution => ({ job_id: part.jobId,
-        item_ids: [part.answerId ?? part.jobId], quantity: part.quantity, protective: 0, printed_gap: 0 });
+        item_ids: [...part.observationIds], quantity: part.quantity, protective: 0, printed_gap: 0 });
       return { kept: [...stored, ...kept.map(contribution)], all: [...stored, ...parts.map(contribution)],
         replaces: replacesOf(parts.filter(replaced)) };
     };

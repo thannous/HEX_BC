@@ -14,6 +14,7 @@ import {
 
 import { preparePdfDetail } from "./pdf-visible-detail";
 import { PdfPagePreviews } from "./pdf-page-previews";
+import { openPlanPdf } from "@/lib/takeoff/plan-pdf-client";
 
 export type { PdfPageFailure } from "@/lib/takeoff/pdf-page-geometry";
 
@@ -41,6 +42,7 @@ export type PdfPageSource = {
 export type PdfPageGeometry = { viewBox: readonly [number, number, number, number]; rotation: PdfPageRotation; userUnit: number };
 
 export type PdfPageState = {
+  pdfPage?:PDFPageProxy|null;
   /** The page shown, at scale 1, once read from the document loaded for the current source. */
   size: PdfPageSize | null;
   /** The same page's geometry, for a caller that records points on it. */
@@ -67,14 +69,6 @@ function geometryOf(proxy: PDFPageProxy): PdfPageGeometry | null {
   const userUnit = typeof proxy.userUnit === "number" && proxy.userUnit > 0 ? proxy.userUnit : 1;
   if (view.length !== 4 || !view.every(Number.isFinite) || !(view[2]! > view[0]!) || !(view[3]! > view[1]!)) return null;
   return { viewBox: [view[0]!, view[1]!, view[2]!, view[3]!], rotation: normalizePdfRotation(proxy.rotate), userUnit };
-}
-
-async function openPdf(url: string): Promise<PDFDocumentLoadingTask> {
-  const pdfjs = await import("pdfjs-dist");
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
-  const assetRoot = new URL("/assets/pdfjs/", window.location.origin).href;
-  return pdfjs.getDocument({ url, useSystemFonts: true, cMapUrl: `${assetRoot}cmaps/`, cMapPacked: true,
-    standardFontDataUrl: `${assetRoot}standard_fonts/`, wasmUrl: `${assetRoot}wasm/`, iccUrl: `${assetRoot}iccs/` });
 }
 
 function clear(canvas: HTMLCanvasElement | null) {
@@ -146,7 +140,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
           setOpening(false);
           return;
         }
-        task = await openPdf(url);
+        task = await openPlanPdf(url);
         if (!active) {
           void task.destroy().catch(() => undefined);
           return;
@@ -376,5 +370,6 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     failure: sourceFailure?.failure ?? pageFailure?.failure ?? null,
     currentFailure: sourceFailure?.key === key ? sourceFailure.failure : currentPageFailure,
     contentHash: current ? hashDocument : undefined,
+    pdfPage:current?.page??null,
   };
 }

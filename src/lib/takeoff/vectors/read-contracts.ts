@@ -31,6 +31,7 @@ export const takeoffVectorReadingResponseSchema = z.object({
     plan_file_id: z.string().uuid().nullable(),
     source_file_name: z.string().nullable(),
     source_page: z.number().int().positive(),
+    source_sha256: z.string().regex(/^[0-9a-f]{64}$/).optional(),
     reading: VectorPageRecordSchema,
     pipe_trace_sheet: pipeTraceSheetSchema.optional(),
     surface_sheet: surfaceDeductionSheetSchema.optional(),
@@ -39,6 +40,8 @@ export const takeoffVectorReadingResponseSchema = z.object({
       geometry: VectorItemGeometrySchema,
       /** Present only for an included takeoff item the member can read. */
       dxf_label: z.string().optional(),
+      /** An included measured contribution linked to this surface at the current revision. */
+      bound_surface_label: z.string().optional(),
       pipe_trace_excluded: z.literal(true).optional(),
       can_deduct_surface: z.literal(true).optional(),
       surface_scale_usable: z.boolean().optional(),

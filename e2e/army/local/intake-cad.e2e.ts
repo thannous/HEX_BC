@@ -38,6 +38,47 @@ armyTest("CAD07 plots the native presentations of a DXF in tab order", {
   await recordEvidence(army, "CAD07-layouts", { pages: ["RDC","Etage"], widthsMm: [297,420] });
 });
 
+armyTest("CAD08 sépare un PDF mixte et mesure un réseau continu entre deux feuilles", {
+  session:"army",trace:"off",tags:["critical","intake-cad","local"],timeout:180_000,
+}, async({app,screen,browser,army})=>{
+  const ids=await createEstimateViaWizard({app,screen,browser},{projectName:army.runPrefix+"-CAD08",title:"Atelier des feuilles"},army);
+  const pdf=await PDFDocument.create();
+  pdf.addPage([600,450]).drawText("Plan de niveau RDC",{x:30,y:410});
+  pdf.addPage([600,450]).drawText("CCTP - clauses techniques",{x:30,y:410});
+  const file=await browser.evaluate(async({id,bytes})=>{
+    const form=new FormData();form.append("files",new Blob([new Uint8Array(bytes)],{type:"application/pdf"}),"Dossier mixte fictif.pdf");
+    const response=await fetch("/api/affaires/"+id+"/intake/files",{method:"POST",body:form});return (await response.json()).data.files[0].documentId;
+  },{id:ids.projectId,bytes:Array.from(await pdf.save())});
+  await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${file}#intake`);
+  await screen.getByRole("button","Outils des plans").click();
+  const workbench=screen.getByRole("dialog","Outils des plans");
+  await workbench.getByLabel("Opération").selectOption({value:"parts"});
+  await workbench.getByRole("button","Lire et proposer les pièces").click();
+  await expect(workbench.getByLabel("Page 1",{exact:true})).toHaveValue("plans");
+  await expect(workbench.getByLabel("Page 2",{exact:true})).toHaveValue("cctp");
+  await workbench.getByRole("button","Séparer le document").click();
+  const split=await browser.waitForDownload(()=>workbench.getByRole("button",/plans-p1-1\.pdf/).click());
+  const part=await PDFDocument.load(await readFile(await resolveDownload(split)));
+  expect(part.getPageCount()).toBe(1);expect(part.getKeywords()).toContain("MergeOneSplit");
+  await workbench.getByLabel("Opération").selectOption({value:"assembly"});
+  await workbench.getByRole("button","Charger les feuilles").click();
+  for(let side=0;side<2;side++)for(const [x,y] of [[10,10],[80,10],[50,60]]){
+    await workbench.getByLabel("X (%)",{exact:true}).nth(side).fill(String(x));
+    await workbench.getByLabel("Y (%)",{exact:true}).nth(side).fill(String(y));
+    await workbench.getByRole("button","Placer le repère",{exact:true}).nth(side).click();
+  }
+  await workbench.getByLabel("Échelle de la première feuille · 1 /").fill("100");
+  await workbench.getByRole("button","Vérifier et assembler").click();
+  const surface=workbench.getByRole("region","Réseau assemblé");
+  for(const [x,y] of [[10,50],[60,50]]){
+    await surface.getByLabel("X (%)").fill(String(x));await surface.getByLabel("Y (%)").fill(String(y));
+    await surface.getByRole("button","Ajouter un sommet").click();
+  }
+  await expect(surface).toContainText(/10[,.]583/);
+  const network=await browser.waitForDownload(()=>surface.getByRole("button","Télécharger le réseau").click());
+  expect((await PDFDocument.load(await readFile(await resolveDownload(network)))).getPageCount()).toBe(1);
+});
+
 armyTest("CAD06 imports the chosen Dalux plan with its export path, version and separate drawing revision", {
   session: "army", trace: "off", tags: ["critical", "intake-cad", "local"], timeout: 180_000,
 }, async ({ app, screen, browser, army }) => {

@@ -3,6 +3,7 @@ import "server-only";
 import type { RevisionChange } from "@/lib/takeoff/contribution-revision-contracts";
 import { revisionAdditionAnswers } from "@/lib/takeoff/contribution-revision-planning";
 import { createHash } from "node:crypto";
+import { z } from "zod";
 
 import { readTenantCalcPolicy } from "@/lib/estimates/calc-policy-server";
 import { prepareCanonicalEstimateCreation } from "@/lib/estimates/canonical-creation";
@@ -222,6 +223,13 @@ async function readDraft(ctx: Context, service: Service, projectId: string, vers
     .eq("tenant_id", ctx.tenantId).eq("version_id", versionId), { pageSize: 1000 });
   if (error) failed(error as { message?: string }, "Impossible de lire le brouillon de devis.", jobId);
   const rows = (data ?? []) as unknown as DraftRow[];
+  const { data: offsets, error: offsetError } = await readAllRows(
+    () => service.rpc("takeoff_geometry_price_offsets", {p_tenant:ctx.tenantId, p_version:versionId}, {count:"exact"}),
+    {primaryKey:"line_id"});
+  if (offsetError) failed(offsetError, "Impossible de relire les déductions du devis.", jobId);
+  const deductions = new Map((offsets ?? []).map(row => [row.line_id, z.array(z.object({
+    job:z.uuid(), source:z.uuid(), observation:z.uuid().nullable(), quantity:z.number().positive(),
+  })).parse(row.deductions)]));
   const proven = new Map((await readLineage(service, ctx.tenantId, versionId, jobId)).map((row) => [row.estimate_item_id, row]));
   const mappedIds = [...new Set(rows.flatMap((row) => (row.item_type === "line" && row.source_provider === "dpgf" && row.mapped_row_id
     && (row.dpgf_source_quantity === undefined || row.dpgf_source_quantity === null) ? [row.mapped_row_id] : [])))];
@@ -235,6 +243,7 @@ async function readDraft(ctx: Context, service: Service, projectId: string, vers
     return {
       id: row.id, parentId: row.parent_id, title: row.title, unitCode: row.unit_code, pricingStatus: row.pricing_status,
       quantity: Number(row.quantity ?? 0), updatedAt: row.updated_at,
+      geometryDeductions: deductions.get(row.id),
       dpgf: row.source_provider === "dpgf" ? {
         importId: lineageRow?.import_id ?? null,
         metadataImportId: row.import_id,

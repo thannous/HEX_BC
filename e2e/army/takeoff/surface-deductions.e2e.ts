@@ -1,18 +1,21 @@
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 
 import type { SurfaceDeductionReport } from "@/lib/takeoff/surface-deduction-contracts";
+import type { RevisionPreview, RevisionVersion } from "@/lib/takeoff/contribution-revision-contracts";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 import type { VectorItemRecord, VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 
-import { apiRequest, recordEvidence } from "../critical/fixtures";
+import { apiRequest, recordEvidence, resolveDownload } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
+import { lockVersion, releaseVersion } from "../local/engine-v3-editor-support";
 import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
-import { seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
+import { acceptOnPlan, seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
 
 const W = 1190.55;
 const H = 841.89;
@@ -533,6 +536,258 @@ describe("Déductions de surface sur le plan", () => {
       report: [{ reason: "Trémie", inside: 4, deducted: 4 }, { reason: "Réservation technique", inside: 3, deducted: 2 }],
       journeyMs, reportGuardMs, exclusionGuardMs, revisionGuardMs, totalHtCents: 470000, corrected, persistedNet: Number(savedNet[0]), linkedReview, removeReservationThenOpening: [96, 100], removeOpeningThenReservation: [97, 100], target,
     });
+
+  });
+
+  test(
+    "PRIX-SOL-NET déduit le sol envoyé et conserve la déduction au prochain plan",
+    {
+      session: "army",
+      tags: ["critical", "local"],
+      timeout: 180_000,
+    },
+    async ({ ui }) => {
+      const { app, army, browser, screen } = ui;
+      const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "PRIXNET" });
+      const label = "Sol fictif",
+        first = "Plancher-RDC.pdf",
+        second = "Plancher-Etage.pdf";
+      const pdf = await fictionalSheet("B"),
+        target = readVectorSurface(first, pdf, 7, label);
+      const seeded = await seedItemSendAffaire(owner, {
+        name: army.runPrefix + "-Déduction",
+        labels: [label],
+        dpgfLabels: [label],
+        unit: "m2",
+        plans: [
+          { name: first, pdf, measures: { [label]: { quantity: 100, page: 7 } }, vectorSurfaces: [target] },
+          { name: second, measures: { [label]: { quantity: 7, page: 2 } } },
+        ],
+      });
+      const [ground, upper] = seeded.plans,
+        item = seeded.items[label];
+      const quote = await seedRetainDestination(seeded.projectId, item, owner.tenantId, owner.userId, 0, {
+        label,
+        unit: "m2",
+        pu: 5000,
+        initialQuantity: 0,
+        saleCoefficientFo: 1,
+      });
+      const [pair] = await querySql(
+        `select answer_id,takeoff_item_id from public.takeoff_item_answer_observations where job_id=${text(ground.jobId)} and role='contribution';`,
+      );
+      const [answerId, sourceId] = pair.split("|");
+      await app.open("/dashboard");
+      const endpoint = `/api/takeoff/jobs/${ground.jobId}/surface-deductions`;
+      const geometry = { item_id: target.vectorId, page_id: target.pageId };
+      const saved = await apiRequest<{ data: { report: SurfaceDeductionReport } }>(browser, "POST", endpoint, {
+        ...geometry,
+        action: "save",
+        intent: randomUUID(),
+        revision: 0,
+        zone: {
+          id: randomUUID(),
+          reason: "Trémie",
+          outline: [
+            [2, 2],
+            [5, 2],
+            [5, 4],
+            [2, 4],
+          ],
+        },
+      });
+      expect(saved.body.data.report.net_m2).toBe(94);
+      const bound = await apiRequest(browser, "POST", endpoint, {
+        ...geometry,
+        action: "link_net",
+        revision: 1,
+        answer_id: answerId,
+        contribution_id: sourceId,
+      });
+      expect(bound.body).toMatchObject({ ok: true, data: { action: "linked" } });
+      const takeoffHref = `/dashboard/affaires/${seeded.projectId}/takeoff`;
+      const heldPrice = () =>
+        querySql(`select quantity,line_total_ht_cents from public.estimate_items where id=${text(quote.line)};`);
+      const sendPlan = async (name: string, after: number) => {
+        await app.open(takeoffHref);
+        await waitForHydration(browser);
+        await screen.getByRole("button", `Envoyer ce plan au devis : « ${name} »`, { exact: true }).click();
+        const dialog = screen.getByRole("dialog", `Envoyer le plan « ${name} » au devis`, { exact: true });
+        const send = dialog.getByRole("button", /^Envoyer \d+ postes? dans /);
+        await expect(dialog.getByTestId(`item-send-line-${item}-dpgf`)).toContainText(new RegExp(after + " m[²2]"));
+        const gap = dialog.getByRole("checkbox", /vérifié le rapprochement/);
+        if (await gap.count()) await gap.check();
+        await send.click();
+        await expect(browser).toHaveURL(new RegExp("/dashboard/estimates/" + quote.version + "/edit"));
+      };
+      await acceptOnPlan(owner, seeded.projectId, ground, [item]);
+      await acceptOnPlan(owner, seeded.projectId, upper, [item]);
+      await sendPlan(first, 94);
+      await app.open(takeoffHref + "/" + ground.jobId + "/review/targeted?surface=" + target.vectorId);
+      await waitForHydration(browser);
+      await screen.getByRole("button", "Exploiter les tracés", { exact: true }).click();
+      const pricing = screen.getByRole("dialog", "Exploiter les tracés du métré");
+      const current = await apiRequest<{ data: TakeoffVectorReadingResponse }>(browser, "GET", `/api/takeoff/jobs/${ground.jobId}/vector-pages`);
+      const retained = current.body.data.pages.find((page) => page.id === target.pageId)?.items.find((entry) => entry.takeoff_item_id === target.vectorId);
+      expect(retained?.bound_surface_label).toBe(label);
+      expect(retained?.dxf_label).toBeUndefined();
+      await pricing.getByLabel("Tracé retenu").selectOption({ value: target.vectorId });
+      await pricing.getByLabel("Hauteur ou épaisseur (m)").fill("0.3");
+      await pricing.getByRole("button", "Afficher cet ouvrage en 3D").click();
+      await expect(pricing.getByRole("img", "Projection 3D des ouvrages mesurés")).toBeVisible();
+      const metreFile = await browser.waitForDownload(() => pricing.getByRole("button", "Exporter le métré pour un agent du poste").click());
+      const metre = JSON.parse(await readFile(await resolveDownload(metreFile), "utf8"));
+      expect(metre.data.items.find((entry: { id: string }) => entry.id === target.vectorId)).toMatchObject({ label, area_m2: 94 });
+      await pricing.getByLabel("Outil", { exact: true }).selectOption({ value: "commande" });
+      await pricing.getByLabel("Surface nette", { exact: true }).selectOption({ value: target.vectorId });
+      const calculate = pricing.getByRole("button", "Calculer les quantités");
+      const exportOrder = pricing.getByRole("button", "Exporter le quantitatif de commande");
+      await calculate.click();
+      await expect(exportOrder).toBeVisible();
+      await pricing.getByLabel("Largeur (mm)").fill("500");
+      await expect(exportOrder).toHaveCount(0);
+      await calculate.click();
+      const orderFile = await browser.waitForDownload(() => exportOrder.click());
+      const order = JSON.parse(await readFile(await resolveDownload(orderFile), "utf8"));
+      expect(order).toMatchObject({ kind: "commande-sol", data: { trace: target.vectorId, parameters: { w: "500" }, result: { netArea: 94 } } });
+      await pricing.getByLabel("Ouvrage", { exact: true }).selectOption({ value: "terre" });
+      await expect(exportOrder).toHaveCount(0);
+      await pricing.getByLabel("Outil", { exact: true }).selectOption({ value: "prix" });
+      await pricing.getByLabel("Poste mesuré").selectOption({ value: target.vectorId });
+      await expect(pricing.getByLabel("Tracé ou zone")).toContainText("94 m²");
+      await pricing.getByRole("button", "Charger les devis de l’affaire").click();
+      await pricing.getByLabel("Affectation", { exact: true }).selectOption({ value: "deduction" });
+      await pricing.getByLabel("Brouillon", { exact: true }).selectOption({ value: quote.version });
+      await pricing.getByLabel("Ligne de base liée au tracé").selectOption({ value: quote.line });
+      await pricing.getByLabel("Libellé au devis").fill("Sol net fictif");
+      await pricing.getByRole("button", "Simuler dans le devis").click();
+      const confirmPrice = pricing.getByRole("button", "Confirmer l’affectation du tracé");
+      await expect(confirmPrice).toBeVisible();
+      expect(await heldPrice()).toEqual(["94.000|470000"]);
+      await confirmPrice.click();
+      await expect(pricing.getByText("Affectation enregistrée dans le devis.")).toBeVisible();
+      expect(await heldPrice()).toEqual(["0.000|0"]);
+      const booked =
+        await querySql(`select geometry_id,contribution_id,quantity from takeoff_internal.geometry_price_allocations
+      where version_id=${text(quote.version)} and base_line_id=${text(quote.line)};`);
+      expect(booked).toHaveLength(1);
+      const [geometryId, contributionId, amount] = booked[0].split("|");
+      expect([geometryId, contributionId, Number(amount)]).toEqual([target.vectorId, sourceId, 94]);
+      await sendPlan(second, 7);
+      expect(await heldPrice()).toEqual(["7.000|35000"]);
+      await app.open(takeoffHref);
+      const revision = async <T>(body: unknown) => {
+        const response = await apiRequest<{ data: T }>(
+          browser,
+          "POST",
+          `/api/takeoff/jobs/${upper.jobId}/item-send/revision`,
+          body,
+        );
+        expect(response.status, JSON.stringify(response.body)).toBe(200);
+        return response.body.data;
+      };
+      const { versions } = await revision<{ versions: RevisionVersion[] }>({ action: "read", items: [item] });
+      const version = versions.find((v) => v.version_id === quote.version)!;
+      const scope = { version_id: quote.version, receipt_id: version.receipt_id },
+        held = version.items[0];
+      await revision({
+        action: "choose",
+        ...scope,
+        answer_id: held.answer_id,
+        intent_id: randomUUID(),
+        expected: {
+          work_revision: held.work_revision,
+          marks_revision: held.sources.marks_revision,
+          answer_revision: held.answer_revision,
+          plan_entry_revision: held.sources.plan_entry_revision,
+        },
+        choice: { source: "withdraw", reason: "out_of_scope" },
+      });
+      const { preview } = await revision<{ preview: RevisionPreview }>({
+        action: "preview",
+        ...scope,
+        choices: {},
+      });
+      expect(preview.blockers).toEqual([]);
+      expect(preview.actions).toEqual([
+        expect.objectContaining({ estimate_item_id: quote.line, quantity_before: 7, quantity_after: 0 }),
+      ]);
+      await lockVersion(browser, quote.version);
+      try {
+        await revision({ action: "confirm", ...scope, choices: {}, intent_id: randomUUID(), digest: preview.digest });
+      } finally {
+        await releaseVersion(browser, quote.version);
+      }
+      expect(await heldPrice()).toEqual(["0.000|0"]);
+      await recordEvidence(army, "deduction-sol-net", {
+        gross: 100,
+        net: 94,
+        beforeHT: 470000,
+        deductedHT: 0,
+        nextQuantity: 7,
+        nextHT: 35000,
+        withdrawalHT: 0,
+      });
+    },
+  );
+
+  test("PLAN-INDICE-SURFACE reporte le contour lié à 94 m² et relit son exclusion au clic", {
+    session: "army", tags: ["critical", "local"], timeout: 180_000,
+  }, async ({ ui }) => {
+    const { app, army, browser } = ui;
+    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "INDNET" });
+    const label = "Sol fictif";
+    async function drawing(index: string) {
+      const pdf = await PDFDocument.create();
+      const p = pdf.addPage([W, H]);
+      p.drawRectangle({ x: PT_PER_M, y: H - 11 * PT_PER_M, width: 10 * PT_PER_M, height: 10 * PT_PER_M,
+        borderColor: rgb(0, 0, 0), borderWidth: 0.75 });
+      p.drawText("Sol fictif 100 m²", { x: 3 * PT_PER_M, y: H - 5 * PT_PER_M, size: 12 });
+      for (const [i, line] of ["N° de plan : P-101", "Indice : " + index, "Echelle 1/50", "Format A3"].entries())
+        p.drawText(line, { x: 950, y: 100 - 18 * i, size: 10 });
+      return Buffer.from(await pdf.save());
+    }
+    const pdf = await drawing("A");
+    const source = readVectorSurface(planA, pdf, 1, label);
+    const fixture = await seedItemSendAffaire(owner, {
+      name: army.runPrefix + "-Report net", labels: [label], unit: "m2", pages: [1],
+      plans: [{ name: planA, revision: "A", pdf, pageCount: 1, intakePiece: true,
+        measures: { [label]: { quantity: 100, page: 1 } }, vectorSurfaces: [source] }],
+    });
+    const [plan] = fixture.plans;
+    const [ids] = await querySql(`select answer_id, takeoff_item_id from public.takeoff_item_answer_observations where job_id=${text(plan.jobId)} and role='contribution';`);
+    const [answerId, lineId] = ids.split("|");
+    const dossier = `/dashboard/affaires/${fixture.projectId}?view=dossier`;
+    // Measure against the attested copy before opening the dossier and reconciling its new revision.
+    await app.open("/dashboard");
+    const endpoint = `/api/takeoff/jobs/${plan.jobId}/surface-deductions`;
+    const geometry = { item_id: source.vectorId, page_id: source.pageId };
+    const write = await apiRequest<{data:{report: SurfaceDeductionReport}}>(browser, "POST", endpoint, { ...geometry, action: "save", intent: randomUUID(), revision: 0,
+      zone: { id: randomUUID(), reason: "Trémie fictive", outline: [[2,2],[5,2],[5,4],[2,4]] } });
+    expect(write.status).toBe(200);
+    expect(write.body.data.report).toMatchObject({ net_m2: 94, revision: 1 });
+    const link = await apiRequest(browser, "POST", endpoint, {
+      ...geometry, action: "link_net", revision: 1, answer_id: answerId, contribution_id: lineId,
+    });
+    expect(link.body).toMatchObject({ ok: true, data: { action: "linked" } });
+    const upload = await ui.request.post(`/api/affaires/${fixture.projectId}/intake/files`, {
+      multipart: { files: { name: planB, mimeType: "application/pdf", buffer: await drawing("B") } },
+    });
+    expect(upload.status()).toBe(201);
+    await app.open(dossier);
+    const compare = ui.getByRole("button", { name: "Comparer les indices", exact: true });
+    const prepare = ui.getByRole("button", { name: "Confirmer le calage et préparer le report du métré" });
+    await compare.click();
+    await prepare.click();
+    await expect(ui.getByText("1 contribution(s) reportée(s) · 0 à revoir à la résolution comparée.")).toBeVisible();
+    await expect(ui.getByText("Sol fictif · 94 m2 · Tracé reporté")).toBeVisible();
+    await ui.keyboard.press("Escape");
+    await compare.click();
+    await expect(prepare).toBeVisible();
+    await querySql(`update public.takeoff_items set is_excluded=true, exclusion_reason='Exclusion du cas témoin' where id=${text(lineId)};`);
+    await prepare.click();
+    await expect(ui.getByText("0 contribution(s) reportée(s) · 1 à revoir à la résolution comparée.")).toBeVisible();
+    await recordEvidence(army, "PLAN-INDICE-SURFACE", { gross: 100, net: 94, excludedAfterOpening: true });
   });
 
   test("garde le bilan à revoir du sol touché et laisse la déduction voisine modifiable", {

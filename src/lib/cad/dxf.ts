@@ -32,7 +32,7 @@ const BINARY_SENTINEL = "AutoCAD Binary DXF";
 const DIMENSION_KIND = 9;
 
 type Item =
-  | { item: "path"; layer: number; color: number; kind: number; flags: number; points: number[]; length: number; area: number }
+  | { item: "path"; layer: number; color: number; kind: number; flags: number; points: number[]; length: number; area: number; pattern?:string }
   | { item: "text"; text: RawText }
   | { item: "insert"; insert: RawInsert }
   | { item: "dimension"; dimension: RawDimension };
@@ -85,6 +85,7 @@ export function readDxf(bytes: Uint8Array, options: { limits?: Partial<CadLimits
 
   /** Points kept in block definitions, and references expanded, dimensions and dead ends included. */
   let pathCount = 0, pointCount = 0, definedPoints = 0, expansions = 0;
+  const hatchPatterns:Record<number,string>={};
   let pLayer = new Int32Array(256), pGate = new Int32Array(256), pBlock = new Int32Array(256), pColor = new Uint32Array(256);
   let pKind = new Uint8Array(256), pFlags = new Uint8Array(256), pStart = new Uint32Array(256), pSize = new Uint32Array(256);
   let pLength = new Float64Array(256), pArea = new Float64Array(256), coords = new Float64Array(4096);
@@ -132,7 +133,7 @@ export function readDxf(bytes: Uint8Array, options: { limits?: Partial<CadLimits
   const tint = (color: number, layer: number, context: Context): number => (color === BYLAYER ? layers[layer].color : color === BYBLOCK ? context.color : color);
   const layerIn = (layer: number, context: Context): number => (layer === 0 && context.layer0 >= 0 ? context.layer0 : layer);
 
-  function emitPath(context: Context, layer: number, color: number, kind: number, flags: number, source: ArrayLike<number>, length: number, area: number): void {
+  function emitPath(context: Context, layer: number, color: number, kind: number, flags: number, source: ArrayLike<number>, length: number, area: number, pattern?:string): void {
     if (stopped) return;
     const size = source.length >> 1;
     if (pointCount + size > limits.maxPoints) { stop("limit_points"); return; }
@@ -158,6 +159,7 @@ export function readDxf(bytes: Uint8Array, options: { limits?: Partial<CadLimits
     pLayer[pathCount] = effective; pGate[pathCount] = context.gate; pBlock[pathCount] = context.block;
     pColor[pathCount] = tint(color, effective, context);
     pKind[pathCount] = context.dimension ? DIMENSION_KIND : kind; pFlags[pathCount] = flags;
+    if(pattern && !context.dimension)hatchPatterns[pathCount]=pattern;
     pStart[pathCount] = pointCount; pSize[pathCount] = size;
     // A similarity scales the exact length; a stretch leaves only the points to measure.
     pLength[pathCount] = same ? length : context.scale !== null ? length * context.scale : chainLength(coords.subarray(at, at + 2 * size), (flags & 1) === 1);
@@ -208,7 +210,7 @@ export function readDxf(bytes: Uint8Array, options: { limits?: Partial<CadLimits
   function replay(def: BlockDef, context: Context, parent: number): void {
     for (const item of def.items) {
       if (stopped) return;
-      if (item.item === "path") emitPath(context, item.layer, item.color, item.kind, item.flags, item.points, item.length, item.area);
+      if (item.item === "path") emitPath(context, item.layer, item.color, item.kind, item.flags, item.points, item.length, item.area,item.pattern);
       else if (item.item === "text") emitText(context, item.text);
       else if (item.item === "insert") expandInsert(context, item.insert, parent);
       else expandDimension(context, item.dimension, parent);
@@ -286,7 +288,7 @@ export function readDxf(bytes: Uint8Array, options: { limits?: Partial<CadLimits
   };
   const modelReader = new EntityReader({
     ...shared,
-    path: (layer, color, kind, flags, points, length, area) => emitPath(ROOT, layer, color, kind, flags, points, length, area),
+    path: (layer, color, kind, flags, points, length, area,pattern) => emitPath(ROOT, layer, color, kind, flags, points, length, area,pattern),
     room: () => limits.maxPoints - pointCount,
     overflow: () => stop("limit_points"),
     text: (text) => emitText(ROOT, text),
@@ -300,11 +302,11 @@ export function readDxf(bytes: Uint8Array, options: { limits?: Partial<CadLimits
   const blockReader = new EntityReader({
     ...shared,
     // A definition holds no more points than a drawing: what does not fit is left out, and the reading goes on.
-    path: (layer, color, kind, flags, points, length, area) => {
+    path: (layer, color, kind, flags, points, length, area,pattern) => {
       const size = points.length >> 1;
       if (definedPoints + size > limits.maxPoints) { partial("limit_points"); return; }
       definedPoints += size;
-      open?.items.push({ item: "path", layer, color, kind, flags, points, length, area });
+      open?.items.push({ item: "path", layer, color, kind, flags, points, length, area,pattern });
     },
     room: () => limits.maxPoints - definedPoints,
     overflow: () => partial("limit_points"),
@@ -412,6 +414,7 @@ export function readDxf(bytes: Uint8Array, options: { limits?: Partial<CadLimits
   return {
     format: "dxf", version: header.version, units: header.units, layers, blocks, gates,
     ...(layouts.length && { layouts }),
+    ...(Object.keys(hatchPatterns).length>0 && {hatchPatterns}),
     paths: {
       count: pathCount, layer: pLayer.slice(0, pathCount), gate: pGate.slice(0, pathCount), block: pBlock.slice(0, pathCount),
       color: pColor.slice(0, pathCount), kind: pKind.slice(0, pathCount), flags: pFlags.slice(0, pathCount), start: pStart.slice(0, pathCount),
