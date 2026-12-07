@@ -1,6 +1,6 @@
 "use client";
 
-import { MenuIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { MenuIcon, SearchIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
@@ -35,11 +35,11 @@ function cssDuration(element: Element, name: string) {
 
 /**
  * The application's rail: the one home of what the shell offers on every page. One element, laid out by CSS: from
- * 64rem a narrow card on the left (the « M », « Nouvelle affaire » and the search, one icon per space, and at its foot
+ * 64rem a narrow card on the left (the menu button and the search, one icon per space, and at its foot
  * the analyses, the assistant, the account and the sign-out); under 64rem a bar along the bottom edge (the mark and
  * the wordmark leading home, the search, the analyses, the assistant and the « Menu » holding the rest).
  *
- * From 64rem the « M » opens the full menu over the page, the wordmark beside it and each control's label beside its
+ * From 64rem the menu button opens the full menu over the page, the wordmark beside it and each control's label beside its
  * icon: a press on it (a mouse, a finger, a pencil, Enter or Space) pins it open; a mouse that moves onto the rail and
  * rests there, or Tab (Shift+Tab) bringing the focus into it, open it while they stay. A pointer that was already
  * resting there when the page rendered opens nothing until it moves, and a press on one of the rail's controls (the
@@ -57,7 +57,6 @@ export function AppRail({
   pathname,
   activeKey,
   folded,
-  newAffaireHref,
   search,
   analyses,
   assistantTarget,
@@ -70,7 +69,6 @@ export function AppRail({
   activeKey: string | null;
   /** The left columns are folded: from 64rem the rail is out of the screen and of the accessibility tree. */
   folded: boolean;
-  newAffaireHref: string | null;
   search: { shortcut: string; onOpen: () => void };
   analyses?: ReactNode;
   /** Where the assistant lays its entry (dock-context.ts). */
@@ -271,12 +269,6 @@ export function AppRail({
 
         <div id={APP_RAIL_MENU_ID} className={styles.railMenu}>
           <div className={cn(styles.railGroup, styles.railTools)}>
-            {newAffaireHref ? (
-              <Link href={newAffaireHref} prefetch={false} className={cn(styles.railItem, styles.wideOnly)}>
-                <PlusIcon strokeWidth={1.75} aria-hidden="true" />
-                <span className={styles.railLabel}>Nouvelle affaire</span>
-              </Link>
-            ) : null}
             <Button variant="ghost" className={styles.action} aria-keyshortcuts="Control+K Meta+K" onClick={search.onOpen}>
               <SearchIcon strokeWidth={1.75} aria-hidden="true" />
               <span className={styles.railLabel}>Recherche rapide</span>

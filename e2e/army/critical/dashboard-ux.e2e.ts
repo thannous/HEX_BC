@@ -123,7 +123,8 @@ armyTest("UX30 without a header, every space, the account, the new affaire and t
   await expect(shell.getByRole("navigation", "Navigation globale", { exact: true })).toBeVisible();
   const spaceLinks = await spaces();
   expect(spaceLinks.length).toBeGreaterThan(1);
-  await expect(shell.getByRole("link", "Nouvelle affaire", { exact: true })).toHaveAttribute("href", "/dashboard/affaires/new");
+  // « Nouvelle affaire » is the affaires list's own action, not the shell's.
+  await expect(shell.getByRole("link", "Nouvelle affaire", { exact: true })).toHaveCount(0);
   await expect(screen.getByRole("contentinfo").getByText("MergeOne", { exact: true })).toBeVisible();
   await expect(shell.getByRole("button", "Ouvrir le menu principal", { exact: true })).toBeHidden();
   // A mouse resting on the rail opens the full menu: the wordmark beside the « M », the labels beside the icons, over
@@ -236,8 +237,10 @@ armyTest("UX30 without a header, every space, the account, the new affaire and t
   await pageTrail.getByRole("link", projectName, { exact: true }).click();
   await expect(browser).toHaveURL(affaire);
   await opener.click();
-  await expect(menu.getByRole("link", "Nouvelle affaire", { exact: true })).toHaveAttribute("href", "/dashboard/affaires/new");
+  await expect(menu.getByRole("link", "Nouvelle affaire", { exact: true })).toHaveCount(0);
   await menu.getByRole("link", "Toutes les affaires", { exact: true }).click();
   await expect(browser).toHaveURL("/dashboard/affaires");
+  await expect(screen.getByRole("region", "Liste des affaires", { exact: true }).getByRole("link", "Nouvelle affaire", { exact: true }))
+    .toHaveAttribute("href", "/dashboard/affaires/new");
   await recordEvidence(army, "UX30-shell-without-header", { spaces: spaceLinks, railFrom, sidebarFrom });
 });

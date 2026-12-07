@@ -40,7 +40,6 @@ import { activeDashboardNavItem, isDashboardNavPage } from "@/lib/navigation/das
 import { hasOwnNavigationRoute, isPlanViewerRoute, isProductionWorkspaceRoute, isToolWorkspaceRoute } from "@/lib/navigation/dashboard-navigation-mode";
 import { cn } from "@/lib/utils";
 import type { PageNavigation } from "@/components/shell/page-navigation";
-import { PlusIcon } from "lucide-react";
 
 import styles from "./DashboardShell.module.css";
 
@@ -108,9 +107,7 @@ function openCommandPalette() {
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }));
 }
 
-const NEW_AFFAIRE_HREF = "/dashboard/affaires/new";
-// These pages carry « Nouvelle affaire » as their own main action: the rail and the « Menu » do not repeat it there.
-const PAGES_OFFERING_NEW_AFFAIRE = new Set(["/dashboard", "/dashboard/affaires", NEW_AFFAIRE_HREF]);
+// The shell holds what every page offers; a page's own actions (« Nouvelle affaire » on the affaires list) stay on it.
 
 function buildInitials(value: string) {
   const trimmed = value.trim();
@@ -295,7 +292,6 @@ export function DashboardShell({
       </PageStatusProvider>
     </PageTrailProvider>
   );
-  const canCreateAffaire = (tenantRole === "admin" || tenantRole === "engineer") && !PAGES_OFFERING_NEW_AFFAIRE.has(pathname);
   // Read from the route and the member's choice alone, never from the window: the server renders what hydrates. Under
   // 64rem the stylesheet ignores the fold (the rail is the bottom bar and stays, the sidebar is in the « Menu »).
   const startsFolded = isToolWorkspace || isProductionWorkspace || isPlanViewerRoute(pathname);
@@ -405,13 +401,6 @@ export function DashboardShell({
           </Button>
         </div>
         <div className="grid min-h-0 gap-2 overflow-y-auto">
-          {canCreateAffaire ? (
-            <Link href={NEW_AFFAIRE_HREF} prefetch={false} className={cn(buttonVariants({ variant: "ghost" }), styles.menuItem)}
-              onClick={() => closeMenu(false)}>
-              <PlusIcon strokeWidth={1.75} aria-hidden="true" />
-              <span>Nouvelle affaire</span>
-            </Link>
-          ) : null}
           {/* A member without a role in the organisation has no space: the menu still holds the account. */}
           {hasPageNavigation || navGroups.length > 0 ? (
             <nav aria-label="Menu principal">
@@ -464,7 +453,6 @@ export function DashboardShell({
           pathname={pathname}
           activeKey={activeGroup?.key ?? null}
           folded={columnsFolded}
-          newAffaireHref={canCreateAffaire ? NEW_AFFAIRE_HREF : null}
           search={{ shortcut: isApplePlatform ? "⌘K" : "Ctrl K", onOpen: openCommandPalette }}
           analyses={profile && tenantId && tenantRole ? (
             <DeferredAnalysisProgress key={`${tenantId}:${profile.id}`} tenantId={tenantId} userId={profile.id}

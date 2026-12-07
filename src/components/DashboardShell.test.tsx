@@ -162,7 +162,7 @@ describe("the shell without a header", () => {
     await user.click(opener);
     const menu = await screen.findByRole("dialog", { name: "MergeOne — Menu" });
     expect(within(menu).getByRole("button", { name: "Fermer le menu" })).toHaveFocus();
-    expect(within(menu).getByRole("link", { name: "Nouvelle affaire" })).toHaveAttribute("href", "/dashboard/affaires/new");
+    expect(within(menu).queryByRole("link", { name: "Nouvelle affaire" })).not.toBeInTheDocument();
     const affaire = within(menu).getByRole("group", { name: "Navigation de l'affaire" });
     const links = within(affaire).getAllByRole("link");
     expect(links[0]).toHaveAccessibleName("Toutes les affaires");
@@ -182,14 +182,14 @@ describe("the shell without a header", () => {
     expect(opener).toHaveFocus();
   });
 
-  it("puts the account, the spaces and the new affaire in the rail from 64rem, the Menu out of sight", () => {
+  it("puts the account and the spaces in the rail from 64rem, no page action, the Menu out of sight", () => {
     renderShell("/dashboard/estimates/list", SIDEBAR_FROM + 4);
     const rail = screen.getByRole("banner", { name: "MergeOne" });
     expect(within(rail).getByRole("navigation", { name: "Navigation globale" })).toBeVisible();
     // « Accueil » is the first space: the « M » opens the menu rather than leading home.
     expect(within(within(rail).getByRole("navigation", { name: "Navigation globale" })).getAllByRole("link")[0]).toHaveAccessibleName("Accueil");
     expect(within(rail).queryByRole("link", { name: "MergeOne — Accueil" })).not.toBeInTheDocument();
-    expect(within(rail).getByRole("link", { name: "Nouvelle affaire" })).toBeVisible();
+    expect(within(rail).queryByRole("link", { name: "Nouvelle affaire" })).not.toBeInTheDocument();
     expect(within(rail).getByRole("button", { name: "Compte de Camille Fictive, CF" })).toBeVisible();
     expect(within(rail).getByRole("button", { name: "Se déconnecter" })).toBeVisible();
     expect(within(rail).queryByRole("button", { name: "Ouvrir le menu principal" })).not.toBeInTheDocument();
