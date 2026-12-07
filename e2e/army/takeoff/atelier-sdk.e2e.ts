@@ -19,10 +19,13 @@ describe("Atelier TI-772", () => {
     ownEstimate(army, { projectId: fixture.projectId, versionId: fixture.quote.version });
     (army.ownedPlanSets ??= []).push({ tenantId: owner.tenantId, planSetId: fixture.planSetId, projectId: fixture.projectId });
     const initial = [await readOwnedLines(fixture.projectId), await readOwnedVersions(fixture.projectId), await countOwnedReceipts(fixture.projectId)];
-    const sdkEnabled = process.env.MERGEONE_ATELIER_UI_SDK === "1";
+    const sdkEnabled = process.env.MERGEONE_ATELIER_UI_SDK === "1" || process.env.E2E_ARMY_ATELIER_SDK === "1";
     const usePilot = sdkEnabled && process.env.MERGEONE_ATELIER_UI_SDK_TEST_TRANSPORT === "1";
     const useWebMcp = !usePilot && process.env.E2E_ARMY_NATIVE_WEBMCP === "1" &&
       (sdkEnabled || process.env.MERGEONE_ATELIER_WEBMCP === "1");
+    if (process.env.E2E_ARMY_ATELIER_SDK === "1") {
+      expect(useWebMcp, "le parcours ne doit pas retomber sur le transport de test ou les gestes humains").toBe(true);
+    }
     const tableQuery = new URLSearchParams({ posteSection: SDK_LOT, posteGap: "review", posteDecision: "accepted" });
     await app.open(`/dashboard/affaires/${fixture.projectId}/takeoff?${tableQuery}`);
     await waitForHydration(browser);
@@ -78,6 +81,7 @@ describe("Atelier TI-772", () => {
       expect(filtered).toMatchObject({ total: 1, lignes: [{ libelle: SDK_UNRESOLVED }] });
     } else await screen.getByLabel("Quantités", { exact: true }).selectOption({ value: "review" });
     await expect(browser).toHaveURL(/[?&]posteGap=review(?:&|$)/);
+    const filterShot = useWebMcp ? await app.screenshot("ti772-webmcp-ecarts") : null;
     const row = screen.getByRole("row", new RegExp(SDK_UNRESOLVED));
     await expect(row).toContainText("105 m");
     await expect(screen.getByRole("row", new RegExp(SDK_BOUNDARY))).toHaveCount(0);
@@ -110,6 +114,7 @@ describe("Atelier TI-772", () => {
       return false;
     })).toBe(true);
     await expect(canvas).toBeVisible();
+    const proofShot = useWebMcp ? await app.screenshot("ti772-webmcp-preuve") : null;
     const width = () => browser.evaluate(() => document.querySelector('[aria-label="Géométrie mesurée"]')?.getBoundingClientRect().width ?? 0);
     const baseline = await width();
     await screen.getByRole("button", "Zoom avant", { exact: true }).click();
@@ -122,7 +127,32 @@ describe("Atelier TI-772", () => {
     await expect.poll(width).toBeGreaterThan(baseline);
     await expect.poll(width).toBeCloseTo(zoomed, 0);
     expect([await readOwnedLines(fixture.projectId), await readOwnedVersions(fixture.projectId), await countOwnedReceipts(fixture.projectId)]).toEqual(initial);
+    if (useWebMcp) {
+      if (!poste) throw new Error("La première affaire n’a pas émis de référence native.");
+      // The old proof reference is scoped to the former affair. A second owner may
+      // use the tools in their own affair but must never read the first owner's data.
+      const other = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "SDK2" });
+      const second = await seedAtelierSdk(other, "Maison des Tilleuls · Atelier fictif");
+      ownEstimate(army, { projectId: second.projectId, versionId: second.quote.version });
+      (army.ownedPlanSets ??= []).push({ tenantId: other.tenantId, planSetId: second.planSetId, projectId: second.projectId });
+      await app.open(`/dashboard/affaires/${second.projectId}/takeoff`);
+      await waitForHydration(browser);
+      await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
+      await expect.poll(async () => (await browser.webmcp.tools()).some(tool =>
+        tool.name === "ouvrir_preuve_ecart" && tool.description?.includes("Dans la revue de l’affaire"))).toBe(true);
+      const secondFiltered = await browser.webmcp.callTool("filtrer_ecarts_metre", {}) as { lignes?: Array<{ poste: string; libelle: string }>; total?: number };
+      expect(secondFiltered).toMatchObject({ total: 1, lignes: [{ libelle: SDK_UNRESOLVED }] });
+      expect(secondFiltered.lignes?.[0]?.poste).not.toBe(poste);
+      expect(await browser.webmcp.callTool("ouvrir_preuve_ecart", { poste })).toMatchObject({ erreur: expect.any(String) });
+      await app.open(`/dashboard/affaires/${fixture.projectId}/takeoff`);
+      // A refused server route may keep a hidden Next streaming segment. Read
+      // the actual refusal before checking that Chromium exposes no tools.
+      await expect(screen.getByText("Extractions introuvables ou accès non autorise.", { exact: true })).toBeVisible();
+      await expect.poll(async () => (await browser.webmcp.tools()).some(tool =>
+        tool.name === "filtrer_ecarts_metre" || tool.name === "ouvrir_preuve_ecart")).toBe(false);
+    }
     await recordEvidence(army, "ATELIER-SDK01", { transport: usePilot ? "SDK route-local" : useWebMcp ? "WebMCP Chromium natif" : "humain",
-      sheet: 2, baseline, zoomed, quoteUnchanged: true });
+      sheet: 2, baseline, zoomed, quoteUnchanged: true, crossAffaireDenied: useWebMcp, filterShot, proofShot,
+      browser: await browser.evaluate(() => navigator.userAgent) });
   });
 });
