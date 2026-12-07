@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { Pencil } from "lucide-react";
 
@@ -90,6 +90,10 @@ export function AffairePersistedProjectDetails({
     setInternalMode(m);
     onEditingChange?.(m === "edit");
   };
+  const startEditing = () => {
+    setDraftValues(savedValues);
+    setMode("edit");
+  };
   const [savedValues, setSavedValues] =
     useState<AffaireProjectDetailsValues>(initialValues);
   const [draftValues, setDraftValues] =
@@ -98,9 +102,13 @@ export function AffairePersistedProjectDetails({
   const [projectNameError, setProjectNameError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // The server's values replace the saved ones; what is being typed stays (a change of the fiche client saved from its
+  // dialog refreshes the page while the form is open).
+  const editingRef = useRef(mode === "edit");
+  editingRef.current = mode === "edit";
   useEffect(() => {
     setSavedValues(initialValues);
-    setDraftValues(initialValues);
+    if (!editingRef.current) setDraftValues(initialValues);
   }, [initialValues]);
 
   const save = () => {
@@ -117,14 +125,25 @@ export function AffairePersistedProjectDetails({
 
     startTransition(async () => {
       try {
-        const result = await updateAffaireProjectMetadataAction({
+        const answer = await updateAffaireProjectMetadataAction({
           projectId,
           projectName: draftValues.projectName,
           clientName: draftValues.clientName || null,
           reference: draftValues.reference || null,
           siteAddress: draftValues.siteAddress || null,
           ...(draftValues.siteContacts !== undefined ? { siteContacts: contacts.contacts } : {}),
+          // TI-768: the fiche and its interlocutor as the form shows them; no fiche keeps the name as free text.
+          ...(draftValues.customerId !== undefined
+            ? draftValues.customerId
+              ? { customerId: draftValues.customerId, customerContactId: draftValues.customerContactId ?? null }
+              : { customerId: null }
+            : {}),
         });
+        if (!answer.ok) {
+          setErrorMessage(answer.message);
+          return;
+        }
+        const result = answer.value;
 
         const nextValues = {
           projectName: result.projectName,
@@ -132,6 +151,9 @@ export function AffairePersistedProjectDetails({
           reference: result.reference ?? "",
           siteAddress: result.siteAddress ?? "",
           ...(draftValues.siteContacts !== undefined ? { siteContacts: toSiteContactDrafts(result.siteContacts) } : {}),
+          ...(draftValues.customerId !== undefined
+            ? { customerId: result.customerId, customerContactId: result.customerContactId, customerContact: result.customerContact }
+            : {}),
         };
 
         setSavedValues(nextValues);
@@ -140,12 +162,9 @@ export function AffairePersistedProjectDetails({
         setErrorMessage(null);
         setProjectNameError(null);
         toast.success({ title: "Affaire mise à jour" });
-      } catch (error) {
-        setErrorMessage(
-          error instanceof Error
-            ? error.message
-            : "Impossible de mettre à jour l'affaire."
-        );
+      } catch {
+        // The connection was lost: the action's own refusals come back as answers.
+        setErrorMessage("Impossible de mettre à jour l'affaire. Vérifiez la connexion et réessayez.");
       }
     });
   };
@@ -180,7 +199,7 @@ export function AffairePersistedProjectDetails({
       errorMessage={errorMessage}
       footer={mode === "view" ? toolbar : editButtons}
       editHeading={compact ? undefined : savedValues.projectName}
-      onEdit={mode === "view" ? () => setMode("edit") : undefined}
+      onEdit={mode === "view" ? startEditing : undefined}
       onProjectNameChange={(value) => {
         setDraftValues((current) => ({ ...current, projectName: value }));
         if (projectNameError) {
@@ -193,6 +212,12 @@ export function AffairePersistedProjectDetails({
           setErrorMessage(null);
         }
       }}
+      onCustomerChange={savedValues.customerId !== undefined ? (value) => {
+        setDraftValues((current) => ({ ...current, ...value }));
+        if (errorMessage) {
+          setErrorMessage(null);
+        }
+      } : undefined}
       onSiteAddressChange={(value) => {
         setDraftValues((current) => ({ ...current, siteAddress: value }));
       }}
@@ -221,7 +246,7 @@ export function AffairePersistedProjectDetails({
         stage={stage}
         context={headingContext}
         actions={<>
-          <Button className={mode === "edit" ? "invisible" : undefined} variant={headingActions ? "ghost" : "outline"} size="lg" onClick={() => setMode("edit")}>
+          <Button className={mode === "edit" ? "invisible" : undefined} variant={headingActions ? "ghost" : "outline"} size="lg" onClick={startEditing}>
             <Pencil aria-hidden="true" />Modifier la fiche
           </Button>
           {headingActions}

@@ -44,6 +44,24 @@ export type AffaireCustomerContact = {
   email: string | null;
 };
 
+type ContactWords = Pick<AffaireCustomerContact, "firstName" | "lastName" | "jobTitle" | "phone" | "email">;
+
+/** « Prénom Nom » d'un interlocuteur, comme l'offre l'imprime. */
+export function customerContactName(contact: Pick<ContactWords, "firstName" | "lastName">): string {
+  return cleanCustomerText([contact.firstName ?? "", contact.lastName].join(" "));
+}
+
+/** L'interlocuteur tel qu'une liste le propose : « Prénom Nom — Fonction », la fonction quand elle est renseignée. */
+export function customerContactLabel(contact: ContactWords): string {
+  const jobTitle = contact.jobTitle?.trim();
+  return jobTitle ? `${customerContactName(contact)} — ${jobTitle}` : customerContactName(contact);
+}
+
+/** Comment le joindre, sur une ligne : « téléphone · e-mail », ce qui est renseigné ; vide sinon. */
+export function customerContactReach(contact: ContactWords): string {
+  return [contact.phone?.trim(), contact.email?.trim()].filter(Boolean).join(" · ");
+}
+
 /** Un texte rogné, ses suites d'espaces réduites à une espace. */
 export function cleanCustomerText(value: string): string {
   return value.replace(/\s+/g, " ").trim();

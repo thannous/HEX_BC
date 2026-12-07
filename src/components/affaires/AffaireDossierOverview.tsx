@@ -19,6 +19,7 @@ import { AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL, AFFAIRE_INTAKE_DOCUMENT_KIND_LABE
 import { canClassifyDossierDocument, dossierDocumentAiConfidence, dossierDocumentState, type DossierDocument } from "@/lib/affaires/document-triage";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import { AFFAIRE_REGISTER_KIND_LABELS, type AffaireRegisterEntry, type AffaireRegisterSummary } from "@/lib/affaires/register";
+import { customerContactLabel, customerContactReach, type AffaireCustomerContact } from "@/lib/customers/contracts";
 
 import { IntakePlanRevision } from "./IntakePlanRevision";
 import { SupplierDocumentsHint } from "./SupplierDocumentsHint";
@@ -41,9 +42,12 @@ const plural = (count: number, one: string, many: string) => `${count} ${count >
  * The dossier section of the hub: the pieces received as a register table, their classification and state, and
  * beside them the affaire's brief with what remains to decide before the send.
  */
-export function AffaireDossierOverview({ workspace, clientName, registerSummary, registerEntries, isReadOnly, onOpenDocuments, onAddDocuments, onOpenDocument, onReviewBrief, onOpenRegister }: {
+export function AffaireDossierOverview({ workspace, clientName, customerLinked = false, customerContact = null, registerSummary, registerEntries, isReadOnly, onOpenDocuments, onAddDocuments, onOpenDocument, onReviewBrief, onOpenRegister }: {
   workspace: AffaireIntakeWorkspace | null | undefined;
   clientName: string | null;
+  /** TI-768: the client is a fiche client, whose interlocutor (or none) the brief names under it. */
+  customerLinked?: boolean;
+  customerContact?: AffaireCustomerContact | null;
   registerSummary: AffaireRegisterSummary | null | undefined;
   registerEntries: AffaireRegisterEntry[];
   isReadOnly: boolean;
@@ -243,6 +247,15 @@ export function AffaireDossierOverview({ workspace, clientName, registerSummary,
           <DefinitionList items={[
             { term: "Périmètre et lots", value: scope, mono: false },
             { term: "Client", value: clientName || "À confirmer", mono: false, tone: clientName ? "default" : "muted" },
+            ...(customerLinked ? [{
+              term: "Interlocuteur",
+              value: customerContact ? <>
+                <span className="block">{customerContactLabel(customerContact)}</span>
+                {customerContactReach(customerContact) ? <span className="block text-muted-foreground">{customerContactReach(customerContact)}</span> : null}
+              </> : "Aucun",
+              mono: false,
+              tone: customerContact ? "default" as const : "muted" as const,
+            }] : []),
           ]} />
           {criticalCount > 0 ? <div className="affaire-dossier-blockers">
             <h3>À arbitrer avant remise</h3>

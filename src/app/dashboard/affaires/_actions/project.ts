@@ -9,10 +9,12 @@ import {
 } from "@/lib/affaires/import-flow-server";
 import { affaireSiteContactsSchema, readAffaireSiteContacts } from "@/lib/affaires/site-contacts";
 import { ensureEngineerOrAdmin } from "@/lib/auth/engineer-or-admin";
+import type { AffaireCustomerContact } from "@/lib/customers/contracts";
 import {
   AFFAIRE_CUSTOMER_CONTACT_EMBED,
   assertCustomerLink,
   customerErrorMessage,
+  CustomerRecordError,
   toAffaireCustomerContact,
   type AffaireCustomerContactRow,
 } from "@/lib/customers/repository";
@@ -33,8 +35,10 @@ const updateAffaireProjectMetadataSchema = z.object({
    */
   customerId: z.string().uuid("Fiche client invalide.").nullable().optional(),
   /**
-   * TI-768: the interlocutor, one of the fiche's contacts. With a customerId, left out means none; alone, it changes
-   * the interlocutor of the affaire's current fiche (the database refuses one of another fiche).
+   * TI-768: the interlocutor, one of the fiche's contacts; null clears it. Left out with a customerId, the interlocutor
+   * stays when that fiche is the affaire's current one and is cleared when the fiche changes (the former one's contact
+   * cannot belong to the new one). Alone, it changes the interlocutor of the affaire's current fiche (the database
+   * refuses one of another fiche).
    */
   customerContactId: z.string().uuid("Interlocuteur invalide.").nullable().optional(),
 });
@@ -44,6 +48,31 @@ export type UpdateAffaireProjectMetadataInput = z.infer<
 >;
 
 type CustomerLinkColumns = { customer_id?: string | null; customer_contact_id?: string | null };
+
+/** The affaire as the save answers it. */
+export type UpdatedAffaireProject = {
+  projectId: string;
+  projectName: string;
+  clientName: string | null;
+  siteAddress: string | null;
+  reference: string | null;
+  siteContacts: ReturnType<typeof readAffaireSiteContacts>;
+  customerId: string | null;
+  customerContactId: string | null;
+  customer: { id: string; name: string } | null;
+  customerContact: AffaireCustomerContact | null;
+};
+
+/**
+ * The answer of the save: the affaire, or the reason it was refused, in French, to show as it is (a message thrown by a
+ * server action does not reach the browser readable in production).
+ */
+export type UpdateAffaireProjectMetadataResult = { ok: true; value: UpdatedAffaireProject } | { ok: false; message: string };
+
+/** A refusal the member is told as it is. */
+class AffaireMetadataRefusal extends Error {}
+
+const SAVE_FAILURE = "Impossible de mettre à jour les informations affaire.";
 
 const RETURNED_COLUMNS = `id, name, client_name, reference, site_address, site_contacts, customer_id, customer_contact_id, customer:customers!estimate_projects_customer_fkey(id, name), ${AFFAIRE_CUSTOMER_CONTACT_EMBED}`;
 
@@ -60,17 +89,31 @@ type ReturnedProject = {
   customer_contact?: AffaireCustomerContactRow | AffaireCustomerContactRow[] | null;
 };
 
+/** TI-768: the fiche the affaire is linked to now, or null; undefined when the affaire cannot be read. */
+async function currentCustomerId(scope: Parameters<typeof assertCustomerLink>[0], projectId: string) {
+  const { data, error } = await scope.supabase.from("estimate_projects").select("customer_id")
+    .eq("id", projectId).eq("tenant_id", scope.tenantId).maybeSingle();
+  if (error) throw new AffaireMetadataRefusal(SAVE_FAILURE);
+  return data ? (data as { customer_id: string | null }).customer_id ?? null : undefined;
+}
+
 /** TI-768: the link columns the save writes, or none when the fiche leaves the link alone. */
 async function customerLinkColumns(
   scope: Parameters<typeof assertCustomerLink>[0],
+  projectId: string,
   customerId: string | null | undefined,
   customerContactId: string | null | undefined,
 ): Promise<CustomerLinkColumns> {
   if (customerId === null) {
-    if (customerContactId) throw new Error("Un interlocuteur se choisit avec sa fiche client.");
+    if (customerContactId) throw new AffaireMetadataRefusal("Un interlocuteur se choisit avec sa fiche client.");
     return { customer_id: null, customer_contact_id: null };
   }
   if (customerId !== undefined) {
+    if (customerContactId === undefined && await currentCustomerId(scope, projectId) === customerId) {
+      // The same fiche, its interlocutor not said: it stays as it is.
+      await assertCustomerLink(scope, customerId, null);
+      return { customer_id: customerId };
+    }
     const contactId = customerContactId ?? null;
     await assertCustomerLink(scope, customerId, contactId);
     return { customer_id: customerId, customer_contact_id: contactId };
@@ -78,10 +121,29 @@ async function customerLinkColumns(
   return customerContactId === undefined ? {} : { customer_contact_id: customerContactId };
 }
 
+/**
+ * Saves the fiche of an affaire. Each expected refusal (input, session, role, affaire not found, fiche or interlocutor
+ * that the tenant or the database refuses) is answered `{ ok: false, message }` in French; anything else as the generic
+ * failure.
+ */
 export async function updateAffaireProjectMetadataAction(
   input: UpdateAffaireProjectMetadataInput
-) {
-  const parsed = updateAffaireProjectMetadataSchema.parse(input);
+): Promise<UpdateAffaireProjectMetadataResult> {
+  const parsed = updateAffaireProjectMetadataSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Saisie invalide." };
+  try {
+    return { ok: true, value: await saveAffaireProjectMetadata(parsed.data) };
+  } catch (error) {
+    if (error instanceof AffaireMetadataRefusal || error instanceof CustomerRecordError) return { ok: false, message: error.message };
+    if (error instanceof Error && /^(Aucun tenant actif|Impossible de charger le tenant)/.test(error.message)) {
+      return { ok: false, message: error.message };
+    }
+    console.error("affaire_metadata_save_failed", error instanceof Error ? error.name : typeof error);
+    return { ok: false, message: SAVE_FAILURE };
+  }
+}
+
+async function saveAffaireProjectMetadata(parsed: UpdateAffaireProjectMetadataInput): Promise<UpdatedAffaireProject> {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
@@ -89,14 +151,18 @@ export async function updateAffaireProjectMetadataAction(
   } = await supabase.auth.getUser();
 
   if (authError || !user) {
-    throw new Error("Authentification requise.");
+    throw new AffaireMetadataRefusal("Session expirée. Reconnectez-vous.");
   }
 
   const membership = await getCurrentMembershipOrThrow(supabase, user.id);
-  ensureEngineerOrAdmin(membership.role);
+  try {
+    ensureEngineerOrAdmin(membership.role);
+  } catch {
+    throw new AffaireMetadataRefusal("Votre rôle ne permet pas de modifier cette affaire.");
+  }
   const owner = affaireOwnerFilter({ userId: user.id, tenantRole: membership.role }, "write");
   const link = await customerLinkColumns(
-    { supabase, tenantId: membership.tenant_id }, parsed.customerId, parsed.customerContactId);
+    { supabase, tenantId: membership.tenant_id }, parsed.projectId, parsed.customerId, parsed.customerContactId);
 
   let query = supabase
     .from("estimate_projects")
@@ -125,13 +191,12 @@ export async function updateAffaireProjectMetadataAction(
 
   if (error) {
     // TI-768: a fiche or an interlocutor that the database refuses is said in French; anything else as before.
-    const fallback = "Impossible de mettre à jour les informations affaire.";
     const aboutCustomer = `${error.message ?? ""} ${error.details ?? ""}`.includes("customer");
-    throw new Error(aboutCustomer ? customerErrorMessage(error, fallback) : fallback);
+    throw new AffaireMetadataRefusal(aboutCustomer ? customerErrorMessage(error, SAVE_FAILURE) : SAVE_FAILURE);
   }
 
   if (!row) {
-    throw new Error("Affaire introuvable ou non autorisee.");
+    throw new AffaireMetadataRefusal("Affaire introuvable, archivée ou non modifiable avec votre accès.");
   }
   const data = row as unknown as ReturnedProject;
   const customer = Array.isArray(data.customer) ? data.customer[0] ?? null : data.customer ?? null;

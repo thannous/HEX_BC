@@ -204,6 +204,23 @@ export async function removeCustomerContact(scope: CustomerScope, contactId: str
 }
 
 /**
+ * L'e-mail de l'interlocuteur d'une affaire, lu vivant dans l'entreprise : celui que l'envoi du devis propose. Null
+ * sans interlocuteur, sans e-mail, ou si la lecture échoue (l'envoi reste possible, le destinataire vide).
+ */
+export async function readAffaireContactEmail(scope: CustomerScope, projectId: string): Promise<string | null> {
+  try {
+    const { data, error } = await scope.supabase.from("estimate_projects")
+      .select(`id, ${AFFAIRE_CUSTOMER_CONTACT_EMBED}`)
+      .eq("tenant_id", scope.tenantId).eq("id", projectId).maybeSingle();
+    if (error || !data) return null;
+    const row = data as unknown as { customer_contact?: AffaireCustomerContactRow | AffaireCustomerContactRow[] | null };
+    return toAffaireCustomerContact(row.customer_contact)?.email?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Le lien qu'une affaire peut prendre : la fiche existe dans l'entreprise et, s'il est donné, l'interlocuteur est l'un
  * des siens. La base le vérifie aussi (clés composites) ; ici, pour dire pourquoi en français.
  */

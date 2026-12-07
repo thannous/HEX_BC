@@ -51,6 +51,7 @@ import { IntakeWorkspace } from "./IntakeWorkspace";
 import { AffaireTakeoffZone } from "./AffaireTakeoffZone";
 import { MarginAnalysisWidget } from "./MarginAnalysisWidget";
 import { AffaireHubHeader } from "./AffaireHubHeader";
+import { customerContactName } from "@/lib/customers/contracts";
 import { dossierDeadline, overviewEstimateAction, overviewStatus } from "./AffaireOverview.model";
 import { AffaireDirectionAlertsLine } from "./AffaireDirectionAlerts";
 import { toSiteContactDrafts } from "./AffaireProjectDetailsCard";
@@ -520,6 +521,10 @@ export function AffaireHub({
     siteAddress: summary.project.siteAddress ?? "",
     siteContacts: toSiteContactDrafts(summary.project.siteContacts),
     reference: summary.project.reference ?? "",
+    // TI-768: the fiche client and the interlocutor of the offers.
+    customerId: summary.project.customerId ?? null,
+    customerContactId: summary.project.customerContactId ?? null,
+    customerContact: summary.project.customerContact ?? null,
   }), [summary.project]);
 
   const cockpitInput = useMemo<HubCockpitInput>(() => ({
@@ -1052,6 +1057,8 @@ export function AffaireHub({
   // What the overview and the remise share: the affaire's stage, its dossier, its version, and the study's tools.
   const journeyProps = {
     projectId: summary.project.id, projectName: summary.project.name, intakeWorkspace: intakeWorkspace ?? null, dpgfSource,
+    // TI-768: « Préparer l'envoi » proposes the e-mail of the affaire's interlocutor.
+    recipientEmail: summary.project.customerContact?.email ?? null,
     plansSummary: plansSummary ?? null, approvalSummary: approvalSummary ?? null, lineCount: summary.lineCount,
     currentVersion: summary.currentVersion ? { id: summary.currentVersion.id, status: summary.currentVersion.status,
       versionNumber: summary.currentVersion.versionNumber, updatedAt: summary.currentVersion.updatedAt } : null,
@@ -1198,6 +1205,7 @@ export function AffaireHub({
         editing={editingProject}
         onEditingChange={setEditingProject}
         editPortalTarget={projectEditorTarget}
+        interlocutor={summary.project.customerContact ? customerContactName(summary.project.customerContact) : null}
         overview={activeSection === "overview" ? {
           status: overviewStatus(journey, summary.currentVersion ?? null), scope: briefDraft?.lots.join(", ") || null,
           deadline: dossierDeadline(intakeWorkspace?.documents ?? null),
@@ -1284,6 +1292,8 @@ export function AffaireHub({
           <AffaireDossierOverview
             workspace={intakeWorkspace}
             clientName={summary.project.clientName}
+            customerLinked={Boolean(summary.project.customerId)}
+            customerContact={summary.project.customerContact ?? null}
             registerSummary={registerSummary}
             registerEntries={registerPage?.items ?? []}
             isReadOnly={isReadOnlyReview}

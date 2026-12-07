@@ -36,6 +36,12 @@ type ComboboxProps = {
    * was refused. Read once: give the field a new `key` to start it again with another text.
    */
   defaultInputValue?: string
+  /**
+   * A text that no option bears stays the value (a name without its record): Enter, or leaving the field, keeps what
+   * was typed instead of putting back the selection, and the field shows it. While such a text is the value, the list
+   * offers to create it (with `onCreate`). The value is then the text itself: tell it from an option's value.
+   */
+  allowCustomValue?: boolean
   /** Put on the input: pair it with `<FieldLabel htmlFor>`. */
   id?: string
   /** Submits the selected value through a hidden input. */
@@ -88,6 +94,7 @@ function Combobox({
   onCreate,
   createLabel = (query) => `Créer « ${query} »`,
   defaultInputValue,
+  allowCustomValue = false,
   id,
   name,
   placeholder = "Rechercher…",
@@ -142,15 +149,17 @@ function Combobox({
     if (restored.current) controller.setQuery(restored.current)
   }, [controller])
   const container = usePopupContainer(undefined)
+  // A text kept as the value is offered for creation too, as long as nothing else is typed.
+  const customValue = allowCustomValue && currentValue && !optionMap.has(currentValue) ? currentValue : ""
   const creatable = React.useMemo(() => {
-    const typed = query.trim()
+    const typed = (query || customValue).trim()
     if (!onCreate || typed === "") return null
     const needle = normalizeSearch(typed)
     const taken = options.some((option) =>
       [option.label, ...(option.keywords ?? [])].some((text) => normalizeSearch(text.trim()) === needle)
     )
     return taken ? null : typed
-  }, [onCreate, options, query])
+  }, [customValue, onCreate, options, query])
 
   const items = React.useMemo(() => {
     const list: ComboboxItemData[] = options.map(({ value: itemValue, label, keywords, disabled: itemDisabled }) => ({
@@ -183,11 +192,17 @@ function Combobox({
         const typed =
           details.reason === "input-change" ||
           details.reason === "clear-press" ||
-          (details.reason === "imperative" && text !== "" && text === restored.current)
+          (details.reason === "imperative" && text !== "" && (text === restored.current || text === customValue))
         if (typed) onQueryChange?.(text)
         setQuery(typed ? text : "")
       }}
-      itemToLabel={(itemValue) => getOption(itemValue)?.label ?? ""}
+      allowCustomValue={allowCustomValue}
+      onOpenChange={(open, details) => {
+        // A text kept as the value opens as one being typed (the list shows what bears it, and offers its creation),
+        // unless typing is what opens it.
+        if (open && customValue && !query && details.reason !== "input-change") controller.setQuery(customValue)
+      }}
+      itemToLabel={(itemValue) => getOption(itemValue)?.label ?? (allowCustomValue ? itemValue : "")}
       filter={(item, text) => {
         const option = getOption(item.value)
         return option ? matchesComboboxOption(option, text) : false

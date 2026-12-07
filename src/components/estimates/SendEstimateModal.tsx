@@ -113,6 +113,9 @@ export function SendEstimateModal({
     ? hasReviewedDraft && draftLock.isOwnedByCurrentUser
     : pendingSubmission !== null || !requiresDraftLock || draftLock.isOwnedByCurrentUser);
   const [to, setTo] = useState(pendingSubmission?.payload.to ?? defaultRecipient);
+  // The proposed recipient the field holds, untouched (TI-768): a newer proposal replaces it at the next opening; a
+  // typed recipient or a pending submission's stays.
+  const [proposedRecipient, setProposedRecipient] = useState<string | null>(pendingSubmission ? null : defaultRecipient);
   const [ccRaw, setCcRaw] = useState(pendingSubmission?.payload.cc?.join(", ") ?? "");
   const [subject, setSubject] = useState(pendingSubmission?.payload.subject ?? defaultSubject);
   const tenantName = useOptionalUserContext()?.tenantName ?? null;
@@ -147,6 +150,10 @@ export function SendEstimateModal({
         setCcRaw(pending?.payload.cc?.join(", ") ?? "");
         setSubject(pending?.payload.subject ?? defaultSubject);
         setMessage(pending?.payload.message ?? buildDefaultMessage(tenantName));
+        setProposedRecipient(pending ? null : defaultRecipient);
+      } else if (proposedRecipient !== null && to === proposedRecipient && defaultRecipient !== proposedRecipient) {
+        setTo(defaultRecipient);
+        setProposedRecipient(defaultRecipient);
       }
       setFormError(pending?.requiresDraftReview ? DRAFT_REVIEW_READY : pending ? ESTIMATE_EMAIL_CONFIRMATION_UNAVAILABLE : null);
     } else {

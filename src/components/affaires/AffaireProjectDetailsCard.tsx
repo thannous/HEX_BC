@@ -4,6 +4,7 @@ import "./AffaireProjectDetailsCard.css";
 
 import { PencilIcon, Plus, Trash2 } from "lucide-react";
 
+import { AffaireCustomerField, type AffaireCustomerSelection } from "@/components/affaires/AffaireCustomerField";
 import { ProjectIcon, PROJECT_ICONS, type ProjectIconKey } from "@/components/affaires/ProjectIconPicker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import {
   affaireSiteContactText,
   type AffaireSiteContact,
 } from "@/lib/affaires/site-contacts";
+import { customerContactLabel, customerContactReach, type AffaireCustomerContact } from "@/lib/customers/contracts";
 
 export type AffaireProjectDetailsValues = {
   projectName: string;
@@ -26,7 +28,20 @@ export type AffaireProjectDetailsValues = {
   siteAddress?: string;
   /** TI-691: the people to call on site; rows being typed may be incomplete until they are saved. */
   siteContacts?: AffaireSiteContactDraft[];
+  /**
+   * TI-768: the fiche client and the interlocutor of the affaire's offers. Given (null for none) where the affaire may
+   * be linked to a fiche; left out, the client is a free name (the creation of an affaire).
+   */
+  customerId?: string | null;
+  customerContactId?: string | null;
+  customerContact?: AffaireCustomerContact | null;
 };
+
+/** « Prénom Nom — Fonction » then how to reach them, one per line: the interlocutor as the affaire shows it. */
+export function affaireCustomerContactText(contact: AffaireCustomerContact | null | undefined): string {
+  if (!contact) return "";
+  return [customerContactLabel(contact), customerContactReach(contact)].filter(Boolean).join("\n");
+}
 
 /** A contact row as typed: every field a string, an empty one left out when saved. */
 export type AffaireSiteContactDraft = { name: string; role: string; phone: string };
@@ -121,6 +136,11 @@ type AffaireProjectDetailsCardProps = {
   onSiteAddressChange?: (value: string) => void;
   onReferenceChange?: (value: string) => void;
   onSiteContactsChange?: (value: AffaireSiteContactDraft[]) => void;
+  /**
+   * TI-768: the « Client » field searches the tenant's fiches client and picks the interlocutor of the offers. Without
+   * it, « Client » is a free text (onClientNameChange).
+   */
+  onCustomerChange?: (value: AffaireCustomerSelection) => void;
   onEdit?: () => void;
   footer?: React.ReactNode;
   /** Page heading kept while the fiche is edited in place (the view mode renders the h1). */
@@ -145,6 +165,7 @@ export function AffaireProjectDetailsCard({
   onReferenceChange,
   onSiteAddressChange,
   onSiteContactsChange,
+  onCustomerChange,
   onEdit,
   footer,
   editHeading,
@@ -177,15 +198,28 @@ export function AffaireProjectDetailsCard({
               </p>
             )}
           </div>
-          <div className="affaire-fiche-field">
-            <label htmlFor="details-client">Client</label>
-            <Input
-              id="details-client"
-              value={values.clientName}
-              onChange={(e) => onClientNameChange?.(e.target.value)}
-              placeholder="Nom du client (optionnel)"
+          {onCustomerChange ? (
+            <AffaireCustomerField
+              inputId="details-client"
+              value={{
+                clientName: values.clientName,
+                customerId: values.customerId ?? null,
+                customerContactId: values.customerContactId ?? null,
+                customerContact: values.customerContact ?? null,
+              }}
+              onChange={onCustomerChange}
             />
-          </div>
+          ) : (
+            <div className="affaire-fiche-field">
+              <label htmlFor="details-client">Client</label>
+              <Input
+                id="details-client"
+                value={values.clientName}
+                onChange={(e) => onClientNameChange?.(e.target.value)}
+                placeholder="Nom du client (optionnel)"
+              />
+            </div>
+          )}
           <div className="affaire-fiche-field">
             <label htmlFor="details-reference">Référence</label>
             <Input
@@ -229,6 +263,15 @@ export function AffaireProjectDetailsCard({
     { label: "Référence", value: values.reference, fallback: "Non renseignée", cell: "sm:border-r" },
     ...(values.siteAddress !== undefined
       ? [{ label: "Adresse du chantier", value: values.siteAddress, fallback: "Non renseignée", cell: "col-span-2 border-t sm:col-span-1 sm:border-t-0" }]
+      : []),
+    // TI-768: the interlocutor of the offers, under an affaire linked to a fiche.
+    ...(values.customerId
+      ? [{
+          label: "Interlocuteur du devis",
+          value: affaireCustomerContactText(values.customerContact),
+          fallback: "Aucun",
+          cell: "col-span-2 border-t sm:col-span-3",
+        }]
       : []),
     ...(values.siteContacts !== undefined
       ? [{

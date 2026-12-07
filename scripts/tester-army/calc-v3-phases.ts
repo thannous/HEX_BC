@@ -167,7 +167,7 @@ export const CALC_V3_PHASE_DEFINITIONS: Readonly<Record<CalcV3Phase, CalcV3Phase
     sentinelCollector: true,
     tests: [OFFER_LOGIN_SETUP, "e2e/army/local/engine-v3-emission.e2e.ts"],
     setupTitle: "ordinary native ARMY login for local offer profile",
-    expected: { [OFFER_LOGIN_SETUP]: 1, "e2e/army/local/engine-v3-emission.e2e.ts": 7 },
+    expected: { [OFFER_LOGIN_SETUP]: 1, "e2e/army/local/engine-v3-emission.e2e.ts": 8 },
     maxDuration: 3_600_000,
   },
   // The send of a purchase order to its supplier by e-mail (docs/testing/purchase-order-send.md): a draft of an

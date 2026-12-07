@@ -9,6 +9,7 @@ import { apiRequest, createEstimateViaWizard, readEstimate, setLineCoreValues, s
 import { waitForHydration } from "../critical/hydration-support";
 import { allowOfferLaborRoleUpdate, allowOfferLifecycleTransition, offerTest, recordOfferEvidence } from "./offer-emission-fixtures";
 import { readJsonlWitness } from "./jsonl-witness";
+import { chooseFiche } from "./customer-fiche-support";
 import { CALC_V3_EMAIL_REDIRECT_TO } from "../../../scripts/tester-army/calc-v3-phases";
 
 // Failure modes precede this harness in docs/testing/offer-emission-business-cases.md.
@@ -947,7 +948,8 @@ offerTest("OF02 resend retains the original commercial identity and PDF", option
   await ui.screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
   const newName = `${ui.army.runPrefix}-OF02-MODIFIE`;
   await ui.screen.getByLabel(/Nom du projet/).fill(newName);
-  await ui.screen.getByLabel("Client", { exact: true }).fill("ARMY client modifié");
+  // TI-768: the client is now a fiche client, created from the field.
+  await chooseFiche(ui, `ARMY client modifié ${ui.army.runPrefix}`, "create");
   await ui.screen.getByLabel("Référence", { exact: true }).fill("ARMY-REF-MODIFIEE");
   await ui.screen.getByLabel("Adresse du chantier", { exact: true }).fill("ARMY chantier modifié");
   await ui.screen.getByRole("button", "Enregistrer", { exact: true }).click();

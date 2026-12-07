@@ -37,7 +37,7 @@ describe("affaire site address", () => {
     expect(query.eq).toHaveBeenCalledWith("tenant_id", "tenant");
     expect(query.eq).toHaveBeenCalledWith("user_id", "owner");
     expect(query.eq).toHaveBeenCalledWith("is_archived", false);
-    expect(result.siteAddress).toBe("12 rue du Test\nParis");
+    expect(result).toMatchObject({ ok: true, value: { siteAddress: "12 rue du Test\nParis" } });
   });
 
   it("saves the site contacts trimmed, without empty role or phone, and answers them as stored (TI-691)", async () => {
@@ -53,7 +53,7 @@ describe("affaire site address", () => {
       { name: "Jean Fictif", role: "chef de chantier", phone: "06 00 00 00 01" },
       { name: "Marie Fictive" },
     ] }));
-    expect(result.siteContacts).toEqual([
+    expect(result.ok && result.value.siteContacts).toEqual([
       { name: "Jean Fictif", role: "chef de chantier", phone: "06 00 00 00 01" },
       { name: "Marie Fictive" },
     ]);
@@ -62,14 +62,30 @@ describe("affaire site address", () => {
   it("leaves the site contacts alone when the fiche does not send them, and refuses a contact without a name", async () => {
     await updateAffaireProjectMetadataAction({ ...input, siteAddress: "Paris" });
     expect(query.update.mock.calls[0]?.[0]).not.toHaveProperty("site_contacts");
-    await expect(updateAffaireProjectMetadataAction({ ...input, siteContacts: [{ name: " ", phone: "06" }] })).rejects.toThrow();
+    expect(await updateAffaireProjectMetadataAction({ ...input, siteContacts: [{ name: " ", phone: "06" }] }))
+      .toMatchObject({ ok: false, message: expect.any(String) });
     expect(query.update).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects unauthorized roles", async () => {
+  it("refuses unauthorized roles in an answer, in French", async () => {
     membership.mockResolvedValue({ role: "viewer", tenant_id: "tenant" });
-    await expect(updateAffaireProjectMetadataAction({ ...input, siteAddress: "Paris" })).rejects.toThrow("Accès refuse");
+    expect(await updateAffaireProjectMetadataAction({ ...input, siteAddress: "Paris" }))
+      .toEqual({ ok: false, message: "Votre rôle ne permet pas de modifier cette affaire." });
     expect(query.update).not.toHaveBeenCalled();
+  });
+
+  it("answers an invalid input, a lost session and an affaire out of reach as refusals, never as thrown errors", async () => {
+    expect(await updateAffaireProjectMetadataAction({ ...input, projectName: " " }))
+      .toEqual({ ok: false, message: "Nom projet requis." });
+    query.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
+    expect(await updateAffaireProjectMetadataAction({ ...input, siteAddress: "Paris" }))
+      .toEqual({ ok: false, message: "Affaire introuvable, archivée ou non modifiable avec votre accès." });
+    client.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: null });
+    expect(await updateAffaireProjectMetadataAction({ ...input, siteAddress: "Paris" }))
+      .toEqual({ ok: false, message: "Session expirée. Reconnectez-vous." });
+    query.maybeSingle.mockRejectedValueOnce(new Error("socket hang up"));
+    expect(await updateAffaireProjectMetadataAction({ ...input, siteAddress: "Paris" }))
+      .toEqual({ ok: false, message: "Impossible de mettre à jour les informations affaire." });
   });
 });
 
@@ -79,6 +95,15 @@ describe("affaire fiche client link", () => {
   const CONTACT_ID = "33333333-3333-4333-8333-333333333333";
   const lookups = { customers: { data: { id: CUSTOMER_ID } as unknown, error: null }, customer_contacts: { data: { id: CONTACT_ID } as unknown, error: null } };
   const lookupFilters: Array<[string, string, unknown]> = [];
+  // The affaire's fiche before the save, read when a fiche is sent without its interlocutor.
+  const current = { customerId: null as string | null };
+  const projects = {
+    select: vi.fn(() => {
+      const read = { eq: vi.fn(() => read), maybeSingle: vi.fn(async () => ({ data: { customer_id: current.customerId }, error: null })) };
+      return read;
+    }),
+    update: (...args: unknown[]) => query.update(...args),
+  };
   const lookup = (table: "customers" | "customer_contacts") => {
     const builder = {
       select: vi.fn(() => builder),
@@ -94,7 +119,8 @@ describe("affaire fiche client link", () => {
     lookups.customers = { data: { id: CUSTOMER_ID }, error: null };
     lookups.customer_contacts = { data: { id: CONTACT_ID }, error: null };
     client.auth.getUser.mockResolvedValue({ data: { user: { id: "owner" } }, error: null });
-    client.from.mockImplementation((table: string) => table === "customers" || table === "customer_contacts" ? lookup(table) : query);
+    current.customerId = null;
+    client.from.mockImplementation((table: string) => table === "customers" || table === "customer_contacts" ? lookup(table) : projects);
     for (const method of [query.update, query.eq, query.select]) method.mockReturnValue(query);
     membership.mockResolvedValue({ role: "engineer", tenant_id: "tenant" });
     query.maybeSingle.mockResolvedValue({ data: { id: input.projectId, name: "Chantier", client_name: "SCI Les Pins Fictive",
@@ -112,26 +138,43 @@ describe("affaire fiche client link", () => {
     expect(payload).not.toHaveProperty("client_name");
     expect(lookupFilters).toEqual(expect.arrayContaining([["customers", "tenant_id", "tenant"], ["customers", "id", CUSTOMER_ID],
       ["customer_contacts", "tenant_id", "tenant"], ["customer_contacts", "customer_id", CUSTOMER_ID], ["customer_contacts", "id", CONTACT_ID]]));
-    expect(result).toMatchObject({ clientName: "SCI Les Pins Fictive", customerId: CUSTOMER_ID, customerContactId: CONTACT_ID,
+    expect(result.ok && result.value).toMatchObject({ clientName: "SCI Les Pins Fictive", customerId: CUSTOMER_ID, customerContactId: CONTACT_ID,
       customer: { id: CUSTOMER_ID, name: "SCI Les Pins Fictive" },
       customerContact: { id: CONTACT_ID, firstName: "Jean", lastName: "Fictif", jobTitle: null, phone: "06 00 00 00 01", email: null } });
   });
 
   it("refuses an interlocutor of another fiche, and a fiche outside the tenant, in French and before writing", async () => {
     lookups.customer_contacts = { data: null, error: null };
-    await expect(updateAffaireProjectMetadataAction({ ...input, customerId: CUSTOMER_ID, customerContactId: CONTACT_ID }))
-      .rejects.toThrow("Cet interlocuteur n'appartient pas à cette fiche client.");
+    expect(await updateAffaireProjectMetadataAction({ ...input, customerId: CUSTOMER_ID, customerContactId: CONTACT_ID }))
+      .toEqual({ ok: false, message: "Cet interlocuteur n'appartient pas à cette fiche client." });
     lookups.customers = { data: null, error: null };
-    await expect(updateAffaireProjectMetadataAction({ ...input, customerId: CUSTOMER_ID }))
-      .rejects.toThrow("Cette fiche client n'existe pas dans votre entreprise.");
-    await expect(updateAffaireProjectMetadataAction({ ...input, customerId: null, customerContactId: CONTACT_ID }))
-      .rejects.toThrow("Un interlocuteur se choisit avec sa fiche client.");
+    expect(await updateAffaireProjectMetadataAction({ ...input, customerId: CUSTOMER_ID }))
+      .toEqual({ ok: false, message: "Cette fiche client n'existe pas dans votre entreprise." });
+    expect(await updateAffaireProjectMetadataAction({ ...input, customerId: null, customerContactId: CONTACT_ID }))
+      .toEqual({ ok: false, message: "Un interlocuteur se choisit avec sa fiche client." });
     expect(query.update).not.toHaveBeenCalled();
   });
 
-  it("chooses a fiche without interlocutor when none is given", async () => {
+  it("starts another fiche without interlocutor when none is said: the former one's cannot belong to it", async () => {
+    current.customerId = "44444444-4444-4444-8444-444444444444";
     await updateAffaireProjectMetadataAction({ ...input, customerId: CUSTOMER_ID });
     expect(query.update.mock.calls[0]?.[0]).toMatchObject({ customer_id: CUSTOMER_ID, customer_contact_id: null });
+  });
+
+  it("keeps the interlocutor of the affaire's current fiche when the save leaves it out", async () => {
+    current.customerId = CUSTOMER_ID;
+    await updateAffaireProjectMetadataAction({ ...input, customerId: CUSTOMER_ID });
+    const payload = query.update.mock.calls[0]?.[0];
+    expect(payload).toMatchObject({ customer_id: CUSTOMER_ID });
+    expect(payload).not.toHaveProperty("customer_contact_id");
+    expect(lookupFilters).not.toContainEqual(["customer_contacts", "id", expect.anything()]);
+  });
+
+  it("clears the interlocutor when the save says none, on the same fiche too", async () => {
+    current.customerId = CUSTOMER_ID;
+    await updateAffaireProjectMetadataAction({ ...input, customerId: CUSTOMER_ID, customerContactId: null });
+    expect(query.update.mock.calls[0]?.[0]).toMatchObject({ customer_id: CUSTOMER_ID, customer_contact_id: null });
+    expect(projects.select).not.toHaveBeenCalled();
   });
 
   it("unlinks and keeps the typed name as free text", async () => {
@@ -152,8 +195,8 @@ describe("affaire fiche client link", () => {
   it("says in French when the database refuses the interlocutor", async () => {
     query.maybeSingle.mockResolvedValue({ data: null, error: { code: "23503",
       message: "insert or update on table \"estimate_projects\" violates foreign key constraint \"estimate_projects_customer_contact_fkey\"" } });
-    await expect(updateAffaireProjectMetadataAction({ ...input, customerContactId: CONTACT_ID }))
-      .rejects.toThrow("Cet interlocuteur n'appartient pas à cette fiche client.");
+    expect(await updateAffaireProjectMetadataAction({ ...input, customerContactId: CONTACT_ID }))
+      .toEqual({ ok: false, message: "Cet interlocuteur n'appartient pas à cette fiche client." });
     expect(query.update.mock.calls[0]?.[0]).toMatchObject({ customer_contact_id: CONTACT_ID });
     expect(query.update.mock.calls[0]?.[0]).not.toHaveProperty("customer_id");
   });
