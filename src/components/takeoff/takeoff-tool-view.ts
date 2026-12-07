@@ -25,8 +25,13 @@ export type TakeoffToolDecision = { shown: true } | { shown: false; pending: boo
 /** The gestures of the item's detail that open one of its confirmations: none of them writes before the member confirms. */
 export const TAKEOFF_TOOL_GESTURES = ["accept_measured", "set_aside", "enter_quantity"] as const;
 export type TakeoffToolGesture = (typeof TAKEOFF_TOOL_GESTURES)[number];
-/** A value a confirmation starts with: the dialog ignores one it does not offer (a reason off its list, a quantity not whole). */
-export type TakeoffToolPrefill = { reason?: ItemSetAsideReason; quantity?: number; dpgf?: ItemDpgfProposal };
+/**
+ * A value a confirmation starts with: the dialog ignores one it does not offer (a reason off its list, a quantity not whole).
+ * `fromAgent`: the quantity (or the DPGF proposal) was given by a browser agent (WebMCP), which no member's words checked;
+ * short of the verified DPGF source, the dialog says so and chooses nothing for what it rests on. Only the page's WebMCP tools set it: the assistant's workflow, whose quantity the
+ * member said, cannot carry it (its strict schema refuses the field).
+ */
+export type TakeoffToolPrefill = { reason?: ItemSetAsideReason; quantity?: number; dpgf?: ItemDpgfProposal; fromAgent?: true };
 
 /**
  * Where the detail stands in its list, the frozen filtered queue of the table: the item's place (from 0) and the list's

@@ -3,18 +3,19 @@
 import { z } from "zod";
 
 import {
-  TAKEOFF_REVIEW_GESTURE_LABELS, TAKEOFF_REVIEW_PREPARE_WEBMCP_DESCRIPTION, takeoffReviewNextTool, takeoffReviewPrepareAction, takeoffReviewPrepareTool,
-  type TakeoffReviewAction,
+  TAKEOFF_DPGF_PROPOSAL_WEBMCP_DESCRIPTION, TAKEOFF_REVIEW_GESTURE_LABELS, TAKEOFF_REVIEW_PREPARE_WEBMCP_DESCRIPTION, takeoffDpgfProposalTool,
+  takeoffReviewNextTool, takeoffReviewPrepareAction, takeoffReviewPrepareTool, type TakeoffReviewAction,
 } from "@/lib/assistant/takeoff-review-contract";
 import { modalDialogOpen } from "@/lib/assistant/dock-presentation";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { EARLIER_ANALYSIS_PARAM } from "@/lib/takeoff/earlier-analysis";
+import { itemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
 import { ITEM_TABLE_PARAM_PREFIX, itemTableLineDetailHref, itemTableReturnHref } from "@/lib/takeoff/item-detail-address";
 import { fetchItemTable } from "@/lib/takeoff/item-table-client";
 import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 
-import { TAKEOFF_TOOL_TABLE_FAILURE, type TakeoffToolViewStore, type TakeoffToolViews } from "./takeoff-tool-view";
+import { TAKEOFF_TOOL_TABLE_FAILURE, type TakeoffToolPrefill, type TakeoffToolViewStore, type TakeoffToolViews } from "./takeoff-tool-view";
 
 const VIEW_TIMEOUT = 15_000;
 export const TAKEOFF_REVIEW_NO_GAP = "Aucune quantité à retenir en écart à la DPGF à vérifier dans cette vue.";
@@ -23,9 +24,14 @@ const LAST = "Aucun autre poste à vérifier dans cette liste.";
 const OUTSIDE = "Ouvrez le métré de cette affaire pour lancer la revue des écarts.";
 export const TAKEOFF_REVIEW_ITEM_CHANGED = "Le poste affiché a changé depuis la demande : rien n’a été ouvert.";
 export const TAKEOFF_REVIEW_CONFIRMING = "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d’abord.";
+// The server's own answers (page-tools.ts, takeoff-review-server.ts), for the same tool in the browser.
+const NO_DPGF_PROPOSAL = "Aucune quantité DPGF disponible à proposer sur ce poste sans mesure ni saisie.";
+const DPGF_NOT_OFFERED = "La saisie de ce poste n’est pas encore proposée par la fiche. La DPGF reste une proposition à vérifier.";
 
 type Navigation = { push(href: string, options: { scroll: boolean }): void; replace(href: string, options: { scroll: boolean }): void };
 type ShownDetail = Extract<TakeoffToolViews["detail"], { line: unknown }>;
+/** A confirmation asked: by the card or the assistant (the workflow's prefill), or by WebMCP (its own marks, `fromAgent`). */
+type PrepareRequest = Omit<Extract<TakeoffReviewAction, { type: "prepare" }>, "prefill"> & { prefill: TakeoffToolPrefill };
 
 const queryOf = (url: URL) => url.searchParams.toString();
 const normalizeSection = (value: string) => value.trim().normalize("NFD").replace(/\p{M}/gu, "")
@@ -121,7 +127,7 @@ export function createTakeoffReviewController(projectId: string, router: Navigat
   }
 
   /** Opens the detail's confirmation of a gesture, filled. Returns a refusal, or null once the dialog is open. */
-  function prepare(action: Extract<TakeoffReviewAction, { type: "prepare" }>): string | null {
+  function prepare(action: PrepareRequest): string | null {
     const detail = shownDetail();
     if (typeof detail === "string") return detail;
     // Asked on one item: never opened on another one shown meanwhile (a move, the card's « Poste suivant »).
@@ -206,9 +212,41 @@ export function takeoffReviewWebMcpTools(controller: TakeoffReviewController): W
         const shown = controller.shownDetail();
         if (typeof shown === "string") return { erreur: shown };
         const action = takeoffReviewPrepareAction(parsed.data, shown.line.itemId);
-        const refusal = controller.prepare(action);
+        const { quantity } = action.prefill;
+        // A quantity no member said, marked as the agent's: the item's DPGF proposal when it is that one (its source then
+        // checked to the end), else the agent's number, which the dialog announces as such.
+        const proposal = quantity === undefined ? null : itemDpgfProposal(shown.line);
+        const dpgf = proposal?.quantity === quantity ? proposal : null;
+        const request: PrepareRequest = quantity === undefined ? action
+          : { ...action, prefill: { ...(dpgf ? { dpgf } : { quantity }), fromAgent: true } };
+        const refusal = controller.prepare(request);
         if (refusal) return { erreur: refusal };
-        return { message: `La confirmation « ${TAKEOFF_REVIEW_GESTURE_LABELS[action.gesture]} » est ouverte à l’écran : le métreur vérifie et confirme lui-même.` };
+        const opened = `La confirmation « ${TAKEOFF_REVIEW_GESTURE_LABELS[action.gesture]} » est ouverte à l’écran`;
+        return { message: dpgf ? `${opened} avec la source DPGF, car cette quantité est celle de la DPGF : le métreur vérifie et confirme lui-même.`
+          : `${opened} : le métreur vérifie et confirme lui-même.` };
+      },
+    },
+    {
+      name: takeoffDpgfProposalTool.name,
+      description: TAKEOFF_DPGF_PROPOSAL_WEBMCP_DESCRIPTION,
+      inputSchema: z.toJSONSchema(takeoffDpgfProposalTool.input),
+      annotations,
+      async execute(input) {
+        if (!takeoffDpgfProposalTool.input.safeParse(input).success) return { erreur: "Cet outil ne prend aucun paramètre." };
+        // As the server's tool, on the item shown when the tool is called.
+        const shown = controller.shownDetail();
+        if (typeof shown === "string") return { erreur: shown };
+        if (!shown.canDecide) return { erreur: "Un opérateur du métré de l’affaire peut préparer cette saisie." };
+        const proposal = itemDpgfProposal(shown.line);
+        if (!proposal) return { erreur: NO_DPGF_PROPOSAL };
+        const facts = { source: "DPGF", quantite: proposal.quantity, unite: proposal.unit, reference: proposal.reference };
+        if (!shown.offered.includes("enter_quantity")) return { ...facts, message: DPGF_NOT_OFFERED };
+        // Marked as the agent's: should the member change the unit, the dialog still says whose number it is.
+        const refusal = controller.prepare({ type: "prepare", gesture: "enter_quantity", itemId: shown.line.itemId,
+          prefill: { dpgf: proposal, fromAgent: true } });
+        // The facts stay given, as the server's tool gives them: the page only refused to open its confirmation.
+        if (refusal) return { ...facts, erreur: refusal };
+        return { ...facts, message: "La confirmation « Saisir une quantité » est ouverte à l’écran avec la source DPGF : le métreur vérifie et confirme lui-même." };
       },
     },
   ];

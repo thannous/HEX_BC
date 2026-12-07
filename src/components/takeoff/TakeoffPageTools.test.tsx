@@ -32,7 +32,8 @@ const filterTool = "filtrer_ecarts_metre";
 const detailTool = "ouvrir_preuve_ecart";
 const nextTool = "poste_suivant";
 const prepareTool = "preparer_decision_poste";
-const ALL_TOOLS = [filterTool, detailTool, nextTool, prepareTool, "lister_gabarits", "lire_gabarit", "ouvrir_apercu_gabarit"];
+const dpgfTool = "proposer_quantite_dpgf";
+const ALL_TOOLS = [filterTool, detailTool, nextTool, prepareTool, dpgfTool, "lister_gabarits", "lire_gabarit", "ouvrir_apercu_gabarit"];
 const fixture = fixtureItemTable({
   items: [
     fixturePoste(1, "Lavabo", { origin: "dpgf", referenceQuantity: 1, dpgfReference: "3.1.2" }),
@@ -426,8 +427,9 @@ describe("Outils WebMCP de la revue guidée des écarts", () => {
     await expect(executeTool(prepareTool, { geste: "ecarter", motif: "doublon" })).resolves.toEqual({
       message: "La confirmation « Écarter » est ouverte à l’écran : le métreur vérifie et confirme lui-même." });
     expect(detail.actions.prepare).toHaveBeenLastCalledWith("set_aside", { reason: "duplicate" });
+    // A quantity no member said: the dialog announces it as the agent's.
     await executeTool(prepareTool, { geste: "saisir_quantite", quantite: 12 });
-    expect(detail.actions.prepare).toHaveBeenLastCalledWith("enter_quantity", { quantity: 12 });
+    expect(detail.actions.prepare).toHaveBeenLastCalledWith("enter_quantity", { quantity: 12, fromAgent: true });
     // A reason goes only with « Écarter », a quantity only with « Saisir une quantité ».
     await executeTool(prepareTool, { geste: "ecarter", quantite: 12 });
     expect(detail.actions.prepare).toHaveBeenLastCalledWith("set_aside", {});
@@ -455,6 +457,90 @@ describe("Outils WebMCP de la revue guidée des écarts", () => {
     expect(detail.actions.prepare).not.toHaveBeenCalled();
     expect(detail.actions.move).not.toHaveBeenCalled();
     expect(other.actions.prepare).not.toHaveBeenCalled();
+  });
+
+  // TI-782: a DPGF quantity taken by a browser agent keeps its verified source; any other quantity it gives is announced as
+  // the agent's. Ways it could mislead: a number copied from the DPGF column confirmed as « Relevé chantier », a proposal
+  // opened on an item with a measure or an entry, a confirmation opened over another one or for a member who cannot decide.
+  describe("la quantité DPGF et les quantités données par l’agent", () => {
+    const unmeasured = (entries: Parameters<typeof fixtureItemTable>[0]["entries"] = []) => fixtureItemTable({
+      items: [fixturePoste(3, "Robinet", { origin: "dpgf", referenceQuantity: 4, dpgfReference: "3.1.4" })], entries,
+    }).page.lines[0];
+    const robinet = unmeasured();
+    const proposal = { quantity: 4, unit: "u", reference: "3.1.4" };
+    const facts = { source: "DPGF", quantite: 4, unite: "u", reference: "3.1.4" };
+    beforeEach(() => window.history.replaceState(null, "", `${base}?posteGap=review&poste=${robinet.itemId}`));
+
+    it("proposer_quantite_dpgf ouvre la saisie avec la source DPGF, sans rien écrire", async () => {
+      const { executeTool, rerender } = await mountTools();
+      const detail = shownDetail({ line: robinet, canDecide: true, offered: ["set_aside", "enter_quantity"] });
+      detail.actions.prepare.mockReturnValue(true);
+      rerender(page(<Screen detail={detail} />));
+      await expect(executeTool(dpgfTool, {})).resolves.toEqual({ ...facts,
+        message: "La confirmation « Saisir une quantité » est ouverte à l’écran avec la source DPGF : le métreur vérifie et confirme lui-même." });
+      expect(detail.actions.prepare).toHaveBeenCalledExactlyOnceWith("enter_quantity", { dpgf: proposal, fromAgent: true });
+      await expect(executeTool(dpgfTool, { quantite: 4 })).resolves.toEqual({ erreur: "Cet outil ne prend aucun paramètre." });
+      expect(detail.actions.prepare).toHaveBeenCalledOnce();
+      expect(fetchItemTable).not.toHaveBeenCalled();
+    });
+
+    it("proposer_quantite_dpgf refuse un poste mesuré ou déjà saisi, et n’ouvre rien sans droit ni par-dessus une confirmation", async () => {
+      const { executeTool, rerender } = await mountTools();
+      const none = { erreur: "Aucune quantité DPGF disponible à proposer sur ce poste sans mesure ni saisie." };
+      const entered = unmeasured([{ itemId: robinet.itemId, scope: "affaire", planKey: null, quantity: 4, unit: "u", category: "site_survey",
+        actorId: "fixture-member", revision: 1, at: "2026-11-22T08:00:00Z", previous: null, note: null, included: true }]);
+      for (const line of [lavabo, entered]) {
+        const detail = shownDetail({ line, canDecide: true, offered: ["enter_quantity"] });
+        rerender(page(<Screen detail={detail} />));
+        await expect(executeTool(dpgfTool, {})).resolves.toEqual(none);
+        expect(detail.actions.prepare).not.toHaveBeenCalled();
+      }
+      const reader = shownDetail({ line: robinet, canDecide: false, offered: [] });
+      rerender(page(<Screen detail={reader} />));
+      await expect(executeTool(dpgfTool, {})).resolves.toEqual({ erreur: "Un opérateur du métré de l’affaire peut préparer cette saisie." });
+      const confirming = shownDetail({ line: robinet, canDecide: true, offered: ["enter_quantity"], confirming: true });
+      rerender(page(<Screen detail={confirming} />));
+      // The page refuses to open its confirmation: the DPGF facts are still given, as the server's tool gives them.
+      await expect(executeTool(dpgfTool, {})).resolves.toEqual({ ...facts,
+        erreur: "Une confirmation est ouverte sur la fiche : confirmez-la ou fermez-la d’abord." });
+      expect(reader.actions.prepare).not.toHaveBeenCalled();
+      expect(confirming.actions.prepare).not.toHaveBeenCalled();
+    });
+
+    it("proposer_quantite_dpgf donne la proposition sans rien ouvrir quand la fiche ne propose pas la saisie", async () => {
+      const { executeTool, rerender } = await mountTools();
+      const detail = shownDetail({ line: robinet, canDecide: true, offered: ["set_aside"] });
+      rerender(page(<Screen detail={detail} />));
+      await expect(executeTool(dpgfTool, {})).resolves.toEqual({ ...facts,
+        message: "La saisie de ce poste n’est pas encore proposée par la fiche. La DPGF reste une proposition à vérifier." });
+      expect(detail.actions.prepare).not.toHaveBeenCalled();
+    });
+
+    it("preparer_decision_poste ouvre la proposition DPGF pour la quantité DPGF, et marque toute autre quantité comme celle de l’agent", async () => {
+      const { executeTool, rerender } = await mountTools();
+      const detail = shownDetail({ line: robinet, canDecide: true, offered: ["enter_quantity"] });
+      detail.actions.prepare.mockReturnValue(true);
+      rerender(page(<Screen detail={detail} />));
+      await expect(executeTool(prepareTool, { geste: "saisir_quantite", quantite: 4 })).resolves.toEqual({ message:
+        "La confirmation « Saisir une quantité » est ouverte à l’écran avec la source DPGF, car cette quantité est celle de la DPGF : le métreur vérifie et confirme lui-même." });
+      expect(detail.actions.prepare).toHaveBeenLastCalledWith("enter_quantity", { dpgf: proposal, fromAgent: true });
+      await expect(executeTool(prepareTool, { geste: "saisir_quantite", quantite: 5 })).resolves.toEqual({
+        message: "La confirmation « Saisir une quantité » est ouverte à l’écran : le métreur vérifie et confirme lui-même." });
+      expect(detail.actions.prepare).toHaveBeenLastCalledWith("enter_quantity", { quantity: 5, fromAgent: true });
+      // On a measured item, the DPGF quantity is no proposal: it stays the agent's number, which the dialog compares itself.
+      window.history.replaceState(null, "", `${base}?posteGap=review&poste=${lavabo.itemId}`);
+      const measured = shownDetail({ canDecide: true, offered: ["enter_quantity"] });
+      measured.actions.prepare.mockReturnValue(true);
+      rerender(page(<Screen detail={measured} />));
+      await executeTool(prepareTool, { geste: "saisir_quantite", quantite: 1 });
+      expect(measured.actions.prepare).toHaveBeenLastCalledWith("enter_quantity", { quantity: 1, fromAgent: true });
+    });
+
+    it("dit dans les deux descriptions qu’une quantité DPGF passe par proposer_quantite_dpgf", async () => {
+      const { tools } = await mountTools();
+      expect(tools.get(prepareTool)!.description).toContain("Une quantité DPGF passe par proposer_quantite_dpgf, jamais par cet outil");
+      expect(tools.get(dpgfTool)!.description).toContain("ne la passe jamais à preparer_decision_poste");
+    });
   });
 
   it("preparer_decision_poste n’ouvre rien pour un membre qui ne peut pas décider", async () => {
