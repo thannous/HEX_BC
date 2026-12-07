@@ -22,7 +22,7 @@ import { TargetedReviewBulkInclude, type IncludeReviewResult } from "@/component
 import { TargetedReviewDecision } from "@/components/takeoff/review/TargetedReviewDecision";
 import { TargetedReviewFilterBar } from "@/components/takeoff/review/TargetedReviewFilters";
 import {
-  TARGETED_COVERAGE_TITLE, TARGETED_DECISION_TITLE, TARGETED_LINES_TITLE, TargetedReviewCoverageNote, TargetedReviewSend, TargetedReviewStrip,
+  useTargetedPanelTitles, TargetedReviewCoverageNote, TargetedReviewSend, TargetedReviewStrip,
   TargetedReviewWorkspace, targetedCoverageCount, useTargetedPanels, type TargetedCoveragePoint,
 } from "@/components/takeoff/review/TargetedReviewFrame";
 import { TargetedReviewLines } from "@/components/takeoff/review/TargetedReviewLines";
@@ -127,6 +127,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   /** The member and their tenant: the activity of this analysis's request is theirs alone. */
   viewerKey?: string;
 }>) {
+  const titles = useTargetedPanelTitles();
   const toast = useToast();
   const searchParams = useSearchParams();
   const { profile } = useUserContext();
@@ -464,8 +465,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     const list = listRef.current;
     if (list && canTakeFocus(list)) return list;
     const frame = rootRef.current?.querySelector<HTMLElement>("[data-workspace]");
-    const decision = [...frame?.querySelectorAll<HTMLElement>("[data-workspace-slot] > aside, [data-workspace-slot] > section") ?? []]
-      .find((panel) => panel.querySelector("h2")?.textContent?.trim() === TARGETED_DECISION_TITLE);
+    const decision = frame?.querySelector<HTMLElement>('[data-workspace-panel="poste"]');
     if (decision && canTakeFocus(decision) && decision.querySelector("h2 [aria-expanded=true]")) return decision;
     return frame?.querySelector<HTMLElement>(":scope > [role=region][tabindex='-1']") ?? rootRef.current;
   }, []);
@@ -679,8 +679,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   };
   useEffect(() => {
     if (!coverageRequest) return;
-    const panel = [...rootRef.current?.querySelectorAll<HTMLElement>("[data-workspace-slot=start] > section") ?? []]
-      .find((section) => section.querySelector("h2")?.textContent?.trim() === TARGETED_COVERAGE_TITLE);
+    const panel = rootRef.current?.querySelector<HTMLElement>('[data-workspace-panel="coverage"]');
     panel?.querySelector<HTMLElement>("h2 button")?.focus({ preventScroll: true });
     panel?.querySelector(coverageRequest.target)?.scrollIntoView?.({ block: "nearest" });
   }, [coverageRequest]);
@@ -892,9 +891,9 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             } : undefined}
             workshop={{ root: rootRef, postLabel: current?.item.designation ?? "", panels, topEnd: strip, notice,
               posts: lines, poste: decision, endResize, noLocation: current ? NO_LOCATION : null,
-              names: { posts: { title: TARGETED_LINES_TITLE, count: linesCount ?? undefined },
-                poste: { title: TARGETED_DECISION_TITLE, landmark: "complementary" } },
-              startPanels: [{ title: TARGETED_COVERAGE_TITLE, count: coverageCount, control: panels.control("coverage"),
+              names: { posts: { title: titles.posts, count: linesCount ?? undefined },
+                poste: { title: titles.poste, landmark: "complementary" } },
+              startPanels: [{ panelKey: "coverage", title: titles.coverage, count: coverageCount, control: panels.control("coverage"),
                 children: coverage }] }} />
         </Suspense>
       ) : ownFrame(job ? "Pas de lecture vectorielle pour ce niveau : la preuve se trouve dans le panneau de décision." : null, true)}

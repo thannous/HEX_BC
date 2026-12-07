@@ -40,6 +40,10 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
       expect(dict[token], locale).toBe(token);
     }
     expect(dict["FO HT"], locale).not.toBe(dict["MO HT"]);
+    expect(dict.Qte, locale).toBe(dict["Qté"]);
+    for (const key of ["Modifier la ligne {number}", "{field}, ligne {number}", "Arrondir à {count} {pack} ({amount})"]) {
+      expect(dict[key].match(/\{\w+\}/g)?.sort(), locale).toEqual(key.match(/\{\w+\}/g)?.sort());
+    }
     expect(dict["P.U. HT"], locale).toBe(dict["PU HT"]);
     expect(dict.EUR, locale).toBe("EUR");
     for (const example of ["CU.TU.100", "Tub.I4S.50", "MAC-CLOI-048", "STALE_PRICE_DAYS"]) {
@@ -47,6 +51,7 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
     }
     if (locale === "en") {
       expect([dict["FO HT"], dict["MO HT"]]).toEqual(["Materials excl. tax", "Labour excl. tax"]);
+      expect(dict.Qte).toBe("Qty");
       expect([dict.Calques, dict.Mètres, dict.Centimètres]).toEqual(["Layers", "Metres", "Centimetres"]);
       expect(dict["Sous-ouvrages"]).toBe("Subassemblies");
       expect(dict["Chargement…"]).toBe("Loading…");

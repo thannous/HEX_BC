@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Trash2, TriangleAlert } from "lucide-react";
 
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { describePackaging, packagingUnitLabel } from "@/lib/catalogue/packaging-display";
 import { effectiveLineMaterial, type MaterialRequestLineAlert } from "@/lib/material-requests/alerts";
@@ -321,6 +322,7 @@ function UsualPackaging({
   change: LineChangeState | undefined;
   onSave: (patch: UpdateMaterialRequestLineInput) => Promise<SaveResult>;
 }>) {
+  const { field, uiText } = useLineLabels(line.position);
   const [roundedFrom, setRoundedFrom] = useState<{ from: number; to: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
@@ -336,7 +338,6 @@ function UsualPackaging({
   });
   const packaging = applicableUsualPackaging(line, article?.usual_packaging);
   if (!packaging) return null;
-  const n = line.position;
   const unit = packagingUnitLabel(packaging.unit);
   const amount = (quantity: number) => `${formatDecimalInput(quantity)}${unit ? ` ${unit}` : ""}`;
   const rounding = locked ? null : packagingRounding(line.quantity, packaging);
@@ -350,7 +351,9 @@ function UsualPackaging({
     if (result.ok) after();
   };
   const roundText = rounding
-    ? `Arrondir à ${rounding.count} ${pluralPackagingLabel(packaging.label, rounding.count)} (${amount(rounding.quantity)})`
+    ? uiText("Arrondir à {count} {pack} ({amount})")
+      .replace("{count}", String(rounding.count)).replace("{amount}", () => amount(rounding.quantity))
+      .replace("{pack}", () => pluralPackagingLabel(packaging.label, rounding.count))
     : null;
 
   return (
@@ -368,7 +371,7 @@ function UsualPackaging({
           variant="link"
           size="xs"
           aria-disabled={inactive || undefined}
-          aria-label={`${roundText}, ligne ${n}`}
+          aria-label={field(roundText)}
           onClick={() => {
             const from = line.quantity;
             void write(rounding.quantity, () => {
@@ -390,7 +393,7 @@ function UsualPackaging({
             variant="link"
             size="xs"
             aria-disabled={inactive || undefined}
-            aria-label={`Revenir à ${amount(undo.from)}, ligne ${n}`}
+            aria-label={field(uiText("Revenir à {amount}").replace("{amount}", () => amount(undo.from)))}
             onClick={() =>
               void write(undo.from, () => {
                 setRoundedFrom(null);
@@ -410,15 +413,23 @@ function UsualPackaging({
   );
 }
 
+export function useLineLabels(position: number) {
+  const { text: uiText } = useUiLanguage();
+  const numbered = (pattern: string) => pattern.replace("{number}", String(position));
+  const field = (name: string) => numbered(uiText("{field}, ligne {number}")).replace("{field}", () => name);
+  return { uiText, numbered, field };
+}
+
 /** « Article » and « Fournisseur »: where a line is prepared for the purchase. */
 function Sourcing(props: LineRowProps & { expanded: boolean }) {
   const { line, request, supplierOptions, canWrite, expanded } = props;
+  const { field, uiText } = useLineLabels(line.position);
   const ownSupplier = supplierName(supplierOptions, line.supplier_id);
   const requestSupplier = supplierFromRequest(request, supplierOptions);
   const block = "min-w-0 sheet:self-stretch";
   return (
     <div className={cn("grid gap-x-4 gap-y-2 md:grid-cols-2 sheet:contents", CARD.sourcing)}>
-      <div role="group" aria-label={`Article, ligne ${line.position}`} className={cn(block, expanded
+      <div role="group" aria-label={field(uiText("Article"))} className={cn(block, expanded
         ? "sheet:col-start-2 sheet:row-span-2 sheet:row-start-2 sheet:self-start sheet:rounded-control sheet:border sheet:border-border sheet:bg-surface sheet:p-2"
         : cn(CELL_LINE, CELL_PAD, COLUMN.article.at, "sheet:py-1"))}>
         <p className={cn(FIELD_LABEL, "sheet:hidden")}>Article</p>
@@ -472,6 +483,7 @@ function Sourcing(props: LineRowProps & { expanded: boolean }) {
  * that is validated, or read by who may not write, is a `MaterialRequestLineSummary`.
  */
 export function MaterialRequestLineRow(props: LineRowProps) {
+  const { field, numbered, uiText } = useLineLabels(props.line.position);
   const {
     line,
     alerts,
@@ -518,10 +530,10 @@ export function MaterialRequestLineRow(props: LineRowProps) {
   };
 
   return (
-    <li id={`material-request-line-${line.id}`} data-line-position={n} tabIndex={-1} aria-label={`Ligne ${n}`}
+    <li id={`material-request-line-${line.id}`} data-line-position={n} tabIndex={-1} aria-label={numbered(uiText("Ligne {number}"))}
       className={cn(LINE, LINE_GRID, moreOpen && "sheet:border-border-strong", selected && "border-primary/50 bg-primary/5 sheet:hover:bg-primary/5")}>
       <MaterialRequestLineToggle
-        label={`Détails de la ligne ${n}`}
+        label={numbered(uiText("Détails de la ligne {number}"))}
         open={moreOpen}
         controls={moreId}
         onToggle={() => onUnfoldedChange(!moreOpen)}
@@ -533,7 +545,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
           <input
             type="checkbox"
             className="size-4 shrink-0 accent-primary"
-            aria-label={`Sélectionner la ligne ${n}`}
+            aria-label={numbered(uiText("Sélectionner la ligne {number}"))}
             checked={selected}
             onChange={(event) => onSelectedChange(event.currentTarget.checked)}
           />
@@ -549,7 +561,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
           className={CELL_LINE}
         >
           <QuantityCell
-            label={`Quantité, ligne ${n}`}
+            label={field(uiText("Quantité"))}
             value={line.quantity}
             alerts={alertsOf(alerts, "quantity")}
             quietAlerts
@@ -559,7 +571,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
         </Field>
         <Field name="Unité" column="unit" alerts={alertsOf(alerts, "unit")} className={CELL_LINE}>
           <TextCell
-            label={`Unité, ligne ${n}`}
+            label={field(uiText("Unité"))}
             value={line.unit}
             list={unitListId}
             maxLength={20}
@@ -571,7 +583,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
         </Field>
         <Field name="Type" column="type" alerts={alertsOf(alerts, "product_type")} className={CELL_LINE}>
           <TextCell
-            label={`Type, ligne ${n}`}
+            label={field(uiText("Type"))}
             value={line.product_type}
             maxLength={200}
             alerts={alertsOf(alerts, "product_type")}
@@ -587,7 +599,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
           className={cn("max-md:col-span-2", CELL_LINE)}
         >
           <TextCell
-            label={`DN / dimension, ligne ${n}`}
+            label={field(uiText("DN / dimension"))}
             value={line.dimension}
             maxLength={80}
             placeholder={line.no_dimension ? "Sans dimension" : undefined}
@@ -599,7 +611,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
         </Field>
         <Field name="Matière" column="material" alerts={alertsOf(alerts, "material")} className={CELL_LINE}>
           <TextCell
-            label={`Matière, ligne ${n}`}
+            label={field(uiText("Matière"))}
             value={line.material}
             list={materialListId}
             maxLength={120}
@@ -649,7 +661,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
               variant="outline"
               size="xs"
               data-line-alert="possible_duplicate"
-              aria-label={`Doublon : garder la ligne ${n}`}
+              aria-label={numbered(uiText("Doublon : garder la ligne {number}"))}
               onClick={() => void act(() => onSave({
                 duplicate_acknowledged: true,
                 expected_duplicate: duplicateIdentityOf(line),
@@ -663,7 +675,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
             <div className="grid grid-cols-2 gap-x-4 gap-y-2 md:grid-cols-4 sheet:gap-2">
               <Field name="Précision / norme">
                 <TextCell
-                  label={`Précision / norme, ligne ${n}`}
+                  label={field(uiText("Précision / norme"))}
                   value={line.material_precision}
                   maxLength={120}
                   onCommit={(material_precision) => onSave({ material_precision })}
@@ -672,7 +684,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
               </Field>
               <Field name="Référence écrite">
                 <TextCell
-                  label={`Référence écrite, ligne ${n}`}
+                  label={field(uiText("Référence écrite"))}
                   value={line.reference}
                   maxLength={120}
                   // The one the technician wrote: the catalogue's « référence » or a supplier's « référence fournisseur ».
@@ -683,7 +695,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
               </Field>
               <Field name="Repère">
                 <TextCell
-                  label={`Repère, ligne ${n}`}
+                  label={field(uiText("Repère"))}
                   value={line.zone}
                   maxLength={80}
                   onCommit={(zone) => onSave({ zone })}
@@ -693,7 +705,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
               <div className="min-w-0">
                 <Field name="Imputation">
                   <ChoiceCell
-                    label={`Imputation, ligne ${n}`}
+                    label={field(uiText("Imputation"))}
                     value={line.imputation}
                     options={IMPUTATION_OPTIONS}
                     onCommit={(next) => {
@@ -705,7 +717,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
                 {line.imputation === "overhead" ? (
                   <div className="mt-1">
                     <TextCell
-                      label={`Catégorie de frais généraux, ligne ${n}`}
+                      label={field(uiText("Catégorie de frais généraux"))}
                       value={line.overhead_category}
                       maxLength={80}
                       placeholder="Catégorie (ex. EPI)"
@@ -719,13 +731,13 @@ export function MaterialRequestLineRow(props: LineRowProps) {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <div data-line-alert="quantity_doubtful">
                 <ToggleCell
-                  label={`Quantité à vérifier, ligne ${n}`}
+                  label={field(uiText("Quantité à vérifier"))}
                   text="Quantité à vérifier"
                   checked={line.quantity_doubtful}
                   onCommit={(quantity_doubtful) => onSave({ quantity_doubtful })}
                 />
               </div>
-              <ToggleCell label={`Sans dimension, ligne ${n}`} text="Sans dimension" checked={line.no_dimension}
+              <ToggleCell label={field(uiText("Sans dimension"))} text="Sans dimension" checked={line.no_dimension}
                 onCommit={(no_dimension) => onSave({ no_dimension })} />
             </div>
           </div>
@@ -768,7 +780,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
               variant="ghost"
               size="icon-xs"
               className="text-warning max-sheet:hidden"
-              aria-label={`Voir ce qui retient la ligne ${n}`}
+              aria-label={numbered(uiText("Voir ce qui retient la ligne {number}"))}
               title={offCell.map((alert) => alert.message).join(" ")}
               onClick={() => onUnfoldedChange(true)}
             >
@@ -782,7 +794,7 @@ export function MaterialRequestLineRow(props: LineRowProps) {
             className={cn(offCell.length > 0 && !moreOpen && "sheet:sr-only")}
             loading={validating}
             disabled={blocking.length > 0 || unsaved}
-            aria-label={`Valider la ligne ${n}`}
+            aria-label={numbered(uiText("Valider la ligne {number}"))}
             aria-describedby={blocking.length > 0 || unsaved ? summaryId : undefined}
             title="Valider la ligne"
             onClick={async () => {
@@ -794,8 +806,8 @@ export function MaterialRequestLineRow(props: LineRowProps) {
             <Check aria-hidden="true" />
           </Button>
           <ConfirmButton
-            label={`Supprimer la ligne ${n}`}
-            confirmLabel={`Confirmer la suppression de la ligne ${n}`}
+            label={numbered(uiText("Supprimer la ligne {number}"))}
+            confirmLabel={numbered(uiText("Confirmer la suppression de la ligne {number}"))}
             confirmText="Supprimer ?"
             size="icon-sm"
             onConfirm={() => act(onDelete)}

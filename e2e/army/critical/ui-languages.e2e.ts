@@ -94,6 +94,7 @@ armyTest(
     await expect(screen.getByRole("grid", "Estimate lines", { exact: true })).toBeVisible();
     await expect.poll(() => browser.evaluate(() => document.activeElement?.closest("[data-estimate-item-id]")?.getAttribute("data-estimate-item-id") ?? null)).toBe(line.id);
     await app.open(`/dashboard/estimates/${ids.versionId}/print?preset=fo_mo&price_mode=fo_mo_and_total&detail_level=lines`);
+    await expect(screen.getByRole("columnheader", "Qty", { exact: true })).toBeVisible();
     await expect(screen.getByRole("columnheader", "Materials excl. tax", { exact: true })).toBeVisible();
     await expect(screen.getByRole("columnheader", "Labour excl. tax", { exact: true })).toBeVisible();
     await browser.setViewport(desktop);

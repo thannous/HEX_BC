@@ -16,6 +16,7 @@ import { useSurfaceDeductionEditor } from "@/components/takeoff/review/useSurfac
 import { captureLabels, TakeoffScaleCheck, type ScaleCapture } from "@/components/takeoff/review/TakeoffScaleCheck";
 import { usePdfPage, type PdfPageFailure, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { Badge } from "@/components/ui/badge";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { sameWorkspaceArea, Workspace, workspaceContent, WorkspaceFreeArea, workspaceFreeArea, WorkspaceNote, WorkspacePanel,
@@ -34,7 +35,7 @@ import { pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
 import { COUNT_FORMAT } from "@/lib/format/fr";
 import styles from "../AtelierTypography.module.css";
-import type { AtelierPanelName, AtelierPanels } from "../atelier/atelier-layout";
+import { ATELIER_PANEL_NAMES, type AtelierPanelName, type AtelierPanels } from "../atelier/atelier-layout";
 import { useTakeoffToolView } from "../takeoff-tool-view";
 import { AtelierInspector, atelierPanelProps, AtelierPlanToolbar, focusAtelierTool, unverifiedScaleWarning, VectorNetworkToggles,
   type WorkshopPanel, type WorkshopPanelNames } from "./AtelierVectorParts";
@@ -197,6 +198,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   onCalibrationSaved?: () => Promise<void>;
   calibrationDisabled?: boolean;
 }) {
+  const { text: uiText } = useUiLanguage();
   const [reading, setReading] = useState<TakeoffVectorReadingResponse | null>(null);
   const [error, setError] = useState("");
   const [pageId, setPageId] = useState<string | null>(null);
@@ -997,8 +999,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   // leave fullscreen.
   const { panels, names } = workshop;
   const panelProps = (name: AtelierPanelName) => atelierPanelProps(name, panels, trace.active);
-  const titles: Record<AtelierPanelName, string> = { ...ATELIER_PANEL_TITLES,
-    posts: names?.posts?.title ?? ATELIER_PANEL_TITLES.posts, poste: names?.poste?.title ?? ATELIER_PANEL_TITLES.poste };
+  const titles = {
+    posts: names?.posts?.title ?? uiText("Postes"), poste: names?.poste?.title ?? uiText("Poste"),
+    networks: uiText("Réseaux"), settings: uiText("Réglages et preuves"),
+  };
   const hostPanels = workshop.startPanels ?? [];
   const pages = reading?.pages ?? [];
   const pageControl = !page ? null : sourcePage !== undefined ? { position: `Page ${page.source_page}`, fixed: "page de la feuille" }
@@ -1014,10 +1018,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     <section data-workshop-viewer aria-label="Lecture vectorielle du plan" className={styles.viewer} onKeyDown={(event) => {
       if (event.key !== "Escape" || event.defaultPrevented || document.fullscreenElement) return;
       const target = event.target instanceof Element ? event.target : null;
-      const section = target?.closest<HTMLElement>("[data-workspace-slot] > section, [data-workspace-slot] > aside");
-      const title = section?.querySelector("h2")?.textContent?.trim() ?? "";
-      const name = section ? (Object.keys(titles) as AtelierPanelName[]).find((key) => titles[key] === title) : undefined;
-      const hostPanel = section ? hostPanels.find((entry) => entry.title === title) : undefined;
+      const section = target?.closest<HTMLElement>("[data-workspace-panel]");
+      const panelKey = section?.dataset.workspacePanel;
+      const name = ATELIER_PANEL_NAMES.find((key) => key === panelKey);
+      const hostPanel = hostPanels.find((entry) => entry.panelKey === panelKey);
       if (trace.active && !trace.pending) {
         event.stopPropagation();
         cancelTrace();
@@ -1047,7 +1051,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
           <WorkspacePanel title={titles.posts} count={names?.posts?.count} landmark={names?.posts?.landmark} {...panelProps("posts")}>
             {workshop.posts}
           </WorkspacePanel>
-          {hostPanels.map((entry) => <WorkspacePanel key={entry.title} title={entry.title} count={entry.count}
+          {hostPanels.map((entry) => <WorkspacePanel key={entry.panelKey} panelKey={entry.panelKey} title={entry.title} count={entry.count}
             control={entry.control}>{entry.children}</WorkspacePanel>)}
           {planShown && <WorkspacePanel title={titles.networks} {...panelProps("networks")}
             count={<span aria-live="polite">{shownItems} / {page?.items.length ?? 0} éléments affichés</span>}>
@@ -1080,7 +1084,3 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     </section>
   );
 }
-
-const ATELIER_PANEL_TITLES: Record<AtelierPanelName, string> = {
-  posts: "Postes", networks: "Réseaux", settings: "Réglages et preuves", poste: "Poste",
-};

@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode, type RefObject } from "react";
 
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { useAtelierLayout, type AtelierLayout, type AtelierPanelName } from "@/components/takeoff/atelier/atelier-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -20,9 +21,10 @@ import styles from "./targeted-review.module.css";
 // the Workspace it lays itself out in when the plan's own frame (the vector reading's workshop) is not there.
 
 /** The review's panels, named alike in both of its frames. */
-export const TARGETED_LINES_TITLE = "Lignes à revoir";
-export const TARGETED_COVERAGE_TITLE = "Couverture";
-export const TARGETED_DECISION_TITLE = "Décision";
+export function useTargetedPanelTitles() {
+  const { text: uiText } = useUiLanguage();
+  return { posts: uiText("Lignes à revoir"), coverage: uiText("Couverture"), poste: uiText("Décision") };
+}
 
 /** The review's panels: the workshop's own (the lines in `posts`, the decision in `poste`) and the coverage. */
 export type TargetedPanelName = AtelierPanelName | "coverage";
@@ -154,16 +156,17 @@ export function TargetedReviewWorkspace({ panels, strip, notice, lines, linesCou
   panels: TargetedPanels; strip: ReactNode; notice: ReactNode; lines: ReactNode; linesCount: number | null; coverage: ReactNode;
   coverageCount: ReactNode; decision: ReactNode; canvas: ReactNode; endResize: WorkspaceEndResize;
 }>) {
-  const panel = (name: TargetedPanelName) => ({
-    control: panels.control(name),
+  const titles = useTargetedPanelTitles();
+  const panel = (name: keyof typeof titles) => ({
+    panelKey: name, title: titles[name], control: panels.control(name),
   });
   return (
     <Workspace canvasLabel="Plan" topEnd={strip} notice={notice} canvas={<TargetedReviewCanvasMessage>{canvas}</TargetedReviewCanvasMessage>}
       endResize={endResize} planOnly={false}
       start={<>
-        <WorkspacePanel title={TARGETED_LINES_TITLE} count={linesCount ?? undefined} {...panel("posts")}>{lines}</WorkspacePanel>
-        <WorkspacePanel title={TARGETED_COVERAGE_TITLE} count={coverageCount} {...panel("coverage")}>{coverage}</WorkspacePanel>
+        <WorkspacePanel count={linesCount ?? undefined} {...panel("posts")}>{lines}</WorkspacePanel>
+        <WorkspacePanel count={coverageCount} {...panel("coverage")}>{coverage}</WorkspacePanel>
       </>}
-      end={<WorkspacePanel title={TARGETED_DECISION_TITLE} landmark="complementary" {...panel("poste")}>{decision}</WorkspacePanel>} />
+      end={<WorkspacePanel landmark="complementary" {...panel("poste")}>{decision}</WorkspacePanel>} />
   );
 }

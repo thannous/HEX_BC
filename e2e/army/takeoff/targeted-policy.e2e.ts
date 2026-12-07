@@ -124,8 +124,28 @@ armyTest("TKQ02 usable vector measurement takes priority with a visible gap and 
   await expect(gaps).toContainText("écart 2 ml");
   await browser.evaluate(() => { localStorage.setItem("mergeone.ui.language", "en"); return null; });
   await browser.reload();
+  await expect(screen.getByRole("button", "Coverage", { exact: true })).toBeVisible();
+  await browser.evaluate(() => {
+    const scroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (options) {
+      if (this.closest('[data-workspace-panel="coverage"]') && this.matches("[data-coverage-point], [data-review-policy]")) {
+        this.setAttribute("data-scrolled-to-by-review", "true");
+        Element.prototype.scrollIntoView = scroll;
+      }
+      scroll.call(this, options);
+    };
+    return null;
+  });
   await screen.getByRole("button", "View coverage", { exact: true }).click();
-  await expect(screen.getByRole("list", "Differences between readings", { exact: true })).toHaveAttribute("data-coverage-point", "gaps");
+  const coverage = screen.getByRole("button", "Coverage", { exact: true });
+  await expect(coverage).toBeFocused();
+  await expect(coverage).toHaveAttribute("aria-expanded", "true");
+  await expect(screen.getByRole("list", "Differences between readings", { exact: true })).toBeVisible();
+  await expect.poll(() => browser.evaluate(() =>
+    Boolean(document.querySelector('[data-workspace-panel="coverage"] [data-scrolled-to-by-review]')))).toBe(true);
+  await browser.keyboard.press("Escape");
+  await expect(coverage).toHaveAttribute("aria-expanded", "false");
+  await expect(coverage).toBeFocused();
   await recordEvidence(ui.army, "TKQ02-source-priority", { ids, jobId, retained, applied,
     boundary: "Real extraction of an owned fictional PDF; controlled model interpretation; no human timing measurement." });
 });

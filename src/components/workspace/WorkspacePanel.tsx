@@ -13,6 +13,8 @@ import styles from "./workspace.module.css";
 export type WorkspacePanelProps = {
   /** The heading: it names the panel's region and its collapse button. */
   title: string;
+  /** Stable identifier for keyboard navigation, independent of the displayed heading. */
+  panelKey?: string;
   /** Saves the member's collapse choice in this browser under this key, e.g. "takeoff-review.layers".
    *  Ignored while `control` controls the panel: the screen then keeps the state. */
   persistKey?: string;
@@ -96,6 +98,7 @@ function useStoredCollapsed(key: string | undefined): boolean | null {
  */
 export function WorkspacePanel({
   title,
+  panelKey,
   persistKey,
   defaultCollapsed = false,
   control,
@@ -190,6 +193,7 @@ export function WorkspacePanel({
       render={landmark === "complementary" ? <aside /> : <section />}
       ref={panelRef}
       aria-labelledby={headingId}
+      data-workspace-panel={panelKey}
       hidden={givesWay || undefined}
       tabIndex={-1}
       onPointerDownCapture={touch}
