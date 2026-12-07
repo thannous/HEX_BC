@@ -240,7 +240,7 @@ armyTest("UX30 without a header, every space, the account, the new affaire and t
   await expect(menu.getByRole("link", "Nouvelle affaire", { exact: true })).toHaveCount(0);
   await menu.getByRole("link", "Toutes les affaires", { exact: true }).click();
   await expect(browser).toHaveURL("/dashboard/affaires");
-  await expect(screen.getByRole("region", "Liste des affaires", { exact: true }).getByRole("link", "Nouvelle affaire", { exact: true }))
+  await expect(screen.getByRole("main").getByRole("link", "Nouvelle affaire", { exact: true }))
     .toHaveAttribute("href", "/dashboard/affaires/new");
   await recordEvidence(army, "UX30-shell-without-header", { spaces: spaceLinks, railFrom, sidebarFrom });
 });
