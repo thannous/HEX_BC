@@ -413,6 +413,56 @@ describe("confirmed preparation reference contents", () => {
         expect(lines.join("\n")).not.toMatch(/22 x 35|28 x 12/);
       });
 
+    // A neighbour's running lines stand in the document's order: its body, then its footer, then the retained page. The
+    // footer « Évacuations - Chutes » ends on an allowance's word: the percentage that opens the retained page after it
+    // is withheld, as the line right before it says.
+    it("read the running lines of the page before a retained page in the document's order", async () => {
+      const bytes = await withMargins(["Calorifuge en coquilles.\nPose sur colliers.", "Pente de 2 % minimum.\nPose en apparent.", THIRD],
+        { footer: () => "Évacuations - Chutes" });
+      const lines = attachedText((await readPages(bytes, [2])).reference!).split("\n");
+      expect(lines).toContain("Pose en apparent.");
+      expect(lines.join("\n")).not.toContain("2 %");
+    });
+
+    // Ranks are counted on the lines with content: an empty line between the header and the body moves no rank.
+    it("count the ranks of running lines on the lines with content, past an empty line", async () => {
+      vi.mocked(renderPdfPages).mockResolvedValueOnce({ status: "complete", durationMs: 5, pages: [
+        pageRead(1, `${HEADER}\n\nCalorifuge en coquilles.\n${ENDS_ON_A_NUMBER}\n${numbered(1, 3)}`),
+        pageRead(2, `${HEADER}\n\nm en vide sanitaire.\n${numbered(2, 3)}`),
+        pageRead(3, `${HEADER}\n\n${THIRD}\n${numbered(3, 3)}`),
+      ] } as never);
+      const lines = attachedText((await readPages(await pdfBytes(), [1, 2])).reference!).split("\n");
+      expect(lines).toContain("Calorifuge en coquilles.");
+      expect(lines).not.toContain(ENDS_ON_A_NUMBER);
+    });
+
+    // A line not read whole repeats nothing, and leaves the footer of its page to be found against the page beside it.
+    it("find the footer of a retained page that holds a line not read whole", async () => {
+      vi.mocked(renderPdfPages).mockResolvedValueOnce({ status: "complete", durationMs: 5, pages: [
+        pageRead(1, `${HEADER}\n${"Texte trop long. ".repeat(150)}\n${ENDS_ON_A_NUMBER}\n${numbered(1, 3)}`),
+        pageRead(2, `${HEADER}\nm en vide sanitaire.\n${numbered(2, 3)}`),
+      ] } as never);
+      const admission = await readPages(await pdfBytes(), [1]);
+      expect(attachedText(admission.reference!).split("\n")).not.toContain(ENDS_ON_A_NUMBER);
+      expect(admission.unreadPages).toBe(1);
+    });
+
+    // The page beside a retained page gives no evidence (not read, or without text): a footer may hide its unknown
+    // opening. The retained page's edge that faces it is read past, so a line that ends on a number before it is withheld.
+    it.each([
+      ["were not read before the delay", []],
+      ["have no text", [pageRead(1, " \n"), pageRead(3, "")]],
+    ])("withhold a line that ends on a number above a footer when the pages beside it %s", async (_case, beside) => {
+      vi.mocked(renderPdfPages).mockResolvedValueOnce({ status: "partial", timedOut: true, durationMs: 5, pages: [
+        pageRead(2, `${HEADER}\nCalorifuge en coquilles.\n${ENDS_ON_A_NUMBER}\n${numbered(2, 3)}`), ...beside,
+      ] } as never);
+      const admission = await readPages(await pdfBytes(), [2]);
+      const lines = attachedText(admission.reference!).split("\n");
+      expect(lines).toContain("Calorifuge en coquilles.");
+      expect(lines).not.toContain(ENDS_ON_A_NUMBER);
+      expect(admission.unreadPages).toBe(0);
+    });
+
     // The line right after the last line of a page, here a running header that opens with a unit (« Unités
     // terminales »), withholds it as before: past the header, the page opens with something else.
     it.each(RETAINED)("withhold a line that ends on a number before a running header that opens with a unit (%s)", async (_case, pages) => {

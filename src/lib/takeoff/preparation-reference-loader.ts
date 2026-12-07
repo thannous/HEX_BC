@@ -182,10 +182,13 @@ function spreadsheetPassages(bytes: Buffer, document: Pick<PreparationIntakeDocu
  * A running header or footer (« Lot 12 - Plomberie », « Page 4/20 ») stands between the last line of a page and the
  * first of the next, where a page break may have cut a quantity. Of the pages read, a line is taken for one when it
  * repeats at the same rank from the top (from the bottom), among the first (last) `RUNNING_RANKS` lines with content,
- * on the page before or after it, both pages read whole: the longest such run from the top, the longest from the
- * bottom, compared with their digits folded. Such a line of a retained page is a `PlanReadingRunningLine`; of a page
- * outside, it stands as a line outside flagged `running`, beside the first (last) line past them (`null` if none).
- * The rule reads each passage both with its immediate neighbours and with those past running lines.
+ * on the page before or after it: the longest such run from the top, the longest from the bottom, compared with their
+ * digits folded; a line not read whole repeats nothing. An edge of a retained page that faces a page giving no evidence
+ * (not read whole, or without text) may hide one before the unknown: its first (last) `RUNNING_RANKS` lines are taken
+ * for running lines too. Such a line of a retained page is a `PlanReadingRunningLine`; of a page outside, it stands as
+ * a line outside flagged `running`, beside the first (last) line past them (`null` if none). The rule reads each
+ * passage both with its immediate neighbours and with those past running lines: a line taken for a running line only
+ * ever withholds more.
  */
 async function pdfPassages(bytes: Buffer, pages: readonly number[], pageCount: number, budget: PreparationReferenceBudget) {
   const timeoutMs = Math.min(PREPARATION_REFERENCE_LIMITS.pieceTextReadingMs, PREPARATION_REFERENCE_LIMITS.textReadingMs - budget.textReadingMs);
@@ -206,16 +209,13 @@ async function pdfPassages(bytes: Buffer, pages: readonly number[], pageCount: n
   };
   /** The lines with content of a page, null for one not read whole. */
   const contentLines = (number: number) => pageLines(number).filter((line) => line === null || hasPassageContent(line));
-  const running = runningLines(pageCount, (number) => {
-    const lines = contentLines(number);
-    return lines.includes(null) ? null : lines as string[];
-  });
+  const running = runningLines(pageCount, contentLines);
   /** The lines of a page that meet a retained page on the given side, when that page does not stand there among them. */
   const outside = (number: number, side: "first" | "last"): PlanReadingOutsideLine[] => {
     // An edge of the document.
     if (number < 1 || number > pageCount) return [{ outside: "" }];
     const lines = side === "first" ? contentLines(number) : contentLines(number).reverse();
-    const runs = side === "first" ? running(number) : running(number).reverse();
+    const runs = side === "first" ? running(number, false) : running(number, false).reverse();
     // The running lines met first, then the first line past them, null if none: in the document's order.
     const first = lines.findIndex((_, rank) => !runs[rank]);
     const past = first < 0 ? lines.length : first;
@@ -227,9 +227,13 @@ async function pdfPassages(bytes: Buffer, pages: readonly number[], pageCount: n
     const kept = pageLines(number);
     // Whole: read, and none of its lines dropped.
     if (kept.includes(null)) unreadPages += 1;
-    const runs = running(number);
+    // Its ranks are those of its lines with content and of its lines not read whole, as `contentLines` gives them.
+    const runs = running(number, true);
     let rank = 0;
-    const marked = kept.map((line) => line !== null && hasPassageContent(line) && runs[rank++] ? { running: line } : line);
+    const marked = kept.map((line) => {
+      if (line !== null && !hasPassageContent(line)) return line;
+      return runs[rank++] && line !== null ? { running: line } : line;
+    });
     const before = pages[index - 1] === number - 1 ? [] : outside(number - 1, "last");
     const after = pages[index + 1] === number + 1 ? [] : outside(number + 1, "first");
     return [...before, ...marked, ...after];
@@ -246,26 +250,36 @@ function runningKey(line: string) {
 }
 
 /**
- * Which lines with content of a page are a running header or footer: the longest run of its first lines, and the longest
- * run of its last lines, that repeat rank by rank on the page before or after it, among `RUNNING_RANKS` from each end.
- * `lines` gives the lines with content of a page read whole, null for any other page (not read, or not read whole):
- * such a page has no running line, nor gives one to the pages beside it.
+ * Which lines of a page are a running header or footer, rank by rank among the lines `lines` gives (its lines with
+ * content, null for one not read whole; a single null for a page not read): the longest run of its first lines, and the
+ * longest run of its last lines, that repeat rank by rank on the page before or after it, among `RUNNING_RANKS` from
+ * each end. A line not read whole repeats nothing.
+ *
+ * `guarded`: for a retained page, an edge that faces a page of the document that gives no evidence (not read whole, or
+ * without any line with content) may hide a running line before the unknown: its first (last) `RUNNING_RANKS` lines
+ * are read past as well. Reading past a line only withholds more. A page outside the retained ones is read for its
+ * edge that meets them only: its other edge is not guarded.
  */
-function runningLines(pageCount: number, lines: (number: number) => string[] | null) {
-  const run = (page: string[], other: string[] | null, fromEnd: boolean) => {
+function runningLines(pageCount: number, lines: (number: number) => readonly (string | null)[]) {
+  const evidence = (number: number) => {
+    const page = lines(number);
+    return page.length > 0 && !page.includes(null);
+  };
+  const run = (page: readonly (string | null)[], other: readonly (string | null)[], fromEnd: boolean) => {
     let length = 0;
-    const at = (of: string[], rank: number) => of[fromEnd ? of.length - 1 - rank : rank];
-    while (other && length < RUNNING_RANKS && length < page.length && length < other.length
-      && runningKey(at(page, length)) === runningKey(at(other, length))) length += 1;
+    const at = (of: readonly (string | null)[], rank: number) => of[fromEnd ? of.length - 1 - rank : rank];
+    const same = (left: string | null, right: string | null) => left !== null && right !== null && runningKey(left) === runningKey(right);
+    while (length < RUNNING_RANKS && length < page.length && length < other.length && same(at(page, length), at(other, length))) length += 1;
     return length;
   };
-  return (number: number): boolean[] => {
+  return (number: number, guarded: boolean): boolean[] => {
     const page = lines(number);
-    if (!page) return [];
-    const beside = [number - 1, number + 1].map((other) => other >= 1 && other <= pageCount ? lines(other) : null);
-    const header = Math.max(...beside.map((other) => run(page, other, false)));
-    const footer = Math.max(...beside.map((other) => run(page, other, true)));
-    return page.map((_, rank) => rank < header || rank >= page.length - footer);
+    const beside = [number - 1, number + 1].filter((other) => other >= 1 && other <= pageCount).map(lines);
+    const header = Math.max(0, ...beside.map((other) => run(page, other, false)));
+    const footer = Math.max(0, ...beside.map((other) => run(page, other, true)));
+    const top = guarded && number > 1 && !evidence(number - 1) ? RUNNING_RANKS : header;
+    const bottom = guarded && number < pageCount && !evidence(number + 1) ? RUNNING_RANKS : footer;
+    return page.map((line, rank) => line !== null && (rank < top || rank >= page.length - bottom));
   };
 }
 

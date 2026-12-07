@@ -84,9 +84,10 @@ const REFERENCE_PROVENANCE = {
  * page does not stand next to it among the passages (a page not retained, or retained elsewhere in the selection's
  * order). The rule reads it only as the continuation of the passage before it (`next`) or as the last passage before
  * the one after it (`previous`): it is never transmitted, never counted as withheld. `outside: null`: that page gives
- * no line read whole (not read, unreadable, cut, or without any line with content): the passage before it ends on an
- * unknown continuation, and the one after it follows an unknown passage, as after a line not read whole. A text without content
- * (`outside: ""`) marks an edge of the document: nothing follows the passage before it, nothing precedes the one after.
+ * no line read whole past its running lines (not read, unreadable, cut, without any line with content, or with running
+ * lines only): the passage before it ends on an unknown continuation, and the one after it follows an unknown passage,
+ * as after a line not read whole. A text without content (`outside: ""`) marks an edge of the document: nothing
+ * follows the passage before it, nothing precedes the one after.
  * `running`: a running header or footer of that page (`PlanReadingRunningLine`), which stands, in the document's order,
  * between the retained page and that page's first (last) other line, given after (before) it.
  */

@@ -613,7 +613,8 @@ export function validateArchitectureBudgets(
     ) {
       errors.push(
         `hotspot grew beyond its non-empty LOC budget: ${moduleMetric.path} ` +
-          `(${moduleMetric.nonEmptyLines} > ${hotspotBudget})`
+          `(${moduleMetric.nonEmptyLines} > ${hotspotBudget}). Split out what changes for its own reasons; ` +
+          `do not join lines or drop comments to fit`
       );
     }
     if (

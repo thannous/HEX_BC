@@ -1,5 +1,5 @@
 {
-  "_comment": "Budget = taille au 7 décembre 2026 + 20 % (200 octets au moins), arrondie à la centaine supérieure, jamais en dessous du budget précédent. Un budget dit quand un document a grossi, il ne fixe pas sa taille : ne jamais rogner un texte utile pour tenir. Retirer ce qui redit le code ou ce qu'un contrôle vérifie déjà ; une règle, une décision ou une limite que le code ne porte pas relève la valeur dans la pull request qui l'ajoute, avec sa raison. Un nouveau document reçoit son budget dans la pull request qui l'ajoute. CHANGELOG.md est généré.",
+  "_comment": "Budget = taille au 7 décembre 2026 (85ffb83c4) + 20 % (200 octets au moins), arrondie à la centaine supérieure, jamais en dessous du budget précédent. Un budget dit quand un document a grossi, il ne fixe pas sa taille : ne jamais rogner un texte utile pour tenir. Retirer ce qui redit le code ou ce qu'un contrôle vérifie déjà ; une règle, une décision ou une limite que le code ne porte pas relève la valeur dans la pull request qui l'ajoute, avec sa raison. Un nouveau document reçoit son budget dans la pull request qui l'ajoute. CHANGELOG.md est généré.",
   "maxBytes": {
     ".agents/skills/mergeone-database/SKILL.md": 1000,
     ".agents/skills/mergeone-estimates/SKILL.md": 1100,
@@ -21,7 +21,7 @@
     "docs/metier/cycle-de-vie.md": 3400,
     "docs/metier/lecture-vectorielle.md": 4900,
     "docs/metier/plans-cao-et-indices.md": 2600,
-    "docs/metier/preparation-metre.md": 4300,
+    "docs/metier/preparation-metre.md": 4400,
     "docs/metier/quantites-reference-metre.md": 1800,
     "docs/metier/referentiel-metre.md": 8700,
     "docs/metier/regles-de-calcul.md": 3500,
