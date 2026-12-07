@@ -116,6 +116,39 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
       .toEqual({ reference: null, without: "text", withheld: 0, unreadPages: 0 });
   });
 
+  // TI-785: a running header or footer stands between the two halves of a line a page break cut. The rule reads each
+  // passage both beside it and past it: reading past it can only withhold more.
+  it("reads a passage both beside running headers and footers and past them", () => {
+    const text = (passages: PlanReadingReferenceContent["passages"]) => {
+      const admission = PlanReadingReference.admit(CCTP, { passages });
+      return { withheld: admission?.withheld, text: admission?.reference && Buffer.from(admission.reference.file.data, "base64").toString("utf8") };
+    };
+    const cut = ["Pose sur colliers.", "Tube cuivre Ø 22 x 35"];
+    // Of a retained page, a running line is a passage, transmitted or withheld by the rule (« /20 ») and counted.
+    expect(text([...cut, { running: "Page 4/20" }, { running: "Lot 12 - Plomberie" }, "m en vide sanitaire."]))
+      .toEqual({ withheld: 2, text: "Pose sur colliers.\nLot 12 - Plomberie\nm en vide sanitaire." });
+    expect(text([...cut, { running: "Page 4/20" }, { running: "Lot 12 - Plomberie" }, "Pose en apparent."]))
+      .toEqual({ withheld: 1, text: "Pose sur colliers.\nTube cuivre Ø 22 x 35\nLot 12 - Plomberie\nPose en apparent." });
+    // Of a page outside, a running line is only a neighbour; past it, a page with no other line read whole is unknown.
+    expect(text([...cut, { outside: "Lot 12 - Plomberie", running: true }, { outside: "m en vide sanitaire." }]))
+      .toEqual({ withheld: 1, text: "Pose sur colliers." });
+    expect(text([...cut, { outside: "Lot 12 - Plomberie", running: true }, { outside: "Pose en apparent." }]))
+      .toEqual({ withheld: 0, text: cut.join("\n") });
+    expect(text([...cut, { outside: "Lot 12 - Plomberie", running: true }, { outside: null }]))
+      .toEqual({ withheld: 1, text: "Pose sur colliers." });
+    // Before a passage: the allowance's word past a footer outside and a header retained.
+    expect(text([{ outside: "Prévoir une surlongueur de" }, { outside: "Page 4/20", running: true }, { running: "Lot 12 - Plomberie" },
+      "10 % pour les coupes.", "Pose sur colliers."])).toEqual({ withheld: 1, text: "Lot 12 - Plomberie\nPose sur colliers." });
+
+    // A line wrongly taken for a running line withholds, beside it, what it withholds as any line.
+    expect(text([...cut, { running: "m en vide sanitaire." }, "Pose en apparent."]))
+      .toEqual({ withheld: 1, text: "Pose sur colliers.\nm en vide sanitaire.\nPose en apparent." });
+    expect(text([...cut, { outside: "m en vide sanitaire.", running: true }, { outside: "Pose en apparent." }]))
+      .toEqual({ withheld: 1, text: "Pose sur colliers." });
+    expect(text([{ outside: "Pose en apparent." }, { outside: "Prévoir une surlongueur de", running: true }, "10 % pour les coupes.",
+      "Pose sur colliers."])).toEqual({ withheld: 1, text: "Pose sur colliers." });
+  });
+
   it("names a reference to a reading by its piece's name only if the rule transmits that name whole", () => {
     const named = (name: string) => PlanReadingReference.admit({ ...CCTP, documentId: name, name },
       { passages: ["Canalisations en PVC DN 40."] })!.reference!;
