@@ -18,8 +18,9 @@ import { readPreparationRecord } from "@/lib/takeoff/preparation-repository";
 import { takeoffPreparationSchema } from "@/lib/takeoff/preparation";
 import { ambiguousOldTraceItems, pipeTraceExcluded, pipeTraceSheet } from "@/lib/takeoff/pipe-trace-sheet-server";
 import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
-import { savedSurfaceDeductionReport, surfaceDeductionRecordSchema } from "@/lib/takeoff/surface-deduction-contracts";
+import { savedSurfaceDeductionReport, surfaceDeductionRecordSchema, type SurfaceDeductionRecord } from "@/lib/takeoff/surface-deduction-contracts";
 import { surfaceDeductionScaleUsable } from "@/lib/takeoff/surface-deduction-scale";
+import { retainedSurfaceLabels, type VisibleSurface } from "@/lib/takeoff/retained-surface-labels-server";
 import { getVectorReviewPermissions, readSurfaceDeductionSources, surfaceDeductionSource } from "@/lib/takeoff/surface-deduction-source-server";
 import { surfacePolygon } from "@/lib/takeoff/vectors/surface-deductions";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
@@ -187,6 +188,17 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
   const [revisionSelection, permissions] = surfaceSources?.size
     ? await Promise.all([readPlanRevisionSelection(context, job.project_id, preparation), getVectorReviewPermissions(context, job)])
     : [null, null];
+  const savedReports = new Map<string, SurfaceDeductionRecord>();
+  const visibleSurfaces = new Map<string, VisibleSurface>();
+  for (const row of geometryRows) {
+    if (row.surface_deductions == null) continue;
+    const report = surfaceDeductionRecordSchema.parse(row.surface_deductions);
+    savedReports.set(row.takeoff_item_id, report);
+    if (row.item && surfacePages.has(row.vector_page_id)) visibleSurfaces.set(row.takeoff_item_id, {
+      pageId: row.vector_page_id, revision: report.revision, net_m2: report.net_m2,
+    });
+  }
+  const boundLabels = await retainedSurfaceLabels(context, jobId, visibleSurfaces);
   const parsed = takeoffVectorReadingResponseSchema.safeParse({
     job_id: jobId,
     source_download_url: await jobUploadUrl(context, job, pageRows),
@@ -214,13 +226,14 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
       const scaleUsable = Boolean(scale?.denominator && scale.status !== "unverified");
       return {
         id: page.id, plan_file_id: page.plan_file_id, source_file_name: page.source_file_name, source_page: page.source_page, reading,
+        ...(sheetSource?.content_hash && /^[0-9a-f]{64}$/.test(sheetSource.content_hash) && { source_sha256: sheetSource.content_hash }),
         ...(traceSheet && { pipe_trace_sheet: { ...traceSheet, requires_reread: ambiguous.size > 0 } }),
         ...(source && revisionSelection && { surface_sheet: {
           name: source.document_name, index: source.revision,
           retained: revisionSelection(source).length === 0, can_edit: permissions?.canEditSurface === true && scaleUsable, scale_usable: scaleUsable,
         } }),
         items: rows.map((row) => {
-          const saved = row.surface_deductions == null ? null : surfaceDeductionRecordSchema.parse(row.surface_deductions);
+          const saved = savedReports.get(row.takeoff_item_id);
           const mayHaveSurface = source && (row.geometry as { kind?: string } | null)?.kind === "surface";
           const stored = row.geometry as Record<string, unknown> | null;
           const { calibration_outline_m, ...visible } = stored ?? {};
@@ -229,6 +242,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
           const usable = geometry && scale ? surfaceDeductionScaleUsable(scale, geometry, saved?.zones ?? []) : false;
           return { takeoff_item_id: row.takeoff_item_id, geometry: drawing,
             ...(row.item?.is_excluded === false && { dxf_label: row.item.designation }),
+            ...(usable && boundLabels.has(row.takeoff_item_id) && { bound_surface_label: boundLabels.get(row.takeoff_item_id) }),
             ...(row.pipe_trace_excluded && { pipe_trace_excluded: true }),
             ...(geometry && { surface_scale_usable: usable }),
             ...(geometry && usable && surfacePolygon(geometry) && { can_deduct_surface: true as const }),

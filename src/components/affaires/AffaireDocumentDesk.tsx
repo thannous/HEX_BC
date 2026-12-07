@@ -1,6 +1,7 @@
 "use client";
 
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
+import { PlanDocumentTools } from "./PlanDocumentTools";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
 
 import { useEffect, useRef, useState } from "react";
@@ -423,6 +424,7 @@ export function AffaireDocumentDesk({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+          <PlanDocumentTools projectId={projectId} canManage={canManage} documents={documents.filter(d=>!d.isBeingDeleted && (!d.uploadStatus || d.uploadStatus==="uploaded") && /\.pdf$/i.test(d.fileName))} />
           <IntakeAnalysisLaunch workspace={workspace} canManage={canManage} onReload={onReload} placement="toolbar"
             onOpenBrief={() => onOverview("brief")} disabled={busy} />
         </div>
@@ -673,7 +675,7 @@ export function AffaireDocumentDesk({
                             Mo
                           </small>
                         )}
-                        {document.planRevisionNotice && <IntakePlanRevision projectId={projectId} documentId={document.documentId} name={document.fileName} notice={document.planRevisionNotice}
+                        {document.planRevisionNotice && <IntakePlanRevision canManage={canManage} projectId={projectId} documentId={document.documentId} name={document.fileName} notice={document.planRevisionNotice}
                           impacts={document.planRevisionImpacts} className="mt-1" />}
                       </td>
                       <td>

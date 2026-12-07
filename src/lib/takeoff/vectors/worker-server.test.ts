@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createEmptyTakeoffPreparation,takeoffPreparationSourceSchema,evaluateTakeoffPreparation,type TakeoffPreparationSnapshot } from "@/lib/takeoff/preparation";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 
 // The local plan's credential, model listing and request (TI-704 option B): mocks, never the network. Only the test of
@@ -21,6 +22,7 @@ import type { GroupEvidenceImages, GroupImage } from "@/lib/takeoff/vectors/grou
 import { VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
 import { LocalGroupsStop, type LocalGroupsCall } from "@/lib/takeoff/vectors/group-local-model-server";
 import {
+  preparationCalibration,
   readTakeoffVectorPages,
   TAKEOFF_VECTOR_DECISIONS_LIMITS,
   TAKEOFF_VECTOR_LOCAL_LIMITS,
@@ -679,4 +681,16 @@ describe("the worker's local plan opt-in (takeoffVectorLocalGroupsHook)", () => 
     vi.stubEnv("NODE_ENV", "production");
     expect(takeoffVectorLocalGroupsHook(job)).toBeUndefined();
   });
+});
+
+it("reads the confirmed metric sheet scale only for the matching document bytes and page",()=>{
+  const prep=createEmptyTakeoffPreparation(),documentId=crypto.randomUUID(),hash="a".repeat(64);
+  prep.conventions.measurement_basis="dimensioned";
+  const source=takeoffPreparationSourceSchema.parse({kind:"plan",document_id:documentId,document_name:"RDC fictif.pdf",revision:null,source_version:"v1",pages:[2],active:true,confirmed:true,content_hash:hash,sheet_scales:{sha256:hash,pages:[{page:2,denominator:100,basis:"confirmed"}]}});
+  prep.sources=[source];
+  const snapshot:TakeoffPreparationSnapshot={schema_version:1,preparation_revision:1,confirmed_at:new Date().toISOString(),confirmed_by:crypto.randomUUID(),preparation:prep,readiness:evaluateTakeoffPreparation(prep)};
+  expect(preparationCalibration(snapshot,documentId,2)).toMatchObject({denominator:100});
+  expect(preparationCalibration(snapshot,documentId,1)).toBeNull();
+  source.content_hash="b".repeat(64);
+  expect(preparationCalibration(snapshot,documentId,2)).toBeNull();
 });

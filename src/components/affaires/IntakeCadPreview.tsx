@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCadOriginal } from "@/hooks/useCadOriginal";
+import { CadTradeReview } from "./CadTradeReview";
 import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
 import { downloadBlob } from "@/lib/browser-download";
 import {
@@ -325,6 +326,7 @@ function CadDrawingView({
                 </details>
               )}
 
+              {!tab && <CadTradeReview drawing={drawing} shown={shown} metres={metresPerUnit} name={fileName} />}
               {drawing.unsupported.length > 0 && (
                 <details>
                   <summary>Objets non lus ({drawing.unsupported.reduce((sum, entry) => sum + entry.count, 0).toLocaleString("fr-FR")})</summary>

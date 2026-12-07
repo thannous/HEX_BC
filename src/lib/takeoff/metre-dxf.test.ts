@@ -26,6 +26,19 @@ describe("export DXF du métré", () => {
     page.items[0].pipe_trace_excluded = true;
     expect(exportMetreDxf(page).text).not.toContain("RESEAU-Eau");
   });
+  it("uses the retained contribution's layer for a bound surface and preserves its net contour", () => {
+    const page = metreDxfFixture();
+    const floor = page.items.find((row) => row.geometry.kind === "surface")!;
+    delete floor.dxf_label;
+    floor.bound_surface_label = "Carrelage RDC";
+    const drawing = readDxf(new TextEncoder().encode(exportMetreDxf(page).text));
+    const areaOn = (name: string) => Array.from(drawing.paths.area).filter((_, path) =>
+      drawing.layers[drawing.paths.layer[path]].name === name);
+    expect(areaOn("SURFACE-Carrelage-RDC")).toEqual([100]);
+    expect(areaOn("VIDE-Carrelage-RDC")).toEqual([6]);
+    delete floor.bound_surface_label;
+    expect(exportMetreDxf(page).text).not.toContain("Carrelage-RDC");
+  });
   it("refuses zoned, unverified and superseded sheets", () => {
     const page = metreDxfFixture();
     for (const status of ["unverified", "zoned"] as const) {

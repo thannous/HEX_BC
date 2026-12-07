@@ -23,6 +23,7 @@ import { StateSign } from "@/components/ui/state-sign";
 import { Steps, type Step } from "@/components/ui/steps";
 import type { BriefPlanOption } from "@/lib/takeoff/brief-plan-choice";
 import { checkBriefTakeoffScale, type BriefTakeoffCalibration } from "@/lib/takeoff/brief-takeoff-framing";
+import { BatchSheetScales } from "./BatchSheetScales";
 import { getDeclaredPlanReference } from "@/lib/takeoff/plan-revision-identity";
 import {
   changeTakeoffObjective, getTakeoffObjectives, TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_OBJECTIVE_QUALIFICATIONS,
@@ -398,6 +399,11 @@ export function TakeoffPreparationPage({
 
       {(hasGeometry || mode === "measure_all") && <fieldset id={ids.scale} tabIndex={-1} disabled={locked} className="takeoff-prep-scale">
         <legend>Échelle du plan</legend>
+        <BatchSheetScales projectId={projectId} sources={draft.sources} onApply={values=>{
+          const prepared=mode==="measure_all"?changeTakeoffObjective(draft,[...TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES]):draft;
+          onChange({...prepared,sources:prepared.sources.map(s=>values.has(s.document_id)?{...s,sheet_scales:values.get(s.document_id),confirmed:false}:s),
+            conventions:{...prepared.conventions,measurement_basis:prepared.conventions.measurement_basis==="calibrated"?"calibrated":"dimensioned",confirmed:false}});
+        }}/>
         {measuredScale && <p className="text-sm" role="status">Échelle calculée · 1:{formatDenominator(measuredScale.denominator)} · page {scaleTarget?.page}</p>}
         {(hasGeometry || scaleTarget) && <div className="takeoff-prep-scale-row">
           {hasGeometry && <label className="takeoff-prep-field"><span>Base de mesure</span>

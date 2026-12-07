@@ -198,6 +198,13 @@ export function preparationDocumentId(document: TakeoffSourceDocumentRef, bytes:
 export function preparationCalibration(snapshot: TakeoffPreparationSnapshot | undefined, documentId: string | null, page: number): PageCalibration | null {
   const conventions = snapshot?.preparation.conventions;
   const calibration = conventions?.calibration;
+  const plan = snapshot?.preparation.sources.find(entry=>entry.active && entry.confirmed && entry.document_id===documentId);
+  if ((conventions?.measurement_basis==="dimensioned" || conventions?.measurement_basis==="calibrated") &&
+    plan?.sheet_scales && plan.sheet_scales.sha256===plan.content_hash &&
+    !(conventions.measurement_basis==="calibrated" && calibration?.document_id===documentId && calibration.page===page)) {
+    const reading=plan.sheet_scales.pages.find(entry=>entry.page===page);
+    if(reading)return {page,denominator:reading.denominator,source:reading.basis==="confirmed"?"Échelle confirmée en revue des feuilles":"Rapport métrique du cartouche et format de la feuille"};
+  }
   if (!conventions || conventions.measurement_basis !== "calibrated" || !calibration) return null;
   if (documentId === null || calibration.document_id !== documentId || calibration.page !== page) return null;
   const { reference_length, reference_unit, measured_span, measured_span_unit, reference_line } = calibration;

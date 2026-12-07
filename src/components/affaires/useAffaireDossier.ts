@@ -30,7 +30,7 @@ export type AffaireDossier = {
 
 class RefusedRead extends Error {}
 
-async function readDossier(projectId: string, plans: boolean): Promise<AffaireDossierRead> {
+export async function readAffaireDossier(projectId: string, plans = false): Promise<AffaireDossierRead> {
   const response = await fetch(`/api/affaires/${encodeURIComponent(projectId)}/intake${plans ? "?plans=1" : ""}`, {
     cache: "no-store", headers: { accept: "application/json" },
   });
@@ -85,7 +85,7 @@ export function useAffaireDossier(
 
   const start = useCallback(() => {
     const base = serverWorkspace.current;
-    const pending = readDossier(projectId, plans).then((data) => {
+    const pending = readAffaireDossier(projectId, plans).then((data) => {
       if (!mounted.current || serverWorkspace.current !== base) return;
       const shown = fingerprint(data.workspace);
       lastShown.set(projectId, shown);

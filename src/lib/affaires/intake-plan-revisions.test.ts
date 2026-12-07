@@ -22,12 +22,21 @@ describe("Indices des plans du dossier", () => {
       ...drawing(id, "X"), extracted_metadata: { planOrigin: { source: "dalux_box" as const, importId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         relativePath: folder + "/scan.pdf", sheetNumber: "P-1", daluxVersion: version, declaredRevision: index } },
     });
+    const three=intakePlanRevisionHistory([scan(1,"1","A"),scan(2,"2","A"),scan(3,"3","A")]);
+    expect([...three.earlierCopies.get("3")!]).toEqual([["2","version 2"],["1","version 1"]]);
     const history = intakePlanRevisionHistory([scan(1,"4","Ouest"),scan(2,"5","Est"),scan(3,"6","Ouest"),
       scan(4,"8","Nord","B"),scan(5,"9","Nord","C")]);
     expect(history.notices.get("3")).toMatchObject({kind:"dalux_version",previousDocumentId:"1",previousRevision:"4",currentRevision:"6"});
     expect(history.notices.get("5")).toMatchObject({kind:"new_revision",previousRevision:"B",currentRevision:"C",dalux:{currentVersion:"9"}});
     expect(history.notices.has("2")).toBe(false);
-    expect(history.earlierCopies.size).toBe(0);
+    expect([...history.earlierCopies.get("3")!]).toEqual([["1","version 4"]]);
+    expect([...history.earlierCopies.get("5")!]).toEqual([["4","B"]]);
+  });
+  it("does not restore a scope-ambiguous re-export from Dalux metadata",()=>{
+    const docs=[drawing(1,"A","rdc"),drawing(2,"A",null),drawing(3,"B","r+1")].map((doc,i)=>({...doc,
+      extracted_metadata:{...doc.extracted_metadata,planOrigin:{source:"dalux_box" as const,importId:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        relativePath:"Plans/VP125.pdf",sheetNumber:"VP-125",daluxVersion:String(i+1)}}}));
+    expect([...(intakePlanRevisionHistory(docs).earlierCopies.get("3")??[])]).toEqual([]);
   });
   it("sépare une révision, un réexport, une copie exacte et un autre niveau", () => {
     const notices = noticesFor([drawing(6, "A"), drawing(5, "B", "r+1"), drawing(4, "B", "rdc", "3"),

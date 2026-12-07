@@ -27,7 +27,7 @@ export function revisionFrame(older: ImageSize, newer: ImageSize, matrix: Affine
 }
 
 /** Ink common to both sheets is grey, old ink orange and new ink green. Anti-aliasing preserves line weights. */
-export function compareRevisionInk(older: Uint8ClampedArray, newer: Uint8ClampedArray, output: Uint8ClampedArray) {
+export function compareRevisionInk(older: Uint8ClampedArray, newer: Uint8ClampedArray, output: Uint8ClampedArray, changes?: Uint8Array) {
   let additions = 0, removals = 0, recolored = 0;
   for (let i = 0; i < output.length; i += 4) {
     // Strongly coloured CAD lines (including yellow) still count as ink on white paper.
@@ -38,6 +38,7 @@ export function compareRevisionInk(older: Uint8ClampedArray, newer: Uint8Clamped
     const white = 255 - Math.max(old, next), neutral = common * 0.26;
     const colorChange = common > 24 && Math.abs(removed - added) <= 24
       && Math.max(Math.abs(older[i] - newer[i]), Math.abs(older[i+1] - newer[i+1]), Math.abs(older[i+2] - newer[i+2])) > 40;
+    if (changes) changes[i/4] = Number(added > 8 || removed > 8 || colorChange);
     if (colorChange) { recolored++; output[i] = white + common * 0.55; output[i+1] = white; output[i+2] = white + common * 0.65; output[i+3] = 255; continue; }
     output[i] = white + neutral + removed * 0.86;
     output[i+1] = white + neutral + removed * 0.32 + added * 0.48;
