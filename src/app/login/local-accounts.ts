@@ -29,8 +29,11 @@ export function localLoginOrigin(request: Pick<Headers, "get">) {
   if (!localAccountsEnabled()) return null;
   const host = request.get("host");
   const forwardedHost = request.get("x-forwarded-host");
+  const forwardedProto = request.get("x-forwarded-proto");
   if (!host) return null;
-  if (process.env.MERGEONE_DEV_QUICK_LOGIN === "1" && loopbackHost.test(host) && (!forwardedHost || forwardedHost === host)) {
+  // A loopback Host forwarded over HTTPS comes from a proxy that rewrote Host, not from this machine.
+  if (process.env.MERGEONE_DEV_QUICK_LOGIN === "1" && loopbackHost.test(host) &&
+    (!forwardedHost || forwardedHost === host) && (!forwardedProto || forwardedProto === "http")) {
     return `http://${host}`;
   }
   return declaredProxyOrigin(request, quickLoginProxyOrigins());

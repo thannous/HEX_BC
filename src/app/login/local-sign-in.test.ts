@@ -174,8 +174,20 @@ describe("local test account sign-in", () => {
         expect(signIn).toHaveBeenCalledTimes(2);
       });
 
-      it("still refuses a loopback host forwarded under another name", async () => {
-        expect(await showsLocalAccounts(loopback({ "x-forwarded-host": "tunnel.example.test" }))).toBe(false);
+      it.each([
+        ["forwarded under another name", { "x-forwarded-host": "tunnel.example.test" }],
+        ["forwarded over HTTPS by a proxy that rewrote Host", { "x-forwarded-proto": "https" }],
+      ])("still refuses a loopback host %s", async (_case, overrides) => {
+        expect(await showsLocalAccounts(loopback(overrides))).toBe(false);
+        expect(await signInAsLocalAccount("admin")).toBe(false);
+        expectNoCredentialsRead();
+      });
+
+      it.each([
+        ["a loopback request carrying the proxy's Origin", loopback({ origin: proxyOrigin })],
+        ["a proxied request carrying a loopback Origin", proxied({ origin: "http://localhost:3001" })],
+      ])("refuses %s", async (_case, request) => {
+        vi.mocked(headers).mockResolvedValue(request as Awaited<ReturnType<typeof headers>>);
         expect(await signInAsLocalAccount("admin")).toBe(false);
         expectNoCredentialsRead();
       });
