@@ -149,7 +149,7 @@ it("starts the pricing round from the chip when the page has one, and tells it w
   let spokenQuestion: (() => void) | undefined;
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, _change, _workflow, question) => {
     spokenQuestion = question;
-    return { stop: vi.fn(), selectLine: vi.fn() };
+    return { stop: vi.fn(), setMicrophoneMuted: vi.fn(), selectLine: vi.fn() };
   });
   await startVoice(user);
   act(() => spokenQuestion!());
@@ -205,7 +205,7 @@ it("asks each CCTP requirement's suggestion once on its page and keeps the posit
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
     update = change;
     change({ ...IDLE_VOICE, status: "connecting" });
-    return { stop: vi.fn(), selectLine: vi.fn() };
+    return { stop: vi.fn(), setMicrophoneMuted: vi.fn(), selectLine: vi.fn() };
   });
   vi.mocked(suggestAssistantCctpFromPage).mockResolvedValue({ ok: true, data: {
     status: "suggested", treatments: [{ treatment: "excluded", probability: 0.9 }], line: null, preselection: true, note: null } });
@@ -249,7 +249,7 @@ it("asks a failed CCTP suggestion again only through « Redemander la suggestion
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
     update = change;
     change({ ...IDLE_VOICE, status: "connecting" });
-    return { stop: vi.fn(), selectLine: vi.fn() };
+    return { stop: vi.fn(), setMicrophoneMuted: vi.fn(), selectLine: vi.fn() };
   });
   vi.mocked(suggestAssistantCctpFromPage).mockResolvedValueOnce({ ok: false, message: "Decisions ne répond pas." }).mockResolvedValue({ ok: true, data: {
     status: "suggested", treatments: [{ treatment: "excluded", probability: 0.9 }], line: null, preselection: true, note: null } });
@@ -463,7 +463,7 @@ it("adds a written answer of the voice to the conversation once, keeps only it w
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
     update = change;
     change({ ...IDLE_VOICE, status: "connecting" });
-    return { stop: vi.fn(), selectLine: vi.fn() };
+    return { stop: vi.fn(), setMicrophoneMuted: vi.fn(), selectLine: vi.fn() };
   });
   // Outside an affaire, the tab keeps the conversation and sends its history.
   sessionStorage.setItem(storageKey, JSON.stringify([
@@ -521,7 +521,7 @@ it("puts the focus on « Arrêter la voix » when the voice starts, and back on 
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
     update = change;
     change({ ...IDLE_VOICE, status: "connecting" });
-    return { stop: vi.fn(), selectLine: vi.fn() };
+    return { stop: vi.fn(), setMicrophoneMuted: vi.fn(), selectLine: vi.fn() };
   });
   render(<Panel interaction={base()} />);
   await startVoice(user);
@@ -536,7 +536,7 @@ it("hides the page's actions while the voice speaks, and shows them again once i
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
     update = change;
     change({ ...IDLE_VOICE, status: "connecting" });
-    return { stop: vi.fn(), selectLine: vi.fn() };
+    return { stop: vi.fn(), setMicrophoneMuted: vi.fn(), selectLine: vi.fn() };
   });
   render(<Panel interaction={base()} />);
   expect(screen.getByRole("group", { name: "Actions de la page" })).toBeVisible();
@@ -606,7 +606,7 @@ it("comes back whole after being folded during the voice, and can start and stop
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
     update = change;
     change({ ...IDLE_VOICE, status: "connecting" });
-    return { stop, selectLine: vi.fn() };
+    return { stop, setMicrophoneMuted: vi.fn(), selectLine: vi.fn() };
   });
   const { rerender } = render(<Panel interaction={base()} />);
   await startVoice(user);
@@ -674,7 +674,7 @@ it("lets a new reading start back on a page whose pending card was dropped, and 
 function listeningVoice() {
   vi.mocked(connectAssistantVoice).mockImplementation((_input, _audio, change) => {
     change({ ...IDLE_VOICE, status: "listening" });
-    return { stop: vi.fn(), selectLine: vi.fn() };
+    return { stop: vi.fn(), setMicrophoneMuted: vi.fn(), selectLine: vi.fn() };
   });
 }
 
