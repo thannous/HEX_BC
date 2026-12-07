@@ -2035,6 +2035,25 @@ if (!existsSync(liveProbePath)) test("ASSIST13 reprend le report d’un poste de
 if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et soumet une quantité DPGF à confirmation", {
   tags: ["critical", "local", "chatgpt"], session: "army", timeout: 420_000,
 }, async ({ app, screen, browser }) => {
+  // The page's WebMCP tools, called directly as a browser agent would (as in ASSIST09): no model is asked.
+  await browser.addInitScript(() => {
+    type Tool = { name: string; execute(input: object, context: { signal: AbortSignal }): Promise<object> };
+    const tools = new Map<string, Tool>();
+    Object.defineProperty(document, "modelContext", { configurable: true, value: {
+      async registerTool(tool: Tool, { signal }: { signal: AbortSignal }) {
+        tools.set(tool.name, tool);
+        signal.addEventListener("abort", () => { if (tools.get(tool.name) === tool) tools.delete(tool.name); }, { once: true });
+      },
+    } });
+    Object.defineProperty(window, "__takeoffReviewTool", {
+      value: (name: string, input: object) => tools.get(name)?.execute(input, { signal: new AbortController().signal }),
+    });
+  });
+  const call = async (name: string, input: object = {}) => JSON.parse(await browser.evaluate(async (serialized) => {
+    const args = JSON.parse(String(serialized)) as { name: string; input: object };
+    const run = (window as Window & { __takeoffReviewTool?: (name: string, input: object) => Promise<object> }).__takeoffReviewTool;
+    return JSON.stringify(await run?.(args.name, args.input) ?? null);
+  }, JSON.stringify({ name, input })));
   if (!await preparePlanFixture()) throw new Error("ASSIST14 needs its own ChatGPT fixture.");
   const name = `ARMY-assistant-guidage-${Date.now()}`;
   const label = "Bouches de soufflage";
@@ -2071,17 +2090,50 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
     await screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click(work);
     const detail = screen.getByTestId("poste-detail");
     await expect(detail.getByRole("button", "Saisir une quantité", { exact: true })).toBeEnabled(work);
+
+    // TI-782, WebMCP: a browser agent takes the DPGF quantity through proposer_quantite_dpgf, its source kept to the
+    // category; another number it gives is announced as the agent's, with nothing chosen for what it rests on.
+    const value = screen.getByRole("dialog", "Saisir une quantité", { exact: true });
+    const confirm = screen.getByRole("dialog", "Enregistrer les quantités saisies", { exact: true });
+    const basis = confirm.getByLabel("Ce qui fonde ces quantités");
+    const agentMention = "Quantité proposée par l’agent : vérifiez-la, puis dites ce qui la fonde.";
+    // The page registers its tools and reads the detail shown after its first render: asked again until both are there.
+    let proposed: { source?: string; quantite?: number; unite?: string; message?: string; erreur?: string } | null = null;
+    await expect.poll(async () => {
+      proposed = await call("proposer_quantite_dpgf");
+      return typeof proposed?.message === "string" && proposed.erreur === undefined;
+    }, work).toBe(true);
+    expect(proposed).toMatchObject({ source: "DPGF", quantite: 24, unite: "u" });
+    await expect(value.getByText(/^Source DPGF/)).toBeVisible(work);
+    await expect(value.getByLabel("Quantité", { exact: true })).toHaveValue("24");
+    await value.getByRole("button", "Continuer", { exact: true }).click(work);
+    await expect(basis).toHaveValue("dpgf_cctp", work);
+    await expect(basis).toBeDisabled();
+    await confirm.getByRole("button", "Annuler", { exact: true }).click(work);
+    await expect(confirm).toBeHidden(work);
+    expect(await call("preparer_decision_poste", { geste: "saisir_quantite", quantite: 7 })).toMatchObject({ message: expect.any(String) });
+    await expect(value.getByText(agentMention, { exact: true })).toBeVisible(work);
+    await expect(value.getByText(/^Source DPGF/)).toBeHidden();
+    await expect(value.getByLabel("Quantité", { exact: true })).toHaveValue("7");
+    await value.getByRole("button", "Continuer", { exact: true }).click(work);
+    await expect(basis).toHaveValue("", work);
+    await expect(basis).toBeEnabled();
+    await expect(confirm.getByText(agentMention, { exact: true })).toBeVisible();
+    await confirm.getByRole("button", "Annuler", { exact: true }).click(work);
+    await expect(confirm).toBeHidden(work);
+    expect(await readOwnedEntries(projectId)).toEqual([]);
+
     await openProjectAssistant(screen);
     const questionSent = browser.waitForRequest({ method: "POST", url: /\/api\/assistant\/session\/messages$/ }, work);
     await ask("ASSIST14-DPGF Propose la quantité de la DPGF pour ce poste.");
     expect(JSON.parse((await questionSent).postData ?? "{}")).toMatchObject({ takeoffItemId: items[label] });
-    const value = screen.getByRole("dialog", "Saisir une quantité", { exact: true });
     await expect(value.getByText(/^Source DPGF/)).toBeVisible(work);
     await expect(value.getByLabel("Quantité", { exact: true })).toHaveValue("24");
     expect(await readOwnedEntries(projectId)).toEqual([]);
     const shot = await app.screenshot("assistant-proposition-dpgf");
+    // Asked in the chatbox, the DPGF proposal is no agent's number.
+    await expect(value.getByText(agentMention, { exact: true })).toBeHidden();
     await value.getByRole("button", "Continuer", { exact: true }).click(work);
-    const confirm = screen.getByRole("dialog", "Enregistrer les quantités saisies", { exact: true });
     await expect(confirm.getByLabel("Ce qui fonde ces quantités")).toHaveValue("dpgf_cctp", work);
     expect(await readOwnedEntries(projectId)).toEqual([]);
     // A second tab confirms a new list revision while this member still sees the initial DPGF proposal.

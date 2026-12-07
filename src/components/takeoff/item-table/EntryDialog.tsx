@@ -22,8 +22,12 @@ import { PARIS_DATE_TIME_FORMAT as date } from "@/lib/format/fr";
 const CATEGORIES = Object.keys(QUANTITY_ENTRY_CATEGORIES) as QuantityEntryCategory[];
 type Value = { line: ItemTableResponseLine; quantity: number; unit: string };
 
-export function EntryDialog({ projectId, viewScope, values, resume, dpgf, onClose, onRefused, onFinished }: {
-  projectId: string; viewScope: ItemTableScope; values: Value[]; resume?: EntryBatch; dpgf?: ItemDpgfProposal; onClose: () => void;
+/**
+ * `proposedBy`: a sentence saying who proposed the quantities (an agent), shown with what they rest on, which it never
+ * chooses: the member does.
+ */
+export function EntryDialog({ projectId, viewScope, values, resume, dpgf, proposedBy, onClose, onRefused, onFinished }: {
+  projectId: string; viewScope: ItemTableScope; values: Value[]; resume?: EntryBatch; dpgf?: ItemDpgfProposal; proposedBy?: string; onClose: () => void;
   onRefused: (error: unknown) => boolean;
   onFinished: (result: ItemReviewResult, batch: EntryBatch, failure?: unknown) => void;
 }) {
@@ -68,6 +72,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, onClos
   });
   const scopeId = useId();
   const categoryId = useId();
+  const proposedById = useId();
   const noteId = useId();
   const [category, setCategory] = useState<QuantityEntryCategory | "">(dpgf ? "dpgf_cctp" : "");
   const provenance = dpgf?.reference ? "Source DPGF · " + dpgf.reference : "Source DPGF";
@@ -171,10 +176,11 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, onClos
         </ul>
         <Field>
           <FieldLabel htmlFor={categoryId}>Ce qui fonde ces quantités</FieldLabel>
-          <NativeSelect id={categoryId} disabled={!!dpgf} value={category} onChange={event => setCategory(event.target.value as QuantityEntryCategory | "")}>
+          <NativeSelect id={categoryId} aria-describedby={proposedBy ? proposedById : undefined} disabled={!!dpgf} value={category} onChange={event => setCategory(event.target.value as QuantityEntryCategory | "")}>
             <option value="">Choisir…</option>
             {CATEGORIES.map(key => <option key={key} value={key}>{QUANTITY_ENTRY_CATEGORIES[key]}</option>)}
           </NativeSelect>
+          {proposedBy && <FieldDescription id={proposedById}>{proposedBy}</FieldDescription>}
         </Field>
         <Field>
           <FieldLabel htmlFor={noteId}>{category === "hypothesis" ? "Ce qui est supposé (obligatoire)" : "Note (facultative)"}</FieldLabel>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { takeoffReviewPrepareAction } from "./takeoff-review-contract";
+import { takeoffReviewPrepareAction, takeoffReviewWorkflowSchema } from "./takeoff-review-contract";
 
 // TI-745, review: a reason or a quantity the member did not say opens no dialog filled with it. Ways it could mislead:
 // « 12,5 » read as 125, « 1 200,5 » as 1200, a reference « 5.2.1 » as 521, « pas un doublon » as a doublon, and those of
@@ -127,5 +127,14 @@ describe("the values a spoken or written request starts a confirmation with", ()
   it("prefills what WebMCP passes, with no question to compare", () => {
     expect(takeoffReviewPrepareAction({ geste: "saisir_quantite", quantite: 40 }, ITEM).prefill).toEqual({ quantity: 40 });
     expect(takeoffReviewPrepareAction({ geste: "ecarter", motif: "doublon" }, ITEM).prefill).toEqual({ reason: "duplicate" });
+  });
+
+  // TI-782: the mark of a quantity a browser agent gave belongs to the page's WebMCP tools. The assistant's workflow, whose
+  // quantity the member said, cannot carry it to the page.
+  it("refuses a workflow that marks its quantity as an agent's", () => {
+    const workflow = (prefill: object) => takeoffReviewWorkflowSchema.safeParse({ kind: "takeoff", projectId: ITEM,
+      action: { type: "prepare", gesture: "enter_quantity", itemId: ITEM, prefill } }).success;
+    expect(workflow({ quantity: 40 })).toBe(true);
+    expect(workflow({ quantity: 40, fromAgent: true })).toBe(false);
   });
 });

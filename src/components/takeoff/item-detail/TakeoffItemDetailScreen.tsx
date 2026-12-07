@@ -68,6 +68,8 @@ type Pending = {
   dpgf?: ItemDpgfProposal;
   /** The reason « Écarter » starts with, when one of its own was asked for. */
   reason: ItemSetAsideReason | null;
+  /** The quantity « Saisir une quantité » starts with, given by a browser agent: said in the dialog, never its category. */
+  agent?: number;
   /**
    * Opened by another part of the page, at a moment the member did not choose: the dialog gives the keyboard to its
    * title, never to a field or a button, so that a key meant for the chatbox confirms nothing.
@@ -78,6 +80,23 @@ type Pending = {
 type Notice = { tone: "success" | "info" | "danger"; text: string };
 
 const newIntent = () => crypto.randomUUID();
+
+/**
+ * What the dialog says of a quantity a browser agent gave (WebMCP, no member's words to check it against), read from the
+ * item as shown now: that it is the agent's, and the item's DPGF quantity when it is (the same number, in the item's
+ * unit), so that a number copied from the DPGF column is not confirmed as something else unawares. Nothing while the
+ * verified DPGF source is shown instead, nor once the number is the member's. What it rests on stays the member's choice.
+ */
+function agentQuantityMention(line: ItemDetailLine, agent: number | undefined, dpgf: ItemDpgfProposal | undefined,
+  value?: { quantity: number; unit: string }) {
+  if (agent === undefined || dpgf) return undefined;
+  // Before the member continues, the quantity and unit the dialog starts with.
+  const { quantity, unit } = value ?? { quantity: agent, unit: line.expectedUnit };
+  if (quantity !== agent) return undefined;
+  return line.reference?.quantity === agent && unit === line.expectedUnit
+    ? "Quantité proposée par l’agent, égale à la quantité DPGF : vérifiez-la, puis dites ce qui la fonde."
+    : "Quantité proposée par l’agent : vérifiez-la, puis dites ce qui la fonde.";
+}
 
 /**
  * The start of « Saisir une quantité »: the digit typed, else a whole quantity asked by another part of the page (the
@@ -106,8 +125,9 @@ function resultNotice(result: ItemReviewResult, done: string): Notice {
 }
 
 /** The value of an entry typed for the item shown: a quantity and its unit, the item's expected unit by default. */
-function EntryValueDialog({ line, initial, dpgf, focusTitle, onClose, onConfirm }: {
-  line: ItemDetailLine; initial: string; dpgf?: ItemDpgfProposal; focusTitle: boolean; onClose: () => void; onConfirm: (value: { quantity: number; unit: string }) => void;
+function EntryValueDialog({ line, initial, dpgf, proposedBy, focusTitle, onClose, onConfirm }: {
+  line: ItemDetailLine; initial: string; dpgf?: ItemDpgfProposal; proposedBy?: string; focusTitle: boolean; onClose: () => void;
+  onConfirm: (value: { quantity: number; unit: string }) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const quantityId = useId();
@@ -125,6 +145,7 @@ function EntryValueDialog({ line, initial, dpgf, focusTitle, onClose, onConfirm 
           <DialogDescription>
             « {line.label} » : la valeur saisie est écrite à part de la lecture, qui reste consultable.
             {dpgf ? <span className="block">Source DPGF{dpgf.reference ? ` · ${dpgf.reference}` : ""}</span> : null}
+            {proposedBy ? <span className="block">{proposedBy}</span> : null}
           </DialogDescription>
         </DialogHeader>
         <div
@@ -322,10 +343,13 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
     }
     const dpgf = request.gesture === "enter_quantity" ? request.prefill?.dpgf : undefined;
     if (dpgf && !sameItemDpgfProposal(dpgf, itemDpgfProposal(shown.line))) return;
-    setPending({ gesture: request.gesture, intentKey: newIntent(), key: shown.key, viewerKey, scopeKey, value: null, dpgf,
-      initial: dpgf ? String(dpgf.quantity)
-        : request.gesture === "enter_quantity" ? entryInitialText(request.initial, request.prefill?.quantity) : request.initial ?? "",
+    const initial = dpgf ? String(dpgf.quantity)
+      : request.gesture === "enter_quantity" ? entryInitialText(request.initial, request.prefill?.quantity) : request.initial ?? "";
+    // A quantity a browser agent gave (the DPGF proposal included), kept by the field: never one the member typed or said.
+    const agentQuantity = request.gesture === "enter_quantity" && request.prefill?.fromAgent && initial ? Number(initial) : null;
+    setPending({ gesture: request.gesture, intentKey: newIntent(), key: shown.key, viewerKey, scopeKey, value: null, dpgf, initial,
       reason: request.gesture === "set_aside" ? setAsideInitialReason(request.prefill?.reason) : null,
+      ...(agentQuantity === null ? {} : { agent: agentQuantity }),
       byTools: request.prefill !== undefined });
   };
 
@@ -406,13 +430,14 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
       ) : null}
       {active?.gesture === "enter_quantity" && !active.value ? (
         <EntryValueDialog line={active.line} initial={active.initial} dpgf={active.dpgf} focusTitle={active.byTools} onClose={close}
+          proposedBy={agentQuantityMention(active.line, active.agent, active.dpgf)}
           onConfirm={(value) => setPending({ ...pending!, value,
             dpgf: active.dpgf?.quantity === value.quantity && active.dpgf.unit === value.unit ? active.dpgf : undefined })} />
       ) : null}
       {active?.gesture === "enter_quantity" && active.value ? (
         <EntryDialog key={active.intentKey} projectId={projectId} viewScope={scope} onRefused={withdrawOnRefusal}
           onClose={close} values={[{ line: active.line, ...active.value }]}
-          dpgf={active.dpgf}
+          dpgf={active.dpgf} proposedBy={agentQuantityMention(active.line, active.agent, active.dpgf, active.value)}
           onFinished={(result, batch, error) => {
             const uncertain = batch.rows.some(row => row.state === "État inconnu");
             setPending(null);

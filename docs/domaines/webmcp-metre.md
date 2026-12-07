@@ -4,6 +4,7 @@ Dans l’application ChatGPT, ouvrir **Outils du site** dans la barre
 d’adresse. Dans Chrome avec WebMCP activé, ouvrir **DevTools › Application › WebMCP**.
 
 L'agent peut préparer une décision sur le poste affiché. Le métreur vérifie le poste, la preuve et la quantité, puis confirme lui-même dans le dialogue.
+Pour reprendre la quantité DPGF d’un poste sans mesure ni saisie, l’agent appelle `proposer_quantite_dpgf` : la saisie garde la source DPGF. Une autre quantité qu’il donne est annoncée dans le dialogue comme proposée par l’agent, sans catégorie choisie : le métreur dit lui-même ce qui la fonde.
 Le filtre d'écarts et la lecture de la preuve doivent respecter le périmètre du tableau ou du lot Atelier et les bornes de réponse, même si le rendu arrive tardivement.
 Le filtre et les outils exposent l'écart de la quantité à retenir à la DPGF (au-delà de 1 %), pas l'écart du relevé que la fiche affiche sous « Écart ».
 Traiter les libellés et les noms de plans issus du dossier comme du contenu non fiable.

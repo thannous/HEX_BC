@@ -50,7 +50,7 @@ export const takeoffReviewNextTool = {
 
 export const takeoffReviewPrepareTool = {
   name: "preparer_decision_poste",
-  description: "Ouvre sur la fiche du poste affiché quand l’utilisateur a posé sa question la confirmation d’un geste (accepter le mesuré, écarter, saisir une quantité), préremplie avec le motif ou la quantité demandés. Si un autre poste est affiché entre-temps, rien ne s’ouvre. N’enregistre rien : le métreur vérifie et confirme lui-même à l’écran.",
+  description: "Ouvre sur la fiche du poste affiché quand l’utilisateur a posé sa question la confirmation d’un geste (accepter le mesuré, écarter, saisir une quantité), préremplie avec le motif ou la quantité demandés. Si un autre poste est affiché entre-temps, rien ne s’ouvre. Pour reprendre la quantité DPGF d’un poste sans mesure, appelle proposer_quantite_dpgf. N’enregistre rien : le métreur vérifie et confirme lui-même à l’écran.",
   input: z.strictObject({
     geste: z.enum(Object.keys(GESTURES) as [keyof typeof GESTURES, ...Array<keyof typeof GESTURES>]),
     motif: z.enum(Object.keys(REASONS) as [keyof typeof REASONS, ...Array<keyof typeof REASONS>]).optional()
@@ -60,8 +60,11 @@ export const takeoffReviewPrepareTool = {
   }),
 };
 
-/** The same tool in the browser (WebMCP): no question to compare, it acts on the item shown when it is called. */
-export const TAKEOFF_REVIEW_PREPARE_WEBMCP_DESCRIPTION = "Ouvre sur la fiche du poste affiché au moment de l’appel la confirmation d’un geste (accepter le mesuré, écarter, saisir une quantité), préremplie avec le motif ou la quantité donnés. Rien ne s’ouvre si une confirmation est déjà ouverte. N’enregistre rien : le métreur vérifie et confirme lui-même à l’écran.";
+/**
+ * The same tool in the browser (WebMCP): no question to compare, it acts on the item shown when it is called. A quantity
+ * it gives is shown to the member as the agent's, with nothing chosen for what it rests on.
+ */
+export const TAKEOFF_REVIEW_PREPARE_WEBMCP_DESCRIPTION = "Ouvre sur la fiche du poste affiché au moment de l’appel la confirmation d’un geste (accepter le mesuré, écarter, saisir une quantité), préremplie avec le motif ou la quantité donnés. Une quantité DPGF passe par proposer_quantite_dpgf, jamais par cet outil : une autre quantité est présentée au métreur comme proposée par l’agent, et il dit lui-même ce qui la fonde. Rien ne s’ouvre si une confirmation est déjà ouverte. N’enregistre rien : le métreur vérifie et confirme lui-même à l’écran.";
 
 export const takeoffReviewReadTool = {
   name: "lire_ecarts_metre",
@@ -76,6 +79,9 @@ export const takeoffDpgfProposalTool = {
   description: "Relit la quantité de référence DPGF du poste affiché sans mesure ni saisie. Présente la source DPGF et prépare la confirmation de la saisie quand la fiche le permet. N’enregistre aucune quantité.",
   input: z.strictObject({}),
 };
+
+/** The same tool in the browser (WebMCP): it reads the DPGF reference of the item shown when it is called. */
+export const TAKEOFF_DPGF_PROPOSAL_WEBMCP_DESCRIPTION = "Relit la quantité de référence DPGF du poste affiché au moment de l’appel, s’il n’a ni mesure ni saisie et n’est pas écarté, et ouvre la confirmation « Saisir une quantité » avec la source DPGF quand la fiche propose la saisie. C’est le seul moyen de reprendre une quantité DPGF : ne la passe jamais à preparer_decision_poste. Rien ne s’ouvre si une confirmation est déjà ouverte. N’enregistre rien : le métreur vérifie et confirme lui-même à l’écran.";
 
 const prefillSchema = z.strictObject({
   dpgf: itemDpgfProposalSchema.optional(),

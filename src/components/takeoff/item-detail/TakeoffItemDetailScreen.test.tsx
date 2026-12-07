@@ -73,6 +73,8 @@ import {
 import { fixtureItemTable } from "@/lib/takeoff/item-table.test-fixtures";
 import type { ItemEntryView, ItemReadingInput, ItemTablePoste } from "@/lib/takeoff/item-table";
 import { createTakeoffToolViewStore, TakeoffToolViewContext, type TakeoffToolViews } from "@/components/takeoff/takeoff-tool-view";
+import { createTakeoffReviewController, takeoffReviewWebMcpTools } from "@/components/takeoff/takeoff-review-controller";
+import { takeoffReviewWorkflowSchema } from "@/lib/assistant/takeoff-review-contract";
 
 type Scenario = { readings: ItemReadingInput[]; canReview: boolean; entries?: ItemEntryView[]; items?: ItemTablePoste[] };
 let scenario: Scenario = { readings: DETAIL_READINGS, canReview: true };
@@ -1085,6 +1087,121 @@ describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
     act(() => { shown(views).actions.prepare("enter_quantity", { quantity }); });
     expect(dialog().getByLabelText("Quantité")).toHaveValue(field);
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+  });
+
+  // TI-782: a quantity a browser agent gave (WebMCP) was confirmed with no word of where it came from, so that a number
+  // copied from the DPGF column could be recorded as « Relevé chantier ». Ways it could still mislead: a category chosen for
+  // the member, the mention shown on a quantity the member said to the assistant, kept on a number the member typed, or
+  // lost on the agent's number once the member changed only its unit. Driven by the page's own WebMCP tools.
+  describe("a quantity a browser agent gave", () => {
+    const mention = "Quantité proposée par l’agent : vérifiez-la, puis dites ce qui la fonde.";
+    const dpgfMention = "Quantité proposée par l’agent, égale à la quantité DPGF : vérifiez-la, puis dites ce qui la fonde.";
+    const agentSaid = () => screen.queryByText(/proposée par l’agent/);
+    const category = () => dialog().getByLabelText("Ce qui fonde ces quantités");
+    const dpgfItem = (extra: Partial<ItemTablePoste> = {}) => DETAIL_ITEMS.map((item) => item.id === ITEMS.notFound
+      ? { ...item, referenceQuantity: 12, dpgfReference: "3.1.4", origin: "dpgf" as const, ...extra } : item);
+    function pageTools(views: ReturnType<typeof createTakeoffToolViewStore>) {
+      const controller = createTakeoffReviewController(DETAIL_PROJECT, { push: vi.fn(), replace: vi.fn() }, views);
+      const tools = new Map(takeoffReviewWebMcpTools(controller).map((tool) => [tool.name, tool]));
+      return {
+        controller,
+        async call(name: string, input: object = {}) {
+          let answer: unknown;
+          await act(async () => { answer = await tools.get(name)!.execute(input, { signal: new AbortController().signal }); });
+          return answer;
+        },
+      };
+    }
+    async function continueWith(changes: { quantity?: string; unit?: string } = {}) {
+      if (changes.quantity !== undefined) fireEvent.change(dialog().getByLabelText("Quantité"), { target: { value: changes.quantity } });
+      if (changes.unit !== undefined) fireEvent.change(dialog().getByLabelText("Unité"), { target: { value: changes.unit } });
+      fireEvent.click(dialog().getByRole("button", { name: "Continuer" }));
+      await settle();
+    }
+
+    it("is announced in both steps of the entry, with nothing chosen for what it rests on", async () => {
+      const views = openWithViews(ITEMS.notFound, PLAN_RDC, JOB_RDC);
+      await settle();
+      await pageTools(views).call("preparer_decision_poste", { geste: "saisir_quantite", quantite: 12 });
+      expect(dialog().getByLabelText("Quantité")).toHaveValue("12");
+      expect(dialog().getByText(mention)).toBeVisible();
+      await continueWith();
+      expect(category()).toHaveValue("");
+      expect(category()).toBeEnabled();
+      expect(category()).toHaveAccessibleDescription(mention);
+      expect(dialog().getByRole("button", { name: "Enregistrer" })).toBeDisabled();
+      expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+    });
+
+    it("is no longer announced once the member typed another number", async () => {
+      const views = openWithViews(ITEMS.notFound, PLAN_RDC, JOB_RDC);
+      await settle();
+      await pageTools(views).call("preparer_decision_poste", { geste: "saisir_quantite", quantite: 12 });
+      await continueWith({ quantity: "13" });
+      expect(category()).toHaveAccessibleDescription("");
+      expect(agentSaid()).toBeNull();
+    });
+
+    it("is not said of a quantity the member said to the assistant, which the workflow cannot mark as the agent's", async () => {
+      const views = openWithViews(ITEMS.notFound, PLAN_RDC, JOB_RDC);
+      await settle();
+      const action = { type: "prepare", gesture: "enter_quantity", itemId: ITEMS.notFound, prefill: { quantity: 12 } } as const;
+      expect(takeoffReviewWorkflowSchema.safeParse({ kind: "takeoff", projectId: DETAIL_PROJECT,
+        action: { ...action, prefill: { quantity: 12, fromAgent: true } } }).success).toBe(false);
+      await act(async () => { await pageTools(views).controller.run(action); });
+      expect(dialog().getByLabelText("Quantité")).toHaveValue("12");
+      expect(agentSaid()).toBeNull();
+      await continueWith();
+      expect(category()).toHaveValue("");
+      expect(agentSaid()).toBeNull();
+    });
+
+    it("says it is the DPGF quantity when it is, on an item whose DPGF reference is no proposal, still choosing nothing", async () => {
+      // An entry in place: the DPGF reference is not offered as a proposal, the agent's number stays the agent's.
+      scenario.items = dpgfItem();
+      scenario.entries = [{ itemId: ITEMS.notFound, scope: "affaire", planKey: null, quantity: 9, unit: "u", category: "site_survey",
+        actorId: JOB_RDC, revision: 1, at: "2026-11-22T08:00:00Z", previous: null, note: null, included: true }];
+      const views = openWithViews(ITEMS.notFound, PLAN_RDC, JOB_RDC);
+      await settle();
+      const tools = pageTools(views);
+      await expect(tools.call("proposer_quantite_dpgf")).resolves.toEqual({
+        erreur: "Aucune quantité DPGF disponible à proposer sur ce poste sans mesure ni saisie." });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await tools.call("preparer_decision_poste", { geste: "saisir_quantite", quantite: 12 });
+      expect(dialog().getByLabelText("Quantité")).toHaveValue("12");
+      expect(dialog().getByText(dpgfMention)).toBeVisible();
+      // Not the DPGF proposal: no verified source is claimed for it.
+      expect(dialog().queryByText(/^Source DPGF/)).toBeNull();
+      expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+    });
+
+    it.each(["proposer_quantite_dpgf", "preparer_decision_poste"])("keeps the verified DPGF source when %s opens the DPGF quantity", async (tool) => {
+      scenario.items = dpgfItem();
+      const views = openWithViews(ITEMS.notFound, PLAN_RDC, JOB_RDC);
+      await settle();
+      await pageTools(views).call(tool, tool === "preparer_decision_poste" ? { geste: "saisir_quantite", quantite: 12 } : {});
+      expect(dialog().getByLabelText("Quantité")).toHaveValue("12");
+      expect(dialog().getByText("Source DPGF · 3.1.4")).toBeVisible();
+      expect(agentSaid()).toBeNull();
+      await continueWith();
+      expect(category()).toHaveValue("dpgf_cctp");
+      expect(category()).toBeDisabled();
+      expect(dialog().getByLabelText("Note (facultative)")).toHaveValue("Source DPGF · 3.1.4");
+      expect(agentSaid()).toBeNull();
+    });
+
+    it("still says the number is the agent's once the member changed only its unit, no longer that it is the DPGF quantity", async () => {
+      scenario.items = dpgfItem();
+      const views = openWithViews(ITEMS.notFound, PLAN_RDC, JOB_RDC);
+      await settle();
+      await pageTools(views).call("proposer_quantite_dpgf");
+      await continueWith({ unit: "ml" });
+      // The DPGF source is dropped with its unit: the member says what the number rests on.
+      expect(category()).toHaveValue("");
+      expect(category()).toBeEnabled();
+      expect(category()).toHaveAccessibleDescription(mention);
+      expect(dialog().queryByText(/Source DPGF/)).toBeNull();
+    });
   });
 
   it("moves to the next item of its list as its « Suivant »", async () => {
