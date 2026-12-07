@@ -163,14 +163,23 @@ describe("the table of affaires", () => {
     expect(onFilterChange).toHaveBeenCalledWith("follow_up");
   });
 
-  it("says why it is empty", () => {
-    render(<AffairesDenseTable items={[]} emptyVariant="no-data" onCreateAffaire={vi.fn()} {...handlers} />);
-    expect(screen.getByText("Créez votre première affaire")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Nouvelle affaire" })).toBeVisible();
+  it("offers to create the first affaire across the register", async () => {
+    const create = vi.fn();
+    render(<AffairesDenseTable items={[]} emptyVariant="no-data" onCreateAffaire={create} {...handlers} />);
+    const title = await screen.findByRole("heading", { name: "Créez votre première affaire" });
+    expect(title.closest("td")).toHaveAttribute("colspan", "9");
+    await userEvent.click(screen.getByRole("button", { name: "Nouvelle affaire" }));
+    expect(create).toHaveBeenCalledOnce();
   });
 });
 
 describe("the cards of affaires", () => {
+  it("explains an empty search on narrow screens", async () => {
+    render(<AffairesCardList items={[]} emptyVariant="filtered" onCreateAffaire={vi.fn()} {...handlers} />);
+    expect(await screen.findByRole("heading", { name: "Aucune affaire trouvée" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Nouvelle affaire" })).not.toBeInTheDocument();
+  });
+
   it("reads each affaire in the table's order, its total marked HT", () => {
     render(<AffairesCardList items={[draft, sent]} emptyVariant="filtered" {...handlers} />);
     const cards = within(screen.getByRole("list", { name: "Affaires" })).getAllByRole("listitem");

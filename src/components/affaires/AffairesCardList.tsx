@@ -1,11 +1,9 @@
 "use client";
 
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
-import { FolderIcon, PlusIcon, SearchIcon } from "lucide-react";
+import dynamic from "next/dynamic";
 
 import { formatCurrency } from "@/lib/money";
-import { EmptyState } from "@/components/layout/empty-state";
-import { Button } from "@/components/ui/button";
 import { CardCollection, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import styles from "./AffairesList.module.css";
@@ -16,6 +14,7 @@ import { useDeleteAffaire } from "./useDeleteAffaire";
 import type { AffaireListItem } from "./types";
 
 type AffairesEmptyVariant = "no-data" | "filtered";
+const AffairesEmptyState = dynamic(() => import("./AffairesEmptyState"));
 
 type Props = {
   items: AffaireListItem[];
@@ -44,28 +43,7 @@ export function AffairesCardList({
   const { requestDelete, modalProps } = useDeleteAffaire();
 
   if (items.length === 0) {
-    return emptyVariant === "no-data" ? (
-      <EmptyState
-        className={styles.empty}
-        icon={<FolderIcon aria-hidden="true" />}
-        title="Créez votre première affaire"
-        description="Démarrez un nouveau projet pour lancer votre premier chiffrage."
-        action={
-          onCreateAffaire ? (
-            <Button variant="outline" size="lg" leftIcon={<PlusIcon aria-hidden="true" />} onClick={onCreateAffaire}>
-              Nouvelle affaire
-            </Button>
-          ) : undefined
-        }
-      />
-    ) : (
-      <EmptyState
-        className={styles.empty}
-        icon={<SearchIcon aria-hidden="true" />}
-        title="Aucune affaire trouvée"
-        description="Modifiez vos filtres ou votre recherche pour afficher des résultats."
-      />
-    );
+    return <AffairesEmptyState emptyVariant={emptyVariant} onCreateAffaire={onCreateAffaire} />;
   }
 
   return (

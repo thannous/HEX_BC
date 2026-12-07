@@ -5,11 +5,10 @@ import type { MouseEvent } from "react";
 import dynamic from "next/dynamic";
 import { useFeedbackRouter as useRouter } from "@/components/navigation/NavigationFeedback";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
-import { ChevronRightIcon, FolderIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 
 import { formatCurrency } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { EmptyTableRow } from "@/components/layout/empty-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { OneLine } from "@/components/ui/one-line";
@@ -28,6 +27,7 @@ import type { AffairesManagerQueue } from "./AffaireManagerQueueFilters";
 export type { AffairesManagerQueue } from "./AffaireManagerQueueFilters";
 
 const TABLE_COLUMN_COUNT = 9;
+const AffairesEmptyState = dynamic(() => import("./AffairesEmptyState"));
 function DetailsLoading() {
   return <p className={styles.detailsNote}><Spinner aria-hidden="true" /> Chargement…</p>;
 }
@@ -57,40 +57,6 @@ type Props = {
 };
 
 const EMPTY_SELECTED_PROJECT_IDS: ReadonlySet<string> = new Set();
-
-
-function AffairesEmptyState({
-  emptyVariant,
-  onCreateAffaire,
-}: Readonly<{
-  emptyVariant: AffairesEmptyVariant;
-  onCreateAffaire?: () => void;
-}>) {
-  return emptyVariant === "no-data" ? (
-    <EmptyTableRow
-      className={styles.empty}
-      colSpan={TABLE_COLUMN_COUNT}
-      icon={<FolderIcon aria-hidden="true" />}
-      title="Créez votre première affaire"
-      description="Démarrez un nouveau projet pour lancer votre premier chiffrage."
-      action={
-        onCreateAffaire ? (
-          <Button variant="outline" size="lg" leftIcon={<PlusIcon aria-hidden="true" />} onClick={onCreateAffaire}>
-            Nouvelle affaire
-          </Button>
-        ) : undefined
-      }
-    />
-  ) : (
-    <EmptyTableRow
-      className={styles.empty}
-      colSpan={TABLE_COLUMN_COUNT}
-      icon={<SearchIcon aria-hidden="true" />}
-      title="Aucune affaire trouvée"
-      description="Modifiez vos filtres ou votre recherche pour afficher des résultats."
-    />
-  );
-}
 
 /**
  * The affaires as one card holding a register table of the synthèse register: one line per affaire, its name and
@@ -196,7 +162,7 @@ export function AffairesDenseTable({
           </thead>
           <tbody>
             {items.length === 0 ? (
-              <AffairesEmptyState emptyVariant={emptyVariant} onCreateAffaire={onCreateAffaire} />
+              <AffairesEmptyState emptyVariant={emptyVariant} onCreateAffaire={onCreateAffaire} colSpan={TABLE_COLUMN_COUNT} />
             ) : (
               items.map((item) => {
                 const { hasCurrentVersion, isDraftOnly } = getAffaireListItemState(item);
