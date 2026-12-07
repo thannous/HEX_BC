@@ -88,10 +88,20 @@ armyTest(
     await expect.poll(search).toBe("Title or V12");
     await app.open("/dashboard/catalogue");
     await expect(screen.getByRole("heading", "Catalog", { exact: true })).toBeVisible();
-    await browser.setViewport({ width: 390, height: 844 });
+    await browser.setViewport({ width: 320, height: 568 });
     await screen.getByRole("button", "Open main menu", { exact: true }).click();
     await screen.getByLabel("Interface language", { exact: true }).selectOption({ value: "es" });
     await expect(screen.getByRole("heading", "Catálogo", { exact: true })).toBeVisible();
+    await browser.keyboard.press("Escape");
+    const footerFits = () => browser.evaluate(() => {
+      const footer = [...document.querySelectorAll("footer")].find((item) => item.querySelector('[role="note"]'));
+      const controls = footer ? [...footer.querySelectorAll("button")] : [];
+      return controls.length >= 2 && controls.every((control) => {
+        const bounds = control.getBoundingClientRect();
+        return bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth;
+      }) && document.documentElement.scrollWidth <= innerWidth;
+    });
+    await expect.poll(footerFits).toBe(true);
     await browser.setViewport(desktop);
     await app.open("/dashboard/estimates/assemblies");
     await screen.getByRole("searchbox").fill(army.runPrefix + "-sin-coincidencias");
