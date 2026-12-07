@@ -105,6 +105,7 @@ const app = {
     env: {
       E2E_ARMY: "1",
       ...(nativeWebMcp ? { MERGEONE_WEBMCP: "1" } : {}),
+      ...(nativeWebMcp && process.env.E2E_ARMY_ATELIER_SDK === "1" ? { MERGEONE_ATELIER_UI_SDK: "1" } : {}),
       ...(localBusiness && process.env.E2E_ARMY_LOCAL_RECOVERY_SECRET
         ? { CRON_SECRET: process.env.E2E_ARMY_LOCAL_RECOVERY_SECRET }
         : {}),
