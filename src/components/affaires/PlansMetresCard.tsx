@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { takeoffDpgfExceptionsHref } from "@/lib/takeoff/review-href";
 import { isIntakeSyncedPlanSet } from "@/lib/takeoff/default-import-plan-set";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
+import { affaireSectionHref } from "@/lib/affaires/sections";
 
 type PlansMetresCardProps = {
   plans: AffaireHubPlansSummaryData | null;
@@ -384,7 +385,7 @@ export function PlansMetresCard({
         ) : null}
         {plans.openQuestionsCount > 0 ? (
           <Link
-            href={`/dashboard/affaires/${projectId}`}
+            href={affaireSectionHref(projectId, "register")}
             className={cn(buttonVariants({ variant: "outline", size: "md" }))}
           >
             Ouvrir le registre

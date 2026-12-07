@@ -23,8 +23,9 @@ export function affaireSectionFromLocation(params: URLSearchParams, hash: string
   const view = params.get("view");
   const named = AFFAIRE_WORKBENCH_SECTION_IDS.find((section) => section === view);
   // The documents' drawer opens over the section the address names (a piece opened from the overview stays there);
-  // without one, over the dossier.
-  if (hash === "#intake") return named ?? "dossier";
+  // without one, over the overview, where the affaire opens: the page's first response (which never sees the hash)
+  // already shows it. The brief is the dossier's.
+  if (hash === "#intake") return named ?? "overview";
   if (hash === "#brief") return "dossier";
   if (hash === `#${AFFAIRE_TAKEOFF_ZONE_ID}`) {
     return params.get("view") === "estimate" ? "estimate" : "takeoff";
@@ -36,7 +37,8 @@ export function affaireSectionFromLocation(params: URLSearchParams, hash: string
   if ([...params.keys()].some((key) => key.startsWith("register"))) return "register";
   if ([...params.keys()].some((key) => key.startsWith("approval"))) return "submission";
   if ([...params.keys()].some((key) => key.startsWith("timeline"))) return "estimate";
-  return "dossier";
+  // The affaire opens on its overview; the dossier is named (`?view=dossier`).
+  return "overview";
 }
 
 /**

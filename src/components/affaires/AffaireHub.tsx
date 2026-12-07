@@ -1152,6 +1152,9 @@ export function AffaireHub({
       }
       if (url.hash === "#intake" && !isFreshStartState) {
         event.preventDefault();
+        // The drawer opens over the section it was opened from, which its dismissal keeps (named first, as the
+        // section's own links do).
+        if (!url.searchParams.has("view")) url.search = new URLSearchParams([["view", activeSection], ...url.searchParams]).toString();
         if (url.href !== window.location.href) writeRouterHistory("push", url);
         openDocuments();
         return;
@@ -1354,8 +1357,9 @@ export function AffaireHub({
 
           <div className="space-y-6">
             <div className="contents">
+              {/* An empty dossier's upload (its messages, its missing pieces) shows wherever its step does. */}
               {isFreshStartState && intakeWorkspace !== undefined && (
-                <div id="intake" className="scroll-mt-24" hidden={activeSection !== "dossier"}>
+                <div id="intake" className="scroll-mt-24" hidden={activeSection !== "overview" && activeSection !== "dossier"}>
                   <IntakeWorkspace
                     projectId={summary.project.id}
                     workspace={intakeWorkspace}

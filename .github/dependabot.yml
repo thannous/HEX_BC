@@ -28,6 +28,13 @@ updates:
         patterns:
           - "vitest"
           - "@vitest/*"
+      # @ui-sdk/react requires the @ui-sdk/core of its own version, and a beta
+      # bump is neither minor nor patch, so it escaped the group below: alone,
+      # the @ui-sdk/react pull request failed `npm ci` (ERESOLVE) on every job
+      # (#1011, 07/12/2026).
+      ui-sdk:
+        patterns:
+          - "@ui-sdk/*"
       npm-minor-and-patch:
         patterns:
           - "*"
