@@ -74,12 +74,18 @@ for (const action of ["archive", "delete"] as const) {
       const legacy = await seedProjects(context, army, historicalIds(), "historical");
       const verb = action === "archive" ? "Archiver" : "Supprimer";
       for (const [label, projects] of [["regular", control], ["historical", legacy]] as const) {
-        // Open the settled filter: a later search navigation intentionally clears selection.
-        await app.open(`/dashboard/affaires?q=${encodeURIComponent(`${army.runPrefix}-${label}`)}`);
+        const searchFromList = action === "archive" && label === "regular";
+        const query = searchFromList ? army.runPrefix : `${army.runPrefix}-${label}`;
+        await app.open(`/dashboard/affaires?q=${encodeURIComponent(query)}`);
+        if (searchFromList) {
+          await screen.getByRole("searchbox").fill(` ${projects[0].name} `);
+        }
         for (const project of projects) {
           await screen.getByRole("checkbox", `Sélectionner l'affaire ${project.name}`, { exact: true }).check();
         }
-        if (action === "archive" && label === "regular") {
+        if (searchFromList) {
+          await expect.poll(() => browser.evaluate(() => new URL(location.href).searchParams.get("q"))).toBe(projects[0].name);
+          await expect(screen.getByRole("checkbox", `Sélectionner l'affaire ${projects[0].name}`, { exact: true })).toBeChecked();
           // Both responsive layouts are in the server HTML. Only hydrated controls may change a selection.
           const serverControls = await browser.evaluate(async (projectName) => {
             const response = await fetch(window.location.href, { headers: { Accept: "text/html" }, cache: "no-store" });

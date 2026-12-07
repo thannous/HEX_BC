@@ -42,6 +42,7 @@ import type {
 } from "./types";
 import type { SortOption, SortState } from "@/components/TableFilterBar/types";
 import { AFFAIRE_PAGE_SIZE_OPTIONS } from "@/lib/affaires/list-page-sizes";
+import { normalizeAffaireSearch } from "@/lib/affaires/list-search";
 import type { EstimateStatus } from "@/lib/estimates/status";
 import { ArchiveIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon, StarIcon, TrashIcon } from "lucide-react";
 
@@ -126,7 +127,8 @@ export function AffairesPageClient({
 
   const [searchValue, setSearchValue] = useState(initialQ);
   const [debouncedSearch, setDebouncedSearch] = useState(initialQ);
-  const isSearchPending = searchValue !== debouncedSearch || isFiltering;
+  const searchTerm = normalizeAffaireSearch(searchValue) ?? "";
+  const isSearchPending = searchTerm !== debouncedSearch || debouncedSearch !== initialQ || isFiltering;
   const listPending = !isHydrated || isSearchPending;
 
   const [selectedStatuses, setSelectedStatuses] =
@@ -279,14 +281,14 @@ export function AffairesPageClient({
   }, []);
 
   useEffect(() => {
-    if (searchValue === debouncedSearch) return;
+    if (searchTerm === debouncedSearch) return;
 
     const timeoutId = window.setTimeout(() => {
-      setDebouncedSearch(searchValue);
+      setDebouncedSearch(searchTerm);
     }, AFFAIRE_SEARCH_DEBOUNCE_MS);
 
     return () => window.clearTimeout(timeoutId);
-  }, [debouncedSearch, searchValue]);
+  }, [debouncedSearch, searchTerm]);
 
   const prevSearchRef = useRef(debouncedSearch);
   const prevStatusRef = useRef(selectedStatuses);
