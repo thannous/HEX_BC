@@ -44,6 +44,12 @@ concurrency, public contracts and cross-module implementation changes.
 Start required review alongside final local checks and batch all review fixes
 before the first push.
 
+Size local checks to the change. For a small UI change (wording, layout, one
+screen's behaviour), run typecheck, lint and the touched modules' unit tests,
+update affected journeys by reading them, and let PR CI run the journeys. Do not
+run `e2e:army:ci` or `verify:pr` locally for it; reproduce a CI failure locally
+only with the failing journey files.
+
 Once reviewed and threads are resolved, enable auto-merge
 (`gh pr merge --auto --squash`, or `gh stack` with stacked auto-merge for
 dependent PRs) and react to check notifications instead of polling.
