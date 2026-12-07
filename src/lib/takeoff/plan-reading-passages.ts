@@ -22,7 +22,8 @@ import { stripAccents } from "@/lib/text/fold";
  * A passage is read with the one that follows it: a line cut between a number and its unit (« Ø 22 x 35 », then « m en
  * vide sanitaire ») is withheld. A page break cuts a line as a line break does: of a PDF a member retained only some
  * pages of, the passages that end and open a retained page are read with the page beside it in the document, retained
- * or not; nothing of a page not retained is transmitted.
+ * or not; nothing of a page not retained is transmitted. A running header or footer of a PDF may stand between the
+ * two halves (« Page 4/20 », « Lot 12 - Plomberie »): a passage is read both with its neighbours and past them.
  *
  * Known limits on the withholding side (context lost): an installation dimension in metres outside the three
  * phrasings (« sur 2 m de hauteur »), a class or material code (M1, PE100, CO2), a capacity in litres, a list or
@@ -39,9 +40,8 @@ import { stripAccents } from "@/lib/text/fold";
  * - a count written as the first factor of a dimension in mm or cm: « 4 x 15 mm »;
  * - an allowance a line break cut from its percentage with other words between them: « Compter des chutes sur les
  *   tubes de » / « 5 % ». Only a line that ends on the word of the allowance, or on link words after it, is recognised;
- * - a running header or footer of a PDF (« Lot 12 – Plomberie », « Page 4/20 ») stands between the last line of a page
- *   and the first of the next: a quantity cut by the page break (« Ø 22 x 35 », footer, header, « m en vide
- *   sanitaire ») is read against that header or footer, not against its unit;
+ * - a running header or footer that changes from page to page by more than its digits (« Page iv ») or spans more than
+ *   three lines is not recognised: a quantity a page break cut may be read against it;
  * - the name of a plan, which is not a passage of a CCTP: this rule does not read it.
  */
 
@@ -162,7 +162,8 @@ export function hasPassageContent(passage: string) {
  * `next` is the passage that follows it in its piece, when it has one: a passage that ends on a number is withheld
  * when the next one opens with a unit of quantity, since a line break may have cut a quantity in two. `null` is a
  * passage its reader did not read whole, and gave no text of: it may have opened with that unit. After the last line of
- * a page, it is the first line of the next page of the document, whether a member retained it or not.
+ * a page, it is the first line of the next page of the document, whether a member retained it or not, and it is also,
+ * past a running header or footer, the first line after them (`PlanReadingReference.admit` applies both).
  *
  * `previous` is the last passage read before it in its piece, across a page break the last line of the page before it
  * in the document. `null` is one its reader did not read whole, and gave no text of. A line break may also have cut an

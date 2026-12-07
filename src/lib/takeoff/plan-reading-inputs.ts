@@ -87,8 +87,19 @@ const REFERENCE_PROVENANCE = {
  * no line read whole (not read, unreadable, cut, or without any line with content): the passage before it ends on an
  * unknown continuation, and the one after it follows an unknown passage, as after a line not read whole. A text without content
  * (`outside: ""`) marks an edge of the document: nothing follows the passage before it, nothing precedes the one after.
+ * `running`: a running header or footer of that page (`PlanReadingRunningLine`), which stands, in the document's order,
+ * between the retained page and that page's first (last) other line, given after (before) it.
  */
-export type PlanReadingOutsideLine = { readonly outside: string | null };
+export type PlanReadingOutsideLine = { readonly outside: string | null; readonly running?: true };
+
+/**
+ * A line of a retained page that its reader found repeated, at the same rank from the top or from the bottom, on a
+ * page beside it: a running header or footer (« Lot 12 - Plomberie », « Page 4/20 »). It is a passage like another,
+ * transmitted or withheld by the rule and counted. It may stand between the two halves of a line a page break cut
+ * (« Tube cuivre Ø 22 x 35 », « Page 4/20 », « Lot 12 - Plomberie », « m en vide sanitaire »): the rule also reads the
+ * passages around it past it.
+ */
+export type PlanReadingRunningLine = { readonly running: string };
 
 /**
  * What the reader of a piece read of it from its verified bytes: its passages in order, the smallest units it isolates
@@ -97,9 +108,12 @@ export type PlanReadingOutsideLine = { readonly outside: string | null };
  * text, and the rule reads the passage before it as one whose continuation is unknown, and the passage after it as one
  * that follows an unknown passage. A `PlanReadingOutsideLine`
  * stands where the passages meet a page the member did not retain there, for the rule's reading of its neighbours alone.
+ * A `PlanReadingRunningLine` is a passage the rule also reads past.
  * `unreadPages`: the retained pages it did not read whole (not read in the time allowed, unreadable, or cut at a bound).
  */
-export type PlanReadingReferenceContent = { passages: readonly (string | null | PlanReadingOutsideLine)[]; unreadPages?: number };
+export type PlanReadingReferenceContent = {
+  passages: readonly (string | null | PlanReadingOutsideLine | PlanReadingRunningLine)[]; unreadPages?: number;
+};
 
 /**
  * What the rule decided of a reference: the reference a reading attaches, or why it attaches none (`without`: the
@@ -139,35 +153,45 @@ export class PlanReadingReference {
    * Each passage is read with the one that follows it and the last one before it. A line outside what the
    * member retained (`PlanReadingOutsideLine`) is read only as such a neighbour: none of its text is transmitted, and it
    * is not counted among the passages withheld.
+   *
+   * A passage is transmitted only if the rule transmits it twice: read with its immediate neighbours, and read with the
+   * neighbours found past running headers and footers (a `PlanReadingRunningLine`, or a line outside flagged
+   * `running`). Reading past them can only withhold more: a line wrongly taken for a header never lets through what its
+   * immediate neighbours withhold.
    */
   static admit(piece: { kind: string; documentId: string; name: string; revision: string | null },
     content: PlanReadingReferenceContent): PlanReadingAdmission | null {
     if (planReadingRole(piece.kind) !== "reference") return null;
     const kind = piece.kind as PlanReadingReferenceKind;
-    const read = content.passages.filter((passage) => typeof passage !== "string" || hasPassageContent(passage));
-    // What a neighbour gives as a continuation: its text, null when unknown, nothing at an edge of the document.
-    const continuation = (neighbour: (typeof read)[number] | undefined) => {
-      if (neighbour === undefined || neighbour === null || typeof neighbour === "string") return neighbour;
-      if (neighbour.outside === null) return null;
-      return hasPassageContent(neighbour.outside) ? neighbour.outside : undefined;
+    type Passage = PlanReadingReferenceContent["passages"][number];
+    // The text of a passage of the piece, transmitted or withheld: a line, or a running line of a retained page.
+    const own = (passage: Passage) => typeof passage === "string" ? passage
+      : passage !== null && !("outside" in passage) ? passage.running : undefined;
+    const read = content.passages.filter((passage) => { const text = own(passage); return text === undefined || hasPassageContent(text); });
+    // What a neighbour gives the rule: its text, null when unknown (not read whole), nothing at an edge of the
+    // document or of the piece.
+    const neighbour = (passage: Passage | undefined) => {
+      if (passage === undefined || passage === null || typeof passage === "string") return passage;
+      if (!("outside" in passage)) return passage.running;
+      if (passage.outside === null) return null;
+      return hasPassageContent(passage.outside) ? passage.outside : undefined;
     };
-    // The passage before: its text, null when it was not read whole (an allowance's word may be in what is missing),
-    // nothing at the start of the piece or after an edge of the document.
-    let previous: string | null | undefined;
+    const running = (passage: Passage | undefined) => passage !== undefined && passage !== null && typeof passage !== "string"
+      && passage.running !== undefined;
+    // The nearest passage on one side, past running lines.
+    const beyond = (index: number, step: 1 | -1) => {
+      let at = index + step;
+      while (running(read[at])) at += step;
+      return read[at];
+    };
     const transmitted = read.flatMap((passage, index) => {
-      if (passage === null) {
-        previous = null;
-        return [];
-      }
-      if (typeof passage !== "string") {
-        previous = passage.outside === null ? null : hasPassageContent(passage.outside) ? passage.outside : undefined;
-        return [];
-      }
-      const told = TRANSMITTED_PASSAGE[kind](passage, continuation(read[index + 1]), previous);
-      previous = passage;
-      return told ?? [];
+      const text = own(passage);
+      if (text === undefined) return [];
+      const rule = TRANSMITTED_PASSAGE[kind];
+      const told = rule(text, neighbour(read[index + 1]), neighbour(read[index - 1]));
+      return told !== null && rule(text, neighbour(beyond(index, 1)), neighbour(beyond(index, -1))) !== null ? [told] : [];
     });
-    const withheld = read.filter((passage) => typeof passage === "string").length - transmitted.length;
+    const withheld = read.filter((passage) => own(passage) !== undefined).length - transmitted.length;
     const unreadPages = content.unreadPages ?? 0;
     if (!transmitted.length) return { reference: null, without: withheld ? "prescription" : "text", withheld, unreadPages };
     return { withheld, unreadPages, reference: new PlanReadingReference(kind, piece.documentId, piece.name, piece.revision,

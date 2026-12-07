@@ -19,15 +19,22 @@ import { toPreparationIntakeSource, toPreparationPlanSource } from "@/lib/takeof
 /**
  * A PDF whose pages print these texts, one printed line per line of text, each page's text readable in the PDF's own
  * content and by a PDF reader (a standard font, Latin-1 characters). A PDF reader reads of a line what the page's width
- * holds of it.
+ * holds of it. `margins`: a running header printed at the top of every page and a footer at its bottom (given the
+ * page's number and the number of pages), drawn before and after the body: PDF.js reads them in that order, so a
+ * page's footer and the next page's header stand between its last line and the first of the next.
  */
-export async function printedPdf(pages: readonly string[], layout: { width: number; fontSize: number } = { width: 595, fontSize: 12 }) {
+export async function printedPdf(pages: readonly string[], layout: { width: number; fontSize: number } = { width: 595, fontSize: 12 },
+  margins: { header?: string; footer?: (page: number, pages: number) => string } = {}) {
   const pdf = await PDFDocument.create();
   const font = pdf.context.register(pdf.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" }));
-  for (const text of pages) {
+  const printed = (line: string) => `(${line.replace(/[\\()]/g, "\\$&")}) Tj`;
+  for (const [index, text] of pages.entries()) {
     const page = pdf.addPage([layout.width, 842]);
-    const lines = text.split("\n").map((line) => `(${line.replace(/[\\()]/g, "\\$&")}) Tj T*`).join(" ");
-    page.node.set(PDFName.of("Contents"), pdf.context.register(pdf.context.stream(`BT /F1 ${layout.fontSize} Tf 16 TL 40 780 Td ${lines} ET`)));
+    const lines = text.split("\n").map((line) => `${printed(line)} T*`).join(" ");
+    const header = margins.header === undefined ? "" : `BT /F1 9 Tf 40 815 Td ${printed(margins.header)} ET `;
+    const footer = margins.footer ? ` BT /F1 9 Tf 270 30 Td ${printed(margins.footer(index + 1, pages.length))} ET` : "";
+    page.node.set(PDFName.of("Contents"), pdf.context.register(pdf.context.stream(
+      `${header}BT /F1 ${layout.fontSize} Tf 16 TL 40 780 Td ${lines} ET${footer}`)));
     page.node.set(PDFName.of("Resources"), pdf.context.obj({ Font: { F1: font } }));
   }
   return Buffer.from(await pdf.save());
