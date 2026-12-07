@@ -15,6 +15,8 @@ export type WorkspacePanelProps = {
   title: string;
   /** Stable identifier for keyboard navigation, independent of the displayed heading. */
   panelKey?: string;
+  /** Escape folds this panel and returns focus to its heading. */
+  closeOnEscape?: boolean;
   /** Saves the member's collapse choice in this browser under this key, e.g. "takeoff-review.layers".
    *  Ignored while `control` controls the panel: the screen then keeps the state. */
   persistKey?: string;
@@ -99,6 +101,7 @@ function useStoredCollapsed(key: string | undefined): boolean | null {
 export function WorkspacePanel({
   title,
   panelKey,
+  closeOnEscape,
   persistKey,
   defaultCollapsed = false,
   control,
@@ -194,6 +197,12 @@ export function WorkspacePanel({
       ref={panelRef}
       aria-labelledby={headingId}
       data-workspace-panel={panelKey}
+      onKeyDown={closeOnEscape ? (event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || document.fullscreenElement || locked || isCollapsed) return;
+        event.stopPropagation();
+        onOpenChange(false);
+        toggleRef.current?.focus({ preventScroll: true });
+      } : undefined}
       hidden={givesWay || undefined}
       tabIndex={-1}
       onPointerDownCapture={touch}

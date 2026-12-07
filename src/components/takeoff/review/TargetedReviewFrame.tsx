@@ -165,7 +165,7 @@ export function TargetedReviewWorkspace({ panels, strip, notice, lines, linesCou
       endResize={endResize} planOnly={false}
       start={<>
         <WorkspacePanel count={linesCount ?? undefined} {...panel("posts")}>{lines}</WorkspacePanel>
-        <WorkspacePanel count={coverageCount} {...panel("coverage")}>{coverage}</WorkspacePanel>
+        <WorkspacePanel closeOnEscape count={coverageCount} {...panel("coverage")}>{coverage}</WorkspacePanel>
       </>}
       end={<WorkspacePanel landmark="complementary" {...panel("poste")}>{decision}</WorkspacePanel>} />
   );
