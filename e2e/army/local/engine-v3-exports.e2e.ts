@@ -1,5 +1,6 @@
 import { seedLegacyAffaire } from "./engine-v3-creators-support";
 import { signUpDedicatedOwner } from "./dedicated-owner";
+import { waitForHydration } from "../critical/hydration-support";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -699,6 +700,8 @@ if (process.env.E2E_ARMY_SUITE === "critical") {
       const zone = screen.getByTestId("affaire-finish-line-bdc");
       const button = zone.getByRole("button", "Exporter le BDC", { exact: true });
       await expect(button).toBeVisible({ timeout: 60_000 });
+      // The server's button shows before React handles it: a press then is lost (no export, no error).
+      await waitForHydration(browser);
       const [responseResult, downloadResult] = await Promise.allSettled([
         browser.waitForResponse(new RegExp(`/api/estimates/${draft.versionId}/export\\?format=xlsx&mode=bdc$`), { timeout: 60_000 }),
         browser.waitForDownload(() => button.tap(), { timeout: 30_000 }),

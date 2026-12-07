@@ -13,7 +13,7 @@ armyTest("HUB03 a fresh affaire without plans hides the plans section, the takeo
   const ui = { app, screen, browser, army };
   requireLocalPlansBackend();
   const estimate = await createEstimateViaWizard(ui, { projectName: `${ui.army.runPrefix}-HUB03`, title: "ARMY hub sans plans" }, ui.army);
-  await ui.app.open(`/dashboard/affaires/${estimate.projectId}`);
+  await ui.app.open(`/dashboard/affaires/${estimate.projectId}?view=dossier`);
   await expect(ui.screen.getByRole("heading", "Ajoutez le dossier de consultation", { exact: true })).toBeVisible();
   await expect(ui.screen.getByRole("heading", "Plans, preuves & exceptions", { exact: true })).toHaveCount(0);
   await expect(ui.screen.getByRole("button", "Préparer le métré", { exact: true })).toHaveCount(0);

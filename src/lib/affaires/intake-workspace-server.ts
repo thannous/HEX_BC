@@ -139,6 +139,8 @@ export const fetchAffaireIntakeWorkspace = cache(async (
         missingPieces: [],
       }),
       briefDraft: brief?.draft ?? null,
+      // An affaire without any upload yet still tells who may add its first pieces.
+      canManageDocuments: canAccessAffaire(context, project.user_id, "write"),
     };
   }
 
