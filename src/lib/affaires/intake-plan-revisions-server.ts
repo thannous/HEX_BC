@@ -38,10 +38,11 @@ export async function readIntakePlanIdentity(file: File, timeoutMs = 2000): Prom
     const title = readPlanTitleBlock(upper?.pages[0]?.regionText ?? "");
     if (title?.revision) region = title;
   }
+  let fromBlock = false;
   if (!numbered(region?.number)) {
     // A3 and larger sheets: a classic labelled title block beyond the corner, read only when it is one block (TI-783).
     const block = readLabelledTitleBlock(first?.textItems);
-    if (numbered(block?.number)) region = block;
+    if (numbered(block?.number)) [region, fromBlock] = [block, true];
   }
   const regionNumber = numbered(region?.number);
   const fullNumber = numbered(full?.number);
@@ -49,7 +50,8 @@ export async function readIntakePlanIdentity(file: File, timeoutMs = 2000): Prom
     if (pdf?.timedOut) return undefined;
     return filename ? { source: "filename", identity: filename } : null;
   }
-  const corroborated = regionNumber === fullNumber ? full : null;
+  // The block reader decides its scope and index itself: a level it left out (its label outside the block) stays out.
+  const corroborated = !fromBlock && regionNumber === fullNumber ? full : null;
   const titleIndex = region.revision ?? corroborated?.revision;
   const filenameIndex = regionNumber === numbered(filename?.number) ? filename?.revision : null;
   return { source: "title_block", identity: {

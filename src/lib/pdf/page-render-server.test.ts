@@ -148,6 +148,9 @@ it("lists the items of a corner grown to a physical size, placed on the displaye
   expect(portrait.textItems?.items.map((item) => item.str)).toEqual(["INDICE"]);
   const bounded = await renderPdfPages(bytes, { pages: [1], textItems: { ...grown, maxChars: 8 } });
   expect(bounded.pages[0].textItems).toMatchObject({ items: [{ str: "INDICE" }], truncated: true });
+  // A page past its item budget: the region's items past the bound are missing, so the listing is incomplete.
+  const capped = await renderPdfPages(bytes, { pages: [1], maxTextItemsPerPage: 2, textItems: grown });
+  expect(capped.pages[0].textItems).toMatchObject({ items: [{ str: "INDICE" }, { str: "COIN" }], truncated: true });
 });
 
 // Ways a page that embeds a raster above maxEmbeddedImagePixels (TI-715) could

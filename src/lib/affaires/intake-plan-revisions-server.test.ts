@@ -43,6 +43,12 @@ describe("title block beyond the corner of an A3 or larger sheet at deposit", ()
     expect(notice(first, second)).toBe("new_revision A→B");
   });
 
+  it("keeps out a level the block left out, even when the page holds no other", SPAWN, async () => {
+    const sheet = await deposit("Tilleuls plomberie R+8.pdf", { date: D2, lines: [["Niveau : R+1", 640, 600],
+      ...at(left, 620, [["N° plan : PLB-101", 0, 0], ["Indice : B", 0, 20]])] });
+    expect(sheet.proof).toMatchObject({ source: "title_block", identity: { number: "plb-101", revision: "B", level: null } });
+  });
+
   it("reads nothing from a number labelled 60 mm to the left of the title block", SPAWN, async () => {
     const sheet = await deposit("Tilleuls plomberie R+1.pdf", { date: D2, lines: [
       ...at(left, top, [["Repère : PLB-823", 0, 0, 11], ["Indice : B", 0, 20]]),

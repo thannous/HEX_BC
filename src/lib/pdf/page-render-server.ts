@@ -94,7 +94,8 @@ export type PdfRenderedPage = {
  */
 export type PdfTextItem = { str: string; eol: boolean; x: number; y: number; width: number; height: number; leftToRight: boolean };
 /**
- * `truncated`: the region held more than `maxChars` characters; the items stop before the first that would pass it.
+ * `truncated`: the region held more than `maxChars` characters (the items stop before the first that would pass it), or
+ * the page more than `maxTextItemsPerPage` items (the region's items past that bound are missing).
  * `pageWidth` and `pageHeight`: the displayed page, in points.
  */
 export type PdfTextItems = { items: PdfTextItem[]; truncated: boolean; pageWidth: number; pageHeight: number };
@@ -311,7 +312,7 @@ function readTextRegion(page, items, region) {
   }
   return text.trim();
 }
-function readTextItems(page, items, region) {
+function readTextItems(page, items, region, pageTruncated) {
   const viewport = page.getViewport({ scale: 1 });
   const right = region.x1 * viewport.width, bottom = region.y1 * viewport.height;
   // The growth stops at half the page: on a small sheet, the corner would otherwise reach the drawing's notes.
@@ -335,7 +336,7 @@ function readTextItems(page, items, region) {
     placed.push({ str: item.str, eol: Boolean(item.hasEOL), x: round(x), y: round(y),
       width: leftToRight ? round(endX - x) : 0, height: leftToRight ? round(item.height) : 0, leftToRight });
   }
-  return { items: placed, truncated: false, pageWidth: round(viewport.width), pageHeight: round(viewport.height) };
+  return { items: placed, truncated: pageTruncated, pageWidth: round(viewport.width), pageHeight: round(viewport.height) };
 }
 
 async function run() {
@@ -382,7 +383,8 @@ async function run() {
         }
         total += text;
         const regionText = input.textRegion ? readTextRegion(page, items, input.textRegion) : undefined;
-        const textItems = input.textItems ? readTextItems(page, items, input.textItems) : undefined;
+        const textItems = input.textItems
+          ? readTextItems(page, items, input.textItems, content.items.length > input.maxTextItemsPerPage) : undefined;
         page.cleanup();
         const rendered = input.image && input.image.mode === "each" ? await renderImage(graphics, pdf, drawingReading, number, input.image) : { issue: "not_requested" };
         send({ page: { page: number, text, textTruncated: truncated, regionText, textItems, image: rendered.image || null, imageIssue: rendered.issue || null, droppedImages: rendered.droppedImages || 0, renderMs: Date.now() - started, failed: false } });
