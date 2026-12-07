@@ -135,7 +135,10 @@ armyTest(
     try {
       await expect.poll(() => footerIssues(false)).toEqual([]);
     } finally {
-      await browser.evaluate((before) => { document.documentElement.style.fontSize = before; }, originalSize);
+      await browser.evaluate((before) => {
+        document.documentElement.style.fontSize = before;
+        return null;
+      }, originalSize);
     }
     await screen.getByRole("button", "メインメニューを開く", { exact: true }).click();
     await screen.getByLabel("表示言語", { exact: true }).selectOption({ value: "es" });
