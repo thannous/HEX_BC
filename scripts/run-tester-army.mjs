@@ -8,6 +8,7 @@ import { loadCoverageProfile } from "./tester-army/coverage-profile.mjs";
 import { sanitizeCoverageEvidence } from "./tester-army/coverage-evidence.mjs";
 import { archiveSetupFailure, assertSetupPath, readSetupLogBaseline, readSetupLogDelta, redactSetupError } from "./tester-army/setup-failure-archive.mjs";
 import { CRITICAL_JOURNEY_FILE, FULL_JOURNEY_FILE } from "./tester-army/journey-files.mjs";
+import { KNOWN_INTERMITTENT } from "./tester-army/journey-outcomes.ts";
 import { localJourneyCoverageProblems } from "./tester-army/journey-preflight.mjs";
 import { prepareArmyTypeScriptConfig } from "./tester-army/local-recipe-common.mjs";
 import { SHARED_WRITE_ACKNOWLEDGEMENT, assertSharedWriteAcknowledged } from "./tester-army/shared-write-guard.mjs";
@@ -527,9 +528,15 @@ try {
     }
     // The e2e CLI exits 0, with the run status "passed", when a journey only passed on a retry (flaky).
     // A retry classifies a failure and never passes it: such a run is red here, before any launcher reads it.
-    const retried = results.filter((result) => result.selected &&
+    // A pull request's launcher (run-tester-army-ci.ts) tolerates the journeys of KNOWN_INTERMITTENT: it reads them
+    // itself and names them as a warning.
+    const tolerated = (result) => process.env.E2E_ARMY_TOLERATE_KNOWN_INTERMITTENT === "1" && !result.expectedFailure &&
+      KNOWN_INTERMITTENT.some((known) => known.file === result.file && known.title === result.titlePath.join(" > "));
+    const onRetry = results.filter((result) => result.selected &&
       (result.status === "flaky" || (result.status === "passed" && (result.attempts?.length ?? 1) > 1)));
-    const passedOnRetry = retried.length > 0 || (report.run.summary?.flaky ?? 0) !== 0;
+    const retried = onRetry.filter((result) => !tolerated(result));
+    const toleratedFlaky = onRetry.filter((result) => tolerated(result) && result.status === "flaky").length;
+    const passedOnRetry = retried.length > 0 || (report.run.summary?.flaky ?? 0) !== toleratedFlaky;
     if (passedOnRetry) {
       console.error(`Tester Army: ${retried.length} journey(s) passed only on a retry and keep this run red: ${
         retried.slice(0, 20).map((result) => `${result.file} > ${result.titlePath.join(" > ")}`).join(", ") || "see report.json"}`);

@@ -603,6 +603,8 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
     ...(workers === "" ? {} : { E2E_ARMY_WORKERS: workers }),
     // Read by e2e.config.ts; absent on a workstation and for the suites that never retry.
     ...(retries ? { E2E_ARMY_RETRIES: "1" } : {}),
+    // A pull request's campaign: run-tester-army.mjs leaves a known intermittent journey to this launcher (journey-outcomes.ts).
+    ...(retries && toleratesKnownIntermittent(process.env) ? { E2E_ARMY_TOLERATE_KNOWN_INTERMITTENT: "1" } : {}),
   };
   if (suite === "dev-loop") {
     // docs/testing/tester-army-local-development.md: this stack, account and

@@ -10,7 +10,8 @@ import type { App } from "e2e";
  * `app.back`, `app.restart`, `browser.goto`, `reload`, `back`, `forward`, `waitForPopup`) return once the page is
  * hydrated. A click on an in-app link is a client-side navigation: nothing is hydrated again, nothing waits.
  *
- * The page is hydrated when React has hydrated the document's root, no streamed segment waits hidden and every
+ * The page is hydrated when React has hydrated the document's root, no streamed segment waits hidden for a pending
+ * boundary (an orphan segment of a not-found, redirected or failed subtree is never revealed) and every
  * control the server rendered (present when the HTML finished parsing, recorded by an init script) carries React's
  * props, except static HTML React inserted (`dangerouslySetInnerHTML`). A control a library adds later (pdf.js,
  * an editor) is not the server's and is not waited for. Not waited for either: a document of another host, a
@@ -43,6 +44,7 @@ type HydrationState = {
   status: "hydrated" | "skipped" | "pending";
   reason?: string;
   rootHydrated?: boolean;
+  pendingBoundaries?: number;
   hiddenSegments?: number;
   serverOnlyControls?: number;
   examples?: string[];
@@ -74,13 +76,22 @@ async function settleHydration(input: { key: string; budgetMs: number }): Promis
     if (document.readyState === "loading") return { url, status: "pending", reason: "the HTML is still parsing" };
     const root = pagesRouter ? document.getElementById("__next") : document.body;
     const rootHydrated = root !== null && tagged(root, pagesRouter ? "__reactContainer$" : "__reactFiber$");
-    const hiddenSegments = document.querySelectorAll("div[hidden][id^='S:']").length;
+    // A streamed segment waits hidden until React reveals it into its pending boundary (`<!--$?-->`, `<!--$~-->` once
+    // queued for the reveal). With no boundary left pending, a hidden segment is an orphan nothing will reveal: the
+    // segment of a subtree that notFound(), a redirect or an error boundary replaced.
+    const walker = document.createTreeWalker(document, NodeFilter.SHOW_COMMENT);
+    let pendingBoundaries = 0;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const data = (node as Comment).data;
+      if ((data === "$?" || data === "$~") && !node.parentElement?.closest("div[hidden][id^='S:']")) pendingBoundaries += 1;
+    }
+    const hiddenSegments = pendingBoundaries ? document.querySelectorAll("div[hidden][id^='S:']").length : 0;
     const recorded = page[input.key];
     const candidates = Array.isArray(recorded) ? recorded as Element[] : Array.from(document.querySelectorAll(controls));
     const waiting = candidates.filter((control) => control.isConnected && !control.closest("[hidden]") &&
       !tagged(control, "__reactProps$") && !staticHtml(control));
     const state = {
-      url, rootHydrated, hiddenSegments, serverOnlyControls: waiting.length,
+      url, rootHydrated, pendingBoundaries, hiddenSegments, serverOnlyControls: waiting.length,
       examples: waiting.slice(0, 3).map((control) =>
         `${control.tagName.toLowerCase()} ${(control.getAttribute("aria-label") ?? control.textContent ?? "").trim().slice(0, 40)}`),
     };
