@@ -102,7 +102,7 @@ armyTest("CAD06 imports the chosen Dalux plan with its export path, version and 
     "DCE/PDF/P101_A.pdf": bytes, "DCE/DWG/P101_A.dwg": await readFile("src/test/fixtures/cad/libredwg-example-2000.dwg"),
     "Liste des fichiers.xlsx": write(book, { type: "buffer", bookType: "xlsx" }),
   }));
-  await app.open(`/dashboard/affaires/${ids.projectId}`);
+  await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
   await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
   await screen.getByRole("button", "Annuler", { exact: true }).click();
   await screen.getByText("Importer des plans CAO ou Dalux", { exact: true }).click();
@@ -167,7 +167,7 @@ armyTest("CAD01 accepts DWG DXF RVT originals without claiming extraction", {
     { name: "maquette.rvt", bytes: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 1]) },
   ];
   for (const file of files) await writeFile(path.join(directory, file.name), file.bytes);
-  await app.open(`/dashboard/affaires/${ids.projectId}`);
+  await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
   // A real client interaction proves hydration before setting the hidden file input.
   await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
   await expect(screen.getByRole("button", "Annuler", { exact: true })).toBeVisible();
@@ -238,7 +238,7 @@ armyTest("CAD02 reads a DXF of the dossier: layers, quantities and a scaled PDF 
   await mkdir(directory, { recursive: true });
   const fileName = "reseaux-fictifs.dxf", plotName = "reseaux-fictifs (tracé 1-50).pdf";
   await writeFile(path.join(directory, fileName), FICTIONAL_PLAN);
-  await app.open(`/dashboard/affaires/${ids.projectId}`);
+  await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
   // A real client interaction proves hydration before setting the hidden file input.
   await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
   await expect(screen.getByRole("button", "Annuler", { exact: true })).toBeVisible();
@@ -317,7 +317,7 @@ armyTest("CAD03 converts a DWG of the dossier and reads it: layers, quantities a
   await copyFile(path.resolve("src/test/fixtures/cad/libredwg-example-2018.dwg"), path.join(directory, fileName));
   await copyFile(path.resolve("src/test/fixtures/cad/libredwg-example-2000.dwg"), path.join(directory, olderName));
   await writeFile(path.join(directory, oldName), Buffer.concat([Buffer.from("AC1009"), Buffer.alloc(4090)]));
-  await app.open(`/dashboard/affaires/${ids.projectId}`);
+  await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
   // A real client interaction proves hydration before setting the hidden file input.
   await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
   await expect(screen.getByRole("button", "Annuler", { exact: true })).toBeVisible();
@@ -450,7 +450,7 @@ armyTest("CAD04 reads a FreeCAD model of the dossier: objects with their dimensi
   const bytes = fcstd(documentXml(SKETCHED_ROOM));
   await writeFile(path.join(directory, fileName), bytes);
   await writeFile(path.join(directory, plainName), fcstd(documentXml(BOILER_ROOM), { "thumbnails/Thumbnail.png": FICTIONAL_THUMBNAIL }));
-  await app.open(`/dashboard/affaires/${ids.projectId}`);
+  await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
   // A real client interaction proves hydration before setting the hidden file input.
   await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
   await expect(screen.getByRole("button", "Annuler", { exact: true })).toBeVisible();
@@ -558,7 +558,7 @@ armyTest("CAD05 reads an IFC model of the dossier: 3D view, quantities by class,
   const bytes = boilerRoomIfc();
   await writeFile(path.join(directory, fileName), bytes);
   await writeFile(path.join(directory, olderName), boilerRoomIfc({ schema: "IFC2X3" }));
-  await app.open(`/dashboard/affaires/${ids.projectId}`);
+  await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
   // A real client interaction proves hydration before setting the hidden file input.
   await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
   await expect(screen.getByRole("button", "Annuler", { exact: true })).toBeVisible();

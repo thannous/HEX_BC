@@ -10,6 +10,7 @@ import { OneLine } from "@/components/ui/one-line";
 import { registerColumnTells } from "@/components/ui/register-columns";
 import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
 import { RevealOnHash } from "@/components/ui/reveal-on-hash";
+import { affaireSectionHref } from "@/lib/affaires/sections";
 import { StateSign } from "@/components/ui/state-sign";
 import {
   loadAffaireItemList,
@@ -166,7 +167,7 @@ function sourceParts(list: AffaireItemListView): ReactNode[] {
       {sources.kind === "choose"
         ? "Plusieurs DPGF dans cette affaire : gardez-en une seule pour que la liste en soit tirée."
         : PREPARE_LABELS[sources.reason]}{" "}
-      <Link href={`/dashboard/affaires/${list.projectId}`} className="text-foreground underline underline-offset-2">
+      <Link href={affaireSectionHref(list.projectId, "dossier")} className="text-foreground underline underline-offset-2">
         Ouvrir le dossier de l’affaire
       </Link>
     </>,

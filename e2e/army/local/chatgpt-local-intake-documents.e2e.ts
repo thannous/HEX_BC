@@ -136,7 +136,7 @@ if (!existsSync(liveProbePath)) test("ASSIST04 the assistant reads a dossier PDF
     await mkdir(directory, { recursive: true });
     const pdfPath = path.join(directory, "CCTP-ARMY.pdf");
     await writeFile(pdfPath, await pdf.save());
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
     await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles(pdfPath);
     await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
     const documents = async () => {
@@ -233,7 +233,7 @@ test("INTRETRY01 ChatGPT reanalysis keeps validated manual document classificati
       if (result.error) throw new Error(`Owned intake read failed: ${result.error.code}`);
       return result.data;
     };
-    await ui.app.open(`/dashboard/affaires/${ids.projectId}`);
+    await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
     const upload = browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first();
     await upload.setInputFiles(path.resolve("e2e/fixtures/sample-plan.pdf"));
     await screen.getByRole("button", "Classer les pièces", { exact: true }).click();

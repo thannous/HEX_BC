@@ -406,7 +406,8 @@ driveTest("DRV02 fictional Drive links persist under real RLS without any stored
   const dossierScreenshot = await relativeOutputPath(await app.screenshot("TI652-dossier-drive-links"));
   await screen.getByRole("button", { name: `Détails de ${file.name}`, exact: true }).click();
   await screen.getByText("Fichier dans Google Drive", { exact: true }).click();
-  await expect(screen.getByRole("link", file.name, { exact: true })).toHaveAttribute("href", `https://drive.google.com/file/d/${file.id}/view`);
+  await expect(screen.getByRole("dialog", "Document et détails", { exact: true }).getByRole("link", file.name, { exact: true }))
+    .toHaveAttribute("href", `https://drive.google.com/file/d/${file.id}/view`);
   await expect(screen.getByText("Le fichier reste dans Google Drive. MergeOne conserve son lien et peut garder une copie pour le métré ou l’import DPGF. Une modification dans Drive n’est pas réanalysée automatiquement.", { exact: true })).toBeVisible();
   await expect(screen.getByText("Pour le métré, un plan PDF lié garde une copie de travail, retirée avec le lien.", { exact: true })).toBeVisible();
   const linkScreenshot = await relativeOutputPath(await app.screenshot("TI652-document-drive-link"));
