@@ -104,15 +104,18 @@ export function retriesOffenders(file: string, text: string): string[] {
 }
 
 /**
- * A KNOWN_INTERMITTENT entry whose file is gone, or whose title's last part (from its id, such as « SYMBOLE-REVUE »,
- * or its first words when the title is built from a template) no longer appears in it: a stale entry tolerates nothing.
+ * A KNOWN_INTERMITTENT entry whose file is gone, or whose title's last part (its first three words, or the three after its
+ * first when a template builds that first word) no longer appears in it: a stale entry tolerates nothing.
  */
 export function knownIntermittentOffenders(root: string, known = KNOWN_INTERMITTENT): string[] {
   return known.flatMap(({ file, title }) => {
     const absolute = path.join(root, file);
     if (!fs.existsSync(absolute)) return [`KNOWN_INTERMITTENT names ${file}, which does not exist`];
-    const head = title.split(" > ").at(-1)!.split(" ").slice(0, 3).join(" ");
-    return fs.readFileSync(absolute, "utf8").includes(head) ? [] : [`KNOWN_INTERMITTENT names « ${title} », which ${file} no longer declares`];
+    // A title built from a template keeps its words before or after the interpolated one.
+    const words = title.split(" > ").at(-1)!.split(" ");
+    const text = fs.readFileSync(absolute, "utf8");
+    return [words.slice(0, 3), words.slice(1, 4)].some((head) => text.includes(head.join(" "))) ? []
+      : [`KNOWN_INTERMITTENT names « ${title} », which ${file} no longer declares`];
   });
 }
 
