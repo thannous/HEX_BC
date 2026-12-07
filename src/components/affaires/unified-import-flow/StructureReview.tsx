@@ -9,6 +9,7 @@ import type {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { NativeSelect } from "@/components/ui/native-select";
 import { workbookRowLabel, worksheetRow } from "@/lib/imports/row-location";
+import { UiText } from "@/components/i18n/ui-copy";
 
 /** A candidate's row, worded as the item list words it (« Ligne 5 de la feuille (ligne du tableau 3) »). */
 function candidateRowLabel(candidate: StructurePreviewData["candidates"][number], sheetFirstRow: number | null | undefined) {
@@ -130,7 +131,7 @@ export function StructureReview({
             {preview.summary.zero_price_rows} ligne(s) à 0 €
           </span>
           <span className="rounded-full bg-muted px-2 py-1 font-medium text-muted-foreground">
-            {preview.summary.ignored_footer_rows} pied(s) ignoré(s)
+            <UiText value="{count} pied(s) ignoré(s)" values={{ count: preview.summary.ignored_footer_rows }} />
           </span>
         </div>
       </div>

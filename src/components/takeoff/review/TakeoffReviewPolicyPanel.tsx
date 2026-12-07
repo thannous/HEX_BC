@@ -71,14 +71,14 @@ export function TakeoffReviewPolicyPanel({ items, providerMeta, context, error, 
     {hasDestination ? <p>Contrôle recommandé dès 1 000 € HT ou 1 % du lot. Une anomalie reste signalée sous ce seuil. Vous pouvez poursuivre malgré les avertissements de quantité.</p> : <p>{TAKEOFF_COMPARISON_DEFERRED} Les règles portent sur les mesures de ce métré.</p>}
     {error ? <p role="status" className="text-warning">{error}</p> : null}
     {context?.unlinked_item_ids.length ? <p data-review-policy="unlinked" className="text-warning">{context.unlinked_item_ids.length} élément(s) sans rattachement chiffré : enjeu financier inconnu, contrôle recommandé.</p> : null}
-    {sourceGaps.length ? <ul aria-label="Écarts entre les lectures" className="space-y-2">{sourceGaps.map(({ item, comparison }) =>
+    {sourceGaps.length ? <ul data-coverage-point="gaps" aria-label="Écarts entre les lectures" className="space-y-2">{sourceGaps.map(({ item, comparison }) =>
       <li key={comparison.group}>
         <strong>Écart de lecture : {item.designation}</strong> · vectoriel {comparison.vector} {comparison.unit},
         ChatGPT {comparison.model} {comparison.unit} · écart {Math.abs(comparison.delta)} {comparison.unit}.
         <span> {item.source_file_name}, page {item.source_page}. Contrôle recommandé.</span>
         <Button size="xs" variant="ghost" onClick={() => onFocusItem(item.id)}>Voir sur le plan</Button>
       </li>)}</ul> : null}
-    {highlighted.length ? <ul aria-label="Postes à contrôler" className="space-y-2">
+    {highlighted.length ? <ul data-coverage-point="posts" aria-label="Postes à contrôler" className="space-y-2">
       {highlighted.map(post => <li key={post.line_id}>
         <span className="font-medium">{post.title}</span> · {money(post.amount_cents)} HT
         {post.impact_cents !== null ? <span> · écart estimé : {money(post.impact_cents)} HT</span> : null}

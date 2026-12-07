@@ -1,6 +1,7 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import { lazy, Suspense, useState, type CSSProperties, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { KeyboardIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -10,9 +11,20 @@ import type { PageStatus } from "./page-status";
 
 import styles from "../DashboardShell.module.css";
 
+const AgentConnection = lazy(async () => ({
+  default: (await import("@/components/webmcp/DesktopAgentConnection")).DesktopAgentConnection,
+}));
+
+function DesktopAgentButton({ scope }: { scope: string }) {
+  const [origin, setOrigin] = useState<string | null>(null);
+  const button = <Button size="xs" variant="ghost" onClick={() => setOrigin(window.location.href)}>Agent du poste</Button>;
+  return origin ? <Suspense fallback={button}><AgentConnection scope={scope} initialPage={origin} /></Suspense> : button;
+}
+
 /** The status bar: the product's name, the page's trail and the facts of the document on screen on the left; the
  *  shortcuts and the version on the right. The organisation is in the account's menu. */
-export function AppStatusBar({ appVersion, appBuildId, onShowShortcuts, status = null, trail = null, className }: {
+export function AppStatusBar({ agentScope, appVersion, appBuildId, onShowShortcuts, status = null, trail = null, className }: {
+  agentScope?: string | null;
   appVersion: string;
   appBuildId: string | null;
   onShowShortcuts: () => void;
@@ -22,6 +34,7 @@ export function AppStatusBar({ appVersion, appBuildId, onShowShortcuts, status =
   trail?: ReactNode;
   className?: string;
 }) {
+  const pathname = usePathname();
   return (
     <footer className={cn("no-print", styles.statusBar, className)}>
       {/* The wordmark from 64rem, where the bar is always on screen; under 64rem it is in the bottom bar. Text, not a
@@ -30,6 +43,7 @@ export function AppStatusBar({ appVersion, appBuildId, onShowShortcuts, status =
       {trail}
       {status ? <StatusFacts status={status} /> : null}
       <div className={styles.statusEnd}>
+        {agentScope && <DesktopAgentButton key={agentScope + ":" + pathname} scope={agentScope}/>}
         <Button
           variant="ghost"
           size="xs"

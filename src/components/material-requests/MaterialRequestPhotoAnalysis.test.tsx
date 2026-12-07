@@ -145,7 +145,7 @@ async function openOriginal(routes: Record<string, Route>) {
   await screen.findByRole("heading", { name: "Lignes" });
   await user.click(screen.getByRole("button", { name: "Voir l’original" }));
   const original = await screen.findByRole("dialog", { name: "Original de la demande" });
-  await waitFor(() => expect(within(original).queryByText("Chargement des modèles…")).not.toBeInTheDocument());
+  await waitFor(() => expect(within(original).queryByText("Chargement des modèles d’IA…")).not.toBeInTheDocument());
   return { user, original };
 }
 

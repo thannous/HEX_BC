@@ -28,11 +28,13 @@ le plan pour établir la présence de l’ouvrage.
 
 ## Tri des pages
 
-Le tri vise à économiser des pages tout en gardant les pages utiles. Vérifier
+Le tri retient les pages utiles. Vérifier
 la sélection proposée avant de l’accepter, et compléter les pages à la main si
 nécessaire. Après avoir enregistré des préparations avec le tri, maintenir des
 versions compatibles de l’application et de son worker pour relire les
 brouillons et leurs instantanés.
+
+[Plans CAO et indices](plans-cao-et-indices.md)
 
 ## Bâtiment et niveau d’un plan
 

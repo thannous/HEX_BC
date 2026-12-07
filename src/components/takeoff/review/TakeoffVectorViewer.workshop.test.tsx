@@ -347,7 +347,7 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
     render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop({
       names: { posts: { title: "Lignes à revoir", count: 3 }, poste: { title: "Décision", landmark: "complementary" } },
       poste: <p>La décision</p>,
-      startPanels: [{ title: "Couverture", count: "2 à voir", control: control(true, fold), children: <button type="button">Dedans</button> }],
+      startPanels: [{ panelKey: "coverage", title: "Couverture", count: "2 à voir", control: control(true, fold), children: <button type="button">Dedans</button> }],
     })} />);
     await settle();
     expect(screen.getByRole("button", { name: "Lignes à revoir" })).toHaveAccessibleDescription("3");

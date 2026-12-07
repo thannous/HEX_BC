@@ -14,7 +14,7 @@ const VALUE_TONE: Record<StatTone, string> = {
 };
 
 type StatCardProps = {
-  label: string;
+  label: React.ReactNode;
   value: React.ReactNode;
   hint?: React.ReactNode;
   tone?: StatTone;

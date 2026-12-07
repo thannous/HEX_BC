@@ -2,20 +2,20 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent } from "react";
+import dynamic from "next/dynamic";
 import { useFeedbackRouter as useRouter } from "@/components/navigation/NavigationFeedback";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
-import { ChevronRightIcon, FolderIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 
 import { formatCurrency } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { EmptyTableRow } from "@/components/layout/empty-state";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { OneLine } from "@/components/ui/one-line";
 import { Spinner } from "@/components/ui/spinner";
 import styles from "./AffairesList.module.css";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
-import { AffaireListRowDetails } from "./AffaireListRowDetails";
+import AffairesEmptyState from "./AffairesEmptyState";
 import { AffaireStateBadges, currentAndAcceptedVersionLabel } from "./AffaireStatusBadges";
 import { AffaireRowActions, formatAffaireListDate, getAffaireListItemState } from "./AffaireRowActions";
 import { useDeleteAffaire } from "./useDeleteAffaire";
@@ -23,131 +23,40 @@ import {
   fetchAffaireDenseExpandData,
   type AffaireDenseExpandData,
 } from "@/app/dashboard/affaires/_actions/dense-table-expand";
-import type {
-  AffaireListItem,
-  AffaireManagerQueueFilter,
-  AffaireManagerQueueSummary,
-} from "./types";
+import type { AffaireListItem } from "./types";
+import type { AffairesManagerQueue } from "./AffaireManagerQueueFilters";
+export type { AffairesManagerQueue } from "./AffaireManagerQueueFilters";
 
 const TABLE_COLUMN_COUNT = 9;
+function DetailsLoading() {
+  return <p className={styles.detailsNote}><Spinner aria-hidden="true" /> Chargement…</p>;
+}
+
+const AffaireListRowDetails = dynamic(
+  () => import("./AffaireListRowDetails").then((module) => module.AffaireListRowDetails),
+  { loading: DetailsLoading },
+);
+
 const INTERACTIVE_ROW_TARGET = "a, button, input, label, select, textarea, [role='menuitem']";
 
 type AffairesEmptyVariant = "no-data" | "filtered";
-type ManagerQueueSummaryState = "idle" | "loading" | "ready" | "error" | "unavailable";
-
-/** The manager's follow-up queue, read in expert mode only. */
-export type AffairesManagerQueue = {
-  filter: AffaireManagerQueueFilter;
-  onFilterChange: (nextFilter: AffaireManagerQueueFilter) => void;
-  summary: AffaireManagerQueueSummary | null;
-  state: ManagerQueueSummaryState;
-};
+const ManagerQueueFilters = dynamic(() => import("./AffaireManagerQueueFilters"), { loading: DetailsLoading });
 
 type Props = {
   items: AffaireListItem[];
   emptyVariant: AffairesEmptyVariant;
-  onCreateAffaire?: () => void;
+  createHref?: string;
   onToggleFavorite: (projectId: string, nextIsFavorite: boolean) => void;
   favoritePendingIds: string[];
   managerQueue?: AffairesManagerQueue;
   /** The expert mode reads an affaire's margin, line count and DPGF file in its row's details. */
   expert?: boolean;
   selectedProjectIds?: ReadonlySet<string>;
+  listPending?: boolean;
   onToggleProjectSelection?: (projectId: string) => void;
 };
 
 const EMPTY_SELECTED_PROJECT_IDS: ReadonlySet<string> = new Set();
-
-function formatManagerQueueCount(count: number, label: string): string {
-  return `${count} affaire${count > 1 ? "s" : ""} ${label}`;
-}
-
-function managerQueueSentence({ filter, summary, state }: AffairesManagerQueue): string {
-  const counts = summary?.counts ?? { followUp: 0, reservations: 0, revalidation: 0 };
-  const incomplete = summary?.incompleteCount ?? 0;
-  if (state === "loading" || state === "idle") return "Qualification manager en cours sur le portefeuille.";
-  if (state === "unavailable") return "Qualification indisponible pour ce volume, affinez les filtres.";
-  if (state === "error") {
-    return "Qualification manager indisponible pour ce portefeuille. Affinez les filtres ou rechargez la page pour réessayer.";
-  }
-  if (incomplete > 0) {
-    return `Qualification manager incomplète sur ${incomplete} affaire${incomplete > 1 ? "s" : ""} du portefeuille.`;
-  }
-  const followUp = formatManagerQueueCount(counts.followUp, "à relancer en priorité");
-  const reservations = formatManagerQueueCount(counts.reservations, "à revoir sous réserves");
-  const revalidation = formatManagerQueueCount(counts.revalidation, "à rouvrir en revalidation");
-  if (filter === "all") return `${followUp}, ${reservations} et ${revalidation} dans le portefeuille.`;
-  if (filter === "reservations") return `${reservations} dans le portefeuille.`;
-  if (filter === "revalidation") return `${revalidation} dans le portefeuille.`;
-  return `${followUp} dans le portefeuille.`;
-}
-
-/** The manager's queue as a quiet line of pills at the top of the list's card. */
-function ManagerQueueFilters({ queue }: Readonly<{ queue: AffairesManagerQueue }>) {
-  const counts = queue.summary?.counts ?? { followUp: 0, reservations: 0, revalidation: 0 };
-  const disabled = queue.state !== "ready" || (queue.summary?.incompleteCount ?? 0) > 0;
-  const chips: Array<{ filter: AffaireManagerQueueFilter; label: string }> = [
-    { filter: "all", label: "Toutes" },
-    { filter: "follow_up", label: `À relancer en priorité (${counts.followUp})` },
-    { filter: "reservations", label: `À revoir sous réserves (${counts.reservations})` },
-    { filter: "revalidation", label: `À rouvrir en revalidation (${counts.revalidation})` },
-  ];
-
-  return (
-    <div className={styles.queue}>
-      <p className="typo-meta">Relances manager</p>
-      <div className={styles.queueChips} role="group" aria-label="Filtrer par relance manager">
-        {chips.map(({ filter, label }) => (
-          <Button
-            key={filter}
-            variant="outline"
-            size="sm"
-            className={cn(styles.chip, "rounded-full")}
-            aria-pressed={queue.filter === filter}
-            disabled={filter !== "all" && disabled}
-            onClick={() => queue.onFilterChange(filter)}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
-      <p className={styles.queueNote}>{managerQueueSentence(queue)}</p>
-    </div>
-  );
-}
-
-function AffairesEmptyState({
-  emptyVariant,
-  onCreateAffaire,
-}: Readonly<{
-  emptyVariant: AffairesEmptyVariant;
-  onCreateAffaire?: () => void;
-}>) {
-  return emptyVariant === "no-data" ? (
-    <EmptyTableRow
-      className={styles.empty}
-      colSpan={TABLE_COLUMN_COUNT}
-      icon={<FolderIcon aria-hidden="true" />}
-      title="Créez votre première affaire"
-      description="Démarrez un nouveau projet pour lancer votre premier chiffrage."
-      action={
-        onCreateAffaire ? (
-          <Button variant="outline" size="lg" leftIcon={<PlusIcon aria-hidden="true" />} onClick={onCreateAffaire}>
-            Nouvelle affaire
-          </Button>
-        ) : undefined
-      }
-    />
-  ) : (
-    <EmptyTableRow
-      className={styles.empty}
-      colSpan={TABLE_COLUMN_COUNT}
-      icon={<SearchIcon aria-hidden="true" />}
-      title="Aucune affaire trouvée"
-      description="Modifiez vos filtres ou votre recherche pour afficher des résultats."
-    />
-  );
-}
 
 /**
  * The affaires as one card holding a register table of the synthèse register: one line per affaire, its name and
@@ -156,12 +65,13 @@ function AffairesEmptyState({
 export function AffairesDenseTable({
   items,
   emptyVariant,
-  onCreateAffaire,
+  createHref,
   onToggleFavorite,
   favoritePendingIds,
   managerQueue,
   expert = false,
   selectedProjectIds = EMPTY_SELECTED_PROJECT_IDS,
+  listPending = false,
   onToggleProjectSelection,
 }: Readonly<Props>) {
   const router = useRouter();
@@ -252,7 +162,7 @@ export function AffairesDenseTable({
           </thead>
           <tbody>
             {items.length === 0 ? (
-              <AffairesEmptyState emptyVariant={emptyVariant} onCreateAffaire={onCreateAffaire} />
+              <AffairesEmptyState emptyVariant={emptyVariant} createHref={createHref} colSpan={TABLE_COLUMN_COUNT} />
             ) : (
               items.map((item) => {
                 const { hasCurrentVersion, isDraftOnly } = getAffaireListItemState(item);
@@ -271,6 +181,7 @@ export function AffairesDenseTable({
                           size="icon-sm"
                           className={styles.expand}
                           data-expanded={expanded || undefined}
+                          disabled={listPending}
                           onClick={() => handleToggleExpand(item.projectId)}
                           aria-controls={detailsId}
                           aria-expanded={expanded}
@@ -284,6 +195,7 @@ export function AffairesDenseTable({
                           <input
                             type="checkbox"
                             className={styles.check}
+                            disabled={listPending}
                             checked={selectedProjectIds.has(item.projectId)}
                             aria-label={`Sélectionner l'affaire ${item.projectName}`}
                             onChange={() => onToggleProjectSelection(item.projectId)}
@@ -329,10 +241,7 @@ export function AffairesDenseTable({
                         <td colSpan={TABLE_COLUMN_COUNT}>
                           <div className="animate-expand-down" aria-busy={cached === "loading"} aria-live="polite">
                             {cached === "loading" ? (
-                              <p className={styles.detailsNote}>
-                                <Spinner aria-hidden="true" />
-                                Chargement…
-                              </p>
+                              <DetailsLoading />
                             ) : cached === "error" ? (
                               <Alert variant="danger">
                                 <AlertDescription className="text-danger">

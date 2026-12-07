@@ -23,6 +23,7 @@ import {
   MaterialRequestLineToggle,
   supplierFromRequest,
   supplierName,
+  useLineLabels,
   type LineRowProps,
 } from "./MaterialRequestLineRow";
 import { MaterialRequestSupplierCell } from "./MaterialRequestSupplierCell";
@@ -43,6 +44,7 @@ const AT = LINE_COLUMNS;
  * request, as a draft line unfolds.
  */
 export function MaterialRequestLineSummary(props: WorkbenchProps) {
+  const { numbered, uiText } = useLineLabels(props.line.position);
   const { line, article, request, ordered, inspected, onInspect, onReopen, canWrite } = props;
   // The details are built the first time the line is inspected, then stay in the page while they are not shown: a
   // supplier choice the server refused, and its reason, are still there when the line is opened again.
@@ -71,7 +73,7 @@ export function MaterialRequestLineSummary(props: WorkbenchProps) {
   const linked = line.product_id !== null;
   return (
     // Below the sheet's width: a card of two rows, what the line asks beside its state, then its article and supplier.
-    <li aria-label={`Ligne ${line.position}`} data-inspected={inspected || undefined} className={cn(
+    <li aria-label={numbered(uiText("Ligne {number}"))} data-inspected={inspected || undefined} className={cn(
       "relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-control border border-border px-4 py-2 text-sm sm:px-4",
       "sheet:items-start sheet:gap-0 sheet:rounded-none sheet:border-0 sheet:border-b sheet:p-0 sheet:last:rounded-b-control sheet:last:border-b-0",
       LINE_GRID,
@@ -79,7 +81,7 @@ export function MaterialRequestLineSummary(props: WorkbenchProps) {
     )}>
       <MaterialRequestLineToggle
         id={toggleId}
-        label={`Afficher les détails de la ligne ${line.position}`}
+        label={numbered(uiText("Afficher les détails de la ligne {number}"))}
         open={inspected}
         controls={opened ? detailsId : undefined}
         onToggle={onInspect}
@@ -123,7 +125,7 @@ export function MaterialRequestLineSummary(props: WorkbenchProps) {
             type="button"
             variant="outline"
             size="icon-xs"
-            aria-label={`Modifier la ligne ${line.position}`}
+            aria-label={numbered(uiText("Modifier la ligne {number}"))}
             title="Rouvrir en brouillon pour modifier"
             loading={busy}
             onClick={() => void reopen()}
@@ -171,6 +173,7 @@ export function MaterialRequestLineSummary(props: WorkbenchProps) {
 
 /** Reuses the original catalogue and supplier controls: selection never applies or validates a proposal. */
 function MaterialRequestLineInspector(props: WorkbenchProps) {
+  const { numbered, uiText } = useLineLabels(props.line.position);
   const { line, article, request, canWrite } = props;
   const material = effectiveLineMaterial(line, { ...request, material_confirmed: request.material_confirmed && line.imputation === "project" });
   const ownSupplier = supplierName(props.supplierOptions, line.supplier_id);
@@ -187,7 +190,7 @@ function MaterialRequestLineInspector(props: WorkbenchProps) {
   ];
   return (
     // Under its row: what the line is on the left, what can still be done to it on the right.
-    <aside aria-label={`Détails de la ligne ${line.position}`} className="min-w-0 max-w-5xl md:grid md:grid-cols-2 md:items-start md:gap-x-6">
+    <aside aria-label={numbered(uiText("Détails de la ligne {number}"))} className="min-w-0 max-w-5xl md:grid md:grid-cols-2 md:items-start md:gap-x-6">
       {/* The row above already names the line. */}
       <h3 className="sr-only">{line.product_type || article?.designation || "À préciser"}</h3>
       <dl className="space-y-2 text-sm">

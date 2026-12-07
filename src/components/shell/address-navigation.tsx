@@ -4,6 +4,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useMemo } from "react";
 
 import { affaireAddressNavigation } from "@/components/affaires/affaire-page-navigation";
+import { useAffaireNavigationLanguage } from "@/components/affaires/use-affaire-navigation-language";
 import type { PageNavigation } from "@/components/shell/page-navigation";
 import type { AddressNavigationMember, AddressNavigationProps } from "@/components/shell/page-navigation-from-address";
 
@@ -28,5 +29,6 @@ export function AddressNavigation({ member, registrations, children }: AddressNa
     }
     return null;
   }, [member, pathname, registrations, search]);
-  return navigation ? children(navigation) : null;
+  const localized = useAffaireNavigationLanguage(navigation);
+  return localized ? children(localized) : null;
 }

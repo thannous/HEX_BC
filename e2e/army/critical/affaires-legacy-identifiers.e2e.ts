@@ -60,6 +60,62 @@ async function seedProjects(context: Context, army: ArmyState, ids: string[], la
   return projects;
 }
 
+armyTest("LEGACY-ID the first affaire opens from the empty register and cards before hydration", options,
+  async ({ app, browser, screen, army }) => {
+    await localContext(browser, app, army);
+    const scripts = /\/_next\/static\/chunks\/[^?]*\.js(?:\?|$)/;
+    await browser.route(scripts, (route) => route.abort());
+    try {
+      for (const width of [1440, 390]) {
+        await browser.setViewport({ width, height: 900 });
+        await browser.goto(new URL("/dashboard/affaires", app.baseUrl).href);
+        const create = screen.getByRole("region", "Liste des affaires").getByRole("link", "Nouvelle affaire", { exact: true });
+        await expect(create).toHaveAttribute("href", "/dashboard/affaires/new");
+        await create.click();
+        await expect.poll(() => browser.url()).toBe(new URL("/dashboard/affaires/new", app.baseUrl).href);
+      }
+    } finally {
+      await browser.unroute(scripts);
+    }
+  });
+
+armyTest("LEGACY-ID clearing a search keeps the current list when an older answer arrives", options,
+  async ({ app, browser, screen, army }) => {
+    const context = await localContext(browser, app, army);
+    const [first, second] = await seedProjects(context, army, historicalIds().slice(0, 2), "search");
+    await app.open("/dashboard/affaires");
+    const search = screen.getByRole("searchbox");
+    const box = screen.getByRole("checkbox", `Sélectionner l'affaire ${second.name}`, { exact: true });
+    await expect(box).toBeEnabled();
+    await browser.clock.install();
+    const pattern = /\/dashboard\/affaires\?/;
+    let captured = false;
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    await browser.route(pattern, async (route) => {
+      if (new URL(route.request.url).searchParams.get("q") === first.name) {
+        captured = true;
+        await hold;
+      }
+      await route.fallback();
+    });
+    try {
+      await search.fill(first.name);
+      await expect.poll(() => captured).toBe(true);
+      await search.fill("");
+      // Run past the 250 ms debounce with the older navigation still held.
+      await browser.clock.runFor(300);
+    } finally {
+      release();
+      await browser.unroute(pattern);
+    }
+    await expect(screen.getByRole("region", "Liste des affaires")).toHaveAttribute("aria-busy", "false");
+    await box.check();
+    await expect(box).toBeChecked();
+    await expect(search).toHaveValue("");
+    await expect.poll(() => browser.evaluate(() => new URL(location.href).searchParams.get("q"))).toBe(null);
+  });
+
 async function storedProjects(client: SupabaseClient, ids: string[]) {
   const result = await client.from("estimate_projects").select("id,is_archived").in("id", ids).order("id");
   if (result.error) throw new Error(`Project readback failed: ${result.error.code}`);
@@ -74,10 +130,41 @@ for (const action of ["archive", "delete"] as const) {
       const legacy = await seedProjects(context, army, historicalIds(), "historical");
       const verb = action === "archive" ? "Archiver" : "Supprimer";
       for (const [label, projects] of [["regular", control], ["historical", legacy]] as const) {
-        // Open the settled filter: a later search navigation intentionally clears selection.
-        await app.open(`/dashboard/affaires?q=${encodeURIComponent(`${army.runPrefix}-${label}`)}`);
+        const searchFromList = action === "archive" && label === "regular";
+        const query = searchFromList ? army.runPrefix : `${army.runPrefix}-${label}`;
+        await app.open(`/dashboard/affaires?q=${encodeURIComponent(query)}`);
+        if (searchFromList) {
+          await screen.getByRole("searchbox").fill(` ${projects[0].name} `);
+        }
         for (const project of projects) {
           await screen.getByRole("checkbox", `Sélectionner l'affaire ${project.name}`, { exact: true }).check();
+        }
+        if (searchFromList) {
+          await expect.poll(() => browser.evaluate(() => new URL(location.href).searchParams.get("q"))).toBe(projects[0].name);
+          await expect(screen.getByRole("checkbox", `Sélectionner l'affaire ${projects[0].name}`, { exact: true })).toBeChecked();
+          // Both responsive layouts are in the server HTML. Only hydrated controls may change a selection.
+          const serverControls = await browser.evaluate(async (projectName) => {
+            const response = await fetch(window.location.href, { headers: { Accept: "text/html" }, cache: "no-store" });
+            const html = new DOMParser().parseFromString(await response.text(), "text/html");
+            const buttons = [...html.querySelectorAll("button")];
+            const unavailable = (button?: HTMLButtonElement) =>
+              button ? button.disabled || button.getAttribute("aria-disabled") === "true" : false;
+            return {
+              boxes: [...html.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+                .filter((input) => input.getAttribute("aria-label") === "Sélectionner l'affaire " + projectName)
+                .map((input) => input.disabled),
+              details: unavailable(buttons.find((button) => button.getAttribute("aria-label") === "Déplier les détails de l’affaire " + projectName)),
+              favorites: unavailable(buttons.find((button) => button.textContent?.trim() === "Favoris")),
+            };
+          }, projects[0].name);
+          expect(serverControls).toEqual({ boxes: [true, true], details: true, favorites: true });
+
+          await screen.getByRole("link", "Affaires", { exact: true }).first().click();
+          await expect(screen.getByRole("searchbox")).toHaveValue("");
+          await expect(screen.getByRole("toolbar", "Actions groupées sur les brouillons", { exact: true })).toHaveCount(0);
+          const box = screen.getByRole("checkbox", `Sélectionner l'affaire ${projects[0].name}`, { exact: true });
+          await expect(box).not.toBeChecked();
+          await box.check();
         }
         await screen.getByRole("toolbar", "Actions groupées sur les brouillons", { exact: true })
           .getByRole("button", verb, { exact: true }).tap();

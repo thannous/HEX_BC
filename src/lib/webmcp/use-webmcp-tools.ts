@@ -2,12 +2,14 @@
 
 import { useEffect } from "react";
 import { documentModelContext, type WebMcpTool } from "./model-context";
+import { registerDesktopReadTools } from "./desktop-tools";
 
 export function useWebMcpTools(enabled: boolean, tools: readonly WebMcpTool[]) {
   useEffect(() => {
     if (!enabled) return;
+    const releaseDesktop = registerDesktopReadTools(tools);
     const context = documentModelContext();
-    if (typeof context?.registerTool !== "function") return;
+    if (typeof context?.registerTool !== "function") return releaseDesktop;
     const registerTool = context.registerTool.bind(context);
     const controller = new AbortController();
     async function register() {
@@ -27,6 +29,6 @@ export function useWebMcpTools(enabled: boolean, tools: readonly WebMcpTool[]) {
       }
     }
     void register();
-    return () => controller.abort();
+    return () => { controller.abort(); releaseDesktop(); };
   }, [enabled, tools]);
 }

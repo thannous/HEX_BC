@@ -4,7 +4,7 @@ type HeadingLevel = 1 | 2 | 3 | 4;
 
 type EmptyStateProps = {
   icon?: React.ReactNode;
-  title: string;
+  title: React.ReactNode;
   description?: React.ReactNode;
   /** Button(s) or link(s) that let the user get out of the empty state. */
   action?: React.ReactNode;

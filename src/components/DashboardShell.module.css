@@ -629,6 +629,27 @@
   font-size: var(--font-size-micro);
 }
 
+/* The footer is in the page flow on compact screens. Its controls and version may use a second line. */
+@media (width < 64rem) {
+  .statusBar { flex-wrap: wrap; row-gap: var(--space-1); }
+  .statusFacts { flex-basis: 12rem; }
+  .statusEnd {
+    flex-shrink: 1;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    gap: var(--space-1) var(--space-2);
+  }
+  .statusBar .statusEnd > button {
+    block-size: auto;
+    min-block-size: 1.75rem;
+    max-inline-size: 100%;
+    padding-block: var(--space-1);
+    white-space: normal;
+  }
+}
+
 /* ---------- from 64rem: the shell's parts are cards on the ground ---------- */
 
 @media (width >= 64rem) {

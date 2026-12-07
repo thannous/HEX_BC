@@ -157,20 +157,27 @@ describe("the table of affaires", () => {
         }}
       />,
     );
-    const chips = screen.getByRole("group", { name: "Filtrer par relance manager" });
+    const chips = await screen.findByRole("group", { name: "Filtrer par relance manager" });
     expect(within(chips).getByRole("button", { name: "Toutes" })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(within(chips).getByRole("button", { name: "À relancer en priorité (2)" }));
     expect(onFilterChange).toHaveBeenCalledWith("follow_up");
   });
 
-  it("says why it is empty", () => {
-    render(<AffairesDenseTable items={[]} emptyVariant="no-data" onCreateAffaire={vi.fn()} {...handlers} />);
-    expect(screen.getByText("Créez votre première affaire")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Nouvelle affaire" })).toBeVisible();
+  it("offers to create the first affaire across the register", async () => {
+    render(<AffairesDenseTable items={[]} emptyVariant="no-data" createHref="/dashboard/affaires/new" {...handlers} />);
+    const title = await screen.findByRole("heading", { name: "Créez votre première affaire" });
+    expect(title.closest("td")).toHaveAttribute("colspan", "9");
+    expect(screen.getByRole("link", { name: "Nouvelle affaire" })).toHaveAttribute("href", "/dashboard/affaires/new");
   });
 });
 
 describe("the cards of affaires", () => {
+  it("explains an empty search on narrow screens", async () => {
+    render(<AffairesCardList items={[]} emptyVariant="filtered" createHref="/dashboard/affaires/new" {...handlers} />);
+    expect(await screen.findByRole("heading", { name: "Aucune affaire trouvée" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Nouvelle affaire" })).not.toBeInTheDocument();
+  });
+
   it("reads each affaire in the table's order, its total marked HT", () => {
     render(<AffairesCardList items={[draft, sent]} emptyVariant="filtered" {...handlers} />);
     const cards = within(screen.getByRole("list", { name: "Affaires" })).getAllByRole("listitem");

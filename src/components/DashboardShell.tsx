@@ -1,5 +1,8 @@
 "use client";
 
+import { useUiLanguage } from "@/components/i18n/ui-copy";
+import { LanguagePicker } from "@/components/i18n/LanguagePicker";
+
 import dynamic from "next/dynamic";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { usePathname } from "next/navigation";
@@ -223,6 +226,7 @@ export function DashboardShell({
     });
   }, [pathname]);
 
+  const { text: uiText } = useUiLanguage();
   const navGroups = useMemo(
     () =>
       buildNavGroups({
@@ -234,9 +238,16 @@ export function DashboardShell({
         },
       }).map(group => ({
         ...group,
-        items: group.items.filter(item => item.href !== "/dashboard/notifications"),
+        label: uiText(group.label),
+        items: group.items.filter(item => item.href !== "/dashboard/notifications").map(item => ({
+          ...item,
+          sourceLabel: item.label,
+          label: uiText(item.label),
+          description: item.description && uiText(item.description),
+          title: item.title && uiText(item.title),
+        })),
       })),
-    [pathname, tenantRole, isExpert, takeoffStatus, isTakeoffEnabled]
+    [pathname, tenantRole, isExpert, takeoffStatus, isTakeoffEnabled, uiText]
   );
 
 
@@ -294,7 +305,7 @@ export function DashboardShell({
   const spaceMenuGroups = (hiddenLabels: ReadonlySet<string>) => navGroups.map(group => (
     <div key={group.key} className={styles.menuGroup}>
       {group.items.length > 1 && group.items[0]?.label !== group.label && <p className="px-4 font-semibold">{group.label}</p>}
-      {group.items.filter(item => !hiddenLabels.has(item.label)).map(item => {
+      {group.items.filter(item => !hiddenLabels.has(item.sourceLabel)).map(item => {
         const current = !hasPageNavigation && isDashboardNavPage(pathname, item.href, item.navId);
         return (
           <Link
@@ -336,6 +347,7 @@ export function DashboardShell({
         onClick={() => setMode(isExpert ? "simplified" : "expert")}>
         {isExpert ? "Mode Expert" : "Mode Simplifié"}
       </Button>
+      <LanguagePicker />
     </>
   );
 
@@ -344,7 +356,8 @@ export function DashboardShell({
       <PopoverTrigger
         render={<Button variant="ghost" />}
         className={cn(styles.action, styles.account, styles.wideOnly)}
-        aria-label={`Compte de ${displayName}, ${userInitials}`}
+        aria-label={uiText("Compte de {name}, {initials}").replace(/\{(name|initials)\}/g,
+          (_, key: string) => key === "name" ? displayName : userInitials)}
         data-active={onProfile || undefined}
       >
         <span className={styles.accountMark} aria-hidden="true">{userInitials}</span>
@@ -370,7 +383,7 @@ export function DashboardShell({
         ref={menuButtonRef}
         render={<Button variant="ghost" />}
         className={cn(styles.action, styles.compactMenu)}
-        aria-label="Ouvrir le menu principal"
+        aria-label={uiText("Ouvrir le menu principal")}
       >
         <span className={styles.railLabel}>Menu</span>
       </PopoverTrigger>
@@ -407,7 +420,7 @@ export function DashboardShell({
               {hasPageNavigation ? addressNavigation(navigation => (
                 <>
                   <PageNavigationMenuGroup navigation={navigation} onClose={closeMenu} onSwitched={focusSwitchedSection} />
-                  {spaceMenuGroups(new Set(navigation.items.map(item => item.label)))}
+                  {spaceMenuGroups(new Set(navigation.items.map(item => item.sourceLabel ?? item.label)))}
                 </>
               )) : spaceMenuGroups(new Set())}
             </nav>
@@ -501,7 +514,7 @@ export function DashboardShell({
           </main>
         </div>
         {/* After the column, not in it: the column is a size container, and from 64rem the bar is held to the screen. */}
-        <AppStatusBar appVersion={appVersion} appBuildId={appBuildId} onShowShortcuts={openShortcuts}
+        <AppStatusBar agentScope={tenantId && profile ? tenantId + "/" + profile.id : null} appVersion={appVersion} appBuildId={appBuildId} onShowShortcuts={openShortcuts}
           status={pageStatusHost.status} trail={trail} />
 
         {shortcutsOpen ? (

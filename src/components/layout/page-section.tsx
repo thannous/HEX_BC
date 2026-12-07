@@ -2,6 +2,8 @@ import { cn } from "@/lib/utils";
 
 type PageSectionProps = {
   title: React.ReactNode;
+  /** Localized title when the source title also provides a stable heading ID. */
+  headingContent?: React.ReactNode;
   /** Heading id; derived from a string title when omitted. */
   id?: string;
   description?: React.ReactNode;
@@ -26,6 +28,7 @@ function slugify(value: string) {
 
 export function PageSection({
   title,
+  headingContent,
   id,
   description,
   actions,
@@ -53,7 +56,7 @@ export function PageSection({
       >
         <div className="min-w-0">
           <Heading id={headingId} className="font-semibold text-foreground">
-            {title}
+            {headingContent ?? title}
           </Heading>
           {description ? <p className="mt-1 text-xs text-muted-foreground">{description}</p> : null}
         </div>

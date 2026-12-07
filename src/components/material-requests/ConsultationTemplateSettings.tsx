@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { PageSection } from "@/components/layout/page-section";
 import { Button } from "@/components/ui/button";
 import {
@@ -102,14 +103,15 @@ function PersonalEditor({
   templates,
   update,
 }: Readonly<{ templates: ConsultationTemplates; update: (change: Partial<ConsultationTemplates>) => void }>) {
+  const { text: uiText } = useUiLanguage();
   const fallback = templateOfRecord(templates.company) ?? DEFAULT_CONSULTATION_TEMPLATE;
   const source = !templates.available
     ? NOT_INSTALLED
     : templates.personal
-    ? "Votre modèle personnel s’applique à vos messages."
+    ? uiText("Votre modèle personnel s’applique à vos messages.")
     : templates.company
-      ? "Le modèle de l’entreprise s’applique à vos messages. Enregistrez le vôtre pour le remplacer."
-      : "Le message d’origine s’applique à vos messages. Enregistrez votre modèle pour le remplacer.";
+      ? uiText("Le modèle de l’entreprise s’applique à vos messages. Enregistrez le vôtre pour le remplacer.")
+      : uiText("Le message d’origine s’applique à vos messages. Enregistrez votre modèle pour le remplacer.");
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <p role="status" className="text-sm font-medium text-foreground">{source}</p>
@@ -118,8 +120,8 @@ function PersonalEditor({
         unavailable={templates.available ? null : NOT_INSTALLED}
         savedAs={templates.personal ? null : fallback}
         canReset={templates.personal !== null}
-        resetLabel="Rétablir le modèle par défaut"
-        resetDone={templates.company ? "Modèle par défaut rétabli : celui de l’entreprise." : "Modèle par défaut rétabli : le message d’origine."}
+        resetLabel={uiText("Rétablir le modèle par défaut")}
+        resetDone={templates.company ? uiText("Modèle par défaut rétabli : celui de l’entreprise.") : uiText("Modèle par défaut rétabli : le message d’origine.")}
         onSave={async (template) => {
           try {
             update({ personal: await savePersonalConsultationTemplate(recordOf(template)) });
@@ -144,6 +146,7 @@ function PersonalEditor({
 
 /** The administration: the company's general template, for the members without their own. */
 export function CompanyConsultationTemplateSettings() {
+  const { text: uiText } = useUiLanguage();
   const { load, retry, update } = useTemplates();
   if (load.status !== "ready") return <LoadState load={load} retry={retry} />;
   const { company } = load.templates;
@@ -160,8 +163,8 @@ export function CompanyConsultationTemplateSettings() {
         initial={templateOfRecord(company) ?? DEFAULT_CONSULTATION_TEMPLATE}
         unavailable={load.templates.available ? null : NOT_INSTALLED}
         canReset={company !== null}
-        resetLabel="Rétablir le message d’origine"
-        resetDone="Message d’origine rétabli pour les membres sans modèle personnel."
+        resetLabel={uiText("Rétablir le message d’origine")}
+        resetDone={uiText("Message d’origine rétabli pour les membres sans modèle personnel.")}
         onSave={async (template) => {
           try {
             update({ company: await saveCompanyConsultationTemplate(recordOf(template)) });

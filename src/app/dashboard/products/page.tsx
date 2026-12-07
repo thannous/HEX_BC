@@ -23,7 +23,6 @@ import type {
   SortOption,
 } from "@/components/TableFilterBar";
 import { ProductCatalogueMenu } from "@/components/products/ProductCatalogueMenu";
-import { ProductReferencePricePanel } from "@/components/products/ProductReferencePricePanel";
 import { ProductsPagination } from "@/components/products/ProductsPagination";
 import { ProductsTable } from "@/components/products/ProductsTable";
 import type { ProductCatalogueCounters, ProductView } from "@/components/products/product-view";
@@ -50,6 +49,10 @@ import type {
 const ProductFormModal = dynamic(
   () => import("@/components/products/ProductFormModal").then((module) => module.ProductFormModal),
   { ssr: false }
+);
+const ProductReferencePricePanel = dynamic(
+  () => import("@/components/products/ProductReferencePricePanel").then((module) => module.ProductReferencePricePanel),
+  { loading: () => <LoadingState /> }
 );
 const ProductCsvImport = dynamic(
   () => import("@/components/products/ProductCsvImport").then((module) => module.ProductCsvImport),

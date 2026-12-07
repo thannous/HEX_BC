@@ -1,5 +1,7 @@
 "use client";
 
+import { UiText } from "@/components/i18n/ui-copy";
+
 import { useRef, useState, useTransition } from "react";
 import { ArrowRight, Check, Plus } from "lucide-react";
 
@@ -250,7 +252,7 @@ export function AffaireDossierOverview({ workspace, clientName, registerSummary,
               tag: <Badge variant="danger">Bloquant</Badge>,
               sentence: entry.text,
             }))} />
-            <p className="affaire-dossier-note">{criticalCount} point{criticalCount === 1 ? " critique" : "s critiques"} à traiter avant la remise.</p>
+            <p className="affaire-dossier-note"><UiText value={criticalCount === 1 ? "{count} point critique à traiter avant la remise." : "{count} points critiques à traiter avant la remise."} values={{ count: criticalCount }} /></p>
           </div> : null}
           <div className="affaire-dossier-brief-actions">
             <Button className="affaire-review-brief" size="lg" onClick={onReviewBrief}>{isReadOnly ? "Consulter le brief" : "Revoir le brief"}<ArrowRight aria-hidden="true" /></Button>

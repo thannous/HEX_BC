@@ -40,6 +40,7 @@ export type WorkshopPanelNames = Partial<Record<"posts" | "poste", {
 /** A panel a host adds to the start column, under its posts (the targeted review's « Couverture »). Its state is the
  *  host's; Escape folds it as the others. A trace does not hold it: it neither leaves the plan nor holds a draft. */
 export type WorkshopPanel = {
+  panelKey: string;
   title: string;
   count?: ReactNode;
   /** The host screen's control of it (useWorkspacePanels). */
@@ -181,6 +182,7 @@ export const ATELIER_TRACE_LOCK = "Indisponible pendant le suivi de conduite : v
 export function atelierPanelProps(name: AtelierPanelName, panels: AtelierPanels, tracing: boolean) {
   const held = tracing ? TRACE_HOLDS[name] : undefined;
   return {
+    panelKey: name,
     control: panels.control(name, held === undefined ? undefined : held === "open"),
     locked: held ? ATELIER_TRACE_LOCK : undefined,
   };

@@ -1,15 +1,13 @@
 "use client";
 
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
-import { FolderIcon, PlusIcon, SearchIcon } from "lucide-react";
 
 import { formatCurrency } from "@/lib/money";
-import { EmptyState } from "@/components/layout/empty-state";
-import { Button } from "@/components/ui/button";
 import { CardCollection, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import styles from "./AffairesList.module.css";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
+import AffairesEmptyState from "./AffairesEmptyState";
 import { AffaireStateBadges, currentAndAcceptedVersionLabel } from "./AffaireStatusBadges";
 import { AffaireRowActions, formatAffaireListDate, getAffaireListItemState } from "./AffaireRowActions";
 import { useDeleteAffaire } from "./useDeleteAffaire";
@@ -20,10 +18,11 @@ type AffairesEmptyVariant = "no-data" | "filtered";
 type Props = {
   items: AffaireListItem[];
   emptyVariant: AffairesEmptyVariant;
-  onCreateAffaire?: () => void;
+  createHref?: string;
   onToggleFavorite: (projectId: string, nextIsFavorite: boolean) => void;
   favoritePendingIds: string[];
   selectedProjectIds?: ReadonlySet<string>;
+  listPending?: boolean;
   onToggleProjectSelection?: (projectId: string) => void;
 };
 
@@ -33,37 +32,17 @@ const EMPTY_SELECTED_PROJECT_IDS: ReadonlySet<string> = new Set();
 export function AffairesCardList({
   items,
   emptyVariant,
-  onCreateAffaire,
+  createHref,
   onToggleFavorite,
   favoritePendingIds,
   selectedProjectIds = EMPTY_SELECTED_PROJECT_IDS,
+  listPending = false,
   onToggleProjectSelection,
 }: Readonly<Props>) {
   const { requestDelete, modalProps } = useDeleteAffaire();
 
   if (items.length === 0) {
-    return emptyVariant === "no-data" ? (
-      <EmptyState
-        className={styles.empty}
-        icon={<FolderIcon aria-hidden="true" />}
-        title="Créez votre première affaire"
-        description="Démarrez un nouveau projet pour lancer votre premier chiffrage."
-        action={
-          onCreateAffaire ? (
-            <Button variant="outline" size="lg" leftIcon={<PlusIcon aria-hidden="true" />} onClick={onCreateAffaire}>
-              Nouvelle affaire
-            </Button>
-          ) : undefined
-        }
-      />
-    ) : (
-      <EmptyState
-        className={styles.empty}
-        icon={<SearchIcon aria-hidden="true" />}
-        title="Aucune affaire trouvée"
-        description="Modifiez vos filtres ou votre recherche pour afficher des résultats."
-      />
-    );
+    return <AffairesEmptyState emptyVariant={emptyVariant} createHref={createHref} />;
   }
 
   return (
@@ -101,6 +80,7 @@ export function AffairesCardList({
                       <input
                         type="checkbox"
                         className={styles.check}
+                        disabled={listPending}
                         checked={selectedProjectIds.has(item.projectId)}
                         aria-label={`Sélectionner l'affaire ${item.projectName}`}
                         onChange={() => onToggleProjectSelection(item.projectId)}

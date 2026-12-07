@@ -4,6 +4,7 @@ import { inspectRevisionScale } from "@/app/dashboard/affaires/_actions/revision
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { readAffaireDossier } from "./useAffaireDossier";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
 import type { IntakePlanRevisionImpact } from "@/lib/affaires/intake-plan-revisions";
 import type { ImageSize } from "@/lib/affaires/plan-revision-overlay";
@@ -58,6 +59,7 @@ export function RevisionMeasureTransfer({
   const [message, setMessage] = useState(""),
     [file, setFile] = useState<File | null>(null);
   const [added, setAdded] = useState(false);
+  const { text: uiText } = useUiLanguage();
   const isReference = (i: IntakePlanRevisionImpact) =>
       i.documentId === context.previousId &&
       (i.page === context.previousPage ||
@@ -215,7 +217,7 @@ export function RevisionMeasureTransfer({
           <ul>
             {record.rows.map((r, i) => (
               <li key={i}>
-                {r.label} · {r.quantity} {r.unit} · {r.review ?? "Tracé reporté"}
+                {r.label} · {r.quantity} {r.unit} · {r.review ? uiText(r.review) : uiText("Tracé reporté")}
               </li>
             ))}
           </ul>

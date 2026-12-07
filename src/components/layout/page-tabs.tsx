@@ -1,5 +1,6 @@
 "use client";
 
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
@@ -44,6 +45,7 @@ export function PageTabs({ label, tabs, section }: {
   /** The sidebar item (nav id) the tabs belong to: a user whose navigation lacks it sees no tabs. */
   section?: string;
 }) {
+  const { text: uiText } = useUiLanguage();
   const visible = useHasNavSection(section);
   const pathname = usePathname() ?? "";
   const current = currentPageTab(pathname, tabs);
@@ -59,12 +61,12 @@ export function PageTabs({ label, tabs, section }: {
   if (!visible) return null;
   return (
     <div className={cn("no-print", styles.tabsFrame)}>
-      <nav ref={navRef} aria-label={label} className={styles.tabs}>
+      <nav ref={navRef} aria-label={uiText(label)} className={styles.tabs}>
         <ul className={styles.tabList}>
           {tabs.map(tab => (
             <li key={tab.href}>
               <Link href={tab.href} prefetch={false} aria-current={tab === current ? "page" : undefined} className={styles.tab}>
-                {tab.label}
+                {uiText(tab.label)}
                 {tab.count !== undefined ? <span className={styles.tabCount}>{tab.count.toLocaleString("fr-FR")}</span> : null}
               </Link>
             </li>

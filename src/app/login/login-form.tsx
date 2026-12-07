@@ -1,5 +1,8 @@
 "use client";
 
+import {uiString} from "@/components/i18n/ui-copy";
+import { LanguagePicker } from "@/components/i18n/LanguagePicker";
+
 import Link from "next/link";
 import { LegalLinks } from "@/components/public/legal-links";
 import { useRouter } from "next/navigation";
@@ -71,16 +74,16 @@ const errorVariantsReduced = {
 function toFrenchAuthError(message: string): string {
   const normalized = message.toLowerCase();
   if (normalized.includes("invalid login credentials")) {
-    return "Email ou mot de passe incorrect.";
+    return uiString("Email ou mot de passe incorrect.");
   }
   if (normalized.includes("email not confirmed")) {
-    return "Adresse email non confirmée. Ouvrez le lien reçu par email, puis reconnectez-vous.";
+    return uiString("Adresse email non confirmée. Ouvrez le lien reçu par email, puis reconnectez-vous.");
   }
   if (normalized.includes("rate limit") || normalized.includes("too many requests")) {
-    return "Trop de tentatives. Patientez quelques minutes avant de réessayer.";
+    return uiString("Trop de tentatives. Patientez quelques minutes avant de réessayer.");
   }
   if (normalized.includes("failed to fetch") || normalized.includes("network")) {
-    return "Connexion au service impossible. Vérifiez votre réseau et réessayez.";
+    return uiString("Connexion au service impossible. Vérifiez votre réseau et réessayez.");
   }
   return message;
 }
@@ -342,7 +345,7 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
               </Link>
             </p>
           </form>
-          <div className="mt-8"><LegalLinks /></div>
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-4"><LegalLinks /><LanguagePicker /></div>
           </div>
         </div>
       </main>

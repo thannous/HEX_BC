@@ -9,6 +9,7 @@ import { ChevronDownIcon, PackageIcon, PencilIcon, SearchIcon, TrashIcon } from 
 import { fetchApi } from "@/components/catalogue/api";
 import type { CatalogueItem } from "@/components/catalogue/types";
 import { useConfirm } from "@/components/feedback/confirm-provider";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageSection } from "@/components/layout/page-section";
@@ -92,6 +93,7 @@ type CatalogueTab = "catalogue" | "liaison";
 const CATALOGUE_COLUMNS = 6;
 
 export function CatalogueManager() {
+  const { text: uiText } = useUiLanguage();
   // M-16: Accept ?import_id= query param
   const searchParams = useSearchParams();
   const importIdFromUrl = searchParams.get("import_id");
@@ -372,11 +374,11 @@ export function CatalogueManager() {
 
       {/* M-17: Tabs separate the catalogue CRUD from the liaison */}
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as CatalogueTab)}>
-        <TabsList className="h-auto w-full">
-          <TabsTrigger value="catalogue" className="min-h-9 px-4">
+        <TabsList className="grid w-full grid-cols-2 items-stretch group-data-horizontal/tabs:h-auto">
+          <TabsTrigger value="catalogue" className="h-auto min-h-9 min-w-0 px-2 whitespace-normal wrap-anywhere sm:px-4">
             Catalogue articles
           </TabsTrigger>
-          <TabsTrigger value="liaison" className="min-h-9 px-4">
+          <TabsTrigger value="liaison" className="h-auto min-h-9 min-w-0 px-2 whitespace-normal wrap-anywhere sm:px-4">
             Liaison lignes importées
           </TabsTrigger>
         </TabsList>
@@ -478,7 +480,7 @@ export function CatalogueManager() {
                               <Button
                                 variant="outline"
                                 size="sm"
-                                aria-label={`Modifier l’article ${itemLabel}`}
+                                aria-label={uiText("Modifier l’article {name}").replace("{name}", () => itemLabel)}
                                 leftIcon={<PencilIcon aria-hidden="true" />}
                                 onClick={() => onEdit(item)}
                               >
@@ -487,7 +489,7 @@ export function CatalogueManager() {
                               <Button
                                 variant="danger"
                                 size="sm"
-                                aria-label={`Supprimer l’article ${itemLabel}`}
+                                aria-label={uiText("Supprimer l’article {name}").replace("{name}", () => itemLabel)}
                                 leftIcon={<TrashIcon aria-hidden="true" />}
                                 onClick={() => void onDelete(item)}
                               >
@@ -507,6 +509,7 @@ export function CatalogueManager() {
           <PageSection
             id="catalogue-form-title"
             title={editingItem ? "Modifier un article" : "Ajouter un article"}
+            headingContent={editingItem ? uiText("Modifier un article") : uiText("Ajouter un article")}
           >
             <form className="grid gap-4 lg:grid-cols-2" onSubmit={onSubmit}>
               <div className="flex min-w-0 flex-col gap-2">

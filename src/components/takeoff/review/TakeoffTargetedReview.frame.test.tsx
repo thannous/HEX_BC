@@ -119,7 +119,11 @@ describe("TakeoffTargetedReview, « Couverture » and its note (F1, F2)", () => 
     fireEvent.click(within(note!).getByRole("button", { name: "Voir la couverture" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Couverture" })).toHaveFocus());
     expect(screen.getByText("1 élément(s) sans rattachement chiffré : enjeu financier inconnu, contrôle recommandé.")).toBeVisible();
-    expect(screen.getByRole("list", { name: "Postes à contrôler" })).toBeVisible();
+    expect(screen.getByRole("list", { name: "Postes à contrôler" })).toHaveAttribute("data-coverage-point", "posts");
+    const coverage = screen.getByRole("button", { name: "Couverture" });
+    fireEvent.keyDown(screen.getByRole("list", { name: "Postes à contrôler" }), { key: "Escape" });
+    await waitFor(() => expect(coverage).toHaveAttribute("aria-expanded", "false"));
+    expect(coverage).toHaveFocus();
   });
 
   it("says one point in its own sentence", async () => {

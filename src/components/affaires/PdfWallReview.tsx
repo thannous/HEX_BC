@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -24,6 +25,7 @@ type Sheet = {
 };
 type Mark = { ring: XY[]; sample: number[] | null; legend: boolean; kind: WallType };
 export function PdfWallReview({ projectId, documents }: { projectId: string; documents: SourcePdf[] }) {
+  const { text } = useUiLanguage();
   const [id, setId] = useState(documents[0].documentId),
     [page, setPage] = useState("1"),
     [scale, setScale] = useState("");
@@ -223,7 +225,7 @@ export function PdfWallReview({ projectId, documents }: { projectId: string; doc
               <NativeSelect value={kind} onChange={(e) => setKind(e.target.value as WallType)}>
                 {WALL_TYPES.slice(0, -1).map((t) => (
                   <option key={t} value={t}>
-                    {t}
+                    {text(t)}
                   </option>
                 ))}
               </NativeSelect>
@@ -276,7 +278,7 @@ export function PdfWallReview({ projectId, documents }: { projectId: string; doc
               >
                 {WALL_TYPES.map((t) => (
                   <option key={t} value={t}>
-                    {t}
+                    {text(t)}
                   </option>
                 ))}
               </NativeSelect>
@@ -285,7 +287,9 @@ export function PdfWallReview({ projectId, documents }: { projectId: string; doc
           <ul>
             {rows.map((r) => (
               <li key={r.id}>
-                {r.label} · {r.measurement ? r.measurement.net.toFixed(2) + " m nets" : "Axe à vérifier"}
+                {text(r.kind)} · {r.measurement
+                  ? <UiText value="{net} m nets" values={{ net: r.measurement.net.toFixed(2) }} />
+                  : "Axe à vérifier"}
               </li>
             ))}
           </ul>

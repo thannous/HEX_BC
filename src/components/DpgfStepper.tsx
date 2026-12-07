@@ -4,13 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CheckIcon } from "lucide-react";
 
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { cn } from "@/lib/utils";
-
-const STEPS = [
-  { label: "Import", href: "/dashboard/imports", step: 1 },
-  { label: "Mapping", href: "/dashboard/mappings", step: 2 },
-  { label: "Liaison catalogue", href: "/dashboard/catalogue", step: 3 },
-] as const;
 
 /**
  * Progress through the DPGF flow. On phones only the current step keeps its visible label
@@ -18,6 +13,12 @@ const STEPS = [
  */
 export function DpgfStepper({ importId }: { importId?: string | null }) {
   const pathname = usePathname();
+  const { text: uiText } = useUiLanguage();
+  const steps = [
+    { label: uiText("Import"), href: "/dashboard/imports", step: 1 },
+    { label: uiText("Mapping"), href: "/dashboard/mappings", step: 2 },
+    { label: uiText("Liaison catalogue"), href: "/dashboard/catalogue", step: 3 },
+  ];
 
   function resolveHref(base: string) {
     if (!importId) return base;
@@ -27,12 +28,12 @@ export function DpgfStepper({ importId }: { importId?: string | null }) {
     return base;
   }
 
-  const currentIndex = STEPS.findIndex((s) => pathname?.startsWith(s.href));
+  const currentIndex = steps.findIndex((s) => pathname?.startsWith(s.href));
 
   return (
     <nav aria-label="Étapes du flux DPGF" className="mb-6 min-w-0">
       <ol className="flex min-w-0 flex-wrap items-center gap-y-2">
-        {STEPS.map((step, index) => {
+        {steps.map((step, index) => {
           const isActive = index === currentIndex;
           const isDone = currentIndex > index;
 
@@ -68,7 +69,7 @@ export function DpgfStepper({ importId }: { importId?: string | null }) {
                   {step.label}
                 </span>
               </Link>
-              {index < STEPS.length - 1 ? (
+              {index < steps.length - 1 ? (
                 <span
                   aria-hidden="true"
                   className={cn("mx-1 h-0.5 w-3 shrink-0 sm:w-8", isDone ? "bg-success" : "bg-border")}

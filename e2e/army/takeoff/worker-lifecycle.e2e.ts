@@ -1,3 +1,4 @@
+import { verifyDesktopSheet } from "./desktop-bridge-support";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { readDxf } from "@/lib/cad/dxf";
@@ -735,6 +736,7 @@ armyTest("TKW08 a vector plan read at level C persists its measured networks and
   expect(exported.units.metresPerUnit).toBe(1);
   expect(Array.from(exported.paths.length).some(value => Math.abs(value - 5) < 0.001)).toBe(true);
   expect(Array.from(exported.paths.area).some(value => Math.abs(value - 14) < 0.01)).toBe(true);
+  await verifyDesktopSheet(ui, roomItemId);
   const variant = await apiRequest<{data:{version_id:string}}>(browser,"POST",`/api/estimates/${ids.versionId}/variants`,{});
   expect(variant.status).toBe(201);
   const variantId = variant.body.data.version_id;
@@ -828,6 +830,34 @@ armyTest("TKW08 a vector plan read at level C persists its measured networks and
   await recordEvidence(ui.army, "TKW08-vector-review", { ids, jobId, resultId, vectorPage, geometries: completed.geometries, items: completed.items,
     reading: { scale: page.reading.scale, detection: page.reading.detection, location: page.reading.location },
     boundary: "Owned worker with MERGEONE_TAKEOFF_VECTORS=1, real extraction and persistence; level C provider controlled; fictional vector plan." });
+
+  await app.open("/dashboard/profile");
+  await waitForHydration(browser);
+  await screen.getByRole("button", /^Compte de /).click();
+  await screen.getByLabel("Langue de l’interface", { exact: true }).selectOption({ value: "en" });
+  await expect(screen.getByRole("heading", "My profile", { exact: true })).toBeVisible();
+  await app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review?versionId=${ids.versionId}`);
+  await screen.getByRole("button", "Work with measured shapes", { exact: true }).click();
+  const toolsEn = screen.getByRole("dialog", "Measured shapes and quantities");
+  await toolsEn.getByLabel("Tool", { exact: true }).selectOption({ value: "3d" });
+  await toolsEn.getByLabel("Retained shape").selectOption({ value: roomItemId });
+  await toolsEn.getByLabel("Height or thickness (m)").fill("0.3");
+  await toolsEn.getByRole("button", "Show this building element in 3D").click();
+  await expect(toolsEn.getByRole("img", "3D view of measured building elements")).toBeVisible();
+  await toolsEn.getByLabel("Tool", { exact: true }).selectOption({ value: "commande" });
+  await toolsEn.getByLabel("Work item", { exact: true }).selectOption({ value: "terre" });
+  await toolsEn.getByLabel(/Successive cross-sections/).fill("0;2;1\n10;4;0");
+  await toolsEn.getByRole("button", "Calculate the quantities").click();
+  await expect(toolsEn.getByText("Cut volume (m³)", { exact: true })).toBeVisible();
+  await expect(toolsEn.getByRole("button", "Export quantities to order")).toBeVisible();
+  const quantities = await browser.evaluate(() => Array.from(
+    document.querySelectorAll('[role="dialog"] dl dt'), (label) => [label.textContent, label.nextElementSibling?.textContent ?? null],
+  ));
+  expect(quantities).toEqual([["Cut volume (m³)", "30"], ["Fill volume (m³)", "5"], ["Surplus cut volume (m³)", "25"]]);
+  await app.open("/dashboard/profile");
+  await screen.getByRole("button", /^Account for /).click();
+  await screen.getByLabel("Interface language", { exact: true }).selectOption({ value: "fr" });
+  await expect(screen.getByRole("heading", "Mon profil", { exact: true })).toBeVisible();
 
   // Control: the same plan read without MERGEONE_TAKEOFF_VECTORS writes no vector row and no vector item.
   const controlJobId = await seedJob();

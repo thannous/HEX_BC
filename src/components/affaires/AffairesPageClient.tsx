@@ -42,6 +42,7 @@ import type {
 } from "./types";
 import type { SortOption, SortState } from "@/components/TableFilterBar/types";
 import { AFFAIRE_PAGE_SIZE_OPTIONS } from "@/lib/affaires/list-page-sizes";
+import { normalizeAffaireSearch } from "@/lib/affaires/list-search";
 import type { EstimateStatus } from "@/lib/estimates/status";
 import { ArchiveIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon, StarIcon, TrashIcon } from "lucide-react";
 
@@ -126,7 +127,11 @@ export function AffairesPageClient({
 
   const [searchValue, setSearchValue] = useState(initialQ);
   const [debouncedSearch, setDebouncedSearch] = useState(initialQ);
-  const isSearchPending = searchValue !== debouncedSearch || isFiltering;
+  const [lastResultSearch, setLastResultSearch] = useState(initialQ);
+  const requestedSearches = useRef<string[]>([]);
+  const searchTerm = normalizeAffaireSearch(searchValue) ?? "";
+  const isSearchPending = searchTerm !== debouncedSearch || debouncedSearch !== initialQ || lastResultSearch !== initialQ || isFiltering;
+  const listPending = !isHydrated || isSearchPending;
 
   const [selectedStatuses, setSelectedStatuses] =
     useState<AffaireStatus[]>(initialStatuses);
@@ -278,14 +283,14 @@ export function AffairesPageClient({
   }, []);
 
   useEffect(() => {
-    if (searchValue === debouncedSearch) return;
+    if (searchTerm === debouncedSearch) return;
 
     const timeoutId = window.setTimeout(() => {
-      setDebouncedSearch(searchValue);
+      setDebouncedSearch(searchTerm);
     }, AFFAIRE_SEARCH_DEBOUNCE_MS);
 
     return () => window.clearTimeout(timeoutId);
-  }, [debouncedSearch, searchValue]);
+  }, [debouncedSearch, searchTerm]);
 
   const prevSearchRef = useRef(debouncedSearch);
   const prevStatusRef = useRef(selectedStatuses);
@@ -296,6 +301,25 @@ export function AffairesPageClient({
   const prevCursorRef = useRef(currentCursor);
 
   useEffect(() => {
+    if (lastResultSearch === initialQ) return;
+    setLastResultSearch(initialQ);
+    const index = requestedSearches.current.indexOf(initialQ);
+    if (index >= 0) {
+      // An earlier response may arrive while the user is already typing the next search.
+      requestedSearches.current.splice(0, index + 1);
+      if (initialQ !== debouncedSearch) prevSearchRef.current = initialQ;
+      return;
+    }
+    // A link or browser navigation brought a different result set into this same component.
+    requestedSearches.current = [];
+    prevSearchRef.current = initialQ;
+    setSearchValue(initialQ);
+    setDebouncedSearch(initialQ);
+    setSelectedProjectIds([]);
+  }, [debouncedSearch, initialQ, lastResultSearch]);
+
+  useEffect(() => {
+    if (lastResultSearch !== initialQ) return;
     const searchChanged = prevSearchRef.current !== debouncedSearch;
     const statusChanged = prevStatusRef.current !== selectedStatuses;
     const favoritesChanged = prevFavoritesRef.current !== favoritesOnly;
@@ -363,12 +387,17 @@ export function AffairesPageClient({
 
     const qs = params.toString();
     const currentQs = searchParams.toString();
-    if (qs === currentQs) return;
+    const lastRequest = requestedSearches.current.at(-1);
+    const replacesPendingSearch = searchChanged && lastRequest !== undefined && lastRequest !== debouncedSearch;
+    if (qs === currentQs && !replacesPendingSearch) return;
 
     const newPath = qs ? `${pathname}?${qs}` : pathname;
+    if (searchChanged && lastRequest !== debouncedSearch) requestedSearches.current.push(debouncedSearch);
     startFiltering(() => router.replace(newPath, { scroll: false }));
   }, [
     debouncedSearch,
+    initialQ,
+    lastResultSearch,
     selectedStatuses,
     favoritesOnly,
     managerFilter,
@@ -490,10 +519,6 @@ export function AffairesPageClient({
     [favoritePendingIds, router, toast]
   );
 
-  const handleCreateAffaire = useCallback(() => {
-    router.push("/dashboard/affaires/new");
-  }, [router]);
-
   const handleToggleProjectSelection = useCallback((projectId: string) => {
     setSelectedProjectIds((current) =>
       current.includes(projectId)
@@ -534,73 +559,13 @@ export function AffairesPageClient({
     });
   }, [visibleDraftIds, visibleDraftIdSet]);
 
-  const handleBulkArchiveCompleted = useCallback(
-    (result: {
-      archivedIds: string[];
-      failures: Array<{ projectId: string }>;
-    }) => {
-      const archivedIds = new Set(result.archivedIds);
-      setSelectedProjectIds((current) =>
-        current.filter((projectId) => !archivedIds.has(projectId)),
-      );
-
-      if (result.archivedIds.length > 0 && result.failures.length === 0) {
-        toast.success({
-          title: `${result.archivedIds.length} affaire${result.archivedIds.length > 1 ? "s" : ""} archivée${result.archivedIds.length > 1 ? "s" : ""}`,
-        });
-      } else if (result.archivedIds.length > 0) {
-        toast.warning({
-          title: "Archivage partiel",
-          description: `${result.archivedIds.length} affaire${result.archivedIds.length > 1 ? "s" : ""} archivée${result.archivedIds.length > 1 ? "s" : ""}, ${result.failures.length} non archivée${result.failures.length > 1 ? "s" : ""}. Les échecs restent sélectionnés.`,
-        });
-      } else {
-        toast.error({
-          title: "Aucune affaire archivée",
-          description: `${result.failures.length} affaire${result.failures.length > 1 ? "s n'ont" : " n'a"} pas pu être archivée${result.failures.length > 1 ? "s" : ""}.`,
-        });
-      }
-
-      router.refresh();
-    },
-    [router, toast],
-  );
-  const bulkArchive = useBulkArchiveAffaires({
-    onCompleted: handleBulkArchiveCompleted,
-  });
-
-  const handleBulkDeleteCompleted = useCallback(
-    (result: {
-      deletedIds: string[];
-      failures: Array<{ projectId: string }>;
-    }) => {
-      const deletedIds = new Set(result.deletedIds);
-      setSelectedProjectIds((current) =>
-        current.filter((projectId) => !deletedIds.has(projectId))
-      );
-
-      if (result.deletedIds.length > 0 && result.failures.length === 0) {
-        toast.success({
-          title: `${result.deletedIds.length} affaire${result.deletedIds.length > 1 ? "s" : ""} supprimée${result.deletedIds.length > 1 ? "s" : ""}`,
-        });
-      } else if (result.deletedIds.length > 0) {
-        toast.warning({
-          title: "Suppression partielle",
-          description: `${result.deletedIds.length} affaire${result.deletedIds.length > 1 ? "s" : ""} supprimée${result.deletedIds.length > 1 ? "s" : ""}, ${result.failures.length} non supprimée${result.failures.length > 1 ? "s" : ""}. Les échecs restent sélectionnés.`,
-        });
-      } else {
-        toast.error({
-          title: "Aucune affaire supprimée",
-          description: `${result.failures.length} affaire${result.failures.length > 1 ? "s n'ont" : " n'a"} pas pu être supprimée${result.failures.length > 1 ? "s" : ""}.`,
-        });
-      }
-
-      router.refresh();
-    },
-    [router, toast]
-  );
-  const bulkDelete = useBulkDeleteAffaires({
-    onCompleted: handleBulkDeleteCompleted,
-  });
+  const handleBulkCompleted = useCallback((completedIds: string[]) => {
+    const completed = new Set(completedIds);
+    setSelectedProjectIds((current) => current.filter((projectId) => !completed.has(projectId)));
+    router.refresh();
+  }, [router]);
+  const bulkArchive = useBulkArchiveAffaires({ onCompleted: handleBulkCompleted });
+  const bulkDelete = useBulkDeleteAffaires({ onCompleted: handleBulkCompleted });
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -672,6 +637,7 @@ export function AffairesPageClient({
             variant="outline"
             size="sm"
             onClick={handleToggleFavoritesOnly}
+            disabled={!isHydrated}
             className={cn(styles.chip, "rounded-full")}
             aria-pressed={favoritesOnly}
             leftIcon={<StarIcon fill={favoritesOnly ? "currentColor" : "none"} aria-hidden="true" />}
@@ -710,7 +676,7 @@ export function AffairesPageClient({
           )}
         </div>
         {!hasSelection && visibleDraftIds.length > 0 ? (
-          <Button ref={selectDraftsRef} variant="link" size="sm" onClick={handleToggleAllVisibleDrafts}>
+          <Button ref={selectDraftsRef} variant="link" size="sm" disabled={listPending} onClick={handleToggleAllVisibleDrafts}>
             Sélectionner les brouillons affichés ({visibleDraftIds.length})
           </Button>
         ) : null}
@@ -733,7 +699,7 @@ export function AffairesPageClient({
             ref={toolbarToggleRef}
             variant="outline"
             size="md"
-            disabled={visibleDraftIds.length === 0}
+            disabled={listPending || visibleDraftIds.length === 0}
             aria-pressed={allVisibleDraftsSelected}
             onClick={handleToggleAllVisibleDrafts}
           >
@@ -751,6 +717,7 @@ export function AffairesPageClient({
             variant="outline"
             size="md"
             leftIcon={<ArchiveIcon aria-hidden="true" />}
+            disabled={listPending}
             onClick={() => bulkArchive.requestArchive(selectedProjectIds)}
           >
             Archiver
@@ -759,6 +726,7 @@ export function AffairesPageClient({
             variant="danger"
             size="md"
             leftIcon={<TrashIcon aria-hidden="true" />}
+            disabled={listPending}
             onClick={() => bulkDelete.requestDelete(selectedProjectIds)}
           >
             Supprimer
@@ -774,10 +742,11 @@ export function AffairesPageClient({
             <AffairesDenseTable
               items={data.list.items}
               emptyVariant={emptyVariant}
-              onCreateAffaire={handleCreateAffaire}
+              createHref="/dashboard/affaires/new"
               onToggleFavorite={handleToggleFavorite}
               favoritePendingIds={favoritePendingIds}
               selectedProjectIds={selectedProjectIdSet}
+              listPending={listPending}
               onToggleProjectSelection={handleToggleProjectSelection}
               expert={isExpert}
               managerQueue={
@@ -798,10 +767,11 @@ export function AffairesPageClient({
             <AffairesCardList
               items={data.list.items}
               emptyVariant={emptyVariant}
-              onCreateAffaire={handleCreateAffaire}
+              createHref="/dashboard/affaires/new"
               onToggleFavorite={handleToggleFavorite}
               favoritePendingIds={favoritePendingIds}
               selectedProjectIds={selectedProjectIdSet}
+              listPending={listPending}
               onToggleProjectSelection={handleToggleProjectSelection}
             />
           </div>

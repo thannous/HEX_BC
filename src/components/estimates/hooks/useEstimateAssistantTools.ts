@@ -2,7 +2,7 @@
 
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
-import { EstimateLineFocusContext, EstimateLinesToPriceContext, GridSelectionContext } from "@/components/estimates/editor/estimate-line-focus-context";
+import { EstimateLineFocusContext, EstimateLinesToPriceContext, GridSelectionContext, findDesktopEstimateRow } from "@/components/estimates/editor/estimate-line-focus-context";
 import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import type { GridNavigationResult } from "@/hooks/useGridNavigation";
 import { isPendingCreateEstimateItem } from "@/lib/estimates/editor-items";
@@ -89,13 +89,12 @@ export function useEstimateAssistantTools({
   const focusLine = useCallback((itemId: string, focus = true) => {
     const row = rows.find(({ rowId }) => itemByClientKey.get(rowId)?.id === itemId);
     if (!row) return false;
-    const element = () => document.querySelector<HTMLElement>(`[role="grid"][aria-label="Lignes de devis"] [data-estimate-item-id="${itemId}"]`);
     if (!isReadOnly && row.columnKeys[0]) {
       if (navigation.getSelectedRowId() !== row.rowId) navigation.selectCell({ rowId: row.rowId, columnKey: row.columnKeys[0] }, { focus });
       else if (focus) navigation.focusActiveCell();
-      if (!focus) element()?.scrollIntoView?.({ block: "nearest" });
+      if (!focus) findDesktopEstimateRow(itemId)?.scrollIntoView?.({ block: "nearest" });
     } else {
-      const shown = element();
+      const shown = findDesktopEstimateRow(itemId);
       if (!shown) return false;
       if (focus) {
         shown.tabIndex = -1;

@@ -71,6 +71,7 @@ export function EstimateEditorBody({
         style={virtualBodyStyle}
         onMouseDown={onBodyMouseDown}
         role="grid"
+        data-estimate-grid=""
         aria-readonly={isReadOnly}
         aria-multiselectable="true"
         aria-rowcount={spreadsheetRowCount}

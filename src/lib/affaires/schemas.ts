@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { AFFAIRE_PAGE_SIZE_OPTIONS, type AffairePageSize } from "@/lib/affaires/list-page-sizes";
+import { normalizeAffaireSearch } from "@/lib/affaires/list-search";
 import type { Database } from "@/types/database";
 
 export { AFFAIRE_PAGE_SIZE_OPTIONS, type AffairePageSize } from "@/lib/affaires/list-page-sizes";
@@ -77,15 +78,6 @@ const sizeSchema = z
       AFFAIRE_PAGE_SIZE_OPTIONS.includes(value as AffairePageSize),
     "Page size invalide."
   );
-
-const searchSchema = z
-  .string()
-  .trim()
-  .max(120)
-  .transform((value) => {
-    const normalized = value.trim();
-    return normalized.length > 0 ? normalized : null;
-  });
 
 const cursorSchema = z
   .string()
@@ -204,15 +196,7 @@ function parseSize(
 }
 
 function parseSearch(value: string | string[] | null | undefined): string | null {
-  const candidate = toNullableFirstString(value);
-  if (!candidate) return null;
-
-  const parsed = searchSchema.safeParse(candidate);
-  if (!parsed.success) {
-    return null;
-  }
-
-  return parsed.data;
+  return normalizeAffaireSearch(toNullableFirstString(value) ?? "");
 }
 
 function parseCursor(value: string | string[] | null | undefined): string | null {

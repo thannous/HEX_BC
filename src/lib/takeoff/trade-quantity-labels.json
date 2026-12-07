@@ -1,0 +1,20 @@
+{
+  "netArea": "Surface nette (m²)",
+  "cutPieces": "Pièces posées",
+  "tiles": "Carreaux entamés",
+  "packs": "Boîtes à commander",
+  "reused": "Pièces taillées dans des chutes",
+  "offcutsM2": "Chutes rectangulaires restantes (m²)",
+  "orderedTiles": "Carreaux commandés",
+  "panels": "Dalles à commander",
+  "mainM": "Porteurs (m)",
+  "runners": "Barres porteuses",
+  "hangers": "Suspentes",
+  "crossM": "Entretoises (m)",
+  "crossPieces": "Entretoises",
+  "perimeterM": "Cornière périphérique (m)",
+  "edgeStock": "Barres de rive",
+  "cut": "Déblai (m³)",
+  "fill": "Remblai (m³)",
+  "balance": "Excédent de déblai (m³)"
+}
