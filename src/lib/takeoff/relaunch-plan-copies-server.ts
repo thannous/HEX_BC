@@ -15,7 +15,7 @@ import type { Database } from "@/types/database";
 // The copies of a relaunched analysis's plans (lot 3, one analysis per plan): the source the database recorded for each
 // copy (`takeoff_plan_location_sources`, migration 20261121040445_takeoff_plan_locations.sql), the current copy the
 // plan-location reader decides, and the identities a relaunch can have had across the dossier's replacements. Read by the
-// server after the affaire's access check (launch-request-server.ts).
+// server after the affaire's access check (relaunch-command-server.ts).
 
 type Service = SupabaseClient<Database>;
 type Context = AuthenticatedTenantContext;
