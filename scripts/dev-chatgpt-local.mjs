@@ -216,7 +216,7 @@ export async function startDevServer({ args = process.argv.slice(2), chatgpt = f
     console.log(`Supabase target: ${mode}`);
     if (mode === "production-full") console.log("This server holds production's service rights.");
     if (backend.MERGEONE_DEV_QUICK_LOGIN_ORIGINS) {
-      console.log(`Test accounts sign in without a password on: ${backend.MERGEONE_DEV_QUICK_LOGIN_ORIGINS}`);
+      console.log(`Test accounts sign in without a password on: loopback, ${backend.MERGEONE_DEV_QUICK_LOGIN_ORIGINS.replaceAll(",", ", ")}`);
     }
     if (features.lines.length) console.log(features.lines.join("\n"));
   }
