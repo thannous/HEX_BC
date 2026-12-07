@@ -27,6 +27,8 @@ export function armyApplicationEnvironment(input: {
     E2E_COVERAGE_NETWORK_LOG: path.join(root, ".e2e/army/coverage/ci-server-network.jsonl"),
     TAKEOFF_MODULE_ENABLED_BY_DEFAULT: "1",
     ...(process.env.E2E_ARMY_NATIVE_WEBMCP === "1" ? { E2E_ARMY_NATIVE_WEBMCP: "1" } : {}),
+    ...(process.env.E2E_ARMY_NATIVE_WEBMCP === "1" && process.env.E2E_ARMY_ATELIER_SDK === "1"
+      ? { E2E_ARMY_ATELIER_SDK: "1" } : {}),
     E2E_ARMY_LOCAL_RECOVERY_SECRET: input.recoverySecret,
     RESEND_API_KEY: "", EMAIL_FROM: "", GEMINI_API_KEY: "", GOOGLE_GENERATIVE_AI_API_KEY: "",
   };
