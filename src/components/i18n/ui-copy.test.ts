@@ -41,8 +41,13 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
     }
     expect(dict["FO HT"], locale).not.toBe(dict["MO HT"]);
     expect(dict["P.U. HT"], locale).toBe(dict["PU HT"]);
+    expect(dict.EUR, locale).toBe("EUR");
+    for (const example of ["CU.TU.100", "Tub.I4S.50", "MAC-CLOI-048", "STALE_PRICE_DAYS"]) {
+      expect(dict["Ex. " + example], locale).toContain(example);
+    }
     if (locale === "en") {
       expect([dict["FO HT"], dict["MO HT"]]).toEqual(["Materials excl. tax", "Labour excl. tax"]);
+      expect([dict.Calques, dict.Mètres, dict.Centimètres]).toEqual(["Layers", "Metres", "Centimetres"]);
       expect(dict["Sous-ouvrages"]).toBe("Subassemblies");
       expect(dict["Chargement…"]).toBe("Loading…");
       expect(dict["Chargement des indices…"]).toBe("Loading material price indices…");
