@@ -1,14 +1,16 @@
 import { Loader2 } from "lucide-react";
+import type { ReactNode } from "react";
 
+import { UiText } from "@/components/i18n/ui-copy";
 import { cn } from "@/lib/utils";
 
 /** Inline loading message announced to assistive technologies. */
 export function LoadingState({
-  label = "Chargement…",
+  label = <UiText value="Chargement…" />,
   className,
   testId,
 }: {
-  label?: string;
+  label?: ReactNode;
   className?: string;
   testId?: string;
 }) {

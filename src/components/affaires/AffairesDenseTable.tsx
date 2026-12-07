@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent } from "react";
+import dynamic from "next/dynamic";
 import { useFeedbackRouter as useRouter } from "@/components/navigation/NavigationFeedback";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { ChevronRightIcon, FolderIcon, PlusIcon, SearchIcon } from "lucide-react";
@@ -15,7 +16,6 @@ import { OneLine } from "@/components/ui/one-line";
 import { Spinner } from "@/components/ui/spinner";
 import styles from "./AffairesList.module.css";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
-import { AffaireListRowDetails } from "./AffaireListRowDetails";
 import { AffaireStateBadges, currentAndAcceptedVersionLabel } from "./AffaireStatusBadges";
 import { AffaireRowActions, formatAffaireListDate, getAffaireListItemState } from "./AffaireRowActions";
 import { useDeleteAffaire } from "./useDeleteAffaire";
@@ -30,6 +30,15 @@ import type {
 } from "./types";
 
 const TABLE_COLUMN_COUNT = 9;
+function DetailsLoading() {
+  return <p className={styles.detailsNote}><Spinner aria-hidden="true" /> Chargement…</p>;
+}
+
+const AffaireListRowDetails = dynamic(
+  () => import("./AffaireListRowDetails").then((module) => module.AffaireListRowDetails),
+  { loading: DetailsLoading },
+);
+
 const INTERACTIVE_ROW_TARGET = "a, button, input, label, select, textarea, [role='menuitem']";
 
 type AffairesEmptyVariant = "no-data" | "filtered";
@@ -329,10 +338,7 @@ export function AffairesDenseTable({
                         <td colSpan={TABLE_COLUMN_COUNT}>
                           <div className="animate-expand-down" aria-busy={cached === "loading"} aria-live="polite">
                             {cached === "loading" ? (
-                              <p className={styles.detailsNote}>
-                                <Spinner aria-hidden="true" />
-                                Chargement…
-                              </p>
+                              <DetailsLoading />
                             ) : cached === "error" ? (
                               <Alert variant="danger">
                                 <AlertDescription className="text-danger">

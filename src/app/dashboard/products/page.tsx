@@ -52,7 +52,7 @@ const ProductFormModal = dynamic(
 );
 const ProductReferencePricePanel = dynamic(
   () => import("@/components/products/ProductReferencePricePanel").then((module) => module.ProductReferencePricePanel),
-  { loading: () => <LoadingState label="Chargement…" /> }
+  { loading: () => <LoadingState /> }
 );
 const ProductCsvImport = dynamic(
   () => import("@/components/products/ProductCsvImport").then((module) => module.ProductCsvImport),

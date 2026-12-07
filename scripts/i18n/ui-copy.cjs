@@ -19,6 +19,7 @@ const displayProps = {
   PageSection: ["title", "description"],
   EmptyState: ["title", "description"],
   EmptyTableRow: ["title", "description"],
+  LoadingState: ["label"],
   StatCard: ["label", "value", "hint"],
 };
 // JSX collapses indentation between lines but retains an intentional space on a single line.

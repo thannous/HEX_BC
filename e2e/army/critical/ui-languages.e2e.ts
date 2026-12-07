@@ -64,6 +64,12 @@ armyTest(
       { projectName: army.projectName, title: "ARMY langues" },
       army,
     );
+    const desktop = await browser.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    await browser.setViewport({ width: 1440, height: desktop.height });
+    await app.open("/dashboard/affaires?q=" + encodeURIComponent(army.projectName));
+    await screen.getByRole("button", "Déplier les détails de l’affaire " + army.projectName, { exact: true }).click();
+    await expect(screen.getByRole("heading", "Résumé financier", { exact: true })).toBeVisible();
+    await browser.setViewport(desktop);
     await app.open("/dashboard/profile");
     await waitForHydration(browser);
     await screen.getByRole("button", /^Compte de /).click();
@@ -82,7 +88,6 @@ armyTest(
     await expect.poll(search).toBe("Title or V12");
     await app.open("/dashboard/catalogue");
     await expect(screen.getByRole("heading", "Catalog", { exact: true })).toBeVisible();
-    const desktop = await browser.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     await browser.setViewport({ width: 390, height: 844 });
     await screen.getByRole("button", "Open main menu", { exact: true }).click();
     await screen.getByLabel("Interface language", { exact: true }).selectOption({ value: "es" });

@@ -36,7 +36,10 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
       locale,
     ).toEqual([]);
     for (const symbol of ["m", "mm", "mm (", "m²", "/h)"]) expect(dict[symbol], locale).toBe(symbol);
-    if (locale === "en") expect(dict["Sous-ouvrages"]).toBe("Subassemblies");
+    if (locale === "en") {
+      expect(dict["Sous-ouvrages"]).toBe("Subassemblies");
+      expect(dict["Chargement…"]).toBe("Loading…");
+    }
     if (locale === "es") expect(dict["Aucun ouvrage disponible"]).toBe("No hay unidades de obra disponibles");
     if (locale === "it") expect(dict["Sous-ouvrages"]).toBe("Sottolavorazioni");
     const profiles = "Profils successifs · abscisse (m), surface de déblai (m²), surface de remblai (m²)";
@@ -71,6 +74,16 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
     expect(dict["PU HT :"], locale).toBe(dict["PU HT"] + " :");
     expect(dict["Prix unitaire HT (EUR)"], locale).toBe(dict["Prix unitaire HT"] + " (EUR)");
   }
+});
+
+it("translates announced loading labels while preserving dynamic dossier content", () => {
+  const { code, messages } = inspect(
+    'export function Status({name}){return <><LoadingState label="Chargement de l’historique…"/><LoadingState label={name}/></>}',
+    "/src/components/Example.tsx",
+  );
+  expect(messages).toContain("Chargement de l’historique…");
+  expect(code).toContain('label={<M1UiText value={"Chargement de l’historique…"}');
+  expect(code).toContain("label={name}");
 });
 it("keeps contact addresses, URLs and product names as written on a drawing", () => {
   const source = '<p>MergeOne<a href="mailto:plan@example.org">plan@example.org</a><input placeholder="a@example.org, b@example.org"/><code>https://example.org</code><span>https://example.org</span></p>';
