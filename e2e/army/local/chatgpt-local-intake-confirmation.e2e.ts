@@ -887,7 +887,6 @@ if (!existsSync(liveProbePath)) test("CCTP01 after a member's confirmation and l
 
     // The member confirms the preparation, with both CCTP retained, and launches it in one gesture.
     await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
-    await waitForHydration(browser);
     const page = await showTakeoffPreparation({ screen });
     await expect(page.getByRole("navigation", "Étapes de préparation du métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await openPreparationStep(page, "Mes documents");
@@ -909,7 +908,6 @@ if (!existsSync(liveProbePath)) test("CCTP01 after a member's confirmation and l
 
     // The zone Métré tells it where it tells an automatic start's: by name and reason, by count, never the passage itself.
     await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
-    await waitForHydration(browser);
     const zone = takeoffZone({ screen });
     const unread = zone.getByRole("list", "Pièces non lues", { exact: true });
     await expect(unread).toContainText("CCTP numérisé.pdf (sans texte lisible, non transmis au lecteur de plans)", DEV_SERVER_WORK);
