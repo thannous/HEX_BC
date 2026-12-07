@@ -8,6 +8,8 @@ import { recordedCopySources } from "@/lib/takeoff/relaunch-plan-copies-server";
 import type { Database } from "@/types/database";
 import { readAdmittedPlanRequests } from "./admitted-plan-readings-server";
 
+// Coverage here: the plans a launch manifest leaves out (plans_omitted) and a plan's logical identity across its copies.
+
 type Service = SupabaseClient<Database>;
 
 /** The plan set's copies a preparation does not read: a revision the members set aside, or an identical copy of a plan it reads. */

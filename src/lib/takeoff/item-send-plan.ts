@@ -18,7 +18,7 @@ import {
   type ItemSendContribution, type ItemSendGap, type ItemSendTarget, type ItemSendNotSentReason, type ItemSendPartNotSent,
   type ItemSendOption, type ItemSendToResolve, type ItemSendSection, type ItemSendPageContribution, type ItemSendRuleReport,
   type SnakeIdentity, type ItemSendWritePlan, type ItemSendPlan,
-} from "@/lib/takeoff/item-send-plan-contract";
+} from "@/lib/takeoff/item-send-plan-types";
 import { lengthFactor, roundedMeasure } from "@/lib/takeoff/page-replacement";
 import { PLAN_LOCATION_LABEL_MAX } from "@/lib/takeoff/plan-location";
 import type { PosteQualifiers } from "@/lib/takeoff/poste-list";
@@ -50,7 +50,7 @@ import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 
 export type * from "@/lib/takeoff/item-send-input-facts";
 
-export * from "@/lib/takeoff/item-send-plan-contract";
+export * from "@/lib/takeoff/item-send-plan-types";
 
 // ---------------------------------------------------------------------------------------------------------------- helpers
 

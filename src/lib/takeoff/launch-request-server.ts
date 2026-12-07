@@ -189,26 +189,6 @@ export async function assumeTakeoffLaunchRequest(input: {
   return (await gestureResult(service, row, context.userId, true))!;
 }
 
-/** The plan set a request sealed: that of the plans its sealed preparation reads (kept when its analysis is deleted). */
-export function sealedPlanSetId(snapshot: unknown) {
-  const sources = (snapshot as { preparation?: { sources?: unknown } } | null)?.preparation?.sources;
-  const plan = (Array.isArray(sources) ? sources : []).find((source) => {
-    const entry = source as { kind?: unknown; active?: unknown; plan_set_id?: unknown };
-    return entry?.kind === "plan" && entry.active === true && typeof entry.plan_set_id === "string";
-  }) as { plan_set_id: string } | undefined;
-  return plan?.plan_set_id ?? null;
-}
-
-/**
- * The plan set a request sealed, with its copies; `dossier` when it is the dossier's import set, whose plans without a
- * working copy count. A request without a sealed preparation reads the dossier's.
- */
-async function readRequestPlanSet(service: Service, tenantId: string, projectId: string, planSetId: string | null) {
-  const dossier = await readDossierPlanSet(service, tenantId, projectId);
-  if (!planSetId || planSetId === dossier?.id) return dossier ? { ...dossier, dossier: true } : null;
-  return { id: planSetId, files: await readPlanSetFiles(service, tenantId, planSetId), dossier: false };
-}
-
 /**
  * « Arrêter le reste du métré »: an operator who may launch on the affaire stops the plans of its running request not
  * read yet; the plans read stay, and the request ends on that (its requester is told when some plan was read).
@@ -337,6 +317,26 @@ export async function readAffaireTakeoffLaunchState(context: Context, projectId:
     },
     dossierChangedSinceAnalysis,
   };
+}
+
+/** The plan set a request sealed: that of the plans its sealed preparation reads (kept when its analysis is deleted). */
+export function sealedPlanSetId(snapshot: unknown) {
+  const sources = (snapshot as { preparation?: { sources?: unknown } } | null)?.preparation?.sources;
+  const plan = (Array.isArray(sources) ? sources : []).find((source) => {
+    const entry = source as { kind?: unknown; active?: unknown; plan_set_id?: unknown };
+    return entry?.kind === "plan" && entry.active === true && typeof entry.plan_set_id === "string";
+  }) as { plan_set_id: string } | undefined;
+  return plan?.plan_set_id ?? null;
+}
+
+/**
+ * The plan set a request sealed, with its copies; `dossier` when it is the dossier's import set, whose plans without a
+ * working copy count. A request without a sealed preparation reads the dossier's.
+ */
+async function readRequestPlanSet(service: Service, tenantId: string, projectId: string, planSetId: string | null) {
+  const dossier = await readDossierPlanSet(service, tenantId, projectId);
+  if (!planSetId || planSetId === dossier?.id) return dossier ? { ...dossier, dossier: true } : null;
+  return { id: planSetId, files: await readPlanSetFiles(service, tenantId, planSetId), dossier: false };
 }
 
 /**

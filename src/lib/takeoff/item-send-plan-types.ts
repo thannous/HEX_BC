@@ -5,6 +5,10 @@ import type {
 import type { ItemSendRuleAction, ItemSendRuleEffect, ItemSendRuleEffectKind } from "@/lib/takeoff/item-send-rules";
 import type { PosteQualifiers } from "@/lib/takeoff/poste-list";
 
+// The vocabulary of the send of one plan by item, its planner's input and output (item-send-plan.ts) and the write
+// plan, which the SQL writer checks key by key (migration 20261122205109_takeoff_item_send_writer.sql). The HTTP
+// request schemas of the preview and the confirmation are in item-send-contracts.ts.
+
 export const ITEM_SEND_BREAKDOWNS = ["together", "by_level", "by_building"] as const;
 export type ItemSendBreakdown = (typeof ITEM_SEND_BREAKDOWNS)[number];
 
