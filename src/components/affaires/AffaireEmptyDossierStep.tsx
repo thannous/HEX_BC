@@ -90,9 +90,6 @@ export function AffaireEmptyDossierStep({
       </header>
       <div className="journey-panel-body affaire-empty-dossier-body">
         <div className="affaire-empty-dossier-sources">
-          <p className="affaire-empty-dossier-lead">
-            Aucune pièce n’est obligatoire. Démarrez sur une page blanche ou ajoutez les documents disponibles pour préparer le brief.
-          </p>
           <button
             type="button"
             onClick={openUpload}
@@ -113,7 +110,6 @@ export function AffaireEmptyDossierStep({
             <HardDriveIcon className="size-5 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
             <p className="min-w-0 flex-1">
               <span className="affaire-empty-dossier-source">Depuis Google Drive</span>
-              <span className="block text-sm text-muted-foreground">Copie dans l&apos;affaire, provenance conservée</span>
             </p>
             <Button type="button" variant="outline" size="lg" onClick={() => openGoogleDriveImport(projectId)}>
               Choisir dans Drive
