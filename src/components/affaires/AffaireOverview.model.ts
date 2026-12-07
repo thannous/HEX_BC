@@ -134,6 +134,8 @@ export type OverviewReading = {
   phase: "none" | "waiting" | "held" | "running" | "stopped" | "done";
   /** The result's status once read (review_required or completed), for the review. */
   result: TakeoffVisibleJobStatus | null;
+  /** The analyses whose result a finished reading speaks of; none otherwise. */
+  jobs: readonly string[];
   /** What the reading says now, in a sentence; null when the step's own words say it. */
   message: string | null;
   startedAt: string | null;
@@ -147,7 +149,7 @@ export const readingStarted = (reading: OverviewReading) =>
 export function overviewReading(input: Pick<OverviewInput, "takeoffZone" | "plansSummary">): OverviewReading {
   const zone = input.takeoffZone;
   const request = zone?.request && zone.request.state !== "superseded" ? zone.request : null;
-  const none: OverviewReading = { phase: "none", result: null, message: null, startedAt: null, finishedAt: null };
+  const none: OverviewReading = { phase: "none", result: null, jobs: [], message: null, startedAt: null, finishedAt: null };
   // An analysis that runs outside the stored request speaks before it: a request closed earlier never ends the reading
   // nor points to its older result while another analysis of the affaire still reads the plans.
   const latestInFlight = zone?.latestJob && isTakeoffVisibleJobInFlight(zone.latestJob.status) ? zone.latestJob : null;
@@ -156,7 +158,7 @@ export function overviewReading(input: Pick<OverviewInput, "takeoffZone" | "plan
   }
   if (request) {
     const said = describeAffaireTakeoffRequest(request);
-    const base = { result: null, message: said.message ?? said.status, startedAt: request.createdAt, finishedAt: null };
+    const base = { result: null, jobs: [], message: said.message ?? said.status, startedAt: request.createdAt, finishedAt: null };
     if (request.state === "admitted" || request.jobs.some((job) => isTakeoffVisibleJobInFlight(job.status))) {
       return { ...base, message: said.message, phase: "running" };
     }
@@ -165,7 +167,7 @@ export function overviewReading(input: Pick<OverviewInput, "takeoffZone" | "plan
     }
     if (request.outcome === "success" || request.outcome === "partial") {
       return { phase: "done", result: request.jobs.some((job) => job.status === "review_required") ? "review_required" : "completed",
-        message: request.outcome === "partial" ? said.message : null, startedAt: request.createdAt, finishedAt: request.closedAt };
+        jobs: request.jobs.map((job) => job.id), message: request.outcome === "partial" ? said.message : null, startedAt: request.createdAt, finishedAt: request.closedAt };
     }
     return { ...base, phase: "stopped", finishedAt: request.closedAt };
   }
@@ -173,17 +175,27 @@ export function overviewReading(input: Pick<OverviewInput, "takeoffZone" | "plan
     const job = zone.latestJob;
     if (job && isTakeoffVisibleJobInFlight(job.status)) return { ...none, phase: "running", startedAt: job.createdAt };
     if (job?.status === "action_required") {
-      return { phase: "stopped", result: null, message: job.failure, startedAt: job.createdAt, finishedAt: job.finishedAt };
+      return { ...none, phase: "stopped", message: job.failure, startedAt: job.createdAt, finishedAt: job.finishedAt };
     }
     const read = job?.status === "completed" || job?.status === "review_required" ? job : zone.latestReview;
-    return read ? { phase: "done", result: read.status, message: null, startedAt: read.createdAt, finishedAt: read.finishedAt } : none;
+    return read ? { phase: "done", result: read.status, jobs: [read.id], message: null, startedAt: read.createdAt, finishedAt: read.finishedAt } : none;
   }
   const job = input.plansSummary?.latestJob ?? null;
   if (!job) return none;
   const startedAt = job.createdAt ?? null;
   if (isTakeoffVisibleJobInFlight(job.status)) return { ...none, phase: "running", startedAt };
   if (job.status === "action_required") return { ...none, phase: "stopped", message: input.plansSummary?.failureReasonLabel ?? null, startedAt };
-  return { ...none, phase: "done", result: job.status, startedAt };
+  return { ...none, phase: "done", result: job.status, jobs: [job.jobId], startedAt };
+}
+
+/**
+ * The plans' summary of a finished reading: the one whose latest analysis is among those the reading ended with, null
+ * otherwise. Only it says whether the result has gaps (the takeoff zone reads its analyses without their gaps): a summary
+ * read before an analysis that ended since speaks of an older result.
+ */
+export function readingSummary(reading: OverviewReading, plansSummary: AffaireHubPlansSummaryData | null) {
+  const latest = plansSummary?.latestJob;
+  return reading.phase === "done" && latest && reading.jobs.includes(latest.jobId) ? plansSummary : null;
 }
 
 function readingProgress(zone: AffaireTakeoffZoneData | null): StepProgress | undefined {
@@ -206,8 +218,11 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
   const brief = input.briefDraft;
   const planFileCount = input.plansSummary?.planFileCount ?? 0;
   const reading = overviewReading(input);
-  const exceptionCount = input.plansSummary?.exceptionCount ?? null;
-  const reviewPending = reading.phase === "done" && (reading.result === "review_required" || (exceptionCount ?? 0) > 0);
+  // Until the summary of the finished reading is read, its review is to do: never « sans écart » on an older result's figures.
+  const reviewed = readingSummary(reading, input.plansSummary);
+  const exceptionCount = reviewed?.exceptionCount ?? null;
+  const reviewPending = reading.phase === "done" && (!reviewed || reading.result === "review_required"
+    || reviewed.latestJob?.status === "review_required" || (exceptionCount ?? 0) > 0);
   const reviewDone = reading.phase === "done" && !reviewPending;
   const started = readingStarted(reading);
   const preparing = reading.phase === "waiting" || reading.phase === "held";
@@ -251,7 +266,7 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
 
   const progress = reading.phase === "running" ? readingProgress(takeoffZone) : undefined;
   const reviewHref = takeoffZone?.latestReview?.reviewHref ?? null;
-  const coverage = input.plansSummary?.coveragePercent ?? null;
+  const coverage = reviewed?.coveragePercent ?? null;
   const versionStatus = currentVersion ? VERSION_STATUS_WORDS[currentVersion.status] : null;
   const total = currentVersion && (currentVersion.totalHtCents !== 0 || input.lineCount > 0) ? formatEUR(currentVersion.totalHtCents) : null;
   // Without a version the step creates one: only for a member who may create an estimate.
@@ -293,7 +308,8 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
     }),
     step({
       id: "revue", title: "Revue des quantités", state: stateOf("revue", reviewDone),
-      detail: reviewPending ? exceptionCount ? `${plural(exceptionCount, "écart", "écarts")} à revoir` : "Écarts à revoir"
+      detail: reviewPending ? !reviewed ? "Lecture terminée, quantités à revoir"
+        : exceptionCount ? `${plural(exceptionCount, "écart", "écarts")} à revoir` : "Écarts à revoir"
         : reviewDone ? "Quantités proposées sans écart" : "Après la lecture des plans",
       value: coverage !== null && (reviewPending || reviewDone) ? `${coverage} % prouvés` : null,
       href: reviewHref,

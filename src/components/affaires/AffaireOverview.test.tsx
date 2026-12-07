@@ -499,8 +499,10 @@ describe("the plan reading, as the takeoff zone says it", () => {
     it("leaves the remise of a draft ready to send for the reading, then its review, when another analysis starts while the overview is open", async () => {
       const READ: Partial<Request> = { state: "closed", outcome: "success", closedAt: "2026-12-04T08:00:00.000Z",
         jobs: [job("completed", { finishedAt: "2026-12-04T08:00:00.000Z" })] };
+      // The page's summary describes that last analysis, read without a gap.
+      const summary = { ...OLD_SUMMARY, exceptionCount: 0, latestJob: { ...OLD_SUMMARY.latestJob, jobId: "job-completed" } };
       render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
-        <AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, plansSummary: OLD_SUMMARY, takeoffZone: live(READ), takeoffEnabled: true,
+        <AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, plansSummary: summary, takeoffZone: live(READ), takeoffEnabled: true,
           takeoffOnView: true, lineCount: 3, totalHtCents: 141_844 })} />
       </SWRConfig>);
       await advance(100);
@@ -528,6 +530,50 @@ describe("the plan reading, as the takeoff zone says it", () => {
       expect(currentStep()).toHaveTextContent("Revue des quantités");
       expect(within(card()).getByText("Étape 5 sur 7")).toBeVisible();
       expect(within(card()).getByText("Revoir les quantités")).toBeVisible();
+    });
+
+    // The zone reads its analyses without their gaps: an analysis that ends reads « completed », and only the plans'
+    // summary of that very analysis says whether its quantities have gaps.
+    it("never says the quantities are without gap for an analysis that ended while the overview was open, until its own summary says so", async () => {
+      const ENDED = job("completed", { id: "job-new", finishedAt: "2026-12-04T10:00:00.000Z", reviewHref: "/review-new" });
+      const ended = { ...zoneWith({ state: "closed", outcome: "success", closedAt: "2026-12-04T10:00:00.000Z",
+        units: { expected: 1, succeeded: 1, failed: 0, canceled: 0 }, jobs: [ENDED] }, { latestJob: ENDED, latestReview: ENDED }),
+      activityMarker: "m2" } as AffaireTakeoffZoneData;
+      // The summary the page was served with: an older analysis, read without a gap.
+      const summaryOf = (jobId: string, exceptionCount: number) => ({ ...PLANS, coveragePercent: 90, exceptionCount,
+        latestJob: { ...PLANS.latestJob, jobId, status: exceptionCount ? "review_required" as const : "completed" as const } });
+      const reloadPlansSummary = vi.fn();
+      const overview = (plansSummary: AffaireOverviewProps["plansSummary"]) => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+        <AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, plansSummary, takeoffZone: live(RUNNING), takeoffEnabled: true,
+          takeoffOnView: true, reloadPlansSummary })} />
+      </SWRConfig>;
+      const view = render(overview(summaryOf("job-1", 0)));
+      await advance(100);
+      expect(reloadPlansSummary).not.toHaveBeenCalled();
+
+      marker.value = "m2";
+      readZone.mockResolvedValue({ ok: true, data: ended });
+      await advance(10_000);
+      expect(steps()[3]).toHaveTextContent("Terminée le 4 déc.");
+      // The review is to do, its action shown, no count nor proof borrowed from the older analysis.
+      expect(currentStep()).toHaveTextContent("Revue des quantités");
+      expect(card()).not.toHaveTextContent("sans écart");
+      expect(card()).not.toHaveTextContent("prouvés");
+      expect(within(card()).getByRole("link", { name: "Revoir les quantités" })).toHaveAttribute("href", "/review-new");
+      // The summary is read again once, through the dossier's own read.
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(1);
+      await advance(60_000);
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(1);
+
+      // Its own summary arrives: it counts its gaps.
+      view.rerender(overview(summaryOf("job-new", 211)));
+      expect(currentStep()).toHaveTextContent("211 écarts à revoir");
+      expect(steps()[4]).toHaveTextContent("90 % prouvés");
+      // Without a gap, and only then, the review is done.
+      view.rerender(overview(summaryOf("job-new", 0)));
+      expect(steps()[4]).toHaveTextContent("Quantités proposées sans écart");
+      expect(steps().find(isCurrent)).not.toHaveTextContent("Revue des quantités");
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 
 import { useDirectionAlertDecision } from "@/components/direction/DirectionAlertDecision";
@@ -26,7 +26,8 @@ import {
   AffaireRemisePanel, JourneyAction, JourneyLink, JourneyStageContent, StageContent, StudyTools, type JourneyStageProps,
 } from "./AffaireJourneyPanel";
 import {
-  buildOverviewSteps, dossierDeadline, estimateHref, overviewReading, overviewStepsFact, type OverviewReading, type OverviewStep, type OverviewVersion,
+  buildOverviewSteps, dossierDeadline, estimateHref, overviewReading, overviewStepsFact, readingSummary,
+  type OverviewReading, type OverviewStep, type OverviewVersion,
 } from "./AffaireOverview.model";
 import {
   OverviewPiecesCard, OverviewPointsCard, OverviewTotalCard, registerPoints, registerSummaryListed, SectionLink,
@@ -49,6 +50,11 @@ export type AffaireOverviewProps = JourneyStageProps & {
    * out, the overview shows the server's zone alone.
    */
   takeoffOnView?: boolean;
+  /**
+   * Reads the plans' summary again, through the dossier's own read: asked once when the reading followed live ends with
+   * analyses the summary the page holds does not describe, since only that summary says whether their result has gaps.
+   */
+  reloadPlansSummary?: () => unknown;
   /** The current version's figures: its total, and its margin only where the page shows it (expert mode). */
   totalHtCents: number | null;
   marginPercent: number | null;
@@ -115,6 +121,21 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
 }
 
 /**
+ * A reading that ends while the overview is open, with analyses the plans' summary does not describe: the summary is read
+ * once, on that change only (never at the first render, whose summary the server read beside its zone), so the review
+ * says what the new result holds. Meanwhile the review step says it is to do, never « sans écart ».
+ */
+function useFinishedReadingSummary(reading: OverviewReading, described: boolean, reload: (() => unknown) | undefined) {
+  const unread = reading.phase === "done" && !described ? reading.jobs.join(" ") : null;
+  const seen = useRef(unread);
+  useEffect(() => {
+    if (unread === seen.current) return;
+    seen.current = unread;
+    if (unread !== null) reload?.();
+  }, [reload, unread]);
+}
+
+/**
  * The affaire's overview, as the validated board: three tabs. « Avancement » holds « Du plan au prix » (seven steps,
  * the current one with what it asks), the dossier's pieces, the current total and the points to handle; « Activité »
  * what happened on the affaire; « Versions » its estimate versions. The tab is in the address (`tab`).
@@ -137,6 +158,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
   };
   const steps = buildOverviewSteps(stepInput);
   const reading = overviewReading(stepInput);
+  useFinishedReadingSummary(reading, readingSummary(reading, props.plansSummary) !== null, props.reloadPlansSummary);
   const currentIndex = steps.findIndex((step) => step.state === "current" || step.state === "blocked");
 
   const alertDecision = useDirectionAlertDecision();

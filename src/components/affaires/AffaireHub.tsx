@@ -1338,7 +1338,7 @@ export function AffaireHub({
             <AffaireDirectionAlertsPanel alerts={directionSignals?.alerts ?? []} focusRequest={alertsFocusRequest} />
           </>) : journeyRequested ? (
             <AffaireOverview {...journeyProps} section={activeSection === "submission" ? "submission" : "overview"} tab={overviewTab} onTabChange={selectOverviewTab} onSelectSection={selectGuardedSection}
-              readOnlyReview={isReadOnlyReview} canCreateEstimate={canCreateEstimate} takeoffOnView={takeoffEnabled && liveDossier ? activeSection === "overview" : undefined}
+              readOnlyReview={isReadOnlyReview} canCreateEstimate={canCreateEstimate} takeoffOnView={takeoffEnabled && liveDossier ? activeSection === "overview" : undefined} reloadPlansSummary={dossier.reload}
               registerSummary={registerSummary ?? null} registerEntries={registerPage?.items ?? []} registerTimeline={registerTimeline ?? []}
               approvalJournal={approvalJournal ?? null} takeoffZone={takeoffZone} versionsCount={summary.versionsCount} acceptedVersionId={acceptedVersionId}
               totalHtCents={summary.currentVersion?.totalHtCents ?? null} marginPercent={isExpert ? summary.currentVersion?.marginPercent ?? null : null}
