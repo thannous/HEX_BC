@@ -36,6 +36,9 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
       locale,
     ).toEqual([]);
     for (const symbol of ["m", "mm", "mm (", "m²", "/h)"]) expect(dict[symbol], locale).toBe(symbol);
+    for (const token of ["{lignes}", "{désignation}", "{conditionnement}", "E", "I", "V", "F2"]) {
+      expect(dict[token], locale).toBe(token);
+    }
     if (locale === "en") {
       expect(dict["Sous-ouvrages"]).toBe("Subassemblies");
       expect(dict["Chargement…"]).toBe("Loading…");
@@ -91,6 +94,19 @@ it("translates announced loading labels while preserving dynamic dossier content
 it("keeps contact addresses, URLs and product names as written on a drawing", () => {
   const source = '<p>MergeOne<a href="mailto:plan@example.org">plan@example.org</a><input placeholder="a@example.org, b@example.org"/><code>https://example.org</code><span>https://example.org</span></p>';
   expect(inspect(source, "/src/components/Example.tsx")).toEqual({ code: source, messages: [] });
+});
+it("preserves executable template variables and physical key names in the components that display them", () => {
+  for (const [file, fixed] of [
+    ["material-requests/ConsultationTemplateEditor", ["{lignes}", "{désignation}", "{conditionnement}"]],
+    ["takeoff/review/TargetedReviewDecision", ["E", "V", "I", "F2"]],
+  ] as const) {
+    const name = path.resolve("src/components", file + ".tsx");
+    const { code, messages } = inspect(readFileSync(name, "utf8"), name);
+    for (const value of fixed) {
+      expect(messages).not.toContain(value);
+      expect(code).toContain(value.startsWith("{") ? JSON.stringify(value) : "<Key>" + value + "</Key>");
+    }
+  }
 });
 it("collects whole sentences with named quantities from server or client controls", () => {
   const { messages } = inspect(

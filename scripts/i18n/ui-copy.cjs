@@ -5,10 +5,12 @@ const { decodeHTMLStrict: decode } = require("entities");
 const attributes = new Set(["aria-label", "aria-description", "title", "alt", "placeholder"]);
 const shared = new Set(["Input", "Textarea", "NativeSelect", "Button"]);
 const skip = new Set(["textarea", "code", "pre", "script", "Script", "style", "title", "svg", "math"]);
-// Keep literal addresses and product identifiers usable when an interface language changes.
+// Template variables, physical key labels and product references must remain usable in every language.
 function isFixedReference(value) {
   return /^(?:[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+)(?:\s*[,;]\s*[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+)*$/u.test(value) ||
     /^https?:\/\/\S+$/iu.test(value) ||
+    /^\{[\p{L}_][\p{L}\p{M}\p{N}_]*\}$/u.test(value) ||
+    /^(?:[A-Z]|F(?:[1-9]|1\d|2[0-4]))$/u.test(value) ||
     /^[A-Z][A-Z0-9_-]*\d[A-Z0-9_-]*(?:;[^;\r\n]+){2,}$/u.test(value) ||
     /^(?:MergeOne|Dalux|GstarCAD|AutoCAD|Google Drive|ChatGPT|OpenAI|DPGF|CCTP|BPU \/ DQE|SIRET|CNIL|BBD2|IQR)$/u.test(value);
 }

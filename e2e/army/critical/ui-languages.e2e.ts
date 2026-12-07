@@ -79,6 +79,9 @@ armyTest(
     const placeholder = () =>
       browser.evaluate(() => document.querySelector<HTMLInputElement>("#profile-name")?.placeholder ?? null);
     await expect.poll(placeholder).toBe("Full name");
+    const templateHints = () => browser.evaluate(() =>
+      [...document.querySelectorAll("#message-consultation p[id$='-count']")].map((p) => p.textContent?.match(/\{[^}]+\}/gu) ?? []));
+    await expect.poll(templateHints).toEqual([["{lignes}"], ["{désignation}"]]);
     await app.open(`/dashboard/affaires/${ids.projectId}`);
     await expect(screen.getByRole("link", "Bid submission", { exact: true })).toBeVisible();
     await expect(screen.getByRole("link", "Purchasing", { exact: true })).toBeVisible();

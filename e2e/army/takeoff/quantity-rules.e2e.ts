@@ -314,10 +314,29 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
         .toMatchObject({ is_excluded: true, quantity: ZONE_PLANS.zones[zone].length_m });
       await recordEvidence(ui.army, `TKR02-unselected-${zone}`, { item: alternatives[zone],
         screenshot: await ui.app.screenshot(`takeoff-unselected-overlap-${zone}`) });
+      if (zone === "Z2") {
+        await browser.evaluate(() => localStorage.setItem("mergeone.ui.language", "en"));
+        await browser.reload();
+        await expect.poll(() => browser.evaluate(() => document.documentElement.lang)).toBe("en");
+        const keyHints = () => browser.evaluate(() =>
+          [...document.querySelectorAll("[role='toolbar'] button[aria-keyshortcuts]")].map((button) =>
+            [button.getAttribute("aria-keyshortcuts"), button.querySelector("kbd")?.textContent]));
+        await expect.poll(keyHints).toEqual([["E", "E"], ["F2", "F2"], ["I", "I"], ["V", "V"]]);
+      }
       const included = ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobs[zone]}/items`);
-      await candidate.getByRole("button", /^Inclure/).click();
+      if (zone === "Z2") {
+        await screen.getByRole("listbox").focus();
+        await browser.keyboard.press("i");
+      } else {
+        await candidate.getByRole("button", /^Inclure/).click();
+      }
       expect((await included).status).toBe(200);
       expect((await readItems(ui, jobs[zone])).find(item => item.id === alternatives[zone].id)?.is_excluded).toBe(false);
+      if (zone === "Z2") {
+        await browser.evaluate(() => localStorage.setItem("mergeone.ui.language", "fr"));
+        await browser.reload();
+        await expect.poll(() => browser.evaluate(() => document.documentElement.lang)).toBe("fr");
+      }
     }
 
     // Recover an interrupted computation through the UI without changing a business quantity.
