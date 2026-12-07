@@ -277,7 +277,8 @@ export async function createRegister(c: Case) {
     await c.screen.getByLabel("Texte", { exact: true }).fill(entry.text);
     await c.screen.getByRole("button", "Ajouter au registre", { exact: true }).tap();
     await expect(c.screen.getByLabel("Texte", { exact: true })).toBeHidden();
-    await expect(c.screen.getByText(entry.text, { exact: true })).toBeVisible();
+    // The register lists the point (the overview, read first and kept behind it, names it too).
+    await expect(c.screen.getByTestId("register-entry").filter({ hasText: entry.text })).toBeVisible();
   }
   const client = await ordinaryClient(c);
   const result = await client.from("affaire_register_entries").select("id,kind,code,text,status,scope_type,scope_id,version_id,origin_kind,is_active").eq("tenant_id", c.fixture.owner.tenantId).eq("project_id", c.scenario.projectId).order("kind");
