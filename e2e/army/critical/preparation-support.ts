@@ -52,7 +52,9 @@ export async function confirmPreparationStep(page: Container, title: Preparation
 
 export async function validateTakeoffPreparation(page: Container) {
   const navigation = page.getByRole("navigation", "Étapes de préparation du métré", { exact: true });
-  if (!(await navigation.isVisible())) await page.getByRole("button", "Options du métré", { exact: true }).click();
+  const options = page.getByRole("button", "Options du métré", { exact: true });
+  await expect.poll(async () => await navigation.isVisible() || await options.isVisible(), { timeout: 30_000 }).toBe(true);
+  if (!(await navigation.isVisible())) await options.click();
   for (const title of ["Mes documents", "Ce que je veux mesurer", "Points à préciser", "Vérifier et lancer"] as const) {
     await confirmPreparationStep(page, title);
   }

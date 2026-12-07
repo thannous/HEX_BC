@@ -128,10 +128,10 @@ describe("Paid takeoff request settings", () => {
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=estimate`);
     await takeoffZone(ui).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
+    await validateTakeoffPreparation(dialog);
     await showOverride(dialog);
     expect(await ui.browser.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     const launch = dialog.getByRole("button", "Lancer le métré", { exact: true });
-    await validateTakeoffPreparation(dialog);
     await launch.scrollIntoView();
     const screenshot = await app.screenshot("paidmetre01-lancement-375");
     const before = (await providerReads()).length;

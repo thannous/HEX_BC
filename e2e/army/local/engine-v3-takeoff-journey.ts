@@ -5,7 +5,7 @@ import { expect } from "e2e";
 import { ownEstimate, recordEvidence, type ArmyState } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
 import { createPlanSet, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "../critical/plans-support";
-import { fillTakeoffPreparation, LAUNCH_TAKEOFF, openAdvancedSettings, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
+import { confirmPreparationStep, fillTakeoffPreparation, LAUNCH_TAKEOFF, openAdvancedSettings, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
 import { querySql } from "./calculation-gate-support";
 import { callServerAction, captureScreen, confirmTakeoffPreparationViaAction, seedLegacyAffaire, createV3Version,
   openPolicy3, policySnapshot, seedSupplyLine, serverActionId, storedVersions, TAKEOFF_V3_REASON, versionInsertsLogged, type Ui,
@@ -95,6 +95,7 @@ export async function verifyV3TakeoffCreation(ui: Ui, army: ArmyState, owner: V3
       await expect(dialog.getByText(new RegExp(`^Le fichier téléversé « ${escapedCsvName} » est indisponible dans le dossier[.]`))).toBeVisible();
       await dialog.getByRole("button", /Mes documents$/).click();
       await dialog.getByLabel(`Utiliser ${csvName}`, { exact: true }).uncheck();
+      await confirmPreparationStep(dialog, "Mes documents");
       await saveTakeoffPreparation({ ...ui, army });
       const preparationRevision = async () => {
         const [row] = await querySql(`select revision from public.takeoff_preparations where project_id='${anchor.projectId}' and tenant_id='${owner.tenantId}' and current_user='postgres';`);

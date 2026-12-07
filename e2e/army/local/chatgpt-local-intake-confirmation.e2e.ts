@@ -368,7 +368,7 @@ if (!existsSync(liveProbePath)) test("AUTO04 a confirmation from a dialog shown 
       await showTakeoffPreparation({ screen });
       await openPreparationStep(manual, "Mes documents");
       await manual.getByRole("checkbox", /plan-toiture\.pdf/).check();
-      await openPreparationStep(manual, "Vérifier et lancer");
+      await validateTakeoffPreparation(manual);
       const action = await serverActionId("relaunchTakeoffAction", actionManifest());
       const url = `**/dashboard/affaires/${ids.projectId}*`;
       await browser.route(url, async route => {
@@ -384,7 +384,7 @@ if (!existsSync(liveProbePath)) test("AUTO04 a confirmation from a dialog shown 
     await showTakeoffPreparation({ screen });
     await openPreparationStep(manual, "Mes documents");
     await manual.getByRole("checkbox", /plan\.pdf/).check();
-    await openPreparationStep(manual, "Vérifier et lancer");
+    await validateTakeoffPreparation(manual);
     await launch.click();
     const discard = manual.getByRole("button", "Le mettre de côté", { exact: true });
     await expect(discard).toBeVisible(DEV_SERVER_WORK);
