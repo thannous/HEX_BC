@@ -11,6 +11,10 @@ if (armyDevServer && !/^[a-z0-9-]{1,64}$/.test(armyDevServer)) throw new Error("
 const nextConfig: NextConfig = {
   // Keep development resources available on this machine and explicitly configured domains.
   ...(process.env.NODE_ENV === "development" ? { allowedDevOrigins: resolveDevelopmentOrigins() } : {}),
+  // `next dev`'s badge sits in a corner of the screen, and every corner of the shell holds a control (the fold of the
+  // left columns and the wordmark bottom-left, the bottom bar's « Menu » under 64rem, page actions at the top). Errors
+  // still open Next's overlay; only the idle badge goes.
+  devIndicators: false,
   experimental: {
     // The journey owns this dist directory. Turbopack can evict compiled modules here under memory pressure.
     ...(armyDevServer ? { turbopackFileSystemCacheForDev: true, turbopackMemoryEviction: "auto" as const } : {}),

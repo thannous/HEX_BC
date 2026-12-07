@@ -19,7 +19,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 import { applyWorkspaceRules } from "./workspace-css.test-utils";
 
-// A fictional affaire's plan, in a shell reduced to what steps aside: a header and a status bar.
+// A fictional affaire's plan, in a shell reduced to what steps aside: the rail (a banner) and a status bar.
 function Shell({ children }: Readonly<{ children: React.ReactNode }>) {
   const host = usePageAloneHost();
   return (
@@ -227,7 +227,7 @@ describe("Plan seul", () => {
     const user = userEvent.setup();
     // The dashboard's assistant, reduced to its entry: the frame gives it a room beside the toolbar.
     const dock = {
-      register: () => () => undefined, workbookControls: null, workbookActive: false, setHeaderTarget: () => undefined,
+      register: () => () => undefined, workbookControls: null, workbookActive: false, setShellTarget: () => undefined,
       setWorkbookStatus: () => undefined, openWorkbook: () => undefined, setWorkspacePlace: () => undefined,
       setWorkspaceEntry: (room: HTMLElement | null) => {
         if (!room || room.firstChild) return;

@@ -31,6 +31,10 @@ type AffairePersistedProjectDetailsProps = {
   stage?: JourneyStageLabel;
   /** One muted line under the compact heading's title: the version and its state. */
   headingContext?: React.ReactNode;
+  /** The compact heading's meta line leaves the client out (« Affaire · reference »): the affaire's column names it. */
+  metaWithoutClient?: boolean;
+  /** The page's own actions, after « Modifier la fiche », which then stays quiet (a ghost button). */
+  headingActions?: React.ReactNode;
 };
 
 /** « Affaire · reference · client »: the meta line of an affaire's pages, with what the fiche holds. */
@@ -73,6 +77,8 @@ export function AffairePersistedProjectDetails({
   compact = false,
   stage,
   headingContext,
+  metaWithoutClient = false,
+  headingActions,
 }: Readonly<AffairePersistedProjectDetailsProps>) {
   const toast = useToast();
   const [isPending, startTransition] = useTransition();
@@ -210,15 +216,16 @@ export function AffairePersistedProjectDetails({
   return (
     <>
       <JourneyPageHeader
-        meta={affaireMetaLine(savedValues)}
+        meta={affaireMetaLine(metaWithoutClient ? { ...savedValues, clientName: "" } : savedValues)}
         title={savedValues.projectName}
         stage={stage}
         context={headingContext}
-        actions={
-          <Button className={mode === "edit" ? "invisible" : undefined} variant="outline" size="lg" onClick={() => setMode("edit")}>
+        actions={<>
+          <Button className={mode === "edit" ? "invisible" : undefined} variant={headingActions ? "ghost" : "outline"} size="lg" onClick={() => setMode("edit")}>
             <Pencil aria-hidden="true" />Modifier la fiche
           </Button>
-        }
+          {headingActions}
+        </>}
       />
       {mode === "edit" && (editPortalTarget ? createPortal(card, editPortalTarget) : card)}
     </>

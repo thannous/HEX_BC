@@ -55,12 +55,15 @@ export function useRememberedAffaireCriticalCount(projectId: string | null) {
   );
 }
 
+/** The way back from any affaire page, as the board's affaire column shows it: the same at every address. */
+export const AFFAIRE_BACK = { label: "Toutes les affaires", href: "/dashboard/affaires" } as const;
+
 /**
  * The affaire's navigation for the shell: its sections, then « Achats ». Built by the hub (with its section switch and
  * the critical count), by the affaire's layout (with the names) and by the shell from the address alone before either
  * has run, so the three agree item for item.
  */
-export function affairePageNavigation({ route, showTakeoff, title, subtitle, pending, criticalCount, onSelect, onPurchasing }: {
+export function affairePageNavigation({ route, showTakeoff, title, subtitle, pending, criticalCount, documentCount, versionNumber, onSelect, onPurchasing }: {
   route: AffaireNavigationRoute;
   showTakeoff: boolean;
   title?: string;
@@ -68,6 +71,9 @@ export function affairePageNavigation({ route, showTakeoff, title, subtitle, pen
   pending?: boolean;
   /** Unknown (undefined) shows and announces no count, as zero does. */
   criticalCount?: number;
+  /** The dossier's pieces and the current version, from what the hub already read; unknown shows nothing. */
+  documentCount?: number;
+  versionNumber?: number | null;
   onSelect?: (section: AffaireWorkbenchSection) => void;
   /** A plain click on « Achats »; returning false lets the link navigate. */
   onPurchasing?: () => boolean | void;
@@ -77,6 +83,8 @@ export function affairePageNavigation({ route, showTakeoff, title, subtitle, pen
     label: AFFAIRE_NAVIGATION_LABEL,
     title,
     subtitle,
+    back: AFFAIRE_BACK,
+    subject: true,
     pending,
     scope: affaireNavigationScope(projectId, route.onHub),
     icon: <FolderOpen aria-hidden="true" strokeWidth={1.75} />,
@@ -89,6 +97,9 @@ export function affairePageNavigation({ route, showTakeoff, title, subtitle, pen
         current: currentIsPage && current === id,
         active: current === id,
         ...(id === "register" && criticalCount !== undefined && criticalCount > 0 ? { count: criticalCount, countLabel: criticalCountLabel(criticalCount) } : {}),
+        ...(id === "dossier" && documentCount !== undefined && documentCount > 0
+          ? { meta: String(documentCount), metaLabel: `${documentCount} pièce${documentCount > 1 ? "s" : ""}` } : {}),
+        ...(id === "estimate" && versionNumber ? { meta: `V${versionNumber}`, metaLabel: `Version ${versionNumber}` } : {}),
         onSelect: onSelect ? () => onSelect(id) : undefined,
       })),
       {
@@ -97,6 +108,7 @@ export function affairePageNavigation({ route, showTakeoff, title, subtitle, pen
         icon: <AFFAIRE_PURCHASING.icon aria-hidden="true" strokeWidth={1.75} />,
         href: affairePurchasingHref(projectId),
         description: AFFAIRE_PURCHASING.description,
+        separated: true,
         current: currentIsPage && current === AFFAIRE_PURCHASING.id,
         active: current === AFFAIRE_PURCHASING.id,
         onSelect: onPurchasing,
@@ -149,9 +161,10 @@ function useMemberShowsTakeoff(route: AffaireNavigationRoute | null) {
 }
 
 /**
- * The row of sections on an affaire page other than the hub, the same as the hub's, for wherever the shell's sidebar
- * is not shown. The takeoff page and its review workspaces keep the plan viewer's whole height
- * (`isPlanViewerRoute`): their sections stay behind the sidebar's toggle and in the menu.
+ * The row of sections on an affaire page other than the hub, the same as the hub's, for screens under 64rem (from
+ * there the affaire's column in the shell holds them). The takeoff page and its review workspaces keep the plan viewer's whole height
+ * (`isPlanViewerRoute`): from 64rem the shell's left columns start folded there and one press of « Colonnes de gauche »
+ * shows the sections in the affaire's column; under 64rem they are in the bottom bar's « Menu ».
  */
 function AffairePagesSectionRow({ navigation, onHub }: { navigation: PageNavigation | null; onHub: boolean }) {
   const pathname = usePathname();
@@ -184,7 +197,7 @@ export function AffairePageNavigation({ projectId, project }: { projectId: strin
   const navigation = useMemo<PageNavigation | null>(() => {
     if (!route) return null;
     if (!project) {
-      return { label: AFFAIRE_NAVIGATION_LABEL, title: "Affaire indisponible", scope: affaireNavigationScope(route.projectId, false), items: [] };
+      return { label: AFFAIRE_NAVIGATION_LABEL, title: "Affaire indisponible", back: AFFAIRE_BACK, scope: affaireNavigationScope(route.projectId, false), items: [] };
     }
     return affairePageNavigation({ route, showTakeoff, title: project.name, subtitle: project.clientName, criticalCount });
   }, [criticalCount, project, route, showTakeoff]);

@@ -856,10 +856,14 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   </>;
 
   const linesCount = job && !pricingPending ? visible.length : null;
-  const ownFrame = (canvas: string | null, withLines: boolean) => (
+  // `withWork` false: the frame a level C review shows while the reading's frame loads. Its lines and its decision wait
+  // for that frame rather than mount twice: what was begun in the loading frame (the unit's dialog, a quantity being
+  // typed, the focus) would vanish when the reading's frame took over.
+  const ownFrame = (canvas: string | null, withWork: boolean) => (
     <TargetedReviewWorkspace panels={panels} strip={strip} notice={notice} linesCount={linesCount} endResize={endResize}
-      lines={withLines ? lines : <p className="m-0 text-sm text-muted-foreground">Chargement des lignes…</p>}
-      coverage={coverage} coverageCount={coverageCount} decision={decision} canvas={canvas} />
+      lines={withWork ? lines : <p className="m-0 text-sm text-muted-foreground">Chargement des lignes…</p>}
+      coverage={coverage} coverageCount={coverageCount} canvas={canvas}
+      decision={withWork ? decision : <p className="m-0 text-sm text-muted-foreground">Chargement de la décision…</p>} />
   );
 
   return (
@@ -867,7 +871,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
       {/* The line the arrows reach, said wherever the focus is: never inside « Décision », which a sheet may fold. */}
       <p role="status" className="sr-only">{lineAnnouncement}</p>
       {level === "C" ? (
-        // The lines wait for the reading's frame rather than mount twice: the keys and the address follow one list.
+        // The lines and the decision wait for the reading's frame rather than mount twice: the keys and the address
+        // follow one list, and a dialog or an entry opened on the decision is never lost to the frame's arrival.
         <Suspense fallback={ownFrame("Chargement de la lecture vectorielle…", false)}>
           <TakeoffVectorViewer key={jobId} jobId={jobId} planSetId={job?.plan_set_id ?? null} focusItemIds={focusIds} attestedPlan={!versionId}
             editDeductions={!readOnly} initialSurfaceId={searchParams.get("surface")}

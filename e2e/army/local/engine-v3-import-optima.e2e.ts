@@ -341,13 +341,12 @@ async function expectLargeDownloads(ui: Ui, army: ArmyState, projectId: string, 
 
   await ui.app.open(`/dashboard/affaires/${projectId}?view=overview`);
   // The server HTML shows the journey before React handles it, and its panel (a lazy chunk) hydrates after the
-  // rest of the hub: a press on « Étude » is lost until then, and the stage would never open.
+  // rest of the hub: a press on « Préparer le PDF » is lost until then.
   await waitForHydration(ui.browser);
-  const study = ui.screen.getByRole("button", "2. Étude", { exact: true });
-  await study.tap();
-  await expect(study).toHaveAttribute("aria-expanded", "true");
-  await expect(ui.screen.getByText(/^1900 lignes dans la version courante/)).toBeVisible();
-  await ui.screen.getByRole("button", "3. Remise", { exact: true }).tap();
+  // The chiffrage step says the version's lines; the remise is the current step, its documents under it.
+  const steps = ui.screen.getByRole("region", "Du plan au prix", { exact: true });
+  await expect(steps.getByText(/, 1900 lignes$/)).toBeVisible();
+  await expect(steps.getByRole("link", "7. Remise", { exact: true })).toHaveAttribute("aria-current", "step");
   await ui.screen.getByRole("button", "Préparer le PDF", { exact: true }).tap();
   const generate = ui.screen.getByRole("button", "Générer et télécharger", { exact: true });
   await expect(generate).toBeEnabled({ timeout: 30_000 });

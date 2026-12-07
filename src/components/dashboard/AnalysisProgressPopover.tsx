@@ -12,7 +12,8 @@ import styles from "../DashboardShell.module.css";
 
 const LABEL = "Suivi des analyses";
 
-export default function AnalysisProgressPopover({ affaires, hasUnread, active, isReading, open, unavailable, pageCursor, nextCursor, onPageChange, onOpenChange, onSeen }: {
+export default function AnalysisProgressPopover({ side = "bottom", affaires, hasUnread, active, isReading, open, unavailable, pageCursor, nextCursor, onPageChange, onOpenChange, onSeen }: {
+  side?: "top" | "right" | "bottom";
   affaires: AnalysisProgress["affaires"];
   hasUnread: boolean;
   active: boolean;
@@ -77,11 +78,13 @@ export default function AnalysisProgressPopover({ affaires, hasUnread, active, i
       >
         {isReading ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
           : <BellIcon aria-hidden="true" />}
+        {/* Shown beside the bell when the shell's rail opens to its full form. */}
+        <span className={styles.railLabel}>{LABEL}</span>
         {hasUnread && <span id={unreadDescription} className={styles.unread}>
           <span className="sr-only">Résultats d’analyse non consultés</span>
         </span>}
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={8} className="no-print w-[min(24rem,calc(100vw-1rem))] border border-border p-4">
+      <PopoverContent side={side} align="end" sideOffset={8} className="no-print w-[min(24rem,calc(100vw-1rem))] border border-border p-4">
         <PopoverTitle className="px-2 text-base font-semibold">{LABEL}</PopoverTitle>
         {affaires.length > 0 ? (
           <ul ref={list} key={pageCursor} className="max-h-[min(60dvh,30rem)] space-y-4 overflow-y-auto">

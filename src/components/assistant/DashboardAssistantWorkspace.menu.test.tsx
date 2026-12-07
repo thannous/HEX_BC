@@ -20,7 +20,7 @@ vi.mock("@/app/dashboard/_actions/assistant", () => ({
 
 // The shell's header, where the assistant puts its own toggle.
 function Header() {
-  return <div ref={useDashboardAssistant()?.setHeaderTarget} />;
+  return <div ref={useDashboardAssistant()?.setShellTarget} />;
 }
 
 it("closes only the affaire's conversations menu on Escape, then folds the assistant on a second Escape", async () => {

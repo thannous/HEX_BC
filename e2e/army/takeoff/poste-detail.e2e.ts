@@ -181,6 +181,8 @@ describe("Détail du poste", () => {
       await expect(showInterface).not.toHaveAttribute("aria-pressed");
       await expect(evidence).toHaveCount(0);
       await expect(postesPanel).toHaveCount(0);
+      // The shell steps aside: its fold (the rail starts folded on the métrés page) and its status band with it.
+      await expect(screen.getByRole("button", "Colonnes de gauche", { exact: true })).toHaveCount(0);
       await expect(screen.getByRole("banner", "MergeOne", { exact: true })).toHaveCount(0);
       await expect(screen.getByRole("toolbar").first()).toBeVisible();
       await expect.poll(async () => (await planRegion.boundingBox())!.width).toBeGreaterThan(framed!.width);
@@ -190,7 +192,7 @@ describe("Détail du poste", () => {
       await expect(planOnly).toBeVisible();
       await expect(postesPanel).toHaveAttribute("aria-expanded", "false");
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
-      await expect(screen.getByRole("banner", "MergeOne", { exact: true })).toBeVisible();
+      await expect(screen.getByRole("button", "Colonnes de gauche", { exact: true })).toBeVisible();
       await expect.poll(async () => (await planRegion.boundingBox())!.width).toBe(framed!.width);
       await postesPanel.click();
       await expect(list).toBeVisible();

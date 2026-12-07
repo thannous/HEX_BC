@@ -42,22 +42,17 @@ async function readHub(ui: Ui, projectId: string) {
   // fresh start, or the journey and its manual path), « Chiffrage » the cards.
   await ui.app.open(`/dashboard/affaires/${projectId}?view=overview`);
   await ui.browser.reload();
-  // One render decides the layout: the journey (full hub) or the manual path of the upload card. The
+  // One render decides the layout: the steps « Du plan au prix » (full hub) or the manual path of the upload card. The
   // intake region is no signal: in the fresh start it is rendered empty, hence hidden.
-  const study = ui.screen.getByRole("button", "2. Étude", { exact: true });
+  const steps = ui.screen.getByRole("region", "Du plan au prix", { exact: true });
   const manual = ui.screen.getByRole("link", "Continuer en manuel", { exact: true });
-  await expect.poll(async () => (await study.isVisible()) || (await manual.isVisible()), { timeout: 60_000 }).toBe(true);
-  // The server HTML shows the journey before React handles it, and its panel (a lazy chunk) hydrates after the
-  // rest of the hub: a press on « Étude » is lost until then, and the read would see a stage that never opened.
+  await expect.poll(async () => (await steps.isVisible()) || (await manual.isVisible()), { timeout: 60_000 }).toBe(true);
   await waitForHydration(ui.browser);
-  if (await study.count()) {
-    if (await study.getAttribute("aria-expanded") !== "true") await study.click();
-    await expect(study).toHaveAttribute("aria-expanded", "true");
-  }
+  // The full hub's manual path is its head's « Ouvrir le chiffrage »: the current version, whatever the step.
   const entry = await ui.browser.evaluate(() => {
     const text = (node: Element | null | undefined) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
     const manualLink = Array.from(document.querySelectorAll("main a"))
-      .find((node) => node.getClientRects().length > 0 && ["Continuer en manuel", "Reprendre le devis"].includes(text(node)));
+      .find((node) => node.getClientRects().length > 0 && ["Continuer en manuel", "Ouvrir le chiffrage"].includes(text(node)));
     return {
       newAffaire: text(document.querySelector("main")).includes("Étape 1 sur 6 · Dossier"),
       manualVersionId: manualLink?.getAttribute("href")?.match(/\/estimates\/([0-9a-f-]{36})\//i)?.[1] ?? null,
@@ -73,12 +68,17 @@ async function readHub(ui: Ui, projectId: string) {
     await expect(link).toHaveAttribute("aria-current", "page");
   };
   /** The cards of these titles shown now, each once (« ×n » when shown twice, so the exact expectation fails). The
-   *  overview's pilotage and the workbench's opening of an empty view title themselves like a card: neither answers. */
+   *  overview's « Avancement » (its own « Points à traiter ») and the workbench's opening of an empty view title
+   *  themselves like a card: neither answers. */
   const shownCards = (titles: string[]) => titles.flatMap((title) => {
     const text = (node: Element | null | undefined) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
     const notACard = ["Suivi du dossier", "Préparation de la remise"];
+    const inOverview = (node: Element) => {
+      const panel = node.closest("[role='tabpanel']");
+      return text(panel && document.getElementById(panel.getAttribute("aria-labelledby") ?? "")) === "Avancement";
+    };
     const count = Array.from(document.querySelectorAll("h2")).filter((node) => text(node) === title && node.checkVisibility()
-      && node.id !== "affaire-pilotage-points" && !notACard.includes(node.closest("section")?.getAttribute("aria-label") ?? "")).length;
+      && !inOverview(node) && !notACard.includes(node.closest("section")?.getAttribute("aria-label") ?? "")).length;
     return count === 0 ? [] : count === 1 ? [title] : [`${title} ×${count}`];
   });
   await openView("Chiffrage");

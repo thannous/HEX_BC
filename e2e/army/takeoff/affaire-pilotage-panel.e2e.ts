@@ -590,18 +590,17 @@ async function seedSelectedSupplierPrice(input: {
   return { supplierId, productId, supplierPriceId };
 }
 
+// The overview's « Avancement »: the steps from the plan to the price, the total, the points to handle and the pieces.
 async function expectPilotageSection(page: Page) {
   await page
-    .getByRole("heading", { name: "Pilotage de l'affaire" })
+    .getByRole("heading", { name: "Du plan au prix" })
     .waitFor({ state: "visible", timeout: 30_000 });
-  const pilotageSection = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Pilotage de l'affaire" }) });
+  const pilotageSection = page.getByRole("tabpanel", { name: "Avancement", exact: true });
   await expect(pilotageSection).toBeVisible();
   return pilotageSection;
 }
 
-// The workbench shows one domain at a time: the journey and its stages are in « Vue d’ensemble ».
+// The workbench shows one domain at a time: the journey and its steps are in « Vue d’ensemble ».
 async function openAffaireHub(page: Page, projectId: string) {
   const hubUrl = `/dashboard/affaires/${projectId}?view=overview`;
 
@@ -686,10 +685,14 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
 
     let pilotageSection = await openAffaireHub(page, projectId);
 
-    await expect(pilotageSection).toContainText("1 point critique à arbitrer");
+    // Each open point of the register is its own item, the blocking one first, counted as the affaire's column counts it.
+    const points = pilotageSection.getByRole("region", { name: "Points à traiter", exact: true });
+    await expect(points.getByText("1 point critique", { exact: true })).toBeVisible();
+    const criticalPoint = points.getByRole("listitem").filter({ hasText: "Clarifier le perimetre exact avec le client" });
+    await expect(criticalPoint.getByText("Bloquant", { exact: true })).toBeVisible();
     await expect(pilotageSection.getByRole("link", { name: "Consulter le brief" })).toBeVisible();
     await expect(
-      pilotageSection.getByRole("link", { name: "Ouvrir le registre" })
+      criticalPoint.getByRole("link", { name: "Dans le registre" })
     ).toHaveAttribute(
       "href",
       `/dashboard/affaires/${projectId}?registerStatus=open&registerSeverity=critical&registerFocus=${criticalEntryId}#register`
@@ -703,13 +706,12 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     await expect(page.locator("#brief")).toBeVisible();
 
     pilotageSection = await openAffaireHub(page, projectId);
-    await clickWithin(pilotageSection, "link", "Ouvrir le registre");
+    await clickWithin(pilotageSection.getByRole("listitem").filter({ hasText: "Clarifier le perimetre exact avec le client" }), "link", "Dans le registre");
     await expect(
       page.locator("#register").getByText("Clarifier le perimetre exact avec le client", { exact: true }).first()
     ).toBeVisible();
 
     pilotageSection = await openAffaireHub(page, projectId);
-    if (await pilotageSection.getByRole("button", { name: /Étude/ }).getAttribute("aria-expanded") !== "true") await pilotageSection.getByRole("button", { name: /Étude/ }).click();
     await expect(pilotageSection).toContainText("1 écart majeur sur les métrés");
     await clickWithin(pilotageSection, "link", "Revoir les exceptions");
     await expect(page.browser).toHaveURL(
@@ -879,7 +881,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
 
     await page.goto(`/dashboard/affaires/${projectId}?view=overview`, { waitUntil: "domcontentloaded" });
 
-    if (await page.getByRole("button", { name: /Étude/ }).getAttribute("aria-expanded") !== "true") await page.getByRole("button", { name: /Étude/ }).click();
+    // The study's tools stay folded under the steps, whatever the step.
     await page.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
     await expect(page.getByText("Prochaine étape")).toBeVisible();
     await expect(page.getByText("Reprise par l’ancien parcours")).toHaveCount(0);

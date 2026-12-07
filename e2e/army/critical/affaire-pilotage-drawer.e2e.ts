@@ -56,7 +56,7 @@ test("Parcours opens its real documents in a right drawer and preserves classifi
   const href = `/dashboard/affaires/${projectId}?view=overview`;
   await page.goto(href);
   await waitForHydration(page.browser);
-  await expect(page.getByRole("heading", { name: "Pilotage de l'affaire", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Du plan au prix", exact: true })).toBeVisible();
   await expect(page.getByText("Finish line", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Préparer l'envoi", exact: true })).toHaveCount(0);
   await expect(page.getByText("Préparation des achats", { exact: true })).toHaveCount(0);

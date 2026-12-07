@@ -13,7 +13,7 @@ function Shell({ children, onRender }: Readonly<{ children: ReactNode; onRender?
   return (
     <>
       <main><PageStatusProvider value={host.channel}>{children}</PageStatusProvider></main>
-      <AppStatusBar tenantName="Atelier Démo" appVersion="1.0.0" appBuildId={null} onShowShortcuts={() => {}} status={host.status} />
+      <AppStatusBar appVersion="1.0.0" appBuildId={null} onShowShortcuts={() => {}} status={host.status} />
     </>
   );
 }
@@ -32,10 +32,10 @@ function sentence() {
 }
 
 describe("the facts of the document on screen in the status bar", () => {
-  it("says them after the organisation, in reading order, as one sentence naming the document", () => {
+  it("says them after the product's name and the trail, in reading order, as one sentence naming the document", () => {
     render(<Shell><Status status={{ sheet: "P-201", scale: "1/50", format: "A3", page: pagePosition(2, 2) }} /></Shell>);
 
-    expect(within(bar()).getByText("Atelier Démo")).toBeInTheDocument();
+    expect(within(bar()).getByText("MergeOne")).toBeInTheDocument();
     expect(sentence()).toBe("Document affiché : P-201, 1/50, A3, p. 2/2");
     // The middle dots are drawn, not read.
     for (const dot of within(bar()).getAllByText("·")) expect(dot).toHaveAttribute("aria-hidden", "true");
@@ -85,7 +85,7 @@ describe("the facts of the document on screen in the status bar", () => {
     expect(sentence()).toBe("Document affiché : P-202");
     rerender(<Shell>{null}</Shell>);
     expect(within(bar()).queryByText(/Document affiché/)).not.toBeInTheDocument();
-    expect(within(bar()).getByText("Atelier Démo")).toBeInTheDocument();
+    expect(within(bar()).getByText("MergeOne")).toBeInTheDocument();
   });
 
   it("shows the deepest page's facts, then its parent's once it leaves", () => {

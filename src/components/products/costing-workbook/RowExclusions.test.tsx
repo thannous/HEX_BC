@@ -19,7 +19,7 @@ it("clears the selected proposal when the assistant prepares a different criteri
   const setWorkbookStatus = vi.fn<(status: WorkbookStatus | null) => void>();
   const workbookControls = document.createElement("div");
   render(<AssistantDockContext.Provider value={{
-    register: vi.fn(), setHeaderTarget: vi.fn(), setWorkspacePlace: vi.fn(), setWorkspaceEntry: vi.fn(), setWorkbookStatus, workbookControls, workbookActive: true, openWorkbook: vi.fn(),
+    register: vi.fn(), setShellTarget: vi.fn(), setWorkspacePlace: vi.fn(), setWorkspaceEntry: vi.fn(), setWorkbookStatus, workbookControls, workbookActive: true, openWorkbook: vi.fn(),
   }}>
     <div ref={(node) => { if (node) node.appendChild(workbookControls); }} />
     <RowExclusions rows={rows} originalRows={rows} inspection={inspectCostingWorkbookColumns(rows)} disabled={false} onApply={vi.fn()} />

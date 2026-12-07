@@ -19,7 +19,7 @@ vi.mock("@/app/dashboard/_actions/assistant", () => ({
 
 // The shell's header, where the assistant puts its own button.
 function Header() {
-  return <div ref={useDashboardAssistant()?.setHeaderTarget} />;
+  return <div ref={useDashboardAssistant()?.setShellTarget} />;
 }
 
 /** How a tool frame folds the assistant when one of its sheets opens (Workspace, under 64rem). */

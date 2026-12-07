@@ -11,6 +11,7 @@ import { waitForHydration } from "../critical/hydration-support";
 import { ownedEstimateContext } from "./calculation-gate-support";
 import { signUpDedicatedOwner } from "./dedicated-owner";
 import type { V3Owner } from "./engine-v3-persistence-support";
+import { showLeftColumns } from "../shell-columns-support";
 
 // Lot 2, sous-lot 2.6 : préalables et lectures du parcours engine-v3-editor
 // (docs/testing/estimate-engine-v3-2.6.md §9). Les préalables reprennent ceux de V3P01
@@ -186,6 +187,8 @@ export async function seedLines(ui: Ui, army: ArmyState, draft: V3Draft, label: 
 }
 
 async function withAccount<T>(ui: Ui, action: (account: Locator) => Promise<T>) {
+  // The account is in the rail, which the editor starts folded from 64rem.
+  await showLeftColumns(ui.screen);
   const trigger = ui.screen.getByRole("button", /^Compte de /);
   await trigger.click();
   const account = ui.screen.getByRole("dialog").filter({

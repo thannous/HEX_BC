@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { ChevronLeft } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
 
@@ -36,22 +37,31 @@ export function spaceNavigation(group: NavGroup, pathname: string): PageNavigati
 }
 
 /**
- * The sidebar: a header box naming what the list belongs to (a space, or the page's subject), then its items, each
- * with its mark, its name and one line saying what it holds. Every sidebar, a space's or a page's, has this look.
+ * The sidebar: what the list belongs to, then its items. A space's sidebar names the space in a header box, and each
+ * item shows its mark, its name and one line saying what it holds. A subject's (an affaire, `subject`) follows the
+ * board: the way back to its list, its name and client as plain text, then its sections as plain rows, each with its
+ * icon and, where the page knows it, a figure at its end; their descriptions are read out, not shown.
  */
 export function AppSidebar({ navigation, tenantName }: {
   navigation: PageNavigation;
   tenantName: string | null;
 }) {
   const baseId = useId();
+  const subject = navigation.subject === true;
   return (
-    <div id={APP_SIDEBAR_ID} className={cn("no-print", styles.sidebar)}>
-      {/* The header names; the rail already switches spaces, so this box repeats no link. Until the page knows its
-          subject the lines keep their room, so nothing moves when the names arrive. */}
-      <div className={styles.sidebarHeader}>
-        <span className={styles.mark} aria-hidden="true">{navigation.icon}</span>
+    <div id={APP_SIDEBAR_ID} className={cn("no-print", styles.sidebar)} data-subject={subject || undefined}>
+      {navigation.back ? (
+        <Link href={navigation.back.href} prefetch={false} className={styles.sidebarBack}>
+          <ChevronLeft aria-hidden="true" strokeWidth={1.75} />
+          {navigation.back.label}
+        </Link>
+      ) : null}
+      {/* The header names; the rail already switches spaces, so it repeats no link. Until the page knows its subject
+          the lines keep their room, so nothing moves when the names arrive. */}
+      <div className={subject ? styles.subjectHeader : styles.sidebarHeader}>
+        {subject ? null : <span className={styles.mark} aria-hidden="true">{navigation.icon}</span>}
         <span className={styles.itemText} aria-busy={navigation.pending || undefined}>
-          <span className={cn(styles.itemLabel, navigation.pending && styles.pendingLine)}>
+          <span className={cn(subject ? styles.subjectTitle : styles.itemLabel, navigation.pending && styles.pendingLine)}>
             {navigation.pending ? "\u00a0" : navigation.title ?? navigation.label}
           </span>
           <span className={cn(styles.itemDescription, navigation.pending && styles.pendingLine)}>
@@ -62,23 +72,25 @@ export function AppSidebar({ navigation, tenantName }: {
 
       <nav aria-label={navigation.label} className={styles.sidebarNav}>
         <ul className={styles.sidebarList}>
-          {navigation.items.map(item => <SidebarItem key={item.id} item={item} baseId={baseId} />)}
+          {navigation.items.map(item => <SidebarItem key={item.id} item={item} baseId={baseId} subject={subject} />)}
         </ul>
       </nav>
     </div>
   );
 }
 
-function SidebarItem({ item, baseId }: { item: PageNavigationItem; baseId: string }) {
+function SidebarItem({ item, baseId, subject }: { item: PageNavigationItem; baseId: string; subject: boolean }) {
   const key = item.id.replace(/[^a-z0-9]+/giu, "-");
   const descriptionId = item.description ? `${baseId}-${key}-description` : null;
   const countId = item.count ? `${baseId}-${key}-count` : null;
-  const describedBy = [countId, descriptionId].filter(Boolean).join(" ") || undefined;
+  const metaId = item.meta ? `${baseId}-${key}-meta` : null;
+  const describedBy = [countId, metaId, descriptionId].filter(Boolean).join(" ") || undefined;
   return (
     // The link holds the item's name only, so its accessible name is its visible text; the line under it describes
     // it. The link's area stretches over the whole row, which stays one target.
-    <li className={styles.sidebarItem} data-active={(item.active ?? item.current) || undefined}>
-      <span className={styles.mark} aria-hidden="true">{item.icon}</span>
+    <li className={cn(styles.sidebarItem, subject && styles.subjectItem)} data-active={(item.active ?? item.current) || undefined}
+      data-separated={item.separated || undefined}>
+      <span className={subject ? styles.subjectMark : styles.mark} aria-hidden="true">{item.icon}</span>
       <span className={styles.itemText}>
         <Link
           href={item.href}
@@ -91,7 +103,9 @@ function SidebarItem({ item, baseId }: { item: PageNavigationItem; baseId: strin
         >
           {item.label}
         </Link>
-        {item.description ? <span id={descriptionId!} className={styles.itemDescription}>{item.description}</span> : null}
+        {item.description ? (
+          <span id={descriptionId!} className={styles.itemDescription} hidden={subject}>{item.description}</span>
+        ) : null}
       </span>
       {item.count ? (
         <>
@@ -99,13 +113,19 @@ function SidebarItem({ item, baseId }: { item: PageNavigationItem; baseId: strin
           <span id={countId!} hidden>{item.countLabel ?? String(item.count)}</span>
         </>
       ) : null}
+      {item.meta ? (
+        <>
+          <span className={styles.itemMeta} aria-hidden="true">{item.meta}</span>
+          <span id={metaId!} hidden>{item.metaLabel ?? item.meta}</span>
+        </>
+      ) : null}
     </li>
   );
 }
 
 /**
- * The page's navigation as the first group of the compact menu, where the sidebar folds under 64rem. Its current item
- * is the only one marked in the menu, as in the sidebar.
+ * The page's navigation as the first group of the « Menu », where the sidebar folds under 64rem: its way back first,
+ * then its items. Its current item is the only one marked in the menu, as in the sidebar.
  */
 export function PageNavigationMenuGroup({ navigation, onClose, onSwitched }: {
   navigation: PageNavigation;
@@ -117,6 +137,13 @@ export function PageNavigationMenuGroup({ navigation, onClose, onSwitched }: {
   const baseId = useId();
   return (
     <div role="group" aria-labelledby={`${baseId}-title`} className={styles.menuGroup}>
+      {navigation.back ? (
+        <Link href={navigation.back.href} prefetch={false} className={cn(buttonVariants({ variant: "ghost" }), styles.menuItem)}
+          onClick={() => onClose(false)}>
+          <ChevronLeft aria-hidden="true" strokeWidth={1.75} />
+          <span>{navigation.back.label}</span>
+        </Link>
+      ) : null}
       <p id={`${baseId}-title`} className="px-4 font-semibold wrap-anywhere">
         {navigation.pending ? navigation.label : navigation.title ?? navigation.label}
       </p>

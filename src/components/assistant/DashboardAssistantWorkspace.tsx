@@ -117,7 +117,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const hydrated = useIsHydrated();
   const [workbookStatus, setWorkbookStatus] = useState<WorkbookStatus | null>(null);
   const [workbookControls, setWorkbookControls] = useState<HTMLDivElement | null>(null);
-  const [headerTarget, setHeaderTarget] = useState<HTMLDivElement | null>(null);
+  const [shellTarget, setShellTarget] = useState<HTMLDivElement | null>(null);
   // A tool screen's places: over its canvas for the dock, beside its toolbar for the entry (Workspace).
   const [workspacePlace, setWorkspacePlace] = useState<HTMLElement | null>(null);
   const [workspaceEntry, setWorkspaceEntry] = useState<HTMLElement | null>(null);
@@ -133,7 +133,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const shownOpen = useRef(open);
   useEffect(() => { shownOpen.current = open; }, [open]);
   const answered = useCallback(() => { if (!shownOpen.current) setAnswerWaiting(true); }, []);
-  // Where the focus goes back when the assistant folds: the control that opened it, the header's by default.
+  // Where the focus goes back when the assistant folds: the control that opened it, the rail's by default.
   const opener = useRef<HTMLButtonElement | null>(null);
   const location = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -426,7 +426,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const docked = canShow && workspacePlace !== null && laidOn === workspacePlace;
   // Over a page rather than a frame's place: the panel floats at the page's bottom (a sheet under 64rem).
   const floating = canShow && !docked;
-  // A tool route owns the window's height and never scrolls: no pill there, and no room; the header's button opens the
+  // A tool route owns the window's height and never scrolls: no pill there, and no room; the rail's button opens the
   // assistant until a frame offers it a place.
   const overPage = floating && !isToolWorkspaceRoute(pathname);
   const floatingParts = useMemo(() => [pillRoom, location], []);
@@ -442,8 +442,8 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
 
   function collapse() {
     setOpen(false);
-    // The control that opened it, else the header's; whichever is not on screen (the header in « Plan seul », the
-    // tool screen's entry under 64rem) gives way to the other, so the focus never falls to the page.
+    // The control that opened it, else the rail's; whichever is not on screen (the rail in « Plan seul », the tool
+    // screen's entry under 64rem) gives way to the other, so the focus never falls to the page.
     requestAnimationFrame(() => [opener.current, trigger.current, entry.current, pill.current].find(onScreen)?.focus({ preventScroll: true }));
   }
 
@@ -464,7 +464,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     focusComposer();
   }
 
-  /** The header's button and the tool screen's entry: the focus comes back to the one used, once the assistant folds. */
+  /** The rail's button and the tool screen's entry: the focus comes back to the one used, once the assistant folds. */
   function toggleFrom(control: HTMLButtonElement | null) {
     if (open) {
       opener.current = control;
@@ -544,13 +544,13 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   };
   const fold = useCallback(() => foldLatest.current(), []);
   const dock = useMemo(() => ({
-    register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, setHeaderTarget, setWorkbookStatus,
+    register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, setShellTarget, setWorkbookStatus,
     setWorkspacePlace, setWorkspaceEntry, workbookControls, workbookActive, openWorkbook, subscribeOpen, isOpen, fold,
   }), [register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, workbookControls, workbookActive,
     openWorkbook, subscribeOpen, isOpen, fold]);
   const workbookUpdate = workbookStatus?.running ? "Analyse en cours" : workbookStatus?.result ? "Analyse terminée" : null;
-  // What the header's dot says, each in its own words: an answer waits, the workbook's analysis runs or ended.
-  const headerStatus = [answerWaiting ? ASSISTANT_ANSWER_WAITING : null, workbookUpdate].filter((status) => status !== null);
+  // What the rail's dot says, each in its own words: an answer waits, the workbook's analysis runs or ended.
+  const railStatus = [answerWaiting ? ASSISTANT_ANSWER_WAITING : null, workbookUpdate].filter((status) => status !== null);
   // The shortcut's hint shows once the platform is known: never « Ctrl J » first on a Mac.
   const shortcut = hydrated ? isMac ? "⌘ J" : "Ctrl J" : null;
   const keyShortcuts = isMac ? "Meta+J" : "Control+J";
@@ -561,7 +561,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       {activeWorkflow?.workflow.kind === "cctp" ? (
         <AssistantCctpReview key={activeWorkflow.id} owner={{ userId, tenantId }} workflow={activeWorkflow.workflow} onClose={closeWorkflow} />
       ) : null}
-      {canShow && headerTarget ? createPortal(
+      {canShow && shellTarget ? createPortal(
         <Button
           ref={trigger}
           type="button"
@@ -571,21 +571,23 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
           aria-controls="mergeone-assistant"
           aria-label="Assistant MergeOne"
           aria-keyshortcuts={keyShortcuts}
-          aria-describedby={headerStatus.length ? "mergeone-assistant-status" : undefined}
-          title={["Assistant MergeOne", ...headerStatus].join(" · ")}
+          aria-describedby={railStatus.length ? "mergeone-assistant-status" : undefined}
+          title={["Assistant MergeOne", ...railStatus].join(" · ")}
           data-testid="assistant-toggle"
           onClick={() => toggleFrom(trigger.current)}
           className={shellStyles.action}
         >
-          {/* A quiet action of the header, as its neighbours: the name and the statuses are read, a dot shows them. */}
+          {/* A quiet action of the rail, as its neighbours: the name and the statuses are read, a dot shows them; the
+              rail's full form shows its label. */}
           <Sparkles aria-hidden="true" />
-          {headerStatus.length ? (
+          <span className={shellStyles.railLabel}>Assistant MergeOne</span>
+          {railStatus.length ? (
             <span className={shellStyles.unread}>
-              <span id="mergeone-assistant-status" className="sr-only">{headerStatus.join(" · ")}</span>
+              <span id="mergeone-assistant-status" className="sr-only">{railStatus.join(" · ")}</span>
             </span>
           ) : null}
         </Button>,
-        headerTarget,
+        shellTarget,
       ) : null}
       {canShow && workspaceEntry ? createPortal(
         <AssistantEntry open={open} shortcut={shortcut} keyShortcuts={keyShortcuts} waiting={answerWaiting} buttonRef={entry}
@@ -605,16 +607,16 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
         className={cn("no-print pointer-events-none fixed z-(--z-assistant)", docked
           // Over the tool screen's canvas: the place's width and position, growing up from its bottom edge.
           ? "left-(--assistant-dock-left) top-(--assistant-dock-bottom) w-(--assistant-dock-inline-size) -translate-y-full"
-          // Over a page: a sheet along the bottom edge under 64rem, above the keyboard; from 64rem at the bottom centre
-          // of the page, above its bottom band.
-          : "inset-x-0 bottom-(--assistant-keyboard-inset,0px) lg:start-(--shell-inline-start) lg:end-(--shell-gutter) lg:bottom-[calc(max(var(--shell-bottom-offset),var(--assistant-band-top,0px))+var(--space-2))] lg:px-2")}>
+          // Over a page: a sheet above the bottom bar under 64rem, or above the keyboard when it rises higher, the bar
+          // left in reach to fold it; from 64rem at the bottom centre of the page, above its bottom band.
+          : "inset-x-0 bottom-[max(var(--assistant-keyboard-inset,0px),var(--shell-bottom-offset))] lg:start-(--shell-inline-start) lg:end-(--shell-gutter) lg:bottom-[calc(max(var(--shell-bottom-offset),var(--assistant-band-top,0px))+var(--space-2))] lg:px-2")}>
         <div className="pointer-events-auto mx-auto w-full lg:max-w-(--assistant-panel-max-inline-size)">
           {/* The atelier's floating panel: paper, hairline, radius 16 and the medium shadow. It never runs past its
               room: the conversation scrolls inside it. */}
           <section ref={panel} id="mergeone-assistant" aria-label="Assistant MergeOne" tabIndex={-1}
             className={cn("flex flex-col overflow-y-auto overscroll-contain rounded-card border border-(--workbook-composer-border) bg-(--workbook-composer-surface) text-sm leading-reading text-(--workbook-composer-text) shadow-md",
               docked ? "max-h-(--assistant-dock-max-block-size)"
-                : "max-h-[calc(100dvh-var(--shell-bar-height)-var(--assistant-keyboard-inset,0px))] max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 max-lg:pb-[env(safe-area-inset-bottom)] lg:max-h-[calc(100dvh-var(--shell-bar-height)-max(var(--shell-bottom-offset),var(--assistant-band-top,0px))-2*var(--space-2))]")}
+                : "max-h-[calc(100dvh-max(var(--assistant-keyboard-inset,0px),var(--shell-bottom-offset)))] max-lg:rounded-b-none max-lg:border-x-0 max-lg:border-b-0 lg:max-h-[calc(100dvh-var(--shell-gutter)-max(var(--shell-bottom-offset),var(--assistant-band-top,0px))-2*var(--space-2))]")}
             // Escape in a popup of the panel (the conversations menu, « Réglages IA ») is the popup's: from inside it, through the
             // portal, or from its trigger while it is open.
             onKeyDown={(event) => {

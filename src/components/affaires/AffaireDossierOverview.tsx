@@ -25,7 +25,7 @@ import { SupplierDocumentsHint } from "./SupplierDocumentsHint";
 const VISIBLE_PIECES = 8;
 
 /** A piece's state as the table says it: its sign and its word. */
-const PIECE_STATES: Record<ReturnType<typeof dossierDocumentState>, { sign: StateSignKind; label: string }> = {
+export const PIECE_STATES: Record<ReturnType<typeof dossierDocumentState>, { sign: StateSignKind; label: string }> = {
   awaiting_launch: { sign: "manual", label: AFFAIRE_INTAKE_AWAITING_LAUNCH_LABEL },
   review: { sign: "proposed", label: "À vérifier" },
   valid: { sign: "validated", label: "Validé" },

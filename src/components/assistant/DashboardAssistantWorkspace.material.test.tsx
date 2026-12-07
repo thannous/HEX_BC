@@ -85,7 +85,7 @@ afterEach(() => {
 
 function Page() {
   const dock = useDashboardAssistant();
-  return <div ref={dock?.setHeaderTarget} />;
+  return <div ref={dock?.setShellTarget} />;
 }
 
 it("keeps the member's corrections when the chatbox folds and reopens, and refuses a second dictation while the draft is open", async () => {

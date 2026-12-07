@@ -18,11 +18,11 @@ Une grille de zones couvre le canvas, `--workspace-inset` pour marge et écart. 
 
 ## Coquille
 
-Dès 64rem, l'écran publie dans la barre d'état les faits du document : `usePageStatus({ sheet, scale, format, page, activity })`. Le plus profond gagne.
+Pas d'en-tête : dès 64rem, la barre d'état porte le fil d'Ariane puis les faits publiés : `usePageStatus({ sheet, scale, format, page, activity })`. Le plus profond gagne.
 
 Avec l'assistant, le cadre offre dès 64rem une entrée près de la barre d'outils et, au-dessus, une place où il flotte (feuille sous 64rem).
 
-« Plan seul » (près de la barre d'outils, ou M hors saisie) ne laisse, coquille comprise, que plan, barre, bandeau, alertes et entrée de l'assistant ; tout revient intact. Du `notice` reste ce qui avertit : une note à ton, un bandeau `warns`, une alerte. Éteint à chaque montage ; `planOnly={false}` sans plan.
+« Plan seul » (près de la barre d'outils, ou M hors saisie) ne laisse, coquille comprise, que plan, barre, bandeau, alertes et entrée de l'assistant. Du `notice` reste ce qui avertit : une note à ton, un bandeau `warns`, une alerte. Éteint à chaque montage ; `planOnly={false}` sans plan.
 
 ## Clavier
 
@@ -46,6 +46,6 @@ La zone libre se lit avec `workspaceFreeArea` ou `useWorkspaceFreeArea(ref)`, qu
 
 ## Adopter l'espace sur un écran
 
-1. Inscrire la route dans `TOOL_WORKSPACE_ROUTE_PATTERNS` (`src/lib/navigation/dashboard-navigation-mode.ts`) : toute la hauteur entre les barres.
+1. Inscrire la route dans `TOOL_WORKSPACE_ROUTE_PATTERNS` (`src/lib/navigation/dashboard-navigation-mode.ts`) : toute la hauteur que laisse la coquille.
 2. Rendre `<Workspace canvasLabel="Plan" canvas={…} … />` avec les seuls emplacements utiles.
 3. Garder dans le canvas ce qui suit le pointeur et le zoom ; ce qui se règle ou se consulte va dans un panneau.
