@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 import { expect, it } from "vitest";
 
 it("reads only granted files and round-trips the paired screen over real MCP stdio", async () => {
@@ -65,16 +66,22 @@ it("reads only granted files and round-trips the paired screen over real MCP std
       .poll(async () => readFile(join(pair.directory, "mergeone-owner.json"), "utf8").catch(() => ""))
       .toContain(client);
     await claim("bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb");
+    const replyFile = join(pair.directory, "mergeone-reply.json");
+    await writeFile(replyFile, "");
     const pending = call("mergeone_page_tools");
     const path = join(pair.directory, "mergeone-request.json");
     await expect.poll(async () => readFile(path, "utf8").catch(() => "")).toContain("list");
     const request = JSON.parse(await readFile(path, "utf8"));
     expect(request.client).toBe(client);
+    // The browser still holds the first write open across the desktop reader's polling interval.
+    expect(await Promise.race([pending.then(() => "settled"), delay(300, "pending")])).toBe("pending");
     await writeFile(
-      join(pair.directory, "mergeone-reply.json"),
+      replyFile,
       JSON.stringify({ id: request.id, session: manifest.session, client, result: [{ name: "mesures" }] }),
     );
     expect(JSON.parse((await pending).result.content[0].text)).toEqual([{ name: "mesures" }]);
+    await writeFile(replyFile, "invalid json");
+    expect((await call("mergeone_page_tools")).result.isError).toBe(true);
     expect(JSON.parse(await readFile(join(pair.directory, "mergeone-owner.json"), "utf8")).client).toBe(
       client,
     );

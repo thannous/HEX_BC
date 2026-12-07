@@ -12,12 +12,15 @@ import { z } from "zod";
 const { values } = parseArgs({ options: { file: { type: "string", multiple: true, default: [] } } });
 const files = values.file;
 const MAX_REPLY = 2_000_000;
-async function jsonFile(path, limit) {
+async function jsonFile(path, limit, { allowUnpublished = false } = {}) {
   const file = await open(path, "r");
   try {
     const stat = await file.stat();
     if (!stat.isFile() || stat.size > limit) throw new Error("Fichier trop volumineux ou illisible.");
-    return JSON.parse(await file.readFile("utf8"));
+    const text = await file.readFile("utf8");
+    // The browser creates the first reply's handle before its writable stream publishes on close.
+    if (allowUnpublished && text.length === 0) return null;
+    return JSON.parse(text);
   } finally {
     await file.close();
   }
@@ -115,7 +118,7 @@ async function exchange(message, signal) {
   while (Date.now() < deadline) {
     signal?.throwIfAborted();
     try {
-      const reply = await jsonFile(join(p.directory, "mergeone-reply.json"), MAX_REPLY);
+      const reply = await jsonFile(join(p.directory, "mergeone-reply.json"), MAX_REPLY, { allowUnpublished: true });
       if (reply?.id === id && reply.session === p.session && reply.client === p.client) {
         if (typeof reply.error === "string") throw new Error(reply.error);
         return reply.result;
