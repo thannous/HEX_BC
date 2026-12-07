@@ -7,6 +7,7 @@ import { expect } from "e2e";
 
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import { apiRequest, armyTest, createEstimateViaWizard, readEstimate, recordEvidence } from "../critical/fixtures";
+import { waitForHydration } from "../critical/hydration-support";
 import { readPlanFiles, readPlanSets } from "../critical/plans-support";
 import { localClient } from "./native-ui";
 
@@ -36,6 +37,8 @@ armyTest("INT01 real dossier upload survives unavailable AI and manual classific
   // An empty dossier's overview: its pieces' step in small, the dossier's upload (and its messages) beside it.
   await app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
   await expect(screen.getByRole("region", "Du plan au prix", { exact: true }).getByRole("heading", "Ajouter les pièces", { exact: true })).toBeVisible();
+  // The upload's input reads its files only once React handles it: an earlier choice is lost.
+  await waitForHydration(browser);
   const upload = browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first();
   await upload.setInputFiles(empty);
   await expect(screen.getByText('"vide.csv" est vide.', { exact: true })).toBeVisible();
