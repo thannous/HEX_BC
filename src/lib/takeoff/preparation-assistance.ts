@@ -17,6 +17,7 @@ export type TakeoffPreparationProposal = {
   field: z.infer<typeof preparationProposalFieldSchema>;
   values: string[];
   source_document_ids: string[];
+  origin?: "instruction";
   explanation: string;
   status: "proposed";
 };
@@ -80,7 +81,8 @@ export function applyTakeoffPreparationProposal(
   preparation: TakeoffPreparation,
   proposal: TakeoffPreparationProposal,
 ): TakeoffPreparation {
-  if (!proposal.source_document_ids.length || proposal.source_document_ids.some((id) =>
+  const fromInstruction = proposal.origin === "instruction" && proposal.field === "scope.exclusions";
+  if ((!fromInstruction && !proposal.source_document_ids.length) || proposal.source_document_ids.some((id) =>
     !preparation.sources.some((source) => source.document_id === id))) return preparation;
   const values = [...new Set(proposal.values.map((value) => value.trim()).filter(Boolean))];
   if (!values.length) return preparation;
@@ -95,9 +97,11 @@ export function applyTakeoffPreparationProposal(
   }
   if (preparation.scope.confirmed) return preparation;
   const key = proposal.field.slice("scope.".length) as Exclude<keyof TakeoffPreparation["scope"], "confirmed">;
-  return takeoffPreparationSchema.parse({ ...preparation, scope: {
-    ...preparation.scope, [key]: [...new Set([...(preparation.scope[key] ?? []), ...values])],
-  } });
+  const existing = preparation.scope[key] ?? [];
+  const additions = values.filter((value) => !existing.some((entry) => entry.toLocaleLowerCase("fr-FR") === value.toLocaleLowerCase("fr-FR")));
+  if (additions.length === 0) return preparation;
+  const scope = takeoffPreparationSchema.shape.scope.safeParse({ ...preparation.scope, [key]: [...existing, ...additions] });
+  return scope.success ? { ...preparation, scope: scope.data } : preparation;
 }
 
 /**
