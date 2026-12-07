@@ -1,6 +1,6 @@
 "use client";
 
-import { PlusIcon, SearchIcon } from "lucide-react";
+import { MenuIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
@@ -249,22 +249,22 @@ export function AppRail({
             <span className={styles.wordmark}>MergeOne</span>
             <span className="sr-only"> — Accueil</span>
           </Link>
-          {/* From 64rem the « M » opens the full menu; « Accueil » is the first of the spaces. One name whatever its state,
+          {/* From 64rem the menu button opens the full menu; « Accueil » is the first of the spaces. One name whatever its state,
               holding the wordmark it shows open; aria-expanded says the state. */}
           <Button
             variant="ghost"
-            className={cn(styles.action, styles.brand, styles.wideOnly)}
+            className={cn(styles.action, styles.wideOnly)}
             aria-expanded={expanded}
             aria-controls={APP_RAIL_MENU_ID}
             aria-label="Menu MergeOne"
             onClick={() => {
               cancel();
-              // Resting on the « M » opens the menu before the click lands: that click pins it rather than closing it.
+              // Resting on the menu button opens the menu before the click lands: that click pins it rather than closing it.
               // Pinned, it no longer closes when the mouse leaves; a second press closes it.
               setOpened(opened === "pointer" ? "press" : expanded ? null : "press");
             }}
           >
-            <span className={styles.brandMark} aria-hidden="true">M</span>
+            <MenuIcon strokeWidth={1.75} aria-hidden="true" />
             <span className={cn(styles.railLabel, styles.wordmark)} aria-hidden="true">MergeOne</span>
           </Button>
         </div>
