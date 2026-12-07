@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   PlanReadingReference, planReadingObjective, planReadingPreparation, planReadingReferenceNames, planReadingReferenceSources,
-  planReadingReservationReach, planReadingReservations, planReadingRole,
+  planReadingReservationReach, planReadingReservations, planReadingRole, type PlanReadingReferenceContent,
 } from "@/lib/takeoff/plan-reading-inputs";
 import { takeoffPreparationSourceSchema, type TakeoffPreparationUnknown } from "@/lib/takeoff/preparation";
 import { confirmedPreparationFixture } from "@/lib/takeoff/preparation.test-utils";
@@ -64,9 +64,9 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
       .toEqual({ reference: null, without: "text", withheld: 0, unreadPages: 0 });
   });
 
-  // A line break between an allowance and its percentage: the passage before is the last one read whole, whatever
-  // stands between them (an empty line, a line not read whole).
-  it("withholds a passage that prints a percentage when the last one read before it ends on an allowance", () => {
+  // A line break between an allowance and its percentage: an empty line between them does not hide it, and a line not
+  // read whole may hold the allowance's word.
+  it("withholds a passage that prints a percentage when the last one read before it ends on an allowance or was not read whole", () => {
     const text = (passages: (string | null)[]) => {
       const admission = PlanReadingReference.admit(CCTP, { passages });
       return { withheld: admission?.withheld, text: admission?.reference && Buffer.from(admission.reference.file.data, "base64").toString("utf8") };
@@ -75,6 +75,78 @@ describe("the rule of what a reading of plans receives (M653-02)", () => {
       .toEqual({ withheld: 2, text: "Pose sur colliers.\nMise en œuvre brasée." });
     expect(text(["Compter des chutes de", null, "5 % sur les tubes.", "Pente de 2 % vers le collecteur."]))
       .toEqual({ withheld: 1, text: "Compter des chutes de\nPente de 2 % vers le collecteur." });
+    // A line not read whole may itself have ended on the allowance's word: the percentage after it is withheld.
+    expect(text(["Pose sur colliers.", null, "  ", "10 % pour les coupes.", "Pente de 2 % vers le collecteur."]))
+      .toEqual({ withheld: 1, text: "Pose sur colliers.\nPente de 2 % vers le collecteur." });
+  });
+
+  // TI-780: a line of a page the member did not retain is read beside the passages it meets, never sent nor counted.
+  it("reads a line outside what the member retained only as the neighbour of the passages it meets", () => {
+    const text = (passages: PlanReadingReferenceContent["passages"]) => {
+      const admission = PlanReadingReference.admit(CCTP, { passages });
+      return { withheld: admission?.withheld, unreadPages: admission?.unreadPages,
+        text: admission?.reference && Buffer.from(admission.reference.file.data, "base64").toString("utf8") };
+    };
+    const cut = ["Pose sur colliers.", "Tube cuivre Ø 22 x 35"];
+    expect(text([...cut, { outside: "m en vide sanitaire." }]))
+      .toEqual({ withheld: 1, unreadPages: 0, text: "Pose sur colliers." });
+    expect(text([...cut, { outside: "Mise en œuvre brasée." }]))
+      .toEqual({ withheld: 0, unreadPages: 0, text: "Pose sur colliers.\nTube cuivre Ø 22 x 35" });
+    // A page beyond that gives no line read whole: its continuation is unknown.
+    expect(text([...cut, { outside: null }])).toEqual({ withheld: 1, unreadPages: 0, text: "Pose sur colliers." });
+    // The edge of the document: nothing follows.
+    expect(text([...cut, { outside: "" }, "m en vide sanitaire."]))
+      .toEqual({ withheld: 0, unreadPages: 0, text: "Pose sur colliers.\nTube cuivre Ø 22 x 35\nm en vide sanitaire." });
+
+    const allowance = ["10 % pour les coupes.", "Pose sur colliers."];
+    expect(text([{ outside: "Prévoir une surlongueur de" }, ...allowance]))
+      .toEqual({ withheld: 1, unreadPages: 0, text: "Pose sur colliers." });
+    // A page before that gives no line read whole may have ended on the allowance's word: its percentage is withheld.
+    // At an edge, nothing precedes. The allowance's own line is withheld either way.
+    expect(text([{ outside: null }, ...allowance])).toEqual({ withheld: 1, unreadPages: 0, text: "Pose sur colliers." });
+    expect(text(["Pose sur colliers.", { outside: "Mise en œuvre brasée." }, { outside: null }, ...allowance]))
+      .toEqual({ withheld: 1, unreadPages: 0, text: "Pose sur colliers.\nPose sur colliers." });
+    expect(text(["Prévoir une surlongueur de", { outside: null }, ...allowance]))
+      .toEqual({ withheld: 2, unreadPages: 0, text: "Pose sur colliers." });
+    expect(text(["Prévoir une surlongueur de", { outside: "" }, ...allowance]))
+      .toEqual({ withheld: 1, unreadPages: 0, text: allowance.join("\n") });
+
+    // Lines outside alone: no text to attach, nothing withheld.
+    expect(PlanReadingReference.admit(CCTP, { passages: [{ outside: "Pose en apparent." }, { outside: null }] }))
+      .toEqual({ reference: null, without: "text", withheld: 0, unreadPages: 0 });
+  });
+
+  // TI-785: a running header or footer stands between the two halves of a line a page break cut. The rule reads each
+  // passage both beside it and past it: reading past it can only withhold more.
+  it("reads a passage both beside running headers and footers and past them", () => {
+    const text = (passages: PlanReadingReferenceContent["passages"]) => {
+      const admission = PlanReadingReference.admit(CCTP, { passages });
+      return { withheld: admission?.withheld, text: admission?.reference && Buffer.from(admission.reference.file.data, "base64").toString("utf8") };
+    };
+    const cut = ["Pose sur colliers.", "Tube cuivre Ø 22 x 35"];
+    // Of a retained page, a running line is a passage, transmitted or withheld by the rule (« /20 ») and counted.
+    expect(text([...cut, { running: "Page 4/20" }, { running: "Lot 12 - Plomberie" }, "m en vide sanitaire."]))
+      .toEqual({ withheld: 2, text: "Pose sur colliers.\nLot 12 - Plomberie\nm en vide sanitaire." });
+    expect(text([...cut, { running: "Page 4/20" }, { running: "Lot 12 - Plomberie" }, "Pose en apparent."]))
+      .toEqual({ withheld: 1, text: "Pose sur colliers.\nTube cuivre Ø 22 x 35\nLot 12 - Plomberie\nPose en apparent." });
+    // Of a page outside, a running line is only a neighbour; past it, a page with no other line read whole is unknown.
+    expect(text([...cut, { outside: "Lot 12 - Plomberie", running: true }, { outside: "m en vide sanitaire." }]))
+      .toEqual({ withheld: 1, text: "Pose sur colliers." });
+    expect(text([...cut, { outside: "Lot 12 - Plomberie", running: true }, { outside: "Pose en apparent." }]))
+      .toEqual({ withheld: 0, text: cut.join("\n") });
+    expect(text([...cut, { outside: "Lot 12 - Plomberie", running: true }, { outside: null }]))
+      .toEqual({ withheld: 1, text: "Pose sur colliers." });
+    // Before a passage: the allowance's word past a footer outside and a header retained.
+    expect(text([{ outside: "Prévoir une surlongueur de" }, { outside: "Page 4/20", running: true }, { running: "Lot 12 - Plomberie" },
+      "10 % pour les coupes.", "Pose sur colliers."])).toEqual({ withheld: 1, text: "Lot 12 - Plomberie\nPose sur colliers." });
+
+    // A line wrongly taken for a running line withholds, beside it, what it withholds as any line.
+    expect(text([...cut, { running: "m en vide sanitaire." }, "Pose en apparent."]))
+      .toEqual({ withheld: 1, text: "Pose sur colliers.\nm en vide sanitaire.\nPose en apparent." });
+    expect(text([...cut, { outside: "m en vide sanitaire.", running: true }, { outside: "Pose en apparent." }]))
+      .toEqual({ withheld: 1, text: "Pose sur colliers." });
+    expect(text([{ outside: "Pose en apparent." }, { outside: "Prévoir une surlongueur de", running: true }, "10 % pour les coupes.",
+      "Pose sur colliers."])).toEqual({ withheld: 1, text: "Pose sur colliers." });
   });
 
   it("names a reference to a reading by its piece's name only if the rule transmits that name whole", () => {

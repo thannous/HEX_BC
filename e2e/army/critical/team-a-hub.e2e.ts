@@ -20,7 +20,17 @@ armyTest("HUB02 a fresh affaire keeps its manual path without requiring a DPGF",
   const before = await readEstimate(browser, estimate.versionId);
   expect(before.items).toEqual([]);
   expect(before.project.name).toBe(projectName);
-  await app.open(`/dashboard/affaires/${estimate.projectId}`);
+  // The overview keeps its board: the pieces' step current, in small, never the dossier's full step.
+  await app.open(`/dashboard/affaires/${estimate.projectId}?view=overview`);
+  const board = screen.getByRole("region", "Du plan au prix", { exact: true });
+  await expect(board.getByRole("heading", "Ajouter les pièces", { exact: true })).toBeVisible();
+  await expect(board.getByRole("button", "Ajouter des pièces", { exact: true })).toBeVisible();
+  await expect(board.getByRole("button", "Choisir dans Drive", { exact: true })).toBeVisible();
+  await expect(board.getByRole("link", "Continuer en manuel", { exact: true }))
+    .toHaveAttribute("href", `/dashboard/estimates/${estimate.versionId}/edit?entry=manual`);
+  await expect(screen.getByRole("heading", "Ajoutez le dossier de consultation", { exact: true })).toHaveCount(0);
+  // The dossier holds the full step.
+  await app.open(`/dashboard/affaires/${estimate.projectId}?view=dossier`);
   await expect(screen.getByRole("heading", "Ajoutez le dossier de consultation", { exact: true })).toBeVisible();
   await expect(screen.getByText("Étape 1 sur 6 · Dossier", { exact: true })).toBeVisible();
   // Both sources sit side by side in the next step: no separate Drive block, no export of the empty V1 in the header.
@@ -128,7 +138,8 @@ armyTest("HUB11 the affaire hub hydrates its streamed panel once when the reveal
   const estimate = { projectId: created.body.data.project.id, versionId: created.body.data.version.id };
   ownEstimate(army, estimate);
   await browser.addInitScript(holdStreamedRevealUntilHydrated, UPLOAD_CARD_TEXT);
-  await app.open(`/dashboard/affaires/${estimate.projectId}`);
+  // The dossier's full step: the overview shows it in small, under another heading.
+  await app.open(`/dashboard/affaires/${estimate.projectId}?view=dossier`);
   await expect.poll(() => browser.evaluate(() =>
     (window as unknown as { __hubRevealProbe?: RevealProbe }).__hubRevealProbe?.releasedAtMs ?? null,
   ), { timeout: 30_000, intervals: [100] }).not.toBeNull();
@@ -290,7 +301,7 @@ nativeTest("optional dossier documents allow a blank or sparse manual estimate",
     expect(result.error).toBeNull();
     return result.data!;
   };
-  await page.app.open(`/dashboard/affaires/${projectId}`);
+  await page.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
   await expect(page.getByRole("heading", { name: "Ajoutez le dossier de consultation", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Continuer en manuel", exact: true }).click();
   await expect(page.browser).toHaveURL(new RegExp(`/dashboard/estimates/${versionId}/edit`));

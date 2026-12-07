@@ -44,6 +44,7 @@ import type {
 import { AffaireRegisterCard } from "./AffaireRegisterCard";
 import { AffaireFlowHierarchyPanel } from "./AffaireFlowHierarchyPanel";
 import { AffaireEmptyDossierStep } from "./AffaireEmptyDossierStep";
+import { affaireManualEstimateHref } from "./useAffairePieceSources";
 import { BriefDraftCard } from "./BriefDraftCard";
 import { useBriefSectionReview } from "./useBriefSectionReview";
 import { IntakeWorkspace } from "./IntakeWorkspace";
@@ -51,7 +52,7 @@ import { AffaireTakeoffZone } from "./AffaireTakeoffZone";
 import { MarginAnalysisWidget } from "./MarginAnalysisWidget";
 import { AffaireHubHeader } from "./AffaireHubHeader";
 import { dossierDeadline, overviewEstimateAction, overviewStatus } from "./AffaireOverview.model";
-import { AffaireDirectionAlertsLine, AffaireDirectionAlertsPanel } from "./AffaireDirectionAlerts";
+import { AffaireDirectionAlertsLine } from "./AffaireDirectionAlerts";
 import { toSiteContactDrafts } from "./AffaireProjectDetailsCard";
 import { PlansMetresCard } from "./PlansMetresCard";
 import {
@@ -786,7 +787,7 @@ export function AffaireHub({
   // them anew.
   const panelRead = <Panel extends AffaireHubPanel,>(panel: Panel) => ({
     projectId: summary.project.id, panel, versionId: currentVersionId, deferred: deferredPanels.includes(panel),
-    open: !isFreshStartState && affaireSectionShowsPanel(panel, activeSection, overviewTab), render: summary,
+    open: (!isFreshStartState || activeSection === "overview") && affaireSectionShowsPanel(panel, activeSection, overviewTab), render: summary,
   });
   const timelinePanel = useAffaireHubPanel(panelRead("timeline"));
 
@@ -1056,7 +1057,8 @@ export function AffaireHub({
       versionNumber: summary.currentVersion.versionNumber, updatedAt: summary.currentVersion.updatedAt } : null,
     structureMode: summary.structureMode ?? null, finishLineSummary: finishLineSummary ?? null, takeoffEnabled, plansError,
     onOpenDocuments: openDocuments, onOpenSurface: isReadOnlyReview ? undefined : (surfaceId: CockpitSurfaceId) => openHubSurface(surfaceId),
-    studyContent: <AffaireFlowHierarchyPanel projectId={summary.project.id} hubReadiness={summary.hubReadiness ?? null}
+    // The study's tools choose the estimate's base among the dossier's pieces: none to choose from without any.
+    studyContent: isFreshStartState ? undefined : <AffaireFlowHierarchyPanel projectId={summary.project.id} hubReadiness={summary.hubReadiness ?? null}
       currentVersion={summary.currentVersion ?? null} versionZeroSummary={versionZeroSummary} takeoffEnabled={takeoffEnabled}
       plansSummary={plansSummary ?? null} intakeWorkspace={intakeWorkspace ?? null} dpgfSource={dpgfSource} registerSummary={registerSummary ?? null}
       finishLineSummary={finishLineSummary ?? null} structureMode={summary.structureMode ?? null} cockpitSuggestions={visibleCockpitSuggestions}
@@ -1196,15 +1198,16 @@ export function AffaireHub({
         editing={editingProject}
         onEditingChange={setEditingProject}
         editPortalTarget={projectEditorTarget}
-        overview={activeSection === "overview" && !isFreshStartState ? {
+        overview={activeSection === "overview" ? {
           status: overviewStatus(journey, summary.currentVersion ?? null), scope: briefDraft?.lots.join(", ") || null,
           deadline: dossierDeadline(intakeWorkspace?.documents ?? null),
           estimate: overviewEstimateAction(summary.project.id, summary.currentVersion ?? null, canCreateEstimate),
-          onAddDocuments: intakeWorkspace?.canManageDocuments ? addDocuments : undefined,
+          // An empty dossier's step carries the add action itself.
+          onAddDocuments: intakeWorkspace?.canManageDocuments && !isFreshStartState ? addDocuments : undefined,
         } : undefined}
       />
-      {/* The sections that show no alert say them in one line; the overview (and the remise) list them. */}
-      {(isFreshStartState ? activeSection !== "overview" && activeSection !== "dossier" : activeSection !== "overview" && activeSection !== "submission")
+      {/* The sections that show no alert say them in one line; the overview (and the remise, once the affaire has one) list them. */}
+      {activeSection !== "overview" && (isFreshStartState || activeSection !== "submission")
         ? <AffaireDirectionAlertsLine alerts={directionSignals?.alerts ?? []} href={`/dashboard/affaires/${summary.project.id}?view=overview`}
           onOpen={openDirectionAlerts} /> : null}
 
@@ -1333,15 +1336,13 @@ export function AffaireHub({
             </div>
           ) : null}
           <div hidden={isFreshStartState ? activeSection !== "overview" && activeSection !== "dossier" : activeSection !== "overview" && activeSection !== "submission"}>
-          {isFreshStartState ? (<>
-            <AffaireEmptyDossierStep
-              projectId={summary.project.id}
-              manualEstimateHref={summary.currentVersion ? `/dashboard/estimates/${summary.currentVersion.id}/edit?entry=manual` : `/dashboard/estimates/new?projectId=${summary.project.id}`}
-            />
-            <AffaireDirectionAlertsPanel alerts={directionSignals?.alerts ?? []} focusRequest={alertsFocusRequest} />
-          </>) : journeyRequested ? (
-            <AffaireOverview {...journeyProps} section={activeSection === "submission" ? "submission" : "overview"} tab={overviewTab} onTabChange={selectOverviewTab} onSelectSection={selectGuardedSection}
-              readOnlyReview={isReadOnlyReview} canCreateEstimate={canCreateEstimate} takeoffOnView={takeoffEnabled && liveDossier ? activeSection === "overview" : undefined} reloadPlansSummary={dossier.reload}
+          {/* Without any piece, the dossier is the affaire's first step in full; the overview keeps its board, that step in small. */}
+          {isFreshStartState ? <div hidden={activeSection !== "dossier"}>
+            <AffaireEmptyDossierStep projectId={summary.project.id} manualEstimateHref={affaireManualEstimateHref(summary.project.id, summary.currentVersion ?? null)} />
+          </div> : null}
+          {journeyRequested ? <div hidden={isFreshStartState && activeSection !== "overview"}>
+            <AffaireOverview {...journeyProps} section={!isFreshStartState && activeSection === "submission" ? "submission" : "overview"} tab={overviewTab} onTabChange={selectOverviewTab} onSelectSection={selectGuardedSection}
+              readOnlyReview={isReadOnlyReview} canCreateEstimate={canCreateEstimate} canAddPieces={intakeWorkspace?.canManageDocuments === true} freshStart={isFreshStartState} takeoffOnView={takeoffEnabled && liveDossier ? activeSection === "overview" : undefined} reloadPlansSummary={dossier.reload}
               registerSummary={registerSummary ?? null} registerEntries={registerPage?.items ?? []} registerTimeline={registerTimeline ?? []}
               approvalJournal={approvalJournal ?? null} takeoffZone={takeoffZone} versionsCount={summary.versionsCount} acceptedVersionId={acceptedVersionId}
               totalHtCents={summary.currentVersion?.totalHtCents ?? null} marginPercent={isExpert ? summary.currentVersion?.marginPercent ?? null : null}
@@ -1351,7 +1352,7 @@ export function AffaireHub({
               versionsPending={timelinePanel.state.status === "loading" || timelinePanel.state.status === "failed"
                 || (timelinePanel.state.status === "loaded" && timelinePanel.state.failure) ? <AffaireHubPanelPending state={timelinePanel.state}
                   onRetry={timelinePanel.retry} loading="Chargement de l’historique des versions…" failure="Impossible de charger l’historique des versions" /> : undefined} />
-          ) : null}
+          </div> : null}
 
           </div>
 

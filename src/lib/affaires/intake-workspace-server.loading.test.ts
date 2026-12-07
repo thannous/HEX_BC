@@ -191,7 +191,7 @@ describe("affaire workspace independent reads", () => {
       await cleanup;
     }
     const workspace = await pending;
-    expect(workspace).toMatchObject({ projectId: PROJECT_ID, uploadId: null, documents: [], missingPieces: [], briefDraft: null,
+    expect(workspace).toMatchObject({ projectId: PROJECT_ID, uploadId: null, documents: [], missingPieces: [], briefDraft: null, canManageDocuments: true,
       pendingUploadIds: [] });
     // The latest upload, then the pending batches, then the brief.
     expect(f.requests.toSorted()).toEqual(["estimate_projects", "affaire_intake_uploads", "affaire_intake_uploads", "affaire_briefs"].toSorted());

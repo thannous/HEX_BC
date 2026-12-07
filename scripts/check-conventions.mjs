@@ -135,9 +135,10 @@ export function brokenMarkdownLinks(file, markdown, read) {
 export const lfBytes = (text) => Buffer.byteLength(text.replace(/\r\n/gu, "\n"));
 
 /**
- * Size budget of the prose that agents and contributors read. A budget is raised in the pull request that
- * needs it, where the reviewer sees it; a file without a budget is a new document nobody decided to keep.
- * Deleting a document asks for nothing: the budget of an absent file is ignored.
+ * Size budget of the prose that agents and contributors read. A budget tells when a document grew; it does not set
+ * its size: useful text is never shortened to fit. A budget is raised in the pull request that needs it, where the
+ * reviewer sees it; a file without a budget is a new document nobody decided to keep. Deleting a document asks for
+ * nothing: the budget of an absent file is ignored.
  */
 export function textBudgetProblems(budgets, sizes) {
   const problems = [];
@@ -152,8 +153,9 @@ export function textBudgetProblems(budgets, sizes) {
       );
     } else if (bytes > budget) {
       problems.push(
-        `${file}: ${bytes} bytes, budget ${budget}. Delete what restates code or what a check already enforces, ` +
-          "or raise the budget in this pull request and say why.",
+        `${file}: ${bytes} bytes, budget ${budget}. Delete what restates code or what a check already enforces; ` +
+          "for a rule, a decision or a limit the code does not carry, raise the budget in this pull request and say why. " +
+          "Never shorten useful text to fit.",
       );
     }
   }

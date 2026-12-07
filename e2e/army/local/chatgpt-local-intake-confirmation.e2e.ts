@@ -1,6 +1,6 @@
 import { reviewBriefSections, reviewedSections } from "../critical/brief-review-support";
 import type { AnalysisProgress } from "@/lib/affaires/analysis-progress-contract";
-import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch } from "../takeoff/plan-dispatch-support";
+import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, FICTIONAL_CCTP_PRESCRIPTION, fictionalCctpPdf } from "../takeoff/plan-dispatch-support";
 import { activateOwnedItemListOrder, deactivateOwnedItemListOrder } from "../takeoff/poste-reading-support";
 import { readFile, rm } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
@@ -10,6 +10,8 @@ import { PDFDocument, PDFName, StandardFonts } from "pdf-lib";
 import { afterAll, beforeAll } from "@e2e-dev/web";
 import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect } from "e2e";
+
+import { buildAffaireIntakeStoragePath, createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
 
 import {
   apiRequest, createEstimateViaWizard, readEstimate, recordEvidence,
@@ -826,6 +828,105 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
     await browser.clearCookies({ domain: new URL(localOrigin).hostname });
     await deactivateOwnedPlanDispatch();
     for (const store of stores) await rm(store, { force: true });
+  }
+});
+
+// TI-779: a member's confirmation reads every CCTP as an automatic start does; the zone Métré of the command that follows
+// tells what the plan reader received of them, as it does for an automatic start: a scanned CCTP named with its reason, and
+// how many passages of a CCTP with figures were withheld, never their text.
+if (!existsSync(liveProbePath)) test("CCTP01 after a member's confirmation and launch, the zone names the scanned CCTP and counts the other's withheld passages, never their text", {
+  tags: ["critical", "local", "chatgpt", "intake", "premetre"], session: "army", trace: "off", timeout: 360_000,
+}, async ({ app, screen, browser }) => {
+  const owner = await createLocalChatGptOwner();
+  const store = await writePlanFixture(owner.email, null, false);
+  await activateOwnedPlanDispatch();
+  try {
+    await signInAs({ app, screen, browser }, owner.email);
+    const prefix = `ARMY-cctp-zone-${Date.now()}`;
+    const army = { runPrefix: prefix, projectName: prefix, ownedEstimates: [] };
+    const ui = hydratedUi({ app, screen, browser }, localOrigin);
+    // An affaire without a version, its dossier's plan classified and its brief confirmed without any analysis: the zone's
+    // options then launch the member's own first analysis.
+    const membership = await owner.client.from("tenant_memberships").select("tenant_id").eq("user_id", owner.userId).single();
+    expect(membership.error).toBeNull();
+    const tenantId = membership.data!.tenant_id as string;
+    const created = await owner.client.from("estimate_projects")
+      .insert({ tenant_id: tenantId, user_id: owner.userId, name: prefix }).select("id").single();
+    expect(created.error).toBeNull();
+    const projectId = created.data!.id as string;
+    await uploadDossierPlan(ui, projectId, `${prefix}-plan.pdf`, owner.email);
+    await waitForDossierAnalysis(ui, projectId);
+    const confirmed = await callServerAction(browser, await serverActionId("confirmAffaireBrief", actionManifest()),
+      { reviewedSections, projectId, expectedUpdatedAt: (await readOwnedBrief(projectId))!.updated_at, payerNotice: null, plans: [] });
+    expect(confirmed).toMatchObject({ ok: true });
+    expect(await readOwnedLaunchRequests(projectId)).toEqual([]);
+
+    // Two fictional CCTP of the dossier, classified: a scan (a page without any text) and a CCTP whose prescription is
+    // followed by a planned quantity.
+    const scan = await PDFDocument.create();
+    scan.addPage([595, 842]).drawRectangle({ x: 60, y: 600, width: 400, height: 160, borderWidth: 1 });
+    const pieces = [{ name: "CCTP numérisé.pdf", bytes: await scan.save() },
+      { name: "CCTP chiffré.pdf", bytes: await fictionalCctpPdf(`${prefix} CCTP chiffré`) }];
+    const uploadId = randomUUID();
+    const scope = { project_id: projectId, tenant_id: tenantId, created_by: owner.userId };
+    const upload = await owner.client.from("affaire_intake_uploads").insert({ ...scope, id: uploadId, status: "ready",
+      completed_at: new Date().toISOString() });
+    expect(upload.error).toBeNull();
+    for (const piece of pieces) {
+      const documentId = randomUUID();
+      const storagePath = buildAffaireIntakeStoragePath({ tenantId, projectId, uploadId, documentId, fileName: piece.name });
+      // The bucket admits an object only for its document's row.
+      const document = await owner.client.from("affaire_intake_documents").insert({ ...scope, id: documentId, upload_id: uploadId,
+        storage_path: storagePath, file_name: piece.name, mime_type: "application/pdf", size_bytes: piece.bytes.length,
+        upload_status: "uploaded", classification_status: "classified", document_kind: "cctp", classification_source: "heuristic",
+        classified_at: new Date().toISOString(), confidence: 1, issues: [], extracted_metadata: createEmptyAffaireIntakeExtractedMetadata() });
+      expect(document.error).toBeNull();
+      const stored = await owner.client.storage.from("affaire-intake").upload(storagePath, piece.bytes, { contentType: "application/pdf" });
+      expect(stored.error).toBeNull();
+    }
+
+    // The member confirms the preparation, with both CCTP retained, and launches it in one gesture.
+    await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
+    await waitForHydration(browser);
+    const page = await showTakeoffPreparation({ screen });
+    await expect(page.getByRole("navigation", "Étapes de préparation du métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await openPreparationStep(page, "Mes documents");
+    const plan = page.getByRole("checkbox", new RegExp(`${prefix}-plan`));
+    await expect(plan).toBeVisible(DEV_SERVER_WORK);
+    await plan.check();
+    await openPreparationStep(page, "Vérifier et lancer");
+    const launch = page.getByRole("button", "Lancer le métré", { exact: true });
+    await expect(launch).toBeEnabled(DEV_SERVER_WORK);
+    await launch.click();
+    await expect(page.getByText("Analyse transmise au traitement", { exact: true })).toBeVisible(DEV_SERVER_WORK);
+    await expect.poll(async () => (await readOwnedLaunchRequests(projectId)).map(request => [request.origin, request.state, request.outcome]),
+      { timeout: 180_000 }).toEqual([["manual", "closed", "success"]]);
+    const [coverage] = await querySql(`select r.manifest -> 'coverage' from public.takeoff_launch_requests r where r.project_id = '${projectId}'`);
+    const sealed = JSON.parse(coverage!) as { references_omitted: Array<{ name: string; reason: string }>;
+      references_withheld?: Array<{ name: string; passages: number }> };
+    expect(sealed.references_omitted.map(({ name, reason }) => [name, reason])).toEqual([["CCTP numérisé.pdf", "no_text"]]);
+    expect(sealed.references_withheld?.map(({ name, passages }) => [name, passages])).toEqual([["CCTP chiffré.pdf", 1]]);
+
+    // The zone Métré tells it where it tells an automatic start's: by name and reason, by count, never the passage itself.
+    await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
+    await waitForHydration(browser);
+    const zone = takeoffZone({ screen });
+    const unread = zone.getByRole("list", "Pièces non lues", { exact: true });
+    await expect(unread).toContainText("CCTP numérisé.pdf (sans texte lisible, non transmis au lecteur de plans)", DEV_SERVER_WORK);
+    await expect(zone.getByText("Passages chiffrés du CCTP non transmis au lecteur de plans, gardés pour la comparaison : CCTP chiffré.pdf (1).",
+      { exact: true })).toBeVisible();
+    const pageText = await browser.evaluate(() => document.body.innerText);
+    expect(pageText).not.toContain("120 m");
+    expect(pageText).not.toContain(FICTIONAL_CCTP_PRESCRIPTION);
+    const screenshot = await app.screenshot("CCTP01-zone-metre");
+    expect(await forbiddenRequests()).toBe(0);
+    await recordEvidence(army, "CCTP01-member-launch-coverage", { projectId, requests: await readOwnedLaunchRequests(projectId),
+      coverage: sealed, screenshots: [screenshot],
+      boundary: "Fictional dossier and CCTP, ChatGPT transport fixture on an owned local backend." });
+  } finally {
+    await browser.clearCookies({ domain: new URL(localOrigin).hostname });
+    await deactivateOwnedPlanDispatch();
+    await rm(store, { force: true });
   }
 });
 

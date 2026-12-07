@@ -613,7 +613,8 @@ export function validateArchitectureBudgets(
     ) {
       errors.push(
         `hotspot grew beyond its non-empty LOC budget: ${moduleMetric.path} ` +
-          `(${moduleMetric.nonEmptyLines} > ${hotspotBudget})`
+          `(${moduleMetric.nonEmptyLines} > ${hotspotBudget}). Split out what changes for its own reasons; ` +
+          `do not join lines or drop comments to fit`
       );
     }
     if (
@@ -623,7 +624,8 @@ export function validateArchitectureBudgets(
       errors.push(
         `module exceeds the new-module non-empty LOC ceiling: ` +
           `${moduleMetric.path} (${moduleMetric.nonEmptyLines} > ` +
-          `${config.maxNewModuleNonEmptyLines})`
+          `${config.maxNewModuleNonEmptyLines}). Split it along its reasons to change; ` +
+          `do not join lines or drop comments to fit`
       );
     }
   }

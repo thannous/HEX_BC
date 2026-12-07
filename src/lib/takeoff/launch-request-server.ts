@@ -56,7 +56,8 @@ import { briefTakeoffFramingSchema, scopeBriefTakeoffDraft,
 import { reopenDeducedPlanCandidates, resolveDeducedPlanVersions } from "@/lib/takeoff/preparation-from-dossier";
 import { assertPreparationProjectAccess } from "@/lib/takeoff/preparation-repository";
 import {
-  assertConfirmedTakeoffPreparation, loadPreparation, PreparationPlanBudgetError, PreparationPlanSealError, sealPreparationSources,
+  assertConfirmedTakeoffPreparation, confirmedReferenceCoverage, loadPreparation, PreparationPlanBudgetError, PreparationPlanSealError,
+  sealPreparationSources,
 } from "@/lib/takeoff/preparation-server";
 import { getPlanSetMaxPdfPages } from "@/lib/takeoff/source-loader";
 import { openPreparedPlan } from "@/lib/takeoff/preparation-source-loader";
@@ -923,7 +924,7 @@ export async function relaunchManifest(service: Service, context: Context, planS
   return {
     manifest: buildTakeoffLaunchManifest({ intent, sources: snapshot.preparation.sources,
       intakeDocumentByPlanFile: intakeDocumentsByPlanFile(files.data ?? [], pieces),
-      omittedPlans, omittedReferences: [], preparationRevision: snapshot.preparation_revision,
+      omittedPlans, ...confirmedReferenceCoverage(snapshot), preparationRevision: snapshot.preparation_revision,
       budget: { tokens: config.maxTotalTokens, cost_cents: config.maxCostCents }, order }),
     /** Whether a plan is one of the plan set now: its copy, or a copy of its dossier piece. */
     held: (plan: { id: string; intake_document_id: string | null }) => fileIds.has(plan.id.toLowerCase())
@@ -1016,7 +1017,7 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
       preparation: { ...confirmed.preparation, sources: confirmed.preparation.sources.map((source) =>
         source.kind === "plan" && source.active && !scope.includes(source.document_id) ? { ...source, active: false } : source) },
       confirmedBy: confirmed.confirmed_by, confirmedAt: confirmed.confirmed_at, revision: confirmed.preparation_revision,
-      executionSelection: confirmed.execution_selection,
+      executionSelection: confirmed.execution_selection, referenceCoverage: confirmed.reference_coverage,
     });
   } catch (error) {
     if (error instanceof TakeoffPreparationNotReadyError) {
