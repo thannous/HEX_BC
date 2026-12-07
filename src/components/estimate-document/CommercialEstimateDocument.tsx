@@ -7,6 +7,7 @@ import { BusinessDocumentFrame } from "@/components/documents/BusinessDocumentPr
 import { BUSINESS_DOCUMENT_THEME } from "@/lib/documents/document-theme";
 import { ESTIMATE_SERVICE_LIMITS_TITLE, ESTIMATE_VAT_REVERSE_CHARGE_NOTICE } from "@/lib/estimates/document-copy";
 import { poseOnlyDesignation } from "@/lib/estimates/line-nature";
+import { offerClientContactLines } from "@/lib/estimates/offer-client-contact";
 import {
   parseOfferPresentation, type ClientContract1, type CommercialRow1,
   type OfferPresentation, type OfferTermsSnapshot,
@@ -192,6 +193,7 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
       <div className="mb-5 grid gap-4 sm:grid-cols-2">
         <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">Client</h2>
           <p className="font-bold">{c.project.clientName ?? "Client à renseigner"}</p>
+          {offerClientContactLines(c.project.clientContact).map((line, index) => <p key={`${index}:${line}`}>{line}</p>)}
           {c.project.reference ? <p>Référence projet : {c.project.reference}</p> : null}
         </section>
         <section className="rounded-control border border-border p-4"><h2 className="text-xs font-semibold uppercase">Chantier</h2>
@@ -330,6 +332,7 @@ export function buildCommercialEstimatePdfDocument(input: CommercialEstimateDocu
       <Text style={pdfStyles.validity}>Validité : {c.version.validiteJours} jours — {reversed ? "Autoliquidation" : validityTax(c)}</Text>
       <View style={pdfStyles.cards}>
         <View style={pdfStyles.card}><Text style={pdfStyles.label}>Client</Text><Text style={pdfStyles.name} hyphenationCallback={hyphenatePdfIdentity}>{c.project.clientName ?? "Client à renseigner"}</Text>
+          {offerClientContactLines(c.project.clientContact).map((line, index) => <Text key={`${index}:${line}`} hyphenationCallback={hyphenatePdfIdentity}>{line}</Text>)}
           {c.project.reference ? <Text>Référence projet : {c.project.reference}</Text> : null}</View>
         <View style={pdfStyles.card}><Text style={pdfStyles.label}>Chantier</Text><Text style={pdfStyles.name} hyphenationCallback={hyphenatePdfIdentity}>{c.project.name}</Text>
           <Text>{c.project.siteAddress ?? "Adresse du chantier non renseignée"}</Text></View>

@@ -1,0 +1,220 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import {
+  CUSTOMER_SEARCH_LIMIT,
+  normalizedCustomerName,
+  type AffaireCustomerContact,
+  type Customer,
+  type CustomerContact,
+} from "@/lib/customers/contracts";
+import type { Database } from "@/types/database";
+
+/**
+ * Fiches clients (TI-768) : lectures et écritures, toutes bornées à l'entreprise active de l'appelant. Le client
+ * Supabase est celui de la session : la RLS (lecture par les membres, écriture par les admins et ingénieurs) s'ajoute
+ * aux filtres d'entreprise posés ici. Les erreurs connues de la base sont dites en français
+ * (`customerErrorMessage`).
+ */
+
+type Supabase = SupabaseClient<Database>;
+export type CustomerScope = { supabase: Supabase; tenantId: string };
+
+type ContactRow = {
+  id: string;
+  customer_id: string;
+  last_name: string;
+  first_name: string | null;
+  job_title: string | null;
+  phone: string | null;
+  email: string | null;
+  position: number;
+};
+type CustomerRow = { id: string; name: string; customer_contacts: ContactRow[] | null };
+
+const CONTACT_COLUMNS = "id, customer_id, last_name, first_name, job_title, phone, email, position";
+const CUSTOMER_COLUMNS = `id, name, customer_contacts!customer_contacts_customer_tenant_fkey(${CONTACT_COLUMNS})`;
+/** L'interlocuteur choisi d'une affaire, embarqué avec elle par sa clé composite. */
+export const AFFAIRE_CUSTOMER_CONTACT_EMBED =
+  "customer_contact:customer_contacts!estimate_projects_customer_contact_fkey(id, first_name, last_name, job_title, phone, email)";
+
+export type AffaireCustomerContactRow = {
+  id: string;
+  first_name: string | null;
+  last_name: string;
+  job_title: string | null;
+  phone: string | null;
+  email: string | null;
+};
+
+export class CustomerRecordError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CustomerRecordError";
+  }
+}
+
+type DatabaseErrorLike = { code?: string | null; message?: string | null; details?: string | null };
+
+/** Les refus connus de la base, en français ; sinon le message de repli de l'opération. */
+export function customerErrorMessage(error: DatabaseErrorLike, fallback: string): string {
+  const text = `${error.message ?? ""} ${error.details ?? ""}`;
+  switch (error.code) {
+    case "23505":
+      return "Une fiche client porte déjà ce nom.";
+    case "23503":
+      if (text.includes("estimate_projects_customer_contact_fkey")) return "Cet interlocuteur n'appartient pas à cette fiche client.";
+      if (text.includes("estimate_projects_customer_fkey")) return "Cette fiche client n'existe pas dans votre entreprise.";
+      if (text.includes("customer_contacts_customer_tenant_fkey")) return "Cette fiche client n'existe pas dans votre entreprise.";
+      return "Cette fiche client ou cet interlocuteur n'existe plus.";
+    case "23514":
+      if (text.includes("estimate_projects_customer_contact_requires_customer_check")) {
+        return "Un interlocuteur se choisit avec sa fiche client.";
+      }
+      if (text.includes("customer_contacts_email_check")) return "Adresse e-mail invalide.";
+      if (text.includes("customers_name_check")) return "Le nom du client est invalide.";
+      return "Une information saisie n'a pas le format attendu.";
+    case "42501":
+      return "Votre rôle ne permet pas de modifier les fiches clients.";
+    default:
+      return fallback;
+  }
+}
+
+function toContact(row: ContactRow): CustomerContact {
+  return {
+    id: row.id, customerId: row.customer_id, lastName: row.last_name, firstName: row.first_name,
+    jobTitle: row.job_title, phone: row.phone, email: row.email, position: row.position,
+  };
+}
+
+/** Les interlocuteurs dans l'ordre de la fiche, puis par nom. */
+function sortContacts(contacts: CustomerContact[]): CustomerContact[] {
+  return [...contacts].sort((left, right) => left.position - right.position
+    || left.lastName.localeCompare(right.lastName, "fr") || (left.firstName ?? "").localeCompare(right.firstName ?? "", "fr")
+    || left.id.localeCompare(right.id));
+}
+
+function toCustomer(row: CustomerRow): Customer {
+  return { id: row.id, name: row.name, contacts: sortContacts((row.customer_contacts ?? []).map(toContact)) };
+}
+
+export function toAffaireCustomerContact(row: AffaireCustomerContactRow | AffaireCustomerContactRow[] | null | undefined): AffaireCustomerContact | null {
+  const contact = Array.isArray(row) ? row[0] : row;
+  if (!contact) return null;
+  return {
+    id: contact.id, firstName: contact.first_name, lastName: contact.last_name, jobTitle: contact.job_title,
+    phone: contact.phone, email: contact.email,
+  };
+}
+
+/** Un motif d'expression régulière qui retrouve le nom normalisé quelles que soient ses espaces (`~*` de PostgreSQL). */
+export function customerNamePattern(query: string): string | null {
+  const normalized = normalizedCustomerName(query);
+  if (!normalized) return null;
+  return Array.from(normalized, (character) => character.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("\\s*");
+}
+
+/** Jusqu'à 20 fiches de l'entreprise dont le nom contient la recherche, sans casse ni espaces, avec leurs interlocuteurs. */
+export async function searchCustomers(scope: CustomerScope, query: string): Promise<Customer[]> {
+  let request = scope.supabase.from("customers").select(CUSTOMER_COLUMNS).eq("tenant_id", scope.tenantId);
+  const pattern = customerNamePattern(query);
+  if (pattern) request = request.filter("name", "imatch", pattern);
+  const { data, error } = await request.order("name", { ascending: true }).order("id", { ascending: true })
+    .limit(CUSTOMER_SEARCH_LIMIT);
+  if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible de rechercher les fiches clients."));
+  return ((data ?? []) as unknown as CustomerRow[]).map(toCustomer);
+}
+
+export async function readCustomer(scope: CustomerScope, customerId: string): Promise<Customer | null> {
+  const { data, error } = await scope.supabase.from("customers").select(CUSTOMER_COLUMNS)
+    .eq("tenant_id", scope.tenantId).eq("id", customerId).maybeSingle();
+  if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible de charger la fiche client."));
+  return data ? toCustomer(data as unknown as CustomerRow) : null;
+}
+
+async function requireCustomer(scope: CustomerScope, customerId: string): Promise<Customer> {
+  const customer = await readCustomer(scope, customerId);
+  if (!customer) throw new CustomerRecordError("Fiche client introuvable.");
+  return customer;
+}
+
+export async function createCustomer(scope: CustomerScope & { userId: string }, name: string): Promise<Customer> {
+  const { data, error } = await scope.supabase.from("customers")
+    .insert({ tenant_id: scope.tenantId, name, created_by: scope.userId })
+    .select("id").single();
+  if (error || !data) throw new CustomerRecordError(customerErrorMessage(error ?? {}, "Impossible de créer la fiche client."));
+  return requireCustomer(scope, data.id);
+}
+
+/** Renomme la fiche ; la base reporte le nouveau nom sur toutes les affaires liées. */
+export async function renameCustomer(scope: CustomerScope, customerId: string, name: string): Promise<Customer> {
+  const { data, error } = await scope.supabase.from("customers").update({ name })
+    .eq("tenant_id", scope.tenantId).eq("id", customerId).select("id").maybeSingle();
+  if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible de renommer la fiche client."));
+  if (!data) throw new CustomerRecordError("Fiche client introuvable.");
+  return requireCustomer(scope, customerId);
+}
+
+export type CustomerContactFields = {
+  lastName: string;
+  firstName: string | null;
+  jobTitle: string | null;
+  phone: string | null;
+  email: string | null;
+};
+
+function contactColumns(fields: CustomerContactFields) {
+  return {
+    last_name: fields.lastName, first_name: fields.firstName, job_title: fields.jobTitle,
+    phone: fields.phone, email: fields.email,
+  };
+}
+
+/** Ajoute un interlocuteur en fin de fiche, ou modifie celui de la fiche qui porte `contactId`. Rend la fiche. */
+export async function saveCustomerContact(
+  scope: CustomerScope & { userId: string },
+  input: CustomerContactFields & { customerId: string; contactId?: string },
+): Promise<Customer> {
+  const customer = await requireCustomer(scope, input.customerId);
+  if (input.contactId) {
+    const { data, error } = await scope.supabase.from("customer_contacts").update(contactColumns(input))
+      .eq("tenant_id", scope.tenantId).eq("customer_id", input.customerId).eq("id", input.contactId)
+      .select("id").maybeSingle();
+    if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible d'enregistrer l'interlocuteur."));
+    if (!data) throw new CustomerRecordError("Interlocuteur introuvable sur cette fiche client.");
+  } else {
+    const position = customer.contacts.reduce((highest, contact) => Math.max(highest, contact.position + 1), 0);
+    const { error } = await scope.supabase.from("customer_contacts").insert({
+      tenant_id: scope.tenantId, customer_id: input.customerId, created_by: scope.userId, position, ...contactColumns(input),
+    });
+    if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible d'ajouter l'interlocuteur."));
+  }
+  return requireCustomer(scope, input.customerId);
+}
+
+/** Retire un interlocuteur ; la base le retire aussi des affaires qui l'avaient choisi. Rend sa fiche. */
+export async function removeCustomerContact(scope: CustomerScope, contactId: string): Promise<Customer> {
+  const { data, error } = await scope.supabase.from("customer_contacts").delete()
+    .eq("tenant_id", scope.tenantId).eq("id", contactId).select("customer_id").maybeSingle();
+  if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible de retirer l'interlocuteur."));
+  if (!data) throw new CustomerRecordError("Interlocuteur introuvable.");
+  return requireCustomer(scope, data.customer_id);
+}
+
+/**
+ * Le lien qu'une affaire peut prendre : la fiche existe dans l'entreprise et, s'il est donné, l'interlocuteur est l'un
+ * des siens. La base le vérifie aussi (clés composites) ; ici, pour dire pourquoi en français.
+ */
+export async function assertCustomerLink(scope: CustomerScope, customerId: string, contactId: string | null): Promise<void> {
+  const { data, error } = await scope.supabase.from("customers").select("id")
+    .eq("tenant_id", scope.tenantId).eq("id", customerId).maybeSingle();
+  if (error) throw new CustomerRecordError(customerErrorMessage(error, "Impossible de vérifier la fiche client."));
+  if (!data) throw new CustomerRecordError("Cette fiche client n'existe pas dans votre entreprise.");
+  if (contactId === null) return;
+  const { data: contact, error: contactError } = await scope.supabase.from("customer_contacts").select("id")
+    .eq("tenant_id", scope.tenantId).eq("customer_id", customerId).eq("id", contactId).maybeSingle();
+  if (contactError) throw new CustomerRecordError(customerErrorMessage(contactError, "Impossible de vérifier l'interlocuteur."));
+  if (!contact) throw new CustomerRecordError("Cet interlocuteur n'appartient pas à cette fiche client.");
+}

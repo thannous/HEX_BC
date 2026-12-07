@@ -10,6 +10,7 @@ import {
   nullableText,
   nullableUuid,
   object,
+  parseOfferProject,
   parseWithOfferContractError,
   text,
   uuid,
@@ -293,7 +294,6 @@ export function parseContract2(value: unknown): ClientContract2 {
   choice(source.schemaVersion, [2], "snapshot.schemaVersion");
   const version = object(source.version, ["id", "tenantId", "projectId", "number", "contentRevision", "calcEngineVersion",
     "dateDevis", "validiteJours", "currency", "contractorRole", "taxRateBp"], "version");
-  const project = object(source.project, ["name", "reference", "estimateReference", "clientName", "siteAddress"], "project");
   const issuer = object(source.issuer, ["userId", "displayName", "displayRole", "phone", "email"], "issuer");
   const company = object(source.company, ["name", "tagline", "address", "registeredOffice", "phone", "legal"], "company");
   const phone = object(company.phone, ["landline", "mobile"], "company.phone");
@@ -314,9 +314,7 @@ export function parseContract2(value: unknown): ClientContract2 {
       contractorRole: choice(version.contractorRole, ["principal", "subcontractor"], "version.contractorRole"),
       taxRateBp: integer(version.taxRateBp, 0, 10_000, "version.taxRateBp"),
     },
-    project: { name: text(project.name, "project.name"), reference: nullableText(project.reference, "project.reference"),
-      estimateReference: nullableText(project.estimateReference, "project.estimateReference"),
-      clientName: nullableText(project.clientName, "project.clientName"), siteAddress: nullableText(project.siteAddress, "project.siteAddress") },
+    project: parseOfferProject(source.project),
     issuer: { userId: uuid(issuer.userId, "issuer.userId"), displayName: text(issuer.displayName, "issuer.displayName"),
       displayRole: nullableText(issuer.displayRole, "issuer.displayRole"), phone: nullableText(issuer.phone, "issuer.phone"),
       email: nullableText(issuer.email, "issuer.email") },

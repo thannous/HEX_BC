@@ -5,6 +5,8 @@ import { requestMemo } from "@/lib/supabase/request-memo";
 import { requestCache } from "@/lib/http/route-request-scope";
 
 import { readAffaireSiteContacts, type AffaireSiteContact } from "@/lib/affaires/site-contacts";
+import { toAffaireCustomerContact, type AffaireCustomerContactRow } from "@/lib/customers/repository";
+import type { AffaireCustomerContact } from "@/lib/customers/contracts";
 import { affaireOwnerFilter, readAffaireRow } from "@/lib/affaires/access-server";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { normalizeAffaireCounters } from "@/lib/affaires/status-counts";
@@ -157,7 +159,12 @@ export type AffaireDashboardOverviewResult = {
 type AffaireHubProjectRow = Pick<
   EstimateProjectRow,
   "id" | "tenant_id" | "user_id" | "name" | "reference" | "client_name" | "site_address" | "site_contacts" | "is_archived"
->;
+> & {
+  /** TI-768: the fiche and interlocutor, read with the row (readAffaireRow). */
+  customer_id?: string | null;
+  customer_contact_id?: string | null;
+  customer_contact?: AffaireCustomerContactRow | AffaireCustomerContactRow[] | null;
+};
 
 type AffaireHubVersionRow = Pick<
   EstimateVersionRow,
@@ -205,6 +212,11 @@ export type AffaireHubProject = {
   siteAddress?: string | null;
   /** TI-691: the people to call on site, printed on the purchase orders made from its material requests. */
   siteContacts?: AffaireSiteContact[];
+  /** TI-768: the fiche client the affaire is linked to (client_name is then its name), or null for a free name. */
+  customerId?: string | null;
+  /** TI-768: the interlocutor of its offers, one of the fiche's contacts, or null. */
+  customerContactId?: string | null;
+  customerContact?: AffaireCustomerContact | null;
 };
 
 export type AffaireHubVersionSummary = {
@@ -1155,6 +1167,9 @@ async function fetchAffaireHubSummaryWithContext(
       clientName: project.client_name,
       siteAddress: project.site_address ?? null,
       siteContacts: readAffaireSiteContacts(project.site_contacts),
+      customerId: project.customer_id ?? null,
+      customerContactId: project.customer_contact_id ?? null,
+      customerContact: toAffaireCustomerContact(project.customer_contact),
     },
     currentVersion: await currentVersionSummaryPromise,
     acceptedVersion: acceptedVersion ? toAffaireHubVersionSummary(acceptedVersion) : null,
