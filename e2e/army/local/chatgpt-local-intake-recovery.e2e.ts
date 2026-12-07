@@ -571,6 +571,7 @@ if (!existsSync(liveProbePath)) test("RELANCE05 a new document generation disabl
     expect(changed).toContain("generation changed");
     await validateTakeoffPreparation(dialog);
     await dialog.getByRole("button", "Relancer 2 plans avec mon forfait", { exact: true }).click();
+    await expect(dialog.getByText(/La sélection a été actualisée/)).toBeVisible(DEV_SERVER_WORK);
     await openPreparationStep(dialog, "Mes documents");
     const stalePlan = dialog.getByRole("checkbox", /N01\.pdf.*Copie de travail manquante/);
     await expect(stalePlan).toBeDisabled(DEV_SERVER_WORK);
@@ -579,7 +580,9 @@ if (!existsSync(liveProbePath)) test("RELANCE05 a new document generation disabl
     expect(await planReads()).toBe(readsBefore);
 
     await validateTakeoffPreparation(dialog);
-    await dialog.getByRole("button", "Relancer 1 plan avec mon forfait", { exact: true }).click();
+    const launch = dialog.getByRole("button", "Relancer 1 plan avec mon forfait", { exact: true });
+    await expect(launch).toBeEnabled();
+    await launch.click();
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[1], DEV_SERVER_WORK)
       .toMatchObject({ state: "closed", outcome: "success", manifest_plans: [second.id] });
     expect(await planReads() - readsBefore).toBe(1);
