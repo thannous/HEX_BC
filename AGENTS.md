@@ -49,8 +49,17 @@ screen's behaviour), run typecheck, lint and the touched modules' unit tests,
 update affected journeys by reading them, and let PR CI run the journeys. Do not
 run `e2e:army:ci` or `verify:pr` locally for it; reproduce a CI failure locally
 only with the failing journey files. When a UI change alters what a page shows
-by default (landing section, navigation, visible-by-default content), run the
-journey files `select-journeys` picks for it once locally before the push.
+by default (landing section, navigation, visible-by-default content), commit it,
+then run once before the push the journey files `select-journeys` picks for it:
+
+```sh
+files=$(node scripts/tester-army/select-journeys.ts --event pull_request --base origin/main --head HEAD |
+  jq -r '[.files[], .fullOnly.files[]] - ["e2e/army/critical/auth.setup.e2e.ts"] | unique | join(",")')
+npm run e2e:army:ci -- full --files "$files"
+```
+
+When it picks every journey (a shared path), run only those the change can alter.
+
 Group one round of the owner's remarks into one PR.
 
 Once reviewed and threads are resolved, enable auto-merge

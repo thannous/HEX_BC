@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
-import { test } from "@e2e-dev/web";
+import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect } from "e2e";
 
 import { apiRequest, readEstimate, recordEvidence, type ArmyState } from "../critical/fixtures";

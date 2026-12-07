@@ -16,7 +16,6 @@ async function getAuthenticatedSupabaseClient() { return (await localClient()).c
 
 async function gotoHydrated(page: Page, pathname: string) {
   await page.goto(pathname);
-  await waitForHydration(page.browser);
 }
 
 function createEstimateViaWizard(page: Page, options: Parameters<typeof createWizard>[1]) {

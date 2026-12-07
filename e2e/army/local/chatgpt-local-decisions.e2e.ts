@@ -2,7 +2,8 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { afterAll, beforeAll, test } from "@e2e-dev/web";
+import { afterAll, beforeAll } from "@e2e-dev/web";
+import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect } from "e2e";
 import * as XLSX from "xlsx";
 
@@ -14,7 +15,7 @@ import {
   recordEvidence,
   restrictCriticalBrowser,
 } from "../critical/fixtures";
-import { hydratedUi, signIn, waitForHydration } from "../critical/hydration-support";
+import { hydratedUi, signIn } from "../critical/hydration-support";
 import { fillTakeoffPreparation, openAdvancedSettings, openPreparationStep, openScopeFilters, openStepContent, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
 import { createPlanSet, ownedTakeoffJobs, readPlanFiles, uploadSamplePlan } from "../critical/plans-support";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
@@ -370,7 +371,6 @@ if (!existsSync(liveProbePath)) test("TRI01 Decisions page triage is accepted, c
   expect(corrected.source.page_triage?.pages.map((page) => page.status)).toEqual(["corrected", "proposed"]);
   const callsBeforeReload = (await triageCalls()).length;
   await browser.reload();
-  await waitForHydration(browser);
   // The address keeps the page open across the reload; the accepted triage sits under the plans.
   const reopened = await openTakeoffPreparation({ ...ui, army });
   await openPreparationStep(reopened, "Mes documents");
@@ -432,7 +432,6 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
   expect(keywordReading.body.data.run).toBeNull();
 
   await app.open(`${localOrigin}${lab}/vectors`);
-  await waitForHydration(browser);
   await expect(screen.getByRole("link", "Vecteurs", { exact: true })).toHaveAttribute("aria-current", "page");
   await screen.getByLabel("Document", { exact: true }).selectOption({ value: LAB_VECTOR_DOCUMENT });
   const rows = screen.getByRole("list", "Groupes de tracés", { exact: true }).getByRole("listitem");
@@ -539,7 +538,6 @@ if (!existsSync(liveProbePath)) test("VEC01 the lab's vectors page reads layers 
   // An essai answered after the document changed stays with its own page: the new selection is never read with it.
   const otherDocument = "fixture-army-chatgpt-plan";
   await app.open(`${localOrigin}${lab}/vectors`);
-  await waitForHydration(browser);
   await screen.getByLabel("Document", { exact: true }).selectOption({ value: LAB_VECTOR_DOCUMENT });
   await expect(rows).toHaveCount(3);
   const heldStart = (await readTransport()).length;

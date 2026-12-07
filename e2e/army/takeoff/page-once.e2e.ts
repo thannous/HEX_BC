@@ -5,7 +5,6 @@ import { expect } from "e2e";
 import type { TakeoffPageContributionsResponse } from "@/lib/takeoff/page-contributions-contracts";
 
 import { apiRequest, armyTest, createLineViaApi, ownEstimate, readEstimate, recordEvidence } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { TAKEOFF_SEND_CONFIRM, applyOwnedTakeoff, expectLandedOnTakeoffLine, openTakeoffSend } from "./fixtures";
 import { VECTOR_PLAN, buildVectorPlanPdf } from "./vector-plan-fixture";
 import { launchWorkerVectorUpload, ownedWorkerJobOwner, startOwnedWorker, type WorkerResult, type WorkerUi } from "./worker-support";
@@ -125,7 +124,6 @@ armyTest("TKD01 a page another takeoff already brought into the estimate is name
     const escaped = (name: string) => name.replace(/[.+]/g, "\\$&");
     const pageRow = new RegExp(`${escaped(relaunchName)}, page 1 : déjà au devis par le métré du \\d{2}/\\d{2}/\\d{4} \\(${escaped(fileName)}\\), 1 ligne`);
     await ui.app.open(targeted);
-    await waitForHydration(ui.browser);
     // A one-line note over the plan says it (with any other point of the coverage to see, as a count); its « Voir la
     // couverture » opens the coverage, where the banner lies.
     await expect(ui.screen.getByText(/^(1 page de ce métré est déjà au devis\.|\d+ points de couverture à voir\.)$/)).toBeVisible();
@@ -188,7 +186,6 @@ armyTest("TKD01 a page another takeoff already brought into the estimate is name
     // As on the first visit, the note over the plan says the page is in the estimate (with any other point to see), and
     // « Couverture », opened from it, holds the banner: its panel is folded on arrival.
     await ui.app.open(targeted);
-    await waitForHydration(ui.browser);
     await expect(ui.screen.getByText(/^(1 page de ce métré est déjà au devis\.|\d+ points de couverture à voir\.)$/)).toBeVisible();
     await ui.screen.getByRole("button", "Voir la couverture", { exact: true }).click();
     const twice = ui.screen.getByRole("region", REGION, { exact: true });

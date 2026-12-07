@@ -2,7 +2,6 @@ import type { RevisionVersion, RevisionPreview } from "@/lib/takeoff/contributio
 import { randomUUID } from "node:crypto";
 
 import { apiRequest, readEstimate, recordEvidence } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { readCountAnswers } from "./count-marks-support";
@@ -31,7 +30,6 @@ describe("Correction d’un apport de plan au devis", () => {
       const answerId = (await readCountAnswers(seeded.projectId))[itemId];
       const table = `/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}`;
       await app.open(table);
-      await waitForHydration(ui.browser);
       const marked = await apiRequest(
         ui.browser,
         "POST",
@@ -70,7 +68,6 @@ describe("Correction d’un apport de plan au devis", () => {
       await detail.getByRole("button", "Retenir le comptage vérifié (3 u)", { exact: true }).click();
       await expect(detail).toContainText("Comptage vérifié retenu");
       await app.open(table);
-      await waitForHydration(ui.browser);
       await ui
         .locator('[data-testid="poste-plan-send"]')
         .getByRole("button", "Envoyer ce plan au devis", { exact: true })
@@ -86,7 +83,6 @@ describe("Correction d’un apport de plan au devis", () => {
       );
       await expect(editableQuantity).toHaveValue("3");
       await app.open(table);
-      await waitForHydration(ui.browser);
       const saveLine = async (fields: Record<string, unknown>) => {
         const lock = `/api/estimates/${line.version_id}/lock`;
         // The editor releases its previous document's lease asynchronously during navigation.
@@ -154,7 +150,6 @@ describe("Correction d’un apport de plan au devis", () => {
       };
       await expectQuantities(detail.getByTestId("revision-detail"));
       await app.open(table);
-      await waitForHydration(ui.browser);
       const row = ui.locator(`[data-testid="poste-${itemId}"]`);
       await expectQuantities(row);
       await openDetail();
@@ -221,7 +216,6 @@ describe("Correction d’un apport de plan au devis", () => {
       await app.open(`/dashboard/estimates/${line.version_id}/edit?focusItemId=${line.id}`);
       await expect(editableQuantity).toHaveValue("2");
       await app.open(table);
-      await waitForHydration(ui.browser);
       await saveLine({ unit_code: "m" });
       await openDetail();
       await detail
@@ -272,7 +266,6 @@ describe("Correction d’un apport de plan au devis", () => {
         { jobId: plan.jobId, versionId: copy.body.data.version_id },
       );
       await app.open(upper);
-      await waitForHydration(ui.browser);
       await expect(detail.getByLabel("Devis à consulter ou corriger")).toHaveValue(copy.body.data.version_id);
       await detail.getByRole("button", "Prévisualiser la correction").click();
       await expect(detail.getByRole("group", "Aperçu de la correction")).toBeVisible();
@@ -314,7 +307,6 @@ describe("Ajout d’un poste à un envoi", () => {
       const item = seeded.items.Vanne;
       await acceptOnPlan(owner, seeded.projectId, plan, [seeded.items.Lavabo]);
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff`);
-      await waitForHydration(ui.browser);
       const send = `/api/takeoff/jobs/${plan.jobId}/item-send`;
       const post = async <T>(route: string, body: unknown) => {
         const r = await apiRequest<{ data: T }>(ui.browser, "POST", route, body);
@@ -348,7 +340,6 @@ describe("Ajout d’un poste à un envoi", () => {
       };
       const showItem = async () => {
         await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}`);
-        await waitForHydration(ui.browser);
         await ui.screen.getByRole("link", "Détail de « Vanne » sur le plan", { exact: true }).click();
         return ui.locator('[data-testid="revision-detail"]');
       };
@@ -366,7 +357,6 @@ describe("Ajout d’un poste à un envoi", () => {
       const preview = async () =>
         (await post<{ preview: RevisionPreview }>(route, { action: "preview", ...scope, choices: {} })).preview;
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}`);
-      await waitForHydration(ui.browser);
       await ui.screen.getByRole("link", "Détail de « Lavabo » sur le plan", { exact: true }).click();
       const basin = ui.locator('[data-testid="revision-detail"]');
       await basin.getByText("Corriger la saisie du plan", { exact: true }).click();

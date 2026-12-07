@@ -8,7 +8,6 @@ import { expect } from "e2e";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 
 import { apiRequest, armyTest, recordEvidence } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import {
   activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, readOwnedPlanJobs, runOwnedPlanDispatch, runOwnedTakeoffCommand, seedPlanDossier,
@@ -40,7 +39,6 @@ const NETWORK = "Réseau EF";
 
 async function includeReviewedReadings(ui: WorkerUi, projectId: string, jobId: string, count: number) {
   await ui.app.open(takeoffReviewHref({ projectId, jobId, targeted: true }));
-  await waitForHydration(ui.browser);
   const label = count === 1 ? "Inclure 1 ligne affichée" : `Inclure les ${count} lignes affichées`;
   await ui.screen.getByRole("button", label, { exact: true }).click();
   const confirm = ui.screen.getByRole("dialog", label, { exact: true });
@@ -51,7 +49,6 @@ async function includeReviewedReadings(ui: WorkerUi, projectId: string, jobId: s
 
 async function openSend(ui: WorkerUi, projectId: string, jobId: string) {
   await ui.app.open(takeoffReviewHref({ projectId, jobId }));
-  await waitForHydration(ui.browser);
   await ui.screen.getByRole("button", SEND, { exact: true }).click();
   const dialog = ui.screen.getByRole("dialog", SEND_DIALOG, { exact: true });
   await expect(dialog.getByRole("region", "Contenu de l’envoi", { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -224,7 +221,6 @@ armyTest("TKPS01 a plan is sent while the others are read: nothing before the co
         item_id: faucet.id, updated_at: faucetNow.updated_at, fields: { is_excluded: false, exclusion_reason: null } }] });
       expect([restored.status, restored.body.ok]).toEqual([200, true]);
       await ui.app.open(takeoffReviewHref({ projectId: dossier.projectId, jobId: jobB.id, versionId }));
-      await waitForHydration(ui.browser);
       const changedSinceSend = ui.screen.getByRole("region", "Contexte modifié depuis l’envoi : à revoir", { exact: true });
       await expect(changedSinceSend).toBeVisible({ timeout: 30_000 });
       await expect(changedSinceSend.getByRole("list", "Changements depuis l’envoi", { exact: true }).getByRole("listitem"))

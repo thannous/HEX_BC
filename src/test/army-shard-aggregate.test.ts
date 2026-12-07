@@ -54,6 +54,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { aggregateEvidence, aggregateLedger, type AggregateInput } from "../../scripts/tester-army/aggregate-shards";
+import { KNOWN_INTERMITTENT } from "../../scripts/tester-army/journey-outcomes";
 
 import { sharedExecutionInputs, sharedJourneyFiles, sharedScenarios } from "../../scripts/tester-army/shared-journeys";
 
@@ -322,6 +323,28 @@ describe("TesterArmy shard aggregation", () => {
     expect(written).toContain("Parcours non passés (1)");
     expect(written).toContain("- shard 1/2 : a.e2e.ts : A01 the hub opens (intermittent: failed on attempt 1, passed on attempt 2)");
     expect(written).toContain("« intermittent »");
+  });
+
+  it("lets a pull request pass with a known intermittent journey as a warning, never proven, and keeps it red elsewhere", () => {
+    const known = KNOWN_INTERMITTENT[0];
+    const shards = [[SETUP, A, known.file], [SETUP, B]];
+    const flaky = (index: number): Partial<UnitOptions> => (index === 1 ? {
+      results: (file) => (file === known.file ? { status: "flaky", titlePath: known.title.split(" > "), attempts: [{ status: "failed" }, { status: "passed" }] }
+        : { status: "passed" }),
+      summary: { passed: 2, flaky: 1 },
+    } : {});
+    writeCriticalShards(shards, flaky);
+    const tolerated = aggregateEvidence({ ...critical(criticalSelection({}, shards)), tolerateKnownIntermittent: true });
+    expect(tolerated).toMatchObject({ status: "passed", problems: [], notPassed: [] });
+    expect(tolerated.knownIntermittent).toEqual([`shard 1/2 : ${path.posix.basename(known.file)} : ${known.title} (intermittent: failed on attempt 1, passed on attempt 2)`]);
+    // It proves nothing: the next push runs its file again.
+    expect(tolerated.proven).not.toContain(known.file);
+    expect(tolerated.proven).toContain(A);
+    // Without the tolerance (main, nightly, manual) the same evidence is red.
+    const strict = aggregateEvidence(critical(criticalSelection({}, shards)));
+    expect(strict.status).toBe("failed");
+    expect(strict.knownIntermittent).toEqual([]);
+    expect(strict.notPassed).toHaveLength(1);
   });
 
   it("lists the quarantined journeys with their ticket in a green aggregate, and refuses one without a ticket", () => {

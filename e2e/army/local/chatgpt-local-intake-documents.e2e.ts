@@ -4,12 +4,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { afterAll, beforeAll, test } from "@e2e-dev/web";
+import { afterAll, beforeAll } from "@e2e-dev/web";
+import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect } from "e2e";
 
 import { createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
 import { localDriveStore } from "../critical/google-drive-local-store";
-import { hydratedUi, signIn, waitForHydration } from "../critical/hydration-support";
+import { hydratedUi, signIn } from "../critical/hydration-support";
 import { readPlanFiles, readPlanSets } from "../critical/plans-support";
 import {
   chatGptLocalServer, isAbsorbedClientAbort, liveProbePath, localChatGptClient, openProjectAssistant, writeDecisionsControl, writePlanFixture, type ChatGptLiveProbe, type ChatGptLocalServer,
@@ -445,7 +446,6 @@ test("INTEMPTY01 retires an empty dossier brief and preserves it when other piec
       await expect.poll(async () => (await readPiece()).data?.upload_status, DEV_SERVER_WORK).toBe("uploaded");
       await ui.app.open(dossier);
       await browser.reload();
-      await waitForHydration(browser);
       return (await readPiece()).data!.id;
     }
     async function remove(id: string, name: string) {
@@ -457,7 +457,6 @@ test("INTEMPTY01 retires an empty dossier brief and preserves it when other piec
       await expect(row).toHaveCount(0, DEV_SERVER_WORK);
       await ui.app.open(dossier);
       await browser.reload();
-      await waitForHydration(browser);
     }
     const first = await deposit("Plan initial.pdf", true);
     await validateIntakeDocument(screen, "Plan initial.pdf", "plans");

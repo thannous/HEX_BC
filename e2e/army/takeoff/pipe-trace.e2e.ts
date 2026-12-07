@@ -1,6 +1,5 @@
 import type { PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
 import { apiRequest, ownEstimate, recordEvidence } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { describe, expect, nativeTest as test } from "./native-ui";
 import { countOwnedReceipts, readOwnedLines, seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
@@ -59,7 +58,6 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     };
 
     await app.open(href);
-    await waitForHydration(browser);
     // The plan shown is the sheet's page: the shell's status bar says it, as for any document on screen.
     await expect(screen.getByRole("contentinfo")).toContainText(`p. ${PIPE_SHEET.page}`);
     await expect(ui.locator(map + " g[data-network] line")).toHaveCount(3);
@@ -74,7 +72,6 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     await expect(ui.locator(selected)).toHaveCount(0);
     expect(await history()).toEqual([]);
     await app.open(href);
-    await waitForHydration(browser);
     await expect(ui.locator(selected)).toHaveCount(0);
     await start();
     expect(await choose("B")).toBe(second);
@@ -83,7 +80,6 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     await panel.getByRole("button", "Valider le parcours", { exact: true }).click();
     await expect.poll(async () => (await history()).length).toBe(1);
     await app.open(href);
-    await waitForHydration(browser);
     // The validated runs live in the workshop's « Réglages et preuves » panel, folded on arrival.
     await viewer.getByRole("button", "Réglages et preuves", { exact: true }).click();
     const historyPanel = viewer.getByRole("region", "Parcours validés", { exact: true });
@@ -129,7 +125,6 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     // the trace starts from the plan's toolbar.
     const settings = viewer.getByRole("button", "Réglages et preuves", { exact: true });
     await app.open(href);
-    await waitForHydration(browser);
     await settings.click();
     await expect(viewer.getByRole("region", "Échelles des zones")).toContainText("DÉTAIL A · 1/50");
     await viewer.getByRole("button", "Zoom avant", { exact: true }).click();
@@ -177,7 +172,6 @@ describe("Suivi de conduite dans le lecteur de plans", () => {
     const historyPanel = viewer.getByRole("region", "Parcours validés");
     await expect(historyPanel).toContainText("6,55 m");
     await app.open(href);
-    await waitForHydration(browser);
     await settings.click();
     await expect(viewer.getByRole("region", "Parcours validés")).toContainText("1/50 · DÉTAIL A");
     const history = await apiRequest<{data: {receipts: PipeTraceReceipt[]}}>(browser, "GET",

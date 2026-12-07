@@ -3,11 +3,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterAll, beforeAll, test } from "@e2e-dev/web";
+import { afterAll, beforeAll } from "@e2e-dev/web";
+import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect } from "e2e";
 
 import { apiRequest, createEstimateViaWizard, readEstimate, recordEvidence, restrictCriticalBrowser, type ArmyState } from "../critical/fixtures";
-import { hydratedUi, signIn, waitForHydration } from "../critical/hydration-support";
+import { hydratedUi, signIn } from "../critical/hydration-support";
 import { fillTakeoffPreparation, openPreparationStep, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
 import { createPlanSet, ownedTakeoffJobs, readPlanFiles, uploadPlansUnderNames, uploadSamplePlan } from "../critical/plans-support";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
@@ -197,7 +198,6 @@ if (!existsSync(liveProbePath)) test("LOCAL07 another plan set launches after th
     const second = { ...first, ...created.body.data.plan_set, name: `${prefix} plans B` };
     (army.ownedPlanSets ??= []).push({ projectId: estimate.projectId, planSetId: second.id, tenantId: second.tenant_id });
     await browser.reload();
-    await waitForHydration(browser);
     await screen.getByRole("heading", second.name, { exact: true }).click();
     const [other] = await uploadPlansUnderNames(ui, army, second, ["Réseau R+1.pdf"]);
     const jobs = ownedTakeoffJobs(browser, estimate);
@@ -424,7 +424,6 @@ if (!existsSync(liveProbePath)) test("LOCAL08 the plan set picked in the launch 
     const chosen = { ...linked, ...created.body.data.plan_set, name: `${prefix} plans B` };
     (army.ownedPlanSets ??= []).push({ projectId: estimate.projectId, planSetId: chosen.id, tenantId: chosen.tenant_id });
     await browser.reload();
-    await waitForHydration(browser);
     await screen.getByRole("heading", chosen.name, { exact: true }).click();
     const [chosenFile] = await uploadPlansUnderNames(ui, army, chosen, ["Réseau R+1.pdf"]);
 
@@ -509,7 +508,6 @@ test("ChatGPT local: profile starts PKCE authorization and recovers from decline
   await browser.clearCookies({ domain: "localhost" });
   await signIn({ app, screen, browser }, profileOrigin, fixtureEmail);
   await app.open(`${profileOrigin}/dashboard/profile`);
-  await waitForHydration(browser);
   await expect(screen.getByRole("heading", "Abonnement ChatGPT", { exact: true })).toBeVisible();
   await screen.getByRole("button", "Continue with ChatGPT", { exact: true }).tap();
   await expect(screen.getByText("Vous avez annulé la connexion ChatGPT. Vous pouvez la relancer.", { exact: true })).toBeVisible();

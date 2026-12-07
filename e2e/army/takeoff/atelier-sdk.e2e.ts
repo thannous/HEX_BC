@@ -1,7 +1,6 @@
 import type { JsonValue } from "e2e";
 
 import { ownEstimate, recordEvidence } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { describe, expect, nativeTest } from "./native-ui";
 import { countOwnedReceipts, readOwnedLines, readOwnedVersions } from "./poste-send-support";
@@ -25,7 +24,6 @@ describe("Atelier TI-772", () => {
       (sdkEnabled || process.env.MERGEONE_ATELIER_WEBMCP === "1");
     const tableQuery = new URLSearchParams({ posteSection: SDK_LOT, posteGap: "review", posteDecision: "accepted" });
     await app.open(`/dashboard/affaires/${fixture.projectId}/takeoff?${tableQuery}`);
-    await waitForHydration(browser);
     const accepted = screen.getByRole("table", "Postes du métré").getByRole("link", SDK_RESOLVED, { exact: true });
     await accepted.press("Enter");
     await expect(screen.getByLabel(`${fixture.plans[0].name} · page 2`, { exact: true })).toBeVisible();
@@ -47,7 +45,6 @@ describe("Atelier TI-772", () => {
     }
 
     await app.open("/dashboard");
-    await waitForHydration(browser);
     await locator(`main a[href="/dashboard/affaires/${fixture.projectId}"]`).first().click();
     await screen.getByRole("navigation", "Navigation de l'affaire", { exact: true }).getByRole("link", "Métrés", { exact: true }).click();
     await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import ExcelJS from "exceljs";
-import { test } from "@e2e-dev/web";
+import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect } from "e2e";
 import { readEstimate, recordEvidence, resolveDownload, restrictCriticalBrowser } from "../critical/fixtures";
 import { isolatedLocalBackend } from "./isolated-backend";

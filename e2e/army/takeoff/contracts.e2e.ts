@@ -483,14 +483,12 @@ armyTest("A remembered affaire and bookmarks respect the active engineer's owner
   // Between 64rem and 80rem the compact menu is gone and the affaire's column lists the sections, open by default.
   await ui.browser.setViewport({ width: 1100, height: 900 });
   await ui.app.open(`${projectPath}/plans`);
-  await waitForHydration(ui.browser);
   await expect(ui.screen.getByRole("button", { name: "Ouvrir le menu principal", exact: true })).not.toBeVisible();
   await expect(ui.screen.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })
     .getByRole("link", { name: "Métrés", exact: true })).toHaveAttribute("href", affaireTakeoffPath);
 
   await ui.browser.setViewport({ width: 1440, height: 900 });
   await ui.app.open(`${projectPath}/plans`);
-  await waitForHydration(ui.browser);
   const desktopMetres = ui.screen.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })
     .getByRole("link", { name: "Métrés", exact: true });
   await expect(desktopMetres).toHaveAttribute("href", affaireTakeoffPath);

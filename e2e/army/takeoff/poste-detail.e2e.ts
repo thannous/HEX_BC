@@ -2,7 +2,6 @@ import { PDFDocument, StandardFonts } from "pdf-lib";
 
 import { querySql } from "../local/calculation-gate-support";
 import { recordEvidence } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { readOwnedDecisions, readOwnedRows, seedPublishedItemTable, type SeededAnswer } from "./item-table-support";
 import { describe, expect, nativeTest as test } from "./native-ui";
@@ -66,7 +65,6 @@ describe("Détail du poste", () => {
     const query = () => browser.evaluate(() => Object.fromEntries(new URLSearchParams(location.search)));
 
     await app.open(`${pathname}?posteSection=Plomberie&posteLimit=25`);
-    await waitForHydration(browser);
     await expect(table).toBeVisible();
 
     await post(pipe).press("Enter");
@@ -148,7 +146,6 @@ describe("Détail du poste", () => {
 
       const tableAddress = `/dashboard/affaires/${seeded.projectId}/takeoff?posteLimit=25`;
       await app.open(tableAddress);
-      await waitForHydration(ui.browser);
       await expect(table).toBeVisible();
 
       // 1. A measured item, from its line: its plan drawn from the bytes the analysis read, its observation's page.
@@ -266,7 +263,6 @@ describe("Détail du poste", () => {
       await querySql(`begin; set local session_replication_role = replica;
 update public.takeoff_jobs set status = 'applied' where id = '${sent.jobId}'; commit;`);
       await app.open(`/dashboard/affaires/${sent.projectId}/takeoff`);
-      await waitForHydration(ui.browser);
       await detailLink("Lavabo envoyé").click();
       await expect(ui.locator('[data-testid="poste-detail-sent"]')).toContainText("Ce plan est envoyé au devis");
       await expect(evidence.getByRole("group", "Décider du poste", { exact: true })).toHaveCount(0);
@@ -279,7 +275,6 @@ update public.takeoff_jobs set status = 'applied' where id = '${sent.jobId}'; co
       await querySql(`update public.tenant_memberships set is_default = false where user_id = '${reader.userId}';
 insert into public.tenant_memberships (tenant_id, user_id, role, is_default) values ('${owner.tenantId}', '${reader.userId}', 'director', true);`);
       await app.open(tableAddress);
-      await waitForHydration(ui.browser);
       await detailLink(LABELS[0]).click();
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
       await expect(ui.locator('[data-testid="poste-detail-read-only"]'))
@@ -320,7 +315,6 @@ insert into public.tenant_memberships (tenant_id, user_id, role, is_default) val
     });
 
     await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?posteLimit=25`);
-    await waitForHydration(browser);
     await screen.getByRole("link", `Détail de « ${LABELS[0]} » sur le plan`, { exact: true }).click();
     await expect(pane.getByText("Le plan n’a pas pu être chargé. Réessayez.", { exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(retry).toBeVisible();
