@@ -20,7 +20,7 @@ import type { PageNavigation } from "@/components/shell/page-navigation";
 import type { AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
 import { buildNavGroups } from "@/lib/navigation/build-nav-groups";
 
-import { AppSidebar, spaceNavigation } from "./AppSidebar";
+import { AppSidebar, PageNavigationMenuGroup, spaceNavigation } from "./AppSidebar";
 
 const PROJECT = "0b9f3c2e-6a51-4d8e-9f7a-2c1d4e5f6a7b";
 const OTHER = "1c8e2d3f-7b62-4e9f-8a0b-3d2e5f6a7b8c";
@@ -82,6 +82,46 @@ describe("the affaire in the sidebar", () => {
     const purchasing = within(affaireSidebar()).getByRole("link", { name: "Achats" });
     expect(purchasing).toHaveAttribute("href", `/dashboard/affaires/${PROJECT}/demandes-materiel`);
     expect(purchasing).toHaveAccessibleDescription("Demandes de matériel, coût des fournitures");
+  });
+
+  it("leads back to every affaire above the affaire's name, from the address as from a registration", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<AppSidebar tenantName={null} navigation={read(`/dashboard/affaires/${PROJECT}/plans`)!} />);
+    const back = screen.getByRole("link", { name: "Toutes les affaires" });
+    expect(back).toHaveAttribute("href", "/dashboard/affaires");
+    // Outside the affaire's own list: it is the way out, not one of its sections.
+    expect(within(affaireSidebar()).queryByRole("link", { name: "Toutes les affaires" })).not.toBeInTheDocument();
+    await user.click(back);
+    expect(followed).toHaveBeenCalledWith("/dashboard/affaires");
+    unmount();
+
+    render(<AppSidebar tenantName={null} navigation={affairePageNavigation({ route: hub("dossier"), showTakeoff: false, title: "Résidence fictive" })} />);
+    expect(screen.getByRole("link", { name: "Toutes les affaires" })).toHaveAttribute("href", "/dashboard/affaires");
+  });
+
+  it("offers no way back for a space's pages", () => {
+    renderSidebar("/dashboard/affaires");
+    expect(screen.queryByRole("link", { name: "Toutes les affaires" })).not.toBeInTheDocument();
+  });
+
+  it("puts the way back first in the menu's group of the affaire", async () => {
+    const user = userEvent.setup();
+    render(<PageNavigationMenuGroup navigation={affairePageNavigation({ route: hub("estimate"), showTakeoff: true, title: "Résidence fictive" })}
+      onClose={vi.fn()} onSwitched={vi.fn()} />);
+    const group = screen.getByRole("group", { name: "Résidence fictive" });
+    const links = within(group).getAllByRole("link");
+    expect(links.map(link => link.textContent)).toEqual(["Toutes les affaires", "Vue d’ensemble", "Dossier", "Métrés", "Chiffrage", "Points à traiter", "Remise", "Achats"]);
+    await user.click(links[0]);
+    expect(followed).toHaveBeenCalledWith("/dashboard/affaires");
+  });
+
+  it("says the dossier's pieces and the current version at the end of their rows, as the hub knows them", () => {
+    render(<AppSidebar tenantName={null} navigation={affairePageNavigation({
+      route: hub("dossier"), showTakeoff: true, title: "Résidence fictive", documentCount: 3, versionNumber: 2,
+    })} />);
+    expect(within(affaireSidebar()).getByRole("link", { name: "Dossier" })).toHaveAccessibleDescription("3 pièces");
+    expect(within(affaireSidebar()).getByRole("link", { name: "Chiffrage" })).toHaveAccessibleDescription("Version 2");
+    expect(within(affaireSidebar()).getByRole("link", { name: "Métrés" })).not.toHaveAccessibleDescription();
   });
 
   it("falls back on the organisation when the affaire has no client", () => {

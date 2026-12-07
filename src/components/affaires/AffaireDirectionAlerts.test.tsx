@@ -13,7 +13,8 @@ vi.mock("@/components/affaires/AffaireFinishLineActions", () => ({ AffaireFinish
 vi.mock("@/components/affaires/AffaireOrderDraftsPanel", () => ({ AffaireOrderDraftsPanel: () => null }));
 
 import { AffaireDirectionAlertsLine, AffaireDirectionAlertsPanel } from "./AffaireDirectionAlerts";
-import { AffairePilotagePanel } from "./AffaireJourneyPanel";
+import { AffaireOverview } from "./AffaireOverview";
+import { overviewProps } from "./AffaireOverview.test-utils";
 
 // Fictional alerts of a fictional affaire.
 const alert = (key: string, overrides: Partial<DirectionSyntheticAlert> = {}): DirectionSyntheticAlert => ({
@@ -73,20 +74,14 @@ describe("the alerts where the overview lists them", () => {
   });
 
   it("keeps the alerts in view at the remise, and the overview's points answer the line's request", () => {
-    const props = {
-      projectId: "projet-1", projectName: "Résidence fictive",
-      intakeWorkspace: { documents: [], missingPieces: [], briefDraft: null } as never,
-      dpgfSource: null, plansSummary: null, approvalSummary: null, registerSummary: null,
-      currentVersion: { id: "version-1", status: "draft" as const, versionNumber: 1 }, lineCount: 0,
-      directionAlerts: [alert("a", { label: "Quantités hors tendance" })],
-    };
-    const submission = render(<AffairePilotagePanel {...props} workspaceView="submission" />);
+    const props = overviewProps({ projectId: "projet-1", directionAlerts: [alert("a", { label: "Quantités hors tendance" })] });
+    const submission = render(<AffaireOverview {...props} section="submission" />);
     expect(within(screen.getByRole("list", { name: "Alertes de direction" })).getByText("Quantités hors tendance")).toBeVisible();
     submission.unmount();
 
-    const { rerender } = render(<AffairePilotagePanel {...props} workspaceView="overview" focusAlertsRequest={0} />);
+    const { rerender } = render(<AffaireOverview {...props} focusAlertsRequest={0} />);
     const point = within(screen.getByRole("list", { name: "Points à traiter" })).getByRole("listitem");
-    rerender(<AffairePilotagePanel {...props} workspaceView="overview" focusAlertsRequest={1} />);
+    rerender(<AffaireOverview {...props} focusAlertsRequest={1} />);
     expect(point).toHaveFocus();
   });
 });

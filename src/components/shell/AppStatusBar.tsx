@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { KeyboardIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -11,21 +11,25 @@ import type { PageStatus } from "./page-status";
 
 import styles from "../DashboardShell.module.css";
 
-/** The status bar: the organisation and the facts of the document on screen on the left; the shortcuts and the
- *  version on the right. */
-export function AppStatusBar({ tenantName, agentScope, appVersion, appBuildId, onShowShortcuts, status = null, className }: {
-  tenantName: string | null;
+/** The status bar: the product's name, the page's trail and the facts of the document on screen on the left; the
+ *  shortcuts and the version on the right. The organisation is in the account's menu. */
+export function AppStatusBar({ agentScope, appVersion, appBuildId, onShowShortcuts, status = null, trail = null, className }: {
   agentScope?: string | null;
   appVersion: string;
   appBuildId: string | null;
   onShowShortcuts: () => void;
   /** What the page on screen handed over (page-status.tsx). */
   status?: PageStatus | null;
+  /** Where the page stands (AppTrail), shown from 64rem: under 64rem the bar ends the page, which keeps its own. */
+  trail?: ReactNode;
   className?: string;
 }) {
   return (
     <footer className={cn("no-print", styles.statusBar, className)}>
-      <p className={styles.statusText}>{tenantName ?? "MergeOne"}</p>
+      {/* The wordmark from 64rem, where the bar is always on screen; under 64rem it is in the bottom bar. Text, not a
+          link: the first space, « Accueil », leads home. */}
+      <p className={styles.statusWordmark}>MergeOne</p>
+      {trail}
       {status ? <StatusFacts status={status} /> : null}
       <div className={styles.statusEnd}>
         {agentScope && <DesktopAgentConnection key={agentScope} scope={agentScope}/>}

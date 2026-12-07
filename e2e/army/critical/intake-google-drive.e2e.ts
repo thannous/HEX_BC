@@ -379,16 +379,19 @@ driveTest("DRV02 fictional Drive links persist under real RLS without any stored
     const drawer = screen.getByRole("dialog", "Documents du dossier", { exact: true });
     await drawer.getByRole("button", { name: "Ajouter des fichiers", exact: true }).click();
     await screen.getByRole("menuitem", { name: "Google Drive", exact: true }).click();
-    await screen.getByText("Fichiers Drive liés à l’affaire", { exact: true }).click();
+    const drive = screen.getByRole("dialog", "Ajouter depuis Google Drive", { exact: true });
+    await drive.getByText("Fichiers Drive liés à l’affaire", { exact: true }).click();
+    return drive;
   };
   await app.open(`/dashboard/affaires/${ids.projectId}?view=overview`);
-  await openDriveLinks();
-  await expect(screen.getByRole("link", file.name, { exact: true })).toHaveCount(1);
-  await expect(screen.getByRole("link", folder.name, { exact: true })).toBeVisible();
+  // In the Drive dialog: the overview's « Pièces » card names the same file outside it.
+  let drive = await openDriveLinks();
+  await expect(drive.getByRole("link", file.name, { exact: true })).toHaveCount(1);
+  await expect(drive.getByRole("link", folder.name, { exact: true })).toBeVisible();
   // Back on the affaire later: the link and the affaire's Drive folder are still there.
   await browser.reload();
-  await openDriveLinks();
-  await expect(screen.getByRole("link", file.name, { exact: true })).toHaveCount(1);
+  drive = await openDriveLinks();
+  await expect(drive.getByRole("link", file.name, { exact: true })).toHaveCount(1);
   await app.open(`/dashboard/affaires/${ids.projectId}?intakeDocument=${linked.id}#intake`);
 
   await screen.getByRole("group", "Afficher les documents", { exact: true }).getByRole("button", /^Tous/).click();

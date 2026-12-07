@@ -33,6 +33,29 @@ describe("Steps", () => {
     expect(screen.getByText("Détail de la lecture")).toBeVisible();
   });
 
+  it("keeps a stopped step the current one: it says so and shows what it asks; a step passed by opens nothing", () => {
+    render(<Steps label="Du plan au prix" steps={[
+      { id: "pieces", title: "Pièces reçues", state: "done" },
+      { id: "preparation", title: "Préparation du métré", description: "Métré non utilisé", state: "skipped", content: <p>Préparer</p> },
+      { id: "lecture", title: "Lecture des plans", state: "blocked", content: <p>Relancer la lecture</p> },
+      { id: "revue", title: "Revue des quantités", state: "upcoming" },
+    ]} />);
+    const items = within(screen.getByRole("list", { name: "Du plan au prix" })).getAllByRole("listitem");
+    expect(items[2]).toHaveAttribute("aria-current", "step");
+    expect(screen.getByText("Relancer la lecture")).toBeVisible();
+    expect(items[1]).not.toHaveAttribute("aria-current");
+    expect(within(items[1]).getByText("Métré non utilisé")).toBeVisible();
+    expect(screen.queryByText("Préparer")).not.toBeInTheDocument();
+  });
+
+  it("names a stopped step's link as the current step, whatever it leads to", () => {
+    render(<Steps label="Du plan au prix" steps={[
+      { id: "lecture", title: "Lecture des plans", state: "blocked", href: "#metre", content: <p>Relancer</p> },
+    ]} />);
+    expect(screen.getByRole("link", { name: "1. Lecture des plans" })).toHaveAttribute("aria-current", "step");
+    expect(screen.getByText("Relancer")).toBeVisible();
+  });
+
   it("describes the progress of a running step", () => {
     render(<Steps label="Du plan au prix" steps={PLAN_TO_PRICE} />);
     const bar = screen.getByRole("progressbar", { name: "Lecture des plans" });

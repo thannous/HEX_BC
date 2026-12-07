@@ -4,7 +4,9 @@ import { createRequire } from "node:module";
 import type { AxeResults } from "axe-core";
 import { expect } from "e2e";
 
-import { armyTest, createEstimateViaWizard, recordEvidence } from "./fixtures";
+import { showLeftColumns } from "../shell-columns-support";
+import { readWidthThreshold } from "../stylesheet-threshold-support";
+import { apiRequest, armyTest, createEstimateViaWizard, ownEstimate, recordEvidence } from "./fixtures";
 
 const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const routes = [
@@ -71,12 +73,12 @@ for (const [viewportIndex, viewport] of viewports.entries()) {
   }
 }
 
-armyTest("UX29 mobile menu supports keyboard focus and leaves header actions available", options, async ({ app, browser, screen, army }) => {
+armyTest("UX29 mobile menu supports keyboard focus and leaves the bottom bar's actions available", options, async ({ app, browser, screen, army }) => {
   await browser.setViewport({ width: 390, height: 844 });
   await app.open("/dashboard");
   await expect(screen.getByRole("heading", routes[0].heading, { level: 1, exact: true })).toBeVisible();
   const opener = screen.getByRole("button", "Ouvrir le menu principal", { exact: true });
-  const menu = screen.getByRole("dialog", "Navigation principale", { exact: true });
+  const menu = screen.getByRole("dialog", "MergeOne — Menu", { exact: true });
   const close = menu.getByRole("button", "Fermer le menu", { exact: true });
   await opener.click();
   await expect(close).toBeFocused();
@@ -93,50 +95,149 @@ armyTest("UX29 mobile menu supports keyboard focus and leaves header actions ava
   await recordEvidence(army, "UX29-menu", { focusRestored: true, notificationsAccessible: true });
 });
 
-armyTest("UX30 the header leaves the screen while the page scrolls down and comes back when it scrolls up", options, async ({ app, browser, screen, army }) => {
-  const header = () => browser.evaluate(() => {
-    const box = document.querySelector("header[aria-label='MergeOne']")!.getBoundingClientRect();
-    return { onScreen: box.top >= 0 && box.bottom > 0, height: box.height, scrollable: document.documentElement.scrollHeight - window.innerHeight };
+// The shell has no header (the owner's decision of 6/12/2026): from 64rem the rail on the left holds the brand, the
+// shell's actions, the spaces and the account, and the status bar begins with the wordmark; under 64rem a bar along
+// the bottom edge holds the brand and the wordmark, the search and a « Menu » holding the rest. The rail and the page's
+// sidebar fold together with one button at the status band's start, folded by default where the work is the plan.
+// Failure modes: a space, the account, « Nouvelle affaire » or the way back from an affaire out of reach at one width;
+// the wordmark gone; the rail's full form or the fold of the columns unreachable; the fold moving or saying a state the
+// screen does not show; an affaire's sections twice (or none) from 64rem; a plan viewer whose sections no press brings.
+
+armyTest("UX30 without a header, every space, the account, the new affaire and the way back are in reach at 390 and 1440 px", options, async ({ app, browser, screen, army }) => {
+  await app.open("/dashboard/affaires");
+  const projectName = `${army.runPrefix}-UX30`;
+  const created = await apiRequest<{ ok: boolean; data: { project: { id: string }; version: { id: string } } }>(browser, "POST", "/api/estimates", {
+    project: { name: projectName }, version: { title: "ARMY coquille", expected_calc_engine_version: 3 },
   });
-  const seen: Record<string, { headerHeight: number; scrollable: number }> = {};
-  // Short screens: the administration's list is then longer than the screen at both widths.
-  for (const viewport of [{ name: "desktop", width: 1440, height: 480 }, { name: "mobile", width: 390, height: 600 }]) {
-    await browser.setViewport({ width: viewport.width, height: viewport.height });
-    await app.open("/dashboard/admin");
-    await expect(screen.getByRole("heading", "Administration", { level: 1, exact: true })).toBeVisible();
-    const start = await header();
-    expect(start.onScreen).toBe(true);
-    // Distances are counted in headers: the page has several of them to scroll.
-    expect(start.scrollable, JSON.stringify(start)).toBeGreaterThan(start.height * 5);
-    await browser.mouse.move(viewport.width / 2, viewport.height / 2);
-    await browser.mouse.wheel(0, start.height * 4);
-    await expect.poll(async () => (await header()).onScreen).toBe(false);
-    await browser.mouse.wheel(0, -start.height * 2);
-    await expect.poll(async () => (await header()).onScreen).toBe(true);
-    // In use, it stays: one of its own menus is open while the page scrolls down under it. On a wide screen the
-    // account is at the foot of the rail, out of the header: the header's menu there is the analyses' follow-up.
-    const menu = viewport.name === "desktop"
-      ? screen.getByRole("button", "Suivi des analyses", { exact: true })
-      : screen.getByRole("button", /^Compte de /);
-    const scrolled = () => browser.evaluate(() => window.scrollY);
-    // The wheel turns in the page's lower part, away from the menu's panel under the header.
-    const wheelAt = { x: viewport.width / 2, y: viewport.height * 0.75 };
-    await menu.tap();
-    await expect(menu).toHaveAttribute("aria-expanded", "true");
-    const before = await scrolled();
-    await browser.mouse.move(wheelAt.x, wheelAt.y);
-    await browser.mouse.wheel(0, start.height * 2);
-    await expect.poll(async () => (await scrolled()) - before).toBeGreaterThanOrEqual(start.height);
-    // The scroll decides for the header on the frame after it: the header is read once that frame has passed.
-    await browser.evaluate(() => new Promise<null>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
-    expect((await header()).onScreen).toBe(true);
-    // Closed with the pointer, the menu leaves its button focused and nobody in the header: it gives way again.
-    await menu.tap();
-    await expect(menu).toHaveAttribute("aria-expanded", "false");
-    await browser.mouse.move(wheelAt.x, wheelAt.y);
-    await browser.mouse.wheel(0, start.height * 2);
-    await expect.poll(async () => (await header()).onScreen).toBe(false);
-    seen[viewport.name] = { headerHeight: start.height, scrollable: start.scrollable };
-  }
-  await recordEvidence(army, "UX30-header-scroll", { leavesGoingDown: true, returnsGoingUp: true, staysWhileItsMenuIsOpen: true, seen });
+  expect([created.status, created.body.ok]).toEqual([201, true]);
+  const estimate = { projectId: created.body.data.project.id, versionId: created.body.data.version.id };
+  ownEstimate(army, estimate);
+  const affaire = `/dashboard/affaires/${estimate.projectId}`;
+  const shell = screen.getByRole("banner", "MergeOne", { exact: true });
+  const spaces = () => browser.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>("nav[aria-label='Navigation globale'] a")]
+    .map((link) => link.getAttribute("href")));
+
+  // From 64rem: the rail.
+  await browser.setViewport({ width: 1440, height: 900 });
+  await app.open(affaire);
+  await expect(shell.getByRole("navigation", "Navigation globale", { exact: true })).toBeVisible();
+  const spaceLinks = await spaces();
+  expect(spaceLinks.length).toBeGreaterThan(1);
+  await expect(shell.getByRole("link", "Nouvelle affaire", { exact: true })).toHaveAttribute("href", "/dashboard/affaires/new");
+  await expect(screen.getByRole("contentinfo").getByText("MergeOne", { exact: true })).toBeVisible();
+  await expect(shell.getByRole("button", "Ouvrir le menu principal", { exact: true })).toBeHidden();
+  // A mouse resting on the rail opens the full menu: the wordmark beside the « M », the labels beside the icons, over
+  // the page.
+  const menuButton = shell.getByRole("button", "Menu MergeOne", { exact: true });
+  const wordmark = menuButton.getByText("MergeOne", { exact: true });
+  const folded = (await wordmark.boundingBox())!;
+  const rail = (await shell.boundingBox())!;
+  const main = (await screen.getByRole("main").boundingBox())!;
+  await browser.mouse.move(rail.x + rail.width / 2, rail.y + rail.height / 2);
+  await expect(menuButton).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(async () => (await wordmark.boundingBox())!.width).toBeGreaterThan(folded.width);
+  expect((await screen.getByRole("main").boundingBox())!.x, "the page never moves for the rail's full form").toBe(main.x);
+  await browser.mouse.move(main.x + main.width / 2, main.y + main.height / 2);
+  await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+  // A press on the « M » opens it too (a finger, a pencil), and Escape closes it, the focus kept there.
+  await menuButton.tap();
+  await expect(menuButton).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(async () => (await wordmark.boundingBox())!.width).toBeGreaterThan(folded.width);
+  await browser.keyboard.press("Escape");
+  await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+  await expect(menuButton).toBeFocused();
+  // The trail, in the status bar after the wordmark, the page's own copy giving way: the parents lead back.
+  const trails = screen.getByRole("navigation", "Fil d'Ariane", { exact: true });
+  const trail = screen.getByRole("contentinfo").getByRole("navigation", "Fil d'Ariane", { exact: true });
+  const section = `${affaire}?view=register`;
+  await app.open(section);
+  await expect(trail.getByText("Points à traiter", { exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(trails).toHaveCount(1);
+  await expect(trail.getByRole("link", "Affaires", { exact: true })).toHaveAttribute("href", "/dashboard/affaires");
+  await trail.getByRole("link", projectName, { exact: true }).click();
+  await expect(browser).toHaveURL(affaire);
+  // The way back from the affaire, in its column.
+  await screen.getByRole("link", "Toutes les affaires", { exact: true }).click();
+  await expect(browser).toHaveURL("/dashboard/affaires");
+  // The account, at the rail's foot.
+  await shell.getByRole("button", /^Compte de /).click();
+  await screen.getByRole("link", "Mon profil", { exact: true }).click();
+  await expect(browser).toHaveURL("/dashboard/profile");
+  // The fold of the left columns, at the status band's start: the page alone, the same button at its place to unfold,
+  // over no part of the page.
+  const foldColumns = screen.getByRole("button", "Colonnes de gauche", { exact: true });
+  await expect(foldColumns).toHaveAttribute("aria-expanded", "true");
+  const foldPlace = (await foldColumns.boundingBox())!;
+  const band = (await screen.getByRole("contentinfo").boundingBox())!;
+  expect(foldPlace.y >= band.y && foldPlace.y + foldPlace.height <= band.y + band.height, "the fold is in the status band").toBe(true);
+  await foldColumns.click();
+  await expect(shell).toBeHidden();
+  await expect(screen.getByRole("main")).toBeVisible();
+  await expect(foldColumns).toHaveAttribute("aria-expanded", "false");
+  await expect(foldColumns).toBeVisible();
+  await expect(foldColumns).toBeFocused();
+  const foldedPlace = (await foldColumns.boundingBox())!;
+  expect([foldedPlace.x, foldedPlace.y], "the fold's button never moves").toEqual([foldPlace.x, foldPlace.y]);
+  await browser.keyboard.press("Enter");
+  await expect(shell).toBeVisible();
+  await expect(foldColumns).toHaveAttribute("aria-expanded", "true");
+  await expect(foldColumns).toBeFocused();
+
+  // From 64rem, where a page's own list of its sections gives way to its column, a page's column shows: a space's
+  // pages, an affaire's sections, and hiding the column brings no second list.
+  const railFrom = await readWidthThreshold(browser, { selector: "[data-repeated-by-sidebar]", declaration: ["display", "none"] }, "min");
+  const sidebarFrom = await readWidthThreshold(browser, { selector: '[data-columns="unfolded"]', declaration: ["display", "flex"] }, "min");
+  expect(sidebarFrom, "a page's column shows wherever the rail does").toBe(railFrom);
+  await browser.setViewport({ width: railFrom, height: 900 });
+  await app.open("/dashboard/estimates/list");
+  await expect(screen.getByRole("navigation", "Pages Affaires", { exact: true })).toBeVisible();
+  await app.open(affaire);
+  const sections = () => browser.evaluate(() => [...document.querySelectorAll("nav[aria-label=\"Navigation de l'affaire\"]")]
+    .filter((nav) => nav.checkVisibility()).map((nav) => (nav.closest("#app-sidebar") ? "column" : "page")));
+  await expect.poll(sections).toEqual(["column"]);
+  await foldColumns.click();
+  await expect.poll(sections).toEqual([]);
+  await foldColumns.click();
+  await expect.poll(sections).toEqual(["column"]);
+  // The plan viewer starts with the columns folded, the plan at the width; one press brings the rail and the sections.
+  await app.open(`${affaire}/takeoff`);
+  await expect(screen.getByRole("heading", "Métrés", { level: 1, exact: true })).toBeVisible();
+  await expect(foldColumns).toHaveAttribute("aria-expanded", "false");
+  await expect(shell).toBeHidden();
+  await expect.poll(sections).toEqual([]);
+  // A press before the page hydrates is lost: the helper presses until the columns show.
+  await showLeftColumns(screen);
+  await expect(shell).toBeVisible();
+  await expect.poll(sections).toEqual(["column"]);
+
+  // Under 64rem: the bottom bar, its brand (the mark and the wordmark, leading home) and its « Menu ».
+  await browser.setViewport({ width: 390, height: 844 });
+  await app.open("/dashboard/affaires");
+  const home = shell.getByRole("link", "MergeOne — Accueil", { exact: true });
+  await expect(home.getByText("MergeOne", { exact: true })).toBeVisible();
+  await home.click();
+  await expect(browser).toHaveURL("/dashboard");
+  await expect(shell.getByRole("navigation", "Navigation globale", { exact: true })).toBeHidden();
+  const opener = shell.getByRole("button", "Ouvrir le menu principal", { exact: true });
+  const menu = screen.getByRole("dialog", "MergeOne — Menu", { exact: true });
+  await opener.click();
+  await expect(menu.getByText("MergeOne", { exact: true })).toBeVisible();
+  const menuLinks = await browser.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>("#dashboard-compact-menu nav a")]
+    .map((link) => link.getAttribute("href")));
+  for (const href of spaceLinks) expect(menuLinks, `the space at ${href} is in the Menu`).toContain(href);
+  await menu.getByRole("region", "Compte", { exact: true }).getByRole("link", "Mon profil", { exact: true }).click();
+  await expect(browser).toHaveURL("/dashboard/profile");
+  // On a phone the status bar ends the page: the page keeps its own trail, its way back to the affaire.
+  await app.open(section);
+  const pageTrail = screen.getByRole("main").getByRole("navigation", "Fil d'Ariane", { exact: true });
+  await expect(pageTrail.getByRole("link", projectName, { exact: true })).toBeVisible();
+  await expect(trail).toHaveCount(0);
+  await expect(trails).toHaveCount(1);
+  await pageTrail.getByRole("link", projectName, { exact: true }).click();
+  await expect(browser).toHaveURL(affaire);
+  await opener.click();
+  await expect(menu.getByRole("link", "Nouvelle affaire", { exact: true })).toHaveAttribute("href", "/dashboard/affaires/new");
+  await menu.getByRole("link", "Toutes les affaires", { exact: true }).click();
+  await expect(browser).toHaveURL("/dashboard/affaires");
+  await recordEvidence(army, "UX30-shell-without-header", { spaces: spaceLinks, railFrom, sidebarFrom });
 });

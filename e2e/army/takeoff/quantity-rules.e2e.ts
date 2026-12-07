@@ -26,6 +26,7 @@ import { ZONE_PLANS, buildZonePlanPdf } from "./zone-plans-fixture";
 import { OVERVIEW_DETAIL_PLANS, buildOverviewDetailPdf } from "../../../src/lib/takeoff/bench/fictional-plans/overview-detail";
 import { readTi699Pdf, readTi757Pdf, TI757_FILE_NAME } from "../../../src/lib/takeoff/bench/fictional-plans/detail-scale-fixture";
 import type { TakeoffReviewContext } from "../../../src/lib/takeoff/review-context-contracts";
+import { waitForHydration } from "../critical/hydration-support";
 
 // TI-664 (métré L5): the fixed rules decide, the user settles what fails. Two zone plans of one level, read by the
 // real worker (vector reading and rules on) as two level C jobs of one estimate version, draw the same EF run over
@@ -480,6 +481,8 @@ armyTest("TKR03 corrects a weld unit without attesting its quantity and reopens 
     const target = `/dashboard/affaires/${ids.projectId}/takeoff/${jobs.Z1}/review/targeted?versionId=${ids.versionId}&line=${weld.id}`;
     await ui.app.open(target);
     await expect(panel).toContainText("NON_OBSERVABLE_TO_ENTER");
+    // The unit's button is server-rendered: a press before hydration opens nothing.
+    await waitForHydration(ui.browser);
     const actions: string[] = [];
     const start = performance.now();
     const act = async (name: string, action: () => Promise<unknown>) => { await action(); actions.push(name); };

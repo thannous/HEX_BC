@@ -246,6 +246,7 @@ function inspect(source, filename) {
   return { code, messages: [...messages] };
 }
 module.exports = function uiCopyLoader(source) {
+  this.addDependency?.(__filename);
   return inspect(source, this.resourcePath).code;
 };
 module.exports.inspect = inspect;

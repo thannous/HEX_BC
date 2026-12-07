@@ -87,7 +87,6 @@
     position: sticky;
     top: var(--shell-top-offset);
     align-self: start;
-    transition: top var(--shell-header-slide) ease-out;
   }
 }
 
@@ -165,7 +164,6 @@
   position: sticky;
   top: var(--shell-top-offset);
   z-index: 10;
-  transition: top var(--shell-header-slide) ease-out;
 }
 
 /* Totaux de la version : épinglés au bas de l'écran tant que le tableau est visible. */
@@ -487,7 +485,6 @@
 .production-ribbon {
   position: sticky;
   top: var(--shell-top-offset);
-  transition: top var(--shell-header-slide) ease-out;
   z-index: var(--z-sticky);
   overflow: visible;
   border: 1px solid var(--slate-200);

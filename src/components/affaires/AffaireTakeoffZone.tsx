@@ -1,17 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import useSWR from "swr";
 import { ArrowLeftIcon, BellIcon, SlidersHorizontalIcon } from "lucide-react";
 
-import {
-  readAffaireTakeoffZoneAction,
-} from "@/app/dashboard/affaires/_actions/takeoff";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { LaunchMetreDialog, type LaunchMetreDialogMode } from "@/components/affaires/LaunchMetreDialog";
 import { BriefTakeoffPreparation } from "@/components/affaires/BriefTakeoffPreparation";
 import { TakeoffAssumeControls } from "@/components/takeoff/TakeoffAssumeControls";
-import { takeoffReadRetry, useFollowTakeoffActivity, useTakeoffActivityFeed } from "@/components/takeoff/useTakeoffActivityFeed";
 import { useToast } from "@/components/feedback/toast-provider";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
@@ -22,8 +17,7 @@ import { PreparationHeaderSlot } from "@/components/takeoff/preparation-header-s
 import { AFFAIRE_TAKEOFF_ZONE_ID } from "@/lib/affaires/hub-panels";
 import type { AffaireDossierState, AffaireIntakeBriefDraft, BriefReviewSection } from "@/lib/affaires/intake";
 import type { AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
-import { useOptionalUserContext } from "@/lib/auth/user-context";
-import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
+import { TakeoffActionError } from "@/lib/takeoff/action-result";
 import {
   buildAffaireTakeoffZone,
   type AffaireTakeoffZoneData,
@@ -32,6 +26,8 @@ import {
   type AffaireTakeoffZoneTone,
 } from "@/lib/takeoff/affaire-takeoff-zone";
 import { cn } from "@/lib/utils";
+
+import { useAffaireTakeoffZoneRead } from "./useAffaireTakeoffZoneRead";
 
 const TONE_BADGE: Record<AffaireTakeoffZoneTone, NonNullable<BadgeProps["variant"]>> = {
   neutral: "neutral", info: "info", progress: "brand", success: "success", warning: "warning", danger: "danger",
@@ -87,10 +83,6 @@ function factOf(fact: string): DefinitionItem {
   return dated ? { term: dated[1], value: dated[2] } : { term: "Avancement", value: fact };
 }
 
-async function readZone(projectId: string) {
-  return unwrapTakeoffActionResult(await readAffaireTakeoffZoneAction({ projectId }));
-}
-
 function ZoneLink({ link, onReviewBrief, onOpenDocuments, onAddDocuments }: {
   link: AffaireTakeoffZoneLink; onReviewBrief: () => void; onOpenDocuments: () => void; onAddDocuments: () => void;
 }) {
@@ -107,15 +99,6 @@ function ZoneLink({ link, onReviewBrief, onOpenDocuments, onAddDocuments }: {
 export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   const { projectId, canOperate } = props;
   const toast = useToast();
-  // The member of the page, in its active tenant: the zone's cache is theirs, and the zone shows only what the server
-  // read for them (a session changed without a reload never shows another member's zone).
-  const user = useOptionalUserContext();
-  const viewerTenantId = user?.tenantId ?? props.initialData?.viewer.tenantId ?? null;
-  const viewerUserId = user?.profile?.id ?? props.initialData?.viewer.userId ?? null;
-  const ownData = useCallback((zoneData: AffaireTakeoffZoneData | null | undefined) => (zoneData
-    && zoneData.viewer.tenantId === viewerTenantId && zoneData.viewer.userId === viewerUserId ? zoneData : null),
-  [viewerTenantId, viewerUserId]);
-  const initialData = useMemo(() => ownData(props.initialData), [ownData, props.initialData]);
   const optionsOpen = Boolean(props.initialOptionsOpen && canOperate);
   const preparationTitle = useRef<HTMLHeadingElement>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
@@ -155,28 +138,12 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     projectId, data: zoneData, dossier: props.dossier, planFileCount: props.planFileCount, canOperate,
   }), [canOperate, projectId, props.dossier, props.planFileCount]);
   // A request or an analysis in flight changes without a gesture of this member: the zone is read again when the
-  // affaire's takeoff marker moved (checked at the pace the server answers: 8, 15 or 30 s, never when nothing runs), not
-  // on a timer of its own.
-  const { data, error, mutate, isValidating } = useSWR(["affaire-takeoff-zone", viewerTenantId, viewerUserId, projectId], () => readZone(projectId), {
-    fallbackData: initialData ?? undefined,
-    // The server read failed: try again once the zone is shown.
-    revalidateOnMount: initialData === null,
-    revalidateOnFocus: false,
-    keepPreviousData: true,
-    ...takeoffReadRetry,
-  });
-  const activity = useTakeoffActivityFeed({ tenantId: viewerTenantId, userId: viewerUserId, projectId });
-  const reread = useCallback(() => { void mutate(); }, [mutate]);
-  // A failed read is tried again by its own retry, not at each check meanwhile. While the member chooses in the options,
-  // the zone keeps what they opened them on (a new answer would replace the plans they are choosing from): it reads
-  // itself when they close them, and a launch on a stale choice is answered by the server (« La sélection a été
-  // actualisée »).
-  useFollowTakeoffActivity({ state: activity, marker: ownData(data)?.activityMarker ?? (data ? null : undefined), refresh: reread,
-    busy: isValidating, failed: error !== undefined, hold: optionsOpen || props.onView === false });
-  // An answer read for another member (or kept from another key) is never shown: the zone then says it cannot read it.
-  // Everything below renders from this answer alone, validated for this member.
-  const shown = useMemo(() => (data === undefined ? (error ? null : initialData) : ownData(data)),
-    [data, error, initialData, ownData]);
+  // affaire's takeoff marker moved, not on a timer of its own (useAffaireTakeoffZoneRead). While the member chooses in the
+  // options, the zone keeps what they opened them on (a new answer would replace the plans they are choosing from): it
+  // reads itself when they close them, and a launch on a stale choice is answered by the server (« La sélection a été
+  // actualisée »). Everything below renders from this answer alone, validated for this member.
+  const { shown, error, mutate } = useAffaireTakeoffZoneRead({ projectId, initialData: props.initialData,
+    hold: optionsOpen || props.onView === false });
   const model: AffaireTakeoffZoneModel | null = useMemo(() => zoneOf(shown), [shown, zoneOf]);
 
   const refresh = useCallback(() => {

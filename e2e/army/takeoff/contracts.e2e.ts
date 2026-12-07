@@ -480,7 +480,7 @@ armyTest("A remembered affaire and bookmarks respect the active engineer's owner
   await metres.click();
   await expect(ui.browser).toHaveURL(affaireTakeoffPath);
 
-  // Between 64rem and 80rem the sidebar starts folded and the compact menu is gone: the page lists the sections itself.
+  // Between 64rem and 80rem the compact menu is gone and the affaire's column lists the sections, open by default.
   await ui.browser.setViewport({ width: 1100, height: 900 });
   await ui.app.open(`${projectPath}/plans`);
   await waitForHydration(ui.browser);

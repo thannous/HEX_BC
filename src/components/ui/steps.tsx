@@ -10,8 +10,13 @@ import { cn } from "@/lib/utils"
 import styles from "./numbered.module.css"
 
 /** done: ink circle with a paper check; current: ink ring around the number, on a tinted row,
- *  aria-current="step"; upcoming: hairline ring, muted; blocked: the blocking sign in a danger circle. */
-export type StepState = "done" | "current" | "upcoming" | "blocked"
+ *  aria-current="step"; upcoming: hairline ring, muted; blocked: the current step, stopped: the blocking sign in a
+ *  danger circle, on the tinted row, aria-current="step" and its content open as the current step's; skipped: a step
+ *  the work passed by and will not take (sans objet), a dashed ring, muted, its description saying why. */
+export type StepState = "done" | "current" | "upcoming" | "blocked" | "skipped"
+
+/** The step the work stands at: the current one, or the current one stopped. */
+const isCurrentState = (state: StepState) => state === "current" || state === "blocked"
 
 export type StepProgress = {
   /** From 0 to 1. */
@@ -108,7 +113,7 @@ function StepProgressBar({ progress }: { progress: StepProgress }) {
 export function Steps(props: Readonly<StepsProps>) {
   const { label, steps, navigation = false, keepContentMounted = false, className } = props
   const baseId = React.useId()
-  const isOpen = (step: Step) => props.mode === "expand" && !step.href ? props.open === step.id && !step.disabled : step.state === "current"
+  const isOpen = (step: Step) => props.mode === "expand" && !step.href ? props.open === step.id && !step.disabled : isCurrentState(step.state)
   // A step's content is in the page while it is open, or always when closed steps keep theirs.
   const rendered = (step: Step) => Boolean(step.content) && (keepContentMounted || isOpen(step))
   const content = (step: Step, index: number) => {
@@ -136,7 +141,7 @@ export function Steps(props: Readonly<StepsProps>) {
         const expandable = props.mode === "expand" && !step.href
         const open = isOpen(step)
         const interactive = Boolean(step.href) || props.mode === "select" || props.mode === "expand"
-        const current = step.state === "current" ? "step" as const : undefined
+        const current = isCurrentState(step.state) ? "step" as const : undefined
         const described = [step.description ? `${id}-description` : null, step.end ? `${id}-end` : null]
           .filter(Boolean).join(" ") || undefined
         const naming = {

@@ -25,8 +25,9 @@ armyTest("LOAD01 navigation reports pending work and respects reduced motion", o
     await route.fallback();
   });
   try {
-    await screen.getByRole("button", /^Compte de /).tap();
-    await screen.getByRole("link", "Mon profil", { exact: true }).tap();
+    // On a phone the account is in the bottom bar's « Menu ».
+    await screen.getByRole("button", "Ouvrir le menu principal", { exact: true }).tap();
+    await screen.getByRole("dialog", "MergeOne — Menu", { exact: true }).getByRole("link", "Mon profil", { exact: true }).tap();
     await expect.poll(() => profileRequested).toBe(true);
     await expect(screen.getByText("Chargement en cours…", { exact: true })).toBeVisible();
     expect(await browser.evaluate(() => ({

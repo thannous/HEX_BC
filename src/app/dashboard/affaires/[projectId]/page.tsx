@@ -8,7 +8,7 @@ import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { fetchAffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import { fetchDirectionProjectSignals } from "@/lib/direction/server";
-import { AFFAIRE_HUB_PANELS, affaireSectionFromLocation, affaireSectionShowsPanel, type AffaireHubPanel } from "@/lib/affaires/hub-panels";
+import { AFFAIRE_HUB_PANELS, affaireOverviewTabFromParam, affaireSectionFromLocation, affaireSectionShowsPanel, type AffaireHubPanel } from "@/lib/affaires/hub-panels";
 import { parseAffaireHubPanelQuery, readAffaireHubJournal, readAffaireHubRegisterPage } from "@/lib/affaires/hub-panels-server";
 import { fetchAffaireRegisterScopeOptions } from "@/lib/affaires/register-scope-server";
 import {
@@ -28,6 +28,7 @@ import {
 } from "@/lib/affaires/server";
 import { readApprovalSummaryForPage } from "@/lib/estimates/approval-summary-page";
 import { fetchVersionZeroDraftSummary } from "@/lib/estimates/version-zero-drafts";
+import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
 import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
 import { fetchCockpitCommandPreferences } from "@/lib/cockpit/preferences";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
@@ -84,7 +85,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
   // The versions timeline behind a closed « Chiffrage » is read when the member opens it
   // (/api/affaires/[projectId]/hub/[panel]). The made-up data of a development scenario cannot be read there: its page
   // reads every panel.
-  const readsPanel = (panel: AffaireHubPanel) => devHubScenario !== null || affaireSectionShowsPanel(panel, initialSection);
+  const readsPanel = (panel: AffaireHubPanel) => devHubScenario !== null || affaireSectionShowsPanel(panel, initialSection, affaireOverviewTabFromParam(search.tab));
   // The margin card shows to an expert only (in « Chiffrage »), and costs two reads inside this response.
   const readsMargin = devHubScenario !== null || profile?.ui_mode === "expert";
 
@@ -358,6 +359,7 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
       approvalJournal={approvalJournal}
       directionSignals={directionSignals}
       isReadOnlyReview={isReadOnlyReview}
+      canCreateEstimate={canWriteEstimateWorkflows(viewerRole)}
       plansSummary={effectivePlansSummary}
       takeoffEnabled={takeoffEnabled}
       projectVersions={projectVersions.map((version) => ({

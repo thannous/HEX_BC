@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import reading from "@/components/estimates/estimate-reading.module.css";
+import { UiText } from "@/components/i18n/ui-copy";
 import { EmptyTableRow } from "@/components/layout/empty-state";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -433,8 +434,8 @@ export function AssemblyLibraryTable({
             <EmptyTableRow
               colSpan={5}
               icon={<BoxesIcon />}
-              title="Aucun ouvrage disponible"
-              description="Créez un ouvrage pour réutiliser un groupe de lignes dans vos chiffrages."
+              title={<UiText value="Aucun ouvrage disponible" />}
+              description={<UiText value="Créez un ouvrage pour réutiliser un groupe de lignes dans vos chiffrages." />}
             />
           ) : (
             assemblies.map((assembly) => {

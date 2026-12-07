@@ -22,13 +22,14 @@ import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { AppTrail } from "./AppTrail";
 import { PageTrailProvider, usePageTrail, usePageTrailHost, type PageTrailItem } from "./page-trail";
 
-/** The shell, reduced to what the trail needs: a header that shows it, and the page under the setter. */
+/** The shell, reduced to what the trail needs: the line at the top of the column that shows it, and the page under
+ *  the setter. */
 function Shell({ children, onRender }: Readonly<{ children: ReactNode; onRender?: () => void }>) {
   const host = usePageTrailHost();
   onRender?.();
   return (
     <>
-      <header>{host.trail ? <AppTrail items={host.trail} /> : <p>Aucun fil</p>}</header>
+      <div data-testid="shell-trail">{host.trail ? <AppTrail items={host.trail} /> : <p>Aucun fil</p>}</div>
       <main><PageTrailProvider value={host.publish}>{children}</PageTrailProvider></main>
     </>
   );
@@ -40,7 +41,7 @@ function Trail({ items }: Readonly<{ items: PageTrailItem[] | null }>) {
 }
 
 function headerTrail() {
-  return within(screen.getByRole("banner")).getByRole("navigation", { name: "Fil d'Ariane" });
+  return within(screen.getByTestId("shell-trail")).getByRole("navigation", { name: "Fil d'Ariane" });
 }
 
 const AFFAIRE = [
@@ -49,7 +50,7 @@ const AFFAIRE = [
   { label: "Métrés" },
 ];
 
-describe("the page's trail in the shell's header", () => {
+describe("the page's trail in the shell's trail line", () => {
   it("shows the trail of the page's breadcrumbs: its parents as links, the page as the current one", () => {
     render(<Shell><Breadcrumbs items={AFFAIRE} /></Shell>);
 
@@ -58,7 +59,7 @@ describe("the page's trail in the shell's header", () => {
     expect(within(trail).getByRole("link", { name: "Résidence fictive" })).toHaveAttribute("href", "/dashboard/affaires/a1");
     expect(within(trail).getByText("Métrés")).toHaveAttribute("aria-current", "page");
     expect(within(trail).queryByRole("link", { name: "Métrés" })).not.toBeInTheDocument();
-    // The page keeps its own copy, marked for the shell to hide where the header shows the trail.
+    // The page keeps its own copy, marked for the shell to hide: its trail line shows the trail.
     expect(within(screen.getByRole("main")).getByRole("navigation", { name: "Fil d'Ariane" })).toHaveAttribute("data-repeated-by-header");
   });
 

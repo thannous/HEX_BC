@@ -28,8 +28,9 @@ function revealWorkbenchControl(rail: HTMLElement, control: HTMLElement | null) 
 /**
  * The affaire's sections inside the page, from the navigation it hands the shell (affaire-page-navigation.tsx): the
  * same links, in the same order, on the hub (beside its dossier when there is room) and on every other affaire page.
- * Wherever the shell's sidebar shows them, this row gives way (`data-repeated-by-sidebar`), so there is one
- * « Navigation de l'affaire » at a time.
+ * From 64rem the affaire's column in the shell holds them and this row gives way (`data-repeated-by-sidebar`), whether
+ * the column is shown or folded, so there is one « Navigation de l'affaire » at a time; under 64rem it is the page's
+ * way through its sections besides the shell's « Menu ».
  */
 export function AffaireSectionRow({ navigation: source }: { navigation: PageNavigation }) {
   const navigation = useAffaireNavigationLanguage(source);

@@ -6,6 +6,7 @@ import { expect } from "e2e";
 
 import { querySql } from "../local/calculation-gate-support";
 import type { WorkerUi } from "./worker-support";
+import { showLeftColumns } from "../shell-columns-support";
 
 type Message = { from?: string; to?: string; cc?: unknown; attachments?: unknown; subject?: string; text?: string };
 
@@ -75,6 +76,8 @@ export async function readOwnedTakeoffNotice(jobId: string) {
 
 export async function openWorkerNotice(ui: WorkerUi, jobId: string) {
   await ui.browser.setViewport({ width: 1280, height: 844 });
+  // The analyses are in the rail, which the métrés page starts folded from 64rem.
+  await showLeftColumns(ui.screen);
   await ui.screen.getByRole("button", "Suivi des analyses", { exact: true }).click();
   await ui.screen.getByRole("dialog", "Suivi des analyses", { exact: true })
     .getByRole("link", "Toutes les notifications", { exact: true }).click();

@@ -343,7 +343,7 @@ nativeTest("optional dossier documents allow a blank or sparse manual estimate",
   // The main flow must also offer manual work before a line or brief exists.
   await page.app.open(`/dashboard/affaires/${projectId}?view=overview`);
   await waitForHydration(page.browser);
-  await page.getByRole("button", { name: "2. Étude", exact: true }).click();
+  // The study's tools stay folded under the steps « Du plan au prix », whatever the step.
   await page.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
   await expect(page.getByRole("link", { name: "Démarrer sur une page blanche", exact: true })).toBeVisible();
   await expect(page.getByText("Le dossier reste incomplet. Ajoutez les pièces manquantes avant de poursuivre le chiffrage.", { exact: true })).toHaveCount(0);

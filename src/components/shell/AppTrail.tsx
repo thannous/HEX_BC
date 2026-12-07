@@ -6,8 +6,9 @@ import type { PageTrailItem } from "@/components/shell/page-trail";
 import styles from "../DashboardShell.module.css";
 
 /**
- * The header's trail, from 64rem: where the page stands, each parent a link. `currentIsLast` is false when the
- * trail stops above the page on screen (read from the navigation before the page hands over its own).
+ * The shell's trail, in the status bar from 64rem: where the page stands, each parent a link, the page on screen last.
+ * `currentIsLast` is false when the trail stops above the page on screen (read from the navigation before the page
+ * hands over its own).
  */
 export function AppTrail({ items, currentIsLast = true }: Readonly<{ items: readonly PageTrailItem[]; currentIsLast?: boolean }>) {
   if (items.length === 0) return null;
@@ -21,7 +22,7 @@ export function AppTrail({ items, currentIsLast = true }: Readonly<{ items: read
               {index > 0 ? <span className={styles.trailSeparator} aria-hidden="true">/</span> : null}
               {item.href && !current ? (
                 <Link href={item.href} className={styles.trailLink} title={item.label} aria-label={item.name}
-                  onNavigate={item.onNavigate}>{item.label}</Link>
+                  onNavigate={item.onNavigate}><span className={styles.trailName}>{item.label}</span></Link>
               ) : (
                 <span className={styles.trailText} aria-current={current ? "page" : undefined} title={item.label}>{item.label}</span>
               )}

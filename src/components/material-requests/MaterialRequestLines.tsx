@@ -614,7 +614,7 @@ export function MaterialRequestLines({
                 selectAll || sureLinks.length > 0 || proposedSuppliers.length > 0 ? "flex flex-wrap items-center gap-x-2 gap-y-1" : "hidden",
                 "sheet:items-stretch sheet:gap-0 sheet:rounded-t-control sheet:border-b sheet:border-border sheet:bg-surface-subtle sheet:font-medium sheet:text-muted-foreground max-sheet:mb-4",
                 // Stuck under the shell's header, and at the top of the window once the scroll has sent it away.
-                "sheet:sticky sheet:top-(--shell-top-offset) sheet:z-10 follow-header",
+                "sheet:sticky sheet:top-(--shell-top-offset) sheet:z-10",
                 LINE_GRID,
               )}
             >

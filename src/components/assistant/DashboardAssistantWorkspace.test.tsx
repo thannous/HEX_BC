@@ -29,7 +29,7 @@ const inspection = inspectCostingWorkbookColumns(rows);
 function WorkbookPage({ loaded }: { loaded: boolean }) {
   const dock = useDashboardAssistant();
   return <>
-    <div ref={dock?.setHeaderTarget} />
+    <div ref={dock?.setShellTarget} />
     {/* The page's own way into the analysis (lot 4b). */}
     <button type="button" onClick={() => dock?.openWorkbook()}>Écarter des lignes avec l’IA</button>
     {loaded ? <RowExclusions rows={rows} originalRows={rows} inspection={inspection} disabled={false} onApply={vi.fn()} /> : null}

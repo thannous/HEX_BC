@@ -205,8 +205,9 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(ui.locator(map + " g[data-focus]")).toHaveCount(1);
     await expect.poll(() => browser.evaluate(() => document.activeElement?.id ?? null)).toBe("titre-revue-atelier");
     const keyboardSteps = await tabToGeometry();
-    // At this width the shell's header holds the trail and its way back; from the title, the keyboard reaches the plan first.
-    const trail = screen.getByRole("navigation", "Fil d'Ariane", { exact: true });
+    // At this width the shell's status bar holds the trail and its way back; from the title, the keyboard reaches the
+    // plan first.
+    const trail = screen.getByRole("contentinfo").getByRole("navigation", "Fil d'Ariane", { exact: true });
     await expect(trail.getByRole("link", "Affaires", { exact: true })).toBeVisible();
     await expect(trail.getByRole("link", "Résidence des Tilleuls · Dossier témoin", { exact: true })).toBeVisible();
     const back = trail.getByRole("link", "Revenir à la revue de l’affaire", { exact: true });

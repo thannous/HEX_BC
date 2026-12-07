@@ -334,16 +334,14 @@ armyTest("DOG05 study panel offers the import of a classified DPGF and marks it 
 
   const navigation = screen.getByRole("navigation", "Navigation de l'affaire", { exact: true });
   // The server HTML shows the hub before React handles it, and its journey panel (a lazy chunk) hydrates after
-  // the rest: a press on the navigation, « Ouvrir les documents » or « Étude » is lost until then.
+  // the rest: a press on the navigation or « Ouvrir les documents » is lost until then.
   const openHub = async () => {
     await app.open(`/dashboard/affaires/${ids.projectId}`);
     await waitForHydration(browser);
   };
   const openStudyTools = async () => {
     await navigation.getByRole("link", /^Vue d’ensemble/).click();
-    const stage = screen.getByRole("button", /Étude/);
-    if (await stage.getAttribute("aria-expanded") !== "true") await stage.click();
-    await expect(stage).toHaveAttribute("aria-expanded", "true");
+    // The study's tools stay folded under the steps « Du plan au prix », whatever the step.
     const tools = screen.getByText("Choisir la base du devis et les métrés", { exact: true });
     await tools.click();
     await expect(screen.getByText("Prochaine étape", { exact: true })).toBeVisible();
