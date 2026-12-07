@@ -50,8 +50,10 @@ interruption ou des lancements simultanés. Le garder protège une éventuelle
 ## CCTP sans texte
 
 Un CCTP numérisé, protégé, sans prescription ou lu hors délai ne bloque pas la
-confirmation : le lecteur de plans n’en reçoit rien, ni son nom. Seul le
-démarrage automatique le dit dans la zone Métré.
+confirmation : le lecteur de plans n’en reçoit rien, ni son nom. Après le
+lancement, automatique ou confirmé par un membre, la zone Métré nomme ce CCTP
+avec sa raison et compte les passages chiffrés et les pages non lues d’un CCTP
+transmis, sans en montrer le texte.
 
 ## Qualification
 

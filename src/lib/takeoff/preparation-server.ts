@@ -16,8 +16,8 @@ import { getTakeoffExecutionSelection } from "@/lib/ai/chatgpt-takeoff";
 import { renderPdfPages } from "@/lib/pdf/page-render-server";
 import {
   createEmptyTakeoffPreparation, createTakeoffPreparationSnapshot, evaluateTakeoffPreparation,
-  takeoffExecutionSelectionSchema, takeoffPreparationSchema, type TakeoffPreparation, type TakeoffPreparationSnapshot,
-  type TakeoffPreparationSource,
+  takeoffExecutionSelectionSchema, takeoffPreparationReferenceCoverageSchema, takeoffPreparationSchema, type TakeoffPreparation,
+  type TakeoffPreparationSnapshot, type TakeoffPreparationSource,
 } from "@/lib/takeoff/preparation";
 import {
   buildDeducedTakeoffPreparation, DETAILED_TAKEOFF_PROCESSING, getDeducedPlanCandidates, isDossierDefaultSource, reopenDeducedPlanCandidates,
@@ -67,6 +67,7 @@ const storedPreparationSnapshotSchema = z.object({
     status: z.enum(["incomplete", "ready_with_reservations", "ready"]), can_launch: z.boolean(),
     blockers: z.array(snapshotIssueSchema), reservations: z.array(snapshotIssueSchema),
   }).strict(),
+  reference_coverage: takeoffPreparationReferenceCoverageSchema.optional(),
 }).strict();
 
 export async function loadTakeoffExecutionPreview(input?: { projectId: string; paymentChoice: TakeoffPaymentChoice }) {
@@ -211,6 +212,9 @@ export type PreparationSealOmission = {
   reason: "unreadable" | "outside_affaire" | "unsupported_format" | "invalid" | "limit" | "no_text" | "no_prescription";
 };
 
+/** A reference the reading rule attaches nothing of: no readable text, or no passage of prescription to transmit. */
+export type PreparationSealUnattached = PreparationSealOmission & { reason: "no_text" | "no_prescription" };
+
 /**
  * A reference a reading attaches less a part: the passages the reading rule withheld from it, which stay in the piece,
  * and the pages its reader did not read whole (`unread_pages`: not read in the time allowed, unreadable, or cut).
@@ -307,8 +311,9 @@ function referenceIssue(source: TakeoffPreparationSource, issue: PreparationRefe
  * (a confirmation's whole selection is bounded before any download). One the worker would refuse stops a confirmation
  * or is left out of an automatic start in the same way. One the reading rule attaches nothing of (a CCTP without
  * readable text, or of which no passage is transmitted) never stops a confirmation: the member keeps it as a source,
- * and the worker reads it to the same end; an automatic start leaves it out, named with that reason. The passages the
- * rule withheld from a reference attached are counted (`withheldPassages`). A written piece no reading receives (a DPGF, an annex) stays a
+ * and the worker reads it to the same end; an automatic start leaves it out, named with that reason. Either way it is
+ * named with that reason (`unattachedReferences`). The passages the rule withheld from a reference attached are counted
+ * (`withheldPassages`). A written piece no reading receives (a DPGF, an annex) stays a
  * source of the preparation, its bytes digested: the reading's formats, pages and context do not apply to it, and it
  * takes nothing of the references' bounds. Those pieces have a bound of their own, of the same values (their number,
  * their stored size together), checked from the rows before any download: past it, a confirmation stops and an
@@ -336,6 +341,11 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
   /** A reference as a reading attaches it: the only form in which the sealing hands a reference to its caller. */
   onReferenceRead?: (source: TakeoffPreparationSource, reference: PlanReadingReference) => void;
 }): Promise<{ omittedReferences: PreparationSealOmission[];
+  /**
+   * The references the reading rule attaches nothing of, in both modes: left out of an automatic start (and named in
+   * `omittedReferences` too), kept active by a confirmation.
+   */
+  unattachedReferences: PreparationSealUnattached[];
   /** The references attached less a part: passages the reading rule withheld, pages their reader did not read whole. */
   withheldPassages: PreparationSealWithheld[];
   assertReadPlans: (read: TakeoffPreparation, bounds: { maxPages: number; perPlan?: boolean }) => void;
@@ -343,6 +353,7 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
   planPageCounts: ReadonlyMap<string, number> }> {
   const available = new Map(options.sources.map((source) => [source.document_id, source]));
   const omittedReferences: PreparationSealOmission[] = [];
+  const unattachedReferences: PreparationSealUnattached[] = [];
   const withheldPassages: PreparationSealWithheld[] = [];
   const unopenedPlans = new Map<string, PreparationPlanSealError>();
   const planCounts = new Map<string, { file_size_bytes: number; page_count: number }>();
@@ -441,12 +452,17 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
           withheldPassages.push({ id: source.document_id, name: source.document_name, passages: admission.withheld,
             ...(admission.unreadPages ? { unread_pages: admission.unreadPages } : {}) });
         }
-      } else if (options.onReferenceIssue === "omit") {
-        // Nothing of it is attached: an automatic start says so. A member's confirmation keeps the piece they retained.
-        source.active = false;
-        omittedReferences.push({ id: source.document_id, name: source.document_name,
-          reason: admission.without === "text" ? "no_text" : "no_prescription" });
-        continue;
+      } else {
+        // Nothing of it is attached: named either way. An automatic start leaves it out; a member's confirmation keeps
+        // the piece they retained, and its snapshot records what the reading receives of it.
+        const unattached: PreparationSealUnattached = { id: source.document_id, name: source.document_name,
+          reason: admission.without === "text" ? "no_text" : "no_prescription" };
+        unattachedReferences.push(unattached);
+        if (options.onReferenceIssue === "omit") {
+          source.active = false;
+          omittedReferences.push(unattached);
+          continue;
+        }
       }
       admitPreparationReferenceFile(budget.reference, row.size_bytes);
     } else if (row) {
@@ -482,7 +498,7 @@ export async function sealPreparationSources(draft: TakeoffPreparation, options:
     if (draft.provenance) source.confirmed = true;
   }
   return {
-    omittedReferences, withheldPassages,
+    omittedReferences, unattachedReferences, withheldPassages,
     planPageCounts: new Map([...planCounts].map(([id, counted]) => [id, counted.page_count])),
     /**
      * Throws for the plans of `read` (the preparation as the analysis reads it, once the revision choices apply) that
@@ -667,7 +683,10 @@ export async function confirmTakeoffPreparation(input: {
     sealed.assertReadPlans(draft, { maxPages, perPlan: true });
   }
   const confirmedAt = new Date().toISOString();
-  const snapshot = createTakeoffPreparationSnapshot({ preparation: draft, confirmedBy: context.userId, confirmedAt, revision });
+  // What the reading receives of the CCTP, as the sealing read it: recorded in the snapshot (only when there is something
+  // to say), so that the member's command that follows tells it in its coverage as an automatic start does.
+  const snapshot = createTakeoffPreparationSnapshot({ preparation: draft, confirmedBy: context.userId, confirmedAt, revision,
+    referenceCoverage: { references_omitted: sealed.unattachedReferences, references_withheld: sealed.withheldPassages } });
   if (draft.provenance) {
     const pinned = await selectionForConfirmation(context, input);
     snapshot.execution_selection = pinned.selection;

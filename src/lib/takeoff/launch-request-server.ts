@@ -60,6 +60,7 @@ import {
 } from "@/lib/takeoff/preparation-server";
 import { getPlanSetMaxPdfPages } from "@/lib/takeoff/source-loader";
 import { openPreparedPlan } from "@/lib/takeoff/preparation-source-loader";
+import { planReadingReferenceSources } from "@/lib/takeoff/plan-reading-inputs";
 import { getPlanFileDisplayName } from "@/lib/takeoff/plan-file-display-name";
 import { getTakeoffPromptVersion } from "@/lib/takeoff/prompts";
 import { readBriefTakeoffFraming, readDossierPlanSet, readPlanSetFiles, type DossierPlanSet } from "@/lib/takeoff/launch-dossier-server";
@@ -911,6 +912,20 @@ async function relaunchOrder(service: Service, context: Context, projectId: stri
   return order;
 }
 
+/**
+ * What the member's confirmation recorded of the CCTP the reading receives (`reference_coverage`), as a manifest's
+ * coverage names it: only the references still active in this snapshot (a piece set aside since is not read, so not told).
+ * A snapshot sealed before the confirmation recorded it says nothing.
+ */
+function confirmedReferenceCoverage(snapshot: TakeoffPreparationSnapshot) {
+  const attached = new Set(planReadingReferenceSources(snapshot.preparation.sources).map((source) => source.document_id));
+  const recorded = snapshot.reference_coverage;
+  return {
+    omittedReferences: (recorded?.references_omitted ?? []).filter((piece) => attached.has(piece.id)),
+    withheldReferences: (recorded?.references_withheld ?? []).filter((piece) => attached.has(piece.id)),
+  };
+}
+
 export async function relaunchManifest(service: Service, context: Context, planSetId: string, snapshot: TakeoffPreparationSnapshot,
   config: { maxTotalTokens: number; maxCostCents: number }, intent: TakeoffLaunchManifest["intent"],
   omittedPlans: TakeoffLaunchManifest["coverage"]["plans_omitted"], order: TakeoffLaunchOrder) {
@@ -923,7 +938,7 @@ export async function relaunchManifest(service: Service, context: Context, planS
   return {
     manifest: buildTakeoffLaunchManifest({ intent, sources: snapshot.preparation.sources,
       intakeDocumentByPlanFile: intakeDocumentsByPlanFile(files.data ?? [], pieces),
-      omittedPlans, omittedReferences: [], preparationRevision: snapshot.preparation_revision,
+      omittedPlans, ...confirmedReferenceCoverage(snapshot), preparationRevision: snapshot.preparation_revision,
       budget: { tokens: config.maxTotalTokens, cost_cents: config.maxCostCents }, order }),
     /** Whether a plan is one of the plan set now: its copy, or a copy of its dossier piece. */
     held: (plan: { id: string; intake_document_id: string | null }) => fileIds.has(plan.id.toLowerCase())
@@ -1016,7 +1031,7 @@ async function launchTakeoffPlanCommand(service: Service, input: RelaunchInput,
       preparation: { ...confirmed.preparation, sources: confirmed.preparation.sources.map((source) =>
         source.kind === "plan" && source.active && !scope.includes(source.document_id) ? { ...source, active: false } : source) },
       confirmedBy: confirmed.confirmed_by, confirmedAt: confirmed.confirmed_at, revision: confirmed.preparation_revision,
-      executionSelection: confirmed.execution_selection,
+      executionSelection: confirmed.execution_selection, referenceCoverage: confirmed.reference_coverage,
     });
   } catch (error) {
     if (error instanceof TakeoffPreparationNotReadyError) {

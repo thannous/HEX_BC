@@ -152,7 +152,7 @@ export async function planTakeoffItemRemeasure(context: Context, input: {
         source.kind !== "plan" || !source.active ? source : !scope.includes(source.document_id) ? { ...source, active: false }
           : detail?.page ? { ...source, pages: [detail.page] } : source) },
       confirmedBy: context.userId, confirmedAt: new Date().toISOString(), revision: confirmed.preparation_revision,
-      ...(input.selection ? { executionSelection: input.selection } : {}),
+      ...(input.selection ? { executionSelection: input.selection } : {}), referenceCoverage: confirmed.reference_coverage,
     });
   } catch (caught) {
     if (caught instanceof TakeoffPreparationNotReadyError) {
