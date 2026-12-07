@@ -39,6 +39,9 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
     if (locale === "en") {
       expect(dict["Sous-ouvrages"]).toBe("Subassemblies");
       expect(dict["Chargement…"]).toBe("Loading…");
+      expect(dict["Chargement des indices…"]).toBe("Loading material price indices…");
+      expect(dict["Chargement des modèles d’IA…"]).toBe("Loading AI models…");
+      expect(dict["Chargement des modèles…"]).toBe("Loading templates…");
     }
     if (locale === "es") expect(dict["Aucun ouvrage disponible"]).toBe("No hay unidades de obra disponibles");
     if (locale === "it") expect(dict["Sous-ouvrages"]).toBe("Sottolavorazioni");

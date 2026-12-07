@@ -534,7 +534,7 @@ function PhotoAnalysis({ editor }: Readonly<{ editor: MaterialRequestEditorApi }
             }}>Réessayer</Button>
           </div>
         ) : !settings ? (
-          <p role="status" className="text-sm text-muted-foreground">Chargement des modèles…</p>
+          <p role="status" className="text-sm text-muted-foreground">Chargement des modèles d’IA…</p>
         ) : preferences || common ? (
           <AssistantAiFeatureSettings fixedSource id={hintId} defaultSource={settings.billingSource}
             sources={sources}
