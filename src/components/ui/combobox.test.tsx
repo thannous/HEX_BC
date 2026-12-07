@@ -151,3 +151,33 @@ it("changes nothing on Escape or Alt+ArrowUp for a field that allows no text: th
   expect(changes).toEqual([]);
   expect(queries).toEqual(["C", "Co", "C", "Co"]);
 });
+
+describe("ignoreSpaces: a name found and taken whatever its spaces", () => {
+  it("lists an option typed without its spaces, and offers no creation of that spacing variant", async () => {
+    const user = userEvent.setup();
+    render(<Combobox aria-label="Fournisseur" options={OPTIONS} ignoreSpaces onCreate={() => undefined} />);
+
+    await user.type(screen.getByRole("combobox", { name: "Fournisseur" }), "COMPTOIRbeta");
+
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["Comptoir Bêta"]);
+  });
+
+  it("lists an option typed with spaces it does not bear, and still offers to create a name no option bears", async () => {
+    const user = userEvent.setup();
+    render(<Combobox aria-label="Fournisseur" options={OPTIONS} ignoreSpaces onCreate={() => undefined} />);
+
+    await user.type(screen.getByRole("combobox", { name: "Fournisseur" }), "Comp toir");
+
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent))
+      .toEqual(["Comptoir Bêta", "Créer « Comp toir »"]);
+  });
+
+  it("keeps the spaces significant without it: the variant is neither listed nor taken", async () => {
+    const user = userEvent.setup();
+    render(<Combobox aria-label="Fournisseur" options={OPTIONS} onCreate={() => undefined} />);
+
+    await user.type(screen.getByRole("combobox", { name: "Fournisseur" }), "COMPTOIRbeta");
+
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["Créer « COMPTOIRbeta »"]);
+  });
+});

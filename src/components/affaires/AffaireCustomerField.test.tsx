@@ -143,6 +143,29 @@ describe("the client of an affaire's fiche", () => {
     })));
   });
 
+  it("finds a fiche typed without its spaces, as the server does, offers no creation of it, and links it", async () => {
+    const user = userEvent.setup();
+    const pins: Customer = { id: "00000000-0000-4000-8000-0000000000e1", name: "SCI Les Pins", contacts: [] };
+    fiches.push(pins);
+    renderFiche();
+    const client = await openForm(user);
+
+    await user.type(client, "scilespins");
+    await waitFor(() => expect(actions.search).toHaveBeenLastCalledWith({ query: "scilespins" }));
+    const list = await screen.findByRole("listbox");
+    await waitFor(() => expect(within(list).getAllByRole("option").map((option) => option.textContent)).toEqual(["SCI Les Pins"]));
+    await user.click(within(list).getByRole("option", { name: "SCI Les Pins" }));
+
+    expect(actions.create).not.toHaveBeenCalled();
+    await waitFor(() => expect(client).toHaveValue("SCI Les Pins"));
+    expect(screen.getByRole("combobox", { name: "Interlocuteur du devis" })).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+
+    await waitFor(() => expect(actions.update).toHaveBeenCalledWith(expect.objectContaining({
+      clientName: "SCI Les Pins", customerId: pins.id, customerContactId: null,
+    })));
+  });
+
   it("says why a fiche could not be created and keeps the name typed", async () => {
     const user = userEvent.setup();
     actions.create.mockReturnValue(Promise.resolve({ ok: false, message: "Une fiche client porte déjà ce nom." }));

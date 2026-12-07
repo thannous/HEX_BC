@@ -26,11 +26,18 @@ type ComboboxProps = {
   onQueryChange?: (query: string) => void
   /**
    * Offers, as the last entry, to create what was typed when no option bears that name (its label or one of its
-   * keywords, whatever the case and accents). Called with the trimmed text; the selection is left as it was.
+   * keywords, whatever the case and accents, and the spaces with `ignoreSpaces`). Called with the trimmed text; the
+   * selection is left as it was.
    */
   onCreate?: (query: string) => void
   /** Words of that entry, e.g. « Créer le fournisseur « X » ». */
   createLabel?: (query: string) => string
+  /**
+   * Also ignores whitespace, on top of case and accents, both to filter the options and to tell whether a text typed
+   * is already an option's name (the create entry then stays hidden): « scilespins » finds and is « SCI Les Pins ».
+   * For names a server searches, or keeps unique, regardless of their spaces.
+   */
+  ignoreSpaces?: boolean
   /**
    * Text the field starts with, as if typed (the create entry is offered for it), e.g. a name kept after its creation
    * was refused. Read once: give the field a new `key` to start it again with another text.
@@ -67,18 +74,27 @@ type ComboboxProps = {
 /** An option as UI SDK lists it. */
 type ComboboxItemData = { value: string; label: string; keywords?: string[]; disabled?: boolean }
 
-function normalizeSearch(value: string) {
-  return value
+type ComboboxMatchOptions = {
+  /** Whitespace is ignored too: « scilespins » matches « SCI Les Pins ». */
+  ignoreSpaces?: boolean
+}
+
+function normalizeSearch(value: string, { ignoreSpaces = false }: ComboboxMatchOptions = {}) {
+  const folded = value
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
+  return ignoreSpaces ? folded.replace(/\s+/g, "") : folded
 }
 
-/** Accent- and case-insensitive match on the label and the keywords. */
-function matchesComboboxOption(option: ComboboxOption, query: string) {
-  const needle = normalizeSearch(query.trim())
+/** Accent- and case-insensitive match on the label and the keywords (each on its own when spaces are ignored). */
+function matchesComboboxOption(option: ComboboxOption, query: string, matching: ComboboxMatchOptions = {}) {
+  const needle = normalizeSearch(query.trim(), matching)
   if (!needle) return true
-  return normalizeSearch([option.label, ...(option.keywords ?? [])].join(" ")).includes(needle)
+  const texts = [option.label, ...(option.keywords ?? [])]
+  // Without spaces, joined texts would run into each other: « Alpha » + « Bravo » would bear « ab ».
+  if (matching.ignoreSpaces) return texts.some((text) => normalizeSearch(text, matching).includes(needle))
+  return normalizeSearch(texts.join(" ")).includes(needle)
 }
 
 /**
@@ -95,6 +111,7 @@ function Combobox({
   onQueryChange,
   onCreate,
   createLabel = (query) => `Créer « ${query} »`,
+  ignoreSpaces = false,
   defaultInputValue,
   allowCustomValue = false,
   id,
@@ -156,12 +173,12 @@ function Combobox({
   const creatable = React.useMemo(() => {
     const typed = (query || customValue).trim()
     if (!onCreate || typed === "") return null
-    const needle = normalizeSearch(typed)
+    const needle = normalizeSearch(typed, { ignoreSpaces })
     const taken = options.some((option) =>
-      [option.label, ...(option.keywords ?? [])].some((text) => normalizeSearch(text.trim()) === needle)
+      [option.label, ...(option.keywords ?? [])].some((text) => normalizeSearch(text.trim(), { ignoreSpaces }) === needle)
     )
     return taken ? null : typed
-  }, [customValue, onCreate, options, query])
+  }, [customValue, ignoreSpaces, onCreate, options, query])
 
   const items = React.useMemo(() => {
     const list: ComboboxItemData[] = options.map(({ value: itemValue, label, keywords, disabled: itemDisabled }) => ({
@@ -211,7 +228,7 @@ function Combobox({
       itemToLabel={(itemValue) => getOption(itemValue)?.label ?? (allowCustomValue ? itemValue : "")}
       filter={(item, text) => {
         const option = getOption(item.value)
-        return option ? matchesComboboxOption(option, text) : false
+        return option ? matchesComboboxOption(option, text, { ignoreSpaces }) : false
       }}
       status={isLoading ? "loading" : "idle"}
       announcement={(change) => {
@@ -277,7 +294,8 @@ function Combobox({
                   </ComboboxPrimitive.ComboboxItem>
                 )
               })}
-              {/* Ours decides when the entry shows (labels and keywords, whatever the case and accents); UI SDK runs it. */}
+              {/* Ours decides when the entry shows (labels and keywords, whatever the case and accents, and the spaces with
+                  `ignoreSpaces`); UI SDK runs it. */}
               {creatable === null ? null : (
                 <ComboboxPrimitive.ComboboxCreate
                   onCreate={() => {
@@ -298,4 +316,4 @@ function Combobox({
   )
 }
 
-export { Combobox, matchesComboboxOption, type ComboboxOption, type ComboboxProps }
+export { Combobox, matchesComboboxOption, type ComboboxMatchOptions, type ComboboxOption, type ComboboxProps }

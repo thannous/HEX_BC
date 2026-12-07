@@ -12,6 +12,7 @@ import { StateSign } from "@/components/ui/state-sign";
 import {
   customerContactLabel,
   customerContactReach,
+  normalizedCustomerName,
   type AffaireCustomerContact,
   type Customer,
   type CustomerContact,
@@ -220,6 +221,12 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
   };
 
   const create = async (name: string) => {
+    // The base keeps one fiche per name, whatever its case and spaces: a fiche listed under that name is the one meant.
+    const sameName = [...known.values()].find((entry) => normalizedCustomerName(entry.name) === normalizedCustomerName(name));
+    if (sameName) {
+      choose(ficheOf(sameName.id) ?? { customer: sameName, whole: false });
+      return;
+    }
     setCreating(true);
     setError(null);
     try {
@@ -294,6 +301,8 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
             else if (!value.customerId) choose(null, next);
           }}
           onQueryChange={(query) => search(query)}
+          // As the server searches and as the base keeps names unique: « scilespins » finds « SCI Les Pins », and is it.
+          ignoreSpaces
           onCreate={(name) => void create(name)}
           createLabel={(name) => `Créer la fiche « ${name} »`}
           placeholder="Rechercher ou créer une fiche"
