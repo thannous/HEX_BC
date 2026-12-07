@@ -4,10 +4,10 @@
 --     a viewer or a director writes; an admin or an engineer cannot; a member deletes a fiche, moves an interlocutor to
 --     another fiche or tenant, or chooses who created a row;
 --  2. two fiches of a tenant share a name under another case or spacing; a text is stored untrimmed or empty;
---  3. an affaire points at a fiche of another tenant, at an interlocutor of another fiche, or at an interlocutor without
---     a fiche; deleting an interlocutor leaves it selected on its affaires;
---  4. a linked affaire shows another client name than its fiche's; a rename misses a linked affaire (one the renamer
---     does not own, an archived one) or touches another; unlinking loses the name;
+--  3. an affaire points at a fiche of another tenant (when created or changed), at an interlocutor of another fiche, or
+--     at an interlocutor without a fiche; deleting an interlocutor leaves it selected on its affaires;
+--  4. a linked affaire (created linked or linked later) shows another client name than its fiche's; a rename misses a
+--     linked affaire (one the renamer does not own, an archived one) or touches another; unlinking loses the name;
 --  5. the issued identity has no interlocutor though the affaire has one, has the key (even null) without one, trims or
 --     joins its texts otherwise than the TS twin (offer-client-contact.ts), or changes once captured; the identity
 --     validator accepts an unknown key or a missing or blank name in clientContact, or refuses an old copy;
@@ -347,6 +347,26 @@ select is((select jsonb_object_agg(id, client_name) from public.estimate_project
     'c7680000-0000-4000-8000-000000000203', 'SCI Les Pins Fictive',
     'c7680000-0000-4000-8000-000000000204', null),
   '4 the rename reaches every linked affaire, one the renamer does not own and an archived one, and no other');
+
+-- An affaire created already linked (the INSERT path of the trigger).
+select is(pg_temp.cr_run('c7680000-0000-4000-8000-000000000001',
+  $$insert into public.estimate_projects (id, user_id, name, client_name, customer_id, customer_contact_id) values
+    ('c7680000-0000-4000-8000-000000000205', 'c7680000-0000-4000-8000-000000000001', 'TI768 Affaire créée liée',
+      'Nom saisi à la création', 'c7680000-0000-4000-8000-000000000401', 'c7680000-0000-4000-8000-000000000501')$$),
+  'ok 1', '4 an engineer creates an affaire linked to the fiche and an interlocutor');
+select is((select jsonb_build_object('tenant', tenant_id, 'customer', customer_id, 'contact', customer_contact_id,
+    'client', client_name)
+  from public.estimate_projects where id = 'c7680000-0000-4000-8000-000000000205'),
+  jsonb_build_object('tenant', 'c7680000-0000-4000-8000-000000000101', 'customer', 'c7680000-0000-4000-8000-000000000401',
+    'contact', 'c7680000-0000-4000-8000-000000000501', 'client', 'SCI Les Pins Fictive Rénovée'),
+  '4 an affaire created linked stores its fiche''s name, whatever name was sent');
+select is(pg_temp.cr_code(pg_temp.cr_run('c7680000-0000-4000-8000-000000000001',
+  $$insert into public.estimate_projects (id, user_id, name, client_name, customer_id) values
+    ('c7680000-0000-4000-8000-000000000206', 'c7680000-0000-4000-8000-000000000001', 'TI768 Affaire croisée',
+      'Nom saisi', 'c7680000-0000-4000-8000-000000000411')$$)),
+  '23503', '3 an affaire cannot be created with a fiche of another tenant');
+select is((select count(*)::integer from public.estimate_projects where id = 'c7680000-0000-4000-8000-000000000206'), 0,
+  '3 the refused creation wrote nothing');
 
 -- ---------------------------------------------------------------------------
 -- 5. The interlocutor in the offer identity.

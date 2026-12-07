@@ -13,8 +13,8 @@
 -- 3. public.estimate_projects.customer_id and customer_contact_id, null by default (every existing affaire stays as it
 --    is, with its free client_name). Composite keys tie the fiche to the affaire's tenant and the interlocutor to the
 --    fiche; a CHECK forbids an interlocutor without a fiche. Deleting an interlocutor clears it on its affaires
---    (ON DELETE SET NULL (customer_contact_id)); a fiche referenced by an affaire cannot be deleted (NO ACTION, so that a
---    cascade removing both in one statement still works).
+--    (ON DELETE SET NULL (customer_contact_id)); a fiche referenced by an affaire cannot be deleted (the default
+--    NO ACTION).
 -- 4. client_name stays the column every reader uses. While an affaire is linked to a fiche, a BEFORE trigger sets it to
 --    the fiche's name (private.sync_estimate_project_customer_name, reading the fiche FOR SHARE when the link is made, so
 --    that a concurrent rename is waited for); a rename of the fiche rewrites it on every linked affaire, archived ones
@@ -24,8 +24,9 @@
 --    { name, jobTitle, phone, email } (name non-empty, the others text or null, no other key), and
 --    public.capture_estimate_offer_identity captures the affaire's interlocutor in the same statement image as the
 --    affaire and the issuer; the key is absent when the affaire has none, so a copy captured before keeps its bytes and
---    its seal. Both are copied from 20261013130248 (no later migration redefines them) with only the lines marked
---    « TI-768 » changed; CREATE OR REPLACE keeps their owners and ACLs (service_role only).
+--    its seal. Both are copied from 20261013130248 (no later migration redefines them); apart from CREATE becoming
+--    CREATE OR REPLACE, which keeps their owners and ACLs (service_role only), only the lines under a « TI-768 » comment
+--    changed.
 -- Regression: supabase/tests/database/customer-records.test.sql
 
 begin;
@@ -320,6 +321,7 @@ create or replace function public.capture_estimate_offer_identity(version public
 returns jsonb language plpgsql stable security invoker set search_path='' as $$
 declare project public.estimate_projects; issuer public.profiles; captured_source jsonb; raw_name text; raw_role text; raw_email text;
   name_source text; display_name text; display_email text; display_role text; identity_snapshot jsonb; reference text;
+  -- TI-768: the interlocutor read and the project part built before the snapshot.
   contact jsonb; contact_name text; project_snapshot jsonb;
 begin
   if current_user<>'service_role' then raise exception using errcode='42501',message='SERVICE_ROLE_REQUIRED'; end if;
@@ -345,6 +347,7 @@ begin
     and raw_role<>raw_name and raw_role is distinct from display_email then raw_role else null end;
   reference:=nullif(public.estimate_offer_trim(project.estimate_reference),'');
   if reference is not null and version.version_number>1 then reference:=reference||'_V'||version.version_number; end if;
+  -- TI-768: the project part, unchanged, built here (inline before) so that clientContact can join it.
   project_snapshot:=jsonb_build_object('name',project.name,'reference',project.reference,'estimateReference',reference,
     'clientName',nullif(public.estimate_offer_trim(project.client_name),''),'siteAddress',nullif(public.estimate_offer_trim(project.site_address),''));
   -- TI-768: name = « first_name last_name », every run of the trim class made one space, then trimmed; the other fields
@@ -362,6 +365,7 @@ begin
   end if;
   identity_snapshot:=jsonb_build_object('schemaVersion',1,'version',jsonb_build_object('id',version.id,'tenantId',version.tenant_id,
     'projectId',version.project_id,'contentRevision',version.content_revision),
+    -- TI-768: the project part built above.
     'project',project_snapshot,
     'issuer',jsonb_build_object('userId',p_actor_user_id,'displayName',display_name,'displayRole',display_role,
       'phone',nullif(public.estimate_offer_trim(issuer.phone),''),'email',display_email),'company',p_company_snapshot);
