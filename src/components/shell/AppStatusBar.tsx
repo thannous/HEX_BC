@@ -1,6 +1,7 @@
 "use client";
 
 import { lazy, Suspense, useState, type CSSProperties, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { KeyboardIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -15,9 +16,9 @@ const AgentConnection = lazy(async () => ({
 }));
 
 function DesktopAgentButton({ scope }: { scope: string }) {
-  const [requested, setRequested] = useState(false);
-  const button = <Button size="xs" variant="ghost" onClick={() => setRequested(true)}>Agent du poste</Button>;
-  return requested ? <Suspense fallback={button}><AgentConnection scope={scope} initiallyOpen /></Suspense> : button;
+  const [origin, setOrigin] = useState<string | null>(null);
+  const button = <Button size="xs" variant="ghost" onClick={() => setOrigin(window.location.href)}>Agent du poste</Button>;
+  return origin ? <Suspense fallback={button}><AgentConnection scope={scope} initialPage={origin} /></Suspense> : button;
 }
 
 /** The status bar: the product's name, the page's trail and the facts of the document on screen on the left; the
@@ -33,6 +34,7 @@ export function AppStatusBar({ agentScope, appVersion, appBuildId, onShowShortcu
   trail?: ReactNode;
   className?: string;
 }) {
+  const pathname = usePathname();
   return (
     <footer className={cn("no-print", styles.statusBar, className)}>
       {/* The wordmark from 64rem, where the bar is always on screen; under 64rem it is in the bottom bar. Text, not a
@@ -41,7 +43,7 @@ export function AppStatusBar({ agentScope, appVersion, appBuildId, onShowShortcu
       {trail}
       {status ? <StatusFacts status={status} /> : null}
       <div className={styles.statusEnd}>
-        {agentScope && <DesktopAgentButton key={agentScope} scope={agentScope}/>}
+        {agentScope && <DesktopAgentButton key={agentScope + ":" + pathname} scope={agentScope}/>}
         <Button
           variant="ghost"
           size="xs"

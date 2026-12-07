@@ -9,12 +9,14 @@ import { desktopReadTools } from "@/lib/webmcp/desktop-tools";
 
 type Directory = FileSystemDirectoryHandle;
 type Picker = (options: { mode: "readwrite" }) => Promise<Directory>;
-export function DesktopAgentConnection({ scope, initiallyOpen = false }: { scope: string; initiallyOpen?: boolean }) {
+export function DesktopAgentConnection({ scope, initialPage }: { scope: string; initialPage?: string }) {
   const pathname = usePathname(),
     location = useRef({ pathname, scope }),
+    openedAt = useRef(initialPage),
+    trigger = useRef<HTMLButtonElement>(null),
     pageLifetime = useRef<AbortController | null>(null),
     session = useRef<AbortController | null>(null);
-  const [open, setOpen] = useState(initiallyOpen),
+  const [open, setOpen] = useState(() => !!initialPage && initialPage === window.location.href),
     [active, setActive] = useState(false),
     [connecting, setConnecting] = useState(false),
     [code, setCode] = useState(""),
@@ -40,6 +42,10 @@ export function DesktopAgentConnection({ scope, initiallyOpen = false }: { scope
     };
   }, [pathname, scope]);
   async function connect() {
+    if (openedAt.current !== window.location.href) {
+      setOpen(false);
+      return;
+    }
     const lifetime = pageLifetime.current,
       requestedPage = window.location.href,
       allowed = new Map(desktopReadTools().map((tool) => [tool.name, tool]));
@@ -171,7 +177,10 @@ export function DesktopAgentConnection({ scope, initiallyOpen = false }: { scope
   }
   return (
     <>
-      <Button size="xs" variant="ghost" onClick={() => setOpen(true)}>
+      <Button ref={trigger} size="xs" variant="ghost" onClick={() => {
+        openedAt.current = window.location.href;
+        setOpen(true);
+      }}>
         {active ? "Agent connecté" : "Agent du poste"}
       </Button>
       <Dialog
@@ -184,7 +193,7 @@ export function DesktopAgentConnection({ scope, initiallyOpen = false }: { scope
           }
         }}
       >
-        <DialogContent>
+        <DialogContent finalFocus={() => openedAt.current === window.location.href ? trigger.current : false}>
           <DialogHeader>
             <DialogTitle>Agent du poste</DialogTitle>
           </DialogHeader>

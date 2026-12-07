@@ -57,7 +57,13 @@ export async function verifyDesktopSheet(ui: ArmyUi, itemId: string) {
     return await read();
   }
   try {
-    await screen.getByRole("button", "Agent du poste", { exact: true }).click();
+    const trigger = screen.getByRole("button", "Agent du poste", { exact: true });
+    await trigger.focus();
+    await browser.keyboard.press("Enter");
+    await expect(screen.getByLabel("Code d’appairage")).toBeVisible();
+    await browser.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await browser.keyboard.press("Enter");
     await screen.getByLabel("Code d’appairage").fill(code);
     await screen.getByRole("button", "Autoriser la lecture de cet écran").click();
     await expect

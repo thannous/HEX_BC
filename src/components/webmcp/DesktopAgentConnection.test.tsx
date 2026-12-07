@@ -13,6 +13,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("discards a first opening requested from another page while the dialog module was loading", () => {
+  render(<DesktopAgentConnection scope="tenant/personne" initialPage={window.location.href + "?sheet=ancienne"} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Agent du poste" }));
+  expect(screen.getByLabelText("Code d’appairage")).toBeVisible();
+});
+
 it("allows pairing on the next page while the old directory picker is still pending", async () => {
   let dismiss!: () => void;
   const picker = vi.fn(
