@@ -145,11 +145,14 @@ describe("Atelier TI-772", () => {
       expect(secondFiltered.lignes?.[0]?.poste).not.toBe(poste);
       expect(await browser.webmcp.callTool("ouvrir_preuve_ecart", { poste })).toMatchObject({ erreur: expect.any(String) });
       await app.open(`/dashboard/affaires/${fixture.projectId}/takeoff`);
-      await waitForHydration(browser);
+      // A refused server route may keep a hidden Next streaming segment. Read
+      // the actual refusal before checking that Chromium exposes no tools.
+      await expect(screen.getByText("Extractions introuvables ou accès non autorise.", { exact: true })).toBeVisible();
       await expect.poll(async () => (await browser.webmcp.tools()).some(tool =>
         tool.name === "filtrer_ecarts_metre" || tool.name === "ouvrir_preuve_ecart")).toBe(false);
     }
     await recordEvidence(army, "ATELIER-SDK01", { transport: usePilot ? "SDK route-local" : useWebMcp ? "WebMCP Chromium natif" : "humain",
-      sheet: 2, baseline, zoomed, quoteUnchanged: true, crossAffaireDenied: useWebMcp, filterShot, proofShot });
+      sheet: 2, baseline, zoomed, quoteUnchanged: true, crossAffaireDenied: useWebMcp, filterShot, proofShot,
+      browser: await browser.evaluate(() => navigator.userAgent) });
   });
 });
