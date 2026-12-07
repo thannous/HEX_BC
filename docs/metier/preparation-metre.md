@@ -51,7 +51,9 @@ interruption ou des lancements simultanés. Le garder protège une éventuelle
 
 Un CCTP numérisé, protégé, sans prescription ou lu hors délai ne bloque pas la
 confirmation : le lecteur de plans n’en reçoit rien, ni son nom. Après tout
-lancement, la zone Métré le nomme et compte les passages chiffrés des autres.
+lancement, automatique ou confirmé par un membre, la zone Métré le nomme avec
+sa raison et compte, pour les autres CCTP, les passages chiffrés non transmis et
+les pages non lues en entier, sans en montrer le texte.
 
 ## Qualification
 
