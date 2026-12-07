@@ -11,7 +11,7 @@ import {
 } from "@/components/takeoff/TakeoffPreparationFields";
 import { TakeoffPreparationQuestionInput } from "@/components/takeoff/TakeoffPreparationQuestionInput";
 import { TakeoffPreparationSourcesTable, type PreparationPlanChoice } from "@/components/takeoff/TakeoffPreparationSourcesTable";
-import { TakeoffScaleDialog } from "@/components/takeoff/TakeoffScaleDialog";
+import { TakeoffScaleDialog, TakeoffScalePreview } from "@/components/takeoff/TakeoffScaleDialog";
 import { usePreparationHeaderSlot } from "@/components/takeoff/preparation-header-slot";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -55,6 +55,11 @@ const SHORT_MEASURES: Partial<Record<string, string>> = {
   count: "comptages", measure_length: "longueurs", measure_area: "surfaces", extract_quantities: "quantités écrites",
   compare_dpgf: "comparaison à la DPGF", prepare_purchase: "quantités d’achat",
 };
+const GEOMETRY_BASES = [
+  { value: "documentary_evidence", label: "Preuves du dossier, par ouvrage", help: "Reprenez les mesures justifiées par les pièces du dossier. Les mesures sans preuve suffisante restent à vérifier." },
+  { value: "dimensioned", label: "Cotes et échelles des feuilles", help: "Utilisez les cotes écrites sur les plans ou les rapports confirmés dans « Échelles de toutes les feuilles »." },
+  { value: "calibrated", label: "Échelle calculée à partir d’une cote", help: "Pointez un segment de longueur connue sur le PDF ou saisissez ses deux mesures. La calibration s’applique à une seule page du métré." },
+] as const;
 
 const STEP_TITLES = ["Mes documents", "Ce que je veux mesurer", "Points à préciser", "Vérifier et lancer"] as const;
 const LAUNCH_STEP = STEP_TITLES.length - 1;
@@ -288,6 +293,7 @@ export function TakeoffPreparationPage({
     ? { documentId: scaleSource.document_id, name: scaleSource.document_name, page: scaleSource.pages[0] ?? 1, requireSinglePagePdf: scaleSource.pages.length === 0 }
     : null;
   const calibration = draft.conventions.calibration;
+  const basisHelp = GEOMETRY_BASES.find(({ value }) => value === draft.conventions.measurement_basis)?.help;
   const pointedScale: BriefTakeoffCalibration | undefined = scaleTarget && calibration?.document_id === scaleTarget.documentId
     && calibration.page === scaleTarget.page && calibration.reference_line && calibration.reference_length && calibration.reference_unit
     ? { documentId: scaleTarget.documentId, page: scaleTarget.page, referenceLine: calibration.reference_line,
@@ -360,7 +366,7 @@ export function TakeoffPreparationPage({
       {input}
       <span className="takeoff-prep-choice-text">
         <span className="font-medium">{title}</span>
-        <span id={helpId} className="takeoff-prep-choice-help"><OneLine>{help}</OneLine></span>
+        <span id={helpId} className="takeoff-prep-choice-help">{help}</span>
       </span>
     </label>;
   }
@@ -384,7 +390,7 @@ export function TakeoffPreparationPage({
                 <input type="checkbox" className="size-4 shrink-0" checked={objectives.includes(value)}
                   aria-labelledby={`${id}-${value}-label`} aria-describedby={`${id}-${value}-note`} onChange={(event) => toggleObjective(value, event.target.checked)} />
                 <span className="takeoff-prep-choice-text"><span id={`${id}-${value}-label`} className="font-medium">{OPERATIONS[value].label}</span>
-                  <span id={`${id}-${value}-note`} className="takeoff-prep-choice-help"><OneLine>{OPERATIONS[value].note}</OneLine></span></span>
+                  <span id={`${id}-${value}-note`} className="takeoff-prep-choice-help">{OPERATIONS[value].note}</span></span>
               </label>)}
             </div>}
           </div>
@@ -399,24 +405,17 @@ export function TakeoffPreparationPage({
 
       {(hasGeometry || mode === "measure_all") && <fieldset id={ids.scale} tabIndex={-1} disabled={locked} className="takeoff-prep-scale">
         <legend>Échelle du plan</legend>
-        <BatchSheetScales projectId={projectId} sources={draft.sources} onApply={values=>{
-          const prepared=mode==="measure_all"?changeTakeoffObjective(draft,[...TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES]):draft;
-          onChange({...prepared,sources:prepared.sources.map(s=>values.has(s.document_id)?{...s,sheet_scales:values.get(s.document_id),confirmed:false}:s),
-            conventions:{...prepared.conventions,measurement_basis:prepared.conventions.measurement_basis==="calibrated"?"calibrated":"dimensioned",confirmed:false}});
-        }}/>
         {measuredScale && <p className="text-sm" role="status">Échelle calculée · 1:{formatDenominator(measuredScale.denominator)} · page {scaleTarget?.page}</p>}
-        {(hasGeometry || scaleTarget) && <div className="takeoff-prep-scale-row">
+        <div className="takeoff-prep-scale-row">
           {hasGeometry && <label className="takeoff-prep-field"><span>Base de mesure</span>
-            <NativeSelect className="h-10" value={draft.conventions.measurement_basis} onChange={(event) => {
+            <NativeSelect className="h-10" value={draft.conventions.measurement_basis} aria-describedby={basisHelp ? `${id}-scale-basis-help` : undefined} onChange={(event) => {
               const basis = event.target.value as TakeoffPreparation["conventions"]["measurement_basis"];
               changeConventions({ measurement_basis: basis, calibration: null,
                 ...(basis === "documentary_evidence" && { uncertainty_policy: draft.conventions.uncertainty_policy ?? "report_missing" }) });
             }}>
               {draft.conventions.measurement_basis === "unknown" && <option value="unknown">À choisir</option>}
               {draft.conventions.measurement_basis === "documented" && <option value="documented">Quantités ou comptage documentaire</option>}
-              <option value="documentary_evidence">Cotes et preuves du dossier</option>
-              <option value="dimensioned">Cotes explicites sur le plan</option>
-              <option value="calibrated">Échelle par calibration</option>
+              {GEOMETRY_BASES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </NativeSelect>
           </label>}
           {scaleTarget ? <TakeoffScaleDialog key={`${scaleTarget.documentId}:${scaleTarget.page}:${scaleSource?.content_hash}`}
@@ -432,16 +431,33 @@ export function TakeoffPreparationPage({
                   reference_unit: reference.referenceUnit, measured_span: dimensionSpan(reference.referenceLine.points),
                   measured_span_unit: "pdf_points", reference_line: reference.referenceLine } } });
             }} /> : null}
-        </div>}
-        <p className="takeoff-prep-note">{!hasGeometry ? "Facultatif : pointez une distance connue pour mesurer les longueurs et les surfaces à l’échelle."
-          : draft.conventions.measurement_basis === "documentary_evidence"
-            ? "Les longueurs se lisent sur les cotes du dossier. Pointez une distance connue pour mesurer à l’échelle."
-            : "Pointez une distance connue sur le plan. Si la page porte plusieurs échelles, utilisez les cotes des vues concernées."}
-        {scaleTarget ? null : " Pour pointer l’échelle, ne retenez qu’un plan et une page."}</p>
+        </div>
+        {hasGeometry && basisHelp && <p id={`${id}-scale-basis-help`} className="takeoff-prep-note">{basisHelp}</p>}
+        {(!scaleTarget || (scaleTarget.requireSinglePagePdf && scaleSource?.page_count == null)) &&
+          <TakeoffScalePreview projectId={projectId} plans={retainedPlans} />}
+        {scaleTarget ? <p className="takeoff-prep-note">Pour calibrer l’échelle, pointez les deux extrémités d’une cote connue et indiquez sa longueur réelle. Si la page comporte plusieurs échelles, utilisez les cotes de chaque vue.</p>
+          : <div className="space-y-1">
+              <p className="takeoff-prep-note">Pour appliquer le pointage au métré, retenez uniquement le plan et la page à calibrer, puis revenez à « Ce que je veux mesurer ».</p>
+              <Button type="button" size="sm" variant="outline" onClick={() => goTo(scaleSource ? "pages" : "plans")}>
+                {scaleSource ? "Choisir la page à calibrer" : "Choisir le plan à calibrer"}
+              </Button>
+            </div>}
         {draft.conventions.measurement_basis === "calibrated" && <details className="space-y-4 text-sm">
           <summary className="min-h-11 cursor-pointer py-2 font-medium sm:min-h-0">Saisir une référence déjà mesurée</summary>
-          <div className="space-y-4 pt-1"><ManualCalibrationFields draft={draft} onChange={onChange} /></div>
+          <div className="space-y-4 pt-1">
+            <p className="takeoff-prep-note">Choisissez le plan et le numéro de page du PDF, en commençant à 1. Saisissez deux mesures du même segment.</p>
+            <ul className="takeoff-prep-note list-disc space-y-1 ps-4">
+              <li><strong>Longueur de référence</strong> — la longueur réelle indiquée par la cote, par exemple 5 m.</li>
+              <li><strong>Portée mesurée sur le plan</strong> — la longueur du segment sur la feuille à 100 %, par exemple 100 mm pour cette cote au 1/50. Vous pouvez aussi la renseigner en points du PDF d’origine.</li>
+            </ul>
+            <ManualCalibrationFields draft={draft} onChange={onChange} />
+          </div>
         </details>}
+        <BatchSheetScales projectId={projectId} sources={draft.sources} onApply={values=>{
+          const prepared=mode==="measure_all"?changeTakeoffObjective(draft,[...TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES]):draft;
+          onChange({...prepared,sources:prepared.sources.map(s=>values.has(s.document_id)?{...s,sheet_scales:values.get(s.document_id),confirmed:false}:s),
+            conventions:{...prepared.conventions,measurement_basis:prepared.conventions.measurement_basis==="calibrated"?"calibrated":"dimensioned",confirmed:false}});
+        }}/>
       </fieldset>}
 
       <details open={scopeOpen} onToggle={(event) => setScopeOpen(event.currentTarget.open)} className="text-sm">

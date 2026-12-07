@@ -161,6 +161,19 @@ describe("TakeoffPreparationPanel", () => {
     expect(actions.save).not.toHaveBeenCalled();
   });
 
+  it("shows recovery in the launch step instead of the disabled new-launch button", async () => {
+    render(<TakeoffPreparationPanel {...props} asPage launchDisabled onLaunch={vi.fn()}
+      launchNotice="Le payeur a changé de clé API."
+      launchRecovery={<button type="button">Confirmer la reprise</button>} />);
+
+    await userEvent.setup().click(await screen.findByRole("button", { name: /Vérifier et lancer/ }));
+    const launch = within(screen.getByRole("region", { name: "Lancement" }));
+    expect(launch.getByRole("button", { name: "Confirmer la reprise" })).toBeVisible();
+    expect(launch.queryByRole("button", { name: "Lancer le métré" })).not.toBeInTheDocument();
+    expect(screen.getByText("Le payeur a changé de clé API.")).toBeVisible();
+    expect(readPayment).not.toHaveBeenCalled();
+  });
+
   it("shows the key profile defaults and seals the changed model and effort for one launch", async () => {
     const defaults = fixtureTakeoffPaymentOptions();
     readPayment.mockResolvedValue(defaults);

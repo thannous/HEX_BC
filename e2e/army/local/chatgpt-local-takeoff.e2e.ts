@@ -649,9 +649,9 @@ if (existsSync(businessProbePath)) test("ChatGPT local: private business PDF res
   const beforeAssistance = await readPreparation();
   await dialog.getByText("Assistance au cadrage", { exact: true }).click();
   const instruction = `${probe.inclusions} ${probe.exclusions}`;
-  await dialog.getByLabel("Décrire le périmètre ou corriger le cadrage", { exact: true }).fill(instruction);
-  await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
-  await expect(dialog.getByText("Propositions à confirmer : consultez les sources avant de compléter votre préparation.", { exact: true })).toBeVisible();
+  await dialog.getByLabel("Votre consigne pour le métré", { exact: true }).fill(instruction);
+  await dialog.getByRole("button", "Analyser ma consigne", { exact: true }).click();
+  await expect(dialog.getByText(/^(Ce que l’assistant a compris|Aucune modification de périmètre n’a été proposée pour cette consigne\.)$/)).toBeVisible();
   const afterAssistance = await readPreparation();
   expect(afterAssistance).toEqual(beforeAssistance);
   expect(afterAssistance.confirmed_snapshot).toBeNull();
