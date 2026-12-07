@@ -24,7 +24,7 @@ type Props = {
   onToggleFavorite: (projectId: string, nextIsFavorite: boolean) => void;
   favoritePendingIds: string[];
   selectedProjectIds?: ReadonlySet<string>;
-  selectionDisabled?: boolean;
+  listPending?: boolean;
   onToggleProjectSelection?: (projectId: string) => void;
 };
 
@@ -38,7 +38,7 @@ export function AffairesCardList({
   onToggleFavorite,
   favoritePendingIds,
   selectedProjectIds = EMPTY_SELECTED_PROJECT_IDS,
-  selectionDisabled = false,
+  listPending = false,
   onToggleProjectSelection,
 }: Readonly<Props>) {
   const { requestDelete, modalProps } = useDeleteAffaire();
@@ -103,7 +103,7 @@ export function AffairesCardList({
                       <input
                         type="checkbox"
                         className={styles.check}
-                        disabled={selectionDisabled}
+                        disabled={listPending}
                         checked={selectedProjectIds.has(item.projectId)}
                         aria-label={`Sélectionner l'affaire ${item.projectName}`}
                         onChange={() => onToggleProjectSelection(item.projectId)}

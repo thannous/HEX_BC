@@ -81,14 +81,21 @@ for (const action of ["archive", "delete"] as const) {
         }
         if (action === "archive" && label === "regular") {
           // Both responsive layouts are in the server HTML. Only hydrated controls may change a selection.
-          const serverControls = await browser.evaluate(async (name) => {
+          const serverControls = await browser.evaluate(async (projectName) => {
             const response = await fetch(window.location.href, { headers: { Accept: "text/html" }, cache: "no-store" });
             const html = new DOMParser().parseFromString(await response.text(), "text/html");
-            return [...html.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
-              .filter((input) => input.getAttribute("aria-label") === name)
-              .map((input) => input.disabled);
-          }, `Sélectionner l'affaire ${projects[0].name}`);
-          expect(serverControls).toEqual([true, true]);
+            const buttons = [...html.querySelectorAll("button")];
+            const unavailable = (button?: HTMLButtonElement) =>
+              button ? button.disabled || button.getAttribute("aria-disabled") === "true" : false;
+            return {
+              boxes: [...html.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+                .filter((input) => input.getAttribute("aria-label") === "Sélectionner l'affaire " + projectName)
+                .map((input) => input.disabled),
+              details: unavailable(buttons.find((button) => button.getAttribute("aria-label") === "Déplier les détails de l’affaire " + projectName)),
+              favorites: unavailable(buttons.find((button) => button.textContent?.trim() === "Favoris")),
+            };
+          }, projects[0].name);
+          expect(serverControls).toEqual({ boxes: [true, true], details: true, favorites: true });
         }
         await screen.getByRole("toolbar", "Actions groupées sur les brouillons", { exact: true })
           .getByRole("button", verb, { exact: true }).tap();

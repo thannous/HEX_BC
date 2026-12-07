@@ -127,7 +127,7 @@ export function AffairesPageClient({
   const [searchValue, setSearchValue] = useState(initialQ);
   const [debouncedSearch, setDebouncedSearch] = useState(initialQ);
   const isSearchPending = searchValue !== debouncedSearch || isFiltering;
-  const selectionDisabled = !isHydrated || isSearchPending;
+  const listPending = !isHydrated || isSearchPending;
 
   const [selectedStatuses, setSelectedStatuses] =
     useState<AffaireStatus[]>(initialStatuses);
@@ -673,6 +673,7 @@ export function AffairesPageClient({
             variant="outline"
             size="sm"
             onClick={handleToggleFavoritesOnly}
+            disabled={!isHydrated}
             className={cn(styles.chip, "rounded-full")}
             aria-pressed={favoritesOnly}
             leftIcon={<StarIcon fill={favoritesOnly ? "currentColor" : "none"} aria-hidden="true" />}
@@ -711,7 +712,7 @@ export function AffairesPageClient({
           )}
         </div>
         {!hasSelection && visibleDraftIds.length > 0 ? (
-          <Button ref={selectDraftsRef} variant="link" size="sm" disabled={selectionDisabled} onClick={handleToggleAllVisibleDrafts}>
+          <Button ref={selectDraftsRef} variant="link" size="sm" disabled={listPending} onClick={handleToggleAllVisibleDrafts}>
             Sélectionner les brouillons affichés ({visibleDraftIds.length})
           </Button>
         ) : null}
@@ -734,7 +735,7 @@ export function AffairesPageClient({
             ref={toolbarToggleRef}
             variant="outline"
             size="md"
-            disabled={selectionDisabled || visibleDraftIds.length === 0}
+            disabled={listPending || visibleDraftIds.length === 0}
             aria-pressed={allVisibleDraftsSelected}
             onClick={handleToggleAllVisibleDrafts}
           >
@@ -779,7 +780,7 @@ export function AffairesPageClient({
               onToggleFavorite={handleToggleFavorite}
               favoritePendingIds={favoritePendingIds}
               selectedProjectIds={selectedProjectIdSet}
-              selectionDisabled={selectionDisabled}
+              listPending={listPending}
               onToggleProjectSelection={handleToggleProjectSelection}
               expert={isExpert}
               managerQueue={
@@ -804,7 +805,7 @@ export function AffairesPageClient({
               onToggleFavorite={handleToggleFavorite}
               favoritePendingIds={favoritePendingIds}
               selectedProjectIds={selectedProjectIdSet}
-              selectionDisabled={selectionDisabled}
+              listPending={listPending}
               onToggleProjectSelection={handleToggleProjectSelection}
             />
           </div>
