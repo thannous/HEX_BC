@@ -1,3 +1,6 @@
+// The grid contract this engine implements, and its written deviations from
+// Excel, are described at useGridNavigation (useGridNavigation.ts).
+
 import type {
   FocusEvent,
   KeyboardEvent,
@@ -12,6 +15,7 @@ import {
   setEditorCursorToEnd,
   writeEditorValue,
 } from "@/hooks/grid-cell-editor";
+import { isComposing, isTypingKey, resolveMoveKey } from "@/hooks/grid-keyboard";
 import { GridLockedSelection } from "@/hooks/grid-locked-selection";
 import {
   createGridModel,
@@ -512,43 +516,6 @@ export function createGridEngine(): GridEngine {
     if (editingId === cellId) return;
     if (target instanceof Element && isNativePointerTarget(target, node, cellId)) return;
     startEditingById(cellId, "edit");
-  }
-
-  function isComposing(event: KeyboardEvent<Element>) {
-    return event.nativeEvent.isComposing || event.keyCode === 229;
-  }
-
-  function resolveMoveKey(event: KeyboardEvent<Element>): GridMove | null {
-    const jump = event.ctrlKey || event.metaKey;
-    switch (event.key) {
-      case "ArrowUp":
-        return jump ? "edgeUp" : "up";
-      case "ArrowDown":
-        return jump ? "edgeDown" : "down";
-      case "ArrowLeft":
-        return jump ? "rowStart" : "left";
-      case "ArrowRight":
-        return jump ? "rowEnd" : "right";
-      case "Home":
-        return jump ? "gridStart" : "rowStart";
-      case "End":
-        return jump ? "gridEnd" : "rowEnd";
-      case "PageUp":
-        return "pageUp";
-      case "PageDown":
-        return "pageDown";
-      default:
-        return null;
-    }
-  }
-
-  function isTypingKey(event: KeyboardEvent<Element>) {
-    if (event.key === "Dead") return !event.ctrlKey && !event.metaKey;
-    if (event.key.length !== 1) return false;
-    if (event.metaKey) return false;
-    if (!event.ctrlKey) return true;
-    // AltGr reads as Ctrl+Alt on Windows keyboards (French layouts: @ # { [ |).
-    return event.altKey || event.getModifierState("AltGraph");
   }
 
   function handleCellKeyDown(event: KeyboardEvent<GridCellElement>) {
