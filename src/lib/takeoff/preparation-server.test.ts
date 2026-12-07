@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { confirmTakeoffPreparationAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import { getTakeoffExecutionSelection } from "@/lib/ai/chatgpt-takeoff";
 import { renderPdfPages } from "@/lib/pdf/page-render-server";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
@@ -140,19 +141,30 @@ beforeEach(() => {
 });
 
 describe("persisted preparation server boundary", () => {
-  it("refuses to seal an explicitly framed launch while a dossier review is incomplete", async () => {
+  it.each([
+    ["sources", "Confirmez la source"],
+    ["objective", "Confirmez le résultat attendu."],
+    ["scope", "Confirmez le périmètre et ses exclusions."],
+    ["conventions", "Confirmez la méthode et les conventions applicables."],
+    ["destination", "Confirmez la destination du métré et la revue avant toute application."],
+  ])("refuses to seal an explicitly framed launch without confirmation of %s", async (missing, message) => {
     const f = fixture();
     const download = vi.fn();
     f.onDownload(download);
     const { draft, revision } = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);
     const saved = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: {
-      ...draft, objective_confirmed: true, scope: { ...draft.scope, confirmed: true },
-      sources: draft.sources.map((source) => ({ ...source, confirmed: true })),
-      conventions: { ...draft.conventions, confirmed: true },
+      ...draft, objective_confirmed: missing !== "objective", scope: { ...draft.scope, confirmed: missing !== "scope" },
+      sources: draft.sources.map((source) => ({ ...source, confirmed: missing !== "sources" })),
+      conventions: { ...draft.conventions, confirmed: missing !== "conventions" },
+      destination: { ...draft.destination, confirmed: missing !== "destination" },
     }, expectedRevision: revision });
 
-    await expect(confirmTakeoffPreparation({ ...confirmation, expectedRevision: saved.revision!, requireExplicitConfirmations: true }))
-      .rejects.toThrow("Confirmez la destination du métré et la revue avant toute application.");
+    const selection = { ...confirmation, expectedRevision: saved.revision! };
+    for (const options of [{}, { combineIdenticalPlans: true as const }]) {
+      await expect(confirmTakeoffPreparationAction({ ...selection, ...options })).resolves.toMatchObject({
+        ok: false, error: { status: 409, message: expect.stringContaining(message) },
+      });
+    }
     expect(download).not.toHaveBeenCalled();
     expect(f.getRecord()?.confirmed_snapshot).toBeNull();
   });
@@ -465,8 +477,13 @@ describe("persisted preparation server boundary", () => {
     f.files.push(copy);
     f.contents.set(copy.file_path, f.content);
     const { draft } = await loadTakeoffPreparation(M3_PROJECT_ID, M3_PLAN_SET_ID);
-    const saved = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft, expectedRevision: null });
-    const confirmed = await confirmTakeoffPreparation({ ...confirmation, expectedRevision: saved.revision! });
+    const saved = await saveTakeoffPreparation({ projectId: M3_PROJECT_ID, draft: {
+      ...draft, objective_confirmed: true, scope: { ...draft.scope, confirmed: true },
+      sources: draft.sources.map((source) => ({ ...source, confirmed: true })),
+      conventions: { ...draft.conventions, confirmed: true }, destination: { ...draft.destination, confirmed: true },
+    }, expectedRevision: null });
+    const confirmed = await confirmTakeoffPreparation({ ...confirmation, expectedRevision: saved.revision!,
+      requireExplicitConfirmations: true, combineIdenticalPlans: true });
     expect(confirmed.draft.sources.filter(({ active }) => active)).toHaveLength(1);
     expect(confirmed.draft.sources.filter(({ alternate_of }) => alternate_of)).toHaveLength(1);
     const launch = { context: f.context, estimateVersionId: M3_VERSION_ID, planSetId: M3_PLAN_SET_ID,

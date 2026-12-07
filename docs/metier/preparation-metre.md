@@ -12,10 +12,11 @@ déploiement. [Consignes du dépôt](../../AGENTS.md)
 ## Cadrage avant le lancement
 
 Depuis **Dossier → Confirmer le brief** ou **Métrés → Paramètres du métré**,
-une page présente les plans à lire, les quantités à relever et des réglages
-avancés. **Lancer le métré** confirme ce qu’elle affiche, l’enregistre et le
-lance ; le serveur revérifie la préparation. Le pointage de l’échelle ouvre
-le plan en plein écran. **Confirmer le brief sans lancer** n’analyse rien.
+confirmez les documents et leurs pages, les objectifs et le périmètre, les
+conventions de mesure, puis la destination et la revue. Les cinq cases sont
+obligatoires. Le serveur vérifie la préparation avant le lancement. Le pointage
+de l’échelle ouvre le plan en plein écran. **Confirmer le brief sans lancer**
+n’analyse rien.
 
 ## Inconnues et états
 

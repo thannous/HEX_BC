@@ -861,6 +861,7 @@ function gesture(input: { launchActive?: boolean; reply?: Record<string, unknown
     confirm_affaire_brief_plan_choice: input.staleBrief ? () => ({ data: null, error: {
       message: "INTAKE_ANALYSIS_REQUIRED", hint: "Lancez l’analyse pour actualiser le brief avant de confirmer.",
     } }) : record("confirm", [{ outcome: input.outcome ?? "confirmed", ...row }]),
+    confirm_affaire_brief_framing: record("confirm_framing", [{ outcome: input.outcome ?? "confirmed", ...row }]),
     takeoff_brief_plan_options: record("plan_options", input.staleBrief?.foundPlans ?? []),
     take_on_takeoff_launch_request: record("take_on", [{ outcome: input.outcome ?? "mandated", mandate_revision: 2, ...row }]),
     takeoff_payer_notice: record("notice", NOTICE),
@@ -915,6 +916,16 @@ const confirm = (tenantRole: string, notice: string | null = NOTICE) =>
 
 describe("confirmAffaireBriefWithTakeoff", () => {
   beforeEach(() => getClaims.mockResolvedValue({ data: { claims: CLAIMS }, error: null }));
+
+  it("only replays an older brief confirmation submitted without a confirmed preparation", async () => {
+    const { calls } = gesture({ outcome: "replayed" });
+    const framing = { choice: { objective: "measure_all" as const }, preparationRevision: 4 };
+    const result = await confirmAffaireBriefWithTakeoff({ context: member("engineer"), projectId: PROJECT,
+      expectedUpdatedAt: "2026-11-21T08:00:00Z", notice: NOTICE, plans: [{ id: PLAN_FILE, version: NOTICE }],
+      host: "127.0.0.1:3000", framing });
+    expect(result.outcome).toBe("replayed");
+    expect(calls("confirm_framing")).toEqual([expect.objectContaining({ p_framing: framing, p_replay_only: true, p_notice: null })]);
+  });
 
   it("lets the database decide who may confirm under the member's verified session claims", async () => {
     const { calls } = gesture();

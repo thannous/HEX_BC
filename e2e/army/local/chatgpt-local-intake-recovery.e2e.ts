@@ -10,7 +10,7 @@ import { expect } from "e2e";
 
 import { apiRequest, createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
 import { hydratedUi, signIn } from "../critical/hydration-support";
-import { openPreparationStep, takeoffZone } from "../critical/preparation-support";
+import { openPreparationStep, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import {
   chatGptLocalServer, liveProbePath, localChatGptClient, writeDecisionsControl, writePlanFixture, type ChatGptLiveProbe, type ChatGptLocalServer,
 } from "./chatgpt-local-journey-support";
@@ -275,7 +275,7 @@ async function startTwoPlanRequest({ app, screen, browser }: Parameters<typeof h
   await brief.getByRole("checkbox", /N02\.pdf/).check();
   const readsBefore = await planReads();
   await setDecisionsControl(control);
-  await openPreparationStep(brief, "Vérifier et lancer");
+  await validateTakeoffPreparation(brief);
   await brief.getByRole("button", "Lancer le métré", { exact: true }).click();
   return { ui, army, projectId, first, second, readsBefore };
 }
@@ -303,6 +303,7 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
     const launchButton = (count: number) => dialog.getByRole("button", launchLabel(count), { exact: true });
     // The relaunch button lives in the last step, the plans in the first.
     const expectLaunch = async (count: number, enabled: boolean) => {
+      if (enabled) await validateTakeoffPreparation(dialog);
       await openPreparationStep(dialog, "Vérifier et lancer");
       await (enabled ? expect(launchButton(count)).toBeEnabled() : expect(launchButton(count)).toBeDisabled());
       await openPreparationStep(dialog, "Mes documents");
@@ -314,6 +315,7 @@ async function relaunchAfterProviderTimeout({ app, screen, browser }: Parameters
       await row.getByRole("button", "Relancer ce plan", { exact: true }).click();
       await expect(rowDialog.getByRole("checkbox", "N02.pdf Non lu", { exact: true })).toBeChecked(DEV_SERVER_WORK);
       await expect(rowDialog.getByRole("checkbox", "N01.pdf Échec", { exact: true })).not.toBeChecked();
+      await validateTakeoffPreparation(rowDialog);
       await expect(rowDialog.getByRole("button", launchLabel(1), { exact: true })).toBeEnabled();
       await browser.keyboard.press("Escape");
       await expect(rowDialog).toBeHidden(DEV_SERVER_WORK);
@@ -435,7 +437,7 @@ if (!existsSync(liveProbePath)) test("RELANCE03 stopping a request offers its in
     await expect(dialog).toContainText("Arrêté avant le démarrage");
     await expect(dialog).toContainText("Lecture arrêtée");
     await interrupted.uncheck();
-    await openPreparationStep(dialog, "Vérifier et lancer");
+    await validateTakeoffPreparation(dialog);
     await dialog.getByRole("button", "Relancer 1 plan avec mon forfait", { exact: true }).click();
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[1], DEV_SERVER_WORK)
       .toMatchObject({ state: "closed", outcome: "success", manifest_plans: [second.id] });
@@ -498,13 +500,13 @@ if (!existsSync(liveProbePath)) test(throughTwin
         await dialog.getByLabel("Jeu de plans à analyser", { exact: true }).selectOption({ value: twin.setId });
         await dialog.getByRole("checkbox", /Copie-N01\.pdf.*Non lu/).check(DEV_SERVER_WORK);
       }
-      await openPreparationStep(dialog, "Vérifier et lancer");
+      await validateTakeoffPreparation(dialog);
       await launch.click();
       await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[1], DEV_SERVER_WORK)
         .toMatchObject({ state: "closed", outcome: "success", manifest_plans: [twin?.id ?? first.id] });
       await firstTab.activate();
       await expect(dialog.getByRole("checkbox", "N01.pdf Échec", { exact: true })).toBeChecked();
-      await openPreparationStep(dialog, "Vérifier et lancer");
+      await validateTakeoffPreparation(dialog);
       await launch.click();
       await expect(dialog).toContainText("La sélection a été actualisée", DEV_SERVER_WORK);
       await openPreparationStep(dialog, "Mes documents");
@@ -515,7 +517,7 @@ if (!existsSync(liveProbePath)) test(throughTwin
       expect(await planReads() - readsBefore).toBe(1);
 
       await read.check();
-      await openPreparationStep(dialog, "Vérifier et lancer");
+      await validateTakeoffPreparation(dialog);
       await launch.click();
       await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[2], DEV_SERVER_WORK)
         .toMatchObject({ state: "closed", outcome: "success", manifest_plans: [first.id] });
@@ -561,7 +563,7 @@ if (!existsSync(liveProbePath)) test("RELANCE05 a new document generation disabl
         select metadata ->> 'intake_generation' from public.plan_files where id = '${first.id}'
       ) then 'generation changed' else 'generation unchanged' end;`);
     expect(changed).toContain("generation changed");
-    await openPreparationStep(dialog, "Vérifier et lancer");
+    await validateTakeoffPreparation(dialog);
     await dialog.getByRole("button", "Relancer 2 plans avec mon forfait", { exact: true }).click();
     await openPreparationStep(dialog, "Mes documents");
     const stalePlan = dialog.getByRole("checkbox", /N01\.pdf.*Copie de travail manquante/);
@@ -570,7 +572,7 @@ if (!existsSync(liveProbePath)) test("RELANCE05 a new document generation disabl
     expect(await readOwnedLaunchRequests(projectId)).toHaveLength(1);
     expect(await planReads()).toBe(readsBefore);
 
-    await openPreparationStep(dialog, "Vérifier et lancer");
+    await validateTakeoffPreparation(dialog);
     await dialog.getByRole("button", "Relancer 1 plan avec mon forfait", { exact: true }).click();
     await expect.poll(async () => (await readOwnedLaunchRequests(projectId))[1], DEV_SERVER_WORK)
       .toMatchObject({ state: "closed", outcome: "success", manifest_plans: [second.id] });

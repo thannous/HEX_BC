@@ -482,27 +482,6 @@ export function evaluateTakeoffPreparation(
   };
 }
 
-/**
- * The preparation as the confirmation checkboxes leave it once all are ticked: the given sources (those retained for the
- * launch), the objective, the scope, the conventions and the destination. The page launches with this draft: its launch
- * button stands for those confirmations, and the server still checks every one of them. Unchanged when all are set.
- */
-export function confirmTakeoffPreparationForLaunch(preparation: TakeoffPreparation, sourceIds: Iterable<string>): TakeoffPreparation {
-  const ids = new Set(sourceIds);
-  const sourcesConfirmed = preparation.sources.every((source) => source.confirmed || !ids.has(source.document_id));
-  if (sourcesConfirmed && preparation.objective_confirmed && preparation.scope.confirmed && preparation.conventions.confirmed
-    && preparation.destination.confirmed) return preparation;
-  return {
-    ...preparation,
-    sources: sourcesConfirmed ? preparation.sources
-      : preparation.sources.map((source) => ids.has(source.document_id) ? { ...source, confirmed: true } : source),
-    objective_confirmed: true,
-    scope: { ...preparation.scope, confirmed: true },
-    conventions: { ...preparation.conventions, confirmed: true },
-    destination: { ...preparation.destination, confirmed: true },
-  };
-}
-
 export class TakeoffPreparationNotReadyError extends Error {
   readonly readiness: TakeoffPreparationReadiness;
 

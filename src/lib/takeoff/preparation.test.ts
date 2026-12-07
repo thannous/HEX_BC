@@ -4,7 +4,6 @@ import { isSameDocument } from "@/lib/takeoff/page-contributions";
 
 import {
   applyTakeoffPreparationProfile,
-  confirmTakeoffPreparationForLaunch,
   createEmptyTakeoffPreparation,
   createTakeoffPreparationProfile,
   createTakeoffPreparationSnapshot,
@@ -51,22 +50,22 @@ function blockerCodes(preparation: TakeoffPreparation) {
 }
 
 describe("takeoff preparation business admission", () => {
-  it("confirms the launched sources and every section for a launch, and leaves an already confirmed preparation untouched", () => {
-    const preparation = countingPreparation();
-    const other = { ...preparation.sources[0], document_id: "plan-b", document_name: "Plan fictif B.pdf", confirmed: false };
-    preparation.sources = [{ ...preparation.sources[0], confirmed: false }, other];
-    preparation.objective_confirmed = false;
-    preparation.scope.confirmed = false;
-    preparation.conventions.confirmed = false;
-    preparation.destination.confirmed = false;
-    expect(evaluateTakeoffPreparation(preparation, { requireExplicitConfirmations: true }).can_launch).toBe(false);
-
-    const confirmed = confirmTakeoffPreparationForLaunch(preparation, ["plan-a"]);
-    expect(confirmed).toMatchObject({ objective_confirmed: true, scope: { confirmed: true }, conventions: { confirmed: true },
-      destination: { confirmed: true }, sources: [{ document_id: "plan-a", confirmed: true }, { document_id: "plan-b", confirmed: false }] });
-    expect(evaluateTakeoffPreparation({ ...confirmed, sources: [confirmed.sources[0]] }, { requireExplicitConfirmations: true }).can_launch).toBe(true);
-    expect(preparation.objective_confirmed).toBe(false);
-    expect(confirmTakeoffPreparationForLaunch(confirmed, ["plan-a"])).toBe(confirmed);
+  it("requires each explicit confirmation and ignores inactive sources", () => {
+    const confirmed = countingPreparation();
+    confirmed.sources.push({ ...confirmed.sources[0], document_id: "plan-b", active: false, confirmed: false });
+    const options = { requireExplicitConfirmations: true };
+    expect(evaluateTakeoffPreparation(confirmed, options).can_launch).toBe(true);
+    for (const [draft, code] of [
+      [{ ...confirmed, sources: [{ ...confirmed.sources[0], confirmed: false }] }, "source_confirmation_required"],
+      [{ ...confirmed, objective_confirmed: false }, "objective_confirmation_required"],
+      [{ ...confirmed, scope: { ...confirmed.scope, confirmed: false } }, "scope_confirmation_required"],
+      [{ ...confirmed, conventions: { ...confirmed.conventions, confirmed: false } }, "conventions_confirmation_required"],
+      [{ ...confirmed, destination: { ...confirmed.destination, confirmed: false } }, "destination_confirmation_required"],
+    ] satisfies [TakeoffPreparation, string][]) {
+      const readiness = evaluateTakeoffPreparation(draft, options);
+      expect(readiness.can_launch).toBe(false);
+      expect(readiness.blockers.map((issue) => issue.code)).toEqual([code]);
+    }
   });
 
   it("takes a plan without an index and leaves documentary assumptions unaccepted", () => {

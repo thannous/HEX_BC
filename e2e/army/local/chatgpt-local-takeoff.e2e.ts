@@ -9,7 +9,7 @@ import { expect } from "e2e";
 
 import { apiRequest, createEstimateViaWizard, readEstimate, recordEvidence, restrictCriticalBrowser, type ArmyState } from "../critical/fixtures";
 import { hydratedUi, signIn } from "../critical/hydration-support";
-import { fillTakeoffPreparation, openPreparationStep, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone } from "../critical/preparation-support";
+import { fillTakeoffPreparation, openPreparationStep, openScopeFilters, openTakeoffPreparation, saveTakeoffPreparation, takeoffZone, validateTakeoffPreparation } from "../critical/preparation-support";
 import { createPlanSet, ownedTakeoffJobs, readPlanFiles, uploadPlansUnderNames, uploadSamplePlan } from "../critical/plans-support";
 import type { TakeoffPreparation } from "@/lib/takeoff/preparation";
 import type { TakeoffJobDetailResponse } from "@/lib/takeoff/types";
@@ -140,6 +140,7 @@ if (!existsSync(liveProbePath)) test("LOCAL02 a legacy drafting choice converts 
     await openPreparationStep(dialog, "Vérifier et lancer");
     await expect(dialog.getByText("1 plan · Tout mesurer", { exact: true })).toBeVisible();
     await expect(dialog.getByLabel("Fournisseur IA", { exact: true })).toHaveCount(0);
+    await validateTakeoffPreparation(dialog);
     const transportStart = (await readFile(transportLog, "utf8")).trim().split("\n").filter(Boolean).length;
     await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
     const jobs = ownedTakeoffJobs(browser, estimate);
@@ -220,6 +221,7 @@ if (!existsSync(liveProbePath)) test("LOCAL07 another plan set launches after th
       .preparation.sources.filter((source) => source.kind === "plan");
 
     const firstDialog = await openLaunch(first.id);
+    await validateTakeoffPreparation(firstDialog);
     await firstDialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
     await expect(firstDialog.getByText(/— 1 fichier de plan[.]/)).toBeVisible({ timeout: 45_000 });
     await expect.poll(async () => (await launchedJobs()).length, { timeout: 45_000 }).toBe(1);
@@ -234,6 +236,7 @@ if (!existsSync(liveProbePath)) test("LOCAL07 another plan set launches after th
     expect([retained[0].document_id, setAside.document_id].sort()).toEqual(identical.map(({ id }) => id).sort());
 
     const secondDialog = await openLaunch(second.id);
+    await validateTakeoffPreparation(secondDialog);
     await secondDialog.getByRole("button", "Confirmer et lancer le métré", { exact: true }).click();
     // The launch either succeeds or shows the refusal this journey guards against; the refusal is named if it appears.
     await expect(secondDialog.getByText(/— 1 fichier de plan[.]|Une version de plan a changé/).first()).toBeVisible({ timeout: 45_000 });
@@ -455,6 +458,7 @@ if (!existsSync(liveProbePath)) test("LOCAL08 the plan set picked in the launch 
     activityRead = undefined;
 
     await expect(planSet).toHaveValue(chosen.id);
+    await validateTakeoffPreparation(dialog);
     const launch = dialog.getByRole("button", "Confirmer et lancer le métré", { exact: true });
     await expect(launch).toBeEnabled();
     await launch.click();
@@ -672,7 +676,7 @@ if (existsSync(businessProbePath)) test("ChatGPT local: private business PDF res
   await recordEvidence(army, "chatgpt-private-assistance", { ids, planSetId: planSet.id, planFileId: planFile.id,
     assistance, evidenceBoundary: "Sanitized upstream response plus successful rendered UI; full server-action provenance is covered separately, not reconstructed here.",
     beforeAssistance, afterAssistance, acceptedProposalIds: [], screenshot: assistanceScreenshot });
-  // Observe the suggestions without accepting them; the launch confirms the independently fixed scope.
+  // Observe the suggestions without accepting them; the independently fixed scope was confirmed before the suggestions.
   await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
   await expect(dialog.getByRole("link", /Centre d'activit/i)).toBeVisible();
   const jobs = await client.from("takeoff_jobs").select("id").eq("estimate_version_id", ids.versionId).eq("plan_set_id", planSet.id);

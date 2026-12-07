@@ -121,6 +121,22 @@ async function openOptions() {
   if (options.getAttribute("aria-expanded") !== "true") fireEvent.click(options);
 }
 
+async function validateDialog(user: ReturnType<typeof userEvent.setup>) {
+  const steps = [
+    [/Mes documents/, /^Je confirme les documents/],
+    [/Ce que je veux mesurer/, /^Je confirme (cet objectif|ces objectifs)$/, /^Je confirme ce périmètre$/],
+    [/Points à préciser/, /^Je confirme les conventions/],
+    [/Vérifier et lancer/, /^Je confirme la destination/],
+  ];
+  for (const [title, ...labels] of steps) {
+    await user.click(screen.getByRole("button", { name: title }));
+    for (const name of labels) {
+      const checkbox = screen.getByRole<HTMLInputElement>("checkbox", { name });
+      if (!checkbox.checked) await user.click(checkbox);
+    }
+  }
+}
+
 describe("TakeoffPreparationPanel", () => {
   it("saves an indicative estimation after switching from a specific measurement", async () => {
     stored.objective = null;
@@ -190,7 +206,7 @@ describe("TakeoffPreparationPanel", () => {
     expect(await screen.findByLabelText("Source IA")).toHaveValue("chatgpt_plan");
     fireEvent.click(screen.getByRole("button", { name: "Confirmer et lancer le métré" }));
     await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(6, 1));
-    expect(actions.confirm).toHaveBeenCalledWith({ projectId: PROJECT_ID, expectedRevision: 5, expectedExecutionFingerprint: "d".repeat(64) });
+    expect(actions.confirm).toHaveBeenCalledWith({ projectId: PROJECT_ID, expectedRevision: 5, expectedExecutionFingerprint: "d".repeat(64), combineIdenticalPlans: true });
   });
 
   // The dashboard renders with the payer of Mon profil: a launch on the plan never depends on reading the options.
@@ -222,7 +238,7 @@ describe("TakeoffPreparationPanel", () => {
     fireEvent.click(launch);
     // The calls a launch made before the settings existed: no payment choice anywhere.
     await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(6, 1));
-    expect(actions.confirm).toHaveBeenCalledWith({ projectId: PROJECT_ID, expectedRevision: 5, expectedExecutionFingerprint: "d".repeat(64) });
+    expect(actions.confirm).toHaveBeenCalledWith({ projectId: PROJECT_ID, expectedRevision: 5, expectedExecutionFingerprint: "d".repeat(64), combineIdenticalPlans: true });
     expect(actions.chatGpt).not.toHaveBeenCalledWith(expect.objectContaining({ paymentChoice: expect.anything() }));
   });
 
@@ -266,6 +282,7 @@ describe("TakeoffPreparationPanel", () => {
   });
 
   it("relaunches only the reread plan with the newly shown profile choice and ceiling", async () => {
+    stored.destination = { kind: "analysis_only", estimate_version_id: null, reviewer: null, confirmed: true };
     readPayment.mockResolvedValue(fixtureTakeoffPaymentOptions("personal_api_key", 3100));
     const remaining = { ...relaunchPlans, currentIds: [SOURCE.document_id], defaultIds: [SOURCE.document_id] };
     readRelaunchPlans.mockReset().mockResolvedValue(success(remaining));
@@ -285,6 +302,7 @@ describe("TakeoffPreparationPanel", () => {
         expectedConnectionId: FIXTURE_KEY_CONNECTION, expectedMaxCostCents: 3100 } })));
   });
   it("keeps the member's unticked plan and launch count during and after reconnecting", async () => {
+    stored.destination = { kind: "analysis_only", estimate_version_id: null, reviewer: null, confirmed: true };
     stored.sources = [SOURCE, SECOND_PLAN];
     availableSources = stored.sources;
     let completeRefresh!: (result: ReturnType<typeof success<RelaunchPlanChoice>>) => void;
@@ -300,16 +318,19 @@ describe("TakeoffPreparationPanel", () => {
     await screen.findByRole("button", { name: "Relancer 2 plans avec mon forfait" });
     await userEvent.setup().click(plan());
     expect(plan()).not.toBeChecked();
-    expect(screen.getByRole("button", { name: "Relancer 1 plan avec mon forfait" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Relancer 1 plan avec mon forfait" })).toBeDisabled();
 
     fireEvent(window, new Event("online"));
     await waitFor(() => expect(readRelaunchPlans).toHaveBeenCalledTimes(2));
     expect(plan()).not.toBeChecked();
-    expect(screen.getByRole("button", { name: "Relancer 1 plan avec mon forfait" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Relancer 1 plan avec mon forfait" })).toBeDisabled();
 
     await act(async () => { completeRefresh(success({ ...relaunchPlans, states: { ...relaunchPlans.states, [SOURCE.document_id]: "not_analysed" } })); });
     expect(screen.getByRole("checkbox", { name: /Plan plomberie R\+1\.pdf\s*Non lu/ })).toBeChecked();
     expect(plan()).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Relancer 1 plan avec mon forfait" })).toBeDisabled();
+    await openOptions();
+    await validateDialog(userEvent.setup());
     expect(screen.getByRole("button", { name: "Relancer 1 plan avec mon forfait" })).toBeEnabled();
   });
 
@@ -440,7 +461,7 @@ describe("TakeoffPreparationPanel", () => {
     expect(actions.save).toHaveBeenCalledTimes(1);
   });
 
-  it("shows deduced detail and launches a newly attested preparation without opening the options", async () => {
+  it("blocks deduced options until the member validates them in the dialog", async () => {
     stored = buildDeducedTakeoffPreparation({ sources: [SOURCE], planSetId: PLAN_SET_ID });
     actions.load.mockImplementation(async () => success({ ...state(), needsSave: true }));
     const onLaunch = vi.fn();
@@ -450,7 +471,11 @@ describe("TakeoffPreparationPanel", () => {
     expect(screen.getByText(/Unité par ouvrage/)).toBeInTheDocument();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(actions.save).not.toHaveBeenCalled();
-    await userEvent.setup().click(launch);
+    expect(launch).toBeDisabled();
+    await openOptions();
+    const user = userEvent.setup();
+    await validateDialog(user);
+    await user.click(screen.getByRole("button", { name: "Confirmer et lancer le métré" }));
     await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(7, 1));
     expect(actions.save).toHaveBeenCalledTimes(1);
   });
@@ -462,10 +487,27 @@ describe("TakeoffPreparationPanel", () => {
     expect(await screen.findByText("Préparation à enregistrer")).toBeInTheDocument();
     await openOptions();
     expect(screen.getByText("Préparation à enregistrer")).toBeInTheDocument();
-    expect(screen.getByText("Les sources seront vérifiées au lancement. Les résultats resteront à vérifier.")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /^Je confirme les documents/ })).not.toBeChecked();
     expect(screen.queryByText(/Préparation complète|Préparation enregistrée/)).not.toBeInTheDocument();
     expect(actions.save).not.toHaveBeenCalled();
     expect(actions.confirm).not.toHaveBeenCalled();
+  });
+
+  it("reopens document confirmation when a grouped copy contributes different pages", async () => {
+    const content_hash = "a".repeat(64);
+    stored = { ...stored, provenance: buildDeducedTakeoffPreparation({ sources: [SOURCE], planSetId: PLAN_SET_ID }).provenance,
+      sources: [{ ...SOURCE, content_hash, page_count: 3 }, { ...SECOND_PLAN, content_hash, page_count: 3, pages: [2] }] };
+    availableSources = stored.sources;
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    expect(await screen.findByRole("button", { name: "Confirmer et lancer le métré" })).toBeEnabled();
+    await openOptions();
+    fireEvent.click(screen.getByRole("button", { name: /Mes documents/ }));
+    const confirmation = screen.getByRole("checkbox", { name: /^Je confirme les documents/ });
+    expect(confirmation).toBeChecked();
+    fireEvent.change(screen.getByLabelText(`Pages de ${SECOND_PLAN.document_name}`), { target: { value: "3" } });
+    expect(confirmation).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: /Vérifier et lancer/ }));
+    expect(screen.getByRole("button", { name: "Confirmer et lancer le métré" })).toBeDisabled();
   });
 
   it("keeps one version of a plan when the member's revision choices go round in a circle", async () => {
@@ -631,22 +673,24 @@ await waitFor(() => expect(actions.triage).toHaveBeenCalledWith(expect.objectCon
     await user.click(launch);
     await waitFor(() => expect(onLaunch).toHaveBeenLastCalledWith(5, 1));
     expect(actions.save).not.toHaveBeenCalled();
-    expect(actions.confirm).toHaveBeenLastCalledWith({ projectId: PROJECT_ID, expectedRevision: 5 });
+    expect(actions.confirm).toHaveBeenLastCalledWith({ projectId: PROJECT_ID, expectedRevision: 5, combineIdenticalPlans: true });
     expect(screen.getByText("Conserve vos réponses et ouvre une nouvelle préparation.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Préparer une nouvelle analyse" }));
     await waitFor(() => expect(actions.save).toHaveBeenCalledTimes(1));
-    expect(actions.save).toHaveBeenLastCalledWith({ projectId: PROJECT_ID, draft: original, expectedRevision: 5 });
-    expect(stored).toEqual(original);
+    expect(stored).toEqual({ ...original, objective_confirmed: false, sources: original.sources.map((source) => ({ ...source, confirmed: false })),
+      scope: { ...original.scope, confirmed: false }, conventions: { ...original.conventions, confirmed: false }, destination: { ...original.destination, confirmed: false } });
     expect(storedConfirmedAt).toBeNull();
     expect(await screen.findByText(/Nouvelle préparation enregistrée/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Préparer une nouvelle analyse" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Enregistrer maintenant" }));
     expect(actions.save).toHaveBeenCalledTimes(1);
 
+    expect(screen.getByRole("button", { name: "Confirmer et lancer le métré" })).toBeDisabled();
+    await validateDialog(user);
     await user.click(screen.getByRole("button", { name: "Confirmer et lancer le métré" }));
-    await waitFor(() => expect(onLaunch).toHaveBeenLastCalledWith(7, 1));
-    expect(actions.confirm).toHaveBeenLastCalledWith({ projectId: PROJECT_ID, expectedRevision: 6 });
+    await waitFor(() => expect(onLaunch).toHaveBeenLastCalledWith(8, 1));
+    expect(actions.confirm).toHaveBeenLastCalledWith({ projectId: PROJECT_ID, expectedRevision: 7, combineIdenticalPlans: true });
     expect(stored).toEqual(original);
 
     const nextSetId = "44444444-4444-4444-8444-444444444444";
@@ -671,7 +715,7 @@ await waitFor(() => expect(actions.triage).toHaveBeenCalledWith(expect.objectCon
     expect(screen.getByText("La destination de la préparation diffère de la version cible sélectionnée.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Confirmer et lancer le métré" }));
     await waitFor(() => expect(onLaunch).toHaveBeenCalledWith(5, 1));
-    expect(actions.confirm).toHaveBeenCalledWith({ projectId: PROJECT_ID, expectedRevision: 5 });
+    expect(actions.confirm).toHaveBeenCalledWith({ projectId: PROJECT_ID, expectedRevision: 5, combineIdenticalPlans: true });
     expect(stored).toEqual(original);
     expect(actions.save).not.toHaveBeenCalled();
 

@@ -2,7 +2,7 @@ import { expect } from "e2e";
 
 import { armyTest, createEstimateViaWizard, createLineViaApi, recordEvidence, type ArmyState } from "./fixtures";
 import { createPlanSet, duplicateHubVersion, markOwnedPlansAsIntake, ownedTakeoffJobs, requireLocalPlansBackend, uploadSamplePlan } from "./plans-support";
-import { openAdvancedSettings, openPreparationStep, openTakeoffPreparation, takeoffZone } from "./preparation-support";
+import { openAdvancedSettings, openPreparationStep, openTakeoffPreparation, takeoffZone, validateTakeoffPreparation } from "./preparation-support";
 
 type Ui = Parameters<typeof createEstimateViaWizard>[0] & { army: ArmyState };
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local", "hub-auto-propose"], timeout: 180_000 };
@@ -111,6 +111,7 @@ armyTest("HUB10 before the automatic start, the zone's options still copy an old
   // The launch names the version it writes to, even with the advanced settings closed.
   await expect(dialog.getByRole("region", "Lancement", { exact: true })
     .getByText("Destination : Un nouveau brouillon sera créé depuis V1 avant lancement.", { exact: true })).toBeVisible();
+  await validateTakeoffPreparation(dialog);
   await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeEnabled();
   await recordEvidence(ui.army, "HUB10-version-target", { source: estimate, current, labels, selectedSourceVersionId: estimate.versionId,
     boundary: "Once the automatic start is on, the options launch a request without a version: AUTO06 (local) checks that no draft exists before the send." });
