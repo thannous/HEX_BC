@@ -48,7 +48,10 @@ Size local checks to the change. For a small UI change (wording, layout, one
 screen's behaviour), run typecheck, lint and the touched modules' unit tests,
 update affected journeys by reading them, and let PR CI run the journeys. Do not
 run `e2e:army:ci` or `verify:pr` locally for it; reproduce a CI failure locally
-only with the failing journey files.
+only with the failing journey files. When a UI change alters what a page shows
+by default (landing section, navigation, visible-by-default content), run the
+journey files `select-journeys` picks for it once locally before the push.
+Group one round of the owner's remarks into one PR.
 
 Once reviewed and threads are resolved, enable auto-merge
 (`gh pr merge --auto --squash`, or `gh stack` with stacked auto-merge for
