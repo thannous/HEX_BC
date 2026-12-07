@@ -133,7 +133,6 @@ describe("Atelier TI-772", () => {
       ownEstimate(army, { projectId: second.projectId, versionId: second.quote.version });
       (army.ownedPlanSets ??= []).push({ tenantId: other.tenantId, planSetId: second.planSetId, projectId: second.projectId });
       await app.open(`/dashboard/affaires/${second.projectId}/takeoff`);
-      await waitForHydration(browser);
       await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
       await expect.poll(async () => (await browser.webmcp.tools()).some(tool =>
         tool.name === "ouvrir_preuve_ecart" && tool.description?.includes("Dans la revue de l’affaire"))).toBe(true);
