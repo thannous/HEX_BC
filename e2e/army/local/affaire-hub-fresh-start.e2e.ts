@@ -38,12 +38,12 @@ const pricedLine = (army: ArmyState) => ({
  * facts: the « Étape 1 sur 6 · Dossier » badge, the header's « Éditer Vn » link and the manual path's target version.
  */
 async function readHub(ui: Ui, projectId: string) {
-  // The workbench shows one domain at a time: « Vue d’ensemble » holds the entry facts (the upload card of the
-  // fresh start, or the journey and its manual path), « Chiffrage » the cards.
+  // The workbench shows one domain at a time: « Vue d’ensemble » holds the entry facts (its steps, the fresh start's
+  // pieces step in small with its manual path, the head's « Ouvrir le chiffrage »), « Chiffrage » the cards.
   await ui.app.open(`/dashboard/affaires/${projectId}?view=overview`);
   await ui.browser.reload();
-  // One render decides the layout: the steps « Du plan au prix » (full hub) or the manual path of the upload card. The
-  // intake region is no signal: in the fresh start it is rendered empty, hence hidden.
+  // One render decides the layout: the steps « Du plan au prix », fresh start or not. The intake region is no signal:
+  // in the fresh start it is rendered empty, hence hidden.
   const steps = ui.screen.getByRole("region", "Du plan au prix", { exact: true });
   const manual = ui.screen.getByRole("link", "Continuer en manuel", { exact: true });
   await expect.poll(async () => (await steps.isVisible()) || (await manual.isVisible()), { timeout: 60_000 }).toBe(true);
@@ -54,6 +54,7 @@ async function readHub(ui: Ui, projectId: string) {
     const manualLink = Array.from(document.querySelectorAll("main a"))
       .find((node) => node.getClientRects().length > 0 && ["Continuer en manuel", "Ouvrir le chiffrage"].includes(text(node)));
     return {
+      // The dossier's full first step, mounted out of sight behind the overview, only in the fresh start.
       newAffaire: text(document.querySelector("main")).includes("Étape 1 sur 6 · Dossier"),
       manualVersionId: manualLink?.getAttribute("href")?.match(/\/estimates\/([0-9a-f-]{36})\//i)?.[1] ?? null,
     };
