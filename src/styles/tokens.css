@@ -141,6 +141,19 @@
   --workspace-tab-max-inline-size: 14rem;
   --workspace-sheet-max-block-size: 45cqb;
 
+  /* Tracés drawn by hand on a plan (src/components/plan-traces): instruments laid on the paper, apart from the
+     reading's networks. A measure is the board's tracé blue (Fondations: « Sélection, tracé »). Ink is the
+     estimator's own hand: a pencil red, warmer and lighter than the danger red so that it reads as a stroke and
+     never as the blocking sign; ink black; or the measure's blue. Every stroke is 3:1 or more on paper (pencil
+     4.3:1, blue 6.7:1); a chip's text is ink on paper. The halo keeps a stroke legible over a dense plan. */
+  --trace-measure: #1d4ed8;
+  --trace-measure-tint: color-mix(in oklab, var(--trace-measure) 10%, transparent);
+  --trace-ink-pencil: #d9462b;
+  --trace-ink-black: var(--brand-ink);
+  --trace-ink-blue: var(--trace-measure);
+  --trace-halo: var(--paper);
+  --trace-selection: var(--brand-ink);
+
   /* Sidebar */
   --sidebar-width: 280px;
   --sidebar-collapsed-width: 72px;
