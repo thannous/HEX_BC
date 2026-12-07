@@ -10,6 +10,9 @@ import { BAND_GAP_PT, LEADER_REACH_PT } from "@/lib/takeoff/vectors/measure-tole
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { printedSize, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
+// A change to the label votes changes the classes of a page's groups: it moves VECTOR_READING_VERSION (pipeline.ts),
+// as TI-760 (14) and TI-704 (27) did.
+
 /** Votes needed, and agreement among them, for a label vote to classify a colour group. */
 export const LABEL_VOTES = { minimum: 2, agreement: LABEL_AGREEMENT } as const;
 /** Votes for its network a colour needs, classified by its own votes, to stand as the proof of its tint family. */

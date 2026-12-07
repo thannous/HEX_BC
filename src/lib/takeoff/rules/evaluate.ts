@@ -65,8 +65,8 @@ export type { ZoneLine } from "@/lib/takeoff/rules/zone-overlap-rule";
 //   takeoffs are no pair. The page decision of the application (« Pages déjà au
 //   devis ») replaces or keeps the earlier measure; a line whose only copies are
 //   on its own page read again passes (ZONE_OVERLAP_SAME_PAGE).
-// - Versions: each result carries the version of its rule, which moves with
-//   its thresholds or reference table.
+// - Versions: each result carries the version of its rule (TAKEOFF_RULE_VERSIONS,
+//   rule-results.ts), which moves with its thresholds or reference table.
 
 function networkLabel(network: string) {
   return network === "EUV" ? "EU/EV" : network;
@@ -174,8 +174,8 @@ function nonObservable(line: RuleLine, inputs: TakeoffRuleInputs): TakeoffRuleRe
   const cause = inputs.non_observable;
   const details = { cause, model_quantity: inputs.model_quantity };
   // A quantity a user attested with what it rests on (TI-686 D12), even equal to the model's, is entered; a bare edit
-  // is not. Verifying never settles it. The version stays 1: a line edited without a category fails again with a key
-  // of its own, and V never accepted it.
+  // is not. Verifying never settles it. The version stays 1 (TAKEOFF_RULE_VERSIONS, rule-results.ts): a line edited
+  // without a category fails again with a key of its own, and V never accepted it.
   if (line.quantity_entered === true) {
     return result("non_observable", "pass", "NON_OBSERVABLE_ENTERED", `Quantité saisie (${CAUSE_LABELS[cause]}).`, details, false);
   }

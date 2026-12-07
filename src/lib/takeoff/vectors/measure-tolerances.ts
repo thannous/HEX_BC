@@ -1,3 +1,9 @@
+// Tolerances of the network measure, in sheet points (measure.ts describes how each is used). Changing one changes
+// the stored measures: it moves MEASURE_RULE_VERSION (measure.ts). Readers outside the measure: BAND_MAX_PT sets the
+// minimum duplicate length of the zone rules (rules/zone-overlap.ts minCommonLength: ZONE_OVERLAP_VERSION and
+// ZONE_COVERAGE_VERSION) and the fragments and twins of doubts.ts; LEADER_REACH_PT and BAND_GAP_PT the label votes
+// (label-votes.ts: VECTOR_READING_VERSION, pipeline.ts); LEADER_REACH_PT the group evidence (group-evidence.ts).
+
 export const BAND_GAP_PT = 2.5;
 export const BAND_MAX_PT = 7;
 export const RUN_GAP_PT = 1;
