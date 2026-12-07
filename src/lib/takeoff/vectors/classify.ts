@@ -1,5 +1,6 @@
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { NETWORK_CODES } from "@/lib/takeoff/trade-keys";
+import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, matchLegendGroups, type LegendReviewReason, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { classOfLayerName, OTHER_CLASSES, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
@@ -7,7 +8,10 @@ import { classOfLayerName, OTHER_CLASSES, type VectorClass } from "@/lib/takeoff
 // Class of each group (TI-662 step 3). Keywords first: the layer name
 // (vocabulary.ts), else the legend colour (legend.ts), else the labels whose
 // leaders end on the group (measure.ts classifyByLabels). A near-white or grey
-// group is never a network by keyword. The classification of the candidates
+// group is never a network by keyword. A label naming a fluid outside the
+// nomenclature whose leader strokes land at a tie on several bands goes to the
+// one another label of its fluid holds alone when every other keeps its keyword
+// network by its own labels (strayLeaderLanding, TI-704). The classification of the candidates
 // (group-decisions-server.ts, TI-704) then fills only the groups still without
 // class nor legend candidates (a shared colour is decided per run by the
 // labels): its rules (group-rules.ts: same colour, band, propagation; source
@@ -83,6 +87,58 @@ export function agreesWithLabels(network: NetworkCode, labels: readonly NetworkC
     return common === network || common === label;
   }).length;
   return agreeing / labels.length >= LABEL_AGREEMENT;
+}
+
+/**
+ * Whether a group the keyword reading names a network keeps it though `stray` labels naming a fluid outside the
+ * nomenclature reach it: the labels anchored on its band (`printed`, one network per label) that agree with its network
+ * are LABEL_AGREEMENT of those labels and the stray ones together.
+ */
+export function keepsNamedNetwork(entry: GroupClass, printed: readonly NetworkCode[] | undefined, stray: number) {
+  if (!isMeasuredNetwork(entry) || !printed) return false;
+  const agreeing = printed.filter((network) => agreesWithLabels(entry.class, [network])).length;
+  return agreeing / (printed.length + stray) >= LABEL_AGREEMENT;
+}
+
+/**
+ * Per fluid outside the nomenclature, the groups a label of it holds by a landing that is no tie (its strokes as near,
+ * `ties`, measure.ts landingHit, all on one group) on a band with no competing stroke: the evidence strayLeaderLanding needs.
+ */
+export function soleFluidBands<Hit extends { id: number; ties?: readonly { id: number }[] }>(model: PageModel,
+  landings: ReadonlyArray<readonly [LabelBlock, Hit | null]>,
+  bandAt: (block: LabelBlock, hit: Hit) => { members: ReadonlySet<number>; competing: ReadonlySet<number> } | null) {
+  const bands = new Map<string, Set<number>>();
+  for (const [block, hit] of landings) {
+    const sole = hit?.ties?.every((tie) => model.segmentGroup[tie.id] === model.segmentGroup[hit.id]);
+    const fluid = block.label.unlistedFluid, band = fluid && hit && sole && block.label.dn !== null ? bandAt(block, hit) : null;
+    if (fluid && band && band.competing.size === 0) bands.set(fluid, new Set([...(bands.get(fluid) ?? []), ...band.members]));
+  }
+  return bands;
+}
+
+/**
+ * The landing a label naming a fluid outside the nomenclature takes when the strokes of its leader land at a tie
+ * (`ties`: as near as the nearest at plot precision, measure.ts landingHit) on several bands, instead of the first one
+ * read (TI-704: a wall stroke starting at such a label ended on a drain the legend names, as near as the label's true
+ * leader on its own pipe, and held the drain « à revoir »). It goes to the one tied stroke on a group another label of
+ * the same fluid holds by a landing that is no tie (`fluidHeld`, soleFluidBands), when every member of the band there
+ * is already held so (no class, candidate or legend review on them, no competing stroke): the move holds nothing new,
+ * its only effect is to take the hold off the bands it leaves, and each of those keeps its keyword network by its own
+ * labels, this label counted (keepsNamedNetwork). Otherwise null: the first read keeps the label (two tied strokes on
+ * such groups, even of one group, none, or a single landing).
+ * Known residual: a label truly pointing by two leaders at two pipes of its fluid, one drawn in the legend style of a
+ * listed network whose labels elsewhere on the page agree at LABEL_AGREEMENT, leaves that one.
+ */
+export function strayLeaderLanding<Hit extends { id: number }>(model: PageModel, classes: readonly GroupClass[], ties: readonly Hit[],
+  bandAt: (hit: Hit) => { members: ReadonlySet<number>; competing: ReadonlySet<number> } | null,
+  printed: ReadonlyMap<number, readonly NetworkCode[]>, fluidHeld: ReadonlySet<number> | undefined): Hit | null {
+  const groupOf = (hit: Hit) => model.segmentGroup[hit.id];
+  const onFluid = ties.filter((hit) => fluidHeld?.has(groupOf(hit))); // a stroke traced twice is one landing
+  const band = new Set(onFluid.map((hit) => hit.id)).size === 1 ? bandAt(onFluid[0]) : null;
+  if (!band || band.competing.size > 0 || [...band.members].some((member) => classes[member].class !== null
+    || classes[member].candidates.length > 0 || classes[member].legendReview || !fluidHeld?.has(member))) return null;
+  const left = ties.filter((hit) => !band.members.has(groupOf(hit)));
+  return left.length > 0 && left.every((hit) => keepsNamedNetwork(classes[groupOf(hit)], printed.get(groupOf(hit)), 1)) ? onFluid[0] : null;
 }
 
 /** An explicitly labelled fluid outside the vocabulary stays for a document/user correspondence. */

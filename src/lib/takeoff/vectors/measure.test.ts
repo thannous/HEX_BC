@@ -2465,3 +2465,241 @@ describe("label votes at a leader's tip (TI-760)", () => {
     });
   });
 });
+
+describe("a label of a fluid outside the nomenclature whose leader strokes land at a tie on two pipes (TI-704)", () => {
+  const FLUID = "E-M. - cuivre DN 16";
+  const DRAIN = "EU - PVC DN 40";
+  const GREEN = "#40e040"; // never in a legend, neither dark nor pale
+  const DARK = "#1a5c1a"; // lightness 0.23
+  const FIFTEEN_M = 3 * FIVE_M;
+  /** The fluid's own pipe (MAGENTA, in no legend) at y 360, below the drain at y 300. */
+  const fluidPipe = (color = MAGENTA): Part => ({ strokes: [line(color, 100, 360, 100 + FIFTEEN_M, 360)] });
+
+  /** `count` labels in columns 75 pt apart from column `from`, 38 pt above the pipe at y, their leaders ending on it. */
+  function labels(count: number, str: string, y: number, from = 0): Part[] {
+    return Array.from({ length: count }, (_, index) => {
+      const x = 100 + 75 * (from + index);
+      return leaderLabel(str, x, y - 38, { x: x + 10, y });
+    });
+  }
+
+  /**
+   * A label in `column` (9) between the two pipes: a dark stroke starting in its box (a wall, read first) ends on the drain
+   * at `wall`, its leader from the right end of its underline on the fluid's pipe, `off` pt below it; 0 pt each by default.
+   */
+  function stray({ column = 9, wall = undefined as Point | undefined, off = 0, alone = false, str = FLUID } = {}): Part[] {
+    const x = 100 + 75 * column, label = text(str, x, 334), end = x + label.width + 2, to = wall ?? { x: x + 60, y: 300 };
+    const leader = [line(BLACK, x - 2, 335, end, 335, { width: 0.25 }), line(BLACK, end, 335, end + 10, 360 + off, { width: 0.25 })];
+    return [{ texts: [label], strokes: [line(BLACK, x + 2, 331, to.x, to.y, { width: 0.25 }), ...(alone ? [] : leader)] }];
+  }
+
+  /** The legend, the drain (ORANGE, EU by the legend, unless `drain` says otherwise) at y 300, and `parts`. */
+  function sheet(parts: readonly Part[], { drain = ORANGE, legend = [] as Part[] } = {}) {
+    return read(page([...LEGEND, ...legend, { strokes: [line(drain, 100, 300, 100 + FIFTEEN_M, 300)] }, ...parts]));
+  }
+
+  function group(reading: VectorPageReading, color: string) {
+    const found = reading.groups.find((entry) => entry.colors.includes(color) && entry.width === 0.5 && entry.layer === null);
+    return found ? { class: found.class, source: found.source, proposal: found.proposal ?? null } : null;
+  }
+
+  function items(reading: VectorPageReading) {
+    return vectorItemRecords(reading, { level: null, zone: null, source: null }).map(({ item }) => [item.designation, item.quantity]);
+  }
+
+  const HELD = { class: null, source: "label", proposal: "Rappels à vérifier : eau mitigée · DN 16 · EU" };
+  /** Another label of the fluid, its only leader on the fluid's pipe: the evidence a tied label may move there. */
+  const SOLE = labels(1, FLUID, 360, 5);
+
+  it("leaves the drain its legend network and holds the fluid's pipe with its label's size, at 80 % of the drain's labels", () => {
+    // The fluid's label is read first, left of the drain's: their labels are weighed all the same.
+    const reading = sheet([...stray({ column: 0 }), fluidPipe(), ...labels(4, DRAIN, 300, 1), ...labels(1, FLUID, 360, 5)]);
+    expect(group(reading, ORANGE)).toEqual({ class: "EU", source: "legend", proposal: null });
+    expect(group(reading, MAGENTA)).toEqual({ class: null, source: "label", proposal: "Réseau à rattacher : eau mitigée · DN 16" });
+    expect(totals(reading)).toEqual([{ network: "EU", material: "pvc", dn: 40, runs: 1, length_m: expect.closeTo(15, 2) }]);
+  });
+
+  it("keeps the first landing read without another label of the fluid holding the fluid's pipe alone", () => {
+    expect(group(sheet([fluidPipe(), ...labels(4, DRAIN, 300), ...stray()]), ORANGE)).toEqual(HELD);
+  });
+
+  it("keeps the first landing read when no label of the same fluid, with its size, holds the fluid's pipe alone", () => {
+    const crossing: Part = { strokes: [line(GREEN, 485.05, 340, 485.05, 380)] }; // as near as the other label's tip at plot precision
+    for (const evidence of [labels(1, "E-M. - cuivre", 360, 5), labels(1, "XB - cuivre DN 16", 360, 5), [...SOLE, crossing]]) {
+      expect(group(sheet([fluidPipe(), ...evidence, ...labels(4, DRAIN, 300), ...stray()]), ORANGE)).toEqual(HELD);
+    }
+  });
+
+  it("lands on the nearest of the strokes as near, though read second", () => {
+    const reading = sheet([fluidPipe(), ...labels(4, DRAIN, 300), ...stray({ wall: { x: 835, y: 300.05 } })]);
+    expect(group(reading, ORANGE)).toEqual({ class: "EU", source: "legend", proposal: null });
+    expect(group(reading, MAGENTA)).toEqual({ class: null, source: "label", proposal: "Réseau à rattacher : eau mitigée · DN 16" });
+  });
+
+  it("keeps the first landing read under that agreement: three drain labels, or four of another network, against the stray one", () => {
+    expect(group(sheet([fluidPipe(), ...SOLE, ...labels(3, DRAIN, 300), ...stray()]), ORANGE)).toEqual(HELD);
+    expect(group(sheet([fluidPipe(), ...SOLE, ...labels(4, "EF - cuivre DN 22", 300), ...stray()]), ORANGE))
+      .toEqual({ ...HELD, proposal: "Rappels à vérifier : eau mitigée · DN 16 · EF · EU" });
+    // Nor with four drain labels and one of another network (4 of 6), nor without any label on the drain.
+    expect(group(sheet([fluidPipe(), ...SOLE, ...labels(4, DRAIN, 300), ...labels(1, "EF - cuivre DN 22", 300, 4), ...stray()]), ORANGE))
+      .toEqual({ ...HELD, proposal: "Rappels à vérifier : eau mitigée · DN 16 · EU · EF" });
+    expect(group(sheet([fluidPipe(), ...SOLE, ...stray()]), ORANGE)).toEqual(HELD);
+  });
+
+  it.each([
+    { pipe: "named by the legend", color: BLUE, legend: [] as Part[] },
+    { pipe: "shared by two legend rows", color: RED, legend: [legendRow("ECS", 2, [RED]), legendRow("CS", 3, [RED])] },
+    { pipe: "held by its legend row", color: BLUE_TINT, legend: [legendRow("EF", 2, [BLUE_TINT]), { texts: [text("À déposer", 120, 108, 8)] }] },
+  ])("keeps the first landing read when the fluid's pipe beside is $pipe", ({ color, legend }) => {
+    expect(group(sheet([fluidPipe(color), ...SOLE, ...labels(4, DRAIN, 300), ...stray()], { legend }), ORANGE)).toEqual(HELD);
+  });
+
+  describe("a second stroke of the fluid's band, 2 pt below its pipe, one cold water label on it", () => {
+    const outline = (from: number) => ({ strokes: [line(MAGENTA, from, 362, 100 + FIFTEEN_M, 362, { width: 0.3 })] });
+    const thin = (reading: VectorPageReading) => reading.groups.find((entry) => entry.colors.includes(MAGENTA) && entry.width === 0.3)?.class;
+
+    it("moves the label there when the other label of the fluid already holds that stroke: it holds nothing new", () => {
+      const reading = sheet([fluidPipe(), outline(100), ...SOLE, ...labels(1, "EF - cuivre DN 22", 362, 2), ...labels(4, DRAIN, 300), ...stray()]);
+      expect(group(reading, ORANGE)).toEqual({ class: "EU", source: "legend", proposal: null });
+      expect(thin(reading)).toBeNull();
+    });
+
+    it("keeps the first landing read when no other label of the fluid holds that stroke", () => {
+      const reading = sheet([fluidPipe(), outline(800), ...SOLE, ...labels(1, "EF - cuivre DN 22", 362, 11), ...labels(4, DRAIN, 300), ...stray()]);
+      expect(group(reading, ORANGE)).toEqual(HELD);
+    });
+  });
+
+  it("keeps the first landing read when a third stroke from the label's box lands as near on a second pipe no keyword names", () => {
+    const green: Part = { strokes: [line(GREEN, 100, 420, 100 + FIFTEEN_M, 420), line(BLACK, 795, 334, 795, 420, { width: 0.25 })] };
+    expect(group(sheet([fluidPipe(), ...SOLE, green, ...labels(4, DRAIN, 300), ...stray()]), ORANGE)).toEqual(HELD);
+  });
+
+  it("keeps the first landing read when its strokes land at a tie on two pipes of the fluid's one style", () => {
+    // Reviewer's third case: the leader ends on the fluid's pipe, a third stroke on another pipe of its style 70 pt below.
+    const second: Part = { strokes: [line(MAGENTA, 100, 430, 100 + FIFTEEN_M, 430), line(BLACK, 795, 334, 795, 430, { width: 0.25 })] };
+    expect(group(sheet([fluidPipe(), second, ...SOLE, ...labels(4, DRAIN, 300), ...stray()]), ORANGE)).toEqual(HELD);
+  });
+
+  it("keeps the first landing read when another pipe crosses the fluid's pipe at the leader's tip", () => {
+    const x = 100 + 75 * 9 + text(FLUID, 0, 0).width + 12;
+    // At the tip, and 0.05 pt off it: the fluid's pipe is the landing, the crossing as near at plot precision.
+    for (const offset of [0, 0.05]) {
+      const crossing: Part = { strokes: [line(GREEN, x + offset, 340, x + offset, 380)] };
+      expect(group(sheet([fluidPipe(), ...SOLE, crossing, ...labels(4, DRAIN, 300), ...stray()]), ORANGE)).toEqual(HELD);
+    }
+  });
+
+  it("weighs the strokes landing as near at plot precision: 0.05 pt off is a tie, 1 pt off leaves the label to the drain", () => {
+    expect(group(sheet([fluidPipe(), ...SOLE, ...labels(4, DRAIN, 300), ...stray({ off: 0.05 })]), ORANGE)).toEqual({ class: "EU", source: "legend", proposal: null });
+    expect(group(sheet([fluidPipe(), ...SOLE, ...labels(4, DRAIN, 300), ...stray({ off: 1 })]), ORANGE)).toEqual(HELD);
+  });
+
+  it("reads strokes landing at a tie 3 pt off both pipes, beyond a band at the tip, as no landing", () => {
+    const reading = sheet([fluidPipe(), ...labels(4, DRAIN, 300), ...stray({ wall: { x: 760, y: 297 }, off: 3 })]);
+    expect(group(reading, ORANGE)).toEqual({ class: "EU", source: "legend", proposal: null });
+    expect(group(reading, MAGENTA)).toEqual({ class: null, source: null, proposal: null });
+  });
+
+  it("holds a dark pipe no keyword names, its labels whatever, when the wall lands on it at the tie", () => {
+    expect(group(sheet([fluidPipe(), ...SOLE, ...labels(4, DRAIN, 300), ...stray()], { drain: DARK }), DARK))
+      .toEqual({ ...HELD, proposal: "Rappels à vérifier : eau mitigée · DN 16 · EU" });
+  });
+
+  it("holds the drain a fluid's label reaches alone, without a tie, whatever its own labels", () => {
+    const reading = sheet([fluidPipe(), ...SOLE, ...labels(4, DRAIN, 300), ...stray({ alone: true })]);
+    expect(group(reading, ORANGE)).toEqual(HELD);
+    expect(group(reading, MAGENTA)).toEqual({ class: null, source: "label", proposal: "Réseau à rattacher : eau mitigée · DN 16" });
+  });
+
+  it("reads a superposed label of the fluid as reaching no band", () => {
+    const superposed: Part = { texts: [text(FLUID, 775, 262), text("EF - cuivre DN 22", 776, 262.5)],
+      strokes: [line(BLACK, 773, 263, 785, 300, { width: 0.25 }), line(BLACK, 773, 263, 850, 263, { width: 0.25 })] };
+    expect(group(sheet([...labels(4, DRAIN, 300), superposed]), ORANGE)).toEqual({ class: "EU", source: "legend", proposal: null });
+  });
+
+  it("leaves a network label landing at a tie on its first landing read", () => {
+    const reading = sheet([fluidPipe(), ...SOLE, ...labels(4, DRAIN, 300), ...stray({ str: DRAIN })]);
+    expect(reading.groups.find((entry) => entry.colors.includes(MAGENTA))?.labelNetworks).toBeUndefined();
+  });
+
+  describe("an insulated cold water pipe beside the fluid's pipe", () => {
+    // Axis, bore walls 4 pt and jacket 8 pt off it, at y 300; its labels end on the upper bore wall.
+    const rails: Part = { strokes: [[-8, 0.22], [-4, 0.35], [0, 0.45], [4, 0.35], [8, 0.22]]
+      .map(([offset, width]) => line(BLUE, 100, 300 + offset, 700, 300 + offset, { width })) };
+    const below = leaderLabel(FLUID, 625, 398, { x: 635, y: 360 }); // the fluid's own label, from below its pipe
+    const runs = (parts: readonly Part[]) => read(page([...LEGEND, rails, fluidPipe(), below, ...labels(4, "EF - cuivre DN 22", 296), ...parts]))
+      .networks!.totals.map(({ network, dn, runs, length_pt }) => [network, dn, runs, length_pt]);
+
+    it("reads it as one when the wall of the fluid's label lands on a rail its own labels do not mark", () => {
+      expect(runs(stray({ column: 5, wall: { x: 560, y: 304 } }))).toEqual([["EF", 22, 1, 600]]);
+    });
+
+    it("keeps every tip of the fluid's label marking its rails when the tie leaves it on its first landing read", () => {
+      // Reviewer's fourth case: the leader, read first, ends on the fluid's pipe; a stroke from the box on the lower bore wall.
+      const x = 475, label = text(FLUID, x, 334), end = x + label.width + 2;
+      const first: Part = { texts: [label], strokes: [line(BLACK, x - 2, 335, end, 335, { width: 0.25 }),
+        line(BLACK, x - 2, 335, x + 5, 360, { width: 0.25 }), line(BLACK, end - 2, 331, end + 20, 304, { width: 0.25 })] };
+      expect(runs([first])).toEqual([["EF", null, 4, 2400], ["EF", 22, 1, 600]]);
+    });
+  });
+
+  // Review of the first fix: one style drawn on two pipes. A label landing on a single stroke is read as before.
+  it("leaves unresolved one style drawn as the drain and, 2 pt further on its axis, the fluid's pipe its label names", () => {
+    const pipes: Part = { strokes: [line(ORANGE, 100, 300, 400, 300), line(ORANGE, 402, 300, 700, 300)] };
+    const reading = read(page([...LEGEND, pipes, ...labels(4, DRAIN, 300), leaderLabel(FLUID, 600, 262, { x: 610, y: 300 })]));
+    expect(group(reading, ORANGE)).toEqual(HELD);
+    expect(items(reading)).toEqual([]);
+  });
+
+  // Review of the second fix: the drain's style also drawn as the fluid's pipe, the wall on a green pipe (first case),
+  // or the second landing on a pipe cold water labels name (second case).
+  it("measures no drain on the fluid's pipe drawn in the drain's style when the wall lands on another pipe", () => {
+    const reading = sheet([{ strokes: [line(ORANGE, 100, 220, 100 + FIFTEEN_M, 220)] }, ...labels(4, DRAIN, 220),
+      fluidPipe(GREEN), ...stray({ wall: { x: 835, y: 300 } })]);
+    expect(group(reading, GREEN)?.class).toBeNull();
+    expect(items(reading)).toEqual(items(sheet([{ strokes: [line(ORANGE, 100, 220, 100 + FIFTEEN_M, 220)] }, ...labels(4, DRAIN, 220),
+      fluidPipe(GREEN), ...stray({ wall: { x: 835, y: 300 }, off: 1 })])));
+  });
+
+  it("keeps the cold water two labels name on the pipe beside the drain", () => {
+    const reading = sheet([fluidPipe(), ...labels(2, "EF - cuivre DN 22", 360, 1), ...labels(4, DRAIN, 300), ...stray()]);
+    expect(items(reading)).toContainEqual(["EF cuivre DN 22", 15]);
+  });
+
+  describe("one style drawn as the drain and as another pipe, mapped to cold water by the document", () => {
+    const pipes: Part = { strokes: [line(ORANGE, 100, 300, 100 + FIFTEEN_M, 300), line(ORANGE, 100, 500, 100 + FIFTEEN_M, 500)] };
+    function mapped(parts: readonly Part[]) {
+      const extraction = page([...LEGEND, pipes, ...labels(4, DRAIN, 300), ...parts]);
+      const id = buildPageModel(extraction).groups.find((entry) => entry.colors.includes(ORANGE) && entry.width === 0.5)!.id;
+      return read(extraction, new Map([[id, "EF"]]));
+    }
+
+    it("measures each pipe by its own labels when the fluid's label lands on the other pipe alone", () => {
+      const reading = mapped(labels(1, FLUID, 500, 5));
+      expect(group(reading, ORANGE)?.proposal).toBe(HELD.proposal);
+      expect(items(reading)).toEqual([["EU PVC DN 40", 15], ["EF cuivre DN 16", 15]]);
+    });
+
+    it("gives the drain no size of the fluid's label landing on it alone", () => {
+      const reading = mapped([leaderLabel(FLUID, 775, 262, { x: 785, y: 300 })]);
+      expect(group(reading, ORANGE)?.proposal).toBe(HELD.proposal);
+      expect(items(reading)).toEqual([]);
+    });
+
+    it("reads the drain as without the fluid's label when its leader strokes land at a tie on it and on the fluid's pipe", () => {
+      const reading = mapped([fluidPipe(), ...SOLE, ...stray()]);
+      expect(group(reading, MAGENTA)).toEqual({ class: null, source: "label", proposal: "Réseau à rattacher : eau mitigée · DN 16" });
+      expect(items(reading)).toEqual(items(mapped([fluidPipe(), ...SOLE])));
+      expect(items(reading).map(([designation]) => designation)).not.toContain("EF cuivre DN 16");
+    });
+  });
+
+  it("maps the moved label's size with the correspondence of the fluid's pipe", () => {
+    // The drain, and the fluid's style drawn twice: its own label on the left pipe, the moved one, another size, on the right one.
+    const pipes: Part = { strokes: [line(ORANGE, 100, 300, 100 + FIFTEEN_M, 300), line(MAGENTA, 100, 360, 400, 360), line(MAGENTA, 500, 360, 100 + FIFTEEN_M, 360)] };
+    const extraction = page([...LEGEND, pipes, ...labels(1, FLUID, 360, 1), ...labels(4, DRAIN, 300), ...stray({ str: "E-M. - cuivre DN 20" })]);
+    const id = buildPageModel(extraction).groups.find((entry) => entry.colors.includes(MAGENTA))!.id;
+    expect(items(read(extraction, new Map([[id, "EF"]])))).toEqual([["EU PVC DN 40", 15], ["EF cuivre DN 20", 7.94], ["EF cuivre DN 16", 5.29]]);
+  });
+});
