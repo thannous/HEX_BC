@@ -91,7 +91,7 @@ export function screenPointToVisible(point: PdfPoint, size: PdfPageSize, view: P
   return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
 }
 
-/** The zoom of a page over its fitted width, kept between a quarter and eight times. */
-export function zoomedBy(zoom: number, factor: number): number {
-  return Math.min(8, Math.max(0.25, zoom * factor));
+/** The zoom of a page over its fitted width, bounded by the reader's zoom range. */
+export function zoomedBy(zoom: number, factor: number, maximum = 8): number {
+  return Math.min(maximum, Math.max(0.25, zoom * factor));
 }

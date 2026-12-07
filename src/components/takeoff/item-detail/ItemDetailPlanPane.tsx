@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent,
-  type ReactNode, type RefObject } from "react";
+  type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus } from "lucide-react";
 
 import { useTakeoffToolView, type TakeoffToolPlanIdentity } from "@/components/takeoff/takeoff-tool-view";
@@ -44,6 +44,10 @@ export type ItemDetailPlanInsets = { top: number; right: number; bottom: number;
 /** The fit a view was zoomed or panned from: kept once the member moved the plan, so a panel opening does not move it. */
 type Basis = { fit: number; x: number; y: number };
 type View = { zoom: number; offset: { x: number; y: number }; basis?: Basis };
+type PlanDrag = { pointerId: number; origin: PdfPoint; offset: PdfPoint; moved: boolean };
+type Pinch = { midpoint: PdfPoint; distance: number };
+const DRAG_SLOP = 4;
+const WORKSPACE_MAX_ZOOM = 16;
 /** A reading that ran to its end: a failed or stopped job also records when it ended, never when it read the plan. */
 const READ_TO_THE_END = new Set(["completed", "applied"]);
 const FITTED: View = { zoom: 1, offset: { x: 0, y: 0 } };
@@ -121,7 +125,11 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const canvas = useMemo(() => ({ current: canvasElement }), [canvasElement]);
   const detailCanvas = useMemo(() => ({ current: detailElement }), [detailElement]);
   const title = useRef<HTMLSpanElement>(null);
-  const drag = useRef<{ x: number; y: number } | null>(null);
+  const drag = useRef<PlanDrag | null>(null);
+  const press = useRef<{ pointerId: number; target: Element } | null>(null);
+  const touches = useRef(new Map<number, PdfPoint>());
+  const pinch = useRef<Pinch | null>(null);
+  const suppressClick = useRef(false);
   const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
   const frameWidth = frameSize.width;
   const review = useCountSymbolReviewQueue();
@@ -178,6 +186,20 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     ? { ...value, basis: latestBasis.current } : value), [insets, pageSizeAtScaleOne]);
   const change = (next: (value: View) => View, adjusted?: boolean) =>
     setShownView({ key: viewKey, frame: frameElement, view: adjusted ? next(current) : keepBasis(next(current)), fittedByUser: adjusted });
+  const maxZoom = insets !== undefined ? WORKSPACE_MAX_ZOOM : undefined;
+  const zoomAt = useCallback((factor: number, anchor: PdfPoint, nextAnchor = anchor) => {
+    setShownView((state) => {
+      const previous = state.key === viewKey && state.frame === frameElement ? state.view : { ...FITTED, zoom: reviewZoom };
+      const view = keepBasis(previous);
+      const centre = contained ? view.basis ?? latestBasis.current : FITTED.offset;
+      const zoom = zoomedBy(view.zoom, factor, maxZoom);
+      const ratio = zoom / view.zoom;
+      return { key: viewKey, frame: frameElement, view: { ...view, zoom, offset: {
+        x: nextAnchor.x - centre.x - (anchor.x - centre.x - view.offset.x) * ratio,
+        y: nextAnchor.y - centre.y - (anchor.y - centre.y - view.offset.y) * ratio,
+      } } };
+    });
+  }, [contained, frameElement, keepBasis, maxZoom, reviewZoom, viewKey]);
   const offset = useMemo(() => ({ x: current.offset.x + centreX, y: current.offset.y + centreY }), [current.offset, centreX, centreY]);
   const reader = usePdfPage({ source, page: source ? page : null, scale, canvas, detailCanvas, frame, offset });
   const currentFailure = reader.currentFailure;
@@ -196,14 +218,24 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
-      setShownView((value) => {
-        const view = value.key === viewKey && value.frame === element ? value.view : { ...FITTED, zoom: reviewZoom };
-        return { key: viewKey, frame: element, view: keepBasis({ ...view, zoom: zoomedBy(view.zoom, event.deltaY < 0 ? 1.15 : 1 / 1.15) }) };
-      });
+      if (event.deltaY === 0) return;
+      // A drawing tool can capture the pointer before the frame gets its own drag. Keep the tool's coordinates stable.
+      const down = press.current;
+      if (down) {
+        for (let target: Element | null = down.target; target && target !== element; target = target.parentElement) {
+          if (target.hasPointerCapture?.(down.pointerId)) return;
+        }
+      }
+      if (drag.current) {
+        suppressClick.current = true;
+        drag.current = null;
+      }
+      const rect = element.getBoundingClientRect();
+      zoomAt(event.deltaY < 0 ? 1.15 : 1 / 1.15, { x: event.clientX - rect.left, y: event.clientY - rect.top });
     };
-    element.addEventListener("wheel", onWheel, { passive: false });
-    return () => element.removeEventListener("wheel", onWheel);
-  }, [frameElement, keepBasis, reviewZoom, viewKey]);
+    element.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    return () => element.removeEventListener("wheel", onWheel, { capture: true });
+  }, [frameElement, zoomAt]);
 
   const pageCount = reader.pageCount ?? view?.plan.pageCount ?? null;
   const pageChoices = [...new Set([...pagesOfInterest, page])].sort((left, right) => left - right);
@@ -247,16 +279,83 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const pageFrame = useMemo<ItemDetailPageFrame | null>(() => (pageSize && scale > 0 && !currentFailure
     ? { page, size: pageSize, geometry: reader.geometry, scale, offset, frame: frameSize, centre, painted, drawing, fittedByUser } : null),
   [centre, offset, fittedByUser, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale]);
+  function touchPoint(event: ReactPointerEvent<HTMLDivElement>): PdfPoint {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+  function currentPinch(): Pinch | null {
+    const [first, second] = touches.current.values();
+    if (!first || !second) return null;
+    const distance = Math.hypot(first.x - second.x, first.y - second.y);
+    return distance > 0 ? { distance, midpoint: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 } } : null;
+  }
+  function endPointer(event: ReactPointerEvent<HTMLDivElement>) {
+    if (touches.current.delete(event.pointerId)) pinch.current = null;
+    if (drag.current?.pointerId === event.pointerId) drag.current = null;
+    if (press.current?.pointerId === event.pointerId) press.current = null;
+  }
   const pointer = {
-    onPointerDown: (event: ReactPointerEvent) => {
-      drag.current = { x: event.clientX - current.offset.x, y: event.clientY - current.offset.y };
+    onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
+      if (event.isPrimary && touches.current.size === 0) {
+        suppressClick.current = false;
+        if (event.target instanceof Element) press.current = { pointerId: event.pointerId, target: event.target };
+      }
+      if (insets !== undefined && event.pointerType === "touch") {
+        if (touches.current.size === 2) { event.stopPropagation(); return; }
+        // The first touch still reaches any drawing tool. A second touch transfers both pointers to the plan.
+        touches.current.set(event.pointerId, touchPoint(event));
+        if (touches.current.size === 2) {
+          event.stopPropagation();
+          drag.current = null;
+          suppressClick.current = true;
+          pinch.current = currentPinch();
+          for (const id of touches.current.keys()) event.currentTarget.setPointerCapture?.(id);
+        }
+      }
     },
-    onPointerMove: (event: ReactPointerEvent) => {
+    onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0 || event.isPrimary === false) return;
+      drag.current = { pointerId: event.pointerId, origin: { x: event.clientX, y: event.clientY }, offset: current.offset, moved: false };
+    },
+    onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (touches.current.has(event.pointerId)) {
+        touches.current.set(event.pointerId, touchPoint(event));
+        if (touches.current.size === 2) {
+          const previous = pinch.current;
+          const next = currentPinch();
+          pinch.current = next;
+          if (previous && next) zoomAt(next.distance / previous.distance, previous.midpoint, next.midpoint);
+          return;
+        }
+      }
       const start = drag.current;
-      if (start) change((value) => ({ ...value, offset: { x: event.clientX - start.x, y: event.clientY - start.y } }));
+      if (!start || start.pointerId !== event.pointerId) return;
+      const x = event.clientX - start.origin.x, y = event.clientY - start.origin.y;
+      if (!start.moved) {
+        if (Math.hypot(x, y) < DRAG_SLOP) return;
+        start.moved = true;
+        suppressClick.current = true;
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      }
+      change((value) => ({ ...value, offset: { x: start.offset.x + x, y: start.offset.y + y } }));
     },
-    onPointerUp: () => { drag.current = null; },
-    onPointerLeave: () => { drag.current = null; },
+    onPointerUpCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (touches.current.has(event.pointerId) && suppressClick.current) event.stopPropagation();
+      endPointer(event);
+    },
+    onPointerCancelCapture: endPointer,
+    onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (!event.currentTarget.hasPointerCapture?.(event.pointerId)) endPointer(event);
+    },
+    onLostPointerCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.target === event.currentTarget) endPointer(event);
+    },
+    onClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => {
+      if (!suppressClick.current || event.detail === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
   };
 
   // Where a workspace fits and centres the plan, in the frame's coordinates: what its floating parts leave free.
@@ -266,9 +365,9 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     canvas, detailCanvas, frame, title, offset, pageFrame, pointer, fitArea,
     /** Callback refs of the frame and its canvases (ItemDetailPlanFrame): the hook follows the elements they are given. */
     attach: { frame: attachFrame, canvas: attachCanvas, detailCanvas: attachDetailCanvas },
-    zoomOut: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1 / 1.25) })),
+    zoomOut: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1 / 1.25, maxZoom) })),
     zoomReset: () => change((value) => ({ ...value, zoom: 1 })),
-    zoomIn: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1.25) })),
+    zoomIn: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1.25, maxZoom) })),
     fit: () => change(() => FITTED, true),
   };
 }
@@ -286,7 +385,8 @@ export function ItemDetailPlanFrame({ plan, layer, className, children }: {
 }) {
   const { view, page, offset, pageFrame, fitArea } = plan;
   return (
-    <div ref={plan.attach.frame} data-testid="poste-detail-plan" className={cn("relative min-h-[20rem] flex-1 cursor-grab overflow-hidden", className)}
+    <div ref={plan.attach.frame} data-testid="poste-detail-plan"
+      className={cn("relative min-h-[20rem] flex-1 cursor-grab overflow-hidden active:cursor-grabbing", fitArea && "touch-none", className)}
       {...plan.pointer}>
       {/* Where the plan is fitted and a mark is brought: the part of the frame the floating panels leave free, read as the
           atelier's plan exposes its own. */}
