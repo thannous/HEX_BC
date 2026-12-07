@@ -114,7 +114,7 @@ test("INTBRIEF01 a held brief cannot restore a removed plan or overwrite a corre
     const before = await sentBriefs();
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
     await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles(files);
-    await expect(screen.getByText("2 pièces à classer", { exact: true }).first()).toBeVisible();
+    await expect(screen.getByText("2 pièces à classer", { exact: true }).first()).toBeVisible(DEV_SERVER_WORK);
     await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
     await expect.poll(async () => (await client.from("affaire_intake_documents").select("id")
       .eq("project_id", ids.projectId).in("classification_status", ["classified", "ambiguous"])).data?.length, DEV_SERVER_WORK)

@@ -127,6 +127,7 @@ export function AffairesPageClient({
   const [searchValue, setSearchValue] = useState(initialQ);
   const [debouncedSearch, setDebouncedSearch] = useState(initialQ);
   const isSearchPending = searchValue !== debouncedSearch || isFiltering;
+  const selectionDisabled = !isHydrated || isSearchPending;
 
   const [selectedStatuses, setSelectedStatuses] =
     useState<AffaireStatus[]>(initialStatuses);
@@ -710,7 +711,7 @@ export function AffairesPageClient({
           )}
         </div>
         {!hasSelection && visibleDraftIds.length > 0 ? (
-          <Button ref={selectDraftsRef} variant="link" size="sm" onClick={handleToggleAllVisibleDrafts}>
+          <Button ref={selectDraftsRef} variant="link" size="sm" disabled={selectionDisabled} onClick={handleToggleAllVisibleDrafts}>
             Sélectionner les brouillons affichés ({visibleDraftIds.length})
           </Button>
         ) : null}
@@ -733,7 +734,7 @@ export function AffairesPageClient({
             ref={toolbarToggleRef}
             variant="outline"
             size="md"
-            disabled={visibleDraftIds.length === 0}
+            disabled={selectionDisabled || visibleDraftIds.length === 0}
             aria-pressed={allVisibleDraftsSelected}
             onClick={handleToggleAllVisibleDrafts}
           >
@@ -778,6 +779,7 @@ export function AffairesPageClient({
               onToggleFavorite={handleToggleFavorite}
               favoritePendingIds={favoritePendingIds}
               selectedProjectIds={selectedProjectIdSet}
+              selectionDisabled={selectionDisabled}
               onToggleProjectSelection={handleToggleProjectSelection}
               expert={isExpert}
               managerQueue={
@@ -802,6 +804,7 @@ export function AffairesPageClient({
               onToggleFavorite={handleToggleFavorite}
               favoritePendingIds={favoritePendingIds}
               selectedProjectIds={selectedProjectIdSet}
+              selectionDisabled={selectionDisabled}
               onToggleProjectSelection={handleToggleProjectSelection}
             />
           </div>

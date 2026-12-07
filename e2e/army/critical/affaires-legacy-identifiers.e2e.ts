@@ -79,6 +79,17 @@ for (const action of ["archive", "delete"] as const) {
         for (const project of projects) {
           await screen.getByRole("checkbox", `Sélectionner l'affaire ${project.name}`, { exact: true }).check();
         }
+        if (action === "archive" && label === "regular") {
+          // Both responsive layouts are in the server HTML. Only hydrated controls may change a selection.
+          const serverControls = await browser.evaluate(async (name) => {
+            const response = await fetch(window.location.href, { headers: { Accept: "text/html" }, cache: "no-store" });
+            const html = new DOMParser().parseFromString(await response.text(), "text/html");
+            return [...html.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+              .filter((input) => input.getAttribute("aria-label") === name)
+              .map((input) => input.disabled);
+          }, `Sélectionner l'affaire ${projects[0].name}`);
+          expect(serverControls).toEqual([true, true]);
+        }
         await screen.getByRole("toolbar", "Actions groupées sur les brouillons", { exact: true })
           .getByRole("button", verb, { exact: true }).tap();
         const confirmation = `${verb} ${projects.length} affaire${projects.length > 1 ? "s" : ""}`;

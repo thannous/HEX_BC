@@ -52,6 +52,7 @@ type Props = {
   /** The expert mode reads an affaire's margin, line count and DPGF file in its row's details. */
   expert?: boolean;
   selectedProjectIds?: ReadonlySet<string>;
+  selectionDisabled?: boolean;
   onToggleProjectSelection?: (projectId: string) => void;
 };
 
@@ -104,6 +105,7 @@ export function AffairesDenseTable({
   managerQueue,
   expert = false,
   selectedProjectIds = EMPTY_SELECTED_PROJECT_IDS,
+  selectionDisabled = false,
   onToggleProjectSelection,
 }: Readonly<Props>) {
   const router = useRouter();
@@ -226,6 +228,7 @@ export function AffairesDenseTable({
                           <input
                             type="checkbox"
                             className={styles.check}
+                            disabled={selectionDisabled}
                             checked={selectedProjectIds.has(item.projectId)}
                             aria-label={`Sélectionner l'affaire ${item.projectName}`}
                             onChange={() => onToggleProjectSelection(item.projectId)}
