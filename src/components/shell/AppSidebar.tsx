@@ -7,38 +7,16 @@ import { buttonVariants } from "@/components/ui/button";
 
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { pageNavigationLinkHandler, type PageNavigation, type PageNavigationItem } from "@/components/shell/page-navigation";
-import type { NavGroup } from "@/lib/navigation/build-nav-groups";
-import { activeDashboardNavItem, isDashboardNavPage } from "@/lib/navigation/dashboard-nav-active";
-
 import { cn } from "@/lib/utils";
 
 import styles from "../DashboardShell.module.css";
 
 export const APP_SIDEBAR_ID = "app-sidebar";
 
-/** The space's pages as the sidebar lists them. */
-export function spaceNavigation(group: NavGroup, pathname: string): PageNavigation {
-  const activeItem = activeDashboardNavItem(group.items, pathname);
-  return {
-    label: `Pages ${group.label}`,
-    title: group.label,
-    icon: group.icon,
-    items: group.items.map((item) => ({
-      id: item.navId ?? item.href,
-      label: item.label,
-      icon: item.icon,
-      href: item.href,
-      description: item.description,
-      title: item.title,
-      current: isDashboardNavPage(pathname, item.href, item.navId),
-      active: item === activeItem,
-    })),
-  };
-}
-
 /**
- * The sidebar: what the list belongs to, then its items. A space's sidebar names the space in a header box, and each
- * item shows its mark, its name and one line saying what it holds. A subject's (an affaire, `subject`) follows the
+ * The sidebar, from 64rem: a page's own navigation, what the rail cannot hold (a space's pages are the rail's). What
+ * the list belongs to, then its items. A page's navigation names itself in a header box, and each item shows its mark,
+ * its name and one line saying what it holds. A subject's (an affaire, `subject`) follows the
  * board: the way back to its list, its name and client as plain text, then its sections as plain rows, each with its
  * icon and, where the page knows it, a figure at its end; their descriptions are read out, not shown.
  */

@@ -4,8 +4,8 @@
    The rail is one element laid out two ways. From 64rem the shell's parts are cards laid on the ground (a hairline,
    no shadow: a shadow is for a tool that floats over the work), a gutter around each: the rail on the left from the
    top gutter to the bottom band (the « M » mark, the shell's actions, one icon per space, and at its foot the
-   analyses, the assistant and the account), the sidebar beside it (the space's pages, or the page's sections), and
-   the status bar in a band at the bottom (the fold of the left columns, the wordmark, the page's trail, the
+   analyses, the assistant and the account; a space's pages beside it), the sidebar beside it where a page has its
+   own sections (an affaire), and the status bar in a band at the bottom (the fold of the left columns, the wordmark, the page's trail, the
    document's facts). The page scrolls above the band, whose ground hides it. The rail and the sidebar are one state,
    shown or folded (data-columns), and the fold's button stays at the band's start in both: it never moves and never
    covers the work.
@@ -737,6 +737,63 @@
 
   .railRoot[data-expanded] .railKey { display: inline; }
 
+  /* A space with several pages (RailSpaces): its link, then its pages beside the rail, over the page, level with the
+     space (--rail-space-top), whatever width the rail has: nothing in the rail moves when they show. A floating part,
+     paper like the rail, with the floating shadow; its rows are the rail's own. Fixed, so the rail's clipping leaves
+     it whole. */
+  .space { display: contents; }
+
+  .spacePages:not([hidden]) {
+    position: fixed;
+    inset-block-start: var(--rail-space-top, var(--shell-gutter));
+    inset-inline-start: calc(var(--shell-gutter) + var(--shell-rail-width) + var(--space-2));
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 12rem;
+    max-inline-size: var(--shell-sidebar-width);
+    max-block-size: calc(100dvh - var(--shell-gutter) - var(--shell-bottom-offset));
+    padding: var(--space-2);
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+  }
+
+  /* Beside the full menu when it is open. */
+  .railRoot[data-expanded] .spacePages { inset-inline-start: calc(var(--shell-gutter) + var(--shell-rail-full-width) + var(--space-2)); }
+
+  /* The rail's card stands over the sidebar while a space's pages show, as the full menu does. */
+  .rail:has(.spacePages:not([hidden])) { z-index: calc(var(--z-topbar) + 1); }
+
+  /* The way from the space to its pages, across the gap: the mouse never leaves them on its way. */
+  .spacePages::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 100%;
+    inline-size: calc(var(--space-2) + var(--rail-pad));
+  }
+
+  .spacePagesName {
+    margin: 0;
+    padding: var(--space-1) var(--space-2) 0;
+    color: var(--muted-foreground);
+    font-size: var(--type-caption);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .spacePagesList { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+
+  .railRoot .spacePage { inline-size: 100%; }
+
+  .spacePageLabel {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .sidebar {
     inset-inline-start: calc(var(--shell-rail-width) + 2 * var(--shell-gutter));
     inline-size: var(--shell-sidebar-width);
@@ -824,6 +881,8 @@
 
 @media (width >= 64rem) and (prefers-reduced-motion: no-preference) {
   .rail { transition: inline-size 160ms ease-out, box-shadow 160ms ease-out; }
+  /* A space's pages follow the rail's edge as the full menu opens or closes. */
+  .spacePages { transition: inset-inline-start 160ms ease-out; }
 }
 
 /* A page with its own navigation (the affaire): its sections live in its column, as on the board. Its in-page list of

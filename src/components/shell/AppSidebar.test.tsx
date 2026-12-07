@@ -18,19 +18,24 @@ vi.mock("@/components/navigation/NavigationFeedback", () => ({
 import { affaireAddressNavigation, affairePageNavigation, throughPreparationExit } from "@/components/affaires/affaire-page-navigation";
 import type { PageNavigation } from "@/components/shell/page-navigation";
 import type { AffaireWorkbenchSection } from "@/lib/affaires/hub-panels";
-import { buildNavGroups } from "@/lib/navigation/build-nav-groups";
 
-import { AppSidebar, PageNavigationMenuGroup, spaceNavigation } from "./AppSidebar";
+import { AppSidebar, PageNavigationMenuGroup } from "./AppSidebar";
 
 const PROJECT = "0b9f3c2e-6a51-4d8e-9f7a-2c1d4e5f6a7b";
 const OTHER = "1c8e2d3f-7b62-4e9f-8a0b-3d2e5f6a7b8c";
 const MEMBER = { takeoffEnabled: true, role: "engineer" };
 
-function renderSidebar(pathname: string) {
-  const groups = buildNavGroups({ pathname, role: "admin", uiMode: "expert", featureFlags: { takeoffEnabled: true } });
-  const group = groups.find(candidate => candidate.key === "affaires")!;
-  render(<AppSidebar navigation={spaceNavigation(group, pathname)} tenantName="Organisation fictive" />);
-  return screen.getByRole("navigation", { name: "Pages Affaires" });
+/** A page's own navigation that is not a subject's: a header box naming it, each item with its line. */
+function renderSidebar(current: "registre" | "archives") {
+  render(<AppSidebar tenantName="Organisation fictive" navigation={{
+    label: "Pages du registre fictif",
+    title: "Registre fictif",
+    items: [
+      { id: "registre", label: "Registre", href: "/fictif/registre", icon: null, description: "Entrées en cours", current: current === "registre" },
+      { id: "archives", label: "Archives", href: "/fictif/archives", icon: null, description: "Entrées classées", current: current === "archives" },
+    ],
+  }} />);
+  return screen.getByRole("navigation", { name: "Pages du registre fictif" });
 }
 
 function affaireSidebar() {
@@ -39,15 +44,16 @@ function affaireSidebar() {
 
 describe("AppSidebar", () => {
   it("names each page by its label and describes it by its line", () => {
-    const pages = renderSidebar("/dashboard/estimates/list");
-    const estimates = within(pages).getByRole("link", { name: "Chiffrages" });
-    expect(estimates).toHaveAccessibleDescription("Devis et versions");
-    expect(estimates).toHaveAttribute("aria-current", "page");
-    expect(within(pages).getByRole("link", { name: "Affaires" })).not.toHaveAttribute("aria-current");
+    const pages = renderSidebar("archives");
+    const archives = within(pages).getByRole("link", { name: "Archives" });
+    expect(archives).toHaveAccessibleDescription("Entrées classées");
+    expect(archives).toHaveAttribute("aria-current", "page");
+    expect(within(pages).getByRole("link", { name: "Registre" })).not.toHaveAttribute("aria-current");
   });
 
-  it("names the space and the organisation without repeating the rail's links", () => {
-    const pages = renderSidebar("/dashboard/affaires");
+  it("names the page's navigation and the organisation without adding links of its own", () => {
+    const pages = renderSidebar("registre");
+    expect(screen.getByText("Registre fictif")).toBeInTheDocument();
     expect(screen.getByText("Organisation fictive")).toBeInTheDocument();
     expect(screen.getAllByRole("link")).toHaveLength(within(pages).getAllByRole("link").length);
   });
@@ -99,8 +105,8 @@ describe("the affaire in the sidebar", () => {
     expect(screen.getByRole("link", { name: "Toutes les affaires" })).toHaveAttribute("href", "/dashboard/affaires");
   });
 
-  it("offers no way back for a space's pages", () => {
-    renderSidebar("/dashboard/affaires");
+  it("offers no way back for a navigation that gives none", () => {
+    renderSidebar("registre");
     expect(screen.queryByRole("link", { name: "Toutes les affaires" })).not.toBeInTheDocument();
   });
 

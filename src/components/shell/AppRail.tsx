@@ -3,6 +3,8 @@
 import { MenuIcon, SearchIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
+import dynamic from "next/dynamic";
+
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Button } from "@/components/ui/button";
 import type { NavGroup } from "@/lib/navigation/build-nav-groups";
@@ -10,6 +12,10 @@ import { isDashboardNavPage } from "@/lib/navigation/dashboard-nav-active";
 import { cn } from "@/lib/utils";
 
 import styles from "../DashboardShell.module.css";
+import { cssDuration, railShown } from "./rail-timing";
+
+// The spaces' pages come after the shell: the rail's links lead to each space's first page meanwhile.
+const RailSpacePages = dynamic(() => import("./RailSpacePages").then((module) => module.RailSpacePages), { ssr: false });
 
 export const APP_RAIL_ID = "app-rail";
 /** What the « M » opens: the rail's controls under it, their labels shown beside their icons. */
@@ -17,21 +23,6 @@ export const APP_RAIL_MENU_ID = "app-rail-menu";
 
 /** How the full menu was opened: it closes the way that suits it (the mouse leaving, the focus leaving, a press outside). */
 type Opened = "pointer" | "focus" | "press";
-
-// The rail opens to its full menu only where it is a rail, the shell's 64rem.
-const RAIL_QUERY = "(width >= 64rem)";
-
-function railShown() {
-  return typeof window.matchMedia === "function" && window.matchMedia(RAIL_QUERY).matches;
-}
-
-/** A duration the stylesheet gives (`150ms`, `0.25s`), in milliseconds. */
-function cssDuration(element: Element, name: string) {
-  const value = getComputedStyle(element).getPropertyValue(name).trim();
-  const amount = Number.parseFloat(value);
-  if (!Number.isFinite(amount)) return 0;
-  return value.endsWith("ms") ? amount : amount * 1000;
-}
 
 /**
  * The application's rail: the one home of what the shell offers on every page. One element, laid out by CSS: from
@@ -49,6 +40,9 @@ function cssDuration(element: Element, name: string) {
  * mouse leaving (when it opened it) or following a link closes it. Only a press on the « M » keeps it over the work.
  * Every label is in the DOM at every width, so no control's name changes as the menu opens; the state is the rail's
  * alone.
+ *
+ * A space with several pages shows them beside the rail (RailSpacePages), whichever width the rail has: the full menu
+ * and a space's pages open and close each on their own, and Escape closes the pages first.
  *
  * The fold of the left columns (ColumnsFold) hides the rail with the sidebar from 64rem; it lives in the status band.
  */
@@ -146,7 +140,9 @@ export function AppRail({
   useEffect(() => {
     if (opened !== "pointer" || !root.current || typeof MutationObserver === "undefined") return;
     const element = root.current;
-    const observer = new MutationObserver(() => {
+    const observer = new MutationObserver((records) => {
+      // A popup's trigger only: a space showing its pages (aria-expanded on its link) is no popup.
+      if (!records.some((record) => record.target instanceof Element && record.target.hasAttribute("aria-haspopup"))) return;
       if (popupOpen() || element.querySelector("[data-app-rail]")?.matches(":hover")) return;
       hovering.current = false;
       closeLater(element);
@@ -281,7 +277,7 @@ export function AppRail({
               const [first] = group.items;
               if (!first) return null;
               const active = group.key === activeKey;
-              return (
+              const link = (
                 <Link
                   key={group.key}
                   href={first.href}
@@ -294,7 +290,12 @@ export function AppRail({
                   <span className={styles.railLabel}>{group.label}</span>
                 </Link>
               );
+              // A space with several pages: its link, then its pages (RailSpacePages lays them in).
+              return group.items.length > 1
+                ? <div key={group.key} id={`app-rail-space-${group.key}`} className={styles.space}>{link}</div>
+                : link;
             })}
+            <RailSpacePages groups={groups} pathname={pathname} folded={folded} tabbing={tabbing} />
           </nav>
 
           <div className={cn(styles.railGroup, styles.railFoot)}>
