@@ -199,18 +199,22 @@ armyTest("UX30 without a header, every space, the account, the new affaire and t
   await expect(foldColumns).toHaveAttribute("aria-expanded", "true");
   await expect(foldColumns).toBeFocused();
 
-  // From 64rem, where a page's own list of its sections gives way to its column, a page's column shows: a space's
-  // pages, an affaire's sections, and hiding the column brings no second list.
+  // From 64rem, where a page's own list of its sections gives way to its column, an affaire's column shows its
+  // sections, and hiding the column brings no second list. A space's pages are the rail's: no column repeats them,
+  // and the page takes its width.
   const railFrom = await readWidthThreshold(browser, { selector: "[data-repeated-by-sidebar]", declaration: ["display", "none"] }, "min");
   const sidebarFrom = await readWidthThreshold(browser, { selector: '[data-columns="unfolded"]', declaration: ["display", "flex"] }, "min");
   expect(sidebarFrom, "a page's column shows wherever the rail does").toBe(railFrom);
   await browser.setViewport({ width: railFrom, height: 900 });
   await app.open("/dashboard/estimates/list");
-  await expect(screen.getByRole("navigation", "Pages Affaires", { exact: true })).toBeVisible();
+  await expect(shell.getByRole("navigation", "Navigation globale", { exact: true })).toBeVisible();
+  await expect.poll(() => browser.evaluate(() => document.getElementById("app-sidebar") === null)).toBe(true);
+  const spacePage = (await screen.getByRole("main").boundingBox())!;
   await app.open(affaire);
   const sections = () => browser.evaluate(() => [...document.querySelectorAll("nav[aria-label=\"Navigation de l'affaire\"]")]
     .filter((nav) => nav.checkVisibility()).map((nav) => (nav.closest("#app-sidebar") ? "column" : "page")));
   await expect.poll(sections).toEqual(["column"]);
+  expect(spacePage.x, "a space's page starts where an affaire's column would").toBeLessThan((await screen.getByRole("main").boundingBox())!.x);
   await foldColumns.click();
   await expect.poll(sections).toEqual([]);
   await foldColumns.click();

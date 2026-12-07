@@ -20,7 +20,7 @@ import { useUserContext } from "@/lib/auth/user-context";
 import { AnalysisProgressIndicator } from "@/components/dashboard/AnalysisProgressIndicator";
 import { APP_RAIL_ID, AppRail } from "@/components/shell/AppRail";
 import { ColumnsFold } from "@/components/shell/ColumnsFold";
-import { APP_SIDEBAR_ID, AppSidebar, PageNavigationMenuGroup, spaceNavigation } from "@/components/shell/AppSidebar";
+import { APP_SIDEBAR_ID, AppSidebar, PageNavigationMenuGroup } from "@/components/shell/AppSidebar";
 import { PageAloneProvider, usePageAloneHost } from "@/components/shell/page-alone";
 import { PageNavigationProvider, usePageNavigationHost } from "@/components/shell/page-navigation";
 import { PageStatusProvider, usePageStatusHost } from "@/components/shell/page-status";
@@ -250,11 +250,10 @@ export function DashboardShell({
 
   const activeItem = activeDashboardNavItem(navGroups.flatMap(group => group.items), pathname);
   const activeGroup = navGroups.find(group => activeItem && group.items.includes(activeItem)) ?? null;
-  // A space with one page has nothing for the sidebar to list that the rail does not already lead to.
-  const sidebarGroup = activeGroup && activeGroup.items.length > 1 ? activeGroup : null;
-  // A page split into sections (the affaire) puts them in the sidebar in place of the space's pages: the one it
-  // registered, or the same items read from the address until it has. The page hands them over through a setter
-  // that never changes, so the page's own tree never re-renders, nor rehydrates, when they change.
+  // From 64rem a space's pages are the rail's (its space shows them beside it): the sidebar holds only what the rail
+  // cannot, a page split into sections (the affaire). It lists the ones the page registered, or the same items read
+  // from the address until it has. The page hands them over through a setter that never changes, so the page's own
+  // tree never re-renders, nor rehydrates, when they change. Elsewhere the page takes the column's width.
   const pageNavigationHost = usePageNavigationHost();
   const hasPageNavigation = hasAddressNavigation(pathname);
   const takeoffMayBeOn = takeoffMayBeEnabled({ status: takeoffStatus, enabled: isTakeoffEnabled });
@@ -263,7 +262,7 @@ export function DashboardShell({
     <AddressNavigation member={addressMember} registrations={pageNavigationHost.registrations}>{children}</AddressNavigation>
   );
   // A screen with its own list of sections (the estimate's) takes no sidebar: two lists never stand side by side.
-  const hasSidebar = !hasOwnNavigationRoute(pathname) && (hasPageNavigation || sidebarGroup !== null);
+  const hasSidebar = !hasOwnNavigationRoute(pathname) && hasPageNavigation;
   // The status bar's trail, from 64rem: the trail the page handed over, or, until it has (and on a page that has none),
   // where the address stands in the navigation. Shell state, rendered beside the page and not around it: the page's
   // tree never re-renders for it.
@@ -464,11 +463,7 @@ export function DashboardShell({
           menu={compactMenu}
         />
 
-        {hasPageNavigation ? addressNavigation(navigation => (
-          hasSidebar ? <AppSidebar navigation={navigation} tenantName={tenantName} /> : null
-        )) : hasSidebar && sidebarGroup ? (
-          <AppSidebar navigation={spaceNavigation(sidebarGroup, pathname)} tenantName={tenantName} />
-        ) : null}
+        {hasSidebar ? addressNavigation(navigation => <AppSidebar navigation={navigation} tenantName={tenantName} />) : null}
 
         <div className={styles.column}>
           <main

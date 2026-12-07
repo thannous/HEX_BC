@@ -54,7 +54,7 @@ export type PageNavigation = {
   back?: { label: string; href: string };
   /**
    * The navigation of one subject (an affaire), as the board draws it: its name and client as plain text, then its
-   * sections as plain rows, their descriptions read out but not shown. Without it, the header box of a space.
+   * sections as plain rows, their descriptions read out but not shown. Without it, a header box naming the navigation.
    */
   subject?: boolean;
   /** The names are not known yet (read from the address before the page registers): their room is kept. */

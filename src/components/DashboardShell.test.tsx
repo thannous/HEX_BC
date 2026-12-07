@@ -368,19 +368,20 @@ describe("the shell without a header", () => {
     expect(account).toHaveFocus();
   });
 
-  it("folds the rail and the sidebar with one button in the status band, which brings them back, its name and focus kept", async () => {
+  it("folds the rail and the affaire's column with one button in the status band, which brings them back, its name and focus kept", async () => {
     const user = userEvent.setup();
-    renderShell("/dashboard/estimates/list", SIDEBAR_FROM + 4);
-    expect(screen.getByRole("navigation", { name: "Pages Affaires" })).toBeVisible();
+    renderShell(`/dashboard/affaires/${PROJECT}`, SIDEBAR_FROM + 4);
+    const sections = () => screen.queryByRole("navigation", { name: "Navigation de l'affaire" });
+    expect(sections()).toBeVisible();
     const fold = screen.getByRole("button", { name: "Colonnes de gauche" });
     expect(fold).toHaveAttribute("aria-expanded", "true");
     const controlled = () => fold.getAttribute("aria-controls")!.split(" ").map((id) => document.getElementById(id));
     expect(controlled()).toEqual([screen.getByRole("banner", { name: "MergeOne" }), expect.any(HTMLElement)]);
-    expect(controlled()[1]).toContainElement(screen.getByRole("navigation", { name: "Pages Affaires" }));
+    expect(controlled()[1]).toContainElement(sections());
     await user.click(fold);
 
     expect(screen.queryByRole("banner", { name: "MergeOne" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("navigation", { name: "Pages Affaires" })).not.toBeInTheDocument();
+    expect(sections()).not.toBeInTheDocument();
     expect(screen.getByRole("main")).toBeInTheDocument();
     expect(fold).toHaveAccessibleName("Colonnes de gauche");
     expect(fold).toHaveAttribute("aria-expanded", "false");
@@ -388,9 +389,23 @@ describe("the shell without a header", () => {
 
     await user.click(fold);
     expect(screen.getByRole("banner", { name: "MergeOne" })).toBeVisible();
-    expect(screen.getByRole("navigation", { name: "Pages Affaires" })).toBeVisible();
+    expect(sections()).toBeVisible();
     expect(fold).toHaveAttribute("aria-expanded", "true");
     expect(fold).toHaveFocus();
+  });
+
+  it("leaves a space's pages to the rail from 64rem: no second column lists them, and the fold folds the rail alone", async () => {
+    const user = userEvent.setup();
+    renderShell("/dashboard/estimates/list", SIDEBAR_FROM + 4);
+    expect(document.getElementById("app-sidebar")).toBeNull();
+    expect(screen.queryAllByRole("navigation").map((nav) => nav.getAttribute("aria-label"))).not.toContain("Pages Affaires");
+    const fold = screen.getByRole("button", { name: "Colonnes de gauche" });
+    expect(fold.getAttribute("aria-controls")!.split(" ").map((id) => document.getElementById(id)))
+      .toEqual([screen.getByRole("banner", { name: "MergeOne" })]);
+    await user.click(fold);
+    expect(screen.queryByRole("banner", { name: "MergeOne" })).not.toBeInTheDocument();
+    await user.click(fold);
+    expect(screen.getByRole("banner", { name: "MergeOne" })).toBeVisible();
   });
 
   it("offers no fold under 64rem, where the rail is the bottom bar", () => {
@@ -399,30 +414,30 @@ describe("the shell without a header", () => {
     expect(screen.queryByRole("button", { name: "Menu MergeOne" })).not.toBeInTheDocument();
   });
 
-  it("puts every space's pages in reach from 64rem: the rail leads to each space, its sidebar to each of its pages", async () => {
+  it("puts every space's pages in reach from 64rem: the rail leads to each space, and shows each one's pages", async () => {
     const user = userEvent.setup();
-    // Under 64rem the « Menu » lists every page of every space: what the rail and the sidebars must reach from 64rem.
+    // Under 64rem the « Menu » lists every page of every space: what the rail must reach from 64rem.
     renderShell("/dashboard", RAIL_FROM / 2);
     await user.click(screen.getByRole("button", { name: "Ouvrir le menu principal" }));
     const pages = within(await screen.findByRole("navigation", { name: "Menu principal" })).getAllByRole("link")
       .map((link) => link.getAttribute("href"));
     cleanup();
 
+    renderShell("/dashboard", RAIL_FROM);
     const reached = new Set<string | null>();
-    const read = () => {
-      const rail = within(screen.getByRole("navigation", { name: "Navigation globale" })).getAllByRole("link");
-      const sidebars = screen.queryAllByRole("navigation", { name: /^Pages / }).flatMap((nav) => within(nav).getAllByRole("link"));
-      for (const link of [...rail, ...sidebars]) {
+    const spaces = within(screen.getByRole("navigation", { name: "Navigation globale" })).getAllByRole("link");
+    for (const space of spaces) {
+      expect(space).toBeVisible();
+      reached.add(space.getAttribute("href"));
+      if (space.closest("[id^='app-rail-space-']") === null) continue;
+      // A space with several pages: a press of a finger shows them.
+      await waitFor(() => expect(space).toHaveAttribute("aria-expanded", "false"));
+      await user.pointer({ keys: "[TouchA]", target: space });
+      const group = document.getElementById(space.getAttribute("aria-controls")!)!;
+      for (const link of within(group).getAllByRole("link")) {
         expect(link).toBeVisible();
         reached.add(link.getAttribute("href"));
       }
-      return rail.map((link) => link.getAttribute("href")!);
-    };
-    const spaces = (renderShell("/dashboard", RAIL_FROM), read());
-    for (const space of spaces) {
-      cleanup();
-      renderShell(space, RAIL_FROM);
-      read();
     }
     expect(pages.length).toBeGreaterThan(spaces.length);
     for (const page of pages) expect(reached, `${page} is in reach from 64rem`).toContain(page);
@@ -448,7 +463,7 @@ describe("the shell without a header", () => {
     navigate(`/dashboard/affaires/${PROJECT}/takeoff/0c1d2e3f-4a5b-4c6d-8e7f-8091a2b3c4d5`);
     expect(screen.getByRole("banner", { name: "MergeOne" })).toBeVisible();
     navigate("/dashboard/estimates/list");
-    expect(screen.getByRole("navigation", { name: "Pages Affaires" })).toBeVisible();
+    expect(screen.getByRole("banner", { name: "MergeOne" })).toBeVisible();
     expect(fold).toHaveAttribute("aria-expanded", "true");
   });
 
