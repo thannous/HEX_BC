@@ -281,7 +281,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
       eligible: ["enter_quantity"], wholeEntry: { ...saved, author: "Camille Fictive" } }] });
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
     await settle();
-    const quantities = within(evidence().getByRole("form", { name: "Quantités du poste", exact: true }));
+    const quantities = within(evidence().getByRole("form", { name: "Quantités du poste" }));
     expect(quantities.getByText("Non trouvé")).toBeVisible();
     const total = quantities.getByRole("textbox", { name: "Total retenu pour toute l’affaire" });
     expect(total).toHaveValue("4");
