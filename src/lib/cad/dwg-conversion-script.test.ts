@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { DWG_DATABASE_DXF_WRITER } from "@/lib/cad/dwg-conversion-script";
 import { readDxf } from "@/lib/cad/dxf";
 import { cadPathAt, listCadPaths } from "@/lib/cad/model.test-utils";
+import { measureCadDrawing } from "@/lib/cad/quantities";
 
 // The program text the conversion process runs is run here as it is, on drawings written by hand in the
 // shape LibreDWG's reading gives them: what the reader of src/lib/cad then draws and measures is what counts.
@@ -117,6 +118,29 @@ describe("the DXF written from LibreDWG's reading of a DWG", () => {
     ]);
     expect(drawing.counts.entities).toBe(5);
     expect(drawing.unsupported).toEqual([]);
+  });
+
+  it("names a mesh where the drawing holds it and measures nothing of it", () => {
+    // The writer alone, on a polyface with its points and its faces as vertices: typed POLYLINE_PFACE, as the conversion
+    // program types it, and typed POLYLINE2D, as LibreDWG's reading hands it over.
+    const point = (x: number, y: number) => ({ x, y, z: 0, flag: 64 | 128 });
+    const face = { x: 0, y: 0, z: 0, flag: 128, polyfaceIndex0: 1, polyfaceIndex1: 2, polyfaceIndex2: 3, polyfaceIndex3: 4 };
+    const polyface = (fields: Json = {}) => entity("POLYLINE_PFACE", { flag: 64, vertices: [point(0, 0), point(400, 0), point(400, 300), point(0, 300), face], ...fields });
+    const drawing = drawingOf({
+      model: [
+        polyface(), polyface({ isVisible: false }), polyface({ type: "POLYLINE2D" }),
+        entity("POLYLINE_MESH", { flag: 16, vertices: [point(0, 0), point(9, 0), point(9, 9), point(0, 9)] }),
+        entity("MESH", { subdivisionLevel: 0, vertices: [0, 0, 0, 5, 0, 0, 0, 5, 0], faces: [3, 0, 1, 2] }),
+        line(0, 0, 1, 0),
+      ],
+      paper: [polyface()],
+      blocks: [block("Équipement", [polyface()])],
+    });
+    expect(listCadPaths(drawing)).toHaveLength(1);
+    expect(measureCadDrawing(drawing).totals).toMatchObject({ length: 1, closedArea: 0 });
+    // As the DXF LibreDWG writes for a later format: named where it is drawn, passed over when hidden or on a sheet.
+    expect(Object.fromEntries(drawing.unsupported.map(({ type, count }) => [type, count]))).toEqual({ "POLYLINE (maillage)": 4, MESH: 1 });
+    expect(drawing.counts).toMatchObject({ skipped_paper_space: 1, skipped_invisible: 1 });
   });
 
   it("turns LibreDWG's radians into the degrees a DXF holds", () => {
