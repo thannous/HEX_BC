@@ -74,7 +74,7 @@ export async function fictionalPlanPdf(label: string, pages: number) {
 export const FICTIONAL_CCTP_PRESCRIPTION = "Canalisations en PVC, pose en apparent sur colliers.";
 
 /** A fictional CCTP of one page: a prescription, then a planned quantity that no reading of plans receives. */
-async function fictionalCctpPdf(title: string) {
+export async function fictionalCctpPdf(title: string) {
   const document = await PDFDocument.create();
   const font = await document.embedFont(StandardFonts.Helvetica);
   document.setTitle(title);

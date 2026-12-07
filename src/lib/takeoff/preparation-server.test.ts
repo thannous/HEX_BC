@@ -813,6 +813,36 @@ describe("the sealing of a member's confirmation", () => {
       .toEqual([["CCTP numérisé.pdf", true, true]]);
   });
 
+  // TI-779: the member's command that follows tells, as an automatic start does, what the reading receives of each CCTP:
+  // the confirmation records it in its snapshot, the counts only, never a withheld passage.
+  it("records in its snapshot a scanned CCTP with its reason and how many passages of a CCTP with figures are withheld", async () => {
+    const f = fixture();
+    vi.mocked(renderPdfPages).mockImplementation(pagesPrinting(""));
+    const scan = addReference(f, { name: "CCTP numérisé.pdf", mime: "application/pdf", bytes: await pdfOfPages(2) });
+    const prescriptionThenQuantity = "Canalisations en PVC, pose en apparent sur colliers.\nPrévoir 120 m de tube PVC en vide sanitaire.";
+    const figures = addReference(f, { name: "CCTP chiffré.txt", mime: "text/plain", bytes: Buffer.from(prescriptionThenQuantity) });
+    const confirmed = await confirmPlanSet(M3_PLAN_SET_ID);
+    const stored = f.getRecord()?.confirmed_snapshot;
+    expect(stored).toMatchObject({ reference_coverage: {
+      references_omitted: [{ id: scan.id, name: "CCTP numérisé.pdf", reason: "no_text" }],
+      references_withheld: [{ id: figures.id, name: "CCTP chiffré.txt", passages: 1 }],
+    } });
+    expect(JSON.stringify(stored)).not.toContain("120 m");
+    // The scan stays a retained source of the member's preparation, and the snapshot passes the launch gate as recorded.
+    expect(confirmed.draft.sources.filter((source) => source.kind === "cctp").map(({ document_name, active }) => [document_name, active]))
+      .toEqual([["CCTP numérisé.pdf", true], ["CCTP chiffré.txt", true]]);
+    await expect(launchPlanSet(f, M3_PLAN_SET_ID, confirmed.revision)).resolves.toMatchObject({
+      reference_coverage: (stored as { reference_coverage: unknown }).reference_coverage });
+  });
+
+  it("records no coverage of the CCTP when the reading receives every one whole", async () => {
+    const f = fixture();
+    addReference(f, { name: "CCTP.txt", mime: "text/plain", bytes: Buffer.from(CCTP_TEXT) });
+    await confirmPlanSet(M3_PLAN_SET_ID);
+    expect(f.getRecord()?.confirmed_snapshot).toBeTruthy();
+    expect(f.getRecord()?.confirmed_snapshot).not.toHaveProperty("reference_coverage");
+  });
+
   // The review serves a plan's locations and its original PDF only for a source the preparation attested.
   it("attests every piece whose bytes it read, a dossier preparation's included", async () => {
     const f = fixture();

@@ -265,6 +265,91 @@ describe("confirmed preparation reference contents", () => {
     await expect(readCctp(await pdfBytes())).resolves.toMatchObject({ withheld: 0, unreadPages: 0 });
   });
 
+  // TI-780: a page break cuts a line as a line break does, whether or not the member retained the page beyond it. That
+  // page is read for the rule alone: nothing of it is attached, withheld, counted unread or charged to the retained pages.
+  describe("the page beyond a retained page", () => {
+    const readPages = (bytes: Buffer, pages: number[], budget = createPreparationReferenceBudget()) => readPreparationReference({
+      piece: { kind: "cctp", documentId: DOCUMENT_ID, name: "CCTP.pdf", revision: null }, bytes, format: "pdf",
+      document: { file_name: "CCTP.pdf", mime_type: "application/pdf" }, pages }, budget);
+
+    it("withholds the last line of the only retained page, which ends on a number, when the next page opens with its unit", async () => {
+      const bytes = await printedPdf([`Calorifuge en coquilles.\n${ENDS_ON_A_NUMBER}`, "m en vide sanitaire.\nPose sur colliers isophoniques."]);
+      const budget = createPreparationReferenceBudget();
+      const admission = await readPages(bytes, [1], budget);
+      expect(attachedText(admission.reference!)).toBe("Calorifuge en coquilles.");
+      expect(admission).toMatchObject({ withheld: 1, unreadPages: 0 });
+      expect(budget.retainedPages).toBe(1);
+    });
+
+    it("transmits that line when the next page opens with something else", async () => {
+      const bytes = await printedPdf([`Calorifuge en coquilles.\n${ENDS_ON_A_NUMBER}`, "Pose en apparent.\nPose sur colliers isophoniques."]);
+      const admission = await readPages(bytes, [1]);
+      expect(attachedText(admission.reference!)).toBe(`Calorifuge en coquilles.\n${ENDS_ON_A_NUMBER}`);
+      expect(admission).toMatchObject({ withheld: 0, unreadPages: 0 });
+    });
+
+    // Pages 1 and 3 retained: page 1 meets page 2 in the document, not page 3.
+    it.each([
+      ["withholds", "m en vide sanitaire.", "Pose en apparent.", 1],
+      ["transmits", "Pose en apparent.", "m en vide sanitaire.", 0],
+    ] as const)("%s the last line of page 1 of pages 1 and 3 by the opening of page 2", async (_case, second, third, withheld) => {
+      const bytes = await printedPdf([`Calorifuge en coquilles.\n${ENDS_ON_A_NUMBER}`, second, third]);
+      const admission = await readPages(bytes, [1, 3]);
+      expect(admission).toMatchObject({ withheld, unreadPages: 0 });
+      expect(attachedText(admission.reference!).split("\n").includes(ENDS_ON_A_NUMBER)).toBe(withheld === 0);
+      expect(attachedText(admission.reference!)).not.toContain(second);
+    });
+
+    // The selection's order is not the document's: page 1 retained after page 2 still meets page 2.
+    it("reads the page that follows a retained page by its number, whatever the selection's order", async () => {
+      const bytes = await printedPdf([`Calorifuge en coquilles.\n${ENDS_ON_A_NUMBER}`, "m en vide sanitaire.", "Pose en apparent."]);
+      const admission = await readPages(bytes, [2, 1]);
+      expect(attachedText(admission.reference!)).toBe("m en vide sanitaire.\nCalorifuge en coquilles.");
+      expect(admission).toMatchObject({ withheld: 1, unreadPages: 0 });
+    });
+
+    it("withholds the percentage that opens a retained page when the page before it ends on an allowance", async () => {
+      const bytes = await printedPdf(["Calorifuge en coquilles.\nPrévoir une surlongueur de", "10 % pour les coupes.\nPose sur colliers."]);
+      const admission = await readPages(bytes, [2]);
+      expect(attachedText(admission.reference!)).toBe("Pose sur colliers.");
+      expect(admission).toMatchObject({ withheld: 1, unreadPages: 0 });
+    });
+
+    // What the page before holds is unknown: its last line may be the allowance's word. It is no retained page to count.
+    it.each([
+      ["could not be read", [{ ...pageRead(1, ""), failed: true }]],
+      ["was not read before the delay", []],
+      ["was cut on its last line", [{ ...pageRead(1, "Calorifuge en coquilles.\nPrévoir une surlong"), textTruncated: true }]],
+    ])("withholds the percentage that opens a retained page when the page before it %s", async (_case, before) => {
+      vi.mocked(renderPdfPages).mockResolvedValueOnce({ status: "partial", timedOut: true, durationMs: 5,
+        pages: [pageRead(2, "10 % pour les coupes.\nPose sur colliers."), ...before] } as never);
+      const admission = await readPages(await pdfBytes(), [2]);
+      expect(attachedText(admission.reference!)).toBe("Pose sur colliers.");
+      expect(admission).toMatchObject({ withheld: 1, unreadPages: 0 });
+    });
+
+    // What the next page holds is unknown: its first line may be the unit. It is no retained page to count.
+    it.each([
+      ["could not be read", [{ ...pageRead(2, ""), failed: true }]],
+      ["was not read before the delay", []],
+      ["has no line with content", [pageRead(2, " \n \n")]],
+      ["was cut on its only line", [{ ...pageRead(2, "m en vide sanit"), textTruncated: true }]],
+    ])("withholds the last line of a retained page, which ends on a number, when the next page %s", async (_case, beyond) => {
+      vi.mocked(renderPdfPages).mockResolvedValueOnce({ status: "partial", timedOut: true, durationMs: 5,
+        pages: [pageRead(1, `Calorifuge en coquilles.\n${ENDS_ON_A_NUMBER}`), ...beyond] } as never);
+      const admission = await readPages(await pdfBytes(), [1]);
+      expect(attachedText(admission.reference!)).toBe("Calorifuge en coquilles.");
+      expect(admission).toMatchObject({ withheld: 1, unreadPages: 0 });
+    });
+
+    it("transmits the last line of the last page of the document, which nothing follows", async () => {
+      const bytes = await printedPdf(["m en vide sanitaire.", `Calorifuge en coquilles.\n${ENDS_ON_A_NUMBER}`]);
+      const admission = await readPages(bytes, [2, 1]);
+      expect(attachedText(admission.reference!).split("\n")).toContain(ENDS_ON_A_NUMBER);
+      expect(admission).toMatchObject({ withheld: 0, unreadPages: 0 });
+    });
+  });
+
   // A line break between an allowance and its percentage, as a PDF and a plain text both print it: neither line is
   // transmitted, since « 10 % » alone would read as a characteristic.
   it.each([

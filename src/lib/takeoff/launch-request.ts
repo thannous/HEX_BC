@@ -152,15 +152,17 @@ export type TakeoffLaunchManifest = {
      * Retained in the dossier but not attached: no stored copy to read, a stored object that is not this piece's in this
      * affaire, a format the analysis does not read, content the worker cannot read (a corrupt or protected PDF, an invalid
      * workbook), past the bounds of the references, or a CCTP the reading rule attaches nothing of (M653-02: no
-     * readable text, or no passage of prescription).
+     * readable text, or no passage of prescription). A member's command keeps such a CCTP among its `references`, as its
+     * member confirmed it, and names it from its confirmation's reading (the snapshot's `reference_coverage`): its worker
+     * reads it again within its own time, so a CCTP the confirmation ran out of time to read may yet be attached.
      */
     references_omitted: Array<{ id: string; name: string;
       reason: "unreadable" | "outside_affaire" | "unsupported_format" | "invalid" | "limit" | "no_text" | "no_prescription" }>;
     /**
      * Attached, less the passages the reading rule withheld (M653-02: a planned quantity, a price, a lump sum) and the
      * pages whose text was not read whole (`unread_pages`: not read in the time allowed, unreadable, or cut at a bound):
-     * how many, never their text. Absent from a manifest sealed before the rule, and from a member's command, whose
-     * confirmation does not keep the count.
+     * how many, never their text. Absent from a manifest sealed before the rule, and from a member's command whose
+     * confirmation was sealed before it recorded them (the snapshot's `reference_coverage`).
      */
     references_withheld?: Array<{ id: string; name: string; passages: number; unread_pages?: number }>;
   };
