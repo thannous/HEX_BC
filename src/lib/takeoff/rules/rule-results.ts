@@ -8,7 +8,7 @@ import { ZONE_COVERAGE_VERSION, ZONE_OVERLAP_VERSION } from "@/lib/takeoff/rules
 // recorded per line. A rule versioned by a plain number here bumps it here when what it requires changes:
 // scale_dimension (scaleDimension, evaluate.ts), non_observable (nonObservable, evaluate.ts) and plan_revision
 // (zone-overlap-rule.ts, its warning in plan-revisions.ts). The other entries take named constants from the modules
-// that hold their thresholds or reference tables (network-diameters.ts, zone-overlap.ts, registration.ts, rooms.ts).
+// that hold these versions (network-diameters.ts, zone-overlap.ts, registration.ts, rooms.ts).
 
 export const TAKEOFF_RULE_VERSIONS: Record<TakeoffRuleId, number> = {
   dn_network: NETWORK_DIAMETER_TABLE_VERSION,
