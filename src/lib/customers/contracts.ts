@@ -14,6 +14,8 @@ export const CUSTOMER_CONTACT_NAME_MAX = 120;
 export const CUSTOMER_CONTACT_JOB_TITLE_MAX = 120;
 export const CUSTOMER_CONTACT_PHONE_MAX = 40;
 export const CUSTOMER_CONTACT_EMAIL_MAX = 254;
+/** Une adresse e-mail telle qu'une fiche l'accepte : un « @ » entre un nom et un domaine à point, sans espace. */
+export const CUSTOMER_CONTACT_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const CUSTOMER_SEARCH_LIMIT = 20;
 export const CUSTOMER_SEARCH_QUERY_MAX = 200;
 
@@ -116,7 +118,7 @@ export const saveCustomerContactSchema = z.object({
   jobTitle: optionalText(CUSTOMER_CONTACT_JOB_TITLE_MAX, `Fonction : ${CUSTOMER_CONTACT_JOB_TITLE_MAX} caractères au plus.`),
   phone: optionalText(CUSTOMER_CONTACT_PHONE_MAX, `Téléphone : ${CUSTOMER_CONTACT_PHONE_MAX} caractères au plus.`),
   email: optionalText(CUSTOMER_CONTACT_EMAIL_MAX, `E-mail : ${CUSTOMER_CONTACT_EMAIL_MAX} caractères au plus.`)
-    .refine((value) => value === null || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), "Adresse e-mail invalide."),
+    .refine((value) => value === null || CUSTOMER_CONTACT_EMAIL_PATTERN.test(value), "Adresse e-mail invalide."),
 }).strict();
 
 export const removeCustomerContactSchema = z.object({ contactId: uuid("Interlocuteur invalide.") }).strict();

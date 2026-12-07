@@ -45,6 +45,18 @@ function toAffaireContact(contact: CustomerContact): AffaireCustomerContact {
   };
 }
 
+/**
+ * A fiche seen in this edit, and whether it is whole: the search, the read, the creation and « Fiche client » give all
+ * its interlocutors; the affaire alone knows only its name and its chosen interlocutor.
+ */
+type SeenFiche = { customer: Customer; whole: boolean };
+
+/** Keeps a fiche seen; one known whole stays whole until a whole one replaces it. */
+function remember(seen: Map<string, SeenFiche>, entry: Customer, whole: boolean) {
+  if (!whole && seen.get(entry.id)?.whole) return;
+  seen.set(entry.id, { customer: entry, whole });
+}
+
 /** The fiche as the affaire knows it before it is read: its name and, if chosen, its interlocutor. */
 function knownCustomer(value: AffaireCustomerSelection): Customer | null {
   if (!value.customerId) return null;
@@ -77,7 +89,8 @@ function selectionOf(customer: Customer, contactId: string | null): AffaireCusto
  *
  * Nothing changes the client without a choice or an edit: with a fiche, a text typed then left, or Escape, puts the
  * fiche back (switching to a name without fiche starts by emptying the field, and Escape then brings the fiche back with
- * its interlocutor); without one, leaving keeps the text typed as the name, and Escape puts back the name it had.
+ * its interlocutor, even when the search no longer lists it); without one, leaving keeps the text typed as the name, and
+ * Escape puts back the name it had. A fiche's id is never taken for a name.
  */
 export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
   value: AffaireCustomerSelection;
@@ -102,12 +115,24 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
   latest.current = { value, onChange };
   const searchRun = useRef(0);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The fiche last chosen and its interlocutor: emptying the field then Escape brings both back.
-  const lastLinked = useRef<{ customerId: string; customerContactId: string | null } | null>(
-    value.customerId ? { customerId: value.customerId, customerContactId: value.customerContactId } : null);
+  const initial = knownCustomer(value);
+  // Every fiche this edit has seen, by id. An option's value is a fiche's id: it names the fiche it was seen with, even
+  // once a later search no longer lists it (UI SDK puts back the value an Escape restores, a list ago or more).
+  const seen = useRef(new Map<string, SeenFiche>(initial ? [[initial.id, { customer: initial, whole: false }]] : []));
+  // The fiche last chosen, whole as last read, and its interlocutor: emptying the field then Escape brings both back.
+  const lastLinked = useRef<{ customer: Customer; contactId: string | null } | null>(
+    initial ? { customer: initial, contactId: value.customerContactId } : null);
   useEffect(() => {
-    if (value.customerId) lastLinked.current = { customerId: value.customerId, customerContactId: value.customerContactId };
-  }, [value.customerId, value.customerContactId]);
+    if (customer && value.customerId === customer.id) lastLinked.current = { customer, contactId: value.customerContactId };
+  }, [customer, value.customerId, value.customerContactId]);
+
+  /** The fiche an option's value names: as last read whole, else the one last chosen as the affaire knew it; else none. */
+  const ficheOf = (id: string): SeenFiche | null => {
+    const entry = seen.current.get(id) ?? null;
+    if (entry?.whole) return entry;
+    const linked = lastLinked.current;
+    return linked?.customer.id === id ? { customer: linked.customer, whole: false } : entry;
+  };
 
   const search = (query: string, delay = SEARCH_DELAY_MS) => {
     if (searchTimer.current) clearTimeout(searchTimer.current);
@@ -118,6 +143,7 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
         .then((result) => {
           if (run !== searchRun.current) return;
           if (result.ok) {
+            for (const entry of result.value) remember(seen.current, entry, true);
             setResults(result.value);
             setSearchError(null);
           } else setSearchError(result.message);
@@ -135,6 +161,8 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
   const readFiche = (customerId: string) => {
     setReadError(null);
     void getCustomerAction({ customerId }).then((result) => {
+      // Read whole, the fiche comes back whole if the field emptied in the meantime brings it back.
+      if (result.ok) remember(seen.current, result.value, true);
       const current = latest.current.value;
       if (current.customerId !== customerId) return;
       if (!result.ok) {
@@ -174,19 +202,21 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
     [known],
   );
 
-  /** A fiche of the list or just created is read whole: the search and the creation answer its interlocutors. */
-  const choose = (next: Customer | null, freeName = "") => {
+  /** A fiche whole is read already; one the affaire alone knew (put back before its read answered) is read now. */
+  const choose = (next: SeenFiche | null, freeName = "") => {
     setError(null);
     setReadError(null);
-    setCustomer(next);
+    setCustomer(next?.customer ?? null);
     if (!next) {
       onChange({ clientName: freeName, customerId: null, customerContactId: null, customerContact: null }, "user");
       return;
     }
-    setReadId(next.id);
+    const { customer: fiche, whole } = next;
+    if (whole) setReadId(fiche.id);
+    else readFiche(fiche.id);
     // The same fiche keeps its interlocutor, also when it comes back after the field was emptied; another starts without.
-    const kept = lastLinked.current?.customerId === next.id ? lastLinked.current.customerContactId : null;
-    onChange(selectionOf(next, kept), "user");
+    const kept = lastLinked.current?.customer.id === fiche.id ? lastLinked.current.contactId : null;
+    onChange(selectionOf(fiche, kept), "user");
   };
 
   const create = async (name: string) => {
@@ -198,8 +228,9 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
         setError(result.message);
         return;
       }
+      remember(seen.current, result.value, true);
       setResults((current) => [result.value, ...current.filter((entry) => entry.id !== result.value.id)]);
-      choose(result.value);
+      choose({ customer: result.value, whole: true });
     } catch {
       setError("La création de la fiche client a échoué. Réessayez.");
     } finally {
@@ -210,6 +241,7 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
   /** The fiche as the dialog saved it: its name and its interlocutors, the chosen one kept while it is still there. */
   const applyCustomer = (next: Customer) => {
     if (customer && customer.id === next.id && customer.name !== next.name) setRenames((count) => count + 1);
+    remember(seen.current, next, true);
     setCustomer(next);
     setResults((current) => current.map((entry) => (entry.id === next.id ? next : entry)));
     const current = latest.current.value;
@@ -251,9 +283,15 @@ export function AffaireCustomerField({ value, onChange, inputId }: Readonly<{
           // the field emptied, changes it.
           allowCustomValue={!value.customerId}
           onValueChange={(next) => {
-            const fiche = known.get(next);
+            if (next === "") {
+              choose(null);
+              return;
+            }
+            // An option's value is a fiche's id, never a client's name: a value is a fiche when it names one seen in this
+            // edit, else a name typed, and only where a name is allowed (no fiche chosen).
+            const fiche = ficheOf(next);
             if (fiche) choose(fiche);
-            else choose(null, next);
+            else if (!value.customerId) choose(null, next);
           }}
           onQueryChange={(query) => search(query)}
           onCreate={(name) => void create(name)}

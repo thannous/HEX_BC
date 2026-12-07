@@ -3,6 +3,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
+  CUSTOMER_CONTACT_EMAIL_MAX,
+  CUSTOMER_CONTACT_EMAIL_PATTERN,
   CUSTOMER_SEARCH_LIMIT,
   normalizedCustomerName,
   type AffaireCustomerContact,
@@ -10,8 +12,6 @@ import {
   type CustomerContact,
   type SavedCustomerContact,
 } from "@/lib/customers/contracts";
-import { parseClientContractSnapshot } from "@/lib/estimates/offer-contract";
-import { parseClientContract2Snapshot } from "@/lib/estimates/offer-contract-v2-parser";
 import type { Database } from "@/types/database";
 
 /**
@@ -219,31 +219,58 @@ export async function readAffaireContactEmail(scope: CustomerScope, projectId: s
     const { data, error } = await scope.supabase.from("estimate_projects")
       .select(`id, ${AFFAIRE_CUSTOMER_CONTACT_EMBED}`)
       .eq("tenant_id", scope.tenantId).eq("id", projectId).maybeSingle();
-    if (error || !data) return null;
+    if (error) {
+      logRecipientReadFailure("affaire_contact", error);
+      return null;
+    }
+    if (!data) return null;
     const row = data as unknown as { customer_contact?: AffaireCustomerContactRow | AffaireCustomerContactRow[] | null };
     return toAffaireCustomerContact(row.customer_contact)?.email?.trim() || null;
-  } catch {
+  } catch (error) {
+    logRecipientReadFailure("affaire_contact", error);
+    return null;
+  }
+}
+
+/** Les contrats client dont la copie émise porte `project.clientContact` (TI-768), au même chemin. */
+const ISSUED_CONTRACT_VERSIONS: ReadonlySet<number> = new Set([1, 2]);
+
+/**
+ * L'e-mail de l'interlocuteur figé dans la copie émise d'une version (contrat client, `project.clientContact`), lu dans
+ * l'entreprise : une modification ultérieure de la fiche ne le change pas. Seul ce champ de la copie est lu (chemin JSON
+ * de PostgREST), pas la copie entière : il propose un destinataire, que l'envoi vérifie. Null sans interlocuteur figé,
+ * sans e-mail, sans copie, d'un contrat qui n'en porte pas, ou si la lecture échoue.
+ */
+export async function readIssuedOfferContactEmail(scope: CustomerScope, versionId: string): Promise<string | null> {
+  try {
+    const { data, error } = await scope.supabase.from("estimate_documents")
+      .select("client_contract_version, contact_email:client_contract_snapshot->project->clientContact->>email")
+      .eq("tenant_id", scope.tenantId).eq("version_id", versionId).maybeSingle();
+    if (error) {
+      logRecipientReadFailure("issued_offer_contact", error);
+      return null;
+    }
+    if (!data || data.client_contract_version === null || !ISSUED_CONTRACT_VERSIONS.has(data.client_contract_version)) return null;
+    // Read without the copy's parser: only a text shaped as an e-mail is proposed.
+    const email = typeof data.contact_email === "string" ? data.contact_email.trim() : "";
+    return email.length <= CUSTOMER_CONTACT_EMAIL_MAX && CUSTOMER_CONTACT_EMAIL_PATTERN.test(email) ? email : null;
+  } catch (error) {
+    logRecipientReadFailure("issued_offer_contact", error);
     return null;
   }
 }
 
 /**
- * L'e-mail de l'interlocuteur figé dans la copie émise d'une version (contrat client, `project.clientContact`), lu dans
- * l'entreprise : une modification ultérieure de la fiche ne le change pas. Null sans interlocuteur figé, sans e-mail,
- * sans copie, ou si la copie ne se lit pas.
+ * Une ligne de journal pour une lecture du destinataire proposé qui échoue (`read` : laquelle) : le nom et le code de
+ * l'erreur seulement, jamais son message ni l'objet brut, qui peuvent citer une valeur lue (un e-mail, un nom).
  */
-export async function readIssuedOfferContactEmail(scope: CustomerScope, versionId: string): Promise<string | null> {
-  try {
-    const { data, error } = await scope.supabase.from("estimate_documents")
-      .select("client_contract_version, client_contract_snapshot")
-      .eq("tenant_id", scope.tenantId).eq("version_id", versionId).maybeSingle();
-    if (error || !data) return null;
-    const contract = data.client_contract_version === 2 ? parseClientContract2Snapshot(data.client_contract_snapshot)
-      : data.client_contract_version === 1 ? parseClientContractSnapshot(data.client_contract_snapshot) : null;
-    return contract?.project.clientContact?.email?.trim() || null;
-  } catch {
-    return null;
-  }
+export function logRecipientReadFailure(read: string, error: unknown): void {
+  const { name, code } = (typeof error === "object" && error !== null ? error : {}) as { name?: unknown; code?: unknown };
+  console.warn("customer_recipient_read_failed", {
+    read,
+    name: typeof name === "string" && /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name) ? name : "Error",
+    ...(typeof code === "string" && /^[A-Z0-9_]{1,64}$/.test(code) ? { code } : {}),
+  });
 }
 
 /**

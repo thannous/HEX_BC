@@ -38,7 +38,8 @@ type ComboboxProps = {
   defaultInputValue?: string
   /**
    * A text that no option bears stays the value (a name without its record): Enter, or leaving the field, keeps what
-   * was typed instead of putting back the selection, and the field shows it; Escape puts back the value as it was.
+   * was typed instead of putting back the selection, and the field shows it; Escape (in the field or the list) and
+   * Alt+ArrowUp put back the value as it was.
    * While such a text is the value, the list offers to create it (with `onCreate`). The value is then the text itself:
    * tell it from an option's value.
    */
@@ -202,6 +203,10 @@ function Combobox({
         // A text kept as the value opens as one being typed (the list shows what bears it, and offers its creation),
         // unless typing is what opens it.
         if (open && customValue && !query && details.reason !== "input-change") controller.setQuery(customValue)
+        // UI SDK keeps a typed text as the value whenever the list closes, its Escape-like closes included (Escape in
+        // the field or in the list, Alt+ArrowUp). Those are a way out, not a choice: with the text emptied first, the
+        // list closes as after an erasure, which puts the value back. UI SDK calls this before it settles the text.
+        if (!open && details.reason === "escape-key" && allowCustomValue) controller.setQuery("")
       }}
       itemToLabel={(itemValue) => getOption(itemValue)?.label ?? (allowCustomValue ? itemValue : "")}
       filter={(item, text) => {
@@ -219,16 +224,7 @@ function Combobox({
       required={required}
       disabled={disabled}
     >
-      <div
-        data-slot="combobox"
-        className={cn("relative w-full min-w-0", className)}
-        onKeyDownCapture={(event) => {
-          // UI SDK keeps a typed text as the value whenever the list closes, Escape included. Escape is a way out, not
-          // a choice: with the text emptied first, the list closes as after an erasure, which puts the value back. Its
-          // layer closes the list on the document's keydown, after this field's own handlers.
-          if (event.key === "Escape" && allowCustomValue && controller.isOpen()) controller.setQuery("")
-        }}
-      >
+      <div data-slot="combobox" className={cn("relative w-full min-w-0", className)}>
         <ComboboxPrimitive.ComboboxInput
           id={id}
           placeholder={placeholder}

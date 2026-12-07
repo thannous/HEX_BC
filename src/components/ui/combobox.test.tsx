@@ -1,7 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Combobox } from "@/components/ui/combobox";
 
 const OPTIONS = [{ value: "alpha", label: "Négoce Alpha" }, { value: "beta", label: "Comptoir Bêta" }];
@@ -88,4 +88,66 @@ it("puts back the value when a text typed is dismissed with Escape, even when it
 
   expect(field).toHaveValue("Quincaillerie Delta");
   expect(changes.at(-1)).toBe("Quincaillerie Delta");
+});
+
+describe("every close UI SDK counts as Escape puts the value back, even when it allows a text", () => {
+  function Field({ onValueChange }: { onValueChange: (value: string) => void }) {
+    const [value, setValue] = useState("Quincaillerie Delta");
+    return <Combobox aria-label="Fournisseur" options={OPTIONS} allowCustomValue value={value}
+      onValueChange={(next) => { onValueChange(next); setValue(next); }} />;
+  }
+
+  it("Alt+ArrowUp in the field", async () => {
+    const user = userEvent.setup();
+    const changes: string[] = [];
+    render(<Field onValueChange={(next) => changes.push(next)} />);
+    const field = screen.getByRole("combobox", { name: "Fournisseur" });
+
+    await user.type(field, "{Control>}a{/Control}Dépôt Gamma");
+    expect(await screen.findByRole("listbox")).toBeVisible();
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(field).toHaveValue("Quincaillerie Delta");
+    expect(changes).toEqual([]);
+  });
+
+  it("Escape with the focus in the list", async () => {
+    const user = userEvent.setup();
+    const changes: string[] = [];
+    render(<Field onValueChange={(next) => changes.push(next)} />);
+    const field = screen.getByRole("combobox", { name: "Fournisseur" });
+
+    await user.type(field, "{Control>}a{/Control}Co");
+    const option = await screen.findByRole("option", { name: "Comptoir Bêta" });
+    // As after a screen reader's tap, which moves the real focus into the list (UI SDK then makes its items focusable).
+    option.tabIndex = -1;
+    act(() => option.focus());
+    expect(option).toHaveFocus();
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(field).toHaveValue("Quincaillerie Delta");
+    expect(changes).toEqual([]);
+  });
+});
+
+it("changes nothing on Escape or Alt+ArrowUp for a field that allows no text: the selection comes back, the query is the user's", async () => {
+  const user = userEvent.setup();
+  const changes: string[] = [];
+  const queries: string[] = [];
+  render(<Combobox aria-label="Fournisseur" options={OPTIONS} defaultValue="alpha"
+    onValueChange={(next) => changes.push(next)} onQueryChange={(text) => queries.push(text)} />);
+  const field = screen.getByRole("combobox", { name: "Fournisseur" });
+
+  await user.type(field, "{Control>}a{/Control}Co");
+  await user.keyboard("{Escape}");
+  expect(field).toHaveValue("Négoce Alpha");
+
+  await user.type(field, "{Control>}a{/Control}Co");
+  await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+  expect(field).toHaveValue("Négoce Alpha");
+
+  expect(changes).toEqual([]);
+  expect(queries).toEqual(["C", "Co", "C", "Co"]);
 });

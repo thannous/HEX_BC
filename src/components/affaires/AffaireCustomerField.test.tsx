@@ -1,8 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Customer, CustomerContact } from "@/lib/customers/contracts";
+import { CUSTOMER_SEARCH_LIMIT, type Customer, type CustomerContact } from "@/lib/customers/contracts";
 
 const actions = vi.hoisted(() => ({
   search: vi.fn(),
@@ -453,6 +453,181 @@ describe("what leaves the « Client » field unchanged", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(within(contactField()).getAllByRole("option").map((option) => option.textContent))
       .toEqual(["Aucun", "Léa Fictive — Conductrice de travaux", "Marc Fictif"]);
+  });
+});
+
+describe("a fiche emptied then dismissed, with a search that filters as the server does", () => {
+  const MARTIN: Customer = { id: "00000000-0000-4000-8000-0000000000b2", name: "Martin Fictif", contacts: [] };
+  // Twenty fiches whose names come before « Ateliers Fictifs »: the first page of an empty search leaves it out.
+  const AGENCES: Customer[] = Array.from({ length: 20 }, (_, index) => ({
+    id: `00000000-0000-4000-8000-0000000001${String(index).padStart(2, "0")}`,
+    name: `Agence Fictive ${String(index + 1).padStart(2, "0")}`, contacts: [],
+  }));
+  let fiches: Customer[];
+  let read: (() => void) | null;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    read = null;
+    fiches = [structuredClone(ATELIERS), structuredClone(DURAND), structuredClone(MARTIN)];
+    // Like `searchCustomers`: the names that hold the query, whatever the case and spaces, by name, 20 at most.
+    actions.search.mockImplementation(({ query }: { query: string }) => {
+      const needle = query.replace(/\s+/g, "").toLowerCase();
+      return ok(fiches.filter((fiche) => fiche.name.replace(/\s+/g, "").toLowerCase().includes(needle))
+        .sort((a, b) => a.name.localeCompare(b.name)).slice(0, CUSTOMER_SEARCH_LIMIT));
+    });
+    actions.get.mockImplementation(({ customerId }: { customerId: string }) => ok(fiches.find((fiche) => fiche.id === customerId)!));
+    actions.update.mockImplementation((input: Parameters<typeof savedAs>[0]) => ok(savedAs(input, fiches)));
+  });
+
+  const contactField = () => screen.getByRole("combobox", { name: "Interlocuteur du devis" });
+
+  /** Waits for the search of `query` to be asked and answered: the list then holds only what it found. */
+  async function searched(query: string) {
+    await waitFor(() => expect(actions.search).toHaveBeenLastCalledWith({ query }));
+    await act(async () => {
+      await actions.search.mock.results.at(-1)?.value;
+    });
+  }
+
+  /** Saves the form and returns what it sent. */
+  async function save(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await waitFor(() => expect(actions.update).toHaveBeenCalledTimes(1));
+    return actions.update.mock.calls[0]?.[0] as Record<string, unknown>;
+  }
+
+  /** The fiche and its interlocutor as they were, nothing of the link sent, and no fiche id taken for a name. */
+  async function expectLinkKept(user: ReturnType<typeof userEvent.setup>, client: HTMLElement) {
+    expect(client).toHaveValue("Ateliers Fictifs");
+    expect(contactField()).toHaveValue(LEA.id);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Fiche client" })).toBeEnabled());
+    const sent = await save(user);
+    expect(sent).not.toHaveProperty("customerId");
+    expect(sent).not.toHaveProperty("customerContactId");
+    expect(JSON.stringify(sent)).not.toContain(FICHE_ID);
+    expect(fact("Client")).toBe("Ateliers Fictifs");
+  }
+
+  it("brings the fiche and its interlocutor back on Escape after a search that does not find it", async () => {
+    const user = userEvent.setup();
+    renderFiche(LINKED);
+    const client = await openForm(user);
+
+    await user.clear(client);
+    await user.type(client, "Mar");
+    await searched("Mar");
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Martin Fictif", "Créer la fiche « Mar »"]);
+    await user.keyboard("{Escape}");
+
+    await expectLinkKept(user, client);
+  });
+
+  it("brings the fiche back on Escape when it is not among the first fiches of an empty search", async () => {
+    const user = userEvent.setup();
+    fiches.push(...structuredClone(AGENCES));
+    renderFiche(LINKED);
+    const client = await openForm(user);
+
+    await user.clear(client);
+    await searched("");
+    expect(screen.getAllByRole("option")).toHaveLength(CUSTOMER_SEARCH_LIMIT);
+    expect(screen.queryByRole("option", { name: "Ateliers Fictifs" })).toBeNull();
+    await user.keyboard("{Escape}");
+
+    await expectLinkKept(user, client);
+  });
+
+  it("brings the fiche back on Alt+ArrowUp, which closes the list as Escape does", async () => {
+    const user = userEvent.setup();
+    renderFiche(LINKED);
+    const client = await openForm(user);
+
+    await user.clear(client);
+    await user.type(client, "Mar");
+    await searched("Mar");
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+
+    await expectLinkKept(user, client);
+  });
+
+  it("brings back a fiche chosen in this edit, without the interlocutor of the one it replaced", async () => {
+    const user = userEvent.setup();
+    renderFiche(LINKED);
+    const client = await openForm(user);
+
+    await user.clear(client);
+    await user.type(client, "Dur");
+    await searched("Dur");
+    await user.click(screen.getByRole("option", { name: "Durand Fictif SA" }));
+    await user.clear(client);
+    await user.type(client, "Mar");
+    await searched("Mar");
+    await user.keyboard("{Escape}");
+
+    expect(client).toHaveValue("Durand Fictif SA");
+    expect(contactField()).toHaveValue("");
+    const sent = await save(user);
+    expect(sent).toMatchObject({ clientName: "Durand Fictif SA", customerId: OTHER_ID, customerContactId: null });
+  });
+
+  it("brings back a fiche emptied before it was read, then reads it", async () => {
+    const user = userEvent.setup();
+    actions.get.mockImplementationOnce(({ customerId }: { customerId: string }) => new Promise((resolve) => {
+      read = () => resolve({ ok: true, value: fiches.find((fiche) => fiche.id === customerId)! });
+    }));
+    renderFiche(LINKED);
+    const client = await openForm(user);
+
+    await user.clear(client);
+    await user.type(client, "Mar");
+    await searched("Mar");
+    act(() => read?.());
+    await user.keyboard("{Escape}");
+
+    expect(client).toHaveValue("Ateliers Fictifs");
+    expect(contactField()).toHaveValue(LEA.id);
+    await waitFor(() => expect(within(contactField()).getAllByRole("option").map((option) => option.textContent))
+      .toEqual(["Aucun", "Léa Fictive — Conductrice de travaux", "Marc Fictif"]));
+    await expectLinkKept(user, client);
+  });
+
+  it("brings back a fiche no search listed, emptied while its read is still pending, and reads it again", async () => {
+    const user = userEvent.setup();
+    fiches.push(...structuredClone(AGENCES));
+    actions.get.mockImplementationOnce(({ customerId }: { customerId: string }) => new Promise((resolve) => {
+      read = () => resolve({ ok: true, value: fiches.find((fiche) => fiche.id === customerId)! });
+    }));
+    renderFiche(LINKED);
+    const client = await openForm(user);
+
+    await user.clear(client);
+    await user.type(client, "Mar");
+    await searched("Mar");
+    await user.keyboard("{Escape}");
+
+    expect(client).toHaveValue("Ateliers Fictifs");
+    expect(contactField()).toHaveValue(LEA.id);
+    await waitFor(() => expect(actions.get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(within(contactField()).getAllByRole("option")).toHaveLength(3));
+    act(() => read?.());
+    await expectLinkKept(user, client);
+  });
+
+  it("keeps a free name typed after the fiche was emptied and left: only Escape brings the fiche back", async () => {
+    const user = userEvent.setup();
+    renderFiche(LINKED);
+    const client = await openForm(user);
+
+    await user.clear(client);
+    await user.type(client, "Mar");
+    await searched("Mar");
+    await user.click(screen.getByLabelText("Référence"));
+
+    expect(client).toHaveValue("Mar");
+    expect(screen.queryByRole("combobox", { name: "Interlocuteur du devis" })).toBeNull();
+    const sent = await save(user);
+    expect(sent).toMatchObject({ clientName: "Mar", customerId: null });
   });
 });
 
