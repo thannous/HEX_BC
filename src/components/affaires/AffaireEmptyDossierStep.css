@@ -3,7 +3,6 @@
 .affaire-empty-dossier-body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-6) var(--space-8); }
 .affaire-empty-dossier-sources { display: flex; flex: 999 1 420px; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .affaire-empty-dossier-steps { flex: 1 1 220px; max-width: 320px; }
-.affaire-empty-dossier-lead { max-width: 60ch; font-size: var(--font-size-sm); line-height: var(--line-height-normal); color: var(--muted-foreground); }
 .affaire-empty-dossier-source { font-size: var(--font-size-md); font-weight: 600; color: var(--foreground); }
 .affaire-empty-dossier-drop { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-6) var(--space-4); border: 1px dashed var(--border-strong); border-radius: var(--radius-control); background: var(--background); text-align: center; cursor: pointer; transition: border-color 120ms ease, background-color 120ms ease; }
 .affaire-empty-dossier-drop:hover, .affaire-empty-dossier-drop[data-active] { border-color: var(--action-primary); }

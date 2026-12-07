@@ -293,7 +293,7 @@ nativeTest("optional dossier documents allow a blank or sparse manual estimate",
     return result.data!;
   };
   await page.app.open(`/dashboard/affaires/${projectId}`);
-  await expect(page.getByText("Aucune pièce n’est obligatoire. Démarrez sur une page blanche ou ajoutez les documents disponibles pour préparer le brief.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ajoutez le dossier de consultation", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Continuer en manuel", exact: true }).click();
   await expect(page.browser).toHaveURL(new RegExp(`/dashboard/estimates/${versionId}/edit`));
   await expect(page.getByTestId("estimate-editor-add-root-section-button")).toBeEnabled();
