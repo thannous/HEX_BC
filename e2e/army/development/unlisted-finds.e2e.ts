@@ -155,6 +155,36 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await expect(block).toContainText("Ouvrages vus sur le plan, hors liste (2)");
       await expect(block).toContainText(changed[2].designation);
 
+      await ui.browser.setViewport({ width: 1440, height: 844 });
+      await ui.app.open(`/dashboard/affaires/${project}/takeoff/${next.id}/review`);
+      await waitForHydration(ui.browser);
+      await button("Ouvrages repérés").click();
+      const workshopFinds = ui.screen.getByRole("region", "Ouvrages repérés", { exact: true });
+      const allFinds = workshopFinds.getByRole("checkbox", "Tout sélectionner", { exact: true });
+      const newFind = workshopFinds.getByRole("checkbox", /Registre circulaire/);
+      await expect(workshopFinds.getByRole("checkbox")).toHaveCount(3);
+      await newFind.check();
+      expect(await ui.browser.evaluate(() => Array.from(document.querySelectorAll("label"))
+        .some(label => label.textContent?.trim() === "Tout sélectionner" && (label.control as HTMLInputElement | null)?.indeterminate),
+      )).toBe(true);
+      await allFinds.check();
+      await expect(workshopFinds.getByRole("button", "Ajouter et mesurer (2)", { exact: true })).toBeEnabled();
+      await allFinds.uncheck();
+      await expect(workshopFinds.getByRole("button", "Ajouter et mesurer la sélection", { exact: true })).toBeDisabled();
+      await allFinds.check();
+      await button("Ajouter et mesurer (2)").click();
+      const grouped = ui.screen.getByRole("dialog", "Ajouter et mesurer", { exact: true });
+      for (const designation of [changed[2].designation, "Registre circulaire"]) {
+        await grouped.getByRole("group", designation, { exact: true }).getByLabel("Unité", { exact: true }).fill("u");
+      }
+      await grouped.getByRole("button", "Ajouter les 2 postes", { exact: true }).click();
+      await expect(ui.screen.getByTestId("poste-remeasure-reading")).toContainText("Lecture de 2 postes sur 1 plan");
+      const workshopDecisions = await dossier.setup.from("takeoff_find_decisions").select("item_id").eq("job_id", next.id);
+      expect(workshopDecisions.error).toBeNull();
+      expect(workshopDecisions.data?.filter(decision => decision.item_id)).toHaveLength(2);
+      expect(await readOwnedPlanJobs(project)).toHaveLength(3);
+      await button("Annuler").click();
+
       const pieceDossier = await seedPlanDossier(ui, owner, [{ name: "piece-du-dossier.pdf", pages: 2, dossierPiece: true }]);
       const [piecePlan] = pieceDossier.plans;
       const piece = piecePlan.piece!;
