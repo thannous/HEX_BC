@@ -39,6 +39,7 @@ import { itemReviewStaleLines, sendItemReviewCommand } from "@/lib/takeoff/item-
 import { ITEM_REVIEW_COMMAND_VERSION, type ItemReviewCommand, type ItemReviewResult } from "@/lib/takeoff/item-table-contracts";
 import { ITEM_INELIGIBILITY_LABELS } from "@/lib/takeoff/item-table-labels";
 import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
+import { parseEnteredQuantity } from "@/lib/takeoff/quantity-entry";
 import { EntryDialog } from "@/components/takeoff/item-table/EntryDialog";
 import { TAKEOFF_ITEM_UNIT_MAX_LENGTH } from "@/lib/takeoff/types";
 
@@ -65,6 +66,7 @@ type Pending = {
   scopeKey: string;
   value: { quantity: number; unit: string } | null;
   initial: string;
+  preferWholeEntry?: boolean;
   dpgf?: ItemDpgfProposal;
   /** The reason « Écarter » starts with, when one of its own was asked for. */
   reason: ItemSetAsideReason | null;
@@ -113,11 +115,6 @@ export function setAsideInitialReason(prefill: unknown): ItemSetAsideReason | nu
   return ITEM_SET_ASIDE_REASONS.find((reason) => reason === prefill) ?? null;
 }
 
-function parseDecimal(text: string) {
-  const value = Number(text.trim().replace(/\s/g, "").replace(",", "."));
-  return text.trim() && Number.isFinite(value) && value > 0 ? value : null;
-}
-
 function resultNotice(result: ItemReviewResult, done: string): Notice {
   if (result.applied.length) return { tone: "success", text: `Poste ${done}.` };
   const skipped = result.skipped[0];
@@ -134,7 +131,7 @@ function EntryValueDialog({ line, initial, dpgf, proposedBy, focusTitle, onClose
   const unitId = useId();
   const [quantity, setQuantity] = useState(initial);
   const [unit, setUnit] = useState(line.expectedUnit ?? "");
-  const value = parseDecimal(quantity);
+  const value = parseEnteredQuantity(quantity);
   const complete = value !== null && unit.trim() !== "";
   const confirm = () => { if (complete) onConfirm({ quantity: value!, unit: unit.trim() }); };
   return (
@@ -343,11 +340,18 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
     }
     const dpgf = request.gesture === "enter_quantity" ? request.prefill?.dpgf : undefined;
     if (dpgf && !sameItemDpgfProposal(dpgf, itemDpgfProposal(shown.line))) return;
+    const inline = request.gesture === "enter_quantity" ? request.inline : undefined;
+    const inlineQuantity = inline ? parseEnteredQuantity(request.initial ?? "") : null;
+    if (inline && inlineQuantity === null) return;
+    const inlineUnit = inline?.unit?.trim();
+    const value = inlineQuantity !== null && inlineUnit ? { quantity: inlineQuantity, unit: inlineUnit } : null;
+    const wholeEntry = shown.line.wholeEntry ?? (shown.line.entry?.scope === "affaire" ? shown.line.entry : null);
     const initial = dpgf ? String(dpgf.quantity)
       : request.gesture === "enter_quantity" ? entryInitialText(request.initial, request.prefill?.quantity) : request.initial ?? "";
     // A quantity a browser agent gave (the DPGF proposal included), kept by the field: never one the member typed or said.
     const agentQuantity = request.gesture === "enter_quantity" && request.prefill?.fromAgent && initial ? Number(initial) : null;
-    setPending({ gesture: request.gesture, intentKey: newIntent(), key: shown.key, viewerKey, scopeKey, value: null, dpgf, initial,
+    setPending({ gesture: request.gesture, intentKey: newIntent(), key: shown.key, viewerKey, scopeKey, value, dpgf, initial,
+      ...(inline?.whole && wholeEntry?.included ? { preferWholeEntry: true } : {}),
       reason: request.gesture === "set_aside" ? setAsideInitialReason(request.prefill?.reason) : null,
       ...(agentQuantity === null ? {} : { agent: agentQuantity }),
       byTools: request.prefill !== undefined });
@@ -437,6 +441,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
       {active?.gesture === "enter_quantity" && active.value ? (
         <EntryDialog key={active.intentKey} projectId={projectId} viewScope={scope} onRefused={withdrawOnRefusal}
           onClose={close} values={[{ line: active.line, ...active.value }]}
+          preferWholeEntry={active.preferWholeEntry}
           dpgf={active.dpgf} proposedBy={agentQuantityMention(active.line, active.agent, active.dpgf, active.value)}
           onFinished={(result, batch, error) => {
             const uncertain = batch.rows.some(row => row.state === "État inconnu");

@@ -44,6 +44,11 @@ export const quantityEntrySchema = z.object({
 
 export type QuantityEntry = z.infer<typeof quantityEntrySchema>;
 
+export function parseEnteredQuantity(text: string) {
+  const value = Number(text.trim().replace(/\s/g, "").replace(",", "."));
+  return text.trim() && Number.isFinite(value) && value > 0 ? value : null;
+}
+
 /** Why the entry cannot be saved (the database's checks, in its order), or null. */
 export function quantityEntryError(entry: QuantityEntry, equippedSurface = false): string | null {
   const length = noteLength(entry.note ?? "");

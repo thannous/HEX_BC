@@ -28,6 +28,7 @@ const client = vi.hoisted(() => ({
   fetchItemTable: vi.fn(),
   fetchItemLine: vi.fn(),
   fetchItemHistory: vi.fn(),
+  fetchFrozenItemSelection: vi.fn(),
   sendItemReviewCommand: vi.fn(),
 }));
 vi.mock("@/lib/takeoff/item-table-client", async (importOriginal) => ({
@@ -65,6 +66,7 @@ import * as itemClient from "@/lib/takeoff/item-table-client";
 import type { MeasureReview } from "@/lib/takeoff/measure-review-contracts";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
+import { entryPlans } from "@/lib/takeoff/item-entry-choice";
 import type { ItemTableAddress } from "@/lib/takeoff/item-table-query";
 import {
   DETAIL_ITEMS, DETAIL_PLANS, DETAIL_PROJECT, DETAIL_READINGS, ITEMS, JOB_EARLIER, JOB_R1, JOB_RDC, PLAN_R1, PLAN_RDC, detailReadings,
@@ -143,6 +145,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     await settle();
     expect(evidence().getByText(/Deux lavabos, sanitaires étage/)).toBeInTheDocument();
     expect(evidence().queryByRole("group", { name: "Quantité retenue pour ce poste sur ce plan" })).not.toBeInTheDocument();
+    expect(evidence().queryByRole("textbox", { name: "Quantité retenue" })).not.toBeInTheDocument();
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 
@@ -196,6 +199,100 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     expect(client.sendItemReviewCommand).toHaveBeenLastCalledWith(DETAIL_PROJECT, expect.objectContaining({
       gesture: "enter_quantity", scope: { kind: "plan", planKey: PLAN_RDC }, values: [{ item_id: ITEMS.notFound, quantity: 2.5, unit: "u" }],
       entry: { category: "site_survey" } }));
+  });
+
+  it("keeps the plan’s recorded result beside a direct retained entry and requires justification before writing it", async () => {
+    client.sendItemReviewCommand.mockImplementationOnce(async () => {
+      scenario.entries = [{ itemId: ITEMS.notFound, scope: "plan", planKey: PLAN_RDC, quantity: 2.5, unit: "u", category: "site_survey",
+        actorId: JOB_RDC, revision: 1, at: "2026-11-22T08:00:00Z", previous: null, note: null, included: true }];
+      return { outcome: "applied", applied: [{ itemId: ITEMS.notFound, label: "Siphon de sol", answers: 1 }], skipped: [] };
+    });
+    const line = tableOf().page.lines.find(({ itemId }) => itemId === ITEMS.notFound)!;
+    client.fetchFrozenItemSelection.mockResolvedValueOnce({ items: [{ itemId: line.itemId, target: line.targets, entryPlans: entryPlans(line),
+      eligible: ["enter_quantity"], wholeEntry: null }] });
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
+    await settle();
+    const quantities = within(evidence().getByRole("form", { name: "Quantités du poste sur ce plan" }));
+    expect(quantities.getByText("Mesuré sur plan")).toBeVisible();
+    expect(quantities.getByText("Non trouvé")).toBeVisible();
+    const retained = quantities.getByRole("textbox", { name: "Quantité retenue" });
+    const next = quantities.getByRole("button", { name: "Continuer" });
+    expect(retained).toBeRequired();
+    fireEvent.change(retained, { target: { value: "0" } });
+    fireEvent.click(next);
+    expect(quantities.getByRole("alert")).toHaveTextContent("Saisissez une quantité positive.");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.change(retained, { target: { value: "2,5" } });
+    expect(quantities.getByText("Non trouvé")).toBeVisible();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+    fireEvent.click(next);
+
+    await screen.findByRole("dialog", { name: "Enregistrer les quantités saisies" });
+    expect(dialog().getByText("Siphon de sol : 2,5 u")).toBeVisible();
+    await waitFor(() => expect(dialog().getByLabelText("Portée de la saisie")).toHaveValue(PLAN_RDC));
+    expect(dialog().getByLabelText("Ce qui fonde ces quantités")).toHaveValue("");
+    const confirm = dialog().getByRole("button", { name: "Enregistrer" });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+    fireEvent.change(dialog().getByLabelText("Ce qui fonde ces quantités"), { target: { value: "site_survey" } });
+    expect(confirm).toBeEnabled();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+    fireEvent.click(confirm);
+    await settle();
+
+    expect(client.sendItemReviewCommand).toHaveBeenCalledExactlyOnceWith(DETAIL_PROJECT, expect.objectContaining({
+      gesture: "enter_quantity", scope: { kind: "plan", planKey: PLAN_RDC },
+      values: [{ item_id: ITEMS.notFound, quantity: 2.5, unit: "u" }], entry: { category: "site_survey" },
+    }));
+    expect(await screen.findByText("Poste saisi.")).toBeVisible();
+    const updated = within(evidence().getByRole("form", { name: "Quantités du poste sur ce plan" }));
+    expect(updated.getByText("Non trouvé")).toBeVisible();
+    expect(updated.getByRole("textbox", { name: "Quantité retenue" })).toHaveValue("2,5");
+  });
+
+  it("preserves the typed decimal and asks for the unit if the poste has none", async () => {
+    scenario.items = DETAIL_ITEMS.map((item) => item.id === ITEMS.notFound ? { ...item, expectedUnit: null } : item);
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
+    await settle();
+    const quantities = within(evidence().getByRole("form", { name: "Quantités du poste sur ce plan" }));
+    fireEvent.change(quantities.getByRole("textbox", { name: "Quantité retenue" }), { target: { value: "2,5" } });
+    fireEvent.click(quantities.getByRole("button", { name: "Continuer" }));
+
+    await screen.findByRole("dialog", { name: "Saisir une quantité" });
+    expect(dialog().getByRole("textbox", { name: "Quantité" })).toHaveValue("2,5");
+    expect(dialog().getByRole("textbox", { name: "Unité" })).toHaveValue("");
+    expect(dialog().getByRole("button", { name: "Continuer" })).toBeDisabled();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+  });
+
+  it("labels an existing total apart from the selected plan and defaults its replacement to the affaire", async () => {
+    const saved: ItemEntryView = { itemId: ITEMS.notFound, scope: "affaire", planKey: null, quantity: 4, unit: "u", category: "site_survey",
+      actorId: JOB_RDC, revision: 1, at: "2026-11-22T08:00:00Z", previous: null, note: null, included: true };
+    scenario.entries = [saved];
+    const line = tableOf().page.lines.find(({ itemId }) => itemId === ITEMS.notFound)!;
+    client.fetchItemTable.mockImplementation(async (_project: string, address: ItemTableAddress) => {
+      const read = tableOf(address);
+      if (address.scope.kind === "plan") read.page.lines = read.page.lines.map((item) => item.itemId === saved.itemId
+        ? { ...item, retained: line.retained, wholeEntry: { quantity: saved.quantity, unit: saved.unit, included: saved.included } } : item);
+      return read;
+    });
+    client.fetchFrozenItemSelection.mockResolvedValueOnce({ items: [{ itemId: line.itemId, target: line.targets, entryPlans: entryPlans(line),
+      eligible: ["enter_quantity"], wholeEntry: { ...saved, author: "Camille Fictive" } }] });
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
+    await settle();
+    const quantities = within(evidence().getByRole("form", { name: "Quantités du poste", exact: true }));
+    expect(quantities.getByText("Non trouvé")).toBeVisible();
+    const total = quantities.getByRole("textbox", { name: "Total retenu pour toute l’affaire" });
+    expect(total).toHaveValue("4");
+    fireEvent.change(total, { target: { value: "5" } });
+    fireEvent.click(quantities.getByRole("button", { name: "Continuer" }));
+
+    await screen.findByRole("dialog", { name: "Enregistrer les quantités saisies" });
+    await waitFor(() => expect(dialog().getByLabelText("Portée de la saisie")).toHaveValue("affaire"));
+    expect(dialog().getByText(/La saisie en place sera remplacée.+4 u/)).toBeVisible();
+    expect(dialog().getByRole("button", { name: "Remplacer la saisie" })).toBeDisabled();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 
   it("says nothing was applied when the item changed meanwhile, and reads it again", async () => {
@@ -274,21 +371,24 @@ describe("TakeoffItemDetailScreen, the item read again after a decision", () => 
 describe("TakeoffItemDetailScreen, the member's rights", () => {
   it("offers a reader no gesture, by button or by key", async () => {
     scenario = { readings: DETAIL_READINGS, canReview: false };
-    open(ITEMS.homonym, PLAN_R1, JOB_R1);
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
     await settle();
     expect(evidence().getByTestId("poste-detail-read-only").textContent).toContain("un opérateur du métré de l’affaire décide");
     expect(evidence().queryByRole("group", { name: "Décider du poste" })).toBeNull();
+    expect(evidence().queryByRole("textbox", { name: "Quantité retenue" })).toBeNull();
     fireEvent.keyDown(screen.getByRole("listbox", { name: "Postes" }), { key: "v" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 
   it("offers no gesture on a plan already sent to the estimate", async () => {
-    scenario = { readings: detailReadings({ sent: true }), canReview: true };
-    open(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    scenario = { readings: detailReadings().map((reading) => reading.itemId === ITEMS.notFound ? { ...reading, sent: true } : reading),
+      canReview: true };
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
     await settle();
     expect(evidence().getByTestId("poste-detail-sent")).toBeTruthy();
     expect(evidence().queryByRole("group", { name: "Décider du poste" })).toBeNull();
+    expect(evidence().queryByRole("textbox", { name: "Quantité retenue" })).toBeNull();
     expect(evidence().getByText(/Aucune décision ne s’applique à ce poste : plan déjà envoyé au devis/)).toBeTruthy();
   });
 
@@ -420,9 +520,12 @@ describe("TakeoffItemDetailScreen, review of #483", () => {
   });
 
   it("offers no keyboard decision under a historical reading", async () => {
-    open(ITEMS.basin, PLAN_RDC, JOB_EARLIER);
+    open(ITEMS.basin, PLAN_RDC, JOB_EARLIER, `postePlan=${PLAN_RDC}`);
     await settle();
     expect(evidence().getByText(/Lecture antérieure du poste/)).toBeTruthy();
+    expect(evidence().queryByRole("textbox", { name: "Quantité retenue" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "F2" });
+    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.keyDown(screen.getByRole("listbox"), { key: "e" });
     const activeDialog = screen.queryByRole("dialog");
     if (activeDialog) {
@@ -886,6 +989,7 @@ it("keeps F2's uncertain entry and retries the identical command before refreshi
   open(ITEMS.notFound, PLAN_RDC, JOB_RDC);
   await settle();
   fireEvent.keyDown(screen.getByRole("listbox"), { key: "F2" });
+  expect(screen.getByRole("dialog", { name: "Saisir une quantité" })).toBeVisible();
   fireEvent.change(dialog().getByLabelText("Quantité"), { target: { value: "2" } });
   fireEvent.click(dialog().getByRole("button", { name: "Continuer" }));
   fireEvent.change(dialog().getByLabelText("Portée de la saisie"), { target: { value: PLAN_RDC } });
