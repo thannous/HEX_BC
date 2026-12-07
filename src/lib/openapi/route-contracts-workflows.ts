@@ -42,6 +42,7 @@ import {
   countMarksViewSchema,
 } from "@/lib/takeoff/count-marks-contracts";
 import { symbolSearchRequestSchema, symbolSearchResponseSchema } from "@/lib/takeoff/count-marks-symbol-contracts";
+import { planTraceCommandSchema, planTraceEditResultSchema, planTracesViewSchema } from "@/lib/takeoff/plan-traces/api-contracts";
 import {
   priceReuseApplyInputSchema, priceReuseApplySchema, priceReuseArbitrationInputSchema, priceReuseArbitrationSchema,
   priceReusePreviewInputSchema, priceReusePreviewSchema,
@@ -748,6 +749,41 @@ const takeoffOperationsContracts: RouteContract[] = [
     success: [{ status: "200", description: "Les postes de la même lecture qui peuvent recevoir un repère.", schema: {
       schemaName: "ApiTakeoffCountMarkTargetsResponse", schema: z.object({ ok: z.literal(true), data: countMarkTargetsSchema }), io: "output",
     } }],
+  },
+  {
+    id: "get-affaire-takeoff-plan-traces",
+    method: "get",
+    path: "/api/affaires/{projectId}/takeoff/plan-traces",
+    summary: "Lire les tracés à la main d’une copie de plan",
+    description: "Lecteurs de l’affaire, module Métré actif. Chaque page de la copie nommée (identité du plan et empreinte de ses octets) qui porte des tracés : sa géométrie enregistrée, sa révision, l’échelle lue de la page sur ces mêmes octets (null si aucune lecture vectorielle de l’affaire n’est prouvée sur cette copie, ces octets et cette page), l’échelle posée à la main, et ses tracés vivants (longueurs et surfaces, posés à main levée ou accrochés à un trait du PDF), chacun avec la valeur que le serveur en déduit à chaque lecture (points, taille de la page, échelle permise) ou la phrase de son refus. Joint la somme par poste de ses longueurs et de ses surfaces, les postes dont les tracés sont figés parce que leur quantité sur ce plan a été envoyée au devis, et ce que le membre peut faire pour le poste demandé : tracer s’il est opérateur du métré de l’affaire et que ce plan n’est pas envoyé pour ce poste. Aucune valeur n’est stockée. Une affaire que le membre ne lit pas est introuvable. N’écrit rien.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    queryParameters: [
+      { name: "plan", schema: uuidSchema, description: "Identité logique du plan.", required: true },
+      { name: "empreinte", schema: z.string().regex(/^[0-9a-f]{64}$/), description: "Empreinte SHA-256 des octets de la copie.", required: true },
+      { name: "poste", schema: uuidSchema, description: "Poste montré : décide si le membre peut tracer pour lui." },
+    ],
+    success: [{ status: "200", description: "Les pages de la copie, leurs tracés et leurs valeurs, les totaux par poste et le droit de tracer.", schema: {
+      schemaName: "ApiTakeoffPlanTracesResponse", schema: z.object({ ok: z.literal(true), data: planTracesViewSchema }), io: "output",
+    } }],
+  },
+  {
+    id: "edit-affaire-takeoff-plan-traces",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/plan-traces",
+    summary: "Tracer à la main sur une page de plan",
+    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Jusqu’à 50 gestes sur une page d’une copie qu’une lecture de l’affaire a scellée : ajouter un tracé (identifiant choisi par le client, poste, longueur ou surface, à main levée ou accroché à un trait, points normalisés sur la page visible), le supprimer (suppression douce, journalisée), poser, remplacer ou retirer l’échelle à la main de la page. Jamais de valeur : elle est déduite à la lecture. Sous la révision de la page vue (0 sans tracé) : une révision dépassée répond « stale » sans rien écrire ; la même clé d’intention avec le même contenu répond « replayed ». Un plan déjà envoyé au devis pour un poste fige ses tracés (ni ajout ni suppression) et l’échelle à la main de leur page. Au plus 300 tracés vivants et 20 000 points par page.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    body: { schema: planTraceCommandSchema, description: "Version, clé d’intention, page (copie, page, géométrie), révision vue, gestes dans l’ordre." },
+    success: [{ status: "200", description: "applied (nouvelle révision), stale (révision de la page, rien d’écrit) ou replayed.", schema: {
+      schemaName: "ApiTakeoffPlanTracesEditResponse", schema: z.object({ ok: z.literal(true), data: planTraceEditResultSchema }), io: "output",
+    } }],
+    extraErrors: [
+      { status: "404", description: "Copie qu’aucune lecture de l’affaire n’a scellée, poste ou tracé introuvable." },
+      { status: "409", description: "Plan déjà envoyé au devis pour ce poste, géométrie qui n’est plus celle de la page, identifiant de tracé ou clé d’intention déjà employés pour un autre contenu : rien n’est écrit." },
+      { status: "422", description: "Commande illisible, forme refusée ou échelle à la main non plausible, avec sa phrase." },
+    ],
   },
   {
     id: "get-takeoff-activity-center-requests",

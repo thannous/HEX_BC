@@ -1,0 +1,230 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
+vi.mock("@/lib/takeoff/job-read-server", () => ({ getAuthenticatedTakeoffContext: vi.fn(async () => ({})) }));
+// A takeoff's sealed copies, without the whole preparation snapshot: the sources the double carries.
+vi.mock("@/lib/takeoff/attested-plan-source", () => ({
+  sealedTakeoffPlanSources: (planSetId: string, snapshot: { sources: Array<{ plan_set_id: string }> }) =>
+    snapshot.sources.filter((source) => source.plan_set_id === planSetId),
+}));
+
+import { requireAffaireAccess } from "@/lib/affaires/access-server";
+import { PLAN_TRACE_EDIT_REFUSALS, planTracesViewSchema, type PlanTraceCommand } from "./api-contracts";
+import { PLAN_TRACE_SCALE_REFUSALS } from "./scale";
+import { editPlanTraces, readPlanTraces } from "./server";
+import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
+import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
+
+// The tracés' server over a database double: what it derives (every value, from the points, the registered page's size
+// and the scale the page allows; never a value the client or the database states), whose scale it trusts (a reading of
+// these very bytes only), and how the command's refusals reach the member. Fictional identifiers and plans.
+
+const PROJECT = "11111111-1111-4111-8111-111111111111";
+const TENANT = "77777777-7777-4777-8777-777777777777";
+const MEMBER = "22222222-2222-4222-8222-222222222222";
+const OTHER = "33333333-3333-4333-8333-333333333333";
+const PLAN = "a0000000-0000-4000-8000-000000000001";
+const FILE = "b0000000-0000-4000-8000-000000000001";
+const SET = "c0000000-0000-4000-8000-000000000001";
+const JOB = "f0000000-0000-4000-8000-000000000001";
+const ITEM = "d0000000-0000-4000-8000-000000000001";
+const SURFACE_ITEM = "d0000000-0000-4000-8000-000000000002";
+const TRACE = "e0000000-0000-4000-8000-000000000001";
+const DIGEST = "a".repeat(64);
+const TIME = "2026-12-07T10:00:00Z";
+
+// A fictional A3 sheet in landscape, read at a fictional verified 1/50.
+const geometry = { version: 1 as const, view_box: [0, 0, 1190, 842] as [number, number, number, number], rotation: 0 as const,
+  user_unit: 1, width: 1190, height: 842 };
+const at = (x: number, y: number) => ({ x: x / 1190, y: y / 842 });
+const metrePoints = 1000 / MM_PER_POINT;
+const verified: VectorPageRecord["scale"] = {
+  status: "verified", reason: null, denominator: 50, cartouche: { denominator: 50, text: "Échelle 1/50", labelled: true },
+  format: { cartouche: "A3", page_mm: [420, 297], matches: true }, cotes: [], calibration: null,
+};
+
+type Stored = { hand_scale: unknown; traces: unknown[] };
+let stored: Stored | null;
+let sentItemIds: string[];
+let vectorRows: Array<Record<string, unknown>>;
+let jobs: Array<Record<string, unknown>>;
+let editAnswer: { data: unknown; error: { message: string; code: string; details: string; hint: string } | null };
+const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+
+function reading() {
+  return stored && { plan_logical_id: PLAN, plan_content_sha256: DIGEST, sent_item_ids: sentItemIds, pages: [{
+    page: 2, revision: 4, geometry, plan_file_id: FILE, plan_generation: null, ...stored }] };
+}
+
+function client() {
+  const from = (table: string) => {
+    const rows = table === "takeoff_vector_pages" ? vectorRows : table === "takeoff_jobs" ? jobs
+      : table === "profiles" ? [{ id: MEMBER, full_name: " Chiffreur Fictif " }] : [];
+    const builder: Record<string, unknown> = {};
+    for (const method of ["select", "eq", "in", "order", "range"]) builder[method] = () => builder;
+    builder.then = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: rows, error: null, count: rows.length }).then(resolve);
+    return builder;
+  };
+  const rpc = (name: string, args: Record<string, unknown>) => {
+    calls.push({ name, args });
+    if (name === "read_takeoff_plan_traces") return Promise.resolve({ data: reading(), error: null });
+    if (name === "edit_takeoff_plan_traces") return Promise.resolve(editAnswer);
+    throw new Error(`Unexpected call of ${name}.`);
+  };
+  return { from, rpc };
+}
+
+function member(role: "admin" | "engineer" | "director", owner = MEMBER) {
+  vi.mocked(requireAffaireAccess).mockResolvedValue({
+    context: { supabase: client(), tenantId: TENANT, userId: MEMBER, tenantRole: role },
+    project: { id: PROJECT, tenant_id: TENANT, user_id: owner, name: "Affaire fictive", reference: null, client_name: null,
+      is_archived: false },
+  } as never);
+}
+
+const run = { id: TRACE, item_id: ITEM, kind: "length", origin: "hand", created_by: MEMBER, created_at: TIME,
+  // A quarter of a metre of paper then a quarter more: 500 mm, 25 m at 1/50.
+  points: [at(100, 100), at(100 + metrePoints / 4, 100), at(100 + metrePoints / 4, 100 + metrePoints / 4)] };
+const room = { id: "e0000000-0000-4000-8000-000000000002", item_id: SURFACE_ITEM, kind: "surface", origin: "drawing",
+  created_by: MEMBER, created_at: TIME, points: [at(100, 100), at(200, 100), at(200, 200), at(100, 200)] };
+const sealedBy = (digest: string) => ({ id: JOB, plan_set_id: SET, status: "completed", created_at: TIME,
+  preparation_snapshot: { sources: [{ document_id: FILE, plan_set_id: SET, content_hash: digest }] } });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  calls.length = 0;
+  stored = { hand_scale: null, traces: [run, room] };
+  sentItemIds = [];
+  vectorRows = [{ id: "v1", job_id: JOB, plan_file_id: FILE, source_page: 2, rotate: 0, size: [1190, 842], scale: verified }];
+  jobs = [sealedBy(DIGEST)];
+  editAnswer = { data: { outcome: "applied", revision: 5 }, error: null };
+  member("engineer");
+});
+
+const read = (itemId: string | null = ITEM) => readPlanTraces(PROJECT, { planLogicalId: PLAN, planContentSha256: DIGEST, itemId });
+
+describe("the tracés of a copy of a plan", () => {
+  it("are each valued from their points, the page's size and the page's scale when a reading of these bytes gives it", async () => {
+    const view = await read();
+    // What the screen parses is what the server answers.
+    expect(planTracesViewSchema.parse(view)).toEqual(view);
+    const [page] = view.pages;
+    expect(page.scale).toEqual(verified);
+    expect(page.size).toEqual({ width: 1190, height: 842 });
+    expect(page.traces[0].value).toMatchObject({ measure: "length", scale: { denominator: 50, provenance: { kind: "page", status: "verified" } } });
+    expect((page.traces[0].value as { metres: number }).metres).toBeCloseTo(25, 9);
+    expect((page.traces[1].value as { squareMetres: number }).squareMetres).toBeCloseTo((100 * MM_PER_POINT * 50 / 1000) ** 2, 9);
+    expect(view.totals).toEqual([
+      { itemId: ITEM, length: expect.objectContaining({ measure: "length", counted: 1, leftOut: 0, mixed: false }), surface: null },
+      { itemId: SURFACE_ITEM, length: null, surface: expect.objectContaining({ measure: "surface", counted: 1 }) },
+    ]);
+    expect((view.totals[0].length as { total: number }).total).toBeCloseTo(25, 9);
+    expect(view.names).toEqual({ [MEMBER]: "Chiffreur Fictif" });
+    expect(view.edit).toEqual({ allowed: true, reason: null });
+    expect(calls[0]).toEqual({ name: "read_takeoff_plan_traces", args: { p_project_id: PROJECT, p_plan_logical_id: PLAN,
+      p_plan_content_sha256: DIGEST, p_item_id: ITEM } });
+  });
+
+  it("trust no scale read on other bytes: the hand scale is what remains, else the value is refused with its sentence", async () => {
+    jobs = [sealedBy("b".repeat(64))];
+    const unproven = await read();
+    expect(unproven.pages[0].scale).toBeNull();
+    expect(unproven.pages[0].traces[0].value).toEqual({ measure: "length", refused: PLAN_TRACE_SCALE_REFUSALS.no_reading });
+    expect(unproven.totals[0].length).toEqual({ refused: "Aucun des tracés sélectionnés n’a de valeur : posez l’échelle avant d’en faire la somme." });
+    stored = { traces: [run], hand_scale: { from: at(100, 700), to: at(300, 700), length: (200 * MM_PER_POINT * 50) / 1000, unit: "m",
+      set_by: MEMBER, set_at: TIME } };
+    const posed = await read();
+    expect(posed.pages[0].handScale).toMatchObject({ unit: "m", setBy: MEMBER, setAt: TIME });
+    expect(posed.pages[0].traces[0].value).toMatchObject({ measure: "length", scale: { provenance: { kind: "hand" } } });
+    expect((posed.pages[0].traces[0].value as { metres: number }).metres).toBeCloseTo(25, 6);
+  });
+
+  it("trust no scale of a reading of another sheet, another page size or another takeoff's row", async () => {
+    vectorRows = [{ ...vectorRows[0], size: [842, 1190] }];
+    expect((await read()).pages[0].scale).toBeNull();
+    vectorRows = [{ ...vectorRows[0], size: [1190, 842], rotate: 90 }];
+    expect((await read()).pages[0].scale).toBeNull();
+    vectorRows = [{ ...vectorRows[0], rotate: 0 }];
+    jobs = [];
+    expect((await read()).pages[0].scale).toBeNull();
+  });
+
+  it("say why the member may only read them", async () => {
+    sentItemIds = [ITEM];
+    expect((await read()).edit).toEqual({ allowed: false, reason: "sent" });
+    expect((await read(SURFACE_ITEM)).edit).toEqual({ allowed: true, reason: null });
+    member("engineer", OTHER);
+    expect((await read()).edit).toEqual({ allowed: false, reason: "forbidden" });
+    member("director");
+    expect((await read()).edit).toEqual({ allowed: false, reason: "forbidden" });
+  });
+
+  it("are not found for a member the database does not let read them", async () => {
+    stored = null;
+    await expect(read()).rejects.toMatchObject({ status: 404, code: "TAKEOFF_TRACES_NOT_FOUND" });
+  });
+});
+
+const command = (gestures: PlanTraceCommand["gestures"]): PlanTraceCommand => ({
+  command_version: 1, intent_key: "90000000-0000-4000-8000-000000000001", seen_revision: 4,
+  page: { plan_logical_id: PLAN, plan_file_id: FILE, plan_generation: null, plan_content_sha256: DIGEST, page: 2, geometry },
+  gestures,
+});
+const add = { type: "add" as const, id: TRACE, item_id: ITEM, kind: "length" as const, origin: "hand" as const, points: run.points };
+
+describe("a command on a page", () => {
+  it("goes to the database as validated, with the member's session, and its answer comes back", async () => {
+    await expect(editPlanTraces(PROJECT, command([add]))).resolves.toEqual({ outcome: "applied", revision: 5 });
+    expect(calls).toEqual([{ name: "edit_takeoff_plan_traces", args: { p_project_id: PROJECT, p_command: command([add]) } }]);
+  });
+
+  it("answers a stale revision, which is not an error", async () => {
+    editAnswer = { data: { outcome: "stale", revision: 6 }, error: null };
+    await expect(editPlanTraces(PROJECT, command([add]))).resolves.toEqual({ outcome: "stale", revision: 6 });
+  });
+
+  it("never carries a value", async () => {
+    await expect(editPlanTraces(PROJECT, { ...command([add]), value_m: 50 })).rejects.toMatchObject({ status: 422,
+      code: "TAKEOFF_TRACES_INVALID" });
+    await expect(editPlanTraces(PROJECT, command([{ ...add, metres: 50 } as never]))).rejects.toMatchObject({ status: 422 });
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses a shape or a hand scale with its own sentence, before the database", async () => {
+    const crossing = { ...add, kind: "surface" as const, points: [at(100, 100), at(200, 200), at(200, 100), at(100, 200)] };
+    await expect(editPlanTraces(PROJECT, command([crossing]))).rejects.toMatchObject({ status: 422, code: "TAKEOFF_TRACES_INVALID",
+      message: "Le contour de cette surface se croise : redessinez-le sans le recouper." });
+    const tooShort = { type: "set_scale" as const, from: at(100, 700), to: at(101, 700), length: 5, unit: "m" as const };
+    await expect(editPlanTraces(PROJECT, command([tooShort]))).rejects.toMatchObject({ status: 422,
+      code: "TAKEOFF_TRACES_SCALE_REFUSED", message: PLAN_TRACE_SCALE_REFUSALS.hand_too_short });
+    const implausible = { type: "set_scale" as const, from: at(100, 700), to: at(300, 700), length: 5, unit: "km" as never };
+    await expect(editPlanTraces(PROJECT, command([implausible]))).rejects.toMatchObject({ status: 422, code: "TAKEOFF_TRACES_INVALID" });
+    const absurd = { type: "set_scale" as const, from: at(100, 700), to: at(300, 700), length: 99_000, unit: "m" as const };
+    await expect(editPlanTraces(PROJECT, command([absurd]))).rejects.toMatchObject({ status: 422,
+      code: "TAKEOFF_TRACES_SCALE_REFUSED", message: PLAN_TRACE_SCALE_REFUSALS.hand_implausible });
+    expect(calls).toEqual([]);
+  });
+
+  it("is refused to a member who may not operate the affaire, before the database", async () => {
+    member("director");
+    await expect(editPlanTraces(PROJECT, command([add]))).rejects.toMatchObject({ status: 403, code: "TAKEOFF_TRACES_FORBIDDEN",
+      message: PLAN_TRACE_EDIT_REFUSALS.TAKEOFF_TRACES_FORBIDDEN });
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    ["TAKEOFF_TRACES_PLAN_SENT", 409],
+    ["TAKEOFF_TRACES_PAGE_GEOMETRY_CONFLICT", 409],
+    ["TAKEOFF_TRACES_INTENT_CONFLICT", 409],
+    ["TAKEOFF_TRACES_TRACE_CONFLICT", 409],
+    ["TAKEOFF_TRACES_PLAN_NOT_FOUND", 404],
+    ["TAKEOFF_TRACES_ITEM_NOT_FOUND", 404],
+    ["TAKEOFF_TRACES_TRACE_NOT_FOUND", 404],
+    ["TAKEOFF_TRACES_FORBIDDEN", 403],
+    ["TAKEOFF_TRACES_LIMIT_EXCEEDED", 400],
+  ] as const)("maps the database's %s to its status and its French sentence", async (code, status) => {
+    editAnswer = { data: null, error: { message: code, code: "P0001", details: "", hint: "" } };
+    await expect(editPlanTraces(PROJECT, command([add]))).rejects.toMatchObject({ status, code, message: PLAN_TRACE_EDIT_REFUSALS[code] });
+  });
+});
