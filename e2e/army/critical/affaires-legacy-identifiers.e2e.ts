@@ -60,6 +60,25 @@ async function seedProjects(context: Context, army: ArmyState, ids: string[], la
   return projects;
 }
 
+armyTest("LEGACY-ID the first affaire opens from the empty register and cards before hydration", options,
+  async ({ app, browser, screen, army }) => {
+    await localContext(browser, app, army);
+    const scripts = /\/_next\/static\/chunks\/[^?]*\.js(?:\?|$)/;
+    await browser.route(scripts, (route) => route.abort());
+    try {
+      for (const width of [1440, 390]) {
+        await browser.setViewport({ width, height: 900 });
+        await browser.goto(new URL("/dashboard/affaires", app.baseUrl).href);
+        const create = screen.getByRole("region", "Liste des affaires").getByRole("link", "Nouvelle affaire", { exact: true });
+        await expect(create).toHaveAttribute("href", "/dashboard/affaires/new");
+        await create.click();
+        await expect.poll(() => browser.url()).toBe(new URL("/dashboard/affaires/new", app.baseUrl).href);
+      }
+    } finally {
+      await browser.unroute(scripts);
+    }
+  });
+
 armyTest("LEGACY-ID clearing a search keeps the current list when an older answer arrives", options,
   async ({ app, browser, screen, army }) => {
     const context = await localContext(browser, app, army);

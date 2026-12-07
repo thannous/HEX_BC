@@ -15,6 +15,7 @@ import { OneLine } from "@/components/ui/one-line";
 import { Spinner } from "@/components/ui/spinner";
 import styles from "./AffairesList.module.css";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
+import AffairesEmptyState from "./AffairesEmptyState";
 import { AffaireStateBadges, currentAndAcceptedVersionLabel } from "./AffaireStatusBadges";
 import { AffaireRowActions, formatAffaireListDate, getAffaireListItemState } from "./AffaireRowActions";
 import { useDeleteAffaire } from "./useDeleteAffaire";
@@ -27,7 +28,6 @@ import type { AffairesManagerQueue } from "./AffaireManagerQueueFilters";
 export type { AffairesManagerQueue } from "./AffaireManagerQueueFilters";
 
 const TABLE_COLUMN_COUNT = 9;
-const AffairesEmptyState = dynamic(() => import("./AffairesEmptyState"));
 function DetailsLoading() {
   return <p className={styles.detailsNote}><Spinner aria-hidden="true" /> Chargement…</p>;
 }
@@ -45,7 +45,7 @@ const ManagerQueueFilters = dynamic(() => import("./AffaireManagerQueueFilters")
 type Props = {
   items: AffaireListItem[];
   emptyVariant: AffairesEmptyVariant;
-  onCreateAffaire?: () => void;
+  createHref?: string;
   onToggleFavorite: (projectId: string, nextIsFavorite: boolean) => void;
   favoritePendingIds: string[];
   managerQueue?: AffairesManagerQueue;
@@ -65,7 +65,7 @@ const EMPTY_SELECTED_PROJECT_IDS: ReadonlySet<string> = new Set();
 export function AffairesDenseTable({
   items,
   emptyVariant,
-  onCreateAffaire,
+  createHref,
   onToggleFavorite,
   favoritePendingIds,
   managerQueue,
@@ -162,7 +162,7 @@ export function AffairesDenseTable({
           </thead>
           <tbody>
             {items.length === 0 ? (
-              <AffairesEmptyState emptyVariant={emptyVariant} onCreateAffaire={onCreateAffaire} colSpan={TABLE_COLUMN_COUNT} />
+              <AffairesEmptyState emptyVariant={emptyVariant} createHref={createHref} colSpan={TABLE_COLUMN_COUNT} />
             ) : (
               items.map((item) => {
                 const { hasCurrentVersion, isDraftOnly } = getAffaireListItemState(item);

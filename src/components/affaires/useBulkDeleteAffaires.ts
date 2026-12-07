@@ -2,15 +2,16 @@
 
 import { useCallback, useState } from "react";
 
-import type { BulkDeleteAffairesResult } from "@/lib/affaires/delete-server";
+import { useToast } from "@/components/feedback/toast-provider";
 
 type UseBulkDeleteAffairesOptions = {
-  onCompleted: (result: BulkDeleteAffairesResult) => void;
+  onCompleted: (completedIds: string[]) => void;
 };
 
 export function useBulkDeleteAffaires({
   onCompleted,
 }: UseBulkDeleteAffairesOptions) {
+  const toast = useToast();
   const [targetIds, setTargetIds] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -34,24 +35,10 @@ export function useBulkDeleteAffaires({
     setDeleting(true);
     setErrorMessage(null);
     try {
-      const response = await fetch("/api/affaires/bulk-delete", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ projectIds: targetIds }),
-      });
-      const body = await response.json().catch(() => null);
-
-      if (!response.ok || !body?.ok) {
-        throw new Error(
-          body?.error?.message ?? "Échec de la suppression groupee."
-        );
-      }
-
-      const result = body.data as BulkDeleteAffairesResult;
+      const { deleteAffaires } = await import("./bulk-affaire-mutations");
+      const completedIds = await deleteAffaires(targetIds, toast);
       setTargetIds(null);
-      onCompleted(result);
+      onCompleted(completedIds);
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -61,7 +48,7 @@ export function useBulkDeleteAffaires({
     } finally {
       setDeleting(false);
     }
-  }, [deleting, onCompleted, targetIds]);
+  }, [deleting, onCompleted, targetIds, toast]);
 
   const targetCount = targetIds?.length ?? 0;
 

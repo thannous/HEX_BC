@@ -164,20 +164,18 @@ describe("the table of affaires", () => {
   });
 
   it("offers to create the first affaire across the register", async () => {
-    const create = vi.fn();
-    render(<AffairesDenseTable items={[]} emptyVariant="no-data" onCreateAffaire={create} {...handlers} />);
+    render(<AffairesDenseTable items={[]} emptyVariant="no-data" createHref="/dashboard/affaires/new" {...handlers} />);
     const title = await screen.findByRole("heading", { name: "Créez votre première affaire" });
     expect(title.closest("td")).toHaveAttribute("colspan", "9");
-    await userEvent.click(screen.getByRole("button", { name: "Nouvelle affaire" }));
-    expect(create).toHaveBeenCalledOnce();
+    expect(screen.getByRole("link", { name: "Nouvelle affaire" })).toHaveAttribute("href", "/dashboard/affaires/new");
   });
 });
 
 describe("the cards of affaires", () => {
   it("explains an empty search on narrow screens", async () => {
-    render(<AffairesCardList items={[]} emptyVariant="filtered" onCreateAffaire={vi.fn()} {...handlers} />);
+    render(<AffairesCardList items={[]} emptyVariant="filtered" createHref="/dashboard/affaires/new" {...handlers} />);
     expect(await screen.findByRole("heading", { name: "Aucune affaire trouvée" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Nouvelle affaire" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Nouvelle affaire" })).not.toBeInTheDocument();
   });
 
   it("reads each affaire in the table's order, its total marked HT", () => {

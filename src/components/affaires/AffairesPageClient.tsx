@@ -519,10 +519,6 @@ export function AffairesPageClient({
     [favoritePendingIds, router, toast]
   );
 
-  const handleCreateAffaire = useCallback(() => {
-    router.push("/dashboard/affaires/new");
-  }, [router]);
-
   const handleToggleProjectSelection = useCallback((projectId: string) => {
     setSelectedProjectIds((current) =>
       current.includes(projectId)
@@ -563,73 +559,13 @@ export function AffairesPageClient({
     });
   }, [visibleDraftIds, visibleDraftIdSet]);
 
-  const handleBulkArchiveCompleted = useCallback(
-    (result: {
-      archivedIds: string[];
-      failures: Array<{ projectId: string }>;
-    }) => {
-      const archivedIds = new Set(result.archivedIds);
-      setSelectedProjectIds((current) =>
-        current.filter((projectId) => !archivedIds.has(projectId)),
-      );
-
-      if (result.archivedIds.length > 0 && result.failures.length === 0) {
-        toast.success({
-          title: `${result.archivedIds.length} affaire${result.archivedIds.length > 1 ? "s" : ""} archivée${result.archivedIds.length > 1 ? "s" : ""}`,
-        });
-      } else if (result.archivedIds.length > 0) {
-        toast.warning({
-          title: "Archivage partiel",
-          description: `${result.archivedIds.length} affaire${result.archivedIds.length > 1 ? "s" : ""} archivée${result.archivedIds.length > 1 ? "s" : ""}, ${result.failures.length} non archivée${result.failures.length > 1 ? "s" : ""}. Les échecs restent sélectionnés.`,
-        });
-      } else {
-        toast.error({
-          title: "Aucune affaire archivée",
-          description: `${result.failures.length} affaire${result.failures.length > 1 ? "s n'ont" : " n'a"} pas pu être archivée${result.failures.length > 1 ? "s" : ""}.`,
-        });
-      }
-
-      router.refresh();
-    },
-    [router, toast],
-  );
-  const bulkArchive = useBulkArchiveAffaires({
-    onCompleted: handleBulkArchiveCompleted,
-  });
-
-  const handleBulkDeleteCompleted = useCallback(
-    (result: {
-      deletedIds: string[];
-      failures: Array<{ projectId: string }>;
-    }) => {
-      const deletedIds = new Set(result.deletedIds);
-      setSelectedProjectIds((current) =>
-        current.filter((projectId) => !deletedIds.has(projectId))
-      );
-
-      if (result.deletedIds.length > 0 && result.failures.length === 0) {
-        toast.success({
-          title: `${result.deletedIds.length} affaire${result.deletedIds.length > 1 ? "s" : ""} supprimée${result.deletedIds.length > 1 ? "s" : ""}`,
-        });
-      } else if (result.deletedIds.length > 0) {
-        toast.warning({
-          title: "Suppression partielle",
-          description: `${result.deletedIds.length} affaire${result.deletedIds.length > 1 ? "s" : ""} supprimée${result.deletedIds.length > 1 ? "s" : ""}, ${result.failures.length} non supprimée${result.failures.length > 1 ? "s" : ""}. Les échecs restent sélectionnés.`,
-        });
-      } else {
-        toast.error({
-          title: "Aucune affaire supprimée",
-          description: `${result.failures.length} affaire${result.failures.length > 1 ? "s n'ont" : " n'a"} pas pu être supprimée${result.failures.length > 1 ? "s" : ""}.`,
-        });
-      }
-
-      router.refresh();
-    },
-    [router, toast]
-  );
-  const bulkDelete = useBulkDeleteAffaires({
-    onCompleted: handleBulkDeleteCompleted,
-  });
+  const handleBulkCompleted = useCallback((completedIds: string[]) => {
+    const completed = new Set(completedIds);
+    setSelectedProjectIds((current) => current.filter((projectId) => !completed.has(projectId)));
+    router.refresh();
+  }, [router]);
+  const bulkArchive = useBulkArchiveAffaires({ onCompleted: handleBulkCompleted });
+  const bulkDelete = useBulkDeleteAffaires({ onCompleted: handleBulkCompleted });
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -806,7 +742,7 @@ export function AffairesPageClient({
             <AffairesDenseTable
               items={data.list.items}
               emptyVariant={emptyVariant}
-              onCreateAffaire={handleCreateAffaire}
+              createHref="/dashboard/affaires/new"
               onToggleFavorite={handleToggleFavorite}
               favoritePendingIds={favoritePendingIds}
               selectedProjectIds={selectedProjectIdSet}
@@ -831,7 +767,7 @@ export function AffairesPageClient({
             <AffairesCardList
               items={data.list.items}
               emptyVariant={emptyVariant}
-              onCreateAffaire={handleCreateAffaire}
+              createHref="/dashboard/affaires/new"
               onToggleFavorite={handleToggleFavorite}
               favoritePendingIds={favoritePendingIds}
               selectedProjectIds={selectedProjectIdSet}

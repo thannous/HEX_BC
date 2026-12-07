@@ -2,15 +2,16 @@
 
 import { useCallback, useState } from "react";
 
-import type { BulkArchiveAffairesResult } from "@/lib/affaires/delete-server";
+import { useToast } from "@/components/feedback/toast-provider";
 
 type UseBulkArchiveAffairesOptions = {
-  onCompleted: (result: BulkArchiveAffairesResult) => void;
+  onCompleted: (completedIds: string[]) => void;
 };
 
 export function useBulkArchiveAffaires({
   onCompleted,
 }: UseBulkArchiveAffairesOptions) {
+  const toast = useToast();
   const [targetIds, setTargetIds] = useState<string[] | null>(null);
   const [archiving, setArchiving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -34,24 +35,10 @@ export function useBulkArchiveAffaires({
     setArchiving(true);
     setErrorMessage(null);
     try {
-      const response = await fetch("/api/affaires/bulk-archive", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ projectIds: targetIds }),
-      });
-      const body = await response.json().catch(() => null);
-
-      if (!response.ok || !body?.ok) {
-        throw new Error(
-          body?.error?.message ?? "Échec de l'archivage groupe.",
-        );
-      }
-
-      const result = body.data as BulkArchiveAffairesResult;
+      const { archiveAffaires } = await import("./bulk-affaire-mutations");
+      const completedIds = await archiveAffaires(targetIds, toast);
       setTargetIds(null);
-      onCompleted(result);
+      onCompleted(completedIds);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : "Échec de l'archivage groupe.",
@@ -59,7 +46,7 @@ export function useBulkArchiveAffaires({
     } finally {
       setArchiving(false);
     }
-  }, [archiving, onCompleted, targetIds]);
+  }, [archiving, onCompleted, targetIds, toast]);
 
   const targetCount = targetIds?.length ?? 0;
 

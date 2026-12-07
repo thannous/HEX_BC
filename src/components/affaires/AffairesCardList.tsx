@@ -1,25 +1,24 @@
 "use client";
 
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
-import dynamic from "next/dynamic";
 
 import { formatCurrency } from "@/lib/money";
 import { CardCollection, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import styles from "./AffairesList.module.css";
 import { AffaireConfirmDialog } from "./AffaireConfirmDialog";
+import AffairesEmptyState from "./AffairesEmptyState";
 import { AffaireStateBadges, currentAndAcceptedVersionLabel } from "./AffaireStatusBadges";
 import { AffaireRowActions, formatAffaireListDate, getAffaireListItemState } from "./AffaireRowActions";
 import { useDeleteAffaire } from "./useDeleteAffaire";
 import type { AffaireListItem } from "./types";
 
 type AffairesEmptyVariant = "no-data" | "filtered";
-const AffairesEmptyState = dynamic(() => import("./AffairesEmptyState"));
 
 type Props = {
   items: AffaireListItem[];
   emptyVariant: AffairesEmptyVariant;
-  onCreateAffaire?: () => void;
+  createHref?: string;
   onToggleFavorite: (projectId: string, nextIsFavorite: boolean) => void;
   favoritePendingIds: string[];
   selectedProjectIds?: ReadonlySet<string>;
@@ -33,7 +32,7 @@ const EMPTY_SELECTED_PROJECT_IDS: ReadonlySet<string> = new Set();
 export function AffairesCardList({
   items,
   emptyVariant,
-  onCreateAffaire,
+  createHref,
   onToggleFavorite,
   favoritePendingIds,
   selectedProjectIds = EMPTY_SELECTED_PROJECT_IDS,
@@ -43,7 +42,7 @@ export function AffairesCardList({
   const { requestDelete, modalProps } = useDeleteAffaire();
 
   if (items.length === 0) {
-    return <AffairesEmptyState emptyVariant={emptyVariant} onCreateAffaire={onCreateAffaire} />;
+    return <AffairesEmptyState emptyVariant={emptyVariant} createHref={createHref} />;
   }
 
   return (
