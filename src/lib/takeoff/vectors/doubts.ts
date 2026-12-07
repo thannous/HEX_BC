@@ -33,9 +33,9 @@ import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 export const DOUBT_LENGTH_SHARE = 0.1;
 /** A total made mostly of runs no longer than FRAGMENT_MAX_PT. */
 export const FRAGMENT_SHARE = 0.5;
-/** A run no longer than twice the widest band the measure reads (measure.ts BAND_MAX_PT): a dash, a cap, a piece. */
+/** A run no longer than twice the widest band the measure reads (measure-tolerances.ts BAND_MAX_PT): a dash, a cap, a piece. */
 export const FRAGMENT_MAX_PT = 2 * BAND_MAX_PT;
-/** Two runs this close in angle are parallel (the angle span of one angle class of the measure, measure.ts). */
+/** Two runs this close in angle are parallel (the angle span of one angle class of the measure, measure-tolerances.ts). */
 export const TWIN_ANGLE_DEG = 3;
 /** Under this distance off a run's line, another run lies on the same axis: it is no twin. */
 export const TWIN_MIN_OFFSET_PT = 0.05;

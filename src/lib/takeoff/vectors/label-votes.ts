@@ -1,0 +1,254 @@
+import type { NetworkCode } from "@/lib/takeoff/trade-keys";
+import { isMeasuredNetwork, isNetworkClass, LABEL_AGREEMENT, soleFluidBands, strayLeaderLanding, type GroupClass } from "@/lib/takeoff/vectors/classify";
+import { isDarkColor as isDark, isGrey, isPaleColor } from "@/lib/takeoff/vectors/colors";
+import { SegmentIndex, distanceToSegment, orientation, orientationGap } from "@/lib/takeoff/vectors/geometry";
+import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
+import { darkLeaderIndex, traceLeaderTips, type LeaderTrace } from "@/lib/takeoff/vectors/label-leaders";
+import { DIRECT_TINT_LABEL_DISTANCE_PT, heldLegendGroups, pointsAtHeldInlineStroke } from "@/lib/takeoff/vectors/label-review";
+import { isTintOrShade } from "@/lib/takeoff/vectors/legend";
+import { BAND_GAP_PT, LEADER_REACH_PT } from "@/lib/takeoff/vectors/measure-tolerances";
+import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import { printedSize, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
+
+/** Votes needed, and agreement among them, for a label vote to classify a colour group. */
+export const LABEL_VOTES = { minimum: 2, agreement: LABEL_AGREEMENT } as const;
+/** Votes for its network a colour needs, classified by its own votes, to stand as the proof of its tint family. */
+export const LABEL_FAMILY = { provenVotes: 5 } as const;
+
+/** The leading network of a tally, its votes and all the votes. */
+function leadingVote(tally: ReadonlyMap<NetworkCode, number>) {
+  const total = [...tally.values()].reduce((sum, count) => sum + count, 0);
+  const [network, count] = [...tally.entries()].sort((left, right) => right[1] - left[1])[0];
+  return { network, count, total };
+}
+
+type LeaderHit = LeaderTrace & { id: number; distance: number; ties?: LeaderHit[] };
+
+/** Strokes this much farther from a leader's tip than the nearest one are reached alike (plot precision). */
+export const TIP_PRECISION_PT = 0.1;
+
+/**
+ * The stroke a label's leaders land on: the nearest pipe ink at the tip of any of its traces, the first read when two
+ * are as near. A trace whose nearest stroke at its tip is its own ink (a stroke of one of its own styles, none nearer)
+ * loses to any other trace landing as near, within TIP_PRECISION_PT (TI-760): the edges of a dark symbol printed
+ * beside a label start in its box and are traced as leaders, then end on the symbol's other edges at 0 pt, as near as
+ * the label's own leader on its pipe, and were read first. Nearer than every other trace, it keeps the label (a dark
+ * stroke takes no vote): a farther trace, often another pipe's stroke starting by the label, never takes it over.
+ * A black leader's ink is never a pipe's.
+ */
+function landingHit(model: PageModel, candidates: SegmentIndex, traces: readonly LeaderTrace[]): LeaderHit | null {
+  const landings: Array<{ hit: LeaderHit; own: boolean }> = [];
+  for (const trace of traces) {
+    let nearest: LeaderHit | null = null;
+    let ownInk = Infinity;
+    for (const id of candidates.near(trace.tip, LEADER_REACH_PT)) {
+      const segment = model.segments[id];
+      // Both indexes hold the original segments. A separate stroke of the same colour can still be the target.
+      if (trace.segments.includes(segment)) continue;
+      const distance = distanceToSegment(trace.tip, segment);
+      if (distance > LEADER_REACH_PT) continue;
+      if (trace.styles?.has(model.segmentStyle[id])) ownInk = Math.min(ownInk, distance);
+      if (!nearest || distance < nearest.distance) nearest = { ...trace, id, distance };
+    }
+    if (nearest) landings.push({ hit: nearest, own: ownInk <= nearest.distance });
+  }
+  let first: LeaderHit | null = null;
+  for (const { hit } of landings) if (!first || hit.distance < first.distance) first = hit;
+  if (!first) return null;
+  const ties = landings.filter(({ hit, own }) => !own && hit.distance <= first.distance + TIP_PRECISION_PT).map(({ hit }) => hit);
+  const best = ties.reduce<LeaderHit | null>((kept, hit) => (!kept || hit.distance < kept.distance ? hit : kept), null);
+  return { ...(best ?? first), ties };
+}
+
+/**
+ * The actual band at a leader tip: parallel outlines/core of a single tint family, plus unresolved crossings. For the
+ * label vote, `reached` holds the groups of that tint family (same layer, at an elbow in either direction) the tip
+ * reaches as near as the landing stroke (TIP_PRECISION_PT), and `foreign` those of any other: a band's fill and outlines
+ * are drawn over one another, and which of them a tip lands on is only the order of the drawing.
+ */
+function pipeBandAtTip(model: PageModel, candidates: SegmentIndex, hit: LeaderHit) {
+  const first = model.segmentGroup[hit.id];
+  const target = model.groups[first];
+  const color = model.extraction.groups[model.segmentStyle[hit.id]].color;
+  const angle = orientation(model.segments[hit.id]);
+  const members = new Set([first]);
+  const competing = new Set<number>();
+  const reached = new Set([first]);
+  const foreign = new Set<number>();
+  for (const id of candidates.near(hit.tip, BAND_GAP_PT)) {
+    const group = model.segmentGroup[id];
+    if (group === first || hit.segments.includes(model.segments[id])) continue;
+    const distance = distanceToSegment(hit.tip, model.segments[id]);
+    if (distance > BAND_GAP_PT) continue;
+    const otherColor = model.extraction.groups[model.segmentStyle[id]].color;
+    const parallel = orientationGap(angle, orientation(model.segments[id])) <= 3 * Math.PI / 180;
+    const family = model.groups[group].layer === target.layer
+      && (otherColor === color || isTintOrShade(otherColor, color) || isTintOrShade(color, otherColor));
+    const alike = distance <= hit.distance + TIP_PRECISION_PT; // indistinguishable tips at plot precision
+    if (family && parallel) members.add(group);
+    else if (alike) competing.add(group);
+    if (alike) (family ? reached : foreign).add(group);
+  }
+  return { members, competing, reached, foreign };
+}
+
+/**
+ * Label votes (keywords printed on the plan, TI-662 step 3): a colour group
+ * the legend does not name, neither near-white, grey nor dark, whose strokes
+ * lie at the end of the leaders of at least LABEL_VOTES.minimum labels naming
+ * one network (80 % of its votes) takes that network. Plans whose legend omits
+ * a network (chilled water « EG-A / EG-R » beside an air legend) are read this way.
+ * A pipe is drawn as a band, its outline in one colour and its fill in a tint of it, and a leader may end on
+ * the pipe drawn beside it: a group whose own votes fall under that agreement still takes the network more than
+ * half of them name (3 votes at least, then: 2 agreeing votes classify it by themselves) when
+ * - a colour of its tint family (a tint or a shade of its colour, or the colour it is a tint or a shade of;
+ *   another width of its own colour is no tint) has that network by its own votes, at least
+ *   LABEL_FAMILY.provenVotes of them for that network,
+ * - no colour of the family has another network by its own votes (one outline colour would border pipes of
+ *   two networks: it stays « à revoir », however many votes the first one has), and
+ * - the votes of the group and of its whole family, counted together, reach the agreement for that network.
+ * A group with a single vote of its own, or none, is never classified by its family; near-white, grey and dark
+ * groups get no vote, so they never are either.
+ */
+export function classifyByLabels(model: PageModel, classes: readonly GroupClass[], labels: readonly LabelBlock[],
+  correspondences?: ReadonlyMap<string, VectorClass>) {
+  const width = Math.max(model.extraction.width, 1);
+  const leaders = darkLeaderIndex(model, classes, width, correspondences);
+  // Prefer neutral strokes anchored at the label of an unlisted fluid when present.
+  const neutralLeaders = labels.some((block) => block.label.unlistedFluid)
+    ? darkLeaderIndex(model, classes, width, correspondences, true) : null;
+  // A leader lands on the closest visible pipe, including a pipe already named by the legend.
+  // Looking only at unclassified colours would redirect a drain's labels onto its neighbour.
+  const pipeInk = model.extraction.groups.map((key) => !isGrey(key.color));
+  const candidates = new SegmentIndex(model.segments.map((segment, id) => (pipeInk[model.segmentStyle[id]] && !model.segmentNearWhite[id]
+    ? segment : { x0: NaN, y0: NaN, x1: NaN, y1: NaN })), width);
+  const votes = new Map<number, Map<NetworkCode, number>>();
+  const unlisted = new Map<number, Set<LabelBlock>>();
+  const ambiguous = new Set<number>();
+  /** Per group, the network of each label anchored on its band, one entry per label (the rules weigh them, TI-704). */
+  const printedNetworks = new Map<number, NetworkCode[]>();
+  const targets = new Map<LabelBlock, NonNullable<LabelBlock["unlistedTarget"]>>();
+  const heldLabels = new Set<LabelBlock>();
+  const heldGroups = heldLegendGroups(model, classes, correspondences);
+  const bandOf = (block: LabelBlock) => (at: LeaderHit) => (at.distance <= BAND_GAP_PT && !block.superposed ? pipeBandAtTip(model, candidates, at) : null);
+  const landings = new Map(labels.map((block) => {
+    const neutralTraces = block.label.unlistedFluid && neutralLeaders ? traceLeaderTips(block, neutralLeaders, "group") : [];
+    return [block, landingHit(model, candidates, neutralTraces.length > 0 ? neutralTraces : traceLeaderTips(block, leaders, "group"))] as const;
+  }));
+  const fluidBands = soleFluidBands(model, [...landings], (block, at) => bandOf(block)(at));
+  // Network labels first: a tie of a fluid's leader weighs the labels anchored on each band (classify.ts strayLeaderLanding).
+  [...labels.filter((block) => !block.label.unlistedFluid), ...labels.filter((block) => block.label.unlistedFluid)].forEach((block) => {
+    const { network, unlistedFluid } = block.label, hit = landings.get(block) ?? null, bandAt = bandOf(block);
+    if (!network && !unlistedFluid) return;
+    const best = hit && unlistedFluid ? strayLeaderLanding(model, classes, hit.ties ?? [], bandAt, printedNetworks, fluidBands.get(unlistedFluid)) ?? hit : hit;
+    if (!best) {
+      if (pointsAtHeldInlineStroke(block, candidates, model, classes, heldGroups, correspondences)) heldLabels.add(block);
+      return;
+    }
+    const group = model.segmentGroup[best.id];
+    const held = heldGroups.get(group);
+    if (held === "non_project") {
+      heldLabels.add(block);
+      return;
+    }
+    // A leader clearly pointing at held ink cannot supply the dimensions of another pipe. Its network name
+    // can still corroborate other compatible strokes of its band through the ordinary voting rules.
+    if (held === "detached_tint" && best.distance <= DIRECT_TINT_LABEL_DISTANCE_PT) heldLabels.add(block);
+    const band = bandAt(best);
+    if (unlistedFluid) {
+      if (!band || block.label.dn === null) return;
+      const members = new Set([...band.members, ...band.competing]);
+      for (const member of members) {
+        if (band.competing.size > 0) {
+          // At a crossing an existing legend keeps its authority. Unnamed groups wait for a mapping.
+          if (classes[member].class !== null || classes[member].candidates.length > 0) continue;
+          ambiguous.add(member);
+        }
+        const held = unlisted.get(member) ?? new Set<LabelBlock>();
+        held.add(block);
+        unlisted.set(member, held);
+      }
+      if (band.competing.size === 0) targets.set(block, { tip: best.tip, groups: [...band.members], ...(best.id !== hit?.id ? { retargeted: true as const } : {}) });
+      return;
+    }
+    if (!network) return;
+    if (band && band.competing.size === 0) {
+      for (const member of band.members) {
+        printedNetworks.set(member, [...(printedNetworks.get(member) ?? []), network]);
+      }
+    }
+    // The landing stroke's group takes the label's vote, and so does each other group of its tint family the tip reaches
+    // alike, when no other family's stroke is reached as near (TI-760: which of a band's strokes drawn over one another
+    // a tip lands on is only the order of the drawing); never a pale one (no tint inherits a network, D34). A group a
+    // legend or layer names, one with legend candidates and a dark one take none: a dark coloured stroke can be a
+    // physical target, but does not gain a traditional colour vote.
+    const voters = band && band.foreign.size === 0
+      ? [group, ...[...band.reached].filter((member) => member !== group && !isPaleColor(model.groups[member].key.color))]
+      : [group];
+    for (const member of voters) {
+      if (model.groups[member].layer !== null || classes[member].class !== null || classes[member].candidates.length > 0 || classes[member].legendReview
+        || isDark(model.groups[member].key.color)) continue;
+      const tally = votes.get(member) ?? new Map<NetworkCode, number>();
+      tally.set(network, (tally.get(network) ?? 0) + 1);
+      votes.set(member, tally);
+    }
+  });
+  const voted = new Map<number, NetworkCode>();
+  for (const [group, tally] of votes) {
+    const { network, count, total } = leadingVote(tally);
+    if (total >= LABEL_VOTES.minimum && count / total >= LABEL_VOTES.agreement) voted.set(group, network);
+  }
+  // Tint families: the groups voted on whose colour is a tint or a shade of the group's, or the other way round.
+  const colorOf = (group: number) => model.groups[group].key.color;
+  const familyOf = (group: number) => [...votes.keys()].filter((other) => other !== group
+    && (isTintOrShade(colorOf(other), colorOf(group)) || isTintOrShade(colorOf(group), colorOf(other))));
+  const byFamily = new Map<number, NetworkCode>();
+  for (const [group, tally] of votes) {
+    if (voted.has(group)) continue;
+    const own = leadingVote(tally);
+    if (own.total < LABEL_VOTES.minimum || 2 * own.count <= own.total) continue;
+    const family = familyOf(group);
+    if (!family.some((other) => voted.get(other) === own.network && leadingVote(votes.get(other) as Map<NetworkCode, number>).count >= LABEL_FAMILY.provenVotes)) continue;
+    if (family.some((other) => voted.has(other) && voted.get(other) !== own.network)) continue;
+    let total = 0, agreeing = 0;
+    for (const member of [group, ...family]) {
+      for (const [network, count] of votes.get(member) as Map<NetworkCode, number>) {
+        total += count;
+        if (network === own.network) agreeing += count;
+      }
+    }
+    if (agreeing / total >= LABEL_VOTES.agreement) byFamily.set(group, own.network);
+  }
+  const fluidsOf = (blocks: ReadonlySet<LabelBlock>) => new Set([...blocks].map((block) => block.label.unlistedFluid));
+  const mappedLabels = labels.filter((block) => !heldLabels.has(block)).map((block) => {
+    const target = targets.get(block);
+    if (!target) return block;
+    const mappings = new Set<NetworkCode>();
+    for (const group of target.groups) {
+      const chosen = correspondences?.get(model.groups[group].id) ?? null;
+      if (isNetworkClass(chosen) && fluidsOf(unlisted.get(group)!).size === 1) mappings.add(chosen);
+    }
+    const network = mappings.size === 1 ? [...mappings][0] : null;
+    return { ...block, label: { ...block.label, network }, unlistedTarget: target };
+  });
+  const assigned = classes.map((entry, group): GroupClass => {
+    if (entry.legendReview) return entry;
+    const held = unlisted.get(group);
+    if (held) {
+      const sizes = new Set([...held].flatMap(({ label }) => label.dn === null ? [] : [printedSize(label.dn, label.notation)]));
+      const fluids = fluidsOf(held);
+      const named = new Set(printedNetworks.get(group));
+      if (isMeasuredNetwork(entry)) named.add(entry.class);
+      for (const candidate of entry.candidates) named.add(candidate);
+      const shared = named.size > 0 || fluids.size > 1;
+      // A CAD style may be reused on separate pipes. The attached labels then decide each component.
+      return { class: null, source: "label", confidence: null, candidates: [...named], sharedLabelStyle: shared || undefined,
+        proposal: `${ambiguous.has(group) || shared ? "Rappels à vérifier" : "Réseau à rattacher"} : ${[...fluids, ...sizes, ...named].join(" · ")}` };
+    }
+    const network = voted.get(group) ?? byFamily.get(group);
+    if (network !== undefined) return { class: network, source: "label", confidence: null, candidates: [] };
+    const direct = printedNetworks.get(group);
+    return direct && entry.class === null && entry.candidates.length === 0 ? { ...entry, labelNetworks: [...direct] } : entry;
+  });
+  return { classes: assigned, labels: mappedLabels };
+}

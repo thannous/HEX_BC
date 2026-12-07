@@ -48,7 +48,7 @@ const single = (value: CandidateEvidence["rules"]["same_colour"]) => (typeof val
 
 /**
  * The fluid outside the nomenclature that a candidate's own labels name (pointed_labels: their leaders end on it), with
- * its size as a pipe label prints it (as the keyword reading holds one, measure.ts): the code they print in capitals
+ * its size as a pipe label prints it (as the keyword reading holds one, label-votes.ts): the code they print in capitals
  * (« E-M. »), else the fluid parsePipeLabel reads (« eau mitigée »), the most frequent; null when none names one, or
  * when the labels naming a network reach LABEL_AGREEMENT of those naming a fluid (a neighbour's stray leader).
  */
