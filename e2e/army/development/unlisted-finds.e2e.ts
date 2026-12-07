@@ -166,7 +166,6 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await runOwnedPlanDispatch(ui, owner, pieceProject, { itemAnswers: { [pieceJob.id]: { finds: [finds[2]] } } });
       const pieceAddress = `/dashboard/affaires/${pieceProject}/takeoff?postes=liste`;
       await ui.app.open(pieceAddress);
-      await waitForHydration(ui.browser);
       await row(finds[2].designation).getByRole("button", "Écarter", { exact: true }).click();
       await ui.screen.getByLabel("Motif", { exact: true }).selectOption({ value: "outside_scope" });
       await button("Confirmer la mise à l’écart").click();
@@ -177,7 +176,6 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
 
       await ui.browser.setCookies(directorCookies);
       await ui.app.open(pieceAddress);
-      await waitForHydration(ui.browser);
       await block.getByText("1 écarté", { exact: true }).click();
       await expect(row(finds[2].designation)).toContainText("Hors de mon lot");
       const survivingProof = row(finds[2].designation).getByRole("link", /Voir le plan/);

@@ -1,12 +1,13 @@
 import { reviewedSections } from "../critical/brief-review-support";
 import { readFile, rm } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
-import { afterAll, beforeAll, describe, test, type Browser } from "@e2e-dev/web";
+import { afterAll, beforeAll, describe, type Browser } from "@e2e-dev/web";
+import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect, secrets } from "e2e";
 
 import type { ApiKeyAccessState } from "@/lib/ai/access/contracts";
 import { apiRequest, createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
-import { hydratedUi, waitForHydration } from "../critical/hydration-support";
+import { hydratedUi } from "../critical/hydration-support";
 import { createPlanSet, ownedTakeoffJobs, uploadSamplePlan } from "../critical/plans-support";
 import { openAdvancedSettings, openPreparationStep, takeoffZone } from "../critical/preparation-support";
 import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, fictionalPlanPdf, releaseOwnedHost } from "./plan-dispatch-support";
@@ -53,7 +54,6 @@ async function readProfile(browser: Browser) {
 
 async function saveProfileKey(ui: ReturnType<typeof hydratedUi>) {
   await ui.app.open("/dashboard/profile");
-  await waitForHydration(ui.browser);
   const key = ui.screen.getByRole("region", "Clé API", { exact: true });
   await key.getByLabel("Clé API OpenAI", { exact: true }).fill(secrets.get("lab-api-key"));
   await key.getByRole("button", "Vérifier et enregistrer", { exact: true }).click();
@@ -126,7 +126,6 @@ describe("Paid takeoff request settings", () => {
     await saveProfileKey(ui);
     await ui.browser.setViewport({ width: 375, height: 812 });
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=estimate`);
-    await waitForHydration(ui.browser);
     await takeoffZone(ui).getByRole("button", "Options du métré", { exact: true }).click();
     const dialog = ui.screen.getByRole("region", "Préparer le métré", { exact: true });
     await showOverride(dialog);
@@ -310,7 +309,6 @@ describe("Paid takeoff request settings", () => {
       expect(previewStatus).toBe(204);
 
       await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff`);
-      await waitForHydration(ui.browser);
       await expect(ui.screen.getByRole("table", "Postes du métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
       const row = ui.browser.locator('table[aria-label="Postes du métré"] tr').filter({ hasText: WC });
       await expect(row).toContainText("Non trouvé");
@@ -339,7 +337,6 @@ describe("Paid takeoff request settings", () => {
       expect(await querySql(`select r.mandate_selection ->> 'source' || '|' || jsonb_array_length(r.manifest #> '{order,list,asked_item_ids}')
         from public.takeoff_launch_requests r where r.project_id = '${ids.projectId}' order by r.created_at desc limit 1;`)).toEqual(["personal_api_key|1"]);
       await ui.browser.reload();
-      await waitForHydration(ui.browser);
       await expect(row).toContainText("Mesuré", DEV_SERVER_WORK);
       expect((await readProfile(ui.browser)).analysisPreferences).toMatchObject(defaultSettings);
       await recordEvidence(army, "paidmetre05-remesure", { screenshot, observed: { ceilingUsd: 25, items: 1, unchangedProfile: true } });
@@ -375,7 +372,6 @@ describe("Paid takeoff request settings", () => {
       await saveProfileKey(ui);
       await ui.browser.setViewport({ width: 375, height: 812 });
       await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
-      await waitForHydration(ui.browser);
       const zone = takeoffZone(ui);
       await showOverride(zone, "les lectures reprises");
       const resume = zone.getByRole("button", "Reprendre avec ma clé API", { exact: true });

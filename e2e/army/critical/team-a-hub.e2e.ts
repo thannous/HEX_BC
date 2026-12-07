@@ -218,7 +218,6 @@ armyTest("HUB14 the affaire leads to its draft's estimate page, which names the 
 
   const estimatePage = `/dashboard/estimates/${estimate.versionId}`;
   await app.open(`/dashboard/affaires/${estimate.projectId}?view=estimate`);
-  await waitForHydration(browser);
   await expect(screen.getByRole("link", "Éditer V1", { exact: true })).toHaveAttribute("href", `${estimatePage}/edit`);
   const pageLink = screen.getByRole("link", "Page du devis", { exact: true });
   await expect(pageLink).toHaveAttribute("href", estimatePage);
@@ -247,7 +246,6 @@ armyTest("HUB14 the affaire leads to its draft's estimate page, which names the 
   await app.screenshot("HUB14-pdf-generated");
   // Read again, the page names nothing: the send is free.
   await browser.reload();
-  await waitForHydration(browser);
   await expect(screen.getByRole("button", "Marquer envoyé", { exact: true })).toBeEnabled();
   await expect(screen.getByTestId("estimate-send-blockers-alert")).toHaveCount(0);
   expect((await readEstimate(browser, estimate.versionId)).version.status).toBe("draft");
@@ -353,7 +351,6 @@ nativeTest("optional dossier documents allow a blank or sparse manual estimate",
 
   // The main flow must also offer manual work before a line or brief exists.
   await page.app.open(`/dashboard/affaires/${projectId}?view=overview`);
-  await waitForHydration(page.browser);
   // The study's tools stay folded under the steps « Du plan au prix », whatever the step.
   await page.getByText("Choisir la base du devis et les métrés", { exact: true }).click();
   await expect(page.getByRole("link", { name: "Démarrer sur une page blanche", exact: true })).toBeVisible();

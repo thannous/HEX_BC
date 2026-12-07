@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { test, type Browser } from "@e2e-dev/web";
+import type { Browser } from "@e2e-dev/web";
+import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect, type App, type Screen } from "e2e";
 
 import { recordEvidence, restrictCriticalBrowser } from "../critical/fixtures";

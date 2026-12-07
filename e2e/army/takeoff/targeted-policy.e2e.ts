@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "e2e";
 import { apiRequest, armyTest, createEstimateViaWizard, createLineViaApi, readEstimate, recordEvidence } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { TAKEOFF_SEND_CONFIRM, applyOwnedTakeoff, localTakeoffFixture, localTakeoffWorkerClient, openTakeoffSend } from "./fixtures";
 import { createEmptyTakeoffPreparation } from "../../../src/lib/takeoff/preparation";
 import { launchWorkerVectorUpload, startOwnedWorker } from "./worker-support";
@@ -55,7 +54,6 @@ armyTest("TKQ01 targeted quantity review rounds whole priced lines once and expo
   expect(detail.body.data.items.data.every(item => !item.is_verified)).toBe(true);
   const path = `/dashboard/affaires/${ids.projectId}/takeoff/${seed.jobId}/review/targeted?versionId=${ids.versionId}`;
   await ui.app.open(path);
-  await waitForHydration(ui.browser);
   // « Couverture » is a panel of its own, folded on arrival: open it from its heading, then its policy.
   await ui.screen.getByRole("button", "Couverture", { exact: true }).click();
   await ui.screen.getByText("Couverture des bâtiments, étages, zones et réseaux", { exact: true }).click();
@@ -115,7 +113,6 @@ armyTest("TKQ02 usable vector measurement takes priority with a visible gap and 
   expect(financial.body.data.posts.find(post => post.line_id === lines[0].id)?.impact_cents)
     .toBe(Math.round(2 * lines[0].line_total_ht_cents! / network.length_m));
   await ui.app.open(`/dashboard/affaires/${ids.projectId}/takeoff/${jobId}/review/targeted?versionId=${ids.versionId}`);
-  await waitForHydration(ui.browser);
   // The gap is a point of « Couverture », folded on arrival: the note over the plan opens it.
   await ui.screen.getByRole("button", "Voir la couverture", { exact: true }).click();
   const gaps = ui.screen.getByRole("list", "Écarts entre les lectures", { exact: true });

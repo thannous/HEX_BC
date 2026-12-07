@@ -7,6 +7,7 @@
 //   The registration form `test.fail(title, fn)` and `{ fail: true }` carry no reason and are refused.
 // - A journey sets no `retries` of its own other than 0: the runner accepts up to 10 on a test or a describe,
 //   above the configuration, and the one retry of CI would no longer be the only one.
+// - Each journey of KNOWN_INTERMITTENT names a journey file that exists and the last part of its title in it.
 //
 // Run as a script (check:army-recipes), it reads every source file under e2e/ and exits 1 on an offender.
 import fs from "node:fs";
@@ -15,7 +16,7 @@ import { pathToFileURL } from "node:url";
 
 import ts from "typescript";
 
-import { quarantineTicket } from "./journey-outcomes";
+import { KNOWN_INTERMITTENT, quarantineTicket } from "./journey-outcomes";
 
 const rootName = (node: ts.Expression): string | undefined => {
   let current = node;
@@ -102,6 +103,22 @@ export function retriesOffenders(file: string, text: string): string[] {
   return offenders;
 }
 
+/**
+ * A KNOWN_INTERMITTENT entry whose file is gone, or whose title's last part (its first three words, or the three after its
+ * first when a template builds that first word) no longer appears in it: a stale entry tolerates nothing.
+ */
+export function knownIntermittentOffenders(root: string, known = KNOWN_INTERMITTENT): string[] {
+  return known.flatMap(({ file, title }) => {
+    const absolute = path.join(root, file);
+    if (!fs.existsSync(absolute)) return [`KNOWN_INTERMITTENT names ${file}, which does not exist`];
+    // A title built from a template keeps its words before or after the interpolated one.
+    const words = title.split(" > ").at(-1)!.split(" ");
+    const text = fs.readFileSync(absolute, "utf8");
+    return [words.slice(0, 3), words.slice(1, 4)].some((head) => text.includes(head.join(" "))) ? []
+      : [`KNOWN_INTERMITTENT names « ${title} », which ${file} no longer declares`];
+  });
+}
+
 /** Every offender of the source files under e2e/, and how many files were read. */
 export function journeyDeclarationProblems(root: string): { files: number; offenders: string[] } {
   const files = fs.readdirSync(path.join(root, "e2e"), { recursive: true, encoding: "utf8" })
@@ -112,6 +129,7 @@ export function journeyDeclarationProblems(root: string): { files: number; offen
     const text = fs.readFileSync(path.join(root, file), "utf8");
     return [...quarantineOffenders(file, text), ...retriesOffenders(file, text)];
   });
+  offenders.push(...knownIntermittentOffenders(root));
   return { files: files.length, offenders };
 }
 

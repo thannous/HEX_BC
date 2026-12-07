@@ -5,12 +5,21 @@ Pour exécuter un parcours, commencer par la [pile locale jetable](tester-army-l
 ## Mettre à jour e2e
 
 Après une mise à jour du SDK, comparer les sélections Critical et Full, lancer
-le smoke des deux viewports et qualifier les parcours touchés sur la pile
-locale. Qualifier le pilote Core séparément. Pour une transition asynchrone,
-attendre l’état qui prouve son achèvement avant d’asserter une disparition.
+le smoke des deux viewports, qualifier les parcours touchés sur la pile locale
+et le pilote Core à part. Avant d’asserter une disparition, attendre l’état qui
+prouve la fin de la transition.
 
 Garder l’agrégateur MergeOne pour les suites authentifiées. La fusion native
 peut reconstruire des traces malgré `trace: off`.
+
+## Hydratation après une navigation
+
+Avec `armyTest`, `nativeTest` ou `hydratingTest`
+([hydrated-navigation.ts](../../e2e/army/critical/hydrated-navigation.ts)),
+`app.open`, `goto`, `reload`, `back`, `forward` et `waitForPopup` rendent la
+main une fois la page hydratée, pas un clic sur un lien. Un autre hôte ou un
+document hors Next.js passe, une page non hydratée en 30 s échoue avec son URL.
+Pour agir avant l’hydratation : `withoutHydrationWait(app)` ou `(browser)`.
 
 ## Asserter un comportement, jamais des pixels recopiés
 
@@ -20,9 +29,8 @@ changement de tokens d’espacement ou de typographie ne doit casser aucun
 parcours tant que rien ne casse pour l’utilisateur.
 
 - Lire la géométrie seulement pour agir (cliquer un point du plan, glisser) ou
-  pour une vérification relative : pas de défilement horizontal
-  (`scrollWidth <= clientWidth`), élément dans le viewport, non recouvert,
-  ordre de deux éléments, volet plus étroit que son conteneur.
+  vérifier une relation : pas de défilement horizontal, élément visible et non
+  recouvert, ordre de deux éléments, volet plus étroit que son conteneur.
 - Lire un seuil de mise en page dans la page et placer le viewport de part et
   d’autre (seuil ± 1) : règle `@media` ou `@container` par `readWidthThreshold`
   (`e2e/army/stylesheet-threshold-support.ts`), seuil mesuré sur l’élément
@@ -32,13 +40,12 @@ parcours tant que rien ne casse pour l’utilisateur.
 
 ## Workflows
 
-Avant un déploiement manuel, vérifier `quality-gate` sur le commit à déployer.
-Un résultat `none` atteste une sélection vide.
+Avant un déploiement manuel, vérifier `quality-gate` sur son commit : `none`
+atteste une sélection vide.
 
 ## Pull requests empilées
 
-Empiler les changements dépendants. Donner aux changements indépendants leur
-propre PR vers `main`.
+Empiler les changements dépendants ; un changement indépendant a sa PR vers `main`.
 
 1. Partir de `origin/main` à jour. Créer ou adopter le premier étage avec
    `gh stack init --base main <première>`, puis ajouter chaque branche qui en
@@ -47,15 +54,12 @@ propre PR vers `main`.
 2. Exécuter `gh stack rebase` puis `gh stack submit`. Renseigner les
    descriptions des PR et vérifier leurs bases avec `gh stack view`.
 3. Corriger sur la branche qui porte le diff. Coordonner la réécriture avec
-   les auteurs avant `gh stack rebase` puis `gh stack push`. En cas de conflit,
-   résoudre et indexer les fichiers, puis reprendre avec
-   `gh stack rebase --continue`. Pour revenir en arrière, utiliser
-   `gh stack rebase --abort`.
-4. Pour retirer un étage avec l’accord des auteurs, conserver ses commits,
-   puis utiliser `gh stack modify` et `gh stack submit`. Vérifier les bases
-   des étages supérieurs, fermer la PR retirée et refaire les vérifications
-   et la revue des diffs modifiés. Si le bas a déjà fusionné, utiliser
-   `gh stack sync --prune`.
+   les auteurs avant `gh stack rebase` puis `gh stack push`. Sur conflit,
+   résoudre, indexer, puis `gh stack rebase --continue` (ou `--abort`).
+4. Pour retirer un étage avec l’accord des auteurs, garder ses commits, lancer
+   `gh stack modify` puis `gh stack submit`, vérifier les bases au-dessus,
+   fermer la PR retirée et revérifier les diffs modifiés. Si le bas a déjà
+   fusionné : `gh stack sync --prune`.
 5. Relire chaque étage contre sa base immédiate et résoudre ses fils de revue.
    Une fois les checks requis verts sur chaque étage, lancer
    `gh stack merge --yes --squash`.
@@ -83,14 +87,13 @@ Après un déplacement de base, vérifier l’ordre des migrations et restamper
 uniquement celles qui n’ont pas été appliquées selon le [runbook Supabase](../../supabase/README.md).
 Livrer successivement depuis `main` deux remplacements de la même fonction SQL.
 
-Vérifier le démarrage des workflows sur chaque étage. Si un étage reste sans
-checks après le chaînage, pousser sa prochaine correction. En l’absence de
-correction, créer un commit vide sur le premier étage concerné, puis lancer
-`gh stack rebase` et `gh stack push`.
+Vérifier le démarrage des workflows sur chaque étage. Un étage resté sans
+checks reçoit sa prochaine correction, à défaut un commit vide sur le premier
+étage concerné, puis `gh stack rebase` et `gh stack push`.
 [Incident GitHub à l’ouverture](https://github.com/github/gh-stack/issues/425).
 
-Pour un aperçu local d’un étage, donner `origin/<branche-du-dessous>` aux
-options `--base` et `--changed-since`.
+Aperçu local d’un étage : `--base` et `--changed-since` sur
+`origin/<branche-du-dessous>`.
 
 ## Sélection par impact des parcours critical
 
@@ -105,7 +108,7 @@ URL calculée et arrivée muette sur `/login` y échappent, `main` les couvre.
 ## Filtre par modèle de décision
 
 Le filtre probabiliste peut écarter le parcours qui aurait révélé une
-régression. Sur une PR à risque, poser le label `army-full`. Lire le verdict
+régression : poser le label `army-full` sur une PR à risque. Lire le verdict
 avec le résumé de sélection et les exclusions du modèle.
 
 L’exécution du listage peut exposer la clé du filtre au code applicatif d’une
@@ -125,8 +128,8 @@ les preuves : fusionner `main` avant une série de corrections. Le label
 
 ## Check rouge sur une pull request
 
-Retenir le premier échec, le run de PR, le SHA de tête et celui du commit de
-fusion testé. Employer un lancement manuel pour un diagnostic distinct.
+Retenir le premier échec, le run, le SHA de tête et celui du commit de fusion
+testé. Diagnostiquer à part par un lancement manuel.
 
 - Si le parcours échoue avec le diff et passe sans lui, corriger puis pousser.
 - Si l’infrastructure est en cause ou si le parcours passe ailleurs au même
@@ -139,10 +142,9 @@ fusion testé. Employer un lancement manuel pour un diagnostic distinct.
 
 ## Campagnes de main après un push
 
-Full rejoue les parcours Critical sur `main` pour éviter de réserver deux fois
-des runners à la même couverture. Lire le résultat d’un commit dans la première
-campagne terminée qui le contient. GitHub peut remplacer une campagne en attente
-par celle d’un push plus récent.
+Full rejoue les parcours Critical sur `main`. Lire le résultat d’un commit dans
+la première campagne terminée qui le contient : GitHub peut remplacer une
+campagne en attente par celle d’un push plus récent.
 
 ## Avant d’ouvrir une pull request
 
@@ -156,25 +158,23 @@ Consulter les tickets du workflow pour les échecs de `main`. Pour
 `E2E RLS Matrix`, lire le journal du job pour distinguer pgTAP, plafonds et
 matrice RLS.
 
-Un groupe de concurrence partagé peut remplacer une alerte en attente,
-y compris une alerte rouge. Les alertes RLS se traitent séparément pour garder
-ce verdict. Deux rouges simultanés peuvent ouvrir deux tickets.
+Un groupe de concurrence partagé peut remplacer une alerte en attente, même
+rouge : les alertes RLS ont le leur. Deux rouges simultanés peuvent ouvrir deux
+tickets.
 
-Pour rejouer une alerte, déclencher
+Pour rejouer une alerte, lancer
 [CI night alert](../../.github/workflows/ci-night-alert.yml) avec le run de
-`main` concerné. N’autoriser l’écriture que pour ce run.
+`main` concerné. N’écrire que pour ce run.
 
 ## Audit des dépendances
 
 Traiter l’alerte par une mise à jour, un `override` ou une exception datée en PR.
-L’audit quotidien permet de signaler les avis publiés contre des dépendances
-qu’une PR laisse intactes.
+L’audit quotidien signale les avis visant des dépendances qu’aucune PR ne touche.
 
 ## Mise à jour du CLI Supabase
 
-Suivre les avis de sécurité du CLI dans l’alerte d’audit des dépendances.
-Mettre à jour ensemble le paquet, le CLI épinglé, son bundle PostgreSQL et les
-types générés. Après `npm run supabase:types`, qualifier la mise à jour avec
+Suivre ses avis de sécurité dans l’alerte d’audit. Mettre à jour ensemble le
+paquet, le CLI épinglé, son bundle PostgreSQL et les types générés. Après `npm run supabase:types`, qualifier la mise à jour avec
 `npm run db:ci:local` et les parcours Army qui lisent la base.
 
 ## Jobs parallèles
@@ -193,22 +193,25 @@ lecture/écriture et l’installer sur ce seul dépôt. Enregistrer le **Client 
 dans la variable `ARMY_REFRESH_APP_CLIENT_ID` et le PEM entier dans le secret
 `ARMY_REFRESH_APP_PRIVATE_KEY`.
 
-Avec le jeton intégré, si GitHub refuse la création de la PR, activer
-**Allow GitHub Actions to create and approve pull requests**. Un mainteneur
-choisit **Approve workflows to run** après chaque création ou mise à jour.
-Si aucun run n’apparaît, fermer puis rouvrir la PR avec un compte habilité.
+Avec le jeton intégré, si GitHub refuse la PR, activer **Allow GitHub Actions
+to create and approve pull requests** ; un mainteneur choisit **Approve
+workflows to run** à chaque mise à jour. Sans run, fermer et rouvrir la PR.
 [Déclenchement des workflows par GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs).
 
 ## Tentative unique et quarantaine
 
-Une seconde tentative repart de l’état laissé par la première. Un cache chaud
-peut masquer un échec déterministe, tandis qu’une fixture consommée peut faire
-échouer les deux tentatives. Conserver la première cause. Écarter une relance
-jusqu’au vert, un retry ajouté ou un délai augmenté comme réponse au rouge.
+Une seconde tentative repart de l’état laissé par la première : un cache chaud
+masque un échec déterministe, une fixture consommée fait échouer les deux.
+Conserver la première cause. Ni relance jusqu’au vert, ni retry ou délai ajouté.
 
 Réserver `test.fail` à un parcours rouge sur `main` lié à un ticket encore
 ouvert. Retirer la marque avec la correction. N’importe quel échec du parcours
 peut satisfaire la quarantaine.
+
+Sur une PR, un parcours de `KNOWN_INTERMITTENT`
+([journey-outcomes.ts](../../scripts/tester-army/journey-outcomes.ts)) échoué
+puis réussi est un avertissement qui ne prouve rien. Deux échecs, ou `main`,
+restent rouges. Le déclarer avec raison et date, le retirer avec sa correction.
 
 ## Pile, confidentialité et diagnostic
 
@@ -216,17 +219,15 @@ Préférer `db reset` à la restauration d’un instantané prémigré. Le
 renumérotage des OID par `pg_restore` peut changer l’ordre des déclencheurs de
 cascade et faire diverger le résultat de celui des autres contrôles.
 
-Pour expliquer une augmentation de durée même sur un run vert, consulter les
-annotations `Army build not reused` et `Army build failed`, puis le journal
-de build. Lire la preuve SQL déléguée dans `rls-matrix` et le résultat métier
+Une durée en hausse, même verte, s’explique par les annotations
+`Army build not reused` et `Army build failed`, puis le journal de build. Lire la preuve SQL déléguée dans `rls-matrix` et le résultat métier
 dans le rapport des parcours.
 
 Garder les journaux SQL privés et l’environnement natif hors des preuves
-publiées. En cas d’échec, lire d’abord le manifeste, la phase en défaut, le
-rapport exact et le journal. Préserver la première cause avant correction.
+publiées. En cas d’échec, lire le manifeste, la phase en défaut, le rapport et
+le journal, et préserver la première cause.
 La [reprise locale](tester-army-local-development.md#arrêt-et-reprise) traite
 les interruptions brutales et ressources orphelines.
 
-Si un job atteint sa limite sans diagnostic, examiner la disponibilité du
-runner. L’absence de `blocked-statements.jsonl` avec le statut `unavailable`
+Un job à sa limite sans diagnostic : examiner la disponibilité du runner. L’absence de `blocked-statements.jsonl` avec le statut `unavailable`
 laisse les attentes SQL indéterminées.

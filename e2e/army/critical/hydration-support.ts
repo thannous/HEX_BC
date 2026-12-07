@@ -8,7 +8,8 @@ type Ui = { app: App; screen: Screen; browser: Browser };
  * posts natively and comes back empty. On `next dev`, Next starts hydrating only after the `load` event
  * that `app.open` and `reload` wait for, and each loading.tsx boundary hydrates after the root. React
  * attaches its props to every element it hydrates (the key auth.setup's diagnostics read): this waits
- * until every control of the page has them and no streamed segment is still hidden.
+ * until every control of the page has them and no streamed segment is still hidden. The navigations of
+ * `armyTest`, `nativeTest` and `hydratingTest` already wait (hydrated-navigation.ts): call this after anything else.
  */
 export async function waitForHydration(browser: Browser) {
   const read = () => browser.evaluate(() => {

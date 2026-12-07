@@ -5,7 +5,6 @@ import { createCanvas } from "@napi-rs/canvas";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
 import { recordEvidence } from "./fixtures";
-import { waitForHydration } from "./hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { expect, nativeTest as test } from "../takeoff/native-ui";
@@ -71,7 +70,6 @@ for (const kind of ["vector", "scan", "mixed"] as const) test(`CAT-PDF-${kind} r
   await writeFile(data, await document.save());
 
   await app.open("/dashboard/products/import-supplier-base");
-  await waitForHydration(browser);
   await page.getByLabel("Classeur Excel ou tarif PDF (4 Mo max.)", { exact: true }).setInputFiles(data);
   await page.getByLabel("Fournisseur (obligatoire)", { exact: true }).fill("Fournisseur fictif");
   await page.getByRole("button", { name: "Lire une zone du PDF", exact: true }).click();

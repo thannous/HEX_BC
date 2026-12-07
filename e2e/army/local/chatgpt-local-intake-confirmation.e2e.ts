@@ -7,7 +7,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { PDFDocument, PDFName, StandardFonts } from "pdf-lib";
-import { afterAll, beforeAll, test } from "@e2e-dev/web";
+import { afterAll, beforeAll } from "@e2e-dev/web";
+import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect } from "e2e";
 
 import { buildAffaireIntakeStoragePath, createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
@@ -15,7 +16,7 @@ import { buildAffaireIntakeStoragePath, createEmptyAffaireIntakeExtractedMetadat
 import {
   apiRequest, createEstimateViaWizard, readEstimate, recordEvidence,
 } from "../critical/fixtures";
-import { hydratedUi, waitForHydration } from "../critical/hydration-support";
+import { hydratedUi } from "../critical/hydration-support";
 import { openAdvancedSettings, openPreparationStep, takeoffPreparationPage, takeoffZone } from "../critical/preparation-support";
 import { readPlanFiles, readPlanSets } from "../critical/plans-support";
 import {
@@ -380,7 +381,6 @@ if (!existsSync(liveProbePath)) test("AUTO04 a confirmation from a dialog shown 
       } finally { await browser.unroute(url); }
     } finally { await other.close(); await firstTab.activate(); }
     await browser.reload();
-    await waitForHydration(browser);
     await showTakeoffPreparation({ screen });
     await openPreparationStep(manual, "Mes documents");
     await manual.getByRole("checkbox", /plan\.pdf/).check();
@@ -452,7 +452,6 @@ if (!existsSync(liveProbePath)) test("AUTO08 unchecked 201-page PDF", {
     const beforeCopyPublication = (await readOwnedBrief(ids.projectId))!.updated_at;
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
     await browser.reload();
-    await waitForHydration(browser);
     await prepareIntakeBrief(screen);
     await expect.poll(async () => (await readOwnedBrief(ids.projectId))?.updated_at, DEV_SERVER_WORK).not.toBe(beforeCopyPublication);
     await waitForDossierAnalysis(ui, ids.projectId);
@@ -549,7 +548,6 @@ for (const scenario of copyScenarios) {
         const beforeCopyPublication = (await readOwnedBrief(projectId))!.updated_at;
         await ui.app.open(`/dashboard/affaires/${projectId}?view=dossier`);
         await browser.reload();
-        await waitForHydration(browser);
         await prepareIntakeBrief(screen);
         await expect.poll(async () => (await readOwnedBrief(projectId))?.updated_at, DEV_SERVER_WORK).not.toBe(beforeCopyPublication);
         await waitForDossierAnalysis(ui, projectId);
@@ -600,7 +598,6 @@ for (const scenario of copyScenarios) {
         expect(await planReads() - before).toBe(1);
         await ui.app.open(`/dashboard/affaires/${projectId}#brief`);
         await browser.reload();
-        await waitForHydration(browser);
         await screen.getByRole("button", "Modifier – Périmètre", { exact: true }).click();
         await screen.getByLabel("Périmètre 1", { exact: true }).fill("Périmètre du dossier mis à jour.");
         await screen.getByRole("button", "Enregistrer", { exact: true }).click();
@@ -767,7 +764,6 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
     // The director reads why, with no gesture and no options, on a phone too; reading spends nothing.
     await browser.setViewport({ width: 390, height: 844 });
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
-    await waitForHydration(browser);
     const zone = takeoffZone({ screen });
     await expect(zone.getByText(/la confirmation du dossier n’a engagé aucun forfait ChatGPT/)).toBeVisible(DEV_SERVER_WORK);
     await expect(zone.getByRole("button", "Prendre en charge avec mon forfait", { exact: true })).toHaveCount(0);
@@ -779,7 +775,6 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
     // An operator takes it on from the zone, on their own subscription: one analysis, its review and its notice there.
     await signInAs({ app, screen, browser }, owner.email);
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
-    await waitForHydration(browser);
     await expect(screen.getByRole("button", "Préparer le métré", { exact: true })).toHaveCount(0);
     await zone.getByRole("button", "Prendre en charge avec mon forfait", { exact: true }).click();
     await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map(request => [request.state, request.outcome, request.payer_id]),
@@ -788,7 +783,6 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
     expect(automatic).toMatchObject({ estimate_version_id: null, created_by: owner.userId, status: "completed" });
     expect(await readOwnedVersionCount(ids.projectId)).toBe(0);
     await ui.browser.reload();
-    await waitForHydration(browser);
     await expect(zone.getByText("Terminé", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await expect(zone.getByText("Analyse terminée", { exact: true })).toBeVisible();
     await expect(zone.getByRole("link", "Revoir l’analyse", { exact: true }))
@@ -893,7 +887,6 @@ if (!existsSync(liveProbePath)) test("CCTP01 after a member's confirmation and l
 
     // The member confirms the preparation, with both CCTP retained, and launches it in one gesture.
     await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
-    await waitForHydration(browser);
     const page = await showTakeoffPreparation({ screen });
     await expect(page.getByRole("navigation", "Étapes de préparation du métré", { exact: true })).toBeVisible(DEV_SERVER_WORK);
     await openPreparationStep(page, "Mes documents");
@@ -915,7 +908,6 @@ if (!existsSync(liveProbePath)) test("CCTP01 after a member's confirmation and l
 
     // The zone Métré tells it where it tells an automatic start's: by name and reason, by count, never the passage itself.
     await ui.app.open(`/dashboard/affaires/${projectId}?view=takeoff#metre`);
-    await waitForHydration(browser);
     const zone = takeoffZone({ screen });
     const unread = zone.getByRole("list", "Pièces non lues", { exact: true });
     await expect(unread).toContainText("CCTP numérisé.pdf (sans texte lisible, non transmis au lecteur de plans)", DEV_SERVER_WORK);

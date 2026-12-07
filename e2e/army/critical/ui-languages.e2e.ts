@@ -1,6 +1,5 @@
-import { test } from "@e2e-dev/web";
+import { hydratingTest as test } from "./hydrated-navigation";
 import { expect } from "e2e";
-import { waitForHydration } from "./hydration-support";
 import { armyTest, createEstimateViaWizard, createLineViaApi } from "./fixtures";
 
 const signs = {
@@ -31,7 +30,6 @@ test(
   },
   async ({ app, browser, screen }) => {
     await app.open("/login");
-    await waitForHydration(browser);
     await screen.getByLabel("Email", { exact: true }).fill("affaire-fictive@example.test");
     const picker = screen.getByRole("combobox");
     for (const [language, label] of Object.entries(signs)) {
@@ -71,7 +69,6 @@ armyTest(
     await expect(screen.getByRole("heading", "Résumé financier", { exact: true })).toBeVisible();
     await browser.setViewport(desktop);
     await app.open("/dashboard/profile");
-    await waitForHydration(browser);
     await screen.getByRole("button", /^Compte de /).click();
     const picker = screen.getByLabel("Langue de l’interface", { exact: true });
     await picker.selectOption({ value: "en" });

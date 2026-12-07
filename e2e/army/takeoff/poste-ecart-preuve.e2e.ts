@@ -1,5 +1,4 @@
 import { apiRequest, recordEvidence } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { fictionalSendPlanPdf, posteFigure, seedItemSendAffaire } from "./poste-send-support";
 import { describe, expect, nativeTest as test } from "./native-ui";
@@ -25,7 +24,6 @@ describe("Preuve d’un écart DPGF", () => {
       });
       const address = `/dashboard/affaires/${seeded.projectId}/takeoff`;
       await app.open(address);
-      await waitForHydration(browser);
       const filters = screen.getByRole("group", "Filtres des postes", { exact: true });
       const section = filters.getByRole("combobox", "Section", { exact: true });
       const gap = filters.getByRole("combobox", "Quantité à retenir : écart DPGF", { exact: true });

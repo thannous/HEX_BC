@@ -5,12 +5,13 @@ import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createServerClient } from "@supabase/ssr";
-import { afterAll, beforeAll, test, type Browser } from "@e2e-dev/web";
+import { afterAll, beforeAll, type Browser } from "@e2e-dev/web";
+import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect, secrets } from "e2e";
 
 import { LAB_DATASET_LAYOUT } from "@/lib/takeoff/lab/contracts";
 import { apiRequest } from "../critical/fixtures";
-import { signIn, waitForHydration } from "../critical/hydration-support";
+import { signIn } from "../critical/hydration-support";
 import { querySql } from "./calculation-gate-support";
 import { isAbsorbedClientAbort } from "./chatgpt-local-journey-support";
 import { createLocalChatGptOwner, prepareChatGptServerWorkspace } from "./chatgpt-server-support";
@@ -192,7 +193,6 @@ test("LAB01 lab compares two efforts, records keyboard verdicts and reads its st
   const transportStart = (await readTransport()).length;
 
   await app.open(`${origin}${LAB}`);
-  await waitForHydration(browser);
   await expect(screen.getByRole("heading", "Labo métré")).toBeVisible();
   await expect(screen.getByText("Dataset configuré", { exact: true })).toBeVisible();
   await noPageScroll(browser);
@@ -265,7 +265,6 @@ test("LAB01 lab compares two efforts, records keyboard verdicts and reads its st
     expect(Number.isFinite(Date.parse(verdict.at))).toBe(true);
   }
   await browser.reload();
-  await waitForHydration(browser);
   await progress("3 / 4 évalués · 2 bons · 1 pas bon · 1 à parcourir");
   await expect(screen.getByRole("article", "Élément à juger")).toContainText("Vanne isolement DN20");
   await expect(screen.getByRole("status", "Chargement du plan")).toBeHidden();
@@ -315,7 +314,6 @@ test("LAB02 a Decisions choice shows its probabilities and a ChatGPT schema erro
   const runsBefore = (await storedRuns()).length;
 
   await app.open(`${origin}${LAB}`);
-  await waitForHydration(browser);
   await screen.getByLabel("Document", { exact: true }).selectOption({ value: DOCUMENT });
   await screen.getByLabel("Campagne", { exact: true }).fill(CHOICE_CAMPAIGN);
   await screen.getByRole("radio", "Lot technique du plan (question choice)", { exact: false }).check();
@@ -447,7 +445,6 @@ test("LAB04 page triage records the Decisions type and confidence", {
   await browser.setViewport({ width: 1440, height: 900 });
   await signIn({ app, screen, browser }, origin, owner.email);
   await app.open(`${origin}${LAB}`);
-  await waitForHydration(browser);
   await screen.getByLabel("Document", { exact: true }).selectOption({ value: DOCUMENT });
   const campaign = "tri-de-page-e2e";
   await screen.getByLabel("Campagne", { exact: true }).fill(campaign);
@@ -500,7 +497,6 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
   try {
     await signIn({ app, screen, browser }, origin, member.email);
     await app.open(`${origin}/dashboard/profile`);
-    await waitForHydration(browser);
     const accessCard = screen.getByRole("region", "Accès IA");
     await expect(accessCard.getByRole("heading", "Abonnement ChatGPT", { exact: true })).toBeVisible();
     await expect(accessCard.getByRole("button", "Continue with ChatGPT", { exact: true })).toBeVisible();
@@ -517,7 +513,6 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     await expect(keyEntry.getByLabel("Clé API OpenAI", { exact: true })).toHaveCount(0);
 
     await browser.reload();
-    await waitForHydration(browser);
     await expect(keyEntry.getByText(masked, { exact: true })).toBeVisible();
     await expect(keyEntry.getByText("Jamais", { exact: true })).toBeVisible();
     const testModel = keyEntry.getByRole("combobox", "Modèle à tester", { exact: true });
@@ -548,7 +543,6 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     // #398: the page's history loads answer only after the launch was clicked, before the launch is sent.
     heldHistory = await holdLabHistoryUntilLaunch(browser);
     await app.open(`${origin}${LAB}`);
-    await waitForHydration(browser);
     await expect(screen.getByText("ChatGPT non prêt", { exact: true })).toBeVisible();
     await expect(screen.getByText(`Clé API OpenAI · •••• ${suffix}`, { exact: true })).toBeVisible();
     await screen.getByLabel("Document", { exact: true }).selectOption({ value: DOCUMENT });
@@ -627,7 +621,6 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
 
     // Back to the profile: the use is dated; the key is removed, with the reminder to revoke it at OpenAI.
     await app.open(`${origin}/dashboard/profile`);
-    await waitForHydration(browser);
     await expect(keyEntry.getByText(masked, { exact: true })).toBeVisible();
     await expect(keyEntry.getByText("Jamais", { exact: true })).toHaveCount(0);
     await keyEntry.getByRole("button", "Retirer", { exact: true }).click();
@@ -635,7 +628,6 @@ test("LAB05 an OpenAI key saved in « Mon profil » runs a level-C extraction wi
     await expect(keyEntry.getByText(/^Clé retirée de MergeOne\. Révoquez-la aussi dans votre compte OpenAI/)).toBeVisible();
     await expect(keyEntry.getByRole("link", "Révoquer la clé chez OpenAI", { exact: true })).toHaveAttribute("href", "https://platform.openai.com/api-keys");
     await browser.reload();
-    await waitForHydration(browser);
     await expect(keyEntry.getByLabel("Clé API OpenAI", { exact: true })).toBeVisible();
     await expect(keyEntry.getByText("Aucune clé", { exact: true })).toBeVisible();
     expect(JSON.parse(await readFile(metadata, "utf8"))).toMatchObject({ connections: {}, pending: [], retired: [] });

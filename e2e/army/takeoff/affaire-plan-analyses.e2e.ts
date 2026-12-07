@@ -10,7 +10,6 @@ import { getPreparationPlanSourceVersion } from "@/lib/takeoff/preparation-sourc
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 
 import { armyTest, recordEvidence } from "../critical/fixtures";
-import { waitForHydration } from "../critical/hydration-support";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { seedPublishedItemTable, type SeededAnswer } from "./item-table-support";
@@ -200,7 +199,6 @@ commit;`);
 
   // 1. A is ready while B is read and C waits: the step and the plan both open A's review, nothing else is offered.
   await ui.app.open(`/dashboard/affaires/${projectId}/takeoff`);
-  await waitForHydration(ui.browser);
   await expect(coverage).toHaveText("1 plan lu sur 3 · 1 en lecture · 1 en attente");
   await expect(unitOf("a")).toContainText("Prêt à revoir");
   await expect(unitOf("a")).toContainText("pages 2, 7");
@@ -340,7 +338,6 @@ commit;`);
 
   // 5. The end-of-analysis link names a request: the page opens it, then leads back to the latest.
   await ui.app.open(`/dashboard/affaires/${projectId}/takeoff?request=${olderId}`);
-  await waitForHydration(ui.browser);
   await expect(ui.screen.getByRole("heading", "Analyse demandée", { exact: true })).toBeVisible();
   await expect(coverage).toHaveText("Analyse groupée de 3 plans · lue");
   await ui.screen.getByRole("button", "Voir la dernière analyse de l’affaire", { exact: true }).click();
@@ -352,7 +349,6 @@ commit;`);
   await querySql(`update public.tenant_memberships set is_default = false where user_id = '${reader.userId}';
     insert into public.tenant_memberships (tenant_id,user_id,role,is_default) values ('${tenantId}','${reader.userId}','director',true);`);
   await ui.app.open(`/dashboard/affaires/${projectId}/takeoff`);
-  await waitForHydration(ui.browser);
   await expect(coverage).toHaveText("2 plans lus sur 3 · 1 en attente");
   await expect(unitOf("c")).toContainText("En attente");
   await expect(ui.screen.getByRole("link", `Revoir ${NAMES.a}`, { exact: true }).first()).toBeVisible();
@@ -450,7 +446,6 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   const focus = browser.locator(`${map} [data-focus]`);
 
   await app.open(`/dashboard/affaires/${seeded.projectId}`);
-  await waitForHydration(browser);
   await screen.getByRole("navigation", "Navigation de l'affaire", { exact: true }).getByRole("link", "Métrés", { exact: true }).click();
 
   await link(pipe).click();

@@ -2,12 +2,13 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { PDFDocument, PDFName, StandardFonts, concatTransformationMatrix, drawObject, popGraphicsState, pushGraphicsState } from "pdf-lib";
-import { afterAll, beforeAll, test } from "@e2e-dev/web";
+import { afterAll, beforeAll } from "@e2e-dev/web";
+import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { expect } from "e2e";
 
 import { createEstimateViaWizard, recordEvidence } from "../critical/fixtures";
 import { localDriveStore } from "../critical/google-drive-local-store";
-import { hydratedUi, signIn, waitForHydration } from "../critical/hydration-support";
+import { hydratedUi, signIn } from "../critical/hydration-support";
 import {
   chatGptLocalServer,
   isAbsorbedClientAbort,
@@ -202,7 +203,6 @@ test("INTBRIEF02 a historical lot finishing after an explicit launch keeps the n
     await expect.poll(async () => (await client.from("affaire_intake_documents").select("upload_status")
       .eq("project_id", projectId).eq("file_name", "sample-plan.pdf").single()).data?.upload_status, DEV_SERVER_WORK).toBe("uploaded");
     await browser.reload();
-    await waitForHydration(browser);
     await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
     await expect.poll(async () => (await client.from("affaire_intake_documents").select("classification_status")
       .eq("project_id", projectId).eq("file_name", "sample-plan.pdf").single()).data?.classification_status, DEV_SERVER_WORK).toBe("classified");

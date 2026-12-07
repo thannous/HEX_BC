@@ -4,7 +4,7 @@ import { mkdir, open as openFile, readFile, rm, writeFile } from "node:fs/promis
 import { createServer } from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { test } from "@e2e-dev/web";
+import { hydratingTest as test } from "../critical/hydrated-navigation";
 import { credentials, expect } from "e2e";
 
 import { recordEvidence } from "../critical/fixtures";

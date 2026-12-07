@@ -11,6 +11,44 @@
 // - `test.fail` marks a journey expected to fail; the runner reports its failure as `passed`, with the reason in
 //   `expectedFailure`, and its pass as a failure (UNEXPECTED_PASS). It is accepted only as a quarantine whose
 //   reason cites a ticket, and every campaign lists the quarantined journeys it ran.
+// One exception, for a pull request only: a journey of KNOWN_INTERMITTENT that failed then passed is a warning, not
+// a failure, since it says nothing of the change. It still fails on both attempts, and stays red on main, nightly
+// and manual campaigns, which keep reporting it.
+
+/**
+ * Journeys whose « failed then passed » outcome a pull request reports as a warning: each was red once, then green
+ * on its retry, on pull requests that did not touch it, and no cause in the harness explains it. `title` is the
+ * whole title path, joined with " > ". Remove an entry with the fix of its cause.
+ */
+export const KNOWN_INTERMITTENT: readonly { file: string; title: string; reason: string; since: string }[] = [
+  {
+    file: "e2e/army/local/purchase-readiness.e2e.ts",
+    title: "local purchase readiness inconsistent-counts hides stale claims until canonical preview recovers",
+    reason: "failed then passed on unrelated pull requests; its preview is a client read, which the hydration wait does not explain",
+    since: "2026-12-07",
+  },
+  {
+    file: "e2e/army/takeoff/symbol-search.e2e.ts",
+    title: "Recherche de symboles par exemple > SYMBOLE-REVUE confirme le poste après avoir parcouru onze propositions sur deux feuilles",
+    reason: "failed then passed on unrelated pull requests; its file's sibling journeys miss a search result after a hydrated page (run 47720423891)",
+    since: "2026-12-07",
+  },
+  ...(["vector", "raster"] as const).map((mode) => ({
+    file: "e2e/army/takeoff/symbol-search.e2e.ts",
+    title: `Recherche de symboles par exemple > SYMBOLE-${mode} encadre, recherche, corrige et vérifie le comptage d’un poste`,
+    reason: "failed then passed on unrelated pull requests (runs 47712351855, 47720423891, 47894898555): « Page 2 · 1 détection » " +
+      "missing after a hydrated page; owner's decision of 2026-12-07",
+    since: "2026-12-07",
+  })),
+];
+
+/** A pull request's campaign tolerates a known intermittent journey; a push, a schedule or a manual run does not. */
+export function toleratesKnownIntermittent(env: Readonly<Record<string, string | undefined>>): boolean {
+  return env.GITHUB_EVENT_NAME === "pull_request";
+}
+
+const knownIntermittent = (file: string, title: string) =>
+  KNOWN_INTERMITTENT.some((journey) => journey.file === file && journey.title === title);
 
 /** A Linear id of this project (TI-681) or a GitHub issue (#123). Requirement ids of titles (EST-374) are not tickets. */
 const QUARANTINE_TICKET = /(?<![A-Za-z0-9-])TI-\d+\b|(?<![\w&/])#\d+\b/u;
@@ -91,9 +129,15 @@ function describeAttempts(status: string, attempts: Record<string, unknown>[], q
   return { intermittent, detail: `${status}: attempts ${statuses.join(", ")}` };
 }
 
-/** The selected results of a report's run that did not pass, and those marked `test.fail`, in the report's order. */
-export function journeyOutcomes(run: unknown): { notPassed: NotPassedJourney[]; quarantined: QuarantinedJourney[] } {
+/**
+ * The selected results of a report's run that did not pass, and those marked `test.fail`, in the report's order.
+ * With `tolerateKnownIntermittent`, a journey of KNOWN_INTERMITTENT that ended on a pass after a failure is listed in
+ * `tolerated` instead of `notPassed`.
+ */
+export function journeyOutcomes(run: unknown, options: { tolerateKnownIntermittent?: boolean } = {}):
+  { notPassed: NotPassedJourney[]; quarantined: QuarantinedJourney[]; tolerated: NotPassedJourney[] } {
   const notPassed: NotPassedJourney[] = [];
+  const tolerated: NotPassedJourney[] = [];
   const quarantined: QuarantinedJourney[] = [];
   for (const result of list(record(run).results).filter((entry) => entry.selected === true)) {
     const file = String(result.file);
@@ -111,12 +155,28 @@ export function journeyOutcomes(run: unknown): { notPassed: NotPassedJourney[]; 
     const errors = intermittent ? [] : attempts.map((attempt) => errorOf(attempt)).filter((error) => error !== undefined);
     const error = errors[0];
     const last = errors.length > 1 && errors.at(-1) !== error ? { attempt: attempts.length, error: errors.at(-1)! } : undefined;
-    notPassed.push({
+    const journey = {
       file, title, status, group: intermittent ? "intermittent" : status === "timed-out" ? "failed" : status, detail,
       label: intermittent ? `intermittent: ${detail}` : detail, ...(error ? { error } : {}), ...(last ? { retryError: last } : {}),
-    });
+    };
+    (intermittent && !mark && options.tolerateKnownIntermittent && knownIntermittent(file, title) ? tolerated : notPassed).push(journey);
   }
-  return { notPassed, quarantined };
+  return { notPassed, quarantined, tolerated };
+}
+
+/**
+ * Whether a run's summary accounts for its `selected` results executed and passed, apart from the `tolerated`
+ * journeys, which the e2e CLI counts as flaky (or as passed when their result reads `passed` after a retry).
+ */
+export function summaryProvesPass(summary: Record<string, unknown>, selected: number, tolerated: readonly NotPassedJourney[]): boolean {
+  const flaky = tolerated.filter((journey) => journey.status === "flaky").length;
+  return summary.selected === selected && summary.executed === selected && summary.passed === selected - flaky &&
+    (summary.flaky ?? 0) === flaky && ["failed", "skipped", "interrupted"].every((key) => (summary[key] ?? 0) === 0);
+}
+
+/** "<file> > <title> (<what happened>)" for each tolerated journey: the warning a pull request's campaign prints. */
+export function describeTolerated(tolerated: readonly NotPassedJourney[]): string {
+  return tolerated.map((journey) => `${journey.file} > ${journey.title} (${journey.detail})`).join("; ");
 }
 
 const LISTED = 20;

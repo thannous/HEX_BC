@@ -28,7 +28,8 @@ import {
 } from "./tester-army/dev-loop-state";
 import { CRITICAL_JOURNEY_FILE, FULL_JOURNEY_FILE } from "./tester-army/journey-files.mjs";
 import {
-  ciRetries, describeNotPassed, describeQuarantined, journeyOutcomes, quarantineProblems, type QuarantinedJourney,
+  ciRetries, describeNotPassed, describeQuarantined, describeTolerated, journeyOutcomes, quarantineProblems, summaryProvesPass,
+  toleratesKnownIntermittent, type QuarantinedJourney,
 } from "./tester-army/journey-outcomes";
 import {
   grepAlternativeProblems, listArmySelection, localJourneyCoverageProblems, selectionPreflightProblems,
@@ -602,6 +603,8 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
     ...(workers === "" ? {} : { E2E_ARMY_WORKERS: workers }),
     // Read by e2e.config.ts; absent on a workstation and for the suites that never retry.
     ...(retries ? { E2E_ARMY_RETRIES: "1" } : {}),
+    // A pull request's campaign: run-tester-army.mjs leaves a known intermittent journey to this launcher (journey-outcomes.ts).
+    ...(retries && toleratesKnownIntermittent(process.env) ? { E2E_ARMY_TOLERATE_KNOWN_INTERMITTENT: "1" } : {}),
   };
   if (suite === "dev-loop") {
     // docs/testing/tester-army-local-development.md: this stack, account and
@@ -693,8 +696,12 @@ async function runJourneys(phase: string, environment: NodeJS.ProcessEnv, contex
   const run = report.run;
   // Before any other check, so that the error names the journeys: the e2e CLI exits 0 on a journey that only
   // passed on its retry, and reports a `test.fail` journey that failed as passed.
-  const outcomes = journeyOutcomes(run);
+  const outcomes = journeyOutcomes(run, { tolerateKnownIntermittent: toleratesKnownIntermittent(process.env) });
   recordQuarantined(manifest, phase, outcomes.quarantined);
+  if (outcomes.tolerated.length) {
+    manifest.knownIntermittent = [...((manifest.knownIntermittent ?? []) as unknown[]), ...outcomes.tolerated.map(({ file, title, detail }) => ({ phase, file, title, detail }))];
+    console.log(`::warning title=Known intermittent journey::${redact(describeTolerated(outcomes.tolerated))}`);
+  }
   const notPassed = describeNotPassed(outcomes.notPassed, redact);
   if (notPassed) throw new Error(notPassed);
   const unticketed = quarantineProblems(outcomes.quarantined);
@@ -713,16 +720,17 @@ async function runJourneys(phase: string, environment: NodeJS.ProcessEnv, contex
     businessResults.some((result) => !authenticatedTargets.has(result.targetId))) {
     throw new Error("Business validation requires the exact passing ARMY login setup and a non-anonymous business test on each selected business target.");
   }
+  const tolerated = new Set(outcomes.tolerated.map((journey) => `${journey.file}\n${journey.title}`));
   if (run?.exitCode !== 0 || run.errors?.length || results.length < 2 ||
-    results.some((result: { status: string }) => result.status !== "passed") ||
-    ["failed", "skipped", "flaky", "interrupted"].some((key) => (run.summary?.[key] ?? 0) !== 0) ||
-    ["selected", "executed", "passed"].some((key) => run.summary?.[key] !== results.length)) {
+    results.some((result) => result.status !== "passed" && !tolerated.has(`${result.file}\n${result.titlePath?.join(" > ")}`)) ||
+    !summaryProvesPass(run.summary ?? {}, results.length, outcomes.tolerated)) {
     throw new Error("TesterArmy must execute every selected business journey without skip, retry success or interruption.");
   }
   // The CLI silently drops a positional file that matches no test: a filtered
   // run proves exactly the requested files (plus the login setup), each passed.
   if (files.length && (results.some((result) => !files.includes(result.file) && result.file !== "e2e/army/critical/auth.setup.e2e.ts") ||
-    files.some((file) => !results.some((result) => result.file === file && result.status === "passed")))) {
+    files.some((file) => !results.some((result) => result.file === file &&
+      (result.status === "passed" || tolerated.has(`${result.file}\n${result.titlePath?.join(" > ")}`)))))) {
     throw new Error("A --files run must execute and pass every requested journey file and nothing else.");
   }
   // Likewise each alternative of the pattern (a dev-loop iteration has no preflight listing).

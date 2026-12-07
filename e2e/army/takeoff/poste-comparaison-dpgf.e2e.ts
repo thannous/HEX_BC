@@ -55,7 +55,6 @@ async function mapDpgf(ui: WorkerUi, importId: string) {
  */
 async function remapQuantityOnScreen(ui: WorkerUi, importId: string) {
   await ui.app.open("/dashboard/imports");
-  await waitForHydration(ui.browser);
   const history = ui.screen.getByRole("button", /^Voir l’historique/);
   await expect(history).toBeVisible({ timeout: 30_000 });
   await history.click();
@@ -166,7 +165,6 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       const row = (label: string) => ui.screen.getByTestId(`poste-${ids[label]}`);
       await ui.browser.setViewport({ width: 1440, height: 900 });
       await ui.app.open(address);
-      await waitForHydration(ui.browser);
       await expect(row(PVC)).toContainText("13,7 ml de plus");
       const compared = (gap: string, planned: string) => [
         { [COLUMNS[0]]: { text: "27,4 ml", links: ["Voir page 2"] }, [COLUMNS[1]]: { text: `${PVC_CODE} · ${planned}`, links: [] },
@@ -189,7 +187,6 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
 
       // A reload shows the same values.
       await ui.browser.reload();
-      await waitForHydration(ui.browser);
       await expect(row(PVC)).toContainText("13,7 ml de plus");
       expect(await comparisonCells(ui, [ids[PVC], ids[ROBINET]])).toEqual(first);
 
@@ -197,7 +194,6 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       await openProof();
       // « Examiner l’écart » opens the item's detail: the same three quantities.
       await ui.app.open(address);
-      await waitForHydration(ui.browser);
       await row(PVC).getByRole("link", `Examiner l’écart de « ${PVC} »`, { exact: true }).click();
       // The figures are in view under the quantity being decided, each beside its term.
       await expect(posteFigure(ui.browser, "Mesuré sur plan")).toBeVisible();
@@ -215,14 +211,12 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       expect(await querySql(`select string_agg(id::text || ':' || outcome, ',' order by id)
         from public.takeoff_item_answers where project_id = '${projectId}';`)).toEqual(answersBefore);
       await ui.app.open(address);
-      await waitForHydration(ui.browser);
       await expect(row(PVC)).toContainText("12,1 ml de plus");
       expect(await comparisonCells(ui, [ids[PVC], ids[ROBINET]])).toEqual(compared("12,1 ml de plus · +79,08 %", "15,3 ml"));
       await openProof();
 
       // The member retains the reading despite the gap: the reading and the gap stay on screen, beside what is retained.
       await ui.app.open(address);
-      await waitForHydration(ui.browser);
       await row(PVC).getByRole("link", `Examiner l’écart de « ${PVC} »`, { exact: true }).click();
       await expect(posteFigure(ui.browser, "Écart")).toHaveText("12,1 ml de plus (+79,08 %)");
       await ui.screen.getByRole("button", "Retenir cette mesure", { exact: true }).click();
@@ -235,7 +229,6 @@ armyTest("C6 le plan mesure 27,4 ml, la DPGF prévoit 13,7 ml : l’écart s’a
       await expect(posteFigure(ui.browser, "Mesuré sur plan")).toHaveText("27,4 ml");
       await expect(posteFigure(ui.browser, "Écart")).toHaveText("12,1 ml de plus (+79,08 %)");
       await ui.app.open(address);
-      await waitForHydration(ui.browser);
       await expect(row(PVC)).toContainText("Accepté");
       const decided = await comparisonCells(ui, [ids[PVC]]);
       expect(decided).toEqual([{ ...compared("12,1 ml de plus · +79,08 %", "15,3 ml")[0], [COLUMNS[3]]: { text: "27,4 ml", links: [] } }]);

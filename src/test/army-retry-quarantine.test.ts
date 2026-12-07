@@ -14,13 +14,16 @@
 // 4. a `test.fail` without an open ticket: the journey stays green for ever and
 //    nobody is asked to repair it. The runner reports an expected failure as
 //    `passed`, so only its reason tells a quarantine from a pass;
-// 5. a quarantine nobody sees: the summary must name it with its ticket.
+// 5. a quarantine nobody sees: the summary must name it with its ticket;
+// 6. a known intermittent journey (KNOWN_INTERMITTENT) that blocks an unrelated pull request, or one that is
+//    tolerated when it failed twice, on main, or without being declared.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  ciRetries, describeNotPassed, describeQuarantined, journeyOutcomes, quarantineProblems, quarantineTicket,
+  ciRetries, describeNotPassed, describeQuarantined, describeTolerated, journeyOutcomes, KNOWN_INTERMITTENT, quarantineProblems,
+  quarantineTicket, summaryProvesPass, toleratesKnownIntermittent,
 } from "../../scripts/tester-army/journey-outcomes";
-import { quarantineOffenders, retriesOffenders } from "../../scripts/tester-army/check-journey-declarations";
+import { knownIntermittentOffenders, quarantineOffenders, retriesOffenders } from "../../scripts/tester-army/check-journey-declarations";
 
 const FILE = "e2e/army/critical/estimate-integrity.e2e.ts";
 
@@ -207,6 +210,52 @@ describe("test.fail is a quarantine with an open ticket", () => {
     const outcomes = journeyOutcomes(run(quarantined("EI15 marked without a reason", "expected to fail"), quarantined("EI13 exports the PDF", "TI-681: broken")));
     expect(quarantineProblems(outcomes.quarantined)).toEqual([
       `${FILE} > EI15 marked without a reason is expected to fail without a ticket (reason "expected to fail"): a test.fail reason cites an open Linear id (TI-681) or GitHub issue (#123)`,
+    ]);
+  });
+});
+
+describe("a known intermittent journey warns a pull request and stays red elsewhere", () => {
+  const known = KNOWN_INTERMITTENT[0];
+  const flaky = (file: string, title: string, attempts: Attempt[] = [failedAttempt, passedAttempt], status = "flaky") =>
+    ({ ...result(title, status, attempts), file });
+
+  it("tolerates on a pull request only the declared journey that passed on its retry", () => {
+    expect(toleratesKnownIntermittent({ GITHUB_EVENT_NAME: "pull_request" })).toBe(true);
+    for (const event of [undefined, "push", "schedule", "workflow_dispatch"]) expect(toleratesKnownIntermittent({ GITHUB_EVENT_NAME: event }), event).toBe(false);
+    const report = run(
+      flaky(known.file, known.title),
+      flaky(FILE, "EI02 saves the line"),
+      flaky(known.file, known.title, [failedAttempt, failedAttempt], "failed"),
+    );
+    const tolerated = journeyOutcomes(report, { tolerateKnownIntermittent: true });
+    expect(tolerated.tolerated.map(({ file, title }) => [file, title])).toEqual([[known.file, known.title]]);
+    expect(tolerated.notPassed.map(({ title, group }) => [title, group])).toEqual([["EI02 saves the line", "intermittent"], [known.title, "failed"]]);
+    expect(describeTolerated(tolerated.tolerated)).toBe(`${known.file} > ${known.title} (failed on attempt 1, passed on attempt 2)`);
+    // Without the pull request's tolerance (main, nightly, manual), the same journey stays red and named.
+    const strict = journeyOutcomes(report);
+    expect(strict.tolerated).toEqual([]);
+    expect(strict.notPassed).toHaveLength(3);
+  });
+
+  it("accepts the counts of a run only when its flaky results are the tolerated ones", () => {
+    const report = run(result("EI01 keeps the totals", "passed", [passedAttempt]), flaky(known.file, known.title));
+    const { tolerated } = journeyOutcomes(report, { tolerateKnownIntermittent: true });
+    const summary = { selected: 2, executed: 2, passed: 1, flaky: 1, failed: 0, skipped: 0 };
+    expect(summaryProvesPass(summary, 2, tolerated)).toBe(true);
+    expect(summaryProvesPass(summary, 2, [])).toBe(false);
+    expect(summaryProvesPass({ ...summary, flaky: 2, passed: 0 }, 2, tolerated)).toBe(false);
+    expect(summaryProvesPass({ ...summary, failed: 1 }, 2, tolerated)).toBe(false);
+    expect(summaryProvesPass({ selected: 2, executed: 2, passed: 2 }, 2, [])).toBe(true);
+  });
+
+  it("declares only journeys that still exist", () => {
+    expect(knownIntermittentOffenders(process.cwd())).toEqual([]);
+    expect(knownIntermittentOffenders(process.cwd(), [
+      { file: "e2e/army/local/gone.e2e.ts", title: "GONE01 left", reason: "", since: "2026-12-07" },
+      { file: known.file, title: "XYZ99 renamed long ago", reason: "", since: "2026-12-07" },
+    ])).toEqual([
+      "KNOWN_INTERMITTENT names e2e/army/local/gone.e2e.ts, which does not exist",
+      `KNOWN_INTERMITTENT names « XYZ99 renamed long ago », which ${known.file} no longer declares`,
     ]);
   });
 });
