@@ -1,8 +1,8 @@
 import { retainedExistingSegments } from "./retained-existing";
 import { measureBranchesAtFaces } from "@/lib/takeoff/vectors/branch-faces";
 import type { MaterialCode, NetworkCode } from "@/lib/takeoff/trade-keys";
-import { isMeasuredNetwork, isNetworkClass, LABEL_AGREEMENT, type GroupClass } from "@/lib/takeoff/vectors/classify";
-import { isGrey, isPaleColor, lightnessSaturation, parseHexColor } from "@/lib/takeoff/vectors/colors";
+import { isMeasuredNetwork, isNetworkClass, LABEL_AGREEMENT, soleFluidBands, strayLeaderLanding, type GroupClass } from "@/lib/takeoff/vectors/classify";
+import { isDarkColor as isDark, isGrey, isPaleColor } from "@/lib/takeoff/vectors/colors";
 import {
   SegmentIndex,
   axisNeighbours,
@@ -183,11 +183,6 @@ export type NetworkMeasure = {
 export type RawSegment = { segment: Segment; network: NetworkCode | null; candidates: NetworkCode[]; style: number;
   /** The band of a filled closed outline this stroke is a side of (pipe-outlines.ts): its sides and the strokes between them are one band. */
   band?: number; straight?: number; retained?: true };
-
-function isDark(color: string) {
-  const rgb = parseHexColor(color);
-  return rgb !== null && lightnessSaturation(rgb).lightness < 0.5;
-}
 
 function sameFrame(a: Box, b: Box) {
   return Math.abs(a.x0 - b.x0) < 1 && Math.abs(a.y0 - b.y0) < 1 && Math.abs(a.x1 - b.x1) < 1 && Math.abs(a.y1 - b.y1) < 1;
@@ -599,7 +594,7 @@ function leadingVote(tally: ReadonlyMap<NetworkCode, number>) {
   return { network, count, total };
 }
 
-type LeaderHit = LeaderTrace & { id: number; distance: number };
+type LeaderHit = LeaderTrace & { id: number; distance: number; ties?: LeaderHit[] };
 
 /** Strokes this much farther from a leader's tip than the nearest one are reached alike (plot precision). */
 export const TIP_PRECISION_PT = 0.1;
@@ -632,11 +627,9 @@ function landingHit(model: PageModel, candidates: SegmentIndex, traces: readonly
   let first: LeaderHit | null = null;
   for (const { hit } of landings) if (!first || hit.distance < first.distance) first = hit;
   if (!first) return null;
-  let best: LeaderHit | null = null;
-  for (const { hit, own } of landings) {
-    if (!own && hit.distance <= first.distance + TIP_PRECISION_PT && (!best || hit.distance < best.distance)) best = hit;
-  }
-  return best ?? first;
+  const ties = landings.filter(({ hit, own }) => !own && hit.distance <= first.distance + TIP_PRECISION_PT).map(({ hit }) => hit);
+  const best = ties.reduce<LeaderHit | null>((kept, hit) => (!kept || hit.distance < kept.distance ? hit : kept), null);
+  return { ...(best ?? first), ties };
 }
 
 /**
@@ -709,11 +702,17 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
   const targets = new Map<LabelBlock, NonNullable<LabelBlock["unlistedTarget"]>>();
   const heldLabels = new Set<LabelBlock>();
   const heldGroups = heldLegendGroups(model, classes, correspondences);
-  labels.forEach((block) => {
-    const { network, unlistedFluid } = block.label;
+  const bandOf = (block: LabelBlock) => (at: LeaderHit) => (at.distance <= BAND_GAP_PT && !block.superposed ? pipeBandAtTip(model, candidates, at) : null);
+  const landings = new Map(labels.map((block) => {
+    const neutralTraces = block.label.unlistedFluid && neutralLeaders ? traceLeaderTips(block, neutralLeaders, "group") : [];
+    return [block, landingHit(model, candidates, neutralTraces.length > 0 ? neutralTraces : traceLeaderTips(block, leaders, "group"))] as const;
+  }));
+  const fluidBands = soleFluidBands(model, [...landings], (block, at) => bandOf(block)(at));
+  // Network labels first: a tie of a fluid's leader weighs the labels anchored on each band (classify.ts strayLeaderLanding).
+  [...labels.filter((block) => !block.label.unlistedFluid), ...labels.filter((block) => block.label.unlistedFluid)].forEach((block) => {
+    const { network, unlistedFluid } = block.label, hit = landings.get(block) ?? null, bandAt = bandOf(block);
     if (!network && !unlistedFluid) return;
-    const neutralTraces = unlistedFluid && neutralLeaders ? traceLeaderTips(block, neutralLeaders, "group") : [];
-    const best = landingHit(model, candidates, neutralTraces.length > 0 ? neutralTraces : traceLeaderTips(block, leaders, "group"));
+    const best = hit && unlistedFluid ? strayLeaderLanding(model, classes, hit.ties ?? [], bandAt, printedNetworks, fluidBands.get(unlistedFluid)) ?? hit : hit;
     if (!best) {
       if (pointsAtHeldInlineStroke(block, candidates, model, classes, heldGroups, correspondences)) heldLabels.add(block);
       return;
@@ -727,7 +726,7 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
     // A leader clearly pointing at held ink cannot supply the dimensions of another pipe. Its network name
     // can still corroborate other compatible strokes of its band through the ordinary voting rules.
     if (held === "detached_tint" && best.distance <= DIRECT_TINT_LABEL_DISTANCE_PT) heldLabels.add(block);
-    const band = best.distance <= BAND_GAP_PT && !block.superposed ? pipeBandAtTip(model, candidates, best) : null;
+    const band = bandAt(best);
     if (unlistedFluid) {
       if (!band || block.label.dn === null) return;
       const members = new Set([...band.members, ...band.competing]);
@@ -741,7 +740,7 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
         held.add(block);
         unlisted.set(member, held);
       }
-      if (band.competing.size === 0) targets.set(block, { tip: best.tip, groups: [...band.members] });
+      if (band.competing.size === 0) targets.set(block, { tip: best.tip, groups: [...band.members], ...(best.id !== hit?.id ? { retargeted: true as const } : {}) });
       return;
     }
     if (!network) return;
@@ -1005,7 +1004,7 @@ export function measureNetworks(input: {
   // A cap or a fitting outline lies across a pipe of its own network: another network's short pipe is pipe.
   // A parent's run on a member's axis is that member's pipe drawn again: it counts once, as the member.
   const terminals: TerminalMark[] = [];
-  const independentlyMarked = railCallouts(raw, input.labels, width, LEADER_REACH_PT, block => traceLeaderTips(block, leaders, "size").map(trace => trace.tip), fitsNetwork);
+  const independentlyMarked = railCallouts(raw, input.labels, width, LEADER_REACH_PT, block => (block.unlistedTarget?.retargeted ? [block.unlistedTarget.tip] : traceLeaderTips(block, leaders, "size").map(trace => trace.tip)), fitsNetwork);
   const bundleMarked = (segments: readonly RawSegment[]) => bundle(segments, independentlyMarked, retained.size ? scopeReview : undefined);
   const bands = [...byNetwork.keys()].sort().flatMap((key) => dropCapsAndFittings(bundleMarked(withoutTerminalSymbols(byNetwork.get(key) ?? [], model.extraction.groups, BAND_MAX_PT, terminals))));
   // Distinct specifications at the two printed leader tips identify separate pipes. A station outside the

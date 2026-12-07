@@ -24,8 +24,8 @@ export type LabelBlock = {
   /** Printed lines, in their true orientation, through which a leader may start. */
   glyphs: readonly VectorText[];
   superposed: boolean;
-  /** Physical end of an unlisted fluid's leader and the page groups it actually touches. */
-  unlistedTarget?: { tip: Point; groups: number[] };
+  /** Physical end of an unlisted fluid's leader and the page groups it actually touches; `retargeted`: a tie broken (classify.ts strayLeaderLanding). */
+  unlistedTarget?: { tip: Point; groups: number[]; retargeted?: true };
 };
 
 /** Strokes close enough and parallel to the label to be an inline inscription. */

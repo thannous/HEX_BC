@@ -49,6 +49,12 @@ export function isGrey(color: string) {
   return rgb !== null && lightnessSaturation(rgb).saturation < GREY_SATURATION;
 }
 
+/** Dark (lightness under 0.5): a coloured stroke a leader may land on, which takes no label vote (measure.ts). */
+export function isDarkColor(color: string) {
+  const rgb = parseHexColor(color);
+  return rgb !== null && lightnessSaturation(rgb).lightness < 0.5;
+}
+
 /** Pale (TI-704 guard): a very light colour of a colour page is never a network. */
 export function isPaleColor(color: string) {
   const rgb = parseHexColor(color);
