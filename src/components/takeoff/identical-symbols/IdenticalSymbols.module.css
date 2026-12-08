@@ -1,5 +1,6 @@
-/* « Symboles identiques »: a veil of ink over the page with a clear window around each copy, a ring of the accent around
-   it, the legend's copies dashed and neutral. Strokes are in pixels of the screen: the drawing is laid out in them. */
+/* « Symboles identiques »: a backdrop over the page with a clear window around each copy, a ring of the member's colour
+   around it, the legend's copies dashed and neutral. The backdrop is a veil of ink, or the paper washing the plan out
+   while each counted copy's strokes take the colour. Strokes are in pixels of the screen: the drawing is laid out in them. */
 
 .highlight {
   position: absolute;
@@ -12,6 +13,38 @@
   fill-opacity: 0.45;
 }
 
+[data-backdrop="veil"][data-intensity="light"] .veil {
+  fill-opacity: 0.3;
+}
+
+[data-backdrop="veil"][data-intensity="strong"] .veil {
+  fill-opacity: 0.6;
+}
+
+/* Plan estompé: the plan fades toward the paper, still read as the context around the copies. */
+[data-backdrop="fade"] .veil {
+  fill: var(--paper);
+  fill-opacity: 0.8;
+}
+
+[data-backdrop="fade"][data-intensity="light"] .veil {
+  fill-opacity: 0.62;
+}
+
+[data-backdrop="fade"][data-intensity="strong"] .veil {
+  fill-opacity: 0.9;
+}
+
+/* The copies' strokes in the colour: over the canvas, lighten keeps the paper and turns the ink into the colour. */
+.recolour {
+  mix-blend-mode: lighten;
+}
+
+.tint {
+  fill: var(--identical-symbols-color, var(--brand-accent));
+}
+
+
 .halo {
   fill: none;
   stroke: var(--paper);
@@ -21,7 +54,7 @@
 
 .ring {
   fill: none;
-  stroke: var(--brand-accent);
+  stroke: var(--identical-symbols-color, var(--brand-accent));
   stroke-width: 2;
 }
 
@@ -35,7 +68,7 @@
 }
 
 .badge {
-  fill: var(--brand-accent);
+  fill: var(--identical-symbols-color, var(--brand-accent));
 }
 
 .badgeText {
@@ -47,12 +80,168 @@
   dominant-baseline: central;
 }
 
+/* « Affichage », in the bar, and its panel over the plan: each change is seen at once behind it. */
+.displayTrigger {
+  flex: none;
+  gap: var(--space-1);
+}
+
+.displayPanel {
+  inline-size: min(20rem, calc(100vw - 1rem));
+  gap: var(--space-1);
+  padding: calc(var(--space-2) + var(--space-1));
+  border: var(--border-width-thin) solid var(--border);
+}
+
+.displayHeading {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.displayHeading:first-of-type {
+  margin-block-start: 0;
+}
+
+.displayValue {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.choices {
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  isolation: isolate;
+  padding: 2px;
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-block-size: 2.25rem;
+  padding-inline: var(--space-2);
+  border-radius: calc(var(--radius-control) - 2px);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.choice[data-checked] {
+  color: var(--primary-foreground);
+}
+
+.choice:focus-visible,
+.swatch:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.choiceIndicator {
+  position: absolute;
+  z-index: -1;
+  top: var(--segmented-control-indicator-top);
+  left: var(--segmented-control-indicator-left);
+  inline-size: var(--segmented-control-indicator-width);
+  block-size: var(--segmented-control-indicator-height);
+  border-radius: calc(var(--radius-control) - 2px);
+  background: var(--primary);
+}
+
+.choiceIndicator:not([data-visible]) {
+  display: none;
+}
+
+/* A drawn hint of each backdrop: a stroke on the ink, a stroke on the paper. */
+.backdropSample {
+  inline-size: 1rem;
+  block-size: 1rem;
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: 4px;
+  background: linear-gradient(135deg, transparent 45%, var(--muted-foreground) 45% 55%, transparent 55%), var(--paper);
+}
+
+.backdropSample[data-backdrop="veil"] {
+  background: linear-gradient(135deg, transparent 45%, var(--paper) 45% 55%, transparent 55%), var(--brand-ink-light);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.swatch {
+  display: grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.swatch > span {
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+  border-radius: var(--radius-pill);
+}
+
+.swatch[data-checked] {
+  border-color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--foreground);
+}
+
+.displayFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+}
+
+@media (pointer: coarse) {
+  .displayTrigger,
+  .displayReset {
+    min-block-size: 2.75rem;
+  }
+
+  .choice {
+    min-block-size: 2.75rem;
+  }
+
+  .swatch {
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .choiceIndicator {
+    transition-property: top, left, width, height;
+    transition-duration: 150ms;
+  }
+
+  .choiceIndicator[data-activation-direction="none"] {
+    transition: none;
+  }
+}
+
 /* Where the tap is read while the server looks. */
 .pulse {
   position: absolute;
   inline-size: 1.5rem;
   block-size: 1.5rem;
-  border: 2px solid var(--brand-accent);
+  border: 2px solid var(--identical-symbols-color, var(--brand-accent));
   border-radius: var(--radius-pill);
   translate: -50% -50%;
   pointer-events: none;

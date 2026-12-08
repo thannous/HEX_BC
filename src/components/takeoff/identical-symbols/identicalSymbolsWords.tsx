@@ -1,5 +1,6 @@
 import { uiString } from "@/components/i18n/ui-copy";
 import type { IdenticalSymbolsResponse } from "@/lib/takeoff/identical-symbols-contracts";
+import type { IdenticalSymbolsBackdrop, IdenticalSymbolsColor, IdenticalSymbolsIntensity } from "@/lib/takeoff/identical-symbols-display";
 import { identicalSymbolsShown, type IdenticalSymbolsEdge } from "@/lib/takeoff/identical-symbols-view";
 
 /**
@@ -67,3 +68,33 @@ export function identicalSymbolsEdgeLabel(edge: IdenticalSymbolsEdge, count: num
   return fill(count === 1 ? uiString("{count} symbole identique {direction} : montrer le plus proche")
     : uiString("{count} symboles identiques {direction} : montrer le plus proche"), { count, direction: where });
 }
+
+/** The « Affichage » panel of the bar: how the copies stand out from the plan. */
+export const identicalSymbolsDisplayWords = {
+  open: () => uiString("Affichage"),
+  title: () => uiString("Affichage des symboles identiques"),
+  backdrop: () => uiString("Fond du plan"),
+  color: () => uiString("Couleur des symboles"),
+  intensity: () => uiString("Intensité du fond"),
+  kept: () => uiString("Retenu sur cet appareil"),
+  reset: () => uiString("Rétablir"),
+} as const;
+
+export const identicalSymbolsBackdropName: Record<IdenticalSymbolsBackdrop, () => string> = {
+  fade: () => uiString("Plan estompé"),
+  veil: () => uiString("Voile sombre"),
+};
+
+export const identicalSymbolsColorName: Record<IdenticalSymbolsColor, () => string> = {
+  orange: () => uiString("Orange"),
+  navy: () => uiString("Bleu MergeOne"),
+  red: () => uiString("Rouge"),
+  green: () => uiString("Vert"),
+  blue: () => uiString("Bleu vif"),
+};
+
+export const identicalSymbolsIntensityName: Record<IdenticalSymbolsIntensity, () => string> = {
+  light: () => uiString("Légère"),
+  medium: () => uiString("Moyenne"),
+  strong: () => uiString("Forte"),
+};

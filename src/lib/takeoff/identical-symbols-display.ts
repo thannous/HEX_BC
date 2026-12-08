@@ -14,21 +14,10 @@ import { z } from "zod";
 
 export const IDENTICAL_SYMBOLS_BACKDROPS = ["fade", "veil"] as const;
 export type IdenticalSymbolsBackdrop = (typeof IDENTICAL_SYMBOLS_BACKDROPS)[number];
-export const IDENTICAL_SYMBOLS_BACKDROP_NAMES: Record<IdenticalSymbolsBackdrop, string> = {
-  fade: "Plan estompé",
-  veil: "Voile sombre",
-};
 
 /** The palette, in the order shown: each colour reads on the washed plan as on the veil. */
 export const IDENTICAL_SYMBOLS_COLORS = ["orange", "navy", "red", "green", "blue"] as const;
 export type IdenticalSymbolsColor = (typeof IDENTICAL_SYMBOLS_COLORS)[number];
-export const IDENTICAL_SYMBOLS_COLOR_NAMES: Record<IdenticalSymbolsColor, string> = {
-  orange: "Orange",
-  navy: "Bleu MergeOne",
-  red: "Rouge",
-  green: "Vert",
-  blue: "Bleu vif",
-};
 /** The design token each colour is drawn with. */
 export const IDENTICAL_SYMBOLS_COLOR_TOKENS: Record<IdenticalSymbolsColor, string> = {
   orange: "var(--brand-orange)",
@@ -40,11 +29,6 @@ export const IDENTICAL_SYMBOLS_COLOR_TOKENS: Record<IdenticalSymbolsColor, strin
 
 export const IDENTICAL_SYMBOLS_INTENSITIES = ["light", "medium", "strong"] as const;
 export type IdenticalSymbolsIntensity = (typeof IDENTICAL_SYMBOLS_INTENSITIES)[number];
-export const IDENTICAL_SYMBOLS_INTENSITY_NAMES: Record<IdenticalSymbolsIntensity, string> = {
-  light: "Légère",
-  medium: "Moyenne",
-  strong: "Forte",
-};
 
 export const identicalSymbolsDisplaySchema = z.object({
   backdrop: z.enum(IDENTICAL_SYMBOLS_BACKDROPS),
