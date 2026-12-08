@@ -41,11 +41,12 @@ const touch = "pointer-coarse:h-11 pointer-coarse:min-w-11";
 export function HandMeasuresPanel({ className }: { className?: string }) {
   const hand = useHandMeasures();
   const control = useWorkspacePanel(hand?.panel ?? NO_PANEL);
+  const { text: uiText } = useUiLanguage();
   if (!hand) return null;
   const total = hand.total && !("refused" in hand.total) ? hand.total : null;
   const count = total ? formatHandQuantity(total.total, "m") : undefined;
   return (
-    <WorkspacePanel title="Mesures à la main" control={control} count={count} className={className} bodyClassName={workspaceContent.body}>
+    <WorkspacePanel title={uiText("Mesures à la main")} control={control} count={count} className={className} bodyClassName={workspaceContent.body}>
       <div id={HAND_MEASURES_PANEL_ID} data-testid="mesures-main-panneau" className="flex min-w-0 flex-col gap-4">
         <PanelBody hand={hand} />
       </div>

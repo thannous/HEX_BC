@@ -7,12 +7,13 @@ import { describe, expect, it } from "vitest";
 // plan, the scale first, and the entry into the tool. Fictional strokes on a page of 1000 × 500 points at 1/50.
 
 import { HandMeasuresStart } from "@/components/takeoff/hand-measures/HandMeasuresStart";
+import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { PALM_CONTACT_PX } from "@/lib/takeoff/plan-pointer-arbitration";
 import { strokesOf, type Pt } from "@/lib/takeoff/plan-traces/drawn-selection.test-utils";
 import type { DrawnStrokes } from "@/lib/takeoff/plan-traces/drawn-strokes";
 
 import {
-  ITEM, OTHER_ITEM, SIZE, at, card, double, frame, mount, openPanel, page, pointerEvent, setUpHandMeasuresTests, tap, trace,
+  ITEM, OTHER_ITEM, PLAN, SIZE, at, card, double, frame, mount, openPanel, page, pointerEvent, setUpHandMeasuresTests, tap, target, trace,
 } from "./HandMeasures.test-utils";
 
 setUpHandMeasuresTests();
@@ -54,6 +55,23 @@ describe("each device", () => {
     expect(card()).toHaveTextContent("2 points · 3,53 m");
   });
 
+  it("lays nothing when the system cancels a pen's press (a palm, a gesture of the system): the stroke goes on as it was", async () => {
+    mount(double({ pages: [page()] }).client);
+    await startTool("Tracer une longueur");
+    pointerEvent(surface(), "pointerdown", { pointerId: 2, pointerType: "pen", clientX: 100, clientY: 200 });
+    pointerEvent(surface(), "pointerup", { pointerId: 2, pointerType: "pen", clientX: 100, clientY: 200 });
+    expect(card()).toHaveTextContent("1 point");
+    pointerEvent(surface(), "pointerdown", { pointerId: 3, pointerType: "pen", clientX: 300, clientY: 200 });
+    pointerEvent(surface(), "pointermove", { pointerId: 3, pointerType: "pen", clientX: 320, clientY: 200 });
+    pointerEvent(surface(), "pointercancel", { pointerId: 3, pointerType: "pen", clientX: 320, clientY: 200, buttons: 0 });
+    pointerEvent(surface(), "pointerup", { pointerId: 3, pointerType: "pen", clientX: 320, clientY: 200 });
+    expect(card()).toHaveTextContent("1 point");
+    expect(card()).not.toHaveTextContent("2 points");
+    pointerEvent(surface(), "pointerdown", { pointerId: 4, pointerType: "pen", clientX: 500, clientY: 200 });
+    pointerEvent(surface(), "pointerup", { pointerId: 4, pointerType: "pen", clientX: 500, clientY: 200 });
+    expect(card()).toHaveTextContent("2 points · 7,06 m");
+  });
+
   it("previews under a hovering pen", async () => {
     mount(double({ pages: [page()] }).client);
     await startTool("Suivre un trait du plan");
@@ -69,8 +87,14 @@ describe("each device", () => {
     expect(card()).toHaveTextContent("1 point");
     // The pen hovers once: from now on a finger lays nothing.
     pointerEvent(surface(), "pointermove", { pointerId: 2, pointerType: "pen", clientX: 700, clientY: 200, buttons: 0 });
+    expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
     tap(300, 200, "touch");
     expect(card()).toHaveTextContent("1 point");
+    // The first finger tap that lays nothing says why, once.
+    expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("Le stylet est en service : le doigt déplace le plan");
+    fireEvent.click(within(screen.getByTestId("mesures-main-avis")).getByRole("button", { name: "Fermer" }));
+    tap(320, 200, "touch");
+    expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
   });
 
   it("ignores a palm beside the pen and a pinch of two fingers", async () => {
@@ -201,6 +225,30 @@ describe("following the drawing", () => {
     expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["the page turns", "page"],
+    ["the poste changes", "poste"],
+    ["the tool is left", "tool"],
+  ] as const)("drops the tap kept during the read when %s before it ends: nothing is selected", async (_, change) => {
+    let release: (() => void) | null = null;
+    const held = frame({ drawnStrokes: () => new Promise((resolve) => {
+      release = () => resolve({ status: "read", strokes: network() });
+    }) });
+    const { update } = mount(double({ pages: [page(), page({ page: 2 })] }).client, { frame: held });
+    await startTool("Suivre un trait du plan");
+    expect(await within(card()).findByText("Lecture des traits du plan…")).toBeInTheDocument();
+    // A point on a printed run of both pages: taken on the page turned to, it would select there.
+    tap(250, 100, "pen");
+    if (change === "page") update({ page: 2, frame: frame({ page: 2 }) });
+    else if (change === "poste") update({ target: { ...target, itemId: OTHER_ITEM } });
+    else fireEvent.click(toolbar().getByRole("button", { name: "Suivre un trait du plan" }));
+    await waitFor(() => expect(release).not.toBeNull());
+    release!();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryAllByTestId("mesures-main-selection")).toHaveLength(0);
+    expect(screen.queryByText(/^Trait sélectionné/)).not.toBeInTheDocument();
+  });
+
   it("answers a tap made while a command is saved, never dropping it without a word", async () => {
     const { state, client } = double({ pages: [page()] });
     let answer: (() => void) | null = null;
@@ -226,8 +274,11 @@ describe("following the drawing", () => {
     await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
     tap(700, 403);
     expect(card()).toHaveTextContent("Axe d’un tuyau à deux bords · 7,06 m");
+    // Every run of a face's pen, from the axis, would count the pipe twice: not offered there.
+    expect(within(card()).queryByRole("button", { name: "Tous les traits de ce style" })).not.toBeInTheDocument();
     fireEvent.click(within(card()).getByRole("button", { name: "Prendre le bord" }));
     expect(card()).toHaveTextContent("Trait sélectionné");
+    expect(within(card()).getByRole("button", { name: "Tous les traits de ce style" })).toBeInTheDocument();
     fireEvent.click(within(card()).getByRole("button", { name: "Prendre l’axe" }));
     fireEvent.click(within(card()).getByRole("button", { name: "Prendre ce parcours" }));
     await waitFor(() => expect(state.commands).toHaveLength(1));
@@ -255,6 +306,135 @@ describe("following the drawing", () => {
   });
 });
 
+describe("a run already measured", () => {
+  it("is not taken again by every run of its pen once a path across it was taken", async () => {
+    const { state, client } = double({ pages: [page()] });
+    mount(client, { frame: networkFrame() });
+    await startTool("Suivre un trait du plan");
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    // The way from one end of the main to the other, across its two runs either side of the branch.
+    tap(100, 100);
+    tap(400, 300);
+    fireEvent.click(within(card()).getByRole("button", { name: "Prendre ce chemin" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    await waitFor(() => expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("Parcours ajouté"));
+    tap(250, 40);
+    fireEvent.click(within(card()).getByRole("button", { name: "Tous les traits de ce style" }));
+    fireEvent.click(await within(card()).findByRole("button", { name: "Prendre les 4 traits" }));
+    await waitFor(() => expect(state.commands).toHaveLength(2));
+    expect(state.commands[1].gestures).toHaveLength(2);
+    expect(await screen.findByTestId("mesures-main-avis")).toHaveTextContent(/^2 parcours ajoutés · .* · 2 déjà mesurés, non repris/);
+  });
+});
+
+describe("while a command is saved", () => {
+  const held = () => {
+    const made = double({ pages: [page({ traces: [trace(1, [at(100, 400), at(300, 400)]), trace(2, [at(500, 400), at(700, 400)])] })] });
+    const answers: Array<() => void> = [];
+    made.state.answer = (command) => new Promise((resolve) => answers.push(() => resolve(made.apply(command))));
+    return { ...made, answers };
+  };
+
+  it("keeps the stroke being saved as sent: Backspace, Ctrl + Z and Escape are said, not done", async () => {
+    const { state, client, answers } = held();
+    mount(client);
+    await startTool("Tracer une longueur");
+    tap(120, 200);
+    tap(300, 200);
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    for (const key of [{ key: "Backspace" }, { key: "z", ctrlKey: true }, { key: "Escape" }]) {
+      fireEvent.keyDown(surface(), key);
+      expect(card()).toHaveTextContent("2 points");
+      expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("Une modification est en cours d’enregistrement");
+    }
+    answers[0]!();
+    await waitFor(() => expect(state.pages[0].traces).toHaveLength(3));
+    expect(state.commands).toHaveLength(1);
+  });
+
+  it("says « Retirer » on a tracé of the plan cannot be done yet, rather than dropping it", async () => {
+    const { state, client, answers } = held();
+    mount(client);
+    const [first, second] = await screen.findAllByTestId("mesures-main-cible");
+    fireEvent.click(first!);
+    fireEvent.click(within(screen.getByRole("group", { name: "Tracé 1 sélectionné" })).getByRole("button", { name: "Retirer" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    fireEvent.click(second!);
+    fireEvent.click(within(screen.getByRole("group", { name: "Tracé 2 sélectionné" })).getByRole("button", { name: "Retirer" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 2" })).getByRole("button", { name: "Retirer le tracé" }));
+    expect(await screen.findByTestId("mesures-main-avis")).toHaveTextContent("Une modification est en cours d’enregistrement");
+    answers[0]!();
+    await waitFor(() => expect(state.pages[0].traces).toHaveLength(1));
+    expect(state.commands).toHaveLength(1);
+  });
+});
+
+describe("a read that fails with a tool on", () => {
+  it("leaves no tool that looks on and lays nothing: once read again, the tool turned on lays its point", async () => {
+    const { client } = double({ pages: [page()] });
+    mount(client);
+    await openPanel();
+    await startTool("Tracer une longueur");
+    tap(120, 200);
+    tap(300, 200);
+    (client.read as unknown as { mockRejectedValueOnce: (error: Error) => void }).mockRejectedValueOnce(new Error("réseau"));
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    const retry = await within(screen.getByTestId("mesures-main-panneau")).findByRole("button", { name: "Réessayer" });
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1));
+    // The tool went off with the failed read: nothing pressed that would take no tap.
+    expect(toolbar().getByRole("button", { name: "Tracer une longueur" })).toHaveAttribute("aria-pressed", "false");
+    await startTool("Tracer une longueur");
+    tap(120, 300);
+    expect(card()).toHaveTextContent("1 point");
+  });
+});
+
+describe("a take that stops early", () => {
+  // Sixty short runs of one pen, 50 points of paper each (0,88 m at 1/50), apart from one another.
+  const many = () => frame({}, { status: "read", strokes: { ...strokesOf({ lines: Array.from({ length: 60 }, (_, index): Pt[] =>
+    [[100 + (index % 10) * 80, 40 + Math.floor(index / 10) * 70], [150 + (index % 10) * 80, 40 + Math.floor(index / 10) * 70]]) }),
+  pageSize: SIZE } });
+
+  it("never reads as a success: taken out of how many, why it stopped, the rest not measured and still selected", async () => {
+    const { state, client, apply } = double({ pages: [page()] });
+    state.answer = async (command) => {
+      if (state.commands.length > 1) throw new TakeoffApiError("Cette page porte déjà le nombre maximal de tracés.", 400, null, "TAKEOFF_TRACES_LIMIT_EXCEEDED");
+      return apply(command);
+    };
+    mount(client, { frame: many() });
+    await startTool("Suivre un trait du plan");
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    tap(120, 40);
+    fireEvent.click(within(card()).getByRole("button", { name: "Tous les traits de ce style" }));
+    expect(await within(card()).findByText(/^60 traits de ce style/)).toBeInTheDocument();
+    fireEvent.click(within(card()).getByRole("button", { name: "Prendre les 60 traits" }));
+    await waitFor(() => expect(state.commands).toHaveLength(2));
+    const notice = await screen.findByTestId("mesures-main-avis");
+    await waitFor(() => expect(notice).toHaveTextContent(
+      "Prise arrêtée : 50 parcours pris sur 60 · 44,10 m ; le reste n’est pas mesuré. Cette page porte déjà le nombre maximal de tracés."));
+    expect(notice).not.toHaveTextContent("parcours ajoutés");
+    // The ten not taken stay selected, ready to be seen (and taken once the page has room).
+    expect(card()).toHaveTextContent(/^10 traits de ce style/);
+    expect(screen.getAllByTestId("mesures-main-selection")).toHaveLength(10);
+    expect(state.pages[0].traces).toHaveLength(50);
+  });
+
+  it("says on the card, before the take, that the page cannot hold the whole selection", async () => {
+    const full = Array.from({ length: 280 }, (_, index) => trace(1000 + index, [at(10, 480), at(12, 480)], { itemId: OTHER_ITEM }));
+    mount(double({ pages: [page({ traces: full })] }).client, { frame: many() });
+    await startTool("Suivre un trait du plan");
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    tap(120, 40);
+    expect(screen.queryByTestId("mesures-main-place")).not.toBeInTheDocument();
+    fireEvent.click(within(card()).getByRole("button", { name: "Tous les traits de ce style" }));
+    expect(await within(card()).findByText(/^60 traits de ce style/)).toBeInTheDocument();
+    expect(screen.getByTestId("mesures-main-place")).toHaveTextContent("Cette page n’a plus la place pour toute cette sélection");
+  });
+});
+
 describe("the scale first", () => {
   it("leads a tool asked on a page without a usable scale to posing it, the member free to decline", async () => {
     mount(double({ pages: [page({ scale: null })] }).client);
@@ -267,6 +447,21 @@ describe("the scale first", () => {
     fireEvent.click(toolbar().getByRole("button", { name: "Tracer une longueur" }));
     fireEvent.click(toolbar().getByRole("button", { name: "Tracer une longueur" }));
     expect(card()).toHaveTextContent("Touchez le plan pour poser chaque point");
+  });
+
+  it("asks again on another plan's page of the same number, and leaves nothing pressed once the page is turned", async () => {
+    const { update } = mount(double({ pages: [page({ scale: null }), page({ page: 2, scale: null })] }).client);
+    await startTool("Tracer une longueur");
+    fireEvent.click(within(card()).getByRole("button", { name: "Tracer sans échelle" }));
+    fireEvent.click(toolbar().getByRole("button", { name: "Tracer une longueur" }));
+    // Another plan: its page 1 was never declined.
+    update({ target: { ...target, plan: { ...PLAN, logicalId: "a0000000-0000-4000-8000-000000000002", contentSha256: "d".repeat(64) } } });
+    await startTool("Tracer une longueur");
+    expect(card()).toHaveTextContent("Cette page n’a pas d’échelle utilisable");
+    // The page turned while the scale is asked first: no tool, nothing pressed.
+    update({ page: 2, frame: frame({ page: 2 }) });
+    expect(await toolbar().findByRole("button", { name: "Tracer une longueur" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByTestId("mesures-main-trait")).not.toBeInTheDocument();
   });
 
   it("goes on with the tool asked once the scale is posed", async () => {

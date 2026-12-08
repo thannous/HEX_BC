@@ -68,7 +68,14 @@ quitte aussi). Ce que la carte ou un panneau couvre se dégage en faisant glisse
 le plan, sans limite. Les mots des outils de la barre s'effacent devant leurs
 icônes quand la barre manque de place. Une tape n'est jamais perdue sans un mot :
 faite pendant la lecture des traits de la page, elle est prise dès la fin de la
-lecture ; faite pendant un enregistrement, la carte dit d'attendre. Au clavier, les flèches déplacent un pointeur sur le plan
+lecture ; faite pendant un enregistrement, la carte dit d'attendre, comme pour
+Retour arrière, Échap et « Retirer ». Une fois le stylet vu, la première tape du
+doigt dit qu'il ne fait que déplacer le plan. Une prise qui s'arrête en route (page
+pleine, refus, réseau) dit combien de parcours sont pris sur combien et pourquoi :
+le reste reste sélectionné, non mesuré. Un outil ne reste jamais allumé après une
+lecture des tracés en échec.
+
+Au clavier, les flèches déplacent un pointeur sur le plan
 (Maj : 10 points), Espace pose un point ou sélectionne le trait, Entrée termine ou
 prend la sélection ; la boîte « Raccourcis » liste toutes les touches. Au stylet ou
 au doigt, les commandes visibles près de la barre d'outils suffisent ; elles
@@ -143,3 +150,21 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
   enregistrement.
 - Les outils de sélection (chemin, style, axe) n'ont été essayés que sur des plans
   fictifs : le trait seul et le tracé à la main restent toujours possibles.
+- « Déjà mesuré » reconnaît un parcours couvert en entier par des tracés suivis du
+  poste sur la page (le même parcours, un chemin pris à travers lui, un parcours
+  plus long), dans un sens ou dans l'autre. Il ne reconnaît pas un parcours couvert
+  en partie : un chemin pris après un de ses parcours compte ce parcours deux fois.
+  Il ne reconnaît pas non plus les bords d'un tuyau dont l'axe est déjà pris :
+  prendre un bord après l'axe compte le tuyau deux fois. « Tous les traits de ce
+  style » n'est pas offert depuis un axe, qui prendrait les deux bords.
+- Un chemin part du trait sous la première tape, pas du trait choisi par « Trait
+  suivant » ; depuis un axe pointé entre deux bords écartés de plus que la tolérance
+  de la tape, la seconde tape répond « Aucun trait sous le premier point » :
+  « Prendre le bord », ou une tape sur un bord, permet de repartir.
+- Une paume posée avant le stylet déplace le plan tant que le stylet ne s'est pas
+  encore levé une fois.
+- Pendant la lecture des traits d'une page, seule la dernière tape est gardée.
+- Deux murs parallèles d'un même stylo, jusqu'à 36 points d'écart, peuvent se lire
+  comme un tuyau à deux bords.
+- La valeur d'un tracé suit l'échelle d'une lecture ultérieure de la page, même
+  après l'envoi du plan au devis.

@@ -253,6 +253,38 @@ export function samePlanPath(a: readonly PlanTracePoint[], b: readonly PlanTrace
 }
 
 /**
+ * Whether a run lies entirely on tracés already laid, in page points within SAME_PATH_TOLERANCE_PT, whatever the
+ * direction they were drawn in and however many of them it takes: a run that a path across several runs already
+ * covers, or a stretch of a longer run already taken, is measured. It is checked along the run, a point every
+ * tolerance at most (so a gap between two tracés wider than twice it is found), only against the tracés whose box
+ * meets the run's. A run only partly covered is not: its uncovered part would go unmeasured.
+ */
+export function coveredByPlanPaths(run: readonly PlanTracePoint[], paths: ReadonlyArray<readonly PlanTracePoint[]>, size: PlanPageSize,
+  tolerance = SAME_PATH_TOLERANCE_PT) {
+  if (run.length < 2 || !paths.length) return false;
+  const page = run.map((point) => toPagePoint(point, size));
+  const box = (points: readonly { x: number; y: number }[]) => points.reduce((b, p) => ({ x0: Math.min(b.x0, p.x), y0: Math.min(b.y0, p.y),
+    x1: Math.max(b.x1, p.x), y1: Math.max(b.y1, p.y) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+  const own = box(page);
+  const near = paths.filter((path) => {
+    if (path.length < 2) return false;
+    const other = box(path.map((point) => toPagePoint(point, size)));
+    return other.x0 <= own.x1 + tolerance && other.x1 >= own.x0 - tolerance && other.y0 <= own.y1 + tolerance && other.y1 >= own.y0 - tolerance;
+  });
+  if (!near.length) return false;
+  const onSome = (point: { x: number; y: number }) => near.some((path) =>
+    distanceToPlanTrace({ kind: "length", points: [...path] }, point, size) <= tolerance);
+  for (let index = 1; index < page.length; index += 1) {
+    const from = page[index - 1]!, to = page[index]!;
+    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / tolerance));
+    for (let step = 0; step <= steps; step += 1) {
+      if (!onSome({ x: from.x + ((to.x - from.x) * step) / steps, y: from.y + ((to.y - from.y) * step) / steps })) return false;
+    }
+  }
+  return true;
+}
+
+/**
  * The decimals of a normalised coordinate a command carries: 9, a billionth of the page, under a nanometre of an A0
  * sheet's paper (1189 mm × 10⁻⁹), far below any drawing's precision. Without it, a run clipped at a page edge can give
  * 7.45e-19, which the database refuses (more than 30 decimals).

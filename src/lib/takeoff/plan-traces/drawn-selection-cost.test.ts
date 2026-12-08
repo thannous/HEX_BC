@@ -22,7 +22,8 @@ const BUDGET_MS = {
   index: 150,
   candidates: 30,
   snapMove: 10,
-  path: 500,
+  // 60 to 80 ms on the Mac; a CI runner up to 6.5 times slower (the Army selection measures) takes up to 520 ms.
+  path: 800,
   sameStyle: 1000,
   sameStyleSlice: 60,
   sameStyleRefusal: 150,
@@ -103,7 +104,7 @@ describe("the selection tools on a dense sheet", () => {
     slices.push(performance.now() - last);
     expect(result).toMatchObject({ status: "selected", length: expect.closeTo(38 * 1100 + 11 * 740, 0) });
     expect(performance.now() - start).toBeLessThan(BUDGET_MS.sameStyle);
-    expect(slices.length).toBeGreaterThan(1);
+    // Sliced by time (DRAWN_STROKES_LIMITS.sliceMs): a faster machine may do it all in one slice, which is no fault.
     expect(median(slices)).toBeLessThan(BUDGET_MS.sameStyleSlice);
     const [refused, ms] = time(() => index.sameStyleNow(index.pick(p(31.5, 31.5), 1)!));
     expect(refused).toMatchObject({ status: "too_many" });

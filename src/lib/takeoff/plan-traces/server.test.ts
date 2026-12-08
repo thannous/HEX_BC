@@ -5,6 +5,7 @@ vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }
 vi.mock("@/lib/takeoff/job-read-server", () => ({ getAuthenticatedTakeoffContext: vi.fn(async () => ({})) }));
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
+import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import { PLAN_TRACE_EDIT_REFUSALS, planTracesViewSchema, type PlanTraceCommand } from "./api-contracts";
 import { PLAN_TRACE_SCALE_REFUSALS } from "./scale";
 import { editPlanTraces, readPlanTraces } from "./server";
@@ -220,6 +221,13 @@ describe("a command on a page", () => {
     const absurd = { type: "set_scale" as const, from: at(100, 700), to: at(300, 700), length: 99_000, unit: "m" as const };
     await expect(editPlanTraces(PROJECT, command([absurd]))).rejects.toMatchObject({ status: 422,
       code: "TAKEOFF_TRACES_SCALE_REFUSED", message: PLAN_TRACE_SCALE_REFUSALS.hand_implausible });
+    expect(calls).toEqual([]);
+  });
+
+  it("asks who calls before it reads the command: without a session, an invalid body says nothing of what is wrong", async () => {
+    const signedOut = Object.assign(new Error("Authentification requise."), { status: 401 });
+    vi.mocked(getAuthenticatedTakeoffContext).mockRejectedValueOnce(signedOut);
+    await expect(editPlanTraces(PROJECT, { ...command([add]), value_m: 50 })).rejects.toBe(signedOut);
     expect(calls).toEqual([]);
   });
 

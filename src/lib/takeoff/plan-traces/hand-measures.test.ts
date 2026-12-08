@@ -15,6 +15,7 @@ import {
   quantityInUnit,
   retainBlocked,
   roundPlanTraceCommand,
+  coveredByPlanPaths,
   samePlanPath,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { PLAN_TRACE_EDIT_REFUSALS, planTraceCommandSchema, type PlanTraceCommand } from "@/lib/takeoff/plan-traces/api-contracts";
@@ -75,6 +76,9 @@ describe("what « retenir » writes", () => {
     expect(quantityInUnit(20.504, "m")).toBe(20.5);
     expect(quantityInUnit(20.5, "ml")).toBe(20.5);
     expect(quantityInUnit(20.5, "cm")).toBe(2050);
+    expect(quantityInUnit(20.5, "mm")).toBe(20500);
+    expect(quantityInUnit(20.5, "km")).toBe(0.02);
+    expect(quantityInUnit(1234.5, "km")).toBe(1.23);
     expect(quantityInUnit(20.5, "u")).toBeNull();
     expect(entryAgrees({ quantity: 20.5, unit: "ml" }, 20.502, "m")).toBe(true);
     expect(entryAgrees({ quantity: 2050, unit: "cm" }, 20.5, "m")).toBe(true);
@@ -153,6 +157,26 @@ describe("the same printed run taken twice", () => {
     expect(samePlanPath(run, [at(100, 100), at(400, 100)], size)).toBe(false);
     expect(samePlanPath(run, [...run, at(400, 450)], size)).toBe(false);
     expect(samePlanPath(run, [at(100, 101.7), at(401.7, 101.7), at(401.7, 300)], size)).toBe(false);
+  });
+});
+
+describe("coveredByPlanPaths", () => {
+  const size = { width: 1000, height: 500 };
+  const at = (x: number, y: number) => ({ x: x / size.width, y: y / size.height });
+  const stretch = [at(150, 100), at(300, 100)];
+
+  it("finds a run lying on a longer tracé, drawn either way, or on several tracés end to end", () => {
+    const path = [at(100, 100), at(400, 100), at(400, 300)];
+    expect(coveredByPlanPaths(stretch, [path], size)).toBe(true);
+    expect(coveredByPlanPaths([...stretch].reverse(), [[...path].reverse()], size)).toBe(true);
+    expect(coveredByPlanPaths(stretch, [[at(100, 100), at(200, 100)], [at(300.2, 100.1), at(200, 100)]], size)).toBe(true);
+  });
+
+  it("does not take a run partly covered, beside a tracé, or across a gap between two tracés as measured", () => {
+    expect(coveredByPlanPaths(stretch, [[at(100, 100), at(250, 100)]], size)).toBe(false);
+    expect(coveredByPlanPaths(stretch, [[at(100, 101.7), at(400, 101.7)]], size)).toBe(false);
+    expect(coveredByPlanPaths(stretch, [[at(100, 100), at(220, 100)], [at(222, 100), at(400, 100)]], size)).toBe(false);
+    expect(coveredByPlanPaths(stretch, [], size)).toBe(false);
   });
 });
 

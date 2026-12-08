@@ -145,7 +145,8 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     if (!index || !selection) return null;
     const base = selection.kind === "run" ? selection : selection.kind === "path" ? selection.base : selection.base;
     const run = base.candidates[base.index];
-    if (!run) return null;
+    // From a pipe's axis, its faces' pen would take both faces: about twice the pipe.
+    if (!run || (selection.kind === "run" && selection.axis && selection.useAxis)) return null;
     reading.current?.abort();
     const controller = new AbortController();
     reading.current = controller;
@@ -166,6 +167,16 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
       if (reading.current === controller) reading.current = null;
     }
   }, [index, selection, setSelection]);
+
+  /** Keeps selected only the polylines at these positions of what is shown (a take that stopped: the rest not measured). */
+  const keepOnly = useCallback((positions: readonly number[]) => {
+    const kept = new Set(positions);
+    setSelection((value) => {
+      if (value?.kind !== "style" || value.status !== "ready") return value;
+      const runs = value.runs.filter((_, position) => kept.has(position));
+      return runs.length ? { ...value, runs, length: runs.reduce((sum, run) => sum + run.length, 0) } : null;
+    });
+  }, [setSelection]);
 
   const back = useCallback(() => {
     reading.current?.abort();
@@ -196,5 +207,5 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     return picked ? toTrace(picked.points) : null;
   }, [index, size, toTrace]);
 
-  return { selection, shown, tap, nextCandidate, toggleAxis, nextPath, sameStyle, back, clear, previewAt };
+  return { selection, shown, tap, nextCandidate, toggleAxis, nextPath, sameStyle, back, clear, keepOnly, previewAt };
 }

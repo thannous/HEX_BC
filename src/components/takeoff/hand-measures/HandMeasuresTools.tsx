@@ -30,6 +30,8 @@ const valueWords = (value: PlanTraceValue | null, uiText: Translate) => (value ?
  */
 export function HandMeasuresToolbarTools() {
   const hand = useHandMeasures();
+  // Names and words of the tools are props of the kit's parts: translated here, where the catalogue reads them.
+  const { text: uiText } = useUiLanguage();
   const anchor = useRef<HTMLSpanElement>(null);
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (!hand || hand.status !== "ready" || event.repeat) return;
@@ -67,16 +69,16 @@ export function HandMeasuresToolbarTools() {
     <>
       <span ref={anchor} hidden />
       <WorkspaceToolbarSeparator />
-      <WorkspaceToolSet label="Mesure à la main">
+      <WorkspaceToolSet label={uiText("Mesure à la main")}>
         {hand.canEdit ? (
           <>
-            <WorkspaceToolButton label="Tracer une longueur" text="Tracer" shortcut={HAND_MEASURES_KEYS.trace} icon={<PenLine />}
+            <WorkspaceToolButton label={uiText("Tracer une longueur")} text={uiText("Tracer")} shortcut={HAND_MEASURES_KEYS.trace} icon={<PenLine />}
               pressed={tracing} onClick={() => hand.setTool(tracing ? null : "trace")} />
-            <WorkspaceToolButton label="Suivre un trait du plan" text="Suivre un trait" shortcut={HAND_MEASURES_KEYS.follow} icon={<Spline />}
+            <WorkspaceToolButton label={uiText("Suivre un trait du plan")} text={uiText("Suivre un trait")} shortcut={HAND_MEASURES_KEYS.follow} icon={<Spline />}
               pressed={following} onClick={() => hand.setTool(following ? null : "follow")} />
           </>
         ) : null}
-        <WorkspaceToolButton label="Mesures à la main" text="Mesures" icon={<Ruler />} expanded={hand.panel.open} controls={HAND_MEASURES_PANEL_ID}
+        <WorkspaceToolButton label={uiText("Mesures à la main")} text={uiText("Mesures")} icon={<Ruler />} expanded={hand.panel.open} controls={HAND_MEASURES_PANEL_ID}
           onClick={() => hand.panel.set(!hand.panel.open)} />
       </WorkspaceToolSet>
     </>
@@ -159,6 +161,12 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
           <Button size="sm" variant="ghost" className={touch} disabled={busy || !laid} onClick={hand.cancelStroke}>Annuler le tracé</Button>
         </>
       ) : null}
+      {shown && !shown.reading && follow.room && (shown.polylines.length > follow.room.traces
+        || shown.polylines.reduce((sum, points) => sum + points.length, 0) > follow.room.points) ? (
+        <p role="status" className="px-1 text-xs text-warning" data-testid="mesures-main-place">
+          Cette page n’a plus la place pour toute cette sélection : la prise s’arrêtera avant la fin.
+        </p>
+      ) : null}
       {shown && !shown.reading ? (
         <>
           <Button size="sm" className={touch} disabled={busy || !shown.polylines.length} onClick={follow.take}>{takeLabel}</Button>
@@ -171,7 +179,8 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
             </Button>
           ) : null}
           {shown.kind === "path" && shown.paths > 1 ? <Button size="sm" variant="outline" className={touch} onClick={follow.nextPath}>Autre chemin</Button> : null}
-          {shown.kind !== "style" && shown.candidates > 0 ? (
+          {/* Not from a pipe's axis: its pen is a face's, and every face taken would count the pipe twice. */}
+          {shown.kind !== "style" && shown.kind !== "axis" && shown.candidates > 0 ? (
             <Button size="sm" variant="outline" className={touch} onClick={follow.sameStyle}>Tous les traits de ce style</Button>
           ) : null}
           {shown.kind === "style" || shown.kind === "path" ? (

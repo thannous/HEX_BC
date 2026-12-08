@@ -21,6 +21,8 @@ export function HandMeasuresRemoveDialog({ trace, number, onClose, onConfirm }: 
 }) {
   const { text: uiText } = useUiLanguage();
   const origins = useTraceOrigins();
+  // Outside the JSX: the catalogue does not read inside a UiText's values.
+  const value = trace.value ? describePlanTraceValue(trace.value) : uiText("Sans valeur");
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent size="sm">
@@ -28,7 +30,7 @@ export function HandMeasuresRemoveDialog({ trace, number, onClose, onConfirm }: 
           <DialogTitle><UiText value="Retirer le tracé {number}" values={{ number }} /></DialogTitle>
           <DialogDescription>
             <UiText value="{value}, {origin}. Le retrait est enregistré dans le journal des tracés ; le total du poste sur ce plan change."
-              values={{ value: trace.value ? describePlanTraceValue(trace.value) : uiText("Sans valeur"), origin: origins[trace.origin] }} />
+              values={{ value, origin: origins[trace.origin] }} />
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

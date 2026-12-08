@@ -269,6 +269,8 @@ function refusalError(code: PlanTraceEditRefusal, details?: unknown) {
  * everything again under its locks. A stale revision is an answer (« stale »), not an error: the screen reloads the page.
  */
 export async function editPlanTraces(projectId: string, input: unknown): Promise<PlanTraceEditResult> {
+  // Who asks first: a caller without a session learns nothing of what a command must hold.
+  await getAuthenticatedTakeoffContext();
   const command = planTraceCommandSchema.safeParse(input);
   if (!command.success) {
     const handRefusals: readonly string[] = [PLAN_TRACE_SCALE_REFUSALS.hand_too_short, PLAN_TRACE_SCALE_REFUSALS.hand_implausible];
@@ -277,7 +279,6 @@ export async function editPlanTraces(projectId: string, input: unknown): Promise
     const issue = command.error.issues.find((entry) => entry.code === "custom");
     throw unprocessableEntity(issue?.message ?? PLAN_TRACE_EDIT_REFUSALS.TAKEOFF_TRACES_INVALID, undefined, "TAKEOFF_TRACES_INVALID");
   }
-  await getAuthenticatedTakeoffContext();
   const access = await requireAffaireAccess(projectId, "read");
   // A member who may not operate is refused before the command; the command checks the right again.
   if (readOnlyReason(access) !== null) throw refusalError("TAKEOFF_TRACES_FORBIDDEN");

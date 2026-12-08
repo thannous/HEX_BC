@@ -305,6 +305,10 @@ select pg_temp.sign_in(1);
 set local role authenticated;
 select is(pg_temp.edit(20, pg_temp.command(604, 2, jsonb_build_array(pg_temp.add(5000)))),
   '{"outcome": "applied", "revision": 3}'::jsonb, 'the same tracé laid again is the same tracé');
+-- Two commands that saw the same revision of a page (two screens, or a take sent twice): the second is stale, and lays
+-- nothing.
+select is(pg_temp.edit(20, pg_temp.command(608, 2, jsonb_build_array(pg_temp.add(6200)))),
+  '{"outcome": "stale", "revision": 3}'::jsonb, 'a second command on the revision the first one already passed is stale');
 select is(pg_temp.edit(20, pg_temp.command(605, 3, jsonb_build_array(pg_temp.remove(5002)))),
   '{"outcome": "applied", "revision": 4}'::jsonb, 'the owner removes the admin''s tracé');
 select is(pg_temp.edit(20, pg_temp.command(606, 4, jsonb_build_array(pg_temp.remove(5002)))),

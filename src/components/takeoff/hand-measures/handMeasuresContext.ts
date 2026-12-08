@@ -116,6 +116,8 @@ export type HandMeasuresContextValue = {
   follow: {
     shown: FollowShown | null;
     value: PlanTraceValue | null;
+    /** What the page can still hold at most, in tracés and points; null before the page is read. */
+    room: { traces: number; points: number } | null;
     take: () => void;
     nextCandidate: () => void;
     toggleAxis: () => void;
@@ -162,6 +164,8 @@ export type HandMeasuresContextValue = {
   /** Lays again what was just removed, or removes what was just added. */
   undoNotice: () => void;
   notice: HandNotice | null;
+  /** Says a word on the card (and to assistive tech): what a gesture did not do, and why. */
+  inform: (text: string) => void;
   dismissNotice: () => void;
   retry: () => void;
   readAgain: () => void;

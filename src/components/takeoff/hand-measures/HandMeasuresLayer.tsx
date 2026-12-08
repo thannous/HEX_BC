@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { PlanTracesLayer, type PlanTraceDraft } from "@/components/plan-traces/PlanTracesLayer";
@@ -8,7 +8,7 @@ import { usePlanPointers } from "@/components/plan-traces/usePlanPointers";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { Button } from "@/components/ui/button";
 import { nudgeCountPoint, visibleCountRegion } from "@/lib/takeoff/count-marks-view";
-import type { PlanPointerIntent } from "@/lib/takeoff/plan-pointer-arbitration";
+import { PLAN_POINTER_SLOP, type PlanPointerIntent } from "@/lib/takeoff/plan-pointer-arbitration";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
 import { halfwayAlong } from "@/lib/takeoff/plan-traces/geometry";
@@ -54,7 +54,10 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const { text: uiText } = useUiLanguage();
   const origins = useTraceOrigins();
   const helpId = useId();
-  const root = useRef<HTMLDivElement>(null);
+  // The element actually rendered: the pointers are bound to it, and again to a new one (a layer drawn anew after a failed
+  // read), never left on a node that is gone.
+  const [rootElement, setRootElement] = useState<HTMLDivElement | null>(null);
+  const root = useMemo(() => ({ current: rootElement }), [rootElement]);
   const surface = useRef<HTMLDivElement>(null);
   const hoverFrame = useRef<number | null>(null);
   const touchSince = useRef(-Infinity);
@@ -123,14 +126,30 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
       default: return;
     }
   };
-  usePlanPointers(root, { tool: "point", onIntent, disabled: !tool });
+  const { penSeen } = usePlanPointers(root, { tool: "point", onIntent, disabled: !tool });
+  /** Where a finger pressed, to tell a tap from a pan; and whether the finger's rule was said already. */
+  const fingerDown = useRef<{ id: number; x: number; y: number } | null>(null);
+  const fingerSaid = useRef(false);
 
   if (!hand || hand.status !== "ready") return null;
 
   // A pen aims on the plan: the frame does not pan under it. A finger's press is remembered (a pinch after it lays nothing).
   const onPointerDown = (event: ReactPointerEvent) => {
     if (event.pointerType === "pen") event.stopPropagation();
-    if (event.pointerType === "touch") touchSince.current = event.timeStamp;
+    if (event.pointerType === "touch") {
+      touchSince.current = event.timeStamp;
+      fingerDown.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    }
+  };
+  // Once a pen is in use a finger only moves the plan: the first finger tap that lays nothing says so, once.
+  const onPointerUp = (event: ReactPointerEvent) => {
+    const down = fingerDown.current;
+    if (event.pointerType !== "touch" || !down || down.id !== event.pointerId) return;
+    fingerDown.current = null;
+    if (!penSeen || fingerSaid.current || frame.pinchedSince?.(touchSince.current)
+      || Math.hypot(event.clientX - down.x, event.clientY - down.y) >= PLAN_POINTER_SLOP.touch) return;
+    fingerSaid.current = true;
+    hand.inform(uiText("Le stylet est en service : le doigt déplace le plan, le stylet pose les points."));
   };
   // A mouse previews: the stroke's next segment follows it, the run under it shows before the click.
   const onPointerMove = (event: ReactPointerEvent) => {
@@ -199,7 +218,7 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const caught = hand.caught;
 
   return (
-    <div ref={root} className="pointer-events-none absolute left-0 top-0" style={{ width, height }} data-testid="mesures-main-calque"
+    <div ref={setRootElement} className="pointer-events-none absolute left-0 top-0" style={{ width, height }} data-testid="mesures-main-calque"
       data-tool={tool ?? "aucun"}>
       <PlanTracesLayer sheet={{ width, height }} page={frame.size} traces={hand.traces} draft={draft}
         selected={hand.selectedId ? [hand.selectedId] : []} label="Tracés du poste sur le plan" />
@@ -240,7 +259,7 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
         <div ref={surface} role="group" tabIndex={0} aria-label={label} aria-describedby={helpId} data-testid="mesures-main-surface"
           className={cn("pointer-events-auto absolute inset-0 cursor-crosshair focus-visible:outline-2 focus-visible:outline-offset-2",
             "focus-visible:outline-ring")}
-          onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerLeave={() => hand.hover(null)} onKeyDown={onKeyDown}>
+          onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerMove={onPointerMove} onPointerLeave={() => hand.hover(null)} onKeyDown={onKeyDown}>
           <p id={helpId} className="sr-only">{HAND_MEASURES_PLAN_KEYS_HELP}</p>
           {hand.pointer ? (
             <span data-testid="mesures-main-reticule" aria-hidden="true"

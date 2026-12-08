@@ -89,8 +89,13 @@ function penOnSheet(ui: NativeUi, from: { x: number; y: number }, to: { x: numbe
 }
 
 /** Where the sheet sits in the plan's frame (the page's pan), to see that the plan does not move. */
-const sheetPlace = (ui: NativeUi) => ui.browser.evaluate(() =>
-  document.querySelector<HTMLElement>("[data-testid='poste-detail-plan'] canvas[role='img']")?.parentElement?.style.transform ?? "");
+async function sheetPlace(ui: NativeUi) {
+  const place = await ui.browser.evaluate(() =>
+    document.querySelector<HTMLElement>("[data-testid='poste-detail-plan'] canvas[role='img']")?.parentElement?.style.transform ?? null);
+  // Never empty compared with empty: a sheet that cannot be found fails here.
+  if (!place) throw new Error("La place de la feuille n’est pas lisible.");
+  return place;
+}
 
 /** What lies on top at a point of the sheet: the plan itself, the tool's card, or something else over it. */
 async function onTopAt(ui: NativeUi, x: number, y: number) {
@@ -198,8 +203,12 @@ describe("Mesure à la main d’un poste en longueur", () => {
       const traced = await app.screenshot("mesure-main-traces");
 
       // The same pipe taken again, from its other leg: refused, nothing added, the total unchanged.
-      const totalShown = () => ui.browser.evaluate(() =>
-        document.querySelector("[data-testid='mesures-main-panneau'] [data-slot='key-figure']")?.textContent ?? "");
+      const totalShown = async () => {
+        const shown = await ui.browser.evaluate(() =>
+          document.querySelector("[data-testid='mesures-main-panneau'] [data-slot='key-figure']")?.textContent ?? null);
+        if (!shown) throw new Error("Le total du poste n’est pas affiché.");
+        return shown;
+      };
       const before = await totalShown();
       await tapSheet(ui, PIPE.corner, (PIPE.y + PIPE.down) / 2);
       await stroke.getByRole("button", "Prendre ce parcours", exact).click();

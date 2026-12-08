@@ -188,6 +188,8 @@ describe("the scale of the page", () => {
     const usable = double({ pages: [page()] });
     const { unmount } = mount(usable.client);
     expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent("Échelle : page vérifiée · 1/50");
+    // The panel open: a hidden button would pass a query that ignores hidden content.
+    await openPanel();
     expect(screen.queryByRole("button", { name: "Poser l’échelle" })).not.toBeInTheDocument();
     unmount();
     mount(double().client);
@@ -319,6 +321,7 @@ describe("the panel", () => {
     expect(await screen.findByTestId("mesures-main-lecture-seule")).toHaveTextContent(
       "Lecture seule : un opérateur du métré de l’affaire peut tracer sur ce plan.");
     expect(screen.queryByRole("button", { name: "Tracer une longueur" })).not.toBeInTheDocument();
+    await openPanel();
     expect(screen.queryByRole("button", { name: "Retirer le tracé 1" })).not.toBeInTheDocument();
     expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1);
     fireEvent.keyDown(document.body, { key: "l" });
@@ -330,6 +333,7 @@ describe("the panel", () => {
       edit: { allowed: false, reason: "sent" } });
     mount(client, { retain: { refusal: null, entry: null, affaireEntry: false, onRetain: vi.fn() } });
     expect(await screen.findByTestId("mesures-main-lecture-seule")).toHaveTextContent("Plan envoyé au devis : ces tracés ne changent plus.");
+    await openPanel();
     expect(screen.queryByRole("button", { name: /Retenir/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Suivre un trait du plan" })).not.toBeInTheDocument();
   });
@@ -350,6 +354,7 @@ describe("the panel", () => {
     mount(client, { retain: { refusal: "Ce poste a déjà une mesure sur ce plan : les tracés la localisent, ils ne s’y ajoutent pas.",
       entry: null, affaireEntry: false, onRetain: vi.fn() } });
     expect(await screen.findByText("Ce poste a déjà une mesure sur ce plan : les tracés la localisent, ils ne s’y ajoutent pas.")).toBeInTheDocument();
+    await openPanel();
     expect(screen.queryByRole("button", { name: /Retenir/ })).not.toBeInTheDocument();
   });
 
@@ -358,6 +363,7 @@ describe("the panel", () => {
     const equal = double({ pages: [page({ traces })] });
     const { unmount } = mount(equal.client, { retain: { refusal: null, entry: { quantity: 3.53, unit: "ml" }, affaireEntry: false, onRetain: vi.fn() } });
     expect(await screen.findByText("La saisie correspond aux tracés.")).toBeInTheDocument();
+    await openPanel();
     expect(screen.queryByRole("button", { name: /Retenir|Remplacer/ })).not.toBeInTheDocument();
     unmount();
     const onRetain = vi.fn();

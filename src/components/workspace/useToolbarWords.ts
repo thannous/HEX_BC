@@ -28,6 +28,17 @@ function roomOf(toolbar: HTMLElement) {
   return inner - 2 * gap - kept;
 }
 
+/** How much room to spare the words need to come back once hidden: a narrow band never flips them on every frame. */
+export const TOOLBAR_WORDS_MARGIN_PX = 16;
+
+/**
+ * Whether the words are hidden next, from the width the toolbar needs with its words (border included) and the room
+ * it has: they go as soon as they do not fit, and come back only with TOOLBAR_WORDS_MARGIN_PX to spare.
+ */
+export function wordsHiddenNext({ hidden, needed, room }: { hidden: boolean; needed: number; room: number }) {
+  return hidden ? needed + TOOLBAR_WORDS_MARGIN_PX > room : needed > room + 0.5;
+}
+
 function fit(toolbar: HTMLElement) {
   const words = [...toolbar.querySelectorAll<HTMLElement>("[data-tool-text]")];
   if (!words.length) {
@@ -41,9 +52,11 @@ function fit(toolbar: HTMLElement) {
     const gap = tool ? parseFloat(getComputedStyle(tool).columnGap) || 0 : 0;
     return sum + word.offsetWidth + gap;
   }, 0) : 0;
-  const needed = toolbar.scrollWidth + added;
-  const fits = needed <= roomOf(toolbar) + 0.5;
-  if (fits === hidden) toolbar.toggleAttribute(ATTRIBUTE, !fits);
+  // The scroll width leaves the border out; the room is the toolbar's whole box.
+  const style = getComputedStyle(toolbar);
+  const border = (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0);
+  const next = wordsHiddenNext({ hidden, needed: toolbar.scrollWidth + border + added, room: roomOf(toolbar) });
+  if (next !== hidden) toolbar.toggleAttribute(ATTRIBUTE, next);
 }
 
 export function useToolbarWords(probe: RefObject<HTMLElement | null>) {
