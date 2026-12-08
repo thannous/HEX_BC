@@ -33,3 +33,28 @@ export function CountMarkSign({ state, className }: { state: CountMarkShownState
     </span>
   );
 }
+
+/** What each sign drawn on the plan means, in the order a member meets them, and what a click does. */
+const LEGEND: Array<[CountMarkShownState, string]> = [
+  ["proposed", "proposé par la lecture, à relire"],
+  ["retained", "retenu, compté dans la quantité"],
+  ["to_attribute", "à attribuer à un poste"],
+  ["pending", "issu d’une nouvelle lecture"],
+];
+
+/** The legend of the signs of the plan, always shown above the list: a sign beside its meaning, never the colour alone. */
+export function CountMarksLegend() {
+  return (
+    <div data-testid="reperes-legende" className="px-4 pb-1 pt-1 text-xs text-muted-foreground">
+      <ul aria-label="Légende des repères sur le plan" className="flex flex-wrap gap-x-3 gap-y-1">
+        {LEGEND.map(([state, meaning]) => (
+          <li key={state} className="flex items-center gap-1.5">
+            <CountMarkSign state={state} className="size-4" />
+            <span>{meaning}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1">Sélectionnez un repère sur le plan pour le relire, puis retenez-le ou retirez-le.</p>
+    </div>
+  );
+}

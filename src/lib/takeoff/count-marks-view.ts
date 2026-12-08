@@ -399,6 +399,12 @@ const who = (actorId: string | null, names: Names, viewerId: string | null) =>
 export const symbolSearchProposal = (mark: Pick<TakeoffCountMark, "proposals"> | null | undefined) =>
   mark?.proposals.find(({ method }) => method.startsWith("symbol_"));
 
+/** How close a symbol search's proposal is to its example, as a whole percent: « 89 % » (none when not measured). */
+export function countSymbolSimilarity(proposal: { confidence: number | null } | null | undefined) {
+  const value = proposal?.confidence;
+  return typeof value === "number" && Number.isFinite(value) ? `${Math.round(Math.min(1, Math.max(0, value)) * 100)} %` : null;
+}
+
 /**
  * The box a count mark is brought into view by (plan-bring.ts): the point's own box (a symbol search's proposal shown at
  * its place), else the mark's own box as read, else its symbol proposal's, each moved from the point of its own source
