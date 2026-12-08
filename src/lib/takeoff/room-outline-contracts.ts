@@ -59,8 +59,8 @@ export const roomOutlineCommandSchema = z.discriminatedUnion("action", [
     limit: z.number().int().min(1).max(ROOM_OUTLINE_LIMITS.batchCandidates).optional(),
   }),
   /*
-   * Edits a saved room. `intent` makes it replayable: the same intent with the same command completes what an
-   * interrupted attempt left undone and answers `replayed: true`; the same intent with another command is refused. A
+   * Edits a saved room. `intent` makes it replayable: the same intent with the same saved command answers
+   * `replayed: true`; the same intent with another command is refused. A
    * replay that arrives after a later edit recorded another intent is no longer recognised: it is checked against its
    * `expected_updated_at` like a new edit, and refused because the room changed since that read.
    */

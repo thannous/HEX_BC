@@ -22,6 +22,7 @@ import {
   measureRoomOutlineOverlaps,
   ROOM_OUTLINE_MAX_PAGE_SHARE,
   roomOutlineInsidePage,
+  roomOutlineIntersectionArea,
 } from "@/lib/takeoff/vectors/room-outlines";
 import { isSimpleSurfaceOutline } from "@/lib/takeoff/vectors/surface-deductions";
 import { visibleClosedPaths } from "@/lib/takeoff/vectors/surfaces";
@@ -65,8 +66,11 @@ export const ROOM_BATCH_LABEL_CELL_FACTOR = 3.2;
 export const ROOM_BATCH_TABLE_MIN_CELL_SHARE = 0.4;
 /** Rings whose box edges all lie within a wall's thickness of each other are one room drawn on both wall faces. */
 export const ROOM_BATCH_DUPLICATE_EDGE_M = 0.4;
-/** …provided the smaller keeps this share of the larger's area (a fixture in a corner does not). */
+/** The inner face of a room keeps at least this share of the outer face’s area. */
 export const ROOM_BATCH_DUPLICATE_MIN_AREA_RATIO = 0.6;
+/** A shared wall or a similar bounding box alone does not make two rooms coincide. */
+const ROOM_BATCH_DUPLICATE_MIN_COVERAGE = 0.9;
+const LEGEND_HEADING = /^(?:l[ée]gende|legend)\b/iu;
 /** A ring already measured over at least half its floor is covered; below that the estimator sees its overlaps. */
 export const ROOM_BATCH_COVERED_SHARE = 0.5;
 /** Rooms whose centres differ by less than this height are read as one row, left to right. */
@@ -157,9 +161,18 @@ function collectRings(extraction: VectorPageExtraction, denominator: number, pag
 
 /** Whether `small` and `large` nearly coincide: one room drawn on both wall faces, or twice. */
 function nearDuplicate(small: Ring, large: Ring) {
-  return small.areaM2 >= ROOM_BATCH_DUPLICATE_MIN_AREA_RATIO * large.areaM2
-    && Math.abs(small.box.x0 - large.box.x0) <= ROOM_BATCH_DUPLICATE_EDGE_M && Math.abs(small.box.x1 - large.box.x1) <= ROOM_BATCH_DUPLICATE_EDGE_M
-    && Math.abs(small.box.y0 - large.box.y0) <= ROOM_BATCH_DUPLICATE_EDGE_M && Math.abs(small.box.y1 - large.box.y1) <= ROOM_BATCH_DUPLICATE_EDGE_M;
+  const smallerArea = Math.min(small.areaM2, large.areaM2);
+  if (smallerArea < ROOM_BATCH_DUPLICATE_MIN_AREA_RATIO * Math.max(small.areaM2, large.areaM2)
+    || Math.abs(small.box.x0 - large.box.x0) > ROOM_BATCH_DUPLICATE_EDGE_M
+    || Math.abs(small.box.x1 - large.box.x1) > ROOM_BATCH_DUPLICATE_EDGE_M
+    || Math.abs(small.box.y0 - large.box.y0) > ROOM_BATCH_DUPLICATE_EDGE_M
+    || Math.abs(small.box.y1 - large.box.y1) > ROOM_BATCH_DUPLICATE_EDGE_M) return false;
+  try {
+    return roomOutlineIntersectionArea(small.outline, large.outline) >= ROOM_BATCH_DUPLICATE_MIN_COVERAGE * smallerArea;
+  } catch {
+    // When clipping fails, preserve both candidates.
+    return false;
+  }
 }
 
 /** Whether `inner` lies in `outer`: every vertex inside it or on its boundary (nested rooms share wall lines). */
@@ -260,6 +273,7 @@ function roomRings(rings: Ring[], lines: readonly Line[], points: ArrayLike<numb
   const labelled = (index: number) => !frame[index] && own[index].length > 0;
   const status = rings.map((ring, index) => {
     if (frame[index]) return "frame";
+    if (own[index].length >= 3 && own[index].some(({ text }) => LEGEND_HEADING.test(text.str.trim()))) return "table";
     // Proposing a ring and a labelled ring inside it would count the inner floor twice, own text or not.
     if (descendants[index].some(labelled)) return "container";
     const cells = descendants[index].filter((cell) => frame[cell]);

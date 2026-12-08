@@ -21,12 +21,11 @@ import {
 import {
   assertAttestedRoomOutlineSheet,
   measureSavableRoomOutline,
-  removeRoomOutline,
+  editRoomOutline,
   roomOutlineCommandDigest,
   roomOutlineErrors,
   roomOutlineEvidence,
   roomOutlineRuleInputs,
-  updateRoomOutline,
 } from "@/lib/takeoff/room-outline-edit-server";
 import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
 import { recomputeTakeoffRulesQuietly } from "@/lib/takeoff/rules/recompute-server";
@@ -279,13 +278,12 @@ export async function runRoomOutlineCommand(
   const { conflict, invalid } = errors;
 
   // An update may replace the outline, whose area is then written under the current dossier stamp.
-  const includeStamp = command.action === "save" || command.action === "update";
+  const includeStamp = command.action === "save" || command.action === "update" || command.action === "remove";
   const loaded = await loadEditableRoomOutlineSheet(context, jobId, command.page_id, includeStamp);
   if (expectedProjectId && loaded.job.project_id !== expectedProjectId) throw errors.forbidden();
 
   if (command.action === "propose_batch") return proposeRoomOutlineBatchForSheet(jobId, loaded, command.limit);
-  if (command.action === "update") return updateRoomOutline(context, jobId, loaded, command);
-  if (command.action === "remove") return removeRoomOutline(context, jobId, loaded, command);
+  if (command.action === "update" || command.action === "remove") return editRoomOutline(context, jobId, loaded, command);
 
   const insidePage = (point: RoomOutlinePoint) => roomOutlineInsidePage([point], loaded.boundsM);
 

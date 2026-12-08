@@ -1688,6 +1688,17 @@
       ]
     },
     {
+      "id": "takeoff-room-outline-edit",
+      "paths": [
+        "src/app/api/takeoff/jobs/**/room-outlines/**",
+        "src/lib/takeoff/room-outline-*.ts",
+        "src/lib/takeoff/vectors/room-outline*.ts",
+        "supabase/migrations/*_atomic_takeoff_room_outline_edit.sql",
+        "e2e/army/takeoff/room-outline-edit.e2e.ts"
+      ],
+      "journeys": ["e2e/army/takeoff/room-outline-edit.e2e.ts"]
+    },
+    {
       "id": "takeoff-page-surface-basis",
       "paths": [
         "src/lib/takeoff/page-surface-basis*.ts",
