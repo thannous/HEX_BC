@@ -20,6 +20,7 @@ import { TAKEOFF_NANO_USD_PER_CENT, type TakeoffPaymentChoice } from "./payment-
 import { resolveTakeoffPayment, sealTakeoffPayment } from "./payment-server";
 import type { Database } from "@/types/database";
 import { quantityEntryError } from "./quantity-entry";
+import { bimSurveyDocumentId } from "./bim-survey";
 import { ITEM_INELIGIBILITIES, planItemReviewCommand, type ItemIneligibility, type ItemTableScope } from "./item-table";
 import {
   ITEM_SET_ASIDE_NOTE,
@@ -99,6 +100,9 @@ function assertCommandShape(command: ItemReviewCommand) {
     }
     const error = quantityEntryError(command.entry);
     if (error) invalid(error);
+    if (bimSurveyDocumentId(command.entry.note?.trim()) && (ids.length !== 1 || command.entry.category !== "documented_calculation")) {
+      invalid("Confirmez un seul poste avec son relevé BIM en justificatif.");
+    }
   }
 }
 
@@ -112,6 +116,8 @@ export function reviewFailure(error: { message?: string }): never {
   switch (error.message?.trim()) {
     case "TAKEOFF_ITEM_REVIEW_FORBIDDEN": throw forbidden(FORBIDDEN, undefined, "TAKEOFF_ITEM_REVIEW_FORBIDDEN");
     case "TAKEOFF_ITEM_REVIEW_INVALID": throw unprocessableEntity("Commande de revue invalide.", undefined, "VALIDATION_ERROR");
+    case "TAKEOFF_BIM_SURVEY_PROOF_REQUIRED":
+      throw unprocessableEntity("Impossible de retrouver le relevé dans le dossier.", undefined, "TAKEOFF_BIM_SURVEY_PROOF_REQUIRED");
     case "TAKEOFF_ITEM_REVIEW_INTENT_CONFLICT":
       throw conflict("Cette décision a déjà été envoyée avec un autre contenu : rechargez la page avant de recommencer.",
         undefined, "TAKEOFF_ITEM_REVIEW_INTENT_CONFLICT");
@@ -161,7 +167,9 @@ export async function runItemReviewCommand(projectId: string, received: ItemRevi
   const itemIds = command.targets.map(({ itemId }) => itemId);
   const { lines } = await loadItemLines(access, { scope: command.scope, itemIds });
   const labels = new Map(lines.map((line) => [line.itemId, line.label]));
-  const plan = planItemReviewCommand(lines, command);
+  const survey = command.gesture === "enter_quantity" && command.scope.kind === "affaire"
+    && Boolean(bimSurveyDocumentId(command.entry.note?.trim()));
+  const plan = planItemReviewCommand(lines, command, survey);
   // A stale selection still goes to the database, the same command already recorded answering what it answered; it goes
   // with every item to apply, never with none, so that the database records no command that applied nothing on a stale
   // selection: it answers the receipt of the same command, refuses the selection as stale (its predicate is the

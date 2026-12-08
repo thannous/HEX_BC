@@ -9,6 +9,7 @@ import { ChevronRight } from "lucide-react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import type { ItemDetailDocumentState } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { BimSurveyEvidenceLink } from "@/components/takeoff/item-table/BimSurveyEvidenceLink";
 import { ItemTableHistory } from "@/components/takeoff/item-table/ItemTableHistory";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -122,6 +123,7 @@ export type ItemDetailDecide = {
   offer: (gesture: ItemDetailOfferedGesture) => ItemDetailGestureOffer;
   onGesture: (gesture: ItemDetailOfferedGesture, quantityChoice?: ItemQuantityChoice) => void;
   onEnterQuantity?: (text: string, context: { unit: string | null; whole: boolean }) => void;
+  onImportBimSurvey?: () => void;
   inlineDisabled?: boolean;
 };
 
@@ -147,6 +149,8 @@ function ItemDetailDecisionGroup({ line, decide, countScope = "current", primary
   }
   const open = offers.filter(({ offer }) => offer.offered);
   if (!open.length) {
+    if (decide.onImportBimSurvey) return <Button type="button" size="sm" variant="outline" disabled={decide.inlineDisabled}
+      onClick={decide.onImportBimSurvey}>Importer un relevé BIM</Button>;
     const reason = line.eligibility.accept_measured.reason ?? line.eligibility.set_aside.reason;
     return <p className="text-xs text-muted-foreground">Aucune décision ne s’applique à ce poste : {itemDetailIneligibilityLabel(reason)}.</p>;
   }
@@ -226,11 +230,11 @@ function sourceText(plan: ItemDetailPlanView, state: ItemDetailDocumentState) {
   }
 }
 
-function EntryText({ entry, names }: { entry: ItemDetailEntry; names: Record<string, string> }) {
+function EntryText({ entry, names, projectId }: { entry: ItemDetailEntry; names: Record<string, string>; projectId: string }) {
   return (
     <>
       {formatItemQuantity(entry.quantity, entry.unit)} · {itemDetailCategoryLabel(entry.category)}
-      {entry.note ? ` — ${entry.note}` : ""} · {who(names, entry.actorId)}, le {formatItemDetailDate(entry.at)}
+      {entry.note ? <> — <BimSurveyEvidenceLink projectId={projectId} note={entry.note} /></> : null} · {who(names, entry.actorId)}, le {formatItemDetailDate(entry.at)}
       {entry.previous ? ` · valeur antérieure ${formatItemQuantity(entry.previous.quantity, entry.previous.unit)}` : ""}
       {entry.category === "hypothesis" && !entry.included ? " · hypothèse non incluse" : ""}
     </>
@@ -540,8 +544,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
                 : `Écarté (${ITEM_SET_ASIDE_REASON_LABELS[reading.decision.reason]}${reading.decision.note ? ` — ${reading.decision.note}` : ""})`}
               {" "}par {who(names, reading.decision.actorId)}, le {formatItemDetailDate(reading.decision.at)}</p>
             ) : <p className="text-muted-foreground">Aucune décision sur ce plan.</p>)}
-            {reading?.entry ? <p>Saisi sur ce plan : <EntryText entry={reading.entry} names={names} /></p> : null}
-            {line.entry ? <p>Saisi pour le poste : <EntryText entry={line.entry} names={names} /></p> : null}
+            {reading?.entry ? <p>Saisi sur ce plan : <EntryText entry={reading.entry} names={names} projectId={projectId} /></p> : null}
+            {line.entry ? <p>Saisi pour le poste : <EntryText entry={line.entry} names={names} projectId={projectId} /></p> : null}
             {entryScopeActions}
             {answer && answer.outcome !== "measured" && !reading?.sent && !reading?.decision && !reading?.entry && !line.entry && !line.wholeEntry &&
               <p>Ce plan ne donne pas de mesure à retenir. Relisez le plan ou renseignez une saisie justifiée pour ce poste.</p>}

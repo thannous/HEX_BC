@@ -136,6 +136,12 @@ export async function createAffaireIntakeUpload(
   }
   validateAffaireIntakeUploadBatch(files);
   const planOrigins = readPlanOrigins(formData, files);
+  const survey = formData.getAll("bimSurvey");
+  const bimSurvey = survey.length > 0;
+  if (bimSurvey && (survey.length !== 1 || survey[0] !== "1" || files.length !== 1 || planOrigins.length > 0
+    || !/\.csv$/i.test(files[0].name) || toSafeMimeType(files[0]) !== "text/csv")) {
+    throw badRequest("Joignez un seul relevé BIM au format CSV.");
+  }
 
   const { data: uploadData, error: uploadError } = await context.supabase
     .from("affaire_intake_uploads")
@@ -224,8 +230,9 @@ export async function createAffaireIntakeUpload(
           content_sha256: contentSha256,
           upload_status: validation.valid ? "pending" : "rejected",
           rejection_reason: validation.valid ? null : validation.error,
-          classification_status: validation.valid ? "awaiting_launch" : "failed",
-          document_kind: "a_classer",
+          classification_status: validation.valid ? bimSurvey ? "classified" : "awaiting_launch" : "failed",
+          document_kind: bimSurvey ? "annexes" : "a_classer",
+          ...(bimSurvey && validation.valid && { classification_source: "manual" }),
           issues: validation.valid ? [] : [validation.error],
           extracted_metadata: metadata,
         } as never)

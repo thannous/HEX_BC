@@ -23,17 +23,18 @@ import { ItemTableHistory } from "./ItemTableHistory";
 import { itemLineReasons } from "./ItemTableRow";
 import { PARIS_DATE_TIME_FORMAT as dateFormat } from "@/lib/format/fr";
 import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
+import { BimSurveyEvidenceLink } from "./BimSurveyEvidenceLink";
 
 const OUTCOME_LABELS = { measured: "Mesuré", uncertain: "Incertain", not_found: "Non trouvé" } as const;
 const pages = (list: number[]) => list.length ? list.join(", ") : "—";
 
 type Entry = NonNullable<ItemTableResponseLine["entry"]>;
 
-function EntryFacts({ entry, names }: { entry: Entry; names: Record<string, string> }) {
+function EntryFacts({ entry, names, projectId }: { entry: Entry; names: Record<string, string>; projectId: string }) {
   const category = (QUANTITY_ENTRY_CATEGORIES as Record<string, string>)[entry.category] ?? "Saisie";
   return (
     <p className="text-sm">
-      Saisi : {formatItemQuantity(entry.quantity, entry.unit)} · {category}{entry.note ? ` — ${entry.note}` : ""}
+      Saisi : {formatItemQuantity(entry.quantity, entry.unit)} · {category}{entry.note ? <> — <BimSurveyEvidenceLink projectId={projectId} note={entry.note} /></> : null}
       {" · "}{names[entry.actorId] ?? "un membre"}, le {dateFormat.format(new Date(entry.at))}
       {entry.previous ? ` · valeur antérieure ${formatItemQuantity(entry.previous.quantity, entry.previous.unit)}` : ""}
       {entry.category === "hypothesis" && !entry.included ? " · hypothèse non incluse" : ""}
@@ -106,7 +107,7 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
       {(line.entry?.scope === "affaire" || line.wholeEntry) && <p>Le total saisi pour toute l’affaire ne part avec aucun plan. Vous pouvez le rattacher à un plan ou retirer la saisie de l’affaire.</p>}
       {line.entry ? (
         <div className="space-y-1">
-          <EntryFacts entry={line.entry} names={names} />
+          <EntryFacts entry={line.entry} names={names} projectId={projectId} />
           {canReview && line.eligibility.include_entry.eligible ? (
             <Button variant="outline" size="sm" disabled={busy} onClick={() => onIncludeEntry(line)}>
               Inclure l’hypothèse saisie
@@ -177,7 +178,7 @@ export function ItemTableLineDetail({ line, projectId, viewerKey, names, canRevi
                         {" par "}{names[reading.decision.actorId] ?? "un membre"}, le {dateFormat.format(new Date(reading.decision.at))}
                       </p>
                     ) : null}
-                    {reading.entry ? <EntryFacts entry={reading.entry} names={names} /> : null}
+                    {reading.entry ? <EntryFacts entry={reading.entry} names={names} projectId={projectId} /> : null}
                     {uncertainty?.action !== "unavailable" ? <ContributionReviewLink projectId={projectId} viewerKey={viewerKey}
                       itemId={line.itemId} planKey={reading.planKey} answer={answer} version={historyVersion} onRefused={onRefused} /> : null}
                   </div>

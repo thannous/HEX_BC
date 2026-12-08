@@ -36,6 +36,9 @@ vi.mock("@/lib/takeoff/item-table-client", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/takeoff/item-table-client")>(), ...client,
 }));
 
+const addFileToDossier = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/affaires/intake-upload-client", () => ({ addFileToDossier }));
+
 const replace = vi.hoisted(() => vi.fn());
 // The address as Next gives it: the page's search parameters follow `history.replaceState` (Next patches it so).
 const address = vi.hoisted(() => {
@@ -201,6 +204,41 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     expect(client.sendItemReviewCommand).toHaveBeenLastCalledWith(DETAIL_PROJECT, expect.objectContaining({
       gesture: "enter_quantity", scope: { kind: "plan", planKey: PLAN_RDC }, values: [{ item_id: ITEMS.notFound, quantity: 2.5, unit: "u" }],
       entry: { category: "site_survey" } }));
+  });
+
+  it("uses selected BIM survey rows as a documented quantity without a plan reading", async () => {
+    const sourceId = "a0e44a57-c96d-4c87-9d62-db4d604dc5d0";
+    const note = `Relevé BIM · ${sourceId}`;
+    scenario.readings = [];
+    addFileToDossier.mockResolvedValueOnce({ ok: true, documentId: sourceId, fileName: "Relevé BIM.csv" });
+    client.sendItemReviewCommand.mockImplementationOnce(async () => {
+      scenario.entries = [{ itemId: ITEMS.notFound, scope: "affaire", planKey: null, quantity: 3, unit: "u",
+        category: "documented_calculation", actorId: JOB_RDC, revision: 1, at: "2026-11-22T08:00:00Z", previous: null, note, included: true }];
+      return { outcome: "applied", applied: [{ itemId: ITEMS.notFound, label: "Siphon de sol", answers: 0 }], skipped: [] };
+    });
+    open(ITEMS.notFound, null, null, "");
+    await settle();
+    fireEvent.click(evidence().getByRole("button", { name: "Importer un relevé BIM" }));
+    fireEvent.change(await dialog().findByLabelText("Coller les cellules du tableur"), {
+      target: { value: "Désignation\tNiveau\tQuantité\tUnité\nSiphon\tRDC\t3\tu\nSiphon\tR+1\t8\tu" },
+    });
+    fireEvent.click(dialog().getByRole("button", { name: "Lire les cellules" }));
+    await settle();
+    expect(addFileToDossier).not.toHaveBeenCalled();
+    fireEvent.change(dialog().getByLabelText("Filtrer les lignes"), { target: { value: "RDC" } });
+    fireEvent.click(dialog().getByRole("button", { name: "Sélectionner les lignes filtrées" }));
+    fireEvent.click(dialog().getByRole("button", { name: "Joindre le relevé et continuer" }));
+    await settle();
+    expect(addFileToDossier).toHaveBeenCalledWith(DETAIL_PROJECT, expect.objectContaining({ name: "Relevé BIM.csv" }), { bimSurvey: true });
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+    expect(dialog().getByRole("link", { name: "Télécharger le relevé BIM" })).toHaveAttribute("href", expect.stringContaining(sourceId));
+    fireEvent.click(dialog().getByRole("button", { name: "Enregistrer" }));
+    await settle();
+    expect(client.sendItemReviewCommand).toHaveBeenCalledWith(DETAIL_PROJECT, expect.objectContaining({
+      gesture: "enter_quantity", scope: { kind: "affaire" }, values: [{ item_id: ITEMS.notFound, quantity: 3, unit: "u" }],
+      entry: { category: "documented_calculation", note },
+    }));
+    expect(evidence().getByRole("link", { name: "Télécharger le relevé BIM" })).toHaveAttribute("href", expect.stringContaining(sourceId));
   });
 
   it("keeps the plan’s recorded result beside a direct retained entry and requires justification before writing it", async () => {

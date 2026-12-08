@@ -6,6 +6,15 @@ import { __securityTesting__, createAffaireIntakeUpload } from "@/lib/affaires/i
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
 
 describe("affaire intake resource budgets", () => {
+  it("requires a single CSV before filing a BIM survey as an annex", async () => {
+    const from = vi.fn();
+    vi.mocked(requireAffaireAccess).mockResolvedValue({ context: { supabase: { from } }, project: {} } as never);
+    const form = new FormData();
+    form.append("files", new File(["drawing"], "plan.pdf", { type: "application/pdf" }));
+    form.append("bimSurvey", "1");
+    await expect(createAffaireIntakeUpload("22222222-2222-4222-8222-222222222222", form)).rejects.toMatchObject({ status: 400 });
+    expect(from).not.toHaveBeenCalled();
+  });
   it.each([
     ["métadonnées illisibles", "{"],
     ["origine manquante", "[]"],

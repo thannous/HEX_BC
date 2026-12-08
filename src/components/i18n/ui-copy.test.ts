@@ -1,9 +1,18 @@
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
 import { createElement } from "react";
 import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import { LanguagePicker } from "./LanguagePicker";
 import { isUiLanguage, languageNames, UiLanguageProvider, uiFill, uiString, UiText, useUiLanguage } from "./ui-copy";
+
+const requireFromProject = createRequire(path.join(process.cwd(), "package.json"));
+const { inspect } = requireFromProject("./scripts/i18n/ui-copy.cjs") as {
+  inspect(source: string, path: string): { messages: string[]; code: string };
+};
+const catalogue = requireFromProject("./scripts/i18n/catalogue.cjs") as { uiMessages(): string[] };
 
 function Probe() {
   const { language, text } = useUiLanguage();
