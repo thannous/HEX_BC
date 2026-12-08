@@ -31,23 +31,36 @@ import { visibleClosedPaths } from "@/lib/takeoff/vectors/surfaces";
 // sheet's measured surfaces and a designation and finish mark read from the
 // vector texts inside it. A proposal only: the estimator validates each draft.
 // The sheet's rings are read as a nesting tree. Each text line belongs to the
-// smallest ring around it (its « own » lines); a ring mostly filled by its text
-// is a text frame or a title-block cell and owns nothing (its text goes to the
-// ring around it, as a room keeps the label drawn in a box). Then a ring around
-// two labelled rings is an envelope (a building outline, a drawing frame); a
-// ring tiled by text cells is a table (a title block, a schedule) and holds no
-// room; a ring without text around a single labelled ring is the outer face of
-// its walls; a ring without text inside a kept ring is furniture, a column or a
-// shaft. Two rings that nearly coincide are one room drawn twice.
+// smallest ring around it (its « own » lines). A frame owns nothing and its text
+// goes to the ring around it, as a room keeps the label drawn in a box: a ring
+// mostly filled by its text (a note box) or too low to leave floor around it (a
+// title-block cell). One room per outline, so that no floor is counted twice: a
+// ring around a labelled ring is a container (a room around a dressing, the outer
+// face of a room's walls, a building outline, a drawing frame) and is never
+// proposed; the estimator who wants it points at it alone, and that proposal
+// shows the overlap once the inner room is saved. A ring tiled by text cells is
+// a table (a title block, a schedule). A ring without text inside a proposed
+// room or a table is furniture, a column or a shaft; inside containers only, it
+// may be an unlabelled room (a corridor). Two rings that nearly coincide are one
+// room drawn twice.
 
 /** A batch proposes rooms, never symbols: below 1 m² a closed shape is a fixture, a hatch cell or a tag. */
 export const ROOM_BATCH_MIN_AREA_M2 = 1;
 /** No room is narrower than a 0.6 m passage; thinner rings are wall or duct outlines and leaders. */
 export const ROOM_BATCH_MIN_SIDE_M = 0.6;
-/** Rings entering the quadratic steps (nesting, texts), largest first: a sheet holds far fewer rooms than this. */
+/**
+ * Distinct rings entering the quadratic steps (nesting, texts), largest first: a sheet holds far fewer rooms than
+ * this. When more pass the size tests, the smallest are never examined and the answer says `truncated`.
+ */
 export const ROOM_BATCH_MAX_RINGS = 600;
 /** A ring no larger than 4 times the text boxes inside it frames that text (as surfaces.ts), a room is mostly floor. */
 export const ROOM_BATCH_TEXT_FRAME_FACTOR = 4;
+/**
+ * A ring whose smaller paper side is at most this many times its tallest text line is a label cell (a title-block
+ * row: 7 mm around 7 pt text is 2.8), not a room, which leaves floor around its label: a 0.9 m WC at 1/100 with
+ * 2.5 mm text is 3.6. Measured on paper, where text sizes are set, so it holds at any scale.
+ */
+export const ROOM_BATCH_LABEL_CELL_FACTOR = 3.2;
 /** Text cells covering at least this share of a ring make it a table (title block, schedule), not a room around labels. */
 export const ROOM_BATCH_TABLE_MIN_CELL_SHARE = 0.4;
 /** Rings whose box edges all lie within a wall's thickness of each other are one room drawn on both wall faces. */
@@ -122,8 +135,9 @@ function collectRings(extraction: VectorPageExtraction, denominator: number, pag
   }
   sized.sort((left, right) => right.areaPt - left.areaPt || left.start - right.start);
   const rings: Ring[] = [];
-  for (const { start, count, areaPt, boxPt } of sized) {
-    if (rings.length >= ROOM_BATCH_MAX_RINGS) break;
+  let next = 0;
+  for (; next < sized.length && rings.length < ROOM_BATCH_MAX_RINGS; next += 1) {
+    const { start, count, areaPt, boxPt } = sized[next];
     const values = extraction.points.subarray(2 * start, 2 * (start + count));
     const outline = polygonPoints(Array.from(values, (value) => pointsToGeometryMetres(value, denominator)));
     if (outline.length < 3 || outline.length > ROOM_OUTLINE_LIMITS.vertices
@@ -131,21 +145,21 @@ function collectRings(extraction: VectorPageExtraction, denominator: number, pag
     const areaM2 = measureRoomOutlineArea(outline);
     if (areaM2 < ROOM_BATCH_MIN_AREA_M2 || areaM2 > maxAreaM2) continue;
     const flat = outline.flat();
-    rings.push({ key: start, start, count, areaPt, boxPt, outline, flat, areaM2, box: boxOf(flat, 0, outline.length)! });
+    const ring = { key: start, start, count, areaPt, boxPt, outline, flat, areaM2, box: boxOf(flat, 0, outline.length)! };
+    // Double wall lines and outlines drawn twice take one slot, not two: rings come largest first, so a smaller twin
+    // (the floor, the room) replaces the kept one, and only distinct outlines spend the budget.
+    const twin = rings.findIndex((kept) => nearDuplicate(ring, kept));
+    if (twin < 0) rings.push(ring);
+    else if (ring.areaM2 < rings[twin].areaM2) rings[twin] = ring;
   }
-  return rings;
+  return { rings, unexamined: next < sized.length };
 }
 
-/** Double wall lines and outlines drawn twice: of rings that nearly coincide, the smaller (the floor) is the room. */
-function withoutDuplicates(rings: Ring[]) {
-  const kept: Ring[] = [];
-  const near = (small: Ring, large: Ring) => small.areaM2 >= ROOM_BATCH_DUPLICATE_MIN_AREA_RATIO * large.areaM2
+/** Whether `small` and `large` nearly coincide: one room drawn on both wall faces, or twice. */
+function nearDuplicate(small: Ring, large: Ring) {
+  return small.areaM2 >= ROOM_BATCH_DUPLICATE_MIN_AREA_RATIO * large.areaM2
     && Math.abs(small.box.x0 - large.box.x0) <= ROOM_BATCH_DUPLICATE_EDGE_M && Math.abs(small.box.x1 - large.box.x1) <= ROOM_BATCH_DUPLICATE_EDGE_M
     && Math.abs(small.box.y0 - large.box.y0) <= ROOM_BATCH_DUPLICATE_EDGE_M && Math.abs(small.box.y1 - large.box.y1) <= ROOM_BATCH_DUPLICATE_EDGE_M;
-  for (const ring of [...rings].sort((left, right) => left.areaM2 - right.areaM2 || left.key - right.key)) {
-    if (!kept.some((small) => near(small, ring))) kept.push(ring);
-  }
-  return kept;
 }
 
 /** Whether `inner` lies in `outer`: every vertex inside it or on its boundary (nested rooms share wall lines). */
@@ -180,7 +194,7 @@ const FINISH_MARK = /(?<![\p{L}\p{N}+])([A-Za-z]{2,5})([-_.]|\s?)(\d{1,2})([A-Za
 const NOT_FINISH_PREFIXES = new Set(("WC CH CHB SDB SDE SE SAM SEJ CUI CUIS BUR BU DGT DEG CIRC CIR DEP PL PLA PLAC DRES CEL "
   + "CELL GAR BUA LT LOC LCL ASC ESC HALL REU SAL BOX VES VEST LING BAIN TECH ARCH STO STK RES ACC ENT SAS CAVE LGT LOG "
   + "APT APP BAT LOT NIV ETG ET RDC SS RS ZONE CAGE PT SAN OFF LAV DCH BUAN DN HSP HSF HT EP EU EV VMC ECS EF EC CF PF EI "
-  + "REI TGBT GT BAES RJ").split(" "));
+  + "REI TGBT GT BAES RJ SALLE SALON LOCAL LOGT APPT PIECE PCE CHBR ATEL LABO MAG FE FEN PTE PP VR BP").split(" "));
 const FINISH_PREFIXES = new Set("CAR CARR CRL CER GRES LVT MOQ PVC PAR PQT SOL LINO BET RSN EPX VIN LAM SPC".split(" "));
 
 function finishMarks(line: string) {
@@ -227,8 +241,13 @@ function roomRings(rings: Ring[], lines: readonly Line[], points: ArrayLike<numb
   const inside = lines.map((line) => rings.flatMap((ring, index) =>
     boxHolds(ring.boxPt, line.centre) && pointInRing(line.centre, points, ring.start, ring.count) ? [index] : []));
   const textArea = rings.map(() => 0);
-  inside.forEach((owners, line) => owners.forEach((ring) => { textArea[ring] += lines[line].boxArea; }));
-  const frame = rings.map((ring, index) => textArea[index] > 0 && ring.areaPt <= ROOM_BATCH_TEXT_FRAME_FACTOR * textArea[index]);
+  const tallest = rings.map(() => 0);
+  inside.forEach((owners, line) => owners.forEach((ring) => {
+    textArea[ring] += lines[line].boxArea;
+    tallest[ring] = Math.max(tallest[ring], lines[line].text.height);
+  }));
+  const frame = rings.map((ring, index) => textArea[index] > 0 && (ring.areaPt <= ROOM_BATCH_TEXT_FRAME_FACTOR * textArea[index]
+    || Math.min(ring.boxPt.x1 - ring.boxPt.x0, ring.boxPt.y1 - ring.boxPt.y0) <= ROOM_BATCH_LABEL_CELL_FACTOR * tallest[index]));
   const own: Line[][] = rings.map(() => []);
   inside.forEach((owners, line) => {
     const owner = owners.filter((ring) => !frame[ring])
@@ -241,18 +260,17 @@ function roomRings(rings: Ring[], lines: readonly Line[], points: ArrayLike<numb
   const labelled = (index: number) => !frame[index] && own[index].length > 0;
   const status = rings.map((ring, index) => {
     if (frame[index]) return "frame";
-    const labelledInside = descendants[index].filter(labelled).length;
-    if (labelledInside >= 2) return "envelope";
+    // Proposing a ring and a labelled ring inside it would count the inner floor twice, own text or not.
+    if (descendants[index].some(labelled)) return "container";
     const cells = descendants[index].filter((cell) => frame[cell]);
-    if (labelledInside === 0 && cells.length >= 2
+    if (cells.length >= 2
       && cells.reduce((sum, cell) => sum + rings[cell].areaM2, 0) >= ROOM_BATCH_TABLE_MIN_CELL_SHARE * ring.areaM2) return "table";
-    if (own[index].length === 0 && labelledInside === 1) return "wall-face";
     return "room";
   });
-  // An unlabelled ring inside a kept ring (or a table) is a fixture of it; inside an envelope or a wall face it may be
-  // an unlabelled room (a corridor of the building).
+  // An unlabelled ring inside a proposed ring (or a table) is a fixture of it; inside containers only, it may be an
+  // unlabelled room (a corridor of the building).
   return rings.flatMap((ring, index) => status[index] === "room"
-    && (own[index].length > 0 || containers[index].every((outer) => status[outer] === "envelope" || status[outer] === "wall-face"))
+    && (own[index].length > 0 || containers[index].every((outer) => status[outer] === "container"))
     ? [{ ring, lines: own[index] }] : []);
 }
 
@@ -278,7 +296,7 @@ export function proposeRoomOutlineBatch(
   if (!(denominator > 0) || !Number.isFinite(denominator) || !(pageBoundsM[0] > 0) || !(pageBoundsM[1] > 0)) return EMPTY;
   const requested = options.limit === undefined || !Number.isFinite(options.limit) ? ROOM_OUTLINE_LIMITS.batchCandidates : Math.floor(options.limit);
   const limit = Math.min(ROOM_OUTLINE_LIMITS.batchCandidates, Math.max(1, requested));
-  const rings = withoutDuplicates(collectRings(extraction, denominator, pageBoundsM));
+  const { rings, unexamined } = collectRings(extraction, denominator, pageBoundsM);
   if (rings.length === 0) return EMPTY;
   const lines = mergeTextLines(extraction.texts).flatMap((text) => {
     const centre = textCentre(text);
@@ -311,5 +329,6 @@ export function proposeRoomOutlineBatch(
       || right.entry.ring.areaM2 - left.entry.ring.areaM2 || left.index - right.index);
   const kept = new Set(priority.slice(0, limit).map(({ entry }) => entry));
   const candidates = ordered.filter((entry) => kept.has(entry)).map(({ candidate }) => candidate);
-  return { candidates, total: ordered.length, truncated: ordered.length > candidates.length };
+  // Rings left unexamined may hold rooms that `total` cannot count: the list is then incomplete too.
+  return { candidates, total: ordered.length, truncated: unexamined || ordered.length > candidates.length };
 }

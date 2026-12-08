@@ -58,6 +58,12 @@ export const roomOutlineCommandSchema = z.discriminatedUnion("action", [
     page_id: z.uuid(),
     limit: z.number().int().min(1).max(ROOM_OUTLINE_LIMITS.batchCandidates).optional(),
   }),
+  /*
+   * Edits a saved room. `intent` makes it replayable: the same intent with the same command completes what an
+   * interrupted attempt left undone and answers `replayed: true`; the same intent with another command is refused. A
+   * replay that arrives after a later edit recorded another intent is no longer recognised: it is checked against its
+   * `expected_updated_at` like a new edit, and refused because the room changed since that read.
+   */
   z
     .strictObject({
       action: z.literal("update"),
@@ -78,6 +84,11 @@ export const roomOutlineCommandSchema = z.discriminatedUnion("action", [
         || command.outline !== undefined,
       { message: "Indiquez au moins une modification : désignation, repère, note ou contour." },
     ),
+  /*
+   * Removes (excludes) a saved room. `intent` identifies the client's gesture; the server does not record it, since a
+   * removal is idempotent by its state: a room already excluded answers `replayed: true` without writing, whatever
+   * excluded it, and an included one is excluded only if it still holds `expected_updated_at`.
+   */
   z.strictObject({
     action: z.literal("remove"),
     page_id: z.uuid(),

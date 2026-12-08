@@ -3,11 +3,13 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { TAKEOFF_ITEM_CONCURRENCY_ERROR, type TakeoffItemPatchUpdate } from "@/lib/takeoff/item-patch-preparation";
 import { updateTakeoffItemWithExpectedTimestamp } from "@/lib/takeoff/item-patch-repository";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import type { AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import {
   ROOM_OUTLINE_LIMITS,
+  roomOutlinePolygonSchema,
   type RoomOutlineCommand,
   type RoomOutlinePoint,
 } from "@/lib/takeoff/room-outline-contracts";
@@ -30,19 +32,28 @@ import {
 } from "@/lib/takeoff/vectors/room-outlines";
 import { isSimpleSurfaceOutline } from "@/lib/takeoff/vectors/surface-deductions";
 import { isRecord } from "@/lib/value-guards";
-import type { Database, Json } from "@/types/database";
+import type { Json } from "@/types/database";
 
 /** `metadata.source` that write_takeoff_room_outline stamps on every saved room. */
 const ROOM_OUTLINE_PROPOSAL_SOURCE = "room_outline_proposal";
 /** Raised by enforce_takeoff_item_mutation_before_apply once the job was sent to the quote. */
 const APPLIED_JOB_IMMUTABLE = "TAKEOFF_ITEM_APPLIED_JOB_IMMUTABLE";
 const DEFAULT_REMOVAL_REASON = "Pièce retirée du relevé";
+/** `takeoff_items.quantity` is numeric(12,3): two areas within half a thousandth are the same stored figure. */
+const AREA_TOLERANCE_M2 = 0.0005;
+const ROOM_CHANGED_SINCE_READ = "La pièce a changé depuis sa lecture. Rechargez le plan.";
+const ROOM_CHANGED_SINCE_REQUEST = "La pièce a changé depuis cette demande. Rechargez le plan.";
+const ROOM_ALREADY_REMOVED = "Cette pièce a déjà été retirée du relevé.";
 const ROOM_OUTLINE_ITEM_SELECT =
   "id,designation,quantity,unit,evidence,metadata,is_excluded,is_verified,updated_at,quantity_entry_category,quantity_reductions";
+/** The columns an edit changes through the review's save, so that the database journals and guards each of them. */
+const ROOM_CONTENT_FIELDS = ["designation", "quantity", "evidence"] as const;
 
-type TakeoffItemServiceUpdate = Database["public"]["Tables"]["takeoff_items"]["Update"];
 type UpdateCommand = Extract<RoomOutlineCommand, { action: "update" }>;
 type RemoveCommand = Extract<RoomOutlineCommand, { action: "remove" }>;
+type RoomOutlineGeometry = VectorItemGeometry & { polygon_m: number[]; area_m2: number };
+/** What a saved room's line states: recorded before an edit (base) and as the edit wants it (target). */
+type RoomContent = { designation: string; quantity: number; evidence: string | null };
 
 export function roomOutlineErrors(jobId: string) {
   return {
@@ -123,14 +134,44 @@ function samePolygon(outline: readonly RoomOutlinePoint[], polygonM: readonly nu
   return flat.length === polygonM.length && flat.every((value, index) => value === polygonM[index]);
 }
 
+function sameArea(left: number, right: number) {
+  return Math.abs(left - right) <= AREA_TOLERANCE_M2;
+}
+
+function sameContentField(field: (typeof ROOM_CONTENT_FIELDS)[number], left: RoomContent, right: RoomContent) {
+  return field === "quantity" ? sameArea(left.quantity, right.quantity) : left[field] === right[field];
+}
+
+function roomOutlineGeometry(loaded: EditableRoomOutlineSheet, outline: RoomOutlinePoint[], areaM2: number): RoomOutlineGeometry {
+  return { ...buildRoomOutlineGeometry(outline, areaM2, loaded.pageReading), polygon_m: outline.flat(), area_m2: areaM2 };
+}
+
+/** A content record an earlier edit left in the metadata, or null when it is missing or was altered. */
+function recordedContent(value: Json | undefined): RoomContent | null {
+  if (!isRecord(value)) return null;
+  const { designation, quantity, evidence } = value;
+  if (typeof designation !== "string" || typeof quantity !== "number" || !Number.isFinite(quantity)) return null;
+  if (evidence !== null && typeof evidence !== "string") return null;
+  return { designation, quantity, evidence };
+}
+
+/** The target outline an earlier edit recorded (flat, in metres), or null when it is missing or not a valid polygon. */
+function recordedOutline(value: Json | undefined): RoomOutlinePoint[] | null {
+  if (!Array.isArray(value) || value.length % 2 !== 0) return null;
+  const points: unknown[] = [];
+  for (let index = 0; index + 1 < value.length; index += 2) points.push([value[index], value[index + 1]]);
+  const parsed = roomOutlinePolygonSchema.safeParse(points);
+  return parsed.success ? parsed.data : null;
+}
+
 async function readRoomOutlineTarget(
   context: AuthenticatedTakeoffContext,
   jobId: string,
   loaded: EditableRoomOutlineSheet,
-  command: UpdateCommand | RemoveCommand,
+  rawItemId: string,
   errors: RoomOutlineErrors,
 ) {
-  const itemId = command.item_id.toLowerCase();
+  const itemId = rawItemId.toLowerCase();
   const geometryRow = loaded.surfaceRows.find((row) => row.takeoff_item_id.toLowerCase() === itemId);
   const { data: item, error } = await context.supabase
     .from("takeoff_items")
@@ -161,64 +202,19 @@ async function readRoomOutlineTarget(
     throw errors.conflict("Cette surface n’a pas été enregistrée comme contour de pièce.");
   }
 
-  // The intent is checked before the token: a replay carries the token it was first sent with.
-  const digest = roomOutlineCommandDigest(command);
-  const replayed = metadata.room_outline_edit_intent === command.intent;
-  if (replayed && metadata.room_outline_edit_command_sha256 !== digest) {
-    throw errors.conflict("Ce geste a déjà servi à une autre modification de la pièce. Rechargez le plan.");
-  }
-  if (!replayed && item.is_excluded) {
-    throw errors.conflict("Cette pièce a déjà été retirée du relevé.");
-  }
-
-  return {
-    itemId,
-    item,
-    metadata,
-    geometryRow,
-    geometry: geometry as VectorItemGeometry & { polygon_m: number[]; area_m2: number },
-    digest,
-    replayed,
-  };
+  return { itemId, item, metadata, geometryRow, geometry: geometry as RoomOutlineGeometry };
 }
 type RoomOutlineTarget = Awaited<ReturnType<typeof readRoomOutlineTarget>>;
 
-function editMarkers(command: UpdateCommand | RemoveCommand, digest: string, actorId: string, at: string) {
-  return {
-    room_outline_edit_intent: command.intent,
-    room_outline_edit_command_sha256: digest,
-    room_outline_edit_actor: actorId,
-    room_outline_edited_at: at,
-  } satisfies Record<string, Json>;
-}
-
 /**
- * The edit's commit: one service-role statement, conditioned by the database on the token the client read (compared by
- * Postgres to the microsecond) and on the line still being included. The item trigger refuses it on a sent job.
+ * The outline an edit recorded and whose area the line already holds, while the stored geometry still draws another
+ * one: the content save landed, the geometry write did not.
  */
-async function writeRoomOutlineItem(
-  context: AuthenticatedTakeoffContext,
-  jobId: string,
-  loaded: EditableRoomOutlineSheet,
-  itemId: string,
-  expectedUpdatedAt: string,
-  payload: TakeoffItemServiceUpdate,
-  errors: RoomOutlineErrors,
-) {
-  const { data, error } = await loaded.service
-    .from("takeoff_items")
-    .update(payload)
-    .eq("id", itemId)
-    .eq("tenant_id", context.tenantId)
-    .eq("job_id", jobId)
-    .eq("updated_at", expectedUpdatedAt)
-    .eq("is_excluded", false)
-    .select("id,updated_at");
-  if (error?.message === APPLIED_JOB_IMMUTABLE) throw errors.conflict("Ce métré a déjà été envoyé au devis.");
-  if (error) throw mapSupabaseError(error, "Impossible d’enregistrer la modification de la pièce.");
-  const row = (data ?? [])[0];
-  if (!row) throw errors.conflict("La pièce a changé depuis sa lecture. Rechargez le plan.");
-  return row.updated_at;
+function unfinishedRoomOutline(quantity: number, metadata: RoomOutlineTarget["metadata"], stored: RoomOutlineGeometry) {
+  const outline = recordedOutline(metadata.room_outline_edit_polygon_m);
+  if (!outline || samePolygon(outline, stored.polygon_m)) return null;
+  const areaM2 = measureRoomOutlineArea(outline);
+  return sameArea(quantity, areaM2) ? { outline, areaM2 } : null;
 }
 
 async function writeRoomOutlineGeometry(
@@ -247,6 +243,100 @@ async function writeRoomOutlineGeometry(
   }
 }
 
+/**
+ * Every command on a saved room first finishes an outline an earlier edit left half-written, whatever that command
+ * asks: it was validated when it was recorded, and a later command must never bury it under another change.
+ */
+async function completeUnfinishedRoomOutline(
+  context: AuthenticatedTakeoffContext,
+  jobId: string,
+  loaded: EditableRoomOutlineSheet,
+  target: RoomOutlineTarget,
+) {
+  const unfinished = unfinishedRoomOutline(Number(target.item.quantity), target.metadata, target.geometry);
+  if (!unfinished) return { ...target, completedOutline: false };
+  const geometry = roomOutlineGeometry(loaded, unfinished.outline, unfinished.areaM2);
+  await writeRoomOutlineGeometry(context, jobId, loaded, target.itemId, geometry);
+  return { ...target, geometry, completedOutline: true };
+}
+type CompletedRoomOutlineTarget = Awaited<ReturnType<typeof completeUnfinishedRoomOutline>>;
+
+function editMarkers(command: UpdateCommand, digest: string, actorId: string, at: string) {
+  return {
+    room_outline_edit_intent: command.intent,
+    room_outline_edit_command_sha256: digest,
+    room_outline_edit_actor: actorId,
+    room_outline_edited_at: at,
+  } satisfies Record<string, Json>;
+}
+
+/**
+ * Write 1: the service role touches `metadata` only, conditioned by the database on the token the client read
+ * (compared by Postgres to the microsecond) and on the line still being included. Nothing it writes is journaled or
+ * priced, so it takes no lock on the version and marks no rule stale; the item trigger refuses it on a sent job.
+ */
+async function writeRoomOutlineMetadata(
+  context: AuthenticatedTakeoffContext,
+  jobId: string,
+  loaded: EditableRoomOutlineSheet,
+  itemId: string,
+  expectedUpdatedAt: string,
+  metadata: Record<string, Json>,
+  errors: RoomOutlineErrors,
+) {
+  const { data, error } = await loaded.service
+    .from("takeoff_items")
+    .update({ metadata })
+    .eq("id", itemId)
+    .eq("tenant_id", context.tenantId)
+    .eq("job_id", jobId)
+    .eq("updated_at", expectedUpdatedAt)
+    .eq("is_excluded", false)
+    .select("id,updated_at");
+  if (error?.message === APPLIED_JOB_IMMUTABLE) throw errors.conflict("Ce métré a déjà été envoyé au devis.");
+  if (error) throw mapSupabaseError(error, "Impossible d’enregistrer la modification de la pièce.");
+  const row = (data ?? [])[0];
+  if (!row) throw errors.conflict(ROOM_CHANGED_SINCE_READ);
+  return row.updated_at;
+}
+
+/**
+ * A change of what the line states, through the review's save with the caller's client: row-level security, the
+ * version lock before the row, the acceptance withdrawn on a content edit, rule peers marked stale, a job that is not
+ * `completed` refused, and each change journaled by audit_takeoff_item_decisions. Verification columns are never
+ * sent: the database withdraws acceptance itself. Returns the new token.
+ */
+async function saveThroughReview(
+  context: AuthenticatedTakeoffContext,
+  jobId: string,
+  itemId: string,
+  expectedUpdatedAt: string,
+  fields: Omit<TakeoffItemPatchUpdate, "updated_at">,
+  errors: RoomOutlineErrors,
+) {
+  const saved = await updateTakeoffItemWithExpectedTimestamp({
+    supabase: context.supabase,
+    tenantId: context.tenantId,
+    jobId,
+    itemId,
+    expectedUpdatedAt,
+    updatePayload: { ...fields, updated_at: new Date().toISOString() },
+  });
+  if (!saved.success) {
+    throw errors.conflict(saved.error === TAKEOFF_ITEM_CONCURRENCY_ERROR ? ROOM_CHANGED_SINCE_READ : saved.error);
+  }
+  return saved.item.updated_at;
+}
+
+/** The fields among designation, quantity and evidence whose wanted value differs from the line's. */
+function contentChanges(current: RoomContent, wanted: RoomContent) {
+  const changes: Partial<RoomContent> = {};
+  for (const field of ROOM_CONTENT_FIELDS) {
+    if (!sameContentField(field, current, wanted)) Object.assign(changes, { [field]: wanted[field] });
+  }
+  return Object.keys(changes).length > 0 ? changes : null;
+}
+
 function recomputeAfterEdit(loaded: EditableRoomOutlineSheet, tenantId: string, jobId: string, context: string) {
   return recomputeTakeoffRulesQuietly({
     tenantId,
@@ -258,28 +348,31 @@ function recomputeAfterEdit(loaded: EditableRoomOutlineSheet, tenantId: string, 
 }
 
 /**
- * Whether the stored quantity is no longer the outline's area: a new outline would then overwrite a figure that rests
- * on something else (deductions, a typed quantity, guided reductions).
+ * Whether the line's stored quantity is still its outline's area, the only figure a new outline may replace: in m², equal
+ * to the stored geometry's area, with no deduction, typed quantity or guided reduction resting on it. The review lets
+ * an estimator change a line's quantity or unit alone; a new outline must not overwrite that figure.
  */
-function carriesDerivedQuantity(target: RoomOutlineTarget) {
+function storedQuantityIsOutlineArea(target: CompletedRoomOutlineTarget) {
   const deductions = target.geometryRow.surface_deductions;
   const zones = isRecord(deductions) && Array.isArray(deductions.zones) ? deductions.zones : [];
   const reductions = target.item.quantity_reductions;
-  return (target.metadata.surface_deductions !== undefined && target.metadata.surface_deductions !== null)
-    || zones.length > 0
-    || target.item.quantity_entry_category !== null
-    || (Array.isArray(reductions) && reductions.length > 0);
+  return target.item.unit === "m2"
+    && sameArea(Number(target.item.quantity), target.geometry.area_m2)
+    && (target.metadata.surface_deductions === undefined || target.metadata.surface_deductions === null)
+    && zones.length === 0
+    && target.item.quantity_entry_category === null
+    && !(Array.isArray(reductions) && reductions.length > 0);
 }
 
 function updatedAnswer(
   command: UpdateCommand,
   loaded: EditableRoomOutlineSheet,
-  target: RoomOutlineTarget,
+  target: CompletedRoomOutlineTarget,
   values: {
     designation: string;
     finishTag: string | null;
     note: string | null;
-    geometry: VectorItemGeometry & { polygon_m: number[]; area_m2: number };
+    geometry: RoomOutlineGeometry;
     updatedAt: string;
     replayed: boolean;
   },
@@ -304,11 +397,79 @@ function updatedAnswer(
   };
 }
 
+/**
+ * The same command sent again: completes from the recorded base and target what the first attempt left undone. Each
+ * content field holding the target is done, one still holding the base is saved now; any other value means somebody
+ * changed the line since, and nothing is written.
+ */
+async function replayRoomOutlineUpdate(
+  context: AuthenticatedTakeoffContext,
+  jobId: string,
+  loaded: EditableRoomOutlineSheet,
+  command: UpdateCommand,
+  target: CompletedRoomOutlineTarget,
+  errors: RoomOutlineErrors,
+) {
+  const base = recordedContent(target.metadata.room_outline_edit_base);
+  const wanted = recordedContent(target.metadata.room_outline_edit_target);
+  if (!base || !wanted) throw errors.conflict(ROOM_CHANGED_SINCE_REQUEST);
+  const current: RoomContent = {
+    designation: target.item.designation,
+    quantity: Number(target.item.quantity),
+    evidence: target.item.evidence,
+  };
+  for (const field of ROOM_CONTENT_FIELDS) {
+    if (!sameContentField(field, current, wanted) && !sameContentField(field, current, base)) {
+      throw errors.conflict(ROOM_CHANGED_SINCE_REQUEST);
+    }
+  }
+
+  let wrote = target.completedOutline;
+  let updatedAt = target.item.updated_at;
+  let content = current;
+  const pending = contentChanges(current, wanted);
+  if (pending) {
+    if (target.item.is_excluded) throw errors.conflict(ROOM_ALREADY_REMOVED);
+    // The area still to write replaces the stored quantity: the line must still carry its outline's area (a unit or a
+    // deduction changed since the first attempt leaves the quantity at its base and would otherwise be overwritten).
+    if (pending.quantity !== undefined && !storedQuantityIsOutlineArea(target)) {
+      throw errors.conflict(ROOM_CHANGED_SINCE_REQUEST);
+    }
+    updatedAt = await saveThroughReview(context, jobId, target.itemId, updatedAt, pending, errors);
+    content = { ...current, ...pending };
+    wrote = true;
+  }
+
+  let geometry = target.geometry;
+  const unfinished = unfinishedRoomOutline(content.quantity, target.metadata, geometry);
+  if (unfinished) {
+    geometry = roomOutlineGeometry(loaded, unfinished.outline, unfinished.areaM2);
+    await writeRoomOutlineGeometry(context, jobId, loaded, target.itemId, geometry);
+    wrote = true;
+  }
+  if (wrote) await recomputeAfterEdit(loaded, context.tenantId, jobId, "room_outline_updated");
+
+  return updatedAnswer(command, loaded, target, {
+    designation: content.designation,
+    finishTag: storedText(target.metadata.finish_tag),
+    note: storedText(target.metadata.note),
+    geometry,
+    updatedAt,
+    replayed: true,
+  });
+}
+
 /*
- * Without a SQL function, a saved room's item and its geometry cannot change in one transaction. The item row is the
- * commit record (its single optimistic statement carries the intent and the new area); the geometry follows it. When
- * that second write fails, the client sends the same request again: the replay finds the intent recorded, sees the
- * stored geometry lagging behind the command's outline, and completes it without touching the item again.
+ * Without a SQL function, a saved room's line and its geometry are never committed together. An edit writes, in order:
+ *   1. the service role's metadata (labels, rule inputs, stamp, the intent and a record of the edit: the content before
+ *      it, the content it wants, the target outline). If the request stops here, only the metadata is ahead: the
+ *      quantity and the geometry still agree, and the same command sent again completes the rest from the record;
+ *   2. the content (designation, quantity, evidence) through the review's audited save. If the request stops here,
+ *      the quantity is ahead of the geometry; the target outline is recorded, and any later command on the room, the
+ *      same one or another, writes that geometry first;
+ *   3. the geometry, with the service role.
+ * The geometry write is guarded against a sent job only by the status read at load (takeoff_item_geometries has no
+ * trigger refusing it), and the sheet's scale and the dossier stamp are read, not locked, for the length of the edit.
  */
 export async function updateRoomOutline(
   context: AuthenticatedTakeoffContext,
@@ -318,54 +479,67 @@ export async function updateRoomOutline(
 ) {
   const { tenantId, userId } = context;
   const errors = roomOutlineErrors(jobId);
-  const target = await readRoomOutlineTarget(context, jobId, loaded, command, errors);
-  const stored = target.geometry;
+  const target = await completeUnfinishedRoomOutline(
+    context, jobId, loaded, await readRoomOutlineTarget(context, jobId, loaded, command.item_id, errors),
+  );
 
-  if (target.replayed) {
-    let geometry = stored;
-    if (command.outline && !samePolygon(command.outline, stored.polygon_m)) {
-      const areaM2 = measureRoomOutlineArea(command.outline);
-      geometry = { ...buildRoomOutlineGeometry(command.outline, areaM2, loaded.pageReading), polygon_m: command.outline.flat(), area_m2: areaM2 };
-      await writeRoomOutlineGeometry(context, jobId, loaded, target.itemId, geometry);
-      // The first attempt stopped before the rules saw the new area.
-      await recomputeAfterEdit(loaded, tenantId, jobId, "room_outline_updated");
+  // The intent is checked before the token: a replay carries the token it was first sent with.
+  const digest = roomOutlineCommandDigest(command);
+  if (target.metadata.room_outline_edit_intent === command.intent) {
+    if (target.metadata.room_outline_edit_command_sha256 !== digest) {
+      throw errors.conflict("Ce geste a déjà servi à une autre modification de la pièce. Rechargez le plan.");
     }
+    return replayRoomOutlineUpdate(context, jobId, loaded, command, target, errors);
+  }
+  if (target.item.is_excluded) throw errors.conflict(ROOM_ALREADY_REMOVED);
+
+  const storedFinishTag = storedText(target.metadata.finish_tag);
+  const storedNote = storedText(target.metadata.note);
+  const designation = command.designation ?? target.item.designation;
+  const finishTag = command.finish_tag === undefined ? storedFinishTag : command.finish_tag;
+  const note = command.note === undefined ? storedNote : command.note;
+  const outline = command.outline && !samePolygon(command.outline, target.geometry.polygon_m) ? command.outline : null;
+  const designationChanged = designation !== target.item.designation;
+  const labelsChanged = finishTag !== storedFinishTag || note !== storedNote;
+
+  // Nothing to change (an outline sent back as stored, a name already held): the stored row answers, untouched.
+  if (!outline && !designationChanged && !labelsChanged) {
+    if (target.completedOutline) await recomputeAfterEdit(loaded, tenantId, jobId, "room_outline_updated");
     return updatedAnswer(command, loaded, target, {
-      designation: target.item.designation,
-      finishTag: storedText(target.metadata.finish_tag),
-      note: storedText(target.metadata.note),
-      geometry,
-      updatedAt: target.item.updated_at,
-      replayed: true,
+      designation, finishTag, note, geometry: target.geometry, updatedAt: target.item.updated_at, replayed: false,
     });
   }
 
-  const designation = command.designation ?? target.item.designation;
-  const finishTag = command.finish_tag === undefined ? storedText(target.metadata.finish_tag) : command.finish_tag;
-  const note = command.note === undefined ? storedText(target.metadata.note) : command.note;
-  const outline = command.outline && !samePolygon(command.outline, stored.polygon_m) ? command.outline : null;
-
-  let geometry = stored;
+  let geometry = target.geometry;
   let attested: Awaited<ReturnType<typeof assertAttestedRoomOutlineSheet>> | null = null;
   if (outline) {
     const areaM2 = measureSavableRoomOutline(outline, loaded.boundsM, errors);
     if (!roomOutlineScaleUsable(loaded.pageReading.scale, outline)) {
       throw errors.conflict("L’échelle de cette zone est à revoir avant d’enregistrer la pièce.");
     }
-    if (carriesDerivedQuantity(target)) {
+    if (!storedQuantityIsOutlineArea(target)) {
       throw errors.conflict(
-        "Cette pièce porte des déductions, une quantité saisie ou des retraits : retirez-les d’abord pour modifier son contour.",
+        "La quantité de cette pièce ne correspond plus à la surface de son contour (déductions, quantité ou unité modifiées, retraits) : rétablissez-la avant de modifier le contour.",
       );
     }
     attested = await assertAttestedRoomOutlineSheet(context, jobId, loaded, errors);
-    geometry = { ...buildRoomOutlineGeometry(outline, areaM2, loaded.pageReading), polygon_m: outline.flat(), area_m2: areaM2 };
+    geometry = roomOutlineGeometry(loaded, outline, areaM2);
   }
 
   const now = new Date().toISOString();
-  const designationChanged = designation !== target.item.designation;
+  const base: RoomContent = {
+    designation: target.item.designation,
+    quantity: Number(target.item.quantity),
+    evidence: target.item.evidence,
+  };
   // The evidence line is rebuilt only when what it states changes: a rename leaves an evidence the review edited alone.
-  const labelsChanged = finishTag !== storedText(target.metadata.finish_tag) || note !== storedText(target.metadata.note);
-  const evidence = labelsChanged ? roomOutlineEvidence(finishTag, note) : target.item.evidence;
+  // A quantity is written only with a new outline: a rename or a label never touches it.
+  const wanted: RoomContent = {
+    designation,
+    quantity: outline ? geometry.area_m2 : base.quantity,
+    evidence: labelsChanged ? roomOutlineEvidence(finishTag, note) : base.evidence,
+  };
+
   const metadata: Record<string, Json> = { ...target.metadata };
   delete metadata.finish_tag;
   delete metadata.note;
@@ -385,25 +559,17 @@ export async function updateRoomOutline(
     metadata.source_hash = attested.sourceHash;
     metadata.dossier_stamp = attested.stamp;
   }
-  Object.assign(metadata, editMarkers(command, target.digest, userId, now));
+  metadata.room_outline_edit_base = base;
+  metadata.room_outline_edit_target = wanted;
+  if (outline) metadata.room_outline_edit_polygon_m = outline.flat();
+  else delete metadata.room_outline_edit_polygon_m;
+  Object.assign(metadata, editMarkers(command, digest, userId, now));
 
-  // A signed-in client's content edit withdraws the line's acceptance in the database itself
-  // (enforce_authenticated_takeoff_item_fields); the service role is not subject to it, so it does the same here.
-  const quantityChanged = outline !== null && geometry.area_m2 !== Number(target.item.quantity);
-  const withdrawsAcceptance = target.item.is_verified
-    && (designationChanged || quantityChanged || evidence !== target.item.evidence);
-
-  const updatedAt = await writeRoomOutlineItem(context, jobId, loaded, target.itemId, command.expected_updated_at, {
-    designation,
-    ...(outline ? { quantity: geometry.area_m2 } : {}),
-    ...(labelsChanged ? { evidence } : {}),
-    metadata,
-    ...(withdrawsAcceptance
-      ? { is_verified: false, verified_at: null, verified_by: null, verification_justification: null }
-      : {}),
-    rules_stale: true,
-    rules_stale_at: now,
-  }, errors);
+  let updatedAt = await writeRoomOutlineMetadata(
+    context, jobId, loaded, target.itemId, command.expected_updated_at, metadata, errors,
+  );
+  const changes = contentChanges(base, wanted);
+  if (changes) updatedAt = await saveThroughReview(context, jobId, target.itemId, updatedAt, changes, errors);
   if (outline) await writeRoomOutlineGeometry(context, jobId, loaded, target.itemId, geometry);
   await recomputeAfterEdit(loaded, tenantId, jobId, "room_outline_updated");
 
@@ -412,8 +578,9 @@ export async function updateRoomOutline(
 
 /**
  * A removal is an exclusion with a reason: the row and its geometry stay as the trace, and the outline is free again
- * for a later batch proposal (excluded surfaces are not existing surfaces). The service role only records the intent;
- * the exclusion itself goes through the review's save (row-level security, its locks, the audited decision).
+ * for a later batch proposal (excluded surfaces are not existing surfaces). It is one write, the review's audited save
+ * with the client's token, so it fails closed. It is idempotent by its state, not by its intent: a room already
+ * excluded answers `replayed: true` and nothing is written, whatever gesture excluded it.
  */
 export async function removeRoomOutline(
   context: AuthenticatedTakeoffContext,
@@ -421,38 +588,27 @@ export async function removeRoomOutline(
   loaded: EditableRoomOutlineSheet,
   command: RemoveCommand,
 ) {
-  const { tenantId, userId } = context;
+  const { tenantId } = context;
   const errors = roomOutlineErrors(jobId);
-  const target = await readRoomOutlineTarget(context, jobId, loaded, command, errors);
-  const answer = (updatedAt: string) => ({
+  const target = await completeUnfinishedRoomOutline(
+    context, jobId, loaded, await readRoomOutlineTarget(context, jobId, loaded, command.item_id, errors),
+  );
+  const answer = (updatedAt: string, replayed: boolean) => ({
     action: "removed" as const,
     item_id: target.item.id,
     page_id: command.page_id,
     updated_at: updatedAt,
-    replayed: target.replayed,
+    replayed,
   });
-  if (target.replayed && target.item.is_excluded) return answer(target.item.updated_at);
+  if (target.item.is_excluded) {
+    if (target.completedOutline) await recomputeAfterEdit(loaded, tenantId, jobId, "room_outline_updated");
+    return answer(target.item.updated_at, true);
+  }
 
-  // A replay whose exclusion did not land completes it from the token the recorded intent left.
-  const expectedUpdatedAt = target.replayed
-    ? target.item.updated_at
-    : await writeRoomOutlineItem(context, jobId, loaded, target.itemId, command.expected_updated_at, {
-      metadata: { ...target.metadata, ...editMarkers(command, target.digest, userId, new Date().toISOString()) },
-    }, errors);
-
-  const excluded = await updateTakeoffItemWithExpectedTimestamp({
-    supabase: context.supabase,
-    tenantId,
-    jobId,
-    itemId: target.itemId,
-    expectedUpdatedAt,
-    updatePayload: {
-      is_excluded: true,
-      exclusion_reason: command.reason ?? DEFAULT_REMOVAL_REASON,
-      updated_at: new Date().toISOString(),
-    },
-  });
-  if (!excluded.success) throw errors.conflict(excluded.error);
+  const updatedAt = await saveThroughReview(context, jobId, target.itemId, command.expected_updated_at, {
+    is_excluded: true,
+    exclusion_reason: command.reason ?? DEFAULT_REMOVAL_REASON,
+  }, errors);
   await recomputeAfterEdit(loaded, tenantId, jobId, "room_outline_removed");
-  return answer(excluded.item.updated_at);
+  return answer(updatedAt, false);
 }

@@ -12,13 +12,14 @@ import { buildRoomOutlineGeometry, type ExistingRoomSurface } from "@/lib/takeof
 // - a room is lost, or its area ignores the scale's square;
 // - a building envelope, a drawing frame, a title block or its cells, a text frame, a piece of furniture, a column,
 //   the outer face of a room's walls or an outline drawn twice is proposed as a room;
+// - a labelled room is proposed with a labelled room inside it, and validating both counts the inner floor twice;
 // - a symbol (a fixture, a tag box, a thin duct) is proposed as a room;
 // - an outline on a hidden layer, left open, self-intersecting or off the sheet is proposed;
 // - a room already measured is proposed again, or a partial overlap is hidden from the estimator;
 // - the designation keeps the printed area, the height, a dimension or the finish mark, loses a room number beside
 //   a name, or a room abbreviation (« WC 1 », « SDB-1 ») is read as a floor finish;
 // - a row of rooms whose centres differ by a few centimetres is read out of order;
-// - the ceiling drops labelled rooms before unlabelled ones, or hides how many were found.
+// - the ceiling drops labelled rooms before unlabelled ones, or hides how many were found, or rings left unexamined.
 
 const POINTS_PER_MM = 72 / 25.4;
 const pt = (metres: number, denominator: number) => ((metres * 1000) / denominator) * POINTS_PER_MM;
@@ -126,6 +127,12 @@ describe("proposeRoomOutlineBatch", () => {
       expect(labelsOf([label("Atelier ABC 2", 2, 2)])).toEqual({ designation: "Atelier ABC 2", finish_tag: null });
     });
 
+    it("never reads a room, dwelling or joinery mark as a finish", () => {
+      for (const name of ["SALLE-1", "LOCAL-3", "APPT-12", "LOGT-12", "FE-1", "PIECE-2", "VR-1", "PP-3"]) {
+        expect(labelsOf([label(name, 2, 2)])).toEqual({ designation: name, finish_tag: null });
+      }
+    });
+
     it("strips an inline printed area, label prefixes, heights and bare dimensions", () => {
       expect(labelsOf([label("Bureau 101 12.50 m²", 2, 2)])).toEqual({ designation: "Bureau 101", finish_tag: null });
       expect(labelsOf([label("Local", 2, 2), label("S = 9,00 m²", 2, 2.5), label("HSP 2.50", 2, 3), label("250x120", 2, 3.5), label("2.50", 2, 4)]))
@@ -175,6 +182,26 @@ describe("proposeRoomOutlineBatch", () => {
     const extraction = sheet(100, [rect(0.3, 0.3, 17, 14), rect(1, 1, 5, 4), rect(5, 1, 9, 4), rect(11, 9, 16.5, 13.5), ...cells],
       [label("Bureau", 2, 2.5), label("Archives", 6, 2.5), ...texts]);
     expect(summary(extraction).map((room) => room.designation)).toEqual(["Bureau", "Archives"]);
+  });
+
+  it("drops wide, low title-block cells whose text is a small share of them, and keeps a narrow WC", () => {
+    // At 1/100 a 60 × 7 mm cell holding a 7 pt line is about 6 % text, yet only 2.8 text heights high.
+    const cells: Shape[] = [];
+    const texts: Label[] = [];
+    ["Indice A", "Projet fictif", "Échelle 1/100", "Date 08/12/2026", null].forEach((str, row) => {
+      const y0 = 10 + 0.7 * row;
+      cells.push(rect(12, y0, 18, y0 + 0.7));
+      if (str) texts.push(label(str, 12.1, y0 + 0.55));
+    });
+    // A 0.9 m WC at 1/100 with 2.5 mm text keeps 3.6 text heights across its width: a room.
+    const extraction = sheet(100, [rect(0.3, 0.3, 19.5, 14.5), rect(1, 1, 5, 4), rect(6, 1, 6.9, 2.5), rect(12, 10, 18, 13.5), ...cells],
+      [label("Bureau", 2, 2.5), label("WC", 6.1, 2, 2.5 * POINTS_PER_MM), ...texts]);
+    expect(summary(extraction).map((room) => room.designation)).toEqual(["Bureau", "WC"]);
+  });
+
+  it("proposes one room per outline: a labelled room around another labelled room is not proposed", () => {
+    const extraction = sheet(100, [rect(1, 1, 7, 6), rect(4, 1, 7, 3)], [label("Chambre", 1.5, 4.5), label("Dressing", 4.5, 2)]);
+    expect(summary(extraction)).toEqual([{ area_m2: 6, designation: "Dressing", finish_tag: null }]);
   });
 
   it("drops a text frame, and a room keeps the label drawn in a box inside it", () => {
@@ -270,6 +297,23 @@ describe("proposeRoomOutlineBatch", () => {
     expect(result).toMatchObject({ total: ROOM_BATCH_MAX_RINGS, truncated: true });
     expect(result.candidates).toHaveLength(80);
     expect(result.candidates.every((candidate) => candidate.area_m2 === 1.44)).toBe(true);
+    // Few candidates come out, but the smallest rings were never examined: the answer says it may be incomplete.
+    const few = proposeRoomOutlineBatch(sheet(100, shapes), 100, [48, 32], [], { accept: (outline) => outline[0][0] < 1 });
+    expect(few.candidates.length).toBeLessThan(80);
+    expect(few).toMatchObject({ total: few.candidates.length, truncated: true });
+  });
+
+  it("spends the ring budget on distinct outlines, not on outlines drawn twice", () => {
+    const shapes: Shape[] = [];
+    const half = ROOM_BATCH_MAX_RINGS / 2;
+    for (let index = 0; index < half + 20; index += 1) {
+      const x = 1.5 * (index % 31), y = 1.5 * Math.floor(index / 31);
+      const side = index < half ? 1.2 : 1.1;
+      shapes.push(rect(x, y, x + side, y + side));
+      if (index < half) shapes.push(rect(x, y, x + side, y + side));
+    }
+    const result = proposeRoomOutlineBatch(sheet(100, shapes), 100, [48, 32], []);
+    expect(result).toMatchObject({ total: half + 20, truncated: true });
   });
 
   it("applies the caller's acceptance test before counting", () => {

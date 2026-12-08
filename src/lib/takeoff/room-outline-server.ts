@@ -250,16 +250,17 @@ async function proposeRoomOutlineBatchForSheet(jobId: string, loaded: EditableRo
     if (!(error instanceof VectorExtractionError)) throw error;
     return empty;
   }
-  const candidates = found.candidates
-    .flatMap((candidate) => {
-      const parsed = roomOutlineBatchCandidateSchema.safeParse(candidate);
-      return parsed.success ? [parsed.data] : [];
-    })
-    .slice(0, limit ?? ROOM_OUTLINE_LIMITS.batchCandidates);
+  const valid = found.candidates.flatMap((candidate) => {
+    const parsed = roomOutlineBatchCandidateSchema.safeParse(candidate);
+    return parsed.success ? [parsed.data] : [];
+  });
+  const candidates = valid.slice(0, limit ?? ROOM_OUTLINE_LIMITS.batchCandidates);
+  // A dropped candidate is no room the estimator could validate: the total stops counting it.
+  const counted = Number.isInteger(found.total) ? found.total - (found.candidates.length - valid.length) : 0;
   return {
     action: "propose_batch" as const,
     candidates,
-    total: Number.isInteger(found.total) && found.total >= candidates.length ? found.total : candidates.length,
+    total: Math.max(counted, candidates.length),
     truncated: found.truncated === true,
   };
 }
