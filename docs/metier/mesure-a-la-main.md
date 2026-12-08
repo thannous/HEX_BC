@@ -64,7 +64,32 @@ Mêmes règles, avec ces différences :
   trois points. La valeur en m² suit la pointe dès qu'il y a une surface à lire.
 - Un contour qui se croise ou sans aire n'est pas envoyé : l'écran dit la phrase
   du contrat et garde le tracé en cours, pour reprendre le dernier point.
-- « Suivre un trait du plan » n'est pas offert : un parcours n'est pas une surface.
+- **Remplir une zone** (touche O) tient la place de « Suivre un trait du plan »,
+  qui n'est pas offert : un parcours n'est pas une surface. Une tape à l'intérieur
+  d'une pièce dessinée cherche la zone que les traits imprimés ferment autour
+  d'elle. La zone se montre en tirets bleus sur fond teinté, sa surface est dite
+  sur la carte, rien n'est enregistré. Une seconde tape dans la zone, « Prendre
+  cette zone » ou Entrée la prend comme une surface du poste, dite « zone
+  remplie » ; une tape ailleurs montre l'autre zone ; « Désélectionner » ou Échap
+  la lâche. La zone n'est cherchée que sur une tape ou une touche, jamais au
+  survol.
+- L'aperçu est le seul garde-fou de « Remplir une zone » : une pièce ouverte (une
+  porte sans seuil dessiné) donne la zone où elle fuit, pièce voisine comprise, et
+  le chiffreur lit le contour et la surface avant de prendre. Quand la zone
+  dépasse la partie visible du plan, la carte le dit et le plan ne bouge pas : il
+  ne doit pas glisser sous la main entre les deux tapes, et le recentrer ne
+  montrerait pas une zone plus grande que le cadre.
+- Quand le dessin ne ferme aucune zone sous la tape, la phrase du moteur est dite
+  telle quelle, rien n'est sélectionné et l'outil reste allumé. Une page sans
+  trait dessiné (un plan scanné), trop chargée ou dont les traits ne se lisent pas
+  le dit et renvoie à « Tracer une surface ».
+- « Cette zone est déjà mesurée pour ce poste. » répond, en montrant le tracé, à
+  une tape à l'intérieur d'une surface du poste sur la page, tracée ou remplie
+  (bord compris, sans chercher de zone), et à une zone dont le contour est celui
+  d'une surface du poste à 2 points de page près. Un autre poste peut la prendre.
+  Une tape dans la zone montrée la prend avant toute autre règle.
+- Une zone que la page ne peut plus porter (nombre de tracés ou de points) est
+  refusée avant l'envoi, avec la raison.
 - Une surface enregistrée se choisit d'une tape sur son bord, avec la tolérance
   d'une longueur, ou sur l'étiquette de sa valeur. Son intérieur ne prend aucune
   tape : un repère, un symbole imprimé ou un glissé du plan y répondent comme
@@ -117,8 +142,8 @@ ce qu'elle a écrit, et les lots jamais envoyés restent sélectionnés, non mes
 Un outil ne reste jamais allumé après une lecture des tracés en échec.
 
 Au clavier, les flèches déplacent un pointeur sur le plan
-(Maj : 10 points), Espace pose un point ou sélectionne le trait, Entrée termine ou
-prend la sélection ; la boîte « Raccourcis » liste toutes les touches. Au stylet ou
+(Maj : 10 points), Espace pose un point ou sélectionne le trait ou la zone, Entrée
+termine ou prend la sélection ; la boîte « Raccourcis » liste toutes les touches. Au stylet ou
 au doigt, les commandes visibles près de la barre d'outils suffisent ; elles
 restent en « Plan seul ».
 
@@ -180,9 +205,15 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
 
 ## Limites connues
 
-- Surfaces : m² seulement (ni cm², mm², ha, km², ft²). Pas de remplissage d'une
-  zone d'un clic, pas de déduction (trémie). Deux surfaces qui se recouvrent sont
-  comptées deux fois.
+- Surfaces : m² seulement (ni cm², mm², ha, km², ft²). Pas de déduction (trémie).
+  Hors « déjà mesurée », deux surfaces qui se recouvrent sont comptées deux fois :
+  une zone remplie autour d'une surface plus petite du poste, par exemple.
+- « Remplir une zone » lit tous les traits imprimés, sans tri par style ni par
+  calque : une hachure, une ligne de cote ou un meuble qui traverse une pièce la
+  coupe en zones plus petites, et une pièce ouverte fuit dans sa voisine. Un plan
+  sans trait dessiné ne se remplit pas. La « partie visible » est le cadre du
+  plan : un panneau ou une carte posés dessus ne comptent pas. Essayé sur des
+  plans fictifs seulement ; « Tracer une surface » reste toujours possible.
 - Un repère ou un symbole posé sur le bord d'une surface, ou sous l'étiquette de
   sa valeur, est couvert par elle, comme sous le trait d'une longueur.
 - Pas encore de complément à un poste déjà mesuré sur le plan.
@@ -191,8 +222,8 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
   les reprend. L'axe d'une branche s'arrête à son ouverture dans le principal ;
   une bride dessinée en travers d'un tuyau à deux bords fait retomber sur le bord.
 - Une page sans tracé ne donne son échelle propre qu'avec son premier tracé ou une
-  échelle posée : la valeur du tout premier tracé en cours ne s'affiche qu'après son
-  enregistrement.
+  échelle posée : la valeur du tout premier tracé en cours, ou d'une zone montrée,
+  ne s'affiche qu'après son enregistrement.
 - Les outils de sélection (chemin, style, axe) n'ont été essayés que sur des plans
   fictifs : le trait seul et le tracé à la main restent toujours possibles.
 - « Déjà mesuré » reconnaît un parcours couvert en entier par des tracés suivis du
