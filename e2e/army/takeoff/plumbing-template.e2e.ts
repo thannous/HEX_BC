@@ -756,7 +756,8 @@ describe("Gabarits personnels de postes", () => {
     await expect(dialog.getByLabel("Ligne des intitulés", exact)).toHaveValue("3");
     await expect(dialog.getByText("Ligne 7 : Désignation manquante.", exact)).toBeVisible();
     await expect(dialog.getByText("Ligne 10 : Même poste que la ligne 9 : regroupé.", exact)).toBeVisible();
-    await expect(dialog.getByText("4 postes lus dans 2 familles. 1 ligne en erreur non reprise. 1 doublon regroupé.", exact)).toBeVisible();
+    // The file has no column of base de mesure: each poste takes the one its unit gives, and the dialog says so.
+    await expect(dialog.getByText("4 postes lus dans 2 familles. 1 ligne en erreur non reprise. 1 doublon regroupé. Base de mesure déduite de l’unité pour 4 postes.", exact)).toBeVisible();
     await dialog.getByRole("button", "Reprendre 4 postes", exact).click();
     await expect(dialog).toHaveCount(0);
 
@@ -776,11 +777,13 @@ describe("Gabarits personnels de postes", () => {
     const title = "Gabarit importé de l’atelier";
     await savePersonalTemplate(ui, title);
     const [stored] = await rows(`select definition from public.takeoff_personal_item_templates where owner_id = '${owner.userId}'`);
-    const definition = stored!.definition as { families: Array<{ title: string; lines: Array<{ label: string; expectedUnit: string; reference?: string }> }> };
+    const definition = stored!.definition as { families: Array<{ title: string;
+      lines: Array<{ label: string; expectedUnit: string; measurementBasis: string | null; reference?: string }> }> };
+    const length = "Longueur suivant l’axe du réseau", count = "Comptage des éléments distincts";
     expect(definition.families.filter(({ lines }) => lines.length).map(({ title: family, lines }) =>
-      [family, lines.map(({ label, expectedUnit, reference }) => [label, expectedUnit, reference ?? null])])).toEqual([
-      ["Évacuations", [["Tube PVC Ø 100", "ml", "K_TuyPVCDi_100"], ["Regard 40 × 40", "u", null]]],
-      ["Appareils", [["Lavabo céramique", "u", "Car.bri.250"], ["Lavabo céramique sur colonne", "u", "Car.bri.250"]]],
+      [family, lines.map(({ label, expectedUnit, measurementBasis, reference }) => [label, expectedUnit, measurementBasis, reference ?? null])])).toEqual([
+      ["Évacuations", [["Tube PVC Ø 100", "ml", length, "K_TuyPVCDi_100"], ["Regard 40 × 40", "u", count, null]]],
+      ["Appareils", [["Lavabo céramique", "u", count, "Car.bri.250"], ["Lavabo céramique sur colonne", "u", count, "Car.bri.250"]]],
     ]);
     await personalTemplateLink(ui, title).click();
     await expect(screen.getByRole("region", "Appareils", exact).getByRole("textbox", /^Référence du poste /)).toHaveCount(2);

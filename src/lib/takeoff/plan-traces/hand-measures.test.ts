@@ -4,6 +4,7 @@ import { countPageGeometry } from "@/lib/takeoff/count-marks-view";
 import { planTraceCommandPageSchema } from "@/lib/takeoff/plan-traces/api-contracts";
 import {
   entryAgrees,
+  handFillRefusal,
   handMeasureCommandPage,
   handMeasureNote,
   handMeasureOf,
@@ -24,6 +25,7 @@ import {
   roundPlanTraceCommand,
   coveredByPlanPaths,
   samePlanPath,
+  sameSurfaceOutline,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { PLAN_TRACE_EDIT_REFUSALS, planTraceCommandSchema, type PlanTraceCommand, type PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
 import { PLAN_TRACE_SHAPE_REFUSALS } from "@/lib/takeoff/plan-traces/geometry";
@@ -231,9 +233,39 @@ describe("the units a hand measure serves", () => {
     }
   });
 
-  it("give a length two gestures and a surface one: a printed run is never a surface", () => {
+  it("give a length its trace and its printed run, a surface its trace and its zone: a run is no surface, a zone no length", () => {
     expect(HAND_MEASURE_GESTURES.length).toEqual(["trace", "follow"]);
-    expect(HAND_MEASURE_GESTURES.surface).toEqual(["trace"]);
+    expect(HAND_MEASURE_GESTURES.surface).toEqual(["trace", "fill"]);
+  });
+});
+
+describe("« Remplir une zone » on a page", () => {
+  it("is offered while the page's strokes are not read, or may be read again; refused, in the surface's words, once they cannot be", () => {
+    for (const status of ["idle", "reading", "read"] as const) expect(handFillRefusal({ status })).toBeNull();
+    expect(handFillRefusal({ status: "refused", reason: "failed", retry: true })).toBeNull();
+    expect(handFillRefusal({ status: "refused", reason: "too_dense" }))
+      .toBe("Ce plan est trop chargé pour lire ses traits : tracez la surface à la main.");
+    expect(handFillRefusal({ status: "refused", reason: "no_strokes" })).toBe("Cette page n’a aucun trait dessiné : tracez la surface à la main.");
+    expect(handFillRefusal({ status: "refused", reason: "failed" })).toBe(HAND_MEASURE_SENTENCES.fillStrokesFailed);
+    // Never a length's sentence (« suivre », « tracez par-dessus »): the poste is measured in m².
+    for (const reason of ["too_dense", "no_strokes", "failed"] as const) {
+      expect(handFillRefusal({ status: "refused", reason })).not.toMatch(/suivre|par-dessus/);
+    }
+  });
+
+  it("knows a zone the poste already has: the same outline from any vertex, either way round, within half a point", () => {
+    const size = { width: 1000, height: 500 };
+    const at = (x: number, y: number) => ({ x: x / size.width, y: y / size.height });
+    const room = [at(500, 100), at(700, 100), at(700, 200), at(500, 200)];
+    expect(sameSurfaceOutline(room, room, size)).toBe(true);
+    expect(sameSurfaceOutline(room, [...room.slice(2), ...room.slice(0, 2)], size)).toBe(true);
+    expect(sameSurfaceOutline(room, [...room].reverse(), size)).toBe(true);
+    expect(sameSurfaceOutline(room, [at(500.4, 100), at(700, 100.3), at(700, 200), at(500, 200)], size)).toBe(true);
+    // A corner a point away, a corner more or fewer, another room: another zone.
+    expect(sameSurfaceOutline(room, [at(501, 100), at(700, 100), at(700, 200), at(500, 200)], size)).toBe(false);
+    expect(sameSurfaceOutline(room, [...room, at(500, 150)], size)).toBe(false);
+    expect(sameSurfaceOutline(room, room.slice(0, 3), size)).toBe(false);
+    expect(sameSurfaceOutline(room, room.map((point) => ({ x: point.x + 0.2, y: point.y })), size)).toBe(false);
   });
 });
 

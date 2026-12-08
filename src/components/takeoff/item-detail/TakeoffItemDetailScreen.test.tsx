@@ -1527,7 +1527,7 @@ describe("TakeoffItemDetailScreen, retaining hand measures", () => {
     expect(dialog().getByLabelText("Note (facultative)")).toHaveValue("");
   });
 
-  it("serves a poste in m² by its traced surfaces: one gesture on the way in, the area and its unit in the entry", async () => {
+  it("serves a poste in m² by its traced surfaces: its two gestures on the way in, the area and its unit in the entry", async () => {
     // The same poste written « m² », with a fictional room of 200 × 100 points of paper traced for it: 6,22 m² at 1/50.
     scenario.items = DETAIL_ITEMS.map((item) => (item.id === ITEMS.notFound ? { ...item, expectedUnit: "m²" } : item));
     const outline = [[100, 100], [300, 100], [300, 200], [100, 200]].map(([x, y]) => ({ x: x! / SHEET.width, y: y! / SHEET.height }));
@@ -1540,13 +1540,15 @@ describe("TakeoffItemDetailScreen, retaining hand measures", () => {
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
     await settle();
     const way = evidence().getByRole("region", { name: "Obtenir la quantité" });
-    expect(within(way).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Tracer une surface", "Saisir une quantité"]);
+    expect(within(way).getAllByRole("button").map((button) => button.getAttribute("aria-label")))
+      .toEqual(["Tracer une surface", "Remplir une zone", "Saisir une quantité"]);
     // The window's figure is the traced area, and its foot retains it.
     expect(evidence().getByText("m² tracés")).toBeVisible();
     expect(within(evidence().getByRole("group", { name: "Décider du poste" })).getByRole("button", { name: "Retenir 6,22 m²" })).toBeVisible();
-    // The rail at the left of the plan: the one gesture, and no « Suivre un trait du plan ».
+    // The rail at the left of the plan: the surface's gestures, and no « Suivre un trait du plan ».
     const tools = within(screen.getByRole("toolbar", { name: "Outils du plan" }));
     expect(tools.getByRole("button", { name: "Tracer une surface" })).toHaveAttribute("aria-pressed", "false");
+    expect(tools.getByRole("button", { name: "Remplir une zone" })).toHaveAttribute("aria-pressed", "false");
     expect(tools.queryByRole("button", { name: "Suivre un trait du plan" })).not.toBeInTheDocument();
     expect(tools.queryByRole("button", { name: "Tracer une longueur" })).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByRole("toolbar", { name: "Fenêtres" })).getByRole("button", { name: "Mesures à la main" }));

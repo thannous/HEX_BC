@@ -1226,6 +1226,21 @@
       ]
     },
     {
+      "id": "takeoff-plan-layers",
+      "note": "CALQUES01 affiche les calques multi-postes et les pièces mesurées d’une feuille en lecture seule, filtre un poste voisin et l’ouvre sur la même feuille.",
+      "paths": [
+        "src/components/takeoff/plan-layers/**",
+        "src/lib/takeoff/plan-layers/**",
+        "src/app/api/affaires/[projectId]/takeoff/plan-layers/**",
+        "src/components/takeoff/item-detail/TakeoffItemDetail.tsx",
+        "src/components/takeoff/item-detail/ItemDetailWorkspaceParts.tsx",
+        "e2e/army/takeoff/plan-layers.e2e.ts"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/plan-layers.e2e.ts"
+      ]
+    },
+    {
       "id": "estimate-variant-plan",
       "note": "VARIANTE-PLAN compare deux équipements remplacés avec la version de référence et rouvre leurs repères sur le plan.",
       "paths": [

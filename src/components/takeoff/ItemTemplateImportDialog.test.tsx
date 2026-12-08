@@ -218,7 +218,7 @@ describe("importing a file into the member's own template", () => {
     const dialog = await importFile(csvFile("liste-nue.csv",
       "Famille;Désignation;Unité\n;Tube PER Ø16;\n;Nourrice 4 départs;\nChauffage;Radiateur acier;u\n;Robinet thermostatique;u\n"));
     expect(within(dialog).getByTestId("item-template-import-reading")).toHaveTextContent(
-      "4 postes lus dans 2 familles. 2 postes sans famille rangés dans « Postes ».");
+      "4 postes lus dans 2 familles. 2 postes sans famille rangés dans « Postes ». Base de mesure déduite de l’unité pour 2 postes.");
     expect(within(dialog).queryByRole("region", { name: /^Lignes non reprises/ })).toBeNull();
     expect(within(dialog).getByRole("radio", { name: /^Remplacer les postes/ })).toBeEnabled();
   });

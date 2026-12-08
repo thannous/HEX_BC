@@ -22,12 +22,12 @@ function readStrokes(reader: ReadShownPageStrokes): Strokes {
   const known = strokesRead.get(reader);
   if (known) return known;
   const reading: Strokes = reader(new AbortController().signal).then((read): HandStrokes => {
-    if (read.status === "too_dense") return { status: "refused", sentence: read.refusal };
-    if (read.strokes.count === 0) return { status: "refused", sentence: SAY.noStrokes };
+    if (read.status === "too_dense") return { status: "refused", sentence: read.refusal, reason: "too_dense" };
+    if (read.strokes.count === 0) return { status: "refused", sentence: SAY.noStrokes, reason: "no_strokes" };
     return { status: "read", index: createDrawnSelectionIndex(read.strokes) };
   }, (): HandStrokes => {
     strokesRead.delete(reader);
-    return { status: "refused", sentence: SAY.strokesFailed, retry: true };
+    return { status: "refused", sentence: SAY.strokesFailed, reason: "failed", retry: true };
   });
   strokesRead.set(reader, reading);
   return reading;
@@ -39,7 +39,7 @@ export function useHandStrokes(reader: ReadShownPageStrokes | null, needed: bool
   useEffect(() => {
     if (!needed) return;
     if (!reader) {
-      setStrokes({ reader: null, state: { status: "refused", sentence: SAY.strokesFailed } });
+      setStrokes({ reader: null, state: { status: "refused", sentence: SAY.strokesFailed, reason: "failed" } });
       return;
     }
     let active = true;
