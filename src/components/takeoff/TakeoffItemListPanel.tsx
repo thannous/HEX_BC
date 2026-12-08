@@ -5,6 +5,7 @@ import { ApplyItemTemplateDialog, ItemTemplatesUnavailable } from "@/components/
 import { TakeoffItemListProposalForm } from "@/components/takeoff/TakeoffItemListActions";
 import { ItemListToolButtons, ItemListTools, ItemListToolSections } from "@/components/takeoff/TakeoffItemListPanelTools";
 import { ClaimTakeoffPageStep } from "@/components/takeoff/TakeoffActivityCenterStep";
+import { UiText } from "@/components/i18n/ui-copy";
 import { Disclosure } from "@/components/ui/disclosure";
 import { OneLine } from "@/components/ui/one-line";
 import { registerColumnTells } from "@/components/ui/register-columns";
@@ -18,7 +19,7 @@ import {
   type ItemListRevisionOmissions,
   type ItemListViewPoste as Poste,
 } from "@/lib/takeoff/item-list-server";
-import { itemListChangedFacts } from "@/lib/takeoff/item-list-change-facts";
+import { itemListChangedFacts, itemListTemplateReferenceChange } from "@/lib/takeoff/item-list-change-facts";
 import type { ItemListPrepareReason } from "@/lib/takeoff/item-list-sources-server";
 import { formatItemCount } from "@/lib/takeoff/item-table-labels";
 import { workbookRowLabel } from "@/lib/imports/row-location";
@@ -88,7 +89,8 @@ function originText(item: Poste, list: AffaireItemListView, sourceFormat: string
   const { origin } = item;
   if (origin.kind === "dpgf") return sourceLocation(origin, sourceFormat);
   if (origin.kind === "dossier") return origin.evidence.map(({ name, page, indication }) => `${name} · page ${page} · ${indication}`).join(" / ");
-  if (origin.kind === "template") return `Gabarit, version ${origin.version}`;
+  // A template line's code in the costing bible follows its version, as a DPGF row's reference follows its row.
+  if (origin.kind === "template") return [`Gabarit, version ${origin.version}`, origin.reference].filter(Boolean).join(" · ");
   const author = list.names[origin.addedBy];
   return `Ajouté${author ? ` par ${author}` : ""} le ${dateFormat.format(new Date(origin.addedAt))}`;
 }
@@ -128,12 +130,17 @@ function ChangeLine({ change, sourceFormat }: { change: { kind: "added" | "remov
   }
   const { previous, current } = change;
   const facts = itemListChangedFacts(change, { sourceFormat });
+  const bible = itemListTemplateReferenceChange(change);
   return (
     <li>
       <span>Modifié : {previous.label === current.label ? current.label : `${previous.label} → ${current.label}`}</span>
-      {facts.length > 0 && (
+      {(facts.length > 0 || bible) && (
         <ul className="list-[circle] space-y-1 pl-6">
           {facts.map((fact) => <li key={fact}>{fact}</li>)}
+          {bible && <li>
+            <UiText values={{ before: bible.before ?? "", after: bible.after ?? "" }} value={bible.before && bible.after
+              ? "Référence : {before} → {after}" : bible.after ? "Référence ajoutée : {after}" : "Référence retirée : {before}"} />
+          </li>}
         </ul>
       )}
     </li>

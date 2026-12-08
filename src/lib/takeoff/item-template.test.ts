@@ -47,4 +47,29 @@ describe("item template definitions", () => {
     expect(diff.removed).toEqual([]);
     expect(diff.changed).toEqual([expect.objectContaining({ after: moved, familyChanged: true })]);
   });
+
+  it("reads a definition saved before references existed, keeps a reference as written, and drops an empty one", () => {
+    expect(itemTemplateDefinitionSchema.parse(shipped).families[0]!.lines[0]).not.toHaveProperty("reference", expect.anything());
+    const referenced = structuredClone(shipped) as unknown as { families: Array<{ lines: Array<Record<string, unknown>> }> };
+    referenced.families[0]!.lines[0]!.reference = "  K_TuyPVCDi_100 ";
+    referenced.families[0]!.lines[1]!.reference = "   ";
+    const parsed = itemTemplateDefinitionSchema.parse(referenced);
+    expect(parsed.families[0]!.lines[0]!.reference).toBe("K_TuyPVCDi_100");
+    expect(JSON.stringify(parsed.families[0]!.lines[1])).not.toContain("reference");
+    referenced.families[0]!.lines[0]!.reference = "K".repeat(65);
+    expect(itemTemplateDefinitionSchema.safeParse(referenced).error?.issues[0]?.message).toBe("Référence : 64 caractères au plus.");
+  });
+
+  it("names a changed reference in the publication preview and carries it to the items it makes", () => {
+    const next = structuredClone(shipped);
+    next.families[1]!.lines[0]!.reference = "Car.bri.250";
+    expect(diffItemTemplateDefinitions(shipped, next).changed.map(({ after }) => [after.id, after.reference]))
+      .toEqual([["lavabo", "Car.bri.250"]]);
+    const drafts = templatePosteDrafts(itemTemplateFromDefinition({ key: "plomberie", version: 2, publicationId: null, definition: next }));
+    const lavabo = drafts.find(({ origin }) => origin.kind === "template" && origin.lineId === "lavabo")!;
+    expect(lavabo.origin).toEqual(expect.objectContaining({ lineId: "lavabo", reference: "Car.bri.250" }));
+    // A line without a reference keeps the origin it had: the same provenance, the same digest.
+    const wc = drafts.find(({ origin }) => origin.kind === "template" && origin.lineId === "wc")!;
+    expect(Object.keys(wc.origin)).not.toContain("reference");
+  });
 });
