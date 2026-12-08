@@ -8,33 +8,25 @@ const requireFromProject = createRequire(path.join(process.cwd(), "package.json"
 const { inspect } = requireFromProject("./scripts/i18n/ui-copy.cjs") as {
   inspect(source: string, path: string): { messages: string[]; code: string };
 };
+const catalogue = requireFromProject("./scripts/i18n/catalogue.cjs") as {
+  uiMessages(): string[];
+  uiSourceFiles(): string[];
+  missingKeys(dict: Record<string, string>, messages: string[]): string[];
+  MISSING_HELP: string;
+};
 it("ships the same interface keys in all fifteen translated catalogs", () => {
-  const { uiMessages } = requireFromProject("./scripts/i18n/catalogue.cjs") as { uiMessages(): string[] };
-  const keys = uiMessages();
-  for (const locale of [
-    "de",
-    "en",
-    "es",
-    "hi",
-    "it",
-    "ja",
-    "ko",
-    "ms",
-    "nl",
-    "pl",
-    "pt-BR",
-    "ru",
-    "ta",
-    "vi",
-    "zh-Hans",
-  ]) {
-    const dict: Record<string, string> = JSON.parse(
-      readFileSync(path.resolve("public/locales/ui", locale + ".json"), "utf8"),
-    );
-    expect(
-      keys.filter((key) => !dict[key]?.trim() || (dict[key].includes("⁇") && !key.includes("⁇"))),
-      locale,
-    ).toEqual([]);
+  const keys = catalogue.uiMessages();
+  const locales = ["de", "en", "es", "hi", "it", "ja", "ko", "ms", "nl", "pl", "pt-BR", "ru", "ta", "vi", "zh-Hans"];
+  const catalogs = Object.fromEntries(locales.map((locale) => [locale, JSON.parse(
+    readFileSync(path.resolve("public/locales/ui", locale + ".json"), "utf8"),
+  ) as Record<string, string>]));
+  // One failure names every locale and key to translate, with the commands that fill them.
+  expect(
+    Object.fromEntries(locales.map((locale) => [locale, catalogue.missingKeys(catalogs[locale], keys)]).filter(([, missing]) => missing.length)),
+    catalogue.MISSING_HELP,
+  ).toEqual({});
+  for (const locale of locales) {
+    const dict = catalogs[locale];
     for (const symbol of ["m", "mm", "mm (", "m²", "/h)"]) expect(dict[symbol], locale).toBe(symbol);
     for (const token of ["{lignes}", "{désignation}", "{conditionnement}", "E", "I", "V", "F2"]) {
       expect(dict[token], locale).toBe(token);
@@ -96,6 +88,17 @@ it("ships the same interface keys in all fifteen translated catalogs", () => {
     expect(dict["PU HT :"], locale).toBe(dict["PU HT"] + " :");
     expect(dict["Prix unitaire HT (EUR)"], locale).toBe(dict["Prix unitaire HT"] + " (EUR)");
   }
+});
+
+it("runs on every pull request that changes a source the catalogue reads", () => {
+  const { isCatalogueInput, LABEL_FILES } = requireFromProject("./scripts/i18n/catalogue-inputs.cjs") as {
+    isCatalogueInput(file: string): boolean;
+    LABEL_FILES: string[];
+  };
+  // scripts/ci-vitest-plan.mjs adds this file to a pull request's jsdom run through isCatalogueInput.
+  const unselected = [...catalogue.uiSourceFiles(), ...LABEL_FILES, "public/locales/ui/de.json", "scripts/i18n/ui-copy.cjs"]
+    .filter((file) => !isCatalogueInput(file));
+  expect(unselected).toEqual([]);
 });
 
 it("translates announced loading labels while preserving dynamic dossier content", () => {
