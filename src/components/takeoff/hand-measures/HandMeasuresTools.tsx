@@ -247,8 +247,10 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
       ) : null}
       {zone ? (
         <>
-          {/* The zone is checked by eye before it is kept: a room open by a door leaks into the next closed zone. */}
-          <p className="px-1 text-xs text-pretty text-warning" data-testid="mesures-main-zone-verifier">{uiText(SAY.fillCheck)}</p>
+          {/* The zone is checked by eye before it is kept: a room open by a door leaks into the next closed zone. One
+              that may not be saved (already measured) has nothing to check: the card says why instead. */}
+          {hand.fill.taken === null
+            ? <p className="px-1 text-xs text-pretty text-warning" data-testid="mesures-main-zone-verifier">{uiText(SAY.fillCheck)}</p> : null}
           <Button size="sm" className={touch} disabled={busy || hand.fill.taken !== null} onClick={hand.fill.confirm}>Enregistrer la zone</Button>
           <Button size="sm" variant="ghost" className={touch} disabled={busy} onClick={hand.fill.clear}>Annuler</Button>
         </>

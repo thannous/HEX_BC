@@ -608,6 +608,9 @@ describe("filling a zone", () => {
     await startFill();
     tap(650, 180);
     expect(card()).toHaveTextContent("Zone détectée · 6,22 m² · Cette zone est déjà mesurée pour ce poste.");
+    // Said with the zone, to a screen reader too, and nothing left to check on a zone that may not be saved.
+    expect(announced()).toHaveTextContent("Zone détectée · 6,22 m² · Cette zone est déjà mesurée pour ce poste.");
+    expect(screen.queryByTestId("mesures-main-zone-verifier")).not.toBeInTheDocument();
     expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled();
     fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });
     expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("Cette zone est déjà mesurée pour ce poste.");
@@ -627,6 +630,8 @@ describe("filling a zone", () => {
     expect(zone()).toHaveAttribute("points", "500,100 700,100 700,200 500,200");
     expect(card()).toHaveTextContent("Zone détectée · 6,22 m² · Ce point est dans une surface déjà mesurée pour ce poste.");
     expect(card()).not.toHaveTextContent(SAY.fillTaken);
+    expect(announced()).toHaveTextContent("Zone détectée · 6,22 m² · Ce point est dans une surface déjà mesurée pour ce poste.");
+    expect(screen.queryByTestId("mesures-main-zone-verifier")).not.toBeInTheDocument();
     expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled();
     fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });
     expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("Ce point est dans une surface déjà mesurée pour ce poste.");

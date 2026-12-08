@@ -204,7 +204,8 @@ export function sameSurfaceOutline(a: readonly PlanTracePoint[], b: readonly Pla
 
 /**
  * The surface of a page that holds a point of it, the smallest when several do (a room inside a flat), or null: even-odd
- * inside the outline, its edge included, no tolerance. A length never holds one, even along a room's walls.
+ * inside the outline, no tolerance (a point on its very edge is held only where the arithmetic is exact, so not relied
+ * on: a tap on a wall finds no zone anyway). A length never holds one, even along a room's walls.
  */
 export function surfaceHolding<T extends { page: number; shape: PlanTraceShape }>(traces: readonly T[], page: number,
   point: PlanTracePoint, size: PlanPageSize): T | null {
