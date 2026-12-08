@@ -26,10 +26,12 @@ type Value = { line: ItemTableResponseLine; quantity: number; unit: string };
  * `proposedBy`: a sentence saying who proposed the quantities (an agent), shown with what they rest on, which it never
  * chooses: the member does.
  */
-export function EntryDialog({ projectId, viewScope, values, resume, dpgf, proposedBy, preferWholeEntry, inline, onClose, onRefused, onFinished }: {
+export function EntryDialog({ projectId, viewScope, values, resume, dpgf, proposedBy, preferWholeEntry, inline, initialCategory, initialNote, onClose, onRefused, onFinished }: {
   projectId: string; viewScope: ItemTableScope; values: Value[]; resume?: EntryBatch; dpgf?: ItemDpgfProposal; proposedBy?: string; onClose: () => void;
   preferWholeEntry?: boolean;
   inline?: boolean;
+  initialCategory?: QuantityEntryCategory;
+  initialNote?: string;
   onRefused: (error: unknown) => boolean;
   onFinished: (result: ItemReviewResult, batch: EntryBatch, failure?: unknown) => void;
 }) {
@@ -80,9 +82,9 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
   const categoryId = useId();
   const proposedById = useId();
   const noteId = useId();
-  const [category, setCategory] = useState<QuantityEntryCategory | "">(dpgf ? "dpgf_cctp" : "");
+  const [category, setCategory] = useState<QuantityEntryCategory | "">(dpgf ? "dpgf_cctp" : initialCategory ?? "");
   const provenance = dpgf?.reference ? "Source DPGF · " + dpgf.reference : "Source DPGF";
-  const [note, setNote] = useState(dpgf ? provenance : "");
+  const [note, setNote] = useState(dpgf ? provenance : initialNote ?? "");
   const text = noteText(note);
   const entry: QuantityEntry | null = category ? { category, ...(text ? { note: text } : {}) } : null;
   const invalid = entry && quantityEntryError(entry);

@@ -6,22 +6,27 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import useSWR from "swr";
 
 import { OneLine } from "@/components/ui/one-line";
-import { Workspace, WorkspaceNote } from "@/components/workspace";
+import { Workspace, workspaceContent, WorkspaceNote } from "@/components/workspace";
+import { EntryDialog } from "./item-table/EntryDialog";
 import { ItemDetailPlanPane, type ItemDetailPlanResolution } from "./item-detail/ItemDetailPlanPane";
 import { rememberItemDetailOpener } from "./item-detail/ItemDetailOpenerFocus";
 import type { TakeoffAnalysisPointProof } from "@/lib/takeoff/analysis-settings-contract";
 import { ATELIER_NO_LOCATION, atelierAnalysisReturnHref, atelierItemsReturnHref,
   TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
+import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { fetchItemDetailPlan, ItemDetailPlanError } from "@/lib/takeoff/item-detail-client";
 import { itemDetailPlanErrorLabel } from "@/lib/takeoff/item-detail-labels";
-import { fetchItemLine, fetchItemTable } from "@/lib/takeoff/item-table-client";
+import { canChooseEntryScope } from "@/lib/takeoff/item-entry-choice";
+import { fetchItemLine, fetchItemTable, itemReviewStaleLines } from "@/lib/takeoff/item-table-client";
+import { ITEM_INELIGIBILITY_LABELS } from "@/lib/takeoff/item-table-labels";
 import { attestedTakeoffPlanHref, takeoffItemDetailHref } from "@/lib/takeoff/review-href";
+import { isSquareMetreUnit } from "@/lib/takeoff/vectors/room-outline-summary";
 import { usePageTrail, type PageTrailItem } from "@/components/shell/page-trail";
 
 import styles from "./AtelierTypography.module.css";
 import { AtelierCountReview } from "./count-marks/AtelierCountReview";
 import { isRightRefusal } from "./item-detail/useCompletions";
-import { TakeoffVectorViewer, type TakeoffVectorViews } from "./review/TakeoffVectorViewer";
+import { TakeoffVectorViewer, type RoomOutlineReportPayload, type TakeoffVectorViews } from "./review/TakeoffVectorViewer";
 import { ATELIER_COUNT_PARAM, ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierCountProof, atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation,
   readAtelierItemTableAddress, readAtelierOpeningItemId, returnToAtelierReview, type AtelierProof } from "./atelier-review-navigation";
 import { AtelierCompactTrail, AtelierPosteFrame, AtelierPosteLink, AtelierPostePanel, AtelierPostsTable, AtelierSheetTabs, AtelierStrip, atelierPostPick, useAtelierSheetFocus,
@@ -164,6 +169,18 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     if (scope && inReview) return toolViews?.publish("atelierScope", scope.signal);
   }, [scope, inReview, toolViews]);
   const proofKey = [selectedId, selectedAnswer?.answerId, selectedAnswer?.revision, reading?.planKey, page].join(":");
+  const [roomReportDraft, setRoomReportDraft] = useState<{
+    id: string;
+    proofKey: string;
+    areaM2: number;
+    unit: string;
+    proof: string;
+  } | null>(null);
+  const [roomReportNotice, setRoomReportNotice] = useState<{
+    proofKey: string;
+    tone: "success" | "info" | "danger";
+    text: string;
+  } | null>(null);
   const [vectorViewsByProof, setVectorViewsByProof] = useState<ReadonlyMap<string, TakeoffVectorViews>>(() => new Map());
   const [pdfZoomByProof, setPdfZoomByProof] = useState<ReadonlyMap<string, number>>(() => new Map());
   const setVectorViews = useCallback((update: SetStateAction<TakeoffVectorViews>) => {
@@ -333,8 +350,89 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     // A state without a plan to show keeps the frame: the sheets, the strip and the note that says why.
     const frame = (note: ReactNode) => <Workspace canvasLabel="Plan" canvas={null} top={top} topEnd={topEnd}
       notice={<>{notice}{note}</>} />;
-    const poste = selected && !fromAnalysis ? <AtelierPostePanel line={selected} listOrigin={data?.listOrigin}
-      wholeAffaire={address.scope.kind !== "plan"} sheet={planName ? `${planName} · p. ${page}` : null} /> : undefined;
+    const activeRoomReport = roomReportDraft?.proofKey === proofKey ? roomReportDraft : null;
+    const activeRoomNotice = roomReportNotice?.proofKey === proofKey ? roomReportNotice : null;
+    const posteUnit = selected ? (selected.expectedUnit ?? selected.retained?.unit ?? selected.observed?.unit ?? null) : null;
+    const roomReportDisabledReason = !selected || !data
+      ? null
+      : !data.canReview
+        ? "Lecture seule : un opérateur du métré de l’affaire décide de ce poste."
+        : reading?.sent
+          ? "Ce plan est déjà envoyé au devis."
+          : !isSquareMetreUnit(posteUnit)
+            ? `Unité du poste incompatible (${posteUnit}) : le report attend des m².`
+            : !canChooseEntryScope(selected)
+              ? "Ce poste n’admet pas de saisie manuelle sur cette portée."
+              : null;
+    const roomReportTarget = selected && !fromAnalysis ? {
+      posteLabel: selected.label,
+      unit: posteUnit,
+      canReport: roomReportDisabledReason === null,
+      disabledReason: roomReportDisabledReason,
+      onReport: (payload: RoomOutlineReportPayload) => {
+        setRoomReportNotice(null);
+        setRoomReportDraft({
+          id: crypto.randomUUID(),
+          proofKey,
+          areaM2: payload.areaM2,
+          unit: posteUnit?.trim() || "m²",
+          proof: payload.proof,
+        });
+        panels.set("poste", true);
+      },
+    } : undefined;
+    const poste = selected && !fromAnalysis ? (
+      <>
+        <AtelierPostePanel line={selected} listOrigin={data?.listOrigin}
+          wholeAffaire={address.scope.kind !== "plan"} sheet={planName ? `${planName} · p. ${page}` : null} />
+        {activeRoomNotice && (
+          <div className={workspaceContent.body}>
+            <p role={activeRoomNotice.tone === "danger" ? "alert" : "status"}
+              className={activeRoomNotice.tone === "danger" ? "text-xs text-danger" : "text-xs text-muted-foreground"}>
+              {activeRoomNotice.text}
+            </p>
+          </div>
+        )}
+        {activeRoomReport && (
+          <div className={workspaceContent.body}>
+            <EntryDialog
+              key={activeRoomReport.id}
+              projectId={projectId}
+              viewScope={reading ? { kind: "plan", planKey: reading.planKey } : address.scope}
+              inline
+              values={[{ line: selected, quantity: activeRoomReport.areaM2, unit: activeRoomReport.unit }]}
+              initialCategory="documented_calculation"
+              initialNote={activeRoomReport.proof}
+              onRefused={countRefused}
+              onClose={() => setRoomReportDraft((current) => (current?.id === activeRoomReport.id ? null : current))}
+              onFinished={(result, batch, failure) => {
+                setRoomReportDraft((current) => (current?.id === activeRoomReport.id ? null : current));
+                if (isRightRefusal(failure) && countRefused(failure)) return;
+                const uncertain = batch.rows.some(row => row.state === "État inconnu");
+                if (failure || uncertain) {
+                  const message = isTakeoffApiError(failure) && failure.code === "TAKEOFF_DPGF_REFERENCE_CHANGED"
+                    ? failure.message
+                    : itemReviewStaleLines(failure)
+                      ? "Le poste a changé. Vérifiez la saisie après relecture."
+                      : "La saisie n’a pas été confirmée. Vérifiez le poste après relecture.";
+                  setRoomReportNotice({ proofKey, tone: "danger", text: message });
+                } else if (result.applied.length > 0) {
+                  setRoomReportNotice({ proofKey, tone: "success", text: "Quantité reportée et enregistrée sur le poste." });
+                } else {
+                  const skipped = result.skipped[0];
+                  setRoomReportNotice({
+                    proofKey,
+                    tone: "info",
+                    text: skipped ? `Rien n’a été appliqué : ${ITEM_INELIGIBILITY_LABELS[skipped.reason]}.` : "Rien n’a été appliqué.",
+                  });
+                }
+                void mutate();
+              }}
+            />
+          </div>
+        )}
+      </>
+    ) : undefined;
     const posteHref = selected && selectedAnswer && reading ? takeoffItemDetailHref({ projectId, itemId: selected.itemId, answerId: selectedAnswer.answerId,
       jobId: selectedAnswer.jobId, planKey: reading.planKey, page, from: new URLSearchParams({ postePlan: reading.planKey }) }) + "#poste-detail-preuve" : null;
     const backLink = back?.href && <Link href={back.href} aria-label={back.name} scroll={false} onNavigate={back.onNavigate}>{back.label}</Link>;
@@ -402,6 +500,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
                   navigation.open(target);
                   return true;
                 })} /> }}
+            roomReportTarget={roomReportTarget}
             reviewQuery={query} proofSelection={{ id: params.get("preuve"), select: id => { navigation?.selectReceipt(id); } }} focusItemIds={selectedAnswer.observations.filter(entry => entry.page === page).flatMap(entry => entry.vectorItemId ? [entry.vectorItemId] : [])}
             onRoomOutlineSaved={() => { void mutate(); }} attestedPlan fill />
           : frame(<WorkspaceNote>{reading?.answer ? "La réponse ne désigne pas cette page." : "Aucune réponse de cette analyse pour ce poste."}{" "}

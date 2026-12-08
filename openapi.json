@@ -146044,6 +146044,9 @@
                           "bound_surface_label": {
                             "type": "string"
                           },
+                          "finish_tag": {
+                            "type": "string"
+                          },
                           "pipe_trace_excluded": {
                             "type": "boolean",
                             "const": true

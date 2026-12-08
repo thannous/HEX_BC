@@ -44,9 +44,11 @@ import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import type { PageSurfaceBasis } from "@/lib/takeoff/page-surface-basis";
 import { takeoffPreparationSchema } from "@/lib/takeoff/preparation";
 import { requiresEquippedSurface } from "@/lib/takeoff/quantity-policy";
+import type { QuantityEntryCategory } from "@/lib/takeoff/quantity-entry";
 import type { QuantityReductionTarget } from "@/lib/takeoff/quantity-reductions";
 import { takeoffItemDetailHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
 import type { DetailScaleWarning } from "@/lib/takeoff/review-context-contracts";
+import { isSquareMetreUnit } from "@/lib/takeoff/vectors/room-outline-summary";
 import { withRuleStates } from "@/lib/takeoff/rules/rule-states";
 import { requiresAcceptanceReason } from "@/lib/takeoff/rules/verification";
 import {
@@ -171,7 +173,16 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
   // comes back with its new results.
   const [justification, setJustification] = useState<{ itemId: string } | null>(null);
   // A quantity to enter waiting for what it rests on (TI-686 D12): saved only with its category.
-  const [pendingEntry, setPendingEntry] = useState<{ itemId: string; quantity: number; done: string; expectedEvaluation?: string | null; reductionTarget?: QuantityReductionTarget } | null>(null);
+  const [pendingEntry, setPendingEntry] = useState<{
+    itemId: string;
+    quantity: number;
+    done: string;
+    expectedEvaluation?: string | null;
+    reductionTarget?: QuantityReductionTarget;
+    initialCategory?: QuantityEntryCategory;
+    initialNote?: string;
+    key?: string;
+  } | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const panels = useTargetedPanels(rootRef, searchParams.get("surface") ? searchParams.toString() : null, selectedId !== null);
@@ -878,6 +889,32 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             surfaceReportTarget={returnReview && returnRow?.id && postSurfaceId ? {
               surfaceId: postSurfaceId, answerId: returnReview.answer_id, contributionId: returnRow.id,
             } : undefined}
+            roomReportTarget={current ? (() => {
+              const unit = current.item.unit ?? null;
+              const disabledReason = readOnly
+                ? "Lecture seule : aucune saisie n’est permise sur cette revue."
+                : !isSquareMetreUnit(unit)
+                  ? `Unité du poste incompatible (${unit}) : le report attend des m².`
+                  : null;
+              return {
+                posteLabel: current.item.designation,
+                unit,
+                canReport: !busy && disabledReason === null,
+                disabledReason,
+                onReport: (payload) => {
+                  setDraft(null);
+                  setPendingEntry({
+                    itemId: current.item.id,
+                    quantity: payload.areaM2,
+                    done: "Quantité reportée depuis les pièces",
+                    expectedEvaluation: current.item.rules_evaluated_at ?? undefined,
+                    initialCategory: "documented_calculation",
+                    initialNote: payload.proof,
+                    key: crypto.randomUUID(),
+                  });
+                },
+              };
+            })() : undefined}
             reviewQuery={writeTargetedReviewFilters(new URLSearchParams(searchParams.toString()), filters).toString()}
             surfaceLabels={items} focusRevision={focusRevision}
             // A zone located from the surfaces' report shows its deductions, which live in the settings.
@@ -919,7 +956,8 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
           }} />
       ) : null}
       {pendingEntry && enteredItem ? (
-        <QuantityEntryDialog quantity={pendingEntry.quantity} unit={enteredItem.unit} busy={busy} equippedSurface={requiresEquippedSurface(enteredItem)}
+        <QuantityEntryDialog key={pendingEntry.key ?? pendingEntry.itemId} quantity={pendingEntry.quantity} unit={enteredItem.unit} busy={busy} equippedSurface={requiresEquippedSurface(enteredItem)}
+          initialCategory={pendingEntry.initialCategory} initialNote={pendingEntry.initialNote}
           onClose={() => { setPendingEntry(null); requestFocusList(); }}
           onConfirm={(value) => {
             // Entering an hypothesis's quantity with what it rests on is the decision that includes it (TI-682 D11).
