@@ -6,7 +6,9 @@ import { chatGptPreferencesSchema, chatGptReasoningEffortSchema, type ChatGptPre
 // - Who pays: the billing source. The ChatGPT subscription, or a member's own API key.
 // - Who answers: the provider of the API key. OpenAI in this lot; Anthropic joins the same list later.
 // - Where it runs: the execution place. The local Mac in this lot; a hosted worker later.
-// The subscription stays the default: a saved key is used only where a person picks it (the takeoff lab here).
+// The source saved in « Mon profil » (with its model and effort) is the default of every request screen: imposed where
+// the screen uses sourcePolicy "profile", a starting choice the person may change for one request elsewhere. The
+// subscription is the initial default until a member saves another source.
 
 export const AI_BILLING_SOURCES = ["chatgpt_plan", "personal_api_key"] as const;
 export type AiBillingSource = (typeof AI_BILLING_SOURCES)[number];

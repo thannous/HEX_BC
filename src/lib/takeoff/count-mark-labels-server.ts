@@ -3,10 +3,11 @@ import "server-only";
 import { countMarkPageFrames } from "./count-mark-geometry-server";
 import { createHash } from "node:crypto";
 
+import { schematicTargets, type PageBlockTargets, type Schematic } from "./count-mark-blocks";
 import type { OcrText } from "./count-mark-label-ocr";
 import { readPageImageWords } from "./count-mark-label-ocr-server";
 import {
-  labelKeep, labelLines, labelPageMarks, labelPageMissesTerms, labelPageReadable, locatableObservations, ocrLabelLines,
+  COUNT_MARK_LABEL_OCR_METHOD, labelKeep, labelLines, labelPageMarks, labelPageMissesTerms, labelPageReadable, locatableObservations, ocrLabelLines,
   type LabelAnswer, type LabelLine, type LabelMark,
 } from "./count-mark-labels";
 import type { Poste } from "./poste-list";
@@ -43,7 +44,7 @@ export function labelAnswersOf(answers: readonly TakeoffItemAnswer[], items: rea
 }
 
 /** The words read in a page's images, by PDF (its sha256) and page: one OCR pass per page for the call that holds it. */
-export type LabelOcrCache = Map<string, Promise<{ texts: OcrText[]; complete: boolean; failure?: string | null }>>;
+export type LabelOcrCache = Map<string, Promise<{ texts: OcrText[]; complete: boolean; failure?: string | null; schematics?: Schematic[] }>>;
 
 /**
  * The label proposals of these answers on the original PDF (count-mark-labels.ts): each page their observations name
@@ -66,9 +67,11 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   const ocrCache: LabelOcrCache = input.ocrCache ?? new Map();
   const clock = input.clock ?? (() => performance.now());
   const located = new Map<string, Set<number>>();
+  /** The schematics of each page whose images were read (count-mark-blocks.ts). */
+  const schematics = new Map<number, Schematic[]>();
   const pages = [...new Set(input.answers.flatMap((answer) => answer.observations.map((observation) => observation.page)))]
     .sort((left, right) => left - right);
-  if (!pages.length) return { generation: null, located, unread: [] as number[] };
+  if (!pages.length) return { generation: null, located, unread: [] as number[], schematics };
   const frames = await countMarkPageFrames(input.bytes, pages, { omitUnreadable: true }).catch(() => [] as Frame[]);
   const unread = pages.filter((page) => !frames.some((frame) => frame.page === page));
   const marksOf = (read: PageRead, lines: readonly LabelLine[]) => input.answers.map((answer) => ({ answer,
@@ -113,6 +116,7 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
     // The server log says why a page's images were not all read: the page and the reason, never the plan's content.
     if (words.failure) console.warn(`Label OCR incomplete on page ${read.frame.page}: ${words.failure}`);
     read.lines = [...read.lines, ...ocrLabelLines(words.texts)];
+    if (words.schematics?.length) schematics.set(read.frame.page, words.schematics);
     if (!words.complete && !byText) unread.push(read.frame.page);
   }
   // 3. The proposals of every page read.
@@ -133,10 +137,28 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   unread.sort((left, right) => left - right);
   unread.splice(0, unread.length, ...new Set(unread));
   if (!generation.marks.length || jsonbTextBytes(generation) > GENERATION_LIMITS.bytes) {
-    return { generation: null, located: new Map<string, Set<number>>(), unread };
+    return { generation: null, located: new Map<string, Set<number>>(), unread, schematics };
   }
-  return { generation, located, unread };
+  return { generation, located, unread, schematics };
 }
+
+/**
+ * The pages where the paid reader may read an item's sanitary blocks (count-mark-worker-server.ts): those whose read
+ * images hold a schematic with a letter and some of the item's labels read by OCR (each linked to its observation).
+ */
+export function blockTargetsOf(located: { generation: { pages: Frame[]; marks: readonly LabelMark[] } | null; schematics: ReadonlyMap<number, Schematic[]> },
+  itemId: string) {
+  const targets = new Map<number, PageBlockTargets>();
+  for (const [page, onPage] of located.schematics) {
+    const labels = (located.generation?.marks ?? []).filter((mark) => mark.page === page).flatMap((mark) => mark.proposals
+      .filter((proposal) => proposal.item_id === itemId && proposal.method === COUNT_MARK_LABEL_OCR_METHOD)
+      .map((proposal) => ({ x: proposal.raw_centre[0], y: proposal.raw_centre[1], observation: proposal.observation_ordinal })));
+    const wanted = schematicTargets(onPage, labels);
+    if (wanted.size) targets.set(page, { schematics: onPage.map(({ box, pixels }) => ({ box, pixels })), targets: wanted });
+  }
+  return targets;
+}
+
 
 type PaidMark = { page: number; x: number; y: number; proposals: Array<{ item_id: string } & Record<string, unknown>> };
 

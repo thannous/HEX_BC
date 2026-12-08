@@ -60,10 +60,10 @@ const ROOMS = [{ id: "m1", x: 0.2, y: 0.3, method: "tile_vision" }, { id: "m2", 
 const onPage = vi.fn();
 /** The plan's hook, as the screen holds it: what a test asks of it directly. */
 const exposed: { plan: ReturnType<typeof useItemDetailPlan> | null } = { plan: null };
-function Plan({ posteKey = "poste-a", answerId = ANSWER_A, locatable = false, page = 1, rail = false, mount = 0 }: { posteKey?: string;
+function Plan({ posteKey = "poste-a", answerId = ANSWER_A, locatable = false, page = 1, rail = false, mount = 0, findInRooms }: { posteKey?: string;
   answerId?: string; locatable?: boolean; page?: number; rail?: boolean;
   /** Changed, the layer is mounted again, as the frame does while a page turned to is drawn. */
-  mount?: number }) {
+  mount?: number; findInRooms?: () => void }) {
   const plan = useItemDetailPlan({ resolution: ready, page, pagesOfInterest: [1, 2], emptyMessage: "Aucun plan.", onPage: () => undefined });
   const selection = usePosteHighlightSelection(posteKey);
   const summaries = usePosteHighlightSummary();
@@ -74,7 +74,7 @@ function Plan({ posteKey = "poste-a", answerId = ANSWER_A, locatable = false, pa
         : <WorkspaceToolbar label="Outils du plan"><PosteHighlightToggle /></WorkspaceToolbar>}
       <ItemDetailPlanFrame plan={plan} layer={(frame) => <>
         <PosteHighlightLayer key={mount} frame={frame} selection={selection} summaries={summaries} posteKey={posteKey} answerId={answerId} counted={9} symbolsEngaged={plan.symbolTool.engaged}
-          movedAt={plan.movedAt} aimAt={null} onPage={onPage} locate={{ projectId: PROJECT, locatable }} />
+          movedAt={plan.movedAt} aimAt={null} onPage={onPage} locate={{ projectId: PROJECT, locatable }} findInRooms={findInRooms} />
         <IdenticalSymbolsLayer frame={frame} projectId={PROJECT} />
       </>} />
     </div>
@@ -235,6 +235,27 @@ describe("« Surbrillance du poste »", () => {
     fireEvent.click(within(bar()!).getByRole("radio", { name: "Pièces" }));
     expect(rings()).toHaveLength(3);
   });
+  it("offers « Trouver dans les pièces » only when the page has the schematic's labels and no fixture in the rooms", async () => {
+    const find = vi.fn();
+    const labels = [{ id: "l1", x: 0.1, y: 0.1, method: "label_ocr" }, { id: "l2", x: 0.15, y: 0.1, method: "label_ocr" }];
+    tools.marks = scope(ANSWER_A, labels);
+    const { rerender } = render(<Plan findInRooms={find} />);
+    await settle();
+    fireEvent.click(within(bar()!).getByRole("button", { name: "Trouver dans les pièces" }));
+    expect(find).toHaveBeenCalledTimes(1);
+    // Without the right to measure, no offer; with fixtures in the rooms already, none either.
+    rerender(<Plan />);
+    expect(within(bar()!).queryByRole("button", { name: "Trouver dans les pièces" })).toBeNull();
+    tools.marks = scope(ANSWER_A, [...labels, ...ROOMS]);
+    rerender(<Plan findInRooms={find} />);
+    await settle();
+    expect(within(bar()!).queryByRole("button", { name: "Trouver dans les pièces" })).toBeNull();
+    tools.marks = scope(ANSWER_A, ROOMS);
+    rerender(<Plan findInRooms={find} key="rooms" />);
+    await settle();
+    expect(within(bar()!).queryByRole("button", { name: "Trouver dans les pièces" })).toBeNull();
+  });
+
   it("turns again to the page of the elements, and brings the plan there each time it is asked, the keyboard kept", async () => {
     tools.marks = scope(ANSWER_A, [], { pages: [facts(1, 0), facts(2, 2)] });
     const { rerender } = render(<Plan />);

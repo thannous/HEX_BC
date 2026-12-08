@@ -9,6 +9,7 @@ import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import { fetchPlanSetsForProject, hasTakeoffAnalysisForProject } from "@/lib/takeoff/plans";
 import { notFoundOrRethrow } from "../_lib/not-found";
+import { isAffaireId } from "@/lib/affaires/affaire-route";
 
 type Props = {
   params: Promise<{ projectId: string }>;
@@ -19,6 +20,8 @@ export default async function AffairePlansPage({ params }: Props) {
     params,
     getUserContext(),
   ]);
+  // A malformed id names no affaire: answered before any read, which the database would refuse (22P02).
+  if (!isAffaireId(projectId)) notFound();
 
   if (!tenantId) {
     notFound();

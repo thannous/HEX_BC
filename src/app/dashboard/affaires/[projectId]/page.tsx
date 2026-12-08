@@ -40,6 +40,7 @@ import { logRecipientReadFailure, readIssuedOfferContactEmail } from "@/lib/cust
 import { computeCockpitSuggestions } from "@/lib/cockpit/suggestions";
 import { AffaireTakeoffContent } from "./_components/AffaireTakeoffContent";
 import { notFoundOrRethrow } from "./_lib/not-found";
+import { isAffaireId } from "@/lib/affaires/affaire-route";
 
 // A document retry may download and parse a large PDF before proposing its category.
 export const maxDuration = 300;
@@ -55,6 +56,8 @@ export default async function AffaireHubPage({ params, searchParams }: Props) {
     searchParams,
     getUserContext(),
   ]);
+  // A malformed id names no affaire: answered before any read, which the database would refuse (22P02).
+  if (!isAffaireId(projectId)) notFound();
 
   if (!tenantId) {
     notFound();

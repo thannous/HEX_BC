@@ -44,7 +44,7 @@ it.each([null, "high"] as const)("sends the confirmed model and effort %s for pa
     return new Response(`data: ${JSON.stringify({ type: "response.completed", response: { status: "completed", usage: { input_tokens: 3, output_tokens: 4, total_tokens: 7 },
       output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(answer) }] }] } })}\n\n`);
   });
-  vi.stubEnv("MERGEONE_TAKEOFF_DECISIONS", "1");
+  vi.stubEnv("MERGEONE_TAKEOFF_VECTOR_GROUPS_AI", "1");
   vi.stubEnv("MERGEONE_TAKEOFF_VECTORS", "1");
   const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: { user_id: "member" } }) };
   const beforePaidCall = vi.fn(async (branch: string, key?: string) => ({ key: key ?? branch, reserved: true }));

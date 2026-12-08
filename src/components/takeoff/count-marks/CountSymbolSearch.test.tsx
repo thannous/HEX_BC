@@ -165,7 +165,7 @@ describe("the search by example's rectangle", () => {
     sheetBox(rectangle, drawn);
     fireEvent.pointerDown(rectangle, { button: 0, isPrimary: true, pointerId: 1, clientX: 90, clientY: 45 });
     fireEvent.pointerUp(rectangle, { button: 0, isPrimary: true, pointerId: 1, clientX: 135, clientY: 90 });
-    const equipment = screen.getByRole("checkbox", { name: "L’exemple est un équipement à compter" });
+    const equipment = screen.getByRole("radio", { name: "Symbole" });
     await user.click(equipment);
     expect(equipment).toBeChecked();
 
@@ -185,7 +185,7 @@ describe("the search by example's rectangle", () => {
     expect(toggle).toHaveFocus();
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("button", { name: "Changer d’exemple" })).toBeVisible();
-    expect(screen.getByRole("checkbox", { name: "L’exemple est un équipement à compter" })).toBe(equipment);
+    expect(screen.getByRole("radio", { name: "Symbole" })).toBe(equipment);
     expect(equipment).toBeChecked();
   });
 

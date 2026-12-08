@@ -27,4 +27,13 @@ export type IntakeAiOptions = {
 export type IntakePersonalAiReceipt = { source: AiBillingSource; model: string; reasoningEffort: z.infer<typeof chatGptReasoningEffortSchema> | null };
 export type IntakeAiReceipt = IntakePersonalAiReceipt | { source: "decisions"; model: string; reasoningEffort: null };
 export const INTAKE_AI_COST_ABOVE_HOLD = "Analyse interrompue : le coût déclaré par OpenAI dépasse la réservation. Les résultats déjà enregistrés sont conservés.";
+/**
+ * Shown where a piece or a brief was analysed without the AI because the profile names the key, or its source could
+ * not be read (decision 2026-12-08).
+ */
+export const INTAKE_PROFILE_KEY_NEEDS_LAUNCH = "Analyse IA non faite : la source IA de « Mon profil » est votre clé API OpenAI, "
+  + "ou elle n’a pas pu être lue. La clé ne sert qu’aux analyses lancées depuis le dossier "
+  + "(« Classer les pièces », « Préparer le brief » ou « Relancer l’analyse »).";
+/** The code of an analysis or a reading not made for that reason. */
+export const INTAKE_PROFILE_KEY_ERROR = "AI_PROFILE_KEY";
 export const INTAKE_AI_BUDGET_STOP = "Analyse interrompue : la prochaine demande dépasserait le plafond de 2,00 $ US pour ce lot. Les résultats déjà enregistrés sont conservés.";

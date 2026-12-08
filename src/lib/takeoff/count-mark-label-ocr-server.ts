@@ -7,8 +7,9 @@ import { z } from "zod";
 import { OCR_MODEL_ASSETS, OCR_MODEL_DIRECTORY } from "@/lib/imports/pdf-zone-reader-ocr-models";
 import {
   OCR_IMAGE_MAX_PAGE_SHARE, OCR_IMAGE_MIN_SIDE_PT, OCR_MAX_IMAGE_PIXELS, OCR_MIN_SOURCE_DPI, OCR_MIN_VISIBLE_SHARE, OCR_PAGE_MAX_IMAGES, OCR_RENDER_DPI,
-  OCR_RENDER_MAX_PIXELS, OCR_RENDER_MAX_SIDE_PX, ocrPageTexts, type OcrImageWords, type OcrText,
+  OCR_RENDER_MAX_PIXELS, OCR_RENDER_MAX_SIDE_PX, ocrPageTexts, type OcrText,
 } from "./count-mark-label-ocr";
+import type { Schematic } from "./count-mark-blocks";
 
 /**
  * Reads the words printed inside the raster images of one PDF page (count-mark-label-ocr.ts) with two child programs, one
@@ -44,10 +45,13 @@ const MARKER = "__LABEL_OCR__";
 
 const WordSchema = z.object({ text: z.string().max(500), confidence: z.number().finite(),
   box: z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().finite(), height: z.number().finite() }) });
-const Place = { x0: z.number().finite(), y0: z.number().finite(), scale: z.number().positive(), sourceDpi: z.number().positive() };
+const Place = { x0: z.number().finite(), y0: z.number().finite(), x1: z.number().finite(), y1: z.number().finite(),
+  pixels: z.number().int().positive(),
+  scale: z.number().positive(), sourceDpi: z.number().positive() };
 const LineSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("crop"), crop: z.object({ ...Place, png: z.string().max(32 * 1024 * 1024) }) }),
-  z.object({ kind: z.literal("image"), image: z.object({ ...Place, words: z.array(WordSchema).max(20_000) }) }),
+  z.object({ kind: z.literal("image"), image: z.object({ ...Place, letter: z.string().regex(/^[A-Z]$/).nullable(),
+    words: z.array(WordSchema).max(20_000) }) }),
   z.object({ kind: z.literal("done"), complete: z.boolean() }),
   z.object({ kind: z.literal("error"), error: z.string() }),
 ]);
@@ -55,9 +59,10 @@ type Line = z.infer<typeof LineSchema>;
 
 /**
  * What one page's images read: their words as text runs of the page, whether every image was read, and why not (for the
- * server log: a reason, never the plan's content).
+ * server log: a reason, never the plan's content); each image read as a schematic (its place in visible-page points, the
+ * letter after its « TYPE: » word if one reads, count-mark-blocks.ts).
  */
-export type PageImageWords = { texts: OcrText[]; complete: boolean; failure: string | null };
+export type PageImageWords = { texts: OcrText[]; complete: boolean; failure: string | null; schematics?: Schematic[] };
 
 function runtime() {
   // Resolved through Node's own require, as the vector extraction does: bundlers rewrite static imports of node:module.
@@ -222,10 +227,12 @@ export async function readPageImageWords(bytes: Uint8Array, page: number,
       : await runProgram("read", { budgetMs: Math.max(0, readFor - CHILD_MARGIN_MS), imageMinimumMs: CHILD_IMAGE_MINIMUM_MS,
         maxSidePx: OCR_RENDER_MAX_SIDE_PX, models: OCR_MODEL_ASSETS }, input,
       { timeoutMs: Math.max(1, readFor), memoryBytes: memory.read });
-    const images: OcrImageWords[] = read.lines.flatMap((line) => (line.kind === "image" ? [line.image] : []));
+    const images = read.lines.flatMap((line) => (line.kind === "image" ? [line.image] : []));
     const finished = read.lines.find((line) => line.kind === "done");
     const complete = cropped.ended === "done" && read.ended === "done" && finished?.kind === "done" && finished.complete;
     return { texts: ocrPageTexts(images), complete,
+      schematics: images.map((image) => ({ box: { x0: image.x0, y0: image.y0, x1: image.x1, y1: image.y1 }, letter: image.letter,
+        pixels: image.pixels })),
       failure: complete ? null : cropped.detail ?? read.detail ?? "read: stopped before its last image" };
   } finally {
     done();

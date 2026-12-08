@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/ai/structured-ai", () => ({ callStructuredAi: vi.fn() }));
+vi.mock("@/lib/ai/request-settings-server", () => ({ readStoredAiRequestDefaultSource: vi.fn() }));
 
 import { callStructuredAi } from "@/lib/ai/structured-ai";
+import { readStoredAiRequestDefaultSource } from "@/lib/ai/request-settings-server";
+import { INTAKE_PROFILE_KEY_NEEDS_LAUNCH } from "@/lib/affaires/intake-ai-settings";
 import { generateAffaireBriefDraft } from "@/lib/affaires/intake-brief-generation";
 import { classifyAffaireIntakeDocument } from "@/lib/affaires/intake-classification";
 import { TakeoffError } from "@/lib/takeoff/errors";
@@ -129,5 +132,31 @@ describe("affaire document classification failure", () => {
     expect(classification.source).toBe("heuristic");
     expect(log).toHaveBeenCalledExactlyOnceWith("Affaire intake AI classification failed", { error_code: "PROVIDER_ERROR" });
     expect(JSON.stringify(log.mock.calls)).not.toContain(privateMarker);
+  });
+});
+
+// Without an AI batch (historical upload, Drive reconnection, legacy launch), the key is never spent (2026-12-08).
+describe("classification of a piece without an AI batch", () => {
+  const aiOwner = { userId: "membre-fictif", tenantId: "tenant-fictif" };
+  const classify = () => classifyAffaireIntakeDocument({
+    fileName: "DPGF_exemple.pdf", mimeType: "application/pdf", bytes: new Uint8Array([1, 2, 3]).buffer, aiOwner,
+  });
+  beforeEach(() => vi.mocked(callStructuredAi).mockReset());
+
+  it("reads the piece on the plan when the profile names the plan", async () => {
+    vi.mocked(readStoredAiRequestDefaultSource).mockResolvedValueOnce("chatgpt_plan");
+    vi.mocked(callStructuredAi).mockResolvedValueOnce({ data: { documentKind: "dpgf", confidence: 0.9, issues: [] } } as never);
+    await classify().catch(() => undefined);
+    expect(readStoredAiRequestDefaultSource).toHaveBeenCalledWith(aiOwner);
+    expect(callStructuredAi).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ files: expect.any(Array) }), aiOwner);
+  });
+
+  it.each(["personal_api_key", null] as const)("keeps the rules-only classification and says why when the profile reads %s", async (source) => {
+    vi.mocked(readStoredAiRequestDefaultSource).mockResolvedValueOnce(source);
+    const classification = await classify();
+    expect(callStructuredAi).not.toHaveBeenCalled();
+    expect(classification).toMatchObject({ source: "heuristic", result: { documentKind: "dpgf" },
+      analysisFailure: { code: "AI_PROFILE_KEY", message: INTAKE_PROFILE_KEY_NEEDS_LAUNCH, scope: "provider" } });
+    expect(classification.result.issues).toContain(INTAKE_PROFILE_KEY_NEEDS_LAUNCH);
   });
 });

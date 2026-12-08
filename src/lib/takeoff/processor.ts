@@ -313,7 +313,7 @@ async function processTakeoffLevel(
 
     if (level === TAKEOFF_LEVEL_C) {
       // TI-662: vector reading of the original pages accompanies level C by default. Groups are classified
-      // with MERGEONE_TAKEOFF_DECISIONS=1 by the creator's plan (TI-704 option B); each call checked like a provider
+      // with MERGEONE_TAKEOFF_VECTOR_GROUPS_AI=1 by the creator's plan (TI-704 option B); each call checked like a provider
       // call (active tenant, lease).
       // A plan's unit reads its share of the dossier's vector pages; any other job, the pages of a grouped analysis.
       const claimed = job;

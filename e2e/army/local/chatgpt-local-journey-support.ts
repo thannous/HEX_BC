@@ -175,8 +175,10 @@ export function chatGptLocalServer({ apiKeyFixture = false }: { apiKeyFixture?: 
         // changes the takeoff page only: its tools are declared to a browser that offers WebMCP (none of the other journeys
         // installs it there). The assistant without WebMCP is checked by the takeoff layout's and TakeoffPageTools' tests.
         MERGEONE_WEBMCP: "1",
-        // The CCTP card's suggestion (ASSIST08) reaches the same fictional Decisions provider, never a real one.
-        ...(!liveProbe ? { MERGEONE_OPENAI_DECISIONS: "1", MERGEONE_TAKEOFF_DECISIONS: "1", MERGEONE_ASSISTANT_CCTP_DECISIONS: "1",
+        // The CCTP card's suggestion (ASSIST08) and the page triage (TRI01) reach the same fictional Decisions provider,
+        // never a real one; a takeoff's vector groups are classified by the fixture plan (MERGEONE_TAKEOFF_VECTOR_GROUPS_AI).
+        ...(!liveProbe ? { MERGEONE_OPENAI_DECISIONS: "1", MERGEONE_TAKEOFF_DECISIONS: "1", MERGEONE_TAKEOFF_VECTOR_GROUPS_AI: "1",
+          MERGEONE_ASSISTANT_CCTP_DECISIONS: "1",
           OPENAI_DECISIONS_API_KEY: "army-decisions-fixture", ARMY_DECISIONS_CONTROL: decisionsControl } : {}) },
       stdio: ["ignore", "pipe", "pipe"],
     });

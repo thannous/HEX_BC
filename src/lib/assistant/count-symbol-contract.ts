@@ -6,7 +6,7 @@ import { symbolAreaSchema } from "@/lib/takeoff/count-marks-symbol-contracts";
  * Symbol count proposals on the counting sheet shown, declared once for the integrated assistant (text), browser
  * WebMCP, and connected desktop agents (`tools/mcp/mergeone.mjs`).
  * Nothing here writes to the database: proposing only frames the example symbol as an editable draft on screen. The
- * search, which records the marks it finds as proposals to review, starts only on the estimator's « Rechercher les occurrences ».
+ * search, which records the marks it finds as proposals to review, starts only on the estimator's « Rechercher ».
  */
 
 /** The largest side of an example's frame, as a share of the page: the screen refuses a larger one. */
@@ -26,7 +26,7 @@ export const countSymbolSheetReadTool = {
 export const countSymbolProposeTool = {
   name: "proposer_reperes_metre",
   description:
-    "Encadre en brouillon, sur la feuille de comptage affichée, le symbole d’exemple à rechercher. Ne lance pas la recherche et n’enregistre rien : le chiffreur vérifie le cadre puis clique lui-même sur « Rechercher les occurrences » (« Relancer la recherche » après une recherche précédente) ; les repères trouvés restent à vérifier dans la revue des repères.",
+    "Encadre en brouillon, sur la feuille de comptage affichée, le symbole d’exemple à rechercher. Ne lance pas la recherche et n’enregistre rien : le chiffreur vérifie le cadre puis clique lui-même sur « Rechercher » (« Relancer » après une recherche précédente) ; les repères trouvés restent à vérifier dans la revue des repères.",
   input: z.strictObject({
     poste: z.uuid().describe("Identifiant du poste renvoyé par lire_feuille_comptage."),
     reponse: z.uuid().describe("Identifiant de la réponse renvoyé par lire_feuille_comptage."),

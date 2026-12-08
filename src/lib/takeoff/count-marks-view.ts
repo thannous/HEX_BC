@@ -400,6 +400,16 @@ export const symbolSearchProposal = (mark: Pick<TakeoffCountMark, "proposals"> |
   mark?.proposals.find(({ method }) => method.startsWith("symbol_"));
 
 /**
+ * How close a symbol search's proposal is to its example, as a whole percent: « 89 % ». None when not measured: a copy
+ * found in the vector drawing is the example's own geometry (its confidence is always 1), only the picture's match is.
+ */
+export function countSymbolSimilarity(proposal: { confidence: number | null; method?: string } | null | undefined) {
+  if (proposal?.method === "symbol_vector") return null;
+  const value = proposal?.confidence;
+  return typeof value === "number" && Number.isFinite(value) ? `${Math.round(Math.min(1, Math.max(0, value)) * 100)} %` : null;
+}
+
+/**
  * The box a count mark is brought into view by (plan-bring.ts): the point's own box (a symbol search's proposal shown at
  * its place), else the mark's own box as read, else its symbol proposal's, each moved from the point of its own source
  * (the mark as read, the proposal) to where the mark is now: moved in this session, or moved and saved (the move clears

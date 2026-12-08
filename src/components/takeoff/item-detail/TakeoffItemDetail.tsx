@@ -1066,6 +1066,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // « Surbrillance du poste »: a poste counted in pieces, its answer's marks read in the scope.
   const highlightAnswer = showItem && marksAnswer && (isTakeoffCountUnit(line?.expectedUnit) || isTakeoffCountUnit(marksMeasure?.unit))
     ? marksAnswer : null;
+  // « Trouver dans les pièces » (the highlight's bar) opens « Mesurer ce poste » with its mark proposals ticked.
+  const [measureAsk, setMeasureAsk] = useState<number | null>(null);
   const highlightLocate = useMemo(() => answer && line ? { projectId, locatable: locatableObservations(answer, line.expectedUnit).length > 0 }
     : undefined, [answer, line, projectId]);
   const handReason = showItem && line && !handOn ? handMeasuresUnavailableReason({
@@ -1201,7 +1203,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             onRefresh={uncertain => onMeasureChanged ? onMeasureChanged(line.itemId, uncertain) : rereadItem(line.itemId, uncertain)} />}
           showPosteDecision={showPosteDecision} primaryAccept={!reviewAction} countScope={countScope} retainedScope={retainedScope}
           measure={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading ? (
-            <MeasureItemOnPlan key={`${itemId}:${view.plan.key}:${view.plan.planFileId}`} projectId={projectId} line={line}
+            <MeasureItemOnPlan key={`${itemId}:${view.plan.key}:${view.plan.planFileId}`} projectId={projectId} line={line} ask={measureAsk}
               plan={view.plan} page={opening.page} listRevisionId={fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : context?.listRevisionId) ?? null}
               onOpenComparison={(jobId, page) => go({ planKey: view.plan.key, jobId, page, answerId: null, observationId: null, source: null })}
               receipt={address.receipt} onFollow={(receipt) => go({ receipt })}
@@ -1323,7 +1325,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     {highlightAnswer ? <PosteHighlightLayer frame={frame} selection={highlightSelection} summaries={highlightSummaries} posteKey={itemId}
                       answerId={highlightAnswer.answerId} counted={marksMeasure && isTakeoffCountUnit(marksMeasure.unit) ? marksMeasure.quantity : null}
                       symbolsEngaged={plan.symbolTool.engaged} movedAt={plan.movedAt} aimAt={aim?.observationId ? aim.at : null}
-                      onPage={(next) => go({ page: next, observationId: null })} locate={highlightLocate} /> : null}
+                      onPage={(next) => go({ page: next, observationId: null })} locate={highlightLocate}
+                      findInRooms={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading && showItem
+                        ? () => setMeasureAsk(performance.now()) : undefined} /> : null}
                     <Fragment key={itemId}>
                       <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
                       <HandMeasuresLayer frame={frame} />

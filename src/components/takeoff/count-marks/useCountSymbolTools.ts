@@ -28,7 +28,7 @@ const visibleSheet = (shown: Shown, signal?: AbortSignal) =>
   !signal?.aborted && shown.current?.location === window.location.href ? shown.current.sheet : null;
 
 const missing = { erreur: "La feuille ou le poste a changé. Relisez la feuille de comptage." };
-const NEXT_STEP = "Le symbole d’exemple est encadré en brouillon sur la feuille. Aucune recherche n’est lancée et rien n’est enregistré : le chiffreur vérifie le cadre puis clique lui-même sur « Rechercher les occurrences » (« Relancer la recherche » après une recherche précédente).";
+const NEXT_STEP = "Le symbole d’exemple est encadré en brouillon sur la feuille. Aucune recherche n’est lancée et rien n’est enregistré : le chiffreur vérifie le cadre puis clique lui-même sur « Rechercher » (« Relancer » après une recherche précédente).";
 
 /**
  * Registers the symbol count proposal tools (`lire_feuille_comptage`, `proposer_reperes_metre`) for:

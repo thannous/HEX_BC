@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { sayTakeoffReason, TAKEOFF_REASON_COPY, translateTakeoffReason } from "@/lib/takeoff/launch-reason-copy";
 import {
-  describePlansWithoutCopy, describeTakeoffLaunchReason, describeTakeoffLaunchReasonWithKey, describeTakeoffRelaunchChoice,
+  describePlansWithoutCopy, describeTakeoffLaunchCancel, describeTakeoffLaunchReason, describeTakeoffLaunchReasonWithKey, describeTakeoffRelaunchChoice,
   describeTakeoffRelaunchWithoutPlans, TAKEOFF_KEY_LIMIT_REACHED_NOTE, type TakeoffLaunchReason,
 } from "@/lib/takeoff/launch-request";
 import { describeAffaireTakeoffPlanProgress, formatAffaireTakeoffZoneDate } from "@/lib/takeoff/affaire-takeoff-zone";
@@ -22,8 +22,10 @@ const pieces = [{ id: "p1", name: "Plan RDC.pdf" }, { id: "p2", name: "R+1 ; ré
 const refused: PosteReadingBoundsFacts = { ok: false, items: 300, plans: 16, readingCalls: 512, classifierCalls: 80, minutes: 570,
   maxRequestCalls: 400, maxPlanCalls: 32, maxPlanPages: 30 };
 
-// Each reason as the affaire shows it, without the pieces it may name: in English, as the catalog says it.
-const REASONS_IN_ENGLISH: Record<TakeoffLaunchReason, string> = {
+// Each reason as the affaire shows it, without the pieces it may name: in English, as the catalog says it. A reason
+// written since the interface speaks French only has no catalog entry: it stays in French (below).
+const FRENCH_ONLY_REASONS = ["CANCELED_BY_MEMBER"] as const;
+const REASONS_IN_ENGLISH: Record<Exclude<TakeoffLaunchReason, (typeof FRENCH_ONLY_REASONS)[number]>, string> = {
   DOSSIER_EMPTY: "Add the tender documents to be able to choose the plans to analyse.",
   DOSSIER_PROCESSING: "The documents are being sorted. You will be able to choose the plans when confirming the brief.",
   DOSSIER_TO_REVIEW: "Check the documents in the file before confirming the brief and choosing the plans.",
@@ -109,6 +111,20 @@ describe("a takeoff reason in the member's language", () => {
     expect(translateTakeoffReason(sentence, english)).toBe(expected);
     // French is the reference wording: said in French, the sentence is the server's, unchanged.
     expect(translateTakeoffReason(sentence, identity)).toBe(sentence);
+  });
+
+  it.each(FRENCH_ONLY_REASONS)("keeps the French-only reason %s as the server wrote it", (reason) => {
+    const sentence = describeTakeoffLaunchReason(reason);
+    expect(sentence).toBe("Lancement annulé avant son démarrage. Le métré se relance depuis ses options.");
+    expect(translateTakeoffReason(sentence, english)).toBe(sentence);
+  });
+
+  it("names who canceled a launch, as the reader names them", () => {
+    expect(describeTakeoffLaunchCancel("vous")).toBe("Lancement annulé par vous avant son démarrage. Le métré se relance depuis ses options.");
+    expect(describeTakeoffLaunchCancel("Jeanne Martin")).toBe(
+      "Lancement annulé par Jeanne Martin avant son démarrage. Le métré se relance depuis ses options.");
+    expect(describeTakeoffLaunchCancel(null)).toBe(describeTakeoffLaunchReason("CANCELED_BY_MEMBER"));
+    expect(describeTakeoffLaunchCancel("  ")).toBe(describeTakeoffLaunchReason("CANCELED_BY_MEMBER"));
   });
 
   it.each(SENTENCES_IN_ENGLISH)("translates « %s »", (sentence, expected) => {
