@@ -311,7 +311,12 @@ export function TakeoffItemDetailScreen(props: Props) {
     try {
       const result = await openAnalysisPerimeterAction(projectId, current.jobId, current.planKey, current.versionId, itemId);
       if (!result.ok) return result;
-      setAnalyses((known) => new Map(known).set(analysisKey(result.data), result.data));
+      // Kept while the address still names this analysis: left meanwhile, it is opened anew when the member comes back
+      // (as an opening that answers too late, see `openAddress`).
+      const now = readItemDetailPerimeter(new URLSearchParams(window.location.search));
+      if (now.kind === "analysis" && analysisKey(now) === analysisKey(current)) {
+        setAnalyses((known) => new Map(known).set(analysisKey(result.data), result.data));
+      }
       return { ok: true };
     } catch {
       return { ok: false, status: 500, message: "L’analyse n’a pas pu être ouverte." };
@@ -397,11 +402,17 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
   // The affaire's list changed since the analysis was opened (a poste added or split, here or elsewhere): the analysis is
   // opened again on the poste shown, in place, its list read anew. Only a poste it no longer lists, or a failure, is said.
   const relistNow = useRef<() => void>(() => undefined);
+  // The analysis shown now: one opened again answers for the perimeter it was asked in. Once the member left it (the
+  // browser's way back, another perimeter), neither its notice nor its refusal is said on what they went to.
+  const analysisShown = useRef<string | null>(null);
+  analysisShown.current = analysis ? analysisKey(analysis) : null;
   relistNow.current = () => {
     if (!analysis || relisting || detail.kind !== "detail") return;
+    const asked = analysisKey(analysis);
     setRelisting(true);
     void reopenAnalysis(analysis, detail.address.itemId).then((result) => {
       setRelisting(false);
+      if (analysisShown.current !== asked) return;
       if (result.ok) {
         setRefusal(null);
         setNotice({ tone: "info", text: "La liste des postes a changé : la liste de cette analyse a été relue." });

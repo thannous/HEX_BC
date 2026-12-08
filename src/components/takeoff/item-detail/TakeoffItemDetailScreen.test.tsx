@@ -682,6 +682,32 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     expect(refusal.getByRole("button", { name: "Revenir aux postes" })).toBeVisible();
   });
 
+  // Codex review of #1118: the member left the analysis while it was opened again; its late refusal replaced the detail
+  // shown in the perimeter they went to, where nothing could read the analysis's list again.
+  it("says nothing of an analysis opened again once the member left it for another perimeter", async () => {
+    const stale = await rdcAnalysis();
+    const opened = { ...stale, initial: { ...stale.initial, page: { ...stale.initial.page,
+      lines: stale.initial.page.lines.filter(({ itemId }) => itemId !== ITEMS.basin) } } };
+    analysisActions.loadAnalysisReviewPageAction.mockImplementationOnce(async () => ({ ok: false, status: 409, message: "x" }));
+    let answer: (value: unknown) => void = () => undefined;
+    analysisActions.openAnalysisPerimeterAction.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    // The member came from the poste over the whole affaire: the browser's way back leads there.
+    window.history.replaceState(null, "", takeoffItemDetailHref({ projectId: DETAIL_PROJECT, itemId: ITEMS.basin, planKey: PLAN_RDC,
+      jobId: JOB_RDC, from: TABLE }));
+    window.history.pushState(null, "", window.location.href);
+    openAnalysis(opened);
+    await settle();
+    expect(analysisActions.openAnalysisPerimeterAction).toHaveBeenCalledTimes(1);
+    await act(async () => { window.history.back(); });
+    await settle();
+    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
+    await act(async () => { answer({ ok: false, status: 404, message: "Cette analyse ne liste pas ce poste." }); });
+    await settle();
+    expect(screen.queryByTestId("poste-detail-refus")).toBeNull();
+    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
+    expect(evidence().getByRole("heading", { level: 2 })).toHaveTextContent("Lavabo");
+  });
+
   // The analysis is named by `posteAnalyse` alone: the reading shown is the address's, an earlier one included.
   it("shows the reading the address names in the analysis perimeter, never forcing the analysis's own", async () => {
     openAnalysis(await rdcAnalysis(), JOB_EARLIER);
