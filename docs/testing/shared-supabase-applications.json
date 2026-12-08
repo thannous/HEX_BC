@@ -1736,6 +1736,21 @@
         "Le rédacteur privé vérifie le justificatif BIM dans la même affaire. Le propriétaire, SECURITY DEFINER, search_path et les droits EXECUTE des fonctions de revue correspondent à leur relevé avant application. Les vérifications sur la base partagée ont été menées en lecture seule après la migration.",
         "Les conseillers de sécurité ont retourné les mêmes 183 avis, répartis en 4 catégories."
       ]
+    },
+    {
+      "date": "2026-12-08",
+      "title": "Métré · enregistrement et édition atomique des contours de pièces",
+      "migrations": [
+        "20261208001500_takeoff_room_outline_proposals",
+        "20261208134712_atomic_takeoff_room_outline_edit"
+      ],
+      "checks": [
+        "La PR #1052, fusionnée au commit 35bb77020, fournit la fonction préalable d’enregistrement. La PR #1087, fusionnée au commit b869a2a86 avec ses six contrôles requis verts et ses fils de revue résolus, fournit la fonction d’édition. https://github.com/thannous/HEX_BC/pull/1052 https://github.com/thannous/HEX_BC/pull/1087",
+        "Le registre partagé est passé de 525 à 526 puis 527 entrées. Les paires version et nom précédentes ont été conservées à chaque application.",
+        "La version distante 20261208142053 contient un bloc SQL de 8 633 octets et le SHA-256 d9b07d407f5a7dc3c2eb3da1aefad4492bd5295fa3b2c9048bb17827060f262f. La version 20261208142124 contient un bloc de 14 520 octets et le SHA-256 a3cc22db9e7a7a1d150c3401f29d4c605d8dcf0a51586eb18592a7cd205315ca. Les empreintes correspondent aux fichiers fusionnés et au manifeste.",
+        "Les deux fonctions sont SECURITY INVOKER, avec search_path vide. EXECUTE est accordé à service_role et refusé à PUBLIC, anon et authenticated. Les catégories d’avis de sécurité concordent avec le précontrôle.",
+        "Le scénario HTTP TesterArmy a vérifié la détection, l’enregistrement, deux éditions concurrentes (200/409), le rejeu et l’exclusion sur une pile locale jetable. Les vérifications après application sur la base partagée ont été menées en lecture seule."
+      ]
     }
   ]
 }
