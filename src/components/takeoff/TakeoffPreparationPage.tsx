@@ -160,7 +160,8 @@ function SaveStatus({ saveState, unsaved, onSaveNow, locked }: Readonly<{ saveSt
  * « Préparer le métré » on the affaire, in four numbered steps: the pieces to read, what to measure, the points to
  * clarify, then the check and the launch. One step is shown at a time, the others kept as typed; each ends with its
  * « Continuer » and, folded, its own advanced settings. Beside the steps, « Ce métré » says what the launch will do and
- * what still stops it; what holds the launch beyond any field is said above the steps, whatever the step.
+ * what still stops it, then holds the « Assistance au cadrage »; what holds the launch beyond any field is said above the
+ * steps, whatever the step.
  */
 export function TakeoffPreparationPage({
   projectId, draft, sources, availableSources, onChange, locked, analysisOnly, estimateVersionId, orderedQuestionIds, saveState, unsaved = false,
@@ -621,7 +622,6 @@ export function TakeoffPreparationPage({
         <StateSign kind="blocking" /><span>{held}</span>
       </p>}</div>
       <Steps mode="select" navigation keepContentMounted label="Étapes de préparation du métré" steps={steps} onSelect={(next) => goToStep(Number(next))} />
-      <div className="takeoff-prep-assist">{assistance(goToPlace)}</div>
     </div>
     <aside className="takeoff-prep-aside" aria-labelledby={`${id}-summary`}>
       <h3 id={`${id}-summary`} className="takeoff-prep-aside-title">Ce métré</h3>
@@ -642,6 +642,8 @@ export function TakeoffPreparationPage({
         </div>}
       </div>
       {launch.errors}
+      {/* Once, beside the steps (under them below 80rem), whichever step is open. */}
+      {assistance(goToPlace)}
     </aside>
   </div>;
 }

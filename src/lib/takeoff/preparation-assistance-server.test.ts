@@ -5,9 +5,17 @@ vi.mock("@/lib/ai/chatgpt-local-auth", () => ({ isLocalChatGptEnabled: vi.fn().m
 vi.mock("@/lib/ai/chatgpt-local-store", () => ({ readChatGptStore: vi.fn() }));
 vi.mock("@/lib/ai/structured-ai", () => ({ callStructuredAi: vi.fn() }));
 vi.mock("@/lib/ai/decisions", () => ({ getOpenAiDecisionsCapability: vi.fn(), callOpenAiDecisions: vi.fn() }));
+vi.mock("@/lib/ai/request-settings-server", () => ({
+  AI_REQUEST_KEY_MISSING: "Configurez votre clé API OpenAI et son modèle dans Mon profil.",
+  readAiRequestDefaultSource: vi.fn(), resolveAiRequest: vi.fn(),
+}));
+const keyAccess = vi.hoisted(() => ({ prepare: vi.fn(), execute: vi.fn() }));
+vi.mock("@/lib/ai/access/openai-api", () => ({ openAiApiKeyAccess: () => keyAccess }));
+import { ApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { isLocalChatGptEnabled } from "@/lib/ai/chatgpt-local-auth";
 import { readChatGptStore } from "@/lib/ai/chatgpt-local-store";
 import { callOpenAiDecisions, getOpenAiDecisionsCapability } from "@/lib/ai/decisions";
+import { AI_REQUEST_KEY_MISSING, readAiRequestDefaultSource, resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { createEmptyTakeoffPreparation, evaluateTakeoffPreparation } from "@/lib/takeoff/preparation";
 import { generateTakeoffPreparationAssistance, getTakeoffPreparationAssistanceCapabilities } from "@/lib/takeoff/preparation-assistance-server";
@@ -25,7 +33,7 @@ const generated = { proposals: [
 ], questions: [{ question: "La terrasse est-elle incluse ?", source_document_ids: ["plan-a"], explanation: "Zone à confirmer" }] };
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubEnv("GEMINI_API_KEY", "fixture-not-used");
+  vi.mocked(readAiRequestDefaultSource).mockResolvedValue("chatgpt_plan");
   vi.mocked(isLocalChatGptEnabled).mockReturnValue(true);
   vi.mocked(readChatGptStore).mockResolvedValue({ selectedId: "profile-a", profiles: [{ id: "profile-a", model: "fixture-model", accessToken: "fixture", refreshToken: "fixture-refresh", scopes: ["chatgpt.tokens.use.direct"] }] } as never);
   vi.mocked(getOpenAiDecisionsCapability).mockReturnValue({ status: "disabled", model: "gpt-6-luna", billing: "separate_api", message: "Désactivé" });
@@ -73,11 +81,13 @@ describe("structured preparation assistance", () => {
       "Inclure les locaux techniques.",
       "Exclure les locaux techniques ?",
       "Exclure les locaux techniques si le client le demande.",
-      "Exclure les locaux techniques provisoires.",
     ]) {
       const { proposals } = await generateTakeoffPreparationAssistance({ ...request, instruction });
       expect(proposals, instruction).toEqual([]);
     }
+    // A label cut short by the model gives way to the member's own words.
+    const { proposals } = await generateTakeoffPreparationAssistance({ ...request, instruction: "Exclure les locaux techniques provisoires." });
+    expect(proposals).toEqual([expect.objectContaining({ values: ["Locaux techniques provisoires"], source_document_ids: [], origin: "instruction" })]);
   });
 
   it("does not escalate after writing assistance fails", async () => {
@@ -116,5 +126,83 @@ describe("structured preparation assistance", () => {
     const result = await generateTakeoffPreparationAssistance(input());
     expect(result.status).toBe("unavailable");
     expect(callStructuredAi).not.toHaveBeenCalled();
+  });
+
+  it("writes with the member's own key, its model and its effort, when Mon profil chooses the key", async () => {
+    vi.mocked(readAiRequestDefaultSource).mockResolvedValue("personal_api_key");
+    vi.mocked(resolveAiRequest).mockResolvedValue({ ok: true, source: "personal_api_key",
+      preferences: { model: "fixture-key-model", reasoningEffort: "low" }, connection: { id: "connection-a", version: 3 } } as never);
+    keyAccess.prepare.mockImplementation(async (_owner, call) => ({ model: call.model, reasoningEffort: call.reasoningEffort }));
+    keyAccess.execute.mockResolvedValue({ data: generated, model: "fixture-key-model", usage: { total: 42 }, costNanoUsd: 1_000, refused: false, schemaError: null });
+
+    const result = await generateTakeoffPreparationAssistance(input());
+    expect(resolveAiRequest).toHaveBeenCalledWith(owner, expect.objectContaining({ sourcePolicy: "profile" }), { source: "personal_api_key" });
+    expect(keyAccess.prepare).toHaveBeenCalledWith(owner, expect.objectContaining({ model: "fixture-key-model", reasoningEffort: "low",
+      expectedVersion: 3, expectedConnectionId: "connection-a", files: [] }));
+    expect(callStructuredAi).not.toHaveBeenCalled();
+    expect(result.capabilities.writing).toMatchObject({ status: "available", provider: "openai_api", billing: "personal_api_key" });
+    expect(result.status).toBe("available");
+    expect(result.proposals).toEqual([expect.objectContaining({ field: "scope.levels", values: ["R+1"] })]);
+    expect(result.provenance).toMatchObject({ provider: "openai_api", model: "fixture-key-model", token_count: 42 });
+  });
+
+  it("reports a failed key call in fixed words, without trying the ChatGPT plan", async () => {
+    vi.mocked(readAiRequestDefaultSource).mockResolvedValue("personal_api_key");
+    vi.mocked(resolveAiRequest).mockResolvedValue({ ok: true, source: "personal_api_key",
+      preferences: { model: "fixture-key-model", reasoningEffort: null }, connection: { id: "connection-a", version: 3 } } as never);
+    keyAccess.prepare.mockResolvedValue({ model: "fixture-key-model" });
+    keyAccess.execute.mockRejectedValue(new Error("private provider error"));
+    const failed = await generateTakeoffPreparationAssistance(input());
+    expect(failed).toMatchObject({ status: "failed", message: expect.stringMatching(/^L’API OpenAI n’a pas répondu/) });
+    expect(JSON.stringify(failed)).not.toContain("private provider error");
+
+    keyAccess.execute.mockRejectedValue(new ApiKeyError("AI_KEY_SPEND_LIMIT"));
+    const limited = await generateTakeoffPreparationAssistance(input());
+    expect(limited.message).toBe(new ApiKeyError("AI_KEY_SPEND_LIMIT").message);
+    expect(callStructuredAi).not.toHaveBeenCalled();
+  });
+
+  it("names the missing key and calls nothing, even with a ChatGPT plan connected", async () => {
+    vi.mocked(readAiRequestDefaultSource).mockResolvedValue("personal_api_key");
+    vi.mocked(resolveAiRequest).mockResolvedValue({ ok: false, reason: "source_unavailable", message: AI_REQUEST_KEY_MISSING });
+    const result = await generateTakeoffPreparationAssistance(input());
+    expect(result).toMatchObject({ status: "unavailable", message: "Ajoutez votre clé API OpenAI dans Mon profil." });
+    expect(callStructuredAi).not.toHaveBeenCalled();
+    expect(keyAccess.prepare).not.toHaveBeenCalled();
+  });
+
+  it("writes with the ChatGPT plan when Mon profil chooses it, and never turns to the key", async () => {
+    vi.mocked(callStructuredAi).mockRejectedValue(new Error("private provider error"));
+    const failed = await generateTakeoffPreparationAssistance(input());
+    expect(failed.status).toBe("failed");
+    expect(callStructuredAi).toHaveBeenCalledTimes(1);
+    expect(resolveAiRequest).not.toHaveBeenCalled();
+    expect(keyAccess.prepare).not.toHaveBeenCalled();
+
+    vi.mocked(readChatGptStore).mockResolvedValue({ selectedId: null, profiles: [] } as never);
+    const missing = await generateTakeoffPreparationAssistance(input());
+    expect(missing).toMatchObject({ status: "unavailable", message: "Connectez ChatGPT dans Mon profil." });
+    expect(callStructuredAi).toHaveBeenCalledTimes(1);
+    expect(keyAccess.prepare).not.toHaveBeenCalled();
+  });
+
+  it("proposes the consigne's explicit exclusions without any AI", async () => {
+    vi.mocked(isLocalChatGptEnabled).mockReturnValue(false);
+    const request = input();
+    const result = await generateTakeoffPreparationAssistance({ ...request, instruction: "Locaux techniques hors lot. Pas de parking." });
+    expect(result.status).toBe("unavailable");
+    expect(result.proposals).toEqual([
+      expect.objectContaining({ field: "scope.exclusions", values: ["Locaux techniques"], source_document_ids: [], origin: "instruction", status: "proposed" }),
+      expect.objectContaining({ field: "scope.exclusions", values: ["Parking"], origin: "instruction" }),
+    ]);
+    const marché = await generateTakeoffPreparationAssistance({ ...request, instruction: "Les locaux techniques sont hors marché." });
+    expect(marché.proposals).toEqual([expect.objectContaining({ values: ["Locaux techniques"] })]);
+    for (const instruction of ["Locaux techniques hors lot sauf au R+1.", "Locaux techniques ou gaines hors lot.", "Compter les vannes, sans les locaux techniques."]) {
+      const { proposals } = await generateTakeoffPreparationAssistance({ ...request, instruction });
+      expect(proposals, instruction).toEqual([]);
+    }
+    expect(callStructuredAi).not.toHaveBeenCalled();
+    expect(keyAccess.prepare).not.toHaveBeenCalled();
+    expect(request.preparation.scope.exclusions).toEqual([]);
   });
 });

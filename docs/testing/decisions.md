@@ -13,6 +13,17 @@ Vérifier les droits, la version de la source et son classement manuel avant
 de payer une relance et avant d’appliquer le résultat. Un changement de la
 préparation ou de ses sources invalide une proposition affichée.
 
+## Assistance au cadrage
+
+La consigne du chiffreur est rédigée par la source IA par défaut de
+**Mon profil › Accès IA** : le forfait ChatGPT, ou la clé API OpenAI du
+membre avec son modèle et son effort (appels facturés à son compte, plafond
+d’une génération). Si cette source manque, une ligne le dit et rien n’est
+appelé ; un échec n’essaie jamais l’autre source. Sans IA, les exclusions
+explicites de la consigne restent proposées (« Exclure X », « Pas de X »,
+« Ne pas considérer X », « X hors lot », « X hors marché »). Decisions ne
+rédige pas : il classe les pièces et ordonne les points à préciser.
+
 ## Validation manuelle de l’intégration autonome
 
 Après activation autorisée et budget convenu, relancer une seule pièce non

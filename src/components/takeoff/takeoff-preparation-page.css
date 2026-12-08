@@ -11,8 +11,6 @@
   border-radius: var(--radius-card);
   background: var(--surface);
 }
-/* Assistance sits at the card's foot, under the steps and the open one. */
-.takeoff-prep-assist { margin-top: var(--space-6); }
 /* One sentence with its sign: what holds the launch above the steps, a triage to answer beside the launch. */
 .takeoff-prep-sign-line { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--font-size-sm); line-height: var(--line-height-relaxed); }
 .takeoff-prep-held { margin-bottom: var(--space-4); }
@@ -21,7 +19,11 @@
 
 @media (min-width: 80rem) {
   .takeoff-prep { grid-template-columns: minmax(0, 1fr) 18rem; }
-  .takeoff-prep-aside { position: sticky; top: var(--space-6); }
+  /* Held in view, the assistance's proposals included: a column taller than the window scrolls on its own. */
+  .takeoff-prep-aside {
+    position: sticky; top: var(--space-6);
+    max-block-size: calc(100dvh - 2 * var(--space-6)); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+  }
 }
 
 .takeoff-prep-step, .takeoff-prep-step-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0; }
@@ -98,6 +100,8 @@
 .takeoff-prep-aside { display: grid; gap: var(--space-4); }
 .takeoff-prep-aside-title { font-family: var(--font-mono-family); font-size: var(--font-size-micro); font-weight: 500; letter-spacing: var(--tracking-widest); text-transform: uppercase; color: var(--muted-foreground); }
 .takeoff-prep-missing { display: grid; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
+/* « Assistance au cadrage », last in the column: the consigne, its proposals, then what the reader will not receive. */
+.takeoff-prep-assist { display: grid; gap: var(--space-4); min-width: 0; padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
 
 @media (max-width: 639.98px) {
   .takeoff-prep-card, .takeoff-prep-aside { padding: var(--space-4); }

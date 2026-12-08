@@ -28,11 +28,16 @@ export type TakeoffPreparationQuestionProposal = {
   explanation: string;
   status: "proposed";
 };
+export type TakeoffPreparationWritingProvider = "chatgpt" | "openai_api";
 export type TakeoffPreparationAssistanceCapabilities = {
+  /**
+   * Who writes the proposals: the choice of Mon profil (the ChatGPT plan, or the member's own OpenAI key with its model
+   * and effort), or, where no profile can be read, the server's OpenAI key. Never another mode on a failure.
+   */
   writing: {
     status: "available" | "unavailable";
-    provider: "chatgpt" | "gemini" | null;
-    billing: "chatgpt_plan" | "api" | null;
+    provider: TakeoffPreparationWritingProvider | null;
+    billing: "chatgpt_plan" | "personal_api_key" | "separate_api" | null;
     message: string;
   };
   decisions: {
@@ -55,7 +60,7 @@ export type TakeoffPreparationAssistance = {
     source_fingerprint: string;
     preparation_fingerprint: string;
     generated_at: string;
-    provider: "chatgpt" | "gemini" | null;
+    provider: TakeoffPreparationWritingProvider | null;
     model: string | null;
     prompt_version: string;
     token_count: number | null;
