@@ -100,7 +100,7 @@ export function CountMarksHistory({ markNumbers }: { markNumbers: Record<string,
         ))}
       </ol>
       {read.next ? (
-        <Button size="xs" variant="ghost" className="self-start" disabled={loading} onClick={() => void load(read.next, read)}>
+        <Button size="xs" variant="ghost" className="self-start pointer-coarse:h-11" disabled={loading} onClick={() => void load(read.next, read)}>
           {loading ? <Spinner aria-label="Chargement" className="mr-1 size-3" /> : null}Afficher la suite
         </Button>
       ) : null}

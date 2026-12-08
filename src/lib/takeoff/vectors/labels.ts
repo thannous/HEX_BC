@@ -109,9 +109,17 @@ const sameStyle = (left: VectorText, right: VectorText) =>
   angleGap(left.angle, right.angle) <= 0.02 && Math.abs(left.height - right.height) <= 0.3 * Math.max(left.height, right.height);
 
 export function mergeTextLines(texts: readonly VectorText[]): VectorText[] {
+  return mergeTextLineRuns(texts).map(({ line }) => line);
+}
+
+/** A source text of a merged line, and the characters [start, end) it gave the line's string (a space between runs is no run's). */
+export type MergedTextRun = { text: VectorText; start: number; end: number };
+
+/** mergeTextLines, each line with the source runs it was made of, in order: a place in the line maps back to its own run. */
+export function mergeTextLineRuns(texts: readonly VectorText[]): Array<{ line: VectorText; runs: MergedTextRun[] }> {
   const items = texts.filter((text) => text.height > 0 && text.str.trim().length > 0);
   const used = new Uint8Array(items.length);
-  const lines: VectorText[] = [];
+  const lines: Array<{ line: VectorText; runs: MergedTextRun[] }> = [];
   const buckets = byDirection(items);
   // Each bucket's pool, in the order of its own reading direction (an upward label starts at its bottom).
   const pools = [...buckets.entries()].sort(([left], [right]) => left - right).map(([key, own]) => {
@@ -156,10 +164,14 @@ export function mergeTextLines(texts: readonly VectorText[]): VectorText[] {
       for (const [position, start] of entry.pool.entries()) {
         if (used[start] || !entry.mine.has(start) || (!late && continues[start])) continue;
         used[start] = 1;
-        lines.push(follow(entry, position, (line, piece, forward) => {
+        const runs: MergedTextRun[] = [{ text: items[start], start: 0, end: items[start].str.length }];
+        const line = follow(entry, position, (line, piece, forward) => {
           used[piece] = 1;
-          return { ...line, str: `${line.str}${forward > line.width + 0.15 * line.height ? " " : ""}${items[piece].str}`, width: forward + items[piece].width };
-        }));
+          const offset = line.str.length + (forward > line.width + 0.15 * line.height ? 1 : 0);
+          runs.push({ text: items[piece], start: offset, end: offset + items[piece].str.length });
+          return { ...line, str: `${line.str}${offset > line.str.length ? " " : ""}${items[piece].str}`, width: forward + items[piece].width };
+        });
+        lines.push({ line, runs });
       }
     }
   }

@@ -13,113 +13,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CountMarksLayer } from "@/components/takeoff/count-marks/CountMarksLayer";
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
-import { CountMarksScope, useCountMarks, type CountMarksAnswer, type CountMarksTarget } from "@/components/takeoff/count-marks/CountMarksScope";
+import { CountMarksScope, useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import { COUNT_MARKS_HOLD, CountMarksToolbarTools, CountMarksWindowButton } from "@/components/takeoff/count-marks/CountMarksTools";
 import { CountSymbolReviewProvider, useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
-import type { TakeoffCountMark, TakeoffCountMarkSummary } from "@/lib/takeoff/count-marks";
 import type { CountMarksReader } from "@/lib/takeoff/count-marks-client";
-import type { CountMarksEditRequest, CountMarksView } from "@/lib/takeoff/count-marks-contracts";
-import { Workspace, WorkspaceRail, WorkspaceToolbar } from "@/components/workspace";
+import type { CountMarksView } from "@/lib/takeoff/count-marks-contracts";
+import { Workspace, WorkspaceRail } from "@/components/workspace";
 
-/** The marks' tools where the detail puts them: in the plan's toolbar. */
-const Tools = () => <WorkspaceToolbar label="Outils du plan"><CountMarksToolbarTools /></WorkspaceToolbar>;
-
-const PROJECT = "e0000000-0000-4000-8000-000000000001";
-const ANSWER = "a0000000-0000-4000-8000-000000000001";
-const OTHER_ANSWER = "a0000000-0000-4000-8000-000000000002";
-const OTHER_ITEM = "b0000000-0000-4000-8000-000000000002";
-const VIEWER = "c0000000-0000-4000-8000-000000000001";
-const JOB = "f0000000-0000-4000-8000-000000000001";
-const id = (n: number) => `d0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-// A page of 1000 × 500 points: a point of the page is 0.001 across and 0.002 down.
-const SIZE = { width: 1000, height: 500 };
-
-const mark = (n: number, values: Partial<TakeoffCountMark> = {}): TakeoffCountMark => ({
-  markId: id(n), x: 0.5, y: 0.5, box: null, origin: "machine", positionRevision: 0, createdBy: null, createdJobId: JOB,
-  createdAt: "2026-11-22T10:00:00Z", movedBy: null, movedAt: null, state: "proposed", priorState: null, reasonCode: null,
-  reasonText: null, decidedBy: null, decidedAt: null, possibleDuplicates: [], others: [], proposals: [], ...values,
-});
-
-const summary = (values: Partial<TakeoffCountMarkSummary> = {}): TakeoffCountMarkSummary => ({
-  revision: 3, unit: "u", counted: true, proposed: 0, toAttribute: 0, retained: 0, removed: 0, pending: 0, reread: 0,
-  scopePages: 2, verifiedPages: 0, quantity: null, state: "to_check", pages: [], ...values,
-});
-
-const view = (marks: TakeoffCountMark[], values: Partial<CountMarksView> = {}): CountMarksView => ({
-  answerId: ANSWER, page: 7, revision: 3,
-  geometry: { version: 1, view_box: [0, 0, 1000, 500], rotation: 0, user_unit: 1, width: 1000, height: 500, plan_file_id: JOB, plan_generation: null },
-  total: marks.length, loaded: marks.length, nextAfter: null, marks, summary: summary({ proposed: marks.filter((m) => m.state === "proposed").length,
-    retained: marks.filter((m) => m.state === "retained").length }), edit: { allowed: true, reason: null }, viewerId: VIEWER, names: {},
-  ...values,
-});
-
-type Double = { reader: CountMarksReader; reads: Array<{ answerId: string; page: number; after?: string | null; states?: readonly string[] }>;
-  edits: CountMarksEditRequest[]; next: CountMarksView[]; edit: (command: CountMarksEditRequest) => Promise<unknown>;
-  /** A read held until it is released: what the screen shows while the marks are read again. */
-  hold: Promise<void> | null };
-
-function double(first: CountMarksView, options: { readError?: unknown } = {}): Double {
-  const state: Double = {
-    reads: [], edits: [], next: [], hold: null,
-    edit: async () => ({ replayed: false, commandId: id(900), revisions: { [ANSWER]: 4 }, added: [], summaries: {} }),
-    reader: null as unknown as CountMarksReader,
-  };
-  let current = first;
-  state.reader = {
-    readPage: vi.fn(async (input) => {
-      state.reads.push(input);
-      if (state.hold) await state.hold;
-      if (options.readError) throw options.readError;
-      if (input.states?.includes("removed")) return { ...current, marks: current.marks.filter((m) => m.state === "removed") };
-      if (input.answerId !== ANSWER) return view([], { answerId: input.answerId, revision: 11 });
-      // The lot after a cursor: the rest of the page, here empty.
-      if (input.after) return { ...current, marks: [], loaded: 0, nextAfter: null };
-      if (state.next.length) current = state.next.shift()!;
-      return current;
-    }) as CountMarksReader["readPage"],
-    edit: vi.fn(async (command: CountMarksEditRequest) => {
-      state.edits.push(command);
-      return state.edit(command);
-    }) as CountMarksReader["edit"],
-    readHistory: vi.fn(async () => ({ answerId: ANSWER, events: [], next: null, viewerId: VIEWER, names: {} })) as CountMarksReader["readHistory"],
-    // The other items of the reading, read from the server whatever the table shows.
-    readTargets: vi.fn(async (input: { answerId: string }) => ({ answerId: input.answerId, targets })) as CountMarksReader["readTargets"],
-  };
-  return state;
-}
-
-const answer: CountMarksAnswer = { answerId: ANSWER, jobId: JOB, scopePages: [2, 7] };
-const targets: CountMarksTarget[] = [{ answerId: OTHER_ANSWER, itemId: OTHER_ITEM, label: "Lavabo double", scopePages: [2, 7] }];
-
-/** The last box the plan was asked to bring into view, said by its centre (rounded as the marks' points are). */
-function broughtTo(bring: ItemDetailPageFrame["bring"]) {
-  const box = vi.mocked(bring).mock.calls.at(-1)?.[0];
-  if (!box) return null;
-  const round = (value: number) => Math.round(value * 1000) / 1000;
-  return { box, around: { x: round((box.x0 + box.x1) / 2), y: round((box.y0 + box.y1) / 2) } };
-}
-
-function frame(values: Partial<ItemDetailPageFrame> = {}): ItemDetailPageFrame {
-  return { page: 7, size: SIZE, geometry: { viewBox: [0, 0, 1000, 500], rotation: 0, userUnit: 1 }, scale: 1, offset: { x: 0, y: 0 },
-    frame: { width: 1000, height: 500 }, centre: vi.fn(), painted: true, bring: vi.fn(), free: { x: 0, y: 0, width: 1000, height: 500 },
-    overlay: null, listenTaps: () => () => undefined, bringOn: vi.fn(), symbols: { toggles: 0, report: () => undefined, barSlot: null }, ...values };
-}
-
-function mount(reader: CountMarksReader, options: { page?: number; frame?: ItemDetailPageFrame } = {}) {
-  const pageFrame = options.frame ?? frame();
-  const result = render(
-    <CountMarksScope projectId={PROJECT} answer={answer} page={options.page ?? 7} itemLabels={{ [OTHER_ITEM]: "Lavabo double" }}
-      reader={reader}>
-      <div><Tools /><CountMarksLayer frame={pageFrame} /><CountMarksPanel /></div>
-    </CountMarksScope>,
-  );
-  return { ...result, pageFrame };
-}
-
-const list = () => screen.getByTestId("reperes-liste");
-const key = (target: Element, value: string, more: Record<string, unknown> = {}) => fireEvent.keyDown(target, { key: value, ...more });
+import {
+  ANSWER, answer, broughtTo, double, frame, id, key, list, mark, mount, OTHER_ANSWER, OTHER_ITEM, pageFacts, panel,
+  PROJECT, showFilter, summary, targets, Tools, view, VIEWER,
+} from "./CountMarks.test-utils";
 
 beforeEach(() => {
   window.sessionStorage.clear();
@@ -132,11 +38,13 @@ afterEach(() => {
 });
 
 describe("the count", () => {
-  it("says machine marks alone are proposed, to check, with no quantity", async () => {
+  it("says machine marks alone are to look at again, retains none, and shows no quantity before the count is verified", async () => {
     mount(double(view([mark(1), mark(2, { x: 0.1 })])).reader);
-    expect(await screen.findByTestId("reperes-etat")).toHaveTextContent("Repères proposés à vérifier");
+    expect(await screen.findByTestId("reperes-etat")).toHaveTextContent("2 à relire");
     expect(screen.getByTestId("reperes-proposes")).toHaveTextContent("2");
-    expect(screen.getByTestId("reperes-quantite")).toHaveTextContent("—");
+    expect(screen.getByTestId("reperes-decompte")).toHaveTextContent(/Retenus sur ce plan/i);
+    expect(screen.getByTestId("reperes-retenus")).toHaveTextContent("0u");
+    expect(screen.queryByTestId("reperes-quantite")).toBeNull();
   });
 
   it("shows the quantity of a verified scope, and no quantity, never 0, once the last mark is removed", async () => {
@@ -144,10 +52,12 @@ describe("the count", () => {
       state: "verified" }) }));
     const { unmount } = mount(verified.reader);
     expect(await screen.findByTestId("reperes-quantite")).toHaveTextContent("3 u");
-    expect(screen.getByTestId("reperes-relus")).toHaveTextContent("3");
+    expect(screen.getByTestId("reperes-decompte")).toHaveTextContent(/Comptage vérifié/i);
+    expect(screen.getByTestId("reperes-etat")).toHaveTextContent("Vérifié");
+    expect(screen.getByTestId("reperes-decompte")).toHaveTextContent("Pages vérifiées2 sur 2");
     unmount();
     mount(double(view([], { summary: summary({ removed: 4, verifiedPages: 2, state: "no_mark_retained" }) })).reader);
-    expect(await screen.findByTestId("reperes-etat")).toHaveTextContent("Aucun repère retenu");
+    expect(await screen.findByTestId("reperes-decompte")).toHaveTextContent(/Aucun repère retenu/i);
     expect(screen.getByTestId("reperes-quantite")).toHaveTextContent("—");
     expect(screen.getByTestId("reperes-quantite")).not.toHaveTextContent("0");
   });
@@ -164,8 +74,8 @@ describe("the list and its keys", () => {
     expect(broughtTo(pageFrame.bring)).toEqual(expect.objectContaining({ around: { x: 0.2, y: 0.3 } }));
     expect(grid).toHaveAttribute("aria-activedescendant", `repere-${id(1)}`);
     key(grid, "r");
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 modification non enregistrée");
-    expect(screen.getByTestId("reperes-apres")).toHaveTextContent("Après enregistrement : 1 repère retenu, 1 à décider.");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 geste non enregistré");
+    expect(screen.getByTestId("reperes-apres")).toHaveTextContent("après enregistrement : 1 retenu, 1 à relire");
     let release = () => {};
     served.hold = new Promise<void>((resolve) => { release = resolve; });
     await act(async () => {
@@ -231,13 +141,13 @@ describe("review of #485", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer (1)" }));
     key(grid, "End");
     key(grid, "r");
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("2 modifications non enregistrées");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("2 gestes non enregistrés");
     expect(screen.getByTestId("reperes-session")).toHaveTextContent("en cours d’enregistrement");
     const sending = within(screen.getByTestId("reperes-session")).getAllByRole("button", { name: "Annuler ce geste" })[0]!;
     expect(sending).toBeDisabled();
     expect(served.edits[0]!.gestures).toEqual([{ op: "retain", answer_id: ANSWER, mark_id: id(1) }]);
     await act(async () => finish());
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 modification non enregistrée");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 geste non enregistré");
     expect(screen.getByTestId("reperes-session")).toHaveTextContent("Retenue du repère 2");
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Enregistrer (1)" }));
@@ -260,7 +170,8 @@ describe("review of #485", () => {
     expect(screen.queryAllByTestId("repere")).toEqual([]);
     expect(screen.queryByTestId("reperes-liste")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Relire" }));
-    expect(await screen.findByTestId("reperes-liste")).toBeInTheDocument();
+    expect(await screen.findByTestId("reperes-decompte")).toBeInTheDocument();
+    expect(screen.queryByTestId("reperes-changent")).toBeNull();
   });
 
   // TI-777, written before the fix: marks that could not be read said so, with no way to read them again but another item.
@@ -423,22 +334,23 @@ describe("review of #485", () => {
     const served = double(view([]));
     served.reader.readPage = vi.fn(async (input) => (input.states?.includes("removed")
       ? view([mark(input.after ? 2 : 1, { state: "removed", reasonCode: "duplicate" })], { total: 2, nextAfter: input.after ? null : id(1) })
-      : view([]))) as CountMarksReader["readPage"];
+      : view([], { summary: summary({ removed: 2, pages: [pageFacts(7, { removed: 2 })] }) }))) as CountMarksReader["readPage"];
     mount(served.reader);
     await screen.findByTestId("reperes-liste");
-    fireEvent.click(screen.getByRole("checkbox"));
+    showFilter("Retirés");
     const removed = await screen.findByTestId("reperes-retires");
     expect(removed).toHaveTextContent("1 autre repère retiré.");
     await act(async () => {
       fireEvent.click(within(removed).getByRole("button", { name: "Afficher la suite" }));
     });
-    expect(within(screen.getByTestId("reperes-retires")).getAllByRole("button", { name: "Rétablir" })).toHaveLength(2);
+    expect(within(screen.getByTestId("reperes-retires")).getAllByRole("button", { name: /^Rétablir le repère retiré / })).toHaveLength(2);
   });
 
   it("says no mark is retained once the last one is removed, before the page is verified again", async () => {
     mount(double(view([], { summary: summary({ retained: 0, removed: 1, quantity: null, state: "to_verify_again" }) })).reader);
-    expect(await screen.findByTestId("reperes-etat")).toHaveTextContent("À vérifier à nouveau · Aucun repère retenu");
-    expect(screen.getByTestId("reperes-quantite")).toHaveTextContent("—");
+    expect(await screen.findByTestId("reperes-etat")).toHaveTextContent("À vérifier à nouveau");
+    expect(screen.getByTestId("reperes-retenus")).toHaveTextContent("0u");
+    expect(screen.queryByTestId("reperes-quantite")).toBeNull();
   });
 
   it("asks for the marks of a newer reading in every lot, and shows them to retain", async () => {
@@ -448,7 +360,7 @@ describe("review of #485", () => {
     const lots = vi.mocked(served.reader.readPage).mock.calls.map(([input]) => input).filter((input) => !input.states?.includes("removed"));
     expect(lots.length).toBeGreaterThanOrEqual(2);
     for (const input of lots) expect(input.states).toEqual(["proposed", "to_attribute", "retained", "pending"]);
-    expect(within(grid).getByText("Nouvelle lecture à examiner")).toBeInTheDocument();
+    expect(within(grid).getByText("Nouvelle lecture")).toBeInTheDocument();
     key(grid, "End");
     key(grid, "r");
     await act(async () => {
@@ -472,7 +384,7 @@ describe("review of #485", () => {
     key(grid, "r");
     const question = await screen.findByTestId("reperes-question");
     fireEvent.click(within(question).getByRole("button", { name: /Même objet que votre ajout non enregistré/ }));
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 modification non enregistrée");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 geste non enregistré");
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Enregistrer (1)" }));
     });
@@ -505,7 +417,7 @@ describe("closing review of #485", () => {
     key(list(), "r");
     fireEvent.click(within(await screen.findByTestId("reperes-question")).getByRole("button", { name: /Même objet que votre ajout/ }));
     expect(screen.getByTestId("reperes-avis")).toHaveTextContent("Ce geste est en cours d’enregistrement");
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 modification non enregistrée");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 geste non enregistré");
     expect(screen.getByTestId("reperes-session")).toHaveTextContent("en cours d’enregistrement");
     await act(async () => done());
     expect(served.edits).toHaveLength(1);
@@ -525,21 +437,21 @@ describe("closing review of #485", () => {
       </CountMarksScope>
     );
     const shown = render(show(ANSWER));
-    let grid = await screen.findByTestId("reperes-liste");
+    const grid = await screen.findByTestId("reperes-liste");
     key(grid, "Home");
     key(grid, "r");
     fireEvent.click(screen.getByRole("button", { name: "Enregistrer (1)" }));
     // The member opens another item's answer while the save is on its way, and verifies its page there.
     shown.rerender(show(OTHER_ANSWER));
-    grid = await screen.findByTestId("reperes-liste");
-    key(grid, "p");
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 modification non enregistrée");
+    // The other answer has no mark on this page: its page is declared verified by the foot's button.
+    fireEvent.click(await within(panel()).findByRole("button", { name: "Page 7 vérifiée" }));
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 geste non enregistré");
     const readsOfA = served.reads.filter(({ answerId }) => answerId === ANSWER).length;
     await act(async () => release());
     // What is shown stays the other answer's: its page, its session on its own revision, no word of the save.
-    expect(screen.getByTestId("reperes-liste")).toBeInTheDocument();
+    expect(screen.getByTestId("reperes-decompte")).toBeInTheDocument();
     expect(screen.queryByText("Chargement des repères…")).toBeNull();
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 modification non enregistrée");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 geste non enregistré");
     expect(screen.queryByTestId("reperes-avis")?.textContent ?? "").not.toContain("enregistrée.");
     const stored = (answerId: string) => window.sessionStorage.getItem(`metre-reperes:${VIEWER}:${answerId}`);
     expect(JSON.parse(stored(OTHER_ANSWER)!)).toMatchObject({ answerId: OTHER_ANSWER, revision: 11 });
@@ -660,14 +572,14 @@ describe("closing review of #485", () => {
     let release = () => {};
     const wait = new Promise<void>((resolve) => { release = resolve; });
     served.reader.readPage = vi.fn(async (input) => {
-      if (!input.states?.includes("removed")) return view([]);
+      if (!input.states?.includes("removed")) return view([], { summary: summary({ removed: 3, pages: [pageFacts(7, { removed: 3 })] }) });
       if (input.after === id(1)) await wait;
       const n = input.after === id(2) ? 3 : input.after ? 2 : 1;
       return view([mark(n, { state: "removed" })], { total: 3, nextAfter: n < 3 ? id(n) : null });
     }) as CountMarksReader["readPage"];
     mount(served.reader);
     await screen.findByTestId("reperes-liste");
-    fireEvent.click(screen.getByRole("checkbox"));
+    showFilter("Retirés");
     await screen.findByTestId("reperes-retires");
     const more = screen.getByRole("button", { name: "Afficher la suite" });
     fireEvent.click(more);
@@ -677,19 +589,22 @@ describe("closing review of #485", () => {
     await act(async () => {
       fireEvent.click(within(screen.getByTestId("reperes-retires")).getByRole("button", { name: "Afficher la suite" }));
     });
-    expect(within(screen.getByTestId("reperes-retires")).getAllByRole("button", { name: "Rétablir" })).toHaveLength(3);
+    expect(within(screen.getByTestId("reperes-retires")).getAllByRole("button", { name: /^Rétablir le repère retiré / })).toHaveLength(3);
     expect(screen.queryByRole("button", { name: "Afficher la suite" })).toBeNull();
   });
 
   it("reads the page and its removed marks at one revision: read again, the member told, the gestures kept", async () => {
     // The page read at revision 3 (mark 1 retained); another member removes it (revision 4) before the removed list is read.
-    const served = double(view([mark(1, { state: "retained" }), mark(2, { x: 0.1 })]));
+    // A mark of the page was removed earlier (mark 3): « Retirés » is offered.
+    const served = double(view([mark(1, { state: "retained" }), mark(2, { x: 0.1 })], {
+      summary: summary({ proposed: 1, retained: 1, removed: 1, pages: [pageFacts(7, { proposed: 1, retained: 1, removed: 1 })] }) }));
     const steady = served.reader.readPage;
     let removedSince = false;
     served.reader.readPage = vi.fn(async (input) => {
       if (!removedSince) return steady(input);
       const marks = [mark(1, { state: "removed", priorState: "retained", reasonCode: "duplicate" }), mark(2, { x: 0.1 })];
-      const at4 = view(marks, { revision: 4, summary: summary({ revision: 4, proposed: 1, removed: 1 }) });
+      const at4 = view(marks, { revision: 4, summary: summary({ revision: 4, proposed: 1, removed: 2,
+        pages: [pageFacts(7, { proposed: 1, removed: 2 })] }) });
       return input.states?.includes("removed") ? { ...at4, marks: at4.marks.filter((m) => m.state === "removed") }
         : { ...at4, marks: at4.marks.filter((m) => m.state !== "removed") };
     }) as typeof steady;
@@ -699,13 +614,14 @@ describe("closing review of #485", () => {
     key(grid, "r");
     removedSince = true;
     await act(async () => {
-      fireEvent.click(screen.getByRole("checkbox"));
+      showFilter("Retirés");
     });
     const removed = await screen.findByTestId("reperes-retires");
-    expect(within(removed).getAllByRole("button", { name: "Rétablir" })).toHaveLength(1);
-    expect(list().querySelector(`#repere-${id(1)}`)).toBeNull();
+    expect(within(removed).getAllByRole("button", { name: /^Rétablir le repère retiré / })).toHaveLength(1);
     expect(screen.getByTestId("reperes-avis")).toHaveTextContent("Votre modification est gardée");
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 modification non enregistrée");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 geste non enregistré");
+    showFilter("Retenus");
+    expect(list().querySelector(`#repere-${id(1)}`)).toBeNull();
   });
 
   it("reads the history at the page's revision: a later event reads the page again", async () => {
@@ -722,12 +638,12 @@ describe("closing review of #485", () => {
     }) as CountMarksReader["readHistory"];
     mount(served.reader);
     await screen.findByTestId("reperes-liste");
+    expect(screen.queryByTestId("reperes-historique")).toBeNull();
     await act(async () => {
-      fireEvent.click(screen.getByRole("tab", { name: "Historique" }));
+      fireEvent.click(screen.getByText("Historique", { selector: "summary" }));
     });
     expect(await screen.findByTestId("reperes-historique")).toHaveTextContent("révision 4");
-    fireEvent.click(screen.getByRole("tab", { name: "Liste" }));
-    expect(within(list()).getByText("Retenu")).toBeInTheDocument();
+    await waitFor(() => expect(within(list()).getByText("Retenu")).toBeInTheDocument());
   });
 
   it("places a mark by the keyboard only on a part of the page in the frame, and says so otherwise", async () => {
@@ -763,27 +679,29 @@ describe("follow-ups of lot 5", () => {
     return served;
   }
   const removedProposal = mark(2, { x: 0.3, y: 0.3, state: "removed", priorState: "proposed", reasonCode: "duplicate" });
+  const withRemoved = { summary: summary({ retained: 1, removed: 1, pages: [pageFacts(7, { retained: 1, removed: 1 })] }) };
 
   it("shows a mark restored from the removed list on the plan and in the list, to retain in the same session", async () => {
-    const served = byStates(view([mark(1, { state: "retained" }), removedProposal]));
+    const served = byStates(view([mark(1, { state: "retained" }), removedProposal], withRemoved));
     mount(served.reader);
-    const grid = await screen.findByTestId("reperes-liste");
-    expect(within(grid).queryByText("Proposé")).toBeNull();
-    fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(within(await screen.findByTestId("reperes-retires")).getByRole("button", { name: "Rétablir" }));
+    await screen.findByTestId("reperes-liste");
+    expect(list().querySelector(`#repere-${id(2)}`)).toBeNull();
+    showFilter("Retirés");
+    fireEvent.click(within(await screen.findByTestId("reperes-retires")).getByRole("button", { name: /^Rétablir le repère retiré / }));
     // Restored, not saved: the proposal is drawn and listed, operable like the others, and nothing says it changed.
     expect(screen.getAllByTestId("repere").find((element) => element.dataset.mark === id(2))).toHaveAttribute("data-state", "proposed");
+    showFilter("À relire");
     expect(list().querySelector(`#repere-${id(2)}`)).not.toBeNull();
     expect(screen.getByTestId("reperes-session")).not.toHaveTextContent("à revoir");
     // The page is not declared verified while it is undecided, and the screen says why.
-    key(grid, "p");
+    key(list(), "p");
     expect(screen.getByTestId("reperes-avis")).toHaveTextContent("Un repère rétabli reste à décider sur cette page");
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 modification non enregistrée");
-    key(grid, "End");
-    expect(grid).toHaveAttribute("aria-activedescendant", `repere-${id(2)}`);
-    key(grid, "r");
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("2 modifications non enregistrées");
-    key(grid, "p");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 geste non enregistré");
+    key(list(), "End");
+    expect(list()).toHaveAttribute("aria-activedescendant", `repere-${id(2)}`);
+    key(list(), "r");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("2 gestes non enregistrés");
+    key(list(), "p");
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Enregistrer (3)" }));
     });
@@ -872,10 +790,10 @@ describe("follow-ups of lot 5", () => {
     );
     const shown = render(show(ANSWER));
     shown.rerender(show(OTHER_ANSWER));
-    expect(await screen.findByTestId("reperes-liste")).toBeInTheDocument();
+    expect(await screen.findByTestId("reperes-decompte")).toBeInTheDocument();
     await act(async () => refuse(new TakeoffApiError("Accès refusé.", 403, null, "FORBIDDEN")));
     expect(screen.getByTestId("reperes-refus")).toBeInTheDocument();
-    expect(screen.queryByTestId("reperes-liste")).toBeNull();
+    expect(screen.queryByTestId("reperes-decompte")).toBeNull();
   });
 
   it("discards a refusal of the right for a previous scope", async () => {
@@ -903,15 +821,15 @@ describe("follow-ups of lot 5", () => {
   });
 
   it("refuses to restore a proposal on a page the session declares verified, and says so", async () => {
-    const served = byStates(view([mark(1, { state: "retained" }), removedProposal]));
+    const served = byStates(view([mark(1, { state: "retained" }), removedProposal], withRemoved));
     mount(served.reader);
     const grid = await screen.findByTestId("reperes-liste");
     key(grid, "p");
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 modification non enregistrée");
-    fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(within(await screen.findByTestId("reperes-retires")).getByRole("button", { name: "Rétablir" }));
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 geste non enregistré");
+    showFilter("Retirés");
+    fireEvent.click(within(await screen.findByTestId("reperes-retires")).getByRole("button", { name: /^Rétablir le repère retiré / }));
     expect(screen.getByTestId("reperes-avis")).toHaveTextContent("La page 7 est déclarée vérifiée dans vos modifications");
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 modification non enregistrée");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 geste non enregistré");
   });
 });
 
@@ -998,11 +916,11 @@ describe("review of #496", () => {
     served.next.push(view([mark(1), mark(2, { x: 0.1 })], { edit: { allowed: false, reason: "forbidden" } }));
     await act(async () => reject(refused(403)));
     key(layer, "Enter");
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 modification non enregistrée");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 geste non enregistré");
     expect(screen.getByRole("button", { name: "Enregistrer (1)" })).toBeDisabled();
     key(list(), "End");
     key(list(), "r");
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 modification non enregistrée");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 geste non enregistré");
     // A later read says the member may edit again: the latest read holds.
     served.next.push(view([mark(1), mark(2, { x: 0.1 })], { page: 2 }));
     shown.rerender(show(served.reader, { page: 2, frame: frame({ page: 2 }) }));
@@ -1091,10 +1009,10 @@ describe("review of #496", () => {
       throw new TakeoffApiError("x", 422, null, "TAKEOFF_MARKS_UNDECIDED");
     };
     const shown = render(show(served.reader));
-    const grid = await screen.findByTestId("reperes-liste");
-    key(grid, "p");
+    // No mark on the page: it is declared verified by the foot's button.
+    fireEvent.click(await within(panel()).findByRole("button", { name: "Page 7 vérifiée" }));
     shown.rerender(show(served.reader, { page: 2, frame: frame({ page: 2 }) }));
-    await screen.findByTestId("reperes-liste");
+    await within(panel()).findByRole("button", { name: "Page 2 vérifiée" });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Enregistrer (1)" }));
     });
@@ -1114,7 +1032,9 @@ describe("review of #496", () => {
     }) as CountMarksReader["readPage"];
     render(show(served.reader));
     const grid = await screen.findByTestId("reperes-liste");
-    expect(screen.getByTestId("reperes-charges")).toHaveTextContent("5 chargés sur 6");
+    expect(panel()).toHaveTextContent("1 autre repère sur la page.");
+    // The foot offers no verification while a lot is unread; its key says why.
+    expect(within(panel()).queryByRole("button", { name: "Page 7 vérifiée" })).toBeNull();
     key(grid, "p");
     expect(screen.queryByTestId("reperes-session")).toBeNull();
     expect(screen.getByTestId("reperes-avis")).toHaveTextContent("chargez la suite avant de la déclarer vérifiée");
@@ -1132,9 +1052,9 @@ describe("review of #496", () => {
     key(grid, "r");
     key(grid, "p");
     const bar = screen.getByTestId("reperes-session");
-    expect(bar).toHaveTextContent("3 modifications non enregistrées");
+    expect(bar).toHaveTextContent("3 gestes non enregistrés");
     fireEvent.click(within(bar).getAllByRole("button", { name: "Annuler ce geste" })[0]!);
-    expect(bar).toHaveTextContent("2 modifications non enregistrées");
+    expect(bar).toHaveTextContent("2 gestes non enregistrés");
     expect(screen.queryByTestId("reperes-avis")?.textContent ?? "").not.toContain("est retirée");
   });
 
@@ -1171,7 +1091,8 @@ describe("review of #496", () => {
 
   it("takes a page's verification away with the undone gesture that leaves it undecided, and says so", async () => {
     const removedProposal = mark(2, { x: 0.3, y: 0.3, state: "removed", priorState: "proposed", reasonCode: "duplicate" });
-    const first = view([mark(1, { state: "retained" }), removedProposal]);
+    const first = view([mark(1, { state: "retained" }), removedProposal], { summary: summary({ retained: 1, removed: 1,
+      pages: [pageFacts(7, { retained: 1, removed: 1 })] }) });
     const served = double(first);
     served.reader.readPage = vi.fn(async (input) => {
       const states = input.states ?? ["proposed", "to_attribute", "retained"];
@@ -1179,13 +1100,14 @@ describe("review of #496", () => {
       return { ...first, marks, total: marks.length, loaded: marks.length };
     }) as CountMarksReader["readPage"];
     render(show(served.reader));
-    const grid = await screen.findByTestId("reperes-liste");
-    fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(within(await screen.findByTestId("reperes-retires")).getByRole("button", { name: "Rétablir" }));
-    key(grid, "End");
-    key(grid, "r");
-    key(grid, "p");
-    expect(screen.getByTestId("reperes-session")).toHaveTextContent("3 modifications non enregistrées");
+    await screen.findByTestId("reperes-liste");
+    showFilter("Retirés");
+    fireEvent.click(within(await screen.findByTestId("reperes-retires")).getByRole("button", { name: /^Rétablir le repère retiré / }));
+    showFilter("À relire");
+    key(list(), "End");
+    key(list(), "r");
+    key(list(), "p");
+    expect(screen.getByTestId("reperes-session")).toHaveTextContent("3 gestes non enregistrés");
     // « Annuler ce geste » on the retain: the restored proposal is undecided again, the page's verification goes with it.
     fireEvent.click(within(screen.getByTestId("reperes-session")).getAllByRole("button", { name: "Annuler ce geste" })[1]!);
     expect(screen.getByTestId("reperes-avis")).toHaveTextContent("La déclaration de la page 7 vérifiée est retirée");
@@ -1241,11 +1163,11 @@ describe("review of #496", () => {
     // Page 7 shown but its sheet still drawing: nothing is centred yet (the last reading of #496).
     const drawing = frame({ page: 7, painted: false });
     shown.rerender(show(served.reader, { page: 7, frame: drawing, showPage }));
-    await screen.findByTestId("reperes-liste");
+    await screen.findByTestId("reperes-decompte");
     expect(drawing.bring).not.toHaveBeenCalled();
     // The sheet of page 7 drawn, the neighbour is centred on it.
     shown.rerender(show(served.reader, { page: 7, frame: frame7, showPage }));
-    await screen.findByTestId("reperes-liste");
+    await screen.findByTestId("reperes-decompte");
     expect(broughtTo(frame7.bring)).toEqual(expect.objectContaining({ around: { x: 0.501, y: 0.5 } }));
   });
 
@@ -1390,7 +1312,7 @@ describe("the layer", () => {
       { frame: frame({ scale: 2, frame: { width: 1000, height: 500 } }) });
     const layer = await screen.findByTestId("reperes-calque");
     expect(within(layer).getAllByTestId("repere").map((element) => element.getAttribute("data-mark"))).toEqual([id(1)]);
-    expect(screen.getByTestId("reperes-charges")).toHaveTextContent("Page 7 : 3 chargés sur 1500 au total");
+    expect(panel()).toHaveTextContent("1497 autres repères sur la page.");
     // Five lots read without asking, the rest on demand.
     expect(vi.mocked(served.reader.readPage).mock.calls.filter(([input]) => input.after)).toHaveLength(4);
     expect(screen.getByRole("button", { name: "Charger la suite" })).toBeInTheDocument();
@@ -1549,7 +1471,7 @@ describe("the marks' window against the end rail, from 64rem", () => {
     expect(grip).toHaveAttribute("aria-valuetext", `${grip.getAttribute("aria-valuenow")} pixels`);
     expect(Number(grip.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(Number(grip.getAttribute("aria-valuemin")));
     const session = within(panel).getByTestId("reperes-session");
-    expect(session).toHaveTextContent("1 modification non enregistrée");
+    expect(session).toHaveTextContent("1 geste non enregistré");
     expect(within(session).getByRole("button", { name: "Enregistrer (1)" })).toBeVisible();
     expect(within(session).getByRole("button", { name: "Abandonner" })).toBeVisible();
     // A double click gives it back its automatic height; the gesture still waits.

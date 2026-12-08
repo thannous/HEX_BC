@@ -147,12 +147,14 @@ describe("Correction d’un apport de plan au devis", () => {
       // « Repères du poste » is a tool of the plan's toolbar: its panel shows once the tool expands it.
       const marksTool = screen.getByRole("button", "Repères du poste", { exact: true });
       if (await marksTool.getAttribute("aria-expanded") !== "true") await marksTool.click();
-      const grid = screen.getByRole("grid", "Repères du poste sur la page");
+      // Every gesture of the window has its labelled button (a finger or a pen reaches it): the row selects the mark, the
+      // foot removes it and declares the page verified.
+      await expect(screen.getByRole("listbox", "Repères du poste sur la page")).toBeVisible();
       await detail.getByTestId("repere-ligne").first().click();
-      await grid.press("Delete");
+      await screen.getByRole("group", "Gestes sur le repère", { exact: true }).getByRole("button", "Retirer", { exact: true }).click();
       await screen.getByRole("dialog").getByRole("radio", "Légende ou détail").click();
       await screen.getByRole("dialog").getByRole("button", "Retirer le repère", { exact: true }).click();
-      await grid.press("p");
+      await screen.getByRole("button", "Page 2 vérifiée", { exact: true }).click();
       await screen.getByRole("button", "Enregistrer (2)").click();
       const expectQuantities = async (container: typeof detail) => {
         await expect(container.getByRole("group", "Déjà envoyé · V1", { exact: true })).toContainText("3 u · comptage vérifié");

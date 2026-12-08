@@ -1090,9 +1090,14 @@ describe("the counted marks of the item", () => {
     }));
     return revisions;
   };
+  /** One mark retained on the page, for any answer: the window lists it, and its page can be declared verified. */
+  const oneRetained = (viewer: string) => () => [{ markId: "d0000000-0000-4000-8000-000000000012", x: 0.3, y: 0.3, box: null,
+    origin: "manual", positionRevision: 0, createdBy: viewer, createdJobId: null, createdAt: "2026-11-22T09:00:00Z", movedBy: null,
+    movedAt: null, state: "retained", priorState: null, reasonCode: null, reasonText: null, decidedBy: viewer, decidedAt: null,
+    possibleDuplicates: [], others: [], proposals: [] }];
 
   it("keeps each item's line read again after a save of its marks, and the keyboard on the marks once « Enregistrer » goes", async () => {
-    const revisions = marksRoutes("c0000000-0000-4000-8000-000000000010");
+    const revisions = marksRoutes("c0000000-0000-4000-8000-000000000010", oneRetained("c0000000-0000-4000-8000-000000000010"));
     const { reader } = open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 2 }));
     // The database reopens the acceptance of an answer whose marks a save changed: its item, read again, is to decide.
     const original = reader.readLine;
@@ -1169,7 +1174,7 @@ describe("the counted marks of the item", () => {
   });
 
   it("shows and hides « Repères du poste » by its tool, the disclosure of that panel", async () => {
-    marksRoutes("c0000000-0000-4000-8000-000000000010");
+    marksRoutes("c0000000-0000-4000-8000-000000000010", oneRetained("c0000000-0000-4000-8000-000000000010"));
     open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 2 }));
     await settle();
     const tool = screen.getByRole("button", { name: "Repères du poste" });
@@ -1188,7 +1193,7 @@ describe("the counted marks of the item", () => {
   });
 
   it("declares a page verified only once its sheet is drawn, never while it is still drawing", async () => {
-    marksRoutes("c0000000-0000-4000-8000-000000000010");
+    marksRoutes("c0000000-0000-4000-8000-000000000010", oneRetained("c0000000-0000-4000-8000-000000000010"));
     heldRenders.add(attested(JOB_RDC, COPY_RDC));
     open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 2 }));
     await settle();

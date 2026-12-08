@@ -903,7 +903,8 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
     },
     dialog, panel, openDialog, closeDialog: () => setDialog(null),
     refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, cancelMode, answerQuestion, remove, removeLegendMarks, decide, reattribute,
-    verifyPage, withoutEntry, giveDistinct, save, discard, loadMore, showRemoved, dismissNotice: () => setNotice(""),
+    verifyPage, pageLeft: undecidedOn(draft, page), withoutEntry, giveDistinct, save, discard, loadMore, showRemoved,
+    dismissNotice: () => setNotice(""),
     start, screen, readAgain,
   };
   return <CountMarksContext.Provider value={value}>{children}</CountMarksContext.Provider>;

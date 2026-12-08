@@ -218,6 +218,13 @@ describe("what the screen shows of a page", () => {
       { id: keys(), markId: id(1), page: 7, state: "retained", reason: "duplicate", note: null }, keys()))).toMatchObject({ retained: 0 });
   });
 
+  it("counts the marks of a newer reading left to look at again, as the window's chip does", () => {
+    // Two marks of a newer reading (pending) and nothing else: the member retains one of them.
+    const draft = draftDecide(emptyCountMarkDraft(ANSWER, 1, keys()), { id: keys(), op: "retain", markId: id(1), page: 7,
+      state: "pending", restoredTo: "retained", word: null }, keys());
+    expect(draftCountPreview({ proposed: 0, toAttribute: 0, retained: 0, pending: 2 }, draft)).toEqual({ proposed: 1, retained: 1, changes: 1 });
+  });
+
   it("counts a gesture from the state its mark has now, once the marks were read again", () => {
     // Made on a proposed mark, which another member retained meanwhile: saving removes a retained mark.
     const draft = draftDecide(draftRemove(emptyCountMarkDraft(ANSWER, 1, keys()), { id: keys(), markId: id(1), page: 7,
@@ -281,6 +288,14 @@ describe("words", () => {
       .toBe("Ajouté à la main par Léa Fictive");
     expect(countMarkOriginLabel(mark(1, { movedBy: id(91) }), { [id(91)]: "Léa Fictive" }, VIEWER))
       .toBe("Proposé par l'analyse · Corrigé par Léa Fictive");
+  });
+
+  it("says which cited label a free proposal stands on", () => {
+    const label = { proposalId: id(70), answerId: id(71), jobId: id(72), observationId: id(73), generation: 1,
+      sourceKey: "label:2:o1:1", method: "label_text", methodVersion: "1", state: "proposed" as const, x: 0.2, y: 0.3, box: null,
+      rawCentre: null, rawBox: null, rawFrame: "visible_page_points", sourceRef: "texte:WC", subtype: null, diameterMm: null,
+      diameterSource: null, confidence: 0.9, publishedAt: "2026-12-08T10:00:00.000Z" };
+    expect(countMarkOriginLabel(mark(1, { proposals: [label] }), {}, VIEWER)).toBe("Proposé par l'analyse · Libellé « WC » cité par la lecture");
   });
 
   it("says what each event of the journal did, before and after, with its reason", () => {

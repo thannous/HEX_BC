@@ -320,16 +320,19 @@ export function retainedNeighbours(shown: readonly CountMarkShown[], point: Coun
 }
 
 /**
- * The count once the session is saved, as the screen expects it: the database gives the number that stands. A gesture
- * counts from the state its mark has now when the marks were read since it was made (`current`, the marks of the page
- * read last), else from the state it was made on; the next gestures on a mark from the state the previous one left.
+ * The count once the session is saved, as the screen expects it: the database gives the number that stands. `proposed`
+ * is what is left to look at again, as the window's chip counts it: proposed, to attribute and of a newer reading
+ * (pending). A gesture counts from the state its mark has now when the marks were read since it was made (`current`, the
+ * marks of the page read last), else from the state it was made on; the next gestures on a mark from the state the
+ * previous one left.
  */
-export function draftCountPreview(summary: Pick<TakeoffCountMarkSummary, "proposed" | "toAttribute" | "retained">,
-  draft: CountMarkDraft | null, current: ReadonlyMap<string, CountMarkShownState> = new Map()) {
-  const undecided = (state: CountMarkShownState | null) => state === "proposed" || state === "to_attribute" ? 1 : 0;
+export function draftCountPreview(summary: Pick<TakeoffCountMarkSummary, "proposed" | "toAttribute" | "retained">
+  & Partial<Pick<TakeoffCountMarkSummary, "pending">>,
+draft: CountMarkDraft | null, current: ReadonlyMap<string, CountMarkShownState> = new Map()) {
+  const undecided = (state: CountMarkShownState | null) => state === "proposed" || state === "to_attribute" || state === "pending" ? 1 : 0;
   const retained = (state: CountMarkShownState | null) => state === "retained" ? 1 : 0;
   const states = new Map(current);
-  let proposed = summary.proposed + summary.toAttribute;
+  let proposed = summary.proposed + summary.toAttribute + (summary.pending ?? 0);
   let kept = summary.retained;
   for (const entry of draft?.entries ?? []) {
     if (entry.gesture.op === "verify" || entry.gesture.op === "move") continue;
@@ -428,6 +431,11 @@ export function countMarkOriginLabel(mark: Pick<TakeoffCountMark, "origin" | "cr
     for (const source of sources) {
       if (source.method.startsWith("symbol_")) {
         parts.push(source.method === "symbol_vector" ? "Dessin vectoriel" : "Image du plan");
+        continue;
+      }
+      if (source.method === "label_text") {
+        const cited = source.sourceRef?.startsWith("texte:") ? source.sourceRef.slice(6) : null;
+        parts.push(cited ? `Libellé « ${cited} » cité par la lecture` : "Libellé cité par la lecture");
         continue;
       }
       const variant = source.sourceRef?.split(":")[0];

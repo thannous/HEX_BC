@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, typ
 
 import { countMarkOriginLabel } from "@/lib/takeoff/count-marks-view";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
+import { countMarkShapeClass, countMarkSignText } from "@/components/takeoff/count-marks/CountMarkSign";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import {
   COUNT_MARK_SHOWN_STATE_LABELS,
@@ -32,17 +33,10 @@ const DRAWN_AT_MOST = 2_000;
 /** A press that moved more than this, in pixels, was a pan, not a click. */
 const CLICK_SLOP = 4;
 
-const SIGNS: Record<CountMarkShown["state"], string> = {
-  proposed: "?", to_attribute: "!", retained: "✓", pending: "N", removed: "", withdrawn: "",
-};
-
 function markClass(mark: CountMarkShown, active: boolean, claimed: boolean) {
   return cn(
-    "pointer-events-auto absolute flex size-4 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center text-micro font-bold leading-none shadow-sm",
-    mark.state === "retained" && "rounded-full border-2 border-success bg-success text-success-foreground",
-    mark.state === "proposed" && "rounded-full border-2 border-dashed border-warning bg-paper/90 text-foreground",
-    mark.state === "to_attribute" && "rounded-tag border-2 border-dashed border-danger bg-paper/90 text-danger",
-    mark.state === "pending" && "rounded-full border-2 border-dotted border-primary bg-paper/90 text-primary",
+    "pointer-events-auto absolute size-4 -translate-x-1/2 -translate-y-1/2 cursor-pointer text-micro shadow-sm",
+    countMarkShapeClass(mark.state),
     claimed && "outline outline-2 outline-offset-1 outline-foreground-secondary",
     mark.unsaved && "ring-2 ring-primary ring-offset-1",
     active && "z-10 size-5 ring-2 ring-foreground ring-offset-2",
@@ -169,7 +163,7 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
               marks.select(mark.markId, { centre: false });
               layer.current?.focus({ preventScroll: true });
             }}>
-            {SIGNS[mark.state]}
+            {countMarkSignText(mark.state)}
           </span>
         );
       })}
