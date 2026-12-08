@@ -352,6 +352,7 @@ function SymbolExampleThumbnail({ example }: { example: SymbolExample }) {
 function CountSymbolSearchCommands({ state, source }: { state: SearchContext; source: Place }) {
   const marks = useCountMarks();
   const legendHint = useId();
+  const excludedHint = useId();
   const painted = marks?.planFrame?.painted && marks.planFrame.geometry && marks.planFrame.page === source.page;
   const example = state.selection.example;
   const excluding = state.selecting === "exclusion";
@@ -402,10 +403,12 @@ function CountSymbolSearchCommands({ state, source }: { state: SearchContext; so
       <Button size="xs" variant={excluding ? "primary" : "ghost"} aria-pressed={excluding}
         aria-label={excluding ? "Annuler l’exclusion" : "Exclure une zone de légende"}
         title={excluding ? "Annuler l’exclusion" : "Exclure une zone de légende"}
+        aria-describedby={!excluding && exclusions > 0 ? excludedHint : undefined}
         disabled={!painted || state.busy || exclusions >= 24} onClick={() => state.start("exclusion")}>
         <SquareX aria-hidden="true" className="mr-1 size-4" />{excluding ? "Annuler" : "Exclure"}
-        {!excluding && exclusions > 0 ? <span className="ml-1 rounded-full bg-surface-subtle px-1.5 text-micro tabular-nums">{exclusions}</span> : null}
+        {!excluding && exclusions > 0 ? <span aria-hidden="true" className="ml-1 rounded-full bg-surface-subtle px-1.5 text-micro tabular-nums">{exclusions}</span> : null}
       </Button>
+      {exclusions > 0 ? <span id={excludedHint} className="sr-only">{exclusions === 1 ? "1 zone exclue" : `${exclusions} zones exclues`}</span> : null}
       {onPage ? (
         <Button size="xs" variant="ghost" className="size-7 p-0 pointer-coarse:size-11" disabled={state.busy}
           aria-label="Effacer les zones de cette page" title="Effacer les zones exclues de cette page" onClick={state.clearExclusions}>
