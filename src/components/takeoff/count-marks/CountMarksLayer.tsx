@@ -109,7 +109,7 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
     const signs = new WeakMap<CountMarkShown, ReactElement>();
     const choose = (markId: string) => {
       if (pointing) return false;
-      select?.(markId, { centre: false });
+      select?.(markId, { centre: false, inspect: true });
       layer.current?.focus({ preventScroll: true });
       return true;
     };
