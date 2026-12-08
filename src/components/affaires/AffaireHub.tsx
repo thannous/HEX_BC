@@ -1150,6 +1150,9 @@ export function AffaireHub({
     writeRouterHistory("replace", url);
     requestAnimationFrame(() => document.getElementById("brief")?.scrollIntoView({ block: "start" }));
   };
+  const intakeAnalysis = !showImportFlow && !documents.open && intakeWorkspace && activeSection === "dossier"
+    ? <IntakeAnalysisLaunch workspace={intakeWorkspace} canManage={Boolean(intakeWorkspace.canManageDocuments && !isReadOnlyReview)} onReload={dossier.reload} />
+    : null;
   const openDocument = (documentId: string) => {
     const url = new URL(window.location.href);
     url.searchParams.set("intakeDocument", documentId);
@@ -1298,8 +1301,7 @@ export function AffaireHub({
           <p>{activeSection === "register" ? "Ajoutez les pièces et précisez le périmètre du dossier pour organiser les points à suivre." : "Le devis n’est pas encore chiffré. Préparez le dossier et ses lignes avant la validation et l’envoi."}</p>
           <Button className="mt-6" variant="outline" onClick={() => selectSection("dossier")}>Ouvrir le dossier</Button>
         </section> : null}
-        {!showImportFlow && !documents.open && intakeWorkspace && activeSection === "dossier" &&
-          <IntakeAnalysisLaunch workspace={intakeWorkspace} canManage={Boolean(intakeWorkspace.canManageDocuments && !isReadOnlyReview)} onReload={dossier.reload} />}
+        {(briefDraft || isFreshStartState || detailsOpen) && intakeAnalysis}
         {!showImportFlow && !isFreshStartState ? <div hidden={activeSection !== "dossier" || detailsOpen}>
           <AffaireDossierOverview
             workspace={intakeWorkspace}
@@ -1309,6 +1311,7 @@ export function AffaireHub({
             registerSummary={registerSummary}
             registerEntries={registerPage?.items ?? []}
             isReadOnly={isReadOnlyReview}
+            briefPreparation={detailsOpen ? null : intakeAnalysis}
             onOpenDocuments={openDocuments}
             onAddDocuments={addDocuments}
             onOpenDocument={openDocument}

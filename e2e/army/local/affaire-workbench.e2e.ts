@@ -74,8 +74,10 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(browser).toHaveURL(new RegExp(`${projectId}\\?view=dossier$`));
   const brief = screen.getByRole("region", "Brief affaire", { exact: true });
   await expect(brief).not.toBeVisible();
-  await screen.getByRole("button", "Revoir le brief", { exact: true }).click();
+  await screen.getByRole("button", "Consulter le brief", { exact: true }).click();
   await expect(brief).toBeVisible();
+  await expect(brief.getByRole("region", "Périmètre du brief", { exact: true })).toContainText("Ce que les pièces permettent d’identifier");
+  await expect(brief.getByRole("region", "Hypothèses", { exact: true })).toContainText("Ce qu’on retient provisoirement pour chiffrer");
   await expect(screen.getByRole("region", "Préparer le métré", { exact: true })).not.toBeVisible();
   // The brief is now an exclusive dossier surface. Its URL and visible state
   // must agree in both directions of the browser history, not only on reload.
@@ -90,7 +92,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await expect(brief).toBeVisible();
   await browser.forward();
   await expect(brief).not.toBeVisible();
-  await screen.getByRole("button", "Revoir le brief", { exact: true }).click();
+  await screen.getByRole("button", "Consulter le brief", { exact: true }).click();
   await navigation.getByRole("link", "Chiffrage", { exact: true }).click();
   await expect(screen.getByRole("heading", "Résumé financier", { exact: true })).toBeVisible();
   await expect(brief).not.toBeVisible();
@@ -106,7 +108,7 @@ test("affaire workbench separates dossier, pricing and review without losing dee
   await browser.setViewport({ width: 390, height: 844 });
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await navigation.getByRole("link", "Dossier", { exact: true }).click();
-  await expect(screen.getByRole("button", "Revoir le brief", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", "Consulter le brief", { exact: true })).toBeVisible();
   await expect.poll(() => browser.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect.poll(() => browser.evaluate(() => {
     const rail = document.querySelector(".affaire-workbench-nav");

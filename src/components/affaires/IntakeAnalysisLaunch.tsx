@@ -4,6 +4,7 @@ import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { useState, useTransition } from "react";
 import { ChevronRight } from "lucide-react";
 import { launchAffaireIntakeAnalysis } from "@/app/dashboard/affaires/_actions/intake";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import type { IntakeAiChoice } from "@/lib/affaires/intake-ai-settings";
 import { IntakeAiControls } from "./IntakeAiControls";
@@ -20,6 +21,7 @@ export function IntakeAnalysisLaunch({ workspace, canManage, onReload, placement
 }) {
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState("");
+  const { text: uiText } = useUiLanguage();
   const waiting = workspace.documents.filter(doc => dossierDocumentState(doc) === "awaiting_launch").length;
   const review = workspace.documents.filter(doc => dossierDocumentState(doc) === "review").length;
   const phase = waiting > 0 ? "classify" : "brief";
@@ -34,7 +36,7 @@ export function IntakeAnalysisLaunch({ workspace, canManage, onReload, placement
     : null;
   const visibleStatus = placement === "panel" || (placement === "toolbar" && workspace.launchRunning) ? status : null;
   const submitLabel = phase === "classify" ? "Classer les pièces"
-    : workspace.briefDraft ? "Actualiser le brief" : "Préparer le brief";
+    : workspace.briefDraft ? "Actualiser le brief" : uiText("Préparer le brief");
   const showActions = Boolean(visibleStatus || showLaunch || openBrief);
   const showLaunchNotices = placement !== "classification";
   if (!showActions && !message && !(showLaunchNotices && (workspace.launchConnectionUnavailable || workspace.launchBudgetNotice))) return null;

@@ -18,6 +18,7 @@ import type { AffaireHubMarginCardData, AffaireHubTimelineResult } from "@/lib/a
 import type { EstimateApprovalDecisionJournal } from "@/lib/estimates/approval-decision-journal";
 import type { AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
 import { plural } from "@/lib/text/plural";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 
 import { buildPilotageExceptions } from "./AffairePilotagePanel.logic";
 import { directionAlertPoint, SEVERITY_TAGS, useDirectionAlertFocus } from "./AffaireDirectionAlerts";
@@ -156,6 +157,7 @@ function useFinishedReadingSummary(reading: OverviewReading, described: boolean,
  */
 export function AffaireOverview(props: AffaireOverviewProps) {
   const { projectId, intakeWorkspace, currentVersion, registerSummary, onSelectSection } = props;
+  const { text: uiText } = useUiLanguage();
   // An analysis that starts, progresses or ends while the overview is open moves its steps without a navigation.
   const takeoffZone = useAffaireTakeoffZoneRead({ projectId, initialData: props.takeoffZone,
     enabled: props.takeoffOnView !== undefined, hold: props.takeoffOnView === false }).shown;
@@ -182,24 +184,34 @@ export function AffaireOverview(props: AffaireOverviewProps) {
   useEffect(() => { if (focusAlertsRequest > 0) onTabChange("avancement"); }, [focusAlertsRequest, onTabChange]);
   const submission = props.section === "submission";
   useDirectionAlertFocus(props.tab === "avancement" && !submission ? props.directionAlerts ?? [] : [], focusAlertsRequest);
-  const listed = registerPoints(projectId, props.registerEntries);
+  const missingCategories = intakeWorkspace?.missingPieces ?? [];
+  const listed = registerPoints(projectId, props.registerEntries, missingCategories);
+  const critical = registerSummary?.criticalOpenCount ?? 0;
+  const criticalCategoryMissing = missingCategories.some((piece) => piece.severity === "critical");
   const hidden = new Set(props.hiddenExceptionIds ?? []);
   const exceptions = buildPilotageExceptions({ ...props, allowSurfaceActions: Boolean(props.onOpenSurface) })
-    .filter((item) => /^(missing|register|takeoff|dpgf)/.test(item.id))
-    .filter((item) => item.id !== "missing-pieces" || (registerSummary?.criticalOpenCount ?? 0) === 0)
+    .filter((item) => /^(register|takeoff|dpgf)/.test(item.id))
     // A register summary gives way to its points once they are all listed one by one, never before.
     .filter((item) => !registerSummaryListed(item.id, registerSummary, listed))
     // The hub hides the plan launch its dominant action outranks or already carries (getAffaireHubHiddenPilotageExceptionIds).
     .filter((item) => !(/^(takeoff|dpgf)/.test(item.id) && hidden.has(item.id)));
   const points: NumberedItem[] = [
     ...listed.items,
+    ...(missingCategories.length > 0 && props.onOpenSurface && !listed.hasOpenMissingPiece && critical === 0 ? [{
+      id: "missing-pieces",
+      title: uiText("Pièces complémentaires"),
+      sentence: criticalCategoryMissing
+        ? uiText("Le dossier reste incomplet sur des pièces critiques.")
+        : uiText("Le dossier peut avancer, mais certaines pièces restent utiles pour fiabiliser la suite."),
+      tag: SEVERITY_TAGS[criticalCategoryMissing ? "critical" : "info"],
+      action: <JourneyAction action={{ kind: "surface", label: uiText("Ajouter d’autres pièces"), surfaceId: "intake-upload" }} onOpenSurface={props.onOpenSurface} />,
+    }] : []),
     ...exceptions.map((item) => ({
       id: item.id, title: item.title, sentence: item.summary, tag: SEVERITY_TAGS[item.severity],
       action: <JourneyAction action={item.action} onOpenSurface={props.onOpenSurface} />,
     })),
     ...(props.directionAlerts ?? []).map((alert) => directionAlertPoint(alert, alertDecision)),
   ];
-  const critical = registerSummary?.criticalOpenCount ?? 0;
   const moreRegisterPoints = Math.max(registerSummary?.openQuestionsCount ?? 0, listed.openCount) - listed.items.length;
 
   const stepRows: Step[] = steps.map((step, index) => {

@@ -168,6 +168,39 @@ describe("the affaire's overview, from the plan to the price", () => {
 });
 
 describe("the points to handle", () => {
+  const workspaceWithUndetectedCategories: NonNullable<AffaireOverviewProps["intakeWorkspace"]> = {
+    documents: [PLAN],
+    briefDraft: null,
+    missingPieces: [
+      { code: "missing_dpgf", label: "DPGF manquant", severity: "warning" },
+      { code: "missing_cctp", label: "CCTP non détecté", severity: "warning" },
+      { code: "missing_bpu_dqe", label: "BPU / DQE non détecté", severity: "warning" },
+    ],
+  };
+
+  it("offers to add other pieces even after the undetected categories are synced to the register", async () => {
+    const onOpenSurface = vi.fn();
+    const categories = workspaceWithUndetectedCategories.missingPieces;
+    render(<AffaireOverview {...overviewProps({ intakeWorkspace: workspaceWithUndetectedCategories, onOpenSurface,
+      registerSummary: { ...REGISTER, criticalOpenCount: 0, clarifyWithClientCount: 0, openMissingPieceCount: categories.length },
+      registerEntries: categories.map(({ code, label }) => entry({ id: code, code, text: label, kind: "missing_piece", originKind: "system" })),
+    })} />);
+    const card = within(screen.getByRole("region", { name: "Points à traiter" }));
+    expect(card.queryByText(/Ajouter \d+ pièces? manquantes?/)).not.toBeInTheDocument();
+    expect(card.queryByText("CCTP non détecté")).not.toBeInTheDocument();
+    await userEvent.click(card.getByRole("button", { name: "Ajouter d’autres pièces" }));
+    expect(onOpenSurface).toHaveBeenCalledWith("intake-upload");
+  });
+
+  it("shows a named missing piece from the register without the generic prompt", () => {
+    const missingPiece = entry({ id: "missing-detail-book", kind: "missing_piece", text: "Ajouter le carnet de détails" });
+    render(<AffaireOverview {...overviewProps({ intakeWorkspace: workspaceWithUndetectedCategories,
+      registerEntries: [missingPiece], onOpenSurface: vi.fn() })} />);
+    const card = within(screen.getByRole("region", { name: "Points à traiter" }));
+    expect(card.getByText("Ajouter le carnet de détails")).toBeVisible();
+    expect(card.queryByRole("button", { name: "Ajouter d’autres pièces" })).not.toBeInTheDocument();
+  });
+
   it("lists the register's open points one by one, the blocking first, counted as the affaire's column counts them", () => {
     render(<AffaireOverview {...overviewProps({ registerSummary: REGISTER, registerEntries: ENTRIES })} />);
     const card = screen.getByRole("region", { name: "Points à traiter" });

@@ -13,7 +13,7 @@ import { RegisterCard, RegisterCardNote, RegisterTableScroll } from "@/component
 import { registerColumnTells } from "@/components/ui/register-columns";
 import { StackedBar, StackedBarSwatch } from "@/components/ui/stacked-bar";
 import { StateSign } from "@/components/ui/state-sign";
-import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS } from "@/lib/affaires/intake";
+import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, type AffaireIntakeWorkspaceMissingPiece } from "@/lib/affaires/intake";
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import {
   AFFAIRE_REGISTER_KIND_LABELS, buildAffaireRegisterHubHref, type AffaireRegisterEntry, type AffaireRegisterSummary,
@@ -118,8 +118,14 @@ const entryRank = (entry: AffaireRegisterEntry) =>
   entry.severity === "critical" ? 0 : entry.status === "clarify_with_client" || entry.severity === "warning" ? 1 : 2;
 
 /** The register's open points, the blocking ones first: each its own item, with its source and its place in the register. */
-export function registerPoints(projectId: string, entries: readonly AffaireRegisterEntry[]) {
+export function registerPoints(projectId: string, entries: readonly AffaireRegisterEntry[], missingCategories: readonly AffaireIntakeWorkspaceMissingPiece[]) {
+  const detectedLabels = new Map(missingCategories.map(({ code, label }) => [code, label]));
   const open = entries.filter((entry) => entry.status === "open" || entry.status === "clarify_with_client")
+    // The intake also syncs undetected categories to the register. Keep explicitly reviewed points in the overview.
+    .filter((entry) => !(entry.kind === "missing_piece" && entry.originKind === "system" && entry.status === "open"
+      && entry.severity !== "critical" && !entry.severityDecision && !entry.followUp
+      && !entry.continuationDecision && !entry.clientClarificationRequest && !entry.revalidationRequest
+      && entry.code && detectedLabels.get(entry.code) === entry.text))
     .sort((left, right) => entryRank(left) - entryRank(right));
   const shown = open.slice(0, VISIBLE_POINTS);
   const items: NumberedItem[] = shown.map((entry) => {
@@ -141,6 +147,7 @@ export function registerPoints(projectId: string, entries: readonly AffaireRegis
   });
   return {
     items, openCount: open.length,
+    hasOpenMissingPiece: open.some((entry) => entry.kind === "missing_piece"),
     /** The listed points by what the register's summaries count: its critical open points, its client clarifications. */
     listedCounts: {
       critical: shown.filter((entry) => entry.status === "open" && entry.severity === "critical").length,
