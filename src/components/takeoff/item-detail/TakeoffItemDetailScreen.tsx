@@ -304,6 +304,12 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
     const href = itemDetailHref(projectId, address, query);
     return analysis ? `${takeoffReviewHref({ projectId, jobId: analysis.jobId })}${href.slice(href.indexOf("?"))}` : href;
   }
+  // A review's « Changer de plan »: the item read over the whole affaire (its every plan), and another page pushed, so
+  // that the browser's way back returns to the plan left.
+  const otherPlans = useMemo(() => analysis ? {
+    read: itemTableDetailSource(projectId, readItemTableAddress(new URLSearchParams(), ITEM_TABLE_PARAM_PREFIX)).readLine,
+    open: (href: string) => router.push(href),
+  } : undefined, [analysis, projectId, router]);
 
   const [refusal, setRefusal] = useState<unknown>(null);
   const withdrawOnRefusal = useCallback((caught: unknown) => {
@@ -531,7 +537,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
         inlineEntry={active?.inline ? { key: active.key, panel: entryPanel } : undefined}
         onScopeApplied={(done) => setNotice({ tone: "success", text: done })}
         analysis={analysis} hrefForAddress={analysis ? reviewHref : undefined} reviewFindings={reviewFindings} reviewFindingsCount={reviewFindingsCount}
-        openNonFound={openNonFound}
+        openNonFound={openNonFound} otherPlans={otherPlans}
         reviewAction={analysis ? <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}
           projectId={projectId} viewerKey={viewerKey} onRefused={withdrawOnRefusal} /> : undefined} />
       {active?.gesture === "accept_measured" && active.line.quantityOptions ? (

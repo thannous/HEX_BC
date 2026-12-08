@@ -874,6 +874,48 @@ a.tab {
   color: inherit;
 }
 
+/* WorkspaceTabs `after`: a control about the tabs, inside their strip after the last one. It stretches to a tab's
+   height and is drawn like an unselected tab; a coarse pointer gets it as wide as a tool. */
+.tabsAfter {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  margin-inline-start: var(--space-1);
+}
+
+.tabsAfter > :is(button, a) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: var(--space-6);
+  padding-inline: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.tabsAfter > :is(button, a):is(:hover, [data-open]) {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.tabsAfter > :is(button, a):focus-visible {
+  outline-offset: -2px;
+}
+
+.tabsAfter svg {
+  inline-size: var(--space-4);
+  block-size: var(--space-4);
+}
+
+@media (pointer: coarse) {
+  .tabsAfter > :is(button, a) {
+    min-inline-size: var(--workspace-tool-size-coarse);
+  }
+}
+
 /* ---------- toolbar ---------- */
 
 .toolbar {
@@ -1369,6 +1411,7 @@ a.tab {
   .panelToggle,
   .planOnlyToggle,
   .tabItem,
+  .tabsAfter > :is(button, a),
   .windowClose,
   .tool,
   .toolAction,
