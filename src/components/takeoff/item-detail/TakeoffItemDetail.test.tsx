@@ -1798,6 +1798,51 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     wide();
   });
 
+  // Written with the fix: the list and the tools' panels changed column at 64rem (start under it, end from it) and were
+  // mounted again each time the workspace crossed it (the app's side panel opened on a laptop, a tablet turned): what a
+  // member had sorted, selected or typed there was lost.
+  it("keeps every panel of the detail, the same elements, as the workspace crosses 64rem and back", async () => {
+    const width = { current: 1440 };
+    const observers: Array<() => void> = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { observers.push(callback); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    const measure = HTMLElement.prototype.getBoundingClientRect;
+    const spy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-workspace") ? new DOMRect(0, 0, width.current, 800) : measure.call(this);
+    });
+    const resize = (next: number) => {
+      width.current = next;
+      act(() => observers.forEach((notify) => notify()));
+    };
+    try {
+      open(address({}));
+      await settle();
+      // The panels the side slots hold, by their name: what each slot lays out (a panel the frame keeps is in a box of
+      // its own, which lays out as nothing), its column's separator aside.
+      const panels = (side?: "start" | "end") => new Map((side ? [side] : ["start", "end"]).flatMap((name) => [
+        ...document.querySelectorAll<HTMLElement>(`[data-workspace-slot="${name}"] > :not([data-workspace-kept], [role="separator"]),
+          [data-workspace-slot="${name}"] > [data-workspace-kept] > *`)])
+        .map((part) => [part.querySelector("h2, h3")?.textContent ?? part.getAttribute("aria-label") ?? part.id, part]));
+      const before = panels();
+      expect([...before.keys()]).toEqual(expect.arrayContaining(["Liste des postes", "Poste sélectionné", "Repères du poste", "Calques du plan"]));
+      for (const next of [600, 1440, 600]) {
+        resize(next);
+        await settle();
+        // Under 64rem the list is a sheet of the start column; from 64rem a window of the end one.
+        expect(panels(next < 1024 ? "start" : "end").has("Liste des postes")).toBe(true);
+        const now = panels();
+        expect([...now.keys()].sort()).toEqual([...before.keys()].sort());
+        for (const [name, element] of before) expect(now.get(name), name).toBe(element);
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   // Written with the fix (review of the redrawn detail): « Cadre de cette analyse » had moved into the « Poste sélectionné » panel,
   // which a review does not show for an item its analysis did not find; on main the frame was read under any item.
   // Codex's review of #1097: in the whole affaire, « Valider » accepts the poste's answers on every plan, while the
