@@ -10,7 +10,8 @@ import styles from "./workspace.module.css";
  *   child stays whole); a button or a link with this class gets the hover;
  * - `rowSelected`: the selected row, on sand;
  * - `tick`: a 12 × 3 px colour mark that reads `--tick-color` (style={{ "--tick-color": "var(--brand-blue)" }});
- * - `windowHeader`: the heading row of a window drawn outside WorkspacePanel: its `h2` title, then WorkspaceWindowClose.
+ * - `windowHeader`: the heading row of a window drawn outside WorkspacePanel: its `h2` title, then WorkspaceWindowClose;
+ * - `windowLocked`: under that row, why the window is held as it is, as a locked WorkspacePanel says it.
  */
 export const workspaceContent: {
   body: string;
@@ -21,6 +22,7 @@ export const workspaceContent: {
   rowSelected: string;
   tick: string;
   windowHeader: string;
+  windowLocked: string;
 } = {
   body: styles.contentBody,
   flush: styles.contentBodyFlush,
@@ -30,4 +32,5 @@ export const workspaceContent: {
   rowSelected: styles.contentRowSelected,
   tick: styles.contentTick,
   windowHeader: styles.windowHeader,
+  windowLocked: styles.windowLocked,
 };

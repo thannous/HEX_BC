@@ -555,7 +555,8 @@
 }
 
 /* Why a locked panel stays as it is: one muted line under the heading, whole, wrapping. */
-.panelLocked {
+.panelLocked,
+.windowLocked {
   flex: none;
   margin: 0;
   /* Aligned with the title in its toggle. */
@@ -1324,6 +1325,11 @@ a.tab {
   gap: var(--space-1);
   padding: var(--space-1);
   border-block-end: var(--border-width-thin) solid var(--border-subtle);
+}
+
+/* Why a held window stays open: the locked panel's line, under the heading row. */
+.windowLocked {
+  padding-block-start: var(--space-2);
 }
 
 .windowHeader > :is(h2, h3) {

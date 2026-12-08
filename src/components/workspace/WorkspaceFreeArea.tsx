@@ -14,8 +14,11 @@ const SLOT = "data-workspace-slot";
 
 function slotBox(root: Element | null, name: string): DOMRect | null {
   const slot = root?.querySelector<HTMLElement>(`[${SLOT}="${name}"]`);
-  // An empty slot covers nothing, nor one « Plan seul » hides, nor a column whose windows are all closed.
-  if (!slot || slot.childElementCount === 0 || [...slot.children].every((part) => (part as HTMLElement).hidden)) return null;
+  // An empty slot covers nothing, nor one « Plan seul » hides.
+  if (!slot || slot.childElementCount === 0) return null;
+  // In a frame that shows rails, a column whose windows are all closed covers nothing either (a closed window leaves no
+  // trace). Without rails the rule is not asked: a hidden child says nothing of its slot there.
+  if (root?.querySelector("[data-workspace-rails]") && [...slot.children].every((part) => (part as HTMLElement).hidden)) return null;
   const box = slot.getBoundingClientRect();
   return box.width > 0 && box.height > 0 ? box : null;
 }

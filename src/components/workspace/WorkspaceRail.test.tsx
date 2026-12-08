@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ClipboardList, Hand, ListChecks, Maximize, PenLine } from "lucide-react";
 import * as React from "react";
@@ -75,7 +75,10 @@ function narrowFrame() {
   });
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("Workspace without rails", () => {
   it("keeps its frame as it was: no frame around the overlay, folding headings, « Plan seul » beside the toolbar", () => {
@@ -224,5 +227,76 @@ describe("Workspace with rails, under 64rem", () => {
     expect(screen.queryByRole("button", { name: /^Fermer / })).toBeNull();
     expect(screen.getByRole("region", { name: "Postes" }).parentElement).toBe(slot("start"));
     expect(screen.getByRole("button", { name: "Plan seul" }).closest("[data-workspace-corner]")).not.toBeNull();
+  });
+});
+
+// Written with the fix (review of the rails): a frame hidden for a while measures a width of 0, and told the screen
+// « wide » each time, so a screen under 64rem drew its rails and windows while nobody looked, then came back changed.
+describe("Workspace, the width it tells the screen", () => {
+  function resizes() {
+    const observers: Array<() => void> = [];
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: () => void) { observers.push(callback); }
+      observe() {}
+      disconnect() {}
+    });
+    return () => act(() => observers.forEach((notify) => notify()));
+  }
+  const frameWidth = (width: number) => {
+    const measure = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-workspace") ? new DOMRect(0, 0, width, 900) : measure.call(this);
+    });
+  };
+
+  it("says nothing of a frame hidden after a first measure: the screen keeps the layout it had", () => {
+    const resized = resizes();
+    frameWidth(800);
+    const onNarrow = vi.fn();
+    render(<Screen onNarrow={onNarrow} />);
+    expect(onNarrow.mock.calls).toEqual([[true]]);
+    // Hidden (a tab of the page, a parent folded): no width to read.
+    vi.restoreAllMocks();
+    frameWidth(0);
+    resized();
+    expect(onNarrow.mock.calls).toEqual([[true]]);
+    expect(document.querySelector("[data-workspace]")).toHaveAttribute("data-workspace-narrow");
+    expect(screen.queryByRole("toolbar", { name: "Fenêtres" })).toBeNull();
+    // Shown again, wider: told then.
+    vi.restoreAllMocks();
+    frameWidth(1440);
+    resized();
+    expect(onNarrow.mock.calls).toEqual([[true], [false]]);
+    expect(rail("Fenêtres")).toBeVisible();
+    // And hidden again from the wide layout: nothing said either.
+    vi.restoreAllMocks();
+    frameWidth(0);
+    resized();
+    expect(onNarrow.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("tells a frame never measured the wide default, once", () => {
+    const resized = resizes();
+    const onNarrow = vi.fn();
+    render(<Screen onNarrow={onNarrow} />);
+    resized();
+    expect(onNarrow.mock.calls).toEqual([[false]]);
+  });
+});
+
+describe("WorkspaceRailWindow held as it is", () => {
+  it("stays reachable, announced disabled and described by the reason, and does not toggle", () => {
+    const onToggle = vi.fn();
+    render(
+      <Workspace canvasLabel="Plan" canvas={<div />} end={<WorkspacePanel id="fenetre-reperes" title="Repères"><p>3 repères</p></WorkspacePanel>}
+        endRail={<WorkspaceRail label="Fenêtres"><WorkspaceRailWindow label="Repères" icon={<ListChecks />} open controls="fenetre-reperes"
+          onToggle={onToggle} detail="3 repères" locked="Indisponible pendant le pointage." /></WorkspaceRail>} />,
+    );
+    const button = windowButton("Repères");
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAccessibleDescription("3 repères Indisponible pendant le pointage.");
+    fireEvent.click(button);
+    expect(onToggle).not.toHaveBeenCalled();
   });
 });

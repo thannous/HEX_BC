@@ -3,6 +3,7 @@
 import { itemDpgfProposal, sameItemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
 
 import useSWR from "swr";
+import useSWRImmutable from "swr/immutable";
 import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import { EntryScopeActions } from "@/components/takeoff/item-table/EntryScopeActions";
 import { MeasureRetention } from "./MeasureRetention";
@@ -106,6 +107,7 @@ import styles from "./item-detail.module.css";
  */
 
 const NO_OBSERVATIONS: readonly ItemDetailObservation[] = [];
+const NO_ROOM_JOBS: ReadonlySet<string> = new Set();
 
 /** A gesture asked on what the detail shows (`key`: the item and the reading shown when it was asked). */
 export type ItemDetailGestureRequest = {
@@ -192,8 +194,9 @@ const identities = { next: 0 };
 const DETAIL_PANELS = ["postes", "poste", "findings", "cadre", "apport"] as const;
 // Under 64rem, columns and sheets as before: the list open, what frames the review folded, the rest as the frame folds it.
 const NARROW_PANELS = { postes: true, findings: false, cadre: false } as const;
-// From 64rem, windows against the end rail: the post alone at first, the others one press away.
-const WINDOW_PANELS = { postes: false, poste: true, findings: false, cadre: false, apport: false } as const;
+// From 64rem, windows against the end rail: the post at first, and the quote's contribution where the plan has one (the
+// only place to act on a plan already sent); the others one press away.
+const WINDOW_PANELS = { postes: false, poste: true, findings: false, cadre: false, apport: true } as const;
 /** The windows' ids in the page, which their rail buttons name. */
 const WINDOW_IDS = { postes: "poste-detail-fenetre-postes", poste: "poste-detail-fenetre-poste", findings: "poste-detail-fenetre-ouvrages",
   cadre: "poste-detail-fenetre-cadre", apport: "poste-detail-fenetre-apport" } as const;
@@ -263,6 +266,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // Whether the workspace is narrower than 64rem (the frame says, as it lays itself out): from 64rem the tools are in
   // the start rail and every panel is a window against the end rail; under it, nothing changes.
   const [narrow, setNarrow] = useState(false);
+  // The jobs whose vector pages the room shortcut asked for during the visit (see `roomJob`).
+  const [roomJobs, setRoomJobs] = useState<ReadonlySet<string>>(NO_ROOM_JOBS);
   const panels = useWorkspacePanels(DETAIL_PANELS, narrow ? NARROW_PANELS : WINDOW_PANELS);
   const screen = useRef<HTMLDivElement>(null);
   const setPanel = panels.set;
@@ -677,14 +682,18 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     } else if (action.kind === "back") back();
     else gesture(action.gesture, action.initial);
   };
-  // The same keys read on the document from 64rem (ItemDetailKeys), where the list may be closed.
+  // The same keys read on the document from 64rem (ItemDetailKeys), where the list may be closed; never Échap, which
+  // leaves the screen from the list or from « Poste » alone. A decision key read there decides on the item the member
+  // has under the eyes: with « Poste » closed, the first press opens it and decides nothing, the next one decides.
   const onKeyAction = (action: ItemDetailKeyAction) => {
     if (action.kind === "move") void move(action.step);
     else if (action.kind === "evidence") {
       panels.set("poste", true);
       setFocusEvidence(true);
-    } else if (action.kind === "back") back();
-    else gesture(action.gesture, action.initial);
+    } else if (action.kind === "gesture") {
+      if (panels.open.poste) gesture(action.gesture, action.initial);
+      else panels.set("poste", true);
+    }
   };
   const shownItemId = line?.itemId;
   useEffect(() => {
@@ -857,15 +866,23 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // « Mesurer une pièce dans l’atelier » (from 64rem, the detail only): the workshop on the reading and the page shown,
   // its room tool armed on arrival. Offered where the workshop can open on this proof (the current reading's answer saw
   // the page, the item is in the list the workshop reads) and its sheet takes a room there, which the reading's vector
-  // pages say: read once per reading, when the rest allows the shortcut.
+  // pages say.
   const roomProof = !narrow && !analysis && !blocked && !hideItem && canReview && address.marksRevision === undefined && position
     && choice.kind === "reading" && choice.current && answer && view?.document.kind === "attested" && view.plan.planFileId
     && view.reading?.answer?.answerId === answer.answerId
     ? answer.observations.filter((observation) => observation.page === opening.page) : [];
-  const roomJob = roomProof.length > 0 && answer ? answer.jobId : null;
-  const roomPages = useSWR(roomJob ? ["poste-room-tool", viewerKey, roomJob] : null, () => fetchRoomToolPages(roomJob!),
-    { shouldRetryOnError: false, revalidateOnFocus: false });
-  const roomHref = roomJob && answer && position && roomToolOffered(roomPages.data, view?.plan.planFileId, opening.page)
+  // The vector pages are a whole reading's, and heavy: one read per reader and per job, for the visit. A job is asked
+  // for the first time the shortcut could show on it (never for a plan the detail draws without them otherwise); from
+  // then on its key is the reader's and the job's alone, apart from what shows the shortcut: an item of the job without
+  // an observation on the page, another page or a width that changes never take the key back, nor ask again. Immutable
+  // (no read again on a key that comes back, on focus or on reconnection), and a failure is an answer like another (no
+  // pages, so no shortcut): never tried again.
+  const currentJob = !analysis && canReview && answer ? answer.jobId : null;
+  if (currentJob && roomProof.length > 0 && !roomJobs.has(currentJob)) setRoomJobs(new Set([...roomJobs, currentJob]));
+  const roomJob = currentJob && (roomJobs.has(currentJob) || roomProof.length > 0) ? currentJob : null;
+  const roomPages = useSWRImmutable(roomJob ? ["poste-room-tool", viewerKey, readerIdentity(reader), roomJob] : null,
+    () => fetchRoomToolPages(roomJob!).catch(() => null), { shouldRetryOnError: false });
+  const roomHref = roomProof.length > 0 && answer && position && roomToolOffered(roomPages.data ?? undefined, view?.plan.planFileId, opening.page)
     ? atelierRoomToolHref(projectId, { itemId, answerId: answer.answerId, page: opening.page,
       hasVectorReference: roomProof.some(({ vectorItemId }) => vectorItemId) },
     itemTableReturnHref(projectId, tableQuery, { itemId, offset: itemTablePageOffset(position.index, context?.page.limit ?? 0) }).split("?")[1] ?? "")

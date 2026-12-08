@@ -174,7 +174,7 @@ test("POSTE-PORTEE06 le retrait confirmé du dernier apport libère le rattachem
   await f.send();
   await f.open("?postePlan=" + f.seeded.plans[0].fileId);
   await ui.screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click();
-  // « Apport au devis » is a window of the rail at the right, closed at first from 64rem.
+  // « Apport au devis » is a window of the rail at the right from 64rem, open at first: opened here only if it is closed.
   const contribution = ui.screen.getByRole("button", "Apport au devis", { exact: true });
   if (await contribution.getAttribute("aria-expanded") !== "true") await contribution.click();
   await ui.screen.getByText("Retirer cet apport du devis", { exact: true }).click();

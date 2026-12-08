@@ -231,7 +231,7 @@ function usePlanTools(plan: ItemDetailPlan) {
 }
 
 // The keys that move or lead somewhere: a button, a bar, a list, a grid keep theirs; they act from the page or the plan.
-const MOVING_KEYS = new Set(["ArrowUp", "ArrowDown", "Enter", "Escape"]);
+const MOVING_KEYS = new Set(["ArrowUp", "ArrowDown", "Enter"]);
 // What acts on Enter or holds the focus for its own keys, inside the plan's region (a note's button, a link).
 const ACTS_ITSELF = "button, a[href], summary, [role=button], [role=link]";
 // Composite widgets: their letters are theirs (a list's first-letter search, a grid's own gestures).
@@ -240,11 +240,13 @@ const TAKES_LETTERS = "[role=listbox], [role=grid], [role=tree], [role=menu], [r
 /**
  * The keys of the list of items, from 64rem, where the list is a window that may be closed: read on the document, so
  * they move and decide whether « Postes » is open or not. The same keys and the same actions as the list's own
- * (itemDetailKeyAction), which keeps handling them while it holds the focus. Under bareKeyMayDecide: never from a
- * field, a dialog, the top strip or the assistant. V, E, I, F2 and the digits act from the work, except from a widget
- * that takes letters; ↑ ↓, Entrée and Échap only from the page or the plan itself, so a rail keeps its arrows, a button
- * its Entrée and a window its Échap, and never while a tool of the plan is armed (they are the tool's then). Under 64rem
- * the list holds the keys, as before. It renders nothing.
+ * (itemDetailKeyAction), which keeps handling them while it holds the focus, but Échap: it leaves the screen from the
+ * list alone (and from « Poste »), never from the page, the plan or the marks' layer. Under bareKeyMayDecide: never from
+ * a field, a dialog, the top strip or the assistant. V, E, I, F2 and the digits act from the work, except from a widget
+ * that takes letters; ↑ ↓ and Entrée only from the page or the plan itself, so a rail keeps its arrows and a button its
+ * Entrée. None while a tool of the plan is armed: the keys are the tool's then, and a decision would land on an item
+ * the member is not looking at. A decision is the screen's to take or to hold (`onAction`): it decides only with
+ * « Poste » open, the item under the member's eyes. Under 64rem the list holds the keys, as before. It renders nothing.
  */
 export function ItemDetailKeys({ plan, on, root, onAction }: {
   plan: ItemDetailPlan;
@@ -257,10 +259,9 @@ export function ItemDetailKeys({ plan, on, root, onAction }: {
   const { armed } = usePlanTools(plan);
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     const screen = root.current;
-    if (!bareKeyMayDecide(event, screen) || isItemDetailFieldTarget(event.target)) return;
+    if (armed || event.key === "Escape" || !bareKeyMayDecide(event, screen) || isItemDetailFieldTarget(event.target)) return;
     const target = event.target instanceof Element ? event.target : null;
     if (MOVING_KEYS.has(event.key)) {
-      if (armed) return;
       const region = screen?.querySelector(PLAN_REGION) ?? null;
       const fromPlan = Boolean(target && region?.contains(target) && (target === region || !target.closest(ACTS_ITSELF)));
       const fromPage = target === null || target === screen || !screen?.contains(target);

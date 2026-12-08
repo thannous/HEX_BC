@@ -448,9 +448,10 @@ function useLayoutWidths(rootRef: React.RefObject<HTMLDivElement | null>, onNarr
     };
     const measure = () => {
       const width = root.getBoundingClientRect().width;
-      // Not laid out (hidden, or no layout engine): keep the wide default.
+      // Not laid out (hidden, or no layout engine): the wide default for a frame never measured; one measured before
+      // (a frame hidden for a while) says nothing, and the screen keeps the layout it had.
       if (width === 0) {
-        say(false);
+        if (told === null) say(false);
         return;
       }
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;

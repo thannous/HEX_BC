@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // The start rail of the detail (from 64rem): « Déplacer le plan » as the screen's neutral mode, and the ways out of the
@@ -18,8 +19,9 @@ vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: str
 import { CountMarksContext, type CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
 import { HandMeasuresContext, type HandMeasuresContextValue } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import type { ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
-import { ItemDetailPlanRail } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
+import { ItemDetailKeys, ItemDetailPlanRail } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
 import { Workspace } from "@/components/workspace";
+import type { ItemDetailKeyAction } from "@/lib/takeoff/item-detail-keys";
 
 type Tools = {
   hand?: Partial<Pick<HandMeasuresContextValue, "tool" | "scaleFirst">>;
@@ -28,6 +30,20 @@ type Tools = {
   symbols?: boolean;
 };
 
+/** The detail's frame as the screen lays it: the keys read on the document, the plan with the marks' layer, the rail. */
+function Frame({ plan, links, onAction }: { plan: ItemDetailPlan; links: { surfaceHref?: string; roomHref?: string };
+  onAction: (action: ItemDetailKeyAction) => void }) {
+  const root = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={root}>
+      <ItemDetailKeys plan={plan} on root={root} onAction={onAction} />
+      {/* The marks' layer keeps the focus while a mark is pointed; a letter is none of its keys, and reaches the page. */}
+      <Workspace canvasLabel="Plan du poste" canvas={<div role="group" tabIndex={0} aria-label="Repères du plan" />}
+        startRail={<ItemDetailPlanRail plan={plan} surfaceHref={links.surfaceHref ?? null} roomHref={links.roomHref} shown />} />
+    </div>
+  );
+}
+
 function open({ hand, marks = "idle", selecting = false, symbols = false }: Tools = {}, links: { surfaceHref?: string; roomHref?: string } = {}) {
   const setTool = vi.fn();
   const cancelMode = vi.fn();
@@ -35,8 +51,9 @@ function open({ hand, marks = "idle", selecting = false, symbols = false }: Tool
   const cancel = vi.fn();
   const toggle = vi.fn();
   const save = vi.fn();
+  const onAction = vi.fn<(action: ItemDetailKeyAction) => void>();
   search.current = { selecting, cancel };
-  const handValue = { status: "ready", canEdit: true, tool: null, scaleFirst: null, setTool, panel: { open: false, set: vi.fn() }, ...hand } as unknown as HandMeasuresContextValue;
+  const handValue = { status: "ready", canEdit: true, tool: null, scaleFirst: null, setTool, escape: vi.fn(), panel: { open: false, set: vi.fn() }, ...hand } as unknown as HandMeasuresContextValue;
   const marksValue = { status: "ready", canEdit: true, mode: { kind: marks }, pointingBlocked: null, planFrame: {}, cancelMode, startAdd, save,
     panel: { open: false, set: vi.fn() } } as unknown as CountMarksContextValue;
   const plan = { rendering: false, zoomIn: vi.fn(), zoomOut: vi.fn(), zoomReset: vi.fn(), fit: vi.fn(),
@@ -44,13 +61,13 @@ function open({ hand, marks = "idle", selecting = false, symbols = false }: Tool
   render(
     <HandMeasuresContext.Provider value={handValue}>
       <CountMarksContext.Provider value={marksValue}>
-        <Workspace canvasLabel="Plan du poste" canvas={<div />}
-          startRail={<ItemDetailPlanRail plan={plan} surfaceHref={links.surfaceHref ?? null} roomHref={links.roomHref} shown />} />
+        <Frame plan={plan} links={links} onAction={onAction} />
       </CountMarksContext.Provider>
     </HandMeasuresContext.Provider>,
   );
   const tools = within(screen.getByRole("toolbar", { name: "Outils du plan" }));
-  return { tools, move: tools.getByRole("button", { name: "Déplacer le plan" }), setTool, cancelMode, startAdd, cancel, toggle, save, plan };
+  return { tools, move: tools.getByRole("button", { name: "Déplacer le plan" }), setTool, cancelMode, startAdd, cancel, toggle, save, plan,
+    onAction, planRegion: screen.getByRole("region", { name: "Plan du poste" }), layer: screen.getByRole("group", { name: "Repères du plan" }) };
 }
 
 afterEach(() => { search.current = null; });
@@ -146,5 +163,50 @@ describe("the ways out of the plan in the rail", () => {
     fireEvent.click(tools.getByRole("button", { name: "100 %" }));
     fireEvent.click(tools.getByRole("button", { name: "Ajuster" }));
     for (const act of [plan.zoomIn, plan.zoomOut, plan.zoomReset, plan.fit]) expect(act).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Written with the fix (review of the rails): the page read V, E, I, F2 and the digits while a tool of the plan was armed,
+// so a letter pressed during a trace or a pointing decided on the item, and Échap from the plan left the screen.
+describe("The list's keys read on the page (ItemDetailKeys)", () => {
+  const KEYS = ["v", "e", "i", "F2", "7", "ArrowDown", "ArrowUp", "Enter", "Escape"];
+
+  it("moves and decides from the plan, the page and the rail while no tool is armed, and never leaves the screen", () => {
+    const { onAction, planRegion, layer, tools } = open();
+    fireEvent.keyDown(planRegion, { key: "ArrowDown" });
+    expect(onAction).toHaveBeenLastCalledWith({ kind: "move", step: 1 });
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    expect(onAction).toHaveBeenLastCalledWith({ kind: "evidence" });
+    fireEvent.keyDown(planRegion, { key: "i" });
+    expect(onAction).toHaveBeenLastCalledWith({ kind: "gesture", gesture: "include_entry", initial: null });
+    fireEvent.keyDown(layer, { key: "7" });
+    expect(onAction).toHaveBeenLastCalledWith({ kind: "gesture", gesture: "enter_quantity", initial: "7" });
+    expect(onAction).toHaveBeenCalledTimes(4);
+    // Échap is the list's (and « Poste »'s): from the plan, the marks' layer at rest, a rail or no focus, nothing is asked.
+    for (const from of [planRegion, layer, document.body, tools.getByRole("button", { name: "Ajuster" })]) fireEvent.keyDown(from, { key: "Escape" });
+    expect(onAction).toHaveBeenCalledTimes(4);
+  });
+
+  it.each<[string, Tools]>([
+    ["a length being traced", { hand: { tool: "trace" } }],
+    ["a trace waiting for the scale asked first", { hand: { scaleFirst: "trace" } }],
+    ["a mark being added", { marks: "add" }],
+    ["a mark being moved", { marks: "move" }],
+    ["the symbol search's rectangle", { selecting: true }],
+    ["« Symboles identiques »", { symbols: true }],
+  ])("asks nothing during %s: neither a move nor a decision, from the plan, the page or the rail", (_, armed) => {
+    const { onAction, planRegion, tools } = open(armed);
+    for (const from of [planRegion, document.body, tools.getByRole("button", { name: "Ajuster" })]) {
+      for (const key of KEYS) fireEvent.keyDown(from, { key });
+    }
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
+  it("decides nothing while a mark is being pointed, the focus on the marks' layer", () => {
+    const { onAction, layer } = open({ marks: "add" });
+    layer.focus();
+    expect(layer).toHaveFocus();
+    for (const key of KEYS) fireEvent.keyDown(layer, { key });
+    expect(onAction).not.toHaveBeenCalled();
   });
 });

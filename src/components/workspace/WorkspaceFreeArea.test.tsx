@@ -74,6 +74,22 @@ describe("workspaceFreeArea", () => {
     expect(area).toEqual({ x: 296, y: 48, width: 816, height: 796 });
   });
 
+  // Written with the fix (review of the rails): « a slot whose children are all hidden covers nothing » was asked of
+  // every frame, and a screen without rails that hides a tool's panel inside its column (the counting workshop) got
+  // another free area than on main. The rule is the rails' alone.
+  it("counts a column of a frame without rails as before, even when the screen hides what it holds", () => {
+    const boxes = { canvas: box(0, 0, 1440, 900), top: box(8, 8, 600, 40), start: box(8, 56, 288, 836), end: box(1112, 56, 320, 836),
+      bottom: box(560, 844, 320, 48) };
+    layOut(boxes);
+    render(<Frame />);
+    const probe = document.querySelector<HTMLElement>("[data-free-area-probe]")!;
+    const before = workspaceFreeArea(probe);
+    for (const part of document.querySelector("[data-workspace-slot=end]")!.children) (part as HTMLElement).hidden = true;
+    expect(document.querySelector("[data-workspace-rails]")).toBeNull();
+    expect(workspaceFreeArea(probe)).toEqual(before);
+    expect(before).toEqual({ x: 296, y: 48, width: 816, height: 796 });
+  });
+
   it("stops above the bottom sheets of a narrow workspace", () => {
     layOut({
       canvas: box(0, 0, 800, 900),

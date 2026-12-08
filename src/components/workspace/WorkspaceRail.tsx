@@ -68,9 +68,11 @@ function RailPlanOnly({ planOnly }: Readonly<{ planOnly: WorkspaceRailPlanOnly }
 /**
  * The button of a window in the end rail: it opens the window against the rail and closes it (a disclosure:
  * `aria-expanded`, `aria-controls`). `badge` is a count drawn on the icon and `dot` a mark that something waits there;
- * `detail` says either in words (« 3 à décider »), read as the button's description without renaming it.
+ * `detail` says either in words (« 3 à décider »), read as the button's description without renaming it. `locked` keeps
+ * the window as it is while a task needs it so, as a WorkspacePanel's `locked` does: the button stays reachable,
+ * announced disabled and described by this reason (the window shows it under its heading).
  */
-export function WorkspaceRailWindow({ label, icon, open, controls, onToggle, badge, dot = false, attention = false, detail, disabled }: Readonly<{
+export function WorkspaceRailWindow({ label, icon, open, controls, onToggle, badge, dot = false, attention = false, detail, disabled, locked }: Readonly<{
   /** The window's title: it names the button. */
   label: string;
   icon: React.ReactNode;
@@ -84,8 +86,12 @@ export function WorkspaceRailWindow({ label, icon, open, controls, onToggle, bad
   attention?: boolean;
   detail?: string;
   disabled?: boolean;
+  /** Why the window stays as it is, open or closed, for now. */
+  locked?: string;
 }>) {
   const detailId = React.useId();
+  const lockId = React.useId();
+  const describedBy = [detail ? detailId : null, locked ? lockId : null].filter(Boolean).join(" ") || undefined;
   const hasBadge = badge !== undefined && badge !== null && badge !== false && badge !== "";
   return (
     <ToolTooltip
@@ -95,9 +101,10 @@ export function WorkspaceRailWindow({ label, icon, open, controls, onToggle, bad
         {hasBadge ? <span className={styles.railBadge} data-attention={attention ? "" : undefined} aria-hidden="true">{badge}</span>
           : dot ? <span className={styles.railDot} aria-hidden="true" /> : null}
         {detail ? <span id={detailId} className="sr-only">{detail}</span> : null}
+        {locked ? <span id={lockId} className="sr-only">{locked}</span> : null}
       </>}
-      trigger={<ToolbarButton disabled={disabled} onClick={onToggle} aria-expanded={open} aria-controls={controls}
-        aria-describedby={detail ? detailId : undefined} className={styles.tool} data-window="" />}
+      trigger={<ToolbarButton disabled={disabled || Boolean(locked)} onClick={onToggle} aria-expanded={open} aria-controls={controls}
+        aria-describedby={describedBy} className={styles.tool} data-window="" />}
     />
   );
 }

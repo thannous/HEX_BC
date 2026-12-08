@@ -8,8 +8,8 @@ import { readCountAnswers } from "./count-marks-support";
 import { describe, expect, nativeTest as test } from "./native-ui";
 import { acceptOnPlan, fictionalSendPlanPdf, readOwnedLines, seedItemSendAffaire } from "./poste-send-support";
 
-// From 64rem the detail opens on its « Poste » window alone: « Apport au devis » is a window of the rail at the right,
-// which the member opens (it stays open while the detail stays on screen).
+// From 64rem « Apport au devis » is a window of the rail at the right, open at first where the plan has a contribution.
+// The journey reads it whichever state it is in: a closed window is opened first, an open one is left alone.
 type WindowToggle = { getAttribute(name: string): Promise<string | null>; click(): Promise<unknown> };
 const showContribution = async (screen: { getByRole(role: "button", name: string, options: { exact: true }): WindowToggle }) => {
   const toggle = screen.getByRole("button", "Apport au devis", { exact: true });

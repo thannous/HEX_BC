@@ -241,11 +241,18 @@ describe("Détail du poste", () => {
       // 4. A decision through the table's confirmation and its one command, stored in the member's name.
       await option(LABELS[3]).click();
       await expect(evidence.getByRole("heading", LABELS[3], { exact: true })).toBeVisible();
-      await evidence.getByRole("button", "Accepter", { exact: true }).click();
+      // Asked by its key read from the plan, « Poste » open under the member's eyes; Échap there does not leave the screen.
+      await planRegion.press("Escape");
+      await expect(detail).toBeVisible();
+      await planRegion.press("v");
       const confirm = screen.getByRole("dialog");
       await expect(confirm).toContainText("Portée : toute l’affaire");
       await confirm.getByRole("button", "Accepter 1 poste", { exact: true }).click();
       await expect(ui.locator('[data-testid="poste-detail-decision"]')).toContainText("Poste accepté.");
+      // The decision taken, the keyboard is back on the plan, where the next key is read.
+      await expect(confirm).toHaveCount(0);
+      expect(await ui.browser.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? null))
+        .toBe("Plan du poste");
       await expect(evidence).toContainText(/Accepté\s+par .+, le /);
       expect((await readOwnedDecisions(seeded.projectId)).map(({ item_id, kind, actor_id }) => [item_id, kind, actor_id]))
         .toEqual([[item(3), "accepted", owner.userId]]);

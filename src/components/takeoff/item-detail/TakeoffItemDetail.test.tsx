@@ -1786,7 +1786,7 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     expect(document.activeElement?.textContent).toBe("Lavabo céramique");
   });
 
-  it("reads the list's keys with « Postes » closed: arrows, Entrée and Échap from the plan or the page, decisions from the work", async () => {
+  it("reads the list's keys with « Postes » closed: arrows and Entrée from the plan or the page, decisions from the work, never Échap", async () => {
     const { onGesture, onBack } = open(address({}), many);
     await settle();
     expect(screen.queryByRole("listbox", { name: "Postes" })).toBeNull();
@@ -1800,9 +1800,10 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     fireEvent.keyDown(document.body, { key: "ArrowUp" });
     await settle();
     expect(here()).toBe(`${TAKEOFF}?${TABLE}&poste=${ITEMS.basin}`);
-    // Escape from the plan comes back to the table, as from the list.
+    // Escape leaves the screen from the list alone (and from « Poste »), as on main: never from the plan nor the page.
     fireEvent.keyDown(planRegion(), { key: "Escape" });
-    expect(onBack).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(onBack).not.toHaveBeenCalled();
     // A rail keeps its arrows, a button its Entrée and its Échap; the top strip leads elsewhere.
     const fit = rail("Outils du plan").getByRole("button", { name: "Ajuster" });
     for (const key of ["ArrowDown", "ArrowUp", "Enter", "Escape"]) fireEvent.keyDown(fit, { key });
@@ -1810,9 +1811,11 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     for (const key of ["ArrowDown", "v", "e", "7"]) fireEvent.keyDown(screen.getByRole("button", { name: "Poste suivant" }), { key });
     await settle();
     expect(here()).toBe(`${TAKEOFF}?${TABLE}&poste=${ITEMS.basin}`);
-    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onBack).not.toHaveBeenCalled();
     expect(onGesture).not.toHaveBeenCalled();
-    // Decisions from the work: the plan, a rail's button, the page. Never with a modifier, nor a held key.
+    // Decisions from the work, « Poste » open under the member's eyes: the plan, a rail's button, the page. Never with a
+    // modifier, nor a held key.
+    expect(rail("Fenêtres").getByRole("button", { name: "Poste" })).toHaveAttribute("aria-expanded", "true");
     fireEvent.keyDown(planRegion(), { key: "e", ctrlKey: true });
     fireEvent.keyDown(planRegion(), { key: "e", repeat: true });
     expect(onGesture).not.toHaveBeenCalled();
@@ -1825,6 +1828,71 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     fireEvent.keyDown(planRegion(), { key: "F2" });
     expect(onGesture).toHaveBeenCalledTimes(3);
     expect(screen.getByTestId("poste-detail-notice").textContent).toMatch(/^« Saisir une quantité » ne s’applique pas à ce poste : /);
+  });
+
+  // Written with the fix (review of the rails): « Apport au devis », the only place to act on a plan already sent, was a
+  // window closed at first, where main always showed it.
+  it("opens « Apport au devis » at first, beside « Poste », where the plan was sent", async () => {
+    const readings = DETAIL_READINGS.map((value) => (value.itemId === ITEMS.basin && value.planKey === PLAN_RDC ? { ...value, sent: true } : value));
+    open(address({}), { readings });
+    await settle();
+    const apport = await waitFor(() => rail("Fenêtres").getByRole("button", { name: "Apport au devis" }));
+    expect(apport).toHaveAttribute("aria-expanded", "true");
+    expect(rail("Fenêtres").getByRole("button", { name: "Poste" })).toHaveAttribute("aria-expanded", "true");
+    expect(rail("Fenêtres").getByRole("button", { name: "Postes" })).toHaveAttribute("aria-expanded", "false");
+    const region = screen.getByRole("region", { name: "Apport au devis" });
+    expect(region).toBeVisible();
+    expect(document.getElementById(apport.getAttribute("aria-controls")!)).toBe(region);
+    // The member may close it: it leaves no trace, and its button opens it again.
+    fireEvent.click(apport);
+    expect(region).not.toBeVisible();
+  });
+
+  // Written with the fix (review of the rails): a decision key read on the page decided with « Poste » closed, on an item
+  // whose name was nowhere on the screen; I (the inclusion) asks no confirmation.
+  const hypothesis = { itemId: ITEMS.basin, scope: "affaire" as const, planKey: null, revision: 1, quantity: 2, unit: "u",
+    category: "hypothesis" as const, note: "Une hypothèse", included: false, actorId: MEMBER, at: "2026-11-22T09:00:00Z", previous: null };
+
+  it("opens « Poste » on a decision key pressed while it is closed, and decides nothing until the next press", async () => {
+    const { onGesture } = open(address({}), { ...many, entries: [hypothesis] });
+    await settle();
+    const poste = rail("Fenêtres").getByRole("button", { name: "Poste" });
+    const post = screen.getByRole("region", { name: "Poste" });
+    fireEvent.click(poste);
+    expect(poste).toHaveAttribute("aria-expanded", "false");
+    expect(post).not.toBeVisible();
+    fireEvent.keyDown(planRegion(), { key: "i" });
+    await settle();
+    // The first press shows the item; the inclusion is not asked.
+    expect(poste).toHaveAttribute("aria-expanded", "true");
+    expect(post).toBeVisible();
+    expect(onGesture).not.toHaveBeenCalled();
+    // The item under the eyes, the same key decides, once.
+    fireEvent.keyDown(planRegion(), { key: "i" });
+    expect(onGesture).toHaveBeenCalledTimes(1);
+    expect(onGesture).toHaveBeenLastCalledWith(expect.objectContaining({ gesture: "include_entry",
+      line: expect.objectContaining({ itemId: ITEMS.basin }), initial: null }));
+    // Every decision key waits the same way: V, E, F2, a digit.
+    for (const key of ["v", "e", "F2", "7"]) {
+      fireEvent.click(poste);
+      expect(poste).toHaveAttribute("aria-expanded", "false");
+      fireEvent.keyDown(document.body, { key });
+      await settle();
+      expect(poste).toHaveAttribute("aria-expanded", "true");
+    }
+    expect(onGesture).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("poste-detail-notice")).toBeNull();
+  });
+
+  it("decides once on I pressed from the plan while « Poste » is open", async () => {
+    const { onGesture } = open(address({}), { ...many, entries: [hypothesis] });
+    await settle();
+    expect(rail("Fenêtres").getByRole("button", { name: "Poste" })).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(planRegion(), { key: "i" });
+    fireEvent.keyDown(planRegion(), { key: "i", repeat: true });
+    expect(onGesture).toHaveBeenCalledTimes(1);
+    expect(onGesture).toHaveBeenLastCalledWith(expect.objectContaining({ gesture: "include_entry",
+      line: expect.objectContaining({ itemId: ITEMS.basin }), initial: null }));
   });
 
   it("keeps the list's own keys when the member opens it, without a second reading on the document", async () => {
@@ -1996,6 +2064,47 @@ describe("TakeoffItemDetail, the workshop's room tool from the rail", () => {
     expect(link()).toBeNull();
     // The screen stays whole: the tools of the plan, the post, no error shown for a shortcut.
     expect(rail("Outils du plan").getByRole("button", { name: "Déplacer le plan" })).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  // Written with the fix (review of the rails): the read's key fell to null with each item that had no observation on the
+  // page, and each return to the item read the whole reading's vector pages again.
+  it("reads a job's vector pages once for the visit, across items with and without an observation on the page", async () => {
+    const reads = () => fetches.filter((url) => url.includes("/vector-pages"));
+    vectorPages([{ plan_file_id: COPY_RDC, source_page: 2, surface_sheet: sheet }]);
+    const { setAddress } = open(address({}), { views: read() });
+    await settle();
+    await waitFor(() => expect(link()).not.toBeNull());
+    expect(reads()).toEqual([`/api/takeoff/jobs/${JOB_RDC}/vector-pages`]);
+    // The same job's answer without an observation (nothing found), an item never read, an item read by another job, and
+    // back each time: no shortcut on them, and the job is never read again. A job no shortcut ever showed on is not read.
+    for (const itemId of [ITEMS.notFound, ITEMS.basin, ITEMS.toMeasure, ITEMS.basin, ITEMS.homonym, ITEMS.basin, ITEMS.notFound, ITEMS.basin]) {
+      await setAddress(address({ itemId }));
+      await settle();
+      await settle();
+      if (itemId === ITEMS.basin) await waitFor(() => expect(link()).not.toBeNull());
+      else expect(link()).toBeNull();
+    }
+    expect(reads()).toEqual([`/api/takeoff/jobs/${JOB_RDC}/vector-pages`]);
+  });
+
+  it("does not try a failed read again when the member comes back to the item", async () => {
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+      if (!String(input).includes("/vector-pages")) return base(input, init);
+      fetches.push(String(input));
+      return Response.json({ ok: false, error: { code: "not_found", message: "Lecture introuvable." } }, { status: 404 });
+    }));
+    const { setAddress } = open(address({}), { views: read() });
+    await settle();
+    await waitFor(() => expect(fetches.filter((url) => url.includes("/vector-pages"))).toHaveLength(1));
+    for (const itemId of [ITEMS.toMeasure, ITEMS.basin, ITEMS.notFound, ITEMS.basin]) {
+      await setAddress(address({ itemId }));
+      await settle();
+      await settle();
+      expect(link()).toBeNull();
+    }
+    expect(fetches.filter((url) => url.includes("/vector-pages"))).toEqual([`/api/takeoff/jobs/${JOB_RDC}/vector-pages`]);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
