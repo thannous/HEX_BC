@@ -48,7 +48,7 @@ export type TargetedReviewLinesProps = {
 };
 
 /**
- * The lines to review, as the detail's « Postes » are: one row each, the designation first (it wraps rather than
+ * The lines to review, as the detail's « Liste des postes » are: one row each, the designation first (it wraps rather than
  * being cut), the quantity in data type at the end, the state as its sign and its word with why, under it. The list
  * is a listbox the keys act from (↑ ↓, E, F2, V, I, a digit); its active line follows the focus.
  */

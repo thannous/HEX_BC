@@ -558,8 +558,8 @@ describe("Gabarits personnels de postes", () => {
       await app.open(`/dashboard/affaires/${projectId}/takeoff?postePlan=${plan.fileId}`);
       await screen.getByRole("link", `Détail de « ${label} » sur le plan`, exact).click();
       await expect(screen.getByRole("img", `${planName}, page 2`, exact)).toBeVisible({ timeout: 30_000 });
-      // A narrow workspace folds the « Poste » panel into a sheet: it is opened when folded.
-      const posteToggle = detail.getByRole("button", "Poste", exact);
+      // A narrow workspace folds the « Poste sélectionné » panel into a sheet: it is opened when folded.
+      const posteToggle = detail.getByRole("button", "Poste sélectionné", exact);
       if (await posteToggle.getAttribute("aria-expanded") === "false") await posteToggle.click();
       await expect(evidence.getByRole("heading", label, exact)).toBeVisible();
       // What is known of the bytes shown is in the panel's « Source » disclosure.

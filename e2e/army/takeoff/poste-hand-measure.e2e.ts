@@ -122,9 +122,9 @@ const toolsOutOfView = (ui: NativeUi) => ui.browser.evaluate(() => {
   }).map((tool) => tool.getAttribute("aria-label") ?? tool.textContent ?? "");
 });
 
-/** Every tool in view, with the « Poste » panel (a window from 64rem) as it is and once closed or opened, then as it was. */
+/** Every tool in view, with the « Poste sélectionné » panel (a window from 64rem) as it is and once closed or opened, then as it was. */
 async function expectToolsInView(ui: NativeUi) {
-  const toggle = ui.locator('[data-testid="poste-detail"]').getByRole("button", "Poste", exact);
+  const toggle = ui.locator('[data-testid="poste-detail"]').getByRole("button", "Poste sélectionné", exact);
   for (let turn = 0; turn < 3; turn += 1) {
     await expect.poll(() => toolsOutOfView(ui)).toEqual([]);
     if (turn < 2) await toggle.click();
@@ -170,7 +170,7 @@ describe("Mesure à la main d’un poste en longueur", () => {
       const tools = detail.getByRole("toolbar", "Outils du plan", exact);
       await expect(detail.getByTestId("mesures-main-calque")).toBeVisible({ timeout: 60_000 });
       // On a desktop the tools stand in the rail at the left of the plan, « Déplacer le plan » pressed while none is armed;
-      // every tool in view, the « Poste » window open or closed.
+      // every tool in view, the « Poste sélectionné » window open or closed.
       await expect(tools).toHaveAttribute("aria-orientation", "vertical");
       await expect(tools.getByRole("button", "Déplacer le plan", exact)).toHaveAttribute("aria-pressed", "true");
       await expectToolsInView(ui);
@@ -312,7 +312,7 @@ describe("Mesure à la main d’un poste en longueur", () => {
       // A pen tap on the last point ends the stroke.
       await penOnSheet(ui, { x: RUN.to, y: RUN.y }, { x: RUN.to, y: RUN.y });
       await expect(detail.getByRole("list", /^Tracés du poste sur le plan : 1$/)).toBeAttached();
-      // Every tool of the toolbar in view, the « Poste » sheet open or folded.
+      // Every tool of the toolbar in view, the « Poste sélectionné » sheet open or folded.
       await expectToolsInView(ui);
 
       // Held sideways: the tools and the stroke's controls still at hand.

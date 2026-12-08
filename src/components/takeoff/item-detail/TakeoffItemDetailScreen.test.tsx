@@ -136,9 +136,9 @@ function open(item: string, plan: string | null, job: string | null, table = TAB
 
 // From 64rem (the width of these tests) the list is a window, closed at first: its rail button opens it.
 const list = () => {
-  const closed = screen.queryByRole("button", { name: "Postes", expanded: false });
+  const closed = screen.queryByRole("button", { name: "Liste des postes", expanded: false });
   if (closed) fireEvent.click(closed);
-  return screen.getByRole("listbox", { name: "Postes" });
+  return screen.getByRole("listbox", { name: "Liste des postes" });
 };
 
 async function settle() {

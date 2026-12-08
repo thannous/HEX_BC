@@ -66,7 +66,7 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * The « Poste » panel of the detail of an item: what is decided (the quantity retained, else the one measured, at the
+ * The « Poste sélectionné » panel of the detail of an item: what is decided (the quantity retained, else the one measured, at the
  * size of a key figure), how it compares (measured, planned in the DPGF, the gap, retained, the source on the plan), then
  * what its plan's reading says of it (the observations and their pages, or the pages searched without a clue, never a
  * point), the decisions and entries with who took them, its state on the affaire, the source of what is shown and the

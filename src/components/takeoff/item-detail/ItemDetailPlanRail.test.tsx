@@ -182,7 +182,7 @@ describe("The list's keys read on the page (ItemDetailKeys)", () => {
     fireEvent.keyDown(layer, { key: "7" });
     expect(onAction).toHaveBeenLastCalledWith({ kind: "gesture", gesture: "enter_quantity", initial: "7" });
     expect(onAction).toHaveBeenCalledTimes(4);
-    // Échap is the list's (and « Poste »'s): from the plan, the marks' layer at rest, a rail or no focus, nothing is asked.
+    // Échap is the list's (and « Poste sélectionné »'s): from the plan, the marks' layer at rest, a rail or no focus, nothing is asked.
     for (const from of [planRegion, layer, document.body, tools.getByRole("button", { name: "Ajuster" })]) fireEvent.keyDown(from, { key: "Escape" });
     expect(onAction).toHaveBeenCalledTimes(4);
   });
