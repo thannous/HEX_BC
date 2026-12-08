@@ -2,15 +2,16 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { ApiKeyError, isApiKeyError } from "@/lib/ai/access/api-key-errors";
-import { openAiApiKeyAccess, type ApiKeyStructuredFile, type PreparedApiKeyCall } from "@/lib/ai/access/openai-api";
+import { isApiKeyError } from "@/lib/ai/access/api-key-errors";
+import { openAiApiKeyAccess, type PreparedApiKeyCall } from "@/lib/ai/access/openai-api";
+import { apiKeyStructuredInput } from "@/lib/ai/api-key-structured-call";
 import { isLocalChatGptEnabled } from "@/lib/ai/chatgpt-local-auth";
 import { callLocalChatGptStructured, LocalChatGptOverrideUnavailableError, readLocalChatGptModelOptions } from "@/lib/ai/chatgpt-local-inference";
 import { chatGptPreferencesSchema, supportsReasoningEffort, type ChatGptPreferences } from "@/lib/ai/chatgpt-model-preferences";
 import { ChatGptSignInError, LocalChatGptConnectionWithdrawnError } from "@/lib/ai/chatgpt-sign-in-errors";
 import type { ChatGptConnection, ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
-import { readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
+import { readAiRequestOptions, readStoredAiRequestDefaultSource, resolveAiRequest } from "@/lib/ai/request-settings-server";
 import type { StructuredCallOptions } from "@/lib/ai/structured-call";
 import { StructuredAiError } from "@/lib/ai/structured-ai-diagnostic";
 import { INTAKE_AI_BUDGET_STOP, intakeLaunchPhaseSchema, type IntakeAiChoice, type IntakeAiOptions, type IntakePersonalAiReceipt } from "@/lib/affaires/intake-ai-settings";
@@ -133,25 +134,18 @@ export async function canRunIntakeAiBatch(batch: IntakeAiBatch) {
 }
 
 function apiInput<T>(options: StructuredCallOptions<T>) {
-  const files: ApiKeyStructuredFile[] = [];
-  let prompt = options.prompt;
-  for (const file of options.files ?? []) {
-    switch (file.mimeType) {
-      case "text/plain":
-      case "text/csv":
-        prompt += `\n\nContenu du document (${file.mimeType}) :\n${Buffer.from(file.data, "base64").toString("utf8")}`;
-        break;
-      case "application/pdf":
-      case "image/png":
-      case "image/jpeg":
-      case "image/webp":
-        files.push({ data: file.data, mimeType: file.mimeType, ...(file.detail ? { detail: file.detail } : {}) });
-        break;
-      default:
-        throw new ApiKeyError("AI_KEY_REQUEST_REJECTED");
-    }
-  }
-  return { prompt, files };
+  return apiKeyStructuredInput(options.prompt, options.files ?? []);
+}
+
+/**
+ * Without an AI batch, which carries the key's ledger and ceiling, only the ChatGPT plan may be called, and only when
+ * it is the profile's default for this owner. A key default, or a profile that cannot be read, calls nothing: the
+ * caller keeps its rules-only result. A missing owner (null, or undefined on an instance without the local plan) is
+ * left to the plan call, which refuses it.
+ */
+export async function intakeMayUsePlanWithoutBatch(owner: ChatGptOwner | null | undefined) {
+  if (!owner) return true;
+  return await readStoredAiRequestDefaultSource(owner) === "chatgpt_plan";
 }
 
 export function createIntakeAiRunner(service: Service, batch: IntakeAiBatch, leaseToken: string | null) {

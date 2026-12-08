@@ -134,7 +134,7 @@ function PasteReview({
       setEdited(updated);
       setNote(filled ? "Les champs complétés restent à vérifier sur le texte reçu." : "Aucun champ supplémentaire retrouvé dans le texte.");
     } catch {
-      setNote("La lecture ChatGPT a échoué. L’aperçu reste modifiable.");
+      setNote("La relecture par l’IA a échoué. L’aperçu reste modifiable.");
     } finally {
       setWorking(false);
     }
@@ -223,7 +223,7 @@ function PasteReview({
         </Button>
         {suggest && candidates.length > 0 ? (
           <Button type="button" size="sm" variant="outline" loading={working} disabled={disabled} onClick={() => void complete()}>
-            Compléter avec mon forfait ChatGPT
+            Compléter avec l’IA
           </Button>
         ) : null}
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>Annuler l’aperçu</Button>

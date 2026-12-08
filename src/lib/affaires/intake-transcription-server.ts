@@ -3,8 +3,8 @@ import { IntakePayerAccessLost, requireIntakePayerRight } from "@/lib/affaires/i
 import "server-only";
 
 import { after } from "next/server";
-import { IntakeAiBudgetStopped, IntakeAiLedgerError, type IntakeAiRunner } from "@/lib/affaires/intake-ai-server";
-import type { IntakePersonalAiReceipt } from "@/lib/affaires/intake-ai-settings";
+import { IntakeAiBudgetStopped, IntakeAiLedgerError, intakeMayUsePlanWithoutBatch, type IntakeAiRunner } from "@/lib/affaires/intake-ai-server";
+import { INTAKE_PROFILE_KEY_ERROR, type IntakePersonalAiReceipt } from "@/lib/affaires/intake-ai-settings";
 import { isApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { AffaireIntakeLeaseUnavailableError } from "@/lib/workflows/affaire-intake-lifecycle";
 import { createHash } from "node:crypto";
@@ -156,7 +156,9 @@ export async function transcribeIntakeDocument(input: {
   const read: { page: number; text: string }[] = [];
   let errorCode: string | null = plan.pagesUninspected ? "PDF_INSPECTION_INCOMPLETE" : null;
   let override: Awaited<ReturnType<typeof assertLocalChatGptOverride>> | null = null;
-  if (!input.ai) try {
+  // Without a batch the key is never spent: a key default reads nothing and records why.
+  if (!input.ai && !await intakeMayUsePlanWithoutBatch(input.owner)) errorCode = INTAKE_PROFILE_KEY_ERROR;
+  else if (!input.ai) try {
     const credential = await getLocalChatGptCredential(input.owner);
     // The plan's calls require a model chosen in the profile, even when this reading names its own.
     if (!credential?.model) throw new StructuredAiError("AI_NOT_CONFIGURED", "Connectez votre forfait ChatGPT et choisissez un modèle.");

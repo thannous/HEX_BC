@@ -99,7 +99,7 @@ export function AiAnalysisPreferencesCard({ keyState, chatgpt, onKeyStateChange,
   return (
     <div className="space-y-6">
       <PageSection variant="plain" headingLevel={3} title="Réglages IA par défaut"
-        description="Le choix de la source s’applique aux analyses photo et aux configurations compatibles du labo métré.">
+        description="Cette source, ce modèle et cet effort servent par défaut à toute demande IA de MergeOne : assistant, analyse des pièces, devis, métré, demandes de matériel… Certains écrans permettent de les changer pour une demande. « Par usage » les impose pour l’analyse photo et le labo métré.">
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="min-w-0 space-y-2">
             <FieldLabel htmlFor={`${id}-source`}>Source</FieldLabel>

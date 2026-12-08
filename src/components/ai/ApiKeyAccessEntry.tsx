@@ -154,7 +154,7 @@ export function ApiKeyAccessEntry({ state: managedState, onStateChange }: Readon
 
   return (
     <PageSection variant="plain" headingLevel={3} title={title} actions={<>{badge}{help}</>}>
-      <p className="text-sm text-muted-foreground">La clé API peut servir aux analyses photo et au labo métré.</p>
+      <p className="text-sm text-muted-foreground">La clé API peut servir à toute demande IA de MergeOne, dès qu’elle est la source choisie.</p>
       {state.status === "empty" && state.notice ? <Alert variant="warning" className="mt-4">{state.notice}</Alert> : null}
 
       {saved ? (

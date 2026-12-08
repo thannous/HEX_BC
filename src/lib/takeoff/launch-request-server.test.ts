@@ -2414,7 +2414,7 @@ describe("the page limit of a request read plan by plan", () => {
   const referenceShares = [...Array.from({ length: 3 }, () => 64 * 60_000), ...Array.from({ length: 12 }, () => 24 * 60_000)];
   const withClassifier = () => {
     vi.stubEnv("MERGEONE_TAKEOFF_VECTORS", "1");
-    vi.stubEnv("MERGEONE_TAKEOFF_DECISIONS", "1");
+    vi.stubEnv("MERGEONE_TAKEOFF_VECTOR_GROUPS_AI", "1");
   };
 
   it("admits the reference dossier at the automatic start, its 300 pages read plan by plan, its budget sized", async () => {

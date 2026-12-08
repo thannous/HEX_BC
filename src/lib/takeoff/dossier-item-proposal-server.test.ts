@@ -5,7 +5,13 @@ vi.mock("server-only", () => ({}));
 // pieces are read from storage, the CCTP goes through the rule of what a reading receives. The model's answer is given.
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
-vi.mock("@/lib/ai/structured-ai", () => ({ getStructuredAiAvailability: vi.fn(async () => ({ available: true })), callStructuredAi: vi.fn() }));
+vi.mock("@/lib/ai/structured-ai", () => ({ callStructuredAi: vi.fn() }));
+vi.mock("@/lib/ai/api-key-structured-call", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/ai/api-key-structured-call")>(), callApiKeyStructured: vi.fn(),
+}));
+vi.mock("@/lib/ai/request-settings-server", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/ai/request-settings-server")>(), resolveAiRequest: vi.fn(),
+}));
 vi.mock("./item-list-server", async (importOriginal) => ({
   ...await importOriginal<typeof import("./item-list-server")>(), requireListWriter: vi.fn(async () => {}), readStoredItemList: vi.fn(async () => null),
 }));
@@ -21,6 +27,9 @@ vi.mock("./preparation-server", async (importOriginal) => ({
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { AFFAIRE_INTAKE_BUCKET } from "@/lib/affaires/intake";
+import { ApiKeyError } from "@/lib/ai/access/api-key-errors";
+import { callApiKeyStructured } from "@/lib/ai/api-key-structured-call";
+import { AI_REQUEST_KEY_MISSING, resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -64,11 +73,14 @@ const PROJECT = "aaaaaaaa-0000-4000-8000-000000000020";
 const PLAN_SET = "aaaaaaaa-0000-4000-8000-000000000030";
 type Piece = Awaited<ReturnType<typeof fictionalCctp>>;
 
-/**
- * A member asks for the postes of a dossier of one plan and this CCTP, without a DPGF: the proposal that comes back, and
- * the call its reader received.
- */
-async function proposeFrom(cctp: Piece) {
+const PREFERENCES = { model: "modele-fictif", reasoningEffort: "medium" } as const;
+const PLAN = { ok: true, source: "chatgpt_plan", preferences: PREFERENCES, connection: null } as const;
+const KEY = { ok: true, source: "personal_api_key", preferences: PREFERENCES, connection: { id: "cle-fictive", version: 3 } } as const;
+const ANSWER = { data: { items: [{ stage: "floor_distribution", label: "Tube PVC",
+  unit: "ml", network: null, material: "PVC", diameter: null, scope: null, evidence: [{ page: 1, indication: "Tracé PVC" }] }] } };
+
+/** A member asks for the postes of a dossier of one plan and this CCTP, without a DPGF, on the source of their profile. */
+async function requestFrom(cctp: Piece, selection: Awaited<ReturnType<typeof resolveAiRequest>> = PLAN) {
   const dossier = fictionalDossier({ tenantId: TENANT, projectId: PROJECT, planSetId: PLAN_SET }, { plan: await fictionalPlan(), pieces: [cctp] });
   const member = createSupabaseFake({ storage: { [PLAN_FILES_BUCKET]: dossier.download, [AFFAIRE_INTAKE_BUCKET]: dossier.download } });
   const context = { userId: "aaaaaaaa-0000-4000-8000-000000000001", tenantId: TENANT, tenantRole: "engineer", supabase: member.client };
@@ -77,16 +89,68 @@ async function proposeFrom(cctp: Piece) {
     tables: { takeoff_launch_requests: () => ({ data: null, error: null }) } }).client as never);
   // The pieces as the dossier lists them: no selection, no digest. The proposal seals them itself.
   const listed = dossier.sources.map((source) => ({ ...source, content_hash: null, confirmed: false }));
-  vi.mocked(readPreparationSourceRows).mockResolvedValue({ sources: listed,
+  vi.mocked(readPreparationSourceRows).mockClear().mockResolvedValue({ sources: listed,
     documents: new Map(dossier.documents.map((document) => [document.id, { size_bytes: document.size_bytes, upload_id: document.upload_id }])) });
   vi.mocked(loadPreparation).mockResolvedValue({ draft: buildDeducedTakeoffPreparation({ sources: listed, planSetId: PLAN_SET }) } as never);
-  vi.mocked(callStructuredAi).mockReset().mockResolvedValue({ data: { items: [{ stage: "floor_distribution", label: "Tube PVC",
-    unit: "ml", network: null, material: "PVC", diameter: null, scope: null, evidence: [{ page: 1, indication: "Tracé PVC" }] }] } } as never);
-  const result = await prepareDossierItemList(PROJECT, { kind: "generate", planSetId: PLAN_SET });
+  vi.mocked(resolveAiRequest).mockReset().mockResolvedValue(selection as never);
+  vi.mocked(callStructuredAi).mockReset().mockResolvedValue(ANSWER as never);
+  vi.mocked(callApiKeyStructured).mockReset().mockResolvedValue({ ...ANSWER, model: PREFERENCES.model, reasoningEffort: "medium" } as never);
+  return () => prepareDossierItemList(PROJECT, { kind: "generate", planSetId: PLAN_SET });
+}
+
+/** The proposal that comes back on the plan, and the call its reader received. */
+async function proposeFrom(cctp: Piece) {
+  const result = await (await requestFrom(cctp))();
   if (result.kind !== "proposal") throw new Error("The request did not come back as a proposal.");
   const [call] = vi.mocked(callStructuredAi).mock.calls.map(([options]) => options);
   return { proposal: result.proposal, call };
 }
+
+describe("« Proposer depuis les plans » follows the source of « Mon profil »", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+  const signed = () => vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fixture-secret");
+
+  it("asks the profile's source, imposed, then reads on the plan with the profile's model and effort", async () => {
+    signed();
+    const result = await (await requestFrom(await fictionalCctp("pdf")))();
+    expect(result).toMatchObject({ kind: "proposal", proposal: { items: [{ label: "Tube PVC" }] } });
+    expect(resolveAiRequest).toHaveBeenCalledWith(expect.anything(),
+      { allowedSources: ["chatgpt_plan", "personal_api_key"], sourcePolicy: "profile" });
+    expect(callStructuredAi).toHaveBeenCalledWith(expect.objectContaining({ files: expect.any(Array) }), undefined, PREFERENCES);
+    expect(callApiKeyStructured).not.toHaveBeenCalled();
+  });
+
+  it("reads on the member's key within its ceiling when the profile names the key, and never calls the plan", async () => {
+    signed();
+    const result = await (await requestFrom(await fictionalCctp("pdf"), KEY))();
+    expect(result).toMatchObject({ kind: "proposal", proposal: { items: [{ label: "Tube PVC" }] } });
+    expect(callApiKeyStructured).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ tenantId: TENANT }), expect.objectContaining({
+      preferences: PREFERENCES, connection: KEY.connection, ceilingNanoUsd: 1_000_000_000,
+      files: [expect.objectContaining({ mimeType: "application/pdf" }), expect.objectContaining({ mimeType: "text/plain" })],
+    }));
+    expect(callStructuredAi).not.toHaveBeenCalled();
+  });
+
+  it("refuses with the profile's own message when the key is missing, before reading the dossier or calling anything", async () => {
+    signed();
+    const generate = await requestFrom(await fictionalCctp("pdf"),
+      { ok: false, reason: "source_unavailable", message: AI_REQUEST_KEY_MISSING } as never);
+    await expect(generate()).rejects.toMatchObject({ message: AI_REQUEST_KEY_MISSING });
+    expect(readPreparationSourceRows).not.toHaveBeenCalled();
+    expect(callStructuredAi).not.toHaveBeenCalled();
+    expect(callApiKeyStructured).not.toHaveBeenCalled();
+  });
+
+  it("keeps the key's own refusal and words any other key failure without naming a source", async () => {
+    signed();
+    const generate = await requestFrom(await fictionalCctp("pdf"), KEY);
+    vi.mocked(callApiKeyStructured).mockRejectedValueOnce(new ApiKeyError("AI_KEY_CEILING"));
+    await expect(generate()).rejects.toMatchObject({ message: new ApiKeyError("AI_KEY_CEILING").message });
+    vi.mocked(callApiKeyStructured).mockRejectedValueOnce(new Error("réponse perdue"));
+    await expect(generate()).rejects.toMatchObject({ message: expect.stringMatching(/^L’IA n’a pas pu lire les plans/u) });
+    expect(vi.mocked(callApiKeyStructured)).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("what the proposal of postes hands its reader of the CCTP (M653-02)", () => {
   // The plan book is written at each proposal: a PDF carries its second of creation.

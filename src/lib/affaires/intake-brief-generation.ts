@@ -1,5 +1,5 @@
-import { IntakeAiBudgetStopped, IntakeAiLedgerError, type IntakeAiRunner } from "@/lib/affaires/intake-ai-server";
-import type { IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
+import { IntakeAiBudgetStopped, IntakeAiLedgerError, intakeMayUsePlanWithoutBatch, type IntakeAiRunner } from "@/lib/affaires/intake-ai-server";
+import { INTAKE_PROFILE_KEY_NEEDS_LAUNCH, type IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
 import { LocalChatGptConnectionWithdrawnError } from "@/lib/ai/chatgpt-sign-in-errors";
 import { z } from "zod";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
@@ -20,7 +20,6 @@ import type { AffaireIntakeDocumentRow } from "@/lib/affaires/intake-rows";
 import { getSafeProviderErrorCode } from "@/lib/affaires/intake-classification";
 
 export const AFFAIRE_BRIEF_PROMPT_VERSION = "dos01_affaire_brief_v3";
-const AFFAIRE_BRIEF_MODEL = "gemini-3-flash-preview";
 
 const affaireBriefEntrySchema = z
   .object({
@@ -537,9 +536,12 @@ export async function generateAffaireBriefDraft(input: {
 
   const aiDocuments = input.documents.filter((document) => !isAffaireIntakeCadDocument(document.file_name));
   let generated: AffaireBriefGeneration | null = null;
+  // Without a batch the key is never spent: a key default keeps the rules-only brief and says why.
+  const keyNeedsLaunch = aiDocuments.length > 0 && !input.ai && !await intakeMayUsePlanWithoutBatch(input.aiOwner);
+  if (keyNeedsLaunch) fallback.vigilancePoints.unshift(createBriefEntry(INTAKE_PROFILE_KEY_NEEDS_LAUNCH, []));
 
   try {
-    if (aiDocuments.length > 0 && input.ai?.source !== "rules_only") {
+    if (aiDocuments.length > 0 && input.ai?.source !== "rules_only" && !keyNeedsLaunch) {
       const options = {
         prompt: buildBriefGenerationPrompt({
           project: input.project,
@@ -548,7 +550,7 @@ export async function generateAffaireBriefDraft(input: {
         }),
         schema: affaireBriefModelSchema,
         beforeSend: input.renewLease,
-        context: { model: AFFAIRE_BRIEF_MODEL, promptVersion: AFFAIRE_BRIEF_PROMPT_VERSION },
+        context: { promptVersion: AFFAIRE_BRIEF_PROMPT_VERSION },
       };
       const result = await durableIntake.runAffaireIntakeLeasedProviderEffect({
         renewLease: input.renewLease ?? (async () => undefined),
