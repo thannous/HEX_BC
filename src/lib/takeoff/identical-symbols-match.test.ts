@@ -235,3 +235,40 @@ describe("the copy framed on a scan of many", () => {
     expect(centre.y).toBeLessThan(box.y1);
   }, 30_000);
 });
+
+describe("the copies framed on a drawn page", () => {
+  // Four labels (a 40 × 24 px frame around a bar between two posts) and four look-alikes: the same label crossed by a
+  // table's rules (two rows and a column), as a table's cell resembles a label at a glance.
+  function sheet() {
+    const size = 400;
+    const ink = new Uint8Array(size * size);
+    const dot = (x: number, y: number) => { ink[y * size + x] = 1; };
+    const label = (x: number, y: number, ruled: boolean) => {
+      for (let k = 0; k < 40; k++) { dot(x + k, y); dot(x + k, y + 23); }
+      for (let k = 0; k < 24; k++) { dot(x, y + k); dot(x + 39, y + k); }
+      for (let k = 10; k < 30; k++) { dot(x + k, y + 11); dot(x + k, y + 12); }
+      for (let k = 6; k < 18; k++) { dot(x + 10, y + k); dot(x + 29, y + k); }
+      if (!ruled) return;
+      for (let k = 1; k < 39; k++) { dot(x + k, y + 5); dot(x + k, y + 18); }
+      for (let k = 1; k < 23; k++) dot(x + 20, y + k);
+    };
+    [[20, 20], [220, 20], [20, 220], [220, 220]].forEach(([x, y]) => label(x, y, false));
+    [[120, 20], [320, 20], [120, 220], [320, 220]].forEach(([x, y]) => label(x, y, true));
+    return { page: { width: size, height: size, ink }, box: { x0: 17 / size, y0: 17 / size, x1: 63 / size, y1: 47 / size } };
+  }
+  /** The column of each copy found: labels stand in columns 0 and 2, look-alikes in 1 and 3. */
+  const columns = (answer: ReturnType<typeof identicalRasterSymbols>) =>
+    answer.occurrences.map(({ box }) => Math.floor((box.x0 * 400) / 100)).sort();
+
+  it("keeps the labels and leaves out the look-alikes crossed by rules", () => {
+    const { page, box } = sheet();
+    const answer = identicalRasterSymbols(page, box, performance.now() + 10_000, undefined, undefined, true);
+    expect(columns(answer)).toEqual([0, 0, 2, 2]);
+  });
+
+  it("keeps the look-alikes too on a scan, whose noise the first tuning allows for", () => {
+    const { page, box } = sheet();
+    const answer = identicalRasterSymbols(page, box, performance.now() + 10_000);
+    expect(columns(answer)).toEqual([0, 0, 1, 1, 2, 2, 3, 3]);
+  });
+});
