@@ -3,11 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/affaires/access-server", () => ({ requireAffaireAccess: vi.fn() }));
 vi.mock("@/lib/takeoff/job-read-server", () => ({ getAuthenticatedTakeoffContext: vi.fn(async () => ({})) }));
-// A takeoff's sealed copies, without the whole preparation snapshot: the sources the double carries.
-vi.mock("@/lib/takeoff/attested-plan-source", () => ({
-  sealedTakeoffPlanSources: (planSetId: string, snapshot: { sources: Array<{ plan_set_id: string }> }) =>
-    snapshot.sources.filter((source) => source.plan_set_id === planSetId),
-}));
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { PLAN_TRACE_EDIT_REFUSALS, planTracesViewSchema, type PlanTraceCommand } from "./api-contracts";
@@ -51,6 +46,7 @@ let vectorRows: Array<Record<string, unknown>>;
 let jobs: Array<Record<string, unknown>>;
 let editAnswer: { data: unknown; error: { message: string; code: string; details: string; hint: string } | null };
 const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+const selections = new Map<string, string>();
 
 function reading() {
   return stored && { plan_logical_id: PLAN, plan_content_sha256: DIGEST, sent_item_ids: sentItemIds, pages: [{
@@ -62,7 +58,11 @@ function client() {
     const rows = table === "takeoff_vector_pages" ? vectorRows : table === "takeoff_jobs" ? jobs
       : table === "profiles" ? [{ id: MEMBER, full_name: " Chiffreur Fictif " }] : [];
     const builder: Record<string, unknown> = {};
-    for (const method of ["select", "eq", "in", "order", "range"]) builder[method] = () => builder;
+    for (const method of ["eq", "in", "order", "range"]) builder[method] = () => builder;
+    builder.select = (columns: string) => {
+      selections.set(table, columns);
+      return builder;
+    };
     builder.then = (resolve: (value: unknown) => unknown) => Promise.resolve({ data: rows, error: null, count: rows.length }).then(resolve);
     return builder;
   };
@@ -88,8 +88,11 @@ const run = { id: TRACE, item_id: ITEM, kind: "length", origin: "hand", created_
   points: [at(100, 100), at(100 + metrePoints / 4, 100), at(100 + metrePoints / 4, 100 + metrePoints / 4)] };
 const room = { id: "e0000000-0000-4000-8000-000000000002", item_id: SURFACE_ITEM, kind: "surface", origin: "drawing",
   created_by: MEMBER, created_at: TIME, points: [at(100, 100), at(200, 100), at(200, 200), at(100, 200)] };
-const sealedBy = (digest: string) => ({ id: JOB, plan_set_id: SET, status: "completed", created_at: TIME,
-  preparation_snapshot: { sources: [{ document_id: FILE, plan_set_id: SET, content_hash: digest }] } });
+// A takeoff as the server reads it: the sources of its confirmed preparation only (preparation_snapshot->preparation->sources).
+const source = (digest: string, fields: Record<string, unknown> = {}) => ({ document_id: FILE, document_name: "plan-fictif.pdf",
+  kind: "plan", active: true, confirmed: true, plan_set_id: SET, content_hash: digest, ...fields });
+const sealedBy = (digest: string, fields: Record<string, unknown> = {}) => ({ id: JOB, plan_set_id: SET, status: "completed",
+  created_at: TIME, sources: [source(digest, fields)] });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -148,6 +151,20 @@ describe("the tracés of a copy of a plan", () => {
     vectorRows = [{ ...vectorRows[0], rotate: 0 }];
     jobs = [];
     expect((await read()).pages[0].scale).toBeNull();
+  });
+
+  it("trust only a source the takeoff sealed: active, confirmed, a plan of its own set", async () => {
+    for (const fields of [{ active: false }, { confirmed: false }, { kind: "dpgf" }, { plan_set_id: "c0000000-0000-4000-8000-000000000002" }]) {
+      jobs = [sealedBy(DIGEST, fields)];
+      expect((await read()).pages[0].scale).toBeNull();
+    }
+    jobs = [{ ...sealedBy(DIGEST), sources: null } as never];
+    expect((await read()).pages[0].scale).toBeNull();
+  });
+
+  it("read only the sources of a takeoff's preparation, never its whole snapshot", async () => {
+    await read();
+    expect(selections.get("takeoff_jobs")).toBe("id, plan_set_id, status, created_at, sources:preparation_snapshot->preparation->sources");
   });
 
   it("say why the member may only read them", async () => {

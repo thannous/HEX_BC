@@ -8,7 +8,13 @@
 -- 3. The soft removal, the hand scale (set, replaced, cleared) and the journal of each.
 -- 4. The limits: 50 gestures per command, 300 live tracés and 20,000 points per page.
 -- 5. Frozen: a poste's tracés on a plan sent to the estimate for that poste (its current reading applied, or a live part
---    of a send by item) are neither added nor removed, and the page's hand scale does not change under them.
+--    of a send by item) are neither added nor removed, and the page's hand scale does not change under them; a part no
+--    longer live, or a newer reading not applied, frees them again.
+-- 6. Review of the lot: a new page is a page the plan has (its sealed page count, else its row's, else the pages its
+--    readings covered), recorded with the reading's copy and generation; a page the worker attested keeps its frame; only
+--    what places something new needs a sealed copy; a coordinate's precision is bounded; an identity is unique across
+--    affaires; a suspended tenant writes nothing; the scales and states follow the read rule; the test-data purge deletes
+--    an affaire with tracés.
 -- Isolation justified: rights under RLS, every refusal of the command and its single transaction are not observable from
 -- a journey (no screen calls them yet). Seeds are written in replica mode (the readings, jobs and send parts the command
 -- only reads). All values are fictional.
@@ -47,7 +53,8 @@ from unnest(array['public.edit_takeoff_plan_traces(uuid, jsonb)', 'public.read_t
 cross join unnest(array['service_role', 'anon']) as role_name;
 select is(has_function_privilege(role_name, fn, 'EXECUTE'), false, fn || ': ' || role_name || ' cannot call it')
 from unnest(array['private.takeoff_plan_trace_item_sent(uuid, uuid, uuid, uuid)',
-  'private.takeoff_plan_trace_copy_known(uuid, uuid, uuid, uuid, text, text)',
+  'private.takeoff_plan_trace_sealed_copy(uuid, uuid, uuid, uuid, text, text)',
+  'private.takeoff_plan_trace_last_page(uuid, uuid, uuid, uuid, text)', 'private.takeoff_plan_trace_precise(jsonb)',
   'private.takeoff_plan_trace_command_well_formed(jsonb)', 'private.takeoff_plan_trace_points(jsonb, text)']) as fn
 cross join unnest(array['authenticated', 'service_role', 'anon']) as role_name;
 
@@ -73,6 +80,10 @@ insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path,
 select pg_temp.f(100 + n), pg_temp.f(10), pg_temp.f(40 + n), 'plan-' || n || '.pdf',
   concat_ws('/', pg_temp.f(10), pg_temp.f(40 + n), pg_temp.f(100 + n), 'plan-' || n || '.pdf'), 'application/pdf', 8, 9
 from generate_series(0, 2) as n;
+-- A second plan of affaire 20 whose row records no page count (103).
+insert into public.plan_files (id, tenant_id, plan_set_id, file_name, file_path, file_type, file_size_bytes, page_count)
+values (pg_temp.f(103), pg_temp.f(10), pg_temp.f(40), 'plan-3.pdf', concat_ws('/', pg_temp.f(10), pg_temp.f(40), pg_temp.f(103), 'plan-3.pdf'),
+  'application/pdf', 8, null);
 
 -- What the command reads and never writes: the postes of the list, the readings that sealed the plan's copy (an answer
 -- names its logical identity, copy, generation and digest), their takeoffs (1001 applied: sent) and a part of a send by
@@ -85,15 +96,21 @@ from unnest(array[300, 301, 302, 303, 310, 320]) i;
 insert into public.takeoff_jobs (id, tenant_id, project_id, plan_set_id, level, status, source_file_name, created_by)
 values (pg_temp.f(1000), pg_temp.f(10), pg_temp.f(20), pg_temp.f(40), 'C', 'completed', 'plan-0.pdf', pg_temp.f(1)),
   (pg_temp.f(1001), pg_temp.f(10), pg_temp.f(20), pg_temp.f(40), 'C', 'applied', 'plan-0.pdf', pg_temp.f(1)),
-  (pg_temp.f(1002), pg_temp.f(10), pg_temp.f(21), pg_temp.f(41), 'C', 'completed', 'plan-1.pdf', pg_temp.f(1));
+  (pg_temp.f(1002), pg_temp.f(10), pg_temp.f(21), pg_temp.f(41), 'C', 'completed', 'plan-1.pdf', pg_temp.f(1)),
+  (pg_temp.f(1003), pg_temp.f(10), pg_temp.f(22), pg_temp.f(42), 'C', 'completed', 'plan-2.pdf', pg_temp.f(1));
 insert into public.takeoff_item_answers (id, tenant_id, project_id, job_id, list_revision_id, item_id, plan_file_id,
   plan_logical_id, plan_generation, plan_content_sha256, outcome, searched_pages, unreadable_pages, reasons, reason_code,
   observation_count, contribution_count, reading_revision, content_sha256)
-select pg_temp.f(2000 + a.item), pg_temp.f(10), pg_temp.f(a.project), pg_temp.f(a.job), pg_temp.f(3000), pg_temp.f(a.item),
-  pg_temp.f(a.plan), pg_temp.f(a.plan), 'generation-fictive-1', pg_temp.digest(a.plan), 'not_found', '{2}', '{}',
-  '[{"code": "NOT_FOUND", "by": "model", "text": "Aucun tracé lu (fictif).", "chunk_id": null}]'::jsonb, 'NOT_FOUND', 0, 0, 1,
-  repeat('c', 64)
-from (values (300, 20, 1000, 100), (302, 20, 1001, 100), (303, 20, 1000, 100), (320, 21, 1002, 101)) a(item, project, job, plan);
+select pg_temp.f(2000 + a.item + a.plan % 100 * 1000), pg_temp.f(10), pg_temp.f(a.project), pg_temp.f(a.job), pg_temp.f(3000),
+  pg_temp.f(a.item), pg_temp.f(a.plan), pg_temp.f(a.plan), 'generation-fictive-1', pg_temp.digest(a.plan),
+  case when cardinality(a.unreadable) > 0 then 'uncertain' else 'not_found' end, a.searched,
+  a.unreadable, '[{"code": "NOT_FOUND", "by": "model", "text": "Aucun tracé lu (fictif).", "chunk_id": null}]'::jsonb, 'NOT_FOUND',
+  0, 0, 1, repeat('c', 64)
+from (values (300, 20, 1000, 100, '{2}'::integer[], '{}'::integer[]), (302, 20, 1001, 100, '{2}', '{}'),
+  (303, 20, 1000, 100, '{2}', '{}'), (320, 21, 1002, 101, '{2}', '{}'), (310, 22, 1003, 102, '{2}', '{}'),
+  -- Plan 103 was searched on its pages 2 and 5 and could not be read on page 7 (an uncertain answer, as the table's
+  -- rule wants for an unreadable page).
+  (301, 20, 1000, 103, '{2,5}', '{7}')) a(item, project, job, plan, searched, unreadable);
 insert into public.takeoff_item_send_parts (tenant_id, project_id, version_id, target_id, receipt_id, job_id, item_id,
   plan_logical_id, kind, answer_id, answer_revision, entry_id, entry_revision, observation_ids, takeoff_item_ids, quantity, unit,
   unit_code, pages)
@@ -138,9 +155,9 @@ create function pg_temp.scale(length numeric, unit text default 'm') returns jso
   select jsonb_build_object('type', 'set_scale', 'from', jsonb_build_object('x', 0.1, 'y', 0.9),
     'to', jsonb_build_object('x', 0.3, 'y', 0.9), 'length', length, 'unit', unit)
 $$;
-create function pg_temp.state(page integer) returns integer language sql stable as $$
+create function pg_temp.state(p_page integer) returns integer language sql stable as $$
   select s.revision from public.takeoff_plan_trace_page_states s join public.takeoff_count_pages g on g.id = s.page_id
-  where g.project_id = pg_temp.f(20) and g.page = page
+  where g.project_id = pg_temp.f(20) and g.page = p_page
 $$;
 
 -- 2 (rights). Those who may not operate the affaire write nothing.
@@ -455,6 +472,166 @@ select results_eq($$select e.ordinal, e.event, e.trace_id, e.item_id, e.after #>
 select is((select count(distinct e.revision)::integer from public.takeoff_plan_trace_events e
   join public.takeoff_plan_trace_commands c on c.id = e.command_id where c.intent_key = pg_temp.f(801)), 1,
   'all at the revision the command gave');
+
+-- 5 (unfreeze). What the predicate really does when the send's facts change: a part replaced by a later send is no longer
+--    live, and a newer reading of the poste on the plan, not applied, is its current reading.
+set local session_replication_role = replica;
+update public.takeoff_item_send_parts set state = 'replaced', replaced_by_receipt_id = pg_temp.f(4005), replaced_at = now()
+where item_id = pg_temp.f(303);
+insert into public.takeoff_item_answers (id, tenant_id, project_id, job_id, list_revision_id, item_id, plan_file_id,
+  plan_logical_id, plan_generation, plan_content_sha256, outcome, searched_pages, unreadable_pages, reasons, reason_code,
+  observation_count, contribution_count, reading_revision, content_sha256)
+values (pg_temp.f(2402), pg_temp.f(10), pg_temp.f(20), pg_temp.f(1000), pg_temp.f(3000), pg_temp.f(302), pg_temp.f(100),
+  pg_temp.f(100), 'generation-fictive-1', pg_temp.digest(100), 'not_found', '{2}', '{}',
+  '[{"code": "NOT_FOUND", "by": "model", "text": "Relu, rien trouvé (fictif).", "chunk_id": null}]'::jsonb, 'NOT_FOUND', 0, 0, 2,
+  repeat('d', 64));
+set local session_replication_role = origin;
+select pg_temp.sign_in(1);
+set local role authenticated;
+select is(pg_temp.edit(20, pg_temp.command(820, 2, jsonb_build_array(pg_temp.add(12010, 303)), pg_temp.page(6))),
+  '{"outcome": "applied", "revision": 3}'::jsonb, 'a part of a send by item replaced since is no longer live: the poste is free again');
+select is(pg_temp.edit(20, pg_temp.command(821, 3, jsonb_build_array(pg_temp.add(12011, 302)), pg_temp.page(6))),
+  '{"outcome": "applied", "revision": 4}'::jsonb,
+  'a newer reading of the poste, not applied, is its current reading: the plan is no longer sent for it');
+select is(public.read_takeoff_plan_traces(pg_temp.f(20), pg_temp.f(100), pg_temp.digest(100), pg_temp.f(302)) -> 'sent_item_ids',
+  jsonb_build_array(pg_temp.f(300)), 'only the poste whose part is still live stays frozen');
+reset role;
+
+-- 6 (pages). A page the worker attested (the counted marks' registrar, from the original file's frame) keeps its frame.
+select is((select source_id from public.takeoff_plan_location_sources where plan_file_id = pg_temp.f(100)), pg_temp.f(100),
+  'the copy is recorded as its own source in the affaire (an upload to the plan set)');
+set local role service_role;
+select lives_ok($$select public.attest_takeoff_count_mark_pages(pg_temp.f(10), pg_temp.f(20), pg_temp.f(100), pg_temp.f(100),
+  pg_temp.digest(100), jsonb_build_array(jsonb_build_object('page', 7, 'geometry', pg_temp.geometry()))) $$,
+  'the worker attests page 7 of the copy');
+reset role;
+select is((select count(*)::integer from private.takeoff_attested_count_pages a join public.takeoff_count_pages g on g.id = a.page_id
+  where g.project_id = pg_temp.f(20) and g.page = 7), 1, 'the page is registered and attested');
+select pg_temp.sign_in(1);
+set local role authenticated;
+select throws_ok($$select pg_temp.edit(20, pg_temp.command(830, 0, jsonb_build_array(pg_temp.add(13000, 301)), pg_temp.page(7, 1190.56)))$$,
+  '22023', 'TAKEOFF_TRACES_PAGE_GEOMETRY_CONFLICT', 'a tracé on an attested page with another frame is refused');
+select is(pg_temp.edit(20, pg_temp.command(830, 0, jsonb_build_array(pg_temp.add(13000, 301)), pg_temp.page(7))),
+  '{"outcome": "applied", "revision": 1}'::jsonb, 'with its frame, it is laid on the page the marks registered');
+-- The page must be one the plan has: plan 100's row records 9 pages; its readings searched page 2 only.
+select throws_ok($$select pg_temp.edit(20, pg_temp.command(831, 0, jsonb_build_array(pg_temp.add(13001, 301)), pg_temp.page(10)))$$,
+  '22023', 'TAKEOFF_TRACES_INVALID', 'a page beyond the plan''s last page is refused');
+select is(pg_temp.edit(20, pg_temp.command(831, 0, jsonb_build_array(pg_temp.add(13001, 301)), pg_temp.page(9, generation => null))),
+  '{"outcome": "applied", "revision": 1}'::jsonb, 'its last page is accepted, though no reading searched it, and without a generation');
+reset role;
+select results_eq($$select plan_file_id, plan_generation from public.takeoff_count_pages where project_id = pg_temp.f(20) and page = 9$$,
+  $$values (pg_temp.f(100), 'generation-fictive-1'::text)$$, 'the new page records the reading''s copy and generation, not the client''s null');
+-- Plan 103 records no page count: its readings covered pages 2, 5 and 7 (unreadable).
+select pg_temp.sign_in(1);
+set local role authenticated;
+select throws_ok($$select pg_temp.edit(20, pg_temp.command(832, 0, jsonb_build_array(pg_temp.add(13002, 301)), pg_temp.page(8, plan => 103,
+  file => 103)))$$, '22023', 'TAKEOFF_TRACES_INVALID', 'without a page count, a page past those its readings covered is refused');
+select is(pg_temp.edit(20, pg_temp.command(832, 0, jsonb_build_array(pg_temp.add(13002, 301), pg_temp.scale(5)),
+  pg_temp.page(7, plan => 103, file => 103))), '{"outcome": "applied", "revision": 1}'::jsonb,
+  'the last of them, unreadable to the reading, is measured by hand');
+select throws_ok($$select pg_temp.edit(20, pg_temp.command(833, 1, jsonb_build_array(pg_temp.add(13003, 301)), pg_temp.page(7, plan => 103,
+  file => 100)))$$, 'P0002', 'TAKEOFF_TRACES_PLAN_NOT_FOUND', 'an add naming another copy than the sealed one is refused');
+reset role;
+
+-- 6 (sealing). Only what places something new needs the sealed copy: once its readings are gone, a removal and a cleared
+--    scale still work on the page already registered; an add or a new page does not.
+set local session_replication_role = replica;
+delete from public.takeoff_item_answers where plan_file_id = pg_temp.f(103);
+set local session_replication_role = origin;
+select pg_temp.sign_in(1);
+set local role authenticated;
+select throws_ok($$select pg_temp.edit(20, pg_temp.command(834, 1, jsonb_build_array(pg_temp.add(13004, 301)), pg_temp.page(7, plan => 103,
+  file => 103)))$$, 'P0002', 'TAKEOFF_TRACES_PLAN_NOT_FOUND', 'no add on a copy no reading seals any more');
+select throws_ok($$select pg_temp.edit(20, pg_temp.command(834, 0, jsonb_build_array(jsonb_build_object('type', 'clear_scale')),
+  pg_temp.page(5, plan => 103, file => 103)))$$, 'P0002', 'TAKEOFF_TRACES_PLAN_NOT_FOUND', 'nor a new page of it');
+select is(pg_temp.edit(20, pg_temp.command(835, 1, jsonb_build_array(pg_temp.remove(13002)), pg_temp.page(7, plan => 103, file => 103))),
+  '{"outcome": "applied", "revision": 2}'::jsonb, 'a tracé of it is still removed');
+select is(pg_temp.edit(20, pg_temp.command(836, 2, jsonb_build_array(jsonb_build_object('type', 'clear_scale')),
+  pg_temp.page(7, plan => 103, file => 103))), '{"outcome": "applied", "revision": 3}'::jsonb, 'and its hand scale cleared');
+reset role;
+select is((select count(*)::integer from public.takeoff_plan_trace_scales s join public.takeoff_count_pages g on g.id = s.page_id
+  where g.plan_logical_id = pg_temp.f(103)), 0, 'the scale is gone');
+
+-- 6 (precision). A coordinate keeps at most 30 decimal places; a hand scale's length too.
+select pg_temp.sign_in(1);
+set local role authenticated;
+select throws_ok($$select pg_temp.edit(20, pg_temp.command(840, 1, jsonb_build_array(pg_temp.add(13010, 301,
+  points => '[{"x": 0.1234567890123456789012345678901, "y": 0.1}, {"x": 0.5, "y": 0.1}]')), pg_temp.page(9)))$$,
+  '22023', 'TAKEOFF_TRACES_INVALID', 'a coordinate with 31 decimal places is refused');
+select throws_ok($$select pg_temp.edit(20, pg_temp.command(840, 1, jsonb_build_array(pg_temp.add(13010, 301,
+  points => (select jsonb_agg(jsonb_build_object('x', ('0.' || repeat('1', 5000))::numeric, 'y', 0.5)) from generate_series(1, 2)))),
+  pg_temp.page(9)))$$, '22023', 'TAKEOFF_TRACES_INVALID', 'a coordinate of 5,000 digits cannot reach the journal');
+select throws_ok($$select pg_temp.edit(20, pg_temp.command(840, 1, jsonb_build_array(pg_temp.scale(('5.' || repeat('1', 31))::numeric)),
+  pg_temp.page(9)))$$, '22023', 'TAKEOFF_TRACES_INVALID', 'nor a hand scale''s length');
+select is(pg_temp.edit(20, pg_temp.command(840, 1, jsonb_build_array(pg_temp.add(13010, 301,
+  points => (select jsonb_agg(jsonb_build_object('x', ('0.' || repeat('1', 30))::numeric, 'y', ('0.' || repeat('2', 30))::numeric))
+    from generate_series(1, 1000))), pg_temp.scale(5)), pg_temp.page(9))), '{"outcome": "applied", "revision": 2}'::jsonb,
+  '1,000 points of 30 decimal places each are kept, and journalled');
+reset role;
+select ok((select octet_length(e.after::text) < 131072 from public.takeoff_plan_trace_events e where e.trace_id = pg_temp.f(13010)),
+  'its journal row fits');
+
+-- 6 (identity). An identity is one tracé across affaires: laid in affaire 22, it is refused in affaire 20.
+select pg_temp.sign_in(1);
+set local role authenticated;
+select is(pg_temp.edit(22, pg_temp.command(850, 0, jsonb_build_array(pg_temp.add(13020, 310)), pg_temp.page(2, plan => 102, file => 102))),
+  '{"outcome": "applied", "revision": 1}'::jsonb, 'a tracé laid in affaire 22');
+select throws_ok($$select pg_temp.edit(20, pg_temp.command(851, 2, jsonb_build_array(pg_temp.add(13020, 301)), pg_temp.page(9)))$$,
+  '23505', 'TAKEOFF_TRACES_TRACE_CONFLICT', 'its identity is refused in affaire 20, by its key');
+reset role;
+
+-- 6 (rights). The scales and the page states follow the read rule; a suspended tenant writes and reads nothing.
+select is((select count(*)::integer from public.takeoff_plan_trace_scales where project_id = pg_temp.f(20)), 2,
+  'pages 6 and 9 carry a hand scale');
+select pg_temp.sign_in(3);
+set local role authenticated;
+select results_eq($$select (select count(*)::integer from public.takeoff_plan_trace_scales),
+  (select count(*)::integer from public.takeoff_plan_trace_page_states where project_id = pg_temp.f(20))$$, $$values (2, 7)$$,
+  'a director reads the scales and the states of the affaire');
+reset role;
+select pg_temp.sign_in(2);
+set local role authenticated;
+select results_eq($$select (select count(*)::integer from public.takeoff_plan_trace_scales),
+  (select count(*)::integer from public.takeoff_plan_trace_page_states)$$, $$values (0, 0)$$,
+  'an engineer who does not own the affaire reads neither');
+reset role;
+select pg_temp.sign_in(5);
+set local role authenticated;
+select results_eq($$select (select count(*)::integer from public.takeoff_plan_trace_scales),
+  (select count(*)::integer from public.takeoff_plan_trace_page_states)$$, $$values (0, 0)$$, 'nor does another tenant');
+reset role;
+update public.tenants set is_active = false where id in (select tenant_id from public.tenant_memberships where user_id = pg_temp.f(1));
+select pg_temp.sign_in(1);
+set local role authenticated;
+select is(public.current_tenant_id(), null::uuid, 'every tenant of the owner is suspended: no active tenant');
+select throws_ok($$select pg_temp.edit(20, pg_temp.command(860, 2, jsonb_build_array(pg_temp.add(13030)), pg_temp.page(9)))$$,
+  '42501', 'TAKEOFF_TRACES_FORBIDDEN', 'a suspended operator writes nothing');
+select is(public.read_takeoff_plan_traces(pg_temp.f(20), pg_temp.f(100), pg_temp.digest(100)), null, 'and reads nothing');
+reset role;
+update public.tenants set is_active = true where id in (select tenant_id from public.tenant_memberships where user_id = pg_temp.f(1));
+
+-- 6 (deletion). The test-data purge deletes an affaire with tracés, scales, states, commands and journal (the cascade runs
+--    past the direct-write refusal as the tables' owner).
+insert into private.test_data_tenants (tenant_id, label, retention_days) values (pg_temp.f(10), 'Tracés à la main (fictif)', 1);
+set local session_replication_role = replica;
+update public.estimate_projects set created_at = now() - interval '10 days', updated_at = now() - interval '10 days'
+where id = pg_temp.f(20);
+set local session_replication_role = origin;
+create temp table traced_pages as select id from public.takeoff_count_pages where project_id = pg_temp.f(20);
+select ok((select count(*) > 0 from public.takeoff_plan_trace_events where project_id = pg_temp.f(20)), 'affaire 20 has a journal');
+set local role service_role;
+select results_eq($$select project_id, outcome from public.purge_test_tenant_drafts(false, 50)$$,
+  $$values (pg_temp.f(20), 'deleted'::text)$$, 'the purge deletes the stale affaire');
+reset role;
+select results_eq($$select (select count(*)::integer from public.takeoff_plan_traces where project_id = pg_temp.f(20)),
+  (select count(*)::integer from public.takeoff_plan_trace_scales where project_id = pg_temp.f(20)),
+  (select count(*)::integer from public.takeoff_plan_trace_page_states where project_id = pg_temp.f(20)),
+  (select count(*)::integer from public.takeoff_plan_trace_commands where project_id = pg_temp.f(20)),
+  (select count(*)::integer from public.takeoff_plan_trace_events where project_id = pg_temp.f(20)),
+  (select count(*)::integer from public.takeoff_count_pages where id in (select id from traced_pages))$$,
+  $$values (0, 0, 0, 0, 0, 0)$$, 'and everything of its tracés with it');
+select is((select count(*)::integer from public.takeoff_plan_traces where project_id = pg_temp.f(22)), 1,
+  'another affaire''s tracés stay');
 
 select * from finish();
 rollback;

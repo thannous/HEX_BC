@@ -9,10 +9,12 @@
 --
 -- The page is the counted marks' page of evidence (public.takeoff_count_pages, 20261122144104_takeoff_count_marks.sql):
 -- the plan's logical identity, the digest of its bytes and the original page, with its geometry descriptor version 1.
--- A command finds that page or inserts it with the geometry it gives; a later command must give the same geometry. The
--- copy it names (logical identity, copy, generation, digest) must be one a reading of this affaire sealed: the plan the
--- detail of an item shows with its digest (src/lib/takeoff/item-detail-plan-server.ts, a reading's sealed copy) is an
--- answer's plan_logical_id, plan_file_id, plan_generation and plan_content_sha256. Nothing the client says is trusted.
+-- A command finds that page or inserts it with the geometry it gives; a later command must give the same geometry (a page
+-- the worker attested or a counted mark registered first included). To add a tracé or register a page, the copy it names
+-- (logical identity, copy, generation, digest) must be one a reading of this affaire sealed: the plan the detail of an
+-- item shows with its digest (src/lib/takeoff/item-detail-plan-server.ts, a reading's sealed copy) is an answer's
+-- plan_logical_id, plan_file_id, plan_generation and plan_content_sha256; a new page records the reading's copy and
+-- generation, and must be a page the plan has. Nothing the client says is trusted.
 --
 -- Objects:
 --   - public.takeoff_plan_trace_commands: one row per command applied (its intention key, unique in the affaire, and the
@@ -50,8 +52,8 @@ set local lock_timeout = '5s';
 -- The bodies are validated when they first run (the database tests run every one), as #447 and #461 do.
 set local check_function_bodies = off;
 
-lock table public.estimate_projects, public.takeoff_count_pages, public.takeoff_list_items
-  in share row exclusive mode nowait;
+-- The new foreign keys reference takeoff_count_pages and takeoff_list_items only (and the new tables themselves).
+lock table public.takeoff_count_pages, public.takeoff_list_items in share row exclusive mode nowait;
 
 -- 1. Direct writes. Only the writer (as the owner) writes these relations; the service role keeps its table rights, as on
 --    every public table, but its direct write is refused; a cascade runs as the owner.
@@ -136,6 +138,8 @@ create table public.takeoff_plan_traces (
   constraint takeoff_plan_traces_removed_fkey foreign key (removed_command_id, tenant_id, project_id, page_id)
     references public.takeoff_plan_trace_commands (id, tenant_id, project_id, page_id) on delete cascade
 );
+-- The page's cascade and the journal's lookups by page; the live tracés of a page (the reader, the limits).
+create index takeoff_plan_traces_page_idx on public.takeoff_plan_traces (page_id);
 create index takeoff_plan_traces_live_page_idx on public.takeoff_plan_traces (page_id) where removed_at is null;
 create index takeoff_plan_traces_item_idx on public.takeoff_plan_traces (item_id);
 create index takeoff_plan_traces_added_idx on public.takeoff_plan_traces (added_command_id);
@@ -243,7 +247,15 @@ $$;
 -- 7. Checks of a command's input, before anything is read under a lock (the marks' and B1's checks of a JSON value are
 --    reused: private.takeoff_item_answer_is_uuid, _is_text, _is_number, private.takeoff_count_page_geometry).
 
--- A point {x, y}, both numbers within [0, 1] and nothing else, typed; null otherwise.
+-- A number written with at most 30 decimal places. A normalised coordinate needs far fewer: a JavaScript double of at
+-- least 1e-13 prints within 30 (17 significant digits), and 1e-13 of a sheet is a billionth of a point. The bound keeps
+-- a stored tracé (1,000 points) under about 80 KB, so its journal row always fits the journal's 128 KiB, whoever calls.
+create function private.takeoff_plan_trace_precise(p_value jsonb)
+returns boolean language sql immutable set search_path = '' as $$
+  select coalesce(pg_catalog.jsonb_typeof(p_value) = 'number' and pg_catalog.scale((p_value #>> '{}')::numeric) <= 30, false)
+$$;
+
+-- A point {x, y}, both numbers within [0, 1] with at most 30 decimal places and nothing else, typed; null otherwise.
 create function private.takeoff_plan_trace_point(p_value jsonb)
 returns jsonb language plpgsql immutable set search_path = '' as $$
 begin
@@ -252,7 +264,8 @@ begin
   end if;
   if (p_value - array['x', 'y']) <> '{}'::jsonb
     or not private.takeoff_item_answer_is_number(p_value -> 'x', 0, 1, false)
-    or not private.takeoff_item_answer_is_number(p_value -> 'y', 0, 1, false) then
+    or not private.takeoff_item_answer_is_number(p_value -> 'y', 0, 1, false)
+    or not private.takeoff_plan_trace_precise(p_value -> 'x') or not private.takeoff_plan_trace_precise(p_value -> 'y') then
     return null;
   end if;
   return pg_catalog.jsonb_build_object('x', (p_value ->> 'x')::numeric, 'y', (p_value ->> 'y')::numeric);
@@ -338,6 +351,7 @@ begin
           and private.takeoff_plan_trace_point(gesture -> 'to') is not null
           and private.takeoff_plan_trace_point(gesture -> 'from') <> private.takeoff_plan_trace_point(gesture -> 'to')
           and private.takeoff_item_answer_is_number(gesture -> 'length', 0, 100000, false, true)
+          and private.takeoff_plan_trace_precise(gesture -> 'length')
           and pg_catalog.jsonb_typeof(gesture -> 'unit') = 'string' and (gesture ->> 'unit') in ('m', 'cm', 'mm')
         when 'clear_scale' then (gesture - array['type']) = '{}'::jsonb
         else false end, false);
@@ -353,16 +367,47 @@ $$;
 
 -- 8. The facts the writer and the reader judge by, under the owner's rights.
 
--- Whether a copy of a plan is one a reading of this affaire sealed: an answer of the affaire names this logical plan,
--- this copy and these bytes (and this generation, when one is named). The detail of an item shows the copy its reading
--- sealed, with these four (ItemDetailPlanView.plan: key, planFileId, generation, contentSha256).
-create function private.takeoff_plan_trace_copy_known(p_tenant_id uuid, p_project_id uuid, p_plan_logical_id uuid,
+-- The copy of a plan as a reading of this affaire sealed it: an answer of the affaire names this logical plan, this copy
+-- and these bytes (and this generation, when one is named). The detail of an item shows the copy its reading sealed, with
+-- these four (ItemDetailPlanView.plan: key, planFileId, generation, contentSha256). Gives the copy and the generation as
+-- the latest such answer has them (what a new page of evidence records), or no row.
+create function private.takeoff_plan_trace_sealed_copy(p_tenant_id uuid, p_project_id uuid, p_plan_logical_id uuid,
   p_plan_file_id uuid, p_plan_generation text, p_plan_content_sha256 text)
-returns boolean language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.takeoff_item_answers a
+returns table (plan_file_id uuid, plan_generation text) language sql stable security definer set search_path = '' as $$
+  select a.plan_file_id, a.plan_generation from public.takeoff_item_answers a
+  where a.tenant_id = p_tenant_id and a.project_id = p_project_id and a.plan_logical_id = p_plan_logical_id
+    and a.plan_file_id = p_plan_file_id and a.plan_content_sha256 = p_plan_content_sha256
+    and (p_plan_generation is null or a.plan_generation = p_plan_generation)
+  order by a.published_at desc, a.id
+  limit 1
+$$;
+
+-- The last page of a sealed copy, as the database knows it, in this order: the page count its launch sealed with these
+-- bytes (the launch manifest's plan entry), else the page count the copy's row records, else the last page any answer
+-- of the copy searched or could not read. Null when the copy is not sealed.
+create function private.takeoff_plan_trace_last_page(p_tenant_id uuid, p_project_id uuid, p_plan_logical_id uuid,
+  p_plan_file_id uuid, p_plan_content_sha256 text)
+returns integer language sql stable security definer set search_path = '' as $$
+  with sealing as (
+    select a.job_id, a.searched_pages, a.unreadable_pages from public.takeoff_item_answers a
     where a.tenant_id = p_tenant_id and a.project_id = p_project_id and a.plan_logical_id = p_plan_logical_id
       and a.plan_file_id = p_plan_file_id and a.plan_content_sha256 = p_plan_content_sha256
-      and (p_plan_generation is null or a.plan_generation = p_plan_generation))
+  )
+  select coalesce(
+    (select max((p.value ->> 'page_count')::numeric::integer)
+      from (select distinct s.job_id from sealing s) s
+      join public.takeoff_jobs j on j.id = s.job_id and j.tenant_id = p_tenant_id
+      join public.takeoff_launch_requests r on r.id = j.launch_request_id and r.tenant_id = j.tenant_id
+      cross join lateral pg_catalog.jsonb_array_elements(case when pg_catalog.jsonb_typeof(r.manifest -> 'plans') = 'array'
+        then r.manifest -> 'plans' else '[]'::jsonb end) p(value)
+      where private.takeoff_item_answer_is_uuid(p.value -> 'plan_file_id')
+        and (case when private.takeoff_item_answer_is_uuid(p.value -> 'plan_file_id') then (p.value ->> 'plan_file_id')::uuid end)
+          = p_plan_file_id
+        and p.value ->> 'content_sha256' = p_plan_content_sha256
+        and private.takeoff_item_answer_is_number(p.value -> 'page_count', 1, 100000, true)),
+    (select f.page_count from public.plan_files f where f.id = p_plan_file_id and f.tenant_id = p_tenant_id
+      and f.page_count between 1 and 100000 and exists (select 1 from sealing)),
+    (select max(x.page) from sealing s cross join lateral pg_catalog.unnest(s.searched_pages || s.unreadable_pages) x(page)))
 $$;
 
 -- Whether a poste's quantity on a plan was sent to an estimate: its current reading on that plan belongs to an applied
@@ -401,7 +446,8 @@ $$;
 --    revision), replayed (the same intention key with the same content: the revision it gave, nothing written).
 --    The right: an operator of the affaire (its admin, or the engineer who owns it; never on an archived affaire), checked
 --    again after every wait. Refuses, with nothing written: TAKEOFF_TRACES_INVALID, _FORBIDDEN, _INTENT_CONFLICT,
---    _PLAN_NOT_FOUND (a copy no reading of the affaire sealed), _PAGE_GEOMETRY_CONFLICT, _ITEM_NOT_FOUND,
+--    _PLAN_NOT_FOUND (an add, or a new page, on a copy no reading of the affaire sealed), _PAGE_GEOMETRY_CONFLICT,
+--    _ITEM_NOT_FOUND, _INVALID also for a new page beyond the plan's last page,
 --    _TRACE_CONFLICT (an identity already used with another content, or removed), _TRACE_NOT_FOUND, _PLAN_SENT,
 --    _LIMIT_EXCEEDED (300 live tracés or 20,000 points on the page). A removal of a tracé already removed, an add of a
 --    live tracé with the same content and a clear without a scale change nothing (no event) but the revision.
@@ -426,6 +472,10 @@ declare
   given_width numeric;
   given_height numeric;
   this_page public.takeoff_count_pages%rowtype;
+  sealed_file uuid;
+  sealed_generation text;
+  adding boolean;
+  removed_now timestamptz;
   current_revision integer;
   next_revision integer;
   this_command uuid := pg_catalog.gen_random_uuid();
@@ -477,11 +527,17 @@ begin
     return pg_catalog.jsonb_build_object('outcome', 'replayed', 'revision', existing.revision);
   end if;
 
-  -- The copy named: one a reading of this affaire sealed, never what the client says.
-  if not private.takeoff_plan_trace_copy_known(tenant, p_project_id, plan_logical, plan_file, plan_generation, plan_sha) then
+  -- The copy named, as a reading of this affaire sealed it, never what the client says. What places something new (an add,
+  -- a new page of evidence) needs it; a removal or a cleared scale on a page already registered does not: they stay
+  -- possible once the readings that sealed the copy are gone.
+  select c.plan_file_id, c.plan_generation into sealed_file, sealed_generation
+  from private.takeoff_plan_trace_sealed_copy(tenant, p_project_id, plan_logical, plan_file, plan_generation, plan_sha) c;
+  adding := exists (select 1 from pg_catalog.jsonb_array_elements(p_command -> 'gestures') g(value) where g.value ->> 'type' = 'add');
+  if adding and sealed_file is null then
     raise exception 'TAKEOFF_TRACES_PLAN_NOT_FOUND' using errcode = 'P0002';
   end if;
-  -- The page of evidence, when it exists: the geometry given must be its own.
+  -- The page of evidence, when it exists: the geometry given must be its own. A page the worker attested
+  -- (private.takeoff_attested_count_pages) is such a row, with the frame read from the original file.
   select g.* into this_page from public.takeoff_count_pages g
   where g.tenant_id = tenant and g.project_id = p_project_id and g.plan_logical_id = plan_logical
     and g.plan_content_sha256 = plan_sha and g.page = page_number;
@@ -496,9 +552,17 @@ begin
     return pg_catalog.jsonb_build_object('outcome', 'stale', 'revision', current_revision);
   end if;
   if this_page.id is null then
+    -- A new page of evidence: of a sealed copy, a page the plan has, recorded with the copy and the generation the
+    -- sealing reading gives (a client that names no generation gets the reading's).
+    if sealed_file is null then
+      raise exception 'TAKEOFF_TRACES_PLAN_NOT_FOUND' using errcode = 'P0002';
+    end if;
+    if page_number > coalesce(private.takeoff_plan_trace_last_page(tenant, p_project_id, plan_logical, sealed_file, plan_sha), 0) then
+      raise exception 'TAKEOFF_TRACES_INVALID' using errcode = '22023';
+    end if;
     insert into public.takeoff_count_pages (tenant_id, project_id, plan_logical_id, plan_file_id, plan_generation,
       plan_content_sha256, page, geometry_version, view_box, rotation, user_unit, width, height)
-    values (tenant, p_project_id, plan_logical, plan_file, plan_generation, plan_sha, page_number, 1, given_box,
+    values (tenant, p_project_id, plan_logical, sealed_file, sealed_generation, plan_sha, page_number, 1, given_box,
       given_rotation, given_user_unit, given_width, given_height)
     on conflict on constraint takeoff_count_pages_page_key do nothing;
     -- A counted mark's command may have named this page first: its row stands, and the geometry given must be its.
@@ -536,11 +600,12 @@ begin
     this_scale := null;
     if this_gesture ->> 'type' = 'add' then
       new_points := private.takeoff_plan_trace_points(this_gesture -> 'points', this_gesture ->> 'kind');
-      select t.* into this_trace from public.takeoff_plan_traces t where t.id = (this_gesture ->> 'id')::uuid;
+      -- Within this affaire; an identity used elsewhere meets the key below.
+      select t.* into this_trace from public.takeoff_plan_traces t
+      where t.id = (this_gesture ->> 'id')::uuid and t.tenant_id = tenant and t.project_id = p_project_id;
       if found then
         -- The same tracé again (a resent add): nothing to do. Anything else under its identity is refused.
-        if this_trace.tenant_id = tenant and this_trace.project_id = p_project_id and this_trace.page_id = this_page.id
-          and this_trace.item_id = (this_gesture ->> 'item_id')::uuid and this_trace.kind = this_gesture ->> 'kind'
+        if this_trace.page_id = this_page.id and this_trace.item_id = (this_gesture ->> 'item_id')::uuid and this_trace.kind = this_gesture ->> 'kind'
           and this_trace.origin = this_gesture ->> 'origin' and this_trace.points = new_points
           and this_trace.removed_at is null then
           continue;
@@ -554,11 +619,16 @@ begin
       if private.takeoff_plan_trace_item_sent(tenant, p_project_id, (this_gesture ->> 'item_id')::uuid, plan_logical) then
         raise exception 'TAKEOFF_TRACES_PLAN_SENT' using errcode = '55000';
       end if;
-      insert into public.takeoff_plan_traces (id, tenant_id, project_id, page_id, item_id, kind, origin, points, created_by,
-        added_command_id)
-      values ((this_gesture ->> 'id')::uuid, tenant, p_project_id, this_page.id, (this_gesture ->> 'item_id')::uuid,
-        this_gesture ->> 'kind', this_gesture ->> 'origin', new_points, actor, this_command)
-      returning * into this_trace;
+      begin
+        insert into public.takeoff_plan_traces (id, tenant_id, project_id, page_id, item_id, kind, origin, points, created_by,
+          added_command_id)
+        values ((this_gesture ->> 'id')::uuid, tenant, p_project_id, this_page.id, (this_gesture ->> 'item_id')::uuid,
+          this_gesture ->> 'kind', this_gesture ->> 'origin', new_points, actor, this_command)
+        returning * into this_trace;
+      exception when unique_violation then
+        -- The same identity laid by another command (on another page, in another affaire) committed first.
+        raise exception 'TAKEOFF_TRACES_TRACE_CONFLICT' using errcode = '23505';
+      end;
       ordinal := ordinal + 1;
       insert into public.takeoff_plan_trace_events (tenant_id, project_id, page_id, command_id, revision, ordinal, event,
         trace_id, item_id, after, actor_id)
@@ -578,15 +648,15 @@ begin
       if private.takeoff_plan_trace_item_sent(tenant, p_project_id, this_trace.item_id, plan_logical) then
         raise exception 'TAKEOFF_TRACES_PLAN_SENT' using errcode = '55000';
       end if;
-      update public.takeoff_plan_traces t set removed_by = actor, removed_at = pg_catalog.clock_timestamp(),
-        removed_command_id = this_command
+      removed_now := pg_catalog.clock_timestamp();
+      update public.takeoff_plan_traces t set removed_by = actor, removed_at = removed_now, removed_command_id = this_command
       where t.id = this_trace.id;
       ordinal := ordinal + 1;
       insert into public.takeoff_plan_trace_events (tenant_id, project_id, page_id, command_id, revision, ordinal, event,
         trace_id, item_id, before, after, actor_id)
       values (tenant, p_project_id, this_page.id, this_command, next_revision, ordinal, 'removed', this_trace.id,
         this_trace.item_id, private.takeoff_plan_trace_document(this_trace),
-        pg_catalog.jsonb_build_object('removed_at', pg_catalog.clock_timestamp(), 'removed_by', actor), actor);
+        pg_catalog.jsonb_build_object('removed_at', removed_now, 'removed_by', actor), actor);
 
     else
       -- A hand scale serves every hand measure of the page: it does not change under a tracé that proves a quantity sent.
@@ -679,9 +749,10 @@ do $$
 declare
   routine text;
 begin
-  foreach routine in array array['private.takeoff_plan_trace_point(jsonb)', 'private.takeoff_plan_trace_points(jsonb, text)',
+  foreach routine in array array['private.takeoff_plan_trace_precise(jsonb)', 'private.takeoff_plan_trace_point(jsonb)', 'private.takeoff_plan_trace_points(jsonb, text)',
     'private.takeoff_plan_trace_command_well_formed(jsonb)',
-    'private.takeoff_plan_trace_copy_known(uuid, uuid, uuid, uuid, text, text)',
+    'private.takeoff_plan_trace_sealed_copy(uuid, uuid, uuid, uuid, text, text)',
+    'private.takeoff_plan_trace_last_page(uuid, uuid, uuid, uuid, text)',
     'private.takeoff_plan_trace_item_sent(uuid, uuid, uuid, uuid)',
     'private.takeoff_plan_trace_document(public.takeoff_plan_traces)',
     'private.takeoff_plan_trace_scale_document(public.takeoff_plan_trace_scales)']

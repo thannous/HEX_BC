@@ -9136,7 +9136,7 @@
           "Takeoff"
         ],
         "summary": "Tracer à la main sur une page de plan",
-        "description": "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Jusqu’à 50 gestes sur une page d’une copie qu’une lecture de l’affaire a scellée : ajouter un tracé (identifiant choisi par le client, poste, longueur ou surface, à main levée ou accroché à un trait, points normalisés sur la page visible), le supprimer (suppression douce, journalisée), poser, remplacer ou retirer l’échelle à la main de la page. Jamais de valeur : elle est déduite à la lecture. Sous la révision de la page vue (0 sans tracé) : une révision dépassée répond « stale » sans rien écrire ; la même clé d’intention avec le même contenu répond « replayed ». Un plan déjà envoyé au devis pour un poste fige ses tracés (ni ajout ni suppression) et l’échelle à la main de leur page. Au plus 300 tracés vivants et 20 000 points par page.",
+        "description": "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient ; jamais sur une affaire archivée), module Métré actif. Jusqu’à 50 gestes sur une page d’une copie de plan : ajouter un tracé (identifiant choisi par le client, poste, longueur ou surface, à main levée ou accroché à un trait, points normalisés sur la page visible), le supprimer (suppression douce, journalisée), poser, remplacer ou retirer l’échelle à la main de la page. Jamais de valeur : elle est déduite à la lecture. Sous la révision de la page vue (0 sans tracé) : une révision dépassée répond « stale » sans rien écrire ; la même clé d’intention avec le même contenu répond « replayed ». Un plan déjà envoyé au devis pour un poste fige ses tracés (ni ajout ni suppression) et l’échelle à la main de leur page. Ajouter un tracé ou enregistrer une nouvelle page demande une copie qu’une lecture de l’affaire a scellée (la page enregistrée garde la copie et la génération de cette lecture) et une page que le plan possède (son nombre de pages scellé, sinon celui de sa copie, sinon les pages que ses lectures ont couvertes : au-delà, refus 400) ; supprimer un tracé ou retirer l’échelle d’une page déjà enregistrée restent possibles sans elle. Une coordonnée garde au plus 30 décimales. Au plus 300 tracés vivants et 20 000 points par page.",
         "parameters": [
           {
             "name": "projectId",
@@ -9171,11 +9171,11 @@
             }
           },
           "400": {
-            "description": "Requete invalide ou payload non conforme.",
+            "description": "Page au-delà de la dernière page connue du plan, ou trop de tracés ou de points sur la page : rien n’est écrit.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiFailureResponse"
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
                 }
               }
             }

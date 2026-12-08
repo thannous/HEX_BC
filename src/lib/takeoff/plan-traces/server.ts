@@ -7,7 +7,6 @@ import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-
 import { badRequest, conflict, forbidden, notFound, unprocessableEntity } from "@/lib/http/api-error";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
-import { sealedTakeoffPlanSources } from "@/lib/takeoff/attested-plan-source";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import {
   PLAN_TRACE_EDIT_REFUSALS,
@@ -83,7 +82,20 @@ const close = (a: number, b: number) => Math.abs(a - b) <= 0.001 * Math.max(a, b
 
 type VectorPageRow = { id: string; job_id: string; plan_file_id: string | null; source_page: number; rotate: unknown; size: unknown;
   scale: unknown };
-type JobRow = { id: string; plan_set_id: string | null; status: string; created_at: string; preparation_snapshot: unknown };
+type JobRow = { id: string; plan_set_id: string | null; status: string; created_at: string; sources: unknown };
+/** A source of a takeoff's confirmed preparation, the fields that tell which bytes it sealed (preparation.ts). */
+const sealedSourceSchema = z.object({ document_id: z.string(), kind: z.string(), active: z.boolean(), confirmed: z.boolean(),
+  plan_set_id: z.string().nullable().optional(), content_hash: z.string().nullable().optional() });
+
+/** The plans a takeoff sealed, as attested-plan-source.ts's sealedTakeoffPlanSources keeps them: active, confirmed, of its set. */
+function sealedPlans(job: JobRow) {
+  if (!Array.isArray(job.sources) || !job.plan_set_id) return [];
+  return job.sources.flatMap((entry) => {
+    const source = sealedSourceSchema.safeParse(entry);
+    return source.success && source.data.kind === "plan" && source.data.active && source.data.confirmed
+      && source.data.plan_set_id === job.plan_set_id ? [source.data] : [];
+  });
+}
 
 /**
  * Each page's own scale: the scale of a vector reading of this affaire for the same copy and original page, only when that
@@ -107,7 +119,8 @@ export async function readPageScales(access: AffaireAccess, digest: string, page
   const vectorPages = (rows.data ?? []) as unknown as VectorPageRow[];
   if (!vectorPages.length) return scales;
   const jobs = await readAllRowsInChunks([...new Set(vectorPages.map((row) => row.job_id))], (ids) => client.from("takeoff_jobs")
-    .select("id, plan_set_id, status, created_at, preparation_snapshot", { count: "exact" })
+    // Only the sources of the confirmed preparation: the snapshot's other parts are not read.
+    .select("id, plan_set_id, status, created_at, sources:preparation_snapshot->preparation->sources", { count: "exact" })
     .eq("tenant_id", context.tenantId).eq("project_id", project.id).in("status", ["completed", "applied"]).in("id", ids));
   if (jobs.error) throw mapSupabaseError(jobs.error as never, READ_FAILURE);
   const sealing = new Map<string, JobRow>();
@@ -118,13 +131,7 @@ export async function readPageScales(access: AffaireAccess, digest: string, page
       && candidate.plan_file_id.toLowerCase() === row.plan_file_id?.toLowerCase());
     const job = sealing.get(row.job_id.toLowerCase());
     if (!entry || !job?.plan_set_id) continue;
-    let sealed: ReturnType<typeof sealedTakeoffPlanSources> = [];
-    try {
-      sealed = sealedTakeoffPlanSources(job.plan_set_id, job.preparation_snapshot);
-    } catch {
-      continue;
-    }
-    const sameBytes = sealed.some((source) => source.document_id.toLowerCase() === entry.plan_file_id.toLowerCase()
+    const sameBytes = sealedPlans(job).some((source) => source.document_id.toLowerCase() === entry.plan_file_id.toLowerCase()
       && source.content_hash?.toLowerCase() === digest);
     const size = z.tuple([number, number]).safeParse(row.size);
     const sameSheet = size.success && close(size.data[0], entry.geometry.width) && close(size.data[1], entry.geometry.height)
