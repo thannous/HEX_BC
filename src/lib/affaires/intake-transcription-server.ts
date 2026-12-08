@@ -157,8 +157,13 @@ export async function transcribeIntakeDocument(input: {
   let errorCode: string | null = plan.pagesUninspected ? "PDF_INSPECTION_INCOMPLETE" : null;
   let override: Awaited<ReturnType<typeof assertLocalChatGptOverride>> | null = null;
   // Without a batch the key is never spent: a key default reads nothing and records why.
-  if (!input.ai && !await intakeMayUsePlanWithoutBatch(input.owner)) errorCode = INTAKE_PROFILE_KEY_ERROR;
-  else if (!input.ai) try {
+  if (!input.ai && !await intakeMayUsePlanWithoutBatch(input.owner)) {
+    // No new reading is attempted: an earlier reading of the same bytes stays as it is rather than being replaced by none.
+    if (existing?.source_sha256 === input.sourceSha256 && Array.isArray(existing.pages) && existing.pages.length > 0) {
+      return { transcribed: false as const, reason: "profile_key" };
+    }
+    errorCode = INTAKE_PROFILE_KEY_ERROR;
+  } else if (!input.ai) try {
     const credential = await getLocalChatGptCredential(input.owner);
     // The plan's calls require a model chosen in the profile, even when this reading names its own.
     if (!credential?.model) throw new StructuredAiError("AI_NOT_CONFIGURED", "Connectez votre forfait ChatGPT et choisissez un modèle.");

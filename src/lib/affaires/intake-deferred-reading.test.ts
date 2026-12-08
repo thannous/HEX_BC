@@ -107,3 +107,22 @@ it("reads nothing without a batch when the profile names the key, and records wh
   expect(callLocalChatGptStructured).not.toHaveBeenCalled();
   expect(written).toEqual([expect.objectContaining({ status: "failed", error_code: "AI_PROFILE_KEY", ai_source: null })]);
 });
+
+it("keeps an earlier reading of the same bytes when the profile names the key and no batch reads it again", async () => {
+  vi.mocked(readStoredAiRequestDefaultSource).mockResolvedValueOnce("personal_api_key");
+  vi.mocked(callLocalChatGptStructured).mockClear();
+  const existing = { source_sha256: "same-scan", status: "partial", error_code: "AI_QUOTA",
+    pages: [{ page: 1, text: "Lecture fictive déjà conservée", illegible: 0 }] };
+  const methods: (string | undefined)[] = [];
+  const service = createClient("http://127.0.0.1:54321", "fictional", { global: { fetch: async (_input, init) => {
+    methods.push(init?.method);
+    return Response.json(existing);
+  } } });
+  await expect(transcribeIntakeDocument({
+    supabase: service as ReturnType<typeof createServiceRoleClient>, owner: { userId: "historical-payer", tenantId: "tenant" },
+    document: { id: "piece", tenantId: "tenant", fileName: "scan.png" },
+    bytes: new Uint8Array([0, 1]).buffer, mimeType: "image/png", sourceSha256: "same-scan", renewLease: vi.fn(),
+  })).resolves.toEqual({ transcribed: false, reason: "profile_key" });
+  expect(callLocalChatGptStructured).not.toHaveBeenCalled();
+  expect(methods).toEqual(["GET"]);
+});

@@ -64,6 +64,8 @@ export async function callApiKeyStructured<T>(owner: ChatGptOwner, input: {
     ...input.preferences, ...request, schema: input.schema,
     expectedVersion: input.connection.version, expectedConnectionId: input.connection.id,
     allotmentNanoUsd: input.ceilingNanoUsd, outputCap: input.outputCap, minOutputTokens: input.minOutputTokens, signal: input.signal,
+    // Counting the request sends it to OpenAI: the caller's gate runs before the count too, not only before generation.
+    ...(input.beforeSend ? { beforeSend: input.beforeSend } : {}),
   });
   const answer = await api.execute<T>(owner, prepared, {
     timeoutMs: input.timeoutMs, signal: input.signal, ...(input.beforeSend ? { beforeSend: input.beforeSend } : {}),
