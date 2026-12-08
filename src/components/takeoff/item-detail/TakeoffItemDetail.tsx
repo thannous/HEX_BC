@@ -1043,7 +1043,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       attention: toDecide > 0, detail: toDecide > 0 ? `${toDecide} à décider` : undefined }] : []),
     ...(postePanel ? [{ ...toggles("poste"), label: "Poste sélectionné", icon: <ClipboardList />, dot: posteTag?.variant === "warning",
       detail: posteTag?.variant === "warning" ? posteTag.label : undefined }] : []),
-    ...(findingsPanel ? [{ ...toggles("findings"), label: "Ouvrages repérés", icon: <ScanSearch />,
+    ...(findingsPanel ? [{ ...toggles("findings"), label: "Autres ouvrages repérés", icon: <ScanSearch />,
       badge: findingsCount > 0 ? findingsCount : undefined, detail: findingsCount > 0 ? String(findingsCount) : undefined }] : []),
   ];
   const contextWindows: ItemDetailWindow[] = [

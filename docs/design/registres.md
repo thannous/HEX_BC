@@ -29,6 +29,7 @@ La direction « Papier & instruments » a deux registres : un écran en choisit 
 | `DefinitionList` (`ui/definition-list`) | Le détail d'un chiffre ou d'une sélection : terme à gauche, valeur à droite ; une valeur longue (`OneLine`) prend la place laissée. |
 | `Steps` (`ui/steps`) | Des étapes numérotées : texte, à choisir (`mode="select"`) ou à déplier (`mode="expand"`), état, étiquette, barre hachurée de l'étape en cours. |
 | `NumberedItems` (`ui/numbered-items`) | Des points numérotés à traiter ou à préciser : titre, étiquette, phrase, action, et ce qu'un point ouvre sous son action (`content`), sur toute sa largeur. |
+| `ChoiceChips`, `Chip`, `ChipRow` (`ui/chips`) | Au doigt ou au crayon : un choix parmi quelques mots courts (une unité), qui reste enfoncé ; ou un mot qui agit d'un toucher (un motif). 44 px au toucher, texte à la ligne ; `size="compact"` tient une rangée dans une carte étroite. |
 | `OneLine` (`ui/one-line`) | Un nom de fichier ou un libellé long : une ligne, le texte entier en titre. |
 | `Disclosure` (`ui/disclosure`) | Ce qu'une page garde replié : ligne discrète, chevron, libellé et compte, contenu sous un filet, que la recherche du navigateur ouvre ; repliée d'elle-même, elle rend le focus à son bouton. Jamais `details`. |
 | `registerColumnTells` (`ui/register-columns`) | Une colonne de registre vide partout, ou qui répète sur chaque ligne celle du dessus, n'est pas montrée ; une liste mêlée la garde. |

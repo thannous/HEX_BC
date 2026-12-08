@@ -148,34 +148,35 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await ui.browser.setViewport({ width: 1440, height: 844 });
       await ui.app.open(`/dashboard/affaires/${project}/takeoff/${next.id}/review`);
       await waitForHydration(ui.browser);
-      await button("Ouvrages repérés").click();
-      const workshopFinds = ui.screen.getByRole("region", "Ouvrages repérés", { exact: true });
-      const allFinds = workshopFinds.getByRole("checkbox", "Tout sélectionner", { exact: true });
-      const newFind = workshopFinds.getByRole("checkbox", /Évacuation EV en PVC Me/);
-      await expect(workshopFinds.getByRole("checkbox")).toHaveCount(3);
-      await newFind.check();
-      expect(await ui.browser.evaluate(() => Array.from(document.querySelectorAll("label"))
-        .some(label => label.textContent?.trim() === "Tout sélectionner" && (label.control as HTMLInputElement | null)?.indeterminate),
-      )).toBe(true);
-      await allFinds.check();
-      await expect(workshopFinds.getByRole("button", "Ajouter et mesurer (2)", { exact: true })).toBeEnabled();
-      await allFinds.uncheck();
-      await expect(workshopFinds.getByRole("button", "Ajouter et mesurer la sélection", { exact: true })).toBeDisabled();
-      await allFinds.check();
-      await button("Ajouter et mesurer (2)").click();
-      const grouped = ui.screen.getByRole("dialog", "Ajouter et mesurer", { exact: true });
-      await grouped.getByRole("group", changed[2].designation, { exact: true }).getByLabel("Unité", { exact: true }).fill("u");
-      const split = grouped.getByRole("group", splitFind, { exact: true });
+      await button("Autres ouvrages repérés").click();
+      const workshopFinds = ui.screen.getByRole("region", "Autres ouvrages repérés", { exact: true });
+      const findRow = (name: string) => workshopFinds.getByRole("listitem").filter({ hasText: name });
+      // Two finds of this reading are left to sort: each one judged, none ticked for all at once.
+      await expect(workshopFinds.getByRole("checkbox")).toHaveCount(2);
+      await expect(workshopFinds.getByRole("checkbox", "Tout sélectionner", { exact: true })).toHaveCount(0);
+      await expect(findRow(splitFind)).toContainText("Repère fictif V4");
+      await workshopFinds.getByRole("checkbox", /Évacuation EV en PVC Me/).check();
+      await workshopFinds.getByRole("checkbox", /TRAPPE/).check();
+      await workshopFinds.getByRole("button", "Ajouter au métré (2)", { exact: true }).click();
+      await findRow(changed[2].designation).getByRole("group", "Unité", { exact: true }).getByRole("button", "u", { exact: true }).click();
+      const split = findRow(splitFind);
+      await expect(split).toContainText("Proposé : un poste par diamètre (DN 125, DN 140)");
       for (const [offset, diameter] of [125, 140].entries()) {
-        const article = split.getByRole("group", `Article ${offset + 1}`, { exact: true });
+        const article = split.getByRole("group", `Poste ${offset + 1}`, { exact: true });
         await expect(article.getByLabel("Désignation", { exact: true })).toHaveValue(`Évacuation EV en PVC Me – DN ${diameter}`);
-        await expect(article.getByLabel("Unité", { exact: true })).toHaveValue("m");
+        await expect(article.getByRole("group", "Unité", { exact: true }).getByRole("button", "m", { exact: true }))
+          .toHaveAttribute("aria-pressed", "true");
       }
-      await grouped.getByRole("button", "Enregistrer en gabarit personnel", { exact: true }).click();
-      await grouped.getByLabel("Nom du gabarit", { exact: true }).fill("Articles du plan témoin");
-      await grouped.getByRole("button", "Enregistrer le gabarit", { exact: true }).click();
-      await expect(grouped.getByText(/3 articles enregistrés dans « Articles du plan témoin »/)).toBeVisible();
-      await grouped.getByRole("button", "Ajouter les 3 postes", { exact: true }).click();
+      await split.getByRole("button", "Enregistrer en gabarit personnel", { exact: true }).click();
+      await split.getByLabel("Nom du gabarit", { exact: true }).fill("Articles du plan témoin");
+      await split.getByRole("button", "Enregistrer le gabarit", { exact: true }).click();
+      await expect(split.getByText(/2 articles enregistrés dans « Articles du plan témoin »/)).toBeVisible();
+      await workshopFinds.getByRole("button", "Ajouter 3 postes au métré", { exact: true }).click();
+      // Added, not measured: nothing is read until the estimator confirms the targeted reading and its price.
+      await expect(workshopFinds.getByText(/Les 2 ouvrages de .* sont triés/)).toBeVisible();
+      await expect(findRow(splitFind)).toContainText("à mesurer");
+      expect(await readOwnedPlanJobs(project)).toHaveLength(3);
+      await workshopFinds.getByRole("button", "Mesurer les 3 postes", { exact: true }).click();
       await expect(ui.screen.getByTestId("poste-remeasure-reading")).toContainText("Lecture de 3 postes sur 1 plan");
       const workshopDecisions = await dossier.setup.from("takeoff_find_decisions").select("item_id,designation,evidence").eq("job_id", next.id);
       expect(workshopDecisions.error).toBeNull();

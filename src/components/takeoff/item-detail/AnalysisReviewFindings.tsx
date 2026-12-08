@@ -1,96 +1,86 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 
-import { uiString } from "@/components/i18n/ui-copy";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { WorkspacePanel, workspaceContent } from "@/components/workspace";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
-import { foundArticleQualifiers, proposeFoundArticles } from "@/lib/takeoff/found-articles";
 import { ITEM_REVIEW_LIMITS } from "@/lib/takeoff/item-table";
 import { fetchUnlistedFinds, sendFindDecision } from "@/lib/takeoff/item-table-client";
-import type { FindCommand, UnlistedFind } from "@/lib/takeoff/unlisted-finds";
+import { listMismatchesPlan, type UnlistedFind } from "@/lib/takeoff/unlisted-finds";
+import { cn } from "@/lib/utils";
 import { FindMeasureDialog, type FindMeasureSelection } from "../item-table/FindMeasureDialog";
 import { isTakeoffReadRefusal } from "../useTakeoffRequestActivity";
-import { usePlanPageTurner } from "./planPageTurner";
 import { useReviewFindingsWindow } from "./reviewFindingsWindow";
-import { SaveFindsTemplate } from "./SaveFindsTemplate";
+import { ReviewFindEditor } from "./ReviewFindEditor";
+import { ReviewFindReasons, type FindReason } from "./ReviewFindReasons";
+import { FindPageHeader, ReviewFindRow } from "./ReviewFindRow";
+import { ReviewFindsSummary } from "./ReviewFindsSummary";
+import { draftFor, draftProblem, entriesOf, findRows, type AddCommand, type FindDraft, type FindRow, type SessionAdd } from "./reviewFindsModel";
 
-type AddCommand = Extract<FindCommand, { kind: "add" }>;
-type Article = { id: string; label: string; unit: string };
-type ArticleGroup = { find: UnlistedFind; articles: Article[] };
-type Editor = { groups: ArticleGroup[]; open: boolean; error: string; stale: boolean } & (
-  | { kind: "editing"; revision: number; intent: string }
-  | { kind: "retry"; command: AddCommand }
-);
-type PendingMeasure = Omit<FindMeasureSelection, "revisionId"> & {
-  articles: { find: UnlistedFind; id: string; label: string }[];
-  scope: string;
-};
-
+/** An add sent, or to send again: `retry` keeps the very command (same intent) after an answer that never came. */
+type Attempt = { indices: number[]; from: "row" | "batch"; command: AddCommand | null; state: "sending" | "retry" | "failed"; error: string };
 /**
- * Where a find was seen, in the panel's compact form: its plan and page, turning the plan beside the list to that page
- * when it shows that copy (a find has no coordinates: the page is all the reading gave), with the PDF a click away in a
- * new tab; otherwise the plan and page open the PDF, as before. Then the sentence that found it on one line, with the
- * full evidence in a tooltip.
+ * The window's work on one reading of one plan, kept per plan while the review turns to another: the find open, the
+ * finds ticked, the editors open for them all (`batch`), their drafts, the reasons asked, the adds of this session and
+ * which of their postes were sent to measure.
  */
-function FindPlace({ find }: { find: UnlistedFind }) {
-  const turner = usePlanPageTurner();
-  const href = `/api/takeoff/jobs/${find.jobId}/vector-plans/${find.fileId}#page=${find.page}`;
-  const target = { jobId: find.jobId, fileId: find.fileId, page: find.page };
-  return (
-    <>
-      {turner?.shows(target) ? (
-        <span className="flex max-w-full items-baseline gap-2">
-          <Button variant="link" size="xs" className="typo-data h-auto min-w-0 truncate p-0" onClick={() => turner.turn(target)}>
-            {find.planName} · page {find.page}
-          </Button>
-          <a className="typo-data shrink-0 text-muted-foreground underline underline-offset-2" target="_blank" rel="noreferrer"
-            aria-label={uiString("Ouvrir le PDF de {plan}, page {page}, dans un nouvel onglet")
-              .replace("{plan}", find.planName).replace("{page}", String(find.page))} href={href}>PDF</a>
-        </span>
-      ) : (
-        <a className="typo-data block w-fit max-w-full truncate text-primary underline underline-offset-2" target="_blank" rel="noreferrer"
-          title={`Voir le plan — page ${find.page}`} href={href}>{find.planName} · page {find.page}</a>
-      )}
-      {find.evidence ? (
-        <Tooltip>
-          <TooltipTrigger render={<span tabIndex={0} />}
-            className="block min-w-0 cursor-help truncate rounded-tag text-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring">
-            {find.evidence}
-          </TooltipTrigger>
-          <TooltipContent align="start" className="max-w-[min(24rem,calc(100vw-2rem))] [overflow-wrap:anywhere]">
-            {find.evidence}
-          </TooltipContent>
-        </Tooltip>
-      ) : null}
-    </>
-  );
-}
+type Sorting = {
+  open: number | null;
+  checked: number[];
+  batch: boolean;
+  drafts: Record<number, FindDraft>;
+  attempt: Attempt | null;
+  /** A retry whose finds were since shown decided, set aside while another add goes: still offered, still the same command. */
+  kept: Attempt | null;
+  ask: { indices: number[]; place: "row" | "footer" } | null;
+  adds: SessionAdd[];
+  measured: string[];
+  measureIntent: { key: string; intent: string } | null;
+  /** The intent of each dismissal sent, by find, reason and words: sent again, it is the same request. */
+  dismissIntents: Record<string, string>;
+  error: string;
+  /** What happened meanwhile, said plainly (a find decided by someone else): shown in the footer. */
+  note: string;
+  status: string;
+};
+const EMPTY: Sorting = { open: null, checked: [], batch: false, drafts: {}, attempt: null, kept: null, ask: null, adds: [], measured: [],
+  measureIntent: null, dismissIntents: {}, error: "", note: "", status: "" };
+const LIMIT = ITEM_REVIEW_LIMITS.items;
+const postes = (count: number) => count === 1 ? "1 poste" : `${count} postes`;
+const addLabel = (count: number) => count > 1 ? `Ajouter ${count} postes au métré` : "Ajouter au métré";
+/** A decision's button: as wide as its words, on the next line rather than clipped, 44 px on a coarse pointer. */
+const ACTION = "h-auto min-h-9 max-w-full shrink-0 grow whitespace-normal py-2 pointer-coarse:min-h-11";
+const sameFinds = (a: number[], b: number[]) => a.length === b.length && a.every((index) => b.includes(index));
+const without = <T,>(record: Record<number, T>, gone: ReadonlySet<number>) =>
+  Object.fromEntries(Object.entries(record).filter(([index]) => !gone.has(Number(index)))) as Record<number, T>;
 
 /** The panel itself: a window of the screen that lays it as one (the detail from 64rem), else folded by its own heading. */
-function FindingsPanel({ count, children }: { count: number | undefined; children: ReactNode }) {
+function FindingsPanel({ count, footer, children }: { count: ReactNode; footer: ReactNode; children: ReactNode }) {
   const held = useReviewFindingsWindow();
   return (
-    <WorkspacePanel title="Ouvrages repérés" id={held?.id} control={held?.control} count={count} defaultCollapsed
-      bodyClassName={workspaceContent.body}>
+    <WorkspacePanel title="Autres ouvrages repérés" id={held?.id} control={held?.control} count={count} defaultCollapsed
+      bodyClassName={workspaceContent.body} footer={footer}>
       {children}
     </WorkspacePanel>
   );
 }
 
+/**
+ * « Autres ouvrages repérés »: what the reading of this plan noticed outside the affaire's list of postes (a designation,
+ * a page, a sentence; no quantity, no position). Clues, never postes: each is added as one or several postes, then
+ * measured by a targeted reading once confirmed, or dismissed with a reason, undoable. Nothing enters the list without
+ * the estimator's gesture.
+ */
 export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, children }: {
   projectId: string;
   viewerKey: string;
   jobId: string;
   planKey: string;
-  /** The panel, and how many ouvrages it lists (what the button of its window counts). */
+  /** The panel, and how many ouvrages are left to sort (what the button of its window counts). */
   children: (findings: ReactNode, count: number) => ReactNode;
 }) {
   const router = useRouter();
@@ -98,293 +88,429 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
     ["unlisted-finds", viewerKey, projectId], () => fetchUnlistedFinds(projectId), { shouldRetryOnError: false },
   );
   const scope = JSON.stringify([viewerKey, projectId, jobId, planKey]);
-  const [checked, setChecked] = useState<{ scope: string; indices: number[] } | null>(null);
-  const [editors, setEditors] = useState(() => new Map<string, Editor>());
-  const [saving, setSaving] = useState(false);
-  const [savingTemplate, setSavingTemplate] = useState(false);
-  const [pending, setPending] = useState<PendingMeasure[]>([]);
+  const [sortings, setSortings] = useState(() => new Map<string, Sorting>());
+  const [deciding, setDeciding] = useState(false);
   const [preparing, setPreparing] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
   const [selection, setSelection] = useState<(FindMeasureSelection & { scope: string }) | null>(null);
-  const [status, setStatus] = useState("");
-  const [measureError, setMeasureError] = useState("");
-  const formId = useId();
-  const submitting = useRef(false);
-  const articleToFocus = useRef<string | null>(null);
+  // The list revision this member judged against, one per affaire: the one read, or the one their own add made.
+  const [ownRevision, setOwnRevision] = useState<{ key: string; revision: number } | null>(null);
+  // One add in flight per affaire (each is judged against the list the previous one made); the focus is per plan.
+  const submitting = useRef(new Set<string>());
+  const [adding, setAdding] = useState<string | null>(null);
+  const toggles = useRef(new Map<string, HTMLButtonElement>());
+  const summaryHeading = useRef<HTMLHeadingElement>(null);
+  const focusNext = useRef<{ scope: string; target: number | "summary" } | null>(null);
+
+  useEffect(() => {
+    const next = focusNext.current;
+    if (!next) return;
+    if (next.scope !== scope) {
+      focusNext.current = null;
+      return;
+    }
+    const target = next.target === "summary" ? summaryHeading.current : toggles.current.get(`${scope}#${next.target}`);
+    if (target) {
+      focusNext.current = null;
+      target.focus();
+    }
+  });
 
   const denied = isTakeoffReadRefusal(error);
-  const canWrite = Boolean(!denied && data?.canWrite);
-  const editor = editors.get(scope);
-  const retrying = editor?.kind === "retry";
-  const entries: AddCommand["entries"] = editor?.groups.flatMap(({ find, articles }) => articles.map((article, index) => {
-    const label = article.label.trim();
-    const qualifiers = foundArticleQualifiers(label);
-    return {
-      jobId: find.jobId, index: find.index, label, unit: article.unit.trim(), section: { kind: "default" },
-      ...(articles.length > 1 ? { article: index + 1 } : {}),
-      ...(qualifiers ? { qualifiers } : {}),
-    };
-  })) ?? [];
-  const articleCount = entries.length;
-  const articleLimit = ITEM_REVIEW_LIMITS.items;
-  const locked = saving || retrying || editor?.stale;
-  const pendingInScope = pending.filter((entry) => entry.scope === scope);
-  const finds = (denied ? [] : data?.finds ?? []).filter((find) => find.jobId === jobId && find.planKey === planKey
-    && !pendingInScope.some((entry) => entry.articles.some((added) => added.find.index === find.index)));
-  const selectedFinds = checked?.scope === scope ? finds.filter((find) => checked.indices.includes(find.index)) : [];
-  const selectedIndices = new Set(selectedFinds.map((find) => find.index));
-  const selectionFull = selectedFinds.length >= ITEM_REVIEW_LIMITS.items;
-  const allSelected = selectedFinds.length === Math.min(finds.length, ITEM_REVIEW_LIMITS.items);
-  const busy = saving || preparing || retrying;
+  const view = denied ? undefined : data;
+  const affaireKey = JSON.stringify([viewerKey, projectId]);
+  const judged = Math.max(view?.revision ?? 0, ownRevision?.key === affaireKey ? ownRevision.revision : 0);
+  const state = sortings.get(scope) ?? EMPTY;
+  // A change of the window's work, on the plan it was made for even when the answer comes after the review moved on.
+  const patch = (change: (sorting: Sorting) => Sorting, at = scope) =>
+    setSortings((current) => new Map(current).set(at, change(current.get(at) ?? EMPTY)));
+  const canWrite = Boolean(view?.canWrite);
+  const ofThisReading = (entry: { jobId: string; planKey: string }) => entry.jobId === jobId && entry.planKey === planKey;
+  const measured = new Set(state.measured);
+  const rows = findRows(view?.finds.filter(ofThisReading) ?? [], view?.decisions.filter(ofThisReading) ?? [], state.adds, measured);
+  const byIndex = new Map(rows.map((row) => [row.index, row]));
+  const todo = rows.filter((row): row is Extract<FindRow, { status: "todo" }> => row.status === "todo");
+  const notices = view?.notices.filter((notice) => notice.planKey === planKey) ?? [];
+  const planName = rows[0]?.find.planName ?? notices[0]?.planName ?? "";
+  const toMeasure = [...new Set(state.adds.flatMap((add) => add.itemIds))].filter((id) => !measured.has(id));
+  const measuredNext = Math.min(toMeasure.length, LIMIT);
+  const checked = state.checked.filter((index) => byIndex.get(index)?.status === "todo");
+  const attempt = state.attempt;
+  // An add whose answer was lost, its finds since shown decided: recorded, or decided by someone else. Only sending the
+  // kept command again tells (the same intent replays its receipt); meanwhile nothing else waits on it.
+  const retryDecided = attempt?.state === "retry" && attempt.indices.every((index) => byIndex.get(index)?.status !== "todo");
+  const locking = attempt !== null && attempt.state !== "failed" && !retryDecided;
+  const busy = locking || deciding || preparing || adding === affaireKey;
+  const draftOf = (find: UnlistedFind) => state.drafts[find.index] ?? draftFor(find);
+  const batchPostes = state.batch ? checked.reduce((sum, index) => sum + (state.drafts[index]?.postes.length ?? 1), 0) : 0;
 
-  function updateEditor(editor: Editor | undefined) {
-    setEditors((current) => {
-      const editors = new Map(current);
-      if (editor) editors.set(scope, editor);
-      else editors.delete(scope);
-      return editors;
+  /** The next find to sort after these, for the focus once they are decided; the summary when none is left. */
+  const nextTodo = (decided: number[], at: string) => {
+    const after = rows.findIndex((row) => decided.includes(row.index));
+    const rest = todo.filter((row) => !decided.includes(row.index));
+    return { scope: at, target: (rest.find((row) => rows.indexOf(row) > after) ?? rest[0])?.index ?? "summary" as const };
+  };
+
+  function toggle(find: UnlistedFind) {
+    patch((sorting) => sorting.open === find.index ? { ...sorting, open: null }
+      : { ...sorting, open: find.index, ask: sorting.ask?.place === "row" ? null : sorting.ask,
+        drafts: canWrite && !sorting.drafts[find.index] ? { ...sorting.drafts, [find.index]: draftOf(find) } : sorting.drafts });
+  }
+
+  function startBatch() {
+    if (!canWrite || busy || !checked.length) return;
+    patch((sorting) => {
+      const drafts = { ...sorting.drafts };
+      for (const index of checked) {
+        const row = byIndex.get(index);
+        if (row && !drafts[index]) drafts[index] = draftOf(row.find);
+      }
+      return { ...sorting, batch: true, open: null, ask: null, drafts, error: "", attempt: sorting.attempt?.state === "failed" ? null : sorting.attempt };
     });
   }
 
-  function openEditor(works: UnlistedFind[]) {
-    if (!data?.canWrite || denied || busy || !works.length) return;
-    const groups = works.map((find) => ({
-      find,
-      articles: proposeFoundArticles(find.designation).map((article) => ({ ...article, id: crypto.randomUUID() })),
-    }));
-    updateEditor({ kind: "editing", open: true, error: "", stale: false, groups, revision: data.revision, intent: crypto.randomUUID() });
+  async function add(indices: number[], from: Attempt["from"]) {
+    const at = scope;
+    if (!view || !canWrite || submitting.current.has(affaireKey) || savingTemplate || deciding) return;
+    // The kept command goes again only for its own finds (« Reprendre l’ajout », « Réessayer l’ajout »); any other add is
+    // its own gesture, the pending retry left in place.
+    const keptRetry = state.kept && sameFinds(state.kept.indices, indices) ? state.kept : null;
+    const retry = keptRetry ?? (attempt?.state === "retry" && sameFinds(attempt.indices, indices) ? attempt : null);
+    const park = !retry && attempt?.state === "retry" && retryDecided;
+    let command = retry?.command ?? null;
+    const sentFor = retry?.indices ?? indices;
+    if (!command) {
+      const works = indices.flatMap((index) => {
+        const row = byIndex.get(index);
+        return row?.status === "todo" ? [{ find: row.find, draft: draftOf(row.find) }] : [];
+      });
+      if (!works.length) return;
+      const entries = works.flatMap(({ find, draft }) => entriesOf(find, draft));
+      const problem = works.map(({ draft }) => draftProblem(draft)).find(Boolean)
+        ?? (entries.length > LIMIT ? `Limite de ${LIMIT.toLocaleString("fr-FR")} postes par ajout. Retirez des postes ou réduisez la sélection.` : null);
+      if (problem) {
+        patch((sorting) => ({ ...sorting, attempt: { indices, from, command: null, state: "failed", error: problem } }), at);
+        return;
+      }
+      command = { kind: "add", intentKey: crypto.randomUUID(), expectedRevision: judged, entries };
+    }
+    const sent = command;
+    const replayOfDecided = retry !== null && retry.indices.every((index) => byIndex.get(index)?.status !== "todo");
+    const lock = affaireKey;
+    submitting.current.add(lock);
+    setAdding(lock);
+    patch((sorting) => ({ ...sorting, note: "", kept: park ? sorting.attempt : keptRetry ? null : sorting.kept, attempt: { indices: sentFor, from: retry?.from ?? from, command: sent, state: "sending", error: "" } }), at);
+    try {
+      const receipt = await sendFindDecision(projectId, sent);
+      const counts: Record<number, number> = {};
+      for (const entry of sent.entries) counts[entry.index] = (counts[entry.index] ?? 0) + 1;
+      const done = new Set(Object.keys(counts).map(Number));
+      focusNext.current = nextTodo([...done], at);
+      // The list moved on by this add alone: what was judged against it still is, on every plan of the affaire.
+      setOwnRevision((current) => ({ key: affaireKey,
+        revision: Math.max(sent.expectedRevision + 1, current?.key === affaireKey ? current.revision : 0) }));
+      patch((sorting) => ({
+        ...sorting, attempt: null, batch: false, open: sorting.open !== null && done.has(sorting.open) ? null : sorting.open,
+        checked: sorting.checked.filter((index) => !done.has(index)), drafts: without(sorting.drafts, done),
+        adds: [...sorting.adds, { intent: sent.intentKey, counts, itemIds: receipt.itemIds }],
+        status: `${postes(receipt.itemIds.length)} ajouté${receipt.itemIds.length > 1 ? "s" : ""} au métré, pas encore mesuré${receipt.itemIds.length > 1 ? "s" : ""}.`,
+      }), at);
+      router.refresh();
+      void mutate().catch(() => undefined);
+    } catch (cause) {
+      const status = isTakeoffApiError(cause) ? cause.status : 0;
+      if (status === 409 && replayOfDecided) {
+        // Not this add's: someone else decided these finds first. Nothing was added.
+        const done = new Set(sentFor);
+        void mutate().catch(() => undefined);
+        patch((sorting) => ({ ...sorting, attempt: null, batch: false, drafts: without(sorting.drafts, done),
+          checked: sorting.checked.filter((index) => !done.has(index)),
+          note: sentFor.length > 1 ? "Ces ouvrages ont été décidés entre-temps : rien n’a été ajouté."
+            : "Cet ouvrage a été décidé entre-temps : rien n’a été ajouté." }), at);
+      } else if (status === 409) {
+        const current = await mutate().catch(() => undefined);
+        const error = current ? "La liste a changé. Vérifiez les ouvrages encore à trier, puis ajoutez de nouveau."
+          : "La liste a changé. Actualisez la revue.";
+        patch((sorting) => ({ ...sorting, attempt: { indices: sentFor, from, command: null, state: "failed", error } }), at);
+      } else {
+        const error = cause instanceof Error ? cause.message : "Impossible d’ajouter les postes.";
+        const retryable = status < 400 || status === 408 || status >= 500;
+        patch((sorting) => ({ ...sorting, attempt: { indices: sentFor, from: retry?.from ?? from, command: retryable ? sent : null,
+          state: retryable ? "retry" : "failed", error } }), at);
+      }
+    } finally {
+      submitting.current.delete(lock);
+      setAdding((current) => current === lock ? null : current);
+    }
   }
 
-  function closeEditor() {
-    updateEditor(editor?.kind === "retry" && !editor.stale ? { ...editor, open: false } : undefined);
+  async function dismiss(indices: number[], reason: FindReason, detail?: string) {
+    const at = scope;
+    if (!canWrite || busy) return;
+    setDeciding(true);
+    const sent: { index: number; designation: string; message: string }[] = [];
+    const works = indices.flatMap((index) => { const row = byIndex.get(index); return row?.status === "todo" ? [row.find] : []; });
+    // The same dismissal sent again is the same request: the server replays its intent.
+    const keyOf = (find: UnlistedFind) => JSON.stringify([find.index, reason, detail ?? ""]);
+    const intents = Object.fromEntries(works.map((find) => [keyOf(find), state.dismissIntents[keyOf(find)] ?? crypto.randomUUID()]));
+    patch((sorting) => ({ ...sorting, dismissIntents: { ...sorting.dismissIntents, ...intents } }), at);
+    for (const find of works) {
+      try {
+        await sendFindDecision(projectId, { kind: "dismiss", jobId: find.jobId, index: find.index, intentKey: intents[keyOf(find)], reason,
+          ...(reason === "other" && detail ? { detail } : {}) });
+      } catch (cause) {
+        sent.push({ index: find.index, designation: find.designation, message: cause instanceof Error ? cause.message : "Impossible d’écarter l’ouvrage." });
+      }
+    }
+    const fresh = await mutate().catch(() => undefined);
+    // Read back from the list: dismissed if it shows a dismissal (this one recorded after all, or a colleague's), still to
+    // sort if it lists it, otherwise decided meanwhile (added by someone else).
+    const fate = (find: UnlistedFind) => {
+      const failure = sent.find(({ index }) => index === find.index);
+      if (!fresh) return failure ? "failed" : "dismissed";
+      if (fresh.decisions.some((decision) => decision.jobId === jobId && decision.index === find.index && !decision.itemId)) return "dismissed";
+      return fresh.finds.some((entry) => entry.jobId === jobId && entry.index === find.index) ? failure ? "failed" : "dismissed" : "elsewhere";
+    };
+    const failures = sent.filter(({ index }) => works.some((find) => find.index === index && fate(find) === "failed"));
+    const failed = new Set(failures.map(({ index }) => index));
+    const dismissed = works.filter((find) => fate(find) === "dismissed").map((find) => find.index);
+    const elsewhere = works.filter((find) => fate(find) === "elsewhere");
+    const settled = [...dismissed, ...elsewhere.map((find) => find.index)];
+    if (settled.length) focusNext.current = nextTodo(settled, at);
+    setDeciding(false);
+    const error = !failures.length ? "" : works.length === 1 ? failures[0].message
+      : `${dismissed.length} ouvrage${dismissed.length > 1 ? "s" : ""} écarté${dismissed.length > 1 ? "s" : ""} sur ${works.length}. `
+        + `Pas encore écarté${failures.length > 1 ? "s" : ""} : ${failures.map((failure) => `« ${failure.designation} » (${failure.message})`).join(", ")}.`;
+    patch((sorting) => ({
+      ...sorting, error,
+      note: elsewhere.length ? `Décidé entre-temps, non écarté : ${elsewhere.map((find) => `« ${find.designation} »`).join(", ")}.` : "",
+      dismissIntents: Object.fromEntries(Object.entries(sorting.dismissIntents)
+        .filter(([key]) => !settled.includes((JSON.parse(key) as [number])[0]))),
+      ask: failures.length && sorting.ask ? { ...sorting.ask, indices: [...failed] } : null,
+      checked: sorting.checked.filter((index) => !settled.includes(index)),
+      open: sorting.open !== null && settled.includes(sorting.open) ? null : sorting.open,
+      status: dismissed.length ? dismissed.length === 1 ? "Ouvrage écarté." : `${dismissed.length} ouvrages écartés.` : "",
+    }), at);
   }
 
-  function updateArticles(group: ArticleGroup, articles: Article[]) {
-    if (editor?.kind !== "editing" || locked) return;
-    updateEditor({ ...editor, groups: editor.groups.map((current) => current === group ? { ...group, articles } : current) });
+  async function undo(decisionId: string) {
+    const at = scope;
+    if (!canWrite || busy) return;
+    setDeciding(true);
+    try {
+      await sendFindDecision(projectId, { kind: "undo", decisionId });
+      await mutate().catch(() => undefined);
+      // A dismissal undone is over: the same gesture later is a new request, not a replay of the undone one.
+      const index = view?.decisions.find((decision) => decision.id === decisionId)?.index;
+      patch((sorting) => ({ ...sorting, error: "", status: "Mise à l’écart annulée.",
+        // Back in the list as it was read: folded, no reason asked.
+        open: sorting.open === index ? null : sorting.open, ask: sorting.ask?.indices.includes(index ?? -1) ? null : sorting.ask,
+        dismissIntents: Object.fromEntries(Object.entries(sorting.dismissIntents)
+          .filter(([key]) => (JSON.parse(key) as [number])[0] !== index)) }), at);
+    } catch (cause) {
+      patch((sorting) => ({ ...sorting, error: cause instanceof Error ? cause.message : "Impossible d’annuler la mise à l’écart." }), at);
+    } finally {
+      setDeciding(false);
+    }
   }
 
-  async function prepareMeasure(entry: PendingMeasure) {
+  async function measure() {
+    const at = scope;
+    const items = toMeasure.slice(0, LIMIT);
+    if (!canWrite || !items.length || busy) return;
     setPreparing(true);
-    setMeasureError("");
+    patch((sorting) => ({ ...sorting, error: "" }), at);
     try {
       const current = await mutate();
       if (!current?.canWrite || !current.revisionId) throw new Error("Impossible de relire la liste des postes.");
-      setSelection({ scope: entry.scope, plan: entry.plan, name: entry.name, items: entry.items, intent: entry.intent, revisionId: current.revisionId });
+      const key = items.join(",");
+      // Opened again for the same postes, the measure is the same request.
+      const intent = state.measureIntent?.key === key ? state.measureIntent.intent : crypto.randomUUID();
+      patch((sorting) => ({ ...sorting, measureIntent: { key, intent } }), at);
+      setSelection({ scope: at, plan: planKey, name: planName, items, intent, revisionId: current.revisionId });
     } catch (cause) {
-      setMeasureError(cause instanceof Error ? cause.message : "Impossible de préparer la mesure.");
+      patch((sorting) => ({ ...sorting, error: cause instanceof Error ? cause.message : "Impossible de préparer la mesure." }), at);
     } finally {
       setPreparing(false);
     }
   }
 
-  async function add(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!editor || !canWrite || submitting.current || savingTemplate || editor.stale || articleCount > articleLimit) return;
-    const command: AddCommand = editor.kind === "retry" ? editor.command : {
-      kind: "add", intentKey: editor.intent, expectedRevision: editor.revision, entries,
-    };
-    if (command.entries.some(({ label, unit }) => !label || !unit)) {
-      updateEditor({ ...editor, error: "Renseignez une désignation et une unité pour chaque poste." });
-      return;
+  const addButtonLabel = (count: number, from: Attempt["from"], indices: number[]) => {
+    const mine = attempt && attempt.from === from && attempt.indices.some((index) => indices.includes(index)) ? attempt : null;
+    return mine?.state === "sending" ? "Ajout en cours…" : mine?.state === "retry" ? "Réessayer l’ajout" : addLabel(count);
+  };
+  const retryNote = <p className="text-sm">L’ajout reste à confirmer. Réessayez pour renvoyer la même demande.</p>;
+
+  function rowActions(find: UnlistedFind, draft: FindDraft) {
+    const mine = attempt?.from === "row" && attempt.indices.includes(find.index) ? attempt : null;
+    if (state.ask?.place === "row" && state.ask.indices.includes(find.index)) {
+      return <ReviewFindReasons count={1} busy={busy} onDismiss={(reason, detail) => void dismiss([find.index], reason, detail)}
+        onCancel={() => patch((sorting) => ({ ...sorting, ask: null }))} />;
     }
-    submitting.current = true;
-    setSaving(true);
-    updateEditor({ ...editor, error: "" });
-    setStatus("");
-    const receipt = await sendFindDecision(projectId, command).catch(async (cause: unknown) => {
-      const responseStatus = isTakeoffApiError(cause) ? cause.status : 0;
-      if (responseStatus === 409) {
-        const current = await mutate().catch(() => undefined);
-        const error = current
-          ? "La liste a changé. Fermez ce formulaire et sélectionnez de nouveau les ouvrages encore proposés."
-          : "La liste a changé. Fermez ce formulaire et actualisez la revue.";
-        updateEditor({ ...editor, stale: true, error });
-      } else {
-        const error = cause instanceof Error ? cause.message : "Impossible d’ajouter les postes.";
-        if (responseStatus < 400 || responseStatus === 408 || responseStatus >= 500) {
-          updateEditor({ ...editor, kind: "retry", command, error });
-        } else {
-          updateEditor({ ...editor, error });
-        }
-      }
-      return null;
-    });
-    submitting.current = false;
-    setSaving(false);
-    if (receipt) {
-      const { groups } = editor;
-      const articles = groups.flatMap(({ find, articles }) => articles.map(({ id, label }) => ({ find, id, label: label.trim() })));
-      const entry = { scope, articles, plan: planKey, name: groups[0].find.planName, items: receipt.itemIds, intent: crypto.randomUUID() };
-      setPending((current) => [...current, entry]);
-      const addedIndices = new Set(groups.map(({ find }) => find.index));
-      setChecked((current) => current?.scope === scope ? { scope, indices: current.indices.filter((index) => !addedIndices.has(index)) } : current);
-      updateEditor(undefined);
-      router.refresh();
-      await prepareMeasure(entry);
-    }
+    return <>
+      {mine?.error ? <Alert variant="danger">{mine.error}</Alert> : null}
+      {mine?.state === "retry" ? retryNote : null}
+      <div className="flex min-w-0 flex-col gap-2">
+        <Button type="button" className={cn(ACTION, "w-full")} disabled={(busy && mine?.state !== "retry") || savingTemplate || (locking && !mine)}
+          onClick={() => void add([find.index], "row")}>{addButtonLabel(draft.postes.length, "row", [find.index])}</Button>
+        <Button type="button" variant="outline" className={cn(ACTION, "w-full")} disabled={busy}
+          onClick={() => patch((sorting) => ({ ...sorting, ask: { indices: [find.index], place: "row" }, error: "" }))}>Écarter…</Button>
+      </div>
+    </>;
   }
 
-  const findings = finds.length > 0 || pendingInScope.length > 0 || retrying || isLoading || error || status ? (
+  function footer(): ReactNode {
+    const notes = <>
+      {state.error ? <Alert variant="danger">{state.error}</Alert> : null}
+      {state.note ? <p role="status" className="text-xs">{state.note}</p> : null}
+    </>;
+    if (!canWrite) return state.error ? notes : null;
+    const batchAttempt = attempt?.from === "batch" ? attempt : null;
+    // A retry whose editors are folded away stays reachable here, whatever the list shows meanwhile. One whose finds are
+    // shown decided waits beside the rest: only sending it again tells whose they are.
+    const decidedRetry = state.kept ?? (attempt?.state === "retry" && retryDecided ? attempt : null);
+    const hiddenRetry = !decidedRetry && attempt?.state === "retry" && (attempt.from === "batch" ? !state.batch
+      : state.open === null || !attempt.indices.includes(state.open)) ? attempt : null;
+    const offered = decidedRetry ? <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <span className="min-w-0 grow text-xs">L’ajout reste à confirmer.</span>
+      <Button type="button" variant="outline" className={ACTION} disabled={adding === affaireKey || deciding}
+        onClick={() => void add(decidedRetry.indices, decidedRetry.from)}>Reprendre l’ajout</Button>
+    </div> : null;
+    let actions: ReactNode = null;
+    if (hiddenRetry) {
+      actions = <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className="min-w-0 grow text-xs">L’ajout reste à confirmer.</span>
+        <Button type="button" variant="outline" className={ACTION}
+          disabled={adding === affaireKey || deciding}
+          onClick={() => patch((sorting) => hiddenRetry.from === "batch"
+            ? { ...sorting, batch: true, checked: hiddenRetry.indices, open: null }
+            : { ...sorting, open: hiddenRetry.indices[0] })}>Reprendre l’ajout</Button>
+      </div>;
+    } else if (state.batch) {
+      actions = <>
+        {batchAttempt?.error ? <Alert variant="danger">{batchAttempt.error}</Alert> : null}
+        {batchAttempt?.state === "retry" ? retryNote : null}
+        <div className="flex min-w-0 flex-wrap gap-2">
+          <Button type="button" variant="outline" className={ACTION} disabled={batchAttempt?.state === "sending" || savingTemplate}
+            onClick={() => patch((sorting) => ({ ...sorting, batch: false }))}>{batchAttempt?.state === "retry" ? "Fermer" : "Annuler"}</Button>
+          <Button type="button" className={ACTION}
+            disabled={deciding || preparing || savingTemplate || batchAttempt?.state === "sending" || (locking && !batchAttempt)}
+            onClick={() => void add(checked, "batch")}>
+            {batchAttempt?.state === "sending" ? "Ajout en cours…" : batchAttempt?.state === "retry" ? "Réessayer l’ajout"
+              : `Ajouter ${postes(batchPostes)} au métré`}
+          </Button>
+        </div>
+      </>;
+    } else if (state.ask?.place === "footer") {
+      actions = <ReviewFindReasons count={state.ask.indices.length} busy={busy}
+        onDismiss={(reason, detail) => void dismiss(state.ask?.indices ?? [], reason, detail)}
+        onCancel={() => patch((sorting) => ({ ...sorting, ask: null }))} />;
+    } else if (checked.length > 0) {
+      actions = <>
+        {checked.length >= LIMIT && todo.length > checked.length
+          ? <p role="status" className="text-xs text-muted-foreground">Limite de {LIMIT.toLocaleString("fr-FR")} ouvrages par ajout.</p> : null}
+        <div className="flex min-w-0 flex-wrap gap-2">
+          <Button type="button" variant="outline" className={ACTION} disabled={busy}
+            onClick={() => patch((sorting) => ({ ...sorting, ask: { indices: checked, place: "footer" }, error: "" }))}>Écarter ({checked.length})…</Button>
+          <Button type="button" className={ACTION} disabled={busy} onClick={startBatch}>
+            Ajouter au métré ({checked.length})
+          </Button>
+        </div>
+      </>;
+    } else if (toMeasure.length > 0 && todo.length > 0) {
+      actions = <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span className="min-w-0 grow text-xs text-muted-foreground">
+          {toMeasure.length > 1 ? `${toMeasure.length} postes ajoutés, pas encore mesurés` : "1 poste ajouté, pas encore mesuré"}
+        </span>
+        <Button type="button" variant="outline" className={ACTION} disabled={busy} onClick={() => void measure()}>
+          {preparing ? "Préparation…" : `Mesurer (${measuredNext})`}
+        </Button>
+      </div>;
+    }
+    if (!actions && !offered && !state.error && !state.note) return null;
+    return <div className="flex min-w-0 flex-col gap-2 p-2">{notes}{offered}{actions}</div>;
+  }
+
+  const pages = new Map<number, FindRow[]>();
+  for (const row of rows) pages.set(row.find.page, [...(pages.get(row.find.page) ?? []), row]);
+
+  const shown = isLoading || error || rows.length > 0 || attempt !== null;
+  const findings = shown ? (
     // Folded at first: the items to decide come first; the count says there is more to look at.
-    <FindingsPanel count={finds.length > 0 ? finds.length : undefined}>
+    // The count is a number beside the title (it never pushes it out of a narrow window); it is said « N à trier ».
+    <FindingsPanel count={todo.length > 0 ? <><span aria-hidden="true">{todo.length}</span><span className="sr-only">{todo.length} à trier</span></>
+      : rows.length > 0 ? "trié" : undefined} footer={footer()}>
       {isLoading ? <p role="status" className="text-xs text-muted-foreground">Chargement des ouvrages repérés…</p> : null}
       {error ? <Alert variant="danger">
         Impossible de lire les ouvrages repérés. <Button type="button" size="xs" variant="outline" onClick={() => void mutate()}>Réessayer</Button>
       </Alert> : null}
-      {canWrite && editor?.kind === "retry" && !editor.open ? (
-        <Button type="button" size="xs" variant="outline" className="w-fit" onClick={() => updateEditor({ ...editor, open: true })}>Reprendre l’ajout</Button>
+      {notices.filter(listMismatchesPlan).map((notice) => (
+        <Alert key={`mismatch-${notice.planKey}`} variant="warning">
+          <p className="font-semibold">Liste peut-être inadaptée à ce plan</p>
+          <p className="text-foreground-secondary">
+            {notice.missing} postes sur {notice.total} non trouvés sur {notice.planName}.{" "}
+            <a className="underline underline-offset-2" href={`/dashboard/affaires/${projectId}/takeoff?postes=liste`}>Voir la liste des postes</a>
+          </p>
+        </Alert>
+      ))}
+      {notices.some((notice) => notice.truncated)
+        ? <p className="text-sm text-warning">La lecture a vu davantage d’ouvrages que ceux affichés ici.</p> : null}
+      {rows.length > 0 && todo.length === 0 ? (
+        <ReviewFindsSummary planName={planName} rows={rows} toMeasure={measuredNext} canWrite={canWrite} busy={busy} headingRef={summaryHeading}
+          onMeasure={() => void measure()} onUndo={(decisionId) => void undo(decisionId)} />
       ) : null}
-      {canWrite && finds.length > 1 ? (
-        <div className="flex flex-col items-start gap-2">
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="size-4 shrink-0" checked={allSelected} disabled={busy}
-              ref={(input) => { if (input) input.indeterminate = !allSelected && selectedFinds.length > 0; }}
-              onChange={(event) => {
-                const indices = event.target.checked
-                  ? [...new Set([...selectedIndices, ...finds.map((find) => find.index)])].slice(0, ITEM_REVIEW_LIMITS.items)
-                  : [];
-                setChecked({ scope, indices });
-              }} />
-            {finds.length > ITEM_REVIEW_LIMITS.items
-              ? `Sélectionner jusqu’à ${ITEM_REVIEW_LIMITS.items.toLocaleString("fr-FR")} ouvrages` : "Tout sélectionner"}
-          </label>
-          <Button type="button" size="xs" variant="outline" className="w-fit"
-            disabled={!selectedFinds.length || busy} onClick={() => openEditor(selectedFinds)}>
-            {selectedFinds.length ? `Ajouter et mesurer (${selectedFinds.length})` : "Ajouter et mesurer la sélection"}
-          </Button>
-        </div>
-      ) : null}
-      {canWrite && selectionFull && finds.length > selectedFinds.length ? (
-        <p role="status" className="text-xs text-muted-foreground">Limite de {ITEM_REVIEW_LIMITS.items} ouvrages par mesure.</p>
-      ) : null}
-      {finds.length > 0 ? <ul className="m-0 flex list-none flex-col gap-4 p-0">
-        {finds.map((find) => (
-          <li key={find.index} className="flex min-w-0 items-start gap-2">
-            {canWrite && finds.length > 1 ? (
-              <input type="checkbox" className="mt-1 size-4 shrink-0"
-                aria-label={`Sélectionner l’ouvrage « ${find.designation} »`} checked={selectedIndices.has(find.index)}
-                disabled={busy || (selectionFull && !selectedIndices.has(find.index))}
-                onChange={(event) => {
-                  const indices = event.target.checked ? [...selectedIndices, find.index] : [...selectedIndices].filter((index) => index !== find.index);
-                  setChecked({ scope, indices });
-                }} />
-            ) : null}
-            <div className="flex min-w-0 flex-col gap-1">
-              {/* Two lines before the cut: the end of a designation (its diameter) is often what sets it apart. */}
-              <p className="line-clamp-2 text-sm font-medium [overflow-wrap:anywhere]" title={find.designation}>{find.designation}</p>
-              <FindPlace find={find} />
-              {canWrite ? (
-                <Button type="button" size="xs" variant="outline" className="mt-1 w-fit" disabled={busy}
-                  onClick={() => openEditor([find])}>Ajouter et mesurer</Button>
-              ) : null}
-            </div>
-          </li>
+      {todo.length > 0 ? <>
+        <p className="text-sm text-muted-foreground">
+          Vus sur ce plan, hors de la liste des postes. Sans quantité : rien n’est ajouté sans vous.
+        </p>
+        {[...pages.values()].map((group) => (
+          <section key={group[0].find.page} aria-label={`Page ${group[0].find.page}`} className="flex min-w-0 flex-col gap-1">
+            <FindPageHeader find={group[0].find} count={group.length} />
+            <ul className="m-0 flex list-none flex-col p-0">
+              {group.map((row) => {
+                const inBatch = state.batch && checked.includes(row.index);
+                const open = state.batch ? inBatch : state.open === row.index;
+                const draft = row.status === "todo" && canWrite ? state.drafts[row.index] : undefined;
+                const lockedHere = locking && attempt.indices.includes(row.index);
+                return (
+                  <ReviewFindRow key={row.index} row={row} open={open} busy={busy}
+                    onToggle={() => toggle(row.find)} toggleHeld={state.batch}
+                    toggleRef={(button) => {
+                      if (button) toggles.current.set(`${scope}#${row.index}`, button);
+                      else toggles.current.delete(`${scope}#${row.index}`);
+                    }}
+                    tick={canWrite ? { checked: checked.includes(row.index),
+                      disabled: busy || state.batch || (checked.length >= LIMIT && !checked.includes(row.index)),
+                      onChange: (tick) => patch((sorting) => ({ ...sorting, ask: sorting.ask?.place === "footer" ? null : sorting.ask,
+                        checked: tick ? [...sorting.checked, row.index] : sorting.checked.filter((index) => index !== row.index) })) } : null}
+                    onUndo={canWrite && row.status === "dismissed" ? () => void undo(row.decision.id) : undefined}>
+                    {draft && row.status === "todo" ? <>
+                      <ReviewFindEditor find={row.find} draft={draft} sections={view?.sections ?? []} viewerKey={viewerKey}
+                        locked={lockedHere} room={LIMIT - (state.batch ? batchPostes : draft.postes.length)}
+                        onSavingTemplate={setSavingTemplate}
+                        onChange={(next) => patch((sorting) => ({ ...sorting, drafts: { ...sorting.drafts, [row.index]: next },
+                          attempt: sorting.attempt?.state === "failed" ? null : sorting.attempt }))} />
+                      {state.batch ? null : rowActions(row.find, draft)}
+                    </> : null}
+                  </ReviewFindRow>
+                );
+              })}
+            </ul>
+          </section>
         ))}
-      </ul> : null}
-      {!denied ? pendingInScope.map((entry) => (
-        <div key={entry.intent} className="flex min-w-0 flex-col gap-1">
-          <p className="text-sm font-medium">{entry.articles.length === 1 ? "Poste ajouté" : `${entry.articles.length} postes ajoutés`}</p>
-          <ul className="m-0 list-none space-y-2 p-0">
-            {entry.articles.map(({ find, id, label }) => (
-              <li key={id} className="min-w-0 space-y-1">
-                <p className="line-clamp-2 text-sm [overflow-wrap:anywhere]" title={label}>{label}</p>
-                <FindPlace find={find} />
-              </li>
-            ))}
-          </ul>
-          {canWrite ? (
-            <Button type="button" size="xs" variant="outline" className="mt-1 w-fit" disabled={saving || preparing}
-              onClick={() => void prepareMeasure(entry)}>Poursuivre la mesure</Button>
-          ) : null}
-        </div>
-      )) : null}
-      {preparing ? <p role="status" className="text-xs text-muted-foreground">Préparation de la mesure…</p> : null}
-      {measureError ? <Alert variant="danger">{measureError}</Alert> : null}
-      {status ? <p role="status" className="text-xs">{status}</p> : null}
+      </> : null}
+      <p role="status" className="sr-only">{state.status}</p>
     </FindingsPanel>
   ) : null;
 
   return <>
-    {children(findings, finds.length)}
-    {editor?.open && canWrite ? (
-      <Dialog open onOpenChange={(open) => { if (!open && !saving && !savingTemplate) closeEditor(); }}>
-        <DialogContent size={articleCount === 1 ? "sm" : "md"} showCloseButton={!saving && !savingTemplate && !retrying}>
-          <DialogHeader>
-            <DialogTitle>Ajouter et mesurer</DialogTitle>
-            <DialogDescription>{articleCount === 1
-              ? "Ajoutez le poste à l’affaire, puis confirmez sa mesure sur le plan."
-              : `Ajoutez les ${articleCount} postes à l’affaire, puis confirmez leur mesure groupée sur le plan.`}
-            </DialogDescription>
-          </DialogHeader>
-          <form id={formId} onSubmit={add} className="space-y-4">
-            {editor.groups.map((group) => (
-              <fieldset key={group.find.index} disabled={locked || savingTemplate} className="min-w-0 space-y-2 rounded-tag border p-4">
-                <legend className="px-1 text-sm font-medium [overflow-wrap:anywhere]">{group.find.designation}</legend>
-                {group.articles.map((article, index) => (
-                  <div key={article.id} role="group" aria-label={`Article ${index + 1}`}
-                    className="grid items-start gap-2 sm:grid-cols-[minmax(0,1fr)_6rem]">
-                    <label className="block space-y-1 text-sm">
-                      <span>Désignation</span>
-                      <Input value={article.label} required maxLength={4000}
-                        ref={(input) => {
-                          if (input && articleToFocus.current === article.id) {
-                            articleToFocus.current = null;
-                            input.focus();
-                          }
-                        }}
-                        onChange={(event) => updateArticles(group, group.articles.map((row) =>
-                          row.id === article.id ? { ...row, label: event.target.value } : row))} />
-                    </label>
-                    <label className="block space-y-1 text-sm">
-                      <span>Unité</span>
-                      <Input value={article.unit} placeholder="u, m, m²…" required maxLength={32}
-                        onChange={(event) => updateArticles(group, group.articles.map((row) =>
-                          row.id === article.id ? { ...row, unit: event.target.value } : row))} />
-                    </label>
-                    {group.articles.length > 1 && !locked ? (
-                      <Button type="button" size="xs" variant="ghost" className="w-fit sm:col-span-2"
-                        onClick={() => {
-                          articleToFocus.current = (group.articles[index + 1] ?? group.articles[index - 1]).id;
-                          updateArticles(group, group.articles.filter((row) => row.id !== article.id));
-                        }}>Retirer l’article</Button>
-                    ) : null}
-                  </div>
-                ))}
-                {!locked ? (
-                  <Button type="button" size="xs" variant="outline" disabled={articleCount >= articleLimit}
-                    onClick={() => {
-                      const id = crypto.randomUUID();
-                      articleToFocus.current = id;
-                      updateArticles(group, [...group.articles, { id, label: "", unit: group.articles[0].unit }]);
-                    }}>Ajouter un article</Button>
-                ) : null}
-              </fieldset>
-            ))}
-            {articleCount > articleLimit ? <Alert variant="danger">
-              Limite de {articleLimit.toLocaleString("fr-FR")} articles par mesure. Retirez des articles ou réduisez la sélection.
-            </Alert> : null}
-            {editor.error ? <Alert variant="danger">{editor.error}</Alert> : null}
-            {retrying && !editor.stale ? <p className="text-sm">L’ajout reste à confirmer. Réessayez pour renvoyer la même demande.</p> : null}
-          </form>
-          {editor.kind === "editing" ? <SaveFindsTemplate key={editor.intent} viewerKey={viewerKey}
-            lines={entries.map(({ label, unit, qualifiers }) => ({ label, unit, ...(qualifiers ? { qualifiers } : {}) }))}
-            disabled={locked} onSavingChange={setSavingTemplate} /> : null}
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={saving || savingTemplate} onClick={closeEditor}>{retrying ? "Fermer" : "Annuler"}</Button>
-            <Button type="submit" form={formId} disabled={saving || savingTemplate || editor.stale || articleCount > articleLimit}>
-              {saving ? "Ajout en cours…" : retrying ? "Réessayer l’ajout"
-                : articleCount === 1 ? "Ajouter le poste" : `Ajouter les ${articleCount} postes`}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    ) : null}
+    {children(findings, todo.length)}
     {selection?.scope === scope && canWrite ? (
       <FindMeasureDialog key={selection.intent} projectId={projectId} selection={selection} onClose={() => setSelection(null)}
         onSent={() => {
-          setPending((current) => current.filter((entry) => entry.intent !== selection.intent));
+          const sent = selection;
+          patch((sorting) => ({ ...sorting, measured: [...sorting.measured, ...sent.items], measureIntent: null, status: "Mesure demandée." }), sent.scope);
           setSelection(null);
-          setStatus("Mesure demandée.");
         }} />
     ) : null}
   </>;
