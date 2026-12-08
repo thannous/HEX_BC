@@ -414,14 +414,13 @@ function MarksList({ marks, numbers, windowed }: { marks: CountMarksContextValue
 
   return (
     <div className="flex flex-col">
-      {/* In a window, cells wrap at its width rather than run past it: it scrolls sideways only when a word cannot fit.
-          Elsewhere (the sheet, the atelier's panel, which lays narrow rows as cards) each row keeps one line. */}
+      {/* Each row keeps one line, in a window too (it scrolls sideways when narrow): wrapped cells put the « Retirer »
+          button under the middle of a row, where a click, a finger or the Pencil means to select the mark. */}
       <div className={windowed ? "overflow-x-auto" : "max-h-72 overflow-auto"}>
         <table ref={grid} role="grid" tabIndex={0} aria-label="Repères du poste sur la page" aria-rowcount={listed.length + 1}
           aria-activedescendant={marks.activeId && activeIndex >= 0 ? `repere-${marks.activeId}` : undefined}
           aria-keyshortcuts="ArrowUp ArrowDown Home End R Delete T D A N P" data-testid="reperes-liste"
-          className={cn("data-table w-full text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_td]:px-cell-x [&_th]:px-cell-x",
-            windowed ? "[&_td]:align-top [&_th]:align-bottom" : "whitespace-nowrap")}
+          className="data-table w-full whitespace-nowrap text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_td]:px-cell-x [&_th]:px-cell-x"
           onKeyDown={onKeyDown}>
           <thead>
             <tr role="row">
