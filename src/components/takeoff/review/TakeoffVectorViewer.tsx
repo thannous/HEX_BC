@@ -526,9 +526,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const tracing = trace.active && traceAvailable && !trace.pending;
   const surfaceToolReady = editDeductions && !trace.active && !capture && selectedSurface?.scaleUsable === true && page?.surface_sheet?.retained === true && page.surface_sheet.can_edit && !planWarning && plan.painted;
   const canEditSurface = surfaceToolReady && !roomEditor.draft && !roomEditor.pending;
-  const canProposeRoom = !readOnly && !trace.active && !capture && !editor.draft && !editor.pending
-    && page?.surface_sheet?.retained === true && page.surface_sheet.can_edit && page.surface_sheet.scale_usable
-    && Boolean(geometryDenominator) && Boolean(base) && !planWarning && plan.painted;
+  const roomSheetEditable = !readOnly && page?.surface_sheet?.retained === true && page.surface_sheet.can_edit
+    && page.surface_sheet.scale_usable && Boolean(geometryDenominator);
+  const canProposeRoom = roomSheetEditable && !trace.active && !capture && !editor.draft && !editor.pending
+    && Boolean(base) && !planWarning && plan.painted;
   useSurfaceProposalTools(surfaceToolReady && page && selectedSurface && page.surface_sheet ? {
     id: selectedSurface.itemId, pageId: page.id, sourcePage: page.source_page, name: page.surface_sheet.name,
     revision: page.surface_sheet.index, gross: selectedSurface.gross, net: selectedSurface.report?.net_m2 ?? selectedSurface.gross,
@@ -559,7 +560,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       ?? "Surface mesurée";
     return [{ id: item.takeoff_item_id, designation: label, surface_m2: area, bounds_m: bounds }];
   }), [savedRoomLabels, surfaceLabels, surfaces]);
-  useRoomOutlineTools(canProposeRoom && page && page.surface_sheet && geometryDenominator && base ? {
+  useRoomOutlineTools(roomSheetEditable && page && page.surface_sheet && geometryDenominator && base && !planWarning ? {
     jobId,
     pageId: page.id,
     sourcePage: page.source_page,
@@ -571,11 +572,18 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     surfaces: roomSheetSurfaces,
     hasDraft: roomEditor.draft !== null,
     propose: async (input, signal) => {
+      if (trace.active || capture || editor.draft || editor.pending) {
+        return { erreur: "Terminez l’action déjà en cours dans le lecteur avant de proposer une pièce." };
+      }
+      if (!plan.painted) {
+        return { erreur: "Attendez la fin du rendu du plan avant de proposer une pièce." };
+      }
       const result = await roomEditor.proposeFromTool(input, signal);
       if (!("erreur" in result)) workshop?.panels.set("settings", true);
       return result;
     },
     applyAssistantProposal: (workflow) => {
+      if (trace.active || capture || editor.draft || editor.pending) return false;
       const accepted = roomEditor.applyAssistantProposal(workflow);
       if (accepted) workshop?.panels.set("settings", true);
       return accepted;
@@ -873,8 +881,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
         editor.clear();
         setReadRevision((value) => value + 1);
       }} />}
-    {page?.surface_sheet && <RoomOutlinePanel key={"room-" + page.id} canEdit={canProposeRoom}
-      disabled={trace.active || !!capture || !!editor.draft || editor.pending} editor={roomEditor}
+    {page?.surface_sheet && <RoomOutlinePanel key={"room-" + page.id} canEdit={roomSheetEditable}
+      disabled={!canProposeRoom} editor={roomEditor}
       reload={() => {
         roomEditor.clear();
         setReadRevision((value) => value + 1);
