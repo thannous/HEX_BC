@@ -3,7 +3,7 @@
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import useSWR from "swr";
 
 import { COUNT_FORMAT, QUANTITY_FORMAT } from "@/lib/format/fr";
@@ -26,8 +26,10 @@ import { formatTakeoffObjectives } from "@/lib/takeoff/preparation";
 import { PLAN_REVIEW_RETURN_JOB, planReviewHref, readPlanReviewProgress } from "@/lib/takeoff/plan-review-navigation";
 import type { TakeoffRequestActivity } from "@/lib/takeoff/request-activity-contracts";
 import { takeoffDpgfExceptionsHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { cn } from "@/lib/utils";
 
 import { shownTakeoffReading, takeoffReadings, type StandaloneJob, type TakeoffReading } from "./TakeoffAnalysisOverviewReadings";
+import { TakeoffPlanReviewChooser } from "./TakeoffPlanReviewChooser";
 import { isTakeoffReadRefusal } from "./useTakeoffRequestActivity";
 
 import "./takeoff-analysis-overview.css";
@@ -206,7 +208,6 @@ function PlanReviewNavigation({ projectId, viewerKey, analysis, settings, query,
   // The bookmark was issued by the review of this job. Both current and historical reviews use the current list label.
   const resumedLabel = !resumeError && resumedItem && resumedItem.line.itemId === bookmarkedItem
     ? resumedItem.line.label : null;
-  const destinationId = useId();
   const button = useRef<HTMLAnchorElement>(null);
   const returnedPlan = new URLSearchParams(query).get(PLAN_REVIEW_RETURN_JOB);
   useEffect(() => {
@@ -237,40 +238,20 @@ function PlanReviewNavigation({ projectId, viewerKey, analysis, settings, query,
         <div><dt className="text-xs text-muted-foreground">Plans envoyés au devis</dt>
           <dd className="font-mono text-lg font-semibold">{reviewsVisible ? COUNT_FORMAT.format(analysis.reviews.filter((job) => job.sent).length) : "—"}</dd></div>
       </dl>
-      {next ? <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1">
-          <Link ref={button} href={href(next, resume ? bookmarkedItem : undefined)} prefetch={false} aria-describedby={destinationId}
-            className={buttonVariants({ variant: leads ? "primary" : "outline", size: "md" })}>
-            {resume ? "Reprendre la revue" : needsReview.length ? "Commencer la revue" : "Consulter la revue"} <ArrowRight aria-hidden="true" />
-          </Link>
-          <p id={destinationId} className="min-w-0 max-w-full wrap-anywhere text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">{next.label}</span>{resumedLabel ? ` · ${resumedLabel}` : null}
-          </p>
-        </div>
-        {analysis.reviews.length > 1 ? <Sheet>
-          <SheetTrigger render={<Button variant="outline" />}>Choisir un plan</SheetTrigger>
-          <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
-            <SheetHeader>
-              <SheetTitle>Revue des quantités</SheetTitle>
-              <SheetDescription>Lecture du {readingDate.format(new Date(analysis.createdAt))}</SheetDescription>
-            </SheetHeader>
-            <ul className="divide-y divide-border-subtle px-4 pb-6">
-              {analysis.reviews.map((job) => {
-                const count = counts.get(job.id);
-                return <li key={job.id}>
-                  <Link href={href(job, bookmarkedJob === job.id ? bookmarkedItem : undefined)} prefetch={false}
-                    className="journey-text-action flex min-h-11 w-full items-center justify-between gap-4 py-2 text-left">
-                    <span className="min-w-0 wrap-anywhere">{job.label}</span>
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                      {job.sent ? "Envoyé au devis" : count == null ? null : `${COUNT_FORMAT.format(count)} à décider`}
-                    </span>
-                    <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
-                  </Link>
-                </li>;
-              })}
-            </ul>
-          </SheetContent>
-        </Sheet> : null}
+      {next ? <div className="flex flex-wrap items-center gap-2">
+        <Link ref={button} href={href(next, resume ? bookmarkedItem : undefined)} prefetch={false}
+          className={cn(buttonVariants({ variant: leads ? "primary" : "outline", size: "md" }), "h-auto min-h-9 min-w-0 max-w-full text-left whitespace-normal py-2")}>
+          <span className="min-w-0 space-y-1">
+            <span className="block">{resume ? "Reprendre la revue" : needsReview.length ? "Commencer la revue" : "Consulter la revue"}</span>
+            <span className="block wrap-anywhere text-xs font-normal"><strong className="font-medium">{next.label}</strong>{resumedLabel ? ` · ${resumedLabel}` : null}</span>
+          </span>
+          <ArrowRight aria-hidden="true" />
+        </Link>
+        {analysis.reviews.length > 1 ? <TakeoffPlanReviewChooser
+          reviews={analysis.reviews} preferred={next} counts={counts}
+          date={readingDate.format(new Date(analysis.createdAt))}
+          href={(job) => href(job, bookmarkedJob === job.id ? bookmarkedItem : undefined)}
+        /> : null}
       </div> : null}
     </div>
   );

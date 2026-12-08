@@ -29,7 +29,7 @@ export type TakeoffReading = {
   coverage: string | null;
   progress: { read: number; total: number } | null;
   planReview?: boolean;
-  reviews: { id: string; versionId: string | null; label: string; sent?: boolean }[];
+  reviews: { id: string; versionId: string | null; label: string; sent?: boolean; fileId?: string | null; firstPage?: number }[];
 };
 
 /** The request's own state, for a request that has no unit to show (not admitted) or once it is closed. */
@@ -72,7 +72,10 @@ function fromRequest(request: TakeoffRequestActivity): TakeoffReading {
     planReview: request.order === "item_list" && request.units?.format === "per_plan",
     reviews: units.flatMap((unit) => {
       const job = reviewing.get(unit.jobId);
-      return unit.reviewable && job ? [{ id: job.jobId, versionId: job.estimateVersionId, label: unit.name, sent: job.applied }] : [];
+      return unit.reviewable && job ? [{
+        id: job.jobId, versionId: job.estimateVersionId, label: unit.name, sent: job.applied,
+        fileId: unit.planFileId, firstPage: unit.pages[0] ?? 1,
+      }] : [];
     }),
   };
 }

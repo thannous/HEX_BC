@@ -411,8 +411,8 @@ armyTest("TKPA02 l’onglet Métrés distingue le suivi opérateur des résultat
   await expect(counter("Plans lus")).toHaveText("1 / 1");
   await expect(counter("Postes à décider")).toHaveText("12");
   await expect(counter("Plans envoyés au devis")).toHaveText("0");
-  await expect(reading.getByRole("link", "Commencer la revue", { exact: true })).toBeVisible();
-  await expect(reading.getByRole("link", "Reprendre la revue", { exact: true })).toHaveCount(0);
+  await expect(reading.getByRole("link", /^Commencer la revue/)).toBeVisible();
+  await expect(reading.getByRole("link", /^Reprendre la revue/)).toHaveCount(0);
   await expect(progress).toHaveCount(0);
   await expect(findings).toHaveCount(0);
   await openReadingResults();
@@ -507,11 +507,25 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await expect(link(unlocated)).toBeFocused();
   await expect(browser).toHaveURL(/[?&]view=takeoff(?:&|$)/);
 
+  await browser.setViewport({ width: 1280, height: 800 });
+  const overviewUrl = await browser.url();
+  const [plan, anotherPlan] = seeded.plans;
   await screen.getByRole("button", "Choisir un plan", { exact: true }).click();
   const chooser = screen.getByRole("dialog", "Revue des quantités", { exact: true });
-  await expect(chooser).toContainText(PIPE_SHEET.name);
-  await expect(chooser).toContainText(pdfName);
+  const openReview = chooser.getByRole("link", "Ouvrir la revue", { exact: true });
+  const planButton = (name: string) => chooser.getByRole("button", name, { exact: false });
+  for (const [selectedPlan, otherPlan] of [[anotherPlan, plan], [plan, anotherPlan]]) {
+    const selected = planButton(selectedPlan.name);
+    await selected.click();
+    await expect(selected).toHaveAttribute("aria-pressed", "true");
+    await expect(planButton(otherPlan.name)).toHaveAttribute("aria-pressed", "false");
+    await expect(chooser.getByRole("img", `Aperçu de ${selectedPlan.name}`, { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(browser).toHaveURL(overviewUrl);
+    await expect(openReview).toHaveAttribute("href", new RegExp(`/takeoff/${selectedPlan.jobId}/review(?:\\?|$)`));
+  }
+  const screenshotPreview = await app.screenshot("takeoff-reading-plan-preview");
   await chooser.getByRole("button", "Fermer", { exact: true }).click();
+  await expect(chooser).toHaveCount(0);
 
   await screen.getByRole("link", "Suivi par plan", { exact: true }).click();
   await expect(browser).toHaveURL(/[?&]metreDetails=1(?:&|#|$)/);
@@ -522,7 +536,6 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await expect(browser).toHaveURL(/[?&]status=action_required(?:&|#|$)/);
   await expect(analysisTracking.getByText("Aucune analyse ne correspond à ces filtres.", { exact: true })).toBeVisible();
   const planTracking = screen.getByRole("region", "Analyse des plans", { exact: true });
-  const plan = seeded.plans[0];
   const reviewPlan = planTracking.getByRole("link", `Revoir ${plan.name}`, { exact: true });
   await reviewPlan.click();
   const postes = screen.getByRole("listbox", "Postes", { exact: true });
@@ -539,16 +552,13 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await expect(browser).not.toHaveURL(/[?&](?:metreDetails|status|planSuivi)=/);
   await browser.reload();
   const reading = screen.getByRole("region", /^Lecture du /);
-  await expect(reading.getByText(plan.name, { exact: true })).toBeVisible();
-  const resume = reading.getByRole("link", "Reprendre la revue", { exact: true });
-  await expect.poll(async () => {
-    const description = await resume.getAttribute("aria-describedby");
-    return description ? browser.evaluate((id) => document.getElementById(id)?.textContent ?? null, description) : null;
-  }).toBe(`${plan.name} · ${unlocated}`);
+  const resume = reading.getByRole("link", /^Reprendre la revue/);
+  await expect(resume).toContainText(plan.name);
+  await expect(resume).toContainText(unlocated);
   await resume.click();
   await expect.poll(async () => new URL(await browser.url()).pathname).toBe(`/dashboard/affaires/${seeded.projectId}/takeoff/${plan.jobId}/review`);
   await expect(screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true })
     .getByRole("heading", unlocated, { exact: true })).toBeVisible();
   const screenshotResumed = await app.screenshot("takeoff-resume-saved-poste");
-  await recordEvidence(army, "TKPA03-preuves-liste", { screenshots: [screenshotLocated, screenshotPageOnly, screenshotMissing, screenshotResumed] });
+  await recordEvidence(army, "TKPA03-preuves-liste", { screenshots: [screenshotLocated, screenshotPageOnly, screenshotMissing, screenshotPreview, screenshotResumed] });
 });
