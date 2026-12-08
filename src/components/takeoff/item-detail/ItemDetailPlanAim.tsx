@@ -96,8 +96,14 @@ const VECTOR_METHODS = new Set(["vector_reading"]);
 const vectorItemOf = (observation: ItemDetailObservation) =>
   observation.vectorItemId ?? (observation.method && VECTOR_METHODS.has(observation.method) ? observation.takeoffItemId : null);
 
-export function ItemDetailPlanAim({ aim, itemId, plan, observations, jobId, planFileId, viewer }: {
+export function ItemDetailPlanAim({ aim, itemId, plan, observations, jobId, planFileId, viewer, implicitYields = false }: {
   aim: ItemDetailPlanAimRequest | null;
+  /**
+   * The poste's own opening is « Surbrillance du poste »'s to show (it fits every element of the page): an aim at no
+   * observation in particular (a poste opened from the list) brings nothing. One at an observation (« Voir la preuve »)
+   * still does.
+   */
+  implicitYields?: boolean;
   /** The member and tenant reading: what was read for one is never shown to another. */
   viewer: string;
   /** The item whose observations are given (null while it is read). */
@@ -128,6 +134,10 @@ export function ItemDetailPlanAim({ aim, itemId, plan, observations, jobId, plan
     // Asked for one document, or first drawn in one: another plan or reading shown since drops it.
     if ((aim.document && aim.document !== shownDocument)
       || (drawn.current?.serial === aim.serial && drawn.current.document !== shownDocument)) {
+      handled.current = aim.serial;
+      return;
+    }
+    if (implicitYields && aim.observationId === null && aim.itemId === itemId) {
       handled.current = aim.serial;
       return;
     }
@@ -172,6 +182,7 @@ export function ItemDetailPlanAim({ aim, itemId, plan, observations, jobId, plan
         }
       }
     })();
-  }, [aim, bringOn, itemId, jobId, marks, marksPage, observations, page, painted, plan, planFileId, shownDocument, shownMarks, viewer]);
+  }, [aim, bringOn, implicitYields, itemId, jobId, marks, marksPage, observations, page, painted, plan, planFileId, shownDocument,
+    shownMarks, viewer]);
   return null;
 }
