@@ -370,3 +370,63 @@ describe("« Symboles identiques » as a tool of the plan", () => {
     expect(tool()).toHaveAttribute("aria-pressed", "false");
   });
 });
+
+describe("« Affichage » of the identical symbols", () => {
+  afterEach(() => window.localStorage.clear());
+  /** The copies repainted in the colour over the washed plan, as many as are counted and shown. */
+  const coloured = () => screen.queryByTestId("symboles-identiques-couleur")?.querySelectorAll("rect").length ?? 0;
+  async function openDisplay() {
+    fireEvent.click(within(bar()!).getByRole("button", { name: "Affichage" }));
+    await settle();
+    return screen.getByRole("dialog", { name: "Affichage des symboles identiques" });
+  }
+
+  it("washes the plan out and colours the counted copies by default, the legend's left as drawn", async () => {
+    render(<Plan />);
+    await settle();
+    await tap(500, 300);
+    expect(coloured()).toBe(9);
+    expect(screen.getByTestId("symboles-identiques-surlignage")).toHaveAttribute("data-backdrop", "fade");
+    // Repainted with the plan alone: its layer follows the plan's canvases, under whatever else is drawn over the plan.
+    expect(screen.getByTestId("symboles-identiques-couleur").parentElement?.previousElementSibling?.tagName).toBe("CANVAS");
+    expect(screen.getByTestId("symboles-identiques-couleur").compareDocumentPosition(screen.getByTestId("symboles-identiques-surlignage"))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("switches to the dark veil from the bar, writes nothing to the server, and remembers it on this device", async () => {
+    const { unmount } = render(<Plan />);
+    await settle();
+    await tap(500, 300);
+    const panel = await openDisplay();
+    expect(within(panel).getByRole("radio", { name: /Plan estompé/ })).toBeChecked();
+    fireEvent.click(within(panel).getByRole("radio", { name: /Voile sombre/ }));
+    fireEvent.click(within(panel).getByRole("radio", { name: "Vert" }));
+    fireEvent.click(within(panel).getByRole("radio", { name: "Forte" }));
+    await settle();
+    expect(coloured()).toBe(0);
+    expect(screen.getByTestId("symboles-identiques-surlignage")).toHaveAttribute("data-backdrop", "veil");
+    expect(within(panel).getByText("Vert")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    unmount();
+
+    render(<Plan />);
+    await settle();
+    await tap(500, 300);
+    expect(screen.getByTestId("symboles-identiques-surlignage")).toHaveAttribute("data-backdrop", "veil");
+    fireEvent.click(within(await openDisplay()).getByRole("button", { name: "Rétablir" }));
+    await settle();
+    expect(coloured()).toBe(9);
+  });
+
+  it("closes the panel with Escape and keeps the copies shown", async () => {
+    render(<Plan />);
+    await settle();
+    await tap(500, 300);
+    const panel = await openDisplay();
+    fireEvent.keyDown(within(panel).getByRole("radio", { name: /Plan estompé/ }), { key: "Escape" });
+    await settle();
+    expect(screen.queryByRole("dialog", { name: "Affichage des symboles identiques" })).toBeNull();
+    expect(bar()).not.toBeNull();
+    expect(coloured()).toBe(9);
+  });
+});

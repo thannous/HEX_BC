@@ -14,8 +14,10 @@ import { callTakeoffApi } from "@/lib/takeoff/client-http";
 import {
   IDENTICAL_SYMBOLS_LIMITS, identicalSymbolsResponseSchema, type IdenticalSymbolsRequest, type IdenticalSymbolsResponse,
 } from "@/lib/takeoff/identical-symbols-contracts";
+import { IDENTICAL_SYMBOLS_COLOR_TOKENS } from "@/lib/takeoff/identical-symbols-display";
 import { identicalSymbolAt, identicalSymbolsOffscreen, identicalSymbolsShown } from "@/lib/takeoff/identical-symbols-view";
 
+import { IdenticalSymbolsDisplayPicker, useIdenticalSymbolsDisplay } from "./IdenticalSymbolsDisplayPicker";
 import { IdenticalSymbolsHighlight } from "./IdenticalSymbolsHighlight";
 import {
   identicalSymbolsEdgeLabel, identicalSymbolsLabels, identicalSymbolsNotice, identicalSymbolsPosition, identicalSymbolsSentence,
@@ -90,6 +92,7 @@ const KEEPS_ESCAPE = "[role='menu'], [role='menubar'], [role='listbox'], [role='
 const EDGE_ICONS = { top: ArrowUp, right: ArrowRight, bottom: ArrowDown, left: ArrowLeft } as const;
 
 export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailPageFrame; projectId: string }) {
+  const shownDisplay = useIdenticalSymbolsDisplay();
   const marks = useCountMarks();
   const search = useCountSymbolSearch();
   const otherTool = anotherPlanToolActive(marks, search);
@@ -300,6 +303,8 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
           <ChevronRight className="size-4" aria-hidden="true" />
         </WorkspaceCanvasBarButton>
       </> : null}
+      {/* How the copies stand out, beside them: changed live, kept on this device. */}
+      {shownAnswer && !notice ? <IdenticalSymbolsDisplayPicker {...shownDisplay} /> : null}
       {/* The keyboard's way too: from the armed tool, the rectangle takes the arrows and Enter. */}
       {notice?.frame || state.kind === "failed" || state.kind === "armed"
         ? <WorkspaceCanvasBarButton onClick={startFraming}>Encadrer le symbole</WorkspaceCanvasBarButton> : null}
@@ -325,10 +330,11 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
     <>
       {announced(announcement)}
       {state.kind === "pending" && state.asked.at ? <span aria-hidden="true" data-testid="symboles-identiques-attente"
-        className={styles.pulse} style={{ left: `${state.asked.at.x * 100}%`, top: `${state.asked.at.y * 100}%` }} /> : null}
+        className={styles.pulse} style={{ left: `${state.asked.at.x * 100}%`, top: `${state.asked.at.y * 100}%`,
+          ["--identical-symbols-color" as string]: IDENTICAL_SYMBOLS_COLOR_TOKENS[shownDisplay.display.color] }} /> : null}
       {shownAnswer && view && view.counted.length + view.legend.length > 0 ? <IdenticalSymbolsHighlight counted={view.counted}
         legend={view.legend} current={shownAnswer.current} page={{ width, height }} visible={visible}
-        appearKey={String(shownAnswer.serial)} /> : null}
+        appearKey={String(shownAnswer.serial)} display={shownDisplay.display} /> : null}
       {state.kind === "framing" ? <PlanRectangle frame={frame} label={identicalSymbolsLabels.rectangle()} testId="symboles-identiques-rectangle"
         onCancel={close} onAdd={(box) => {
           const side = Math.max(box.x1 - box.x0, box.y1 - box.y0);

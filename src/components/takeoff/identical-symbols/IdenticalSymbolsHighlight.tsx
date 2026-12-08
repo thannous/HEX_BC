@@ -1,8 +1,10 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useLayoutEffect, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 
 import type { IdenticalSymbolOccurrence } from "@/lib/takeoff/identical-symbols-contracts";
+import { IDENTICAL_SYMBOLS_COLOR_TOKENS, type IdenticalSymbolsDisplay } from "@/lib/takeoff/identical-symbols-display";
 import { identicalSymbolRing } from "@/lib/takeoff/identical-symbols-view";
 
 import styles from "./IdenticalSymbols.module.css";
@@ -12,11 +14,20 @@ const WINDOW_PAD_PX = 4;
 const RING_MIN_PX = 16;
 
 /**
- * The copies of a symbol over the page drawn, in its pixels (it pans and zooms with the page): the veil, a window around
- * each copy, the rings, the current copy's number. Only what lies in `visible` (pixels of the page) is drawn: the veil
- * covers what is seen, not a whole sheet at a high zoom.
+ * The copies of a symbol over the page drawn, in its pixels (it pans and zooms with the page): the backdrop, a window
+ * around each copy, the rings, the current copy's number. Only what lies in `visible` (pixels of the page) is drawn: the
+ * backdrop covers what is seen, not a whole sheet at a high zoom.
+ *
+ * The backdrop is the member's (identical-symbols-display.ts): « Voile sombre » lays ink over the plan; « Plan estompé »
+ * lays the paper over it, and repaints the dark strokes of each counted copy's window in the colour. That repaint is a
+ * layer of the colour blended with `lighten` over the canvas drawn below (the page's sheet holds both): black becomes the
+ * colour, the paper stays white. It needs no geometry of the symbol, so a scan's copies take it too. Blended in the
+ * sheet's order, it would also repaint what other layers draw over the plan (count marks, search candidates, measured
+ * geometry): its layer is therefore laid in the sheet right after the plan's canvases, below every other layer, whatever
+ * the viewer (poste detail, Atelier, quantity review). Clipped to the page: past its edge the colour has nothing to blend. The legend's copies
+ * keep their strokes: shown, never counted.
  */
-export function IdenticalSymbolsHighlight({ counted, legend, current, page, visible, appearKey }: {
+export function IdenticalSymbolsHighlight({ counted, legend, current, page, visible, appearKey, display }: {
   counted: readonly IdenticalSymbolOccurrence[];
   legend: readonly IdenticalSymbolOccurrence[];
   current: number;
@@ -25,9 +36,24 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
   visible: { x: number; y: number; width: number; height: number };
   /** Changes with each new answer: its copies appear with one short emphasis. */
   appearKey: string;
+  display: IdenticalSymbolsDisplay;
 }) {
   // An id usable in url(#…) as is.
   const mask = `symboles-identiques-${useId().replace(/[^\w-]/g, "")}`;
+  // The highlight's own drawing, laid in the page's sheet; the recolouring's layer, just above the sheet's canvases.
+  const [drawn, setDrawn] = useState<SVGSVGElement | null>(null);
+  const [underLayers, setUnderLayers] = useState<HTMLElement | null>(null);
+  const recolouring = display.backdrop === "fade";
+  useLayoutEffect(() => {
+    const sheet = drawn?.parentElement;
+    const lastCanvas = sheet ? [...sheet.children].filter((child) => child instanceof HTMLCanvasElement).at(-1) : undefined;
+    if (!recolouring || !lastCanvas) return;
+    const slot = document.createElement("div");
+    slot.className = styles.underLayers;
+    lastCanvas.after(slot);
+    setUnderLayers(slot);
+    return () => { slot.remove(); setUnderLayers(null); };
+  }, [drawn, recolouring]);
   const ring = (occurrence: IdenticalSymbolOccurrence) => identicalSymbolRing(occurrence.box, page, { pad: WINDOW_PAD_PX, min: RING_MIN_PX });
   const seen = (box: ReturnType<typeof ring>) => box.x + box.width >= visible.x && box.x <= visible.x + visible.width
     && box.y + box.height >= visible.y && box.y <= visible.y + visible.height;
@@ -36,10 +62,23 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
     ...legend.map((occurrence, index) => ({ box: ring(occurrence), index: -1, legend: true, key: `l${index}` })),
   ].filter(({ box, index }) => seen(box) || index === current);
   if (!(visible.width > 0) || !(visible.height > 0)) return null;
-  return (
-    <svg aria-hidden="true" data-testid="symboles-identiques-surlignage" key={appearKey}
-      className={`${styles.highlight} ${styles.appear}`} style={{ left: visible.x, top: visible.y }}
-      width={visible.width} height={visible.height} viewBox={`${visible.x} ${visible.y} ${visible.width} ${visible.height}`}>
+  const placed = { left: visible.x, top: visible.y, "--identical-symbols-color": IDENTICAL_SYMBOLS_COLOR_TOKENS[display.color] } as CSSProperties;
+  const viewBox = `${visible.x} ${visible.y} ${visible.width} ${visible.height}`;
+  return (<>
+    {recolouring && underLayers ? createPortal(
+      <svg aria-hidden="true" data-testid="symboles-identiques-couleur" className={`${styles.highlight} ${styles.recolour}`}
+        style={placed} width={visible.width} height={visible.height} viewBox={viewBox}>
+        {shown.filter(({ legend: inLegend }) => !inLegend).map(({ box, key }) => {
+          const x = Math.max(0, box.x), y = Math.max(0, box.y);
+          const width = Math.min(page.width, box.x + box.width) - x, height = Math.min(page.height, box.y + box.height) - y;
+          return width > 0 && height > 0
+            ? <rect key={key} className={styles.tint} x={x} y={y} width={width} height={height} rx={box.radius} /> : null;
+        })}
+      </svg>, underLayers) : null}
+    <svg ref={setDrawn} aria-hidden="true" data-testid="symboles-identiques-surlignage" key={appearKey}
+      data-backdrop={display.backdrop} data-intensity={display.intensity}
+      className={`${styles.highlight} ${styles.appear}`} style={placed}
+      width={visible.width} height={visible.height} viewBox={viewBox}>
       <defs>
         {/* The mask's luminance, not a colour shown: the veil is laid where it is white, the windows are black. */}
         <mask id={mask} maskUnits="userSpaceOnUse" x={visible.x} y={visible.y} width={visible.width} height={visible.height}>
@@ -64,5 +103,5 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
         </g>
       ))}
     </svg>
-  );
+  </>);
 }

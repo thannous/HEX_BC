@@ -14,7 +14,9 @@ import { REVIEW_EQUIPMENT, REVIEW_EXAMPLE, REVIEW_LEGEND, SYMBOL_SHEET, symbolSe
 // the plan's « Symboles identiques » tool, taps a valve: the six are highlighted and counted, the legend's copy shown
 // apart and never counted; the bar visits them and, the plan zoomed on one, says where the others lie beyond its edges.
 // A tap beside any symbol, the tool armed, says what to do instead. A click on the mark in « Repères du poste » brings the plan to it,
-// zoomed in from the whole sheet. A viewing aid: no mark, no quantity, no row is written by it. Each state is captured.
+// zoomed in from the whole sheet. « Affichage », in the bar, shows the plan washed out with the copies in orange by default;
+// the dark veil chosen at the first size is still the display at the second (kept on the device), « Rétablir » returns to
+// the default; Escape closes the panel, not the tool. A viewing aid: no mark, no quantity, no row is written by it. Each state is captured.
 // Fictional values; no AI call, no e-mail.
 
 const OPTIONS = { session: "army", trace: "off" as const, tags: ["critical", "local"], timeout: 300_000 };
@@ -101,7 +103,7 @@ describe("Symboles identiques sur le plan", () => {
         return apart && bar.left >= 0 && bar.right <= innerWidth && bar.bottom <= innerHeight;
       });
 
-      for (const [width, height] of SIZES) {
+      for (const [index, [width, height]] of SIZES.entries()) {
         await browser.setViewport({ width, height });
         await app.open(detail);
         await expect(sheet).toBeVisible({ timeout: 30_000 });
@@ -135,6 +137,42 @@ describe("Symboles identiques sur le plan", () => {
         await expect(tool).toHaveAttribute("aria-pressed", "true");
         await expect.poll(barClear).toBe(true);
         await capture(`symboles-identiques-${size}-resultat`);
+
+        // « Affichage »: how the copies stand out. The plan washed out, the copies repainted in orange, by default; the
+        // choice of the first size (the dark veil) is the display of the second, kept on this device until « Rétablir ».
+        const highlight = ui.locator('[data-testid="symboles-identiques-surlignage"]');
+        const recoloured = ui.locator('[data-testid="symboles-identiques-couleur"] rect');
+        await expect(highlight).toHaveAttribute("data-backdrop", index === 1 ? "veil" : "fade");
+        await bar.getByRole("button", "Affichage", { exact: true }).click();
+        const display = screen.getByRole("dialog", "Affichage des symboles identiques", { exact: true });
+        await expect(display).toBeVisible();
+        // The panel stays on the screen, above the bar.
+        await expect.poll(async () => {
+          const panel = await display.boundingBox();
+          return Boolean(panel && panel.y >= 0 && panel.x >= 0 && panel.x + panel.width <= width && panel.y + panel.height <= height);
+        }).toBe(true);
+        if (index === 0) {
+          await expect(recoloured).toHaveCount(ON_PAGE);
+          // The colour blends with the plan itself: its layer follows the page's canvas, and nothing isolates it from it.
+          expect(await browser.evaluate(() => {
+            const layer = document.querySelector('[data-testid="symboles-identiques-couleur"]');
+            const slot = layer?.parentElement;
+            return Boolean(layer && slot && getComputedStyle(layer).mixBlendMode === "lighten"
+              && slot.previousElementSibling?.tagName === "CANVAS" && getComputedStyle(slot).isolation !== "isolate");
+          })).toBe(true);
+          await display.getByRole("radio", /Voile sombre/).click();
+          await expect(highlight).toHaveAttribute("data-backdrop", "veil");
+          await expect(recoloured).toHaveCount(0);
+        }
+        await capture(`symboles-identiques-${size}-affichage`);
+        if (index === 1) {
+          await display.getByRole("button", "Rétablir", { exact: true }).click();
+          await expect(highlight).toHaveAttribute("data-backdrop", "fade");
+          await expect(recoloured).toHaveCount(ON_PAGE);
+        }
+        await browser.keyboard.press("Escape");
+        await expect(display).toHaveCount(0);
+        await expect(bar).toBeVisible();
 
         // One copy brought into view: the others lie beyond the edges, each edge saying how many.
         await bar.getByRole("button", "Symbole suivant", { exact: true }).click();
