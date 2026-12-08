@@ -924,6 +924,59 @@ describe("filling a zone", () => {
     await waitFor(() => expect(state.pages[0]!.traces.map((saved) => saved.kind)).toEqual(["length", "surface"]));
   });
 
+  it("says once when a surface removed, then restored, under the zone shown frees it, then blocks it again, after what the command said", async () => {
+    const traced = trace(1, [at(505, 105), at(695, 105), at(695, 195), at(505, 195)], { kind: "surface", origin: "hand" });
+    const { state, client } = double({ pages: [page({ traces: [traced] })] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    tap(600, 150);
+    expect(announced()).toHaveTextContent(`Zone détectée · 6,22 m² · ${SAY.fillInside}`);
+    await openPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
+    await waitFor(() => expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Rétablir" })).toBeEnabled());
+    // The removal's own words first, then what it changed for the zone: one announcement, said once.
+    expect(announced().textContent).toMatch(/^Tracé retiré · \d+,\d\d m² · Cette zone peut maintenant être enregistrée\.$/);
+    expect(zone()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Rétablir" }));
+    await waitFor(() => expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled());
+    await waitFor(() => expect(state.reads).toBe(3));
+    await act(async () => {});
+    expect(announced()).toHaveTextContent(`Tracé rétabli · ${SAY.fillInside}`);
+    expect(announced().textContent).not.toMatch(/Tracé retiré|maintenant/);
+    expect(card()).toHaveTextContent(SAY.fillInside);
+  });
+
+  it("says nothing more when the zone's reason does not change, nor for a zone replaced by a tap or a page turned", async () => {
+    // A surface elsewhere on the page: removing it leaves the zone as free as it was.
+    const elsewhere = trace(1, [at(100, 300), at(300, 300), at(300, 400), at(100, 400)], { kind: "surface", origin: "hand" });
+    const traced = trace(2, [at(505, 105), at(695, 105), at(695, 195), at(505, 195)], { kind: "surface", origin: "hand" });
+    const { client } = double({ pages: [page({ traces: [elsewhere, traced] }), page({ page: 2, traces: [] })] });
+    const { update, pageFrame } = mount(client, { target: surfaceTarget, frame: frame({}, read(openRoom())) });
+    await startFill();
+    // The leaked zone (500–900): blocked by the room traced by hand (an overlap, the tap beside it).
+    tap(800, 150);
+    expect(card()).toHaveTextContent(SAY.fillOverlap);
+    await openPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Rétablir" })).toBeEnabled());
+    await act(async () => {});
+    expect(announced().textContent).toMatch(/^Tracé retiré · \d+,\d\d m²$/);
+    expect(card()).toHaveTextContent(SAY.fillOverlap);
+    // Another tap inside the traced room: its zone, said at the tap only.
+    tap(600, 150);
+    await act(async () => {});
+    expect(announced()).toHaveTextContent(`Zone détectée · 12,45 m² · ${SAY.fillInside}`);
+    expect(announced()).not.toHaveTextContent(SAY.fillOverlap);
+    // The page turned: the zone goes with it, unsaid.
+    update({ page: 2, frame: { ...pageFrame, page: 2 } });
+    await act(async () => {});
+    expect(zone()).not.toBeInTheDocument();
+    expect(announced()).toHaveTextContent(`Zone détectée · 12,45 m² · ${SAY.fillInside}`);
+  });
+
   it("saves from the keyboard only a zone already shown: Enter finds none, and a key held saves nothing it found", async () => {
     const { state, client } = double({ pages: [page()] });
     mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });

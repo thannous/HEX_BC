@@ -667,6 +667,31 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const fillTakenOf = useCallback((zone: { page: number; points: readonly PlanTracePoint[]; at: PlanTracePoint }) => (
     size ? handFillTaken(zone, traces.map((trace) => ({ page, shape: trace.shape })), size) : null), [page, size, traces]);
   const fillTaken = useMemo(() => (fillHere ? fillTakenOf(fillHere) : null), [fillHere, fillTakenOf]);
+  /**
+   * That reason said once it changes under the same zone (a surface removed, restored, or read again), never at the tap,
+   * which says it: once a command under way is answered, after what it said (`before`: the announcement when it began).
+   */
+  const fillSaid = useRef<{ fill: typeof fillHere; taken: typeof fillTaken; before: string | null }>({ fill: null, taken: null, before: null });
+  const announced = useRef(announcement);
+  announced.current = announcement;
+  useEffect(() => {
+    const said = fillSaid.current;
+    if (busy) {
+      said.before ??= announced.current;
+      return;
+    }
+    const before = said.before;
+    said.before = null;
+    if (!fillHere || said.fill !== fillHere) {
+      fillSaid.current = { fill: fillHere, taken: fillTaken, before: null };
+      return;
+    }
+    if (said.taken === fillTaken) return;
+    said.taken = fillTaken;
+    const sentence = fillTaken ? HAND_FILL_TAKEN_SENTENCES[fillTaken] : SAY.fillFree;
+    const own = before !== null && announced.current !== before ? announced.current : null;
+    setAnnouncement(own ? `${own.replace(/\.$/, "")} · ${sentence}` : sentence);
+  }, [busy, fillHere, fillTaken]);
 
   /**
    * « Enregistrer la zone »: the zone shown, saved as a surface taken from the drawing; its command sent again as it was
