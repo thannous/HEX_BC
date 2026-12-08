@@ -173,6 +173,8 @@ function renderEstimateEditorTable(options: { items: EstimateItem[]; serverItems
             line_nature_mismatch: 0,
             price_outlier: 0,
             quantity_outlier: 0,
+            imposed_pu_below_computed: 0,
+            imposed_pu_below_cost: 0,
             supplier_price_outdated: 0,
             labor_split_incomplete: 0,
           },

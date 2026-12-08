@@ -183,7 +183,7 @@ type Currency = keyof typeof CURRENCY_FORMATS;
 const dpgfHeader = (currency: Currency) => ["Type", "AID", "Désignation", "Quantité", "Unité", "Statut", "TVA (%)",
   `Prix unitaire HT ${currency}`, "Famille FO", "K FO", "h MO / unité", "K MO", "Majoration MO (%)", "Rôle MO", "Catégorie",
   "h MO Atelier / unité", "K MO Atelier", "Rôle MO Atelier", "h MO Chantier / unité", "K MO Chantier", "Rôle MO Chantier",
-  `PU vente HT ${currency}`, `Total HT brut ${currency}`, "Transport FO"];
+  `PU vente HT ${currency}`, `Total HT brut ${currency}`, "Transport FO", `PU imposé HT ${currency}`];
 const FOOTER_FIELD = /^(Total HT brut|Remise commerciale|Arrondi commercial|Total HT net|TVA |Total TVA|Total TTC)/u;
 
 /** Formats des cellules numériques de montant, dans l'ordre des lignes, et tous les formats du classeur. */

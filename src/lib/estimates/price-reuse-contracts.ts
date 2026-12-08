@@ -44,6 +44,15 @@ export const priceReuseApplyInputSchema = z.object({
   target_updated_at: timestamp,
   operation_key: uuid,
   selections: z.array(z.object({ line_id: uuid, reference_line_id: uuid }).strict()).min(1).max(PRICE_REUSE_MAX_SELECTIONS),
+  /**
+   * « Reprendre les PU vendus à l'identique » : quand les saisies reprises donnent un autre PU dans ce devis, le PU vendu
+   * de la référence est imposé. Faux si absent ; l'éditeur l'envoie à vrai par défaut. Le PU imposé d'une référence est
+   * toujours repris tel quel.
+   */
+  reuse_sold_pu: z.boolean().optional().describe(
+    "Reprendre les PU vendus à l'identique. Faux si absent (seules les saisies sont reprises) ; l'éditeur l'envoie à vrai " +
+    "par défaut. Le PU imposé d'une référence est toujours repris tel quel."
+  ),
 }).strict();
 
 const arbiterSchema = z.object({ available: z.boolean(), message: z.string() });
@@ -78,6 +87,10 @@ export const priceReusePreviewSchema = z.object({
     reference_line_id: uuid, title: z.string(), unit_code: z.string().nullable(), section_path: z.array(z.string()),
     unit_price_ht_cents: cents.nullable(), h_mo_per_unit: z.number().nullable(), pu_ht_cents: cents.nullable(),
     labor_role_name: z.string().nullable(), supply_type_name: z.string().nullable(),
+    /** PU imposé de l'article dans la référence : repris tel quel. */
+    imposed_pu_ht_cents: cents.nullable(),
+    /** PU que ses saisies donneraient dans ce devis ; nul s'il ne se calcule pas (rôle de main-d'œuvre absent). */
+    reused_pu_ht_cents: cents.nullable(),
   })),
   arbiters: z.object({ decisions: arbiterSchema, chatgpt: personalArbiterSchema, personal_api_key: personalArbiterSchema }),
   default_billing_source: z.enum(AI_BILLING_SOURCES).nullable(),
@@ -100,6 +113,8 @@ export const priceReuseApplySchema = z.object({
   lines: z.array(z.object({
     line_id: uuid, reference_line_id: uuid, title: z.string(),
     reference_pu_ht_cents: cents.nullable(), pu_ht_cents: cents.nullable(),
+    /** La ligne reprise porte un PU imposé (celui de la référence, ou son PU vendu). */
+    pu_imposed: z.boolean(),
   })),
   version: z.object({ id: uuid, updated_at: timestamp }),
 });

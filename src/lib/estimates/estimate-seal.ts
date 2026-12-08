@@ -93,6 +93,8 @@ type EstimateSealCanonicalItem = Pick<
 > & {
   /** TI-534 : provision FO d'une ligne v3, présente seulement si elle n'est pas neutre (charge 6 inchangée sinon). */
   fo_provision?: number;
+  /** PU imposé : absent sans PU imposé, l'empreinte d'avant reste la même. */
+  imposed_pu_ht_cents?: number;
   fo_price_origin?: ReturnType<typeof canonicalJsonValue>;
   line_nature?: EstimateItemRow["line_nature"];
   parent_id?: string | null;
@@ -380,6 +382,7 @@ function buildEngineV3SealPayload(input: {
     // TI-534 : une ligne sans provision (antérieure, ou 1,000) garde l'empreinte d'avant la provision.
     ...(Number(item.fo_provision ?? 1) !== 1 ? { fo_provision: Number(item.fo_provision) } : {}),
     ...(item.fo_price_origin == null ? {} : { fo_price_origin: canonicalJsonValue(item.fo_price_origin) }),
+    ...(item.imposed_pu_ht_cents == null ? {} : { imposed_pu_ht_cents: item.imposed_pu_ht_cents }),
     h_mo: item.h_mo,
     h_mo_majoration: item.h_mo_majoration,
     k_mo: item.k_mo,

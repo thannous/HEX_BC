@@ -23,6 +23,11 @@ vi.mock("@/lib/estimates/version-zero-drafts", async (importOriginal) => ({
   fetchVersionZeroDraftSummary: vi.fn(),
 }));
 
+// The engine 3 calculation of the imposed-PU lines is covered by engine-v3/imposed-pu.test.ts; here, its result.
+vi.mock("@/lib/estimates/imposed-pu-review-server", () => ({
+  readImposedPuLines: vi.fn(async () => new Map()),
+}));
+
 vi.mock("@/lib/estimates/fixed-discount-evidence-server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/estimates/fixed-discount-evidence-server")>()),
   loadCanonicalFixedDiscountEvidence: vi.fn(),
@@ -37,6 +42,7 @@ import {
   getStalePriceDaysForTenant,
 } from "@/lib/feature-flags";
 import { evaluateRules } from "@/lib/estimates/rule-evaluation-server";
+import { readImposedPuLines } from "@/lib/estimates/imposed-pu-review-server";
 import { fetchVersionZeroDraftSummary } from "@/lib/estimates/version-zero-drafts";
 import { loadCanonicalFixedDiscountEvidence } from "@/lib/estimates/fixed-discount-evidence-server";
 import { resolveEstimateSendOverride } from "@/lib/estimates/version-lifecycle-plan";
@@ -804,6 +810,38 @@ describe("estimate send gating", () => {
     ]));
   });
 
+  it("warns, without blocking, when an imposed PU is below the computed PU or below the cost", async () => {
+    const line = (id: string) => ({
+      ...createLineItem({ id, quantity: 2, unitPriceHtCents: 5000, laborHours: 0, laborRoleId: null }),
+      pricing_status: "priced", h_mo_per_unit: 0, imposed_pu_ht_cents: 4000,
+    });
+    const engineLine = (puHtCents: number, computedPuHtCents: number, costHtCents: number) => ({
+      pu_ht_cents: puHtCents, computed_pu_ht_cents: computedPuHtCents, gross_ht_cents: 2 * puHtCents,
+      cost_ht_cents: costHtCents, pu_imposed: true,
+    });
+    vi.mocked(readImposedPuLines).mockResolvedValueOnce(new Map([
+      ["line-below-computed", engineLine(4000, 5000, 6000)],
+      ["line-below-cost", engineLine(4000, 5000, 9000)],
+      ["line-above", engineLine(6000, 5000, 9000)],
+    ]) as never);
+    const result = await evaluateEstimateSendGating({
+      supabase: createSupabaseGatingMock({
+        items: [line("line-below-computed"), line("line-below-cost"), line("line-above")], marginTiers: [], documents: [{ id: "doc-1" }],
+      }) as never,
+      tenantId: TENANT_ID,
+      version: {
+        id: VERSION_ID, margin_mode: "fixed", margin_multiplier: 1, total_ht_cents: 3000,
+        project_id: "55555555-5555-4555-8555-555555555555", calc_engine_version: 3,
+      },
+      project: { id: "55555555-5555-4555-8555-555555555555", client_name: "Client A", notes: null },
+    });
+    expect(result.blockingFlags.map((flag) => flag.key)).not.toEqual(expect.arrayContaining(["imposed_pu_below_computed"]));
+    expect(result.warningFlags).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: "imposed_pu_below_computed", item_ids: ["line-below-computed", "line-below-cost"] }),
+      expect.objectContaining({ key: "imposed_pu_below_cost", item_ids: ["line-below-cost"] }),
+    ]));
+  });
+
   it.each(["h_mo", "h_mo_atelier", "h_mo_chantier", "h_mo_per_unit", "h_mo_atelier_per_unit", "h_mo_chantier_per_unit"])(
     "counts hours stored in %s alone as an amount to price (TI-682)", async (column) => {
       const line = {
@@ -975,11 +1013,17 @@ describe("estimate send gating", () => {
       const realPrice = { ...placeholder, id: "real-price", unit_price_ht_cents: 45 };
       const withLabour = { ...placeholder, id: "with-labour", h_mo_per_unit: 1 };
       const zero = { ...placeholder, id: "zero", unit_price_ht_cents: 0 };
-      const result = await evaluate([placeholder, zero, ordinary, realPrice, withLabour]);
+      // A PU imposed on the line (the price sold to the client) is a price, never a placeholder nor a line at 0 €.
+      const imposed = { ...zero, id: "imposed", imposed_pu_ht_cents: 5666 };
+      const result = await evaluate([placeholder, zero, ordinary, realPrice, withLabour, imposed]);
       expect(result.blockingFlags).toContainEqual(expect.objectContaining({
         key: "priced_line_placeholder_amount",
         item_ids: ["placeholder", "zero"],
       }));
+      expect([...result.blockingFlags, ...result.warningFlags].filter((flag) => flag.item_ids?.includes("imposed"))
+        .map((flag) => flag.key)).not.toEqual(expect.arrayContaining(["priced_line_placeholder_amount"]));
+      expect(result.blockingFlags.find((flag) => flag.key === "priced_line_without_amount")?.item_ids ?? [])
+        .not.toContain("imposed");
       expect(() => resolveEstimateSendOverride(result, true)).toThrow(expect.objectContaining({
         code: "ESTIMATE_GATING_NOT_FORCEABLE",
       }));

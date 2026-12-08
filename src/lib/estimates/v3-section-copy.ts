@@ -124,7 +124,9 @@ function lineOperation(item: ItemInsert, source: ItemRow, sourceIsV3: boolean, k
       k_fo: multiplyToStoredEstimateNumeric(source.k_fo ?? 1, source.fo_provision ?? 1, 6), k_fo_manual: true,
       unit_code: source.unit_code, pricing_status: source.pricing_status,
       h_mo_per_unit: source.h_mo_per_unit, h_mo_atelier_per_unit: source.h_mo_atelier_per_unit,
-      h_mo_chantier_per_unit: source.h_mo_chantier_per_unit }) } as BatchOperationInput;
+      h_mo_chantier_per_unit: source.h_mo_chantier_per_unit,
+      // Le PU vendu suit la ligne copiée d'une v3 (même client, même prix).
+      imposed_pu_ht_cents: source.imposed_pu_ht_cents }) } as BatchOperationInput;
   }
   const hours = templateLineHoursPerUnitForV3({
     item_type: "line", title: source.title, quantity: source.quantity, h_mo: source.h_mo,

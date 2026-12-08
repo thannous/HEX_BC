@@ -21,6 +21,8 @@ export const ESTIMATE_QUALITY_FLAG_KEYS = [
   "labor_split_incomplete",
   "price_outlier",
   "quantity_outlier",
+  "imposed_pu_below_computed",
+  "imposed_pu_below_cost",
 ] as const;
 
 export type EstimateQualityFlagKey = (typeof ESTIMATE_QUALITY_FLAG_KEYS)[number];
@@ -76,7 +78,40 @@ export const ESTIMATE_QUALITY_FLAG_META: Record<
     description:
       "La quantité est statistiquement atypique par rapport aux autres lignes comparées.",
   },
+  imposed_pu_below_computed: {
+    label: "PU imposé sous le PU calculé",
+    description:
+      "Le PU de vente imposé est inférieur au PU que donnent les coûts et les coefficients de vente : un choix commercial à confirmer.",
+  },
+  imposed_pu_below_cost: {
+    label: "PU imposé sous le déboursé",
+    description:
+      "Au PU imposé, la ligne se vend sous son déboursé sec : sa marge est négative.",
+  },
 };
+
+/** Calcul moteur 3 d'une ligne, pour relire son PU imposé (sous-ensemble de `EstimateV3LineResult`). */
+export type EstimateImposedPuLine = {
+  pu_ht_cents: number | null;
+  computed_pu_ht_cents: number | null;
+  gross_ht_cents: number;
+  cost_ht_cents: number;
+  pu_imposed: boolean;
+};
+
+/** Écart d'un PU imposé avec le PU calculé et le déboursé, ou rien si la ligne n'a pas de PU imposé. */
+export function readImposedPuGap(line: EstimateImposedPuLine | null | undefined) {
+  if (!line?.pu_imposed || line.pu_ht_cents === null || line.computed_pu_ht_cents === null) return null;
+  const gapCents = line.pu_ht_cents - line.computed_pu_ht_cents;
+  return {
+    imposedCents: line.pu_ht_cents,
+    computedCents: line.computed_pu_ht_cents,
+    gapCents,
+    gapRatio: line.computed_pu_ht_cents > 0 ? gapCents / line.computed_pu_ht_cents : null,
+    belowComputed: gapCents < 0,
+    belowCost: line.gross_ht_cents < line.cost_ht_cents,
+  };
+}
 
 export type EstimateQualityFlagsByItemId = Record<string, EstimateQualityFlagKey[]>;
 
@@ -97,6 +132,8 @@ type EstimateQualityComputationOptions = {
   dismissedOutlierFlagsByItemId?: EstimateOutlierFlagsByItemId;
   staleSupplierPriceItemIds?: ReadonlySet<string>;
   isLaborSplitEnabled?: boolean;
+  /** Moteur 3 : calcul des lignes à PU imposé, par identifiant (sans lui, aucun drapeau de PU imposé). */
+  imposedPuLinesById?: ReadonlyMap<string, EstimateImposedPuLine>;
 };
 
 function isOutlierFlag(flag: EstimateQualityFlagKey): flag is EstimateOutlierFlagKey {
@@ -228,6 +265,10 @@ export function computeEstimateQualityFlagsForItem(
       flags.push(flag);
     }
   });
+
+  const imposedGap = readImposedPuGap(options?.imposedPuLinesById?.get(item.id));
+  if (imposedGap?.belowComputed) flags.push("imposed_pu_below_computed");
+  if (imposedGap?.belowCost) flags.push("imposed_pu_below_cost");
 
   return flags;
 }

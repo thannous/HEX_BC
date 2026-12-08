@@ -3237,6 +3237,11 @@
   display: none;
 }
 
+/* PU imposé (moteur 3) : le PU vendu se lit autrement que le PU calculé ; la ligne dessous dit l'écart. */
+.estimate-cell--pu-imposed .estimate-input {
+  font-weight: 600;
+}
+
 /* Quotation workspace: keep the common ribbon and the existing spreadsheet geometry. */
 .estimate-editor-workspace {
   --font-body-family: var(--font-geist, sans-serif);

@@ -342,6 +342,12 @@ const estimateItemSchema = z
     k_mo_chantier: z.number().nullable().optional(),
     labor_role_chantier_id: uuidSchema.nullable().optional(),
     pu_ht_cents: z.number().nullable().optional(),
+    imposed_pu_ht_cents: z
+      .number()
+      .int()
+      .nullable()
+      .optional()
+      .describe("PU de vente HT imposé (centimes, moteur 3) : pu_ht_cents vaut ce PU ; null = PU calculé."),
     labor_role_id: uuidSchema.nullable().optional(),
     category_id: uuidSchema.nullable().optional(),
     supply_type_id: uuidSchema.nullable().optional(),

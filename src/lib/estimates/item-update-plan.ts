@@ -50,6 +50,7 @@ export const SECTION_ONLY_FORBIDDEN_FIELDS: (keyof UpdateEstimateItemInput)[] = 
   "supply_type_id",
   "product_id",
   "selected_supplier_price_id",
+  "imposed_pu_ht_cents",
 ];
 
 /**

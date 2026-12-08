@@ -64,6 +64,10 @@ type ColumnDescriptor = {
   fields?: (context: EstimateGridCellContext) => PatchField[];
   /** Why the stored value of this source must not be copied by fill down; null when it can. */
   fillRefusal?: (source: EstimateItem, context: EstimateGridCellContext) => string | null;
+  /** « Suppr » on a computed column that stores an input behind it; null when there is nothing to clear. */
+  clear?: (item: EstimateItem, context: EstimateGridCellContext) => ParseResult | null;
+  /** Why a paste or a fill down never writes this computed column, said instead of a plain read-only count. */
+  writeRefusal?: (context: EstimateGridCellContext) => string | null;
 };
 
 const K = SPREADSHEET_COLUMN_KEYS;
@@ -278,6 +282,12 @@ const COLUMN_DESCRIPTORS: Record<string, ColumnDescriptor> = {
   [K.pu]: {
     read: (item) =>
       item.pu_ht_cents === null || item.pu_ht_cents === undefined ? "" : formatDecimalInput(item.pu_ht_cents / 100),
+    // Engine 3: « Suppr » returns an imposed PU to the computed PU. A PU is imposed only by typing it in its cell: a
+    // paste or a fill down would freeze computed prices without anyone choosing them (owner's decision, 08/12/2026).
+    clear: (item, context) => (context.isV3 && item.imposed_pu_ht_cents != null ? ok({ imposed_pu_ht_cents: null }) : null),
+    writeRefusal: (context) => (context.isV3
+      ? "PU HT : la colonne n'est ni collée ni recopiée. Saisissez le PU à imposer dans sa cellule."
+      : null),
   },
   [K.total]: {
     read: (item) =>
@@ -353,6 +363,11 @@ function writeText(
   if (!item) return;
   const descriptor = descriptorOf(item, cell.columnKey);
   if (!descriptor) return;
+  const refusal = descriptor.writeRefusal?.(context);
+  if (refusal) {
+    plan.rejected.push({ ...cell, message: refusal });
+    return;
+  }
   if (!descriptor.parse) {
     plan.readOnlyCount += 1;
     return;
@@ -377,6 +392,11 @@ export function planEstimateGridClear(
       if (!item) continue;
       const descriptor = descriptorOf(item, columnKey);
       if (!descriptor) continue;
+      const cleared = descriptor.clear?.(item, context);
+      if (cleared) {
+        pushResult(plan, cell, item, cleared);
+        continue;
+      }
       if (!descriptor.parse) {
         plan.readOnlyCount += 1;
         continue;
@@ -406,6 +426,11 @@ export function planEstimateGridFillDown(
     const descriptor = descriptorOf(target, cell.columnKey);
     const sourceDescriptor = descriptorOf(source, cell.columnKey);
     if (!descriptor || !sourceDescriptor) return;
+    const writeRefusal = descriptor.writeRefusal?.(context);
+    if (writeRefusal) {
+      plan.rejected.push({ ...cell, message: writeRefusal });
+      return;
+    }
     if (!descriptor.parse || !descriptor.fields) {
       plan.readOnlyCount += 1;
       return;

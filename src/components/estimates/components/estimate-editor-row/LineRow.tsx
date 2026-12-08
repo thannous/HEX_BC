@@ -54,6 +54,7 @@ import { LaborSplitCells } from "@/components/estimates/components/estimate-edit
 import { StandardMoCells } from "@/components/estimates/components/estimate-editor-row/StandardMoCells";
 import { EstimateLineNatureSelect } from "@/components/estimates/components/estimate-editor-row/EstimateLineNatureSelect";
 import { siteCostLabelOf, V3SiteCostDialog } from "@/components/estimates/v3/V3SiteCostControl";
+import { V3PuCell } from "@/components/estimates/v3/V3PuCell";
 import { isPoseOnlyLine } from "@/lib/estimates/line-nature";
 import type { EstimateV3LineResult } from "@/lib/estimates/engine-v3";
 import { readEstimateV3LineMargin } from "@/lib/estimates/v3-editor";
@@ -150,6 +151,7 @@ type LineRowProps = {
   kMoChantierEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   puCell: SpreadsheetCell;
   puCellProps: SpreadsheetCellProps;
+  puEditorProps?: SpreadsheetEditorProps<HTMLInputElement>;
   totalCell: SpreadsheetCell;
   totalCellProps: SpreadsheetCellProps;
   unitValue: string;
@@ -284,6 +286,7 @@ export function LineRow({
   kMoChantierEditorProps,
   puCell,
   puCellProps,
+  puEditorProps,
   totalCell,
   totalCellProps,
   unitValue,
@@ -1104,7 +1107,8 @@ export function LineRow({
           <span>{formatMarkupRatio(lineMargin.markupRatio)}</span>
         </div>
       ) : null}
-      <div
+      {isV3 && puEditorProps ? <V3PuCell cell={puCell} cellProps={puCellProps} editorProps={puEditorProps} navigation={navigation}
+        item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : <div
         {...puCellProps}
         data-estimate-column="unit_price"
         role="gridcell"
@@ -1125,7 +1129,7 @@ export function LineRow({
           placeholder="0.00"
           readOnly tabIndex={-1} aria-readonly aria-label={`Prix de vente unitaire HT pour ${item.title || "sans titre"}`}
         />
-      </div>
+      </div>}
       <div
         {...totalCellProps}
         data-estimate-column="total_price"

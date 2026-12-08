@@ -72035,6 +72035,18 @@
                         "null"
                       ]
                     },
+                    "imposed_pu_ht_cents": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "unit_code": {
                       "type": [
                         "string",
@@ -74112,6 +74124,18 @@
                         "null"
                       ]
                     },
+                    "imposed_pu_ht_cents": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "unit_code": {
                       "type": [
                         "string",
@@ -75313,6 +75337,19 @@
                                 }
                               ]
                             },
+                            "imposed_pu_ht_cents": {
+                              "description": "PU de vente HT imposé, en centimes. Remplace le PU calculé de la ligne chiffrée ; null revient au PU calculé.",
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 2147483647
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "was_not_priced": {
                               "not": {}
                             },
@@ -75821,6 +75858,19 @@
                                 "code"
                               ],
                               "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "imposed_pu_ht_cents": {
+                          "description": "PU de vente HT imposé, en centimes. Remplace le PU calculé de la ligne chiffrée ; null revient au PU calculé.",
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 2147483647
                             },
                             {
                               "type": "null"
@@ -76610,6 +76660,19 @@
                                             }
                                           ]
                                         },
+                                        "imposed_pu_ht_cents": {
+                                          "description": "PU de vente HT imposé, en centimes. Remplace le PU calculé de la ligne chiffrée ; null revient au PU calculé.",
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 2147483647
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
                                         "was_not_priced": {
                                           "not": {}
                                         },
@@ -77065,6 +77128,19 @@
                                       "anyOf": [
                                         {
                                           "description": "Motif interne d'une ligne exclue du prix (TI-682) : jamais transmis au client. Moteur 3 seulement, sur une ligne Inclus, Pour mémoire, Hors lot ou Sans objet."
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "imposed_pu_ht_cents": {
+                                      "description": "PU de vente HT imposé, en centimes. Remplace le PU calculé de la ligne chiffrée ; null revient au PU calculé.",
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 2147483647
                                         },
                                         {
                                           "type": "null"
@@ -78361,6 +78437,19 @@
                                             }
                                           ]
                                         },
+                                        "imposed_pu_ht_cents": {
+                                          "description": "PU de vente HT imposé, en centimes. Remplace le PU calculé de la ligne chiffrée ; null revient au PU calculé.",
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 1,
+                                              "maximum": 2147483647
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
                                         "was_not_priced": {
                                           "not": {}
                                         },
@@ -78816,6 +78905,19 @@
                                       "anyOf": [
                                         {
                                           "description": "Motif interne d'une ligne exclue du prix (TI-682) : jamais transmis au client. Moteur 3 seulement, sur une ligne Inclus, Pour mémoire, Hors lot ou Sans objet."
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "imposed_pu_ht_cents": {
+                                      "description": "PU de vente HT imposé, en centimes. Remplace le PU calculé de la ligne chiffrée ; null revient au PU calculé.",
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 2147483647
                                         },
                                         {
                                           "type": "null"
@@ -80851,6 +80953,19 @@
                         "null"
                       ]
                     },
+                    "imposed_pu_ht_cents": {
+                      "description": "PU de vente HT imposé (centimes, moteur 3) : pu_ht_cents vaut ce PU ; null = PU calculé.",
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "labor_role_id": {
                       "anyOf": [
                         {
@@ -81381,6 +81496,19 @@
                       "code"
                     ],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "imposed_pu_ht_cents": {
+                "description": "PU de vente HT imposé, en centimes. Remplace le PU calculé de la ligne chiffrée ; null revient au PU calculé.",
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 2147483647
                   },
                   {
                     "type": "null"
@@ -82095,6 +82223,18 @@
                     "type": [
                       "string",
                       "null"
+                    ]
+                  },
+                  "imposed_pu_ht_cents": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "unit_code": {
@@ -82919,6 +83059,19 @@
               }
             ]
           },
+          "imposed_pu_ht_cents": {
+            "description": "PU de vente HT imposé, en centimes. Remplace le PU calculé de la ligne chiffrée ; null revient au PU calculé.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "was_not_priced": {
             "not": {}
           },
@@ -83616,6 +83769,18 @@
                     "type": [
                       "string",
                       "null"
+                    ]
+                  },
+                  "imposed_pu_ht_cents": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "unit_code": {
@@ -85021,6 +85186,19 @@
                         "code"
                       ],
                       "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "imposed_pu_ht_cents": {
+                  "description": "PU de vente HT imposé, en centimes. Remplace le PU calculé de la ligne chiffrée ; null revient au PU calculé.",
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
                     },
                     {
                       "type": "null"
@@ -88037,6 +88215,10 @@
               ],
               "additionalProperties": false
             }
+          },
+          "reuse_sold_pu": {
+            "description": "Reprendre les PU vendus à l'identique. Faux si absent (seules les saisies sont reprises) ; l'éditeur l'envoie à vrai par défaut. Le PU imposé d'une référence est toujours repris tel quel.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -88109,6 +88291,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "pu_imposed": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -88116,7 +88301,8 @@
                     "reference_line_id",
                     "title",
                     "reference_pu_ht_cents",
-                    "pu_ht_cents"
+                    "pu_ht_cents",
+                    "pu_imposed"
                   ],
                   "additionalProperties": false
                 }
@@ -88709,6 +88895,30 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "imposed_pu_ht_cents": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reused_pu_ht_cents": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -88720,7 +88930,9 @@
                     "h_mo_per_unit",
                     "pu_ht_cents",
                     "labor_role_name",
-                    "supply_type_name"
+                    "supply_type_name",
+                    "imposed_pu_ht_cents",
+                    "reused_pu_ht_cents"
                   ],
                   "additionalProperties": false
                 }
@@ -106697,6 +106909,19 @@
                       "type": [
                         "number",
                         "null"
+                      ]
+                    },
+                    "imposed_pu_ht_cents": {
+                      "description": "PU de vente HT imposé (centimes, moteur 3) : pu_ht_cents vaut ce PU ; null = PU calculé.",
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
                       ]
                     },
                     "labor_role_id": {

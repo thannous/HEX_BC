@@ -250,13 +250,27 @@ describe("useEstimateGridCellActions", () => {
   it("says that a fill down met a computed cell", () => {
     const harness = createHarness({ items: [line("a"), line("b")] });
 
-    harness.view.result.current.onFillDown(range(["a", "b"], ["pu_ht"]));
+    harness.view.result.current.onFillDown(range(["a", "b"], ["line_total_ht"]));
 
     expect(harness.onPatchItem).not.toHaveBeenCalled();
     expect(harness.onLeftovers).toHaveBeenCalledWith({
       title: "Recopie incomplète",
       description: "Une cellule calculée n'a pas été modifiée.",
     });
+  });
+
+  it("says by name that a v3 P.U. is never filled down, and clears an imposed PU on « Suppr »", () => {
+    const harness = createHarness({ items: [line("a", { imposed_pu_ht_cents: 5666, pu_ht_cents: 5666 }), line("b")] });
+
+    harness.view.result.current.onFillDown(range(["a", "b"], ["pu_ht"]));
+    expect(harness.onPatchItem).not.toHaveBeenCalled();
+    expect(harness.onLeftovers).toHaveBeenCalledWith({
+      title: "Recopie incomplète",
+      description: "PU HT : la colonne n'est ni collée ni recopiée. Saisissez le PU à imposer dans sa cellule.",
+    });
+
+    expect(harness.view.result.current.onClearSelection(range(["a"], ["pu_ht"]))).toBe(true);
+    expect(harness.onPatchItem).toHaveBeenCalledWith("a", { imposed_pu_ht_cents: null }, { persist: true });
   });
 
   it("clears inputs without a word about the computed cells of the selection", () => {

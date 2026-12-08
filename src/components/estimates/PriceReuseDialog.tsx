@@ -71,6 +71,15 @@ function referenceLabel(reference: PriceReuseReferenceView | undefined) {
   return `${reference.title}${section ? ` — ${section}` : ""}`;
 }
 
+/** PU vendu que la reprise imposera (docs/metier/reprise-des-prix.md, « même client, même prix »), ou null. */
+function imposedPuOf(reference: PriceReuseReferenceView | undefined, reuseSoldPu: boolean): number | null {
+  if (!reference) return null;
+  if (reference.imposed_pu_ht_cents !== null) return reference.imposed_pu_ht_cents;
+  const sold = reference.pu_ht_cents;
+  if (!reuseSoldPu || sold === null || sold <= 0) return null;
+  return reference.reused_pu_ht_cents === sold ? null : sold;
+}
+
 function initialRows(preview: PriceReusePreview): Record<string, RowState> {
   return Object.fromEntries(preview.lines.map((line) => [line.line_id, {
     referenceId: line.proposed_reference_line_id,
@@ -89,6 +98,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
   const [isComparing, setIsComparing] = useState(false);
   const [compareError, setCompareError] = useState<string | null>(null);
   const [rows, setRows] = useState<Record<string, RowState>>({});
+  const [reuseSoldPu, setReuseSoldPu] = useState(true);
   const [filter, setFilter] = useState<Filter>("all");
   const common = useAssistantAiSettings();
   const [aiSelection, setAiSelection] = useState<AiRequestSettingsValue>();
@@ -255,6 +265,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
       await onConfirm({
         reference_version_id: preview.reference.version_id, reference_updated_at: preview.reference.updated_at,
         target_updated_at: preview.target.updated_at, operation_key: crypto.randomUUID(), selections,
+        reuse_sold_pu: reuseSoldPu,
       });
       onClose();
     } catch (error) {
@@ -300,6 +311,17 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
 
           {preview ? (
             <>
+              <div className="flex items-start gap-2">
+                <input id="price-reuse-sold-pu" type="checkbox" className="mt-1 size-4 accent-primary" checked={reuseSoldPu}
+                  disabled={isBusy} aria-describedby="price-reuse-sold-pu-help" onChange={(event) => setReuseSoldPu(event.target.checked)} />
+                <div>
+                  <label htmlFor="price-reuse-sold-pu" className="text-sm text-foreground">Reprendre les PU vendus à l’identique</label>
+                  <p id="price-reuse-sold-pu-help" className="text-xs text-foreground-secondary">
+                    Même client, même prix : quand les saisies reprises donnent un autre PU dans ce devis, le PU vendu de
+                    la référence est imposé sur la ligne. Le PU imposé d’une référence est toujours repris.
+                  </p>
+                </div>
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <p data-testid="price-reuse-summary" className="text-sm font-medium text-foreground">
                   Identiques : {preview.summary.identical} · À vérifier : {preview.summary.to_review} · Sans correspondance :{" "}
@@ -356,6 +378,7 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                   const row = rows[line.line_id] ?? { referenceId: null, checked: false, origin: null, confidence: null };
                   const selected = row.referenceId ? referencesById.get(row.referenceId) : undefined;
                   const candidate = line.candidates.find((entry) => entry.reference_line_id === row.referenceId);
+                  const imposedPu = imposedPuOf(selected, reuseSoldPu);
                   return (
                     <li key={line.line_id} data-testid="price-reuse-row" data-line-id={line.line_id} data-status={line.status}
                       className="rounded-control border border-border p-4">
@@ -402,6 +425,14 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                               {selected.labor_role_name ? ` (${selected.labor_role_name})` : ""}
                               {selected.supply_type_name ? ` · ${selected.supply_type_name}` : ""}
                               {selected.pu_ht_cents !== null ? ` · PU de vente ${formatEUR(selected.pu_ht_cents)}` : ""}
+                            </p>
+                          ) : null}
+                          {imposedPu !== null ? (
+                            <p data-testid="price-reuse-imposed" className="flex flex-wrap items-center gap-2 text-xs text-foreground">
+                              <Badge size="sm" variant="info">PU imposé</Badge>{" "}
+                              {`${formatEUR(imposedPu)} repris au centime`}
+                              {selected?.reused_pu_ht_cents != null && selected.reused_pu_ht_cents !== imposedPu
+                                ? ` (les saisies reprises donneraient ${formatEUR(selected.reused_pu_ht_cents)} ici)` : ""}
                             </p>
                           ) : null}
                           {candidate?.differences.map((difference) => (

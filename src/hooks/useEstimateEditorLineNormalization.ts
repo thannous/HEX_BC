@@ -11,6 +11,7 @@ import type { EstimateSettingsState } from "@/lib/estimates/editor-settings-stat
 import { type CalcEngineVersion } from "@/lib/estimates/engine/capabilities";
 import { withRederivedFoProvision, type FoProvisionBySupplyTypeId } from "@/lib/estimates/fo-provision";
 import { applyOfferChoiceRules } from "@/lib/estimates/offer-choice";
+import { applyImposedPuStatusRule } from "@/lib/estimates/imposed-pu-rules";
 import { applyStatusReasonRules } from "@/lib/estimates/status-reason";
 
 /**
@@ -84,7 +85,8 @@ export function useEstimateEditorLineNormalization({
         // statut qui sera écrit ne lui convient plus (jamais une saisie de la grille).
         const tracked = saved ? applyOfferChoiceRules(saved, { ...statusTracked, offer_choice: saved.offer_choice ?? null })
           : statusTracked;
-        return withRederivedFoProvision(current, tracked, foProvisionBySupplyTypeId);
+        // PU imposé : une ligne qui quitte « Chiffrée » le perd, comme en base (ligne affichée = ligne enregistrée).
+        return withRederivedFoProvision(current, applyImposedPuStatusRule(tracked), foProvisionBySupplyTypeId);
       }
       const taxRate =
         item.tax_rate_bp ?? settings?.tax_rate_bp ?? 0;
