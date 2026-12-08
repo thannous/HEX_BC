@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -9,9 +9,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { downloadBlob } from "@/lib/browser-download";
 import {
   DOOR_TABLE_FILE_ACCEPT, DOOR_TABLE_MAX_ROWS, doorReconciliationCsv, doorTableIssuePlace, doorTableMatrix, doorTableText,
-  readDoorScheduleRows, readDoorTableFile, readHardwareSetRows, reconcileDoorSchedule, type DoorMarkLine,
-  type DoorScheduleReconciliation, type DoorTableFile, type DoorTableIssue, type DoorTableKind,
+  readDoorScheduleRows, readHardwareSetRows, reconcileDoorSchedule, type DoorMarkLine,
+  type DoorScheduleReconciliation, type DoorTableFile, type DoorTableIssue, type DoorTableKind, type DoorTableSelection, type DoorTableSheetChoice,
 } from "@/lib/takeoff/door-schedule-import";
+import { readDoorTableInWorker } from "@/lib/takeoff/door-table-file-client";
+import { DoorTableImportSettings } from "./DoorTableImportSettings";
 
 const TABLES = {
   schedule: {
@@ -35,6 +37,7 @@ const TYPED = "saisie à la main";
 type ImportNote =
   | { file: string; refusal: string; issues: DoorTableIssue[] }
   | ({ file: string; text: string; dismissed: boolean } & Pick<DoorTableFile, "sources"> & { issues: DoorTableIssue[] });
+type ImportSettings = { file: File; key: number; choices: DoorTableSheetChoice[] };
 type Opening = { reference: string; tag: string };
 type Outcome = { error: string } | { result: DoorScheduleReconciliation; openingsByMark: Opening[]; hasHardware: boolean };
 /** A click asks for the reconciliation; an import offers it as soon as the door schedule is there. */
@@ -98,9 +101,16 @@ export function DoorScheduleReview({
     [tags, setTags] = useState(() => marks.join("\n")),
     [request, setRequest] = useState<Request>(null),
     [notes, setNotes] = useState<Partial<Record<DoorTableKind, ImportNote>>>({}),
+    [settingsErrors, setSettingsErrors] = useState<Partial<Record<DoorTableKind, string>>>({}),
+    [settings, setSettings] = useState<Partial<Record<DoorTableKind, ImportSettings>>>({}),
     [reading, setReading] = useState<Partial<Record<DoorTableKind, boolean>>>({});
   // The last file picked for each table: a slower read of an earlier file, or one overtaken by typing, is dropped.
-  const reads = useRef({ schedule: 0, hardware: 0 });
+  const fileVersion = useRef(0);
+  const reads = useRef<Partial<Record<DoorTableKind, AbortController>>>({});
+  useEffect(() => {
+    const active = reads.current;
+    return () => KINDS.forEach((kind) => active[kind]?.abort());
+  }, []);
   const texts = useMemo(() => ({ schedule, hardware: sets }), [schedule, sets]);
   const setText = { schedule: setSchedule, hardware: setSets };
   const busy = KINDS.some((kind) => reading[kind]);
@@ -112,7 +122,9 @@ export function DoorScheduleReview({
     if (kind === "tags") setTags(value);
     else {
       setText[kind](value);
-      reads.current[kind] += 1;
+      reads.current[kind]?.abort();
+      setSettingsErrors((current) => ({ ...current, [kind]: undefined }));
+      setSettings((current) => ({ ...current, [kind]: undefined }));
       setReading((current) => ({ ...current, [kind]: false }));
       // Typing the table instead answers a refused file.
       setNotes((current) => {
@@ -131,16 +143,32 @@ export function DoorScheduleReview({
       return note && "text" in note ? { ...current, [kind]: { ...note, dismissed: true } } : current;
     });
   }
-  async function importFile(kind: DoorTableKind, file: File) {
-    const token = ++reads.current[kind];
+  async function importFile(kind: DoorTableKind, file: File, selection?: DoorTableSelection[]) {
+    reads.current[kind]?.abort();
+    const controller = new AbortController();
+    reads.current[kind] = controller;
+    const version = ++fileVersion.current;
+    setSettingsErrors((current) => ({ ...current, [kind]: undefined }));
+    if (!selection) setSettings((current) => ({ ...current, [kind]: undefined }));
     setReading((current) => ({ ...current, [kind]: true }));
     setRequest(null);
-    const read = await readDoorTableFile(file, kind).catch(() => ({ refusal: "Le fichier n’a pas pu être lu." }));
-    if (token !== reads.current[kind]) return;
+    const read = await readDoorTableInWorker({ file, kind, selection }, controller.signal)
+      .catch(() => ({ refusal: "Le fichier n’a pas pu être lu. Réessayez ou collez le tableau à la main." }) as const);
+    if (controller.signal.aborted) return;
+    delete reads.current[kind];
+    if (!selection && "choices" in read && read.choices?.length) {
+      const choices = read.choices;
+      setSettings((current) => ({ ...current, [kind]: { file, key: version, choices } }));
+    }
     setReading((current) => ({ ...current, [kind]: false }));
     if ("refusal" in read || !read.reading.entries.length) {
       const note = "refusal" in read ? { file: file.name, refusal: read.refusal, issues: [] }
         : { file: file.name, refusal: "Aucune ligne exploitable dans ce tableau.", issues: read.reading.issues };
+      if (selection) {
+        setSettingsErrors((current) => ({ ...current, [kind]: note.refusal }));
+        setRequest("import");
+        return;
+      }
       setNotes((current) => ({ ...current, [kind]: note }));
       return;
     }
@@ -175,6 +203,12 @@ export function DoorScheduleReview({
             />
             <FieldDescription id={`${id}-${kind}-hint`}>{TABLES[kind].hint}</FieldDescription>
             {reading[kind] && <p role="status">Lecture du fichier…</p>}
+            {settings[kind] && (
+              <DoorTableImportSettings key={settings[kind].key} kind={kind} choices={settings[kind].choices}
+                busy={Boolean(reading[kind])}
+                onApply={(selection) => void importFile(kind, settings[kind]!.file, selection)} />
+            )}
+            {settingsErrors[kind] && <p role="alert">{settingsErrors[kind]} Les choix n’ont pas été appliqués.</p>}
             {notes[kind] && (
               <ImportSummary note={notes[kind]} order={TABLES[kind].order} text={texts[kind]} onDismiss={() => dismiss(kind)} />
             )}

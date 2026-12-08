@@ -194,6 +194,46 @@ describe("readDoorTableFile", () => {
       reading: { entries: [part("Q1", "Paumelle", 0, 3, 2), part("Q2", "Serrure", 1, 0, 3)] } });
   });
 
+  it("remaps an unrecognized CSV and keeps the original row numbers for invalid entries", async () => {
+    const file = fileOf("portes.csv", new TextEncoder().encode("Feuille de travail\nBattue;Ouvrage;Lot\n2;P01;Q1\n4;P02;Q2"));
+    const mapping = { columns: { leaves: 0, mark: 1, hardware: 2 }, firstDataRow: 3 };
+    expect(await readDoorTableFile(file, "schedule", [{ sheet: null, mapping }])).toMatchObject({
+      sources: [{ sheet: null, headerRow: null, columns: ["vantaux « colonne A »", "repère « colonne B »", "ensemble « colonne C »"] }],
+      reading: { entries: [door("P01", 2, "Q1", null, 3)], issues: [{ row: 4, key: "P02", where: "portes.csv" }] },
+    });
+    expect(await readDoorTableFile(file, "schedule", [{ sheet: null, mapping: {
+      ...mapping, columns: { leaves: 1, mark: 1 },
+    } }])).toHaveProperty("refusal");
+  });
+
+  it("reports data above the manual starting row without treating identical lower rows as repeated headers", async () => {
+    const file = fileOf("portes.csv", new TextEncoder().encode("Repère;Vantaux;Ensemble\nP01;2;Q1\nP01;2;Q1"));
+    const selection = [{ sheet: null, mapping: { columns: { mark: 0, leaves: 1, hardware: 2 }, firstDataRow: 3 } }];
+    expect(await readDoorTableFile(file, "schedule", selection)).toMatchObject({
+      sources: [{ headerRow: 1 }],
+      reading: { entries: [door("P01", 2, "Q1", null, 3)], issues: [{ row: 2, key: "P01", where: "portes.csv",
+        message: "avant la première ligne de données choisie, non lue" }] },
+    });
+  });
+
+  it("uses only the selected sheet with its own mapping and names the sheet excluded on purpose", async () => {
+    const sheet = XLSX.utils.aoa_to_sheet([]);
+    XLSX.utils.sheet_add_aoa(sheet, [["Lot", "Battue", "Ouvrage"], ["Q4", 2, "P04"]], { origin: "D8" });
+    const file = workbookFile("portes.xlsx", { RDC: [["Repère", "Vantaux"], ["P01", 1]], Extension: sheet });
+    expect(await readDoorTableFile(file, "schedule", [{ sheet: "Extension",
+      mapping: { columns: { hardware: 3, leaves: 4, mark: 5 }, firstDataRow: 9 },
+    }])).toMatchObject({
+      sources: [{ sheet: "Extension", headerRow: null }],
+      reading: {
+        entries: [door("P04", 2, "Q4", null, 9)],
+        issues: [{ row: 0, where: "feuille « RDC »", message: "non lue : feuille non sélectionnée" }],
+      },
+      choices: [{ sheet: "RDC", selected: false }, { sheet: "Extension", selected: true,
+        columns: expect.arrayContaining([expect.objectContaining({ label: "D · Lot", index: 3 }),
+          expect.objectContaining({ label: "E · Battue", index: 4 }), expect.objectContaining({ label: "F · Ouvrage", index: 5 })]) }],
+    });
+  });
+
   it("reads the numbers a workbook holds whatever their display, and its merged cells", async () => {
     const sheet = XLSX.utils.aoa_to_sheet([["Ensemble", "Désignation", "Par ouverture", "Par vantail"],
       ["Q1", "Joint", 1000, 0], ["", "Paumelle", 0, 3], ["Q2", "Plinthe", 1.5, 0], ["Q3", "Ferme-porte", 1, 0], ["", "Butée", "", 0],
@@ -230,7 +270,7 @@ describe("readDoorTableFile", () => {
     const tooMany = { refusal: "Le tableau dépasse 5 000 lignes. Scindez-le avant de l’importer." };
     expect(await readDoorTableFile(workbookFile("long.xlsx", { Portes: sheet }), "schedule")).toEqual(tooMany);
     const level = (prefix: string) => [["Repère", "Vantaux", "Ensemble"], ...Array.from({ length: 2_600 }, (_, index) => [`${prefix}${index}`, 1, "Q1"])];
-    expect(await readDoorTableFile(workbookFile("niveaux.xlsx", { RDC: level("A"), "R+1": level("B") }), "schedule")).toEqual(tooMany);
+    expect(await readDoorTableFile(workbookFile("niveaux.xlsx", { RDC: level("A"), "R+1": level("B") }), "schedule")).toMatchObject(tooMany);
   });
 
   it("names the sheets it leaves out: past a bound, or lines under headings it does not recognise", async () => {
