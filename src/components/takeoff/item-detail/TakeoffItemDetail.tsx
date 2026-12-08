@@ -21,7 +21,7 @@ import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPane
 import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountSymbolSearchLayer, CountSymbolSearchScope, type SymbolCountScopeRead } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
-import { ItemDetailPlanAim, type ItemDetailPlanAimRequest } from "@/components/takeoff/item-detail/ItemDetailPlanAim";
+import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "@/components/takeoff/item-detail/ItemDetailPlanAim";
 import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
@@ -953,7 +953,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                           ? { onEnterQuantity: (text, context) => { if (!confirming) gesture("enter_quantity", text, undefined, context); } } : {}) }}
                       onObservation={(observation) => {
                         go({ page: observation.page, observationId: observation.observationId, answerId: answer?.answerId ?? null });
-                        aimAt({ itemId, page: observation.page, observationId: observation.observationId });
+                        aimAt({ itemId, page: observation.page, observationId: observation.observationId,
+                          document: planDocument(answer?.jobId, view?.plan.planFileId) });
                       }}
                       onPage={(page) => go({ page, observationId: null })} />
                   </div>

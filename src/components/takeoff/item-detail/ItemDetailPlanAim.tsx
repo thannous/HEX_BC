@@ -25,7 +25,13 @@ import type { ItemDetailPlan } from "./ItemDetailPlanPane";
  * the page the detail opens for it. `itemId`: the item whose observations are aimed at; `at`: when it was asked (a move
  * of the member's own since then cancels it).
  */
-export type ItemDetailPlanAimRequest = { serial: number; itemId: string; page: number | null; observationId: string | null; at: number };
+export type ItemDetailPlanAimRequest = { serial: number; itemId: string; page: number | null; observationId: string | null; at: number;
+  /** The document shown when it was asked (planDocument), when the aim is for it: another plan or reading drops it. */
+  document?: string | null };
+
+/** The identity of the document shown: its reading and its plan file. A box read for one is never applied to another. */
+export const planDocument = (jobId: string | null | undefined, planFileId: string | null | undefined) =>
+  jobId && planFileId ? `${jobId.toLowerCase()}:${planFileId.toLowerCase()}` : null;
 /**
  * An aim left unanswered (its post without location, its geometry slow to read) expires AIM_LIFE_MS after its page is
  * drawn: a heavy sheet that takes seconds to draw still gets its aim. One whose page is never drawn is dropped after
@@ -102,12 +108,14 @@ export function ItemDetailPlanAim({ aim, itemId, plan, observations, jobId, plan
 }) {
   const marks = useCountMarks();
   const handled = useRef<number | null>(null);
-  /** When the aim's page was first drawn for it: its life counts from there. */
-  const drawn = useRef<{ serial: number; at: number } | null>(null);
+  /** When the aim's page was first drawn for it, and in which document: its life counts from there, in that document. */
+  const drawn = useRef<{ serial: number; at: number; document: string | null } | null>(null);
   const page = plan.pageFrame?.page ?? null;
-  // The aim and page now: an answer read late (the vector pages) brings nothing once another aim or page is shown.
-  const latest = useRef({ aim, page });
-  useEffect(() => { latest.current = { aim, page }; });
+  const shownDocument = planDocument(jobId, planFileId);
+  // The aim, document and page now: an answer read late (the vector pages) brings nothing once another aim, another plan
+  // or reading, or another page is shown.
+  const latest = useRef({ aim, page, document: shownDocument });
+  useEffect(() => { latest.current = { aim, page, document: shownDocument }; });
   const painted = Boolean(plan.pageFrame?.painted);
   const { bringOn } = plan;
   // The view as the member left it at the click: a later move of theirs cancels the aim (read in the effect, not kept).
@@ -115,11 +123,17 @@ export function ItemDetailPlanAim({ aim, itemId, plan, observations, jobId, plan
   const shownMarks = marks?.status === "ready" ? marks.shown : null;
 
   useEffect(() => {
-    if (!aim || handled.current === aim.serial || aim.itemId !== itemId || !painted || page === null
-      || (aim.page !== null && aim.page !== page)) return;
+    if (!aim || handled.current === aim.serial) return;
+    // Asked for one document, or first drawn in one: another plan or reading shown since drops it.
+    if ((aim.document && aim.document !== shownDocument)
+      || (drawn.current?.serial === aim.serial && drawn.current.document !== shownDocument)) {
+      handled.current = aim.serial;
+      return;
+    }
+    if (aim.itemId !== itemId || !painted || page === null || (aim.page !== null && aim.page !== page)) return;
     if (drawn.current?.serial !== aim.serial) {
       if (performance.now() - aim.at > AIM_WAIT_MS) return;
-      drawn.current = { serial: aim.serial, at: performance.now() };
+      drawn.current = { serial: aim.serial, at: performance.now(), document: shownDocument };
     }
     const drawnAt = drawn.current.at;
     if (performance.now() - drawnAt > AIM_LIFE_MS) return;
@@ -150,12 +164,12 @@ export function ItemDetailPlanAim({ aim, itemId, plan, observations, jobId, plan
           // Read late (the vector pages): still the aim shown, still fresh, and the view neither moved by the member nor
           // brought elsewhere since (a mark selected, a symbol visited: a newer navigation wins).
           const still = latest.current.aim?.serial === serial && latest.current.page === page
-            && performance.now() - drawnAt <= AIM_LIFE_MS && plan.movedAt() <= aim.at;
+            && latest.current.document === shownDocument && performance.now() - drawnAt <= AIM_LIFE_MS && plan.movedAt() <= aim.at;
           if (still) bringOn(page, box, { outline: true });
           return;
         }
       }
     })();
-  }, [aim, bringOn, itemId, jobId, marks, marksPage, observations, page, painted, plan, planFileId, shownMarks, viewer]);
+  }, [aim, bringOn, itemId, jobId, marks, marksPage, observations, page, painted, plan, planFileId, shownDocument, shownMarks, viewer]);
   return null;
 }

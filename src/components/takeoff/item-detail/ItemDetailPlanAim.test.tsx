@@ -112,6 +112,26 @@ describe("the plan aimed at an observation", () => {
     expect(bringOn).toHaveBeenCalledWith(2, expect.anything(), { outline: true });
   });
 
+  it("brings nothing when another plan showing the same page is opened while the geometry was read", async () => {
+    const bringOn = vi.fn();
+    let release: () => void = () => undefined;
+    const answered = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementationOnce(async (...args) => { await new Promise<void>((resolve) => { release = resolve; });
+      return answered(...args); });
+    const asked = aim("obs-1");
+    const observations = [observation({ vectorItemId: VECTOR, unit: "m" })];
+    const view = render(<ItemDetailPlanAim viewer="lecteur-autre-plan" aim={asked} itemId={ITEM} plan={plan(bringOn)} jobId={JOB}
+      planFileId={FILE} observations={observations} />);
+    await settle();
+    // The member opens another plan of the reading; it shows the same page number.
+    view.rerender(<ItemDetailPlanAim viewer="lecteur-autre-plan" aim={asked} itemId={ITEM} plan={plan(bringOn)} jobId={JOB}
+      planFileId="c0000000-0000-4000-8000-000000000002" observations={observations} />);
+    await settle();
+    release();
+    await settle();
+    expect(bringOn).not.toHaveBeenCalled();
+  });
+
   it("drops an aim whose page was never drawn while the member waited", async () => {
     const bringOn = vi.fn();
     moved = -Infinity;

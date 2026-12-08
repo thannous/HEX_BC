@@ -414,13 +414,21 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     return () => window.clearTimeout(timer);
   }, [outlined]);
   // A box to bring once its page is shown and drawn: the caller turns the page, the plan brings it when it is there.
-  const [awaited, setAwaited] = useState<{ page: number; box: PlanBox; options: PlanBringOptions } | null>(null);
-  const bringOn = useCallback((onPage: number, box: PlanBox, options: PlanBringOptions = {}) => setAwaited({ page: onPage, box, options }), []);
+  // Asked for the document shown: another plan or reading shown meanwhile drops it.
+  const sourceKey = source?.key ?? null;
+  const [awaited, setAwaited] = useState<{ source: string | null; page: number; box: PlanBox; options: PlanBringOptions } | null>(null);
+  const bringOn = useCallback((onPage: number, box: PlanBox, options: PlanBringOptions = {}) =>
+    setAwaited({ source: sourceKey, page: onPage, box, options }), [sourceKey]);
   useEffect(() => {
-    if (!awaited || awaited.page !== page || !reader.painted || !pageSize || !(scale > 0)) return;
+    if (!awaited) return;
+    if (awaited.source !== sourceKey) {
+      setAwaited(null);
+      return;
+    }
+    if (awaited.page !== page || !reader.painted || !pageSize || !(scale > 0)) return;
     setAwaited(null);
     bring(awaited.box, awaited.options);
-  }, [awaited, bring, page, pageSize, reader.painted, scale]);
+  }, [awaited, bring, page, pageSize, reader.painted, scale, sourceKey]);
   const { painted } = reader;
   const attestedAnswerId = view?.document.kind === "attested" ? view.reading?.answer?.answerId : undefined;
   const drawing = useMemo(() => attestedAnswerId ? { answerId: attestedAnswerId, canvas } : undefined, [attestedAnswerId, canvas]);
