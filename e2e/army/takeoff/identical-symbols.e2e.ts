@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { apiRequest, recordEvidence } from "../critical/fixtures";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
-import { readCountAnswers } from "./count-marks-support";
+import { readCountAnswers, setPosteHighlightAside } from "./count-marks-support";
 import { describe, expect, nativeTest as test } from "./native-ui";
 import { seedItemSendAffaire } from "./poste-send-support";
 import { REVIEW_EQUIPMENT, REVIEW_EXAMPLE, REVIEW_LEGEND, SYMBOL_SHEET, symbolSearchPdf } from "./symbol-search-support";
@@ -17,7 +17,8 @@ import { REVIEW_EQUIPMENT, REVIEW_EXAMPLE, REVIEW_LEGEND, SYMBOL_SHEET, symbolSe
 // zoomed in from the whole sheet. « Affichage », in the bar, shows the plan washed out with the copies in orange by default;
 // the dark veil chosen at the first size is still the display at the second (kept on the device), « Rétablir » returns to
 // the default; Escape closes the panel, not the tool. A viewing aid: no mark, no quantity, no row is written by it. Each state is captured.
-// Fictional values; no AI call, no e-mail.
+// « Surbrillance du poste », on by default, highlights the poste's marked valve and gives way while the tool is armed; it is
+// then turned off for the rest of the journey, kept so on the device. Fictional values; no AI call, no e-mail.
 
 const OPTIONS = { session: "army", trace: "off" as const, tags: ["critical", "local"], timeout: 300_000 };
 const LABEL = "Vanne d’arrêt fictive";
@@ -109,6 +110,22 @@ describe("Symboles identiques sur le plan", () => {
         await app.open(detail);
         await expect(sheet).toBeVisible({ timeout: 30_000 });
         const size = `${width}x${height}`;
+        if (index === 0) {
+          // « Surbrillance du poste », on by default, shows the poste's marked valve; « Symboles identiques » armed takes
+          // its place (one veil at a time), and it comes back when the tool leaves. Then set aside (kept on this device):
+          // this journey's taps are read on the sheet fitted.
+          const posteBar = screen.getByRole("group", "Surbrillance du poste", { exact: true });
+          await expect(ui.locator('[data-testid="surbrillance-poste-annonce"]')).toHaveText(/^1 élément situé dans les pièces/,
+            { timeout: 30_000 });
+          await expect(ui.locator('[data-testid="surbrillance-poste-element"]')).toHaveCount(1);
+          await tool.click();
+          await expect(posteBar).toHaveCount(0);
+          await expect(ui.locator('[data-testid="surbrillance-poste"]')).toHaveCount(0);
+          await tool.click();
+          await expect(posteBar).toBeVisible();
+          await setPosteHighlightAside(screen);
+          await expect(posteBar).toHaveCount(0);
+        }
 
         // Armed from the plan's tools: the bar says what to do.
         await expect(tool).toHaveAttribute("aria-pressed", "false");

@@ -24,7 +24,7 @@ import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPane
 import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountSymbolSearchLayer, CountSymbolSearchScope, type SymbolCountScopeRead } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
-import { PosteHighlightLayer } from "@/components/takeoff/item-detail/PosteHighlightLayer";
+import { PosteHighlightLayer, usePosteHighlight, usePosteHighlightSelection } from "@/components/takeoff/item-detail/PosteHighlightLayer";
 import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "@/components/takeoff/item-detail/ItemDetailPlanAim";
 import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
@@ -549,6 +549,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // What a click in the lists aims the plan at once its page is drawn (ItemDetailPlanAim): an observation, a post's first.
   const [aim, setAim] = useState<ItemDetailPlanAimRequest | null>(null);
   const aimSerial = useRef(0);
+  // « Surbrillance du poste »: the poste's choice, held above the plan's frame, and whether the member wants it shown.
+  const highlightSelection = usePosteHighlightSelection(itemId);
+  const { choice: highlightChoice } = usePosteHighlight();
   const aimAt = useCallback((aimed: Omit<ItemDetailPlanAimRequest, "serial" | "at">) =>
     setAim({ ...aimed, serial: ++aimSerial.current, at: performance.now() }), []);
   // An ouvrage repéré of the plan shown turns its page in place (AnalysisReviewFindings): it has no coordinates.
@@ -954,6 +957,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // « Surbrillance du poste »: a poste counted in pieces, its answer's marks read in the scope.
   const highlightAnswer = showItem && marksAnswer && (isTakeoffCountUnit(line?.expectedUnit) || isTakeoffCountUnit(marksMeasure?.unit))
     ? marksAnswer : null;
+  const highlightLocate = useMemo(() => answer && line ? { projectId, locatable: locatableObservations(answer, line.expectedUnit).length > 0 }
+    : undefined, [answer, line, projectId]);
   const reviewItemShown = showItem && analysis && choice.kind === "reading" && choice.jobId === analysis.jobId
     && (choice.current || historical) ? line?.itemId : null;
   useEffect(() => {
@@ -1119,7 +1124,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             showPage={(next) => go({ page: next, observationId: null })}>
             <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={panels.open.calques === true}
               refreshVersion={layersRefresh + version} onRefused={onRefused}>
-            <ItemDetailPlanAim aim={aim} itemId={answer ? itemId : null} plan={plan} observations={answer?.observations ?? NO_OBSERVATIONS}
+            <ItemDetailPlanAim implicitYields={Boolean(highlightAnswer) && highlightChoice.on} aim={aim} itemId={answer ? itemId : null} plan={plan} observations={answer?.observations ?? NO_OBSERVATIONS}
               jobId={answer?.jobId ?? null} planFileId={view?.plan.planFileId ?? null} viewer={String(readerIdentity(reader))} />
             <ItemDetailKeys plan={plan} on={!narrow && !blocked} root={screen} onAction={onKeyAction} />
           <CountSymbolReviewReader className="flex min-h-0 flex-1 flex-col">
@@ -1135,11 +1140,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   <>
                     <PlanLayersOverlay frame={frame} />
                     {/* Under the marks, so their signs stay crisp in its windows; kept from one poste to the next (its live region). */}
-                    {highlightAnswer ? <PosteHighlightLayer frame={frame} posteKey={itemId} answerId={highlightAnswer.answerId}
-                      counted={marksMeasure && isTakeoffCountUnit(marksMeasure.unit) ? marksMeasure.quantity : null}
-                      symbolsEngaged={plan.symbolTool.engaged} movedAt={plan.movedAt} aimAt={aim?.at ?? null}
-                      onPage={(next) => go({ page: next, observationId: null })}
-                      locate={answer && line ? { projectId, locatable: locatableObservations(answer, line.expectedUnit).length > 0 } : undefined} /> : null}
+                    {highlightAnswer ? <PosteHighlightLayer frame={frame} selection={highlightSelection} posteKey={itemId}
+                      answerId={highlightAnswer.answerId} counted={marksMeasure && isTakeoffCountUnit(marksMeasure.unit) ? marksMeasure.quantity : null}
+                      symbolsEngaged={plan.symbolTool.engaged} movedAt={plan.movedAt} aimAt={aim?.observationId ? aim.at : null}
+                      onPage={(next) => go({ page: next, observationId: null })} locate={highlightLocate} /> : null}
                     <Fragment key={itemId}>
                       <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
                       <HandMeasuresLayer frame={frame} />

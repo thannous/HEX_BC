@@ -2,7 +2,7 @@
 
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { ChevronLeft, ChevronRight, Highlighter, X } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
@@ -38,11 +38,29 @@ import type { ItemDetailPageFrame } from "./ItemDetailPlanPane";
  */
 
 /**
- * The poste last chosen on the plan, since when the plan's place is the highlight's to decide (the choice, its own bring,
- * or the member's press in its bar), and the pages already brought for it. Kept outside the layer: a page turn may mount
- * the layer again, which is no new choice of the poste. One plan screen shows a poste at a time.
+ * The poste chosen on the plan: since when the plan's place is the highlight's to decide (the choice, its own bring, or
+ * the member's press in its bar), and the answers' pages already brought for it (`answerId:page`). Held by the screen
+ * (usePosteHighlightSelection), above the plan's frame: a page turn may mount the layer again, which is no new choice.
  */
-const selection = { posteKey: "", at: 0, brought: new Set<number>() };
+export type PosteHighlightSelection = { posteKey: string; at: number; brought: Set<string> };
+
+/** The screen's selection, started afresh each time another poste is chosen (`posteKey`). */
+export function usePosteHighlightSelection(posteKey: string) {
+  const selection = useRef<PosteHighlightSelection>({ posteKey: "", at: 0, brought: new Set() });
+  useLayoutEffect(() => {
+    selection.current = { posteKey, at: performance.now(), brought: new Set() };
+  }, [posteKey]);
+  return selection;
+}
+
+/** A page the member turns to from the bar: theirs to see brought, from now. */
+function ownTurn(selection: PosteHighlightSelection, posteKey: string, placeKey: string) {
+  if (selection.posteKey !== posteKey) return;
+  selection.at = performance.now();
+  selection.brought.delete(placeKey);
+}
+
+const IDS = { drawing: "surbrillance-poste", ring: "surbrillance-poste-element", colour: "surbrillance-poste-couleur" };
 
 /** The member's choice on this device, and how to change it. Read on the server and at hydration as the default. */
 export function usePosteHighlight() {
@@ -66,12 +84,17 @@ export function PosteHighlightToggle({ rail = false }: { rail?: boolean }) {
 /** The toggle of the screen around the plan, by its name: where the focus goes back when the bar closes it. */
 function toggleButton(overlay: HTMLElement | null) {
   const root = overlay?.closest<HTMLElement>("[data-workspace]") ?? overlay?.closest<HTMLElement>("section") ?? document.body;
-  return [...root.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((button) =>
-    button.getAttribute("aria-label") === POSTE_HIGHLIGHT_WORDS.tool || button.textContent?.trim() === POSTE_HIGHLIGHT_WORDS.tool) ?? null;
+  // Its name: its words (under 64rem), or the label its tooltip gives the rail's icon.
+  const named = (button: HTMLElement) => [button.getAttribute("aria-label"), button.textContent,
+    ...(button.getAttribute("aria-labelledby") ?? "").split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent)]
+    .some((name) => name?.trim().startsWith(POSTE_HIGHLIGHT_WORDS.tool));
+  return [...root.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find(named) ?? null;
 }
 
-export function PosteHighlightLayer({ frame, posteKey, answerId, counted, symbolsEngaged, movedAt, aimAt, onPage, locate }: {
+export function PosteHighlightLayer({ frame, selection, posteKey, answerId, counted, symbolsEngaged, movedAt, aimAt, onPage, locate }: {
   frame: ItemDetailPageFrame;
+  /** The screen's selection (usePosteHighlightSelection), for this poste. */
+  selection: RefObject<PosteHighlightSelection>;
   /** The poste shown: choosing another is a new selection (its plan brought again, its count announced). */
   posteKey: string;
   /** The answer whose marks are the poste's (CountMarksScope's answer): marks of another are never highlighted. */
@@ -82,10 +105,10 @@ export function PosteHighlightLayer({ frame, posteKey, answerId, counted, symbol
   symbolsEngaged: boolean;
   /** When the view was last moved on the member's word (the plan's movedAt). */
   movedAt: () => number;
-  /** When the screen last asked to aim the plan (« Voir la preuve »), or null: a newer navigation than the selection wins. */
+  /** When the screen last asked to aim the plan at an observation (« Voir la preuve »), or null: newer than the choice, it wins. */
   aimAt: number | null;
   onPage: (page: number) => void;
-  /** « Situer sur le plan » where the proof offers it (ItemDetailLocateMarks decides whether it shows). */
+  /** « Situer sur le plan » where the proof offers it and does not show it already (ItemDetailLocateMarks decides the rest). */
   locate?: { projectId: string; locatable: boolean };
 }) {
   const marks = useCountMarks();
@@ -103,14 +126,17 @@ export function PosteHighlightLayer({ frame, posteKey, answerId, counted, symbol
   if (read && kept?.summary !== read) keep({ answerId, summary: read });
   const summary = read ?? (kept?.answerId === answerId ? kept.summary : null);
 
+  // What a pan or a zoom changes is not read here: the marks, their boxes and groups are computed once per read.
   const size = frame.size;
   const shown = ready ? marks.shown : null;
   const located = useMemo(() => (shown ?? []).filter(isDrawnCountMark).map((mark) => ({ markId: mark.markId,
     box: countMarkBringBox(mark, mark.mark, size), group: posteHighlightGroup({ origin: mark.origin, proposals: mark.mark?.proposals }) })),
   [shown, size]);
-  const groups = posteHighlightGroups(located);
-  const chosen = groups.both ? posteHighlightChosen(located, choice.group) : located;
-  const setKey = `${posteKey}:${page}:${groups.both ? choice.group : "all"}`;
+  const groups = useMemo(() => posteHighlightGroups(located), [located]);
+  const group = groups.both ? choice.group : "all";
+  const chosen = useMemo(() => posteHighlightChosen(located, group), [located, group]);
+  const boxesKey = useMemo(() => chosen.map(({ markId }) => markId).join(","), [chosen]);
+  const setKey = `${posteKey}:${answerId}:${page}:${group}`;
   const [visited, setVisited] = useState<{ key: string; index: number } | null>(null);
   const current = visited?.key === setKey && visited.index < chosen.length ? visited.index : -1;
 
@@ -122,20 +148,18 @@ export function PosteHighlightLayer({ frame, posteKey, answerId, counted, symbol
     (now.latest?.() ?? now).bring(box, options);
   }, []);
 
-  useLayoutEffect(() => {
-    if (selection.posteKey !== posteKey) Object.assign(selection, { posteKey, at: performance.now(), brought: new Set<number>() });
-  }, [posteKey]);
-  const boxesKey = chosen.map(({ markId }) => markId).join(",");
   useEffect(() => {
-    if (hidden || !frame.painted || !ready || !boxesKey || selection.posteKey !== posteKey || selection.brought.has(page)) return;
-    selection.brought.add(page);
-    // A move of the member's own, or an aim they asked (« Voir la preuve »), since the poste was chosen: theirs stands.
-    if (latest.current.movedAt() > selection.at || (aimAt !== null && aimAt > selection.at)) return;
+    const chose = selection.current;
+    const placeKey = `${answerId}:${page}`;
+    if (hidden || !frame.painted || !ready || !boxesKey || chose.posteKey !== posteKey || chose.brought.has(placeKey)) return;
+    chose.brought.add(placeKey);
+    // A move of the member's own, or an observation they aimed at (« Voir la preuve »), since the choice: theirs stands.
+    if (latest.current.movedAt() > chose.at || (aimAt !== null && aimAt > chose.at)) return;
     const box = posteHighlightBringBox(latest.current.chosen.map(({ box: each }) => each));
     if (!box) return;
     bring(box);
-    selection.at = performance.now();
-  }, [aimAt, boxesKey, bring, frame.painted, hidden, page, posteKey, ready]);
+    chose.at = performance.now();
+  }, [aimAt, answerId, boxesKey, bring, frame.painted, hidden, page, posteKey, ready, selection]);
 
   const visit = (index: number) => {
     const set = latest.current.chosen;
@@ -145,70 +169,96 @@ export function PosteHighlightLayer({ frame, posteKey, answerId, counted, symbol
     bring(set[next].box, { keepCloser: true });
   };
   /** Another group shown: the plan fits it, on the member's word. */
-  const choose = (group: PosteHighlightGroupChoice) => {
-    change({ group });
-    const box = posteHighlightBringBox(posteHighlightChosen(located, group).map(({ box: each }) => each));
+  const choose = (next: PosteHighlightGroupChoice) => {
+    change({ group: next });
+    const box = posteHighlightBringBox(posteHighlightChosen(located, next).map(({ box: each }) => each));
     if (box) bring(box);
   };
   const close = () => {
     change({ on: false });
     toggleButton(frame.overlay)?.focus({ preventScroll: true });
   };
-  // The member's own press: the page it turns to is brought to its elements.
-  const turn = useCallback((to: number) => {
-    if (selection.posteKey === posteKey) selection.at = performance.now();
+  // The member's own press: the page it turns to is brought to its elements, again if it was before. The bar changes or
+  // goes with the page: the keyboard waits on the toggle.
+  const turn = (to: number) => {
+    ownTurn(selection.current, posteKey, `${answerId}:${to}`);
+    toggleButton(frame.overlay)?.focus({ preventScroll: true });
     onPage(to);
-  }, [onPage, posteKey]);
+  };
+
+  // The keyboard in the bar: when what held it goes (« Situer sur le plan » done, an action that changes the bar), it
+  // goes back to the toggle, never to the page.
+  const barFocused = useRef(false);
+  const keepFocus = {
+    onFocus: () => { barFocused.current = true; },
+    onBlur: (event: FocusEvent) => {
+      if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) barFocused.current = false;
+    },
+  };
+  useLayoutEffect(() => {
+    if (!barFocused.current || (document.activeElement && document.activeElement !== document.body)) return;
+    barFocused.current = false;
+    toggleButton(latest.current.frame.overlay)?.focus({ preventScroll: true });
+  });
 
   const elsewhere = summary ? posteHighlightOtherPages(summary.pages, page) : [];
-  // Known once the page's marks are read (or the page lies outside the reading, where the summary tells the rest).
-  const known = ours && (ready || marks?.status === "outside");
+  // Known once the page's marks are read, or, on a page outside the reading, once the answer's summary is.
+  const known = ours && (ready || (marks?.status === "outside" && summary !== null));
+  const overall = (summary?.scopePages ?? 0) > 1;
   const status = !known ? null
-    : chosen.length ? posteHighlightStatus(groups, counted)
+    : chosen.length ? posteHighlightStatus(groups, counted, overall)
       : elsewhere.length ? { text: posteHighlightElsewhere(elsewhere[0].count, elsewhere[0].page), announced: posteHighlightElsewhere(elsewhere[0].count, elsewhere[0].page) }
         : { text: POSTE_HIGHLIGHT_WORDS.none, announced: POSTE_HIGHLIGHT_WORDS.none };
-  const announcement = hidden || !status ? "" : current >= 0 ? POSTE_HIGHLIGHT_WORDS.position(current + 1, chosen.length) : status.announced;
+  // Said when the poste, the page, the group, the count or the element visited changes; never blanked while hidden.
+  const announcement = !status ? null : current >= 0 ? POSTE_HIGHLIGHT_WORDS.position(current + 1, chosen.length) : status.announced;
+  const sayKey = `${setKey}:${announcement}`;
+  const [said, say] = useState({ key: "", text: "" });
+  if (!hidden && announcement !== null && said.key !== sayKey) say({ key: sayKey, text: announcement });
   const overlay = frame.overlay;
   const announced = overlay ? createPortal(<p role="status" aria-live="polite" className="sr-only"
-    data-testid="surbrillance-poste-annonce">{announcement}</p>, overlay) : null;
+    data-testid="surbrillance-poste-annonce">{said.text}</p>, overlay) : null;
   if (hidden || !status) return <>{announced}</>;
 
   const { page: pagePixels, visible } = highlightedPage(frame);
   const slot = frame.symbols.barSlot;
   const bar = (
-    <WorkspaceCanvasBar label={POSTE_HIGHLIGHT_WORDS.tool} status={status.text} area={slot ? undefined : frame.free} announce={false}>
-      {groups.both ? (
-        <SegmentedControl aria-label={POSTE_HIGHLIGHT_WORDS.show} value={choice.group} className={identicalStyles.choices}
-          onValueChange={(value) => { if (value) choose(value as PosteHighlightGroupChoice); }}>
-          <SegmentedControlIndicator className={identicalStyles.choiceIndicator} />
-          {POSTE_HIGHLIGHT_GROUPS.map((group) => (
-            <SegmentedControlItem key={group} value={group} className={identicalStyles.choice}>{POSTE_HIGHLIGHT_WORDS.groups[group]}</SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-      ) : null}
-      {chosen.length > 1 ? <>
-        <WorkspaceCanvasBarButton label={POSTE_HIGHLIGHT_WORDS.previous} onClick={() => visit(current < 0 ? chosen.length - 1 : current - 1)}>
-          <ChevronLeft className="size-4" aria-hidden="true" />
-        </WorkspaceCanvasBarButton>
-        {current >= 0 ? <WorkspaceToolbarText>{`${current + 1} / ${chosen.length}`}</WorkspaceToolbarText> : null}
-        <WorkspaceCanvasBarButton label={POSTE_HIGHLIGHT_WORDS.next} onClick={() => visit(current + 1)}>
-          <ChevronRight className="size-4" aria-hidden="true" />
-        </WorkspaceCanvasBarButton>
-      </> : null}
-      {chosen.length ? <IdenticalSymbolsDisplayPicker {...shownDisplay} /> : null}
-      {!chosen.length && elsewhere.length ? <WorkspaceCanvasBarButton onClick={() => turn(elsewhere[0].page)}>
-        {POSTE_HIGHLIGHT_WORDS.goTo(elsewhere[0].page)}</WorkspaceCanvasBarButton> : null}
-      {!chosen.length && !elsewhere.length && locate ? <ItemDetailLocateMarks key={answerId} projectId={locate.projectId} answerId={answerId}
-        locatable={locate.locatable} size="md" /> : null}
-      <WorkspaceCanvasBarButton label={POSTE_HIGHLIGHT_WORDS.close} onClick={close}><X className="size-4" aria-hidden="true" /></WorkspaceCanvasBarButton>
-    </WorkspaceCanvasBar>
+    <div className="contents" {...keepFocus}>
+      <WorkspaceCanvasBar label={POSTE_HIGHLIGHT_WORDS.tool} status={status.text} area={slot ? undefined : frame.free} announce={false}>
+        {groups.both ? (
+          <SegmentedControl aria-label={POSTE_HIGHLIGHT_WORDS.show} value={choice.group} className={identicalStyles.choices}
+            onValueChange={(value) => { if (value) choose(value as PosteHighlightGroupChoice); }}>
+            <SegmentedControlIndicator className={identicalStyles.choiceIndicator} />
+            {POSTE_HIGHLIGHT_GROUPS.map((each) => (
+              <SegmentedControlItem key={each} value={each} className={identicalStyles.choice}>{POSTE_HIGHLIGHT_WORDS.groups[each]}</SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+        ) : null}
+        {chosen.length > 1 ? <>
+          <WorkspaceCanvasBarButton label={POSTE_HIGHLIGHT_WORDS.previous} onClick={() => visit(current < 0 ? chosen.length - 1 : current - 1)}>
+            <ChevronLeft className="size-4" aria-hidden="true" />
+          </WorkspaceCanvasBarButton>
+          {current >= 0 ? <WorkspaceToolbarText>{`${current + 1} / ${chosen.length}`}</WorkspaceToolbarText> : null}
+          <WorkspaceCanvasBarButton label={POSTE_HIGHLIGHT_WORDS.next} onClick={() => visit(current + 1)}>
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </WorkspaceCanvasBarButton>
+        </> : null}
+        {chosen.length ? <IdenticalSymbolsDisplayPicker {...shownDisplay} /> : null}
+        {!chosen.length && elsewhere.length ? <WorkspaceCanvasBarButton onClick={() => turn(elsewhere[0].page)}>
+          {POSTE_HIGHLIGHT_WORDS.goTo(elsewhere[0].page)}</WorkspaceCanvasBarButton> : null}
+        {!chosen.length && !elsewhere.length && locate ? <ItemDetailLocateMarks projectId={locate.projectId} answerId={answerId}
+          locatable={locate.locatable} size="md" /> : null}
+        <WorkspaceCanvasBarButton label={POSTE_HIGHLIGHT_WORDS.close} onClick={close}><X className="size-4" aria-hidden="true" /></WorkspaceCanvasBarButton>
+      </WorkspaceCanvasBar>
+    </div>
   );
   return (
     <>
       {announced}
-      {chosen.length ? <IdenticalSymbolsHighlight counted={chosen} legend={[]} current={current} page={pagePixels} visible={visible}
-        appearKey={setKey} display={shownDisplay.display} testId="surbrillance-poste" /> : null}
+      {chosen.length ? <IdenticalSymbolsHighlight counted={chosen} legend={NO_LEGEND} current={current} page={pagePixels} visible={visible}
+        appearKey={setKey} display={shownDisplay.display} ids={IDS} /> : null}
       {slot ? createPortal(bar, slot) : overlay ? createPortal(bar, overlay) : null}
     </>
   );
 }
+
+const NO_LEGEND: readonly [] = [];

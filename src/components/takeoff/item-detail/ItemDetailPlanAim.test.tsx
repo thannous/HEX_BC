@@ -170,4 +170,19 @@ describe("the plan aimed at an observation", () => {
     moved = 0;
     expect(bringOn).not.toHaveBeenCalled();
   });
+  it("leaves a poste's opening to « Surbrillance du poste » when it shows, never an observation the member aimed at", async () => {
+    const bringOn = vi.fn();
+    const mark = (x: number) => ({ markId: `m${x}`, x, y: 0.5, mark: { box: null,
+      proposals: [{ observationId: "obs-1", method: "symbol_vector", x, y: 0.5, box: null }] } });
+    marks.current = { status: "ready", page: 2, shown: [mark(0.2), mark(0.3)] };
+    const observations = [observation({ method: "symbol_count" })];
+    const view = render(<ItemDetailPlanAim viewer="lecteur-surbrillance" aim={aim(null)} itemId={ITEM} plan={plan(bringOn)} jobId={JOB}
+      planFileId={FILE} observations={observations} implicitYields />);
+    await settle();
+    expect(bringOn).not.toHaveBeenCalled();
+    view.rerender(<ItemDetailPlanAim viewer="lecteur-surbrillance" aim={{ ...aim("obs-1"), serial: 2 }} itemId={ITEM} plan={plan(bringOn)}
+      jobId={JOB} planFileId={FILE} observations={observations} implicitYields />);
+    await settle();
+    expect(bringOn).toHaveBeenCalledWith(2, expect.anything(), { outline: true });
+  });
 });

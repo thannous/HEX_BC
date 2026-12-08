@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect, useState, type CSSProperties } from "react";
+import { useId, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
@@ -13,6 +13,17 @@ import styles from "./IdenticalSymbols.module.css";
 /** Around a copy, at least this many pixels; a ring never smaller than this many, so a small symbol stays findable. */
 const WINDOW_PAD_PX = 4;
 const RING_MIN_PX = 16;
+
+/**
+ * Above this many boxes in sight, the backdrop's windows and the recolouring are left out: the rings alone are drawn, so a
+ * page of thousands of elements pans without rebuilding a mask of thousands of holes. Zoomed in, the backdrop comes back.
+ */
+export const HIGHLIGHT_WINDOWS_AT_MOST = 400;
+
+/** The test ids of a highlight's drawing, of each ring, and of its recolouring: each viewer names its own. */
+export type HighlightIds = { drawing: string; ring: string; colour: string };
+const IDENTICAL_SYMBOLS_IDS: HighlightIds = { drawing: "symboles-identiques-surlignage", ring: "symbole-identique",
+  colour: "symboles-identiques-couleur" };
 
 /** What is highlighted: a box of the page; a legend's copy is shown apart (dashed), never counted. */
 type Highlighted = Pick<IdenticalSymbolOccurrence, "box">;
@@ -41,11 +52,11 @@ export function highlightedPage(frame: Pick<ItemDetailPageFrame, "size" | "scale
  * the viewer (poste detail, Atelier, quantity review). Clipped to the page: past its edge the colour has nothing to blend. The legend's copies
  * keep their strokes: shown, never counted.
  *
- * « Surbrillance du poste » (PosteHighlightLayer) draws a poste's located elements with it, the same way: `testId` names
+ * « Surbrillance du poste » (PosteHighlightLayer) draws a poste's located elements with it, the same way: `ids` names
  * each drawing apart.
  */
 export function IdenticalSymbolsHighlight({ counted, legend, current, page, visible, appearKey, display,
-  testId = "symboles-identiques-surlignage" }: {
+  ids = IDENTICAL_SYMBOLS_IDS }: {
   counted: readonly Highlighted[];
   legend: readonly Highlighted[];
   current: number;
@@ -55,7 +66,7 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
   /** Changes with each new answer: its copies appear with one short emphasis. */
   appearKey: string;
   display: IdenticalSymbolsDisplay;
-  testId?: string;
+  ids?: HighlightIds;
 }) {
   // An id usable in url(#…) as is.
   const mask = `symboles-identiques-${useId().replace(/[^\w-]/g, "")}`;
@@ -73,19 +84,26 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
     setUnderLayers(slot);
     return () => { slot.remove(); setUnderLayers(null); };
   }, [drawn, recolouring]);
-  const ring = (occurrence: Highlighted) => identicalSymbolRing(occurrence.box, page, { pad: WINDOW_PAD_PX, min: RING_MIN_PX });
-  const seen = (box: ReturnType<typeof ring>) => box.x + box.width >= visible.x && box.x <= visible.x + visible.width
+  // The rings, in pixels of the page drawn: computed again on a zoom (or new boxes), never on a pan.
+  const { width: pageWidth, height: pageHeight } = page;
+  const rings = useMemo(() => {
+    const ring = (occurrence: Highlighted) => identicalSymbolRing(occurrence.box, { width: pageWidth, height: pageHeight },
+      { pad: WINDOW_PAD_PX, min: RING_MIN_PX });
+    return [
+      ...counted.map((occurrence, index) => ({ box: ring(occurrence), index, legend: false, key: `c${index}` })),
+      ...legend.map((occurrence, index) => ({ box: ring(occurrence), index: -1, legend: true, key: `l${index}` })),
+    ];
+  }, [counted, legend, pageHeight, pageWidth]);
+  const seen = (box: (typeof rings)[number]["box"]) => box.x + box.width >= visible.x && box.x <= visible.x + visible.width
     && box.y + box.height >= visible.y && box.y <= visible.y + visible.height;
-  const shown = [
-    ...counted.map((occurrence, index) => ({ box: ring(occurrence), index, legend: false, key: `c${index}` })),
-    ...legend.map((occurrence, index) => ({ box: ring(occurrence), index: -1, legend: true, key: `l${index}` })),
-  ].filter(({ box, index }) => seen(box) || index === current);
+  const shown = rings.filter(({ box, index }) => seen(box) || index === current);
+  const crowded = shown.length > HIGHLIGHT_WINDOWS_AT_MOST;
   if (!(visible.width > 0) || !(visible.height > 0)) return null;
   const placed = { left: visible.x, top: visible.y, "--identical-symbols-color": IDENTICAL_SYMBOLS_COLOR_TOKENS[display.color] } as CSSProperties;
   const viewBox = `${visible.x} ${visible.y} ${visible.width} ${visible.height}`;
   return (<>
-    {recolouring && underLayers ? createPortal(
-      <svg aria-hidden="true" data-testid="symboles-identiques-couleur" className={`${styles.highlight} ${styles.recolour}`}
+    {recolouring && underLayers && !crowded ? createPortal(
+      <svg aria-hidden="true" data-testid={ids.colour} className={`${styles.highlight} ${styles.recolour}`}
         style={placed} width={visible.width} height={visible.height} viewBox={viewBox}>
         {shown.filter(({ legend: inLegend }) => !inLegend).map(({ box, key }) => {
           const x = Math.max(0, box.x), y = Math.max(0, box.y);
@@ -94,11 +112,11 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
             ? <rect key={key} className={styles.tint} x={x} y={y} width={width} height={height} rx={box.radius} /> : null;
         })}
       </svg>, underLayers) : null}
-    <svg ref={setDrawn} aria-hidden="true" data-testid={testId} key={appearKey}
-      data-backdrop={display.backdrop} data-intensity={display.intensity}
+    <svg ref={setDrawn} aria-hidden="true" data-testid={ids.drawing} key={appearKey}
+      data-backdrop={display.backdrop} data-intensity={display.intensity} data-crowded={crowded ? "" : undefined}
       className={`${styles.highlight} ${styles.appear}`} style={placed}
       width={visible.width} height={visible.height} viewBox={viewBox}>
-      <defs>
+      {crowded ? null : <><defs>
         {/* The mask's luminance, not a colour shown: the veil is laid where it is white, the windows are black. */}
         <mask id={mask} maskUnits="userSpaceOnUse" x={visible.x} y={visible.y} width={visible.width} height={visible.height}>
           <rect fill="white" x={visible.x} y={visible.y} width={visible.width} height={visible.height} />
@@ -106,11 +124,11 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
             height={box.height} rx={box.radius} />)}
         </mask>
       </defs>
-      <rect className={styles.veil} x={visible.x} y={visible.y} width={visible.width} height={visible.height} mask={`url(#${mask})`} />
+      <rect className={styles.veil} x={visible.x} y={visible.y} width={visible.width} height={visible.height} mask={`url(#${mask})`} /></>}
       {/* Keyed by the copy, not its place: a zoom moves the rings without replaying their emphasis. */}
       {shown.map(({ box, index, legend: inLegend, key }) => (
         // The tapped symbol (the first copy) is ringed at once; the others arrive just after it.
-        <g key={key} data-testid="symbole-identique" className={index === 0 ? undefined : styles.later}
+        <g key={key} data-testid={ids.ring} className={index === 0 ? undefined : styles.later}
           data-legend={inLegend ? "" : undefined} data-current={index === current ? "" : undefined}>
           <rect className={styles.halo} x={box.x} y={box.y} width={box.width} height={box.height} rx={box.radius} />
           <rect className={styles.ring} data-legend={inLegend ? "" : undefined} data-current={index === current ? "" : undefined}

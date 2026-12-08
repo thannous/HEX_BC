@@ -2447,3 +2447,56 @@ describe("itemDetailMeta", () => {
     expect(itemDetailMeta({ family: "Plomberie", sectionPath: ["PLOMBERIE"], expectedUnit: null }, null)).toBe("Plomberie");
   });
 });
+
+// « Surbrillance du poste », written with its review: a counted poste opened from the queue started toward every element of
+// its page, then the opening's aim (its first observation) took the plan from it a render later.
+describe("TakeoffItemDetail, the poste's elements highlighted", () => {
+  const OBSERVATION = "e0000000-0000-4000-8000-000000000001";
+  const VIEWER = "c0000000-0000-4000-8000-000000000020";
+  const basinRdc = DETAIL_READINGS.find((entry) => entry.itemId === ITEMS.basin && entry.planKey === PLAN_RDC)!;
+  const basinAnswer = basinRdc.answer!.answerId;
+  const readings = DETAIL_READINGS.map((entry) => entry !== basinRdc ? entry : { ...entry, answer: { ...entry.answer!,
+    observations: entry.answer!.observations.map((each, index) => index === 0 ? { ...each, observationId: OBSERVATION } : each) } });
+  const proposal = (x: number, y: number) => ({ proposalId: `f1000000-0000-4000-8000-00000000000${Math.round(x * 10)}`, answerId: basinAnswer,
+    jobId: JOB_RDC, observationId: OBSERVATION, generation: 1, sourceKey: "lecture", method: "symbol_vector", methodVersion: "1",
+    state: "proposed", x, y, box: null, rawCentre: null, rawBox: null, rawFrame: null, sourceRef: null, subtype: null, diameterMm: null,
+    diameterSource: null, confidence: null, publishedAt: "2026-11-22T09:00:00Z" });
+  const mark = (index: number, x: number, y: number, fromObservation: boolean) => ({ markId: `d1000000-0000-4000-8000-00000000000${index}`,
+    x, y, box: null, origin: fromObservation ? "machine" : "manual", positionRevision: 0, createdBy: fromObservation ? null : VIEWER,
+    createdJobId: fromObservation ? JOB_RDC : null, createdAt: "2026-11-22T09:00:00Z", movedBy: null, movedAt: null, state: "proposed",
+    priorState: null, reasonCode: null, reasonText: null, decidedBy: null, decidedAt: null, possibleDuplicates: [], others: [],
+    proposals: fromObservation ? [proposal(x, y)] : [] });
+  // Two elements of its first observation close together at the top left, a third far from them.
+  const MARKS = [mark(1, 0.1, 0.1, true), mark(2, 0.14, 0.12, true), mark(3, 0.9, 0.85, false)];
+
+  it("opens a counted poste from the queue on all its elements of the page, not on its first observation's", async () => {
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1000);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(700);
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (url: unknown, init?: RequestInit) => {
+      const read = new URL(String(url), "https://app.test");
+      if (!read.pathname.includes("count-marks")) return base(String(url), init);
+      const answerId = read.searchParams.get("reponse") ?? "";
+      const marks = answerId === basinAnswer && !read.searchParams.get("etats")?.includes("removed") ? MARKS : [];
+      return new Response(JSON.stringify({ ok: true, data: { answerId, page: Number(read.searchParams.get("page")), revision: 1, geometry: null,
+        total: marks.length, loaded: marks.length, nextAfter: null, marks, edit: { allowed: true, reason: null }, viewerId: VIEWER, names: {},
+        summary: { revision: 1, unit: "u", counted: true, proposed: marks.length, toAttribute: 0, retained: 0, removed: 0, pending: 0, reread: 0,
+          scopePages: 2, verifiedPages: 0, quantity: null, state: "to_check", pages: [] } } }), { status: 200 });
+    }));
+    try {
+      open(address({ itemId: ITEMS.notFound }), { readings });
+      await settle();
+      const basin = within(list()).getAllByRole("option").find((option) => option.textContent?.includes("Lavabo céramique")
+        && !option.textContent.includes("gardien"))!;
+      fireEvent.click(basin);
+      for (let round = 0; round < 3; round += 1) await settle();
+      expect(new URLSearchParams(window.location.search).get("poste")).toBe(ITEMS.basin);
+      const drawing = await screen.findByTestId("surbrillance-poste");
+      // Every element of the page in sight: the opening's aim at the first observation alone did not take the plan.
+      expect(within(drawing as unknown as HTMLElement).getAllByTestId("surbrillance-poste-element")).toHaveLength(3);
+      expect(screen.getByTestId("surbrillance-poste-annonce")).toHaveTextContent("3 éléments situés dans les pièces sur 3 comptés au total");
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+});

@@ -515,12 +515,13 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   // A box to bring once its page is shown and drawn: the caller turns the page, the plan brings it when it is there.
   // Asked for the document shown: another plan or reading shown meanwhile drops it.
   const sourceKey = source?.key ?? null;
-  const [awaited, setAwaited] = useState<{ source: string | null; page: number; box: PlanBox; options: PlanBringOptions } | null>(null);
+  // `asked`: when it was asked. A move or a bring made since (the member's, or a newer navigation) wins: it is dropped.
+  const [awaited, setAwaited] = useState<{ source: string | null; page: number; box: PlanBox; options: PlanBringOptions; asked: number } | null>(null);
   const bringOn = useCallback((onPage: number, box: PlanBox, options: PlanBringOptions = {}) =>
-    setAwaited({ source: sourceKey, page: onPage, box, options }), [sourceKey]);
+    setAwaited({ source: sourceKey, page: onPage, box, options, asked: performance.now() }), [sourceKey]);
   useEffect(() => {
     if (!awaited) return;
-    if (awaited.source !== sourceKey) {
+    if (awaited.source !== sourceKey || movedAt.current > awaited.asked) {
       setAwaited(null);
       return;
     }

@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // pdfjs is replaced by a one-page document; the count's scopes by what each case needs of them.
@@ -13,11 +14,20 @@ vi.mock("@/components/takeoff/count-marks/countMarksContext", async (original) =
   ...(await original<typeof import("@/components/takeoff/count-marks/countMarksContext")>()), useCountMarks: () => tools.marks }));
 vi.mock("@/components/takeoff/count-marks/CountSymbolSearch", () => ({ useCountSymbolSearch: () => tools.search }));
 vi.mock("@/components/takeoff/hand-measures/handMeasuresContext", () => ({ useHandMeasures: () => tools.hand }));
+// How often a mark's box is computed: once per read of the page's marks, never per step of a pan.
+const { boxes } = vi.hoisted(() => ({ boxes: { computed: 0 } }));
+vi.mock("@/lib/takeoff/count-marks-view", async (original) => {
+  const actual = await original<typeof import("@/lib/takeoff/count-marks-view")>();
+  return { ...actual, countMarkBringBox: (...args: Parameters<typeof actual.countMarkBringBox>) => {
+    boxes.computed += 1;
+    return actual.countMarkBringBox(...args);
+  } };
+});
 
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
 import { ItemDetailPlanFrame, useItemDetailPlan, type ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
-import { PosteHighlightLayer, PosteHighlightToggle } from "@/components/takeoff/item-detail/PosteHighlightLayer";
-import { WorkspaceToolbar } from "@/components/workspace";
+import { PosteHighlightLayer, PosteHighlightToggle, usePosteHighlightSelection } from "@/components/takeoff/item-detail/PosteHighlightLayer";
+import { WorkspaceRail, WorkspaceRailGroup, WorkspaceToolbar } from "@/components/workspace";
 
 // « Surbrillance du poste » on the plan's real frame: what the estimator can do and see. Fictional identifiers and sheet.
 const PROJECT = "11111111-1111-4111-8111-111111111111";
@@ -48,13 +58,19 @@ const ROOMS = [{ id: "m1", x: 0.2, y: 0.3, method: "tile_vision" }, { id: "m2", 
   { id: "m3", x: 0.6, y: 0.5 }];
 
 const onPage = vi.fn();
-function Plan({ posteKey = "poste-a", answerId = ANSWER_A, locatable = false }: { posteKey?: string; answerId?: string; locatable?: boolean }) {
-  const plan = useItemDetailPlan({ resolution: ready, page: 1, pagesOfInterest: [1, 2], emptyMessage: "Aucun plan.", onPage: () => undefined });
+/** The plan's hook, as the screen holds it: what a test asks of it directly. */
+const exposed: { plan: ReturnType<typeof useItemDetailPlan> | null } = { plan: null };
+function Plan({ posteKey = "poste-a", answerId = ANSWER_A, locatable = false, page = 1, rail = false }: { posteKey?: string; answerId?: string;
+  locatable?: boolean; page?: number; rail?: boolean }) {
+  const plan = useItemDetailPlan({ resolution: ready, page, pagesOfInterest: [1, 2], emptyMessage: "Aucun plan.", onPage: () => undefined });
+  const selection = usePosteHighlightSelection(posteKey);
+  useEffect(() => { exposed.plan = plan; });
   return (
     <div data-workspace="">
-      <WorkspaceToolbar label="Outils du plan"><PosteHighlightToggle /></WorkspaceToolbar>
+      {rail ? <WorkspaceRail label="Outils du plan"><WorkspaceRailGroup label="Outils"><PosteHighlightToggle rail /></WorkspaceRailGroup></WorkspaceRail>
+        : <WorkspaceToolbar label="Outils du plan"><PosteHighlightToggle /></WorkspaceToolbar>}
       <ItemDetailPlanFrame plan={plan} layer={(frame) => <>
-        <PosteHighlightLayer frame={frame} posteKey={posteKey} answerId={answerId} counted={9} symbolsEngaged={plan.symbolTool.engaged}
+        <PosteHighlightLayer frame={frame} selection={selection} posteKey={posteKey} answerId={answerId} counted={9} symbolsEngaged={plan.symbolTool.engaged}
           movedAt={plan.movedAt} aimAt={null} onPage={onPage} locate={{ projectId: PROJECT, locatable }} />
         <IdenticalSymbolsLayer frame={frame} projectId={PROJECT} />
       </>} />
@@ -69,9 +85,10 @@ const bar = () => screen.queryByRole("group", { name: "Surbrillance du poste" })
 const said = () => screen.getByTestId("surbrillance-poste-annonce");
 const rings = () => {
   const drawing = screen.queryByTestId("surbrillance-poste");
-  return drawing ? within(drawing as unknown as HTMLElement).queryAllByTestId("symbole-identique") : [];
+  return drawing ? within(drawing as unknown as HTMLElement).queryAllByTestId("surbrillance-poste-element") : [];
 };
-const sheet = () => screen.getByRole("img", { name: "Plan fictif R+1, page 1" }).parentElement!.style.transform;
+const sheet = (page = 1) => screen.getByRole("img", { name: `Plan fictif R+1, page ${page}` }).parentElement!.style.transform;
+const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0 };
 const toggle = () => screen.getByRole("button", { name: /Surbrillance du poste/ });
 
 beforeEach(() => {
@@ -214,5 +231,113 @@ describe("« Surbrillance du poste »", () => {
     expect(within(bar()!).getByRole("radio", { name: "Schéma" })).toBeChecked();
     fireEvent.click(within(bar()!).getByRole("radio", { name: "Pièces" }));
     expect(rings()).toHaveLength(3);
+  });
+  it("turns again to the page of the elements, and brings the plan there each time it is asked, the keyboard kept", async () => {
+    tools.marks = scope(ANSWER_A, [], { pages: [facts(1, 0), facts(2, 2)] });
+    const { rerender } = render(<Plan />);
+    await settle();
+    const goTo = within(bar()!).getByRole("button", { name: "Aller à la page 2" });
+    goTo.focus();
+    fireEvent.click(goTo);
+    expect(onPage).toHaveBeenCalledWith(2);
+    expect(toggle()).toHaveFocus();
+    tools.marks = scope(ANSWER_A, ROOMS.slice(0, 2), { page: 2, pages: [facts(1, 0), facts(2, 2)] });
+    rerender(<Plan page={2} />);
+    await settle();
+    expect(rings()).toHaveLength(2);
+    const brought = sheet(2);
+    // The member moves away, comes back to page 1, and asks for page 2 again: the plan is brought there again.
+    const img = screen.getByRole("img", { name: "Plan fictif R+1, page 2" });
+    fireEvent.pointerDown(img, { ...mouse, clientX: 500, clientY: 300 });
+    fireEvent.pointerMove(img, { ...mouse, clientX: 700, clientY: 500 });
+    fireEvent.pointerUp(img, { ...mouse, clientX: 700, clientY: 500 });
+    await settle();
+    expect(sheet(2)).not.toBe(brought);
+    tools.marks = scope(ANSWER_A, [], { pages: [facts(1, 0), facts(2, 2)] });
+    rerender(<Plan />);
+    await settle();
+    fireEvent.click(within(bar()!).getByRole("button", { name: "Aller à la page 2" }));
+    tools.marks = scope(ANSWER_A, ROOMS.slice(0, 2), { page: 2, pages: [facts(1, 0), facts(2, 2)] });
+    rerender(<Plan page={2} />);
+    await settle();
+    expect(sheet(2)).toBe(brought);
+  });
+
+  it("says nothing of a page outside the reading while the answer's summary is not known", async () => {
+    tools.marks = { ...scope(ANSWER_A, []), status: "outside", summary: null };
+    render(<Plan />);
+    await settle();
+    expect(bar()).toBeNull();
+    expect(said()).toHaveTextContent("");
+  });
+
+  it("keeps what it said while it gives way, and says it again only when what it shows changes", async () => {
+    const { rerender } = render(<Plan />);
+    await settle();
+    const region = said();
+    const changes: string[] = [];
+    new MutationObserver(() => changes.push(region.textContent ?? "")).observe(region, { childList: true, characterData: true, subtree: true });
+    tools.hand = { tool: "length", laid: 0, busy: false, setTool: () => undefined };
+    rerender(<Plan />);
+    tools.hand = null;
+    rerender(<Plan />);
+    // The same marks read again: nothing new to say.
+    tools.marks = scope(ANSWER_A, ROOMS);
+    rerender(<Plan />);
+    await settle();
+    expect(changes).toEqual([]);
+    expect(region).toHaveTextContent("3 éléments situés dans les pièces sur 9 comptés");
+  });
+
+  it("draws a page of 2,000 elements as rings alone, computing their boxes once, not at each step of a pan", async () => {
+    const many = Array.from({ length: 2_000 }, (_, index) => ({ id: `n${index}`, x: 0.05 + (index % 50) * 0.018, y: 0.05 + Math.floor(index / 50) * 0.022,
+      method: "tile_vision" }));
+    tools.marks = scope(ANSWER_A, many);
+    render(<Plan posteKey="poste-nombreux" />);
+    await settle();
+    const drawing = screen.getByTestId("surbrillance-poste");
+    expect(drawing).toHaveAttribute("data-crowded");
+    expect(drawing.querySelector("mask")).toBeNull();
+    expect(screen.queryByTestId("surbrillance-poste-couleur")).toBeNull();
+    const computed = boxes.computed;
+    const img = screen.getByRole("img", { name: "Plan fictif R+1, page 1" });
+    for (let step = 1; step <= 5; step += 1) {
+      await act(async () => { fireEvent.pointerDown(img, { ...mouse, clientX: 500, clientY: 300 }); });
+      await act(async () => { fireEvent.pointerMove(img, { ...mouse, clientX: 500 + step * 10, clientY: 300 }); });
+      await act(async () => { fireEvent.pointerUp(img, { ...mouse, clientX: 500 + step * 10, clientY: 300 }); });
+    }
+    expect(boxes.computed).toBe(computed);
+    expect(within(bar()!).getByText("2000 éléments situés dans les pièces sur 9 comptés")).toBeInTheDocument();
+  });
+  it("drops a bring asked for a page still drawing once the member moved the plan meanwhile", async () => {
+    tools.marks = { ...scope(ANSWER_A, []), status: "loading" };
+    let drawn: () => void = () => undefined;
+    getDocument.mockImplementation(() => ({
+      promise: Promise.resolve({ numPages: 2, getPage: () => Promise.resolve({
+        getViewport: ({ scale }: { scale: number }) => ({ width: A3.width * scale, height: A3.height * scale }),
+        render: () => ({ promise: new Promise<void>((resolve) => { drawn = resolve; }), cancel: () => undefined }),
+      }) }),
+      destroy: () => Promise.resolve(),
+    }));
+    render(<Plan posteKey="poste-attente" />);
+    await settle();
+    act(() => exposed.plan!.bringOn(1, { x0: 0.1, y0: 0.1, x1: 0.12, y1: 0.12 }));
+    const img = screen.getByRole("img", { name: "Plan fictif R+1, page 1" });
+    fireEvent.pointerDown(img, { ...mouse, clientX: 500, clientY: 300 });
+    fireEvent.pointerMove(img, { ...mouse, clientX: 560, clientY: 340 });
+    fireEvent.pointerUp(img, { ...mouse, clientX: 560, clientY: 340 });
+    await settle();
+    const moved = sheet();
+    await act(async () => { drawn(); });
+    await settle();
+    expect(sheet()).toBe(moved);
+  });
+  it("gives the keyboard back to the rail's toggle, named by its tooltip, when the bar closes it", async () => {
+    render(<Plan rail />);
+    await settle();
+    fireEvent.click(within(bar()!).getByRole("button", { name: "Fermer la surbrillance" }));
+    const railToggle = screen.getByRole("button", { name: "Surbrillance du poste" });
+    expect(railToggle).toHaveAttribute("aria-pressed", "false");
+    expect(railToggle).toHaveFocus();
   });
 });

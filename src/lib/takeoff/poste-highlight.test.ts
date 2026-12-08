@@ -43,6 +43,9 @@ describe("« Surbrillance du poste »: where an element was located", () => {
       announced: "8 éléments situés : 4 dans le schéma · 4 dans les pièces · 9 comptés" });
     expect(posteHighlightStatus({ label: 0, room: 7 }, 9).text).toBe("7 éléments situés dans les pièces sur 9 comptés");
     expect(posteHighlightStatus({ label: 1, room: 0 }, null).text).toBe("1 élément situé dans le schéma");
+    // An answer over several pages: its count is the whole's, said so beside the page's share.
+    expect(posteHighlightStatus({ label: 0, room: 3 }, 9, true).text).toBe("3 éléments situés dans les pièces sur 9 comptés au total");
+    expect(posteHighlightStatus({ label: 2, room: 3 }, 9, true).text).toBe("2 dans le schéma · 3 dans les pièces · 9 comptés au total");
   });
 });
 

@@ -151,20 +151,23 @@ export function posteHighlightOtherPages(pages: readonly TakeoffCountMarkPageFac
 
 const elements = (count: number) => (count === 1 ? "1 élément situé" : `${count} éléments situés`);
 
-const counts = (counted: number | null) => counted === null ? "" : ` sur ${counted} ${counted === 1 ? "compté" : "comptés"}`;
+/** « 9 comptés », and « au total » when the answer read several pages: the page's share is not mistaken for the whole. */
+const countedWords = (counted: number, overall: boolean) =>
+  `${counted} ${counted === 1 ? "compté" : "comptés"}${overall ? " au total" : ""}`;
 
 /**
  * What the bar says of the page shown, by where its elements were located: both groups there, « 4 dans le schéma · 4 dans
  * les pièces » (then « · 9 comptés » when the answer counted them); one group, « 7 éléments situés dans les pièces sur 9
- * comptés ». `announced`: what the live region reads, the total first.
+ * comptés ». `overall`: the answer read several pages, its count is said « au total ». `announced`: what the live region
+ * reads, the total first.
  */
-export function posteHighlightStatus(groups: { label: number; room: number }, counted: number | null) {
+export function posteHighlightStatus(groups: { label: number; room: number }, counted: number | null, overall = false) {
   const total = groups.label + groups.room;
   if (groups.label && groups.room) {
-    const text = `${groups.label} dans le schéma · ${groups.room} dans les pièces${counted === null ? "" : ` · ${counted} ${counted === 1 ? "compté" : "comptés"}`}`;
+    const text = `${groups.label} dans le schéma · ${groups.room} dans les pièces${counted === null ? "" : ` · ${countedWords(counted, overall)}`}`;
     return { text, announced: `${elements(total)} : ${text}` };
   }
-  const text = `${elements(total)} ${groups.label ? "dans le schéma" : "dans les pièces"}${counts(counted)}`;
+  const text = `${elements(total)} ${groups.label ? "dans le schéma" : "dans les pièces"}${counted === null ? "" : ` sur ${countedWords(counted, overall)}`}`;
   return { text, announced: text };
 }
 
