@@ -45,6 +45,9 @@
     "components.json",
     "config/architecture-budgets.json",
     "config/dependency-audit-policy.json",
+    "config/{agent-text-budgets,lint-baselines}.json",
+    "scripts/{check-conventions,ci-main-proof,ci-vitest-plan}.mjs",
+    "scripts/i18n/**",
     ".github/workflows/dependency-audit-alert.yml",
     "scripts/dependency-audit-alert.ts",
     "eslint.config.mjs",
@@ -56,7 +59,7 @@
     "e2e.offer.config.ts",
     "e2e/polish/**",
     "e2e/army/*.e2e.ts",
-    "e2e/army/{development,extended,local,performance,polish,takeoff}/**/*.ts",
+    "e2e/army/{development,exploration,extended,local,performance,polish,takeoff}/**/*.ts",
     "e2e/fixtures/{autosave-navigation,catalogue-offer,ui-polish}.tsx",
     "e2e/fixtures/sample.csv",
     "e2e/fixtures/.gitignore"
@@ -74,7 +77,6 @@
     "e2e/army/critical/auth.setup.e2e.ts",
     "scripts/run-tester-army*.{ts,mjs}",
     "scripts/tester-army/**",
-    "scripts/i18n/**",
     "scripts/next-build*.mjs",
     "scripts/validate-openapi.ts",
     "scripts/validate-openapi-runner.mjs",
@@ -608,7 +610,7 @@
         "src/app/dashboard/_actions/**",
         "src/app/dashboard/estimates/[versionId]/{diff,source-review}/**",
         "src/app/dashboard/estimates/{dashboard,templates}/**",
-        "src/app/dashboard/admin/{procurement-reset,rules,suggestion-learning,takeoff}/**",
+        "src/app/dashboard/admin/{catalogue-rights,procurement-reset,rules,suggestion-learning,takeoff}/**",
         "src/app/dashboard/{analytics,direction,indices,memberships,referentiel,sites,suppliers,tarifs,tenants}/**"
       ],
       "journeys": []
@@ -675,6 +677,7 @@
         "e2e/army/local/chatgpt-local-assistant.e2e.ts",
         "e2e/army/local/chatgpt-local-decisions.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-launch.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
@@ -862,6 +865,16 @@
       ]
     },
     {
+      "id": "notifications-page",
+      "note": "La page Notifications : TKW ouvre l'avis d'un métré depuis « Toutes les notifications » et le marque comme lu.",
+      "paths": [
+        "src/app/dashboard/notifications/**"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/worker-lifecycle.e2e.ts"
+      ]
+    },
+    {
       "id": "plan-dispatcher",
       "note": "Une analyse par plan (lot 3, migration A, TKPD01 et TKPD02) : une demande scellée en une unité par plan, lues une à la fois par le Mac (son créneau), chaque appel payant réservé puis réglé, un plan en échec seul, un avis et un courriel de la demande, l'arrêt du reste par un membre.",
       "paths": [
@@ -1041,6 +1054,7 @@
       ],
       "journeys": [
         "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-launch.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts"
@@ -1466,6 +1480,7 @@
         "e2e/army/local/chatgpt-local-assistant.e2e.ts",
         "e2e/army/local/chatgpt-local-decisions.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-launch.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
@@ -1784,6 +1799,7 @@
       "journeys": [
         "e2e/army/critical/document-upload-feedback.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
+        "e2e/army/local/chatgpt-local-intake-launch.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
         "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts"

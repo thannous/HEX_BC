@@ -300,11 +300,11 @@ jobs:
     timeout-minutes: 75
     strategy:
       fail-fast: false
-      # The account runs 20 jobs at once. A push campaign runs its seven shards
-      # together, with its development job: the critical suite no longer follows
-      # a push, so the campaigns of a push take fewer jobs than before
-      # (docs/testing/tester-army-ci.md, "Campagnes de main après un push").
-      max-parallel: ${{ github.event_name == 'push' && 7 || 20 }}
+      # The account runs 20 jobs at once. A push campaign runs its eight shards
+      # (suite full's maxShards) together, with its development job: the critical
+      # suite no longer follows a push, so the campaigns of a push take fewer jobs
+      # than before (docs/testing/tester-army-ci.md, "Campagnes de main après un push").
+      max-parallel: ${{ github.event_name == 'push' && 8 || 20 }}
       matrix:
         include: ${{ fromJSON(needs.army-full-plan.outputs.shards) }}
     env:
