@@ -21,6 +21,7 @@ import { resolveTakeoffReviewLink } from "@/lib/takeoff/review-link";
 import { readSentCountProofKey } from "@/lib/takeoff/sent-count-proof-server";
 import { AffaireTakeoffContent } from "../_components/AffaireTakeoffContent";
 import { notFoundOrRethrow } from "../_lib/not-found";
+import { isAffaireId } from "@/lib/affaires/affaire-route";
 
 type Props = {
   params: Promise<{ projectId: string }>;
@@ -32,6 +33,8 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
     params,
     getUserContext(),
   ]);
+  // A malformed id names no affaire: answered before any read, which the database would refuse (22P02).
+  if (!isAffaireId(projectId)) notFound();
 
   if (!tenantId) {
     notFound();

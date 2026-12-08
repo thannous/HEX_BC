@@ -42,7 +42,10 @@ export default function RootLayout({
     // The three faces' variables are declared on <html>, where the `:root` tokens of tokens.css that read them
     // (`--font-body-family`, `--font-mono-family`, `--font-display-family`) are computed. Declared lower down (on
     // <body>), a variable leaves the token that reads it invalid at :root, and the whole page inherits it invalid.
-    <html lang="fr" className={`${geist.variable} ${geistMono.variable} ${lora.variable}`}>
+    // Browser extensions write their own attributes on <html> before hydration (`__gcrremoteframetoken`, seen
+    // 2026-12-08): `suppressHydrationWarning` silences that mismatch for this element's attributes only, its
+    // children are still checked.
+    <html lang="fr" className={`${geist.variable} ${geistMono.variable} ${lora.variable}`} suppressHydrationWarning>
       <body className="antialiased">
         {process.env.NODE_ENV === "development" ? (
           <Script id="dev-safe-performance-measure" strategy="beforeInteractive">
