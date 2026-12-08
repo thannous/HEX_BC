@@ -76,11 +76,18 @@
 .takeoff-prep-choice-help { display: block; min-width: 0; font-size: var(--font-size-xs); color: var(--muted-foreground); }
 .takeoff-prep-measures { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); padding: 0 var(--space-4) var(--space-2) calc(var(--space-4) * 2); }
 
-/* The plan's scale: basis and scale tool on one line of 40px fields. */
-.takeoff-prep-scale { display: grid; gap: var(--space-2); min-width: 0; padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); outline: none; }
+/* The plan's scale: the basis with its one-line help, then its blocks (the sheets' ratios, the cote), each a heading
+   with its action on one row, a filet apart. */
+.takeoff-prep-scale { display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); outline: none; }
 .takeoff-prep-scale:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .takeoff-prep-scale > legend { padding-inline: var(--space-1); font-size: var(--font-size-sm); font-weight: 500; }
 .takeoff-prep-scale-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-4); }
+.takeoff-prep-scale-block { display: grid; gap: var(--space-2); min-width: 0; }
+.takeoff-prep-scale > :not(legend) ~ :is(.takeoff-prep-scale-block, details) { padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
+.takeoff-prep-scale-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+/* One row per sheet: the name gives way, the ratio field and the state keep their width. */
+.takeoff-sheet-scales tr > :is(th, td):nth-child(2) { padding-inline-start: var(--space-4); }
+.takeoff-sheet-scales input[type="number"] { font-variant-numeric: tabular-nums; }
 .takeoff-prep-field { display: grid; gap: var(--space-1); min-width: 0; max-width: 20rem; flex: 1 1 14rem; font-size: var(--font-size-sm); font-weight: 500; }
 
 /* The launch: the summary and its one ink button, then one muted line. */

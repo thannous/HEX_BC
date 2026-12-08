@@ -31,9 +31,9 @@ export function TakeoffScalePreview({ projectId, plans }: { projectId: string; p
     && (plan.pages.length === 0 || plan.pages.includes(page));
 
   return <details className="space-y-2 text-sm">
-    <summary className="min-h-11 cursor-pointer py-2 font-medium sm:min-h-0">Vérifier l’échelle sur une page</summary>
+    <summary className="min-h-11 cursor-pointer py-2 font-medium sm:pointer-fine:min-h-0">Vérifier l’échelle sur une page</summary>
     <div className="space-y-2">
-      <p className="takeoff-prep-note">Le résultat s’affiche dans l’aperçu. Les plans et pages retenus pour le métré restent sélectionnés.</p>
+      <p className="takeoff-prep-note">Un contrôle seulement : la préparation ne change pas.</p>
       <div className="takeoff-prep-scale-row">
         <label className="takeoff-prep-field"><span>Plan à vérifier</span>
           <NativeSelect value={plan.document_id} onChange={(event) => { setDocumentId(event.target.value); setPageInput(null); }}>

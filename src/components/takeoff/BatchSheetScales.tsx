@@ -1,13 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { getTakeoffPreparationSourcePreviewAction } from "@/app/dashboard/affaires/_actions/takeoff-preparation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { OneLine } from "@/components/ui/one-line";
+import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { inspectPlanPage, openPlanPdf } from "@/lib/takeoff/plan-pdf-client";
 import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { sheetScalesAppliedMessage } from "@/lib/takeoff/sheet-scales-message";
+import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 type Scale = NonNullable<TakeoffPreparationSource["sheet_scales"]>;
@@ -17,10 +20,43 @@ type Row = {
   page: number;
   hash: string;
   value: string;
+  /** The ratio read with cartouche and format agreeing: retained as « cartouche_format » only while kept as is. */
   auto: number | null;
+  /** The ratio already retained in the preparation for this sheet of this file. */
+  saved: number | null;
   multiple: boolean;
-  hints: number[];
+  candidates: number[];
 };
+type StateKey = "read" | "retained" | "check" | "blank" | "several";
+type State = { key: StateKey; label: string; sign: StateSignKind };
+
+const STATES = {
+  read: { key: "read", label: "Lue", sign: "validated" },
+  retained: { key: "retained", label: "Retenue", sign: "validated" },
+  check: { key: "check", label: "À vérifier", sign: "proposed" },
+  blank: { key: "blank", label: "À saisir", sign: "manual" },
+  several: { key: "several", label: "Plusieurs échelles", sign: "manual" },
+} as const satisfies Record<StateKey, State>;
+
+/**
+ * What a sheet's ratio asks of the estimator: read with cartouche and format agreeing (« Lue »), already retained
+ * (« Retenue »), proposed from a candidate or changed by hand (« À vérifier »), nothing read (« À saisir »), several
+ * local scales on the sheet.
+ */
+function stateOf(row: Row): State {
+  if (row.multiple) return STATES.several;
+  if (!row.value.trim()) return STATES.blank;
+  const value = Number(row.value);
+  if (row.auto !== null && value === row.auto) return STATES.read;
+  if (row.saved !== null && value === row.saved) return STATES.retained;
+  return STATES.check;
+}
+
+/**
+ * « Échelles des feuilles »: MergeOne reads the ratio of every active plan sheet; each comes back pre-filled (the
+ * ratio retained before, the one read, else the cartouche's first candidate), the estimator checks the column and
+ * retains it in one click.
+ */
 export function BatchSheetScales({
   projectId,
   sources,
@@ -30,6 +66,7 @@ export function BatchSheetScales({
   sources: TakeoffPreparationSource[];
   onApply(values: Map<string, Scale>): void;
 }) {
+  const id = useId();
   const [rows, setRows] = useState<Row[]>([]),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
@@ -63,17 +100,20 @@ export function BatchSheetScales({
             sheet.cleanup();
             const saved =
               source.sheet_scales?.sha256 === hash
-                ? source.sheet_scales.pages.find((p) => p.page === page)
+                ? (source.sheet_scales.pages.find((p) => p.page === page)?.denominator ?? null)
                 : null;
+            // A sheet with dimension texts leaves its ratio unverified; the cartouche's first ratio still saves typing.
+            const proposed = info.multiple ? null : (info.candidates[0] ?? null);
             results.push({
               id: source.document_id,
               name: source.document_name,
               page,
               hash,
               auto: info.denominator,
+              saved,
               multiple: info.multiple,
-              value: String(saved?.denominator ?? info.denominator ?? ""),
-              hints: info.candidates,
+              value: String(saved ?? info.denominator ?? proposed ?? ""),
+              candidates: info.candidates,
             });
           }
         } finally {
@@ -112,53 +152,109 @@ export function BatchSheetScales({
     }
     const retained = rows.length - blank - several;
     // Nothing retained changes nothing: the ratios retained before stay, and no sheet loses its confirmation.
-    if (retained > 0) onApply(values);
+    if (retained > 0) {
+      onApply(values);
+      setRows(rows.map((row) => (row.multiple || !row.value.trim() ? row : { ...row, saved: Number(row.value) })));
+    }
     setMessage(sheetScalesAppliedMessage(retained, blank, several));
     setWarning(retained === 0);
   }
+
+  const states = rows.map(stateOf);
+  const count = (key: StateKey) => states.filter((state) => state.key === key).length;
+  const summary = [
+    plural(rows.length, "feuille"),
+    count("read") ? plural(count("read"), "lue") : null,
+    count("retained") ? plural(count("retained"), "retenue") : null,
+    count("check") ? `${count("check")} à vérifier` : null,
+    count("blank") ? `${count("blank")} à saisir` : null,
+    count("several") ? `${count("several")} à plusieurs échelles` : null,
+  ].filter(Boolean).join(" · ");
+
   return (
-    <details className="space-y-2">
-      <summary>Échelles de toutes les feuilles</summary>
-      <Button size="sm" variant="outline" disabled={busy} onClick={() => void inspect()}>
-        {busy ? "Lecture des feuilles…" : "Lire les échelles du dossier"}
-      </Button>
+    <section aria-labelledby={`${id}-title`} className="takeoff-prep-scale-block">
+      <div className="takeoff-prep-scale-head">
+        <h4 id={`${id}-title`} className="text-sm font-semibold">Échelles des feuilles</h4>
+        <Button type="button" size="sm" variant="outline" className="pointer-coarse:h-11" disabled={busy} onClick={() => void inspect()}>
+          {busy ? "Lecture des feuilles…" : rows.length ? "Relire" : "Lire les échelles"}
+        </Button>
+      </div>
+      {rows.length === 0 && !busy && (
+        <p className="takeoff-prep-note">MergeOne lit l’échelle de chaque feuille ; vous vérifiez, puis retenez.</p>
+      )}
       {rows.length > 0 && (
         <>
-          <p>
-            {rows.filter((r) => r.auto).length} feuille(s) avec rapport et format concordants.{" "}
-            {rows.filter((r) => !r.auto).length} à examiner.
-          </p>
-          {rows.map((r, i) => (
-            <label className="block" key={r.id + "/" + r.page}>
-              {r.name} · page {r.page} ·{" "}
-              {r.multiple
-                ? "Plusieurs échelles locales"
-                : r.auto
-                  ? "Cartouche et format concordants"
-                  : "Rapport à confirmer"}{" "}
-              {r.hints.length > 0 && "(" + r.hints.map((s) => "1/" + s).join(", ") + ")"}
-              {!r.multiple && (
-                <Input
-                  type="number"
-                  step="any"
-                  min={0.01}
-                  max={100000}
-                  aria-label={"Dénominateur " + r.name + " page " + r.page}
-                  value={r.value}
-                  onChange={(e) =>
-                    setRows(rows.map((p, j) => (i === j ? { ...p, value: e.target.value } : p)))
-                  }
-                />
-              )}
-            </label>
-          ))}
-          <Button size="sm" onClick={apply}>
-            Retenir les échelles renseignées
-          </Button>
+          <p className="text-sm text-muted-foreground">{summary}</p>
+          <div className="takeoff-prep-table takeoff-sheet-scales">
+            <table className="register-table" aria-labelledby={`${id}-title`}>
+              <thead>
+                <tr>
+                  <th scope="col">Feuille</th>
+                  <th scope="col">Échelle</th>
+                  <th scope="col">État</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r, i) => {
+                  const state = states[i];
+                  const others = r.candidates.filter((candidate) => candidate !== Number(r.value));
+                  return (
+                    <tr key={r.id + "/" + r.page}>
+                      <th scope="row" className="takeoff-prep-name">
+                        <OneLine>{`${r.name} · p. ${r.page}`}</OneLine>
+                      </th>
+                      <td>
+                        {r.multiple ? (
+                          <span className="text-muted-foreground">—</span>
+                        ) : (
+                          <span className="flex items-center gap-1">
+                            <span aria-hidden="true">1/</span>
+                            <Input
+                              type="number"
+                              inputMode="decimal"
+                              step="any"
+                              min={0.01}
+                              max={100000}
+                              size="sm"
+                              className="w-24 px-2 pointer-coarse:h-11"
+                              aria-label={"Dénominateur " + r.name + " page " + r.page}
+                              value={r.value}
+                              onChange={(e) =>
+                                setRows(rows.map((p, j) => (i === j ? { ...p, value: e.target.value } : p)))
+                              }
+                            />
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <span className="takeoff-prep-state">
+                          <StateSign kind={state.sign} />
+                          <OneLine>
+                            {state.key === "check" && others.length
+                              ? `${state.label} · aussi ${others.map((s) => "1/" + s).join(", ")}`
+                              : state.label}
+                          </OneLine>
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div>
+            <Button type="button" size="sm" className="pointer-coarse:h-11" onClick={apply}>
+              Retenir les échelles
+            </Button>
+          </div>
         </>
       )}
       {/* Its own element per role: an alert mounted fresh is announced, a status turned alert would not be. */}
-      {message && <p key={warning ? "alert" : "status"} role={warning ? "alert" : "status"} className={cn(warning && "text-warning")}>{message}</p>}
-    </details>
+      {message && (
+        <p key={warning ? "alert" : "status"} role={warning ? "alert" : "status"} className={cn("text-sm", warning && "text-warning")}>
+          {message}
+        </p>
+      )}
+    </section>
   );
 }
