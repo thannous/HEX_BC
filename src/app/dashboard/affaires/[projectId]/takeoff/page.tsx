@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 
 import { AffaireQuantityReview } from "@/components/takeoff/AffaireQuantityReview";
-import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
 import { TakeoffEarlierAnalysisScreen } from "@/components/takeoff/TakeoffEarlierAnalysis";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
@@ -80,16 +79,17 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
       detail.kind === "detail" ? readSentCountProofKey(projectId, detail.address) : null,
     ]).catch(notFoundOrRethrow);
     return (
-      // The detail takes the height left under its trail, shown at every width.
-      <div className="flex h-full min-h-0 flex-col gap-4">
-        <Breadcrumbs items={[
-          { label: "Affaires", href: "/dashboard/affaires" },
-          { label: project.name, href: `/dashboard/affaires/${projectId}` },
-          { label: "Métrés", href: itemTableReturnHref(projectId, search, null) },
-          { label: "Détail du poste" },
-        ]} />
+      // The detail takes the whole height: a tool screen, its trail at the start of its top row (no line of its own over
+      // the plan, which would move it).
+      <div className="flex h-full min-h-0 flex-col">
         <Suspense>
-          <TakeoffItemDetailScreen projectId={projectId} viewerKey={`${tenantId}:${profile?.id ?? ""}`} sentCountProofKey={sentCountProofKey} />
+          <TakeoffItemDetailScreen projectId={projectId} viewerKey={`${tenantId}:${profile?.id ?? ""}`} sentCountProofKey={sentCountProofKey}
+            trail={[
+              { label: "Affaires", href: "/dashboard/affaires" },
+              { label: project.name, href: `/dashboard/affaires/${projectId}` },
+              { label: "Métrés", href: itemTableReturnHref(projectId, search, null) },
+              { label: "Détail du poste" },
+            ]} />
         </Suspense>
       </div>
     );

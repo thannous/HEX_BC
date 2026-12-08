@@ -18,6 +18,7 @@ import { forgetItemDetailOpener, readItemDetailOpener, rememberItemDetailOpener 
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
 import { AcceptMeasuredDialog, SetAsideDialog } from "@/components/takeoff/item-table/ItemTableGestureDialogs";
 import { isTakeoffReadRefusal } from "@/components/takeoff/useTakeoffRequestActivity";
+import type { BreadcrumbItem } from "@/components/layout/breadcrumbs";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -207,6 +208,8 @@ type Props = {
   analysis?: AnalysisReview;
   reviewNavigation?: { selectionKey: string; returnHref: string; resumeItemId: string | null } | null;
   sentCountProofKey?: string | null;
+  /** Where the page stands, shown at the start of the workspace's top row. */
+  trail?: BreadcrumbItem[];
 };
 
 export function TakeoffItemDetailScreen(props: Props) {
@@ -219,7 +222,7 @@ export function TakeoffItemDetailScreen(props: Props) {
   );
 }
 
-function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNavigation, reviewFindings, sentCountProofKey }: Props & { reviewFindings?: ReactNode }) {
+function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNavigation, reviewFindings, sentCountProofKey, trail }: Props & { reviewFindings?: ReactNode }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const initialItemId = analysis?.initial.page.lines[0]?.itemId;
@@ -485,7 +488,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       {/* A move inside replaces the address natively (history.replaceState), which the router's search parameters follow:
           no navigation, no server render per arrow. */}
       <TakeoffItemDetail viewerKey={viewerKey} projectId={projectId} address={detail.address} reader={reader} tableQuery={query} onBack={back}
-        backLabel={backLabel} onReviewItemShown={reviewNavigation ? rememberReviewItem : undefined}
+        backLabel={backLabel} trail={trail} onReviewItemShown={reviewNavigation ? rememberReviewItem : undefined}
         onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
         confirming={pending !== null || saving > 0} decisionNotice={notice}
         inlineEntry={active?.inline ? { key: active.key, panel: entryPanel } : undefined}

@@ -10,6 +10,7 @@ import type { ItemQuantityChoice } from "@/lib/takeoff/item-table";
 
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
+import type { BreadcrumbItem } from "@/components/layout/breadcrumbs";
 import { pagePosition, usePageStatus } from "@/components/shell/page-status";
 import { RevisionPanel } from "@/components/takeoff/contribution-revision/RevisionPanel";
 import { useContributionRevisions } from "@/components/takeoff/contribution-revision/useContributionRevisions";
@@ -33,7 +34,7 @@ import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
 import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
-import { ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailStrip } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
+import { ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailStrip, ItemDetailTrail } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
 import {
   ItemDetailPlanFrame,
@@ -132,6 +133,8 @@ type Props = {
   tableQuery: string;
   onBack: (href: string) => void;
   backLabel?: string;
+  /** Where the page stands: a compact trail at the start of the top row, which takes no line of its own over the plan. */
+  trail?: BreadcrumbItem[];
   onReviewItemShown?: (itemId: string) => void;
   onGesture?: (request: ItemDetailGestureRequest) => void;
   /** Called once the address was replaced in place, for a parent that does not follow the router's search parameters. */
@@ -219,7 +222,7 @@ function tableQueryForPlan(tableQuery: string, planKey: string) {
   return withItemTableParams(tableQuery, itemTableAddressParams({ scope: { kind: "plan", planKey }, offset: 0 }, ITEM_TABLE_PARAM_PREFIX));
 }
 
-function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, backLabel, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
+function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, backLabel, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
   refresh = null, onShown, confirming = false, inlineEntry, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, openNonFound = false, decisionNotice = null,
   onScopeApplied }: Props) {
   const version = refresh?.version ?? 0;
@@ -914,8 +917,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   </WorkspaceNote> : null}
                 </div>
               </div>}
-              top={showItem ? <ItemDetailPlanTabs line={line} choice={choice} planNames={planNames} shownName={view?.plan.name ?? null} plan={plan}
-                review={analysis ? { planKey: analysis.planKey, planName: analysis.planName } : null} onPlan={onPlan} /> : null}
+              top={trail || showItem ? <>
+                {trail ? <ItemDetailTrail items={trail} /> : null}
+                {showItem ? <ItemDetailPlanTabs line={line} choice={choice} planNames={planNames} shownName={view?.plan.name ?? null} plan={plan}
+                  review={analysis ? { planKey: analysis.planKey, planName: analysis.planName } : null} onPlan={onPlan} /> : null}
+              </> : null}
               topEnd={<ItemDetailStrip title={analysis ? "Revue du métré" : "Détail du poste"} onBack={back} backLabel={backLabel}
                 position={position && !hideItem ? position : null} action={analysis ? reviewAction : null}
                 reading={analysis ? [choice.kind === "reading" && choice.current ? choice.reading.location : null, formatItemDetailDate(analysis.at)]

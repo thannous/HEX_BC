@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ToolbarButton, ToolbarGroup, ToolbarLink } from "@ui-sdk/react/toolbar";
 import { ArrowLeft, Maximize2, Minus, Plus, Shapes } from "lucide-react";
 
@@ -9,6 +9,7 @@ import { CountMarksToolbarTools } from "@/components/takeoff/count-marks/CountMa
 import { CountSymbolSearchTools } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { HandMeasuresStrokeCard, HandMeasuresToolbarTools } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { Breadcrumbs, type BreadcrumbItem } from "@/components/layout/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { WorkspaceStrip, WorkspaceTabs, WorkspaceToolAction, WorkspaceToolbar, WorkspaceToolButton } from "@/components/workspace";
@@ -69,8 +70,39 @@ export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review,
 }
 
 /**
+ * Where the page stands, at the start of the top row before the plan's tabs: a floating pill like them, so the trail
+ * takes no line of its own over the plan (the plan keeps its height, nothing under the pointer moves) and leaves with
+ * the row's start in « Plan seul ». From 64rem it has only the room the row leaves (item-detail.module.css): when that
+ * room cuts the page's own name, its parents are already gone, and the trail steps aside rather than show a stub (the
+ * way back to the items stays in the strip). Under 40rem it is the way back to the closest parent.
+ */
+export function ItemDetailTrail({ items }: { items: BreadcrumbItem[] }) {
+  const room = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const element = room.current;
+    if (!element) return;
+    // Hidden by visibility, which keeps the layout: what is measured does not change with it.
+    const measure = () => {
+      const name = element.querySelector<HTMLElement>("[aria-current='page']");
+      setCut(name !== null && name.scrollWidth > name.clientWidth);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={room} className={styles.trailRoom} style={cut ? { visibility: "hidden" } : undefined}>
+      <Breadcrumbs items={items} className={cn(styles.floating, styles.trail)} />
+    </div>
+  );
+}
+
+/**
  * The strip at the top end: the way back to the items, the item's place in the list, the review's reading and its
- * send. The screen's heading is in it: the shell's header names the page from 64rem, so the heading is only read there.
+ * send. The screen's heading is in it, only read from 64rem, where the trail before the tabs names the page.
  */
 export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes", position, reading, action }: {
   title: string;

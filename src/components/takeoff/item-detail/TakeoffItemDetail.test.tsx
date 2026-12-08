@@ -262,6 +262,41 @@ describe("TakeoffItemDetail, the states of an item", () => {
     expect(fetches.filter((url) => url.includes("/vector-pages"))).toEqual([]);
   });
 
+  it("names where the page stands in the plan's top row, before its tabs, and leaves with them in « Plan seul »", async () => {
+    open(address({}), {}, undefined, null, { trail: [
+      { label: "Affaires", href: "/dashboard/affaires" }, { label: "Métrés", href: "/dashboard/affaires/p/takeoff" }, { label: "Détail du poste" },
+    ] });
+    await settle();
+    const trail = screen.getByRole("navigation", { name: "Fil d'Ariane" });
+    // The way back to the table (alone on a phone, as the last of the parents from 40rem).
+    expect(within(trail).getAllByRole("link", { name: "Métrés" }).map((link) => link.getAttribute("href")))
+      .toEqual(["/dashboard/affaires/p/takeoff", "/dashboard/affaires/p/takeoff"]);
+    expect(within(trail).getByText("Détail du poste")).toHaveAttribute("aria-current", "page");
+    // One row with the plan's tabs: the trail takes no line of its own above the plan.
+    const tabs = screen.getByRole("tablist", { name: "Plans du poste" });
+    expect(trail.closest("[data-workspace-slot]")).toBe(tabs.closest("[data-workspace-slot]"));
+    expect(trail.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Plan seul" }));
+    expect(screen.queryByRole("navigation", { name: "Fil d'Ariane" })).not.toBeInTheDocument();
+  });
+
+  it("steps the trail aside rather than show a stub when the room the tabs leave cuts the page's own name", async () => {
+    // The row has room for the tabs only: the page's name is drawn narrower than it is.
+    const cut = (element: HTMLElement, full: number) => element.getAttribute("aria-current") === "page" ? full : 0;
+    const widths = [
+      vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) { return cut(this, 120); }),
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return cut(this, 30); }),
+    ];
+    try {
+      open(address({}), {}, undefined, null, { trail: [{ label: "Métrés", href: "/dashboard/affaires/p/takeoff" }, { label: "Détail du poste" }] });
+      await settle();
+      expect(screen.queryByRole("navigation", { name: "Fil d'Ariane" })).not.toBeInTheDocument();
+      expect(screen.getByRole("tablist", { name: "Plans du poste" })).toBeVisible();
+    } finally {
+      widths.forEach((spy) => spy.mockRestore());
+    }
+  });
+
   it("opens an answer without a quantity with the pages searched and no point, on the first page searched", async () => {
     open(address({ itemId: ITEMS.notFound }));
     await settle();
