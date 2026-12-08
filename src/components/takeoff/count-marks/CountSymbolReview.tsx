@@ -98,6 +98,8 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
   // The candidate is centred again when the plan is laid anew (the frame resized as the controls of a newly drawn sheet
   // replace their loading state, a panel moved) or zoomed: the review's own zoom, which the plan shares.
   const placed = `${marks?.planFrame?.placement ?? ""}@${review?.zoom ?? ""}`;
+  // Read when the candidate would be centred, from the view as it is then: « Ajuster » gives the review its zoom in the
+  // same update as the fitted view, before the scope hears anything of the frame.
   const fittedByUser = marks?.planFrame?.fittedByUser;
   const canAdvance = ready && !id && !marks.loaded?.nextAfter && !marks.question && !marks.dialog && !saveBeforeNext;
   useEffect(() => {
@@ -111,7 +113,7 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
     const prior = positioned.current;
     if (!returning && prior?.id === id && prior.centre === centre && prior.placed === placed) return;
     positioned.current = { id, centre, placed };
-    if (!returning && prior?.id === id && fittedByUser) return;
+    if (!returning && prior?.id === id && fittedByUser?.()) return;
     if (returning || prior?.id !== id) select?.(id, { centre: false, announce: false });
     // The plan frame can resize when the controls for a newly drawn sheet replace their loading state.
     centre(proposal);

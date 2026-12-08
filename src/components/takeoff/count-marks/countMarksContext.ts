@@ -64,7 +64,8 @@ export type CountMarksPlanFrame = {
   /** Whether the sheet of this page is drawn (its render completed): a page is verified on its sheet only. */
   painted: boolean;
   drawing?: ItemDetailPageFrame["drawing"];
-  fittedByUser?: boolean;
+  /** Whether the member fitted the page (« Ajuster ») and has not moved it since: the view as it is now, as `visible`. */
+  fittedByUser: () => boolean;
 };
 
 export type CountMarksMode =

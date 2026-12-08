@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Profiler, useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,7 +15,11 @@ vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
 import { CountMarksLayer } from "@/components/takeoff/count-marks/CountMarksLayer";
 import { CountMarksScope, useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
-import { answer, double as marksDouble, mark, PROJECT, view } from "@/components/takeoff/count-marks/CountMarks.test-utils";
+import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
+import { ANSWER, answer, double as marksDouble, id, mark, PROJECT, summary, view } from "@/components/takeoff/count-marks/CountMarks.test-utils";
+import { CountSymbolReviewReader } from "@/components/takeoff/count-marks/CountSymbolReview";
+import { CountSymbolReviewProvider } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
+import { CountSymbolSearchScope } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresScope } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import { double as tracesDouble, page as tracesPage, target, trace } from "@/components/takeoff/hand-measures/HandMeasures.test-utils";
@@ -23,6 +27,8 @@ import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/Id
 import { ItemDetailPlanFrame, useItemDetailPlan, type ItemDetailPageFrame, type ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { PlanLayersOverlay } from "@/components/takeoff/plan-layers/PlanLayersOverlay";
 import { PlanLayersScope } from "@/components/takeoff/plan-layers/PlanLayersScope";
+import type { TakeoffCountMark } from "@/lib/takeoff/count-marks";
+import type { ItemDetailReading } from "@/lib/takeoff/item-detail";
 
 const ready = { state: "ready", view: {
   plan: { key: "plan-fictif", name: "Plan fictif R+1", planFileId: "f0000000-0000-4000-8000-000000000001", generation: null,
@@ -233,5 +239,88 @@ describe("the plan moved by bursts of events", () => {
     fireEvent.pointerUp(plan, { ...mouse, clientX: 560, clientY: 300 });
     // The detail gave a new object at each of these steps (`itemLabels={{}}`): the marks drawn are not made again for it.
     expect(labels).toBe(before);
+  });
+});
+
+// The guided review of a search by example, on the same plan: its candidates, and the sheet they were found on.
+const ITEM = "b0000000-0000-4000-8000-000000000009";
+const PLAN = "b1000000-0000-4000-8000-000000000001";
+const JOB = "f0000000-0000-4000-8000-000000000001";
+const candidate = (n: number, x: number): TakeoffCountMark => mark(n, { x, y: 0.5, box: null, proposals: [{ answerId: ANSWER,
+  method: "symbol_vector", methodVersion: "1", sourceKey: `symbole:${n}`, sourceRef: null, qualified: true, diameterMm: null, x, y: 0.5,
+  box: [x - 0.01, 0.49, x + 0.01, 0.51], state: "proposed", itemId: ITEM }] as never });
+const search = {
+  report: { example: { answerId: ANSWER, page: 7, box: { x0: 0.1, y0: 0.1, x1: 0.12, y1: 0.12 }, isEquipment: true }, exclusions: [],
+    elapsedMs: 1, omittedPlans: 0, plans: [{ answerId: ANSWER, planKey: PLAN, fileId: JOB, jobId: JOB, generation: null, planName: "Plan fictif",
+      revision: null, sha256: "0".repeat(64), pages: [{ page: 7, status: "vector", matches: 2 }] }] },
+  added: 2, answerIds: [ANSWER], stale: false, verifiedTotal: null,
+};
+const readings = [{ planKey: PLAN, sent: false, answer: { answerId: ANSWER, jobId: JOB, searchedPages: [2, 7], unreadablePages: [] } }] as
+  unknown as ItemDetailReading[];
+const reviewed = { state: "ready", view: { ...(ready as Extract<ItemDetailPlanResolution, { state: "ready" }>).view,
+  reading: { answer: { answerId: ANSWER } } } } as unknown as ItemDetailPlanResolution;
+
+function GuidedPlan() {
+  const plan = useItemDetailPlan({ resolution: reviewed, page: 7, pagesOfInterest: [2, 7], emptyMessage: "Aucun plan.", onPage: () => undefined,
+    insets: { top: 40, right: 200, bottom: 60, left: 100 } });
+  return (
+    <CountMarksScope projectId={PROJECT} answer={{ ...answer, scopePages: [7] }} page={7} itemLabels={{}} reader={marks.reader}>
+      <CountSymbolSearchScope projectId={PROJECT} itemId={ITEM} source={{ answerId: ANSWER, page: 7 }} readings={readings}
+        onSaved={() => undefined} onPage={() => undefined}>
+        <CountSymbolReviewReader className="">
+          <ItemDetailPlanFrame plan={plan} layer={(frame) => <CountMarksLayer frame={frame} />} />
+          <CountMarksPanel />
+          <button type="button" onClick={plan.zoomIn}>Zoom avant</button>
+          <button type="button" onClick={plan.fit}>Ajuster</button>
+        </CountSymbolReviewReader>
+      </CountSymbolSearchScope>
+    </CountMarksScope>
+  );
+}
+
+describe("the plan fitted during the guided review", () => {
+  it("stays fitted after « Ajuster »: the candidate, centred at each zoom until then, is not centred again", async () => {
+    window.sessionStorage.clear();
+    // The page the candidates were found on: the size their marks were recorded with.
+    getDocument.mockImplementation(() => ({
+      promise: Promise.resolve({ numPages: 9, getPage: () => Promise.resolve({
+        getViewport: ({ scale }: { scale: number }) => ({ width: 1000 * scale, height: 500 * scale }),
+        render: () => ({ promise: Promise.resolve(), cancel: () => undefined }),
+      }) }),
+      destroy: () => Promise.resolve(),
+    }));
+    marks = marksDouble(view([candidate(1, 0.3), candidate(2, 0.7)], { symbolSearch: search as never,
+      summary: summary({ proposed: 2, scopePages: 1 }) }));
+    render(<CountSymbolReviewProvider itemId={ITEM}><GuidedPlan /></CountSymbolReviewProvider>);
+    await settle();
+    await nextFrame();
+    await settle();
+    const fitted = { transform: sheetTransform(), width: sheetWidth() };
+    const guided = await screen.findByRole("region", { name: "Revue guidée des symboles" });
+    fireEvent.click(within(guided).getByRole("button", { name: "Revoir les candidats" }));
+    await settle();
+    // The review has its candidate once the sheet is drawn at the zoom shown, a moment after the last change (usePdfPage).
+    const candidateShown = () => waitFor(() => {
+      expect(screen.getByRole<HTMLCanvasElement>("img", { name: "Plan fictif R+1, page 7" }).width).toBe(Math.round(sheetWidth()));
+      expect(screen.getByTestId("symbol-review-current")).toHaveAttribute("data-mark", id(1));
+    });
+    await candidateShown();
+    // The candidate, left of the page's middle, is brought to the middle of what the panels leave; so it is at each zoom.
+    const middle = () => {
+      const [, x] = /translate\(([^,]+)px, ([^)]+)px\)/.exec(sheetTransform())!.map(Number);
+      return x! + 0.3 * sheetWidth();
+    };
+    expect(middle()).toBeCloseTo(450, 0);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Zoom avant" })); });
+    await candidateShown();
+    expect(sheetWidth() / fitted.width).toBeCloseTo(1.25, 2);
+    expect(middle()).toBeCloseTo(450, 0);
+    // « Ajuster » gives the review the zoom of the fitted page in the same update as the view: the page stays where the
+    // member put it.
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Ajuster" })); });
+    await nextFrame();
+    await candidateShown();
+    expect(sheetWidth()).toBeCloseTo(fitted.width, 1);
+    expect(sheetTransform()).toBe(fitted.transform);
   });
 });
