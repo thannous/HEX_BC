@@ -273,18 +273,22 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   }, [read, attempt]);
 
   /**
-   * The command lost to the network let go with what it was for (another point laid, the stroke or the zone cancelled,
-   * another tool): its « Réessayer » goes with it (a take's « Annuler » for what it wrote stays), and the page is read
-   * again, which shows the tracé if it was written after all.
+   * The command lost to the network let go with the gesture it was for, and only it (`kinds`): the stroke changed,
+   * cancelled or left with its tool, the zone cancelled, replaced or left, the take whose selection is let go; a removal,
+   * a restoring or a scale keeps its own. Its « Réessayer » goes with it (a take's « Annuler » for what it wrote stays).
+   * Where nothing of it is left on the screen, the page is read again, which shows the tracé if it was written after
+   * all. Not under a stroke still drawn (`readAgain` false): the same stroke finished later is then answered « stale »
+   * and recognised as written, never added a second time at a revision read meanwhile.
    */
   const failedRef = useRef(failed);
   failedRef.current = failed;
-  const abandonFailed = useCallback(() => {
-    if (!failedRef.current) return;
+  const abandonFailed = useCallback((kinds: readonly After["kind"][], readAgain = true) => {
+    const held = failedRef.current;
+    if (!held || !kinds.includes(held.after.kind)) return;
     failedRef.current = null;
     setFailed(null);
     setNotice((current) => (!current?.retry ? current : current.undo?.length ? { ...current, retry: false } : null));
-    void read();
+    if (readAgain) void read();
   }, [read]);
 
   const itemId = target?.itemId ?? "";
@@ -389,8 +393,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     if (next !== "trace") setDraft({ page, points: [] });
     if (next !== "fill") setFill(null);
     // The stroke or the zone left with its tool: its command lost to the network is not sent again from another one.
-    const lost = failedRef.current?.after.kind;
-    if ((lost === "trace" && next !== "trace") || (lost === "fill" && next !== "fill")) abandonFailed();
+    abandonFailed([...(next !== "trace" ? ["trace" as const] : []), ...(next !== "fill" ? ["fill" as const] : [])]);
     if (next !== null) setScaleDraft({ page, from: null, to: null });
     // A tool started: what the last command said goes, unless it still offers to act on it (« Annuler », « Rétablir »,
     // « Réessayer »), as a notice of the stroke goes once the stroke changes.
@@ -512,7 +515,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       if (after.kind === "take") return true;
       const next = await read();
       // A tracé saved without a value (its page has no usable scale): said on the card, the page's scale offered beside.
-      const added = after.kind === "trace" ? command.gestures[0] : null;
+      const added = after.kind === "trace" || after.kind === "fill" ? command.gestures[0] : null;
       // Read again, its value as the reader gives it; the read lost or dropped, as this screen derives it (endTake does
       // the same), so the tracé saved without a value is never left unsaid.
       const value = added?.type !== "add" ? null : next ? next.pages.find((entry) => entry.page === command.page.page)?.traces
@@ -536,7 +539,17 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       // Nothing is known of what happened: the very same command may be sent again. Held for the page it was sent on.
       lastRefusal.current = SAY.network;
       if (!here()) return false;
-      setFailed({ command, after });
+      // The stroke or the zone it would save left meanwhile with its tool: no « Réessayer » to send it from another one;
+      // the page read again shows whether it was written.
+      if ((after.kind === "trace" || after.kind === "fill") && toolRef.current !== after.kind) {
+        setNotice({ text: SAY.network, tone: "danger" });
+        void read();
+        return false;
+      }
+      // Held at once: what follows before the screen draws again (a take's end) reads it.
+      const held = { command, after };
+      failedRef.current = held;
+      setFailed(held);
       setNotice({ text: SAY.network, tone: "danger", retry: true });
       return false;
     } finally {
@@ -591,7 +604,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       : [uiFill(uiText("Prise arrêtée : {taken} parcours pris sur {count} · {total} ; le reste n’est pas mesuré."),
         { taken: ids.length, count: record.adds.length, total }), stoppedBy ? uiText(stoppedBy) : null].filter(Boolean).join(" ");
     // A batch lost to the network is held (run): « Réessayer » sends it again beside « Annuler » for what was written.
-    setNotice({ text, tone: complete ? "success" : "danger", undo: ids, ...(stoppedBy === SAY.network ? { retry: true } : {}),
+    // « Réessayer » only while the batch lost is still held (Escape may have let it go while the page was read again).
+    const held = failedRef.current?.after.kind === "take" && failedRef.current.after.take === record;
+    setNotice({ text, tone: complete ? "success" : "danger", undo: ids, ...(stoppedBy === SAY.network && held ? { retry: true } : {}),
       // Runs taken without a value: the page's scale is offered beside what was added.
       ...(sum && "refused" in sum ? { scale: true } : {}) });
     setAnnouncement(text);
@@ -698,14 +713,15 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         // The zone the drawing closes round the tap, on the page as shown (strokes read at another size are refused).
         // Shown, never saved here: what a leak through an open door took is seen on the plan before « Enregistrer la zone ».
         const found = drawnSurfaceAt(point, shownFrame.size, pageStrokes.index.strokes);
-        abandonFailed();
+        abandonFailed(["fill"]);
         if (!found.ok) {
           setFill(null);
           setNotice({ text: found.reason, tone: "warning", manual: true });
           setAnnouncement(found.reason);
           return;
         }
-        setNotice(null);
+        // What the last command said goes, unless it still offers to act on it (another gesture's « Réessayer », an undo).
+        setNotice((current) => (current?.undo?.length || current?.restore || current?.retry ? current : null));
         setFill({ page, points: found.shape.points });
         const value = valueOf(found.shape.points, "surface");
         setAnnouncement([SAY.fillFound, value ? "refused" in value ? uiText("Sans échelle") : formatPlanTraceValue(value) : SAY.fillValueLater,
@@ -756,7 +772,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       setAnnouncement(HAND_MEASURE_WORDS[measure].tooFewPoints);
     }
     if (does !== "lay") return;
-    abandonFailed();
+    abandonFailed(["trace"], false);
     setNotice(strokeChanged);
     setDraft((current) => ({ page, points: [...(current.page === page ? current.points : []), at] }));
     setAnnouncement(uiText("Point posé."));
@@ -777,14 +793,16 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     }
   }, [act, page, pageStrokes, tool, waiting]);
 
-  // The page's strokes found unreadable while « Remplir une zone » is on (or comes back on after the scale): it goes off,
-  // as it would not have come on, and why is said with « Tracer une surface » offered.
+  // The page's strokes found unreadable while « Remplir une zone » is on, or asked before the scale: it goes off, or is
+  // no longer asked, as it would not have come on; why is said, with « Tracer une surface » offered.
   useEffect(() => {
-    if (tool !== "fill" || !fillRefusal) return;
-    applyTool(null);
+    if (!fillRefusal || (tool !== "fill" && scaleFirst !== "fill")) return;
+    if (tool === "fill") applyTool(null);
+    // Asked before the scale: no longer asked, the scale left to be posed on its own.
+    else setScaleFirst(null);
     setNotice({ text: fillRefusal, tone: "warning", manual: true });
     setAnnouncement(fillRefusal);
-  }, [applyTool, fillRefusal, tool]);
+  }, [applyTool, fillRefusal, scaleFirst, tool]);
 
   /** A change asked while a command is saved is not made: said, never dropped (the stroke being saved stays as sent). */
   const sayBusy = useCallback(() => {
@@ -803,7 +821,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     }
     // A zone found is no stroke: no point to take back (Escape or « Annuler » lets it go).
     if (tool === "fill") return;
-    abandonFailed();
+    abandonFailed(["trace"], false);
     setNotice(strokeChanged);
     setDraft((current) => ({ page, points: current.page === page ? current.points.slice(0, -1) : [] }));
     setAnnouncement(uiText("Dernier point annulé."));
@@ -817,7 +835,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setDraft({ page, points: [] });
     setFill(null);
     setScaleDraft({ page, from: null, to: null });
-    abandonFailed();
+    const on = toolRef.current;
+    abandonFailed(on === "fill" ? ["fill"] : on === "follow" ? ["take"] : on === "trace" ? ["trace"] : []);
     setNotice(strokeChanged);
     followTool.clear();
     setAnnouncement(uiText(toolRef.current === "fill" ? "Zone annulée." : "Tracé annulé."));
@@ -1017,7 +1036,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       refusal: fillRefusal, confirm: confirmFill,
       clear: () => {
         setFill(null);
-        if (failed?.after.kind === "fill") abandonFailed();
+        abandonFailed(["fill"]);
       },
     },
     scaleFirst, declineScale,

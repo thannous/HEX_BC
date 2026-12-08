@@ -107,8 +107,8 @@ les traits vectoriels de la page dessinent autour du point touché.
 - Sur une page dont les traits ne se lisent pas (trop chargée, sans trait),
   l'outil est grisé, la raison dans son infobulle, « Mesurer à la main » et
   « Obtenir la quantité » ; par Z, la carte la dit et propose « Tracer une
-  surface ». Cela se sait une fois la page lue ; allumé, l'outil s'éteint en le
-  disant.
+  surface ». Cela se sait une fois la page lue ; allumé ou demandé avant
+  l'échelle, l'outil s'éteint en le disant.
 - Sur une page encore sans tracé, l'aperçu dit « surface lue à l'enregistrement »
   au lieu d'une valeur (« L'échelle ») ; « Poser l'échelle d'abord » reste offert.
 - Une zone annulée après une coupure réseau emporte son « Réessayer » ; la page

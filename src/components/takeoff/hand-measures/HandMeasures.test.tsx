@@ -630,8 +630,16 @@ describe("an answer lost", () => {
     fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
     expect(await screen.findByText("Le tracé n’a pas pu être enregistré : vérifiez la connexion, puis réessayez.")).toBeInTheDocument();
     state.answer = null;
-    // The member takes the last point back and lays it again: a new command, on the revision seen before.
+    // The member takes the last point back and lays it again: a new command, on the revision seen before. The page is
+    // not read again under the stroke still drawn (its dead « Réessayer » goes), so however long the member takes, the
+    // same stroke ends « stale » and is recognised, never added again at a revision read meanwhile.
+    const reads = state.reads;
     fireEvent.click(within(card()).getByRole("button", { name: "Annuler le dernier point" }));
+    expect(screen.queryByRole("button", { name: "Réessayer" })).not.toBeInTheDocument();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(state.reads).toBe(reads);
     tap(300, 100, "mouse");
     fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
     await waitFor(() => expect(state.commands).toHaveLength(2));

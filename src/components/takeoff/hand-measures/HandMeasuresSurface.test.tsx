@@ -753,9 +753,10 @@ describe("filling a zone", () => {
     expect(zone()).not.toBeInTheDocument();
   });
 
-  it("lets a zone lost to the network go with its « Réessayer », reads the page again, and sends nothing from another tool", async () => {
-    const { state, client } = double({ pages: [page()] });
-    state.answer = async () => {
+  it("lets a zone lost to the network go with its « Réessayer »: the page read again shows it was written, and it is not saved twice", async () => {
+    const { state, client, apply } = double({ pages: [page()] });
+    state.answer = async (command) => {
+      await apply(command);
       throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
     };
     mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
@@ -763,21 +764,64 @@ describe("filling a zone", () => {
     tap(600, 150);
     fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
     expect(await screen.findByText(SAY.network)).toBeInTheDocument();
-    // « Annuler »: the zone and its « Réessayer » go, and the page is read again (it shows the zone had it been written).
-    const reads = state.reads;
+    // « Annuler »: the zone and its « Réessayer » go, and the page is read again: the zone was written after all.
+    state.answer = null;
     fireEvent.click(within(card()).getByRole("button", { name: "Annuler" }));
     expect(zone()).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Réessayer" })).not.toBeInTheDocument();
-    await waitFor(() => expect(state.reads).toBe(reads + 1));
-    // Found and lost again, then another tool: its « Réessayer » goes too; the stroke started there is a new one.
+    await waitFor(() => expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1));
+    // The same room again is the zone the poste has: not saved a second time.
+    tap(600, 150);
+    expect(card()).toHaveTextContent(SAY.fillTaken);
+    expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled();
+    expect(state.commands).toHaveLength(1);
+    expect(state.pages[0]!.traces).toHaveLength(1);
+  });
+
+  it("holds no « Réessayer » for a zone whose answer is lost after the member left it for another tool, and reads the page again", async () => {
+    const { state, client } = double({ pages: [page()] });
+    let fail: (() => void) | null = null;
+    state.answer = () => new Promise((_, reject) => {
+      fail = () => reject(new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null));
+    });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
     tap(600, 150);
     fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
-    expect(await screen.findByText(SAY.network)).toBeInTheDocument();
+    await waitFor(() => expect(fail).not.toBeNull());
     fireEvent.click(toolbar().getByRole("button", { name: "Tracer une surface" }));
+    const reads = state.reads;
+    await act(async () => fail!());
+    expect(await screen.findByText(SAY.network)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Réessayer" })).not.toBeInTheDocument();
-    await waitFor(() => expect(state.reads).toBe(reads + 2));
-    expect(state.commands).toHaveLength(2);
-    expect(state.commands[1]!.intent_key).not.toBe(state.commands[0]!.intent_key);
+    await waitFor(() => expect(state.reads).toBe(reads + 1));
+    // The outline traced now is its own stroke: nothing of the zone is sent from it.
+    corners([[100, 300], [300, 300], [300, 400]]);
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    await waitFor(() => expect(state.commands).toHaveLength(2));
+    expect(state.commands[1]!.gestures[0]).toMatchObject({ kind: "surface", origin: "hand" });
+  });
+
+  it("keeps another gesture's « Réessayer » while a zone is found: a removal lost to the network is sent again as it was", async () => {
+    const other = trace(2, [at(100, 300), at(300, 300), at(300, 400)], { kind: "surface" });
+    const { state, client, apply } = double({ pages: [page({ traces: [other] })] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    fireEvent.click(await screen.findByTestId("mesures-main-cible"));
+    fireEvent.click(within(screen.getByRole("group", { name: "Tracé 1 sélectionné" })).getByRole("button", { name: "Retirer" }));
+    state.answer = async () => {
+      throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+    };
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
+    expect(await screen.findByText(SAY.network)).toBeInTheDocument();
+    await startFill();
+    tap(600, 150);
+    expect(zone()).toBeInTheDocument();
+    state.answer = apply;
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Réessayer" })));
+    await waitFor(() => expect(state.commands).toHaveLength(2));
+    expect(state.commands[1]).toEqual(state.commands[0]);
+    expect(state.commands[1]!.gestures).toEqual([{ type: "remove", id: other.id }]);
+    await waitFor(() => expect(state.pages[0]!.traces).toHaveLength(0));
   });
 
   it("does not take a length of the same points for the zone saved when its command comes back stale", async () => {
@@ -904,6 +948,20 @@ describe("« Remplir une zone » where it cannot serve", () => {
     expect(offered).toHaveAccessibleDescription(reason);
     expect(within(start).getByRole("button", { name: "Tracer une surface" })).not.toHaveAttribute("aria-disabled");
     expect(state.commands).toEqual([]);
+  });
+
+  it("is no longer asked once the page is found unreadable while its scale is posed first: the scale is posed on its own", async () => {
+    const reason = "Ce plan est trop chargé pour lire ses traits : tracez la surface à la main.";
+    const dense = { status: "too_dense", refusal: "Ce plan est trop chargé pour suivre ses traits d’un clic : tracez par-dessus.", limit: 10 };
+    mount(double({ pages: [page({ scale: null })] }).client, { target: surfaceTarget, frame: frame({}, dense as DrawnStrokesReading) });
+    fireEvent.click(await toolbar().findByRole("button", { name: "Remplir une zone" }));
+    await waitFor(() => expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent(reason));
+    expect(announced()).toHaveTextContent(reason);
+    expect(within(card()).queryByRole("button", { name: "Remplir sans échelle" })).not.toBeInTheDocument();
+    expect(card()).toHaveTextContent(SAY.scaleHelp);
+    const fill = await waitFor(() => toolbar().getByRole("button", { name: `Remplir une zone · ${reason}` }));
+    expect(fill).toHaveAttribute("aria-pressed", "false");
+    expect(fill).toHaveAttribute("aria-disabled", "true");
   });
 
   it("is not offered to a member who may only read, nor on a poste in metres", async () => {
