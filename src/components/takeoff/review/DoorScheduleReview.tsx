@@ -8,9 +8,9 @@ import { RegisterTableScroll } from "@/components/ui/register-card";
 import { Textarea } from "@/components/ui/textarea";
 import { downloadBlob } from "@/lib/browser-download";
 import {
-  DOOR_TABLE_FILE_ACCEPT, doorReconciliationCsv, doorTableMatrix, doorTableText, readDoorScheduleRows, readDoorTableFile,
-  readHardwareSetRows, reconcileDoorSchedule, type DoorMarkLine, type DoorScheduleReconciliation, type DoorTableIssue,
-  type DoorTableKind,
+  DOOR_TABLE_FILE_ACCEPT, DOOR_TABLE_MAX_ROWS, doorReconciliationCsv, doorTableIssuePlace, doorTableMatrix, doorTableText,
+  readDoorScheduleRows, readDoorTableFile, readHardwareSetRows, reconcileDoorSchedule, type DoorMarkLine,
+  type DoorScheduleReconciliation, type DoorTableFile, type DoorTableIssue, type DoorTableKind,
 } from "@/lib/takeoff/door-schedule-import";
 
 const TABLES = {
@@ -18,49 +18,55 @@ const TABLES = {
     label: "Nomenclature des portes",
     hint: "Repère, nombre de vantaux et ensemble de quincaillerie. Une colonne de quantité est contrôlée si elle existe.",
     order: "repère, vantaux, ensemble, quantité",
+    name: "Nomenclature",
   },
   hardware: {
     label: "Ensembles de quincaillerie",
-    hint: "Ensemble, article, quantité par ouverture et quantité par vantail.",
+    hint: "Ensemble, article, référence facultative, quantité par ouverture et quantité par vantail.",
     order: "ensemble, article, par ouverture, par vantail",
+    name: "Ensembles",
   },
 } as const;
 const KINDS = ["schedule", "hardware"] as const;
-/** Lines named in an error before the count of the others. */
-const SHOWN_ISSUES = 3;
 const LISTED_ISSUES = 100;
+/** Where a line typed or pasted in a field comes from, as the summary names it. */
+const TYPED = "saisie à la main";
 
 type ImportNote =
   | { file: string; refusal: string; issues: DoorTableIssue[] }
-  | { file: string; sheet: string | null; kept: number; headerRow: number | null; issues: DoorTableIssue[] };
+  | ({ file: string; text: string } & Pick<DoorTableFile, "sources" | "skipped"> & { issues: DoorTableIssue[] });
 type Opening = { reference: string; tag: string };
 type Outcome = { error: string } | { result: DoorScheduleReconciliation; openingsByMark: Opening[]; hasHardware: boolean };
 /** A click asks for the reconciliation; an import offers it as soon as the door schedule is there. */
 type Request = "click" | "import" | null;
 
-function issuesText(table: string, issues: readonly DoorTableIssue[]) {
-  const named = issues.slice(0, SHOWN_ISSUES).map((issue) => `${table}, ligne ${issue.row} · ${issue.message}`);
-  const others = issues.length - named.length;
-  return named.join(" ; ") + (others > 0 ? ` ; et ${others} autre(s) ligne(s) à corriger.` : ".");
-}
+const issueText = (issue: DoorTableIssue) => `${issue.key ? `${issue.key} · ` : ""}${issue.message}`;
+/** The lines an import left out still count while its text stands as imported; once edited, the field speaks for itself. */
+const importedIssues = (note: ImportNote | undefined, text: string) =>
+  note && "text" in note && note.text === text ? note.issues : [];
 
 function reconcileTexts(tags: string, marks: readonly string[], references: readonly string[] | undefined,
-  schedule: string, sets: string, request: Exclude<Request, null>): Outcome | null {
-  if (!schedule.trim()) return request === "import" ? null : { error: "Importez ou saisissez la nomenclature des portes." };
-  const scheduleCells = doorTableMatrix(schedule);
+  texts: Record<DoorTableKind, string>, notes: Partial<Record<DoorTableKind, ImportNote>>,
+  request: Exclude<Request, null>): Outcome | null {
+  if (!texts.schedule.trim()) {
+    return request === "import" ? null : { error: "Importez ou saisissez la nomenclature des portes." };
+  }
+  // One heading line more than an import may hold: the field writes it above the lines it imports.
+  const scheduleCells = doorTableMatrix(texts.schedule, DOOR_TABLE_MAX_ROWS + 1);
   if ("refusal" in scheduleCells) return { error: `Nomenclature · ${scheduleCells.refusal}` };
-  const doors = readDoorScheduleRows(scheduleCells.matrix);
-  if (doors.issues.length) return { error: issuesText("Nomenclature", doors.issues) };
-  const setCells = doorTableMatrix(sets);
+  const setCells = doorTableMatrix(texts.hardware, DOOR_TABLE_MAX_ROWS + 1);
   if ("refusal" in setCells) return { error: `Ensembles · ${setCells.refusal}` };
-  const hardware = readHardwareSetRows(setCells.matrix);
-  if (hardware.issues.length) return { error: issuesText("Ensembles", hardware.issues) };
   const openings = tags.split(/\r?\n/).map((tag) => tag.trim()).filter(Boolean);
   if (openings.length !== marks.length) return { error: "Chaque ouverture vérifiée attend exactement un repère de nomenclature." };
   if (!openings.length) return { error: "Identifiez les ouvertures dessinées." };
+  const doors = readDoorScheduleRows(scheduleCells.matrix, 1, undefined, TYPED);
+  const hardware = readHardwareSetRows(setCells.matrix, 1, undefined, TYPED);
   const openingsByMark = openings.map((tag, i) => ({ reference: references?.[i] ?? String(i + 1), tag }));
   return {
-    result: reconcileDoorSchedule(openingsByMark, doors.entries, hardware.entries),
+    result: reconcileDoorSchedule(openingsByMark, doors.entries, hardware.entries, {
+      schedule: [...importedIssues(notes.schedule, texts.schedule), ...doors.issues],
+      hardware: [...importedIssues(notes.hardware, texts.hardware), ...hardware.issues],
+    }),
     openingsByMark,
     hasHardware: hardware.entries.length > 0,
   };
@@ -82,19 +88,27 @@ export function DoorScheduleReview({
     [request, setRequest] = useState<Request>(null),
     [notes, setNotes] = useState<Partial<Record<DoorTableKind, ImportNote>>>({}),
     [reading, setReading] = useState<Partial<Record<DoorTableKind, boolean>>>({});
-  // The last file picked for each table: a slower read of an earlier file never replaces it.
+  // The last file picked for each table: a slower read of an earlier file, or one overtaken by typing, is dropped.
   const reads = useRef({ schedule: 0, hardware: 0 });
+  const texts = useMemo(() => ({ schedule, hardware: sets }), [schedule, sets]);
+  const setText = { schedule: setSchedule, hardware: setSets };
   const outcome = useMemo(
-    () => (request ? reconcileTexts(tags, marks, references, schedule, sets, request) : null),
-    [request, tags, marks, references, schedule, sets],
+    () => (request ? reconcileTexts(tags, marks, references, texts, notes, request) : null),
+    [request, tags, marks, references, texts, notes],
   );
-  function update(set: (value: string) => void, value: string) {
-    set(value);
+  function edit(kind: DoorTableKind | "tags", value: string) {
+    if (kind === "tags") setTags(value);
+    else {
+      setText[kind](value);
+      reads.current[kind] += 1;
+      setReading((current) => ({ ...current, [kind]: false }));
+    }
     setRequest(null);
   }
   async function importFile(kind: DoorTableKind, file: File) {
     const token = ++reads.current[kind];
     setReading((current) => ({ ...current, [kind]: true }));
+    setRequest(null);
     const read = await readDoorTableFile(file, kind).catch(() => ({ refusal: "Le fichier n’a pas pu être lu." }));
     if (token !== reads.current[kind]) return;
     setReading((current) => ({ ...current, [kind]: false }));
@@ -104,21 +118,21 @@ export function DoorScheduleReview({
       setNotes((current) => ({ ...current, [kind]: note }));
       return;
     }
-    (kind === "schedule" ? setSchedule : setSets)(doorTableText(read));
+    const text = doorTableText(read);
+    setText[kind](text);
     setNotes((current) => ({
       ...current,
-      [kind]: { file: file.name, sheet: read.sheet, kept: read.reading.entries.length, headerRow: read.reading.headerRow,
-        issues: read.reading.issues },
+      [kind]: { file: file.name, text, sources: read.sources, skipped: read.skipped, issues: read.reading.issues },
     }));
     setRequest("import");
   }
   return (
-    <section className="space-y-3" aria-label="Portes et quincaillerie">
+    <section className="space-y-4" aria-label="Portes et quincaillerie">
       <label className="block">
         Repère de chaque ouverture dessinée · un par ligne
-        <Textarea value={tags} onChange={(e) => update(setTags, e.target.value)} />
+        <Textarea value={tags} onChange={(e) => edit("tags", e.target.value)} />
       </label>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         {KINDS.map((kind) => (
           <Field key={kind}>
             <FieldLabel htmlFor={`${id}-${kind}`}>{TABLES[kind].label} (CSV ou Excel)</FieldLabel>
@@ -135,7 +149,7 @@ export function DoorScheduleReview({
             />
             <FieldDescription id={`${id}-${kind}-hint`}>{TABLES[kind].hint}</FieldDescription>
             {reading[kind] && <p role="status">Lecture du fichier…</p>}
-            {notes[kind] && <ImportSummary note={notes[kind]} order={TABLES[kind].order} />}
+            {notes[kind] && <ImportSummary note={notes[kind]} order={TABLES[kind].order} text={texts[kind]} />}
           </Field>
         ))}
       </div>
@@ -144,15 +158,11 @@ export function DoorScheduleReview({
         <div className="space-y-2 pt-2">
           <label className="block">
             Nomenclature · repère, nombre de vantaux, ensemble, quantité facultative
-            <Textarea
-              placeholder="P01;2;Q1"
-              value={schedule}
-              onChange={(e) => update(setSchedule, e.target.value)}
-            />
+            <Textarea placeholder="P01;2;Q1" value={schedule} onChange={(e) => edit("schedule", e.target.value)} />
           </label>
           <label className="block">
             Ensembles · code, article, quantité par ouverture, quantité par vantail
-            <Textarea placeholder="Q1;Paumelle;0;3" value={sets} onChange={(e) => update(setSets, e.target.value)} />
+            <Textarea placeholder="Q1;Paumelle;0;3" value={sets} onChange={(e) => edit("hardware", e.target.value)} />
           </label>
         </div>
       </details>
@@ -169,8 +179,8 @@ export function DoorScheduleReview({
   );
 }
 
-function ImportSummary({ note, order }: { note: ImportNote; order: string }) {
-  if ("refusal" in note) {
+function ImportSummary({ note, order, text }: { note: ImportNote; order: string; text: string }) {
+  if (!("text" in note)) {
     return (
       <div role="alert" className="space-y-1 text-sm">
         <p className="break-words">
@@ -182,12 +192,25 @@ function ImportSummary({ note, order }: { note: ImportNote; order: string }) {
   }
   return (
     <div className="space-y-1 text-sm">
-      <p className="break-words">
-        {note.file}
-        {note.sheet ? ` · feuille « ${note.sheet} »` : ""} · {note.kept} ligne(s) retenue(s)
-      </p>
-      {note.headerRow === null && <p>Aucun en-tête reconnu : colonnes lues dans l’ordre {order}.</p>}
+      <p className="break-words">{note.file}</p>
+      <ul>
+        {note.sources.map((read) => (
+          <li key={read.sheet ?? ""} className="break-words">
+            {read.sheet ? `Feuille « ${read.sheet} » · ` : ""}
+            {read.lines} ligne(s) retenue(s) ·{" "}
+            {read.columns.length
+              ? `colonnes lues : ${read.columns.join(", ")}`
+              : `aucun en-tête reconnu, colonnes lues dans l’ordre ${order}`}
+          </li>
+        ))}
+        {note.skipped.map((skipped) => (
+          <li key={skipped.sheet} className="break-words">
+            Feuille « {skipped.sheet} » non lue · {skipped.reason}
+          </li>
+        ))}
+      </ul>
       <IssueList issues={note.issues} />
+      {note.text !== text && <p>Modifié à la main depuis l’import : le bilan suit le texte saisi.</p>}
     </div>
   );
 }
@@ -199,8 +222,8 @@ function IssueList({ issues }: { issues: readonly DoorTableIssue[] }) {
       <summary>{issues.length} ligne(s) écartée(s)</summary>
       <ul>
         {issues.slice(0, LISTED_ISSUES).map((issue) => (
-          <li key={issue.row}>
-            Ligne {issue.row} · {issue.message}
+          <li key={`${issue.where}/${issue.row}`}>
+            {doorTableIssuePlace(issue)} · {issueText(issue)}
           </li>
         ))}
         {issues.length > LISTED_ISSUES && <li>et {issues.length - LISTED_ISSUES} autre(s)</li>}
@@ -209,21 +232,24 @@ function IssueList({ issues }: { issues: readonly DoorTableIssue[] }) {
   );
 }
 
-function GapList({ title, lines, describe }: { title: string; lines: DoorMarkLine[]; describe: (line: DoorMarkLine) => string }) {
-  if (!lines.length) return null;
+function GapList({ title, items }: { title: string; items: { key: string; text: string }[] }) {
+  if (!items.length) return null;
   return (
     <li className="rounded-control bg-warning-subtle px-2 py-1">
       <span className="font-medium">
-        {title} ({lines.length})
+        {title} ({items.length})
       </span>
-      <ul className="list-disc pl-5">
-        {lines.map((line) => (
-          <li key={line.mark}>{describe(line)}</li>
+      <ul className="list-disc pl-4">
+        {items.map((item) => (
+          <li key={item.key}>{item.text}</li>
         ))}
       </ul>
     </li>
   );
 }
+
+const markItems = (lines: DoorMarkLine[], text: (line: DoorMarkLine) => string) =>
+  lines.map((line) => ({ key: line.mark, text: text(line) }));
 
 function Reconciliation({ result, openingsByMark, hasHardware, source }: {
   result: DoorScheduleReconciliation;
@@ -231,9 +257,13 @@ function Reconciliation({ result, openingsByMark, hasHardware, source }: {
   hasHardware: boolean;
   source: string;
 }) {
-  const gaps = result.missingFromSchedule.length + result.missingFromPlan.length + result.inconsistencies.length;
+  const lost = [
+    ...result.rejected.schedule.map((issue) => ({ table: TABLES.schedule.name, issue })),
+    ...result.rejected.hardware.map((issue) => ({ table: TABLES.hardware.name, issue })),
+  ];
+  const gaps = result.missingFromSchedule.length + result.missingFromPlan.length + result.inconsistencies.length + lost.length;
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <p>
         {result.openings} ouverture(s) · {result.leaves} vantail(aux) identifiés
       </p>
@@ -250,26 +280,33 @@ function Reconciliation({ result, openingsByMark, hasHardware, source }: {
         <ul aria-label="Écarts entre le plan et la nomenclature" className="space-y-2">
           <GapList
             title="Sur le plan, absents de la nomenclature"
-            lines={result.missingFromSchedule}
-            describe={(line) => (line.plan > 1 ? `${line.mark} · ${line.plan} ouvertures` : line.mark)}
+            items={markItems(result.missingFromSchedule, (line) =>
+              line.plan > 1 ? `${line.mark} · ${line.plan} ouvertures` : line.mark)}
           />
           <GapList
             title="En nomenclature, non repérés sur le plan"
-            lines={result.missingFromPlan}
-            describe={(line) => (line.scheduled ? `${line.mark} · ${line.scheduled} en nomenclature` : line.mark)}
+            items={markItems(result.missingFromPlan, (line) => [line.mark, ...line.issues.slice(1)].join(" · ")
+              + (line.scheduled ? ` · ${line.scheduled} en nomenclature` : ""))}
           />
           <GapList
             title="Incohérences de vantaux, d’ensembles ou de quantités"
-            lines={result.inconsistencies}
-            describe={(line) => `${line.mark} · ${line.issues.join(" · ")}`}
+            items={markItems(result.inconsistencies, (line) => `${line.mark} · ${line.issues.join(" · ")}`)}
+          />
+          <GapList
+            title="Lignes écartées des tableaux : les quantités peuvent être incomplètes"
+            items={lost.map(({ table, issue }) => ({
+              key: `${table}/${issue.where}/${issue.row}`,
+              text: `${table} · ${doorTableIssuePlace(issue)} · ${issueText(issue)}`,
+            }))}
           />
         </ul>
       )}
       {result.parts.length ? (
         <ul aria-label="Quincaillerie comptée">
           {result.parts.map((p) => (
-            <li key={p.part}>
-              {p.part} · {p.quantity}
+            <li key={`${p.reference}/${p.part}`}>
+              {p.part}
+              {p.reference && p.reference !== p.part ? ` (réf. ${p.reference})` : ""} · {p.quantity}
             </li>
           ))}
         </ul>

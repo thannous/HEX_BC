@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import * as XLSX from "xlsx";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -12,10 +12,10 @@ afterEach(() => {
   downloads.length = 0;
 });
 
-function fileOf(name: string, content: string | ArrayBuffer) {
+function fileOf(name: string, content: string | ArrayBuffer, read?: () => Promise<ArrayBuffer>) {
   const bytes = typeof content === "string" ? new TextEncoder().encode(content).buffer : content;
   const file = new File([bytes], name);
-  Object.defineProperty(file, "arrayBuffer", { value: async () => bytes.slice(0) });
+  Object.defineProperty(file, "arrayBuffer", { value: read ?? (async () => bytes.slice(0)) });
   return file;
 }
 function workbook(rows: (string | number)[][], sheet = "Quincaillerie") {
@@ -25,6 +25,8 @@ function workbook(rows: (string | number)[][], sheet = "Quincaillerie") {
   return XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
 }
 const pick = (label: RegExp, file: File) => fireEvent.change(screen.getByLabelText(label), { target: { files: [file] } });
+const reconcile = () => fireEvent.click(screen.getByRole("button", { name: "Rapprocher portes et quincaillerie" }));
+const gapsList = () => screen.getByRole("list", { name: "Écarts entre le plan et la nomenclature" });
 const blobText = (blob: Blob) => new Promise<string>((resolve) => {
   const reader = new FileReader();
   reader.onload = () => resolve(String(reader.result));
@@ -41,16 +43,18 @@ it("imports the door schedule from a CSV and the sets from a workbook, then show
     "P03;Local;1;Q2;1",
     "P04;Archives;3;Q2;1",
   ].join("\r\n")));
-  expect(await screen.findByText("portes.csv · 3 ligne(s) retenue(s)")).toBeTruthy();
+  expect(await screen.findByText("3 ligne(s) retenue(s) · colonnes lues : repère « Repère », vantaux « Nombre de vantaux », "
+    + "ensemble « Ensemble de quincaillerie », quantité « Qté »")).toBeTruthy();
   expect(screen.getByText("1 ligne(s) écartée(s)")).toBeTruthy();
-  expect(screen.getByText("Ligne 6 · P04 · vantaux « 3 » : 1 ou 2 attendu")).toBeTruthy();
+  expect(screen.getByText("portes.csv, ligne 6 · P04 · vantaux « 3 » : 1 ou 2 attendu")).toBeTruthy();
 
-  // The schedule alone already sets the plan's repères against it.
-  const gaps = screen.getByRole("list", { name: "Écarts entre le plan et la nomenclature" });
+  // The schedule alone already sets the plan's repères against it, the line left out included.
+  const gaps = gapsList();
   expect(within(gaps).getByText("Sur le plan, absents de la nomenclature (1)")).toBeTruthy();
   expect(within(gaps).getByText("P09")).toBeTruthy();
   expect(within(gaps).getByText("P03 · 1 en nomenclature")).toBeTruthy();
   expect(within(gaps).getByText("P02 · 2 en nomenclature, 1 sur le plan")).toBeTruthy();
+  expect(within(gaps).getByText("Nomenclature · portes.csv, ligne 6 · P04 · vantaux « 3 » : 1 ou 2 attendu")).toBeTruthy();
   expect(screen.getByText("Importez les ensembles pour compter la quincaillerie.")).toBeTruthy();
 
   pick(/^Ensembles de quincaillerie/, fileOf("ensembles.xlsx", workbook([
@@ -59,7 +63,8 @@ it("imports the door schedule from a CSV and the sets from a workbook, then show
     ["", "Serrure", 1, 0],
     ["Q2", "Paumelle", 0, 3],
   ])));
-  expect(await screen.findByText("ensembles.xlsx · feuille « Quincaillerie » · 3 ligne(s) retenue(s)")).toBeTruthy();
+  expect(await screen.findByText("Feuille « Quincaillerie » · 3 ligne(s) retenue(s) · colonnes lues : ensemble « Ensemble », "
+    + "article « Désignation », par ouverture « Qté par porte », par vantail « Qté par vantail »")).toBeTruthy();
   expect(screen.getByText("4 ouverture(s) · 5 vantail(aux) identifiés")).toBeTruthy();
   expect(screen.getByText("3 ouverture(s) sur 4 rapprochée(s) : la quincaillerie des autres n’est pas comptée.")).toBeTruthy();
   const parts = screen.getByRole("list", { name: "Quincaillerie comptée" });
@@ -68,41 +73,64 @@ it("imports the door schedule from a CSV and the sets from a workbook, then show
   // The hand-entry fields hold what was imported, and read it back the same way.
   expect((screen.getByLabelText(/^Nomenclature ·/) as HTMLTextAreaElement).value)
     .toBe("Repère;Vantaux;Ensemble;Quantité\nP01;2;Q1;2\nP02;1;Q2;2\nP03;1;Q2;1");
-  fireEvent.click(screen.getByRole("button", { name: "Rapprocher portes et quincaillerie" }));
+  reconcile();
   expect(screen.getByText("4 ouverture(s) · 5 vantail(aux) identifiés")).toBeTruthy();
 });
 
-it("downloads the summary as a CSV whose cells a spreadsheet cannot run", async () => {
-  render(<DoorScheduleReview marks={["=1+1"]} source="@Plan.pdf" />);
+it("keeps a set's line left out in the summary and the CSV, and a spreadsheet cannot run the cells", async () => {
+  render(<DoorScheduleReview marks={["P01", "=1+1"]} source="@Plan.pdf" />);
   fireEvent.change(screen.getByLabelText(/^Nomenclature ·/), { target: { value: "P01;1;Q1" } });
-  fireEvent.change(screen.getByLabelText(/^Ensembles ·/), { target: { value: "Q1;-Béquille;1;0" } });
-  fireEvent.click(screen.getByRole("button", { name: "Rapprocher portes et quincaillerie" }));
-  expect(screen.getByText("Aucun article de quincaillerie compté.")).toBeTruthy();
+  pick(/^Ensembles de quincaillerie/, fileOf("ensembles.csv", "Ensemble;Article;Par ouverture;Par vantail\nQ1;Paumelle;0;3\nQ1;Serrure;1,5;0"));
+  expect(await screen.findByText("P01 · ensemble « Q1 » incomplet : 1 ligne(s) écartée(s)")).toBeTruthy();
+  expect(within(gapsList()).getByText("Ensembles · ensembles.csv, ligne 3 · Q1 · Serrure · quantité « 1,5 » : nombre entier attendu"))
+    .toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Télécharger le bilan (CSV)" }));
   expect(downloads.map((download) => download.name)).toEqual(["portes-rapprochement.csv"]);
   const lines = (await blobText(downloads[0]!.blob)).replace(/^﻿/, "").split("\r\n");
   expect(lines[0]).toBe("Source;'@Plan.pdf");
+  expect(lines).toContain("Lignes écartées;1");
+  expect(lines).toContain("Paumelle;;3");
   expect(lines).toContain("'=1+1;1;;;;absent de la nomenclature");
-  expect(lines).toContain("P01;0;;1;Q1;non repéré sur le plan");
+  expect(lines).toContain("Ensembles;ensembles.csv;3;Q1;Serrure · quantité « 1,5 » : nombre entier attendu");
 });
 
-it("names the typed lines to correct instead of reconciling them", () => {
+it("lists the typed lines it cannot read among the gaps", () => {
   render(<DoorScheduleReview marks={["P01"]} source="Plan.pdf" />);
   fireEvent.change(screen.getByLabelText(/^Nomenclature ·/), { target: { value: "P01;4;Q1\n;2;Q1" } });
-  fireEvent.click(screen.getByRole("button", { name: "Rapprocher portes et quincaillerie" }));
-  expect(screen.getByRole("alert").textContent).toBe(
-    "Nomenclature, ligne 1 · P01 · vantaux « 4 » : 1 ou 2 attendu ; Nomenclature, ligne 2 · repère manquant.",
-  );
+  reconcile();
+  const gaps = gapsList();
+  expect(within(gaps).getByText("P01 · saisie à la main, ligne 1 écartée (vantaux « 4 » : 1 ou 2 attendu)")).toBeTruthy();
+  expect(within(gaps).getByText("Nomenclature · saisie à la main, ligne 2 · repère manquant")).toBeTruthy();
+  expect(screen.getByText("0 ouverture(s) sur 1 rapprochée(s) : la quincaillerie des autres n’est pas comptée. "
+    + "Vérifiez les repères des ouvertures dessinées.")).toBeTruthy();
 });
 
-it("says why a file is refused, and when no heading of the sheet was recognised", async () => {
+it("says why a file is refused and hides the previous summary, and when no heading was recognised", async () => {
   render(<DoorScheduleReview marks={["P01"]} source="Plan.pdf" />);
+  fireEvent.change(screen.getByLabelText(/^Nomenclature ·/), { target: { value: "P01;2;Q1" } });
+  reconcile();
+  expect(screen.getByText("Aucun écart : chaque repère du plan figure dans la nomenclature, et inversement.")).toBeTruthy();
   pick(/^Nomenclature des portes/, fileOf("plan.pdf", "%PDF-1.7"));
   expect((await screen.findByRole("alert")).textContent).toBe(
     "plan.pdf · Choisissez un fichier CSV ou Excel (.csv, .tsv, .xlsx, .xls).",
   );
+  expect(screen.queryByRole("button", { name: "Télécharger le bilan (CSV)" })).toBeNull();
   pick(/^Nomenclature des portes/, fileOf("portes.csv", "P01;2;Q1"));
-  expect(await screen.findByText("Aucun en-tête reconnu : colonnes lues dans l’ordre repère, vantaux, ensemble, quantité."))
-    .toBeTruthy();
+  expect(await screen.findByText("1 ligne(s) retenue(s) · aucun en-tête reconnu, colonnes lues dans l’ordre repère, vantaux, "
+    + "ensemble, quantité")).toBeTruthy();
   expect(screen.getByText("Aucun écart : chaque repère du plan figure dans la nomenclature, et inversement.")).toBeTruthy();
+});
+
+it("keeps what is typed while a slower file is read", async () => {
+  render(<DoorScheduleReview marks={["P01"]} source="Plan.pdf" />);
+  let release: (bytes: ArrayBuffer) => void = () => {};
+  const slow = fileOf("lent.csv", "", () => new Promise<ArrayBuffer>((resolve) => { release = resolve; }));
+  pick(/^Nomenclature des portes/, slow);
+  expect(screen.getByRole("status").textContent).toBe("Lecture du fichier…");
+  const field = screen.getByLabelText(/^Nomenclature ·/) as HTMLTextAreaElement;
+  fireEvent.change(field, { target: { value: "P01;1;Q1" } });
+  expect(screen.queryByRole("status")).toBeNull();
+  await act(async () => release(new TextEncoder().encode("P07;2;Q9").buffer));
+  expect(field.value).toBe("P01;1;Q1");
+  expect(screen.queryByText(/lent\.csv/)).toBeNull();
 });
