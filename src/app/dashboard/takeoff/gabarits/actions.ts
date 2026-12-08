@@ -6,7 +6,7 @@ import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { conflict } from "@/lib/http/api-response";
 import { runSafeTakeoffAction } from "@/lib/takeoff/action-errors-server";
 import { listItemTemplatesForAgent, readItemTemplateForAgent } from "@/lib/takeoff/item-template-agent-server";
-import { deletePersonalItemTemplate, listPersonalItemTemplatesForFinds, saveFindsPersonalItemTemplate, savePersonalItemTemplate } from "@/lib/takeoff/personal-item-template-server";
+import { deletePersonalItemTemplate, deletePersonalItemTemplates, listPersonalItemTemplatesForFinds, saveFindsPersonalItemTemplate, savePersonalItemTemplate } from "@/lib/takeoff/personal-item-template-server";
 
 export async function savePersonalTemplateAction(tenantId: string, target: unknown, definition: unknown, creationIntent: string | null) {
   return runSafeTakeoffAction(async () => {
@@ -20,6 +20,17 @@ export async function deletePersonalTemplateAction(tenantId: string, target: unk
     await deletePersonalItemTemplate(tenantId, target);
     revalidatePath("/dashboard/takeoff/gabarits");
   }, "Impossible de supprimer le gabarit personnel.");
+}
+
+/** Deletes the selected templates; the list is reloaded even when the run stops midway, so it shows what remains. */
+export async function deletePersonalTemplatesAction(tenantId: string, targets: unknown) {
+  return runSafeTakeoffAction(async () => {
+    try {
+      return await deletePersonalItemTemplates(tenantId, targets);
+    } finally {
+      revalidatePath("/dashboard/takeoff/gabarits");
+    }
+  }, "Impossible de supprimer les gabarits personnels.");
 }
 
 export async function listPersonalTemplatesForFindsAction(viewerKey: string) {

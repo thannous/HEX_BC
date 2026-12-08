@@ -1,7 +1,7 @@
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { getFreshAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
-import { readPersonalItemTemplate, saveFindsPersonalItemTemplate, savePersonalItemTemplate } from "./personal-item-template-server";
+import { deletePersonalItemTemplates, readPersonalItemTemplate, saveFindsPersonalItemTemplate, savePersonalItemTemplate } from "./personal-item-template-server";
 import { itemTemplateDefinitionSchema, type ItemTemplateDefinition } from "./item-template";
 
 vi.mock("server-only", () => ({}));
@@ -156,4 +156,46 @@ it("reads personal template text persisted within the PostgreSQL character limit
 
   await expect(readPersonalItemTemplate({ supabase, tenantId: "company", userId: "member" }, intent))
     .resolves.toEqual({ id: intent, revision: 1, definition: unicodeDefinition });
+});
+
+describe("deleting several personal templates at once", () => {
+  const ids = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222",
+    "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"];
+  function withAnswers(answers: Record<string, { code: string; message: string } | null>) {
+    const rpc = vi.fn(async (_operation: string, input: { p_id: string }) => ({ data: true, error: answers[input.p_id] ?? null }));
+    vi.mocked(getFreshAuthenticatedTenantContext).mockResolvedValue({
+      supabase: { rpc }, tenantId: "company", userId: "member",
+    } as unknown as AuthenticatedTenantContext);
+    return rpc;
+  }
+
+  it("deletes each selected template at its revision, counts one already gone as deleted and keeps one changed since", async () => {
+    const rpc = withAnswers({
+      [ids[1]!]: { code: "P0002", message: "TAKEOFF_PERSONAL_ITEM_TEMPLATE_NOT_FOUND" },
+      [ids[2]!]: { code: "40001", message: "TAKEOFF_PERSONAL_ITEM_TEMPLATE_STALE" },
+    });
+    await expect(deletePersonalItemTemplates("company", ids.map((id, index) => ({ id, revision: index + 1 }))))
+      .resolves.toEqual({ deleted: [ids[0], ids[1], ids[3]], stale: [ids[2]] });
+    expect(rpc.mock.calls).toEqual(ids.map((id, index) => ["delete_takeoff_personal_item_template", { p_id: id, p_expected_revision: index + 1 }]));
+  });
+
+  it("stops at another failure and leaves the templates after it untouched", async () => {
+    const rpc = withAnswers({ [ids[1]!]: { code: "42501", message: "TAKEOFF_PERSONAL_ITEM_TEMPLATE_FORBIDDEN" } });
+    await expect(deletePersonalItemTemplates("company", ids.map(id => ({ id, revision: 1 }))))
+      .rejects.toMatchObject({ status: 409, message: "L’entreprise active a changé. Rechargez la page." });
+    expect(rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a selection naming a template twice, an empty one or one from another company before deleting anything", async () => {
+    const rpc = withAnswers({});
+    await expect(deletePersonalItemTemplates("company", [{ id: ids[0], revision: 1 }, { id: ids[0], revision: 2 }]))
+      .rejects.toMatchObject({ status: 422 });
+    await expect(deletePersonalItemTemplates("company", [])).rejects.toThrow();
+    await expect(deletePersonalItemTemplates("company", [{ id: "not-a-template", revision: 1 }])).rejects.toThrow();
+    await expect(deletePersonalItemTemplates("company", Array.from({ length: 501 }, (_, index) => ({
+      id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, revision: 1,
+    })))).rejects.toThrow();
+    await expect(deletePersonalItemTemplates("former-company", [{ id: ids[0], revision: 1 }])).rejects.toMatchObject({ status: 409 });
+    expect(rpc).not.toHaveBeenCalled();
+  });
 });
