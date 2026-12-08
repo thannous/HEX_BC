@@ -1,4 +1,4 @@
--- PU imposé d'une ligne du moteur 3 (migration 20261207232738_estimate_imposed_pu.sql) :
+-- PU imposé d'une ligne du moteur 3 (migration 20261208025932_estimate_imposed_pu.sql) :
 -- - estimate_items.imposed_pu_ht_cents, entier > 0, seulement sur une ligne, réservé au moteur 3 ;
 -- - le jumeau SQL (private.estimate_v3_line) prend PU = PU imposé, brut = ⌈Q × PU⌋, garde le déboursé, répartit le
 --   brut FO/MO au prorata des parts calculées, sinon en MO avec des heures par unité, sinon en FO ;

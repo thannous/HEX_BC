@@ -13,7 +13,7 @@ create extension if not exists dblink with schema extensions;
 set local search_path = extensions, public, pg_catalog;
 select no_plan();
 -- M4 patched exactly the definition main left (its guard stops on any other source): only its affaire lock changed.
--- 20261207232738_estimate_imposed_pu then added the imposed PU to the copied columns (two anchored lines).
+-- 20261208025932_estimate_imposed_pu then added the imposed PU to the copied columns (two anchored lines).
 select is((select md5(p.prosrc) from pg_catalog.pg_proc p
   where p.oid = 'public.duplicate_estimate_version_without_product_id(uuid,boolean)'::regprocedure),
   '62bfe28034a409dcdc5c7078ed83e5d0', 'the copy is main''s definition with its affaire held FOR NO KEY UPDATE');
