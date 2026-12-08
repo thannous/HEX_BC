@@ -54,6 +54,33 @@ describe("labelled title block beyond the corner", () => {
     expect(read(stacked(810, 600, "N° plan :", "PLB-200", "Indice : B"))).toBeNull();
   });
 
+  it("reads nothing from a value that lies in another column of the label's line (TI-787)", () => {
+    // An empty « Indice : » cell and, 95 mm to its right, a format cell « A3 ».
+    expect(read([item("N° plan : PLB-101", 810, 620), item("Indice :", 810, 640), item("A3", 1120, 640)])).toBeNull();
+    // An empty « N° plan : » cell and, past 15 mm, another column's code.
+    expect(read([item("N° plan :", 810, 620), item("PLB-101", 810 + 45 + 16 * MM, 620), item("Indice : B", 810, 640)])).toBeNull();
+    // A second « N° plan : » whose value lies in another column: two numbers, in doubt.
+    expect(read([item("N° plan : 101", 810, 600), item("N° plan :", 810, 620), item("102", 1000, 620), item("Indice : B", 810, 640)]))
+      .toBeNull();
+    // PDF.js fills the gap between two texts of a line with a blank item: the « A3 » cell stays another column's.
+    expect(read([item("N° plan : PLB-101", 810, 620), item("Indice :", 810, 640), { ...item(" ", 850, 640), width: 270, height: 0 },
+      item("A3", 1120, 640)])).toBeNull();
+    // A second number label cut in two items, its value far away; a literal « | » item before a second index.
+    expect(read([item("N° plan : 101", 810, 600), item("N°", 640, 640), item("plan :", 653, 640), item("102", 740, 640),
+      item("Indice : B", 810, 640)])).toBeNull();
+    expect(read([item("N° plan : PLB-101", 810, 620), item("Indice : 2", 810, 640), item("|", 956, 640), item("3", 970, 640)])).toBeNull();
+  });
+
+  it("leaves out a level whose labels do not all read it on their line (TI-787)", () => {
+    expect(read([item("N° plan : PLB-101", 810, 600), item("Niveau : R+1", 810, 620), item("Niveau :", 810, 640), item("R+2", 1000, 640),
+      item("Indice : B", 810, 660)])).toBe("plb-101/B/-");
+  });
+
+  it("reads a value set apart from its label by a few millimetres (TI-787)", () => {
+    expect(read([item("N° plan : PLB-101", 810, 620), item("Indice :", 810, 640), item("B", 810 + 40 + 5 * MM, 640)])).toBe("plb-101/B/-");
+    expect(read([item("N° plan :", 810, 620), item("PLB-302", 810 + 45 + 5 * MM, 620), item("Indice : B", 810, 640)])).toBe("plb-302/B/-");
+  });
+
   it("reads nothing when the region holds another drawing code (the sheet's own number under another label)", () => {
     expect(read(stacked(810, 600, "Plan : P11-R1-02", "N° plan : PLB-100", "Indice : D"))).toBeNull();
   });
@@ -68,6 +95,42 @@ describe("labelled title block beyond the corner", () => {
       .toBe("plb-101/B/-");
     // Nor the index's own line, before its label.
     expect(read(stacked(810, 600, "N° plan : PLB-101", "Niveau : R+1", "Plan support architecte – Indice : D"))).toBeNull();
+  });
+
+  it("reads nothing when text beside the number and index labels introduces another drawing (TI-787)", () => {
+    const beside = (heading: string, y: number, { size = 10 } = {}) =>
+      [item(heading, 650, y, { size }), item("N° plan : PLB-200", 810, 620), item("Indice : B", 810, 640)];
+    for (const heading of ["Plan de repérage", "Plan de situation", "Extrait"]) expect(read(beside(heading, 620))).toBeNull();
+    // Off the number's baseline, beside the block; a larger heading.
+    for (const y of [612, 615, 617, 623, 625, 628, 630]) expect(read(beside("Plan de repérage", y))).toBeNull();
+    for (const y of [616, 624]) expect(read(beside("PLAN DE REPÉRAGE", y, { size: 12 }))).toBeNull();
+    // A merged cell beside the rows, on the level's line between number and index.
+    expect(read([item("Plan de repérage", 650, 640), ...stacked(810, 620, "N° plan : PLB-200", "Niveau : R+1", "Indice : B")])).toBeNull();
+    // A heading followed by a value, or a note, is still a heading, beside the number or beside the index.
+    expect(read(beside("Plan de repérage : niveau R+1", 620))).toBeNull();
+    expect(read(beside("Note : voir plan architecte", 620))).toBeNull();
+    expect(read([item("N° plan : PLB-200", 810, 620), item("Note : voir plan architecte", 630, 640), item("Indice : B", 810, 640)])).toBeNull();
+    // A heading ending with a colon, or not, just left of the label.
+    for (const heading of ["Plan de repérage :", "Plan de repérage"]) {
+      expect(read([item(heading, 700, 620), item("N° plan : PLB-200", 810, 620), item("Indice : B", 810, 640)])).toBeNull();
+    }
+    for (const heading of ["Plan support architecte :", "Plan support architecte"]) {
+      expect(read([...stacked(810, 600, "N° plan : PLB-101", "Niveau : R+1"), item(heading, 680, 640), item("Indice : D", 810, 640)]))
+        .toBeNull();
+    }
+    // Free text without a heading word beside the number stays read.
+    expect(read([item("Lot 11 – Plomberie", 650, 620), item("N° plan : PLB-200", 810, 620), item("Indice : B", 810, 640)]))
+      .toBe("plb-200/B/-");
+  });
+
+  it("reads a grid title block whose other column holds neutral fields beside the number, and nothing past a heading word (TI-787)", () => {
+    const grid = (field: string) => read([item(field, 630, 620), item("N° plan : PLB-101", 810, 620), item("BET : Fluides fictifs", 630, 640),
+      item("Indice : B", 810, 640)]);
+    for (const field of ["Phase : EXE", "Échelle : 1/50", "BET : Fluides fictifs", "Maître d'ouvrage : SCI fictive", "Réf. affaire : 2026-015",
+      "Date : 12/09/26"]) expect(grid(field)).toBe("plb-101/B/-");
+    // The accepted price: a field that names a heading word reads nothing, as free text does.
+    for (const field of ["Architecte : Atelier fictif", "Projet : Ensemble immobilier fictif", "Situation : 12 rue fictive",
+      "Référence affaire : 2026-015", "Titre : Schéma de principe plomberie", "Atelier d'architecture fictif"]) expect(grid(field)).toBeNull();
   });
 
   it("reads a basement level as the block's level, not as another drawing's code", () => {

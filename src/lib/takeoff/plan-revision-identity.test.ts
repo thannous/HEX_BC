@@ -80,9 +80,16 @@ describe("plan revisions", () => {
         "2105-11-01/A/-/-"]);
     // A digit index, then a date whose month is written (second review).
     expect(["Indice : 2 - 12 sept. 2026", "Indice : 1 - 20 novembre 2026", "Indice : 01 - 15 janvier 2026", "Indice : 2 – 12 sept. 2026",
-      "Rév. 3 - 15 mars 2026", "Rév. 2 - 03 nov. 2026", "Indice : 3 - 4 juin 2026 - DCE", "Indice 2 12 sept. 2026"]
+      "Rév. 3 - 15 mars 2026", "Rév. 2 - 03 nov. 2026", "Indice : 3 - 4 juin 2026 - DCE", "Indice 2 12 sept. 2026",
+      "Indice : 2 - 12 jan. 2026", "Indice : 2 - 12 fév. 2026", "Indice : 2 - 12 sep. 2026", "Indice : 2 - 12 aoû. 2026",
+      "Indice : 2 - 12 juill. 2026", "Indice : 2 - 12 jui. 2026", "Indice : 2 - 12 décemb. 2026", "Indice : 2 - 12 octob. 2026",
+      "Indice : 2 - 12 mar. 2026"]
       .map((line) => reading(`N° plan : PLB-101\n${line}`)))
-      .toEqual(["2", "1", "01", "2", "3", "2", "3", "2"].map((index) => `plb-101/${index}/-/-`));
+      .toEqual(["2", "1", "01", "2", "3", "2", "3", "2", "2", "2", "2", "2", "2", "2", "2", "2", "2"].map((index) => `plb-101/${index}/-/-`));
+    // A word that merely starts like a month is no date: « 1 - 2 » stays a list (TI-787).
+    expect(reading("N° plan : PLB-101\nIndice : 1 - 2 Janssen")).toBe("plb-101/-/-/-");
+    // A letter is no day: « A - B jan. » stays a list.
+    expect(reading("N° plan : PLB-101\nIndice : A - B jan.")).toBe("plb-101/-/-/-");
     // Affaire numbers written year first.
     expect(["N° plan : 2026-15-03\nIndice : B", "N° plan : 2024-11-05\nIndice : A", "N° plan : 2025-01-12\nIndice : A"].map(reading))
       .toEqual(["2026-15-03/B/-/-", "2024-11-05/A/-/-", "2025-01-12/A/-/-"]);

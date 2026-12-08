@@ -19,7 +19,8 @@ export const INTAKE_TITLE_BLOCK_ITEMS = {
  * a few lines under the number, its label starting where the number's label starts. 30 mm down holds four to seven
  * such lines; 15 mm across allows a column indented by a few characters, but not the next column of the block or a
  * note beside it (a note « plan n° … » 60 mm to the left, a list of plans, a « Fond de plan » box). On the number's
- * own line, the index follows it, each field within 15 mm of the one before (« N° plan : PLB-302   Indice : B »).
+ * own line, the index follows it, each field within 15 mm of the one before (« N° plan : PLB-302   Indice : B »). A
+ * value too sits within 15 mm of its label: past that gap, an item is the next column's (a format cell « A3 »).
  */
 const SAME_BLOCK = { across: 15 * POINTS_PER_MM, down: 30 * POINTS_PER_MM };
 /** A3 and larger: an A4's lower half is its drawing and its notes as often as its title block. */
@@ -50,6 +51,15 @@ type Item = PdfTextItem & { text: string };
 const sameBaseline = (a: PdfTextItem, b: PdfTextItem) => Math.abs(a.y - b.y) <= 0.25 * Math.max(a.height, b.height, 1);
 const inColumn = (item: PdfTextItem, number: PdfTextItem) => Math.abs(item.x - number.x) <= SAME_BLOCK.across;
 
+/**
+ * The rest of a label's line as text, to read the label's own value. Past a gap wider than `SAME_BLOCK.across`, « | »
+ * keeps the next column's item from being read as that value (« Indice : » then « A3 » 95 mm to the right). A second
+ * distant value shaped like an index makes the line a list, which reads nothing (« Indice : A | B »). Never used for the
+ * region's whole text: there « | » would hide a second value that keeps the block in doubt.
+ */
+const lineText = (line: readonly Item[]) => line.map((item, at) =>
+  at && item.x - (line[at - 1].x + line[at - 1].width) > SAME_BLOCK.across ? `| ${item.str}` : item.str).join(" ");
+
 /** The items running left to right, as lines from top to bottom, each from left to right. */
 function readLines(items: readonly Item[]) {
   const lines: Item[][] = [];
@@ -68,18 +78,26 @@ function readLines(items: readonly Item[]) {
  * - every item that names a drawing number starts with that label and a colon; at least one
  *   item labels the index with a colon, and every item that names an index (« Ind. D », a table header « Ind. »)
  *   reads that same index on its own line (an empty « Indice : » cell never takes the next line);
+ * - every number and index label reads the block's value on its own line, from a value within `SAME_BLOCK.across` of
+ *   the label or of the item before it, blank items left out (an empty « Indice : » cell never takes the format cell
+ *   « A3 » of the next column; a second « N° plan : » whose value lies in another column keeps the block in doubt);
  * - each index sits at or below each number: later on its line through « label : value » fields, or under it in its
  *   column (`SAME_BLOCK`) with only « label : value » fields between them;
  * - the line above the number does not introduce another drawing (« Nota : voir », « Plan de repérage », a line ending
- *   with a colon), and the region names no other drawing: no list or « Fond de plan » box, no other drawing code
- *   (the sheet's own number under a label MergeOne does not know, « Plan : P11-R1-01 », makes the labelled one
- *   another drawing's).
+ *   with a colon), nor does any text left of the number and index labels, from one line above the highest to one line
+ *   below the lowest (« Plan de repérage » beside the number, a merged cell beside the rows, « Plan support
+ *   architecte – Indice : D »). Every item there counts, fields too: a grid whose other column names a heading word
+ *   (« Architecte : Atelier fictif », « Situation : 12 rue fictive ») reads nothing, the price of a list of notes
+ *   that no rule can close;
+ * - the region names no other drawing: no list or « Fond de plan » box, no other drawing code (the sheet's own number
+ *   under a label MergeOne does not know, « Plan : P11-R1-01 », makes the labelled one another drawing's).
  * A truncated region and labels not running left to right read nothing. A level, building or discipline whose label
- * lies outside the block is left out.
+ * lies outside the block, or whose labels do not all read that value on their line, is left out.
  */
 export function readLabelledTitleBlock(region: PdfTextItems | undefined): PlanIdentity | null {
   if (!region || region.truncated || Math.min(region.pageWidth, region.pageHeight) < MIN_SHORT_SIDE_PT) return null;
-  const items: Item[] = region.items.map((item) => ({ ...item, text: normalized(item.str) }));
+  // PDF.js fills the gap between two texts of a line with a blank item: left in, it would hide that gap.
+  const items: Item[] = region.items.filter((item) => item.str.trim()).map((item) => ({ ...item, text: normalized(item.str) }));
   const lines = readLines(items);
   const text = [...lines.map((line) => line.map((item) => item.str).join(" ")),
     ...items.filter((item) => !item.leftToRight).map((item) => item.str)].join("\n");
@@ -93,18 +111,32 @@ export function readLabelledTitleBlock(region: PdfTextItems | undefined): PlanId
   if (codes.some((code) => code.replace(/[^a-z0-9]/g, "") !== own)) return null;
   // The rest of an item's line, from the item on: where its value must be.
   const lineFrom = (item: Item) => (lines.find((line) => line.includes(item)) ?? []).filter((other) => other.x >= item.x);
-  const restOfLine = (item: Item) => lineFrom(item).map((other) => other.str).join(" ");
+  const restOfLine = (item: Item) => lineText(lineFrom(item));
   const named = (kind: keyof typeof LABEL_ITEMS) => items.filter((item) => LABEL_ITEMS[kind].test(item.text));
   const numbers = named("number");
   const indexes = named("revision");
   if (!numbers.length || !indexes.some((item) => INDEX_FIELD.test(item.text))) return null;
   if (![...numbers, ...indexes].every((item) => item.leftToRight)) return null;
   if (!numbers.every((item) => NUMBER_FIELD.test(item.text))) return null;
-  if (!indexes.every((item) => readPlanTitleBlock(restOfLine(item))?.revision === identity.revision)) return null;
-  // Nor may its own line introduce another drawing before the label (« Plan support architecte – Indice : D »).
-  const beforeLabel = (item: Item) => normalized([...(lines.find((line) => line.includes(item)) ?? []).filter((other) => other.x < item.x)
-    .map((other) => other.str), item.text.slice(0, item.text.search(LABEL_ITEMS.revision))].join(" "));
-  if (indexes.some((item) => HEADING.test(beforeLabel(item)) || OTHER_DRAWINGS.test(beforeLabel(item)))) return null;
+  // Each label reads the block's value on its own line: a number or an index of another block keeps it in doubt.
+  const reads = (item: Item, kind: keyof PlanIdentity) => readPlanTitleBlock(restOfLine(item))?.[kind] === identity[kind];
+  if (!numbers.every((item) => reads(item, "number")) || !indexes.every((item) => reads(item, "revision"))) return null;
+  // Nor may text beside the labels introduce another drawing: left of them, from one line above the highest label to
+  // one line below the lowest (« Plan de repérage » beside the number, a merged cell beside its rows).
+  const labelled = [...numbers, ...indexes];
+  const lineHeight = Math.max(...labelled.map((item) => item.height));
+  const top = Math.min(...labelled.map((item) => item.y - item.height)) - lineHeight;
+  const bottom = Math.max(...labelled.map((item) => item.y)) + lineHeight;
+  // Every item of the band but the labels, in reading order: a heading cut in two items (« Plan de » then
+  // « situation ») stays one.
+  const band = lines.flat().filter((item) => item.y >= top && item.y <= bottom && !labelled.includes(item));
+  const introducedBeside = (labelItem: Item) => {
+    // A number label starts its item; an index label may follow text in its own (« Plan support architecte – Indice : D »).
+    const own = indexes.includes(labelItem) ? labelItem.text.slice(0, labelItem.text.search(LABEL_ITEMS.revision)) : "";
+    const before = normalized([...band.filter((item) => item.x < labelItem.x).map((item) => item.str), own].join(" "));
+    return HEADING.test(before) || OTHER_DRAWINGS.test(before);
+  };
+  if (labelled.some(introducedBeside)) return null;
   const field = (item: Item) => FIELD.test(item.text) && !HEADING.test(item.text);
   const follows = (index: Item, number: Item) => {
     if (index === number) return true;
@@ -139,6 +171,9 @@ export function readLabelledTitleBlock(region: PdfTextItems | undefined): PlanId
   const near = (others: Item[]) => others.every((other) => other.leftToRight && numbers.every((number) =>
     (inColumn(other, number) && Math.abs(other.y - number.y) <= SAME_BLOCK.down)
     || (sameBaseline(other, number) && Math.max(other.x - (number.x + number.width), number.x - (other.x + other.width)) <= SAME_BLOCK.across)));
-  const inBlock = (kind: "level" | "building" | "discipline") => near(named(kind)) ? identity[kind] : null;
+  const inBlock = (kind: "level" | "building" | "discipline") => {
+    const labels = named(kind);
+    return near(labels) && labels.every((item) => reads(item, kind)) ? identity[kind] : null;
+  };
   return { ...identity, level: inBlock("level"), building: inBlock("building"), discipline: inBlock("discipline") };
 }
