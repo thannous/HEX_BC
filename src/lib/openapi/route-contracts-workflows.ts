@@ -45,6 +45,11 @@ import { symbolSearchRequestSchema, symbolSearchResponseSchema } from "@/lib/tak
 import { identicalSymbolsRequestSchema, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
 import { planTraceCommandSchema, planTraceEditResultSchema, planTracesViewSchema } from "@/lib/takeoff/plan-traces/api-contracts";
 import {
+  planTraceRevisionTransferApplyResultSchema,
+  planTraceRevisionTransferApplySchema,
+  planTraceRevisionTransferPreviewSchema,
+} from "@/lib/takeoff/plan-traces/revision-transfer-contracts";
+import {
   priceReuseApplyInputSchema, priceReuseApplySchema, priceReuseArbitrationInputSchema, priceReuseArbitrationSchema,
   priceReusePreviewInputSchema, priceReusePreviewSchema,
 } from "@/lib/estimates/price-reuse-contracts";
@@ -799,6 +804,44 @@ const takeoffOperationsContracts: RouteContract[] = [
       { status: "404", description: "Copie qu’aucune lecture de l’affaire n’a scellée, poste ou tracé introuvable." },
       { status: "409", description: "Plan déjà envoyé au devis pour ce poste, géométrie qui n’est plus celle de la page, identifiant de tracé ou clé d’intention déjà employés pour un autre contenu : rien n’est écrit." },
       { status: "422", description: "Commande illisible, forme refusée ou échelle à la main non plausible, avec sa phrase." },
+    ],
+  },
+  {
+    id: "get-affaire-takeoff-plan-traces-revision-transfer",
+    method: "get",
+    path: "/api/affaires/{projectId}/takeoff/plan-traces/revision-transfer",
+    summary: "Préparer le report des tracés à la main d’un indice à l’autre",
+    description: "Lecteurs de l’affaire, module Métré actif. Lit les tracés à la main vivants sur la page source (empreinte et page) avec leurs valeurs déduites par le serveur et les libellés de leurs postes, et vérifie si la copie cible du nouvel indice est scellée dans une lecture de l’affaire (avec ses tracés déjà présents, sa révision courante, sa géométrie enregistrée, les postes déjà envoyés au devis et le droit d’écriture). N’écrit rien.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    queryParameters: [
+      { name: "sourceSha256", schema: z.string().regex(/^[0-9a-f]{64}$/), description: "Empreinte SHA-256 de la copie source (indice précédent).", required: true },
+      { name: "sourcePage", schema: z.coerce.number().int().min(1).max(100_000), description: "Numéro de page 1-indexé du plan source.", required: true },
+      { name: "targetSha256", schema: z.string().regex(/^[0-9a-f]{64}$/), description: "Empreinte SHA-256 de la copie cible (nouvel indice).", required: true },
+      { name: "targetPage", schema: z.coerce.number().int().min(1).max(100_000), description: "Numéro de page 1-indexé du plan cible.", required: true },
+      { name: "targetDocumentId", schema: uuidSchema, description: "Identifiant logique préféré du document cible lorsqu’il existe." },
+    ],
+    success: [{ status: "200", description: "Tracés source avec leurs valeurs et état de la cible scellée (ou null si le nouvel indice n’est pas encore lu).", schema: {
+      schemaName: "ApiTakeoffPlanTracesRevisionTransferPreviewResponse", schema: z.object({ ok: z.literal(true), data: planTraceRevisionTransferPreviewSchema }), io: "output",
+    } }],
+  },
+  {
+    id: "apply-affaire-takeoff-plan-traces-revision-transfer",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/plan-traces/revision-transfer",
+    summary: "Reporter les tracés à la main intacts sur le nouvel indice",
+    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur propriétaire ; jamais sur une affaire archivée), module Métré actif. Applique de façon idempotente sur la copie cible scellée les tracés intacts confirmés par le chiffreur, en déléguant exclusivement à public.edit_takeoff_plan_traces (par lots de 50 gestes avec clés d’intention déterministes). Respecte les postes figés (déjà envoyés au devis), la révision optimiste (« stale ») et les limites de page.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    body: { schema: planTraceRevisionTransferApplySchema, description: "Clé d’intention, descripteur de page cible, révision vue et tracés projetés à reporter." },
+    success: [{ status: "200", description: "applied, stale ou replayed, avec la révision de page et le nombre de tracés reportés.", schema: {
+      schemaName: "ApiTakeoffPlanTracesRevisionTransferApplyResponse", schema: z.object({ ok: z.literal(true), data: planTraceRevisionTransferApplyResultSchema }), io: "output",
+    } }],
+    extraErrors: [
+      { status: "400", description: "Page au-delà de la dernière page connue du plan ou limites de tracés/points dépassées." },
+      { status: "404", description: "Copie cible non scellée dans l’affaire ou poste introuvable." },
+      { status: "409", description: "Poste déjà envoyé au devis sur la cible, conflit de géométrie, d’identifiant ou de clé d’intention." },
+      { status: "422", description: "Charge utile invalide ou géométrie de tracé refusée." },
     ],
   },
   {
