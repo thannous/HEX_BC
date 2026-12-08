@@ -235,5 +235,31 @@ select results_eq($$ select state, manifest #>> '{order,dpgf_generation}', item_
   $$ select 'admitted'::text, null::text, id from public.takeoff_list_revisions where project_id = pg_temp.fx(33) $$,
   'an already sealed historical order keeps its original revision after a DPGF is added');
 
+-- A line's reference in the costing bible on the company path: saved in a draft, published as written, refused with
+-- whitespace around it. A company of its own, so that the publications above stay as they are.
+insert into public.tenants(id, name, slug) values (pg_temp.fx(12), 'Entreprise de la bible', 'company-template-copy-12');
+insert into public.tenant_memberships(tenant_id, user_id, role, is_default) values (pg_temp.fx(12), pg_temp.fx(2), 'admin', false);
+create function pg_temp.referenced(reference jsonb) returns jsonb language sql immutable as $$
+  select jsonb_set(pg_temp.definition('Sanitaires référencés'), '{families,0,lines,0,reference}', reference)
+$$;
+create function pg_temp.save_referenced(reference jsonb) returns uuid language sql as $$
+  select d.token from public.save_takeoff_item_template_draft(pg_temp.fx(12), pg_temp.fx(2), 'plomberie', null, 1,
+    pg_temp.referenced(reference), array['lavabo']) d
+$$;
+create temp table bible_tokens (token uuid);
+select throws_ok($$ select pg_temp.save_referenced(to_jsonb(E'Car.bri.250\t'::text)) $$, '22023', 'TAKEOFF_ITEM_TEMPLATE_INVALID',
+  'a draft refuses a reference ending with a tab');
+select throws_ok($$ select pg_temp.save_referenced(to_jsonb(E'\nCar.bri.250'::text)) $$, '22023', 'TAKEOFF_ITEM_TEMPLATE_INVALID',
+  'a draft refuses a reference starting with a new line');
+select throws_ok($$ select pg_temp.save_referenced(to_jsonb(repeat('K', 65))) $$, '22023', 'TAKEOFF_ITEM_TEMPLATE_INVALID',
+  'a draft refuses a reference of 65 characters');
+insert into bible_tokens select pg_temp.save_referenced('"K_LavCer_60"');
+create temp table bible_versions (version_id uuid, version integer, replayed boolean);
+insert into bible_versions select * from public.publish_takeoff_item_template(pg_temp.fx(12), pg_temp.fx(2), 'plomberie',
+  (select token from bible_tokens), pg_temp.fx(990), array['lavabo']);
+select results_eq($$ select b.version, v.definition #>> '{families,0,lines,0,reference}'
+  from bible_versions b join public.takeoff_item_template_versions v on v.id = b.version_id $$,
+  $$ values (2, 'K_LavCer_60') $$, 'a draft with a reference is published with the reference as written');
+
 select * from finish();
 rollback;
