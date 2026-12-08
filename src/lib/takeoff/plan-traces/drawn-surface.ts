@@ -65,7 +65,7 @@ import { pointInRing } from "@/lib/takeoff/vectors/geometry";
  *    would need: such a zone is refused. Tested by a differential over seeded layouts (micro-gaps, overshoots, thick
  *    pens, walls drawn twice a hair apart): the default first window and one larger than the page answer alike.
  * 4. Refused:
- *    - nothing encloses the click once W covers the page (outside every room, a wall missing): `noZone`;
+ *    - nothing encloses the click once W covers the page (outside every room, a wall missing), or no page or strokes to read: `noZone`; a click off the page: `outsidePage`;
  *    - a zone leaving the page by more than float noise (a room drawn across the crop): `beyondPage`;
  *    - a zone over `maxPageShare` of the page: the sheet's frame, or the margin between a plan and its frame: `tooLarge`;
  *    - a face under `minAreaPt2` (a symbol, a sliver between two lines): when its component is a small free-standing
@@ -73,7 +73,7 @@ import { pointInRing } from "@/lib/takeoff/vectors/geometry";
  *      otherwise (attached to the walls: setting it aside could open a room) `tooSmall`;
  *    - past the work budget (DRAWN_SURFACE_LIMITS.work), or past a size bound of its arrays, or a knot: `tooDense`;
  *    - an outline that cannot be kept under PLAN_TRACE_LIMITS.points within `areaBudget`, past the work budget while
- *      kept, crossing or touching itself once kept (planTraceShapeProblem), or crossed by a stroke away from its
+ *      simplified or checked, crossing or touching itself once kept (planTraceShapeProblem), or crossed by a stroke away from its
  *      vertices (the graph cuts every crossing, so this never holds; it is checked anyway): `tooDetailed`;
  *    - a click that the kept outline no longer holds (within a simplification's tolerance of it): `onStroke`;
  *    - strokes read on a page of another size than the one given (by more than half a point): `pageMismatch`.
@@ -92,14 +92,16 @@ import { pointInRing } from "@/lib/takeoff/vectors/geometry";
  * Measured in Node on the Mac mini (M5 Pro), warm (best of three), a proxy for a tablet 2 to 3 times slower: a room of
  * an ordinary plan 0.3 ms; a room of a fictional dense A0 sheet of 342,000 strokes 3.5 ms; a hall of 640 × 480 pt on a
  * plan of 85,000 strokes (300 short strokes in each room) 34 ms. Refused at the budget (16 million units) in at most
- * about 40 ms: 400,000 random strokes 6 pt wide 34 to 41 ms, 4,300 full-width lines 0.55 pt apart 21 to 30 ms, 6,800
- * diagonals across the sheet 21 to 29 ms, 3,000 lines through one point 15 to 24 ms, a zigzag room of 15,000 segments
- * 20 to 25 ms. The first call of a fresh process, before the engine has compiled this code, takes up to about 50 ms.
+ * about 50 ms: 400,000 random strokes of mixed pens 40 ms, 7,900 full-width lines 0.3 pt apart 26 to 32 ms, 11,500
+ * diagonals across the sheet 29 ms, 6,000 lines through one point 20 to 47 ms, a zigzag room of 15,000 segments
+ * 20 to 25 ms. The first call of a fresh process, before the engine has compiled this code, takes up to about 60 ms.
  *
  * Not handled: an open room (a door, a wall missing) is not refused as such: its zone leaks through the opening into
  * whatever closed zone lies beyond it — the next room, a flat, a viewport's frame — returned when under
  * `maxPageShare` of the page (the preview shows it), refused otherwise; no heuristic tells an opening from a wall's fin
- * or a counter standing in a sound room. A gap wider than the reach is not bridged (the estimator closes it by hand); a
+ * or a counter standing in a sound room. So does a gap within the reach at an end that is not free (a polyline's
+ * corner, a partition of two lines closed by caps, an end a speck touches): only free ends get a connector, lest a
+ * curve's chords be joined across it. A gap wider than the reach is not bridged (the estimator closes it by hand); a
  * room closed only by a filled shape, a hatch's boundary or text (fills and glyphs are no strokes); hatching or
  * dimension lines across a room (they cut it into strips: the zone is a strip, or refused as too small); clip paths
  * (drawn-strokes.ts does not apply them); strokes of hidden layers (already absent); curves (flattened into chords by
@@ -244,13 +246,10 @@ export function drawnSurfaceAt(point: PlanTracePoint, size: PlanPageSize, stroke
   const boxGap = new Float64Array(count);
   for (let i = 0; i < count; i += 1) {
     const ax = xy[4 * i], ay = xy[4 * i + 1], bx = xy[4 * i + 2], by = xy[4 * i + 3];
-    if (!Number.isFinite(ax + ay + bx + by)) {
-      boxGap[i] = Infinity;
-      continue;
-    }
     const gx = Math.max(Math.min(ax, bx) - click.x, click.x - Math.max(ax, bx), 0);
     const gy = Math.max(Math.min(ay, by) - click.y, click.y - Math.max(ay, by), 0);
-    boxGap[i] = Math.max(gx, gy);
+    // A segment with a coordinate that is no number is never taken.
+    boxGap[i] = Number.isFinite(ax + ay + bx + by) ? Math.max(gx, gy) : Infinity;
   }
   const page: PageInput = { xy, count, boxGap, reach: reachOf(strokes, count, rules) };
   let half = rules.firstWindowPt;
@@ -372,22 +371,26 @@ function indexAlong(grid: Grid, first: number, last: number, endX: Float64Array,
   return { offsets, entries };
 }
 
-/** A set of undirected edges (u, v), u < v, in the order first added: open addressing, so the same piece drawn twice is one edge. */
-function edgeSet(capacity: number) {
+/** murmur3's finaliser: every bit of a number reaches the low bits a table's slot is taken from, so that no lattice of coordinates shares a slot. */
+const mix = (h: number) => {
+  const a = Math.imul(h ^ (h >>> 16), 0x85ebca6b), b = Math.imul(a ^ (a >>> 13), 0xc2b2ae35);
+  return b ^ (b >>> 16);
+};
+
+/** A set of undirected edges (u, v), u < v, in the order first added (the same piece drawn twice is one edge). Each slot passed over is a unit of work: past the budget an edge is left out, and the caller refuses. */
+function edgeSet(capacity: number, work: Work) {
   const size = 2 ** Math.ceil(Math.log2(2 * capacity + 2));
   const tableU = new Int32Array(size).fill(-1), tableV = new Int32Array(size);
   const set = { u: new Int32Array(capacity), v: new Int32Array(capacity), count: 0, add };
   function add(a: number, b: number) {
     const u = Math.min(a, b), v = Math.max(a, b);
-    let slot = (Math.imul(u, 0x9e3779b1) ^ Math.imul(v, 0x85ebca6b)) & (size - 1);
+    let slot = mix(Math.imul(u, 0x9e3779b1) ^ mix(v)) & (size - 1);
     while (tableU[slot] >= 0) {
-      if (tableU[slot] === u && tableV[slot] === v) return;
+      if ((tableU[slot] === u && tableV[slot] === v) || --work.left < 0) return;
       slot = (slot + 1) & (size - 1);
     }
-    tableU[slot] = u;
-    tableV[slot] = v;
-    set.u[set.count] = u;
-    set.v[set.count] = v;
+    tableU[slot] = u; tableV[slot] = v;
+    set.u[set.count] = u; set.v[set.count] = v;
     set.count += 1;
   }
   return set;
@@ -562,8 +565,7 @@ function planarGraph(page: PageInput, click: PlanPagePoint, reachOut: number, ru
         if (!real[ra] || !real[rb]) continue;
         const dx = endX[ra] - endX[rb], dy = endY[ra] - endY[rb];
         if (dx * dx + dy * dy > merge2) continue;
-        shared[ra] = 1;
-        shared[rb] = 1;
+        shared[ra] = 1; shared[rb] = 1;
         sharedHere |= (1 << a) | (1 << (2 + b));
       }
     }
@@ -730,8 +732,7 @@ function planarGraph(page: PageInput, click: PlanPagePoint, reachOut: number, ru
     for (let q = 0; q < m; q += 1) {
       const k = n + q;
       ax[k] = connectors[5 * q]; ay[k] = connectors[5 * q + 1]; bx[k] = connectors[5 * q + 2]; by[k] = connectors[5 * q + 3];
-      lo[k] = 0;
-      hi[k] = 1;
+      lo[k] = 0; hi[k] = 1;
       endX[2 * k] = ax[k]; endY[2 * k] = ay[k]; endX[2 * k + 1] = bx[k]; endY[2 * k + 1] = by[k];
       boxOf(k);
     }
@@ -792,9 +793,10 @@ function planarGraph(page: PageInput, click: PlanPagePoint, reachOut: number, ru
   const tableSize = 2 ** Math.ceil(Math.log2(2 * records + 2));
   const slotX = new Float64Array(tableSize), slotY = new Float64Array(tableSize), slotHead = new Int32Array(tableSize).fill(-1);
   const nextInCell = new Int32Array(records).fill(-1);
+  // Each slot passed over is a unit of work: past the budget the slot answered is any, and the check below refuses.
   const slotOf = (cx: number, cy: number) => {
-    let slot = (Math.imul(cx | 0, 0x9e3779b1) ^ Math.imul(cy | 0, 0x85ebca6b)) & (tableSize - 1);
-    while (slotHead[slot] >= 0 && (slotX[slot] !== cx || slotY[slot] !== cy)) slot = (slot + 1) & (tableSize - 1);
+    let slot = mix(Math.imul(cx | 0, 0x9e3779b1) ^ mix(cy | 0)) & (tableSize - 1);
+    while (slotHead[slot] >= 0 && (slotX[slot] !== cx || slotY[slot] !== cy) && --work.left >= 0) slot = (slot + 1) & (tableSize - 1);
     return slot;
   };
   for (let r = 0; r < records; r += 1) {
@@ -813,10 +815,9 @@ function planarGraph(page: PageInput, click: PlanPagePoint, reachOut: number, ru
     }
     if (spend(work, compared * WORK.near)) return DENSE;
     const slot = slotOf(cx, cy);
-    slotX[slot] = cx;
-    slotY[slot] = cy;
-    nextInCell[r] = slotHead[slot];
-    slotHead[slot] = r;
+    if (work.left < 0) return DENSE;
+    slotX[slot] = cx; slotY[slot] = cy;
+    nextInCell[r] = slotHead[slot]; slotHead[slot] = r;
   }
   // One vertex per set, where its surest member says (by kind, then leftmost, then topmost: the same whatever the window).
   const vertexOf = new Int32Array(records).fill(-1);
@@ -853,10 +854,10 @@ function planarGraph(page: PageInput, click: PlanPagePoint, reachOut: number, ru
   }
   // Ties along a stroke by the vertices' places, not their numbers: the same order whatever the window.
   const alongStroke = (a: number, b: number) => cutT[a] - cutT[b] || x[cutVertex[a]] - x[cutVertex[b]] || y[cutVertex[a]] - y[cutVertex[b]];
-  const edges = edgeSet(total + cuts);
+  const edges = edgeSet(total + cuts, work);
   for (let k = 0; k < total; k += 1) {
     const many = cutStart[k + 1] - cutStart[k];
-    if (many > 1 && spend(work, many * Math.log2(many) * WORK.sort)) return DENSE;
+    if (spend(work, many > 1 ? many * Math.log2(many) * WORK.sort : 0)) return DENSE;
     sortRange(byT, cutStart[k], cutStart[k + 1], alongStroke);
     let previous = vertexAt(2 * k);
     for (let e = cutStart[k]; e <= cutStart[k + 1]; e += 1) {

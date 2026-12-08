@@ -112,6 +112,17 @@ describe("a closed room under the click", () => {
     expect(found(result).areaPt2).toBeCloseTo(180_000, 3);
   });
 
+  it("joins only free ends: a partition closed by caps a hair short of the walls leaves the room open (not handled)", () => {
+    // Two lines at x = 300 and x = 303 closed by end caps, as one closed polyline: none of its ends is free.
+    const capped = (gap: number) => strokesOf({ lines: [rectangle(200, 100, 400, 300), rectangle(300, 100 + gap, 303, 300 - gap)] });
+    // Touching the walls (within `mergePt`), the partition parts the room.
+    expect(found(surfaceAt(capped(0.005), p(250, 200))).areaPt2).toBeCloseTo(100 * 200, -1);
+    expect(found(surfaceAt(capped(0.005), p(350, 200))).areaPt2).toBeCloseTo(97 * 200, -1);
+    // 0.05 pt short, within the reach but with no free end to join: the zone is the whole room, on either side.
+    expect(found(surfaceAt(capped(0.05), p(250, 200))).areaPt2).toBeCloseTo(200 * 200, 3);
+    expect(found(surfaceAt(capped(0.05), p(350, 200))).areaPt2).toBeCloseTo(200 * 200, 3);
+  });
+
   it("refuses a room open onto nothing", () => {
     const open = strokesOf({ lines: [[[100, 100], [230, 100]], [[255, 100], [400, 100], [400, 300], [100, 300], [100, 100]]] });
     expect(surfaceAt(open, p(250, 200))).toEqual(refusal(DRAWN_SURFACE_REFUSALS.noZone));
