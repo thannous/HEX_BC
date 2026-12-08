@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { TakeoffCountMark } from "./count-marks";
 import {
+  countSymbolSimilarity,
   countMarkEventLabel,
   countMarkOriginLabel,
   countMarksChange,
@@ -338,5 +339,13 @@ describe("the keyboard", () => {
     expect(nudgeCountPoint({ x: 0.5, y: 0.5 }, { key: "ArrowUp", shiftKey: true }, size)).toEqual({ x: 0.5, y: 0.48 });
     expect(nudgeCountPoint({ x: 0, y: 1 }, { key: "ArrowLeft", shiftKey: true }, size)).toEqual({ x: 0, y: 1 });
     expect(nudgeCountPoint({ x: 0.5, y: 0.5 }, { key: "Enter", shiftKey: false }, size)).toBeNull();
+  });
+});
+
+describe("the similarity of a symbol search's proposal", () => {
+  it("is said as a whole percent when the picture was matched, and not said for the drawing's own geometry", () => {
+    expect(countSymbolSimilarity({ confidence: 0.8923, method: "symbol_raster" })).toBe("89 %");
+    expect(countSymbolSimilarity({ confidence: 1, method: "symbol_vector" })).toBeNull();
+    expect(countSymbolSimilarity({ confidence: null, method: "symbol_raster" })).toBeNull();
   });
 });
