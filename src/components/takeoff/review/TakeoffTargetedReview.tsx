@@ -889,6 +889,12 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
               setItems(detail.items.data);
               setDpgfRead(value => value + 1);
             } : undefined}
+            onRoomOutlineSaved={!readOnly ? async () => {
+              const detail = await fetchTakeoffJobWithAllItems(jobId);
+              mutationRevision.current += 1;
+              setItems(detail.items.data);
+              setDpgfRead(value => value + 1);
+            } : undefined}
             workshop={{ root: rootRef, postLabel: current?.item.designation ?? "", panels, topEnd: strip, notice,
               posts: lines, poste: decision, endResize, noLocation: current ? NO_LOCATION : null,
               names: { posts: { title: titles.posts, count: linesCount ?? undefined },

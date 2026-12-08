@@ -5,6 +5,7 @@ import { MATERIAL_REQUEST_QUANTITY_MAX } from "@/lib/material-requests/contracts
 import { itemTemplateEditorRequestSchema, itemTemplateWorkflowSchema } from "./item-template-contract";
 import { assistantPageSchema, type AssistantPage } from "./page-context";
 import { pricingRoundWorkflowSchema } from "./pricing-round-contract";
+import { roomOutlineSheetRequestSchema, roomOutlineWorkflowSchema } from "./room-outline-contract";
 import { takeoffReviewWorkflowSchema } from "./takeoff-review-contract";
 import type { AssistantSessionContext } from "./session-context";
 
@@ -189,7 +190,7 @@ const materialWorkflowSchema = z.strictObject({
 });
 export const assistantWorkflowSchema = z.discriminatedUnion("kind", [
   cctpWorkflowSchema, materialWorkflowSchema, materialCorrectionWorkflowSchema, takeoffReviewWorkflowSchema,
-  pricingRoundWorkflowSchema, ...itemTemplateWorkflowSchema.options,
+  pricingRoundWorkflowSchema, roomOutlineWorkflowSchema, ...itemTemplateWorkflowSchema.options,
 ]);
 
 export type AssistantCctpReview = z.infer<typeof cctpWorkflowSchema>;
@@ -235,6 +236,8 @@ export const assistantPageRequestSchema = z.object({
   materialDraft: assistantMaterialDraftViewSchema.optional(),
   /** The item whose detail the takeoff page shows (null: none), for the guided review of the gaps. */
   takeoffItemId: z.uuid().nullable().optional(),
+  /** The retained editable vector sheet the takeoff viewer shows, to propose a room outline draft on it. */
+  roomOutlineSheet: roomOutlineSheetRequestSchema.optional(),
   /** The personal template whose editor the templates page shows, to prepare items in (TI-741). */
   itemTemplateEditor: itemTemplateEditorRequestSchema.optional(),
 });

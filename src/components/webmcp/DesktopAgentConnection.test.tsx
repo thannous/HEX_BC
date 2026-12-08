@@ -133,3 +133,39 @@ it("aborts the unpublished file if a sheet is revoked during write", async () =>
   expect(file.abort).toHaveBeenCalledOnce();
   expect(file.close).not.toHaveBeenCalled();
 });
+
+it("lists read tools and non-persisting draft proposal tools separately while excluding other write tools", () => {
+  const readTool: WebMcpTool = {
+    name: "lire_feuille_pieces",
+    description: "Lit la feuille",
+    inputSchema: {},
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
+    execute: vi.fn(async () => ({})),
+  };
+  const proposalTool: WebMcpTool = {
+    name: "proposer_contour_piece",
+    description: "Propose un contour",
+    inputSchema: {},
+    annotations: { desktopProposalHint: true, untrustedContentHint: true },
+    execute: vi.fn(async () => ({})),
+  };
+  const blockedWriteTool: WebMcpTool = {
+    name: "ecrire_devis",
+    description: "Écriture bloquée",
+    inputSchema: {},
+    annotations: { untrustedContentHint: true },
+    execute: vi.fn(async () => ({})),
+  };
+  const release = registerDesktopReadTools([readTool, proposalTool, blockedWriteTool]);
+  try {
+    render(<DesktopAgentConnection scope="tenant/personne" />);
+    fireEvent.click(screen.getByRole("button", { name: "Agent du poste" }));
+    expect(screen.getByText(/Outils de lecture partagés pour cet écran · lire_feuille_pieces\./)).toBeVisible();
+    expect(
+      screen.getByText(/Propositions en brouillon \(validation manuelle à l’écran requise\) · proposer_contour_piece\./),
+    ).toBeVisible();
+    expect(screen.queryByText(/ecrire_devis/)).toBeNull();
+  } finally {
+    release();
+  }
+});
