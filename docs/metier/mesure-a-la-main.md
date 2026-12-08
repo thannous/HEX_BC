@@ -13,7 +13,7 @@ déjà par les repères (« Ajouter un repère »).
 On les trouve à trois endroits, chacun nommé en toutes lettres :
 
 - dans la fenêtre « Poste sélectionné » d'un poste sans quantité retenue, la rangée
-  « Obtenir la quantité » offre les deux gestes à côté de « Saisir » et les lance ;
+  « Obtenir la quantité » offre les deux gestes et les lance ;
 - dans la barre d'outils du plan, l'ensemble « Mesure à la main », à part du zoom :
   « Tracer », « Suivre un trait », « Mesures » (l'icône seule sur un téléphone) ;
 - dans le panneau « Mesures à la main », une page encore sans tracé montre les
