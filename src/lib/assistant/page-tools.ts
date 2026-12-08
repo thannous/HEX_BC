@@ -50,6 +50,7 @@ import { previewItemListTemplate } from "@/lib/takeoff/item-list-template-applic
 import { readRoomOutlineSheetForContext, runRoomOutlineCommand } from "@/lib/takeoff/room-outline-server";
 import { changeSurfaceDeductions, readSurfaceDeductionForAssistant } from "@/lib/takeoff/surface-deduction-server";
 import { readCountAnswerForAssistant } from "@/lib/takeoff/count-marks-server";
+import { PAGE_TOOL_ACTIVITY_LABELS } from "@/lib/assistant/page-tool-activity";
 
 type Owner = Pick<AuthenticatedTenantContext, "userId" | "tenantId">;
 export type AssistantPageMember = Owner & Pick<AuthenticatedTenantContext, "tenantRole"> & { supabase: SupabaseClient<Database> };
@@ -301,7 +302,7 @@ export function buildAssistantPageTools(options: {
     const { next, ...guide } = assistantPageInfo(options.guidePage);
     tools.push({
       ...assistantPageTool,
-      activity: "Lecture de la page ouverte",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.openPage,
       run: (args) => runForMember(member, async (current) => {
         assistantPageTool.input.parse(args);
         if ((next === "plans" || next === "metre") && !await isTakeoffEnabled(current.tenantId, { supabase: current.supabase })) {
@@ -327,7 +328,7 @@ export function buildAssistantPageTools(options: {
   if (selection && projectId) {
     tools.push({
       ...assistantCctpReviewTool,
-      activity: "Lecture des exigences du CCTP",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.cctpRequirements,
       run: (args, signal) => runForMember(member, async (current) => {
         const input = assistantCctpReviewTool.input.parse(args);
         const report = await readAssistantCctpReview(current, selection.versionId, input, projectId, signal);
@@ -344,7 +345,7 @@ export function buildAssistantPageTools(options: {
     let draftPrepared = false;
     tools.push({
       ...assistantMaterialDraftTool,
-      activity: "Préparation de la demande de matériel",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.materialRequest,
       run: (args, signal) => runForMember(member, async (current) => {
         const input = assistantMaterialDraftTool.input.parse(args);
         if (materialDraft && input.intention !== "nouvelle_demande") {
@@ -375,14 +376,14 @@ export function buildAssistantPageTools(options: {
     let correctionSent = false;
     tools.push({
       ...assistantMaterialDraftReadTool,
-      activity: "Lecture du brouillon de matériel",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.materialDraftRead,
       run: (args) => runForMember(member, async () => {
         assistantMaterialDraftReadTool.input.parse(args);
         return bound({ lignes: draft.lines.map(({ productType }, index) => ({ rang: index + 1, article: productType || null })) });
       }),
     }, {
       ...assistantMaterialCorrectionTool,
-      activity: "Correction du brouillon de matériel",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.materialDraftFix,
       run: (args, signal) => runForMember(member, async (current) => {
         const input = assistantMaterialCorrectionTool.input.parse(args);
         // One correction per answer, aimed at the draft the page showed: a second one would aim at a draft already changed.
@@ -406,7 +407,7 @@ export function buildAssistantPageTools(options: {
       publish({ type: "workflow", id: crypto.randomUUID(), workflow: { kind: "takeoff", projectId: takeoff.projectId, action } });
     tools.push({
       ...takeoffReviewReadTool,
-      activity: "Lecture des écarts du métré",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.takeoffGaps,
       run: (args, signal) => runForMember(member, async () => {
         const input = takeoffReviewReadTool.input.parse(args);
         const gaps = await readAssistantTakeoffGaps(takeoff.projectId, input.section);
@@ -415,7 +416,7 @@ export function buildAssistantPageTools(options: {
       }),
     }, {
       ...takeoffReviewStartTool,
-      activity: "Ouverture de la revue des écarts",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.gapReview,
       run: (args) => runForMember(member, async () => {
         const input = takeoffReviewStartTool.input.parse(args);
         act({ type: "start", section: input.section ?? null });
@@ -423,7 +424,7 @@ export function buildAssistantPageTools(options: {
       }),
     }, {
       ...takeoffReviewNextTool,
-      activity: "Poste suivant",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.nextItem,
       run: (args) => runForMember(member, async () => {
         takeoffReviewNextTool.input.parse(args);
         act({ type: "next" });
@@ -432,7 +433,7 @@ export function buildAssistantPageTools(options: {
     });
     if (takeoff.canDecide) tools.push({
       ...takeoffReviewPrepareTool,
-      activity: "Préparation d’une décision sur le poste",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.itemDecision,
       run: (args) => runForMember(member, async (current) => {
         const input = takeoffReviewPrepareTool.input.parse(args);
         if (!takeoff.itemId) throw new AssistantToolError("Aucune fiche de poste n’était affichée quand la question a été posée : ouvrez la fiche du poste.");
@@ -447,7 +448,7 @@ export function buildAssistantPageTools(options: {
       }),
     }, {
       ...takeoffDpgfProposalTool,
-      activity: "Lecture de la référence DPGF du poste",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.itemDpgf,
       run: (args, signal) => runForMember(member, async (current) => {
         takeoffDpgfProposalTool.input.parse(args);
         if (!takeoff.itemId) throw new AssistantToolError("Ouvrez la fiche du poste à comparer à la DPGF.");
@@ -487,7 +488,7 @@ export function buildAssistantPageTools(options: {
     const read = new Set<string>();
     tools.push({
       ...pricingRoundNextTool,
-      activity: "Ligne suivante à chiffrer",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.nextLine,
       run: (args) => runForMember(member, async () => {
         pricingRoundNextTool.input.parse(args);
         moved = true;
@@ -496,7 +497,7 @@ export function buildAssistantPageTools(options: {
       }),
     }, {
       ...pricingRoundOffersTool,
-      activity: "Lecture des offres de la ligne",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.lineOffers,
       run: (args, signal) => runForMember(member, async (current) => {
         pricingRoundOffersTool.input.parse(args);
         const { shown } = await readAssistantLineOffers(current, pricing.versionId, selectedLine());
@@ -507,7 +508,7 @@ export function buildAssistantPageTools(options: {
     });
     if (pricing.canWrite) tools.push({
       ...pricingRoundPrepareTool,
-      activity: "Préparation d’une proposition sur la ligne",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.lineProposal,
       run: (args, signal) => runForMember(member, async (current) => {
         const input = pricingRoundPrepareTool.input.parse(args);
         // One proposal per answer: a second one would replace, on the card, the one the member is reading.
@@ -546,14 +547,14 @@ export function buildAssistantPageTools(options: {
     const templates = options.templates;
     tools.push({
       ...itemTemplateListTool,
-      activity: "Liste des gabarits de postes",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.templateList,
       run: (args) => runForMember(member, async (current) => {
         itemTemplateListTool.input.parse(args);
         return bound(await listItemTemplatesForAgent(current));
       }),
     }, {
       ...itemTemplateReadTool,
-      activity: "Lecture d’un gabarit de postes",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.templateRead,
       run: (args) => runForMember(member, async (current) => bound(await readItemTemplateForAgent(current, itemTemplateReadTool.input.parse(args)))),
     });
     const previewProject = templates.projectId && templates.projectId === projectId ? templates.projectId : undefined;
@@ -561,7 +562,7 @@ export function buildAssistantPageTools(options: {
       let opened = false;
       tools.push({
         ...itemTemplatePreviewTool,
-        activity: "Aperçu d’un gabarit dans l’affaire",
+        activity: PAGE_TOOL_ACTIVITY_LABELS.templatePreview,
         run: (args, signal) => runForMember(member, async (current) => {
           const input = itemTemplatePreviewTool.input.parse(args);
           // One preview per answer: a second one would replace, on the screen, the one the member is reading.
@@ -587,7 +588,7 @@ export function buildAssistantPageTools(options: {
       let prepared = false;
       tools.push({
         ...itemTemplatePrepareTool,
-        activity: "Préparation de postes dans le gabarit",
+        activity: PAGE_TOOL_ACTIVITY_LABELS.templateItems,
         run: (args, signal) => runForMember(member, async (current) => {
           const input = itemTemplatePrepareTool.input.parse(args);
           if (prepared) return { message: "Des postes ont déjà été envoyés à l’éditeur pour cette demande : rien de plus n’a été envoyé. Invitez l’utilisateur à vérifier l’écran." };
@@ -618,7 +619,7 @@ export function buildAssistantPageTools(options: {
     let proposed = false;
     tools.push({
       ...roomOutlineSheetReadTool,
-      activity: "Lecture de la feuille de plan",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.planSheet,
       run: (args) => runForMember(member, async (current) => {
         roomOutlineSheetReadTool.input.parse(args);
         const info = await readRoomOutlineSheetForContext({ ...current, supabase: member.supabase }, sheet.jobId, sheet.pageId, sheet.projectId);
@@ -626,7 +627,7 @@ export function buildAssistantPageTools(options: {
       }),
     }, {
       ...roomOutlineProposeTool,
-      activity: "Proposition d’un contour de pièce",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.roomOutline,
       run: (args, signal) => runForMember(member, async (current) => {
         const input = roomOutlineProposeTool.input.parse(args);
         if (sheet.hasDraft) {
@@ -696,7 +697,7 @@ export function buildAssistantPageTools(options: {
     let proposed = false;
     tools.push({
       ...surfaceDeductionReadTool,
-      activity: "Lecture de la surface mesurée",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.surfaceRead,
       run: (args) => runForMember(member, async () => {
         surfaceDeductionReadTool.input.parse(args);
         const info = await readSurfaceDeductionForAssistant(surface.jobId, target, surface.projectId);
@@ -704,7 +705,7 @@ export function buildAssistantPageTools(options: {
       }),
     }, {
       ...surfaceDeductionProposeTool,
-      activity: "Proposition d’une zone à déduire",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.surfaceDeduction,
       run: (args, signal) => runForMember(member, async () => {
         const input = surfaceDeductionProposeTool.input.parse(args);
         if (surface.hasDraft) {
@@ -764,7 +765,7 @@ export function buildAssistantPageTools(options: {
     };
     tools.push({
       ...countSymbolSheetReadTool,
-      activity: "Lecture de la feuille de comptage",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.countSheet,
       run: (args) => runForMember(member, async () => {
         countSymbolSheetReadTool.input.parse(args);
         const answer = await readSheet();
@@ -779,7 +780,7 @@ export function buildAssistantPageTools(options: {
       }),
     }, {
       ...countSymbolProposeTool,
-      activity: "Proposition d’un symbole d’exemple",
+      activity: PAGE_TOOL_ACTIVITY_LABELS.countExample,
       run: (args, signal) => runForMember(member, async () => {
         const input = countSymbolProposeTool.input.parse(args);
         if (proposed) {
