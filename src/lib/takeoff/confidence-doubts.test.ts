@@ -19,14 +19,15 @@ describe("the doubts a line records", () => {
   // with its set, and raise CONFIDENCE_RULE_VERSION with it. A shipped version is never edited.
   it("gives the set of retained doubts a new rule version when it changes", () => {
     const first = ["DN_NOT_READ", "MATERIAL_NOT_READ", "NETWORK_PARTLY_UNSIZED", "LENGTH_IN_FRAGMENTS", "PARALLEL_TWIN_RUNS", "SHARED_COLOUR_UNRESOLVED"];
-    const shipped: Record<number, string[]> = { 1: first, 2: [...first, "LABEL_CROSSING_AMBIGUOUS"] };
+    const shipped: Record<number, string[]> = { 1: first, 2: [...first, "LABEL_CROSSING_AMBIGUOUS"],
+      3: [...first, "LABEL_CROSSING_AMBIGUOUS", "DN_INHERITED_AT_BRANCH"] };
     expect(CONFIDENCE_RULE_VERSION).toBe(Math.max(...Object.keys(shipped).map(Number)));
     expect(RETAINED_DOUBTS).toEqual(shipped[CONFIDENCE_RULE_VERSION]);
   });
 
   it("reads back what the worker writes, unknown codes left out", () => {
     const metadata = { vector: { kind: "network" }, confidence: confidenceMetadata(["DN_FROM_NEIGHBOUR_ONLY", "PARALLEL_TWIN_RUNS"]) };
-    expect(readConfidenceDoubts(metadata)).toEqual({ rule_version: 2, doubts: ["DN_FROM_NEIGHBOUR_ONLY", "PARALLEL_TWIN_RUNS"] });
+    expect(readConfidenceDoubts(metadata)).toEqual({ rule_version: CONFIDENCE_RULE_VERSION, doubts: ["DN_FROM_NEIGHBOUR_ONLY", "PARALLEL_TWIN_RUNS"] });
     expect(readConfidenceDoubts({ confidence: { rule_version: 2, doubts: ["LENGTH_IN_FRAGMENTS", "A_LATER_DOUBT"] } }))
       .toEqual({ rule_version: 2, doubts: ["LENGTH_IN_FRAGMENTS"] });
   });

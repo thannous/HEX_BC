@@ -44,6 +44,8 @@ function readZones(model: PageModel, classes: readonly GroupClass[], index: Segm
 /** Partition printed paths before the length engine joins strokes or propagates a diameter. A polyline is indivisible. */
 export function measureAtLocalScales(input: {
   model: PageModel; classes: GroupClass[]; index: SegmentIndex; scale: PageScale; legend: PageLegend; labels: LabelBlock[];
+  /** Labels held at a detached tint (label-votes.ts), offered to the runs as fallback evidence of their size. */
+  tintHeldLabels?: readonly LabelBlock[];
 }): { scale: PageScale; networks: NetworkMeasure } | null {
   const { model, classes } = input;
   if (input.scale.reason !== "ambiguous_scale" && !input.scale.calibration?.multiple_scales) return null;
@@ -73,7 +75,8 @@ export function measureAtLocalScales(input: {
   const result = zones.map((zone, i) => {
     const localModel = buildPageModel({ ...model.extraction, paths: paths[i] });
     const measured = measureNetworks({ model: localModel, classes, legend: input.legend, viewFrame: zone.bounds_pt,
-      labels: input.labels.filter(label => zoneAt(frames, label.centre) === i), denominator: zone.status === "verified" ? zone.denominator : null });
+      labels: input.labels.filter(label => zoneAt(frames, label.centre) === i), denominator: zone.status === "verified" ? zone.denominator : null,
+      tintHeldLabels: input.tintHeldLabels?.filter(label => zoneAt(frames, label.centre) === i) });
     if (zone.status !== "verified") {
       zone.unmeasured_networks = [...new Set(measured.runs.flatMap(run => run.network ? [run.network] : run.candidates))];
     }

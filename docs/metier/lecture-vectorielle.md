@@ -5,13 +5,42 @@
 Les seuils sont des valeurs de départ à réexaminer sur des plans indépendants.
 Quand une seconde cote contredit la calibration, le chiffreur revoit les
 propositions touchées et justifie les quantités qu’il retient. La signification
-d’une teinte pâle reste à trancher avec le client.
+d’une teinte pâle reste à trancher avec le client. Un libellé dont la flèche
+touche une teinte pâle tenue en revue ne décide pas de son réseau. C’est une
+preuve de repli : il donne sa désignation à la conduite de son propre réseau
+dont la bande porte la pointe de sa flèche, jamais à une conduite voisine, et
+seulement là où aucun libellé n’est posé directement sur elle. Il ne coupe
+jamais une conduite ; deux libellés de repli de diamètres différents seuls sur
+une conduite la laissent à revoir. De même diamètre, ils donnent la matière et
+le calorifuge chacun seulement s’ils l’impriment tous pareil.
 
 Revoir le linéaire aux épingles, aux coudes aigus et aux tés ou croix dessinés
 d’un seul contour. [Bandes en contour fermé](../../src/lib/takeoff/vectors/pipe-outlines.ts)
 
 Revoir la continuité et le diamètre sur les tirets aux angles, aux raccords,
 dans les courbes et sur les conduites parallèles. [Tirets dessinés un par un](../../src/lib/takeoff/vectors/pipe-dashes.ts)
+
+Un diamètre suit sa conduite. Depuis l’endroit où son libellé est posé, il
+gagne les tronçons raccordés les plus proches en longueur dessinée. Un coude ne
+change pas le diamètre d’une conduite : il n’éloigne donc pas un libellé. Entre
+deux libellés concurrents, le plan n’imprime pas où se trouve la réduction, et
+la longueur dessinée depuis chaque libellé reste la seule mesure neutre ; à
+longueur égale, la position des libellés sur la feuille départage, jamais
+l’ordre du dessin. À un té, il continue tout droit avant de tourner dans une
+dérivation. Une dérivation qu’aucun libellé n’atteint en ligne droite reprend le
+diamètre de la conduite qu’elle quitte : la preuve de la ligne donne cette
+longueur à part et le chiffreur vérifie son diamètre sur le plan. Quand la page,
+ou une vue à sa propre échelle, n’imprime qu’un diamètre pour ce réseau, son
+réseau parent et ses sous-réseaux, la dérivation le garde sans doute. L’aller
+et le retour comptent ensemble ; EU et EV, deux conduites distinctes, ne
+comptent ensemble que si une conduite EU/EV est dessinée. [Diamètres le long des conduites](../../src/lib/takeoff/vectors/size-spread.ts)
+
+Limites connues : une dérivation qui quitte la conduite par une courbe
+dessinée en courtes cordes, ou par une culotte à moins de 30° de la conduite,
+reçoit son diamètre comme une suite droite, sans doute ; à moins de 10°, la
+culotte n’est même pas lue comme un té. Un té posé juste avant un coude dessiné
+en courtes cordes est lu comme un coude : le diamètre de la dérivation passe
+sur la conduite comme une suite.
 
 ## Decisions dans le métré
 

@@ -1,5 +1,5 @@
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
-import { SegmentIndex, boxContains, type Point } from "@/lib/takeoff/vectors/geometry";
+import { SegmentIndex, boxContains, distanceToSegment, type Point } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { traceLeaderTips, type LeaderIndex } from "@/lib/takeoff/vectors/label-leaders";
 import { commonNetwork } from "@/lib/takeoff/vectors/legend";
@@ -14,6 +14,10 @@ export const fitsNetwork = (run: Pick<Run, "network" | "candidates">, network: N
   || run.candidates.includes(network) || (run.network !== null && commonNetwork([run.network, network]) === run.network);
 
 export type Attachment = { block: LabelBlock; t: number; ambiguousLeader: boolean };
+
+/** A run of the label's own network, or its parent: never a shared colour's candidate, never another network (TI-788). */
+const ownNetworkRun = (run: Pick<Run, "network">, network: NetworkCode | null) => network !== null && run.network !== null
+  && (run.network === network || commonNetwork([run.network, network]) === run.network);
 
 /**
  * Labels on the runs of their network: by a leader whose end is nearest a run (within LEADER_REACH_PT),
@@ -36,17 +40,26 @@ export function attachLabels(runs: readonly Run[], leaders: LeaderIndex, labels:
   for (const block of labels) {
     const target = block.unlistedTarget;
     if (block.label.network === null && !target) continue;
+    const heldTint = block.heldTint;
     const accepts = (id: number, style?: number) =>
       (!target || (style === undefined ? runs[id].styles : [style]).some(pen => target.groups.includes(groupOf[pen])))
-      && (block.label.network !== null || runs[id].network === null) && fitsNetwork(runs[id], block.label.network);
-    const tips = target ? [target.tip] : traceLeaderTips(block, leaders, "size").flatMap(({ tip, subpathJoins }) => {
+      && (block.label.network !== null || runs[id].network === null) && fitsNetwork(runs[id], block.label.network)
+      && (!heldTint || ownNetworkRun(runs[id], block.label.network));
+    const tips = heldTint ? [heldTint.tip] : target ? [target.tip] : traceLeaderTips(block, leaders, "size").flatMap(({ tip, subpathJoins }) => {
       // Two separately printed arrows can meet on the pipe. Following the second arrow backwards
       // ends inside its label. Only their join on actual pipe ink can then identify the target.
       if (!subpathJoins?.length || !atOtherLabel(tip, block)) return [tip];
       return subpathJoins.filter(join => targets.leader([join], INK_TOLERANCE, accepts) !== null);
     });
-    const hits = targets.leader(tips, LEADER_REACH_PT, accepts, block.label.dn !== null)
-      ?? (!leadersOnly && !target ? targets.inline(block, accepts) : null);
+    let hits = targets.leader(tips, LEADER_REACH_PT, accepts, block.label.dn !== null)
+      ?? (!leadersOnly && !target && !heldTint ? targets.inline(block, accepts) : null);
+    // A label held at a detached tint attaches only to the pipe whose band holds its tip (the tint drawn inside that
+    // pipe), never to a pipe beside the tint, and leaves a crossing to the others.
+    if (heldTint && hits && hits !== "shared") {
+      const inBand = "crossings" in hits ? []
+        : hits.filter(({ id, at }) => distanceToSegment(at, segments[id]) <= runs[id].width / 2 + INK_TOLERANCE);
+      hits = inBand.length ? inBand : null;
+    }
     if (!hits || hits === "shared") continue;
     if ("crossings" in hits) {
       for (const { id, at } of hits.crossings) {
@@ -85,11 +98,17 @@ function disagree(labels: readonly Attachment[]) {
   return new Set(labels.map((entry) => valueOf(entry.block)).filter((value) => value !== null)).size > 1;
 }
 
+/** Whether labels held at a detached tint disagree: they give a DN and its notation, nothing else. */
+const heldDisagree = (labels: readonly Attachment[]) =>
+  new Set(labels.map(({ block }) => JSON.stringify([block.label.dn, block.label.notation]))).size > 1;
+
 /** The distinct values (DN, material, insulation) of a cluster of DN-bearing labels, as one key. */
 const valuesOf = (cluster: readonly Attachment[]) => [...new Set(cluster.map((entry) => valueOf(entry.block)))].sort().join("|");
 
 /**
- * Runs cut where their labels change DN, material or insulation. The DN-bearing labels are grouped by place: each
+ * Runs cut where their labels change DN, material or insulation. A label held at a detached tint (`heldTint`) is fallback
+ * evidence: it never cuts a run, and a piece holding a label attached directly drops it; a piece with held labels alone
+ * takes them, « conflict » when their DN differ. The DN-bearing labels are grouped by place: each
  * within LABEL_CUT_MIN_PT of the previous one along the run (printed at the same place, above and below) is in its
  * group. Between two consecutive groups of different values, the run is cut at the stroke end nearest the middle of
  * their facing labels, or at that middle when no stroke ends between them (no cut when it falls off the run). A
@@ -98,7 +117,9 @@ const valuesOf = (cluster: readonly Attachment[]) => [...new Set(cluster.map((en
 export function splitAtLabelChanges(runs: readonly Run[], labels: ReadonlyArray<readonly Attachment[]>, crossings: readonly number[][]) {
   const pieces: Array<{ run: Run; labels: Attachment[]; conflict: boolean; reviewDiameterCrossing?: true }> = [];
   runs.forEach((run, id) => {
-    const own = [...labels[id]].sort((left, right) => left.t - right.t);
+    const sorted = [...labels[id]].sort((left, right) => left.t - right.t);
+    const own = sorted.filter((entry) => !entry.block.heldTint);
+    const fallback = sorted.filter((entry) => entry.block.heldTint);
     // Distinct printed bores were observed on this axis. Competing size callouts on one stable bore
     // with an ambiguous leader do not establish another reducer or a size on either side of it.
     if (typeof run.profileWidth === "number" && own.some(entry => entry.ambiguousLeader && entry.block.label.dn !== null)
@@ -127,8 +148,11 @@ export function splitAtLabelChanges(runs: readonly Run[], labels: ReadonlyArray<
     for (let index = 1; index < bounds.length; index += 1) {
       const a = bounds[index - 1], b = bounds[index];
       const first = index === 1, last = index === bounds.length - 1;
-      const held = own.filter((entry) => (first || entry.t >= a) && (last || entry.t < b));
-      const conflict = disagree(held);
+      const inPiece = (entry: Attachment) => (first || entry.t >= a) && (last || entry.t < b);
+      const direct = own.filter(inPiece);
+      const tinted = direct.some((entry) => valueOf(entry.block) !== null) ? [] : fallback.filter(inPiece);
+      const held = tinted.length ? [...direct, ...tinted].sort((left, right) => left.t - right.t) : direct;
+      const conflict = disagree(direct) || heldDisagree(tinted);
       const reviewDiameterCrossing = crossings[id].some(t => t >= a && t <= b)
         && (conflict || !held.some(entry => valueOf(entry.block) !== null));
       pieces.push({ run: { ...run, a, b, breaks: run.breaks.filter((value) => value > a && value < b) },

@@ -1908,7 +1908,8 @@ describe("review of the L3c measurement PR", () => {
     expect(runAt(reading, { x: 200, y: 300 })).toEqual({ network: "EU", dn: 40, attached: "label" });
     expect(runAt(reading, { x: 400, y: 500 })).toEqual({ network: "EUV", dn: 100, attached: "label" });
     expect(runAt(reading, { x: 300, y: 450 })).toEqual({ network: "EUV", dn: 100, attached: "propagated" });
-    expect(runAt(reading, { x: 200, y: 400 })).toEqual({ network: "EV", dn: 100, attached: "propagated" });
+    // X leaves P at a tee: it inherits the DN of the pipe it leaves (rule 21).
+    expect(runAt(reading, { x: 200, y: 400 })).toEqual({ network: "EV", dn: 100, attached: "inherited" });
   });
 
   it("keeps « conflict » to the piece where two labels disagree at one place, and cuts before a clear third label", () => {
@@ -1967,8 +1968,8 @@ describe("second review of the L3c measurement PR", () => {
     // P2 is one join from P1 and two from P3: the nearer DN is its own.
     expect(runAt(reading, { x: 300, y: 450 })).toEqual({ network: "EUV", dn: 40, attached: "propagated" });
     expect(runAt(reading, { x: 350, y: 550 })).toEqual({ network: "EUV", dn: 100, attached: "propagated" });
-    // EU's DN never reaches EV; the parent's DN does, through P2.
-    expect(runAt(reading, { x: 400, y: 400 })).toEqual({ network: "EV", dn: 100, attached: "propagated" });
+    // EU's DN never reaches EV; the parent's DN does, through P2, as a branch leaving it at a tee (rule 21).
+    expect(runAt(reading, { x: 400, y: 400 })).toEqual({ network: "EV", dn: 100, attached: "inherited" });
   });
 
   it("lets a parent's DN pass on through a run its member's own label holds (third review of the PR)", () => {
@@ -1982,7 +1983,7 @@ describe("second review of the L3c measurement PR", () => {
     }], LAYERS));
     // A keeps its own label's DN; the parent's DN goes on through it to the other member, never EU's.
     expect(runAt(reading, { x: 520, y: 300 })).toMatchObject({ network: "EUV", dn: 40, attached: "label" });
-    expect(runAt(reading, { x: 450, y: 400 })).toEqual({ network: "EV", dn: 100, attached: "propagated" });
+    expect(runAt(reading, { x: 450, y: 400 })).toEqual({ network: "EV", dn: 100, attached: "inherited" });
   });
 });
 

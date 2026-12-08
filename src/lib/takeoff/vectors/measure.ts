@@ -13,12 +13,12 @@ import {
 } from "@/lib/takeoff/vectors/geometry";
 import { withoutTerminalSymbols, type TerminalMark } from "@/lib/takeoff/vectors/terminal-symbols";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
-import { commonNetwork, completeLegendMaterials, networksJoin, type PageLegend } from "@/lib/takeoff/vectors/legend";
+import { commonNetwork, completeLegendMaterials, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import { joinDashSeries } from "@/lib/takeoff/vectors/pipe-dashes";
+import { spreadSizes, type SizeSeed } from "@/lib/takeoff/vectors/size-spread";
 import { hasPipeSpecification, railCallouts, specificationsConflict } from "@/lib/takeoff/vectors/pipe-callouts";
 import { straightPathIds } from "@/lib/takeoff/vectors/pipe-insulation";
 import { closedOutlineBands } from "@/lib/takeoff/vectors/pipe-outlines";
-import { passesProfile, recordFirstBores, type BoreHints } from "@/lib/takeoff/vectors/pipe-profile";
 import type { PageModel } from "@/lib/takeoff/vectors/page-model";
 import { removeRepeatedPipeStrokes, runSegment, trimEnclosedTint } from "@/lib/takeoff/vectors/pipe-strokes";
 import type { SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
@@ -83,7 +83,14 @@ export { bundle, dropCapsAndFittings, dropParentDoubles, type RawSegment, type R
 //   5 joins of its PDF subpath, whose far end lies within LEADER_REACH of the run), else
 //   inline (the nearest run parallel to the label within 10°, 2.5 label heights away);
 //   a label without network attaches to none (« à revoir »), a label without
-//   DN only decides the network of a shared colour;
+//   DN only decides the network of a shared colour; a label whose leader's tip
+//   touches a detached tint (held from the votes, label-votes.ts) attaches by
+//   that tip alone, to a run of its own network (or its parent) whose band
+//   holds the tip (axis within half its width plus INK_TOLERANCE), never
+//   inline, to a shared colour or at a crossing; it is fallback evidence:
+//   it never cuts a run, a piece holding a label attached directly drops it,
+//   and held labels alone size a piece (DN; material, insulation each when
+//   they all print it the same), « conflict » when their DN differ;
 // - a run whose labels disagree on DN, its notation (« DN 100 » and « Ø 100 »
 //   are two sizes: TI-683), material or insulation (sections of one
 //   network touching end to end at a reducer) is cut between each two
@@ -101,11 +108,14 @@ export { bundle, dropCapsAndFittings, dropParentDoubles, type RawSegment, type R
 //   a DN carries the network its label names (« EU - PVC DN 40 » on an EU/EV
 //   run reaches EU runs, never EV ones), or the network holding every one its
 //   run's agreeing labels name (« EU » and « EU/EV », or « EU » and « EV »:
-//   EU/EV, whatever their order); nearest label first (in joins), and of
-//   labels as near, one naming the run's own network; each network carried
-//   goes its own way (a run another network's DN reached first still passes
-//   this one on to the runs it may reach); a run reached by none keeps DN null
-//   (« à revoir »).
+//   EU/EV, whatever their order); nearest label first along the pipe (drawn
+//   length: a bend changes no diameter), and of labels as near, one naming
+//   the run's own network, then the first; at a tee a DN goes straight on
+//   before it turns into a branch, and a branch no DN reached straight takes
+//   the DN of the pipe it leaves as « inherited » (when the network prints
+//   more than one size: size-spread.ts); each network carried goes its own
+//   way (a run another network's DN reached first still passes this one on
+//   to the runs it may reach); a run reached by none keeps DN null (« à revoir »).
 //   A run of a shared legend colour takes the network of its component's
 //   labels among its candidates, else stays « à revoir ».
 // Network strokes are those of a measured network (classify.ts
@@ -124,7 +134,11 @@ export { bundle, dropCapsAndFittings, dropParentDoubles, type RawSegment, type R
 // 17: select symmetric rail pairs when parallel jackets overlap or share an edge.
 // 18: a size leader exactly at an unjoined crossing leaves its diameter for review.
 // 19 (TI-662): complete a missing material from the matching legend sample and keep its source.
-export const MEASURE_RULE_VERSION = 19;
+// 20 (TI-788): a label whose leader touches a detached tint gives its DN to the pipe of its own network whose band holds the tip.
+// 21 (TI-788): a DN goes to the nearest runs by drawn length, straight on at tees; a branch inherits the DN of the pipe it leaves.
+// 22 (TI-788 review): a held label is fallback evidence; a size starts at its label's station; ties by geometry; a
+// leg overshooting its corner is no tee; a branch is inherited where its network prints several diameters on the page.
+export const MEASURE_RULE_VERSION = 22;
 
 export type NetworkRun = {
   materialLegend?: string;
@@ -143,8 +157,11 @@ export type NetworkRun = {
   material: MaterialCode | null;
   insulated: boolean;
   label: string | null;
-  /** « conflict »: two of its labels disagree at the same place along it; DN stays null (« à revoir »), a DN passes through it. */
-  attached: "label" | "propagated" | "conflict" | null;
+  /**
+   * « conflict »: two of its labels disagree at the same place along it; DN stays null (« à revoir »), a DN passes through it.
+   * « inherited » (rule 21): a branch given, at a tee, the DN of the pipe it leaves, which no label reached straight on.
+   */
+  attached: "label" | "propagated" | "inherited" | "conflict" | null;
 };
 
 export type MeasuredNetwork = {
@@ -159,6 +176,9 @@ export type MeasuredNetwork = {
   /** Length of the runs the labels say are insulated (part of length_pt). */
   insulated_pt: number;
   insulated_m: number | null;
+  /** Length of its branches whose DN is inherited at a tee (part of length_pt); absent when none, and from rule 19 and before. */
+  inherited_pt?: number;
+  inherited_m?: number | null;
   runs: number;
   length_pt: number;
   length_m: number | null;
@@ -178,6 +198,8 @@ export function measureNetworks(input: {
   classes: readonly GroupClass[];
   legend: PageLegend;
   labels: readonly LabelBlock[];
+  /** Labels held at a detached tint (label-votes.ts): fallback evidence of a run's size, never a cut (run-labels.ts). */
+  tintHeldLabels?: readonly LabelBlock[];
   denominator: number | null;
   viewFrame?: Box | null;
 }): NetworkMeasure {
@@ -248,7 +270,10 @@ export function measureNetworks(input: {
   // Dashes drawn one by one, of regular pitch, are one pipe from the first dash to the last (pipe-dashes.ts).
   const distinct = joinDashSeries(repeated, width, { ...tolerance, edge: BAND_GAP_PT });
   const bundled = dropParentDoubles(distinct, width);
-  const attached = attachLabels(bundled, leaders, input.labels, width, model.groupOf);
+  // The labels held at a detached tint are attached and counted with the others, as fallback evidence of a run's size
+  // (splitAtLabelChanges, the seeds below); no other rule sees them.
+  const readLabels = input.tintHeldLabels?.length ? [...input.labels, ...input.tintHeldLabels] : input.labels;
+  const attached = attachLabels(bundled, leaders, readLabels, width, model.groupOf);
   const pieces = splitAtLabelChanges(bundled, attached.labels, attached.crossings);
   const runs = pieces.map((piece) => piece.run);
   const segments = runs.map(runSegment);
@@ -259,7 +284,7 @@ export function measureNetworks(input: {
     dn: null, notation: null, material: null, insulated: false, label: null, attached: pieces[id].conflict ? "conflict" : null,
   }));
   const attachedLabels = attached.count;
-  const incomplete = input.labels.filter((block) => block.label.dn === null || block.label.network === null).length;
+  const incomplete = readLabels.filter((block) => block.label.dn === null || block.label.network === null).length;
   // The label of each run: one with a DN when there is one (all of a piece's DN-bearing labels agree), and the
   // network its DN carries: the one containing every network its DN-bearing labels name (« EU » and « EU/EV »: EU/EV).
   const labelled = new Map<number, { block: LabelBlock; networks: NetworkCode[] }>();
@@ -312,28 +337,22 @@ export function measureNetworks(input: {
     if (run.network === null && decided !== null && run.candidates.includes(decided)) run.network = decided;
   });
   // DN and material: from labelled runs to connected runs of the same network, or of a parent and its members
-  // (never two members, even through their parent's run: a DN carries its label's network), nearest first
-  // (breadth first, one join at a time; of the DN reaching a run at once, one of the run's own network first).
+  // (never two members, even through their parent's run: a DN carries its label's network), nearest by drawn length
+  // along the pipe, straight on at tees before a branch inherits the size of the pipe it leaves (size-spread.ts).
   // Each network carried goes its own way: a run another network's DN reached first still lets this one pass on.
   // A conflict run keeps DN null but lets the DN pass on to the runs beyond it.
-  type MappedBand = { component: number; groups: readonly number[] };
-  type Carried = { network: NetworkCode | null; dn: number; notation: SizeNotation | null; material: MaterialCode | null; insulated: boolean;
-    label: string; sizeKey: string; mappedBand?: MappedBand };
-  const mappedBands = new Map<number, MappedBand>();
-  const permitsSize = (run: Run, sizeKey: string) => {
-    const widths = run.labelledWidths?.get(sizeKey);
-    return !widths || [...widths].some(width => passesProfile(width, run.profileWidth));
-  };
-  const passed = new Set<string>();
-  const pass = (id: number, network: NetworkCode | null) => `${id}|${network ?? ""}`;
-  let frontier: Array<{ id: number; carried: Carried }> = [];
+  const seeds: SizeSeed[] = [];
   for (const [id, { block, networks }] of labelled) {
     const run = result[id];
     if (block.label.dn === null || run.attached === "conflict") continue;
+    // Labels held at a detached tint size a piece only where no label is attached to it directly (run-labels.ts): their
+    // DN, and their material and their insulation each where they all print the same (« + calo » on one alone: no
+    // insulation, the material kept).
+    const held = pieces[id].labels.filter((entry) => entry.block.heldTint).map((entry) => entry.block.label);
     run.dn = block.label.dn;
     run.notation = block.label.notation;
-    run.material = block.label.material;
-    run.insulated = block.label.insulated;
+    run.material = held.every((other) => other.material === block.label.material) ? block.label.material : null;
+    run.insulated = held.every((other) => other.insulated === block.label.insulated) ? block.label.insulated : false;
     run.label = block.text;
     run.attached = "label";
     const network = commonNetwork(networks) ?? run.network;
@@ -344,62 +363,17 @@ export function measureNetworks(input: {
       widths.add(profileWidth);
       labelledWidths.set(sizeKey, widths);
     }
-    passed.add(pass(id, network));
     const mappedBand = runs[id].network === null && block.unlistedTarget && run.network === block.label.network
       ? { component: component[id], groups: block.unlistedTarget.groups } : undefined;
-    frontier.push({ id, carried: { network, dn: run.dn, notation: run.notation ?? null, material: run.material, insulated: run.insulated,
+    // The label's station on its run: where its size starts along the pipe (size-spread.ts).
+    const attachment = pieces[id].labels.find((entry) => entry.block === block);
+    const piece = runs[id];
+    const t = Math.min(piece.b, Math.max(piece.a, attachment?.t ?? (piece.a + piece.b) / 2));
+    const station = { x: t * piece.u.x + piece.offset * piece.n.x, y: t * piece.u.y + piece.offset * piece.n.y };
+    seeds.push({ id, station, carried: { network, dn: run.dn, notation: run.notation ?? null, material: run.material, insulated: run.insulated,
       label: block.text, sizeKey, mappedBand } });
   }
-  while (frontier.length > 0) {
-    // Of each network carried to a run at once, the first; the run's DN: of its own network first.
-    const offers = new Map<number, Map<NetworkCode | null, Carried>>();
-    for (const { id: current, carried } of frontier) {
-      for (const next of neighbours[current]) {
-        const run = result[next];
-        // A labelled run keeps its own DN (its seed already passed it for its own network) but lets the others go on.
-        if (passed.has(pass(next, carried.network))) continue;
-        if (!networksJoin(result[current].network, run.network) || !networksJoin(carried.network, run.network)) continue;
-        const nextRun = runs[next];
-        if (!passesProfile(runs[current].profileWidth, nextRun.profileWidth)) continue;
-        // A tee may also touch both faces. An indirect path does not carry an
-        // explicitly sized bore into a different section of that same axis.
-        if (!permitsSize(nextRun, carried.sizeKey)) continue;
-        const known = offers.get(next) ?? new Map<NetworkCode | null, Carried>();
-        if (!known.has(carried.network)) known.set(carried.network, carried);
-        offers.set(next, known);
-      }
-    }
-    const firstBores: { hints: BoreHints; size: string; width: number }[] = [];
-    for (const [next, offersByNetwork] of offers) {
-      const { labelledWidths, profileWidth } = runs[next];
-      if (!labelledWidths || typeof profileWidth !== "number") continue;
-      for (const carried of offersByNetwork.values()) {
-        firstBores.push({ hints: labelledWidths, size: carried.sizeKey, width: profileWidth });
-      }
-    }
-    recordFirstBores(firstBores);
-    frontier = [];
-    for (const [next, carriedBy] of offers) {
-      const run = result[next];
-      for (const [network, carried] of carriedBy) {
-        if (!permitsSize(runs[next], carried.sizeKey)) {
-          carriedBy.delete(network);
-          continue;
-        }
-        passed.add(pass(next, network));
-        frontier.push({ id: next, carried });
-      }
-      if (run.attached !== null || run.reviewDiameterCrossing || !carriedBy.size) continue;
-      const carried = carriedBy.get(run.network) ?? (carriedBy.values().next().value as Carried);
-      run.dn = carried.dn;
-      run.notation = carried.notation;
-      run.material = carried.material;
-      run.insulated = carried.insulated;
-      run.label = carried.label;
-      run.attached = "propagated";
-      if (carried.mappedBand) mappedBands.set(next, carried.mappedBand);
-    }
-  }
+  const mappedBands = spreadSizes({ result, runs, neighbours, seeds, join: JOIN_PT });
   completeLegendMaterials(input.legend, model.extraction.groups, runs, result);
   // A mapped tint can be measured before its shared outlines have a network. Now that the component is resolved,
   // keep its centreline where the tint took that same callout, and measure only the tint's uncovered lengths.
@@ -437,18 +411,20 @@ export function measureNetworks(input: {
     if (run.materialLegend && !total.materialLegend) total.materialLegend = run.materialLegend;
     total.length_pt += run.length_pt;
     if (run.insulated) total.insulated_pt += run.length_pt;
+    if (run.attached === "inherited") total.inherited_pt = (total.inherited_pt ?? 0) + run.length_pt;
     totals.set(key, total);
   }
+  const metresOf = (points: number) => input.denominator === null ? null : Math.round(pointsToMetres(points, input.denominator) * 1000) / 1000;
   const measured = [...totals.values()].map((total) => ({
     ...total, length_pt: Math.round(total.length_pt * 100) / 100, insulated_pt: Math.round(total.insulated_pt * 100) / 100,
-    length_m: input.denominator === null ? null : Math.round(pointsToMetres(total.length_pt, input.denominator) * 1000) / 1000,
-    insulated_m: input.denominator === null ? null : Math.round(pointsToMetres(total.insulated_pt, input.denominator) * 1000) / 1000,
+    length_m: metresOf(total.length_pt), insulated_m: metresOf(total.insulated_pt),
+    ...(total.inherited_pt !== undefined && { inherited_pt: Math.round(total.inherited_pt * 100) / 100, inherited_m: metresOf(total.inherited_pt) }),
   })).sort((left, right) => right.length_pt - left.length_pt);
   return {
     ...(scopeReview.size && { scopeReviewNetworks: [...scopeReview].sort() }),
     rule_version: MEASURE_RULE_VERSION, runs: measuredRuns, totals: measured,
     excluded: { legend_boxes: [...input.legend.boxes], diagram_frames: frames, segments: excluded },
-    labels: { blocks: input.labels.length, attached: attachedLabels, unattached: input.labels.length - attachedLabels,
-      superposed: input.labels.filter((block) => block.superposed).length, incomplete },
+    labels: { blocks: readLabels.length, attached: attachedLabels, unattached: readLabels.length - attachedLabels,
+      superposed: readLabels.filter((block) => block.superposed).length, incomplete },
   };
 }

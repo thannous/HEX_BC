@@ -6,11 +6,13 @@
 // Version 1: a doubt is retained once it was seen at least once with an error on a key judged on the drawing or on
 // the generator. The list below is that data, kept in this one place.
 // Version 2: retain a size leader at an unjoined crossing for targeted review (TI-766).
+// Version 3: retain a length whose branches inherit, at a tee, the DN of the pipe they leave (TI-788): on a development
+// plan, a key measured on the drawing carries it and is out of tolerance.
 // CLASS_FROM_RULE (TI-704, 4/12/2026) is computed and not retained: no key judged on the drawing or on the generator
 // carries it (on the development plans the keys that do are judged on the devis, and each of their lines already has
 // a retained doubt). The retained set is unchanged, and so is the version.
 
-export const CONFIDENCE_RULE_VERSION = 2;
+export const CONFIDENCE_RULE_VERSION = 3;
 
 /** Every doubt the reader computes, in the order a line records them. */
 export const CONFIDENCE_DOUBT_CODES = [
@@ -22,6 +24,7 @@ export const CONFIDENCE_DOUBT_CODES = [
   "SHARED_COLOUR_UNRESOLVED",
   "SCALE_NOT_CHECKED",
   "DN_FROM_NEIGHBOUR_ONLY",
+  "DN_INHERITED_AT_BRANCH",
   "DASHED_STROKE",
   "LABEL_CONFLICT",
   "LABEL_CROSSING_AMBIGUOUS",
@@ -33,7 +36,7 @@ export type ConfidenceDoubtCode = (typeof CONFIDENCE_DOUBT_CODES)[number];
 /** The doubts that take a line out of high confidence. */
 export const RETAINED_DOUBTS: readonly ConfidenceDoubtCode[] = [
   "DN_NOT_READ", "MATERIAL_NOT_READ", "NETWORK_PARTLY_UNSIZED", "LENGTH_IN_FRAGMENTS", "PARALLEL_TWIN_RUNS", "SHARED_COLOUR_UNRESOLVED",
-  "LABEL_CROSSING_AMBIGUOUS",
+  "LABEL_CROSSING_AMBIGUOUS", "DN_INHERITED_AT_BRANCH",
 ];
 
 /** A vector line written before the rule: the reader never writes it, it is read from a line without `metadata.confidence`. */
@@ -50,6 +53,7 @@ export const CONFIDENCE_DOUBT_LABELS: Record<ConfidenceReasonCode, string> = {
   SHARED_COLOUR_UNRESOLVED: "Des tracés d’une couleur partagée avec ce réseau ne sont pas attribués : cette longueur peut être incomplète.",
   SCALE_NOT_CHECKED: "Échelle non contrôlée par une cote.",
   DN_FROM_NEIGHBOUR_ONLY: "Diamètre repris d’un tronçon voisin, sans libellé sur cette conduite.",
+  DN_INHERITED_AT_BRANCH: "Des dérivations sans libellé reprennent le diamètre de la conduite qu’elles quittent : vérifiez leur diamètre.",
   DASHED_STROKE: "Tracé en tirets.",
   LABEL_CONFLICT: "Des libellés se contredisent sur ce réseau.",
   LABEL_CROSSING_AMBIGUOUS: "Une flèche de diamètre aboutit au croisement de deux conduites. Vérifiez le tronçon qu’elle désigne.",
