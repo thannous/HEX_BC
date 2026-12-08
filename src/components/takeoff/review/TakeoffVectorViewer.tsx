@@ -186,7 +186,7 @@ function useConfirmedPath(page: VectorPage | null, receipt: PipeTraceReceipt | u
  */
 export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, sourcePage, sourceName, sourcePlanFileId, renderSourcePdf, proofSelection, workshop, fill = false, attestedPlan: attestedByScreen = false,
   editDeductions = false, readOnly = false, initialSurfaceId = null, surfaceReportTarget, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
-  onCalibrationSaved, calibrationDisabled = false }: {
+  onCalibrationSaved, onRoomOutlineSaved, calibrationDisabled = false }: {
   jobId: string; planSetId: string | null; focusItemIds?: readonly string[]; fill?: boolean; attestedPlan?: boolean;
   workshop?: Workshop; sourcePage?: number; sourceName?: string; sourcePlanFileId?: string;
   renderSourcePdf?: (reason: "missing" | "unavailable") => ReactNode;
@@ -200,6 +200,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   onLocateSurface?: (itemId: string) => void;
   focusRevision?: number;
   onCalibrationSaved?: () => Promise<void>;
+  onRoomOutlineSaved?: (itemId: string) => void | Promise<void>;
   calibrationDisabled?: boolean;
 }) {
   const { text: uiText } = useUiLanguage();
@@ -366,6 +367,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     });
     setSelection({ pageId: saved.pageId, itemId: saved.itemId, zoneId: null });
     setReadRevision((value) => value + 1);
+    void Promise.resolve(onRoomOutlineSaved?.(saved.itemId)).catch(() => {
+      // The saved room is already reflected in the viewer; keep the session usable if the parent refresh fails.
+    });
   }, existingRoomSurfaces);
 
   // The screen knows a takeoff of an affaire; the reading also says so for one sent since (lot 2 M2).

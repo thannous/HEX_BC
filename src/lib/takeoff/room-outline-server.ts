@@ -18,6 +18,8 @@ import {
   type RoomOutlineCommand,
   type RoomOutlinePoint,
 } from "@/lib/takeoff/room-outline-contracts";
+import { writableRuleInputs } from "@/lib/takeoff/rules/contracts";
+import { ruleInputsFromVector } from "@/lib/takeoff/rules/inputs";
 import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
 import { recomputeTakeoffRulesQuietly } from "@/lib/takeoff/rules/recompute-server";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
@@ -324,7 +326,21 @@ export async function runRoomOutlineCommand(
     finishTag ? `Repère ${finishTag}` : null,
     note,
   ].filter(Boolean);
+  const ruleInputs = writableRuleInputs(ruleInputsFromVector({
+    kind: "surface",
+    network: null,
+    material: null,
+    dn: null,
+    quantity: areaM2,
+    room: command.designation.trim(),
+    printed_m2: null,
+  }));
   const metadata: Record<string, Json> = {
+    source_document: {
+      kind: "plan_file",
+      plan_file_id: loaded.page.plan_file_id!,
+    },
+    ...(ruleInputs ? { rule_inputs: ruleInputs as unknown as Json } : {}),
     ...(finishTag ? { finish_tag: finishTag } : {}),
     ...(note ? { note } : {}),
   };

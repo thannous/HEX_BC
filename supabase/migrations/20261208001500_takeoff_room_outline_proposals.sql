@@ -29,6 +29,8 @@ declare
   created_item_id uuid;
   page_proposals integer;
   total_geometries integer;
+  total_segments integer;
+  proposed_segments integer;
 begin
   if p_intent is null
     or p_command_sha256 is null
@@ -139,11 +141,36 @@ begin
     raise exception 'TAKEOFF_ROOM_OUTLINE_LIMIT_REACHED' using errcode = '22023';
   end if;
 
-  select count(*)::integer into total_geometries
+  proposed_segments := (
+    case when jsonb_typeof(p_geometry -> 'segments_m') = 'array' then jsonb_array_length(p_geometry -> 'segments_m') else 0 end
+    + case when jsonb_typeof(p_geometry -> 'polygon_m') = 'array' then (jsonb_array_length(p_geometry -> 'polygon_m') + 1) / 2 else 0 end
+    + coalesce((
+        select sum((jsonb_array_length(h.value) + 1) / 2)::integer
+          from jsonb_array_elements(
+            case when jsonb_typeof(p_geometry -> 'holes_m') = 'array' then p_geometry -> 'holes_m' else '[]'::jsonb end
+          ) as h(value)
+          where jsonb_typeof(h.value) = 'array'
+      ), 0)
+  );
+
+  select
+    count(*)::integer,
+    coalesce(sum(
+      (case when jsonb_typeof(g.geometry -> 'segments_m') = 'array' then jsonb_array_length(g.geometry -> 'segments_m') else 0 end)
+      + (case when jsonb_typeof(g.geometry -> 'polygon_m') = 'array' then (jsonb_array_length(g.geometry -> 'polygon_m') + 1) / 2 else 0 end)
+      + coalesce((
+          select sum((jsonb_array_length(h.value) + 1) / 2)::integer
+            from jsonb_array_elements(
+              case when jsonb_typeof(g.geometry -> 'holes_m') = 'array' then g.geometry -> 'holes_m' else '[]'::jsonb end
+            ) as h(value)
+            where jsonb_typeof(h.value) = 'array'
+        ), 0)
+    ), 0)::integer
+    into total_geometries, total_segments
     from public.takeoff_item_geometries g
     where g.tenant_id = job.tenant_id
       and g.job_id = job.id;
-  if total_geometries >= 5000 then
+  if total_geometries >= 5000 or total_segments + proposed_segments > 200000 then
     raise exception 'TAKEOFF_ROOM_OUTLINE_LIMIT_REACHED' using errcode = '22023';
   end if;
 

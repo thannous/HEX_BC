@@ -297,6 +297,24 @@ describe("room-outline-server", () => {
       p_intent: INTENT,
       p_designation: "Bureau 102",
       p_area_m2: 20,
+      p_metadata: {
+        source_document: {
+          kind: "plan_file",
+          plan_file_id: FILE_ID,
+        },
+        rule_inputs: {
+          source: "vector",
+          kind: "surface",
+          network: null,
+          material: null,
+          dn: null,
+          model_quantity: 20,
+          room: "Bureau 102",
+          printed_m2: null,
+        },
+        finish_tag: "LVT-1",
+        note: "Transition porte à vérifier",
+      },
     });
     expect(recomputeTakeoffRulesQuietly).toHaveBeenCalledOnce();
   });
