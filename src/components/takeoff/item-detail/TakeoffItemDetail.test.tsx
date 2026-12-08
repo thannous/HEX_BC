@@ -257,7 +257,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     expect(within(evidence().getByTestId(`poste-historique-${ITEMS.basin}`)).getByText(new RegExp(`^Accepté · Plan RDC · ${MEMBER_NAME}`)))
       .toBeTruthy();
     const plans = planTabs().getAllByRole("tab");
-    expect(plans.map((plan) => plan.textContent)).toEqual(["Plan RDC · A · RDC · Mesuré", "Plan R+1 · A · R+1 · Mesuré"]);
+    expect(plans.map((plan) => plan.textContent)).toEqual(["Plan RDC · A · RDC · 3 u", "Plan R+1 · A · R+1 · 2 u"]);
     expect(plans.map((plan) => plan.getAttribute("aria-selected"))).toEqual(["true", "false"]);
     expect(fetches.filter((url) => url.includes("/vector-pages"))).toEqual([]);
   });
@@ -295,6 +295,61 @@ describe("TakeoffItemDetail, the states of an item", () => {
     } finally {
       widths.forEach((spy) => spy.mockRestore());
     }
+  });
+
+  // The owner's remark (2026-12-08): the quantities beside a plan read as that plan's, while they are the item's total
+  // over all its plans. The tabs give each plan's own quantity, the list and the totals say how many plans they add up,
+  // and the evidence says the plan shown's own figure apart; an item read on one plan shows none of it.
+  it("says what the item's total adds up: each plan's own quantity in its tab, the count of plans beside the totals", async () => {
+    open(address({}));
+    await settle();
+    const row = (itemId: string) => list().querySelector<HTMLElement>(`#poste-detail-${itemId}`)!;
+    expect(within(row(ITEMS.basin)).getByText("5 u")).toBeVisible();
+    expect(within(row(ITEMS.basin)).getByText("2 plans")).toBeVisible();
+    expect(row(ITEMS.basin).title).toMatch(/ · total de 2 plans$/);
+    expect(row(ITEMS.homonym).textContent).not.toMatch(/plans/);
+    expect(row(ITEMS.homonym).title).not.toMatch(/total de/);
+
+    const terms = () => evidence().getAllByRole("term").map((term) => `${term.textContent?.trim()} : ${term.nextElementSibling?.textContent?.trim()}`);
+    const figure = () => screen.getByRole("complementary", { name: "Preuve et décisions du poste" }).querySelector<HTMLElement>("[data-slot=key-figure]")!;
+    expect(terms()).toContain("Mesuré sur 2 plans : 5 u");
+    // Only the ground floor is accepted: what is retained adds up that one plan, and says no count.
+    expect(terms()).toContain("Retenu au devis : 3 u (partiel)");
+    expect(terms().slice(-2)).toEqual(["Mesuré sur ce plan : 3 u", expect.stringMatching(/^Plan : Plan RDC/)]);
+    expect(figure().textContent).not.toMatch(/plans/);
+
+    fireEvent.click(planTabs().getByRole("tab", { name: /^Plan R\+1/ }));
+    await settle();
+    expect(terms()).toContain("Mesuré sur ce plan : 2 u");
+    expect(terms()).toContain("Mesuré sur 2 plans : 5 u");
+
+    // Both plans accepted: the figure retained adds up both, and says so.
+    cleanup();
+    const bothAccepted = DETAIL_READINGS.map((reading) => reading.itemId === ITEMS.basin && reading.planKey === PLAN_R1 ? { ...reading,
+      decision: { kind: "accepted" as const, revision: 1, actorId: MEMBER, at: "2026-11-21T10:00:00.000Z" }, decisionRevision: 1,
+      answer: { ...reading.answer!, observations: reading.answer!.observations.map((observation) =>
+        ({ ...observation, row: observation.row && { ...observation.row, isVerified: true } })) } } : reading);
+    open(address({}), { readings: bothAccepted });
+    await settle();
+    expect(terms()).toContain("Retenu au devis · 2 plans : 5 u");
+    expect(figure().textContent).toMatch(/^Retenu au devis · 2 plans/);
+    expect(terms()).toContain("Mesuré sur ce plan : 3 u");
+
+    // One of its plans still to verify: the total says no count, the plan shown still says its own figure.
+    cleanup();
+    const oneUncertain = DETAIL_READINGS.map((reading) => reading.itemId === ITEMS.basin && reading.planKey === PLAN_R1
+      ? { ...reading, answer: { ...reading.answer!, outcome: "uncertain" as const, quantity: null, observations: [] } } : reading);
+    open(address({}), { readings: oneUncertain });
+    await settle();
+    expect(terms().filter((term) => /plans/.test(term))).toEqual([]);
+    expect(terms()).toContain("Mesuré sur ce plan : 3 u");
+
+    cleanup();
+    open(address({ itemId: ITEMS.homonym }));
+    await settle();
+    expect(planTabs().getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Plan R+1 · A · R+1 · 1 u"]);
+    expect(terms().filter((term) => /plans|sur ce plan/i.test(term))).toEqual([]);
+    expect(figure().textContent).not.toMatch(/plans/);
   });
 
   it("opens an answer without a quantity with the pages searched and no point, on the first page searched", async () => {
@@ -335,6 +390,9 @@ describe("TakeoffItemDetail, the states of an item", () => {
     expect(evidence().getByText(/À mesurer : aucune analyse n’a encore lu ce poste sur ce plan/)).toBeTruthy();
     expect(planTabs().getAllByRole("tab").map((tab) => tab.textContent))
       .toEqual(["Plan RDC · À mesurer", "Plan R+1 · À mesurer", "Plan scanné R+2 · À mesurer"]);
+    // An item of several plans says what the plan shown holds apart from its total, even with nothing measured yet.
+    const terms = evidence().getAllByRole("term").map((term) => `${term.textContent?.trim()} : ${term.nextElementSibling?.textContent?.trim()}`);
+    expect(terms).toContain("Mesuré sur ce plan : —");
   });
 
   it("draws a scanned plan read without any vector page", async () => {

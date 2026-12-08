@@ -18,7 +18,7 @@ import {
   ITEM_DETAIL_PLAN_UNAVAILABLE_LABELS,
   formatItemDetailDate,
 } from "@/lib/takeoff/item-detail-labels";
-import { zoomedBy, type PdfPageSize, type PdfPoint } from "@/lib/takeoff/pdf-page-geometry";
+import { PLAN_MAX_ZOOM, zoomedBy, type PdfPageSize, type PdfPoint } from "@/lib/takeoff/pdf-page-geometry";
 import { broughtScale, PLAN_BRING, type PlanBox } from "@/lib/takeoff/plan-bring";
 import { cn } from "@/lib/utils";
 
@@ -69,7 +69,11 @@ const COMFORTABLE_PX = 24;
 const planPointer = (type: string): PlanPointer => type === "pen" || type === "touch" ? type : "mouse";
 /** What a click on the frame reaches that is not the plan itself: a tap there is the control's, never the plan's. */
 const NOT_THE_PLAN = "button, a[href], input, select, textarea, [role='button'], [role='dialog'], [data-plan-tap-ignore]";
-const WORKSPACE_MAX_ZOOM = 16;
+/**
+ * How far a click brings a box into view, over the fitted size: in a workspace, and in a pane of its own. The member's
+ * own zoom goes further (PLAN_MAX_ZOOM): a click on a mark never jumps to a zoom where its surroundings are lost.
+ */
+const BRING_MAX_ZOOM = { workspace: 16, pane: 8 } as const;
 /** A reading that ran to its end: a failed or stopped job also records when it ended, never when it read the plan. */
 const READ_TO_THE_END = new Set(["completed", "applied"]);
 const FITTED: View = { zoom: 1, offset: { x: 0, y: 0 } };
@@ -293,20 +297,20 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     movedAt.current = performance.now();
     setShownView({ key: viewKey, frame: frameElement, view: adjusted ? next(current) : keepBasis(next(current)), fittedByUser: adjusted });
   };
-  const maxZoom = insets !== undefined ? WORKSPACE_MAX_ZOOM : undefined;
+  const bringMaxZoom = insets !== undefined ? BRING_MAX_ZOOM.workspace : BRING_MAX_ZOOM.pane;
   const zoomAt = useCallback((factor: number, anchor: PdfPoint, nextAnchor = anchor) => {
     setShownView((state) => {
       const previous = state.key === viewKey && state.frame === frameElement ? state.view : { ...FITTED, zoom: reviewZoom };
       const view = keepBasis(previous);
       const centre = contained ? view.basis ?? latestBasis.current : FITTED.offset;
-      const zoom = zoomedBy(view.zoom, factor, maxZoom);
+      const zoom = zoomedBy(view.zoom, factor, PLAN_MAX_ZOOM);
       const ratio = zoom / view.zoom;
       return { key: viewKey, frame: frameElement, view: { ...view, zoom, offset: {
         x: nextAnchor.x - centre.x - (anchor.x - centre.x - view.offset.x) * ratio,
         y: nextAnchor.y - centre.y - (anchor.y - centre.y - view.offset.y) * ratio,
       } } };
     });
-  }, [contained, frameElement, keepBasis, maxZoom, reviewZoom, viewKey]);
+  }, [contained, frameElement, keepBasis, reviewZoom, viewKey]);
   const offset = useMemo(() => ({ x: current.offset.x + centreX, y: current.offset.y + centreY }), [current.offset, centreX, centreY]);
   const reader = usePdfPage({ source, page: source ? page : null, scale, canvas, detailCanvas, frame, offset });
   const currentFailure = reader.currentFailure;
@@ -413,9 +417,10 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
       const at = view.basis ?? latestBasis.current;
       // The free area the box is shown in: what the panels leave, or the whole frame.
       const area = insets !== undefined ? { width: freeWidth, height: freeHeight } : frameSize;
-      const shownScale = broughtScale({ box, page: pageSize, area, fitted: at.fit, ceiling: at.fit * (maxZoom ?? 8),
-        current: at.fit * view.zoom, keepCloser: options.keepCloser });
-      const zoom = options.zoomIfNeeded && seenWell ? view.zoom : zoomedBy(1, shownScale / at.fit, maxZoom);
+      // A bring chooses at most bringMaxZoom; a closer zoom the member chose (up to PLAN_MAX_ZOOM) stays with keepCloser.
+      const shownScale = broughtScale({ box, page: pageSize, area, fitted: at.fit, ceiling: at.fit * bringMaxZoom,
+        current: at.fit * view.zoom, keepCloser: options.keepCloser, keepCeiling: at.fit * PLAN_MAX_ZOOM });
+      const zoom = options.zoomIfNeeded && seenWell ? view.zoom : zoomedBy(1, shownScale / at.fit, PLAN_MAX_ZOOM);
       const nextScale = at.fit * zoom;
       // As `centre`, at the scale the box is brought to: into the middle of the area free now (the panels may have opened
       // or moved since the view's basis was set), the page placed from that basis when the frame contains it.
@@ -426,7 +431,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
         x: target.x - point.x * pageSize.width * nextScale - shift.x, y: target.y - point.y * pageSize.height * nextScale - shift.y,
       } } };
     });
-  }, [contained, frameElement, frameSize, free.left, free.top, freeHeight, freeWidth, insets, keepBasis, maxZoom, offset.x, offset.y,
+  }, [contained, frameElement, frameSize, free.left, free.top, freeHeight, freeWidth, insets, keepBasis, bringMaxZoom, offset.x, offset.y,
     pageSize, reviewZoom, scale, sheetElement, viewKey]);
   useEffect(() => {
     if (!outlined) return;
@@ -612,9 +617,9 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     attach: { frame: attachFrame, canvas: attachCanvas, detailCanvas: attachDetailCanvas, overlay: attachOverlay, barSlot: attachBarSlot, sheet: attachSheet },
     /** « Symboles identiques » for the toolbar: whether it runs on this plan, whether it is engaged, and the press. */
     symbolTool: { ...symbolsState, toggle: () => setSymbolToggles((count) => count + 1) },
-    zoomOut: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1 / 1.25, maxZoom) })),
+    zoomOut: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1 / 1.25, PLAN_MAX_ZOOM) })),
     zoomReset: () => change((value) => ({ ...value, zoom: 1 })),
-    zoomIn: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1.25, maxZoom) })),
+    zoomIn: () => change((value) => ({ ...value, zoom: zoomedBy(value.zoom, 1.25, PLAN_MAX_ZOOM) })),
     fit: () => change(() => FITTED, true),
   };
 }

@@ -1,15 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  ItemDetailQueue, chooseItemDetailPlan, itemDetailGestureOffer, itemDetailOpeningPage, itemDetailPagesOfInterest, type ItemDetailQueuePage,
+  ItemDetailQueue, chooseItemDetailPlan, itemDetailGestureOffer, itemDetailOpeningPage, itemDetailPagesOfInterest, itemTotalPlanCount,
+  type ItemDetailQueuePage,
 } from "@/lib/takeoff/item-detail";
 import { ItemDetailPlanError, createItemDetailReader, isPassingPlanFailure } from "@/lib/takeoff/item-detail-client";
 import { isItemDetailFieldTarget, itemDetailKeyAction } from "@/lib/takeoff/item-detail-keys";
 import { itemDetailPlanErrorLabel } from "@/lib/takeoff/item-detail-labels";
 import { isRightRefusal } from "@/components/takeoff/item-detail/useCompletions";
 import {
-  DETAIL_PROJECT, ITEMS, JOB_EARLIER, JOB_RDC, PLAN_R1, PLAN_RDC, PLAN_SCAN, basinLine, notFoundLine, planViews, toMeasureLine,
+  DETAIL_PROJECT, DETAIL_READINGS, ITEMS, JOB_EARLIER, JOB_RDC, MEMBER, PLAN_R1, PLAN_RDC, PLAN_SCAN, basinLine, detailLines, homonymLine,
+  notFoundLine, planViews, scanLine, toMeasureLine,
 } from "@/lib/takeoff/item-detail.test-fixtures";
+import type { ItemReadingInput } from "@/lib/takeoff/item-table";
 
 // The pure parts of the detail of an item (lot 5), written with them: the plan it opens, the page, the frozen queue across
 // the table's pages, the keyboard's mapping and the reader's bounded cache of plan resolutions.
@@ -33,6 +36,40 @@ describe("chooseItemDetailPlan", () => {
 
 // Review of #483 (written before the fix): an old dossier bookmark over a plan the item has since been measured on opened
 // the dossier's current copy, said no analysis read the item, and offered its gestures.
+// The owner's remark (2026-12-08): the quantity beside one plan is the item's total over every plan, and nothing said so.
+// The count of plans that total adds up follows the table's own rules: a plan whose reading is in flight again is not in
+// the observed total, and only what the line retains (an accepted answer, an included entry) is in the retained one.
+describe("itemTotalPlanCount", () => {
+  const basinOn = (planKey: string, change: (reading: ItemReadingInput) => ItemReadingInput) => detailLines(DETAIL_READINGS.map((reading) =>
+    reading.itemId === ITEMS.basin && reading.planKey === planKey ? change(reading) : reading)).find(({ itemId }) => itemId === ITEMS.basin)!;
+  const acceptedVerified = (reading: ItemReadingInput): ItemReadingInput => ({ ...reading, decision: { kind: "accepted", revision: 1, actorId: MEMBER,
+    at: "2026-11-21T10:00:00.000Z" }, decisionRevision: 1, answer: { ...reading.answer!, observations: reading.answer!.observations.map((observation) =>
+    ({ ...observation, row: observation.row && { ...observation.row, isVerified: true } })) } });
+
+  it("counts the plans measured with a quantity in the observed total, and the plans retained in the retained one", () => {
+    expect(basinLine.observed).toMatchObject({ quantity: 5 });
+    expect(itemTotalPlanCount(basinLine)).toBe(2);
+    // The ground floor is accepted, the first floor still to decide: only the ground floor is retained.
+    expect(itemTotalPlanCount(basinLine, "retained")).toBe(1);
+    expect(itemTotalPlanCount(basinOn(PLAN_R1, acceptedVerified), "retained")).toBe(2);
+    expect(itemTotalPlanCount(homonymLine)).toBe(1);
+    expect([itemTotalPlanCount(notFoundLine), itemTotalPlanCount(scanLine), itemTotalPlanCount(toMeasureLine)]).toEqual([0, 0, 0]);
+  });
+
+  it("leaves out a plan read again, a plan set aside, and a total entered for the whole item", () => {
+    const rereading = basinOn(PLAN_R1, (reading) => ({ ...reading, reading: "in_flight", unit: "running" }));
+    expect(rereading.observed).toMatchObject({ quantity: 3 });
+    expect(itemTotalPlanCount(rereading)).toBe(1);
+    const setAside = basinOn(PLAN_RDC, (reading) => ({ ...reading, decision: { kind: "set_aside", revision: 2, reason: "duplicate", note: null,
+      actorId: MEMBER, at: "2026-11-21T10:00:00.000Z" }, decisionRevision: 2 }));
+    expect(itemTotalPlanCount(setAside)).toBe(2);
+    expect(itemTotalPlanCount(setAside, "retained")).toBe(0);
+    const both = basinOn(PLAN_R1, acceptedVerified);
+    expect(itemTotalPlanCount({ ...both, wholeEntry: { quantity: 6, unit: "u", included: true },
+      retained: { quantity: 6, unit: "u", source: "entered", partial: false } }, "retained")).toBe(0);
+  });
+});
+
 describe("chooseItemDetailPlan, a dossier piece the item was measured on", () => {
   it("opens the item's sealed reading of that plan, never the dossier's copy as if it were unread", () => {
     expect(chooseItemDetailPlan(basinLine, { ...none, source: { documentId: PLAN_RDC, generation: "2" } }))
