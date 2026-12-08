@@ -129,6 +129,37 @@ describe("the plan's frame mounted again under the same hook", () => {
     expect((anchor.clientY - after.offset.y) / after.width).toBeCloseTo((anchor.clientY - before.offset.y) / before.width);
   });
 
+  // The owner's remark (2026-12-08): the workspace stopped the member's zoom at 16 × the fitted sheet, too far to read
+  // the small labels of a large plan. The buttons and Ctrl/⌘ + wheel now go to 64 ×, and no further.
+  it("lets the member zoom in past 16 × the fitted sheet, up to 64 ×, with the buttons or Ctrl + wheel", async () => {
+    stubPdf();
+    function Zoomable() {
+      const plan = useItemDetailPlan({ resolution: ready, page: 1, pagesOfInterest: [1], emptyMessage: "Aucun plan.", onPage: () => undefined,
+        insets: { top: 40, right: 200, bottom: 60, left: 100 } });
+      return <><button type="button" onClick={plan.zoomIn}>Zoom avant</button><button type="button" onClick={plan.zoomOut}>Zoom arrière</button>
+        <ItemDetailPlanFrame plan={plan} /></>;
+    }
+    render(<Zoomable />);
+    await settle();
+    const fitted = shownWidth();
+    const zoomIn = screen.getByRole("button", { name: "Zoom avant" });
+
+    for (let click = 0; click < 13; click += 1) fireEvent.click(zoomIn);
+    await settle();
+    expect(shownWidth() / fitted).toBeGreaterThan(16);
+    for (let click = 0; click < 20; click += 1) fireEvent.click(zoomIn);
+    await settle();
+    expect(shownWidth() / fitted).toBeCloseTo(64);
+    fireEvent.click(zoomIn);
+    fireEvent.wheel(screen.getByTestId("poste-detail-plan"), { ctrlKey: true, deltaY: -100, clientX: 400, clientY: 300 });
+    await settle();
+    expect(shownWidth() / fitted).toBeCloseTo(64);
+
+    fireEvent.click(screen.getByRole("button", { name: "Zoom arrière" }));
+    await settle();
+    expect(shownWidth() / fitted).toBeCloseTo(64 / 1.25);
+  });
+
   it("pans after a drag, keeps a simple mark click, and zooms a two-finger pinch without placing a mark", async () => {
     stubPdf();
     const onMark = vi.fn();

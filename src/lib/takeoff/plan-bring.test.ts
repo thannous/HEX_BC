@@ -27,6 +27,10 @@ describe("the scale a target is brought at", () => {
     expect(broughtScale({ box, page, area, fitted, ceiling: 100, current: rule * 1.5, keepCloser: true })).toBe(rule * 1.5);
     expect(broughtScale({ box, page, area, fitted, ceiling: 100, current: rule * 1.5 })).toBe(rule);
     expect(broughtScale({ box, page, area, fitted, ceiling: 100, current: 200, keepCloser: true })).toBe(rule);
+    // The member zoomed past what a bring chooses (their ceiling is higher): a visit keeps their zoom, up to their ceiling.
+    expect(broughtScale({ box, page, area, fitted, ceiling: 100, current: 200, keepCloser: true, keepCeiling: 400 })).toBe(200);
+    expect(broughtScale({ box, page, area, fitted, ceiling: 100, current: 500, keepCloser: true, keepCeiling: 400 })).toBe(rule);
+    expect(broughtScale({ box, page, area, fitted, ceiling: 100, current: 200, keepCeiling: 400 })).toBe(rule);
   });
 });
 

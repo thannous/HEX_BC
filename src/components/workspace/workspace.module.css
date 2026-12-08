@@ -555,7 +555,8 @@
 }
 
 /* Why a locked panel stays as it is: one muted line under the heading, whole, wrapping. */
-.panelLocked {
+.panelLocked,
+.windowLocked {
   flex: none;
   margin: 0;
   /* Aligned with the title in its toggle. */
@@ -899,8 +900,8 @@ a.tab {
   flex: none;
   align-items: center;
   justify-content: center;
-  min-inline-size: 2.25rem;
-  min-block-size: 2.25rem;
+  min-inline-size: var(--workspace-tool-size);
+  min-block-size: var(--workspace-tool-size);
   padding: var(--space-2);
   border: 0;
   border-radius: var(--radius-control);
@@ -1086,11 +1087,271 @@ a.tab {
   background: var(--border);
 }
 
+/* ---------- rails: a bar of icons along each side, from 64rem (Workspace `startRail`, `endRail`) ----------
+   The frame lays the rails on each side of the overlay, which keeps its grid and its inset between them: the top row,
+   the notes, the columns and the bottom all stand between the rails, as tall as the workspace. Under 64rem the frame
+   holds the overlay alone and changes nothing. */
+.frame {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  pointer-events: none;
+}
+
+.frame > .overlay {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.railSlot {
+  flex: none;
+  padding-block: var(--workspace-inset);
+}
+
+.railSlot:first-child {
+  padding-inline-start: var(--workspace-inset);
+}
+
+.railSlot:last-child {
+  padding-inline-end: var(--workspace-inset);
+}
+
+.railSlot[hidden] {
+  display: none;
+}
+
+/* Before the frame has measured itself (the server's page), a workspace narrower than 64rem shows no rail either. */
+@container (width < 64rem) {
+  .railSlot {
+    display: none;
+  }
+}
+
+/* Paper, hairline and the medium shadow, as every part laid over the drawing. One column of tools; a bar taller than
+   the workspace scrolls rather than lose a tool. */
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  max-block-size: 100%;
+  padding: var(--space-1);
+  overflow: hidden auto;
+  scrollbar-width: none;
+  background: var(--surface);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-md);
+}
+
+/* The foot stands at the bottom of the bar, whatever the tools above it. */
+.railFoot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  margin-block-start: auto;
+}
+
+.railGroup {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.railGroup:empty {
+  display: none;
+}
+
+/* A line before a group that follows another one; an empty group counts for nothing. */
+.railGroup:not(:empty) ~ .railGroup:not(:empty)::before {
+  content: "";
+  inline-size: 1.375rem;
+  block-size: var(--border-width-thin);
+  margin-block: var(--space-1);
+  background: var(--border);
+}
+
+/* The toolbar's separator runs across the bar. */
+.rail .toolbarSeparator {
+  align-self: center;
+  inline-size: 1.375rem;
+  block-size: var(--border-width-thin);
+  margin-block: var(--space-1);
+  margin-inline: 0;
+}
+
+/* In a rail the pressed tool is the accent's wash, not ink: one tool is pressed at all times (the plan's neutral mode,
+   « Déplacer le plan »), and a block of ink beside the strip's one ink action would shout. Selection is the accent's. */
+.rail .tool:is([data-pressed], [aria-pressed="true"]):not([data-window]) {
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 32%, transparent);
+  color: var(--primary);
+}
+
+/* A window's button: sand while its window is open, with a mark on the side its window opens on; several stay open, so
+   ink (the one armed tool of the other rail) would shout. */
+.tool[data-window] {
+  position: relative;
+}
+
+.rail .tool[data-window][aria-expanded="true"] {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+.rail .tool[data-window][aria-expanded="true"]::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--space-2);
+  inset-inline-start: calc(-1 * var(--space-1));
+  inline-size: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--foreground);
+}
+
+.railBadge {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: grid;
+  place-items: center;
+  min-inline-size: var(--workspace-rail-badge-size);
+  block-size: var(--workspace-rail-badge-size);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--secondary);
+  box-shadow: 0 0 0 1.5px var(--surface);
+  color: var(--foreground);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-micro);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-dense);
+  pointer-events: none;
+}
+
+.railBadge[data-attention] {
+  background: var(--warning-subtle);
+  box-shadow: 0 0 0 1px var(--warning-border);
+  color: var(--warning);
+  font-weight: var(--font-weight-medium);
+}
+
+.railDot {
+  position: absolute;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-1);
+  inline-size: var(--workspace-rail-dot-size);
+  block-size: var(--workspace-rail-dot-size);
+  border-radius: var(--radius-pill);
+  background: var(--warning);
+  box-shadow: 0 0 0 1.5px var(--surface);
+  pointer-events: none;
+}
+
+/* With rails, the bottom of the canvas holds what a tool lays there (a card, a bar) and, under it, the assistant's
+   entry: one column, centred in what the windows leave free. « Plan seul » is in the start rail. */
+@container (width >= 64rem) {
+  .overlay[data-workspace-rails] > .bottom {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: end;
+    gap: var(--workspace-inset);
+  }
+
+  .overlay[data-workspace-rails] > .bottom > * {
+    max-inline-size: 100%;
+  }
+}
+
+/* ---------- window: a panel of the end column, opened and closed from the end rail ----------
+   Its heading is a title, not a toggle; closed, the window leaves the screen whole. */
+.panel[hidden] {
+  display: none;
+}
+
+/* No window open: the column leaves with them, so the notes and the bottom of the plan take the room it kept. */
+.overlay[data-workspace-rails] > .end:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.windowTitle {
+  display: block;
+  min-block-size: var(--workspace-panel-heading-block-size);
+  padding: var(--space-1) var(--space-2);
+  line-height: calc(var(--workspace-panel-heading-block-size) - 2 * var(--space-1));
+}
+
+.windowClose {
+  flex: none;
+  inline-size: var(--workspace-panel-heading-block-size);
+  block-size: var(--workspace-panel-heading-block-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.windowClose:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.windowClose[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.windowClose svg {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
+/* A window drawn outside WorkspacePanel (workspaceContent.windowHeader): the same heading row. */
+.windowHeader {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-block-end: var(--border-width-thin) solid var(--border-subtle);
+}
+
+/* Why a held window stays open: the locked panel's line, under the heading row. */
+.windowLocked {
+  padding-block-start: var(--space-2);
+}
+
+.windowHeader > :is(h2, h3) {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  overflow: hidden;
+  font-family: var(--font-body-family);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: calc(var(--workspace-panel-heading-block-size) - 2 * var(--space-1));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @media (pointer: coarse) {
   .tool,
-  .canvasBarButton {
-    min-inline-size: 2.75rem;
-    min-block-size: 2.75rem;
+  .canvasBarButton,
+  .windowClose {
+    min-inline-size: var(--workspace-tool-size-coarse);
+    min-block-size: var(--workspace-tool-size-coarse);
   }
 
   /* The corners stay as tall as the toolbar of touch-sized tools. */
@@ -1108,6 +1369,7 @@ a.tab {
   .panelToggle,
   .planOnlyToggle,
   .tabItem,
+  .windowClose,
   .tool,
   .toolAction,
   .contentRow {

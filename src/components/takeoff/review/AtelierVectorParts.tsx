@@ -1,8 +1,9 @@
 "use client";
 
 import type { ReactNode, RefObject } from "react";
-import { ChevronLeft, ChevronRight, Hand, LoaderCircle, Maximize2, Minus, MousePointer2, Plus, Route, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Hand, LoaderCircle, Maximize2, Minus, MousePointer2, Plus, Route, SquareDashed, X } from "lucide-react";
 
+import { uiString } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
 import {
@@ -192,19 +193,20 @@ const INSPECTOR_PANEL = ["inspector"] as const;
 
 /** Marks the icon of a toolbar tool, to give it the focus back (the toolbar's buttons hold no ref of the screen). */
 export const ATELIER_TOOL_ATTRIBUTE = "data-atelier-tool";
-export function focusAtelierTool(root: HTMLElement | null, tool: "select" | "trace") {
+export function focusAtelierTool(root: HTMLElement | null, tool: "select" | "trace" | "room") {
   root?.querySelector(`[${ATELIER_TOOL_ATTRIBUTE}="${tool}"]`)?.closest<HTMLElement>("button")?.focus({ preventScroll: true });
 }
 
 /**
- * The workshop's toolbar, centred under the plan: the pointer's tools (select, pan, follow a pipe), the page shown, then
- * the zoom of the plan and what goes with it (the surfaces' report, the plan being drawn).
+ * The workshop's toolbar, centred under the plan: the pointer's tools (select, pan, follow a pipe, measure a room),
+ * the page shown, then the zoom of the plan and what goes with it (the surfaces' report, the plan being drawn).
  */
-export function AtelierPlanToolbar({ panMode, toolsDisabled, setPanMode, trace, page, zoom, zoomBy, resetZoom, fit, extra, rendering }: {
+export function AtelierPlanToolbar({ panMode, toolsDisabled, setPanMode, trace, room, page, zoom, zoomBy, resetZoom, fit, extra, rendering }: {
   panMode: boolean | null;
   toolsDisabled: boolean;
   setPanMode: (pan: boolean) => void;
   trace: { disabled: boolean; start: () => void } | null;
+  room?: { disabled: boolean; active: boolean; start: () => void } | null;
   page?: WorkshopPageControl | null;
   zoom: string;
   zoomBy: (factor: number) => void;
@@ -222,6 +224,8 @@ export function AtelierPlanToolbar({ panMode, toolsDisabled, setPanMode, trace, 
     </WorkspaceToolGroup>
     {trace && <WorkspaceToolButton label="Suivre cette conduite" disabled={trace.disabled} onClick={trace.start}
       icon={<Route aria-hidden {...{ [ATELIER_TOOL_ATTRIBUTE]: "trace" }} />} />}
+    {room && <WorkspaceToolButton label={uiString("Mesurer une pièce")} disabled={room.disabled} pressed={room.active} onClick={room.start}
+      icon={<SquareDashed aria-hidden {...{ [ATELIER_TOOL_ATTRIBUTE]: "room" }} />} />}
     {page ? <>
       <WorkspaceToolbarSeparator />
       {page.fixed ? <WorkspaceToolbarText>{page.position} · {page.fixed}</WorkspaceToolbarText> : <>

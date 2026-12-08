@@ -7,6 +7,9 @@ import type { ItemTableResponseLine } from "./item-table-contracts";
 export const ATELIER_NO_LOCATION = "Aucun emplacement repéré pour ce poste sur cette feuille.";
 export const TAKEOFF_ANALYSIS_PARAM = "lectureAnalyse";
 export const TAKEOFF_ANALYSIS_POINT_PARAM = "pointAnalyse";
+/** A tool the workshop arms on arrival, asked for by the address: read once, then the address forgets it. */
+export const ATELIER_TOOL_PARAM = "outil";
+export const ATELIER_ROOM_TOOL = "piece";
 
 type AtelierProof = {
   itemId: string;
@@ -34,16 +37,34 @@ export function atelierProofParams({ itemId, answerId, page }: AtelierProof) {
 
 export function atelierProofHref(projectId: string, proof: AtelierProof, query: string) {
   const next = new URLSearchParams(query);
-  for (const key of ["preuve", "surface", "zoneDeduite", TAKEOFF_ANALYSIS_POINT_PARAM]) next.delete(key);
+  for (const key of ["preuve", "surface", "zoneDeduite", TAKEOFF_ANALYSIS_POINT_PARAM, ATELIER_TOOL_PARAM]) next.delete(key);
   next.set("revue", "affaire");
   next.set("depuisPostes", proof.itemId);
   for (const [key, value] of Object.entries(atelierProofParams(proof))) next.set(key, value);
   return `/dashboard/affaires/${projectId}/takeoff?${next}`;
 }
 
+/**
+ * The workshop opened on a post's proof with « Mesurer une pièce » asked for: the shortcut of the poste's screen. The
+ * tool is armed once there, when the sheet allows it; the workshop's own ways back lead to the post.
+ */
+export function atelierRoomToolHref(projectId: string, proof: AtelierProof, query: string) {
+  return `${atelierProofHref(projectId, proof, query)}&${ATELIER_TOOL_PARAM}=${ATELIER_ROOM_TOOL}`;
+}
+
+/** The proof a room measure is asked for in an address, as « item:answer:page », or null: the ask is for that sheet alone. */
+export function readAtelierRoomAsk(params: URLSearchParams): string | null {
+  return params.get(ATELIER_TOOL_PARAM) === ATELIER_ROOM_TOOL ? atelierProofKey(params) : null;
+}
+
+/** The proof an address of the workshop shows, as « item:answer:page ». */
+export function atelierProofKey(params: URLSearchParams): string {
+  return [params.get("ligne"), params.get("lecture"), params.get("feuille")].join(":");
+}
+
 export function atelierItemsReturnHref(projectId: string, query: string, focus: { itemId: string; offset: number } | null) {
   const next = new URLSearchParams(query);
-  for (const key of ["revue", "depuisPostes", "ligne", "feuille", "repere", "preuve", "surface", "zoneDeduite"]) next.delete(key);
+  for (const key of ["revue", "depuisPostes", "ligne", "feuille", "repere", "preuve", "surface", "zoneDeduite", ATELIER_TOOL_PARAM]) next.delete(key);
   return itemTableReturnHref(projectId, next, focus);
 }
 

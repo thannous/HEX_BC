@@ -24,14 +24,16 @@ export type AffaireDossier = {
   plansFromRead: boolean;
   // Reads the dossier again. One read at a time: a reload asked during a read sends one more read
   // after it, since the read in flight may predate what the caller waits for. Never rejects: a
-  // failed read keeps the documents on screen, and the next poll asks again.
-  reload: () => Promise<void>;
+  // failed read keeps the documents on screen, and the next poll asks again. `itemDecisions`: the
+  // plans' summary also counts the list's decisions (the overview's review step), which the poll never asks.
+  reload: (options?: { itemDecisions?: boolean }) => Promise<void>;
 };
 
 class RefusedRead extends Error {}
 
-export async function readAffaireDossier(projectId: string, plans = false): Promise<AffaireDossierRead> {
-  const response = await fetch(`/api/affaires/${encodeURIComponent(projectId)}/intake${plans ? "?plans=1" : ""}`, {
+export async function readAffaireDossier(projectId: string, plans = false, itemDecisions = false): Promise<AffaireDossierRead> {
+  const query = plans ? `?plans=1${itemDecisions ? "&items=1" : ""}` : "";
+  const response = await fetch(`/api/affaires/${encodeURIComponent(projectId)}/intake${query}`, {
     cache: "no-store", headers: { accept: "application/json" },
   });
   if ([401, 403, 404].includes(response.status)) throw new RefusedRead(String(response.status));
@@ -45,6 +47,18 @@ export async function readAffaireDossier(projectId: string, plans = false): Prom
 // before a later read had answered. A server render that differs from it may be older, and is read
 // once more.
 const lastShown = new Map<string, string>();
+
+/**
+ * A summary read without the list's decisions (the poll's, or a read whose count failed) keeps the count the summary
+ * it replaces holds for the same analysis in the same state: an analysis that ended since, or a newer one, drops them,
+ * since they were counted before.
+ */
+export function keepItemDecisions(next: AffaireHubPlansSummaryData | null, previous: AffaireHubPlansSummaryData | null | undefined) {
+  // Only a known count is carried: « no list » (null) may have changed since, and is read again with the decisions.
+  if (!next || next.itemDecisions !== undefined || !previous?.itemDecisions) return next;
+  return previous.latestJob?.jobId === next.latestJob?.jobId && previous.latestJob?.status === next.latestJob?.status
+    ? { ...next, itemDecisions: previous.itemDecisions } : next;
+}
 
 function fingerprint(value: unknown) {
   const text = JSON.stringify(value) ?? "null";
@@ -72,6 +86,10 @@ export function useAffaireDossier(
   const current = read !== null && read.base === server.workspace ? read.data : null;
   const serverWorkspace = useRef(server.workspace);
   serverWorkspace.current = server.workspace;
+  const serverPlans = useRef(server.plansSummary);
+  serverPlans.current = server.plansSummary;
+  // A reload asked with the list's decisions: the next read asks for them.
+  const itemsAsked = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -85,14 +103,18 @@ export function useAffaireDossier(
 
   const start = useCallback(() => {
     const base = serverWorkspace.current;
-    const pending = readAffaireDossier(projectId, plans).then((data) => {
+    const items = itemsAsked.current;
+    itemsAsked.current = false;
+    const pending = readAffaireDossier(projectId, plans, items).then((data) => {
       if (!mounted.current || serverWorkspace.current !== base) return;
       const shown = fingerprint(data.workspace);
       lastShown.set(projectId, shown);
       setRead((prior) => {
         const kept = prior !== null && prior.base === base ? prior : null;
         // A read that could not read the plans keeps those the previous read showed.
-        const plansSummary = data.plansSummary !== undefined ? data.plansSummary : kept?.data.plansSummary;
+        const plansSummary = data.plansSummary !== undefined
+          ? keepItemDecisions(data.plansSummary, kept?.data.plansSummary !== undefined ? kept.data.plansSummary : serverPlans.current)
+          : kept?.data.plansSummary;
         // A read that brings nothing new renders nothing again.
         const key = `${shown}:${plansSummary === undefined ? "" : fingerprint(plansSummary)}`;
         if (kept !== null && kept.key === key) return kept;
@@ -109,8 +131,9 @@ export function useAffaireDossier(
     return pending;
   }, [plans, projectId]);
 
-  const reload = useCallback(() => {
+  const reload = useCallback((options?: { itemDecisions?: boolean }) => {
     if (!live || refused.current) return Promise.resolve();
+    if (options?.itemDecisions) itemsAsked.current = true;
     if (inFlight.current === null) return start();
     next.current ??= inFlight.current.then(() => {
       next.current = null;

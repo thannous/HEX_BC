@@ -97,7 +97,13 @@ const VERSIONS: AffaireHubTimelineResult = {
   pagination: { page: 1, page_size: 20, total_count: 2, total_pages: 1, has_prev: false, has_next: false },
 };
 
-const steps = () => within(screen.getByRole("list", { name: "Du plan au prix" })).getAllByRole("listitem");
+// The steps themselves, not the items of a list a step's content holds (the review's tasks).
+const steps = () => {
+  const list = screen.getByRole("list", { name: "Du plan au prix" });
+  return within(list).getAllByRole("listitem").filter((item) => item.parentElement === list);
+};
+/** How many times a text appears in an element: the card says each fact once. */
+const occurrences = (element: HTMLElement, text: string) => (element.textContent ?? "").split(text).length - 1;
 /** The step said current: its item, or its row when the row is a link. */
 const isCurrent = (step: HTMLElement) => step.getAttribute("aria-current") === "step" || step.querySelector("[aria-current='step']") !== null;
 
@@ -168,6 +174,39 @@ describe("the affaire's overview, from the plan to the price", () => {
 });
 
 describe("the points to handle", () => {
+  const workspaceWithUndetectedCategories: NonNullable<AffaireOverviewProps["intakeWorkspace"]> = {
+    documents: [PLAN],
+    briefDraft: null,
+    missingPieces: [
+      { code: "missing_dpgf", label: "DPGF manquant", severity: "warning" },
+      { code: "missing_cctp", label: "CCTP non détecté", severity: "warning" },
+      { code: "missing_bpu_dqe", label: "BPU / DQE non détecté", severity: "warning" },
+    ],
+  };
+
+  it("offers to add other pieces even after the undetected categories are synced to the register", async () => {
+    const onOpenSurface = vi.fn();
+    const categories = workspaceWithUndetectedCategories.missingPieces;
+    render(<AffaireOverview {...overviewProps({ intakeWorkspace: workspaceWithUndetectedCategories, onOpenSurface,
+      registerSummary: { ...REGISTER, criticalOpenCount: 0, clarifyWithClientCount: 0, openMissingPieceCount: categories.length },
+      registerEntries: categories.map(({ code, label }) => entry({ id: code, code, text: label, kind: "missing_piece", originKind: "system" })),
+    })} />);
+    const card = within(screen.getByRole("region", { name: "Points à traiter" }));
+    expect(card.queryByText(/Ajouter \d+ pièces? manquantes?/)).not.toBeInTheDocument();
+    expect(card.queryByText("CCTP non détecté")).not.toBeInTheDocument();
+    await userEvent.click(card.getByRole("button", { name: "Ajouter d’autres pièces" }));
+    expect(onOpenSurface).toHaveBeenCalledWith("intake-upload");
+  });
+
+  it("shows a named missing piece from the register without the generic prompt", () => {
+    const missingPiece = entry({ id: "missing-detail-book", kind: "missing_piece", text: "Ajouter le carnet de détails" });
+    render(<AffaireOverview {...overviewProps({ intakeWorkspace: workspaceWithUndetectedCategories,
+      registerEntries: [missingPiece], onOpenSurface: vi.fn() })} />);
+    const card = within(screen.getByRole("region", { name: "Points à traiter" }));
+    expect(card.getByText("Ajouter le carnet de détails")).toBeVisible();
+    expect(card.queryByRole("button", { name: "Ajouter d’autres pièces" })).not.toBeInTheDocument();
+  });
+
   it("lists the register's open points one by one, the blocking first, counted as the affaire's column counts them", () => {
     render(<AffaireOverview {...overviewProps({ registerSummary: REGISTER, registerEntries: ENTRIES })} />);
     const card = screen.getByRole("region", { name: "Points à traiter" });
@@ -350,21 +389,26 @@ describe("the plan reading, as the takeoff zone says it", () => {
   it("keeps the preparation current, in words, while a request is being checked or waits for its dossier", () => {
     const { unmount } = renderReading(zoneWith({ state: "evaluating" }));
     expect(currentStep()).toHaveTextContent("Préparation du métré");
-    expect(currentStep()).toHaveTextContent("En attente : Dossier confirmé : le Mac connecté vérifie les plans avant de lancer l’analyse détaillée.");
+    // The row says the reading waits; its content says why, once.
     expect(within(card()).getByText("Lecture en attente")).toBeVisible();
+    expect(occurrences(card(), "Dossier confirmé : le Mac connecté vérifie les plans avant de lancer l’analyse détaillée.")).toBe(1);
     expect(steps()[3]).not.toHaveTextContent("Lecture terminée");
     expect(within(card()).getByText("Étape 3 sur 7")).toBeVisible();
     unmount();
 
     renderReading(zoneWith({ state: "not_eligible", reason: "DOSSIER_PROCESSING" }));
-    expect(currentStep()).toHaveTextContent(/Préparation du métré.*En attente :/);
+    expect(currentStep()).toHaveTextContent(/Préparation du métré.*Lecture en attente/);
     expect(steps()[2]).not.toHaveTextContent("Lecture terminée");
   });
 
   it("stops at the preparation, its content shown, when the request needs a gesture to start", () => {
     renderReading(zoneWith({ state: "blocked", reason: "MANDATE_REQUIRED" }));
     expect(currentStep()).toHaveTextContent("Préparation du métré");
+    // The row says the reading did not start, once; its content says why and what to do, once.
     expect(within(card()).getByText("Lecture non démarrée")).toBeVisible();
+    expect(occurrences(card(), "non démarré")).toBe(1);
+    expect(occurrences(card(), "La confirmation du dossier n’a engagé aucun forfait ChatGPT.")).toBe(1);
+    expect(within(card()).getByRole("link", { name: "Ouvrir le métré" })).toBeVisible();
     expect(within(card()).getByText("Étape 3 sur 7")).toBeVisible();
   });
 
@@ -374,8 +418,10 @@ describe("the plan reading, as the takeoff zone says it", () => {
   ] as Array<[string, Partial<Request>, RegExp]>)("stops the reading, the step current and its content shown, when the request %s", (_, request, words) => {
     renderReading(zoneWith({ state: "closed", closedAt: "2026-12-04T10:00:00.000Z", ...request }));
     expect(currentStep()).toHaveTextContent("Lecture des plans");
+    // The row says when it stopped; its content says why, once.
+    expect(steps()[3]).toHaveTextContent("Arrêtée le 4 déc.");
     expect(currentStep()).toHaveTextContent(words);
-    expect(within(card()).getByText("Lecture arrêtée")).toBeVisible();
+    expect((card().textContent ?? "").match(new RegExp(words.source, "g"))).toHaveLength(1);
     expect(within(card()).getByRole("link", { name: "Ouvrir le métré" })).toHaveAttribute("href", `${HUB}?view=takeoff`);
     // Never « done »: the preparation is, the reading is not.
     expect(card()).not.toHaveTextContent("Lecture terminée");
@@ -387,6 +433,101 @@ describe("the plan reading, as the takeoff zone says it", () => {
       jobs: [job("review_required", { finishedAt: "2026-12-04T10:00:00.000Z" })] }), { plansSummary: PLANS });
     expect(steps()[3]).toHaveTextContent("Terminée le 4 déc.");
     expect(currentStep()).toHaveTextContent("Revue des quantités");
+  });
+
+  // The owner's remark: « Lecture terminée » is the reading's fact, said once; the review says where it stands and what
+  // is left to do, never the row again under it.
+  describe("the review of the quantities", () => {
+    const READ = { state: "closed", outcome: "success", closedAt: "2026-12-07T10:00:00.000Z", units: { expected: 3, succeeded: 3, failed: 0, canceled: 0 },
+      jobs: [job("review_required", { id: "job-read", finishedAt: "2026-12-07T10:00:00.000Z", reviewHref: "/review-read" })] } as Partial<Request>;
+    const readZone = () => zoneWith(READ, { latestReview: job("review_required", { id: "job-read", reviewHref: "/review-read" }) });
+    const reviewRow = () => within(card()).getByRole("link", { name: "5. Revue des quantités" });
+
+    it("says the plans read while the finished reading's summary is not read yet, never the reading's end again", () => {
+      // The summary still describes an older analysis: none of its counts is borrowed.
+      renderReading(readZone(), { plansSummary: { ...OLD_SUMMARY, exceptionCount: 4, coveragePercent: 80 } });
+      expect(steps()[3]).toHaveTextContent("Terminée le 7 déc.");
+      expect(reviewRow()).toHaveAccessibleDescription("Quantités de 3 plans à valider");
+      expect(occurrences(card(), "erminée")).toBe(1);
+      expect(card()).not.toHaveTextContent("Lecture terminée");
+      expect(card()).not.toHaveTextContent("écart");
+      // Under the row: what validating does and the one action, no title nor sentence restating the row.
+      expect(currentStep()).toHaveTextContent("Les quantités que vous retenez sont ensuite envoyées au devis.");
+      expect(within(currentStep()!).queryByRole("heading")).toBeNull();
+      expect(occurrences(card(), "à valider")).toBe(1);
+      expect(within(card()).getByRole("link", { name: "Ouvrir la revue" })).toHaveAttribute("href", "/review-read");
+    });
+
+    it("says what the list retained on its row, and lists what is left to do with its count, each leading where it is done", () => {
+      const summary = { ...PLANS, coveragePercent: 85, exceptionCount: 3, openQuestionsCount: 2, itemDecisions: { listed: 40, pending: 28, retained: 12 },
+        latestJob: { ...PLANS.latestJob, jobId: "job-read", status: "review_required" as const } };
+      renderReading(readZone(), { plansSummary: summary });
+      expect(reviewRow()).toHaveAccessibleDescription("12 postes retenus sur 40 85 % prouvés");
+      const tasks = within(currentStep()!).getByRole("list", { name: "À faire" });
+      expect(within(tasks).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+        ["3 écarts à trancher", `${HUB}/takeoff/job-read/review?versionId=version-1&view=dpgf&dpgfView=exceptions_only`],
+        ["28 postes à valider", `${HUB}/takeoff?posteDecision=pending`],
+        ["2 questions ouvertes", `${HUB}?view=register`],
+      ]);
+      // Each count once: the row does not repeat the tasks, nor the content the row.
+      for (const fact of ["3 écarts", "28 postes", "2 questions", "12 postes retenus"]) expect(occurrences(card(), fact)).toBe(1);
+      expect(occurrences(card(), "erminée")).toBe(1);
+      expect(within(card()).getByRole("link", { name: "Ouvrir la revue" })).toHaveAttribute("href", "/review-read");
+    });
+
+    // The review is not done while items of the list wait for a decision, even without any gap.
+    it("keeps the review current, without a gap, while items of the list wait for a decision", () => {
+      const summary = { ...PLANS, coveragePercent: 100, exceptionCount: 0, itemDecisions: { listed: 40, pending: 28, retained: 12 },
+        latestJob: { ...PLANS.latestJob, jobId: "job-read", status: "completed" as const } };
+      const done = { ...READ, jobs: [job("completed", { id: "job-read", finishedAt: "2026-12-07T10:00:00.000Z", reviewHref: "/review-read" })] };
+      const { unmount } = renderReading(zoneWith(done), { plansSummary: summary });
+      expect(currentStep()).toHaveTextContent("Revue des quantités");
+      expect(card()).not.toHaveTextContent("sans écart");
+      expect(within(currentStep()!).getByRole("link", { name: "28 postes à valider" })).toHaveAttribute("href", `${HUB}/takeoff?posteDecision=pending`);
+      unmount();
+
+      // Once none waits, and only then, the review is done.
+      renderReading(zoneWith(done), { plansSummary: { ...summary, itemDecisions: { listed: 40, pending: 0, retained: 40 } } });
+      expect(steps()[4]).toHaveTextContent("Sans écart · 40 postes retenus sur 40");
+      expect(currentStep()).not.toHaveTextContent("Revue des quantités");
+    });
+
+    // The brief's automatic takeoff reads the plans outside any estimate version: its summary has no DPGF comparison and
+    // no version to review on, and its list's decisions are counted all the same.
+    it("counts the list's decisions of a reading made outside any estimate version", () => {
+      const summary = { ...PLANS, itemDecisions: { listed: 40, pending: 28, retained: 12 },
+        latestJob: { ...PLANS.latestJob, jobId: "job-read", status: "completed" as const, reviewVersionId: null, estimateVersionId: null } };
+      const done = { ...READ, jobs: [job("completed", { id: "job-read", finishedAt: "2026-12-07T10:00:00.000Z", reviewHref: "/review-read" })] };
+      const { unmount } = renderReading(zoneWith(done), { plansSummary: summary });
+      expect(currentStep()).toHaveTextContent("Revue des quantités");
+      expect(steps()[4]).toHaveTextContent("12 postes retenus sur 40");
+      const tasks = within(currentStep()!).getByRole("list", { name: "À faire" });
+      expect(within(tasks).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+        ["28 postes à valider", `${HUB}/takeoff?posteDecision=pending`],
+      ]);
+      unmount();
+
+      renderReading(zoneWith(done), { plansSummary: { ...summary, itemDecisions: { listed: 40, pending: 0, retained: 40 } } });
+      expect(steps()[4]).toHaveTextContent("40 postes retenus sur 40");
+      expect(currentStep()).not.toHaveTextContent("Revue des quantités");
+    });
+
+    // Items waiting never hold the work back once it went on: the estimate has lines, a later step is current; the review
+    // stays not done, its row saying what waits.
+    it("lets the work go on once the estimate has lines, the review not done and saying what waits", () => {
+      const summary = { ...PLANS, coveragePercent: 100, exceptionCount: 0, itemDecisions: { listed: 40, pending: 28, retained: 12 },
+        latestJob: { ...PLANS.latestJob, jobId: "job-read", status: "completed" as const } };
+      const done = { ...READ, jobs: [job("completed", { id: "job-read", finishedAt: "2026-12-07T10:00:00.000Z", reviewHref: "/review-read" })] };
+      renderReading(zoneWith(done, { latestReview: done.jobs![0] }), { plansSummary: summary, lineCount: 3 });
+      // The version has its lines: the work went on to the remise.
+      expect(currentStep()).toHaveTextContent("Remise");
+      expect(isCurrent(steps()[4])).toBe(false);
+      expect(steps()[4]).not.toHaveAttribute("data-state", "done");
+      // The review stays reachable: its row leads to it, what waits is listed under it, each leading where it is done.
+      expect(reviewRow()).toHaveAttribute("href", "/review-read");
+      expect(reviewRow()).toHaveAccessibleDescription("12 postes retenus sur 40 100 % prouvés");
+      expect(within(steps()[4]).getByRole("link", { name: "28 postes à valider" })).toHaveAttribute("href", `${HUB}/takeoff?posteDecision=pending`);
+    });
   });
 
   // The takeoff zone puts an analysis running outside the stored request first (launched before the activation, or newer
@@ -482,6 +623,141 @@ describe("the plan reading, as the takeoff zone says it", () => {
       expect(readZone).toHaveBeenCalledTimes(2);
     });
 
+    // Watched to its end: the summary the page holds saw the analysis still running, so it describes none of its result
+    // and lacks the list's decisions; it is read again once, and its count shows.
+    it("reads the summary and the list's decisions once the analysis it saw running has ended", async () => {
+      const ENDED = job("completed", { id: "job-processing", finishedAt: "2026-12-04T10:00:00.000Z", reviewHref: "/review-ended" });
+      const ended = { ...zoneWith({ state: "closed", outcome: "success", closedAt: "2026-12-04T10:00:00.000Z",
+        units: { expected: 1, succeeded: 1, failed: 0, canceled: 0 }, jobs: [ENDED] }, { latestJob: ENDED, latestReview: ENDED }),
+      activityMarker: "m2" } as AffaireTakeoffZoneData;
+      const summaryOf = (status: "processing" | "completed", itemDecisions?: { listed: number; pending: number; retained: number } | null) =>
+        ({ ...PLANS, coveragePercent: 100, exceptionCount: 0, latestJob: { ...PLANS.latestJob, jobId: "job-processing", status },
+          ...(itemDecisions !== undefined && { itemDecisions }) });
+      const reloadPlansSummary = vi.fn();
+      const overview = (plansSummary: AffaireOverviewProps["plansSummary"]) => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+        <AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, plansSummary, takeoffZone: live(RUNNING), takeoffEnabled: true,
+          takeoffOnView: true, reloadPlansSummary })} />
+      </SWRConfig>;
+      const view = render(overview(summaryOf("processing", null)));
+      await advance(100);
+      expect(reloadPlansSummary).not.toHaveBeenCalled();
+
+      marker.value = "m2";
+      readZone.mockResolvedValue({ ok: true, data: ended });
+      await advance(10_000);
+      expect(currentStep()).toHaveTextContent("Revue des quantités");
+      expect(card()).not.toHaveTextContent("sans écart");
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(1);
+
+      view.rerender(overview(summaryOf("completed", { listed: 40, pending: 28, retained: 12 })));
+      expect(within(card()).getByRole("link", { name: "5. Revue des quantités" })).toHaveAccessibleDescription("12 postes retenus sur 40 100 % prouvés");
+      expect(within(currentStep()!).getByRole("link", { name: "28 postes à valider" })).toBeVisible();
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(1);
+    });
+
+    // A summary of the ended analysis without the list's decisions (the page opened on another section, a poll) asks
+    // for them once, and only while the overview is on view; shown again, at most once in 30 s.
+    // Opened on the overview with a summary whose count the server could not read: the count is asked once, at once.
+    it("asks once for the list's decisions a summary lacks when the overview opens on view", async () => {
+      const ENDED = job("completed", { id: "job-open", finishedAt: "2026-12-04T10:00:00.000Z", reviewHref: "/review-open" });
+      const ended = { ...zoneWith({ state: "closed", outcome: "success", closedAt: "2026-12-04T10:00:00.000Z",
+        units: { expected: 1, succeeded: 1, failed: 0, canceled: 0 }, jobs: [ENDED] }, { latestJob: ENDED, latestReview: ENDED }),
+      activityMarker: "m1" } as AffaireTakeoffZoneData;
+      const summary = { ...PLANS, coveragePercent: 100, exceptionCount: 0,
+        latestJob: { ...PLANS.latestJob, jobId: "job-open", status: "completed" as const } };
+      const reloadPlansSummary = vi.fn();
+      render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+        <AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, plansSummary: summary, takeoffZone: ended, takeoffEnabled: true,
+          takeoffOnView: true, reloadPlansSummary })} />
+      </SWRConfig>);
+      await advance(100);
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(1);
+      await advance(60_000);
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(1);
+    });
+
+    // The analysis ended between the server's two parallel reads: the zone says it ended, the summary still saw it
+    // running. The summary is read again once, at once.
+    it("reads the summary again once when the page opens on an ended analysis its summary saw running", async () => {
+      const ENDED = job("completed", { id: "job-raced", finishedAt: "2026-12-04T10:00:00.000Z", reviewHref: "/review-raced" });
+      const ended = { ...zoneWith({ state: "closed", outcome: "success", closedAt: "2026-12-04T10:00:00.000Z",
+        units: { expected: 1, succeeded: 1, failed: 0, canceled: 0 }, jobs: [ENDED] }, { latestJob: ENDED, latestReview: ENDED }),
+      activityMarker: "m1" } as AffaireTakeoffZoneData;
+      const stale = { ...PLANS, coveragePercent: 100, exceptionCount: 0, itemDecisions: null,
+        latestJob: { ...PLANS.latestJob, jobId: "job-raced", status: "processing" as const } };
+      const reloadPlansSummary = vi.fn();
+      render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+        <AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, plansSummary: stale, takeoffZone: ended, takeoffEnabled: true,
+          takeoffOnView: true, reloadPlansSummary })} />
+      </SWRConfig>);
+      await advance(100);
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(1);
+      expect(card()).not.toHaveTextContent("sans écart");
+      await advance(60_000);
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(1);
+    });
+
+    // Back through the browser's history after deciding postes: the overview comes back with the counts it had, mounted
+    // again; that is a return, and the counts are asked again (once in 30 s at most).
+    it("asks for the list's decisions again when the overview comes back through the browser's history", async () => {
+      const ENDED = job("completed", { id: "job-back", finishedAt: "2026-12-04T10:00:00.000Z", reviewHref: "/review-back" });
+      const ended = { ...zoneWith({ state: "closed", outcome: "success", closedAt: "2026-12-04T10:00:00.000Z",
+        units: { expected: 1, succeeded: 1, failed: 0, canceled: 0 }, jobs: [ENDED] }, { latestJob: ENDED, latestReview: ENDED }),
+      activityMarker: "m1" } as AffaireTakeoffZoneData;
+      const counted = { ...PLANS, coveragePercent: 100, exceptionCount: 0, itemDecisions: { listed: 40, pending: 28, retained: 12 },
+        latestJob: { ...PLANS.latestJob, jobId: "job-back", status: "completed" as const } };
+      const reloadPlansSummary = vi.fn();
+      const overview = () => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+        <AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, plansSummary: counted, takeoffZone: ended, takeoffEnabled: true,
+          takeoffOnView: true, reloadPlansSummary })} />
+      </SWRConfig>;
+      const first = render(overview());
+      await advance(100);
+      const before = reloadPlansSummary.mock.calls.length;
+      first.unmount();
+      vi.setSystemTime(new Date("2026-12-04T11:00:00.000Z"));
+      render(overview());
+      await advance(100);
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(before + 1);
+    });
+
+    it("asks for the list's decisions while on view only, again when shown again, never more than once in 30 s", async () => {
+      const ENDED = job("completed", { id: "job-done", finishedAt: "2026-12-04T10:00:00.000Z", reviewHref: "/review-done" });
+      const ended = { ...zoneWith({ state: "closed", outcome: "success", closedAt: "2026-12-04T10:00:00.000Z",
+        units: { expected: 1, succeeded: 1, failed: 0, canceled: 0 }, jobs: [ENDED] }, { latestJob: ENDED, latestReview: ENDED }),
+      activityMarker: "m1" } as AffaireTakeoffZoneData;
+      const summary = (itemDecisions?: { listed: number; pending: number; retained: number }) => ({ ...PLANS, coveragePercent: 100,
+        exceptionCount: 0, latestJob: { ...PLANS.latestJob, jobId: "job-done", status: "completed" as const },
+        ...(itemDecisions && { itemDecisions }) });
+      const reloadPlansSummary = vi.fn();
+      const overview = (onView: boolean, plansSummary: AffaireOverviewProps["plansSummary"]) =>
+        <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+          <AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, plansSummary, takeoffZone: ended, takeoffEnabled: true,
+            takeoffOnView: onView, reloadPlansSummary })} />
+        </SWRConfig>;
+      const view = render(overview(false, summary()));
+      await advance(100);
+      expect(reloadPlansSummary).not.toHaveBeenCalled();
+      view.rerender(overview(true, summary()));
+      await advance(100);
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(1);
+
+      // Its count read, the overview left and shown again: once, then not again within 30 s, nor on the tab's return.
+      const counted = summary({ listed: 40, pending: 0, retained: 40 });
+      view.rerender(overview(true, counted));
+      view.rerender(overview(false, counted));
+      view.rerender(overview(true, counted));
+      await advance(100);
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(2);
+      view.rerender(overview(false, counted));
+      view.rerender(overview(true, counted));
+      act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(2);
+      await advance(30_000);
+      act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(3);
+    });
+
     it("reads nothing while another section of the hub is shown, and once when the overview is shown again", async () => {
       const { setOnView } = renderLive(false);
       await advance(100);
@@ -529,7 +805,7 @@ describe("the plan reading, as the takeoff zone says it", () => {
       await advance(10_000);
       expect(currentStep()).toHaveTextContent("Revue des quantités");
       expect(within(card()).getByText("Étape 5 sur 7")).toBeVisible();
-      expect(within(card()).getByText("Revoir les quantités")).toBeVisible();
+      expect(currentStep()).toHaveTextContent("Quantités de 2 plans à valider");
     });
 
     // The zone reads its analyses without their gaps: an analysis that ends reads « completed », and only the plans'
@@ -540,7 +816,8 @@ describe("the plan reading, as the takeoff zone says it", () => {
         units: { expected: 1, succeeded: 1, failed: 0, canceled: 0 }, jobs: [ENDED] }, { latestJob: ENDED, latestReview: ENDED }),
       activityMarker: "m2" } as AffaireTakeoffZoneData;
       // The summary the page was served with: an older analysis, read without a gap.
-      const summaryOf = (jobId: string, exceptionCount: number) => ({ ...PLANS, coveragePercent: 90, exceptionCount,
+      // Read with the list's decisions (the overview's reload): this affaire has no list.
+      const summaryOf = (jobId: string, exceptionCount: number) => ({ ...PLANS, coveragePercent: 90, exceptionCount, itemDecisions: null,
         latestJob: { ...PLANS.latestJob, jobId, status: exceptionCount ? "review_required" as const : "completed" as const } });
       const reloadPlansSummary = vi.fn();
       const overview = (plansSummary: AffaireOverviewProps["plansSummary"]) => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
@@ -559,7 +836,7 @@ describe("the plan reading, as the takeoff zone says it", () => {
       expect(currentStep()).toHaveTextContent("Revue des quantités");
       expect(card()).not.toHaveTextContent("sans écart");
       expect(card()).not.toHaveTextContent("prouvés");
-      expect(within(card()).getByRole("link", { name: "Revoir les quantités" })).toHaveAttribute("href", "/review-new");
+      expect(within(card()).getByRole("link", { name: "Ouvrir la revue" })).toHaveAttribute("href", "/review-new");
       // The summary is read again once, through the dossier's own read.
       expect(reloadPlansSummary).toHaveBeenCalledTimes(1);
       await advance(60_000);
@@ -567,7 +844,8 @@ describe("the plan reading, as the takeoff zone says it", () => {
 
       // Its own summary arrives: it counts its gaps.
       view.rerender(overview(summaryOf("job-new", 211)));
-      expect(currentStep()).toHaveTextContent("211 écarts à revoir");
+      expect(within(card()).getByRole("link", { name: "211 écarts à trancher" })).toHaveAttribute("href",
+        `${HUB}/takeoff/job-new/review?versionId=version-1&view=dpgf&dpgfView=exceptions_only`);
       expect(steps()[4]).toHaveTextContent("90 % prouvés");
       // Without a gap, and only then, the review is done.
       view.rerender(overview(summaryOf("job-new", 0)));

@@ -1,6 +1,6 @@
 "use client";
 
-import { FileUp } from "lucide-react";
+import { FileDown, FileUp } from "lucide-react";
 import { Field as PickerField, FieldLabel as PickerLabel } from "@ui-sdk/react/field";
 import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { useId, useMemo, useRef, useState } from "react";
@@ -129,7 +129,7 @@ function ColumnMapping({ columns, examples, onAssign, disabled }: {
 /**
  * « Importer un fichier » (.xlsx, .csv, or the JSON a template exports): read in the browser, its columns recognised and
  * corrected by the member, then merged into the editor all or none. Nothing is sent: the member reviews the editor and
- * saves it as before.
+ * saves it as before. A member without a file downloads a fictional example workbook, built on the click.
  */
 export function ItemTemplateImportDialog({ definition, merge, onImport, disabled = false }: {
   definition: ItemTemplateDefinition;
@@ -150,6 +150,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
   const [columns, setColumns] = useState<ItemTemplateColumn[]>([]);
   const [mode, setMode] = useState<ItemTemplateImportMode>("add");
   const [picked, setPicked] = useState<File | null>(null);
+  const [exampleError, setExampleError] = useState("");
 
   // Each pick (and each reset: cancel, close) starts a new read; a read that finishes after it is dropped, so a file the
   // member gave up on never fills the dialog again.
@@ -164,6 +165,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
     setColumns([]);
     setMode("add");
     setPicked(null);
+    setExampleError("");
   };
   // The heading row as a 0-based index of the matrix; shown to the member as the spreadsheet's own row.
   const headerIndex = useMemo(() => {
@@ -267,29 +269,50 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
         </Button>
       </>}>
       <div className="space-y-6">
-        {/* UI SDK's Field: its label names the trigger (with the button's own text) and pressing it opens the picker. */}
-        <PickerField className="flex w-full flex-col gap-2">
-          <PickerLabel className="w-fit text-sm leading-snug font-medium">Fichier du gabarit</PickerLabel>
-          {/* The system picker behind a French button: on the iPad, Files, iCloud Drive and its other providers. The
-              chosen file's name stays beside the button once it is read. */}
-          <FileInput accept={ITEM_TEMPLATE_FILE_ACCEPT.split(",")} disabled={reading} value={picked ? [picked] : []}
-            announcement={({ added }) => added[0] ? fill(uiText("Fichier choisi : {name}."), { name: added[0].name }) : null}
-            onValueChange={(files) => void choose(files[0])}
-            onReject={() => {
-              reset();
-              setRefusal(uiText("Choisissez un fichier .xlsx, .csv ou .json."));
-            }}
-            className={cn(controlSurface, "flex min-h-11 w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-2 py-2")}>
-            <FileInputTrigger aria-describedby={`${ids}-file-name`}
-              render={<Button type="button" variant="outline" className="pointer-coarse:h-11" leftIcon={<FileUp aria-hidden="true" />} />}>
-              {picked ? "Choisir un autre fichier" : "Choisir un fichier"}
-            </FileInputTrigger>
-            <span id={`${ids}-file-name`} className={cn("min-w-0 break-all text-sm", !picked && "text-muted-foreground")}>
-              {picked ? picked.name : "Aucun fichier choisi"}
-            </span>
-          </FileInput>
-          {refusal && <p role="alert" className="text-sm text-danger">{refusal}</p>}
-        </PickerField>
+        <div className="space-y-2">
+          {/* UI SDK's Field: its label names the trigger (with the button's own text) and pressing it opens the picker. */}
+          <PickerField className="flex w-full flex-col gap-2">
+            <PickerLabel className="w-fit text-sm leading-snug font-medium">Fichier du gabarit</PickerLabel>
+            {/* The system picker behind a French button: on the iPad, Files, iCloud Drive and its other providers. The
+                chosen file's name stays beside the button once it is read. */}
+            <FileInput accept={ITEM_TEMPLATE_FILE_ACCEPT.split(",")} disabled={reading} value={picked ? [picked] : []}
+              announcement={({ added }) => added[0] ? fill(uiText("Fichier choisi : {name}."), { name: added[0].name }) : null}
+              onValueChange={(files) => void choose(files[0])}
+              onReject={() => {
+                reset();
+                setRefusal(uiText("Choisissez un fichier .xlsx, .csv ou .json."));
+              }}
+              className={cn(controlSurface, "flex min-h-11 w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-2 py-2")}>
+              <FileInputTrigger aria-describedby={`${ids}-file-name`}
+                render={<Button type="button" variant="outline" className="pointer-coarse:h-11" leftIcon={<FileUp aria-hidden="true" />} />}>
+                {picked ? "Choisir un autre fichier" : "Choisir un fichier"}
+              </FileInputTrigger>
+              <span id={`${ids}-file-name`} className={cn("min-w-0 break-all text-sm", !picked && "text-muted-foreground")}>
+                {picked ? picked.name : "Aucun fichier choisi"}
+              </span>
+            </FileInput>
+            {refusal && <p role="alert" className="text-sm text-danger">{refusal}</p>}
+          </PickerField>
+          {/* Outside the picker's field, whose label names its trigger alone. Built on the click, by the export itself: the
+              example always has the columns the import reads, and its code stays out of this page. */}
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+            <span>Pas encore de fichier ? Partez d’un classeur fictif, avec son mode d’emploi.</span>
+            <Button type="button" variant="outline" size="sm" className="pointer-coarse:h-11" leftIcon={<FileDown aria-hidden="true" />}
+              pendingAnnouncement={uiText("Préparation de l’exemple…")}
+              onClick={async () => {
+                setExampleError("");
+                try {
+                  const { downloadItemTemplateExample } = await import("@/lib/takeoff/item-template-example");
+                  await downloadItemTemplateExample();
+                } catch {
+                  setExampleError(uiText("L’exemple n’a pas pu être préparé. Réessayez."));
+                }
+              }}>
+              Télécharger un exemple (.xlsx)
+            </Button>
+          </p>
+          {exampleError && <p role="alert" className="text-sm text-danger">{exampleError}</p>}
+        </div>
 
         {loaded?.content.kind === "sheets" && sheet && <>
           <div className="grid gap-4 sm:grid-cols-2">

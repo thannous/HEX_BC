@@ -16,9 +16,9 @@ export const APP_SIDEBAR_ID = "app-sidebar";
 /**
  * The sidebar, from 64rem: a page's own navigation, what the rail cannot hold (a space's pages are the rail's). What
  * the list belongs to, then its items. A page's navigation names itself in a header box, and each item shows its mark,
- * its name and one line saying what it holds. A subject's (an affaire, `subject`) follows the
- * board: the way back to its list, its name and client as plain text, then its sections as plain rows, each with its
- * icon and, where the page knows it, a figure at its end; their descriptions are read out, not shown.
+ * its name and one line saying what it holds. A subject's (an affaire, `subject`) follows the board: the way back to
+ * its list, then its sections as plain rows, each with its icon and, where the page knows it, a figure at its end;
+ * their descriptions are read out, not shown. It does not name the subject: the page's head does, once per screen.
  */
 export function AppSidebar({ navigation, tenantName }: {
   navigation: PageNavigation;
@@ -34,19 +34,17 @@ export function AppSidebar({ navigation, tenantName }: {
           {navigation.back.label}
         </Link>
       ) : null}
-      {/* The header names; the rail already switches spaces, so it repeats no link. Until the page knows its subject
-          the lines keep their room, so nothing moves when the names arrive. */}
-      <div className={subject ? styles.subjectHeader : styles.sidebarHeader}>
-        {subject ? null : <span className={styles.mark} aria-hidden="true">{navigation.icon}</span>}
-        <span className={styles.itemText} aria-busy={navigation.pending || undefined}>
-          <span className={cn(subject ? styles.subjectTitle : styles.itemLabel, navigation.pending && styles.pendingLine)}>
-            {navigation.pending ? "\u00a0" : navigation.title ?? navigation.label}
+      {/* The header names the navigation; the rail already switches spaces, so it repeats no link. A subject's column
+          has none: its name is the page head's, and its client the overview's. */}
+      {subject ? null : (
+        <div className={styles.sidebarHeader}>
+          <span className={styles.mark} aria-hidden="true">{navigation.icon}</span>
+          <span className={styles.itemText}>
+            <span className={styles.itemLabel}>{navigation.title ?? navigation.label}</span>
+            <span className={styles.itemDescription}>{tenantName || "MergeOne"}</span>
           </span>
-          <span className={cn(styles.itemDescription, navigation.pending && styles.pendingLine)}>
-            {navigation.pending ? "\u00a0" : navigation.subtitle || tenantName || "MergeOne"}
-          </span>
-        </span>
-      </div>
+        </div>
+      )}
 
       <nav aria-label={navigation.label} className={styles.sidebarNav}>
         <ul className={styles.sidebarList}>
@@ -103,7 +101,8 @@ function SidebarItem({ item, baseId, subject }: { item: PageNavigationItem; base
 
 /**
  * The page's navigation as the first group of the « Menu », where the sidebar folds under 64rem: its way back first,
- * then its items. Its current item is the only one marked in the menu, as in the sidebar.
+ * then its items. Its current item is the only one marked in the menu, as in the sidebar. A subject's group shows no
+ * name, as its column: the page's head names the subject; the group is named for assistive technologies only.
  */
 export function PageNavigationMenuGroup({ navigation, onClose, onSwitched }: {
   navigation: PageNavigation;
@@ -113,8 +112,10 @@ export function PageNavigationMenuGroup({ navigation, onClose, onSwitched }: {
   onSwitched: () => void;
 }) {
   const baseId = useId();
+  const subject = navigation.subject === true;
   return (
-    <div role="group" aria-labelledby={`${baseId}-title`} className={styles.menuGroup}>
+    <div role="group" aria-labelledby={subject ? undefined : `${baseId}-title`} aria-label={subject ? navigation.label : undefined}
+      className={styles.menuGroup}>
       {navigation.back ? (
         <Link href={navigation.back.href} prefetch={false} className={cn(buttonVariants({ variant: "ghost" }), styles.menuItem)}
           onClick={() => onClose(false)}>
@@ -122,9 +123,9 @@ export function PageNavigationMenuGroup({ navigation, onClose, onSwitched }: {
           <span>{navigation.back.label}</span>
         </Link>
       ) : null}
-      <p id={`${baseId}-title`} className="px-4 font-semibold wrap-anywhere">
-        {navigation.pending ? navigation.label : navigation.title ?? navigation.label}
-      </p>
+      {subject ? null : (
+        <p id={`${baseId}-title`} className="px-4 font-semibold wrap-anywhere">{navigation.title ?? navigation.label}</p>
+      )}
       {navigation.items.map(item => {
         const countId = item.count ? `${baseId}-${item.id.replace(/[^a-z0-9]+/giu, "-")}-count` : undefined;
         const select = pageNavigationLinkHandler(item);

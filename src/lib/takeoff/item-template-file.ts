@@ -1,11 +1,12 @@
 /**
- * An item template's exported files, in the browser: the Excel export (one sheet, one row per line, the columns the
- * import recognises, so that exporting then importing gives the same lines back) and the JSON definition. Reading an
+ * An item template's exported files, in the browser: the Excel export (its « Gabarit » sheet, one row per line, the
+ * columns the import recognises, so that exporting then importing gives the same lines back) and the JSON definition. Reading an
  * imported file is item-template-file-read.ts.
  */
 import { downloadBlob } from "@/lib/browser-download";
 
 import type { ItemTemplateDefinition } from "./item-template";
+import { ITEM_TEMPLATE_SHEET_NAME } from "./item-template-file-read";
 import { itemTemplateSlug } from "./item-template-ids";
 import { joinItemTemplateSynonyms } from "./item-template-import";
 
@@ -26,15 +27,28 @@ export function itemTemplateExportRows(definition: ItemTemplateDefinition): stri
 
 const fileBase = (definition: ItemTemplateDefinition) => `gabarit-${itemTemplateSlug(definition.title || "postes")}`;
 
-/** The Excel file of a definition: one sheet of text cells (no number, date or formula is read into them). */
-export async function itemTemplateWorkbook(definition: ItemTemplateDefinition) {
+/** A sheet of text cells written after « Gabarit » (the example's « Mode d’emploi »). */
+export type ItemTemplateExtraSheet = { name: string; rows: readonly (readonly string[])[]; maxWidth?: number };
+
+/** A sheet of text cells, each column as wide as its longest text, within 8 and `maxWidth` characters. */
+function textSheet(xlsx: typeof import("xlsx"), rows: readonly (readonly string[])[], maxWidth: number) {
+  const sheet = xlsx.utils.aoa_to_sheet(rows.map((row) => [...row]));
+  const columns = Math.max(...rows.map((row) => row.length));
+  sheet["!cols"] = Array.from({ length: columns }, (_, column) =>
+    ({ wch: Math.min(Math.max(...rows.map((row) => (row[column] ?? "").length), 8), maxWidth) }));
+  return sheet;
+}
+
+/**
+ * The Excel file of a definition: the « Gabarit » sheet of text cells (no number, date or formula is read into them),
+ * then the extra sheets given, in order.
+ */
+export async function itemTemplateWorkbook(definition: ItemTemplateDefinition, extraSheets: readonly ItemTemplateExtraSheet[] = []) {
   const xlsx = await import("xlsx");
-  const rows = [[...ITEM_TEMPLATE_EXPORT_HEADERS], ...itemTemplateExportRows(definition)];
-  const sheet = xlsx.utils.aoa_to_sheet(rows);
-  sheet["!cols"] = ITEM_TEMPLATE_EXPORT_HEADERS.map((_, column) =>
-    ({ wch: Math.min(Math.max(...rows.map((row) => row[column]!.length), 8), 60) }));
   const workbook = xlsx.utils.book_new();
-  xlsx.utils.book_append_sheet(workbook, sheet, "Gabarit");
+  xlsx.utils.book_append_sheet(workbook,
+    textSheet(xlsx, [[...ITEM_TEMPLATE_EXPORT_HEADERS], ...itemTemplateExportRows(definition)], 60), ITEM_TEMPLATE_SHEET_NAME);
+  for (const extra of extraSheets) xlsx.utils.book_append_sheet(workbook, textSheet(xlsx, extra.rows, extra.maxWidth ?? 60), extra.name);
   const bytes = xlsx.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
   return new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 }

@@ -8,7 +8,7 @@ import { TooltipShortcut } from "@ui-sdk/react/tooltip";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-import { WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
+import { WORKSPACE_PANE_ATTRIBUTE, WorkspaceRailContext } from "./Workspace";
 import { useToolbarWords } from "./useToolbarWords";
 import styles from "./workspace.module.css";
 
@@ -72,17 +72,19 @@ type ToolContentProps = {
   disabled?: boolean;
 };
 
-function ToolTooltip({ label, shortcut, trigger, icon, text }: Readonly<{
+/** A tool's name and key in its tooltip. In a rail the tooltip opens towards the canvas, never over the next tool. */
+export function ToolTooltip({ label, shortcut, trigger, icon, text }: Readonly<{
   label: string;
   shortcut?: string;
   trigger: React.ReactElement;
   icon: React.ReactNode;
   text?: string;
 }>) {
+  const rail = React.useContext(WorkspaceRailContext);
   return (
     <Tooltip type="label" shortcut={shortcut}>
       <TooltipTrigger render={trigger}>{icon}{text ? <span className={styles.toolText} aria-hidden="true" data-tool-text="">{text}</span> : null}</TooltipTrigger>
-      <TooltipContent>
+      <TooltipContent side={rail ? (rail.side === "start" ? "right" : "left") : undefined}>
         {label}
         {shortcut ? <TooltipShortcut /> : null}
       </TooltipContent>
@@ -139,12 +141,14 @@ export function WorkspaceToolSet({ label, children }: Readonly<{ label: string; 
 }
 
 /** A tool that opens a page, like the document in a new tab: a link in the toolbar's arrow order. */
-export function WorkspaceToolLink({ label, icon, href, newTab = false }: Readonly<{
+export function WorkspaceToolLink({ label, icon, href, newTab = false, render }: Readonly<{
   label: string;
   icon: React.ReactNode;
   href: string;
   /** Opens the page in a new tab, without handing it this window. */
   newTab?: boolean;
+  /** The application's own link to draw the tool with (a router link), given the same `href`. */
+  render?: React.ReactElement;
 }>) {
   return (
     <ToolTooltip
@@ -152,6 +156,7 @@ export function WorkspaceToolLink({ label, icon, href, newTab = false }: Readonl
       icon={icon}
       trigger={(
         <ToolbarLink
+          render={render}
           href={href}
           target={newTab ? "_blank" : undefined}
           rel={newTab ? "noreferrer" : undefined}

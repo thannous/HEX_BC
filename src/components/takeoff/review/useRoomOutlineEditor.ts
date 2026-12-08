@@ -64,10 +64,13 @@ export function useRoomOutlineEditor(
 ) {
   const key = pageId ? `${jobId}:${pageId}` : jobId;
   const [stored, setStored] = useState({ key, generation: 0, state: EMPTY });
+  const [stickyFinish, setStickyFinish] = useState({ jobId, tag: "" });
   const inFlight = useRef<string | null>(null);
   const generation = stored.generation;
   if (stored.key !== key) setStored({ key, generation: generation + 1, state: EMPTY });
+  if (stickyFinish.jobId !== jobId) setStickyFinish({ jobId, tag: "" });
   const state = stored.key === key ? stored.state : EMPTY;
+  const lastFinishTag = stickyFinish.jobId === jobId ? stickyFinish.tag : "";
 
   const update = (change: (current: EditorState) => EditorState) =>
     setStored((current) =>
@@ -110,7 +113,7 @@ export function useRoomOutlineEditor(
         mode,
         outline: [],
         designation: "",
-        finishTag: "",
+        finishTag: lastFinishTag,
         note: "",
         areaM2: null,
         overlaps: [],
@@ -218,7 +221,7 @@ export function useRoomOutlineEditor(
     return true;
   }
 
-  async function save() {
+  async function save(options?: { continueNext?: boolean }) {
     const run = `${key}:${generation}`;
     if (!pageId || !state.draft || state.draft.mode !== "edit" || state.pending || state.stale || inFlight.current === run) {
       return;
@@ -242,6 +245,8 @@ export function useRoomOutlineEditor(
         outline: state.draft.outline,
       });
       if (answer.action !== "saved") throw new Error(SAVE_FAILURE);
+      const savedFinishTag = answer.finish_tag?.trim() ?? finish_tag ?? "";
+      setStickyFinish((current) => (current.jobId === jobId ? { jobId, tag: savedFinishTag } : current));
       onSaved({
         itemId: answer.item_id,
         pageId: answer.page_id,
@@ -250,7 +255,31 @@ export function useRoomOutlineEditor(
         areaM2: answer.area_m2,
         geometry: answer.geometry,
       });
-      clear();
+      if (options?.continueNext) {
+        setStored((current) =>
+          current.key === key && current.generation === generation
+            ? {
+                key,
+                generation: generation + 1,
+                state: {
+                  ...EMPTY,
+                  draft: {
+                    mode: "find",
+                    outline: [],
+                    designation: "",
+                    finishTag: savedFinishTag,
+                    note: "",
+                    areaM2: null,
+                    overlaps: [],
+                    overlapM2: 0,
+                  },
+                },
+              }
+            : current,
+        );
+      } else {
+        clear();
+      }
     } catch (error) {
       fail(error, SAVE_FAILURE);
     } finally {
@@ -260,6 +289,7 @@ export function useRoomOutlineEditor(
 
   return {
     ...state,
+    lastFinishTag,
     start,
     place,
     proposeFromTool: (

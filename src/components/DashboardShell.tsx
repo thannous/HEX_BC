@@ -1,7 +1,6 @@
 "use client";
 
 import { useUiLanguage } from "@/components/i18n/ui-copy";
-import { LanguagePicker } from "@/components/i18n/LanguagePicker";
 
 import dynamic from "next/dynamic";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
@@ -24,8 +23,6 @@ import { APP_SIDEBAR_ID, AppSidebar, PageNavigationMenuGroup } from "@/component
 import { PageAloneProvider, usePageAloneHost } from "@/components/shell/page-alone";
 import { PageNavigationProvider, usePageNavigationHost } from "@/components/shell/page-navigation";
 import { PageStatusProvider, usePageStatusHost } from "@/components/shell/page-status";
-import { PageTrailProvider, usePageTrailHost, type PageTrailItem } from "@/components/shell/page-trail";
-import { AppTrail } from "@/components/shell/AppTrail";
 import { AddressNavigation, hasAddressNavigation } from "@/components/shell/page-navigation-from-address";
 import { AppStatusBar } from "@/components/shell/AppStatusBar";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -263,33 +260,14 @@ export function DashboardShell({
   );
   // A screen with its own list of sections (the estimate's) takes no sidebar: two lists never stand side by side.
   const hasSidebar = !hasOwnNavigationRoute(pathname) && hasPageNavigation;
-  // The status bar's trail, from 64rem: the trail the page handed over, or, until it has (and on a page that has none),
-  // where the address stands in the navigation. Shell state, rendered beside the page and not around it: the page's
-  // tree never re-renders for it.
-  const pageTrailHost = usePageTrailHost();
-  const navigationTrail = useMemo<PageTrailItem[]>(() => {
-    if (!activeItem) return [];
-    const onPage = isDashboardNavPage(pathname, activeItem.href, activeItem.navId);
-    const [first] = activeGroup?.items ?? [];
-    const space = activeGroup && activeGroup.items.length > 1 && activeGroup.label !== activeItem.label
-      ? [{ label: activeGroup.label, ...(first && first !== activeItem ? { href: first.href } : {}) }]
-      : [];
-    return [...space, { label: activeItem.label, ...(onPage ? {} : { href: activeItem.href }) }];
-  }, [activeGroup, activeItem, pathname]);
-  const navigationTrailEndsOnPage = navigationTrail.at(-1)?.href === undefined;
-  const trail = pageTrailHost.trail
-    ? <AppTrail items={pageTrailHost.trail} />
-    : <AppTrail items={navigationTrail} currentIsLast={navigationTrailEndsOnPage} />;
   // The facts of the document on screen, for the status bar: handed over the same way, through a channel that never changes.
   const pageStatusHost = usePageStatusHost();
   // A tool screen in « Plan seul » asks for the whole screen: the shell's parts step aside (data-page-alone).
   const pageAloneHost = usePageAloneHost();
   const page = (
-    <PageTrailProvider value={pageTrailHost.publish}>
-      <PageStatusProvider value={pageStatusHost.channel}>
-        <PageAloneProvider value={pageAloneHost.channel}>{children}</PageAloneProvider>
-      </PageStatusProvider>
-    </PageTrailProvider>
+    <PageStatusProvider value={pageStatusHost.channel}>
+      <PageAloneProvider value={pageAloneHost.channel}>{children}</PageAloneProvider>
+    </PageStatusProvider>
   );
   // Read from the route and the member's choice alone, never from the window: the server renders what hydrates. Under
   // 64rem the stylesheet ignores the fold (the rail is the bottom bar and stays, the sidebar is in the « Menu »).
@@ -342,7 +320,6 @@ export function DashboardShell({
         onClick={() => setMode(isExpert ? "simplified" : "expert")}>
         {isExpert ? "Mode Expert" : "Mode Simplifié"}
       </Button>
-      <LanguagePicker />
     </>
   );
 
@@ -488,17 +465,14 @@ export function DashboardShell({
             )}
             {hasAssistant && (showWorkbook || workbookVisited) ? (
               <div hidden={!showWorkbook} className="mx-auto w-full px-page py-6 sm:py-8">
-                {/* Kept mounted once visited: it hands over its trail only while it is the page on screen. */}
-                <PageTrailProvider value={showWorkbook ? pageTrailHost.publish : null}>
-                  <WorkbookImportWorkspace visible={showWorkbook} />
-                </PageTrailProvider>
+                <WorkbookImportWorkspace visible={showWorkbook} />
               </div>
             ) : null}
           </main>
         </div>
         {/* After the column, not in it: the column is a size container, and from 64rem the bar is held to the screen. */}
         <AppStatusBar agentScope={tenantId && profile ? tenantId + "/" + profile.id : null} appVersion={appVersion} appBuildId={appBuildId} onShowShortcuts={openShortcuts}
-          status={pageStatusHost.status} trail={trail} />
+          status={pageStatusHost.status} />
 
         {shortcutsOpen ? (
           <KeyboardShortcutsModal

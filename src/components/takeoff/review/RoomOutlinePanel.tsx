@@ -16,16 +16,19 @@ export function RoomOutlinePanel({
   disabled,
   editor,
   reload,
+  onCancel,
 }: {
   canEdit: boolean;
   disabled: boolean;
   editor: ReturnType<typeof useRoomOutlineEditor>;
   reload: () => void;
+  onCancel?: () => void;
 }) {
   const designationId = useId();
   const finishTagId = useId();
   const noteId = useId();
   const { draft, pending, stale } = editor;
+  const cancel = onCancel ?? editor.clear;
 
   if (!canEdit && !draft) return null;
 
@@ -54,6 +57,11 @@ export function RoomOutlinePanel({
                 ? "Cliquez à l’intérieur de la pièce sur le plan."
                 : "Cliquez sur le plan pour poser les sommets de la pièce."}
           </p>
+          {draft.finishTag && (
+            <p className="text-xs text-muted-foreground">
+              Repère de finition prérempli : <span className="font-medium text-foreground">{draft.finishTag}</span>
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             {draft.mode === "find" ? (
               <Button type="button" size="sm" variant="outline" disabled={pending || stale} onClick={editor.trace}>
@@ -69,7 +77,7 @@ export function RoomOutlinePanel({
                 </Button>
               </>
             )}
-            <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={editor.clear}>
+            <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={cancel}>
               Annuler
             </Button>
           </div>
@@ -138,7 +146,18 @@ export function RoomOutlinePanel({
             <Button type="submit" size="sm" disabled={pending || stale || !canEdit || !draft.designation.trim()}>
               Valider la pièce
             </Button>
-            <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={editor.clear}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pending || stale || !canEdit || !draft.designation.trim()}
+              onClick={() => {
+                if (canEdit && draft.designation.trim()) void editor.save({ continueNext: true });
+              }}
+            >
+              Valider et pièce suivante
+            </Button>
+            <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={cancel}>
               Annuler
             </Button>
           </div>

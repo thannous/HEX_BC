@@ -6,13 +6,18 @@ import { ChevronDown } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-import { nextSheetUse, useWorkspaceNarrow, useWorkspaceSheet, useWorkspaceSheetGivesWay, WORKSPACE_PANE_ATTRIBUTE } from "./Workspace";
+import {
+  nextSheetUse, useWorkspaceNarrow, useWorkspaceSheet, useWorkspaceSheetGivesWay, useWorkspaceWindowed, WORKSPACE_PANE_ATTRIBUTE,
+} from "./Workspace";
+import { focusWindowButton, WorkspaceWindowClose } from "./WorkspaceRail";
 import type { WorkspacePanelControl } from "./useWorkspacePanels";
 import styles from "./workspace.module.css";
 
 export type WorkspacePanelProps = {
   /** The heading: it names the panel's region and its collapse button. */
   title: string;
+  /** The panel's id in the page: what the rail button of a window names (`aria-controls`). */
+  id?: string;
   /** Stable identifier for keyboard navigation, independent of the displayed heading. */
   panelKey?: string;
   /** Escape folds this panel and returns focus to its heading. */
@@ -97,9 +102,14 @@ function useStoredCollapsed(key: string | undefined): boolean | null {
  * A floating panel of a Workspace: a named region whose heading button collapses it to that heading
  * (disclosure pattern: aria-expanded, aria-controls). Its body scrolls on its own and stays mounted while
  * collapsed, so a tree keeps what was expanded and a field what was typed.
+ *
+ * In a workspace that shows its end column as windows (an `endRail`, from 64rem), the panel is a window: its heading is
+ * a title with a cross, its rail button (WorkspaceRailWindow) is its disclosure, and closed it leaves the screen whole,
+ * no heading kept over the plan; still mounted, as when collapsed.
  */
 export function WorkspacePanel({
   title,
+  id,
   panelKey,
   closeOnEscape,
   persistKey,
@@ -120,6 +130,7 @@ export function WorkspacePanel({
   const lockId = React.useId();
   const stored = useStoredCollapsed(persistKey);
   const narrow = useWorkspaceNarrow();
+  const windowed = useWorkspaceWindowed();
   const [localChoice, setLocalChoice] = React.useState<boolean | null>(null);
   // A choice the browser would not save still holds in memory until the page reloads.
   const choice = persistKey ? localChoice ?? stored : localChoice;
@@ -187,6 +198,13 @@ export function WorkspacePanel({
     held: () => Boolean(locked),
     touch,
   });
+  // A window closed under the focus (by the screen, or a key): the focus goes to its button in the rail, never to a
+  // part no longer shown.
+  const closedWindow = windowed && isCollapsed;
+  React.useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (closedWindow && panel?.contains(document.activeElement)) focusWindowButton(panel);
+  }, [closedWindow]);
 
   return (
     <Collapsible
@@ -195,15 +213,17 @@ export function WorkspacePanel({
       disabled={Boolean(locked)}
       render={landmark === "complementary" ? <aside /> : <section />}
       ref={panelRef}
+      id={id}
       aria-labelledby={headingId}
       data-workspace-panel={panelKey}
+      data-workspace-window={windowed ? "" : undefined}
       onKeyDown={closeOnEscape ? (event) => {
         if (event.key !== "Escape" || event.defaultPrevented || document.fullscreenElement || locked || isCollapsed) return;
         event.stopPropagation();
         onOpenChange(false);
         toggleRef.current?.focus({ preventScroll: true });
       } : undefined}
-      hidden={givesWay || undefined}
+      hidden={givesWay || closedWindow || undefined}
       tabIndex={-1}
       onPointerDownCapture={touch}
       onFocusCapture={focusTouch}
@@ -212,13 +232,17 @@ export function WorkspacePanel({
     >
       <div className={styles.panelHeader}>
         <Heading id={headingId} className={styles.panelHeading}>
-          <CollapsibleTrigger ref={toggleRef} className={styles.panelToggle} aria-describedby={describedBy}>
-            <span className={styles.panelTitle}>{title}</span>
-            <ChevronDown aria-hidden="true" className={cn(styles.panelChevron, "size-4")} />
-          </CollapsibleTrigger>
+          {windowed ? <span className={cn(styles.panelTitle, styles.windowTitle)}>{title}</span> : (
+            <CollapsibleTrigger ref={toggleRef} className={styles.panelToggle} aria-describedby={describedBy}>
+              <span className={styles.panelTitle}>{title}</span>
+              <ChevronDown aria-hidden="true" className={cn(styles.panelChevron, "size-4")} />
+            </CollapsibleTrigger>
+          )}
         </Heading>
         {hasCount ? <span id={countId} className={styles.panelCount}>{count}</span> : null}
         {actions ? <div className={styles.panelActions}>{actions}</div> : null}
+        {windowed ? <WorkspaceWindowClose title={title} onClose={() => onOpenChange(false)} disabled={Boolean(locked)}
+          describedBy={locked ? lockId : undefined} /> : null}
       </div>
       {/* Why the panel stays as it is, read under its heading, folded or open: a pen has no hover to find it. */}
       {locked ? <p id={lockId} className={styles.panelLocked}>{locked}</p> : null}

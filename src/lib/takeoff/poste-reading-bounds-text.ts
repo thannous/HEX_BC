@@ -1,3 +1,5 @@
+import { sayTakeoffReason, type TakeoffReasonCopyKey } from "@/lib/takeoff/launch-reason-copy";
+
 /**
  * What a member reads of the bounds of a reading against the list of items (`poste-reading-bounds.ts`), from the few
  * numbers a refused request keeps in its reason's details: no text and no name is stored, the sentence is written where
@@ -17,7 +19,9 @@ export type PosteReadingBoundsFacts = {
   maxPlanPages: number;
 };
 
-const count = (value: number, one: string, many: string) => `${value.toLocaleString("fr-FR")} ${value > 1 ? many : one}`;
+/** A count with its noun (launch-reason-copy.ts), its number as French writes it: « 1 poste », « 40 postes ». */
+const count = (value: number, one: TakeoffReasonCopyKey, many: TakeoffReasonCopyKey) =>
+  sayTakeoffReason(value > 1 ? many : one, { count: value.toLocaleString("fr-FR") });
 
 /** A duration on the Mac as the member reads it: « 47 min », « 12 h », « 9 h 30 ». */
 function duration(minutes: number) {
@@ -28,16 +32,18 @@ function duration(minutes: number) {
 
 /**
  * The reading a request plans, in French: its calls and their time on the Mac (never a token budget, which the member
- * cannot act on); once refused, the ceilings and what to reduce.
+ * cannot act on); once refused, the ceilings and what to reduce. Its texts are the interface's (launch-reason-copy.ts),
+ * which translates the sentence where it shows it.
  */
 export function describePosteReadingBounds(facts: PosteReadingBoundsFacts): string {
-  const calls = count(facts.readingCalls, "appel de lecture", "appels de lecture")
-    + (facts.classifierCalls ? ` et ${facts.classifierCalls.toLocaleString("fr-FR")} de classification vectorielle au plus` : "");
-  const text = `Lecture de ${count(facts.items, "poste", "postes")} sur ${count(facts.plans, "plan", "plans")} : ${calls}, `
-    + `environ ${duration(facts.minutes)} sur un Mac.`;
-  return facts.ok ? text : `${text} Au plus ${facts.maxRequestCalls.toLocaleString("fr-FR")} appels de lecture par demande, `
-    + `${facts.maxPlanCalls.toLocaleString("fr-FR")} par plan et ${facts.maxPlanPages.toLocaleString("fr-FR")} pages par plan : `
-    + "réduisez les plans ou les pages à lire.";
+  const reading = count(facts.readingCalls, "readingCallsOne", "readingCallsMany");
+  const calls = facts.classifierCalls
+    ? sayTakeoffReason("readingCallsWithClassifier", { reading, count: facts.classifierCalls.toLocaleString("fr-FR") }) : reading;
+  const values = { items: count(facts.items, "itemsOne", "itemsMany"), plans: count(facts.plans, "plansOne", "plansMany"), calls,
+    duration: duration(facts.minutes) };
+  return facts.ok ? sayTakeoffReason("readingBounds", values) : sayTakeoffReason("readingBoundsExceeded", { ...values,
+    requestCalls: facts.maxRequestCalls.toLocaleString("fr-FR"), planCalls: facts.maxPlanCalls.toLocaleString("fr-FR"),
+    planPages: facts.maxPlanPages.toLocaleString("fr-FR") });
 }
 
 /** The facts a refusal keeps in its reason's details (`reading_bounds`): whole numbers only. */

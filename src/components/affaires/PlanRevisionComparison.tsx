@@ -50,7 +50,7 @@ function PageNumber({ label, value, total, set }: { label: string; value: number
 }
 
 function ComparisonPages({ previous, current, transfer }: { previous: Version; current: Version;
-  transfer: Omit<TransferContext,"previousPage"|"currentPage"|"oldHash"|"newHash"|"targetScale"> }) {
+  transfer: Omit<TransferContext,"previousPage"|"currentPage"|"oldHash"|"newHash"|"targetGeometry"> }) {
   const [before, setBefore] = useState(1), [after, setAfter] = useState(1);
   const oldCanvas = useRef<HTMLCanvasElement>(null), newCanvas = useRef<HTMLCanvasElement>(null);
   const old = useRevision(previous, before, oldCanvas), next = useRevision(current, after, newCanvas);
@@ -64,7 +64,7 @@ function ComparisonPages({ previous, current, transfer }: { previous: Version; c
     {old.currentFailure || next.currentFailure ? <p role="alert">Impossible d’ouvrir le PDF de {old.currentFailure ? previous.label : current.label}.</p>
       : ready && oldCanvas.current && newCanvas.current
         ? <RevisionOverlay key={[previous.url, before, current.url, after].join("/")} older={oldCanvas.current} newer={newCanvas.current}
-          matched={!!sameFrame(old.geometry, next.geometry)} transfer={{...transfer,previousPage:before,currentPage:after,oldHash:old.contentHash,newHash:next.contentHash}} />
+          matched={!!sameFrame(old.geometry, next.geometry)} transfer={{...transfer,previousPage:before,currentPage:after,oldHash:old.contentHash,newHash:next.contentHash,targetGeometry:next.geometry}} />
         : <p role="status">Lecture des deux pages…</p>}
   </div>;
 }

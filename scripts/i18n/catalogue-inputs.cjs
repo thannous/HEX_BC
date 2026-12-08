@@ -2,8 +2,8 @@
 // French messages; scripts/ci-vitest-plan.mjs reads it, without node_modules, to run CATALOGUE_TEST
 // on a pull request that touches any of these paths.
 const SOURCE_DIRECTORIES = ["src/app", "src/components", "src/lib/navigation"];
-const SOURCE_FILES = ["src/lib/affaires/sections.ts", "src/lib/estimate-quality.ts", "src/lib/estimates/imposed-pu-copy.ts",
-  "src/lib/takeoff/item-template-messages.ts",
+const SOURCE_FILES = ["src/lib/affaires/sections.ts", "src/lib/assistant/page-tool-activity.ts", "src/lib/estimate-quality.ts", "src/lib/estimates/imposed-pu-copy.ts",
+  "src/lib/takeoff/item-template-messages.ts", "src/lib/takeoff/launch-reason-copy.ts",
   // The hand measures' fixed sentences and refusals, translated where the screen shows them.
   "src/lib/takeoff/plan-traces/api-contracts.ts", "src/lib/takeoff/plan-traces/drawn-selection-rules.ts",
   "src/lib/takeoff/plan-traces/drawn-strokes.ts", "src/lib/takeoff/plan-traces/geometry.ts", "src/lib/takeoff/plan-traces/hand-measures.ts",

@@ -60,15 +60,12 @@ export const AFFAIRE_BACK = { label: "Toutes les affaires", href: "/dashboard/af
 
 /**
  * The affaire's navigation for the shell: its sections, then « Achats ». Built by the hub (with its section switch and
- * the critical count), by the affaire's layout (with the names) and by the shell from the address alone before either
- * has run, so the three agree item for item.
+ * the critical count), by the affaire's layout and by the shell from the address alone before either has run, so the
+ * three agree item for item. It names no affaire: the page's head does.
  */
-export function affairePageNavigation({ route, showTakeoff, title, subtitle, pending, criticalCount, documentCount, versionNumber, onSelect, onPurchasing }: {
+export function affairePageNavigation({ route, showTakeoff, criticalCount, documentCount, versionNumber, onSelect, onPurchasing }: {
   route: AffaireNavigationRoute;
   showTakeoff: boolean;
-  title?: string;
-  subtitle?: string | null;
-  pending?: boolean;
   /** Unknown (undefined) shows and announces no count, as zero does. */
   criticalCount?: number;
   /** The dossier's pieces and the current version, from what the hub already read; unknown shows nothing. */
@@ -81,11 +78,8 @@ export function affairePageNavigation({ route, showTakeoff, title, subtitle, pen
   const { projectId, current, currentIsPage } = route;
   return {
     label: AFFAIRE_NAVIGATION_LABEL,
-    title,
-    subtitle,
     back: AFFAIRE_BACK,
     subject: true,
-    pending,
     scope: affaireNavigationScope(projectId, route.onHub),
     icon: <FolderOpen aria-hidden="true" strokeWidth={1.75} />,
     items: [
@@ -123,8 +117,8 @@ function memberShowsTakeoff(member: AddressNavigationMember, route: AffaireNavig
 
 /**
  * The shell's reading of an affaire address: the navigation registered for it (the hub's on the hub, the layout's on
- * the other pages), else the same items read from the address, with the affaire's names as soon as any of its
- * registrations has them. An affaire the member cannot open registers no section at all.
+ * the other pages), else the same items read from the address. An affaire the member cannot open registers no section
+ * at all.
  */
 export function affaireAddressNavigation(address: { pathname: string; search: URLSearchParams }, registrations: readonly PageNavigation[], member: AddressNavigationMember): PageNavigation | null {
   const route = affaireNavigationRoute(address.pathname, address.search);
@@ -135,10 +129,9 @@ export function affaireAddressNavigation(address: { pathname: string; search: UR
   if (own) return own;
   const affaire = registrations.findLast(navigation => navigation.scope === pagesScope || navigation.scope === affaireNavigationScope(route.projectId, true));
   if (affaire && affaire.items.length === 0) return affaire;
-  const fromAddress = affairePageNavigation({
-    route, showTakeoff: memberShowsTakeoff(member, route), pending: true, criticalCount: rememberedAffaireCriticalCount(route.projectId),
+  return affairePageNavigation({
+    route, showTakeoff: memberShowsTakeoff(member, route), criticalCount: rememberedAffaireCriticalCount(route.projectId),
   });
-  return affaire ? { ...fromAddress, title: affaire.title, subtitle: affaire.subtitle, pending: false } : fromAddress;
 }
 
 /**
@@ -161,46 +154,47 @@ function useMemberShowsTakeoff(route: AffaireNavigationRoute | null) {
 }
 
 /**
- * The row of sections on an affaire page other than the hub, the same as the hub's, for screens under 64rem (from
- * there the affaire's column in the shell holds them). The takeoff page and its review workspaces keep the plan viewer's whole height
+ * The row of sections on an affaire page other than the hub, the same items as the hub's, from the address: the page's
+ * head (AffairePageHead) stands it directly under itself, for screens under 64rem (from there the affaire's column in
+ * the shell holds them). The takeoff page and its review workspaces keep the plan viewer's whole height
  * (`isPlanViewerRoute`): from 64rem the shell's left columns start folded there and one press of « Colonnes de gauche »
  * shows the sections in the affaire's column; under 64rem they are in the bottom bar's « Menu ».
  */
-function AffairePagesSectionRow({ navigation, onHub }: { navigation: PageNavigation | null; onHub: boolean }) {
+export function AffairePagesSections() {
   const pathname = usePathname();
-  if (onHub || !navigation || navigation.items.length === 0) return null;
-  if (isPlanViewerRoute(pathname)) return null;
+  const { route, onHub } = useAffaireLayoutRoute();
+  if (!route || onHub || isPlanViewerRoute(pathname)) return null;
+  return <AffairePagesSectionsOf route={route} />;
+}
+
+function AffairePagesSectionsOf({ route }: { route: AffaireNavigationRoute }) {
+  const showTakeoff = useMemberShowsTakeoff(route);
+  const criticalCount = useRememberedAffaireCriticalCount(route.projectId);
+  const navigation = useMemo(() => affairePageNavigation({ route, showTakeoff, criticalCount }), [criticalCount, route, showTakeoff]);
+  return <AffaireSectionsUnderHead navigation={navigation} />;
+}
+
+/** A row of the affaire's sections directly under a page's head: the hub's (with its section switch) or another page's. */
+export function AffaireSectionsUnderHead({ navigation }: { navigation: PageNavigation }) {
   return <div className="affaire-pages-sections"><AffaireSectionRow navigation={navigation} /></div>;
 }
 
-/** The affaire pages' row while the layout reads the affaire: the same items from the address, without its names. */
-export function AffairePagesSectionsFromAddress() {
-  const { route, onHub } = useAffaireLayoutRoute();
-  const showTakeoff = useMemberShowsTakeoff(route);
-  const criticalCount = useRememberedAffaireCriticalCount(route?.projectId ?? null);
-  const navigation = useMemo(
-    () => (route ? affairePageNavigation({ route, showTakeoff, pending: true, criticalCount }) : null),
-    [criticalCount, route, showTakeoff],
-  );
-  return <AffairePagesSectionRow navigation={navigation} onHub={onHub} />;
-}
-
 /**
- * The affaire's layout names it in the shell's sidebar on every one of its pages, and gives the sections of the pages
- * other than the hub, which registers its own with the section switch, in the sidebar and as a row in the page. An
- * affaire the member cannot open (null) names no section: its page says why.
+ * The affaire's layout gives the sections of its pages other than the hub, which registers its own with the section
+ * switch, to the shell's sidebar; the page's head shows them as a row (AffairePagesSections). An affaire the member
+ * cannot open (`readable` false) lists no section: its page says why.
  */
-export function AffairePageNavigation({ projectId, project }: { projectId: string; project: { name: string; clientName: string | null } | null }) {
-  const { route, onHub } = useAffaireLayoutRoute(projectId);
+export function AffairePageNavigation({ projectId, readable }: { projectId: string; readable: boolean }) {
+  const { route } = useAffaireLayoutRoute(projectId);
   const showTakeoff = useMemberShowsTakeoff(route);
   const criticalCount = useRememberedAffaireCriticalCount(route?.projectId ?? null);
   const navigation = useMemo<PageNavigation | null>(() => {
     if (!route) return null;
-    if (!project) {
+    if (!readable) {
       return { label: AFFAIRE_NAVIGATION_LABEL, title: "Affaire indisponible", back: AFFAIRE_BACK, scope: affaireNavigationScope(route.projectId, false), items: [] };
     }
-    return affairePageNavigation({ route, showTakeoff, title: project.name, subtitle: project.clientName, criticalCount });
-  }, [criticalCount, project, route, showTakeoff]);
+    return affairePageNavigation({ route, showTakeoff, criticalCount });
+  }, [criticalCount, readable, route, showTakeoff]);
   usePageNavigation(navigation);
-  return <AffairePagesSectionRow navigation={navigation} onHub={onHub} />;
+  return null;
 }

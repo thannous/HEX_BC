@@ -44,6 +44,23 @@ describe("addFileToDossier", () => {
     await expect(addFileToDossier("affaire-1", file())).resolves.toEqual({ ok: false, message: "Fichier trop volumineux." });
   });
 
+  it("requests a BIM annex and reuses a duplicate receipt only when the stored bytes match", async () => {
+    const id = "a0e44a57-c96d-4c87-9d62-db4d604dc5d0";
+    const sent = file();
+    const rejected = () => Response.json({ uploadId: "u-1", files: [{ ...accepted, documentId: id,
+      status: "rejected", rejectionReason: "Ce document est déjà présent." }] });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(rejected())
+      .mockResolvedValueOnce(new Response(await sent.arrayBuffer(), { headers: { "content-length": String(sent.size) } }))
+      .mockResolvedValueOnce(rejected())
+      .mockResolvedValueOnce(new Response(new Uint8Array(sent.size), { headers: { "content-length": String(sent.size) } }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(addFileToDossier("affaire-1", sent, { bimSurvey: true })).resolves.toMatchObject({ ok: true, documentId: id });
+    expect((fetchMock.mock.calls[0][1].body as FormData).get("bimSurvey")).toBe("1");
+    expect(fetchMock).toHaveBeenNthCalledWith(2, `/api/affaires/affaire-1/intake/files/${id}/preview?download=1`);
+    await expect(addFileToDossier("affaire-1", sent, { bimSurvey: true })).resolves.toEqual({ ok: false, message: "Ce document est déjà présent." });
+  });
+
   it("has a sentence when the dossier turns the file down without a reason", async () => {
     installFetch(() => ({ ok: true, status: 200, json: async () => ({ uploadId: "u-1", files: [{ ...accepted, status: "rejected" }] }) }));
     await expect(addFileToDossier("affaire-1", file())).resolves.toEqual({ ok: false, message: "Le dossier a refusé ce fichier." });

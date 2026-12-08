@@ -20,8 +20,11 @@ export type TakeoffNextStep = {
 /** What the server resolved for the affaire's latest analysis, as the hub does. */
 export type TakeoffLatestJobContext = {
   jobId: string;
-  /** The version the review opens on: the current one when the job was carried over to it. */
-  reviewVersionId: string;
+  /**
+   * The version the review opens on: the current one when the job was carried over to it; null for an analysis read
+   * outside any version.
+   */
+  reviewVersionId: string | null;
   failureReasonLabel: string | null;
 };
 

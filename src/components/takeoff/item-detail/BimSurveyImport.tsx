@@ -1,0 +1,284 @@
+"use client";
+
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+
+import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
+import { Button } from "@/components/ui/button";
+import { DialogFooter } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { RegisterTableScroll } from "@/components/ui/register-card";
+import { Textarea } from "@/components/ui/textarea";
+import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
+import {
+  bimSurveyEntryNote, bimSurveySearchText, bimSurveyUnitFromHeading, daluxSurveyUrl, makeBimSurveyCsv,
+  readBimSurveySheet, readBimSurveyValue, totalBimSurvey, type BimSurveyColumns,
+} from "@/lib/takeoff/bim-survey";
+import { itemTemplateSheetIncomplete, readItemTemplateFile, type ItemTemplateFileContent } from "@/lib/takeoff/item-template-file-read";
+import { formatEntryQuantity } from "@/lib/takeoff/item-table-labels";
+
+const ROWS_PER_PAGE = 30;
+const ACCEPT = ".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv";
+type Sheets = Extract<ItemTemplateFileContent, { kind: "sheets" }>;
+type Loaded = { fileName: string; content: Sheets; sheetIndex: number; headingRow?: number };
+export type BimSurveyEntry = { quantity: number; unit: string; note: string };
+
+export function BimSurveyImport({ projectId, expectedUnit, titleId, surveyOnly, onBack, onBusyChange, onImport }: {
+  projectId: string;
+  expectedUnit: string | null;
+  titleId: string;
+  surveyOnly: boolean;
+  onBack: () => void;
+  onBusyChange: (busy: boolean) => void;
+  onImport: (entry: BimSurveyEntry) => void;
+}) {
+  const { text: uiText } = useUiLanguage();
+  const id = useId();
+  const [pasted, setPasted] = useState("");
+  const [view, setView] = useState("");
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [quantity, setQuantity] = useState(-1);
+  const [unit, setUnit] = useState(-1);
+  const [fixedUnit, setFixedUnit] = useState("");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<Set<number>>(() => new Set());
+  const [page, setPage] = useState(0);
+  const [reading, setReading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const readId = useRef(0);
+  const savingRef = useRef(false);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; readId.current += 1; };
+  }, []);
+  useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
+
+  const sheet = useMemo(() => loaded?.content.read(loaded.sheetIndex), [loaded]);
+  const headingRow = loaded?.headingRow;
+  const data = useMemo(() => sheet ? readBimSurveySheet(sheet, expectedUnit, headingRow) : null, [sheet, expectedUnit, headingRow]);
+  const columns: BimSurveyColumns = { quantity, unit, fixedUnit, label: data?.label ?? -1 };
+  const terms = bimSurveySearchText(search).split(" ").filter(Boolean);
+  const filtered = data?.rows.filter(row => {
+    if (terms.length === 0) return true;
+    const searchable = bimSurveySearchText(row.cells.join(" "));
+    return terms.every(term => searchable.includes(term));
+  }) ?? [];
+  const picked = filtered.filter(row => selected.has(row.number));
+  const total = totalBimSurvey(picked, columns, expectedUnit);
+  const valid = filtered.filter(row => readBimSurveyValue(row, columns));
+  const incomplete = sheet ? itemTemplateSheetIncomplete(sheet) : false;
+  const canSelect = quantity >= 0 && (unit >= 0 || fixedUnit.trim() !== "") && !incomplete;
+  const message = (reason: NonNullable<typeof total.error>) => {
+    switch (reason) {
+      case "unit": return uiText("Choisissez des lignes dont l’unité est compatible avec le poste.");
+      case "duplicate": return uiText("Un même objet figure plusieurs fois dans la sélection.");
+      case "total": return uiText("Le total dépasse la quantité autorisée.");
+      case "row": return uiText("Vérifiez la quantité et l’unité des lignes sélectionnées.");
+      case "empty": return uiText("Sélectionnez les lignes à reprendre.");
+    }
+  };
+
+  function resetSelection() {
+    setPage(0);
+    setSelected(new Set());
+    setError("");
+  }
+
+  function chooseSheet(content: Sheets, fileName: string, sheetIndex: number, headingRow?: number) {
+    const data = readBimSurveySheet(content.read(sheetIndex), expectedUnit, headingRow);
+    setLoaded({ fileName, content, sheetIndex, headingRow });
+    setQuantity(data.quantity);
+    setUnit(data.unit);
+    setFixedUnit(bimSurveyUnitFromHeading(data.headings[data.quantity] ?? ""));
+    setSearch("");
+    resetSelection();
+  }
+
+  async function load(file: Pick<File, "name" | "size" | "arrayBuffer">) {
+    const ticket = ++readId.current;
+    setReading(true);
+    setLoaded(null);
+    setError("");
+    try {
+      if (!/\.(?:xlsx|csv)$/i.test(file.name)) {
+        setError(uiText("Choisissez un fichier Excel (.xlsx) ou CSV."));
+        return;
+      }
+      const content = await readItemTemplateFile(file, uiText);
+      if (ticket !== readId.current) return;
+      if ("refusal" in content) setError(content.refusal);
+      else if (content.kind === "sheets") chooseSheet(content, file.name, content.selected);
+    } catch {
+      if (ticket === readId.current) setError(uiText("Impossible de lire le fichier."));
+    } finally {
+      if (ticket === readId.current) setReading(false);
+    }
+  }
+
+  async function include(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!data || !sheet || !loaded || reading || savingRef.current || incomplete) return;
+    if (total.error) { setError(message(total.error)); return; }
+    const sourceUrl = view.trim() ? daluxSurveyUrl(view) : null;
+    if (view.trim() && !sourceUrl) { setError(uiText("Indiquez un lien HTTPS vers Dalux.")); return; }
+    const csv = makeBimSurveyCsv({ source: loaded.fileName, sheet: sheet.name, heading: data.headings[quantity] ?? "",
+      headings: data.headings, rows: picked, columns, view: sourceUrl });
+    const source = new File([csv], "Relevé BIM.csv", { type: "text/csv" });
+    savingRef.current = true;
+    setSaving(true);
+    onBusyChange(true);
+    setError("");
+    try {
+      const result = await addFileToDossier(projectId, source, { bimSurvey: true });
+      if (!mounted.current) return;
+      if (!result.ok) { setError(uiText(result.message)); return; }
+      const note = bimSurveyEntryNote(result.documentId);
+      if (!note) { setError(uiText("Impossible de retrouver le relevé dans le dossier.")); return; }
+      onImport({ quantity: total.quantity, unit: total.unit, note });
+    } catch {
+      if (mounted.current) setError(uiText("Impossible de joindre le relevé au dossier."));
+    } finally {
+      savingRef.current = false;
+      onBusyChange(false);
+      if (mounted.current) setSaving(false);
+    }
+  }
+
+  const heading = (index: number) => data?.headings[index] || uiFill(uiText("Colonne {number}"), { number: index + 1 });
+  const pages = Math.ceil(filtered.length / ROWS_PER_PAGE);
+  return (
+    <form aria-labelledby={titleId} className="min-w-0 space-y-4" onSubmit={event => void include(event)}>
+      <fieldset disabled={saving} className="min-w-0 space-y-4">
+        <legend className="sr-only">Relevé BIM</legend>
+        <Field>
+          <FieldLabel htmlFor={`${id}-file`}>Fichier Excel ou CSV</FieldLabel>
+          <Input id={`${id}-file`} name="file" type="file" accept={ACCEPT} autoFocus onChange={event => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) void load(file);
+          }} />
+        </Field>
+        {!loaded && <Field>
+          <FieldLabel htmlFor={`${id}-paste`}>Coller les cellules du tableur</FieldLabel>
+          <Textarea id={`${id}-paste`} name="table" rows={3} value={pasted} onChange={event => setPasted(event.target.value)} />
+          <Button type="button" size="sm" variant="outline" disabled={!pasted.trim() || reading} onClick={() => {
+            const bytes = new TextEncoder().encode(pasted);
+            void load({ name: "Relevé BIM.csv", size: bytes.byteLength, arrayBuffer: async () => bytes.buffer });
+          }}>Lire les cellules</Button>
+        </Field>}
+        {reading && <p role="status">Lecture du fichier…</p>}
+        {loaded && data && sheet && <>
+          {loaded.content.names.length > 1 && <Field>
+            <FieldLabel htmlFor={`${id}-sheet`}>Feuille</FieldLabel>
+            <NativeSelect id={`${id}-sheet`} name="sheet" value={loaded.sheetIndex} onChange={event =>
+              chooseSheet(loaded.content, loaded.fileName, Number(event.target.value))}>
+              {loaded.content.names.map((name, index) => <option key={name} value={index}>{name}</option>)}
+            </NativeSelect>
+          </Field>}
+          <p className="break-words text-muted-foreground">{loaded.fileName}</p>
+          {loaded.content.omitted > 0 && <p>{uiFill(uiText("{count} feuilles supplémentaires. Scindez le classeur pour les lire."), { count: loaded.content.omitted })}</p>}
+          {incomplete && <p role="alert">La feuille est trop grande pour être lue en entier. Scindez-la avant de continuer.</p>}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor={`${id}-header`}>Ligne d’en-tête</FieldLabel>
+              <NativeSelect id={`${id}-header`} name="headingRow" value={data.headerIndex} onChange={event =>
+                chooseSheet(loaded.content, loaded.fileName, loaded.sheetIndex, Number(event.target.value))}>
+                {sheet.matrix.slice(0, 30).map((cells, index) => cells.some(cell => cell.trim()) && <option key={index} value={index}>
+                  {sheet.firstRow + index} · {cells.filter(cell => cell.trim()).join(" · ").slice(0, 80)}
+                </option>)}
+              </NativeSelect>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-quantity`}>Colonne de quantité</FieldLabel>
+              <NativeSelect id={`${id}-quantity`} name="quantityColumn" value={quantity} onChange={event => {
+                const index = Number(event.target.value);
+                setQuantity(index);
+                setFixedUnit(bimSurveyUnitFromHeading(data.headings[index] ?? ""));
+                resetSelection();
+              }}>
+                <option value={-1}>Choisir…</option>
+                {data.headings.map((_, index) => <option key={index} value={index} disabled={index === unit}>{heading(index)}</option>)}
+              </NativeSelect>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-unit`}>Colonne d’unité</FieldLabel>
+              <NativeSelect id={`${id}-unit`} name="unitColumn" value={unit} onChange={event => { setUnit(Number(event.target.value)); resetSelection(); }}>
+                <option value={-1}>Unité fixe</option>
+                {data.headings.map((_, index) => <option key={index} value={index} disabled={index === quantity}>{heading(index)}</option>)}
+              </NativeSelect>
+            </Field>
+            {unit < 0 && <Field>
+              <FieldLabel htmlFor={`${id}-fixed`}>Unité du relevé</FieldLabel>
+              <Input id={`${id}-fixed`} name="fixedUnit" value={fixedUnit} maxLength={16}
+                onChange={event => { setFixedUnit(event.target.value); resetSelection(); }} />
+            </Field>}
+          </div>
+          <Field>
+            <FieldLabel htmlFor={`${id}-view`}>Lien vers la vue Dalux (facultatif)</FieldLabel>
+            <Input id={`${id}-view`} name="view" value={view} type="url" maxLength={4096} autoComplete="off" spellCheck={false}
+              aria-describedby={`${id}-view-help`}
+              onChange={event => { setView(event.target.value); setError(""); }} />
+            <FieldDescription id={`${id}-view-help`}>Les lecteurs du dossier verront ce lien dans le relevé.</FieldDescription>
+          </Field>
+          <search>
+            <Field>
+              <FieldLabel htmlFor={`${id}-filter`}>Filtrer les lignes</FieldLabel>
+              <Input id={`${id}-filter`} name="filter" type="search" value={search}
+                onChange={event => { setSearch(event.target.value); resetSelection(); }} />
+            </Field>
+          </search>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="outline" disabled={!canSelect || valid.length === 0}
+              onClick={() => { setSelected(new Set(valid.map(row => row.number))); setError(""); }}>Sélectionner les lignes filtrées</Button>
+            <Button type="button" size="sm" variant="outline" disabled={!selected.size} onClick={resetSelection}>Vider la sélection</Button>
+          </div>
+          {canSelect && valid.length < filtered.length && <p className="text-muted-foreground">
+            {uiFill(uiText("{count} lignes sans quantité exploitable."), { count: filtered.length - valid.length })}
+          </p>}
+          {filtered.length ? <RegisterTableScroll label={uiText("Lignes du relevé")} className="max-h-80 overflow-y-auto">
+            <table className="register-table min-w-max w-full">
+              <thead className="sticky top-0 z-10 bg-surface"><tr>
+                <th scope="col">Ligne</th>
+                {data.headings.map((_, index) => <th scope="col" key={index}>{heading(index)}</th>)}
+              </tr></thead>
+              <tbody>{filtered.slice(page * ROWS_PER_PAGE, (page + 1) * ROWS_PER_PAGE).map(row => {
+                const value = canSelect && readBimSurveyValue(row, columns);
+                return <tr key={row.number}>
+                  <th scope="row"><label className="inline-flex min-w-14 items-center gap-2 p-1 font-normal">
+                    <input type="checkbox" name="row" aria-label={uiFill(uiText("Ligne {number}"), { number: row.number })}
+                      checked={selected.has(row.number)} disabled={!value} onChange={event => {
+                        const next = new Set(selected);
+                        if (event.target.checked) next.add(row.number); else next.delete(row.number);
+                        setSelected(next);
+                        setError("");
+                      }} />
+                    {row.number}
+                  </label></th>
+                  {data.headings.map((_, index) => <td key={index} className="max-w-64 whitespace-normal break-words">{row.cells[index] || "—"}</td>)}
+                </tr>;
+              })}</tbody>
+            </table>
+          </RegisterTableScroll> : <p>Aucune ligne à afficher.</p>}
+          {pages > 1 && <nav aria-label={uiText("Pages du relevé")} className="flex items-center justify-between gap-2">
+            <Button type="button" size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Précédent</Button>
+            <span>{page + 1} / {pages}</span>
+            <Button type="button" size="sm" variant="outline" disabled={page + 1 === pages} onClick={() => setPage(page + 1)}>Suivant</Button>
+          </nav>}
+          <p role="status" className="text-sm">
+            {uiFill(uiText("Sélection · {count} lignes"), { count: picked.length })}
+            {total.error ? picked.length > 0 && ` · ${message(total.error)}` : ` · ${formatEntryQuantity(total.quantity, total.unit)}`}
+          </p>
+        </>}
+      </fieldset>
+      {error && <p ref={errorRef} tabIndex={-1} role="alert" className="text-danger">{error}</p>}
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={saving} onClick={onBack}>{surveyOnly ? "Annuler" : "Retour à la saisie"}</Button>
+        {loaded && !incomplete && <Button type="submit" loading={saving} disabled={saving || reading}>Joindre le relevé et continuer</Button>}
+      </DialogFooter>
+    </form>
+  );
+}

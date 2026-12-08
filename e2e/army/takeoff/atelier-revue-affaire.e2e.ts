@@ -67,7 +67,7 @@ function panelStates() {
     width: Math.round(workspace.getBoundingClientRect().width),
     // The frame says whether its side slots are bottom sheets (Workspace, data-workspace-narrow).
     sheets: workspace.hasAttribute("data-workspace-narrow"),
-    posts: open("Postes"), networks: open("Réseaux"), settings: open("Réglages et preuves"), poste: open("Poste"),
+    posts: open("Liste des postes"), networks: open("Réseaux"), settings: open("Réglages et preuves"), poste: open("Poste sélectionné"),
   };
 }
 
@@ -139,9 +139,9 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     const inspector = screen.getByRole("complementary", "Élément sélectionné", { exact: true });
     const posts = screen.getByRole("table", "Postes affichés dans l’atelier", { exact: true });
     // Each floating panel folds from the button of its heading, named as the panel.
-    const postsToggle = viewer.getByRole("button", "Postes", { exact: true });
+    const postsToggle = viewer.getByRole("button", "Liste des postes", { exact: true });
     const settings = viewer.getByRole("button", "Réglages et preuves", { exact: true });
-    const posteToggle = viewer.getByRole("button", "Poste", { exact: true });
+    const posteToggle = viewer.getByRole("button", "Poste sélectionné", { exact: true });
     const setPanel = async (toggle: typeof postsToggle, open: boolean) => {
       if (await toggle.getAttribute("aria-expanded") !== String(open)) await toggle.click();
       await expect(toggle).toHaveAttribute("aria-expanded", String(open));
@@ -203,7 +203,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(posts).toBeVisible();
     await expect(posteToggle).toHaveAttribute("aria-expanded", "true");
     await expect(settings).toHaveAttribute("aria-expanded", "false");
-    const postePanel = viewer.getByRole("region", "Poste", { exact: true });
+    const postePanel = viewer.getByRole("region", "Poste sélectionné", { exact: true });
     await expect(postePanel).toContainText("À décider");
     await expect(postePanel).toContainText("Mesuré sur plan");
     await expect(postePanel).toContainText("Prévu à la DPGF");
@@ -215,9 +215,8 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(ui.locator(map + " g[data-focus]")).toHaveCount(1);
     await expect.poll(() => browser.evaluate(() => document.activeElement?.id ?? null)).toBe("titre-revue-atelier");
     const keyboardSteps = await tabToGeometry();
-    // At this width the shell's status bar holds the trail and its way back; from the title, the keyboard reaches the
-    // plan first.
-    const trail = screen.getByRole("contentinfo").getByRole("navigation", "Fil d'Ariane", { exact: true });
+    // The workshop's own trail, at every width, holds its way back; from the title, the keyboard reaches the plan first.
+    const trail = screen.getByRole("navigation", "Fil d’Ariane de l’Atelier", { exact: true });
     await expect(trail.getByRole("link", "Affaires", { exact: true })).toBeVisible();
     await expect(trail.getByRole("link", "Résidence des Tilleuls · Dossier témoin", { exact: true })).toBeVisible();
     const back = trail.getByRole("link", "Revenir à la revue de l’affaire", { exact: true });
@@ -816,7 +815,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await app.open(`/dashboard/affaires/${affaire.projectId}/takeoff`);
     await screen.getByRole("link", "Revue de l’affaire", { exact: true }).click();
     await expect(browser).toHaveURL(/revue=affaire/);
-    const pins = screen.getByRole("button", "Postes", { exact: true });
+    const pins = screen.getByRole("button", "Liste des postes", { exact: true });
     const posts = screen.getByRole("table", "Postes affichés dans l’atelier", { exact: true });
     const reading = screen.getByRole("region", "Lecture vectorielle du plan", { exact: true });
     const fullscreen = screen.getByRole("button", "Plein écran", { exact: true });

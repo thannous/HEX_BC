@@ -346,7 +346,7 @@ describe("prebuilt build workflow wiring", () => {
     return body.join("\n");
   };
   const workflows = [
-    { file: ".github/workflows/e2e-army-critical.yml", build: "army-build", plan: "army-select", units: ["army-critical-shard", "army-takeoff-shard"], selects: true },
+    { file: ".github/workflows/e2e-army-critical.yml", build: "army-build", plan: "army-select", units: ["army-critical-shard", "army-takeoff-shard"], selects: false },
     { file: ".github/workflows/e2e-army-calc-v3.yml", build: "army-calc-v3-build", plan: "army-calc-v3-plan", units: ["army-calc-v3-group"], selects: true },
     { file: ".github/workflows/e2e-army-full.yml", build: "army-full-build", plan: "army-full-plan", units: ["army-full-shard"], selects: false },
   ];
@@ -415,7 +415,8 @@ describe("prebuilt build workflow wiring", () => {
       const order = steps(unit).map((value) => value.trimStart().split("\n")[0]);
       expect(order.indexOf("Download the production build of this run")).toBeLessThan(order.indexOf("Restore the Army Next build cache"));
       const journeys = step(unit, "Run native database and TesterArmy");
-      expect(journeys).toContain(name === "army-critical-shard"
+      // The critical workflow builds nothing shared on a pull request: its shards build during their database reset.
+      expect(journeys).toContain(file.endsWith("e2e-army-critical.yml")
         ? "\n          ARMY_PREBUILT_BUILD_DIR: ${{ github.event_name != 'pull_request' && format('{0}/army-prebuilt', runner.temp) || '' }}\n"
         : "\n          ARMY_PREBUILT_BUILD_DIR: ${{ runner.temp }}/army-prebuilt\n");
       // The Next build cache is saved by the job that builds once, never by a shard.
@@ -444,23 +445,14 @@ describe("prebuilt build workflow wiring", () => {
     return fs.readFileSync(output, "utf8").trim();
   }
 
-  it.skipIf(process.platform === "win32")("builds for a pull request only if takeoff might use the shared build", () => {
-    const script = runScript(step(jobBlocks(read(".github/workflows/e2e-army-critical.yml"))["army-build"], "Decide whether this run needs the production build"));
-    // HEAD^2 is the pull request head; the selector stub writes its outputs as select-journeys.ts does.
-    const git = 'case "$*" in *"HEAD^2"*) echo head-sha ;; *) echo some-sha ;; esac';
-    const selector = (critical: string, takeoff: string, exit = 0) =>
-      `printf 'mode=%s\\nfull_only_mode=%s\\n' ${critical} ${takeoff} >> "$GITHUB_OUTPUT"; exit ${exit}`;
-    const pr = { EVENT_NAME: "pull_request", PR_HEAD_SHA: "head-sha", ARMY_FULL_LABEL: "false" };
-    expect(runNeed(script, pr, { git, node: selector("none", "none") })).toBe("build=false");
-    expect(runNeed(script, pr, { git, node: selector("filtered", "none") })).toBe("build=false");
-    expect(runNeed(script, pr, { git, node: selector("none", "filtered") })).toBe("build=true");
-    // A selector error, the label, a checkout that is not the merge commit and any other event build.
-    expect(runNeed(script, pr, { git, node: selector("none", "none", 1) })).toBe("build=true");
-    expect(runNeed(script, { ...pr, ARMY_FULL_LABEL: "true" }, { git, node: selector("none", "none") })).toBe("build=true");
-    expect(runNeed(script, { ...pr, PR_HEAD_SHA: "other" }, { git, node: selector("none", "none") })).toBe("build=true");
-    for (const event of ["push", "schedule", "workflow_dispatch"]) {
-      expect(runNeed(script, { ...pr, EVENT_NAME: event }, { git, node: selector("none", "none") })).toBe("build=true");
-    }
+  it("skips the shared build on a pull request, whose shards build during their database reset", () => {
+    const job = jobBlocks(read(".github/workflows/e2e-army-critical.yml"))["army-build"];
+    // Waiting for a shared build would start the takeoff shards later than building beside their own reset.
+    expect(job).toMatch(/^ {4}if: github\.event_name != 'pull_request'$/mu);
+    expect(job).not.toContain("steps.need");
+    // The runner starts that build before yielding, for the critical and the takeoff (full) suites alike.
+    const runner = read("scripts/run-tester-army-ci.ts");
+    expect(runner).toContain('const buildsForPrStack = (suite === "critical" || suite === "full") && process.env.GITHUB_EVENT_NAME === "pull_request" &&\n    !process.env.ARMY_PREBUILT_BUILD_DIR;');
   });
 
   it.skipIf(process.platform === "win32")("builds for calc-v3 only when a selected phase runs under next start", () => {

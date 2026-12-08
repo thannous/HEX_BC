@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import type { Browser } from "@e2e-dev/web";
 import { createClient } from "@supabase/supabase-js";
+import type { Screen } from "e2e";
 
 import type { CountMarksView } from "@/lib/takeoff/count-marks-contracts";
 import type { SymbolSearchResponse } from "@/lib/takeoff/count-marks-symbol-contracts";
@@ -34,13 +35,13 @@ const viewOfPlan = (browser: Browser) => browser.evaluate((frame) => {
     x: paper.left + paper.width / 2 - (area.left + area.width / 2), y: paper.top + paper.height / 2 - (area.top + area.height / 2) };
 }, readingFrame);
 
-// The detail opens with « Repères du poste » folded, as a tool panel of its workspace: what is read in it after a page load
-// is shown first, by its toolbar's button, as a member would.
-type Toggle = { getAttribute(name: string): Promise<string | null>; click(): Promise<unknown> };
-const showMarks = async (screen: { getByRole(role: "button", name: string, options: { exact: true }): Toggle }) => {
-  const toggle = screen.getByRole("button", "Repères du poste", { exact: true });
-  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
-};
+// Reading the saved search adds tools beside the disclosure. Open it from the keyboard once the result is loaded.
+async function showSavedSearch(screen: Screen) {
+  const report = screen.getByTestId("symbol-search-report");
+  await expect(report).toBeAttached();
+  await screen.getByRole("button", "Repères du poste", { exact: true, expanded: false }).press("Enter");
+  await expect(report).toBeVisible();
+}
 
 const distance = (mark: Point, point: Point) =>
   Math.hypot(mark.x * SYMBOL_SHEET.width - point.x, mark.y * SYMBOL_SHEET.height - point.y);
@@ -128,17 +129,19 @@ describe("Recherche de symboles par exemple", () => {
       await drawLegend("Exclure une zone de légende");
       if (useWebMcp) {
         await expect.poll(async () => (await browser.webmcp.tools()).map(({ name }) => name)).toContain("proposer_reperes_metre");
-        const shown: { current?: { poste: string; reponse: string; page: number } } = {};
+        type Box = { x0: number; y0: number; x1: number; y1: number };
+        const shown: { current?: { poste: string; reponse: string; page: number; exemple: { cadre: Box; equipement: boolean } } } = {};
         await expect.poll(async () => shown.current = await browser.webmcp.callTool("lire_feuille_comptage", {}) as typeof shown.current)
-          .toMatchObject({ poste: itemId, reponse: expect.any(String), page: 2, plan: name });
+          .toMatchObject({ poste: itemId, reponse: expect.any(String), page: 2, plan: name, exemple: { cadre: expect.any(Object) } });
         const current = shown.current!;
-        expect(await browser.webmcp.callTool("proposer_reperes_metre", { poste: current.poste, reponse: current.reponse, page: 7 }))
+        const exemple = current.exemple;
+        expect(await browser.webmcp.callTool("proposer_reperes_metre", { poste: current.poste, reponse: current.reponse, page: 7, exemple }))
           .toMatchObject({ erreur: expect.any(String) });
-        expect(await browser.webmcp.callTool("proposer_reperes_metre", { poste: current.poste, reponse: current.reponse, page: current.page }))
-          .toMatchObject({ état: "à vérifier dans la revue des repères" });
-      } else {
-        await screen.getByRole("button", "Rechercher les occurrences", { exact: true }).click();
+        // The agent only frames the example in draft: the member starts the search, which records the proposals to review.
+        expect(await browser.webmcp.callTool("proposer_reperes_metre", { poste: current.poste, reponse: current.reponse, page: current.page, exemple }))
+          .toMatchObject({ etat: "exemple_a_verifier" });
       }
+      await screen.getByRole("button", "Rechercher les occurrences", { exact: true }).click();
       await expect(report).toBeVisible({ timeout: 60_000 });
       const search = (await apiRequest<Envelope<SymbolSearchResponse>>(browser, "GET", `${api}/count-marks/symbol-search?poste=${itemId}`)).body.data;
       const [{ answerId, pages, sha256 }] = search.report.plans;
@@ -477,18 +480,19 @@ describe("Recherche de symboles par exemple", () => {
       await browser.mouse.up();
       if (await marksPanel.getAttribute("aria-expanded") !== "true") await marksPanel.click();
       await expect(grid).toContainText("Ajouté par vous");
+      await expect(report.getByRole("button", "Vérifier cette page", { exact: true })).toBeEnabled();
       await grid.press("p");
       await screen.getByRole("button", "Enregistrer (5)", { exact: true }).click();
       await expect.poll(async () => (await read(plan.answerId, 2)).summary.verifiedPages).toBe(1);
 
       async function verifyPage(answerId: string, page: number, count: number) {
-        await expect(screen.getByRole("button", "Changer d’exemple", { exact: true })).toBeEnabled();
         const view = await read(answerId, page);
         for (const mark of view.marks) {
           await markRow(mark.markId).click();
           await grid.press("r");
         }
-        await grid.press("p");
+        // Selecting a candidate can repaint the plan. The verification button becomes available when the page is drawn.
+        await report.getByRole("button", "Vérifier cette page", { exact: true }).click();
         await screen.getByRole("button", `Enregistrer (${count + 1})`, { exact: true }).click();
         await expect.poll(async () => (await read(answerId, page)).summary.pages.find((entry) => entry.page === page)?.state).toBe(count ? "verified" : "no_mark_retained");
       }
@@ -508,7 +512,7 @@ describe("Recherche de symboles par exemple", () => {
         expect((await read(replaced.answerId, 2)).marks).toHaveLength(0);
         const annexPages = ui.locator(`[data-plan="${additional.fileId}"]`);
         await app.open(`${detail.replace(/page=2$/, "page=7")}&postePlan=${plan.planKey}`);
-        await showMarks(screen);
+        await showSavedSearch(screen);
         const guided = screen.getByRole("region", "Revue guidée des symboles");
         await guided.getByRole("button", "Revoir les candidats", { exact: true }).click();
         await screen.getByRole("button", "Zoom avant", { exact: true }).click();
@@ -543,22 +547,22 @@ describe("Recherche de symboles par exemple", () => {
         await browser.mouse.down();
         await browser.mouse.up();
         await expect(grid).toContainText("Ajouté par vous");
+        await expect(report.getByRole("button", "Vérifier cette page", { exact: true })).toBeEnabled();
         await grid.press("p");
         await screen.getByRole("button", "Enregistrer (2)", { exact: true }).click();
         await expect.poll(async () => (await read(additional.answerId, 7)).marks.some((mark) =>
           mark.origin === "manual" && mark.state === "retained" && distance(mark, ANNEX_MISSING) < 3)).toBe(true);
         await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveText("Total vérifié du périmètre · 6");
         await app.open(`${detail}&postePlan=${plan.planKey}`);
-        await showMarks(screen);
+        await showSavedSearch(screen);
         await annexPages.getByRole("button", /Page 2 · 1 détection/).click();
         await expect(browser).toHaveURL(new RegExp(`[?&]postePlan=${additional.planKey}(?:&|$)`));
         await expect(screen.getByRole("img", `${annex}, page 2`, { exact: true })).toBeVisible();
       }
 
       await app.open(detail);
-      await showMarks(screen);
+      await showSavedSearch(screen);
       await expect(summary).toHaveText("4 u");
-      await expect(report).toBeVisible();
       await screen.getByRole("button", "Relancer la recherche", { exact: true }).click();
       await expect(report).toContainText("0 nouveaux repères proposés", { timeout: 60_000 });
       await expect(summary).toHaveText("4 u");
@@ -576,7 +580,7 @@ describe("Recherche de symboles par exemple", () => {
         const old = fixture.plans.find((entry) => entry.name === older)!;
         const showPreviousScope = async (lastTotal: number) => {
           await app.open(detail);
-          await showMarks(screen);
+          await showSavedSearch(screen);
           await expect(ui.locator('[data-testid="symbol-search-stale"]')).toBeVisible();
           await expect(ui.locator('[data-testid="symbol-search-verified-total"]')).toHaveCount(0);
           await expect(ui.locator('[data-testid="reperes-decompte"]')).toContainText("Quantité de l’ancien périmètre");
@@ -871,8 +875,8 @@ describe("Recherche de symboles par exemple", () => {
     await screen.getByRole("link", "Confirmer le comptage du poste sur ce plan", { exact: true }).click();
     await expect(browser).toHaveURL(new RegExp(`[?&]postePlan=${plan.planKey}(?:&|#|$)`));
     await expect(screen.getByRole("img", `${name}, page 7`, { exact: true })).toBeVisible();
-    // The confirmation opens the « Poste » panel, at every width (a narrow workspace folds it into a sheet otherwise).
-    await expect(screen.getByRole("button", "Poste", { exact: true })).toHaveAttribute("aria-expanded", "true");
+    // The confirmation opens the « Poste sélectionné » panel, at every width (a narrow workspace folds it into a sheet otherwise).
+    await expect(screen.getByRole("button", "Poste sélectionné", { exact: true })).toHaveAttribute("aria-expanded", "true");
     await expect(ui.locator('[data-testid="poste-detail-evidence-panel"]')).toBeVisible();
     await screen.getByRole("button", "Retenir le comptage vérifié (10 u)", { exact: true }).click();
     await expect(screen.getByText("Comptage vérifié retenu · 10 u", { exact: true })).toBeVisible();
@@ -884,7 +888,7 @@ describe("Recherche de symboles par exemple", () => {
     const item = posted.body.data.page.lines.find((line) => line.itemId === itemId);
     expect(item).toMatchObject({ observed: { quantity: 13 }, retained: { quantity: 10, source: "verified_count" } });
     await app.open(detail);
-    await showMarks(screen);
+    await showSavedSearch(screen);
     await expect(total).toHaveText("10 u");
     await expect(countingExample).toBeChecked();
     await screen.getByRole("checkbox", /Afficher les repères retirés de la page/).click();

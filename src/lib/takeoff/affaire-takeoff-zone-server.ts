@@ -19,13 +19,14 @@ import {
 } from "@/lib/takeoff/visible-status";
 import { UUID_PATTERN as UUID } from "@/lib/value-guards";
 
-const JOB_SELECT = "id, status, estimate_version_id, plan_set_id, launch_unit_key, source_file_name, source_file_path, processing_strategy, provider_batch_state, error_code, created_at, completed_at, analysis_finished_at";
+const JOB_SELECT = "id, status, estimate_version_id, plan_set_id, launch_request_id, launch_unit_key, source_file_name, source_file_path, processing_strategy, provider_batch_state, error_code, created_at, completed_at, analysis_finished_at";
 // The request's own jobs also read their stored message, under the member's rights, only for the note of its end: it
 // never leaves this server (toZoneJob copies none of it).
 const REQUEST_JOB_SELECT = `${JOB_SELECT}, error_message` as const;
 
 type JobRow = {
-  id: string; status: string; estimate_version_id: string | null; plan_set_id: string | null; launch_unit_key?: string | null;
+  id: string; status: string; estimate_version_id: string | null; plan_set_id: string | null; launch_request_id?: string | null;
+  launch_unit_key?: string | null;
   source_file_name: string | null; source_file_path: string | null;
   processing_strategy: string | null; provider_batch_state: string | null; error_code: string | null;
   created_at: string; completed_at: string | null; analysis_finished_at: string | null;
@@ -45,14 +46,34 @@ function namedPlanFileOf(row: JobRow) {
   return planSetId && planSetId === row.plan_set_id && planFileId && UUID.test(planFileId) ? planFileId : null;
 }
 
-function toZoneJob(projectId: string, row: JobRow, sources: TakeoffVisibleSources): AffaireTakeoffZoneJob {
+/**
+ * The plan each analysis of a request reads, by its unit (format 2: one plan per unit), from the manifest the request
+ * sealed: its plan file and its name. A request job's own source names nothing (its copy's path is not recorded).
+ */
+function unitPlansOf(manifest: unknown) {
+  const sealed = manifest as Partial<{ units: Array<{ key?: unknown; plans?: unknown }>; plans: Array<{ entry_key?: unknown; name?: unknown;
+    plan_file_id?: unknown }> }> | null;
+  const plans = new Map((Array.isArray(sealed?.plans) ? sealed.plans : []).flatMap((plan) =>
+    typeof plan.entry_key === "string" && typeof plan.name === "string" && typeof plan.plan_file_id === "string"
+      ? [[plan.entry_key, { id: plan.plan_file_id, name: plan.name }] as const] : []));
+  return new Map((Array.isArray(sealed?.units) ? sealed.units : []).flatMap((unit) => {
+    const keys = Array.isArray(unit.plans) ? unit.plans : [];
+    const plan = keys.length === 1 && typeof keys[0] === "string" ? plans.get(keys[0]) : undefined;
+    return typeof unit.key === "string" && plan ? [[unit.key, plan] as const] : [];
+  }));
+}
+
+function toZoneJob(projectId: string, row: JobRow, sources: TakeoffVisibleSources,
+  unitPlan?: { id: string; name: string }): AffaireTakeoffZoneJob {
   const visible = resolveTakeoffVisibleJobStatus({ status: row.status,
     processingStrategy: row.processing_strategy === "batch" ? "batch" : row.processing_strategy === "sync" ? "sync" : null,
     providerBatchState: row.provider_batch_state as Parameters<typeof resolveTakeoffVisibleJobStatus>[0]["providerBatchState"] });
   const readable = row.status === "completed" || row.status === "applied";
   return {
-    // Named after its plan only for a member who may read that plan's copy; anyone else reads no name.
-    id: row.id, name: isTakeoffSourceVisible(sources, namedPlanFileOf(row)) ? row.source_file_name : null,
+    // Named after its plan only for a member who may read that plan's copy; anyone else reads no name. A request's
+    // analysis is named after the plan its unit reads.
+    id: row.id, name: isTakeoffSourceVisible(sources, namedPlanFileOf(row)) ? row.source_file_name
+      : unitPlan && isTakeoffSourceVisible(sources, unitPlan.id) ? unitPlan.name : null,
     status: visible.status, statusLabel: visible.label,
     failure: row.status === "canceled" ? "Analyse annulée." : row.status === "failed" ? describeTakeoffJobFailure(row.error_code) : null,
     // A job read without a version opens its review without one: never « ?versionId=null ».
@@ -189,20 +210,26 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
     });
   const { request } = launch;
   const manifest = (sealed.data as { manifest?: unknown } | null)?.manifest ?? null;
+  const unitPlans = unitPlansOf(manifest);
   const listedJobs = [...((requestJobs.data ?? []) as JobRow[]), ...((latest.data ?? []) as JobRow[]),
     ...((latestReadable.data ?? []) as JobRow[])];
   // The member's own read rights on every plan and piece the answer would name: its coverage's, and the plan each listed
   // analysis is named after (no read when there is none). Whether the automatic start can still begin, for this member.
   const [visible, canStart] = await Promise.all([
     readTakeoffVisibleSources({ supabase: context.supabase, tenantId: context.tenantId, projectId,
-      ids: [...coverageSourceIds(manifest), ...listedJobs.map(namedPlanFileOf)] }),
+      ids: [...coverageSourceIds(manifest), ...listedJobs.map(namedPlanFileOf), ...[...unitPlans.values()].map((plan) => plan.id)] }),
     request?.origin === "automatic" && ["evaluating", "not_eligible", "blocked"].includes(request.state)
       ? facts.shown?.requestId === request.id ? { data: facts.shown.canStart, error: null }
         : createServiceRoleClient().rpc("takeoff_launch_request_can_start", { p_request_id: request.id, p_actor: context.userId })
       : Promise.resolve({ data: false, error: null }),
   ]);
   if (canStart.error) readError(canStart.error);
-  const toJob = (row: unknown) => toZoneJob(projectId, row as JobRow, visible);
+  // Only an analysis of this request is named after its manifest's units: an older one never borrows a plan's name.
+  const toJob = (row: unknown) => {
+    const job = row as JobRow;
+    const own = request !== null && job.launch_request_id === request.id;
+    return toZoneJob(projectId, job, visible, own ? unitPlans.get(job.launch_unit_key ?? "") : undefined);
+  };
   return {
     active: launch.active, planDispatch,
     canOperate,

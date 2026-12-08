@@ -7,7 +7,9 @@ import type { ItemQuantityChoice } from "@/lib/takeoff/item-table";
 import { forwardRef, useId, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 
+import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import type { ItemDetailDocumentState } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { BimSurveyEvidenceLink } from "@/components/takeoff/item-table/BimSurveyEvidenceLink";
 import { ItemTableHistory } from "@/components/takeoff/item-table/ItemTableHistory";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,13 +23,15 @@ import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import type { ItemDetailPlanView } from "@/lib/takeoff/item-detail-contracts";
 import { describeItemUncertainty, UNAVAILABLE_ITEM_REASON } from "@/lib/takeoff/item-uncertainty";
-import type {
-  ItemDetailEntry,
-  ItemDetailGestureOffer,
-  ItemDetailLine,
-  ItemDetailObservation,
-  ItemDetailOfferedGesture,
-  ItemDetailPlanChoice,
+import {
+  itemDetailPlanKeys,
+  itemTotalPlanCount,
+  type ItemDetailEntry,
+  type ItemDetailGestureOffer,
+  type ItemDetailLine,
+  type ItemDetailObservation,
+  type ItemDetailOfferedGesture,
+  type ItemDetailPlanChoice,
 } from "@/lib/takeoff/item-detail";
 import {
   ITEM_DETAIL_GESTURE_LABELS,
@@ -62,7 +66,7 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * The « Poste » panel of the detail of an item: what is decided (the quantity retained, else the one measured, at the
+ * The « Poste sélectionné » panel of the detail of an item: what is decided (the quantity retained, else the one measured, at the
  * size of a key figure), how it compares (measured, planned in the DPGF, the gap, retained, the source on the plan), then
  * what its plan's reading says of it (the observations and their pages, or the pages searched without a clue, never a
  * point), the decisions and entries with who took them, its state on the affaire, the source of what is shown and the
@@ -119,6 +123,7 @@ export type ItemDetailDecide = {
   offer: (gesture: ItemDetailOfferedGesture) => ItemDetailGestureOffer;
   onGesture: (gesture: ItemDetailOfferedGesture, quantityChoice?: ItemQuantityChoice) => void;
   onEnterQuantity?: (text: string, context: { unit: string | null; whole: boolean }) => void;
+  onImportBimSurvey?: () => void;
   inlineDisabled?: boolean;
 };
 
@@ -144,6 +149,8 @@ function ItemDetailDecisionGroup({ line, decide, countScope = "current", primary
   }
   const open = offers.filter(({ offer }) => offer.offered);
   if (!open.length) {
+    if (decide.onImportBimSurvey) return <Button type="button" size="sm" variant="outline" disabled={decide.inlineDisabled}
+      onClick={decide.onImportBimSurvey}>Importer un relevé BIM</Button>;
     const reason = line.eligibility.accept_measured.reason ?? line.eligibility.set_aside.reason;
     return <p className="text-xs text-muted-foreground">Aucune décision ne s’applique à ce poste : {itemDetailIneligibilityLabel(reason)}.</p>;
   }
@@ -223,11 +230,11 @@ function sourceText(plan: ItemDetailPlanView, state: ItemDetailDocumentState) {
   }
 }
 
-function EntryText({ entry, names }: { entry: ItemDetailEntry; names: Record<string, string> }) {
+function EntryText({ entry, names, projectId }: { entry: ItemDetailEntry; names: Record<string, string>; projectId: string }) {
   return (
     <>
       {formatItemQuantity(entry.quantity, entry.unit)} · {itemDetailCategoryLabel(entry.category)}
-      {entry.note ? ` — ${entry.note}` : ""} · {who(names, entry.actorId)}, le {formatItemDetailDate(entry.at)}
+      {entry.note ? <> — <BimSurveyEvidenceLink projectId={projectId} note={entry.note} /></> : null} · {who(names, entry.actorId)}, le {formatItemDetailDate(entry.at)}
       {entry.previous ? ` · valeur antérieure ${formatItemQuantity(entry.previous.quantity, entry.previous.unit)}` : ""}
       {entry.category === "hypothesis" && !entry.included ? " · hypothèse non incluse" : ""}
     </>
@@ -276,8 +283,10 @@ function methodLabels(observations: ReadonlyArray<{ method: string | null }>) {
     .join(" · ");
 }
 
-function ItemDetailInlineQuantities({ measured, retained, unit, whole, disabled, onContinue }: {
+function ItemDetailInlineQuantities({ measured, onThisPlan, retained, unit, whole, disabled, onContinue }: {
   measured: string;
+  /** The item's totals add up several plans: what is measured here is said to be this plan's own. */
+  onThisPlan: boolean;
   retained: number | null;
   unit: string | null;
   whole: boolean;
@@ -297,7 +306,7 @@ function ItemDetailInlineQuantities({ measured, retained, unit, whole, disabled,
         else onContinue(text);
       }}>
       <div className="min-w-0 space-y-1">
-        <p className="text-xs font-medium text-muted-foreground">{COMPARED.measured}</p>
+        <p className="text-xs font-medium text-muted-foreground">{onThisPlan ? "Mesuré sur ce plan" : COMPARED.measured}</p>
         <p className="text-sm font-semibold [overflow-wrap:anywhere]">{measured}</p>
       </div>
       <div className="min-w-0 space-y-1">
@@ -328,6 +337,17 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const showSummary = Boolean(analysisReview);
   const methods = methodLabels(historical?.observations ?? answer?.observations ?? []);
   const comparison = itemComparison(line, { listOrigin, wholeAffaire });
+  // The item's totals add up every plan it was read on, not only the plan shown: from two plans on, each says how many,
+  // and the plan shown's own figure is said apart (« Mesuré sur ce plan »). An earlier reading shows that plan's own figure.
+  const { text: uiText } = useUiLanguage();
+  const observedPlans = earlier || comparison.measured.kind !== "value" ? 0 : itemTotalPlanCount(line);
+  const retainedPlans = earlier || !showPosteDecision || !line.retained || retainedScope === "unconfirmed" ? 0 : itemTotalPlanCount(line, "retained");
+  const overPlans = (label: string, plans: number) => plans <= 1 ? label : label === COMPARED.measured
+    ? uiFill(uiText("Mesuré sur {count} plans"), { count: plans })
+    : `${uiText(label)} · ${uiFill(uiText("{count} plans"), { count: plans })}`;
+  // A poste of several plans says what the plan shown holds: while its total is still to verify, and on a plan still to
+  // measure beside a total read elsewhere.
+  const severalPlans = observedPlans > 1 || retainedPlans > 1 || (!earlier && itemDetailPlanKeys(line).size > 1);
   const measuredText = comparison.measured.kind === "value"
     ? `${formatItemQuantity(comparison.measured.quantity, comparison.measured.unit)}${comparison.measured.partial ? " (partiel)" : ""}`
     : comparison.measured.kind === "to_verify" ? COMPARED.toVerify : "—";
@@ -362,9 +382,10 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
 
   // The figure being decided: the quantity retained, else the one measured; an earlier reading shows its own.
   const retainedShown = !earlier && showPosteDecision && retainedScope !== "unconfirmed" ? line.retained : null;
+  const retainedLabel = retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : COMPARED.retained;
   const figure = earlier ? historical?.quantity ? { quantity: historical.quantity.value, unit: historical.quantity.unit, partial: false, label: COMPARED.measured } : null
-    : retainedShown ? { ...retainedShown, label: retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : COMPARED.retained }
-      : comparison.measured.kind === "value" ? { ...comparison.measured, label: COMPARED.measured } : null;
+    : retainedShown ? { ...retainedShown, label: overPlans(retainedLabel, retainedPlans) }
+      : comparison.measured.kind === "value" ? { ...comparison.measured, label: overPlans(COMPARED.measured, observedPlans) } : null;
   const figureReason = earlier ? historical ? ITEM_DETAIL_OUTCOME_LABELS[historical.outcome] : "Lecture antérieure"
     : comparison.measured.kind === "to_verify" ? COMPARED.toVerify : ITEM_STATE_LABELS[line.state];
   const reference = earlier ? historical?.reference ?? null
@@ -394,7 +415,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       {showInlineQuantities ? (
         <ItemDetailInlineQuantities
           key={JSON.stringify([projectId, line.itemId, planKey, answer?.answerId, inlineRetained?.quantity, inlineUnit, inlineWhole])}
-          measured={rawMeasuredText} retained={inlineRetained?.quantity ?? null}
+          measured={rawMeasuredText} onThisPlan={!inlineWhole && severalPlans} retained={inlineRetained?.quantity ?? null}
           unit={inlineUnit} whole={inlineWhole} disabled={decide.inlineDisabled || !enterInline}
           onContinue={(text) => enterInline?.(text, { unit: inlineUnit, whole: inlineWhole })} />
       ) : null}
@@ -407,7 +428,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
 
       <div className="space-y-2">
         <DefinitionList items={[
-          ...(!showInlineQuantities ? [{ term: COMPARED.measured, value: earlier ? historical?.quantity
+          ...(!showInlineQuantities ? [{ term: overPlans(COMPARED.measured, observedPlans), value: earlier ? historical?.quantity
             ? formatItemQuantity(historical.quantity.value, historical.quantity.unit) : "—" : measuredText,
           mono: true, tone: !earlier && comparison.measured.kind === "to_verify" ? "warning" as const : "default" as const }] : []),
           ...(earlier ? reference ? [{ term: COMPARED.reference, value: formatItemQuantity(reference.value, reference.unit), mono: true }] : []
@@ -415,7 +436,10 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           ...(!earlier && comparison.reference.kind === "value"
             ? [{ term: COMPARED.gap, value: gapText, mono: true, tone: line.gap?.requiresReview ? "warning" as const : "default" as const }] : []),
           ...(!earlier && showPosteDecision && (!showInlineQuantities || retainedScope !== "current")
-            ? [{ term: retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : COMPARED.retained, value: retainedText, mono: true }] : []),
+            ? [{ term: overPlans(retainedLabel, retainedPlans), value: retainedText, mono: true }] : []),
+          // The plan shown's own figure, when the totals above add up several plans (the inline form says it already).
+          ...(severalPlans && !showInlineQuantities && (choice.kind === "reading" || choice.kind === "dossier")
+            ? [{ term: uiText("Mesuré sur ce plan"), value: rawMeasuredText, mono: true }] : []),
           { term: "Plan", value: shownPlanName ? sourcePage !== null ? (
             <Button variant="link" size="xs" className="inline-flex h-auto max-w-36 gap-1 p-0 font-mono text-xs"
               title={`Montrer ${shownPlanName}, page ${sourcePage}, sur le plan`}
@@ -520,8 +544,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
                 : `Écarté (${ITEM_SET_ASIDE_REASON_LABELS[reading.decision.reason]}${reading.decision.note ? ` — ${reading.decision.note}` : ""})`}
               {" "}par {who(names, reading.decision.actorId)}, le {formatItemDetailDate(reading.decision.at)}</p>
             ) : <p className="text-muted-foreground">Aucune décision sur ce plan.</p>)}
-            {reading?.entry ? <p>Saisi sur ce plan : <EntryText entry={reading.entry} names={names} /></p> : null}
-            {line.entry ? <p>Saisi pour le poste : <EntryText entry={line.entry} names={names} /></p> : null}
+            {reading?.entry ? <p>Saisi sur ce plan : <EntryText entry={reading.entry} names={names} projectId={projectId} /></p> : null}
+            {line.entry ? <p>Saisi pour le poste : <EntryText entry={line.entry} names={names} projectId={projectId} /></p> : null}
             {entryScopeActions}
             {answer && answer.outcome !== "measured" && !reading?.sent && !reading?.decision && !reading?.entry && !line.entry && !line.wholeEntry &&
               <p>Ce plan ne donne pas de mesure à retenir. Relisez le plan ou renseignez une saisie justifiée pour ce poste.</p>}

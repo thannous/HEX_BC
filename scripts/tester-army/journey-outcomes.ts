@@ -27,19 +27,6 @@ export const KNOWN_INTERMITTENT: readonly { file: string; title: string; reason:
     reason: "failed then passed on unrelated pull requests; its preview is a client read, which the hydration wait does not explain",
     since: "2026-12-07",
   },
-  {
-    file: "e2e/army/takeoff/symbol-search.e2e.ts",
-    title: "Recherche de symboles par exemple > SYMBOLE-REVUE confirme le poste après avoir parcouru onze propositions sur deux feuilles",
-    reason: "failed then passed on unrelated pull requests; its file's sibling journeys miss a search result after a hydrated page (run 47720423891)",
-    since: "2026-12-07",
-  },
-  ...(["vector", "raster"] as const).map((mode) => ({
-    file: "e2e/army/takeoff/symbol-search.e2e.ts",
-    title: `Recherche de symboles par exemple > SYMBOLE-${mode} encadre, recherche, corrige et vérifie le comptage d’un poste`,
-    reason: "failed then passed on unrelated pull requests (runs 47712351855, 47720423891, 47894898555): « Page 2 · 1 détection » " +
-      "missing after a hydrated page; owner's decision of 2026-12-07",
-    since: "2026-12-07",
-  })),
 ];
 
 /** A pull request's campaign tolerates a known intermittent journey; a push, a schedule or a manual run does not. */

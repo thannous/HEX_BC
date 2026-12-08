@@ -237,8 +237,8 @@ describe("readAffaireTakeoffZone", () => {
   // Follow-up of #684's review: a request a key paid, closed at one of its limits, names none of them in the zone either.
   // The zone reads its request's stored messages on the server, under the member's rights, and sends only the answer.
   describe("the note of a request closed under BUDGET_EXHAUSTED", () => {
-    const BUDGET = "Métré arrêté — le budget de cette analyse est épuisé. Une nouvelle analyse se lance depuis les options du métré.";
-    const NEUTRAL = "Métré arrêté — une limite de cette demande payée avec la clé API OpenAI est atteinte. Le motif est indiqué sur chaque plan.";
+    const BUDGET = "Le budget de cette analyse est épuisé. Une nouvelle analyse se lance depuis les options du métré.";
+    const NEUTRAL = "Une limite de cette demande payée avec la clé API OpenAI est atteinte. Le motif est indiqué sur chaque plan.";
     const stopped = (error_code: string, error_message: string | null) => ({ id: JOB, status: "failed", estimate_version_id: null,
       plan_set_id: PLAN_SET, launch_unit_key: "plan:f1", source_file_name: "plan.pdf", source_file_path: null,
       processing_strategy: "sync", provider_batch_state: null, error_code, error_message, created_at: "2026-11-21T08:05:00Z",
@@ -302,6 +302,31 @@ describe("readAffaireTakeoffZone", () => {
     const data = await read({ owner: true }, jobs);
     expect(data.request?.jobs.map((job) => job.id)).toEqual([first.id, second.id]);
     expect(data.request?.coverage?.plansOmitted).toEqual([{ name: "Plan lu avant.pdf", reason: "not_requested" }]);
+  });
+
+  // A request's analysis records no copy's path: it is named after the plan its unit reads, as the manifest sealed it,
+  // for a member who may read that plan only.
+  it("names a request's analyses after the plans their units read, for a member who may read them", async () => {
+    const [plan, hidden] = ["bbbbbbbb-0000-4000-8000-0000000000f3", "bbbbbbbb-0000-4000-8000-0000000000f4"];
+    const perPlan = { ...manifest, format_version: 2,
+      plans: [{ entry_key: plan, name: "Plan RDC.pdf", plan_file_id: plan }, { entry_key: hidden, name: "Plan R+1.pdf", plan_file_id: hidden }],
+      units: [{ key: `plan:${plan}`, ordinal: 1, plans: [plan] }, { key: `plan:${hidden}`, ordinal: 2, plans: [hidden] }] };
+    vi.mocked(createServiceRoleClient).mockReturnValue(createSupabaseFake({
+      tables: { takeoff_launch_requests: () => ({ data: { manifest: perPlan }, error: null }) },
+      rpc: { takeoff_launch_request_can_start: () => ({ data: false, error: null }),
+        takeoff_running_analysis_outside_request: () => ({ data: null, error: null }) } }).client as never);
+    const analysis = (id: string, key: string, requestId = REQUEST) => ({ id, status: "completed", estimate_version_id: null,
+      plan_set_id: PLAN_SET, launch_request_id: requestId, launch_unit_key: `plan:${key}`, source_file_name: null, source_file_path: null,
+      processing_strategy: "sync", provider_batch_state: null, error_code: null, created_at: "2026-11-21T08:05:00Z",
+      completed_at: "2026-11-21T08:30:00Z", analysis_finished_at: "2026-11-21T08:30:00Z" });
+    // An older request's analysis of the same plan, the affaire's latest: it never borrows this request's plan's name.
+    const older = analysis("bbbbbbbb-0000-4000-8000-000000000075", plan, "bbbbbbbb-0000-4000-8000-000000000031");
+    const jobs = (query: FakeQuery) => filterValue(query, "launch_request_id") === REQUEST
+      ? [analysis("bbbbbbbb-0000-4000-8000-000000000073", plan), analysis("bbbbbbbb-0000-4000-8000-000000000074", hidden)] : [older];
+    const data = await read({ readable: [plan] }, jobs);
+    expect(data.request?.jobs.map((job) => job.name)).toEqual(["Plan RDC.pdf", null]);
+    expect(data.latestJob).toMatchObject({ id: older.id, name: null });
+    expect(data.latestReview).toMatchObject({ id: older.id, name: null });
   });
 
   it("counts nothing as running once every analysis outside a request ended", async () => {

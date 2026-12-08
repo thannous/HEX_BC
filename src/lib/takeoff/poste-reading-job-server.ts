@@ -7,6 +7,7 @@ import { readSealedItemListItems } from "@/lib/takeoff/item-list-server";
 import type { TakeoffJobProcessingRow } from "@/lib/takeoff/job-lifecycle";
 import type { TakeoffChunkingRuntimeConfig } from "@/lib/takeoff/chunking";
 import { TAKEOFF_PAID_CALL_ESTIMATE_TOKENS } from "@/lib/takeoff/launch-call-ledger";
+import { sayTakeoffReason } from "@/lib/takeoff/launch-reason-copy";
 import { describeTakeoffLaunchReason, readTakeoffLaunchUnit, type AnyTakeoffLaunchManifest } from "@/lib/takeoff/launch-request";
 import { usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
 import { planPosteBatches } from "@/lib/takeoff/poste-exchange";
@@ -110,8 +111,7 @@ function assertReadingWithinBounds(job: TakeoffJobProcessingRow, input: { manife
   throw new TakeoffError({ status: 422, retryable: false, jobId: job.id, level: TAKEOFF_LEVEL_C,
     code: tooLarge ? TakeoffErrorCode.TAKEOFF_FILE_TOO_LARGE : TakeoffErrorCode.TAKEOFF_LEVEL_C_BUDGET_EXCEEDED,
     message: tooLarge ? describeTakeoffLaunchReason("PLAN_SET_TOO_LARGE", bounds.pieces, bounds)
-      : `${describePosteReadingBounds({ ...bounds, ok: true })} Le budget qui reste à cette analyse ne permet plus ses appels : `
-        + "relancez-la depuis les options du métré.",
+      : sayTakeoffReason("readingBudgetLeft", { bounds: describePosteReadingBounds({ ...bounds, ok: true }) }),
     details: { reading_calls: bounds.readingCalls, calls: bounds.calls, tokens: bounds.tokens, budget_tokens: bounds.requestBudgetTokens,
       exceeded } });
 }

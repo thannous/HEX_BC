@@ -92,6 +92,14 @@ it("summarizes received pieces by category without listing the filenames", () =>
   ]);
 });
 
+it("explains the scope and the assumptions in their own sections", () => {
+  renderCard();
+  const scope = within(screen.getByRole("region", { name: "Périmètre du brief" }));
+  const assumptions = within(screen.getByRole("region", { name: "Hypothèses" }));
+  expect(scope.getByText("Ce que les pièces permettent d’identifier, par exemple les zones, les niveaux ou les lots.")).toBeVisible();
+  expect(assumptions.getByText("Ce qu’on retient provisoirement pour chiffrer, en attendant confirmation.")).toBeVisible();
+});
+
 it("requires all four reviews and disables confirmation again when one is withdrawn", async () => {
   const user = renderCard();
   const confirm = screen.getByRole("button", { name: "Confirmer le brief" });

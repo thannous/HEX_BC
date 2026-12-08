@@ -29,7 +29,10 @@ function measure(root: HTMLElement): WorkspaceInsets {
     for (const part of slot.children) {
       const rect = part.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) continue;
-      if (name.startsWith("top")) insets.top = Math.max(insets.top, rect.bottom - box.top + GAP);
+      // A rail (from 64rem) is a bar along its side, whatever else the frame holds.
+      if (name === "rail-start") insets.left = Math.max(insets.left, rect.right - box.left + GAP);
+      else if (name === "rail-end") insets.right = Math.max(insets.right, box.right - rect.left + GAP);
+      else if (name.startsWith("top")) insets.top = Math.max(insets.top, rect.bottom - box.top + GAP);
       else if (name === "bottom" || !column) insets.bottom = Math.max(insets.bottom, box.bottom - rect.top + GAP);
       else if (name === "start") insets.left = Math.max(insets.left, rect.right - box.left + GAP);
       else if (name === "end") insets.right = Math.max(insets.right, box.right - rect.left + GAP);
@@ -39,8 +42,8 @@ function measure(root: HTMLElement): WorkspaceInsets {
 }
 
 /**
- * The part of a workspace's canvas its floating parts leave free (the tabs and strip at the top, the side panels, the
- * toolbar, the bottom sheets under 64rem), followed as panels open, close, appear or go: a drawing fitted there is
+ * The part of a workspace's canvas its floating parts leave free (the tabs and strip at the top, the rails and the side
+ * panels, the toolbar, the bottom sheets under 64rem), followed as panels open, close, appear or go: a drawing fitted there is
  * never under a panel. The returned ref goes on an element of the canvas; the workspace around it is measured, and a
  * workspace mounted again is measured again.
  */
@@ -65,8 +68,10 @@ export function useWorkspaceFreeArea(): [(node: HTMLElement | null) => (() => vo
       parts.disconnect();
       sizes.observe(root);
       const slots = root.querySelectorAll<HTMLElement>("[data-workspace-slot]");
-      // The slots' parents (the overlay, the top row) gain or lose a slot as its content comes and goes.
-      for (const parent of new Set([root.lastElementChild, ...[...slots].map((slot) => slot.parentElement)])) {
+      // The slots' parents (the overlay, the top row, the frame that holds the rails) gain or lose a slot as its content
+      // comes and goes.
+      for (const parent of new Set([root.lastElementChild, root.querySelector("[data-workspace-overlay]"),
+        ...[...slots].map((slot) => slot.parentElement)])) {
         if (parent) parts.observe(parent, { childList: true });
       }
       for (const slot of slots) {

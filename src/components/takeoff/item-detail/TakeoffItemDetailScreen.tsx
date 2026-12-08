@@ -11,6 +11,7 @@ import { PLAN_REVIEW_RESUME_ITEM, rememberPlanReviewProgress } from "@/lib/takeo
 import { itemTableAddressParams, withItemTableParams } from "@/lib/takeoff/item-table-query";
 import { ItemQuantityChoiceButtons } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { TakeoffItemDetail, type ItemDetailGestureRequest, type ItemDetailShown } from "@/components/takeoff/item-detail/TakeoffItemDetail";
@@ -18,6 +19,7 @@ import { forgetItemDetailOpener, readItemDetailOpener, rememberItemDetailOpener 
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
 import { AcceptMeasuredDialog, SetAsideDialog } from "@/components/takeoff/item-table/ItemTableGestureDialogs";
 import { isTakeoffReadRefusal } from "@/components/takeoff/useTakeoffRequestActivity";
+import type { BreadcrumbItem } from "@/components/layout/breadcrumbs";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,6 +45,12 @@ import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
 import { parseEnteredQuantity } from "@/lib/takeoff/quantity-entry";
 import { EntryDialog } from "@/components/takeoff/item-table/EntryDialog";
 import { TAKEOFF_ITEM_UNIT_MAX_LENGTH } from "@/lib/takeoff/types";
+import type { BimSurveyEntry } from "./BimSurveyImport";
+
+const BimSurveyImport = dynamic(
+  () => import("./BimSurveyImport").then(module => module.BimSurveyImport),
+  { loading: () => <p role="status">Chargement…</p> },
+);
 
 /**
  * The detail of an item opened from the table of items, on the affaire's takeoff page: its address is the page's, its
@@ -76,6 +84,8 @@ type Pending = {
   agent?: number;
   /** The member's own hand measures retained: the entry starts with their unit, plan, « Calcul documenté » and note. */
   measure?: { unit: string; note: string; planKey: string };
+  surveyNote?: string;
+  surveyOnly?: boolean;
   /**
    * Opened by another part of the page, at a moment the member did not choose: the dialog gives the keyboard to its
    * title, never to a field or a button, so that a key meant for the chatbox confirms nothing.
@@ -126,21 +136,28 @@ function resultNotice(result: ItemReviewResult, done: string): Notice {
 }
 
 /** The value of an entry typed for the item shown: a quantity and its unit, the item's expected unit by default. */
-function EntryValueDialog({ line, initial, initialUnit, origin, dpgf, proposedBy, focusTitle, inline, onClose, onConfirm }: {
+function EntryValueDialog({ projectId, line, initial, initialUnit, origin, dpgf, proposedBy, focusTitle, inline, surveyOnly = false,
+  onClose, onConfirm, onImport }: {
+  projectId: string;
   line: ItemDetailLine; initial: string; dpgf?: ItemDpgfProposal; proposedBy?: string; focusTitle: boolean; onClose: () => void;
   inline?: boolean;
+  surveyOnly?: boolean;
   /** The unit the field starts with, when not the item's expected one. */
   initialUnit?: string;
   /** Where the starting quantity comes from, in the member's words (« Total des tracés à la main sur ce plan »). */
   origin?: string;
   onConfirm: (value: { quantity: number; unit: string }) => void;
+  onImport: (entry: BimSurveyEntry) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   const unitInput = useRef<HTMLInputElement>(null);
   const quantityId = useId();
   const unitId = useId();
+  const titleId = useId();
   const [quantity, setQuantity] = useState(initial);
   const [unit, setUnit] = useState(initialUnit ?? line.expectedUnit ?? "");
+  const [importing, setImporting] = useState(surveyOnly);
+  const [joining, setJoining] = useState(false);
   const value = parseEnteredQuantity(quantity);
   const complete = value !== null && unit.trim() !== "";
   const confirm = () => { if (complete) onConfirm({ quantity: value!, unit: unit.trim() }); };
@@ -163,6 +180,18 @@ function EntryValueDialog({ line, initial, initialUnit, origin, dpgf, proposedBy
       </form>
     );
   }
+  if (importing) return (
+    <Dialog open onOpenChange={open => { if (!open && !joining) onClose(); }}>
+      <DialogContent size="xl" showCloseButton={!joining}>
+        <DialogHeader>
+          <DialogTitle id={titleId}>Importer un relevé BIM</DialogTitle>
+          <DialogDescription>Choisissez les lignes à joindre au dossier pour ce poste. Vous confirmerez ensuite la quantité.</DialogDescription>
+        </DialogHeader>
+        <BimSurveyImport projectId={projectId} expectedUnit={line.expectedUnit} titleId={titleId}
+          surveyOnly={surveyOnly} onBack={surveyOnly ? onClose : () => setImporting(false)} onBusyChange={setJoining} onImport={onImport} />
+      </DialogContent>
+    </Dialog>
+  );
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent size="sm" initialFocus={focusTitle ? title : undefined}>
@@ -192,6 +221,7 @@ function EntryValueDialog({ line, initial, initialUnit, origin, dpgf, proposedBy
           {unitField}
         </div>
         <DialogFooter>
+          {!dpgf && <Button type="button" variant="outline" onClick={() => setImporting(true)}>Importer un relevé BIM</Button>}
           <DialogClose render={<Button variant="outline" />}>Annuler</DialogClose>
           <Button disabled={!complete} onClick={confirm}>Continuer</Button>
         </DialogFooter>
@@ -207,6 +237,8 @@ type Props = {
   analysis?: AnalysisReview;
   reviewNavigation?: { selectionKey: string; returnHref: string; resumeItemId: string | null } | null;
   sentCountProofKey?: string | null;
+  /** Where the page stands, shown at the start of the workspace's top row. */
+  trail?: BreadcrumbItem[];
 };
 
 export function TakeoffItemDetailScreen(props: Props) {
@@ -214,12 +246,14 @@ export function TakeoffItemDetailScreen(props: Props) {
   if (!analysis) return <TakeoffItemDetailContent {...props} />;
   return (
     <AnalysisReviewFindings projectId={projectId} viewerKey={viewerKey} jobId={analysis.jobId} planKey={analysis.planKey}>
-      {(findings) => <TakeoffItemDetailContent {...props} reviewFindings={findings} />}
+      {(findings, count) => <TakeoffItemDetailContent {...props} reviewFindings={findings} reviewFindingsCount={count} />}
     </AnalysisReviewFindings>
   );
 }
 
-function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNavigation, reviewFindings, sentCountProofKey }: Props & { reviewFindings?: ReactNode }) {
+function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNavigation, reviewFindings, reviewFindingsCount, sentCountProofKey, trail }: Props & {
+  reviewFindings?: ReactNode; reviewFindingsCount?: number;
+}) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const initialItemId = analysis?.initial.page.lines[0]?.itemId;
@@ -290,7 +324,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
   const begin = useCompletions({ screen: screenKey, item: shown?.key ?? null });
   // The confirmation open now: the one asked on what is shown, by this member, in this scope, for a gesture still offered.
   const active = useMemo(() => (pending && shown && pending.key === shown.key && pending.viewerKey === viewerKey
-    && pending.scopeKey === scopeKey && shown.offered.includes(pending.gesture)
+    && pending.scopeKey === scopeKey && (pending.surveyOnly ? shown.unmeasuredSurvey : shown.offered.includes(pending.gesture))
     && (!pending.dpgf || sameItemDpgfProposal(pending.dpgf, itemDpgfProposal(shown.line))) ? { ...pending, line: shown.line } : null),
   [pending, shown, viewerKey, scopeKey]);
   useEffect(() => {
@@ -369,7 +403,8 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
   const onGesture = (request: ItemDetailGestureRequest) => {
     setNotice(null);
     // Asked on what is shown now, and offered on it: otherwise nothing is opened nor sent.
-    if (!shown || request.key !== shown.key || !shown.offered.includes(request.gesture)) return;
+    if (!shown || request.key !== shown.key
+      || !(request.surveyOnly ? request.gesture === "enter_quantity" && shown.unmeasuredSurvey : shown.offered.includes(request.gesture))) return;
     if (request.gesture === "accept_measured" && request.quantityChoice && shown.line.quantityOptions) {
       void runCommand({ ...base(shown.line, newIntent()), gesture: "accept_measured", quantity_choice: request.quantityChoice }, "accepté", null);
       return;
@@ -399,7 +434,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       reason: request.gesture === "set_aside" ? setAsideInitialReason(request.prefill?.reason) : null,
       ...(agentQuantity === null ? {} : { agent: agentQuantity }),
       ...(measure ? { measure: { unit: measure.unit, note: measure.note, planKey: measure.planKey } } : {}),
-      byTools: request.prefill !== undefined });
+      byTools: request.prefill !== undefined, surveyOnly: request.surveyOnly });
   };
 
   if (refusal) {
@@ -455,6 +490,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
         onRefused={error => completion.ownScreen() && withdrawOnRefusal(error)}
         onClose={closeEntry} values={[{ line: entry.line, ...entry.value }]}
         preferWholeEntry={entry.preferWholeEntry}
+        surveyNote={entry.surveyNote} surveyOnly={entry.surveyOnly}
         initial={entry.measure ? { planKey: entry.measure.planKey, category: "documented_calculation", note: entry.measure.note } : undefined}
         dpgf={entry.dpgf} proposedBy={agentQuantityMention(entry.line, entry.agent, entry.dpgf, entry.value)}
         onFinished={(result, batch, error) => {
@@ -463,7 +499,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
           closeEntry();
           if (isRightRefusal(error) && withdrawOnRefusal(error)) return;
           if (completion.current()) {
-            const message = isTakeoffApiError(error) && error.code === "TAKEOFF_DPGF_REFERENCE_CHANGED" ? error.message
+            const message = isTakeoffApiError(error) && ["TAKEOFF_DPGF_REFERENCE_CHANGED", "TAKEOFF_BIM_SURVEY_PROOF_REQUIRED"].includes(error.code ?? "") ? error.message
               : itemReviewStaleLines(error) ? "Le poste a changé. Vérifiez la saisie après relecture."
               : "La saisie n’a pas été confirmée. Vérifiez le poste après relecture.";
             setNotice(error || uncertain ? { tone: "danger", text: message } : resultNotice(result, "saisi"));
@@ -471,11 +507,15 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
           refreshItem(entry.line.itemId, uncertain);
         }} />
     ) : (
-      <EntryValueDialog key={entry.intentKey} line={entry.line} initial={entry.initial} dpgf={entry.dpgf} focusTitle={entry.byTools}
+      <EntryValueDialog key={entry.intentKey} projectId={projectId} line={entry.line} initial={entry.initial} dpgf={entry.dpgf} focusTitle={entry.byTools}
         initialUnit={entry.measure?.unit} origin={entry.measure ? "Total des tracés à la main de ce poste sur ce plan." : undefined}
-        inline={entry.inline} onClose={closeEntry} proposedBy={agentQuantityMention(entry.line, entry.agent, entry.dpgf)}
+        inline={entry.inline} surveyOnly={entry.surveyOnly} onClose={closeEntry} proposedBy={agentQuantityMention(entry.line, entry.agent, entry.dpgf)}
         onConfirm={(value) => setPending(current => current?.intentKey === entry.intentKey ? { ...current, value,
-          dpgf: entry.dpgf?.quantity === value.quantity && entry.dpgf.unit === value.unit ? entry.dpgf : undefined } : current)} />
+          dpgf: entry.dpgf?.quantity === value.quantity && entry.dpgf.unit === value.unit ? entry.dpgf : undefined } : current)}
+        onImport={({ quantity, unit, note }) => setPending(current => current?.intentKey === entry.intentKey ? {
+          ...current, value: { quantity, unit }, surveyNote: note, dpgf: undefined, agent: undefined, measure: undefined,
+          preferWholeEntry: scope.kind === "affaire",
+        } : current)} />
     );
   }
 
@@ -485,12 +525,12 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
       {/* A move inside replaces the address natively (history.replaceState), which the router's search parameters follow:
           no navigation, no server render per arrow. */}
       <TakeoffItemDetail viewerKey={viewerKey} projectId={projectId} address={detail.address} reader={reader} tableQuery={query} onBack={back}
-        backLabel={backLabel} onReviewItemShown={reviewNavigation ? rememberReviewItem : undefined}
+        backLabel={backLabel} trail={trail} onReviewItemShown={reviewNavigation ? rememberReviewItem : undefined}
         onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
         confirming={pending !== null || saving > 0} decisionNotice={notice}
         inlineEntry={active?.inline ? { key: active.key, panel: entryPanel } : undefined}
         onScopeApplied={(done) => setNotice({ tone: "success", text: done })}
-        analysis={analysis} hrefForAddress={analysis ? reviewHref : undefined} reviewFindings={reviewFindings}
+        analysis={analysis} hrefForAddress={analysis ? reviewHref : undefined} reviewFindings={reviewFindings} reviewFindingsCount={reviewFindingsCount}
         openNonFound={openNonFound}
         reviewAction={analysis ? <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}
           projectId={projectId} viewerKey={viewerKey} onRefused={withdrawOnRefusal} /> : undefined} />

@@ -360,10 +360,10 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
 });
 
 // Fifth review of the frame: the workshop mounts its viewer again for each sheet it shows. Under 64rem the new frame kept
-// open the sheet last in the tree (« Poste »), not the one the member was working in: a post picked from « Postes »
+// open the sheet last in the tree (« Poste sélectionné »), not the one the member was working in: a post picked from « Liste des postes »
 // folded the list it was picked from, and the keyboard was left on the page. Sixth review: « Réseaux » and « Réglages et
 // preuves » mount only once the reading has answered; a trace's settings, taken for a use as they arrived, folded
-// « Postes » again and took the keyboard to its heading; and every later mount for the same post took the keyboard back.
+// « Liste des postes » again and took the keyboard to its heading; and every later mount for the same post took the keyboard back.
 describe("TakeoffVectorViewer in the workshop, mounted again for the sheet picked", () => {
   const post = (index: number) => ({ itemId: itemOf(index), label: `Poste fictif ${index}`, expectedUnit: "ml", reference: null, observed: null,
     readings: [{ planKey: "plan-fictif", answer: { answerId: `6666666${index}-6666-4666-8666-666666666666`, revision: "r1", observations: [{ page: 1 }] } }],
@@ -390,17 +390,17 @@ describe("TakeoffVectorViewer in the workshop, mounted again for the sheet picke
     </section>;
   }
 
-  it("keeps « Postes » open with the keyboard on the post picked, over « Poste » and a trace's settings used before", async () => {
+  it("keeps « Liste des postes » open with the keyboard on the post picked, over « Poste sélectionné » and a trace's settings used before", async () => {
     frameWidth = 820;
     stubReading([page(1, 1)]);
     const { rerender } = render(<Atelier visit={1} />);
     await settle();
     const toggle = (name: string) => screen.getByRole("button", { name });
-    fireEvent.click(toggle("Poste"));
+    fireEvent.click(toggle("Poste sélectionné"));
     fireEvent.click(screen.getByRole("button", { name: "Suivre une conduite" }));
-    fireEvent.click(toggle("Postes"));
+    fireEvent.click(toggle("Liste des postes"));
     await settle();
-    expect(toggle("Poste")).toHaveAttribute("aria-expanded", "false");
+    expect(toggle("Poste sélectionné")).toHaveAttribute("aria-expanded", "false");
     expect(toggle("Réglages et preuves")).toHaveAttribute("aria-expanded", "false");
     const list = () => screen.getByRole("table", { name: "Postes affichés dans l’atelier" });
     within(list()).getByRole("button", { name: "Poste fictif 2" }).focus();
@@ -408,8 +408,8 @@ describe("TakeoffVectorViewer in the workshop, mounted again for the sheet picke
     // The reading answers after the frame is mounted: the settings and the networks come then.
     await settle();
     expect(toggle("Réglages et preuves")).toBeInTheDocument();
-    expect(toggle("Postes")).toHaveAttribute("aria-expanded", "true");
-    expect(toggle("Poste")).toHaveAttribute("aria-expanded", "false");
+    expect(toggle("Liste des postes")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Poste sélectionné")).toHaveAttribute("aria-expanded", "false");
     expect(toggle("Réglages et preuves")).toHaveAttribute("aria-expanded", "false");
     expect(list()).toContainElement(document.activeElement as HTMLElement);
     expect(document.activeElement).toHaveTextContent("Poste fictif 2");
@@ -419,6 +419,169 @@ describe("TakeoffVectorViewer in the workshop, mounted again for the sheet picke
     rerender(<Atelier visit={2} />);
     await settle();
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("TakeoffVectorViewer in the workshop: direct room tool and grouped finish_tag summary", () => {
+  it("opens settings and starts room find mode from AtelierPlanToolbar, disables pointer tools, restores focus on Escape, and reports grouped m² without auto-saving", async () => {
+    const surfaceGeometry = (areaM2: number, polygonM: number[]) => ({
+      schema_version: 1,
+      kind: "surface",
+      network: null,
+      material: null,
+      dn: null,
+      zone: null,
+      level: null,
+      groups: ["proposal:piece"],
+      segments_m: [],
+      polygon_m: polygonM,
+      length_m: null,
+      area_m2: areaM2,
+      transform: null,
+    });
+    const surfacePage = {
+      ...page(1, 1),
+      surface_sheet: { name: "A9.1-sols.pdf", index: "B", retained: true, can_edit: true, scale_usable: true },
+      items: [
+        {
+          takeoff_item_id: itemOf(1),
+          geometry: surfaceGeometry(12.5, [0, 0, 5, 0, 5, 2.5, 0, 2.5]),
+          dxf_label: "Bureau 101",
+          finish_tag: "LVT-1",
+          can_deduct_surface: true,
+          surface_scale_usable: true,
+        },
+        {
+          takeoff_item_id: itemOf(2),
+          geometry: surfaceGeometry(16, [5, 0, 9, 0, 9, 4, 5, 4]),
+          dxf_label: "Bureau 102",
+          finish_tag: "LVT-1",
+          can_deduct_surface: true,
+          surface_scale_usable: true,
+        },
+      ],
+    };
+    stubReading([surfacePage]);
+
+    const onReport = vi.fn();
+    function RoomWorkshop() {
+      const root = useRef<HTMLElement>(null);
+      const { panels: livePanels } = useAtelierPanels("wide");
+      return (
+        <section ref={root}>
+          <TakeoffVectorViewer
+            jobId={JOB}
+            planSetId={null}
+            workshop={{ root, panels: livePanels, postLabel: "Sol souple PVC", posts: <p>Les postes</p> }}
+            roomReportTarget={{
+              posteLabel: "Sol souple PVC",
+              unit: "m²",
+              canReport: true,
+              onReport,
+            }}
+          />
+        </section>
+      );
+    }
+
+    render(<RoomWorkshop />);
+    await settle();
+
+    const settingsToggle = screen.getByRole("button", { name: "Réglages et preuves" });
+    expect(settingsToggle).toHaveAttribute("aria-expanded", "false");
+
+    const roomButton = screen.getByRole("button", { name: "Mesurer une pièce" });
+    expect(roomButton).toBeEnabled();
+    expect(roomButton).toHaveAttribute("aria-pressed", "false");
+
+    // Start room capture directly from the toolbar
+    fireEvent.click(roomButton);
+    await settle();
+
+    expect(settingsToggle).toHaveAttribute("aria-expanded", "true");
+    expect(roomButton).toHaveAttribute("aria-disabled", "true");
+    expect(roomButton).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Sélectionner" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Panoramique" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText(/Cliquez à l’intérieur de la pièce/i)).toBeVisible();
+
+    // Escape cancels room capture and returns focus to the toolbar button
+    fireEvent.keyDown(screen.getByRole("region", { name: "Lecture vectorielle du plan" }), { key: "Escape" });
+    await settle();
+    expect(roomButton).not.toHaveAttribute("aria-disabled", "true");
+    expect(roomButton).toHaveAttribute("aria-pressed", "false");
+    expect(document.activeElement).toBe(roomButton);
+
+    // Grouped summary is shown in settings and prefills the displayed poste via onReport
+    const summaryRegion = screen.getByRole("region", { name: "Synthèse des pièces par finition" });
+    expect(summaryRegion).toHaveTextContent("LVT-1");
+    expect(summaryRegion).toHaveTextContent("28,5 m²");
+    fireEvent.click(within(summaryRegion).getByRole("button", { name: "Reporter dans le poste" }));
+    expect(onReport).toHaveBeenCalledTimes(1);
+    expect(onReport).toHaveBeenCalledWith({
+      groupLabel: "LVT-1",
+      areaM2: 28.5,
+      roomCount: 2,
+      proof: expect.stringContaining("Repère LVT-1 (2 pièces · 28,5 m²)"),
+    });
+  });
+});
+
+// The shortcut of the poste's screen opens the workshop with « Mesurer une pièce » asked for: armed once, when the sheet
+// allows it; dropped, without an error, where it cannot.
+describe("TakeoffVectorViewer in the workshop: a room measure asked for on arrival", () => {
+  const sheet = (state: { retained?: boolean; can_edit?: boolean } = {}) =>
+    ({ name: "A9.1-sols.pdf", index: "B", retained: true, can_edit: true, scale_usable: true, ...state });
+
+  function AskedWorkshop({ onSettled }: { onSettled: () => void }) {
+    const root = useRef<HTMLElement>(null);
+    const { panels: livePanels } = useAtelierPanels("wide");
+    // The screen ends the ask when the viewer has settled it, as the workshop does.
+    const [asked, setAsked] = useState(true);
+    return (
+      <section ref={root}>
+        <TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={{ root, panels: livePanels, postLabel: "Sol souple PVC", posts: <p>Les postes</p> }}
+          roomAsked={asked} onRoomAskSettled={() => { onSettled(); setAsked(false); }} />
+      </section>
+    );
+  }
+
+  it("arms the tool once the plan is drawn, and never again after the member leaves it", async () => {
+    stubReading([{ ...page(1, 1), surface_sheet: sheet() }]);
+    const onSettled = vi.fn();
+    render(<AskedWorkshop onSettled={onSettled} />);
+    await settle();
+    const room = screen.getByRole("button", { name: "Mesurer une pièce" });
+    expect(room).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Réglages et preuves" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/Cliquez à l’intérieur de la pièce/i)).toBeVisible();
+    expect(onSettled).toHaveBeenCalledTimes(1);
+    // Left by the member: the ask is spent, the tool stays off.
+    fireEvent.keyDown(screen.getByRole("region", { name: "Lecture vectorielle du plan" }), { key: "Escape" });
+    await settle();
+    expect(room).toHaveAttribute("aria-pressed", "false");
+    expect(onSettled).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens as it does without the ask where the sheet takes no room: no surface sheet, or a sheet read only", async () => {
+    stubReading([page(1, 1)]);
+    const onSettled = vi.fn();
+    render(<AskedWorkshop onSettled={onSettled} />);
+    await settle();
+    expect(screen.queryByRole("button", { name: "Mesurer une pièce" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(onSettled).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    stubReading([{ ...page(1, 1), surface_sheet: sheet({ can_edit: false }) }]);
+    const readOnly = vi.fn();
+    render(<AskedWorkshop onSettled={readOnly} />);
+    await settle();
+    const room = screen.getByRole("button", { name: "Mesurer une pièce" });
+    expect(room).toHaveAttribute("aria-pressed", "false");
+    expect(room).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByText(/Cliquez à l’intérieur de la pièce/i)).toBeNull();
+    expect(readOnly).toHaveBeenCalledTimes(1);
   });
 });
 

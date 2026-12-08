@@ -16,6 +16,9 @@ function slotBox(root: Element | null, name: string): DOMRect | null {
   const slot = root?.querySelector<HTMLElement>(`[${SLOT}="${name}"]`);
   // An empty slot covers nothing, nor one « Plan seul » hides.
   if (!slot || slot.childElementCount === 0) return null;
+  // In a frame that shows rails, a column whose windows are all closed covers nothing either (a closed window leaves no
+  // trace). Without rails the rule is not asked: a hidden child says nothing of its slot there.
+  if (root?.querySelector("[data-workspace-rails]") && [...slot.children].every((part) => (part as HTMLElement).hidden)) return null;
   const box = slot.getBoundingClientRect();
   return box.width > 0 && box.height > 0 ? box : null;
 }
@@ -38,8 +41,8 @@ function insetPixels(root: Element | null): number {
 
 /**
  * The part of a Workspace's canvas that no floating part covers, in the coordinates of `element` (an element that
- * fills the canvas): under the top row, above the toolbar, between the side columns, and above the bottom sheets of
- * a workspace narrower than 64rem. The note is left out where it is a short line over the document; under its
+ * fills the canvas): under the top row, above the toolbar, between the rails and the side columns, and above the bottom
+ * sheets of a workspace narrower than 64rem. The note is left out where it is a short line over the document; under its
  * sheets, where it spans the width and stacks, the area starts below it, so the plan is not laid under it.
  */
 export function workspaceFreeArea(element: HTMLElement): WorkspaceArea {
@@ -56,6 +59,11 @@ export function workspaceFreeArea(element: HTMLElement): WorkspaceArea {
   }
   const toolbar = toolbarTop(root);
   if (toolbar !== null) bottom = Math.min(bottom, toolbar - inset);
+  // The rails, from 64rem: a bar along each side, outside the columns.
+  const startRail = slotBox(root, "rail-start");
+  if (startRail) left = Math.max(left, startRail.right + inset);
+  const endRail = slotBox(root, "rail-end");
+  if (endRail) right = Math.min(right, endRail.left - inset);
   // Columns or bottom sheets: the frame says which. Where a box sits says nothing: a sheet at its cap starts above the
   // canvas's middle on a tablet held upright.
   const narrow = root?.hasAttribute(WORKSPACE_NARROW_ATTRIBUTE) ?? false;

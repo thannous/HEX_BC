@@ -16,6 +16,7 @@ const surfaceZoneSchema = z.object({
 
 const revision = z.number().int().min(0).max(2_147_483_647);
 const target = { item_id: z.uuid(), page_id: z.uuid() };
+export const surfaceDeductionTargetSchema = z.strictObject(target);
 const mutation = { ...target, revision, intent: z.uuid() };
 export const surfaceDeductionCommandSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("propose"), ...target, point: surfacePointSchema }).strict(),

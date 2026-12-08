@@ -23,15 +23,7 @@ export default async function AffaireMaterialRequestPage({ params }: Props) {
         affaireName={project.name}
         canEditCatalogue={project.canEditCatalogue}
         canCreateSupplyType={project.canCreateSupplyType}
-        pageHeader={{
-          breadcrumbs: [
-            { label: "Affaires", href: "/dashboard/affaires" },
-            { label: project.name, href: `/dashboard/affaires/${projectId}` },
-            { label: "Achats", href: listHref },
-            { label: "Demande" },
-          ],
-          back: { href: listHref, label: "Retour aux achats" },
-        }}
+        pageHeader={{ projectId, projectName: project.name, listHref }}
       />
     </div>
   );

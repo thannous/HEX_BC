@@ -34,10 +34,10 @@ describe("launch request reasons", () => {
 // that tells the member to resume names neither. The reasons about ChatGPT itself keep naming the plan.
 describe("what a launch request's reason tells the member to do", () => {
   it.each([
-    ["MANDATE_REQUIRED", "Métré non démarré — la confirmation du dossier n’a engagé aucun forfait ChatGPT. Un métreur peut le prendre en charge."],
-    ["LOCAL_RUNTIME_REQUIRED", "Métré non démarré — ouvrez MergeOne sur le Mac connecté, puis reprenez la demande."],
-    ["EVALUATION_FAILED", "Métré non démarré — la vérification du dossier a échoué plusieurs fois. Reprenez la demande pour réessayer."],
-    ["PAYER_NOT_ELIGIBLE", "Métré non démarré — la personne qui devait payer ne peut plus lancer de métré sur cette affaire. Un métreur peut le prendre en charge."],
+    ["MANDATE_REQUIRED", "La confirmation du dossier n’a engagé aucun forfait ChatGPT. Un métreur peut le prendre en charge."],
+    ["LOCAL_RUNTIME_REQUIRED", "Ouvrez MergeOne sur le Mac connecté, puis reprenez la demande."],
+    ["EVALUATION_FAILED", "La vérification du dossier a échoué plusieurs fois. Reprenez la demande pour réessayer."],
+    ["PAYER_NOT_ELIGIBLE", "La personne qui devait payer ne peut plus lancer de métré sur cette affaire. Un métreur peut le prendre en charge."],
   ] as const)("names no payment source for %s", (reason, message) => {
     expect(describeTakeoffLaunchReason(reason)).toBe(message);
     expect(message).not.toMatch(/votre forfait|avec le sien/);
@@ -49,8 +49,8 @@ describe("what a launch request's reason tells the member to do", () => {
 
   // Beside a gesture that reads « Reprendre avec ma clé API », the same reason does not tell the member to resume with a plan.
   it.each([
-    ["CHATGPT_NOT_CONNECTED", "Métré non démarré — forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie."],
-    ["CHATGPT_SELECTION_CHANGED", "Métré non démarré — le compte, le modèle ou l’effort ChatGPT a changé depuis la confirmation. "
+    ["CHATGPT_NOT_CONNECTED", "Forfait ChatGPT non connecté. Reprenez la demande avec la source IA choisie."],
+    ["CHATGPT_SELECTION_CHANGED", "Le compte, le modèle ou l’effort ChatGPT a changé depuis la confirmation. "
       + "Reprenez la demande pour confirmer les réglages affichés."],
   ] as const)("tells a member who chose their key to resume %s without naming a plan to resume with", (reason, message) => {
     expect(describeTakeoffLaunchReasonWithKey(reason)).toBe(message);

@@ -61,14 +61,17 @@ const enabled = process.env.MERGEONE_TEST_ANALYSIS_PROGRESS_PARITY === "1";
  * (logged, not bounded: it follows from the two bounds).
  */
 const COSTS = {
-  /** The first response on a first visit, « Dossier » (the approval projection writes). Before #812, at 317a377fe: 72. */
-  firstVisit: 60,
-  /** The same response on a later visit. Before #812, at 317a377fe: 70. */
-  laterVisit: 58,
-  /** An expert's later visit (the margin card in the first response), then « Chiffrage » opened. Before #812: 70. */
-  expert: 67,
-  /** The same, on an affaire whose accepted version is not the current one. Before #812, at 317a377fe: 70. */
-  expertAcceptedVersion: 68,
+  /** The first response on a first visit, « Dossier » (the approval projection writes), + the overview's item-decisions
+   *  count, #1063 (the page opens on the overview of an affaire whose reading ended). Before #812, at 317a377fe: 72. */
+  firstVisit: 61,
+  /** The same response on a later visit, + the overview's item-decisions count, #1063. Before #812, at 317a377fe: 70. */
+  laterVisit: 59,
+  /** An expert's later visit (the margin card in the first response), then « Chiffrage » opened, + the overview's
+   *  item-decisions count, #1063. Before #812: 70. */
+  expert: 68,
+  /** The same, on an affaire whose accepted version is not the current one, + the overview's item-decisions count,
+   *  #1063. Before #812, at 317a377fe: 70. */
+  expertAcceptedVersion: 69,
   /** An expert director on the engineer's affaire, then « Chiffrage » opened. Before #812, at 317a377fe: 62. */
   expertDirector: 60,
 } as const;

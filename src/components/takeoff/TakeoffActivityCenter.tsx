@@ -40,6 +40,7 @@ import { TAKEOFF_ACTIVITY_FILTER_KEYS } from "@/lib/takeoff/plan-review-navigati
 import TakeoffJobsTable from "./TakeoffJobsTable";
 import { FOCUS_TARGET } from "./TakeoffAnalysisOverview";
 import { TakeoffRequestActivity } from "./TakeoffRequestActivity";
+import { TakeoffReasonText } from "./TakeoffReasonText";
 import { useTakeoffRequestHistory } from "./TakeoffRequestActivityHistory";
 import {
   shownTakeoffReading, takeoffHistoryReadings, takeoffReadingReviewHref, takeoffReadings,
@@ -668,7 +669,7 @@ function TakeoffActivityCenterView({
             ) : nextStep && !stepPending ? (
               <JourneyNext
                 title={nextStep.title}
-                description={nextStep.description}
+                description={<TakeoffReasonText message={nextStep.description} />}
                 action={reviewIsNext ? (
                   <p className="text-sm text-muted-foreground">La revue s’ouvre depuis la lecture ci-dessous.</p>
                 ) : renderNextAction(nextStep.action)}

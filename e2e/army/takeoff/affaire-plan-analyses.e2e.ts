@@ -538,7 +538,10 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   const planTracking = screen.getByRole("region", "Analyse des plans", { exact: true });
   const reviewPlan = planTracking.getByRole("link", `Revoir ${plan.name}`, { exact: true });
   await reviewPlan.click();
-  const postes = screen.getByRole("listbox", "Postes", { exact: true });
+  // From 64rem the review opens on its « Poste sélectionné » window alone: the list is a window of the rail at the right.
+  const postesWindow = screen.getByRole("button", "Liste des postes", { exact: true });
+  if (await postesWindow.getAttribute("aria-expanded") !== "true") await postesWindow.click();
+  const postes = screen.getByRole("listbox", "Liste des postes", { exact: true });
   await postes.getByRole("option", /^Tronçon illisible/).click();
   const currentPoste = () => browser.evaluate(() => new URLSearchParams(location.search).get("poste"));
   await expect.poll(currentPoste).toBe(seeded.items[unlocated]);

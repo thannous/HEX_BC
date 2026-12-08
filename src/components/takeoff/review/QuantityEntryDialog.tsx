@@ -14,6 +14,7 @@ import {
   quantityEntryError,
   quantityEntrySchema,
   type QuantityEntry,
+  type QuantityEntryCategory,
 } from "@/lib/takeoff/quantity-entry";
 import { noteLength, noteText } from "@/lib/takeoff/rules/verification";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
@@ -24,14 +25,16 @@ import { QUANTITY_FORMAT } from "@/lib/format/fr";
 
 export const quantityText = (value: number) => QUANTITY_FORMAT.format(value);
 
-export function QuantityEntryDialog({ quantity, unit, busy, equippedSurface = false, onClose, onConfirm }: Readonly<{
+export function QuantityEntryDialog({ quantity, unit, busy, equippedSurface = false, initialCategory, initialNote, onClose, onConfirm }: Readonly<{
   quantity: number; unit: string; busy: boolean; onClose: () => void; onConfirm: (entry: QuantityEntry) => void;
   equippedSurface?: boolean;
+  initialCategory?: QuantityEntryCategory;
+  initialNote?: string;
 }>) {
   const categoryId = useId();
   const noteId = useId();
-  const [category, setCategory] = useState("");
-  const [note, setNote] = useState("");
+  const [category, setCategory] = useState<string>(initialCategory ?? "");
+  const [note, setNote] = useState(initialNote ?? "");
   // The note as it is stored (without the blanks at its ends), absent when nothing is left.
   const text = noteText(note);
   const parsed = quantityEntrySchema.safeParse({ category, ...(text ? { note: text } : {}) });

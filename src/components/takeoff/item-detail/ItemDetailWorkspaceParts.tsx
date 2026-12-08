@@ -1,20 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ToolbarButton, ToolbarGroup, ToolbarLink } from "@ui-sdk/react/toolbar";
-import { ArrowLeft, Maximize2, Minus, Plus, Shapes } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Hand, Maximize2, Minus, Plus, Shapes, SquareDashed, SquareMinus } from "lucide-react";
 
-import { CountMarksToolbarTools } from "@/components/takeoff/count-marks/CountMarksTools";
-import { CountSymbolSearchTools } from "@/components/takeoff/count-marks/CountSymbolSearch";
-import { HandMeasuresStrokeCard, HandMeasuresToolbarTools } from "@/components/takeoff/hand-measures/HandMeasuresTools";
+import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
+import { CountMarksToolbarTools, CountMarksWindowButton } from "@/components/takeoff/count-marks/CountMarksTools";
+import { CountSymbolSearchTools, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
+import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
+import { HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { Breadcrumbs, type BreadcrumbItem } from "@/components/layout/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { WorkspaceStrip, WorkspaceTabs, WorkspaceToolAction, WorkspaceToolbar, WorkspaceToolButton } from "@/components/workspace";
+import {
+  bareKeyMayDecide, useWorkspaceNarrow, WorkspaceRail, WorkspaceRailGroup, WorkspaceRailWindow, WorkspaceStrip, WorkspaceTabs, WorkspaceToolAction,
+  WorkspaceToolbar, WorkspaceToolButton, WorkspaceToolLink,
+} from "@/components/workspace";
 import type { ItemDetailLine, ItemDetailPlanChoice } from "@/lib/takeoff/item-detail";
+import { isItemDetailFieldTarget, itemDetailKeyAction, type ItemDetailKeyAction } from "@/lib/takeoff/item-detail-keys";
 import { ITEM_DETAIL_OUTCOME_LABELS } from "@/lib/takeoff/item-detail-labels";
-import { ITEM_UNIT_STATE_LABELS } from "@/lib/takeoff/item-table-labels";
+import { ITEM_UNIT_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { cn } from "@/lib/utils";
 
 import styles from "./item-detail.module.css";
@@ -23,9 +30,22 @@ import styles from "./item-detail.module.css";
 type PlanTab = { value: string; label: string; jobId: string | null };
 
 /**
- * The item's plans as the workspace's tabs, the plan shown selected: each plan a reading answered (its outcome), then
- * the plans of the dossier still to measure. From an earlier reading none is selected, so its plan's tab opens its
- * current reading. A review shows its one plan.
+ * What a plan's tab says of the item's reading there: that plan's own quantity once its answer is measured (the figures
+ * beside the plan are the item's total over all its plans: the tabs show how it splits), else the answer's outcome, else
+ * where its reading is.
+ */
+function readingWord(reading: ItemDetailLine["readings"][number]) {
+  const { answer } = reading;
+  // Read again: the item's total leaves this plan out until the new reading ends, so its tab says where that reading is.
+  if (reading.unit === "queued" || reading.unit === "running") return ITEM_UNIT_STATE_LABELS[reading.unit];
+  if (answer?.outcome === "measured" && answer.quantity) return formatItemQuantity(answer.quantity.quantity, answer.quantity.unit);
+  return answer ? ITEM_DETAIL_OUTCOME_LABELS[answer.outcome] : ITEM_UNIT_STATE_LABELS[reading.unit];
+}
+
+/**
+ * The item's plans as the workspace's tabs, the plan shown selected: each plan a reading answered (its own quantity, or
+ * its outcome), then the plans of the dossier still to measure. From an earlier reading none is selected, so its plan's
+ * tab opens its current reading. A review shows its one plan.
  */
 export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review, plan, onPlan }: {
   line: ItemDetailLine | null;
@@ -45,8 +65,7 @@ export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review,
   const tabs: PlanTab[] = review ? [{ value: review.planKey, label: shownName ?? review.planName ?? "Plan de l’analyse", jobId: null }] : line ? [
     ...line.readings.map((entry) => ({
       value: entry.planKey, jobId: entry.answer?.jobId ?? null,
-      label: [entry.planName, entry.location, entry.sent ? "envoyé" : null,
-        entry.answer ? ITEM_DETAIL_OUTCOME_LABELS[entry.answer.outcome] : ITEM_UNIT_STATE_LABELS[entry.unit]].filter(Boolean).join(" · "),
+      label: [entry.planName, entry.location, entry.sent ? "envoyé" : null, readingWord(entry)].filter(Boolean).join(" · "),
     })),
     ...line.remeasurePlans.filter((key) => !line.readings.some((entry) => entry.planKey === key)).map((key) => ({
       value: key, jobId: null, label: `${planNames[key] ?? (key === shown && shownName ? shownName : "Plan du dossier")} · À mesurer`,
@@ -69,18 +88,55 @@ export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review,
 }
 
 /**
- * The strip at the top end: the way back to the items, the item's place in the list, the review's reading and its
- * send. The screen's heading is in it: the shell's header names the page from 64rem, so the heading is only read there.
+ * Where the page stands, at the start of the top row before the plan's tabs: a floating pill like them, so the trail
+ * takes no line of its own over the plan (the plan keeps its height, nothing under the pointer moves) and leaves with
+ * the row's start in « Plan seul ». From 64rem it has only the room the row leaves (item-detail.module.css): when that
+ * room cuts the page's own name, its parents are already gone, and the trail steps aside rather than show a stub (the
+ * way back to the items stays in the strip). Under 40rem it is the way back to the closest parent.
  */
-export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes", position, reading, action }: {
+export function ItemDetailTrail({ items }: { items: BreadcrumbItem[] }) {
+  const room = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const element = room.current;
+    if (!element) return;
+    // Hidden by visibility, which keeps the layout: what is measured does not change with it.
+    const measure = () => {
+      const name = element.querySelector<HTMLElement>("[aria-current='page']");
+      setCut(name !== null && name.scrollWidth > name.clientWidth);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={room} className={styles.trailRoom} style={cut ? { visibility: "hidden" } : undefined}>
+      <Breadcrumbs items={items} className={cn(styles.floating, styles.trail)} />
+    </div>
+  );
+}
+
+/**
+ * The strip at the top end: the way back to the items, the item's place in the list, the review's reading and its
+ * send. The screen's heading is in it, only read from 64rem, where the trail before the tabs names the page. From 64rem
+ * the item's place stands between « Poste précédent » and « Poste suivant » (`steps`): the list is a window closed at
+ * first there, and these move as its keys do.
+ */
+export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes", position, steps, reading, action }: {
   title: string;
   onBack: () => void;
   backLabel?: string;
   position: { index: number; total: number } | null;
+  /** The previous and the next item of the list, each offered or not (the ends of the list). */
+  steps?: { previous: boolean; next: boolean; onStep: (step: -1 | 1) => void } | null;
   /** The reading under review (its plan's location, its date). */
   reading?: string | null;
   action?: ReactNode;
 }) {
+  const stepped = !useWorkspaceNarrow() && position && steps ? steps : null;
+  const place = position ? <span className="typo-data shrink-0 whitespace-nowrap px-2 text-muted-foreground">Poste {position.index + 1} sur {position.total}</span> : null;
   return (
     <WorkspaceStrip label={<>
       <h1 className="lg:sr-only">{title}</h1>
@@ -89,19 +145,30 @@ export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes
       <Button size="sm" variant="ghost" className="order-first shrink-0" onClick={onBack}>
         <ArrowLeft aria-hidden="true" className="size-4" /><span className="max-xl:sr-only">{backLabel}</span>
       </Button>
-      {position ? <span className="typo-data shrink-0 whitespace-nowrap px-2 text-muted-foreground">Poste {position.index + 1} sur {position.total}</span> : null}
+      {stepped ? (
+        <span className="flex shrink-0 items-center" data-testid="poste-detail-pas">
+          <Button size="icon-xs" variant="ghost" className="pointer-coarse:size-11" aria-label="Poste précédent" disabled={!stepped.previous}
+            onClick={() => stepped.onStep(-1)}><ChevronLeft aria-hidden="true" /></Button>
+          {place}
+          <Button size="icon-xs" variant="ghost" className="pointer-coarse:size-11" aria-label="Poste suivant" disabled={!stepped.next}
+            onClick={() => stepped.onStep(1)}><ChevronRight aria-hidden="true" /></Button>
+        </span>
+      ) : place}
       {action ? <span className="shrink-0">{action}</span> : null}
     </WorkspaceStrip>
   );
 }
 
 /**
- * The plan's toolbar: the zoom (« Ajuster » fits the page in what the panels leave free), then the hand measures' set
- * (worded where it fits), the marks' and the symbol search's commands, the surface deductions when the plan has one, and
- * the page being drawn. The symbol search's own commands and messages, and the stroke in progress's controls, sit on cards above it
- * (kept in « Plan seul » with the toolbar).
+ * What stands at the bottom of the plan. Under 64rem, the plan's toolbar: the zoom (« Ajuster » fits the page in what the
+ * panels leave free), then the hand measures' set (worded where it fits), the marks' and the symbol search's commands, the
+ * surface deductions when the plan has one, and the page being drawn. From 64rem the tools are in the start rail
+ * (ItemDetailPlanRail) and the windows' buttons in the end one. At every width, the cards a tool lays there: the symbol
+ * search's own commands and messages, the stroke in progress's controls, « Symboles identiques »'s bar (kept in « Plan
+ * seul »).
  */
 export function ItemDetailPlanToolbar({ plan, surfaceHref }: { plan: ItemDetailPlan; surfaceHref: string | null }) {
+  const narrow = useWorkspaceNarrow();
   return (
     <div className={styles.stack}>
       {/* One slot at the bottom of the plan: the search card, or « Symboles identiques »'s bar while that tool is engaged. */}
@@ -109,20 +176,185 @@ export function ItemDetailPlanToolbar({ plan, surfaceHref }: { plan: ItemDetailP
       {/* Hidden, not unmounted, while the bar holds the slot: the search keeps its state (folded or open). */}
       <div className={cn(styles.floating, styles.symbolTools)} hidden={plan.symbolTool.engaged}><CountSymbolSearchTools /></div>
       <HandMeasuresStrokeCard className={cn(styles.floating, styles.handCard)} />
-      <WorkspaceToolbar label="Outils du plan">
-        <ToolbarGroup aria-label="Zoom du plan" className="flex items-center gap-1">
-          <WorkspaceToolButton label="Zoom arrière" icon={<Minus />} onClick={plan.zoomOut} />
-          <ToolbarButton className={styles.zoomReset} onClick={plan.zoomReset}>100 %</ToolbarButton>
-          <WorkspaceToolButton label="Zoom avant" icon={<Plus />} onClick={plan.zoomIn} />
-          <WorkspaceToolButton label="Ajuster" icon={<Maximize2 />} onClick={plan.fit} />
-          {plan.symbolTool.available ? <WorkspaceToolAction icon={<Shapes aria-hidden="true" />} shortcut={SYMBOL_TOOL_KEY}
-            pressed={plan.symbolTool.engaged} compactLabel onClick={plan.symbolTool.toggle}>Symboles identiques</WorkspaceToolAction> : null}
-        </ToolbarGroup>
-        <HandMeasuresToolbarTools />
-        <CountMarksToolbarTools />
-        {surfaceHref ? <ToolbarLink className={styles.surfaceLink} render={<Link href={surfaceHref} />}>Déductions de surface</ToolbarLink> : null}
-        <span className={styles.spinner}>{plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}</span>
-      </WorkspaceToolbar>
+      {narrow ? (
+        <WorkspaceToolbar label="Outils du plan">
+          <ToolbarGroup aria-label="Zoom du plan" className="flex items-center gap-1">
+            <WorkspaceToolButton label="Zoom arrière" icon={<Minus />} onClick={plan.zoomOut} />
+            <ToolbarButton className={styles.zoomReset} onClick={plan.zoomReset}>100 %</ToolbarButton>
+            <WorkspaceToolButton label="Zoom avant" icon={<Plus />} onClick={plan.zoomIn} />
+            <WorkspaceToolButton label="Ajuster" icon={<Maximize2 />} onClick={plan.fit} />
+            {plan.symbolTool.available ? <WorkspaceToolAction icon={<Shapes aria-hidden="true" />} shortcut={SYMBOL_TOOL_KEY}
+              pressed={plan.symbolTool.engaged} compactLabel onClick={plan.symbolTool.toggle}>Symboles identiques</WorkspaceToolAction> : null}
+          </ToolbarGroup>
+          <HandMeasuresToolbarTools />
+          <CountMarksToolbarTools />
+          {surfaceHref ? <ToolbarLink className={styles.surfaceLink} render={<Link href={surfaceHref} />}>Déductions de surface</ToolbarLink> : null}
+          <span className={styles.spinner}>{plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}</span>
+        </WorkspaceToolbar>
+      ) : null}
     </div>
+  );
+}
+
+/**
+ * « Déplacer le plan », the first tool of the rail: the screen's neutral mode, where a drag moves the plan (what the
+ * plan's frame does whenever no tool takes its presses). Pressed while no tool of the plan is armed; pressing it leaves
+ * the armed one, as pressing that tool's own button again does. Already pressed, it does nothing.
+ */
+function PlanMoveTool({ plan }: { plan: ItemDetailPlan }) {
+  const tools = usePlanTools(plan);
+  return <WorkspaceToolButton label="Déplacer le plan" icon={<Hand />} pressed={!tools.armed} onClick={tools.leave} />;
+}
+
+/**
+ * The tools of the plan that take its presses, read together: whether one is armed (a hand measure traced or followed,
+ * its scale asked first; a mark being placed or moved; the symbol search's rectangle; « Symboles identiques »), and the
+ * way out of whichever is, the same as pressing its own button again. Nothing saved is touched.
+ */
+function usePlanTools(plan: ItemDetailPlan) {
+  const hand = useHandMeasures();
+  const marks = useCountMarks();
+  const search = useCountSymbolSearch();
+  const drawing = Boolean(hand?.tool || hand?.scaleFirst);
+  const pointing = Boolean(marks && marks.mode.kind !== "idle");
+  const framing = Boolean(search?.selecting);
+  const matching = plan.symbolTool.engaged;
+  return {
+    armed: drawing || pointing || framing || matching,
+    leave() {
+      if (drawing) hand?.setTool(null);
+      if (pointing) marks?.cancelMode();
+      if (framing) search?.cancel();
+      if (matching) plan.symbolTool.toggle();
+    },
+  };
+}
+
+// The keys that move or lead somewhere: a button, a bar, a list, a grid keep theirs; they act from the page or the plan.
+const MOVING_KEYS = new Set(["ArrowUp", "ArrowDown", "Enter"]);
+// What acts on Enter or holds the focus for its own keys, inside the plan's region (a note's button, a link).
+const ACTS_ITSELF = "button, a[href], summary, [role=button], [role=link]";
+// Composite widgets: their letters are theirs (a list's first-letter search, a grid's own gestures).
+const TAKES_LETTERS = "[role=listbox], [role=grid], [role=tree], [role=menu], [role=menubar], [role=combobox], [role=radiogroup], table";
+
+/**
+ * The keys of the list of items, from 64rem, where the list is a window that may be closed: read on the document, so
+ * they move and decide whether « Liste des postes » is open or not. The same keys and the same actions as the list's own
+ * (itemDetailKeyAction), which keeps handling them while it holds the focus, but Échap: it leaves the screen from the
+ * list alone (and from « Poste sélectionné »), never from the page, the plan or the marks' layer. Under bareKeyMayDecide: never from
+ * a field, a dialog, the top strip or the assistant. V, E, I, F2 and the digits act from the work, except from a widget
+ * that takes letters; ↑ ↓ and Entrée only from the page or the plan itself, so a rail keeps its arrows and a button its
+ * Entrée. None while a tool of the plan is armed: the keys are the tool's then, and a decision would land on an item
+ * the member is not looking at. A decision is the screen's to take or to hold (`onAction`): it decides only with
+ * « Poste sélectionné » open, the item under the member's eyes. Under 64rem the list holds the keys, as before. It renders nothing.
+ */
+export function ItemDetailKeys({ plan, on, root, onAction }: {
+  plan: ItemDetailPlan;
+  /** From 64rem, on a screen that shows its items. */
+  on: boolean;
+  /** The screen's element: keys pressed outside it are not its own. */
+  root: RefObject<HTMLElement | null>;
+  onAction: (action: ItemDetailKeyAction) => void;
+}) {
+  const { armed } = usePlanTools(plan);
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    const screen = root.current;
+    if (armed || event.key === "Escape" || !bareKeyMayDecide(event, screen) || isItemDetailFieldTarget(event.target)) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (MOVING_KEYS.has(event.key)) {
+      const region = screen?.querySelector(PLAN_REGION) ?? null;
+      const fromPlan = Boolean(target && region?.contains(target) && (target === region || !target.closest(ACTS_ITSELF)));
+      const fromPage = target === null || target === screen || !screen?.contains(target);
+      if (!fromPlan && !fromPage) return;
+    } else if (event.repeat || target?.closest(TAKES_LETTERS)) return;
+    const action = itemDetailKeyAction({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey,
+      shiftKey: event.shiftKey, isComposing: event.isComposing }, false);
+    if (!action) return;
+    event.preventDefault();
+    onAction(action);
+  });
+  useEffect(() => {
+    if (!on) return;
+    const listener = (event: KeyboardEvent) => onKey(event);
+    document.addEventListener("keydown", listener);
+    return () => document.removeEventListener("keydown", listener);
+  }, [on]);
+  return null;
+}
+
+/** The plan's region in the detail's frame: where the focus stands from 64rem while the list is closed. */
+export const PLAN_REGION = "[data-workspace] > [data-workspace-pane]";
+
+/**
+ * The start rail of the detail, from 64rem: the tools that act on the plan, icons alone, each with its name and its key
+ * in a tooltip. « Déplacer le plan » first, then the hand measures (L, U), the way to the workshop's room tool where it
+ * is offered, « Symboles identiques » (S) where it runs,
+ * « Ajouter un repère » (N), the surface deductions when the plan has one; at its foot the page being drawn, the zoom
+ * and « Ajuster », then « Plan seul » (M), which the frame adds. Same names, keys and conditions as the toolbar under
+ * 64rem. To add a tool, add it to the group: the rail lays it out.
+ */
+export function ItemDetailPlanRail({ plan, surfaceHref, roomHref = null, shown }: {
+  plan: ItemDetailPlan;
+  surfaceHref: string | null;
+  /** The workshop on the reading and the page shown, its room tool asked for; null where it is not offered there. */
+  roomHref?: string | null;
+  /** An item is shown on its plan: without one the rail keeps « Plan seul » alone. */
+  shown: boolean;
+}) {
+  return (
+    <WorkspaceRail label="Outils du plan" foot={shown ? (
+      <>
+        <span className={styles.railSpinner}>{plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}</span>
+        <WorkspaceRailGroup label="Zoom du plan">
+          <WorkspaceToolButton label="Zoom avant" icon={<Plus />} onClick={plan.zoomIn} />
+          <ToolbarButton className={cn(styles.zoomReset, styles.railZoomReset)} onClick={plan.zoomReset}>100 %</ToolbarButton>
+          <WorkspaceToolButton label="Zoom arrière" icon={<Minus />} onClick={plan.zoomOut} />
+          <WorkspaceToolButton label="Ajuster" icon={<Maximize2 />} onClick={plan.fit} />
+        </WorkspaceRailGroup>
+      </>
+    ) : null}>
+      {shown ? (
+        <WorkspaceRailGroup label="Outils">
+          <PlanMoveTool plan={plan} />
+          <HandMeasuresToolbarTools rail />
+          {/* A way to the workshop, where the room tool is: a link, never a pressed tool. */}
+          {roomHref ? <WorkspaceToolLink label="Mesurer une pièce dans l’atelier" icon={<SquareDashed />} href={roomHref}
+            render={<Link href={roomHref} />} /> : null}
+          {plan.symbolTool.available ? <WorkspaceToolButton label="Symboles identiques" shortcut={SYMBOL_TOOL_KEY.toLowerCase()} icon={<Shapes />}
+            pressed={plan.symbolTool.engaged} onClick={plan.symbolTool.toggle} /> : null}
+          <CountMarksToolbarTools rail />
+          {surfaceHref ? <WorkspaceToolLink label="Déductions de surface" icon={<SquareMinus />} href={surfaceHref}
+            render={<Link href={surfaceHref} />} /> : null}
+        </WorkspaceRailGroup>
+      ) : null}
+    </WorkspaceRail>
+  );
+}
+
+/** A window of the detail as its rail button shows it. */
+export type ItemDetailWindow = {
+  /** The id of the window in the page. */
+  id: string; label: string; icon: ReactNode; open: boolean; onToggle: () => void;
+  badge?: ReactNode; attention?: boolean; dot?: boolean; detail?: string;
+};
+
+/**
+ * The end rail of the detail, from 64rem: one button per window, in the order the windows stack against it. The list and
+ * the item first (`main`), then the tools' own windows where the item has them (« Mesures à la main », « Repères du
+ * poste »), then what frames the reading (`context`). A window the item shown does not have has no button.
+ */
+export function ItemDetailWindowsRail({ main, tools, context }: {
+  main: readonly ItemDetailWindow[];
+  /** An item is shown on its plan: its tools' windows are offered as its toolbar offered them. */
+  tools: boolean;
+  context: readonly ItemDetailWindow[];
+}) {
+  const button = ({ id, onToggle, ...rest }: ItemDetailWindow) => <WorkspaceRailWindow key={id} controls={id} onToggle={onToggle} {...rest} />;
+  return (
+    <WorkspaceRail label="Fenêtres">
+      <WorkspaceRailGroup>{main.map(button)}</WorkspaceRailGroup>
+      <WorkspaceRailGroup>{tools ? <><HandMeasuresWindowButton /><CountMarksWindowButton /></> : null}</WorkspaceRailGroup>
+      <WorkspaceRailGroup>{context.map(button)}</WorkspaceRailGroup>
+    </WorkspaceRail>
   );
 }

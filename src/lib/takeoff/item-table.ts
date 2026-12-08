@@ -653,7 +653,7 @@ export type ItemReviewPlan =
  * eligible lines, and the others named with their reason.
  */
 export function planItemReviewCommand(lines: readonly ItemTableLine[], command: { gesture: Exclude<ItemReviewGesture, "remeasure">;
-  targets: readonly ItemReviewTarget[]; quantity_choice?: ItemQuantityChoice }): ItemReviewPlan {
+  targets: readonly ItemReviewTarget[]; quantity_choice?: ItemQuantityChoice }, allowUnmeasuredSurvey = false): ItemReviewPlan {
   const { stale } = checkItemReviewTargets(lines, command.targets, command.gesture);
   if (stale.length) return { kind: "stale", stale };
   const byId = new Map(lines.map((line) => [line.itemId.toLowerCase(), line]));
@@ -673,8 +673,15 @@ export function planItemReviewCommand(lines: readonly ItemTableLine[], command: 
       continue;
     }
     const verdict = line.eligibility[command.gesture];
-    if (verdict.eligible) apply.push({ itemId: line.itemId, label: line.label });
+    if (verdict.eligible || (allowUnmeasuredSurvey && command.gesture === "enter_quantity" && canEnterUnmeasuredBimSurvey(line))) {
+      apply.push({ itemId: line.itemId, label: line.label });
+    }
     else skipped.push({ itemId: line.itemId, label: line.label, reason: verdict.reason! });
   }
   return { kind: "planned", apply, skipped };
+}
+
+/** Before any plan reading, an external BIM survey can establish an affaire-wide quantity. */
+export function canEnterUnmeasuredBimSurvey(line: Pick<ItemTableLine, "state" | "eligibility">) {
+  return line.state === "to_measure" && line.eligibility.enter_quantity.reason === "not_entry_state";
 }

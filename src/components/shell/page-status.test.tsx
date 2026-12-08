@@ -32,7 +32,7 @@ function sentence() {
 }
 
 describe("the facts of the document on screen in the status bar", () => {
-  it("says them after the product's name and the trail, in reading order, as one sentence naming the document", () => {
+  it("says them after the product's name, in reading order, as one sentence naming the document", () => {
     render(<Shell><Status status={{ sheet: "P-201", scale: "1/50", format: "A3", page: pagePosition(2, 2) }} /></Shell>);
 
     expect(within(bar()).getByText("MergeOne")).toBeInTheDocument();

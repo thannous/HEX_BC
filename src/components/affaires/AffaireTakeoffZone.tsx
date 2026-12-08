@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftIcon, BellIcon, SlidersHorizontalIcon } from "lucide-react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeftIcon, BellIcon, ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { LaunchMetreDialog, type LaunchMetreDialogMode } from "@/components/affaires/LaunchMetreDialog";
 import { BriefTakeoffPreparation } from "@/components/affaires/BriefTakeoffPreparation";
 import { TakeoffAssumeControls } from "@/components/takeoff/TakeoffAssumeControls";
+import { TakeoffReasonText, uiTakeoffReason, useTakeoffReason } from "@/components/takeoff/TakeoffReasonText";
 import { useToast } from "@/components/feedback/toast-provider";
+import { UiText, uiString } from "@/components/i18n/ui-copy";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -23,9 +25,11 @@ import {
   type AffaireTakeoffZoneData,
   type AffaireTakeoffZoneLink,
   type AffaireTakeoffZoneModel,
+  type AffaireTakeoffZoneReviewName,
   type AffaireTakeoffZoneTone,
 } from "@/lib/takeoff/affaire-takeoff-zone";
 import type { TakeoffLaunchGestureResult } from "@/lib/takeoff/launch-payer-server";
+import { takeoffRequestHold } from "@/lib/takeoff/operator-state";
 import { cn } from "@/lib/utils";
 
 import { useAffaireTakeoffZoneRead } from "./useAffaireTakeoffZoneRead";
@@ -78,10 +82,16 @@ type AffaireTakeoffZoneProps = {
   onChanged: () => void;
 };
 
-/** « Terminée le 21 nov. » reads as a dated fact; anything else (« 2 plans lus sur 3 ») as the analysis's progress. */
-function factOf(fact: string): DefinitionItem {
-  const dated = /^(.+?) le (.+)$/.exec(fact);
-  return dated ? { term: dated[1], value: dated[2] } : { term: "Avancement", value: fact };
+
+/** A review's name in the zone's words, which the interface translates. */
+function ReviewName({ name }: { name: AffaireTakeoffZoneReviewName }) {
+  switch (name.kind) {
+    case "analysis": return <UiText value="Revoir l’analyse" />;
+    case "previous": return <UiText value="Revoir l’analyse précédente" />;
+    case "latest-plan": return <UiText value="Revoir le dernier plan lu" />;
+    case "plan": return name.name ? <UiText value="Revoir {name}" values={{ name: name.name }} />
+      : <UiText value="Revoir le plan {rank}" values={{ rank: name.rank }} />;
+  }
 }
 
 function ZoneLink({ link, onReviewBrief, onOpenDocuments, onAddDocuments }: {
@@ -100,6 +110,7 @@ function ZoneLink({ link, onReviewBrief, onOpenDocuments, onAddDocuments }: {
 export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
   const { projectId, canOperate } = props;
   const toast = useToast();
+  const takeoffReason = useTakeoffReason();
   const optionsOpen = Boolean(props.initialOptionsOpen && canOperate);
   const preparationTitle = useRef<HTMLHeadingElement>(null);
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
@@ -158,12 +169,17 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     && model?.gesture?.kind === "resume" ? model.gesture : null;
   const dialogMode: LaunchMetreDialogMode | null = !options ? null : options.mode === "version" ? { kind: "version" }
     : options.mode === "request" ? { kind: "request", predecessorJobId: options.predecessorJobId, planDispatch: shown?.planDispatch }
-    : { kind: "save_only", reason: keyRecovery ? model?.message ?? options.reason : options.reason };
+    : { kind: "save_only", reason: keyRecovery && model?.message ? takeoffReason(model.message) : options.reason };
   function gestureChanged(result: TakeoffLaunchGestureResult | null, viaKey: boolean) {
     if (!result) { void mutate(); return; }
+    // Taken on, said as such only once it started (checked or admitted); otherwise it waits or did not start, its reason
+    // under the title, as the brief's confirmation and the activity say it.
+    const held = takeoffRequestHold(result.state, result.reason);
     const verb = model?.gesture?.kind === "resume" ? "Métré repris" : "Métré pris en charge";
-    toast.success({ title: `${verb} avec ${viaKey ? "votre clé API" : "votre forfait"}`,
-      description: result.message ?? "Le Mac connecté vérifie les plans avant de lancer l’analyse détaillée.", durationMs: 6000 });
+    if (held) toast.warning({ title: held === "waiting" ? uiString("Métré en attente") : uiString("Métré non démarré"), description: result.message ? uiTakeoffReason(result.message) : undefined,
+      durationMs: 6000 });
+    else toast.success({ title: `${verb} avec ${viaKey ? "votre clé API" : "votre forfait"}`,
+      description: result.message ? uiTakeoffReason(result.message) : "Le Mac connecté vérifie les plans avant de lancer l’analyse détaillée.", durationMs: 6000 });
     refresh();
   }
   if (optionsOpen) return (
@@ -245,9 +261,12 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     ...coverage.plansOmitted.map((piece) => `${piece.name} (${OMITTED_PLAN[piece.reason]})`),
     ...coverage.referencesOmitted.map((piece) => `${piece.name} (${OMITTED_REFERENCE[piece.reason]})`),
   ] : [];
+  // One muted line of short facts (« 11 plans · 7 déc., 23:53 »): the badge says the state, the sentence what to do.
+  const factLine = [
+    ...(coverage ? [<UiText key="plans" value={coverage.plansRetained > 1 ? "{count} plans" : "{count} plan"} values={{ count: coverage.plansRetained }} />] : []),
+    ...model.facts.map((fact) => <TakeoffReasonText key={fact} message={fact} />),
+  ].map((fact, index) => <Fragment key={index}>{index > 0 ? " · " : null}{fact}</Fragment>);
   const facts: DefinitionItem[] = [
-    ...model.facts.map(factOf),
-    ...(coverage ? [{ term: "Plans retenus", value: coverage.plansRetained }] : []),
     ...(model.pieces.length > 0 ? [{ term: "Pièces concernées", mono: false, value: <ul aria-label="Pièces concernées" className="grid">
       {model.pieces.map((piece) => <li key={piece.id} className="min-w-0"><OneLine>{piece.name}</OneLine></li>)}
     </ul> }] : []),
@@ -272,8 +291,9 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
       </div>
       <div aria-live="polite" className="mt-4 space-y-4">
         {model.message ? (
-          <p className="text-sm text-foreground-secondary">{(model.gesture && gestureViaKey ? model.messageWithKey : null) ?? model.message}</p>
+          <p className="text-sm text-foreground-secondary"><TakeoffReasonText message={(model.gesture && gestureViaKey ? model.messageWithKey : null) ?? model.message} /></p>
         ) : null}
+        {factLine.length ? <p className="text-xs text-muted-foreground">{factLine}</p> : null}
         {/* Values may be lists of file names: their column shrinks and each name keeps one line. */}
         {facts.length > 0 ? <DefinitionList items={facts} className="border-t border-border-subtle pt-4 [&_dd]:min-w-0" /> : null}
         {withheldPassages.length > 0 ? (
@@ -300,15 +320,15 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
             {dialogMode ? <Button type="button" variant="link" className="h-auto! min-h-11 px-0 sm:min-h-0" onClick={props.onOpenOptions}>Relancer depuis les options</Button> : null}
           </div>
         ) : null}
-        {model.notice ? (
+        {model.notice?.title ? (
           <p className="flex items-start gap-2 text-sm text-foreground-secondary">
             <BellIcon aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
             <span>
               <span className="font-medium text-foreground">{model.notice.title}</span> · {model.notice.at}
-              {model.notice.reason ? <span className="block text-xs text-muted-foreground">{model.notice.reason}</span> : null}
+              {model.notice.reason ? <span className="block text-xs text-muted-foreground"><TakeoffReasonText message={model.notice.reason} /></span> : null}
             </span>
           </p>
-        ) : null}
+        ) : model.notice?.reason ? <p className="text-xs text-muted-foreground"><TakeoffReasonText message={model.notice.reason} /></p> : null}
         {model.awayFromMac ? (
           <p className="text-sm text-muted-foreground">Pour reprendre avec votre forfait, ouvrez MergeOne sur le Mac connecté.</p>
         ) : null}
@@ -325,7 +345,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
           {/* One next action in ink: the gesture when there is one, else the first review. */}
           {model.reviews.map((review, index) => (
             <Link key={review.key} href={review.href} className={cn(buttonVariants({ variant: model.gesture || index > 0 ? "outline" : "primary", size: "md" }), ACTION_CLASS)}>
-              {review.label}
+              <ReviewName name={review.name} />
             </Link>
           ))}
           {model.links.map((link) => (
@@ -339,6 +359,25 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
             </Button>
           ) : null}
         </div>
+      ) : null}
+      {/* A reading of several plans: each plan's review under one disclosure, by name, never as many identical buttons. */}
+      {model.planReviews.length > 0 ? (
+        <details className="group mt-2">
+          <summary className={cn(buttonVariants({ variant: "outline", size: "md" }), ACTION_CLASS,
+            "cursor-pointer list-none sm:min-h-11 [&::-webkit-details-marker]:hidden")}>
+            Revoir un plan <span className="typo-data">({model.planReviews.length})</span>
+            <ChevronDownIcon aria-hidden="true" className="transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+          </summary>
+          <ul aria-label="Plans de l’analyse" className="mt-2 grid gap-1 sm:grid-cols-2">
+            {model.planReviews.map((review) => (
+              <li key={review.key} className="min-w-0">
+                <Link href={review.href} className="flex min-h-11 items-center rounded-control px-2 text-sm text-primary hover:bg-secondary">
+                  {review.name ? <OneLine>{review.name}</OneLine> : <UiText value="Plan {rank}" values={{ rank: review.rank }} />}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
       ) : null}
     </section>
   );

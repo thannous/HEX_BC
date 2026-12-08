@@ -1,15 +1,19 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   measureWorkspaceFreeArea,
+  useWorkspacePanels,
   watchWorkspaceFreeArea,
   Workspace,
   WorkspaceFreeArea,
   workspaceFreeArea,
   WorkspaceNote,
   WorkspacePanel,
+  WorkspaceRail,
+  WorkspaceRailWindow,
   WorkspaceTabs,
+  WorkspaceToolButton,
 } from "@/components/workspace";
 
 // Fictional sheets of a fictional affaire.
@@ -25,7 +29,7 @@ function layOut(boxes: Record<string, DOMRect>) {
     if (this.hasAttribute("data-workspace")) return boxes.canvas;
     // A panel or the tabs fill their slot.
     const holder = this.parentElement?.getAttribute("data-workspace-slot");
-    if ((holder === "top" || holder === "start" || holder === "end") && boxes[holder]) return boxes[holder];
+    if ((holder === "top" || holder === "start" || holder === "end" || holder?.startsWith("rail-")) && boxes[holder]) return boxes[holder];
     // « Plan seul » and the assistant's entry, beside the toolbar's place.
     if (this.hasAttribute("data-workspace-corner")) return boxes.corner ?? box(0, 0, 0, 0);
     // The toolbar fills the bottom slot; its corners (« Plan seul ») are left out of the area anyway.
@@ -68,6 +72,22 @@ describe("workspaceFreeArea", () => {
     render(<Frame />);
     const area = workspaceFreeArea(document.querySelector<HTMLElement>("[data-free-area-probe]")!);
     expect(area).toEqual({ x: 296, y: 48, width: 816, height: 796 });
+  });
+
+  // Written with the fix (review of the rails): « a slot whose children are all hidden covers nothing » was asked of
+  // every frame, and a screen without rails that hides a tool's panel inside its column (the counting workshop) got
+  // another free area than on main. The rule is the rails' alone.
+  it("counts a column of a frame without rails as before, even when the screen hides what it holds", () => {
+    const boxes = { canvas: box(0, 0, 1440, 900), top: box(8, 8, 600, 40), start: box(8, 56, 288, 836), end: box(1112, 56, 320, 836),
+      bottom: box(560, 844, 320, 48) };
+    layOut(boxes);
+    render(<Frame />);
+    const probe = document.querySelector<HTMLElement>("[data-free-area-probe]")!;
+    const before = workspaceFreeArea(probe);
+    for (const part of document.querySelector("[data-workspace-slot=end]")!.children) (part as HTMLElement).hidden = true;
+    expect(document.querySelector("[data-workspace-rails]")).toBeNull();
+    expect(workspaceFreeArea(probe)).toEqual(before);
+    expect(before).toEqual({ x: 296, y: 48, width: 816, height: 796 });
   });
 
   it("stops above the bottom sheets of a narrow workspace", () => {
@@ -178,6 +198,49 @@ describe("workspaceFreeArea", () => {
     expect(document.style.top).toBe("40px");
     expect(document.style.width).toBe("800px");
     expect(document.style.height).toBe("560px");
+  });
+});
+
+describe("the free area of a workspace with rails", () => {
+  // The plan's tools along the start edge, the windows' buttons along the end one, a window against it.
+  function RailFrame({ open = true }: { open?: boolean }) {
+    const panels = useWorkspacePanels(["poste"] as const, { poste: open });
+    return (
+      <Workspace
+        canvasLabel="Plan"
+        canvas={<div data-free-area-probe="" />}
+        end={<WorkspacePanel id="fenetre-poste" title="Poste" control={panels.control("poste")}><p>48,60 ml</p></WorkspacePanel>}
+        startRail={<WorkspaceRail label="Outils du plan"><WorkspaceToolButton label="Ajuster" icon={<span />} onClick={() => {}} /></WorkspaceRail>}
+        endRail={<WorkspaceRail label="Fenêtres"><WorkspaceRailWindow label="Poste" icon={<span />} open={panels.open.poste === true}
+          controls="fenetre-poste" onToggle={() => panels.set("poste", panels.open.poste !== true)} /></WorkspaceRail>}
+      />
+    );
+  }
+  const rails = { canvas: box(0, 0, 1440, 900), "rail-start": box(8, 8, 46, 884), "rail-end": box(1386, 8, 46, 884), end: box(1058, 8, 320, 884) };
+  const probe = () => document.querySelector<HTMLElement>("[data-free-area-probe]")!;
+
+  it("stops at the rails and at the window open against the end one", () => {
+    layOut(rails);
+    render(<RailFrame />);
+    expect(workspaceFreeArea(probe())).toEqual({ x: 54, y: 0, width: 1004, height: 900 });
+    expect(measureWorkspaceFreeArea(probe())).toEqual({ top: 0, right: 382, bottom: 0, left: 54 });
+  });
+
+  it("gives back a closed window's room, between the two rails", () => {
+    layOut(rails);
+    render(<RailFrame />);
+    fireEvent.click(screen.getByRole("button", { name: "Poste" }));
+    expect(document.getElementById("fenetre-poste")).not.toBeVisible();
+    expect(workspaceFreeArea(probe())).toEqual({ x: 54, y: 0, width: 1332, height: 900 });
+  });
+
+  it("keeps the start rail and takes the end rail's room in « Plan seul »", () => {
+    layOut(rails);
+    render(<RailFrame />);
+    fireEvent.click(screen.getByRole("button", { name: "Plan seul" }));
+    // jsdom lays nothing out: the hidden slots are given no box, as a browser gives them none.
+    layOut({ canvas: rails.canvas, "rail-start": rails["rail-start"] });
+    expect(workspaceFreeArea(probe())).toEqual({ x: 54, y: 0, width: 1386, height: 900 });
   });
 });
 

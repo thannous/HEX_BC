@@ -400,6 +400,15 @@ export function viewerLaunchAction(allowed: unknown, hasLocalRuntime: boolean, s
   return "none";
 }
 
+/**
+ * Where a request a gesture or a brief's confirmation answered stands, for the title of what it says: started (being
+ * checked or admitted: null), waiting by itself, or not started, chosen as the activity's next step chooses it.
+ */
+export function takeoffRequestHold(state: string, reasonCode: string | null): "waiting" | "not_started" | null {
+  if (state === "evaluating" || state === "admitted") return null;
+  return viewerLaunchAction(null, false, state, reasonCode) === "wait" ? "waiting" : "not_started";
+}
+
 /** The gesture's name, as the affaire's options will show it. */
 export function describeTakeoffLaunchAction(action: TakeoffLaunchAction): string | null {
   switch (action) {

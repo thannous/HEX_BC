@@ -23,6 +23,10 @@ export const ROOM_OUTLINE_MAX_PAGE_SHARE = 0.9;
 /** Ignore edge-touching numerical slivers below 0.01 m² (two adjacent rooms sharing a wall). */
 const OVERLAP_MIN_M2 = 0.01;
 
+export function roomOutlineIntersectionArea(first: RoomOutlinePoint[], second: RoomOutlinePoint[]) {
+  return multiPolygonArea(intersection([first], [second]));
+}
+
 function multiPolygonArea(polygons: RoomOutlinePoint[][][]) {
   return polygons.reduce(
     (area, polygon) =>
