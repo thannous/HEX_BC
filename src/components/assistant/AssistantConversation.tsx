@@ -528,6 +528,8 @@ export default function AssistantConversation({ context, userId, tenantId, visib
     const blocked = interaction?.materialDraftOnPage ? interaction.materialDraftBlocked?.() : undefined;
     const open = blocked === "open" ? interaction?.materialDraftView?.() : undefined;
     const roomOutlineSheet = context.kind === "project" ? interaction?.roomOutlineSheet?.() : undefined;
+    const deductionSurface = context.kind === "project" ? interaction?.deductionSurface?.() : undefined;
+    const countSymbolSheet = context.kind === "project" ? interaction?.countSymbolSheet?.() : undefined;
     return {
       page: routePage,
       ...(contextVersion ? { selectedLineId: from === "selection" ? label.selection?.lineId ?? null : null } : {}),
@@ -535,6 +537,8 @@ export default function AssistantConversation({ context, userId, tenantId, visib
       ...(blocked ? { materialDraftBlocked: blocked } : {}), ...(open ? { materialDraft: open } : {}),
       ...(cards.takeoff ? { takeoffItemId: cards.takeoffItemId } : {}),
       ...(roomOutlineSheet ? { roomOutlineSheet } : {}),
+      ...(deductionSurface ? { deductionSurface } : {}),
+      ...(countSymbolSheet ? { countSymbolSheet } : {}),
       ...(templateEditor ? { itemTemplateEditor: templateEditor } : {}),
     };
   };

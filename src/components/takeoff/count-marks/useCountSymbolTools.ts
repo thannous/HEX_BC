@@ -1,83 +1,117 @@
 "use client";
 
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { z } from "zod";
 
+import { useDashboardAssistant } from "@/components/assistant/dock-context";
 import { TakeoffBrowserToolsEnabledContext } from "@/components/takeoff/takeoff-tool-view";
-import { symbolAreaSchema, type SymbolExample, type SymbolSearchResponse } from "@/lib/takeoff/count-marks-symbol-contracts";
+import { countSymbolProposeTool, countSymbolSheetReadTool } from "@/lib/assistant/count-symbol-contract";
+import type { SymbolExample } from "@/lib/takeoff/count-marks-symbol-contracts";
+import { registerDesktopReadTools } from "@/lib/webmcp/desktop-tools";
 import type { WebMcpTool } from "@/lib/webmcp/model-context";
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 
-type VisibleCountSheet = {
+export type VisibleCountSheet = {
+  projectId: string;
   itemId: string;
   answerId: string;
   page: number;
   planName: string | null;
   example: SymbolExample | null;
-  search: (example: SymbolExample, signal: AbortSignal) => Promise<SymbolSearchResponse | { erreur: string }>;
+  /** Frames the example in the search's draft selection, on screen: nothing is searched nor saved. */
+  frame: (example: SymbolExample) => true | { erreur: string };
 };
 
-const readInput = z.strictObject({});
-const proposalInput = z.strictObject({
-  poste: z.uuid().describe("Identifiant du poste renvoyé par lire_feuille_comptage."),
-  reponse: z.uuid().describe("Identifiant de la réponse renvoyé par lire_feuille_comptage."),
-  page: symbolAreaSchema.shape.page,
-  exemple: z.strictObject({
-    cadre: symbolAreaSchema.shape.box.describe("Rectangle serré autour d’un symbole de la page, coordonnées [0,1] depuis le haut gauche."),
-    equipement: z.boolean().optional().describe("Vrai uniquement si ce symbole d’exemple est lui-même un équipement à compter."),
-  }).optional().describe("Laissez vide pour utiliser l’exemple déjà encadré par le chiffreur sur cette feuille."),
-});
-const missing = { erreur: "La feuille ou le poste a changé. Relisez la feuille de comptage." };
+type Shown = { current: { sheet: VisibleCountSheet; location: string } | null };
+/** The sheet still shown at this address, unless the call was cancelled. */
+const visibleSheet = (shown: Shown, signal?: AbortSignal) =>
+  !signal?.aborted && shown.current?.location === window.location.href ? shown.current.sheet : null;
 
+const missing = { erreur: "La feuille ou le poste a changé. Relisez la feuille de comptage." };
+const NEXT_STEP = "Le symbole d’exemple est encadré en brouillon sur la feuille. Aucune recherche n’est lancée et rien n’est enregistré : le chiffreur vérifie le cadre puis clique lui-même sur « Rechercher les occurrences » (« Relancer la recherche » après une recherche précédente).";
+
+/**
+ * Registers the symbol count proposal tools (`lire_feuille_comptage`, `proposer_reperes_metre`) for:
+ * - browser WebMCP (`useWebMcpTools`, gated by `MERGEONE_WEBMCP` inside `TakeoffPageTools`),
+ * - connected desktop MCP agents (`registerDesktopReadTools` / « Agent du poste »),
+ * - the integrated assistant dock (`registerCountSymbolPage`).
+ * A proposal only frames the example symbol on screen; the search, which records the marks it finds as proposals to
+ * review, starts on the estimator's own click.
+ */
 export function useCountSymbolTools(available: boolean, sheet: VisibleCountSheet | null, painted: boolean) {
-  const enabled = useContext(TakeoffBrowserToolsEnabledContext);
-  const current = useRef<{ sheet: VisibleCountSheet; location: string } | null>(null);
+  // Browser WebMCP only where the takeoff page enables it (MERGEONE_WEBMCP); the desktop agent otherwise.
+  const webMcpAllowed = useContext(TakeoffBrowserToolsEnabledContext);
+  const registerCountSymbolPage = useDashboardAssistant()?.registerCountSymbolPage;
+  const current = useRef<Shown["current"]>(null);
   const lastPaint = useRef<string | null>(null);
   useLayoutEffect(() => {
     const location = window.location.href;
-    const identity = enabled && available && sheet ? `${location}:${sheet.answerId}:${sheet.page}` : null;
+    const identity = available && sheet ? `${location}:${sheet.answerId}:${sheet.page}` : null;
+    // A sheet once painted stays readable while it is drawn again at another scale (a zoom, a resize).
     if (painted || lastPaint.current !== identity) lastPaint.current = painted ? identity : null;
     current.current = sheet && identity !== null && lastPaint.current === identity ? { sheet, location } : null;
     return () => { current.current = null; };
-  }, [available, enabled, painted, sheet]);
+  }, [available, painted, sheet]);
 
-  function visible(signal: AbortSignal) {
-    return !signal.aborted && current.current?.location === window.location.href ? current.current.sheet : null;
-  }
+  // The counting sheet, declared to the integrated assistant dock while the same reading and page stay shown.
+  const activeKey = available && sheet ? `${sheet.projectId}:${sheet.itemId}:${sheet.answerId}:${sheet.page}` : null;
+  useEffect(() => {
+    if (!registerCountSymbolPage || !activeKey) return;
+    return registerCountSymbolPage({
+      pathname: window.location.pathname,
+      sheet() {
+        const shown = visibleSheet(current);
+        return shown ? {
+          itemId: shown.itemId, answerId: shown.answerId, page: shown.page,
+          example: shown.example ? { box: shown.example.box, ...(shown.example.isEquipment && { isEquipment: true as const }) } : null,
+        } : undefined;
+      },
+      run(workflow) {
+        const shown = visibleSheet(current);
+        if (!shown || workflow.projectId !== shown.projectId || workflow.itemId !== shown.itemId
+          || workflow.answerId !== shown.answerId || workflow.page !== shown.page) return false;
+        return shown.frame({ answerId: shown.answerId, page: shown.page, box: workflow.box,
+          ...(workflow.isEquipment && { isEquipment: true as const }) }) === true;
+      },
+    });
+  }, [registerCountSymbolPage, activeKey]);
 
   const [tools] = useState<readonly WebMcpTool[]>(() => [
     {
-      name: "lire_feuille_comptage",
-      description: "Lit l’identité de la feuille et du poste à compter affichés, et l’exemple de symbole déjà encadré lorsqu’il est sur cette feuille.",
-      inputSchema: z.toJSONSchema(readInput),
+      name: countSymbolSheetReadTool.name,
+      description: countSymbolSheetReadTool.description,
+      inputSchema: z.toJSONSchema(countSymbolSheetReadTool.input),
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       async execute(input, { signal }) {
-        if (!readInput.safeParse(input ?? {}).success) return { erreur: "Cet outil n’attend aucun argument." };
-        const shown = visible(signal);
-        return shown ? { poste: shown.itemId, reponse: shown.answerId, page: shown.page, plan: shown.planName, exemple: shown.example } : missing;
+        if (!countSymbolSheetReadTool.input.safeParse(input ?? {}).success) return { erreur: "Cet outil n’attend aucun argument." };
+        const shown = visibleSheet(current, signal);
+        // The same shape as proposer_reperes_metre's `exemple`, on every channel (the integrated assistant's read too).
+        return shown ? { poste: shown.itemId, reponse: shown.answerId, page: shown.page, plan: shown.planName,
+          exemple: shown.example ? { cadre: shown.example.box, equipement: shown.example.isEquipment === true } : null } : missing;
       },
     },
     {
-      name: "proposer_reperes_metre",
-      description: "Recherche les occurrences du symbole et les propose dans la revue des repères. Le chiffreur décide quoi retenir et reporter au devis.",
-      inputSchema: z.toJSONSchema(proposalInput),
-      annotations: { untrustedContentHint: true },
+      name: countSymbolProposeTool.name,
+      description: countSymbolProposeTool.description,
+      inputSchema: z.toJSONSchema(countSymbolProposeTool.input),
+      annotations: { desktopProposalHint: true, untrustedContentHint: true },
       async execute(input, { signal }) {
-        const args = proposalInput.safeParse(input);
-        const shown = visible(signal);
-        if (!args.success) return { erreur: "Indiquez le poste, la réponse, la page et éventuellement le cadre d’un symbole." };
+        const args = countSymbolProposeTool.input.safeParse(input);
+        if (!args.success) return { erreur: "Indiquez le poste, la réponse, la page et le cadre serré d’un seul symbole." };
+        const shown = visibleSheet(current, signal);
         if (!shown || shown.itemId !== args.data.poste || shown.answerId !== args.data.reponse || shown.page !== args.data.page) return missing;
-        const selection = args.data.exemple;
-        const example = selection ? { answerId: shown.answerId, page: shown.page, box: selection.cadre,
-          ...(selection.equipement && { isEquipment: true as const }) } : shown.example;
-        if (!example) return { erreur: "Encadrez un symbole d’exemple sur cette feuille ou fournissez son rectangle." };
-        const result = await shown.search(example, signal);
-        const after = visible(signal);
-        if (!after || after.itemId !== shown.itemId || after.answerId !== shown.answerId || after.page !== shown.page) return missing;
-        if ("erreur" in result) return result;
-        return { repères_proposés: result.added, état: result.stale === false ? "à vérifier dans la revue des repères" : "périmètre à revérifier" };
+        const { cadre, equipement } = args.data.exemple;
+        const framed = shown.frame({ answerId: shown.answerId, page: shown.page, box: cadre, ...(equipement && { isEquipment: true as const }) });
+        if (framed !== true) return framed;
+        return { poste: shown.itemId, reponse: shown.answerId, page: shown.page, exemple: { cadre, equipement: equipement === true },
+          etat: "exemple_a_verifier", message: NEXT_STEP };
       },
     },
   ]);
-  useWebMcpTools(enabled && available, tools);
+
+  useWebMcpTools(available && webMcpAllowed, tools);
+  useEffect(() => {
+    if (!available || webMcpAllowed) return;
+    return registerDesktopReadTools(tools);
+  }, [available, webMcpAllowed, tools]);
 }

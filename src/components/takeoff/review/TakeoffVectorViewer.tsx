@@ -549,18 +549,22 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const metres = (length: number) => length.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " m";
   const traceAvailable = !capture && !editor.draft && !editor.pending && !roomEditor.draft && !roomEditor.pending && !planWarning && plan.painted && !!plan.contentHash;
   const tracing = trace.active && traceAvailable && !trace.pending;
-  const surfaceToolReady = editDeductions && !trace.active && !capture && selectedSurface?.scaleUsable === true && page?.surface_sheet?.retained === true && page.surface_sheet.can_edit && !planWarning && plan.painted;
+  // The proposal tools stay declared while the surface stays selected on its editable sheet (a zoom or a resize
+  // repaints the plan): a proposal is refused, not the tool withdrawn, while the plan or another action is not ready.
+  const surfaceToolShown = editDeductions && selectedSurface?.scaleUsable === true && page?.surface_sheet?.retained === true
+    && page.surface_sheet.can_edit && !planWarning;
+  const surfaceToolReady = surfaceToolShown && !trace.active && !capture && plan.painted;
   const canEditSurface = surfaceToolReady && !roomEditor.draft && !roomEditor.pending;
   const roomSheetEditable = !readOnly && page?.surface_sheet?.retained === true && page.surface_sheet.can_edit
     && page.surface_sheet.scale_usable && Boolean(geometryDenominator);
   const canProposeRoom = roomSheetEditable && !trace.active && !capture && !editor.draft && !editor.pending
     && Boolean(base) && !planWarning && plan.painted;
-  useSurfaceProposalTools(surfaceToolReady && page && selectedSurface && page.surface_sheet ? {
-    id: selectedSurface.itemId, pageId: page.id, sourcePage: page.source_page, name: page.surface_sheet.name,
+  useSurfaceProposalTools(surfaceToolShown && page && selectedSurface && page.surface_sheet ? {
+    jobId, id: selectedSurface.itemId, pageId: page.id, sourcePage: page.source_page, name: page.surface_sheet.name,
     revision: page.surface_sheet.index, gross: selectedSurface.gross, net: selectedSurface.report?.net_m2 ?? selectedSurface.gross,
-    propose: (point, reason, signal) => roomEditor.draft || roomEditor.pending
-      ? Promise.resolve({ erreur: "Terminez le contour de pièce déjà en cours dans le lecteur." })
-      : editor.proposeFromTool(point, reason, signal),
+    hasDraft: editor.draft !== null || editor.pending,
+    blockedBy: trace.active || capture ? "action" : roomEditor.draft || roomEditor.pending ? "room" : plan.painted ? null : "paint",
+    propose: editor.proposeFromTool, applyAssistantProposal: editor.applyAssistantProposal,
   } : null);
   const roomSheetSurfaces = useMemo(() => surfaces.flatMap((item) => {
     const area = item.geometry.area_m2;

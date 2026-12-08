@@ -9,7 +9,9 @@ import type {
 import type { TakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
 import type { PricingRoundController } from "@/components/estimates/editor/pricing-round-controller";
 import type { ItemTemplateEditorRequest } from "@/lib/assistant/item-template-contract";
+import type { CountSymbolSheetRequest } from "@/lib/assistant/count-symbol-contract";
 import type { RoomOutlineSheetRequest } from "@/lib/assistant/room-outline-contract";
+import type { SurfaceDeductionSurfaceRequest } from "@/lib/assistant/surface-deduction-contract";
 
 import type { EstimateSelection, EstimateTools } from "./dock-context";
 
@@ -42,4 +44,8 @@ export const AssistantInteractionContext = createContext<{
   itemTemplateEditor?(): ItemTemplateEditorRequest | undefined;
   /** The editable vector sheet shown by the takeoff viewer when the question leaves. */
   roomOutlineSheet?(): RoomOutlineSheetRequest | undefined;
+  /** The measured surface selected in the takeoff viewer when the question leaves. */
+  deductionSurface?(): SurfaceDeductionSurfaceRequest | undefined;
+  /** The counting sheet the item detail shows when the question leaves. */
+  countSymbolSheet?(): CountSymbolSheetRequest | undefined;
 } | null>(null);

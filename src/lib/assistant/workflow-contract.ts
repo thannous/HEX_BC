@@ -5,7 +5,9 @@ import { MATERIAL_REQUEST_QUANTITY_MAX } from "@/lib/material-requests/contracts
 import { itemTemplateEditorRequestSchema, itemTemplateWorkflowSchema } from "./item-template-contract";
 import { assistantPageSchema, type AssistantPage } from "./page-context";
 import { pricingRoundWorkflowSchema } from "./pricing-round-contract";
+import { countSymbolSheetRequestSchema, countSymbolWorkflowSchema } from "./count-symbol-contract";
 import { roomOutlineSheetRequestSchema, roomOutlineWorkflowSchema } from "./room-outline-contract";
+import { surfaceDeductionSurfaceRequestSchema, surfaceDeductionWorkflowSchema } from "./surface-deduction-contract";
 import { takeoffReviewWorkflowSchema } from "./takeoff-review-contract";
 import type { AssistantSessionContext } from "./session-context";
 
@@ -190,7 +192,8 @@ const materialWorkflowSchema = z.strictObject({
 });
 export const assistantWorkflowSchema = z.discriminatedUnion("kind", [
   cctpWorkflowSchema, materialWorkflowSchema, materialCorrectionWorkflowSchema, takeoffReviewWorkflowSchema,
-  pricingRoundWorkflowSchema, roomOutlineWorkflowSchema, ...itemTemplateWorkflowSchema.options,
+  pricingRoundWorkflowSchema, roomOutlineWorkflowSchema, surfaceDeductionWorkflowSchema, countSymbolWorkflowSchema,
+  ...itemTemplateWorkflowSchema.options,
 ]);
 
 export type AssistantCctpReview = z.infer<typeof cctpWorkflowSchema>;
@@ -238,6 +241,10 @@ export const assistantPageRequestSchema = z.object({
   takeoffItemId: z.uuid().nullable().optional(),
   /** The retained editable vector sheet the takeoff viewer shows, to propose a room outline draft on it. */
   roomOutlineSheet: roomOutlineSheetRequestSchema.optional(),
+  /** The measured surface the takeoff viewer has selected on a retained sheet, to propose a deduction draft on it. */
+  deductionSurface: surfaceDeductionSurfaceRequestSchema.optional(),
+  /** The counting sheet the item detail shows, to frame an example symbol on it. */
+  countSymbolSheet: countSymbolSheetRequestSchema.optional(),
   /** The personal template whose editor the templates page shows, to prepare items in (TI-741). */
   itemTemplateEditor: itemTemplateEditorRequestSchema.optional(),
 });
