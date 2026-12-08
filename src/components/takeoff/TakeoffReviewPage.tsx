@@ -1004,6 +1004,19 @@ export default function TakeoffReviewPage({
           const detail = await fetchTakeoffJobWithAllItems(jobId);
           const fresh = new Map(detail.items.data.map(item => [item.id, item]));
           setItems(previous => previous.map(item => item._dirty || item._saving ? item : { ...item, ...fresh.get(item.id) }));
+        } : undefined}
+        onRoomOutlineSaved={canEdit && jobStatus === "completed" ? async () => {
+          const detail = await fetchTakeoffJobWithAllItems(jobId);
+          setItems((previous) => {
+            const byId = new Map(previous.map((item) => [item.id, item]));
+            return detail.items.data.map((item) => {
+              const existing = byId.get(item.id);
+              if (existing && (existing._dirty || existing._saving)) return existing;
+              return existing
+                ? { ...existing, ...item }
+                : { ...item, _dirty: false, _saving: false, _error: null };
+            });
+          });
         } : undefined} />}
       <TakeoffUnmeasuredQuantities messages={unmeasuredQuantities} />
       {jobLevel === "C" && (

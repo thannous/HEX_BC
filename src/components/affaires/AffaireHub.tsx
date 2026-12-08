@@ -805,6 +805,9 @@ export function AffaireHub({
   const focusedIntakeDocument = documentSearchParams.get("intakeDocument");
   const focusedIntakeFilter = documentSearchParams.get("intakeFilter");
   const focusedHubQuery = documentSearchParams.toString();
+  // The first render cannot see the hash; until this effect reads it, a section it names is still to open (#finish-line-orders
+  // opens the remise over the overview's purchases).
+  const [addressRead, setAddressRead] = useState(false);
   useEffect(() => {
     const revealLinkedSurface = () => {
       markRouterEntry();
@@ -812,6 +815,7 @@ export function AffaireHub({
       const { hash, searchParams: params } = url;
       const section = affaireSectionFromLocation(params, hash);
       setActiveSection(section);
+      setAddressRead(true);
       setOverviewTab(affaireOverviewTabFromParam(params.get("tab")));
       if (hash === `#${AFFAIRE_TAKEOFF_ZONE_ID}` || (section === "takeoff" && params.get("metreOptions") === "1")) {
         if (section === "takeoff" && params.get("view") !== "takeoff") {
@@ -1070,6 +1074,7 @@ export function AffaireHub({
     currentVersion: summary.currentVersion ? { id: summary.currentVersion.id, status: summary.currentVersion.status,
       versionNumber: summary.currentVersion.versionNumber, updatedAt: summary.currentVersion.updatedAt } : null,
     structureMode: summary.structureMode ?? null, finishLineSummary: finishLineSummary ?? null, takeoffEnabled, plansError,
+    addressPending: !addressRead,
     onOpenDocuments: openDocuments, onOpenSurface: isReadOnlyReview ? undefined : (surfaceId: CockpitSurfaceId) => openHubSurface(surfaceId),
     // The study's tools choose the estimate's base among the dossier's pieces: none to choose from without any.
     studyContent: isFreshStartState ? undefined : <AffaireFlowHierarchyPanel projectId={summary.project.id} hubReadiness={summary.hubReadiness ?? null}

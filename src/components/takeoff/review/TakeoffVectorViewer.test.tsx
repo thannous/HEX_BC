@@ -468,3 +468,65 @@ it("opens the caller’s source reader when the vector payload is too large", as
     renderSourcePdf={reason => <section aria-label="Source du poste">{reason}</section>} />);
   expect((await screen.findByRole("region", { name: "Source du poste" })).textContent).toBe("unavailable");
 });
+
+it("keeps RoomOutlinePanel mounted while the plan re-renders so the settings panel never oscillates in height", async () => {
+  const measured = vi.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(() => 800);
+  try {
+    let holdRender = false;
+    const pendingRenders: Array<() => void> = [];
+    getDocument.mockImplementation(() => ({
+      promise: Promise.resolve({
+        getPage: () => Promise.resolve({
+          getViewport: ({ scale }: { scale: number }) => ({ width: 1190.55 * scale, height: 841.89 * scale }),
+          render: () => {
+            if (!holdRender) return { promise: Promise.resolve(), cancel: () => undefined };
+            return {
+              promise: new Promise<void>((resolve) => { pendingRenders.push(resolve); }),
+              cancel: () => undefined,
+            };
+          },
+        }),
+      }),
+      destroy: () => Promise.resolve(),
+    }));
+    const sheetPage = {
+      ...page(1, null, 1, "plan.pdf"),
+      surface_sheet: {
+        name: "P-201-indice-B.pdf",
+        index: "B",
+        retained: true,
+        can_edit: true,
+        scale_usable: true,
+      },
+    };
+    stubFetch({ pages: [sheetPage], source_download_url: UPLOAD }, {});
+    render(<TakeoffVectorViewer jobId={JOB} planSetId={null} />);
+    await settle();
+
+    const panel = screen.getByRole("region", { name: "Contour de pièce" });
+    const proposeButton = screen.getByRole("button", { name: "Proposer une pièce" }) as HTMLButtonElement;
+    expect(proposeButton.disabled).toBe(false);
+
+    // Zoom triggers a debounced (160 ms) PDF re-render where plan.painted becomes false immediately.
+    holdRender = true;
+    fireEvent.click(screen.getByRole("button", { name: "Zoom avant" }));
+    await settle();
+    expect(screen.getByRole("region", { name: "Contour de pièce" })).toBe(panel);
+    expect((screen.getByRole("button", { name: "Proposer une pièce" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await vi.waitFor(() => {
+      expect(pendingRenders.length).toBeGreaterThan(0);
+    });
+    expect(screen.getByRole("region", { name: "Contour de pièce" })).toBe(panel);
+    expect((screen.getByRole("button", { name: "Proposer une pièce" }) as HTMLButtonElement).disabled).toBe(true);
+
+    holdRender = false;
+    act(() => { pendingRenders.splice(0).forEach((resolve) => resolve()); });
+    await settle();
+    expect(screen.getByRole("region", { name: "Contour de pièce" })).toBe(panel);
+    expect((screen.getByRole("button", { name: "Proposer une pièce" }) as HTMLButtonElement).disabled).toBe(false);
+  } finally {
+    measured.mockRestore();
+  }
+});
+

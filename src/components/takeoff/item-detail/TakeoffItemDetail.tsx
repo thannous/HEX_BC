@@ -115,6 +115,8 @@ type Props = {
   /** The query of the page (the table's parameters and the page's own), kept by every move and by the way back. */
   tableQuery: string;
   onBack: (href: string) => void;
+  backLabel?: string;
+  onReviewItemShown?: (itemId: string) => void;
   onGesture?: (request: ItemDetailGestureRequest) => void;
   /** Called once the address was replaced in place, for a parent that does not follow the router's search parameters. */
   onAddressChange?: (href: string) => void;
@@ -201,7 +203,7 @@ function tableQueryForPlan(tableQuery: string, planKey: string) {
   return withItemTableParams(tableQuery, itemTableAddressParams({ scope: { kind: "plan", planKey }, offset: 0 }, ITEM_TABLE_PARAM_PREFIX));
 }
 
-function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
+function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, backLabel, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
   refresh = null, onShown, confirming = false, inlineEntry, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, openNonFound = false, decisionNotice = null,
   onScopeApplied }: Props) {
   const version = refresh?.version ?? 0;
@@ -779,6 +781,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   ) : load.state === "missing" || gone ? <Alert variant="danger">{TAKEOFF_TOOL_NOT_FOUND}</Alert>
     : load.state === "error" || choice.kind === "mismatch" ? <Alert variant="danger">{toolError}</Alert> : null;
   const showItem = !blocked && !hideItem;
+  const reviewItemShown = showItem && analysis && choice.kind === "reading" && choice.jobId === analysis.jobId
+    && (choice.current || historical) ? line?.itemId : null;
+  useEffect(() => {
+    if (reviewItemShown) onReviewItemShown?.(reviewItemShown);
+  }, [onReviewItemShown, reviewItemShown]);
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-layout="workbench" data-typography-workshop=""
@@ -846,7 +853,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               </div>}
               top={showItem ? <ItemDetailPlanTabs line={line} choice={choice} planNames={planNames} shownName={view?.plan.name ?? null} plan={plan}
                 review={analysis ? { planKey: analysis.planKey, planName: analysis.planName } : null} onPlan={onPlan} /> : null}
-              topEnd={<ItemDetailStrip title={analysis ? "Revue du métré" : "Détail du poste"} onBack={back}
+              topEnd={<ItemDetailStrip title={analysis ? "Revue du métré" : "Détail du poste"} onBack={back} backLabel={backLabel}
                 position={position && !hideItem ? position : null} action={analysis ? reviewAction : null}
                 reading={analysis ? [choice.kind === "reading" && choice.current ? choice.reading.location : null, formatItemDetailDate(analysis.at)]
                   .filter(Boolean).join(" · ") : null} />}

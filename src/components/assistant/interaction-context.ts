@@ -9,6 +9,7 @@ import type {
 import type { TakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
 import type { PricingRoundController } from "@/components/estimates/editor/pricing-round-controller";
 import type { ItemTemplateEditorRequest } from "@/lib/assistant/item-template-contract";
+import type { RoomOutlineSheetRequest } from "@/lib/assistant/room-outline-contract";
 
 import type { EstimateSelection, EstimateTools } from "./dock-context";
 
@@ -39,4 +40,6 @@ export const AssistantInteractionContext = createContext<{
   pricingRound?: PricingRoundController | null;
   /** The item templates' editor the page shows when the question leaves (TI-741): what a question carries. */
   itemTemplateEditor?(): ItemTemplateEditorRequest | undefined;
+  /** The editable vector sheet shown by the takeoff viewer when the question leaves. */
+  roomOutlineSheet?(): RoomOutlineSheetRequest | undefined;
 } | null>(null);

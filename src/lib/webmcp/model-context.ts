@@ -2,7 +2,8 @@ export type WebMcpTool = {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
-  annotations: { readOnlyHint?: true; untrustedContentHint: true };
+  /** `desktopProposalHint`: non-persisting UI draft proposal that requires explicit confirmation on screen. */
+  annotations: { readOnlyHint?: true; desktopProposalHint?: true; untrustedContentHint: true };
   execute: (input: unknown, context: { signal: AbortSignal }) => Promise<object>;
 };
 

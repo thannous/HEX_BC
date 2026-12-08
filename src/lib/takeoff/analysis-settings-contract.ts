@@ -24,6 +24,7 @@ export const takeoffAnalysisReviewSchema = z.object({
     quantity: z.number().nullable(),
     unit: z.string().nullable(),
     reason: z.string(),
+    planName: z.string().optional().describe("Nom du plan exact ayant fourni le point, si le membre peut lire sa copie."),
     target: analysisPointTargetSchema,
   })).max(3),
 });
@@ -39,12 +40,25 @@ export type TakeoffAnalysisPointProof = {
   unavailable: boolean;
 };
 
+export const takeoffAnalysisPlanReviewSchema = z.object({
+  jobId: z.uuid(),
+  planKey: z.uuid(),
+  planName: z.string(),
+  toDecide: z.number().int().nonnegative().nullable().describe(
+    "Décisions encore attendues dans la liste initialement visible de l’Atelier, sans les postes non trouvés. Null si la lecture actuelle ne correspond plus, est incomplète ou ne peut pas être vérifiée.",
+  ),
+  total: z.number().int().nonnegative().nullable().describe("Postes initialement visibles dans l’Atelier, sans les postes non trouvés."),
+  sent: z.boolean().describe("L’analyse de ce plan a effectivement été reportée au devis."),
+});
+export type TakeoffAnalysisPlanReview = z.infer<typeof takeoffAnalysisPlanReviewSchema>;
+
 export const takeoffAnalysisSettingsSchema = z.object({
   methods: z.array(takeoffAnalysisMethodSchema),
   models: z.array(z.string()),
   engines: z.array(z.string()),
   review: takeoffAnalysisReviewSchema.nullable(),
   reviewUnavailable: z.boolean(),
+  planReviews: z.array(takeoffAnalysisPlanReviewSchema).optional(),
   list: z.object({
     revision: z.number().int().positive(),
     itemCount: z.number().int().nonnegative(),

@@ -24,6 +24,8 @@ export type JourneyStageProps = JourneyInput & {
   onOpenSurface?: (surfaceId: CockpitSurfaceId) => void;
   onOpenDocuments?: () => void;
   studyContent?: ReactNode;
+  /** The page has not read its address (its hash) yet: the purchases hold their first read (AffaireOrderDraftsPanel). */
+  addressPending?: boolean;
 };
 
 function subscribeHash(callback: () => void) {
@@ -108,7 +110,7 @@ export function JourneyStageContent({ stage, journey, hash = "", ...props }: Jou
   >
     {journey.canShowOutput ? <AffaireFinishLineActions projectId={projectId} projectName={projectName} currentVersion={currentVersion} finishLineSummary={props.finishLineSummary} recipientEmail={props.recipientEmail} /> : null}
   </StageContent>;
-  return currentVersion && journey.showPurchases ? <AffaireOrderDraftsPanel projectId={projectId} currentVersion={currentVersion} allowCreate={Boolean(onOpenSurface) && (journey.accepted || hash === "#finish-line-orders")} refreshSignal={props.finishLineSummary?.readyToOrder} /> : null;
+  return currentVersion && journey.showPurchases ? <AffaireOrderDraftsPanel projectId={projectId} currentVersion={currentVersion} allowCreate={Boolean(onOpenSurface) && (journey.accepted || hash === "#finish-line-orders")} refreshSignal={props.finishLineSummary?.readyToOrder} addressPending={props.addressPending} /> : null;
 }
 
 /** The remise section: the direction's alerts, the remise's documents and send, then the purchases. */

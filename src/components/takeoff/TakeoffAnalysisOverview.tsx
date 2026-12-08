@@ -3,7 +3,7 @@
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import useSWR from "swr";
 
 import { COUNT_FORMAT, QUANTITY_FORMAT } from "@/lib/format/fr";
@@ -21,11 +21,15 @@ import { analysisPointReturnQuery, atelierAnalysisPointHref, takeoffAnalysisSele
 import { callTakeoffApi, TAKEOFF_READ_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
 import { formatTakeoffCompletionDate } from "@/lib/takeoff/completion-outcome";
 import { getBusinessLevelLabel } from "@/lib/takeoff/job-list-labels";
+import { fetchItemLine } from "@/lib/takeoff/item-table-client";
 import { formatTakeoffObjectives } from "@/lib/takeoff/preparation";
+import { PLAN_REVIEW_RETURN_JOB, planReviewHref, readPlanReviewProgress } from "@/lib/takeoff/plan-review-navigation";
 import type { TakeoffRequestActivity } from "@/lib/takeoff/request-activity-contracts";
 import { takeoffDpgfExceptionsHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { cn } from "@/lib/utils";
 
 import { shownTakeoffReading, takeoffReadings, type StandaloneJob, type TakeoffReading } from "./TakeoffAnalysisOverviewReadings";
+import { TakeoffPlanReviewChooser } from "./TakeoffPlanReviewChooser";
 import { isTakeoffReadRefusal } from "./useTakeoffRequestActivity";
 
 import "./takeoff-analysis-overview.css";
@@ -167,6 +171,92 @@ function ReviewAction({ projectId, analysis, exceptions = false, leads = true }:
   );
 }
 
+/** Local navigation remembers the last proven target, without inferring completion from a visit. */
+function watchPlanReviewProgress(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener("pageshow", onChange);
+  window.addEventListener("focus", onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener("pageshow", onChange);
+    window.removeEventListener("focus", onChange);
+  };
+}
+
+function PlanReviewNavigation({ projectId, viewerKey, analysis, settings, query, leads }: {
+  projectId: string; viewerKey: string; analysis: TakeoffReading; settings?: TakeoffAnalysisSettings;
+  query: string; leads: boolean;
+}) {
+  const selectionKey = takeoffAnalysisSelectionKey(analysis);
+  const bookmark = useSyncExternalStore(watchPlanReviewProgress, () => {
+    const saved = readPlanReviewProgress(viewerKey, projectId, selectionKey);
+    return saved ? `${saved.jobId}/${saved.itemId}` : "";
+  }, () => "");
+  const [bookmarkedJob, bookmarkedItem] = bookmark.split("/");
+  const counts = new Map(settings?.planReviews?.map((row) => [row.jobId, row.toDecide]));
+  const needsReview = analysis.reviews.filter((job) => !job.sent);
+  const pending = needsReview.map((job) => counts.get(job.id));
+  const toDecide = pending.reduce<number>((total, count) => total + (count ?? 0), 0);
+  const progress = analysis.progress;
+  const reviewsVisible = progress?.read === analysis.reviews.length;
+  const complete = reviewsVisible && pending.every((count) => count != null);
+  const resume = analysis.reviews.find((job) => job.id === bookmarkedJob);
+  const next = resume ?? needsReview.find((job) => (counts.get(job.id) ?? 0) > 0) ?? needsReview[0] ?? analysis.reviews[0];
+  const { data: resumedItem, error: resumeError } = useSWR(resume && bookmarkedItem
+    ? ["takeoff-resumed-item", viewerKey, projectId, resume.id, bookmarkedItem] as const : null,
+    ([, , project, , item]) => fetchItemLine(project, item), { shouldRetryOnError: false, revalidateOnFocus: true });
+  // The bookmark was issued by the review of this job. Both current and historical reviews use the current list label.
+  const resumedLabel = !resumeError && resumedItem && resumedItem.line.itemId === bookmarkedItem
+    ? resumedItem.line.label : null;
+  const button = useRef<HTMLAnchorElement>(null);
+  const returnedPlan = new URLSearchParams(query).get(PLAN_REVIEW_RETURN_JOB);
+  useEffect(() => {
+    if (!returnedPlan || returnedPlan !== next?.id) return;
+    let frame: number | undefined;
+    const initial = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (active === document.body || active?.matches("#dashboard-main-content, #metre")) button.current?.focus();
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(initial);
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+    };
+  }, [returnedPlan, next?.id]);
+
+  const href = (job: TakeoffReading["reviews"][number], itemId?: string) => planReviewHref({
+    projectId, jobId: job.id, versionId: job.versionId, selectionKey, returnQuery: query, itemId,
+  });
+  return (
+    <div className="space-y-4">
+      <dl className="grid grid-cols-3 gap-4">
+        <div><dt className="text-xs text-muted-foreground">Plans lus</dt>
+          <dd className="font-mono text-lg font-semibold">{progress ? `${progress.read} / ${progress.total}` : "—"}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Postes à décider</dt>
+          <dd className="font-mono text-lg font-semibold">{complete ? COUNT_FORMAT.format(toDecide) : "—"}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Plans envoyés au devis</dt>
+          <dd className="font-mono text-lg font-semibold">{reviewsVisible ? COUNT_FORMAT.format(analysis.reviews.filter((job) => job.sent).length) : "—"}</dd></div>
+      </dl>
+      {next ? <div className="flex flex-wrap items-center gap-2">
+        <Link ref={button} href={href(next, resume ? bookmarkedItem : undefined)} prefetch={false}
+          className={cn(buttonVariants({ variant: leads ? "primary" : "outline", size: "md" }), "h-auto min-h-9 min-w-0 max-w-full text-left whitespace-normal py-2")}>
+          <span className="min-w-0 space-y-1">
+            <span className="block">{resume ? "Reprendre la revue" : needsReview.length ? "Commencer la revue" : "Consulter la revue"}</span>
+            <span className="block wrap-anywhere text-xs font-normal"><strong className="font-medium">{next.label}</strong>{resumedLabel ? ` · ${resumedLabel}` : null}</span>
+          </span>
+          <ArrowRight aria-hidden="true" />
+        </Link>
+        {analysis.reviews.length > 1 ? <TakeoffPlanReviewChooser
+          reviews={analysis.reviews} preferred={next} counts={counts}
+          date={readingDate.format(new Date(analysis.createdAt))}
+          href={(job) => href(job, bookmarkedJob === job.id ? bookmarkedItem : undefined)}
+        /> : null}
+      </div> : null}
+    </div>
+  );
+}
+
 /** The tone of an analysis as the sign before its state: done, still to look at, failed; a neutral state has none. */
 const TONE_SIGNS: Record<TakeoffReading["tone"], StateSignKind | null> = {
   success: "validated", info: "proposed", warning: "proposed", danger: "blocking", neutral: null,
@@ -248,9 +338,10 @@ function ReviewPoints({ projectId, analysis, query, review, pending, unavailable
     <section className="takeoff-overview-card takeoff-review-points" aria-labelledby="takeoff-review-points-heading"
       data-pending={pending ? "" : undefined} aria-busy={pending || busy || undefined}>
       <header className="takeoff-overview-card-heading">
-        <h2 id="takeoff-review-points-heading">Postes à vérifier</h2>
+        <h2 id="takeoff-review-points-heading" tabIndex={-1} className={`scroll-mt-24 ${FOCUS_TARGET}`}>Postes à vérifier</h2>
         {review ? <Badge variant={review.pending > 0 ? "warning" : "neutral"}>
-          {review.pending} point{review.pending === 1 ? "" : "s"} à traiter
+          {analysis.planReview ? <><span>Signalements IA</span><span className="font-mono">{COUNT_FORMAT.format(review.pending)}</span></>
+            : `${review.pending} point${review.pending === 1 ? "" : "s"} à traiter`}
         </Badge> : null}
       </header>
       <div className="takeoff-card-body" inert={busy}>
@@ -258,7 +349,7 @@ function ReviewPoints({ projectId, analysis, query, review, pending, unavailable
         <div className="table-scroll">
           <table className="register-table" data-register="synthese" aria-labelledby="takeoff-review-points-heading">
             <thead>
-              <tr><th scope="col" data-sticky="start">Poste</th><th scope="col" data-figure>Quantité</th><th scope="col">Point à vérifier</th></tr>
+              <tr><th scope="col" data-sticky="start">Poste</th>{analysis.readsList ? <th scope="col">Plan</th> : <th scope="col" data-figure>Quantité</th>}<th scope="col">Point à vérifier</th></tr>
             </thead>
             <tbody>
               {review.points.map((point) => (
@@ -269,7 +360,9 @@ function ReviewPoints({ projectId, analysis, query, review, pending, unavailable
                       onNavigate={() => window.history.replaceState(null, "", `?${analysisPointReturnQuery(analysis, point.id, query)}`)}
                       className="text-primary underline underline-offset-2">{point.label}</Link>
                   </th>
-                  <td data-figure>{point.quantity === null ? "—" : [QUANTITY_FORMAT.format(point.quantity), point.unit].filter(Boolean).join(" ")}</td>
+                  {analysis.readsList ? <td className="wrap-anywhere">{point.planName ?? (analysis.planReview
+                    ? analysis.reviews.find((job) => job.id === point.target.jobId)?.label : null) ?? "—"}</td>
+                    : <td data-figure>{point.quantity === null ? "—" : [QUANTITY_FORMAT.format(point.quantity), point.unit].filter(Boolean).join(" ")}</td>}
                   <td>
                     <span className="inline-flex items-center gap-2 text-warning">
                       <StateSign kind="proposed" />{point.reason}
@@ -304,7 +397,7 @@ function useAnalysisSettings(projectId: string, viewerKey: string, analysis: Tak
       `/api/takeoff/activity-center/analysis-settings?${new URLSearchParams({ project_id: project, kind, id })}`,
       { method: "GET" }, takeoffAnalysisSettingsSchema, "Impossible de lire les réglages de cette analyse.", TAKEOFF_READ_REQUEST_TIMEOUT_MS,
     ) }),
-    { shouldRetryOnError: false, keepPreviousData: true },
+    { shouldRetryOnError: false, keepPreviousData: true, revalidateOnFocus: true },
   );
   const own = analysis && data?.of === `${analysis.kind}:${analysis.id}` ? data.settings : undefined;
   return { settings: isTakeoffReadRefusal(error) ? undefined : own, error, mutate };
@@ -323,9 +416,9 @@ function readingTitle(analysis: TakeoffReading | undefined) {
   return analysis ? `Lecture du ${readingDate.format(new Date(analysis.createdAt))}` : "Lecture";
 }
 
-function ReadingCard({ projectId, viewerKey, analysis, selection, canManageTemplate, reviewLeads, busy }: {
+function ReadingCard({ projectId, viewerKey, analysis, selection, canManageTemplate, reviewLeads, query, compact, busy }: {
   projectId: string; viewerKey: string; analysis: TakeoffReading | undefined; selection: string | undefined;
-  canManageTemplate: boolean; reviewLeads: boolean; busy: boolean;
+  canManageTemplate: boolean; reviewLeads: boolean; query: string; compact: boolean; busy: boolean;
 }) {
   const { settings, error, mutate } = useAnalysisSettings(projectId, viewerKey, analysis);
   const pending = !analysis || (!settings && !error);
@@ -340,20 +433,22 @@ function ReadingCard({ projectId, viewerKey, analysis, selection, canManageTempl
           aria-label={busy ? "Chargement de la lecture…" : undefined}>
           {title}
         </h2>
-        {analysis ? <Badge variant={analysis.tone}>{analysis.status}</Badge> : null}
+        {analysis ? <Badge variant={analysis.tone}>{compact && analysis.planReview && analysis.tone === "success" ? "Lecture IA terminée" : analysis.status}</Badge> : null}
       </header>
       {analysis ? (
         <div key={selection} className="takeoff-card-body" inert={busy}>
-          <SelectedReading projectId={projectId} analysis={analysis} canManageTemplate={canManageTemplate}
-            reviewLeads={reviewLeads && !busy} settings={settings} error={error} reread={() => void mutate()} />
+          <SelectedReading projectId={projectId} viewerKey={viewerKey} analysis={analysis} canManageTemplate={canManageTemplate}
+            query={query} pilotage={compact && Boolean(analysis.planReview)} reviewLeads={reviewLeads && !busy}
+            settings={settings} error={error} reread={() => void mutate()} />
         </div>
       ) : <p className="takeoff-overview-note">Chargement de la lecture…</p>}
     </section>
   );
 }
 
-function SelectedReading({ projectId, analysis, canManageTemplate, reviewLeads, settings, error, reread }: {
-  projectId: string; analysis: TakeoffReading; canManageTemplate: boolean; reviewLeads: boolean;
+function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, reviewLeads, settings, query, pilotage, error, reread }: {
+  projectId: string; viewerKey: string; analysis: TakeoffReading; canManageTemplate: boolean; reviewLeads: boolean;
+  query: string; pilotage: boolean;
   settings: TakeoffAnalysisSettings | undefined; error: unknown; reread: () => void;
 }) {
   const source = settings?.list?.source;
@@ -366,7 +461,8 @@ function SelectedReading({ projectId, analysis, canManageTemplate, reviewLeads, 
 
   return (
     <>
-      <ReviewProgress analysis={analysis} review={settings?.review ?? null} />
+      {pilotage ? <PlanReviewNavigation projectId={projectId} viewerKey={viewerKey} analysis={analysis} settings={settings}
+        query={query} leads={reviewLeads} /> : <ReviewProgress analysis={analysis} review={settings?.review ?? null} />}
       <DefinitionList className="takeoff-reading-facts" items={[
         // The two facts that gain a link once read hold that line's height before it: the card does not move.
         { term: "Méthode", mono: false, value: (
@@ -400,7 +496,17 @@ function SelectedReading({ projectId, analysis, canManageTemplate, reviewLeads, 
           <Button size="sm" variant="outline" onClick={reread}>Relire les réglages</Button>
         </div>
       ) : !settings ? <p role="status" className="takeoff-overview-note">Chargement des réglages…</p> : null}
-      <ReviewAction projectId={projectId} analysis={analysis} leads={reviewLeads} />
+      {pilotage ? <details className="w-full text-sm">
+        <summary className="w-fit cursor-pointer font-medium">Résultats de la lecture IA</summary>
+        <div className="space-y-2 pt-4">
+          <ReviewProgress analysis={analysis} review={settings?.review ?? null} />
+          {settings?.review && settings.review.pending > 0 ? (
+            <a href="#takeoff-review-points-heading" className="journey-text-action [&>svg]:size-3.5">
+              Voir les signalements <ArrowRight aria-hidden="true" />
+            </a>
+          ) : null}
+        </div>
+      </details> : <ReviewAction projectId={projectId} analysis={analysis} leads={reviewLeads} />}
     </>
   );
 }
@@ -418,7 +524,7 @@ function historyName(analysis: TakeoffReading) {
 }
 
 export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history, standaloneJobs,
-  canManageTemplate, pageControls, loading, paginatedHistory, emptyAction, saysEmpty = true, reviewLeads = true, busy = false }: {
+  canManageTemplate, pageControls, loading, paginatedHistory, emptyAction, saysEmpty = true, reviewLeads = true, compact = false, busy = false }: {
   projectId: string;
   viewerKey: string;
   current: TakeoffRequestActivity | null;
@@ -433,6 +539,7 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
   saysEmpty?: boolean;
   /** Whether « Ouvrir la revue » is the page's next step (its one ink button); the page says so, by default it is. */
   reviewLeads?: boolean;
+  compact?: boolean;
   /**
    * What is shown is the previous view's answer while the page awaits the next one: kept in place, marked busy, its
    * controls inert, never the step.
@@ -445,6 +552,7 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
   const selected = shownTakeoffReading(analyses, selectedKey);
   const selection = selected ? takeoffAnalysisSelectionKey(selected) : undefined;
   const proofQuery = new URLSearchParams(query);
+  if (compact) proofQuery.set("view", "takeoff");
   // A return from a paginated history can reopen the exact analysis through its existing linked view.
   if (selected && paginatedHistory) proofQuery.set(selected.kind, selected.id);
   // The reading that replaces a kept one is announced once, politely, when it arrives: the reading card's heading changes
@@ -467,7 +575,7 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
       {/* The reading is the work; the history only picks which reading, so it stays beside it, narrower. */}
       <div className="takeoff-overview-band">
         {selected || loading ? <ReadingCard projectId={projectId} viewerKey={viewerKey} analysis={selected} selection={selection}
-          canManageTemplate={canManageTemplate} reviewLeads={reviewLeads} busy={busy} /> : null}
+          canManageTemplate={canManageTemplate} reviewLeads={reviewLeads} query={proofQuery.toString()} compact={compact} busy={busy} /> : null}
         <section className="takeoff-overview-card takeoff-overview-history" aria-labelledby="takeoff-overview-history"
           data-pending={loading && analyses.length === 0 ? "" : undefined} aria-busy={(loading && analyses.length === 0) || busy || undefined}>
           <header className="takeoff-overview-card-heading"><h2 id="takeoff-overview-history">Historique</h2></header>

@@ -4,6 +4,7 @@ import { takeoffReviewContextResponseSchema } from "@/lib/takeoff/review-context
 import { estimateOfferChoiceInputSchema, estimateOfferChoiceReceiptSchema } from "@/lib/estimates/offer-choice";
 import { estimateEmailReceiptSchema as sharedEstimateSendDataSchema } from "@/lib/email/send-estimate-contract";
 import { pipeTraceCommandSchema, pipeTraceHistorySchema, pipeTraceValidationSchema } from "@/lib/takeoff/pipe-trace-contracts";
+import { roomOutlineCommandSchema, roomOutlineResponseSchema } from "@/lib/takeoff/room-outline-contracts";
 import { surfaceDeductionCommandSchema, surfaceDeductionResponseSchema } from "@/lib/takeoff/surface-deduction-contracts";
 import { saveCalibrationCheckInputSchema, saveCalibrationCheckResultSchema } from "@/lib/takeoff/vectors/calibration-check";
 import { pageSurfaceBasisResultSchema, savePageSurfaceBasisSchema } from "@/lib/takeoff/page-surface-basis";
@@ -2011,6 +2012,9 @@ const apiTakeoffVectorReadingSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffVectorReadingResponse",
   takeoffVectorReadingResponseSchema
 );
+const apiTakeoffRoomOutlineSchemaDefinition = successResponseSchemaDefinition(
+  "ApiTakeoffRoomOutlineResponse", roomOutlineResponseSchema
+);
 const apiTakeoffSurfaceDeductionSchemaDefinition = successResponseSchemaDefinition(
   "ApiTakeoffSurfaceDeductionResponse", surfaceDeductionResponseSchema
 );
@@ -3421,6 +3425,23 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
     }),
     responses: {
       "200": jsonResponse("Contour proposé ou rapport recalculé.", apiTakeoffSurfaceDeductionSchemaDefinition),
+      ...takeoffJobsErrorResponses,
+    },
+  },
+  {
+    method: "post",
+    path: "/api/takeoff/jobs/{jobId}/room-outlines",
+    summary: "Proposer ou valider un contour de pièce sur une feuille",
+    description: "La feuille provient de la lecture vectorielle. Une proposition ne modifie rien ; la validation exige la feuille retenue, une échelle utilisable, une désignation et une clé de geste.",
+    tags: ["Takeoff"],
+    parameters: [takeoffJobIdPathParameter],
+    requestBody: jsonBody({
+      name: "TakeoffRoomOutlineCommand",
+      description: "Point à examiner, polygone proposé ou contour de pièce validé en mètres depuis le coin supérieur gauche.",
+      schema: roomOutlineCommandSchema,
+    }),
+    responses: {
+      "200": jsonResponse("Contour proposé avec surface et chevauchements, ou pièce enregistrée.", apiTakeoffRoomOutlineSchemaDefinition),
       ...takeoffJobsErrorResponses,
     },
   },

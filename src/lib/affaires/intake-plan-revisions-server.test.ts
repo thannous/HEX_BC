@@ -98,6 +98,16 @@ describe("title block beyond the corner of an A3 or larger sheet at deposit", ()
     expect(notice(first, sheet)).toBe("aucun");
   });
 
+  it("never takes a cell of another column for an empty « Indice : » cell, past PDF.js's blank filler (TI-787)", SPAWN, async () => {
+    const first = await deposit("Tilleuls plomberie RDC.pdf", { date: D1, lines: at(810, 600, [["N° plan : PLB-101", 0, 20], ["Indice : A", 0, 40],
+      ["A3", 310, 40]]) });
+    const sheet = await deposit("Tilleuls plomberie RDC export.pdf", { date: D2, lines: at(810, 600, [["N° plan : PLB-101", 0, 20], ["Indice :", 0, 40],
+      ["A3", 310, 40]]) });
+    expect(identity(first.proof)).toBe("title_block plb-101/A");
+    expect(identity(sheet.proof)).toBe("null");
+    expect(notice(first, sheet)).toBe("aucun");
+  });
+
   it("keeps the corner's reading: the larger region never completes or replaces it", SPAWN, async () => {
     const sheet = await deposit("Tilleuls plomberie R+7.pdf", { date: D2, lines: [["Niveau : R+3", 100, 100, 9],
       ...at(960, 660, [["Niveau : R+2", 0, 0, 8], ["N° plan : PLB-700", 0, 30, 8], ["Indice : A", 0, 42, 8]])] });
