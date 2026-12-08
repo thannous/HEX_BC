@@ -55,16 +55,19 @@ export type HandMeasuresRetain = {
  */
 export type HandTool = HandGesture | "scale";
 
-/** The page the plan shows, as the layer reports it. */
+/**
+ * The page the plan shows, as the layer reports it: only what a pan or a zoom leaves as it is; the functions read the view
+ * as it is drawn when they are called.
+ */
 export type HandMeasuresFrame = {
   page: number;
   size: PlanPageSize;
   geometry: { viewBox: readonly [number, number, number, number]; rotation: PdfPageRotation; userUnit: number } | null;
-  /** Screen pixels per page point. */
-  scale: number;
+  /** Screen pixels per page point, now. */
+  scale: () => number;
   centre: (point: PlanTracePoint) => void;
-  /** The part of the page the frame shows, normalised; null when none. */
-  visible: { x0: number; y0: number; x1: number; y1: number } | null;
+  /** The part of the page the frame shows now, normalised; null when none. */
+  visible: () => { x0: number; y0: number; x1: number; y1: number } | null;
   drawnStrokes?: ReadShownPageStrokes;
 };
 

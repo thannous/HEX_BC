@@ -43,7 +43,10 @@ export type CountMarksTarget = { answerId: string; itemId: string; label: string
   /** The pages the destination's answer read: a mark goes to it only from one of them (the command checks it). */
   scopePages: number[] };
 
-/** What the plan shows of the page now: its size at scale 1 and its geometry, and how to bring a point to the centre. */
+/**
+ * What the plan shows of the page: its size at scale 1 and its geometry, and how to bring a point to the centre. Only what
+ * a pan or a zoom leaves as it is: the functions read the view as it is when they are called.
+ */
 export type CountMarksPlanFrame = {
   page: number;
   size: CountMarkPageSize;
@@ -51,8 +54,13 @@ export type CountMarksPlanFrame = {
   centre: (point: CountMarkPoint) => void;
   /** Brings a box of the page into view at the shared rule's scale (plan-bring.ts); absent where the plan cannot zoom. */
   bring?: ItemDetailPageFrame["bring"];
-  /** The part of the page the frame shows, normalised: where a mark placed by the keyboard starts; null when none is. */
-  visible: CountRegion | null;
+  /** The part of the page the frame shows now, normalised: where a mark placed by the keyboard starts; null when none is. */
+  visible: () => CountRegion | null;
+  /**
+   * Where the page is laid: the frame's size, the part the panels leave free, the page shown and its size. It changes when
+   * the frame is resized or a panel moves, never with a pan or a zoom (the guided review centres its candidate again).
+   */
+  placement: string;
   /** Whether the sheet of this page is drawn (its render completed): a page is verified on its sheet only. */
   painted: boolean;
   drawing?: ItemDetailPageFrame["drawing"];

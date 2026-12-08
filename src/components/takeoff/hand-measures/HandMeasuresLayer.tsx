@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { PlanTracesLayer, type PlanTraceDraft } from "@/components/plan-traces/PlanTracesLayer";
@@ -70,14 +70,21 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const touchSince = useRef(-Infinity);
   const setFrame = hand?.setFrame;
 
-  // The scope knows the page drawn: its size and geometry, the screen's scale, the part shown, the strokes' reader.
-  const region = visibleCountRegion({ frame: frame.frame, offset: frame.offset, scale: frame.scale, size: frame.size });
-  const [rx0, ry0, rx1, ry1] = region ? [region.x0, region.y0, region.x1, region.y1] : [0, 0, 0, 0];
-  const hasRegion = region !== null;
+  // The scope knows the page drawn: its size and geometry, the strokes' reader. A pan or a zoom changes none of it: the
+  // screen's scale, the part shown and how to centre a point are read from the view as it is drawn when they are needed (a
+  // step of a gesture is never copied into the scope).
+  const given = useRef(frame);
+  useLayoutEffect(() => { given.current = frame; });
+  const now = useCallback(() => given.current.latest?.() ?? given.current, []);
+  const scaleNow = useCallback(() => now().scale, [now]);
+  const centre = useCallback((point: PlanTracePoint) => now().centre(point), [now]);
+  const visible = useCallback(() => {
+    const shown = now();
+    return visibleCountRegion({ frame: shown.frame, offset: shown.offset, scale: shown.scale, size: shown.size });
+  }, [now]);
   useEffect(() => {
-    setFrame?.({ page: frame.page, size: frame.size, geometry: frame.geometry, scale: frame.scale, centre: frame.centre,
-      visible: hasRegion ? { x0: rx0, y0: ry0, x1: rx1, y1: ry1 } : null, drawnStrokes: frame.drawnStrokes });
-  }, [frame.centre, frame.drawnStrokes, frame.geometry, frame.page, frame.scale, frame.size, hasRegion, rx0, rx1, ry0, ry1, setFrame]);
+    setFrame?.({ page: frame.page, size: frame.size, geometry: frame.geometry, scale: scaleNow, centre, visible, drawnStrokes: frame.drawnStrokes });
+  }, [centre, frame.drawnStrokes, frame.geometry, frame.page, frame.size, scaleNow, setFrame, visible]);
   useEffect(() => () => setFrame?.(null), [setFrame]);
 
   const tool = hand?.tool ?? null;
@@ -210,6 +217,7 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
         }
         return;
     }
+    const region = visible();
     const from = hand.pointer ?? (region ? { x: (region.x0 + region.x1) / 2, y: (region.y0 + region.y1) / 2 } : null);
     const next = from ? nudgeCountPoint(from, event, frame.size) : null;
     if (!next) return;

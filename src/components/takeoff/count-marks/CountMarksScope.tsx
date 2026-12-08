@@ -438,7 +438,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       return;
     }
     // By the keyboard, a mark starts at the centre of the part of the page in the frame: none, and none is placed.
-    const region = drawn.visible;
+    const region = drawn.visible();
     if (!region) {
       setNotice(NOTHING_IN_FRAME_NOTICE);
       return;
@@ -458,7 +458,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       setNotice(pointingBlocked ?? "Le plan n’est pas affiché : un repère se déplace sur la page dessinée.");
       return;
     }
-    if (!drawn.visible) {
+    if (!drawn.visible()) {
       setNotice(NOTHING_IN_FRAME_NOTICE);
       return;
     }
@@ -527,7 +527,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const place = useCallback((point?: CountMarkPoint) => {
     if (mode.kind === "idle") return;
     // Placed by the keyboard (no point given), a mark needs a part of the page in the frame.
-    if (!point && !frameRef.current?.visible) {
+    if (!point && !frameRef.current?.visible()) {
       setNotice(NOTHING_IN_FRAME_NOTICE);
       return;
     }

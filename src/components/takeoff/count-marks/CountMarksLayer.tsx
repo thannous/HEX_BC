@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent } from "react";
 
 import { countMarkOriginLabel } from "@/lib/takeoff/count-marks-view";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
@@ -50,14 +51,28 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const press = useRef<{ x: number; y: number } | null>(null);
   const setPlanFrame = marks?.setPlanFrame;
 
-  // The scope knows the page drawn: its size and geometry, the part of it the frame shows, and how to centre a mark.
+  // The scope knows the page drawn: its size and geometry, whether its sheet is drawn, where it is laid. A pan or a zoom
+  // changes none of it: the part of the page the frame shows, and how to centre or bring a mark, are read from the view as
+  // it is when the member acts (a step of a gesture is never copied into the scope).
   const shownRegion = visibleCountRegion({ frame: frame.frame, offset: frame.offset, scale: frame.scale, size: frame.size });
-  const [rx0, ry0, rx1, ry1] = shownRegion ? [shownRegion.x0, shownRegion.y0, shownRegion.x1, shownRegion.y1] : [0, 0, 0, 0];
-  const hasRegion = shownRegion !== null;
+  const given = useRef(frame);
+  useLayoutEffect(() => { given.current = frame; });
+  const now = useCallback(() => given.current.latest?.() ?? given.current, []);
+  const centre = useCallback((point: { x: number; y: number }) => now().centre(point), [now]);
+  const bring = useCallback<ItemDetailPageFrame["bring"]>((box, options) => now().bring(box, options), [now]);
+  const visibleNow = useCallback(() => {
+    const shown = now();
+    return visibleCountRegion({ frame: shown.frame, offset: shown.offset, scale: shown.scale, size: shown.size });
+  }, [now]);
+  const { free } = frame;
+  const placement = `${frame.page}:${frame.size.width}x${frame.size.height}:${frame.frame.width}x${frame.frame.height}`
+    + `:${free.x},${free.y},${free.width},${free.height}`;
+  const canBring = Boolean(frame.bring);
   useEffect(() => {
-    setPlanFrame?.({ page: frame.page, size: frame.size, geometry: frame.geometry, centre: frame.centre, bring: frame.bring,
-      visible: hasRegion ? { x0: rx0, y0: ry0, x1: rx1, y1: ry1 } : null, painted: frame.painted, drawing: frame.drawing, fittedByUser: frame.fittedByUser });
-  }, [frame.bring, frame.centre, frame.drawing, frame.fittedByUser, frame.geometry, frame.page, frame.painted, frame.size, hasRegion, rx0, rx1, ry0, ry1, setPlanFrame]);
+    setPlanFrame?.({ page: frame.page, size: frame.size, geometry: frame.geometry, centre, bring: canBring ? bring : undefined, visible: visibleNow,
+      placement, painted: frame.painted, drawing: frame.drawing, fittedByUser: frame.fittedByUser });
+  }, [bring, canBring, centre, frame.drawing, frame.fittedByUser, frame.geometry, frame.page, frame.painted, frame.size, placement, setPlanFrame,
+    visibleNow]);
   // A pointing mode takes the keyboard on the plan, wherever it was started from (the toolbar, the list).
   const pointing = marks?.mode.kind !== undefined && marks.mode.kind !== "idle";
   useEffect(() => {
