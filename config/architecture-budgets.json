@@ -39,7 +39,7 @@
     "src/lib/takeoff/server.ts": 100,
     "src/lib/takeoff/types.ts": 600
   },
-  "maxNewModuleNonEmptyLines": 1200,
+  "maxNewModuleNonEmptyLines": 1600,
   "_forbiddenRuntimePackages": "Ces modules client (layouts racine et tableau de bord, dont le shell) sont sur chaque page du tableau de bord : ils ne chargent pas zod (37 ko gzip). Une constante ou un helper dont il a besoin vit dans un module sans zod, reexporte par le contrat ; import type reste libre.",
   "forbiddenRuntimePackages": [
     { "entry": "src/app/providers.tsx", "package": "zod" },

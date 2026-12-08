@@ -89,6 +89,11 @@ export const PALM_BEFORE_PEN_MS = 600;
 /** A contact wider than this (CSS pixels) is a palm or a wrist, not a fingertip (6 to 20 px). */
 export const PALM_CONTACT_PX = 40;
 export const PLAN_POINTER_SLOP = { pen: 4, mouse: 4, touch: 8 } as const;
+/** A mouse's middle button (the wheel pressed) pans the plan, as in CAD and plan software, whatever the tool: no tool
+ *  ever receives it. A pen's barrel button and its eraser keep their own meaning. */
+export function isMiddleButtonPan(pointer: string, button: number) {
+  return pointer === "mouse" && button === 1;
+}
 /** A wheel notch (100 px in Chromium, 3 lines in Firefox) zooms 1.15 times, as the plan viewers did. */
 const WHEEL_NOTCH_PX = 100;
 const WHEEL_NOTCH_ZOOM = 1.15;

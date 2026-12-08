@@ -125,7 +125,7 @@ describe("Détail du poste", () => {
       const item = (index: number) => seeded.itemIds[index];
       const detail = ui.locator('[data-testid="poste-detail"]');
       const evidence = screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true });
-      const list = screen.getByRole("listbox", "Postes", { exact: true });
+      const list = screen.getByRole("listbox", "Liste des postes", { exact: true });
       const option = (label: string) => list.getByRole("option", new RegExp(`^${label}`));
       const detailLink = (label: string) => screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true });
       const table = screen.getByRole("table", "Postes du métré", { exact: true });
@@ -167,19 +167,19 @@ describe("Détail du poste", () => {
       const firstSheet = await sheetInRegion();
       expect(firstSheet.painted && firstSheet.inside).toBe(true);
 
-      // From 64rem the plan's tools stand in a rail at its left and the windows in a rail at its right: « Poste » alone
-      // is open at first, the list « Postes » a window its button opens.
+      // From 64rem the plan's tools stand in a rail at its left and the windows in a rail at its right: « Poste sélectionné » alone
+      // is open at first, the list « Liste des postes » a window its button opens.
       const planRegion = screen.getByRole("region", "Plan du poste", { exact: true });
       const planTools = screen.getByRole("toolbar", "Outils du plan", { exact: true });
       const windows = screen.getByRole("toolbar", "Fenêtres", { exact: true });
-      const postesPanel = windows.getByRole("button", "Postes", { exact: true });
+      const postesPanel = windows.getByRole("button", "Liste des postes", { exact: true });
       const planOnly = planTools.getByRole("button", "Plan seul", { exact: true });
       await expect(planTools.getByRole("button", "Déplacer le plan", { exact: true })).toHaveAttribute("aria-pressed", "true");
-      await expect(windows.getByRole("button", "Poste", { exact: true })).toHaveAttribute("aria-expanded", "true");
+      await expect(windows.getByRole("button", "Poste sélectionné", { exact: true })).toHaveAttribute("aria-expanded", "true");
       await expect(postesPanel).toHaveAttribute("aria-expanded", "false");
       await expect(list).toHaveCount(0);
       // « Plan seul » gives the plan the whole screen: the windows, their rail and the shell leave, the strip and the
-      // plan's tools stay. The way back brings each part as it was, the closed « Postes » closed.
+      // plan's tools stay. The way back brings each part as it was, the closed « Liste des postes » closed.
       const framed = await planRegion.boundingBox();
       await planOnly.click();
       const showInterface = screen.getByRole("button", "Afficher l’interface", { exact: true });
@@ -247,7 +247,7 @@ describe("Détail du poste", () => {
       // 4. A decision through the table's confirmation and its one command, stored in the member's name.
       await option(LABELS[3]).click();
       await expect(evidence.getByRole("heading", LABELS[3], { exact: true })).toBeVisible();
-      // Asked by its key read from the plan, « Poste » open under the member's eyes; Échap there does not leave the screen.
+      // Asked by its key read from the plan, « Poste sélectionné » open under the member's eyes; Échap there does not leave the screen.
       await planRegion.press("Escape");
       await expect(detail).toBeVisible();
       await planRegion.press("v");

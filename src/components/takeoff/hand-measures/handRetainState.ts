@@ -12,7 +12,7 @@ import type { HandMeasuresContextValue } from "./handMeasuresContext";
 
 /**
  * What « retenir » offers on the poste's tracés of this plan, read once for every place that offers it (the measures'
- * panel, the poste's window): nothing; a sentence that says why not (a unit that is no length, a tracé without a scale,
+ * panel, the poste's window): nothing; a sentence that says why not (a unit the tracés do not serve, a tracé without a scale,
  * a total that rounds to nothing); or the total in the poste's unit, the entry it already has here, and the gesture that
  * opens the entry prefilled. One rule, so two places never disagree on what may be retained.
  */
@@ -40,16 +40,15 @@ export function handRetainState(hand: HandMeasuresContextValue): HandRetainState
   const sum = hand.total && !("refused" in hand.total) ? hand.total : null;
   if (!retain || !sum || hand.frozen) return { kind: "none" };
   const quantity = quantityInUnit(sum.total, hand.unit);
-  if (quantity === null) return { kind: "unit", sentence: SAY.unitNotLength };
+  if (quantity === null) return { kind: "unit", sentence: SAY.unitNotServed };
   // A partial total, or one that rounds to nothing, is not retained.
   const blocked = retainBlocked(sum, quantity);
   if (blocked) return { kind: "blocked", sentence: blocked };
-  const pages = (hand.view?.pages ?? []).filter((entry) => entry.traces.some((trace) => trace.itemId === hand.itemId)).map((entry) => entry.page);
   const entry = retain.entry;
   return {
     kind: "offer", shown: formatHandQuantity(quantity, hand.unit), entry, agrees: entry ? entryAgrees(entry, sum.total, hand.unit) : null,
     refusal: retain.refusal, affaireEntry: retain.affaireEntry, settling: hand.settling,
     open: () => retain.onRetain({ quantity: formatHandFigure(quantity), unit: hand.unit,
-      note: handMeasureNote({ counted: sum.counted, pages, provenances: sum.provenances, leftOut: sum.leftOut }) }),
+      note: handMeasureNote({ counted: sum.counted, pages: hand.measuredPages, provenances: sum.provenances, leftOut: sum.leftOut }) }),
   };
 }

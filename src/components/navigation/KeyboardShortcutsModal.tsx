@@ -91,18 +91,21 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
         { keys: ["M"], label: "Plan seul : masquer ou afficher l’interface" },
         { keys: ["F6"], label: "Volet suivant (Maj pour le précédent)" },
         { keys: ["S"], label: uiString("Symboles identiques : touchez un symbole pour voir ses semblables (S de nouveau pour quitter)") },
+        { keys: [uiString("Clic molette")], label: uiString("Maintenir et glisser : déplacer le plan, même avec un outil actif") },
+        { keys: [mod, uiString("Molette")], label: uiString("Zoomer sur le plan") },
       ],
     }, {
-      // The hand measures of a length poste (src/components/takeoff/hand-measures): every one also has a visible control.
+      // The hand measures of a poste in a metric length or in m² (src/components/takeoff/hand-measures): every one also
+      // has a visible control. The keys are HAND_MEASURES_KEYS.
       id: "hand-measures",
       title: "Métré · mesure à la main",
       icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
       shortcuts: [
-        { keys: ["L"], label: "Tracer une longueur" },
-        { keys: ["S"], label: "Suivre un trait du plan" },
+        { keys: ["L"], label: "Tracer une longueur, ou une surface sur un poste en m²" },
+        { keys: ["U"], label: "Suivre un trait du plan (poste en longueur)" },
         { keys: ["Espace"], label: "Poser un point au pointeur, ou sélectionner le trait" },
         { keys: ["←", "↑", "→", "↓"], label: "Déplacer le pointeur sur le plan (Maj : 10 points)" },
-        { keys: ["Entrée"], label: "Terminer le tracé, ou prendre la sélection" },
+        { keys: ["Entrée"], label: "Terminer le tracé ou fermer la surface, ou prendre la sélection" },
         { keys: [mod, "Z"], label: "Annuler le dernier point" },
         { keys: ["Tab"], label: "Trait suivant sous le point" },
         { keys: ["Échap"], label: "Annuler le tracé, puis quitter l’outil" },

@@ -53,7 +53,7 @@ function open({ hand, marks = "idle", selecting = false, symbols = false }: Tool
   const save = vi.fn();
   const onAction = vi.fn<(action: ItemDetailKeyAction) => void>();
   search.current = { selecting, cancel };
-  const handValue = { status: "ready", canEdit: true, tool: null, scaleFirst: null, setTool, escape: vi.fn(), panel: { open: false, set: vi.fn() }, ...hand } as unknown as HandMeasuresContextValue;
+  const handValue = { status: "ready", canEdit: true, measure: "length", gestures: ["trace", "follow"], tool: null, scaleFirst: null, setTool, escape: vi.fn(), panel: { open: false, set: vi.fn() }, ...hand } as unknown as HandMeasuresContextValue;
   const marksValue = { status: "ready", canEdit: true, mode: { kind: marks }, pointingBlocked: null, planFrame: {}, cancelMode, startAdd, save,
     panel: { open: false, set: vi.fn() } } as unknown as CountMarksContextValue;
   const plan = { rendering: false, zoomIn: vi.fn(), zoomOut: vi.fn(), zoomReset: vi.fn(), fit: vi.fn(),
@@ -182,7 +182,7 @@ describe("The list's keys read on the page (ItemDetailKeys)", () => {
     fireEvent.keyDown(layer, { key: "7" });
     expect(onAction).toHaveBeenLastCalledWith({ kind: "gesture", gesture: "enter_quantity", initial: "7" });
     expect(onAction).toHaveBeenCalledTimes(4);
-    // Échap is the list's (and « Poste »'s): from the plan, the marks' layer at rest, a rail or no focus, nothing is asked.
+    // Échap is the list's (and « Poste sélectionné »'s): from the plan, the marks' layer at rest, a rail or no focus, nothing is asked.
     for (const from of [planRegion, layer, document.body, tools.getByRole("button", { name: "Ajuster" })]) fireEvent.keyDown(from, { key: "Escape" });
     expect(onAction).toHaveBeenCalledTimes(4);
   });

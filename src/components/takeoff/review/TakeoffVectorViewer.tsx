@@ -9,6 +9,8 @@ import { PipeTraceHighlight, PipeTracePanel } from "@/components/takeoff/review/
 import { MetreDxfDownload } from "./MetreDxfDownload";
 import { MeasuredPlanTools } from "./MeasuredPlanTools";
 import { usePipeTrace } from "@/components/takeoff/review/usePipeTrace";
+import { usePlanPan } from "@/components/takeoff/usePlanPan";
+import { networkLabel, networkSources, percent, planMessage, SURFACES, toggleOf } from "@/components/takeoff/review/vectorViewerLabels";
 import { outlinePath, SurfaceDeductionHandles, SurfaceDeductionPaths } from "@/components/takeoff/review/SurfaceDeductionLayer";
 import { SurfaceDeductionPanel, SurfaceDeductionsReport, type MeasuredSurface } from "@/components/takeoff/review/SurfaceDeductionPanel";
 import { useSurfaceProposalTools } from "@/components/takeoff/review/useSurfaceProposalTools";
@@ -20,7 +22,7 @@ import { useRoomOutlineEditor } from "@/components/takeoff/review/useRoomOutline
 import { useRoomOutlineTools } from "@/components/takeoff/review/useRoomOutlineTools";
 import { useRoomAskOnArrival } from "@/components/takeoff/review/useRoomAskOnArrival";
 import { captureLabels, TakeoffScaleCheck, type ScaleCapture } from "@/components/takeoff/review/TakeoffScaleCheck";
-import { usePdfPage, type PdfPageFailure, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
+import { usePdfPage, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { Badge } from "@/components/ui/badge";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
@@ -33,7 +35,7 @@ import { screenPointToVisible } from "@/lib/takeoff/pdf-page-geometry";
 import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
 import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 import type { SurfaceDeductionReport, SurfacePoint } from "@/lib/takeoff/surface-deduction-contracts";
-import { CLASS_SOURCE_LABELS, isLocalModelPromptVersion, isModelSource, type ClassSource } from "@/lib/takeoff/vectors/classify";
+import { isLocalModelPromptVersion } from "@/lib/takeoff/vectors/classify";
 import { takeoffVectorReadingResponseSchema, type TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 import { activeCalibrationChecks, calibrationZone, saveCalibrationCheckResultSchema,
   type CalibrationCheck, type CalibrationCheckInput } from "@/lib/takeoff/vectors/calibration-check";
@@ -86,7 +88,6 @@ export type { RoomOutlineReportPayload, RoomOutlineReportTarget };
 
 const PALETTE = ["var(--color-chart-1)", "var(--color-chart-2)", "var(--color-chart-3)", "var(--color-chart-4)", "var(--color-chart-5)"];
 const SCALE_LABELS: Record<string, string> = { verified: "vérifiée par une cote", format: "format conforme", calibrated: "calibrée", unverified: "non vérifiée", zoned: "par zone" };
-const SURFACES = "Surfaces";
 const SURFACE_COLOR = "var(--color-info)";
 
 type VectorPage = TakeoffVectorReadingResponse["pages"][number];
@@ -95,8 +96,8 @@ type VectorItem = VectorPage["items"][number];
  * The metering workshop around the viewer: it lays the plan on the canvas of a Workspace frame, under the workshop's
  * own top row (`top`: the sheets of the post, `topEnd`: the affaire and its actions), with its notes (`notice`), the
  * posts it shows, and the post's panel (`poste`, with its `posteFooter`). The panels' state is the workshop's (it lives
- * across the posts and sheets the viewer is mounted again for). Two hosts lay it out: the atelier (its « Postes » and
- * « Poste », the defaults) and the targeted review, which names its panels (`names`), adds its own under the posts
+ * across the posts and sheets the viewer is mounted again for). Two hosts lay it out: the atelier (its « Liste des postes » and
+ * « Poste sélectionné », the defaults) and the targeted review, which names its panels (`names`), adds its own under the posts
  * (`startPanels`), says the note of a line without geometry in its words (`noLocation`; `null` while it has no line
  * chosen) and keeps a resizable end column (`endResize`).
  */
@@ -130,55 +131,7 @@ type FrameSize = { width: number; height: number };
 const EMPTY_FRAME: FrameSize = { width: 0, height: 0 };
 const EMPTY_AREA: WorkspaceArea = { x: 0, y: 0, width: 0, height: 0 };
 
-const percent = (value: number) => `${Math.round(value * 100)} %`;
 const plural = (count: number, word: string) => `${COUNT_FORMAT.format(count)} ${word}${count > 1 ? "s" : ""}`;
-
-/**
- * How each network's class was read, from the groups its items measure: sources in order, a model's (Decisions, the
- * local plan's) at its lowest confidence.
- */
-function networkSources(page: VectorPage | null) {
-  const groups = new Map((page?.reading.groups ?? []).map((group) => [group.id, group]));
-  const found = new Map<string, { sources: Set<ClassSource>; lowest: Map<ClassSource, number> }>();
-  for (const item of page?.items ?? []) {
-    if (item.geometry.kind !== "network") continue;
-    const entry = found.get(networkLabel(item)) ?? { sources: new Set<ClassSource>(), lowest: new Map<ClassSource, number>() };
-    found.set(networkLabel(item), entry);
-    for (const id of item.geometry.groups) {
-      const group = groups.get(id);
-      // A shared legend colour decided per run by the labels has no class of its own.
-      const source = (group?.source ?? (group && group.candidates.length > 0 ? "label" : null)) as ClassSource | null;
-      if (!source || !(source in CLASS_SOURCE_LABELS)) continue;
-      entry.sources.add(source);
-      if (isModelSource(source) && group?.confidence != null) entry.lowest.set(source, Math.min(entry.lowest.get(source) ?? 1, group.confidence));
-    }
-  }
-  // In one order (keywords, legend, labels, document, user, Decisions, ChatGPT local), whatever the order of the item's groups.
-  const order = Object.keys(CLASS_SOURCE_LABELS) as ClassSource[];
-  return new Map([...found].map(([name, { sources, lowest }]) => [name, order.filter((source) => sources.has(source))
-    .map((source) => (lowest.has(source) ? `${CLASS_SOURCE_LABELS[source]} ${percent(lowest.get(source) as number)}` : CLASS_SOURCE_LABELS[source]))
-    .join(", ")]));
-}
-
-function networkLabel(item: VectorPage["items"][number]) {
-  return item.geometry.network ?? "à revoir";
-}
-
-/** The toggle an item follows: its network (an insulation with its pipe), « Surfaces » for a room polygon. */
-function toggleOf(item: VectorPage["items"][number]) {
-  return item.geometry.kind === "surface" ? SURFACES : networkLabel(item);
-}
-
-/** Why the page's plan is not drawn under its geometry, in the viewer's words. */
-function planMessage(failure: PdfPageFailure | null, unavailable: string | null) {
-  switch (failure) {
-    case "unavailable": return unavailable ?? "Le plan source de cette page n’est pas disponible ; la géométrie reste visible.";
-    case "load_failed": return unavailable ?? "Le plan de cette page n’a pas pu être affiché ; la géométrie reste visible.";
-    case "page_missing":
-    case "render_failed": return "Le plan de cette page n’a pas pu être affiché ; la géométrie reste visible.";
-    default: return "";
-  }
-}
 
 async function readJson(url: string) {
   const response = await fetch(url, { cache: "no-store" });
@@ -465,6 +418,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     userMovedAt.current = performance.now();
     if (pageId !== null) setViews((current) => withView(current, pageId, (view) => change(rebase(view))));
   }, [pageId, rebase, setViews]);
+  // The middle button pans whatever the mode (draw, point, trace, selection): a drag already past its slop, never a point.
+  const pan = usePlanPan((event) => { drag.current = { x: event.clientX - offset.x, y: event.clientY - offset.y, pointerId: event.pointerId, moved: true }; });
   const pageOffset = { x: origin.x + offset.x, y: origin.y + offset.y };
   const scale = fit * zoom;
   const plan = usePdfPage({ source: pdfSource, page: page?.source_page ?? null, scale, canvas, detailCanvas, frame, offset: pageOffset });
@@ -985,8 +940,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const planFrame = (
     <div ref={frame} data-workshop-frame={contextual || undefined} tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
       aria-label={tracing ? "Pointage de la conduite sur le plan" : capture ? "Pointage de la cote sur le plan" : undefined}
-      className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
-      onKeyDown={onPointKey} onPointerDownCapture={() => moving.current?.cancel()} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+      className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pan.panning ? "cursor-grabbing" : pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
+      {...pan.frame} onKeyDown={onPointKey} onPointerDownCapture={(event) => { moving.current?.cancel(); pan.frame.onPointerDownCapture(event); }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerLeave={releaseDrag} onPointerCancel={releaseDrag}
       onClick={(event) => {
         if (!drawMode) return;
@@ -1139,7 +1094,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const { panels, names } = workshop;
   const panelProps = (name: AtelierPanelName) => atelierPanelProps(name, panels, trace.active);
   const titles = {
-    posts: names?.posts?.title ?? uiText("Postes"), poste: names?.poste?.title ?? uiText("Poste"),
+    posts: names?.posts?.title ?? uiText("Liste des postes"), poste: names?.poste?.title ?? uiText("Poste sélectionné"),
     networks: uiText("Réseaux"), settings: uiText("Réglages et preuves"),
   };
   const hostPanels = workshop.startPanels ?? [];

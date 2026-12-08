@@ -58,7 +58,7 @@ type Props = {
 };
 
 /**
- * The panel « Postes » of the detail: the queue the table filtered, as a listbox the keyboard drives (↑ ↓ to move,
+ * The panel « Liste des postes » of the detail: the queue the table filtered, as a listbox the keyboard drives (↑ ↓ to move,
  * Entrée to the evidence, Échap back to the table, V E I F2 to decide), the review's items not found folded at its end,
  * and at its foot the review's previous and next, or the keys of the list.
  */
@@ -69,7 +69,7 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
   // The keys that move: each decision button already shows its own key (« Écarter E »), so the hint does not repeat them.
   const keys = ["↑ ↓ poste", "Entrée preuve", "Échap tableau"];
   return (
-    <WorkspacePanel title="Postes" id={id} count={count ?? undefined} control={control}
+    <WorkspacePanel title="Liste des postes" id={id} count={count ?? undefined} control={control}
       footer={steps ? (steps.hidden ? null : (
         <>
           <Button variant="ghost" size="xs" disabled={!steps.previous} onClick={() => steps.onStep(-1)}>Précédent</Button>
@@ -88,7 +88,7 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
         <p className="flex items-center gap-2 px-4 py-4 text-xs text-muted-foreground"><Spinner aria-label="Chargement" />Chargement des postes…</p>
       ) : null}
       {showList ? (
-        <ul ref={list} role="listbox" aria-label="Postes" tabIndex={0} onKeyDown={onListKey}
+        <ul ref={list} role="listbox" aria-label="Liste des postes" tabIndex={0} onKeyDown={onListKey}
           aria-keyshortcuts="ArrowUp ArrowDown Enter Escape V E I F2"
           aria-activedescendant={selected ? `poste-detail-${itemId}` : undefined} className={styles.postes}>
           {rows.map((row) => (

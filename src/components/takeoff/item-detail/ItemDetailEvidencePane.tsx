@@ -64,12 +64,13 @@ import { toUnitToken } from "@/lib/takeoff/units";
 import { cn } from "@/lib/utils";
 
 /**
- * The « Poste » panel of the detail of an item, as the validated workshop board lays it (layout A, 2026-12-08): the
- * poste's meta line and name, its key figure with what it is (« 48,60 ml mesurés », « 12,40 ml tracés », « — m · rien
- * de mesuré sur ce plan »); while nothing is retained nor measured here, how to obtain it (trace, follow a stroke, count,
- * enter) and the tracés already laid; the terms between hairlines (measured, planned in the DPGF, the gap, retained, the
- * plan and its page, what the reading found); then folds closed at first: the proof (or why the reading found nothing),
- * the state, the source and the journal. The gestures that decide it stay pinned at the panel's foot, the next one first.
+ * The « Poste sélectionné » panel of the detail of an item, as the validated workshop board lays it (layout A,
+ * 2026-12-08): the poste's meta line and name, its key figure with what it is (« 48,60 ml mesurés », « 12,40 ml
+ * tracés », « — m · rien de mesuré sur ce plan »); while nothing is retained nor measured here, how to obtain it (trace,
+ * follow a stroke, count, enter) and the tracés already laid; the terms between hairlines (measured, planned in the
+ * DPGF, the gap, retained, the plan and its page, what the reading found); then folds closed at first: the proof (or why
+ * the reading found nothing), the state, the source and the journal. The gestures that decide it stay pinned at the
+ * panel's foot, the next one first.
  * An earlier reading (an old bookmark) shows nothing of the current one: neither its evidence, nor its decisions, nor
  * what was entered or journaled since.
  */

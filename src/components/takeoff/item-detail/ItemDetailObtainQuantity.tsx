@@ -1,11 +1,12 @@
 "use client";
 
-import { Keyboard, MapPinPlus, PenLine, Spline } from "lucide-react";
+import { Keyboard, MapPinPlus } from "lucide-react";
 import { useId, type ReactNode } from "react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import type { CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
 import { useHandMeasures, type HandMeasuresContextValue } from "@/components/takeoff/hand-measures/handMeasuresContext";
+import { HAND_GESTURE_TOOLS, HAND_MEASURES_KEYS } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { handRetainState, type HandRetainState } from "@/components/takeoff/hand-measures/handRetainState";
 import { Button } from "@/components/ui/button";
 import { entryMismatchSentence, formatHandFigure, formatHandQuantity, HAND_MEASURE_SENTENCES as SAY, quantityInUnit }
@@ -44,8 +45,9 @@ export function usePosteObtain(unit: string | null | undefined): PosteObtain {
   const marks = useCountMarks();
   const usable = hand?.status === "ready" && hand.canEdit ? hand : null;
   const counting = isTakeoffCountUnit(unit) && marks?.status === "ready" && marks.canEdit ? marks : null;
-  const own = (hand?.view?.pages ?? []).flatMap((page) => page.traces.filter((trace) => trace.itemId === hand?.itemId)
-    .map((trace) => ({ id: trace.id, page: page.page, value: trace.value })));
+  // The poste's tracés of its own measure: a length on a poste in m² is shown by the measures' panel, never counted.
+  const own = (hand?.view?.pages ?? []).flatMap((page) => page.traces.filter((trace) => trace.itemId === hand?.itemId
+    && trace.kind === hand.measure).map((trace) => ({ id: trace.id, page: page.page, value: trace.value })));
   const sum = hand?.total && !("refused" in hand.total) ? hand.total : null;
   const quantity = sum && hand ? quantityInUnit(sum.total, hand.unit) : null;
   return {
@@ -70,18 +72,18 @@ export function PosteObtainTools({ obtain, onEnter }: { obtain: PosteObtain; onE
   // Each says its whole gesture (« Tracer une longueur »), its short visible label included, as the toolbar names it.
   const tools: Array<{ key: string; label: string; name: string; shortcut: string; icon: ReactNode; pressed?: boolean; disabled?: boolean;
     onClick: () => void }> = [
-    ...(hand ? [
-      { key: "trace", label: "Tracer", name: "Tracer une longueur", shortcut: "L", icon: <PenLine />, pressed: hand.tool === "trace",
-        onClick: () => hand.setTool(hand.tool === "trace" ? null : "trace") },
-      { key: "follow", label: "Suivre un trait", name: "Suivre un trait du plan", shortcut: "U", icon: <Spline />, pressed: hand.tool === "follow",
-        onClick: () => hand.setTool(hand.tool === "follow" ? null : "follow") },
-    ] : []),
+    // The gestures of the poste's measure (« Tracer une longueur » and « Suivre un trait du plan », or « Tracer une
+    // surface » alone on a poste in m²), named as the toolbar names them.
+    ...(hand ? hand.gestures.map((gesture) => ({ key: gesture, label: HAND_GESTURE_TOOLS[gesture].text,
+      name: HAND_GESTURE_TOOLS[gesture].label(hand.measure), shortcut: HAND_MEASURES_KEYS[gesture].toUpperCase(), icon: HAND_GESTURE_TOOLS[gesture].icon,
+      pressed: hand.tool === gesture, onClick: () => hand.setTool(hand.tool === gesture ? null : gesture) })) : []),
     ...(marks ? [{ key: "count", label: "Ajouter un repère", name: "Ajouter un repère", shortcut: "N", icon: <MapPinPlus />, pressed: adding,
       disabled: Boolean(marks.pointingBlocked) || !marks.planFrame, onClick: () => (adding ? marks.cancelMode() : marks.startAdd()) }] : []),
     ...(onEnter ? [{ key: "enter", label: "Saisir", name: "Saisir une quantité", shortcut: "F2", icon: <Keyboard />, onClick: onEnter }] : []),
   ];
   if (!tools.length) return null;
-  const how = hand ? "Touchez le plan point par point, ou un trait dessiné."
+  const how = hand ? hand.measure === "surface" ? "Touchez le plan point par point autour de la surface."
+    : "Touchez le plan point par point, ou un trait dessiné."
     : marks ? marks.pointingBlocked ?? "Touchez le plan à chaque élément à compter ; chaque repère compte une unité." : null;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid="poste-obtenir">

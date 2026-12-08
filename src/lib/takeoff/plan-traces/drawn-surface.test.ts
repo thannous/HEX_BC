@@ -583,7 +583,8 @@ describe("the window round the click", () => {
     }
     expect(clicks).toBe(1_440);
     expect(successes).toBeGreaterThan(180);
-  });
+  // 1 440 clicks over 120 layouts: about 1.5 s alone, 8.5–9.6 s on a loaded CI shard, over the 5 s default.
+  }, 30_000);
 });
 
 describe("its value", () => {

@@ -28,6 +28,8 @@ export const COLLEAGUE = "c0000000-0000-4000-8000-000000000002";
 export const PLAN = { logicalId: "a0000000-0000-4000-8000-000000000001", planFileId: "b0000000-0000-4000-8000-000000000001",
   generation: null, contentSha256: "c".repeat(64) };
 export const target = { itemId: ITEM, unit: "m", plan: PLAN };
+/** The same poste once its expected unit is the square metre: its tracés are surfaces. */
+export const surfaceTarget = { itemId: ITEM, unit: "m²", plan: PLAN };
 // A fictional page of 1000 × 500 points drawn at scale 1: a point of the page is a pixel of the sheet.
 export const SIZE = { width: 1000, height: 500 };
 export const GEOMETRY = { viewBox: [0, 0, 1000, 500] as const, rotation: 0 as const, userUnit: 1 };
@@ -55,16 +57,20 @@ export function double(options: { pages?: Page[]; edit?: { allowed: boolean; rea
     /** The commands applied, by intention key: one sent again is replayed (the database's own rule). */
     applied: new Map<string, number>(),
   };
-  const valued = (page: Page) => page.traces.map((trace): Trace => ({ ...trace, value: planTraceValue({ kind: "length", points: trace.points },
+  const valued = (page: Page) => page.traces.map((trace): Trace => ({ ...trace, value: planTraceValue({ kind: trace.kind, points: trace.points },
     { scale: page.scale, hand: page.hand, size: SIZE }) as PlanTraceValue }));
   const view = (): PlanTracesView => {
     const pages = state.pages.map((page) => ({ page: page.page, revision: page.revision, planFileId: PLAN.planFileId, planGeneration: null,
       geometry: { ...countPageGeometry(GEOMETRY), view_box: [0, 0, 1000, 500] as [number, number, number, number] }, size: SIZE,
       scale: page.scale, handScale: page.hand, traces: valued(page) }));
     const items = [...new Set(pages.flatMap((page) => page.traces.map((trace) => trace.itemId)))];
+    // Lengths and surfaces summed apart, as the reader does (postTotals): null for a kind the poste has no tracé of.
+    const sumOf = (itemId: string, kind: Trace["kind"]) => {
+      const values = pages.flatMap((page) => page.traces).filter((trace) => trace.itemId === itemId && trace.kind === kind).map((trace) => trace.value);
+      return values.length ? sumPlanTraceValues(values) : null;
+    };
     return { planLogicalId: PLAN.logicalId, planContentSha256: PLAN.contentSha256, itemId: ITEM, pages,
-      totals: items.map((itemId) => ({ itemId, length: sumPlanTraceValues(pages.flatMap((page) => page.traces)
-        .filter((trace) => trace.itemId === itemId).map((trace) => trace.value)), surface: null })),
+      totals: items.map((itemId) => ({ itemId, length: sumOf(itemId, "length"), surface: sumOf(itemId, "surface") })),
       sentItemIds: state.sent, edit: state.edit, viewerId: VIEWER, names: { [COLLEAGUE]: "Camille Martin" } };
   };
   /** The server's part: applies the gestures to the page. */
@@ -78,7 +84,7 @@ export function double(options: { pages?: Page[]; edit?: { allowed: boolean; rea
       state.pages.push(page);
     }
     for (const gesture of command.gestures) {
-      if (gesture.type === "add") page.traces.push({ id: gesture.id, itemId: gesture.item_id, kind: "length", origin: gesture.origin,
+      if (gesture.type === "add") page.traces.push({ id: gesture.id, itemId: gesture.item_id, kind: gesture.kind, origin: gesture.origin,
         points: gesture.points, createdBy: VIEWER, createdAt: "2026-12-08T10:00:00Z" });
       if (gesture.type === "remove") page.traces = page.traces.filter((trace) => trace.id !== gesture.id);
       if (gesture.type === "set_scale") page.hand = { from: gesture.from, to: gesture.to, length: gesture.length, unit: gesture.unit,
@@ -164,8 +170,8 @@ export function tap(x: number, y: number, pointerType = "mouse") {
 }
 
 export const page = (values: Partial<Page> = {}): Page => ({ page: 1, revision: 2, scale: verified, hand: null, traces: [], ...values });
-export const trace = (id: number, points: Array<{ x: number; y: number }>, values: Partial<Omit<Trace, "value">> = {}) => ({
-  id: `f0000000-0000-4000-8000-${String(id).padStart(12, "0")}`, itemId: ITEM, kind: "length" as const, origin: "hand" as const,
+export const trace = (id: number, points: Array<{ x: number; y: number }>, values: Partial<Omit<Trace, "value">> = {}): Omit<Trace, "value"> => ({
+  id: `f0000000-0000-4000-8000-${String(id).padStart(12, "0")}`, itemId: ITEM, kind: "length", origin: "hand",
   points, createdBy: VIEWER, createdAt: "2026-12-08T09:00:00Z", ...values });
 // 200 points of paper at 1/50: 3,53 m.
 export const card = () => screen.getByTestId("mesures-main-trait");

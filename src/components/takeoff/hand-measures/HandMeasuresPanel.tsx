@@ -16,6 +16,8 @@ import {
   formatHandFigure,
   formatHandQuantity,
   HAND_MEASURE_SENTENCES as SAY,
+  HAND_MEASURE_UNIT,
+  offMeasureSentence,
   parseTypedLength,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { describePlanTraceValue, formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
@@ -31,6 +33,8 @@ import { HAND_MEASURES_PANEL_ID, useHandMeasures, type HandMeasuresContextValue,
  * The panel « Mesures à la main » (a WorkspacePanel in `start`, after the marks'): the page's scale, the poste's tracés
  * of the page (each chosen is shown on the plan; « Retirer » asks first), the other pages of the plan that carry some,
  * the poste's total on this plan, and « Retenir », which opens the entry the member confirms. Its count is the total.
+ * Values and totals read in the poste's measure: metres, or square metres for a poste in m². A tracé of the other
+ * measure is listed with its value and « hors total », and the total says how many it leaves out.
  */
 
 const touch = "pointer-coarse:h-11 pointer-coarse:min-w-11";
@@ -41,7 +45,7 @@ export function HandMeasuresPanel({ className }: { className?: string }) {
   const { text: uiText } = useUiLanguage();
   if (!hand) return null;
   const total = hand.total && !("refused" in hand.total) ? hand.total : null;
-  const count = total ? formatHandQuantity(total.total, "m") : undefined;
+  const count = total ? formatHandQuantity(total.total, HAND_MEASURE_UNIT[hand.measure]) : undefined;
   return (
     <WorkspacePanel title={uiText("Mesures à la main")} control={control} count={count} className={className} bodyClassName={workspaceContent.body}>
       <div id={HAND_MEASURES_PANEL_ID} data-testid="mesures-main-panneau" className="flex min-w-0 flex-col gap-4">
@@ -73,7 +77,7 @@ function PanelBody({ hand }: { hand: HandMeasuresContextValue }) {
       {hand.readOnly ? <p className="text-sm text-foreground-secondary" data-testid="mesures-main-lecture-seule">{uiText(hand.readOnly)}</p> : null}
       {hand.pointingBlocked ? <p className="text-sm text-warning">{uiText(hand.pointingBlocked)}</p> : null}
       <ScaleSection hand={hand} />
-      {/* Where nothing is measured yet on the page, how to: the two gestures, each started from here. */}
+      {/* Where nothing is measured yet on the page, how to: the poste's gestures, each started from here. */}
       {hand.traces.length === 0 && hand.canEdit && !hand.tool ? <HandMeasuresStart /> : null}
       <TracesSection hand={hand} onRemove={(trace) => hand.askRemove(trace.id)} />
       {hand.otherPages.length ? (
@@ -220,7 +224,8 @@ function TracesSection({ hand, onRemove }: { hand: HandMeasuresContextValue; onR
                       onClick={() => hand.select(chosen ? null : trace.id)}>{index + 1}</Button>
                   </th>
                   <td data-figure="" className="typo-data">{trace.value && !("refused" in trace.value) ? formatPlanTraceValue(trace.value) : "Sans échelle"}</td>
-                  <td className="whitespace-normal">{origins[trace.origin]}{trace.author ? ` · ${trace.author}` : ""}</td>
+                  <td className="whitespace-normal">{origins[trace.origin]}{trace.author ? ` · ${trace.author}` : ""}
+                    {trace.counted ? "" : ` · ${uiText("hors total")}`}</td>
                   <td>{hand.canEdit ? <Button size="xs" variant="outline" className={touch} disabled={hand.busy}
                     onClick={() => onRemove(trace, index + 1)} aria-label={uiFill(uiText("Retirer le tracé {number}"), { number: index + 1 })}>
                     Retirer</Button> : null}</td>
@@ -241,9 +246,11 @@ function TotalSection({ hand }: { hand: HandMeasuresContextValue }) {
   return (
     <section className={workspaceContent.section} aria-labelledby="mesures-main-total">
       <h3 id="mesures-main-total" className={workspaceContent.sectionTitle}>Total du poste sur ce plan</h3>
-      <KeyFigure size="atelier" value={valued ? formatHandFigure(valued.total) : null} unit={valued ? "m" : undefined}
+      <KeyFigure size="atelier" value={valued ? formatHandFigure(valued.total) : null} unit={valued ? HAND_MEASURE_UNIT[hand.measure] : undefined}
         note={sum && "refused" in sum ? uiText(sum.refused) : valued?.note ?? (valued ? <UiText value={valued.counted > 1 ? "{count} tracés comptés"
           : "{count} tracé compté"} values={{ count: valued.counted }} /> : null)} />
+      {hand.offMeasure > 0 ? <p className="text-sm text-foreground-secondary" data-testid="mesures-main-hors-total">
+        {offMeasureSentence(hand.offMeasure, hand.measure)}</p> : null}
       <Retain hand={hand} />
     </section>
   );

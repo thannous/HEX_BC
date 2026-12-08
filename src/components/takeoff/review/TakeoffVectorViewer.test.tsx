@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Ways the review viewer of a vector reading (TI-662, review of PR #147) could
@@ -459,6 +459,50 @@ describe("TakeoffVectorViewer, the view of each page (TI-721)", () => {
       await settle();
       expect(geometryWidth()).toBe(750);
     });
+  });
+});
+
+// The owner pans plans by holding the wheel (the middle button) and dragging, as in CAD software; recorded on his session,
+// every such drag left the plan still, and with a tool active it must never lay a point.
+describe("TakeoffVectorViewer, the middle button", () => {
+  const calibrated = { ...page(1, null, 1, "plan.pdf"), reading: { ...reading, scale: { ...reading.scale,
+    calibration: { denominator: 50, source: "Cote fictive", multiple_scales: false } } } };
+  const sheetPan = (container: HTMLElement) => {
+    const [x, y = 0] = (container.querySelector("canvas")!.parentElement!.style.transform.match(/-?\d+(\.\d+)?(?=px)/g) ?? []).map(Number);
+    return { x, y };
+  };
+  const middle = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 1, buttons: 4 };
+  const left = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1 };
+  /** What the check says it waits for: the next point to lay, or that the cote is pointed. */
+  const awaitedPoint = () => within(screen.getByRole("form", { name: "Vérification d’une seconde cote" })).getByRole("status").textContent;
+
+  it("pans the plan while a point is awaited, lays no point, and a left click still lays one", async () => {
+    documents.set(UPLOAD, { pages: 1, failing: new Set() });
+    stubPdfjs();
+    stubFetch({ pages: [calibrated], source_download_url: UPLOAD }, {});
+    const { container } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} onCalibrationSaved={async () => undefined} />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Vérifier une seconde cote" }));
+    const frame = screen.getByRole("group", { name: "Pointage de la cote sur le plan" });
+    const awaited = awaitedPoint();
+
+    // The wheel pressed on the plan: the browser's own use of it (autoscroll, auxclick) is taken; the plan follows at once.
+    expect(fireEvent.pointerDown(frame, { ...middle, clientX: 100, clientY: 100 })).toBe(false);
+    expect(fireEvent.mouseDown(frame, { button: 1 })).toBe(false);
+    fireEvent.pointerMove(frame, { ...middle, clientX: 102, clientY: 101 });
+    expect(sheetPan(container)).toEqual({ x: 2, y: 1 });
+    fireEvent.pointerMove(frame, { ...middle, clientX: 140, clientY: 120 });
+    fireEvent.pointerUp(frame, { ...middle, buttons: 0, clientX: 140, clientY: 120 });
+    expect(fireEvent(frame, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }))).toBe(false);
+    await settle();
+    expect(sheetPan(container)).toEqual({ x: 40, y: 20 });
+    expect(awaitedPoint()).toBe(awaited);
+
+    // A left click still lays the point awaited.
+    fireEvent.pointerDown(frame, { ...left, clientX: 120, clientY: 110 });
+    fireEvent.pointerUp(frame, { ...left, buttons: 0, clientX: 120, clientY: 110 });
+    await settle();
+    expect(awaitedPoint()).not.toBe(awaited);
   });
 });
 

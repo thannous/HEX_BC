@@ -111,7 +111,7 @@ describe("the workshop's panels", () => {
   });
 });
 
-// Sixth review of the frame: the sheet picked in « Postes » was kept before the leave guard answered, so a refused leave
+// Sixth review of the frame: the sheet picked in « Liste des postes » was kept before the leave guard answered, so a refused leave
 // left it armed; and a picked sheet that ends without the list (its plan unavailable) gave the keyboard to nobody.
 describe("the keyboard as the workshop shows another sheet", () => {
   const first = { itemId: "poste-a", answerId: "lecture-a", page: 1 };

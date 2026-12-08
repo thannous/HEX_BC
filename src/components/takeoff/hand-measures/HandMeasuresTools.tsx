@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffectEvent, useLayoutEffect, useRef } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, type ReactNode } from "react";
 import { PenLine, Ruler, Spline } from "lucide-react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { bareKeyMayDecide, WorkspaceRailWindow, WorkspaceToolbarSeparator, WorkspaceToolButton, WorkspaceToolSet } from "@/components/workspace";
 import { isItemDetailFieldTarget } from "@/lib/takeoff/item-detail-keys";
-import { HAND_MEASURE_SENTENCES as SAY } from "@/lib/takeoff/plan-traces/hand-measures";
+import { HAND_MEASURE_MIN_POINTS, HAND_MEASURE_SENTENCES as SAY, HAND_MEASURE_WORDS, type HandGesture,
+  type HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
 import { formatPlanTraceValue, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { cn } from "@/lib/utils";
@@ -20,17 +21,28 @@ import { useCaughtWords } from "./HandMeasuresLayer";
  * Bare keys of the tools: free on the detail of a poste (the list's V E I F2 digits, the marks' R T D A N P, « Plan seul »'s
  * M, « Symboles identiques »'s S: following a stroke takes the U of « suivre »).
  */
-export const HAND_MEASURES_KEYS = { trace: "l", follow: "u" } as const;
+export const HAND_MEASURES_KEYS = { trace: "l", follow: "u" } as const satisfies Record<HandGesture, string>;
+
+/**
+ * A gesture's tool wherever it is offered (the toolbar, the start rail, the way in): its name, which follows the poste's
+ * measure for tracing, its short word in the toolbar, its icon. Which gestures a poste has is its measure's
+ * (hand.gestures): a gesture added there gets its tool by an entry here and a key above.
+ */
+export const HAND_GESTURE_TOOLS: Record<HandGesture, { label: (measure: HandMeasure) => string; text: string; icon: ReactNode }> = {
+  trace: { label: (measure) => HAND_MEASURE_WORDS[measure].trace, text: "Tracer", icon: <PenLine aria-hidden="true" /> },
+  follow: { label: () => "Suivre un trait du plan", text: "Suivre un trait", icon: <Spline aria-hidden="true" /> },
+};
 
 type Translate = (value: string) => string;
 const valueWords = (value: PlanTraceValue | null, uiText: Translate) => (value ? "refused" in value ? uiText("Sans échelle") : formatPlanTraceValue(value) : null);
 
 /**
  * The hand measures' commands in the plan's toolbar, one set read apart from the zoom, worded where the frame is wide
- * enough: « Tracer une longueur » and « Suivre un trait du plan » for a member who may draw (pressed while on; L and S from
- * the work, as bareKeyMayDecide allows), and « Mesures à la main », the disclosure of the panel. From the work, Escape
+ * enough: the gestures of the poste's measure for a member who may draw (« Tracer une longueur » and « Suivre un trait du
+ * plan », or « Tracer une surface » alone on a poste in m²; pressed while on; L and U from the work, as bareKeyMayDecide
+ * allows), and « Mesures à la main », the disclosure of the panel. From the work, Escape
  * cancels the stroke in progress, then leaves the tool; Ctrl/⌘ + Z takes the last point back while one is laid.
- * `rail`: in the detail's start rail (from 64rem), the two tools alone, as icons; the panel's disclosure is then
+ * `rail`: in the detail's start rail (from 64rem), the gestures' tools alone, as icons; the panel's disclosure is then
  * HandMeasuresWindowButton, in the end rail. The keys are bound by whichever of the two is shown.
  */
 export function HandMeasuresToolbarTools({ rail = false }: { rail?: boolean } = {}) {
@@ -51,10 +63,11 @@ export function HandMeasuresToolbarTools({ rail = false }: { rail?: boolean } = 
     }
     if (event.shiftKey || !bareKeyMayDecide(event, root)) return;
     const key = event.key.toLowerCase();
-    if (key === HAND_MEASURES_KEYS.trace || key === HAND_MEASURES_KEYS.follow) {
+    // A gesture the poste's measure does not have has no key either: the letter stays free.
+    const tool = hand.gestures.find((gesture) => HAND_MEASURES_KEYS[gesture] === key);
+    if (tool) {
       if (!hand.canEdit) return;
       event.preventDefault();
-      const tool = key === HAND_MEASURES_KEYS.trace ? "trace" : "follow";
       hand.setTool(hand.tool === tool || hand.scaleFirst === tool ? null : tool);
     } else if (event.key === "Escape" && hand.tool) {
       event.preventDefault();
@@ -68,36 +81,19 @@ export function HandMeasuresToolbarTools({ rail = false }: { rail?: boolean } = 
   }, []);
   if (!hand || hand.status === "refused") return <span ref={anchor} hidden />;
   const { tool, scaleFirst } = hand;
-  const tracing = tool === "trace" || scaleFirst === "trace";
-  const following = tool === "follow" || scaleFirst === "follow";
-  if (rail) {
-    return (
-      <>
-        <span ref={anchor} hidden />
-        {hand.canEdit ? (
-          <>
-            <WorkspaceToolButton label={uiText("Tracer une longueur")} shortcut={HAND_MEASURES_KEYS.trace} icon={<PenLine />}
-              pressed={tracing} onClick={() => hand.setTool(tracing ? null : "trace")} />
-            <WorkspaceToolButton label={uiText("Suivre un trait du plan")} shortcut={HAND_MEASURES_KEYS.follow} icon={<Spline />}
-              pressed={following} onClick={() => hand.setTool(following ? null : "follow")} />
-          </>
-        ) : null}
-      </>
-    );
-  }
+  const tools = hand.canEdit ? hand.gestures.map((gesture) => {
+    const { label, text, icon } = HAND_GESTURE_TOOLS[gesture];
+    const on = tool === gesture || scaleFirst === gesture;
+    return <WorkspaceToolButton key={gesture} label={uiText(label(hand.measure))} text={rail ? undefined : uiText(text)}
+      shortcut={HAND_MEASURES_KEYS[gesture]} icon={icon} pressed={on} onClick={() => hand.setTool(on ? null : gesture)} />;
+  }) : null;
+  if (rail) return <><span ref={anchor} hidden />{tools}</>;
   return (
     <>
       <span ref={anchor} hidden />
       <WorkspaceToolbarSeparator />
       <WorkspaceToolSet label={uiText("Mesure à la main")}>
-        {hand.canEdit ? (
-          <>
-            <WorkspaceToolButton label={uiText("Tracer une longueur")} text={uiText("Tracer")} shortcut={HAND_MEASURES_KEYS.trace} icon={<PenLine />}
-              pressed={tracing} onClick={() => hand.setTool(tracing ? null : "trace")} />
-            <WorkspaceToolButton label={uiText("Suivre un trait du plan")} text={uiText("Suivre un trait")} shortcut={HAND_MEASURES_KEYS.follow} icon={<Spline />}
-              pressed={following} onClick={() => hand.setTool(following ? null : "follow")} />
-          </>
-        ) : null}
+        {tools}
         <WorkspaceToolButton label={uiText("Mesures à la main")} text={uiText("Mesures")} icon={<Ruler />} expanded={hand.panel.open} controls={HAND_MEASURES_PANEL_ID}
           onClick={() => hand.panel.set(!hand.panel.open)} />
       </WorkspaceToolSet>
@@ -144,7 +140,7 @@ function instruction(hand: HandMeasuresContextValue, uiText: Translate, caughtWo
     const reading = hand.snap && (strokes.status === "reading" ? uiText(SAY.readingStrokes)
       : strokes.status === "refused" && strokes.retry ? uiText(strokes.sentence) : null);
     return laid ? facts(uiFill(laid > 1 ? uiText("{count} points") : uiText("{count} point"), { count: laid }), valueWords(hand.draftValue, uiText),
-      caught, reading) : facts(uiText(SAY.traceHelp), caught, reading);
+      caught, reading) : facts(uiText(HAND_MEASURE_WORDS[hand.measure].traceHelp), caught, reading);
   }
   return null;
 }
@@ -185,7 +181,7 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
       ) : null}
       {tool === "trace" ? (
         <>
-          <Button size="sm" className={touch} disabled={busy || laid < 2} onClick={hand.finish}>Terminer</Button>
+          <Button size="sm" className={touch} disabled={busy || laid < HAND_MEASURE_MIN_POINTS[hand.measure]} onClick={hand.finish}>Terminer</Button>
           <Button size="sm" variant="outline" className={touch} disabled={busy || !laid} onClick={hand.undoVertex}>
             Annuler le dernier point
           </Button>
@@ -223,7 +219,9 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
         <Button size="sm" variant="outline" className={touch} onClick={hand.retryStrokes}>Réessayer</Button>
       ) : null}
       {tool === "follow" && hand.strokes.status === "refused" ? (
-        <Button size="sm" variant="outline" className={touch} onClick={() => hand.setTool("trace")}>Tracer une longueur</Button>
+        <Button size="sm" variant="outline" className={touch} onClick={() => hand.setTool("trace")}>
+          {uiText(HAND_MEASURE_WORDS[hand.measure].trace)}
+        </Button>
       ) : null}
       {/* As Escape does: a stroke or a selection in progress is cancelled first (its own control), then the tool is left
           (here, or by its pressed tool in the toolbar). The card keeps one row the while. */}

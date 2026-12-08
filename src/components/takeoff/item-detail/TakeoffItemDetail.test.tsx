@@ -132,9 +132,9 @@ const evidence = () => within(screen.getByRole("complementary", { name: "Preuve 
 // From 64rem (the width of these tests, which lay nothing out) the list is a window, closed at first: its rail button
 // opens it. The keys pressed on it are the list's own; the same keys with the list closed are tested apart.
 const list = () => {
-  const closed = screen.queryByRole("button", { name: "Postes", expanded: false });
+  const closed = screen.queryByRole("button", { name: "Liste des postes", expanded: false });
   if (closed) fireEvent.click(closed);
-  return screen.getByRole("listbox", { name: "Postes" });
+  return screen.getByRole("listbox", { name: "Liste des postes" });
 };
 /** A workspace narrower than 64rem: jsdom lays nothing out, so the frame is given the width it would measure. Returns the undo. */
 function narrowWorkspace() {
@@ -186,7 +186,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** The quantities the « Poste » panel lists under its figure, in the order shown, as « term : value ». */
+/** The quantities the « Poste sélectionné » panel lists under its figure, in the order shown, as « term : value ». */
 function stateQuantities() {
   const terms = evidence().getAllByRole("term");
   return terms.map((term) => `${term.textContent?.trim()} : ${term.nextElementSibling?.textContent?.trim()}`)
@@ -851,7 +851,7 @@ describe("TakeoffItemDetail, navigation", () => {
     open(address({}));
     await settle();
     expect(document.activeElement).toBe(list());
-    const toggle = () => screen.getByRole("button", { name: "Poste" });
+    const toggle = () => screen.getByRole("button", { name: "Poste sélectionné" });
     expect(toggle()).toHaveAttribute("aria-expanded", "false");
     // Whether the panel was still folded at the moment the focus was asked for: a folded panel is not displayed.
     const focusOf = HTMLElement.prototype.focus;
@@ -1535,7 +1535,7 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     expect(works).toHaveAttribute("aria-controls", screen.getByRole("region", { name: "Ouvrages repérés" }).id);
     expect(screen.getAllByText(/^Ouvrage fictif/)).toHaveLength(10);
     expect(list()).toBeVisible();
-    expect(screen.getByRole("button", { name: "Postes" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Liste des postes" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("region", { name: "Ouvrages repérés" })).toBeVisible();
     list().focus();
     fireEvent.click(within(list()).getByRole("option", { name: /WC suspendu/ }));
@@ -1626,30 +1626,30 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
 
   // Written with the fix (review of the redrawn detail): Escape was read only in the panel's body, so its heading (where
   // the panel's own button leaves the focus) no longer came back to the table as the evidence did on main.
-  it("comes back to the table with Escape from the « Poste » panel's heading too", async () => {
+  it("comes back to the table with Escape from the « Poste sélectionné » panel's heading too", async () => {
     const { onBack } = open(address({}));
     await settle();
     // From 64rem the window's heading holds its cross: the focus a keyboard leaves there.
-    const heading = screen.getByRole("button", { name: "Fermer Poste" });
+    const heading = screen.getByRole("button", { name: "Fermer Poste sélectionné" });
     heading.focus();
     fireEvent.keyDown(heading, { key: "Escape" });
     expect(onBack).toHaveBeenCalledTimes(1);
     // Escape elsewhere is that part's: the windows' rail, another window, nothing goes back from there.
-    fireEvent.keyDown(rail("Fenêtres").getByRole("button", { name: "Postes" }), { key: "Escape" });
+    fireEvent.keyDown(rail("Fenêtres").getByRole("button", { name: "Liste des postes" }), { key: "Escape" });
     fireEvent.keyDown(rail("Outils du plan").getByRole("button", { name: "Ajuster" }), { key: "Escape" });
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
-  // Written with the fix (review of the redrawn detail): the screen gave the list the focus in a folded « Postes », where
+  // Written with the fix (review of the redrawn detail): the screen gave the list the focus in a folded « Liste des postes », where
   // the list is hidden: the keyboard was left on nothing, the item keys dead.
-  it("opens a folded « Postes » before giving its list the focus, its keys then working, under 64rem", async () => {
+  it("opens a folded « Liste des postes » before giving its list the focus, its keys then working, under 64rem", async () => {
     const wide = narrowWorkspace();
     const { setAddress } = open(address({}), { outside: [OUTSIDE_ITEM] });
     await settle();
-    const postes = screen.getByRole("button", { name: "Postes" });
+    const postes = screen.getByRole("button", { name: "Liste des postes" });
     fireEvent.click(postes);
     expect(postes).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("listbox", { name: "Postes" })).toBeNull();
+    expect(screen.queryByRole("listbox", { name: "Liste des postes" })).toBeNull();
     await setAddress(address({ itemId: ITEMS.outside }));
     await settle();
     expect(selected()).toContain("Clapet coupe-feu");
@@ -1665,7 +1665,7 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     wide();
   });
 
-  // Written with the fix (review of the redrawn detail): « Cadre de cette analyse » had moved into the « Poste » panel,
+  // Written with the fix (review of the redrawn detail): « Cadre de cette analyse » had moved into the « Poste sélectionné » panel,
   // which a review does not show for an item its analysis did not find; on main the frame was read under any item.
   it("keeps « Cadre de cette analyse » reachable in a review whatever the item shown", async () => {
     const review = await rdcReview();
@@ -1673,7 +1673,7 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
       firstNotFoundItemId: ITEMS.basin, firstFoundItemId: null } };
     open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { analysis: allNotFound });
     await settle();
-    expect(screen.queryByRole("button", { name: "Poste" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Poste sélectionné" })).toBeNull();
     const frame = screen.getByRole("button", { name: "Cadre de cette analyse" });
     expect(frame).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(frame);
@@ -1721,7 +1721,7 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
 
 // From 64rem the columns and the bottom toolbar give way to two rails of icons: the plan's tools along the start edge, one
 // button per window along the end one, the windows opening against it. Ways it could mislead, written with the screen:
-// - the list's keys dead once « Postes » is closed, or read from a rail, a button, the top strip;
+// - the list's keys dead once « Liste des postes » is closed, or read from a rail, a button, the top strip;
 // - a window left as a folded heading over the plan, or a rail button that does not say what it discloses;
 // - the tools gone in « Plan seul », or the rails shown under 64rem, where nothing was to change.
 describe("TakeoffItemDetail, the rails from 64rem", () => {
@@ -1744,15 +1744,15 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     expect(toolNames.slice(-5)).toEqual(["Zoom avant", "100 %", "Zoom arrière", "Ajuster", "Plan seul"]);
     expect(rail("Outils du plan").getByRole("button", { name: "Déplacer le plan" })).toHaveAttribute("aria-pressed", "true");
     // The windows, in the order they stack: the list closed, the post open, each button naming its window.
-    expect(names(within(windows).getAllByRole("button")).slice(0, 2)).toEqual(["Postes", "Poste"]);
-    const postes = rail("Fenêtres").getByRole("button", { name: "Postes" });
-    const poste = rail("Fenêtres").getByRole("button", { name: "Poste" });
+    expect(names(within(windows).getAllByRole("button")).slice(0, 2)).toEqual(["Liste des postes", "Poste sélectionné"]);
+    const postes = rail("Fenêtres").getByRole("button", { name: "Liste des postes" });
+    const poste = rail("Fenêtres").getByRole("button", { name: "Poste sélectionné" });
     expect(postes).toHaveAttribute("aria-expanded", "false");
     expect(poste).toHaveAttribute("aria-expanded", "true");
-    expect(document.getElementById(poste.getAttribute("aria-controls")!)).toBe(screen.getByRole("region", { name: "Poste" }));
+    expect(document.getElementById(poste.getAttribute("aria-controls")!)).toBe(screen.getByRole("region", { name: "Poste sélectionné" }));
     expect(document.getElementById(postes.getAttribute("aria-controls")!)).not.toBeVisible();
-    expect(screen.queryByRole("listbox", { name: "Postes" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "Postes" })).toBeNull();
+    expect(screen.queryByRole("listbox", { name: "Liste des postes" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Liste des postes" })).toBeNull();
     // Neither window is reviewed here: no frame of an analysis, no works found.
     expect(rail("Fenêtres").queryByRole("button", { name: "Cadre de cette analyse" })).toBeNull();
     expect(rail("Fenêtres").queryByRole("button", { name: "Ouvrages repérés" })).toBeNull();
@@ -1763,22 +1763,22 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
   it("opens and closes a window from its rail button or its cross, several staying open in the rail's order", async () => {
     open(address({}));
     await settle();
-    const postes = rail("Fenêtres").getByRole("button", { name: "Postes" });
+    const postes = rail("Fenêtres").getByRole("button", { name: "Liste des postes" });
     fireEvent.click(postes);
     expect(postes).toHaveAttribute("aria-expanded", "true");
-    const list = screen.getByRole("region", { name: "Postes" });
-    const post = screen.getByRole("region", { name: "Poste" });
+    const list = screen.getByRole("region", { name: "Liste des postes" });
+    const post = screen.getByRole("region", { name: "Poste sélectionné" });
     expect(list).toBeVisible();
     expect(post).toBeVisible();
     expect(list.parentElement).toBe(post.parentElement);
     expect(list.compareDocumentPosition(post) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The cross closes the window whole, and the focus goes back to its button.
-    const close = within(post).getByRole("button", { name: "Fermer Poste" });
+    const close = within(post).getByRole("button", { name: "Fermer Poste sélectionné" });
     close.focus();
     fireEvent.click(close);
     expect(post).not.toBeVisible();
-    expect(rail("Fenêtres").getByRole("button", { name: "Poste" })).toHaveAttribute("aria-expanded", "false");
-    expect(rail("Fenêtres").getByRole("button", { name: "Poste" })).toHaveFocus();
+    expect(rail("Fenêtres").getByRole("button", { name: "Poste sélectionné" })).toHaveAttribute("aria-expanded", "false");
+    expect(rail("Fenêtres").getByRole("button", { name: "Poste sélectionné" })).toHaveFocus();
     fireEvent.click(postes);
     expect(list).not.toBeVisible();
     // Everything closed: the evidence asked for by Enter opens the post again and takes the focus.
@@ -1788,36 +1788,36 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     expect(document.activeElement?.textContent).toBe("Lavabo céramique");
   });
 
-  it("reads the list's keys with « Postes » closed: arrows and Entrée from the plan or the page, decisions from the work, never Échap", async () => {
+  it("reads the list's keys with « Liste des postes » closed: arrows and Entrée from the plan or the page, decisions from the work, never Échap", async () => {
     const { onGesture, onBack } = open(address({}), many);
     await settle();
-    expect(screen.queryByRole("listbox", { name: "Postes" })).toBeNull();
+    expect(screen.queryByRole("listbox", { name: "Liste des postes" })).toBeNull();
     fireEvent.keyDown(planRegion(), { key: "ArrowDown" });
     await settle();
     expect(here()).toBe(`${TAKEOFF}?${TABLE}&poste=${ITEMS.extra(0)}`);
     // Nothing opened the list, and the plan keeps the focus for the next key.
-    expect(screen.queryByRole("listbox", { name: "Postes" })).toBeNull();
+    expect(screen.queryByRole("listbox", { name: "Liste des postes" })).toBeNull();
     expect(planRegion()).toHaveFocus();
     // No focus at all (the page): the keys still move.
     fireEvent.keyDown(document.body, { key: "ArrowUp" });
     await settle();
     expect(here()).toBe(`${TAKEOFF}?${TABLE}&poste=${ITEMS.basin}`);
-    // Escape leaves the screen from the list alone (and from « Poste »), as on main: never from the plan nor the page.
+    // Escape leaves the screen from the list alone (and from « Poste sélectionné »), as on main: never from the plan nor the page.
     fireEvent.keyDown(planRegion(), { key: "Escape" });
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(onBack).not.toHaveBeenCalled();
     // A rail keeps its arrows, a button its Entrée and its Échap; the top strip leads elsewhere.
     const fit = rail("Outils du plan").getByRole("button", { name: "Ajuster" });
     for (const key of ["ArrowDown", "ArrowUp", "Enter", "Escape"]) fireEvent.keyDown(fit, { key });
-    fireEvent.keyDown(rail("Fenêtres").getByRole("button", { name: "Postes" }), { key: "ArrowDown" });
+    fireEvent.keyDown(rail("Fenêtres").getByRole("button", { name: "Liste des postes" }), { key: "ArrowDown" });
     for (const key of ["ArrowDown", "v", "e", "7"]) fireEvent.keyDown(screen.getByRole("button", { name: "Poste suivant" }), { key });
     await settle();
     expect(here()).toBe(`${TAKEOFF}?${TABLE}&poste=${ITEMS.basin}`);
     expect(onBack).not.toHaveBeenCalled();
     expect(onGesture).not.toHaveBeenCalled();
-    // Decisions from the work, « Poste » open under the member's eyes: the plan, a rail's button, the page. Never with a
+    // Decisions from the work, « Poste sélectionné » open under the member's eyes: the plan, a rail's button, the page. Never with a
     // modifier, nor a held key.
-    expect(rail("Fenêtres").getByRole("button", { name: "Poste" })).toHaveAttribute("aria-expanded", "true");
+    expect(rail("Fenêtres").getByRole("button", { name: "Poste sélectionné" })).toHaveAttribute("aria-expanded", "true");
     fireEvent.keyDown(planRegion(), { key: "e", ctrlKey: true });
     fireEvent.keyDown(planRegion(), { key: "e", repeat: true });
     expect(onGesture).not.toHaveBeenCalled();
@@ -1834,14 +1834,14 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
 
   // Written with the fix (review of the rails): « Apport au devis », the only place to act on a plan already sent, was a
   // window closed at first, where main always showed it.
-  it("opens « Apport au devis » at first, beside « Poste », where the plan was sent", async () => {
+  it("opens « Apport au devis » at first, beside « Poste sélectionné », where the plan was sent", async () => {
     const readings = DETAIL_READINGS.map((value) => (value.itemId === ITEMS.basin && value.planKey === PLAN_RDC ? { ...value, sent: true } : value));
     open(address({}), { readings });
     await settle();
     const apport = await waitFor(() => rail("Fenêtres").getByRole("button", { name: "Apport au devis" }));
     expect(apport).toHaveAttribute("aria-expanded", "true");
-    expect(rail("Fenêtres").getByRole("button", { name: "Poste" })).toHaveAttribute("aria-expanded", "true");
-    expect(rail("Fenêtres").getByRole("button", { name: "Postes" })).toHaveAttribute("aria-expanded", "false");
+    expect(rail("Fenêtres").getByRole("button", { name: "Poste sélectionné" })).toHaveAttribute("aria-expanded", "true");
+    expect(rail("Fenêtres").getByRole("button", { name: "Liste des postes" })).toHaveAttribute("aria-expanded", "false");
     const region = screen.getByRole("region", { name: "Apport au devis" });
     expect(region).toBeVisible();
     expect(document.getElementById(apport.getAttribute("aria-controls")!)).toBe(region);
@@ -1850,16 +1850,16 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     expect(region).not.toBeVisible();
   });
 
-  // Written with the fix (review of the rails): a decision key read on the page decided with « Poste » closed, on an item
+  // Written with the fix (review of the rails): a decision key read on the page decided with « Poste sélectionné » closed, on an item
   // whose name was nowhere on the screen; I (the inclusion) asks no confirmation.
   const hypothesis = { itemId: ITEMS.basin, scope: "affaire" as const, planKey: null, revision: 1, quantity: 2, unit: "u",
     category: "hypothesis" as const, note: "Une hypothèse", included: false, actorId: MEMBER, at: "2026-11-22T09:00:00Z", previous: null };
 
-  it("opens « Poste » on a decision key pressed while it is closed, and decides nothing until the next press", async () => {
+  it("opens « Poste sélectionné » on a decision key pressed while it is closed, and decides nothing until the next press", async () => {
     const { onGesture } = open(address({}), { ...many, entries: [hypothesis] });
     await settle();
-    const poste = rail("Fenêtres").getByRole("button", { name: "Poste" });
-    const post = screen.getByRole("region", { name: "Poste" });
+    const poste = rail("Fenêtres").getByRole("button", { name: "Poste sélectionné" });
+    const post = screen.getByRole("region", { name: "Poste sélectionné" });
     fireEvent.click(poste);
     expect(poste).toHaveAttribute("aria-expanded", "false");
     expect(post).not.toBeVisible();
@@ -1886,10 +1886,10 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     expect(screen.queryByTestId("poste-detail-notice")).toBeNull();
   });
 
-  it("decides once on I pressed from the plan while « Poste » is open", async () => {
+  it("decides once on I pressed from the plan while « Poste sélectionné » is open", async () => {
     const { onGesture } = open(address({}), { ...many, entries: [hypothesis] });
     await settle();
-    expect(rail("Fenêtres").getByRole("button", { name: "Poste" })).toHaveAttribute("aria-expanded", "true");
+    expect(rail("Fenêtres").getByRole("button", { name: "Poste sélectionné" })).toHaveAttribute("aria-expanded", "true");
     fireEvent.keyDown(planRegion(), { key: "i" });
     fireEvent.keyDown(planRegion(), { key: "i", repeat: true });
     expect(onGesture).toHaveBeenCalledTimes(1);
@@ -1940,13 +1940,13 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     await settle();
     fireEvent.click(rail("Outils du plan").getByRole("button", { name: "Plan seul" }));
     expect(screen.queryByRole("toolbar", { name: "Fenêtres" })).toBeNull();
-    expect(screen.queryByRole("region", { name: "Poste" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Poste sélectionné" })).toBeNull();
     expect(rail("Outils du plan").getByRole("button", { name: "Ajuster" })).toBeVisible();
     // The tooltip that names the button follows its label a moment later.
     await settle();
     fireEvent.click(rail("Outils du plan").getByRole("button", { name: "Afficher l’interface" }));
     expect(screen.getByRole("toolbar", { name: "Fenêtres" })).toBeVisible();
-    expect(screen.getByRole("region", { name: "Poste" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Poste sélectionné" })).toBeVisible();
   });
 
   it("changes nothing under 64rem: no rail, the tools in the bottom toolbar, the list open and holding the keys", async () => {
@@ -1963,9 +1963,9 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     expect(screen.queryByRole("button", { name: /^Fermer / })).toBeNull();
     expect(screen.getByText("Poste 1 sur 5")).toBeVisible();
     // The list is the start column's panel, open, and holds the focus and the keys.
-    const postes = screen.getByRole("button", { name: "Postes" });
+    const postes = screen.getByRole("button", { name: "Liste des postes" });
     expect(postes).toHaveAttribute("aria-expanded", "true");
-    const shownList = screen.getByRole("listbox", { name: "Postes" });
+    const shownList = screen.getByRole("listbox", { name: "Liste des postes" });
     expect(shownList.closest("[data-workspace-slot]")).toHaveAttribute("data-workspace-slot", "start");
     expect(shownList).toHaveFocus();
     // The document reads no key there: from the plan, nothing moves nor decides.
@@ -2013,7 +2013,7 @@ describe("TakeoffItemDetail, the workshop's room tool from the rail", () => {
     expect(href.pathname).toBe(TAKEOFF);
     expect(Object.fromEntries(href.searchParams)).toMatchObject({ revue: "affaire", ligne: ITEMS.basin, lecture: answer, feuille: "2", outil: "piece",
       depuisPostes: ITEMS.basin });
-    // The detail's own parameters are gone; the workshop's ways back (« Ouvrir le poste de métré », « Postes ») find the poste.
+    // The detail's own parameters are gone; the workshop's ways back (« Ouvrir le poste de métré », « Liste des postes ») find the poste.
     expect(href.searchParams.has("poste")).toBe(false);
     expect(readAtelierRoomAsk(href.searchParams)).toBe(`${ITEMS.basin}:${answer}:2`);
     expect(link()).not.toHaveAttribute("aria-pressed");

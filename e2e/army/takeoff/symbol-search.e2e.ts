@@ -875,8 +875,8 @@ describe("Recherche de symboles par exemple", () => {
     await screen.getByRole("link", "Confirmer le comptage du poste sur ce plan", { exact: true }).click();
     await expect(browser).toHaveURL(new RegExp(`[?&]postePlan=${plan.planKey}(?:&|#|$)`));
     await expect(screen.getByRole("img", `${name}, page 7`, { exact: true })).toBeVisible();
-    // The confirmation opens the « Poste » panel, at every width (a narrow workspace folds it into a sheet otherwise).
-    await expect(screen.getByRole("button", "Poste", { exact: true })).toHaveAttribute("aria-expanded", "true");
+    // The confirmation opens the « Poste sélectionné » panel, at every width (a narrow workspace folds it into a sheet otherwise).
+    await expect(screen.getByRole("button", "Poste sélectionné", { exact: true })).toHaveAttribute("aria-expanded", "true");
     await expect(ui.locator('[data-testid="poste-detail-evidence-panel"]')).toBeVisible();
     await screen.getByRole("button", "Retenir le comptage vérifié (10 u)", { exact: true }).click();
     await expect(screen.getByText("Comptage vérifié retenu · 10 u", { exact: true })).toBeVisible();

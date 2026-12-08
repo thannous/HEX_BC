@@ -26,8 +26,9 @@ type HandState = { status?: string; canEdit?: boolean; panelOpen?: boolean; trac
 function handValue({ status = "ready", canEdit = true, panelOpen = false, traces = [], total = null, retain = {}, settling = false, page = 1 }: HandState) {
   const pages = [...new Set(traces.map((trace) => trace.page))].map((number) => ({ page: number,
     traces: traces.filter((trace) => trace.page === number).map(({ itemId, metres = 6.2 }, index) => ({ id: `t${number}-${index}`, itemId,
-      value: length(metres) })) }));
-  return { status, canEdit, itemId: ITEM, unit: "ml", page, frozen: false, settling, total, view: { pages }, tool: null, selectedId: null,
+      kind: "length", value: length(metres) })) }));
+  const measuredPages = pages.filter((entry) => entry.traces.some((trace) => trace.itemId === ITEM)).map((entry) => entry.page);
+  return { status, canEdit, itemId: ITEM, unit: "ml", measure: "length", gestures: ["trace", "follow"], measuredPages, page, frozen: false, settling, total, view: { pages }, tool: null, selectedId: null,
     setTool: vi.fn(), select: vi.fn(), showPage: vi.fn(), panel: { open: panelOpen, set: vi.fn() },
     retain: retain === null ? null : { refusal: null, entry: null, affaireEntry: false, onRetain: vi.fn(), ...retain } } as unknown as HandMeasuresContextValue;
 }

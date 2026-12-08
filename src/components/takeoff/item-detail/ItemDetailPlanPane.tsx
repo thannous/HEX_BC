@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, Shapes } from "lucid
 
 import { shownPageStrokesReader, type ReadShownPageStrokes } from "@/components/plan-traces/readShownPageStrokes";
 import { useTakeoffToolView, type TakeoffToolPlanIdentity } from "@/components/takeoff/takeoff-tool-view";
+import { captureOn, usePlanPan } from "@/components/takeoff/usePlanPan";
 import { PALM_AFTER_PEN_MS, PALM_CONTACT_PX, PLAN_POINTER_SLOP } from "@/lib/takeoff/plan-pointer-arbitration";
 import { usePdfPage, type PdfPageGeometry, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
@@ -52,14 +53,6 @@ type Basis = { fit: number; x: number; y: number };
 type View = { zoom: number; offset: { x: number; y: number }; basis?: Basis };
 type PlanDrag = { pointerId: number; origin: PdfPoint; offset: PdfPoint; moved: boolean };
 type Pinch = { midpoint: PdfPoint; distance: number };
-/** Keeps a pointer on the frame; one already lifted (its up racing this handler) has nothing left to keep. */
-function captureOn(element: Element, pointerId: number) {
-  try {
-    element.setPointerCapture?.(pointerId);
-  } catch {
-    // The pointer is gone: its up or cancel is on its way.
-  }
-}
 type PlanPointer = PlanTap["pointer"];
 /** How near a stroke a tap counts as on it, in pixels of the screen at the zoom shown. */
 const TAP_REACH_PX = 12;
@@ -480,6 +473,12 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   // A pen on the plan, and when it last lifted: a touch then is the palm resting beside it (the shared arbitration's rule).
   const penDown = useRef(false);
   const penLiftedAt = useRef(-Infinity);
+  // A middle press is the member's own move of the view, as a drag is: an answer or an aim that comes later keeps it.
+  const pan = usePlanPan((event) => {
+    movedAt.current = performance.now();
+    tapPress.current = null;
+    drag.current = { pointerId: event.pointerId, origin: { x: event.clientX, y: event.clientY }, offset: current.offset, moved: true };
+  });
   /** A tap at a point of the screen, given to the listener as a point of the page. The pointer arbitration calls it too. */
   function tapAt(client: PdfPoint, pointer: PlanPointer) {
     const listener = tapListener.current;
@@ -500,6 +499,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     return distance > 0 ? { distance, midpoint: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 } } : null;
   }
   function endPointer(event: ReactPointerEvent<HTMLDivElement>) {
+    pan.release(event.pointerId);
     if (touches.current.delete(event.pointerId)) pinch.current = null;
     if (drag.current?.pointerId === event.pointerId) drag.current = null;
     if (press.current?.pointerId === event.pointerId) press.current = null;
@@ -516,6 +516,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
       }
       // The member takes the plan: a move under way ends where it goes.
       moving.current?.cancel();
+      // The middle button pans whatever the tool: no tool, no tap sees it.
+      if (pan.frame.onPointerDownCapture(event)) return;
       if (event.button !== 0) return;
       if (event.isPrimary && touches.current.size === 0) {
         suppressClick.current = false;
@@ -562,6 +564,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
         start.moved = true;
         suppressClick.current = true;
         captureOn(event.currentTarget, event.pointerId);
+        pan.grab(event.pointerId);
       }
       change((value) => ({ ...value, offset: { x: start.offset.x + x, y: start.offset.y + y } }));
     },
@@ -586,6 +589,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     onLostPointerCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
       if (event.target === event.currentTarget) endPointer(event);
     },
+    onMouseDownCapture: pan.frame.onMouseDownCapture,
+    onAuxClickCapture: pan.frame.onAuxClickCapture,
     onClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => {
       if (!suppressClick.current || event.detail === 0) return;
       event.preventDefault();
@@ -607,6 +612,8 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   return {
     resolution, view, page, pageCount, pageChoices, pagesOfInterest, previous, next, onPage, rendering, message, unavailable,
     canvas, detailCanvas, frame, title, offset, pageFrame, pointer, fitArea, bringOn,
+    /** The plan is being panned (a drag past its slop, or the middle button held): the frame shows the grabbing hand. */
+    panning: pan.panning,
     /** What was just brought into view, outlined for a moment (ItemDetailPlanFrame draws it). */
     outlined: outlined?.key === viewKey ? outlined : null,
     /** The page's placement and the move to animate to it, read by ItemDetailPlanFrame once laid out. */
@@ -647,8 +654,9 @@ export function ItemDetailPlanFrame({ plan, layer, className, children }: {
   return (
     <div ref={plan.attach.frame} data-testid="poste-detail-plan" data-symbol-tool={plan.symbolTool.engaged ? "" : undefined}
       className={cn("relative min-h-[20rem] flex-1 cursor-grab overflow-hidden active:cursor-grabbing", fitArea && "touch-none",
-        // A tool that waits for a tap shows the cross where the pointer is precise.
-        plan.symbolTool.engaged && "pointer-fine:cursor-crosshair pointer-fine:active:cursor-crosshair", className)}
+        // A tool that waits for a tap shows the cross where the pointer is precise; a pan under way, the grabbing hand.
+        plan.symbolTool.engaged && !plan.panning && "pointer-fine:cursor-crosshair pointer-fine:active:cursor-crosshair",
+        plan.panning && "cursor-grabbing", className)}
       {...plan.pointer}>
       {/* Where the plan is fitted and a mark is brought: the part of the frame the floating panels leave free, read as the
           atelier's plan exposes its own. */}
