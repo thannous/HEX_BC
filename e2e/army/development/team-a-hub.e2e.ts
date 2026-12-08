@@ -1,6 +1,7 @@
 import { describe, expect } from "e2e";
 import { nativeTest as test, buildEstimateName, loginWithUi, type NativeUi } from "../takeoff/native-ui";
 import { waitForHydration } from "../critical/hydration-support";
+import { compileDevelopmentPageReads } from "./development-compiles";
 
 
 async function createTeamAHubEstimateViaApi(ui: NativeUi, options: { projectName: string; title: string }) {
@@ -10,6 +11,8 @@ async function createTeamAHubEstimateViaApi(ui: NativeUi, options: { projectName
  return { projectId: payload.data.project.id, versionId: payload.data.version.id };
 }
 async function openTeamADevHubScenario(ui: NativeUi, input: { projectId: string; scenario: string }) {
+ // A read the hub starts on mount, cold, would hold its register filter navigation behind its compile.
+ await compileDevelopmentPageReads(ui.browser, "affaire-hub");
  // The workbench shows one domain at a time: the journey and its study panel are in « Vue d’ensemble ».
  await ui.goto(`/dashboard/affaires/${input.projectId}?view=overview&devHubScenario=${input.scenario}`);
  await expect(ui.getByRole("heading", { name: "Du plan au prix" })).toBeVisible();
@@ -50,12 +53,6 @@ describe("Team A hub synthetic dev scenarios", { session: "army", tags: ["critic
       projectName: buildEstimateName("TEAMA-HYP"),
       title: "Team A accepted with hypothesis",
     });
-
-    // The plans card starts this read when the hub mounts, even while it is hidden.
-    // Finish its cold compile before opening the hub to keep the development
-    // server's Fast Refresh away from the register filter navigation (#676).
-    const activity = await page.request.get(`/api/takeoff/activity-center?project_id=${projectId}`);
-    expect(activity.status()).toBe(200);
 
     await openTeamADevHubScenario(page, {
       projectId,

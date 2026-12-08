@@ -3,6 +3,7 @@ import { expect } from "e2e";
 import { AFFAIRE_INTAKE_BUCKET } from "../../../src/lib/affaires/intake";
 import { apiRequest, armyTest, recordEvidence } from "../critical/fixtures";
 import { waitForHydration } from "../critical/hydration-support";
+import { compileDevelopmentPageReads, compileDevelopmentRoutes } from "./development-compiles";
 import { querySql } from "../local/calculation-gate-support";
 import { activateOwnedPlanDispatch, deactivateOwnedPlanDispatch, fictionalPlanPdf, readOwnedPlanJobs, runOwnedPlanDispatch,
   runOwnedTakeoffCommand, seedPlanDossier } from "../takeoff/plan-dispatch-support";
@@ -34,15 +35,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
         items: { Lavabo: { quantity: 1, unit: "u", page: 1 } } } } });
       const itemsPath = `/api/affaires/${project}/takeoff/items`;
       // Finish the cold Next.js compiles before the page starts these reads in parallel (#707).
-      for (const pathname of [
-        `/api/takeoff/activity-center?project_id=${project}&view=tracking`,
-        `/api/takeoff/activity-center/requests?project_id=${project}&view=current`,
-        `${itemsPath}?sectionFacet=1`,
-        `${itemsPath}/finds`,
-      ]) {
-        const { status } = await apiRequest(ui.browser, "GET", pathname);
-        expect(status).toBe(200);
-      }
+      await compileDevelopmentPageReads(ui.browser, "affaire-takeoff");
       const address = `/dashboard/affaires/${project}/takeoff?postes=liste`;
       const open = async () => { await ui.app.open(address); await waitForHydration(ui.browser); };
       await open();
@@ -112,11 +105,7 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await expect(ui.screen.getByText("6 postes · révision 3", { exact: false })).toBeVisible();
       expect(await readOwnedPlanJobs(project)).toHaveLength(1);
       // Compile the preview route without submitting the request the click is meant to exercise (#707).
-      const previewStatus = await ui.browser.evaluate(async (pathname) => {
-        const response = await fetch(pathname, { method: "OPTIONS" });
-        return response.status;
-      }, `${itemsPath}/remeasure/preview`);
-      expect(previewStatus).toBe(204);
+      await compileDevelopmentRoutes(ui.browser, [`${itemsPath}/remeasure/preview`], "the remeasure preview");
       await button("Mesurer les postes ajoutés sur ventilation.pdf (2)").click();
       await expect(ui.screen.getByTestId("poste-remeasure-reading")).toContainText("Lecture de 2 postes sur 1 plan");
       // Reserve the owned host until its browser-triggered dispatcher yields. The fixture dispatcher then supplies
