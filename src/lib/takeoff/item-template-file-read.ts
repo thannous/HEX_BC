@@ -27,9 +27,16 @@ export const ITEM_TEMPLATE_FILE_ACCEPT = [
 
 /**
  * A sheet as text cells, the spreadsheet row of its first matrix row (a used range may start below row 1), and whether
- * rows or columns beyond the bounds were left unread.
+ * rows or columns beyond the bounds may have been left unread: then the read may be incomplete, and « Remplacer » would
+ * retire lines the file holds but the reading never saw.
  */
-export type ItemTemplateSheet = { name: string; matrix: string[][]; firstRow: number; truncated: boolean };
+export type ItemTemplateSheet = {
+  name: string; matrix: string[][]; firstRow: number; truncatedRows: boolean; truncatedColumns: boolean;
+};
+
+/** Whether a sheet's read may have left out rows or columns (see ItemTemplateSheet). */
+export const itemTemplateSheetIncomplete = (sheet: Pick<ItemTemplateSheet, "truncatedRows" | "truncatedColumns">) =>
+  sheet.truncatedRows || sheet.truncatedColumns;
 export type ItemTemplateFileContent =
   | {
     kind: "sheets";
@@ -79,10 +86,10 @@ export function parseItemTemplateCsv(text: string, separator: string, maxRows = 
   let row: string[] = [];
   let cell = "";
   let quoted = false;
-  let truncated = false;
+  let truncatedColumns = false;
   const endCell = () => {
     if (row.length < maxColumns) row.push(cell);
-    else if (cell) truncated = true;
+    else if (cell) truncatedColumns = true;
     cell = "";
   };
   const endRow = () => {
@@ -109,13 +116,13 @@ export function parseItemTemplateCsv(text: string, separator: string, maxRows = 
       if (character === "\r" && text[index + 1] === "\n") index += 1;
       endRow();
       if (rows.length >= maxRows) {
-        truncated = text.slice(index + 1).trim().length > 0;
-        return { rows, truncated };
+        // Anything written after the bound may be a line: the read is then said incomplete.
+        return { rows, truncatedRows: /[^\s;,\t"]/.test(text.slice(index + 1)), truncatedColumns };
       }
     } else cell += character;
   }
   if (cell || row.length) endRow();
-  return { rows, truncated };
+  return { rows, truncatedRows: false, truncatedColumns };
 }
 
 /** A CSV's text: UTF-8 (its BOM dropped), else Windows-1252, as a French Excel writes it. */
@@ -134,11 +141,15 @@ function extension(name: string) {
 type Xlsx = typeof import("xlsx");
 
 /**
- * The cells of a sheet within the bounds, whatever range it declares. Whether rows or columns were left unread is
- * judged by the cells the sheet holds (one row past the bound is parsed to tell), never by a stale `<dimension>`.
+ * The cells of a sheet within the bounds, whatever range it declares. Parsing stops at the row bound (`sheetRows`), so
+ * the cells read cannot tell whether a line lies beyond it: the rows are judged by the extent the sheet declares
+ * (`!fullref`, its `<dimension>`, kept by SheetJS before the cut) and said possibly cut whenever it goes past the bound,
+ * even when that dimension is stale. Data safety first: a false note costs a click on « Ajouter », a missed one could
+ * retire lines. The columns are judged by the cells read, which parsing does not cut.
  */
 function sheetMatrix(xlsx: Xlsx, sheet: import("xlsx").WorkSheet, rows: number) {
   const range = xlsx.utils.decode_range(String(sheet["!ref"] ?? "A1"));
+  const declared = xlsx.utils.decode_range(String(sheet["!fullref"] ?? sheet["!ref"] ?? "A1"));
   let lastRow = -1;
   let lastColumn = -1;
   const data = (sheet["!data"] ?? []) as Array<Array<import("xlsx").CellObject | undefined> | undefined>;
@@ -147,12 +158,13 @@ function sheetMatrix(xlsx: Xlsx, sheet: import("xlsx").WorkSheet, rows: number) 
     lastRow = Math.max(lastRow, row);
     lastColumn = Math.max(lastColumn, column);
   }));
-  const truncated = lastRow >= range.s.r + rows || lastColumn >= range.s.c + ITEM_TEMPLATE_SHEET_COLUMNS;
+  const truncatedRows = lastRow >= range.s.r + rows || declared.e.r >= declared.s.r + rows;
+  const truncatedColumns = lastColumn >= range.s.c + ITEM_TEMPLATE_SHEET_COLUMNS;
   range.e.r = Math.min(range.e.r, lastRow < 0 ? range.s.r : lastRow, range.s.r + rows - 1);
   range.e.c = Math.min(range.e.c, lastColumn < 0 ? range.s.c : lastColumn, range.s.c + ITEM_TEMPLATE_SHEET_COLUMNS - 1);
   const matrix = xlsx.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: false, blankrows: true, defval: "", range })
     .map((cells) => cells.map((cell) => cell === null || cell === undefined ? "" : String(cell)));
-  return { matrix, truncated };
+  return { matrix, truncatedRows, truncatedColumns };
 }
 
 /** The file's sheet of text cells (the one a template most likely holds), or the JSON value; a refusal says why not. */
@@ -172,9 +184,9 @@ export async function readItemTemplateFile(file: Pick<File, "name" | "size" | "a
   }
   if (kind === "csv") {
     const text = decodedText(bytes);
-    const { rows, truncated } = parseItemTemplateCsv(text, itemTemplateCsvSeparator(text));
+    const { rows, truncatedRows, truncatedColumns } = parseItemTemplateCsv(text, itemTemplateCsvSeparator(text));
     if (!rows.some((row) => row.some((cell) => cell.trim()))) return { refusal: "Ce fichier ne contient aucune ligne." };
-    const sheet = { name: file.name, matrix: rows, firstRow: 1, truncated };
+    const sheet = { name: file.name, matrix: rows, firstRow: 1, truncatedRows, truncatedColumns };
     return { kind: "sheets", names: [file.name], omitted: 0, selected: 0, sheet, read: () => sheet };
   }
 

@@ -20,14 +20,15 @@ import {
   itemTemplateHeaderRowIndex, type ItemTemplateColumn, type ItemTemplateColumnRole,
 } from "@/lib/takeoff/item-template-columns";
 import {
-  ITEM_TEMPLATE_FILE_ACCEPT, ITEM_TEMPLATE_SHEET_COLUMNS, ITEM_TEMPLATE_SHEET_ROWS, readItemTemplateFile, type ItemTemplateFileContent,
-  type ItemTemplateSheet,
+  ITEM_TEMPLATE_FILE_ACCEPT, ITEM_TEMPLATE_SHEET_COLUMNS, ITEM_TEMPLATE_SHEET_ROWS, itemTemplateSheetIncomplete, readItemTemplateFile,
+  type ItemTemplateFileContent, type ItemTemplateSheet,
 } from "@/lib/takeoff/item-template-file-read";
 import { readItemTemplateDefinition, readItemTemplateRows, type ItemTemplateImportNote } from "@/lib/takeoff/item-template-import";
 import { mergeItemTemplateImport, type ItemTemplateImportMode, type ItemTemplateMergeOptions } from "@/lib/takeoff/item-template-merge";
 
 const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
 const EXAMPLES = 3;
+const count = new Intl.NumberFormat("fr-FR");
 /** A select a finger chooses: 44 px high and 16 px text on a touch screen, so that iOS does not zoom on its focus. */
 const TOUCH = "pointer-coarse:h-11 pointer-coarse:text-base";
 type SheetsContent = Extract<ItemTemplateFileContent, { kind: "sheets" }>;
@@ -169,11 +170,14 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
     const read = loaded.content.kind === "definition" ? readItemTemplateDefinition(loaded.content.value)
       : sheet ? readItemTemplateRows(sheet.matrix, columns, headerIndex, (index) => sheet.firstRow + index) : null;
     if (!read) return null;
-    // « Remplacer » would retire the lines of the rows in error: only « Ajouter » is offered while there are some.
-    const effective = read.errors.length ? "add" : mode;
-    const merged = read.families.length ? mergeItemTemplateImport(definition, read.families, { ...merge, mode: effective, rowErrors: read.errors.length })
+    // « Remplacer » would retire the lines of the rows in error, or of rows the reading may not have reached: only
+    // « Ajouter » is offered while there are some.
+    const incomplete = loaded.content.kind === "sheets" && sheet !== null && itemTemplateSheetIncomplete(sheet);
+    const effective = read.errors.length || incomplete ? "add" : mode;
+    const merged = read.families.length ? mergeItemTemplateImport(definition, read.families,
+      { ...merge, mode: effective, rowErrors: read.errors.length, incompleteRead: incomplete })
       : { refusal: read.errors.length ? "Aucune ligne lisible : corrigez les lignes en erreur ou le choix des colonnes." : "Aucun poste à reprendre dans ce fichier." };
-    return { read, merged, mode: effective };
+    return { read, merged, mode: effective, incomplete };
   }, [loaded, sheet, columns, headerIndex, definition, merge, mode]);
 
   async function choose(file: File | undefined) {
@@ -294,8 +298,12 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
               </NativeSelect>
             </Field>
           </div>
-          {(sheet.truncated || loaded.content.omitted > 0) && <p className="text-sm text-muted-foreground">
-            {sheet.truncated ? `Seules les ${ITEM_TEMPLATE_SHEET_ROWS.toString()} premières lignes et les ${ITEM_TEMPLATE_SHEET_COLUMNS} premières colonnes de la feuille sont lues. ` : ""}
+          {(itemTemplateSheetIncomplete(sheet) || loaded.content.omitted > 0) && <p className="text-sm text-muted-foreground">
+            {/* Said whenever the sheet declares more than the bound, even a stale dimension: never a cut left unsaid. */}
+            {sheet.truncatedRows && <UiText after=" " values={{ count: count.format(ITEM_TEMPLATE_SHEET_ROWS) }}
+              value="Le fichier va au-delà de {count} lignes : seules les {count} premières ont été lues." />}
+            {sheet.truncatedColumns && <UiText after=" " values={{ count: count.format(ITEM_TEMPLATE_SHEET_COLUMNS) }}
+              value="Le fichier va au-delà de {count} colonnes : seules les {count} premières ont été lues." />}
             {loaded.content.omitted > 0 ? `${plural(loaded.content.omitted, "autre feuille")} du classeur ne ${loaded.content.omitted > 1 ? "sont" : "est"} pas proposée${loaded.content.omitted > 1 ? "s" : ""}.` : ""}
           </p>}
           <TaskSection id={`${ids}-columns`} title={uiText("Colonnes")} count={`${columns.filter((column) => column.role).length} reprises`}>
@@ -318,14 +326,16 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
             {/* Each label and help is a literal of UiText: the catalogue reads them, the member reads them in their language. */}
             {([["add", <UiText key="label" value="Ajouter aux postes" />,
               <UiText key="help" value="Les postes de l’éditeur sont gardés ; un poste du fichier déjà présent est mis à jour, sa famille prend le titre du fichier." />],
-              ["replace", <UiText key="label" value={result.read.errors.length ? "Remplacer les postes (indisponible)" : "Remplacer les postes"} />,
+              ["replace", <UiText key="label" value={result.read.errors.length || result.incomplete ? "Remplacer les postes (indisponible)" : "Remplacer les postes"} />,
                 <UiText key="help" value={result.read.errors.length
                   ? "Indisponible tant que des lignes sont en erreur : leurs postes seraient retirés du gabarit. Corrigez le fichier, ou ajoutez les postes lus."
-                  : "Seuls les postes du fichier restent ; un poste déjà présent garde son identifiant."} />]] as const)
+                  : result.incomplete
+                    ? "Indisponible : le fichier n’a peut-être pas été lu en entier, et les postes des lignes non lues seraient retirés du gabarit. Ajoutez les postes lus, ou réduisez le fichier."
+                    : "Seuls les postes du fichier restent ; un poste déjà présent garde son identifiant."} />]] as const)
               .map(([value, label, help]) => <label key={value}
                 className="flex min-h-11 cursor-pointer items-start gap-2 rounded-control border border-border px-4 py-2 has-checked:border-primary has-checked:bg-primary/5 has-disabled:cursor-not-allowed has-disabled:opacity-60">
                 <input type="radio" name={`${ids}-mode`} value={value} checked={result.mode === value} className="mt-1 size-4 accent-primary"
-                  disabled={value === "replace" && result.read.errors.length > 0} onChange={() => setMode(value)} />
+                  disabled={value === "replace" && (result.read.errors.length > 0 || result.incomplete)} onChange={() => setMode(value)} />
                 <span className="min-w-0">
                   <span className="block text-sm font-medium">{label}</span>
                   <span className="block text-xs text-muted-foreground">{help}</span>

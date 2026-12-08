@@ -22,6 +22,8 @@ export type ItemTemplateMergeOptions = {
   newFamilyId: (title: string, taken: ReadonlySet<string>) => string;
   /** Rows of the file left out in error: « Remplacer » would retire their lines, so it refuses while there are some. */
   rowErrors?: number;
+  /** The file may not have been read whole (rows or columns past the bounds): « Remplacer » refuses for the same reason. */
+  incompleteRead?: boolean;
 };
 export type ItemTemplateMerge = {
   definition: ItemTemplateDefinition;
@@ -91,6 +93,9 @@ export function mergeItemTemplateImport(current: ItemTemplateDefinition, familie
   if (lineCount === 0) return { refusal: "Aucun poste à reprendre dans ce fichier." };
   if (options.mode === "replace" && (options.rowErrors ?? 0) > 0) {
     return { refusal: "« Remplacer » est indisponible tant que des lignes du fichier sont en erreur : leurs postes seraient retirés. Rien n’a été repris." };
+  }
+  if (options.mode === "replace" && options.incompleteRead) {
+    return { refusal: "« Remplacer » est indisponible : le fichier n’a peut-être pas été lu en entier, et les postes des lignes non lues seraient retirés. Rien n’a été repris." };
   }
   const notes: ItemTemplateImportNote[] = [];
   const currentLines = new Map(current.families.flatMap((family) => family.lines.map((line) => [line.id, line] as const)));

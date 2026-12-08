@@ -254,10 +254,13 @@ describe("merging an import into the editor", () => {
     }
   });
 
-  it("refuses « Remplacer » itself while rows of the file are in error, and still adds", () => {
+  it("refuses « Remplacer » itself while rows of the file are in error or the file may not be read whole, and still adds", () => {
     const families = read([["Famille", "Désignation", "Unité"], ["Évacuations", "Regard 40 × 40", "u"]]).families;
     expect(mergeItemTemplateImport(sample, families, { ...company, rowErrors: 1 })).toEqual({
       refusal: "« Remplacer » est indisponible tant que des lignes du fichier sont en erreur : leurs postes seraient retirés. Rien n’a été repris." });
+    expect(mergeItemTemplateImport(sample, families, { ...company, incompleteRead: true })).toEqual({
+      refusal: "« Remplacer » est indisponible : le fichier n’a peut-être pas été lu en entier, et les postes des lignes non lues seraient retirés. Rien n’a été repris." });
+    expect("definition" in mergeItemTemplateImport(sample, families, { ...company, mode: "add", incompleteRead: true })).toBe(true);
     const added = mergeItemTemplateImport(sample, families, { ...company, mode: "add", rowErrors: 1 });
     if ("refusal" in added) throw new Error(added.refusal);
     expect(added.definition.families.flatMap(({ lines }) => lines.map(({ id }) => id))).toEqual(["tube-pvc-100", "regard-40", "lavabo"]);

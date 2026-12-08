@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   ITEM_TEMPLATE_FILE_MAX_BYTES, ITEM_TEMPLATE_SHEET_COLUMNS, ITEM_TEMPLATE_SHEET_ROWS, itemTemplateCsvSeparator,
-  readItemTemplateFile,
+  itemTemplateSheetIncomplete, readItemTemplateFile,
 } from "./item-template-file-read";
 
 // A file the member picks (fictional content only). Ways it could mislead or harm: accents read wrong, a separator
@@ -77,7 +77,7 @@ describe("reading an imported template file", () => {
     expect(content.read(0).matrix).toEqual([["Lire avant de chiffrer"], ["Version fictive"]]);
   });
 
-  it("bounds the rows and columns of a sheet that declares a huge range", async () => {
+  it("bounds the rows and columns of a sheet that declares a huge range, and says the read may be cut", async () => {
     const bytes = declaringHugeRange(workbook([["Bordereau", [["Désignation", "Unité"], ["Tube", "ml"]]]]));
     expect(XLSX.read(bytes, { type: "array" }).Sheets.Bordereau!["!ref"]).toBe("A1:XFD1048576");
     const started = Date.now();
@@ -85,22 +85,40 @@ describe("reading an imported template file", () => {
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(content.sheet.matrix.length).toBeLessThanOrEqual(ITEM_TEMPLATE_SHEET_ROWS);
     expect(Math.max(...content.sheet.matrix.map((row) => row.length))).toBeLessThanOrEqual(ITEM_TEMPLATE_SHEET_COLUMNS);
-    // A stale dimension over two cells: nothing was left unread, and the member is not told otherwise.
-    expect(content.sheet.truncated).toBe(false);
+    // A dimension past the bound may be stale or not: the rows past it cannot be proved empty, so the read is said
+    // possibly incomplete (the dialog then says so and refuses « Remplacer »).
+    expect(content.sheet.truncatedRows).toBe(true);
+    expect(itemTemplateSheetIncomplete(content.sheet)).toBe(true);
     expect(content.sheet.matrix).toEqual([["Désignation", "Unité"], ["Tube", "ml"]]);
   });
 
   it("says when cells beyond the rows or columns read were left out", async () => {
     const wide = await sheetOf(picked("large.xlsx", workbook([["Bordereau", [Array.from({ length: 65 }, (_, index) => `C${index + 1}`)]]])));
-    expect(wide.sheet.truncated).toBe(true);
+    expect(wide.sheet).toMatchObject({ truncatedColumns: true, truncatedRows: false });
     expect(wide.sheet.matrix[0]).toHaveLength(ITEM_TEMPLATE_SHEET_COLUMNS);
     const long = await sheetOf(picked("long.xlsx", workbook([["Bordereau", [["Désignation", "Unité"],
       ...Array.from({ length: ITEM_TEMPLATE_SHEET_ROWS }, (_, index) => [`Tube ${index}`, "m"])]]])));
-    expect(long.sheet.truncated).toBe(true);
+    expect(long.sheet.truncatedRows).toBe(true);
     expect(long.sheet.matrix).toHaveLength(ITEM_TEMPLATE_SHEET_ROWS);
     const exact = await sheetOf(picked("juste.xlsx", workbook([["Bordereau",
       Array.from({ length: ITEM_TEMPLATE_SHEET_ROWS }, (_, index) => [`Tube ${index}`, "m"])]])));
-    expect(exact.sheet.truncated).toBe(false);
+    expect(itemTemplateSheetIncomplete(exact.sheet)).toBe(false);
+  });
+
+  it("says a sparse sheet with a line past the bound is cut, though the rows read end before it", async () => {
+    const book = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([["Famille", "Désignation", "Unité"], ["Réseaux", "Tube cuivre", "m"]]);
+    XLSX.utils.sheet_add_aoa(sheet, [["Réseaux", "Tube caché", "m"]], { origin: `A${ITEM_TEMPLATE_SHEET_ROWS + 2}` });
+    XLSX.utils.book_append_sheet(book, sheet, "Bordereau");
+    const content = await sheetOf(picked("clairseme.xlsx", new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer)));
+    expect(content.sheet.matrix).toEqual([["Famille", "Désignation", "Unité"], ["Réseaux", "Tube cuivre", "m"]]);
+    expect(content.sheet.truncatedRows).toBe(true);
+  });
+
+  it("says a CSV is cut only when something is written past the bound", async () => {
+    const lines = ["Désignation;Unité", ...Array.from({ length: ITEM_TEMPLATE_SHEET_ROWS - 1 }, (_, index) => `Tube ${index};m`)];
+    expect((await sheetOf(picked("juste.csv", text(`${lines.join("\n")}\n;;\n\n`)))).sheet.truncatedRows).toBe(false);
+    expect((await sheetOf(picked("long.csv", text(`${lines.join("\n")}\n\nTube caché;m\n`)))).sheet.truncatedRows).toBe(true);
   });
 
   it("offers the first 20 sheets of a workbook and names the others as left out", async () => {

@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as XLSX from "xlsx";
 
 import type { ItemTemplateDefinition } from "@/lib/takeoff/item-template";
 
@@ -126,6 +127,23 @@ describe("importing a file into the member's own template", () => {
     const id = radiateur.id.replace(/^designation-/, "");
     fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Discriminants et synonymes du poste ${id}`) }));
     expect(screen.getByRole("textbox", { name: `Périmètre du poste ${id}` })).toHaveValue("Logements");
+  });
+
+  it("says when the file may not have been read whole, and keeps « Remplacer » off", async () => {
+    const book = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([["Famille", "Désignation", "Unité"], ["Réseaux", "Tube cuivre", "m"]]);
+    XLSX.utils.sheet_add_aoa(sheet, [["Réseaux", "Tube caché", "m"]], { origin: "A1202" });
+    XLSX.utils.book_append_sheet(book, sheet, "Bordereau");
+    const bytes = new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer);
+    const file = new File([bytes], "clairseme.xlsx");
+    Object.defineProperty(file, "arrayBuffer", { value: async () => bytes.buffer.slice(0) });
+    render(<PersonalItemTemplateEditor tenantId={TENANT} userId={USER} target={{ id: OWN, revision: 3 }} initialDefinition={initial} />);
+    const dialog = await importFile(file);
+    expect(within(dialog).getByText(/^Le fichier va au-delà de 1.200 lignes : seules les 1.200 premières ont été lues\.$/)).toBeVisible();
+    expect(within(dialog).getByRole("radio", { name: /Remplacer les postes \(indisponible\)/ })).toBeDisabled();
+    expect(within(dialog).getByText(/le fichier n’a peut-être pas été lu en entier/)).toBeVisible();
+    expect(within(dialog).getByRole("radio", { name: /Ajouter aux postes/ })).toBeChecked();
+    expect(within(dialog).getByRole("button", { name: "Reprendre 1 poste" })).toBeEnabled();
   });
 
   it("drops a read the member gave up on: the dialog reopens empty", async () => {
