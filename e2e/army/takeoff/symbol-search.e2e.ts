@@ -12,6 +12,7 @@ import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { isOwnedLoopback } from "../local/owned-business-inputs";
 import { describe, expect, nativeTest as test } from "./native-ui";
+import { setPosteHighlightAside } from "./count-marks-support";
 import { countOwnedReceipts, readOwnedLines, seedItemSendAffaire, seedRetainDestination } from "./poste-send-support";
 import {
   ANNEX_ORACLE, EXAMPLE, FALSE_POSITIVE, LEGEND_COPY, MANUAL, OUTSIDE, RASTER_ORACLE, SYMBOL_SHEET, VECTOR_ORACLE,
@@ -347,6 +348,8 @@ describe("Recherche de symboles par exemple", () => {
       await app.open(detail);
       const frame = '[data-testid="poste-detail-plan"]';
       await expect(screen.getByRole("img", `${name}, page 2`, { exact: true })).toBeVisible();
+      // The search's rectangles are drawn on the sheet fitted: the poste's highlight would bring its elements first.
+      await setPosteHighlightAside(screen);
 
       async function screenPoint(point: Point) {
         return browser.evaluate(({ frame, point, size }) => {
@@ -701,6 +704,8 @@ describe("Recherche de symboles par exemple", () => {
     const row = (id: string) => ui.locator(`[data-testid="repere-ligne"][data-mark="${id}"]`);
 
     await app.open(detail);
+    // The rectangle is computed on the sheet fitted: the poste's highlight would bring its elements first.
+    await setPosteHighlightAside(screen);
     await screen.getByRole("button", "Encadrer le symbole", { exact: true }).click();
     await expect(ui.locator('[data-testid="symbol-search-rectangle"]')).toBeVisible();
     const rectangle = await browser.evaluate(({ frame, size, point }) => {
