@@ -190,6 +190,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const [wantRemoved, setWantRemoved] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [proofAsked, setProofAsked] = useState(0);
   const [mode, setMode] = useState<CountMarksMode>({ kind: "idle" });
   const [question, setQuestion] = useState<CountMarksQuestion | null>(null);
   const [notice, setNotice] = useState("");
@@ -407,16 +408,22 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const markOf = useCallback((markId: string | null) => (markId ? shown.find((mark) => mark.markId === markId) ?? null : null), [shown]);
   const describe = useCallback((mark: CountMarkShown) => {
     const index = shown.indexOf(mark);
-    return `Repère ${index + 1}, page ${page}, ${mark.origin === "manual" ? "ajouté à la main" : "proposé par l’analyse"} : `
+    return `Repère ${index + 1}, page ${page}, ${mark.origin === "manual" ? "ajouté à la main" : symbolSearchProposal(mark.mark) ? "proposé par recherche d’un exemple" : "proposé par l’analyse"} : `
       + `${COUNT_MARK_SHOWN_STATE_LABELS[mark.state].toLowerCase()}${mark.unsaved ? " (non enregistré)" : ""}`;
   }, [page, shown]);
 
-  const select = useCallback((markId: string | null, options: { centre?: boolean; announce?: boolean } = {}) => {
+  const setPanel = panel.set;
+  const select = useCallback((markId: string | null, options: { centre?: boolean; announce?: boolean; inspect?: boolean } = {}) => {
     setActiveId(markId);
     const mark = markOf(markId);
     if (mark && options.centre !== false) bringMark(frameRef.current, mark);
     if (mark && options.announce !== false) setAnnouncement(describe(mark));
-  }, [describe, markOf]);
+    // A mark chosen on the plan shows what it holds: the marks' window opens on it, its proof unfolded.
+    if (mark && options.inspect) {
+      setPanel(true);
+      setProofAsked((count) => count + 1);
+    }
+  }, [describe, markOf, setPanel]);
 
   const listed = useMemo(() => shown.filter((mark) => mark.state !== "removed" && mark.state !== "withdrawn"), [shown]);
   const step = useCallback((by: -1 | 1 | "first" | "last") => {
@@ -912,7 +919,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       setFailure(null);
       setAttempt((value) => value + 1);
     },
-    dialog, panel, openDialog, closeDialog: () => setDialog(null),
+    dialog, panel, proofAsked, openDialog, closeDialog: () => setDialog(null),
     refuse, setPlanFrame, select, step, startAdd, startMove, movePointer, place, cancelMode, answerQuestion, remove, removeLegendMarks, decide, reattribute,
     verifyPage, pageLeft: undecidedOn(draft, page), withoutEntry, giveDistinct, save, discard, loadMore, showRemoved,
     dismissNotice: () => setNotice(""),

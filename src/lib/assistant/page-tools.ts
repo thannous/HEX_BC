@@ -821,14 +821,14 @@ export function buildAssistantPageTools(options: {
           page: sheet.page,
           cadre,
           etat: "exemple_a_verifier",
-          message: "Le symbole d’exemple est encadré en brouillon sur la feuille. Aucune recherche n’est lancée et rien n’est enregistré : le chiffreur vérifie le cadre puis clique lui-même sur « Rechercher les occurrences » (« Relancer la recherche » après une recherche précédente).",
+          message: "Le symbole d’exemple est encadré en brouillon sur la feuille. Aucune recherche n’est lancée et rien n’est enregistré : le chiffreur vérifie le cadre puis clique lui-même sur « Rechercher » (« Relancer » après une recherche précédente).",
         });
       }),
     });
     rules.push(
       "Comptage par symbole sur la feuille affichée : appelle d’abord lire_feuille_comptage pour connaître le poste, la réponse, la page et l’exemple déjà encadré. "
       + "proposer_reperes_metre encadre un seul symbole d’exemple par demande (cadre en coordonnées [0,1] de la page) ; propose-le seulement si l’utilisateur t’a indiqué où se trouve le symbole. "
-      + "Tu ne lances jamais la recherche et ne dis jamais que des repères sont comptés ou enregistrés : le chiffreur vérifie le cadre, clique lui-même sur « Rechercher les occurrences » (« Relancer la recherche » après une recherche précédente), puis valide les repères dans la revue.",
+      + "Tu ne lances jamais la recherche et ne dis jamais que des repères sont comptés ou enregistrés : le chiffreur vérifie le cadre, clique lui-même sur « Rechercher » (« Relancer » après une recherche précédente), puis valide les repères dans la revue.",
     );
   }
   return { tools, instructions: rules.join("\n") };
