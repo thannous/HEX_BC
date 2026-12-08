@@ -137,8 +137,10 @@ describe("Correction d’un apport de plan au devis", () => {
           if jsonb_array_length(private.takeoff_send_context(t,proj,j,'${line.version_id}')->'peers')<>120 then
             raise exception 'Expected 120 other readings in the context of the preview'; end if;
         end $peers$;`);
-      const openDetail = () =>
-        screen.getByRole("link", "Détail de « Lavabo » sur le plan", { exact: true }).click();
+      const openDetail = async () => {
+        await screen.getByRole("link", "Détail de « Lavabo » sur le plan", { exact: true }).click();
+        await showContribution(screen);
+      };
       await openDetail();
       await expect(detail).toContainText("Déjà envoyé");
       await expect(screen.getByRole("img", `${name}, page 2`, { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -152,7 +154,6 @@ describe("Correction d’un apport de plan au devis", () => {
       await screen.getByRole("dialog").getByRole("button", "Retirer le repère", { exact: true }).click();
       await grid.press("p");
       await screen.getByRole("button", "Enregistrer (2)").click();
-      await showContribution(screen);
       const expectQuantities = async (container: typeof detail) => {
         await expect(container.getByRole("group", "Déjà envoyé · V1", { exact: true })).toContainText("3 u · comptage vérifié");
         await expect(container.getByRole("group", "Correction à confirmer", { exact: true })).toContainText("2 u · comptage vérifié");
@@ -162,7 +163,6 @@ describe("Correction d’un apport de plan au devis", () => {
       const row = ui.locator(`[data-testid="poste-${itemId}"]`);
       await expectQuantities(row);
       await openDetail();
-      await showContribution(screen);
       const openPreview = screen.getByRole("button", "Prévisualiser la correction");
       await expect(openPreview).toBeVisible();
       await ui.browser.evaluate(() => {
@@ -228,7 +228,6 @@ describe("Correction d’un apport de plan au devis", () => {
       await app.open(table);
       await saveLine({ unit_code: "m" });
       await openDetail();
-      await showContribution(screen);
       await detail
         .getByTestId("revision-detail")
         .getByRole("button", "Retenir la mesure (2 u)", { exact: true })
