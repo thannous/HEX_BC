@@ -3,7 +3,7 @@ import "server-only";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { asRecord, toNonEmptyString, UUID_PATTERN } from "@/lib/value-guards";
-import { readTakeoffAnalysisReview } from "./analysis-review-preview-server";
+import { readAnalysisPlanReviews, readTakeoffAnalysisReview } from "./analysis-review-preview-server";
 import { takeoffAnalysisMethodSchema, type TakeoffAnalysisSettings, type TakeoffAnalysisTarget } from "./analysis-settings-contract";
 import { takeoffObjectiveSchema } from "./preparation";
 import { assertTakeoffEnabled } from "./feature-flags";
@@ -75,7 +75,7 @@ export async function readTakeoffAnalysisSettings(projectId: string, target: Tak
 
   const requests = () => supabase.from("takeoff_launch_requests").select("item_list_revision_id")
     .eq("tenant_id", tenantId).eq("project_id", projectId);
-  const jobs = () => supabase.from("takeoff_jobs").select("id, status, level, model, execution_provider, preparation_snapshot, launch_request_id")
+  const jobs = () => supabase.from("takeoff_jobs").select("id, status, level, model, execution_provider, preparation_snapshot, launch_request_id, launch_unit_key")
     .eq("tenant_id", tenantId).eq("project_id", projectId);
   const [requestRead, jobsRead] = await Promise.all([
     target.kind === "request" ? requests().eq("id", target.id).maybeSingle() : null,
@@ -115,10 +115,14 @@ export async function readTakeoffAnalysisSettings(projectId: string, target: Tak
   }
 
   const scope = { tenantId, projectId };
-  const jobIds = visibleJobs.filter((job) => job.status === "completed" || job.status === "applied").map(({ id }) => id);
-  const [list, reviewResult] = await Promise.allSettled([
+  const readableJobs = visibleJobs.filter((job) => job.status === "completed" || job.status === "applied");
+  const jobIds = readableJobs.map(({ id }) => id);
+  const planJobs = readableJobs.filter((job) => job.launch_unit_key?.startsWith("plan:"))
+    .map(({ id, status }) => ({ id, sent: status === "applied" }));
+  const [list, reviewResult, plansResult] = await Promise.allSettled([
     revisionId ? readSealedList(supabase, scope, revisionId) : null,
     readTakeoffAnalysisReview(supabase, { ...scope, jobIds }, revisionId ?? null),
+    revisionId && planJobs.length ? readAnalysisPlanReviews(supabase, scope, revisionId, planJobs) : [],
   ]);
 
   if (list.status === "rejected") throw list.reason;
@@ -129,5 +133,6 @@ export async function readTakeoffAnalysisSettings(projectId: string, target: Tak
     list: list.value,
     review: reviewResult.status === "fulfilled" ? reviewResult.value : null,
     reviewUnavailable: reviewResult.status === "rejected",
+    ...(plansResult.status === "fulfilled" && plansResult.value.length ? { planReviews: plansResult.value } : {}),
   };
 }

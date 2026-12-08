@@ -43,6 +43,11 @@ type AffaireOrderDraftsPanelProps = {
     versionNumber: number;
   } | null;
   refreshSignal?: PurchaseOrderReadiness | null;
+  /**
+   * The page has not read its address yet: its hash may still move the purchases to another section, whose own panel
+   * reads then. Holds this panel's first read, which would otherwise show its result and give way to a new check.
+   */
+  addressPending?: boolean;
 };
 
 const CHECKING_READINESS = {
@@ -85,6 +90,7 @@ export function AffaireOrderDraftsPanel({
   allowCreate = true,
   currentVersion,
   refreshSignal,
+  addressPending = false,
 }: Readonly<AffaireOrderDraftsPanelProps>) {
   const router = useRouter();
   const { tenantId } = useUserContext();
@@ -266,9 +272,10 @@ export function AffaireOrderDraftsPanel({
   }, [versionId, refreshPreparation]);
 
   useEffect(() => {
+    if (addressPending) return;
     void refreshPreparation();
     // The original server object triggers a re-read; its counts never override this GET.
-  }, [refreshPreparation, refreshSignal]);
+  }, [addressPending, refreshPreparation, refreshSignal]);
 
   useEffect(() => {
     if (!deliverySiteId) {

@@ -89,8 +89,11 @@ const TITLE_BLOCK_WORDS = new Set(["echelle", "ech", "date", "lot", "phase", "ni
 // A date written with slashes. Dotted or dashed numbers (« 11.01.02 », « 2026-15-03 ») are drawing or affaire numbers
 // too often to be read as dates.
 const DATE = /^\d{1,2}\/\d{1,2}\/(?:\d{2}|\d{4})$/;
-// A French month, whole or cut (« sept. », « novembre »): a number before it is the day of a date.
-const MONTH = "(?:janv|fevr|mars|avr|mai|juin|juil|aout|sept|oct|nov|dec)[a-z]*[.]?(?=[ \\t]|\\n|$)";
+// A French month, whole or cut to at least three letters (« jan. », « jui. », « décemb. », « novembre »): a number
+// before it is the day of a date. A word that only starts like a month (« Janssen ») is none.
+const MONTH_NAMES = ["janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout", "septembre", "octobre", "novembre", "decembre"];
+const monthPrefixes = (name: string) => name.slice(0, 3) + [...name.slice(3)].reduceRight((rest, letter) => `(?:${letter}${rest})?`, "");
+const MONTH = `(?:${MONTH_NAMES.map(monthPrefixes).join("|")})[.]?(?=[ \\t]|\\n|$)`;
 const SCALE = /^1\/\d{1,5}$/;
 const INDEX_SHAPES = { letter: "[a-z]\\d{0,2}", digit: "\\d{1,3}" };
 // The shape of the next index of a list: a letter alone, a letter and digits, or digits.
@@ -100,11 +103,14 @@ function acceptsValue(label: keyof typeof PLAN_TITLE_BLOCK_LABELS, value: string
   if (label === "revision") {
     // An index followed on its line by others of its shape is one of a list (« Indice A B C », « Ind. : A | B | C »). After
     // « label : value », one more after a space alone may be the next line of a table that the PDF did not end
-    // (« Indice : C » over « C 20/11/26 »).
-    // A token cut by « / » or followed by a month is a date (« 1   12/09/26 », « 2 - 12 sept. 2026 »), not the next index;
-    // « à » and a word, its accent dropped by normalization, is a status (« B - à vérifier »).
+    // (« Indice : C » over « C 20/11/26 »). Set far away on the same baseline instead, past the « | » of the labelled
+    // title block reader (`intake-title-block.ts`), that row makes a list and reads nothing.
+    // A token cut by « / », or digits followed by a month, is a date (« 1   12/09/26 », « 2 - 12 sept. 2026 »), not the
+    // next index: a letter is no day (« A - B jan. » stays a list); « à » and a word, its accent dropped by
+    // normalization, is a status (« B - à vérifier »).
     const shape = listShape(value);
-    const next = (separator: string) => `[ \\t]*${separator}[ \\t]*(?!a[ \\t]+[a-z]{3,})${shape}(?=[ \\t|,;]|\\n|$)(?![ \\t]+${MONTH})`;
+    const day = /^\d/.test(value) ? `(?![ \\t]+${MONTH})` : "";
+    const next = (separator: string) => `[ \\t]*${separator}[ \\t]*(?!a[ \\t]+[a-z]{3,})${shape}(?=[ \\t|,;]|\\n|$)${day}`;
     return !new RegExp(`^(?:${next("[|/,;–-]")}|${next("")}${colon ? next("[|/,;–-]?") : ""})`).test(rest);
   }
   const first = value.split(/[ \t]/)[0].replace(/[.:]+$/, "");

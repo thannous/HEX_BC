@@ -3,7 +3,8 @@
 import { ChevronDown } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Fragment, useId, useState, type ComponentProps, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import { Fragment, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { TakeoffPlanLocationDialog } from "@/components/takeoff/TakeoffPlanLocationDialog";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -14,6 +15,7 @@ import { cancelTakeoffJob, isTakeoffApiError, resubmitTakeoffJob } from "@/lib/t
 import { formatTakeoffCompletionDate } from "@/lib/takeoff/completion-outcome";
 import type { TakeoffRequestUnitView } from "@/lib/takeoff/launch-request-coverage";
 import { describeTakeoffResume } from "@/lib/takeoff/operator-state";
+import { PLAN_REVIEW_RETURN_JOB, planReviewHref } from "@/lib/takeoff/plan-review-navigation";
 import {
   describeTakeoffRequestActivityCoverage,
   describeTakeoffRequestOrigin,
@@ -93,6 +95,25 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
   const rowsId = useId();
   const [openDetails, setOpenDetails] = useState<ReadonlySet<string>>(new Set());
   const units = request.units;
+  const route = useSearchParams();
+  const embedded = route?.get("view") === "takeoff" && route.get("metreDetails") === "1";
+  const returnQuery = embedded ? route.toString() : "";
+  const returnedPlan = embedded ? route.get(PLAN_REVIEW_RETURN_JOB) : null;
+  const returnedLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (!returnedPlan || !returnedLink.current) return;
+    let frame: number | undefined;
+    const initial = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (active === document.body || active?.matches("#dashboard-main-content, #metre")) returnedLink.current?.focus();
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(initial);
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+    };
+  }, [returnedPlan, units?.units]);
   if (!units) return null;
   const jobs = new Map(request.jobs.map((job) => [job.jobId, job]));
   const grouped = units.format === "grouped";
@@ -170,7 +191,10 @@ function RequestUnits({ projectId, request, onLocate, onCommand, onSendItems, pe
                 <td>
                   <div className="flex items-center justify-end gap-1">
                     {reviewable ? (
-                      <Link href={takeoffReviewHref({ projectId, jobId: unit.jobId, versionId: job.estimateVersionId })}
+                      <Link href={embedded && !grouped && request.order === "item_list" ? planReviewHref({ projectId, jobId: unit.jobId,
+                        versionId: job.estimateVersionId, selectionKey: `request:${request.id}`, returnQuery })
+                        : takeoffReviewHref({ projectId, jobId: unit.jobId, versionId: job.estimateVersionId })}
+                        ref={returnedPlan === unit.jobId ? returnedLink : undefined}
                         aria-label={grouped ? undefined : `Revoir ${name}`}
                         className={buttonVariants({ variant: "ghost", size: "sm", className: "pointer-coarse:h-11" })}>
                         {grouped ? "Ouvrir la revue" : "Revoir"}
@@ -444,7 +468,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
       emptyAction={!linked && !hasNewer && live.data && history.data && !live.error && !history.error ? overview.emptyAction : null}
       // « Aucune analyse enregistrée. » only when the reads answered so, never after a failed one.
       saysEmpty={live.data !== undefined && (linked !== null || history.data !== undefined)}
-      reviewLeads={overview.reviewLeads && !awaiting} busy={awaiting} />
+      reviewLeads={overview.reviewLeads && !awaiting} compact={overviewOnly} busy={awaiting} />
   ) : null;
   // A linked analysis without a request is the list's own (?job=): nothing to say here.
   const linkedRequestId = linked?.view === "request" ? linked.target : null;
