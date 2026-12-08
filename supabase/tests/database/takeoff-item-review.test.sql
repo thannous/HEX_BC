@@ -1028,6 +1028,7 @@ select is((select count(*)::integer from public.takeoff_item_review_commands) + 
 -- An affaire without a plan or reading can still use a documented BIM survey. The quantity is an entry,
 -- with the same receipt and compare-and-set as other reviewed quantities.
 reset role;
+select pg_temp.sign_in(1);
 set constraints all deferred;
 insert into public.estimate_projects (id, tenant_id, user_id, name)
 values (pg_temp.f(23), pg_temp.f(10), pg_temp.f(1), 'Relevés BIM (fictif)');
