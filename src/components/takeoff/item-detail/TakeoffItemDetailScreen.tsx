@@ -278,7 +278,8 @@ export function TakeoffItemDetailScreen(props: Props) {
     const push = () => window.history.pushState(null, "", asked);
     const from = new URLSearchParams(window.location.search).toString();
     // The member's latest choice, still on the address it was made from: an opening that answers once the member moved
-    // on (the way back, another poste) is kept for the visit, never shown.
+    // on (the way back, another poste) is neither shown nor kept. Asked again later, the analysis is opened anew: its
+    // list as it is then, never as an answer left behind had it.
     const still = () => asked === latestOpen.current && new URLSearchParams(window.location.search).toString() === from;
     setOpenFailure(null);
     if (!target || analyses.has(analysisKey(target))) {
@@ -297,8 +298,9 @@ export function TakeoffItemDetailScreen(props: Props) {
         if (still()) setOpenFailure(result.message);
         return;
       }
+      if (!still()) return;
       setAnalyses((current) => new Map(current).set(analysisKey(result.data), result.data));
-      if (still()) push();
+      push();
     }, () => {
       setOpening((current) => (current === asked ? null : current));
       if (still()) setOpenFailure("L’analyse n’a pas pu être ouverte.");

@@ -789,6 +789,12 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     expect(window.history.length).toBe(entries);
     expect(here().has("posteAnalyse")).toBe(false);
     expect(screen.queryByTestId("poste-detail-ouverture")).toBeNull();
+    // Re-check of the branch: that opening, never shown, is not kept either. Asked again later, the analysis is opened
+    // anew, its list as it is then (decisions taken meanwhile included), never as the answer left behind had it.
+    choose("Cette analyse");
+    await settle();
+    expect(analysisActions.openAnalysisPerimeterAction).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("poste-detail-ouverture")).toHaveTextContent("Ouverture de l’analyse…");
   });
 
   // Review of the branch (finding 6a): why an analysis could not be opened was still said after the member moved on.
