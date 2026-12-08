@@ -1,13 +1,16 @@
 "use client";
 
-import { ChevronDown, ChevronUp, ScanSearch } from "lucide-react";
+import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
+import { ChevronDown, ChevronUp, List, RotateCw, ScanSearch, Search, SquareX, Target, X } from "lucide-react";
 import {
   createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
   type ReactNode,
 } from "react";
 
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
+import { CountMarkSign } from "@/components/takeoff/count-marks/CountMarkSign";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
+import { paintExcerpt, PREVIEW_HEIGHT, PREVIEW_WIDTH } from "@/components/takeoff/count-marks/countSymbolExcerpt";
 import { useCountSymbolTools } from "@/components/takeoff/count-marks/useCountSymbolTools";
 import { isRightRefusal } from "@/components/takeoff/item-detail/useCompletions";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
@@ -291,22 +294,61 @@ export function CountSymbolSearchTools() {
   const [expanded, setExpanded] = useState(true);
   const controlsId = useId();
   const state = useCountSymbolSearch();
+  const marks = useCountMarks();
   if (!state?.source) return null;
-  const Chevron = expanded ? ChevronUp : ChevronDown;
+  const Chevron = expanded ? ChevronDown : ChevronUp;
+  const example = state.selection.example;
+  const summary = marks?.summary;
+  const toReview = state.result && summary ? summary.proposed + summary.toAttribute + summary.pending : null;
   return (
-    <>
-      <Button size="xs" variant="ghost" className={expanded ? "w-full justify-between" : undefined}
-        aria-expanded={expanded} aria-controls={controlsId} onClick={() => setExpanded((open) => !open)}>
-        Recherche de symboles
-        <Chevron aria-hidden="true" className="size-4" />
-      </Button>
-      <div id={controlsId} hidden={!expanded} className={expanded ? "flex w-full min-w-0 flex-wrap items-center justify-center gap-1" : undefined}>
+    <div className="flex min-w-0 flex-wrap items-center justify-center gap-1.5">
+      <div id={controlsId} hidden={!expanded} className={expanded ? "flex min-w-0 flex-wrap items-center justify-center gap-1.5" : undefined}>
         <CountSymbolSearchCommands state={state} source={state.source} />
       </div>
-    </>
+      {/* Folded, the bar keeps what it searched for and what is left to look at. */}
+      {!expanded && example ? <SymbolExampleThumbnail example={example} /> : null}
+      {toReview !== null && toReview > 0 ? (
+        <span role="status" className="inline-flex h-6 items-center gap-1 rounded-full bg-warning/15 px-2 text-xs text-foreground"
+          data-testid="symbol-search-to-review">
+          <CountMarkSign state="proposed" className="size-4" />{toReview} à relire
+        </span>
+      ) : null}
+      <Button size="xs" variant="ghost" className="size-7 p-0 pointer-coarse:size-11" aria-label="Recherche de symboles"
+        title={expanded ? "Replier la recherche de symboles" : "Déplier la recherche de symboles"}
+        aria-expanded={expanded} aria-controls={controlsId} onClick={() => setExpanded((open) => !open)}>
+        <Chevron aria-hidden="true" className="size-4" />
+      </Button>
+    </div>
   );
 }
 
+/** The example framed, as a small excerpt of the sheet drawn (its sign when the sheet is not the one drawn). */
+function SymbolExampleThumbnail({ example }: { example: SymbolExample }) {
+  const marks = useCountMarks();
+  const preview = useRef<HTMLCanvasElement>(null);
+  const frame = marks?.planFrame;
+  const drawing = frame?.drawing;
+  const sheet = drawing && drawing.answerId === example.answerId && frame?.page === example.page && !marks?.pointingBlocked
+    ? drawing.canvas : null;
+  const painted = frame?.painted;
+  const { x0, y0, x1, y1 } = example.box;
+  useLayoutEffect(() => {
+    if (sheet?.current && preview.current && painted) paintExcerpt(sheet.current, preview.current, [x0, y0, x1, y1]);
+  }, [painted, sheet, x0, x1, y0, y1]);
+  return (
+    <span className="inline-flex h-7 w-10 shrink-0 items-center justify-center overflow-hidden rounded-tag border border-border bg-paper"
+      aria-hidden="true" data-testid="symbol-search-example">
+      {sheet ? <canvas ref={preview} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} className="block h-full w-full" />
+        : <ScanSearch className="size-4 text-muted-foreground" />}
+    </span>
+  );
+}
+
+/**
+ * One row: the example (its excerpt, which changes it), what it shows (a symbol to count or a legend entry), the legend
+ * zones to leave out, and the search. Before any example, one button frames it. The long words are in the names and the
+ * titles, not on the bar.
+ */
 function CountSymbolSearchCommands({ state, source }: { state: SearchContext; source: Place }) {
   const marks = useCountMarks();
   const legendHint = useId();
@@ -314,34 +356,75 @@ function CountSymbolSearchCommands({ state, source }: { state: SearchContext; so
   const example = state.selection.example;
   const excluding = state.selecting === "exclusion";
   const selecting = state.selecting === "example";
+  const exclusions = state.selection.exclusions.length;
+  const onPage = state.selection.exclusions.some((area) => sameSymbolPage(state.current, area));
+  const frameButton = (
+    <Button size="xs" variant={selecting || !example ? "primary" : "outline"} aria-pressed={selecting} disabled={!painted || state.busy}
+      aria-label={selecting ? "Annuler le rectangle" : example ? "Changer d’exemple" : "Encadrer le symbole"}
+      title={selecting ? "Annuler le rectangle" : example ? "Changer d’exemple" : "Encadrer le symbole sur le plan"}
+      className={example && !selecting ? "h-8 w-11 p-0" : undefined}
+      onClick={() => state.start("example")}>
+      {example && !selecting ? <SymbolExampleThumbnail example={example} />
+        : <><ScanSearch aria-hidden="true" className="mr-1 size-4" />{selecting ? "Annuler" : "Encadrer le symbole"}</>}
+    </Button>
+  );
+  if (!example) {
+    return (
+      <>
+        {frameButton}
+        {!selecting ? <span className="text-xs text-muted-foreground">sur le plan, puis Rechercher</span> : null}
+        <SearchStatus state={state} />
+      </>
+    );
+  }
   return (
     <>
-      <Button size="xs" variant={selecting ? "primary" : "outline"} aria-pressed={selecting} disabled={!painted || state.busy}
-        onClick={() => state.start("example")}>
-        <ScanSearch className="mr-1 size-4" />{selecting ? "Annuler le rectangle" : example ? "Changer d’exemple" : "Encadrer le symbole"}
+      {frameButton}
+      <SegmentedControl aria-label="Ce que montre l’exemple" aria-describedby={legendHint} value={example.isEquipment ? "symbol" : "legend"}
+        loop={false} disabled={state.busy || Boolean(state.selecting)}
+        className="relative isolate inline-grid auto-cols-fr grid-flow-col rounded-control border border-border p-0.5"
+        onValueChange={(value) => { if (value) state.setExampleIsEquipment(value === "symbol"); }}>
+        <SegmentedControlIndicator className="absolute -z-10 top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left)
+          w-(--segmented-control-indicator-width) h-(--segmented-control-indicator-height) rounded-tag bg-primary/15 [&:not([data-visible])]:hidden" />
+        <SegmentedControlItem value="symbol" title="L’exemple est un équipement à compter"
+          className="inline-flex h-7 items-center gap-1 rounded-tag px-2 text-xs text-foreground-secondary pointer-coarse:h-10
+            data-checked:font-medium data-checked:text-foreground data-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <Target aria-hidden="true" className="size-4" />Symbole
+        </SegmentedControlItem>
+        <SegmentedControlItem value="legend" title="L’exemple est une case de légende : encadrez la légende à exclure"
+          className="inline-flex h-7 items-center gap-1 rounded-tag px-2 text-xs text-foreground-secondary pointer-coarse:h-10
+            data-checked:font-medium data-checked:text-foreground data-disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <List aria-hidden="true" className="size-4" />Légende
+        </SegmentedControlItem>
+      </SegmentedControl>
+      <span id={legendHint} className="sr-only">Symbole : l’exemple est un équipement à compter. Légende : l’exemple est une case de légende, encadrez ensuite la zone à exclure.</span>
+      <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-border" />
+      <Button size="xs" variant={excluding ? "primary" : "ghost"} aria-pressed={excluding}
+        aria-label={excluding ? "Annuler l’exclusion" : "Exclure une zone de légende"}
+        title={excluding ? "Annuler l’exclusion" : "Exclure une zone de légende"}
+        disabled={!painted || state.busy || exclusions >= 24} onClick={() => state.start("exclusion")}>
+        <SquareX aria-hidden="true" className="mr-1 size-4" />{excluding ? "Annuler" : "Exclure"}
+        {!excluding && exclusions > 0 ? <span className="ml-1 rounded-full bg-surface-subtle px-1.5 text-micro tabular-nums">{exclusions}</span> : null}
       </Button>
-      {example ? (
-        <>
-          <div className="px-1 text-xs">
-            <label className="flex min-h-7 w-fit items-center gap-2">
-              <input type="checkbox" checked={example.isEquipment ?? false} disabled={state.busy || Boolean(state.selecting)}
-                aria-describedby={legendHint} onChange={(event) => state.setExampleIsEquipment(event.target.checked)} />
-              L’exemple est un équipement à compter
-            </label>
-            <p id={legendHint} className="text-muted-foreground">Pour une légende, décochez la case et encadrez la zone à exclure.</p>
-          </div>
-          <Button size="xs" variant={excluding ? "primary" : "ghost"} aria-pressed={excluding}
-            disabled={!painted || state.busy || state.selection.exclusions.length >= 24} onClick={() => state.start("exclusion")}>
-            {excluding ? "Annuler l’exclusion" : "Exclure une zone de légende"}
-          </Button>
-          {state.selection.exclusions.some((area) => sameSymbolPage(state.current, area)) ? (
-            <Button size="xs" variant="ghost" disabled={state.busy} onClick={state.clearExclusions}>Effacer les zones de cette page</Button>
-          ) : null}
-          <Button size="xs" variant="outline" disabled={!state.canRun} onClick={state.search}>
-            {state.result ? "Relancer la recherche" : "Rechercher les occurrences"}
-          </Button>
-        </>
+      {onPage ? (
+        <Button size="xs" variant="ghost" className="size-7 p-0 pointer-coarse:size-11" disabled={state.busy}
+          aria-label="Effacer les zones de cette page" title="Effacer les zones exclues de cette page" onClick={state.clearExclusions}>
+          <X aria-hidden="true" className="size-4" />
+        </Button>
       ) : null}
+      <Button size="xs" variant={state.result ? "outline" : "primary"} disabled={!state.canRun} onClick={state.search}
+        aria-label={state.result ? "Relancer la recherche" : "Rechercher les occurrences"}>
+        {state.result ? <RotateCw aria-hidden="true" className="mr-1 size-4" /> : <Search aria-hidden="true" className="mr-1 size-4" />}
+        {state.result ? "Relancer" : "Rechercher"}
+      </Button>
+      <SearchStatus state={state} />
+    </>
+  );
+}
+
+function SearchStatus({ state }: { state: SearchContext }) {
+  return (
+    <>
       {state.busy ? <p className="text-xs text-muted-foreground" role="status">Recherche sur les feuilles retenues…</p> : null}
       {state.error ? <p className="basis-full text-xs text-danger" role="alert">{state.error}</p> : null}
     </>
