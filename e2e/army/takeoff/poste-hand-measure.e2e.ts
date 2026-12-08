@@ -181,6 +181,28 @@ const toolsOutOfView = (ui: NativeUi) => ui.browser.evaluate(() => {
   }).map((tool) => tool.getAttribute("aria-label") ?? tool.textContent ?? "");
 });
 
+/**
+ * The parts of the « Poste » window, by test id or slot, that are not wholly in view without scrolling: off the screen,
+ * cut by the window's own scroll, or covered (their middle and their foot not on top where they are drawn); and the
+ * tools whose word is cut short (« Tr… »).
+ */
+const posteOutOfView = (ui: NativeUi) => ui.browser.evaluate(() => {
+  const posteWindow = document.querySelector("[aria-label='Preuve et décisions du poste']");
+  const tools = posteWindow?.querySelector("[data-testid='poste-obtenir']");
+  const cut = [...(tools?.querySelectorAll<HTMLElement>("button, button *") ?? [])]
+    .filter((element) => element.scrollWidth > element.clientWidth + 1).map((element) => `coupé : ${element.textContent ?? ""}`);
+  const parts = { chiffre: posteWindow?.querySelector("[data-slot='key-figure']"), outils: tools };
+  return [...cut, ...Object.entries(parts).filter(([, part]) => {
+    if (!part) return true;
+    const box = part.getBoundingClientRect();
+    if (box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth) return true;
+    return [box.y + box.height / 2, box.bottom - 2].some((y) => {
+      const hit = document.elementFromPoint(box.x + box.width / 2, y);
+      return !(hit && part.contains(hit));
+    });
+  }).map(([name]) => name)];
+});
+
 /** Every tool in view, with the « Poste sélectionné » panel (a window from 64rem) as it is and once closed or opened, then as it was. */
 async function expectToolsInView(ui: NativeUi) {
   const toggle = ui.locator('[data-testid="poste-detail"]').getByRole("button", "Poste sélectionné", exact);
@@ -377,6 +399,13 @@ describe("Mesure à la main d’un poste en longueur", () => {
       // Held sideways: the tools and the stroke's controls still at hand.
       await ui.browser.setViewport({ width: 1180, height: 820 });
       await expectToolsInView(ui);
+      // The « Poste sélectionné » window open, its tool left: its figure and the ways to obtain the quantity are in view, unscrolled.
+      await detail.getByRole("toolbar", "Outils du plan", exact).getByRole("button", "Déplacer le plan", exact).click();
+      const posteToggle = detail.getByRole("button", "Poste sélectionné", exact);
+      if (await posteToggle.getAttribute("aria-expanded") !== "true") await posteToggle.click();
+      await expect(detail.getByRole("region", "Obtenir la quantité", exact)).toBeVisible();
+      await expect.poll(() => posteOutOfView(ui)).toEqual([]);
+      const posteWindow = await app.screenshot("tablette-paysage-poste");
       await detail.getByRole("toolbar", "Outils du plan", exact).getByRole("button", "Suivre un trait du plan", exact).click();
       // The first tracé told the page has no usable scale: the scale is asked first, and may be declined.
       await expect(stroke).toContainText("Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.");
@@ -409,7 +438,7 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await penOnSheet(ui, dimension, dimension);
       await expect(stroke).toContainText(/Trait sélectionné/);
       const uncovered = await app.screenshot("tablette-paysage-degage");
-      await recordEvidence(army, "MAIN02", { projectId: seeded.projectId, itemId, screenshots: [portrait, aiming, landscape, uncovered] });
+      await recordEvidence(army, "MAIN02", { projectId: seeded.projectId, itemId, screenshots: [portrait, aiming, posteWindow, landscape, uncovered] });
     });
 });
 
@@ -432,12 +461,12 @@ describe("Mesure à la main d’un poste en surface", () => {
       const tools = detail.getByRole("toolbar", "Outils du plan", exact);
       await expect(detail.getByTestId("mesures-main-calque")).toBeVisible({ timeout: 60_000 });
 
-      // A poste in m² has its two gestures, in the rail and on the way in of its panel; no printed run is a surface.
+      // A poste in m² has its two gestures, in the rail and in « Obtenir la quantité » of its window; no printed run is a surface.
       await expect(tools.getByRole("button", "Tracer une surface", exact)).toBeVisible();
       await expect(tools.getByRole("button", "Remplir une zone", exact)).toBeVisible();
       await expect(tools.getByRole("button", "Suivre un trait du plan", exact)).toHaveCount(0);
       await expect(tools.getByRole("button", "Tracer une longueur", exact)).toHaveCount(0);
-      const way = detail.getByTestId("poste-detail-evidence-panel").getByTestId("mesures-main-depart");
+      const way = detail.getByTestId("poste-detail-evidence-panel").getByRole("region", "Obtenir la quantité", exact);
       await expect(way.getByRole("button", "Tracer une surface", exact)).toBeVisible();
       await expect(way.getByRole("button", "Remplir une zone", exact)).toBeVisible();
       await expect(way).not.toContainText("Suivre un trait");

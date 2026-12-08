@@ -10,6 +10,7 @@ import {
   nextSheetUse, useWorkspaceNarrow, useWorkspaceSheet, useWorkspaceSheetGivesWay, useWorkspaceWindowed, WORKSPACE_PANE_ATTRIBUTE,
 } from "./Workspace";
 import { focusWindowButton, WorkspaceWindowClose } from "./WorkspaceRail";
+import { WorkspaceWindowGrip } from "./WorkspaceResizeGrip";
 import type { WorkspacePanelControl } from "./useWorkspacePanels";
 import styles from "./workspace.module.css";
 
@@ -105,7 +106,8 @@ function useStoredCollapsed(key: string | undefined): boolean | null {
  *
  * In a workspace that shows its end column as windows (an `endRail`, from 64rem), the panel is a window: its heading is
  * a title with a cross, its rail button (WorkspaceRailWindow) is its disclosure, and closed it leaves the screen whole,
- * no heading kept over the plan; still mounted, as when collapsed.
+ * no heading kept over the plan; still mounted, as when collapsed. A grip along its foot gives it the height the member
+ * drags, kept in this browser under its `id`.
  */
 export function WorkspacePanel({
   title,
@@ -230,26 +232,29 @@ export function WorkspacePanel({
       className={cn(styles.panel, className)}
       {...{ [WORKSPACE_PANE_ATTRIBUTE]: "" }}
     >
-      <div className={styles.panelHeader}>
-        <Heading id={headingId} className={styles.panelHeading}>
-          {windowed ? <span className={cn(styles.panelTitle, styles.windowTitle)}>{title}</span> : (
-            <CollapsibleTrigger ref={toggleRef} className={styles.panelToggle} aria-describedby={describedBy}>
-              <span className={styles.panelTitle}>{title}</span>
-              <ChevronDown aria-hidden="true" className={cn(styles.panelChevron, "size-4")} />
-            </CollapsibleTrigger>
-          )}
-        </Heading>
-        {hasCount ? <span id={countId} className={styles.panelCount}>{count}</span> : null}
-        {actions ? <div className={styles.panelActions}>{actions}</div> : null}
-        {windowed ? <WorkspaceWindowClose title={title} onClose={() => onOpenChange(false)} disabled={Boolean(locked)}
-          describedBy={locked ? lockId : undefined} /> : null}
+      <div className={styles.panelClip}>
+        <div className={styles.panelHeader}>
+          <Heading id={headingId} className={styles.panelHeading}>
+            {windowed ? <span className={cn(styles.panelTitle, styles.windowTitle)}>{title}</span> : (
+              <CollapsibleTrigger ref={toggleRef} className={styles.panelToggle} aria-describedby={describedBy}>
+                <span className={styles.panelTitle}>{title}</span>
+                <ChevronDown aria-hidden="true" className={cn(styles.panelChevron, "size-4")} />
+              </CollapsibleTrigger>
+            )}
+          </Heading>
+          {hasCount ? <span id={countId} className={styles.panelCount}>{count}</span> : null}
+          {actions ? <div className={styles.panelActions}>{actions}</div> : null}
+          {windowed ? <WorkspaceWindowClose title={title} onClose={() => onOpenChange(false)} disabled={Boolean(locked)}
+            describedBy={locked ? lockId : undefined} /> : null}
+        </div>
+        {/* Why the panel stays as it is, read under its heading, folded or open: a pen has no hover to find it. */}
+        {locked ? <p id={lockId} className={styles.panelLocked}>{locked}</p> : null}
+        <CollapsiblePanel keepMounted className={cn(styles.panelBody, bodyClassName)}>
+          {children}
+        </CollapsiblePanel>
+        {footer ? <div className={styles.panelFooter} hidden={isCollapsed}>{footer}</div> : null}
       </div>
-      {/* Why the panel stays as it is, read under its heading, folded or open: a pen has no hover to find it. */}
-      {locked ? <p id={lockId} className={styles.panelLocked}>{locked}</p> : null}
-      <CollapsiblePanel keepMounted className={cn(styles.panelBody, bodyClassName)}>
-        {children}
-      </CollapsiblePanel>
-      {footer ? <div className={styles.panelFooter} hidden={isCollapsed}>{footer}</div> : null}
+      {windowed ? <WorkspaceWindowGrip sizeKey={id ?? panelKey ?? title} title={title} /> : null}
     </Collapsible>
   );
 }

@@ -19,7 +19,7 @@ vi.mock("@/lib/takeoff/plan-traces/drawn-surface", async (importOriginal) => {
   return { ...actual, drawnSurfaceAt: vi.fn(actual.drawnSurfaceAt) };
 });
 
-import { HandMeasuresStart } from "@/components/takeoff/hand-measures/HandMeasuresStart";
+import { PosteObtainTools, usePosteObtain } from "@/components/takeoff/item-detail/ItemDetailObtainQuantity";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { strokesOf, type Pt } from "@/lib/takeoff/plan-traces/drawn-selection.test-utils";
 import type { DrawnStrokes, DrawnStrokesReading } from "@/lib/takeoff/plan-traces/drawn-strokes";
@@ -58,6 +58,11 @@ const surface = () => screen.getByTestId("mesures-main-surface");
 const zoneCorners = () => zones()[0]!.getAttribute("points")!.split(" ").map((pair) => pair.split(",").map((value) => Math.round(Number(value))));
 const cornersOf = (points: ReadonlyArray<{ x: number; y: number }>) => points.map((point) => [Math.round(point.x * SIZE.width), Math.round(point.y * SIZE.height)]);
 
+/** The way in of the poste's window (ItemDetailObtainQuantity): its row of tools, without the entry. */
+function PosteWayIn({ unit }: { unit: string }) {
+  return <PosteObtainTools obtain={usePosteObtain(unit)} onEnter={null} />;
+}
+
 /** The tool turned on over the fictional floor, its strokes read. */
 async function startFill(options: Parameters<typeof mount>[1] = {}, client = double({ pages: [page()] })) {
   const mounted = mount(client.client, { target: surfaceTarget, frame: floorFrame(), ...options });
@@ -69,14 +74,20 @@ async function startFill(options: Parameters<typeof mount>[1] = {}, client = dou
 describe("the tool « Remplir une zone »", () => {
   it("is offered on a poste in m² after « Tracer une surface », in the toolbar and on the way in, with the key O", async () => {
     mount(double({ pages: [page()] }).client, { target: surfaceTarget, frame: floorFrame(),
-      children: <section aria-label="Poste"><HandMeasuresStart besidePanel /></section> });
+      children: <section aria-label="Poste"><PosteWayIn unit="m²" /></section> });
     const set = await screen.findByRole("group", { name: "Mesure à la main" });
     expect(within(set).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent))
       .toEqual(["Tracer une surface", "Remplir une zone", "Mesures à la main"]);
     expect(fillButton()).toHaveTextContent("Remplir");
-    const way = within(screen.getByRole("region", { name: "Poste" })).getByRole("region", { name: "Mesurer à la main" });
-    expect(way).toHaveTextContent("Touchez l’intérieur d’une pièce dessinée, vérifiez la zone montrée et sa surface, puis touchez-la de nouveau pour la prendre.");
-    // The way in starts it; O leaves it, and turns it on again.
+    // The measures' panel of an empty page says how the gesture goes; the poste's window gives way to it while it is open.
+    await openPanel();
+    expect(await screen.findByRole("region", { name: "Mesurer à la main" }))
+      .toHaveTextContent("Touchez l’intérieur d’une pièce dessinée, vérifiez la zone montrée et sa surface, puis touchez-la de nouveau pour la prendre.");
+    fireEvent.click(toolbar().getByRole("button", { name: "Mesures à la main" }));
+    const way = within(screen.getByRole("region", { name: "Poste" })).getByRole("region", { name: "Obtenir la quantité" });
+    expect(way).toHaveTextContent("ou l’intérieur d’une pièce dessinée.");
+    // The way in starts it, its key shown; O leaves it, and turns it on again.
+    expect(within(way).getByRole("button", { name: "Remplir une zone" })).toHaveAttribute("aria-keyshortcuts", "O");
     fireEvent.click(within(way).getByRole("button", { name: "Remplir une zone" }));
     expect(fillButton()).toHaveAttribute("aria-pressed", "true");
     fireEvent.keyDown(document.body, { key: "o" });
@@ -90,7 +101,7 @@ describe("the tool « Remplir une zone »", () => {
 
   it("is never offered on a poste in metres: no tool, no way in, and O is no key there", async () => {
     const { state, client } = double({ pages: [page()] });
-    mount(client, { target: lengthTarget, frame: floorFrame(), children: <section aria-label="Poste"><HandMeasuresStart besidePanel /></section> });
+    mount(client, { target: lengthTarget, frame: floorFrame(), children: <section aria-label="Poste"><PosteWayIn unit="ml" /></section> });
     const set = await screen.findByRole("group", { name: "Mesure à la main" });
     expect(within(set).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent))
       .toEqual(["Tracer une longueur", "Suivre un trait du plan", "Mesures à la main"]);

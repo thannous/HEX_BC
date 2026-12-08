@@ -1693,6 +1693,8 @@
         "src/app/api/takeoff/jobs/**/room-outlines/**",
         "src/lib/takeoff/room-outline-*.ts",
         "src/lib/takeoff/vectors/room-outline*.ts",
+        "src/components/takeoff/review/{RoomOutlineLayer,RoomOutlinePanel,RoomOutlineSummary,RoomOutlineWorkspaceSection}.tsx",
+        "src/components/takeoff/review/{useRoomOutlineEditor,room-outline-viewer-helpers}.ts",
         "supabase/migrations/*_atomic_takeoff_room_outline_edit.sql",
         "e2e/army/takeoff/room-outline-edit.e2e.ts"
       ],

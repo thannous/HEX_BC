@@ -29,7 +29,6 @@ import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
-import { HandMeasuresStart } from "@/components/takeoff/hand-measures/HandMeasuresStart";
 import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import { handMeasureRetain, handMeasuresOffered } from "@/lib/takeoff/plan-traces/hand-measures";
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
@@ -113,8 +112,6 @@ const NO_ROOM_JOBS: ReadonlySet<string> = new Set();
 export type ItemDetailGestureRequest = {
   quantityChoice?: ItemQuantityChoice; gesture: ItemDetailKeyGesture; line: ItemDetailLine; initial: string | null; key: string;
   surveyOnly?: boolean;
-  /** Typed in the retained quantity field beside the measured quantity. */
-  inline?: { unit: string | null; whole: boolean };
   /**
    * Asked by another part of the page (the assistant's card, its written or spoken tools, WebMCP), never by a key or a
    * button of the detail: the values the confirmation starts with, which the dialog checks.
@@ -173,7 +170,6 @@ type Props = {
   onShown?: (shown: ItemDetailShown | null) => void;
   /** One of the page's confirmations is open, or its decision is being saved. */
   confirming?: boolean;
-  inlineEntry?: { key: string; panel: ReactNode };
   /** What the page's last decision did (« Poste accepté. »), shown over the plan with the detail's own notes. */
   decisionNotice?: { tone: "success" | "info" | "danger"; text: string } | null;
   /** An entry's scope gesture was applied (attached, withdrawn, replaced): what it did, in the history's words. */
@@ -246,7 +242,7 @@ function tableQueryForPlan(tableQuery: string, planKey: string) {
 }
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, backLabel, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
-  refresh = null, onShown, confirming = false, inlineEntry, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, reviewFindingsCount, openNonFound = false, decisionNotice = null,
+  refresh = null, onShown, confirming = false, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, reviewFindingsCount, openNonFound = false, decisionNotice = null,
   onScopeApplied }: Props) {
   const version = refresh?.version ?? 0;
   const queue = useMemo(() => {
@@ -601,8 +597,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // What is offered on what is shown: the one rule the buttons, the keys and the page's confirmations read.
   const offer = useCallback((requested: ItemDetailOfferedGesture) =>
     itemDetailGestureOffer({ line: line!, choice, canReview: canReview && Boolean(onGesture) }, requested), [canReview, choice, line, onGesture]);
-  const gesture = useCallback((requested: ItemDetailKeyGesture, initial: string | null, quantityChoice?: ItemQuantityChoice,
-    inline?: ItemDetailGestureRequest["inline"]) => {
+  const gesture = useCallback((requested: ItemDetailKeyGesture, initial: string | null, quantityChoice?: ItemQuantityChoice) => {
     if (!line) return;
     const offered = offer(requested);
     if (!offered.offered) {
@@ -611,7 +606,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       setNotice(itemDetailGestureRefusalLabel(requested, offered) + (mention ? " Ouvrez « Retenir cette mesure »." : ""));
       return;
     }
-    onGesture!({ gesture: requested, line, initial, key, ...(quantityChoice ? { quantityChoice } : {}), ...(inline ? { inline } : {}) });
+    onGesture!({ gesture: requested, line, initial, key, ...(quantityChoice ? { quantityChoice } : {}) });
   }, [canRetain, key, line, offer, onGesture]);
   // The detail's moves and confirmations for the page's tools: the latest ones, behind one stable object.
   const latestActions = useRef<TakeoffToolActions>({ move: () => undefined, prepare: () => false, evidence: () => undefined });
@@ -826,11 +821,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     onPage: (page) => go({ page, observationId: null }), onDocumentState: setDocumentState,
     emptyMessage: "Aucun plan n’est associé à ce poste pour le moment.", insets });
   // The hand measures of a poste in a metric length (lengths laid or followed on the plan) or in m² (surfaces traced):
-  // on the exact copy a reading sealed, never in a review, on an earlier reading or on a sent revision's proof. Nothing of
-  // them goes to the reader or the assistant.
+  // on the exact copy a reading sealed, from the table as in a review, never on an earlier reading or on a sent
+  // revision's proof. Nothing of them goes to the reader or the assistant.
   const handPlan = view?.plan ?? null;
   const handUnit = line?.expectedUnit ?? null;
-  const handOn = handMeasuresOffered({ analysis: Boolean(analysis), earlierReading: Boolean(earlierReading),
+  const handOn = handMeasuresOffered({ earlierReading: Boolean(earlierReading),
     sentRevision: address.marksRevision !== undefined, blocked, hidden: hideItem, unit: handUnit,
     documentUnavailable: view?.document.kind === "unavailable", contentSha256: handPlan?.contentSha256, planFileId: handPlan?.planFileId });
   const handTarget = useMemo<HandMeasuresTarget | null>(() => (handOn && handPlan && handUnit ? { itemId, unit: handUnit,
@@ -962,8 +957,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     <WorkspacePanel key="poste" id={WINDOW_IDS.poste} title="Poste sélectionné" control={panels.control("poste")} bodyClassName={styles.ownBody}
       actions={posteTag ? <Badge variant={posteTag.variant}>{posteTag.label}</Badge> : null}>
       <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
-        {/* A poste without a retained quantity, where the hand measure is offered: its gestures, each started here. */}
-        {handTarget && !line.retained ? <HandMeasuresStart className={styles.handStart} besidePanel /> : null}
         <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
           entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
             line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused} onApplied={onScopeApplied}
@@ -1001,14 +994,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           historyVersion={version} onRefused={historyRefused} historyScope={`lecteur-${readerIdentity(reader)}`}
           proof={chosen.kind === "reading" && !chosen.current ? resolution.state === "ready" ? "proven"
             : resolution.state === "loading" ? "pending" : "unproven" : null}
-          inlineEntry={inlineEntry?.key === key ? inlineEntry.panel : undefined}
           decide={{ offer, onGesture: (requested, quantityChoice) => gesture(requested, null, quantityChoice),
             inlineDisabled: confirming,
             ...(unmeasuredSurvey ? { onImportBimSurvey: () => {
               if (!confirming) onGesture?.({ gesture: "enter_quantity", line, initial: null, key, surveyOnly: true });
-            } } : {}),
-            ...((choice.kind === "reading" || choice.kind === "dossier") && tableScope.kind === "plan" && choice.planKey === tableScope.planKey
-              ? { onEnterQuantity: (text, context) => { if (!confirming) gesture("enter_quantity", text, undefined, context); } } : {}) }}
+            } } : {}) }}
           onObservation={(observation) => {
             go({ page: observation.page, observationId: observation.observationId, answerId: answer?.answerId ?? null });
             aimAt({ itemId, page: observation.page, observationId: observation.observationId,
@@ -1043,7 +1033,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       attention: toDecide > 0, detail: toDecide > 0 ? `${toDecide} à décider` : undefined }] : []),
     ...(postePanel ? [{ ...toggles("poste"), label: "Poste sélectionné", icon: <ClipboardList />, dot: posteTag?.variant === "warning",
       detail: posteTag?.variant === "warning" ? posteTag.label : undefined }] : []),
-    ...(findingsPanel ? [{ ...toggles("findings"), label: "Ouvrages repérés", icon: <ScanSearch />,
+    ...(findingsPanel ? [{ ...toggles("findings"), label: "Autres ouvrages repérés", icon: <ScanSearch />,
       badge: findingsCount > 0 ? findingsCount : undefined, detail: findingsCount > 0 ? String(findingsCount) : undefined }] : []),
   ];
   const contextWindows: ItemDetailWindow[] = [
@@ -1081,7 +1071,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 sheet. The marks' scope around it is keyed by the estimate shown: another estimate mounts the frame again,
                 and its hook (`plan`, held by this view) follows the elements it is given, drawing the page on the new
                 canvas from the fitted view. */}
-            <Workspace canvasLabel="Plan du poste" className="min-h-0 flex-1"
+            <Workspace canvasLabel="Plan du poste" className="min-h-0 flex-1" sizesKey={analysis ? "revue-metre" : "detail-poste"}
               canvas={<div ref={freeArea} className="absolute inset-0">
                 <ItemDetailPlanFrame plan={plan} className={cn("h-full", hideItem && "hidden")} layer={(frame) => (
                   <Fragment key={itemId}>

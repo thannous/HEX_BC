@@ -25,6 +25,8 @@ export const ITEM_TEMPLATE_MESSAGES = {
   collapsed: { label: "Même poste que la ligne {row} : regroupé." },
   retiredId: { label: "ID poste « {id} » retiré du gabarit : un nouvel identifiant est attribué." },
   nothingToTake: { label: "Aucun poste à reprendre dans ce fichier." },
+  emptyTemplateSheet: { label: "L’onglet « {sheet} » est vide : collez-y votre liste, puis importez de nouveau." },
+  onlyGuideSheets: { label: "Ce classeur ne contient que les onglets « Exemple » et « Mode d’emploi », qui ne sont jamais importés : collez votre liste dans un onglet « Gabarit », puis importez de nouveau." },
   nothingReadable: { label: "Aucune ligne lisible : corrigez les lignes en erreur ou le choix des colonnes." },
   replaceWithErrors: { label: "« Remplacer » est indisponible tant que des lignes du fichier sont en erreur : leurs postes seraient retirés. Rien n’a été repris." },
   replaceIncomplete: { label: "« Remplacer » est indisponible : le fichier n’a peut-être pas été lu en entier, et les postes des lignes non lues seraient retirés. Rien n’a été repris." },

@@ -15,7 +15,7 @@ import { describe, expect, it, vi } from "vitest";
 // What a tap inside a saved surface reaches is a browser's hit-testing, which jsdom has not: the edge and the label are
 // pressed here, the inside in HandMeasuresPlanFrame.test.tsx as far as jsdom goes, and for real by the journey MAIN03.
 
-import { HandMeasuresStart } from "@/components/takeoff/hand-measures/HandMeasuresStart";
+import { PosteObtainTools, usePosteObtain } from "@/components/takeoff/item-detail/ItemDetailObtainQuantity";
 import { PLAN_TRACE_SHAPE_REFUSALS } from "@/lib/takeoff/plan-traces/geometry";
 
 import {
@@ -33,18 +33,23 @@ const corners = (points: ReadonlyArray<readonly [number, number]>, pointer = "mo
   for (const [x, y] of points) tap(x, y, pointer);
 };
 
+/** The way in of the poste's window (ItemDetailObtainQuantity): its row of tools, without the entry. */
+function PosteWayIn({ unit }: { unit: string }) {
+  return <PosteObtainTools obtain={usePosteObtain(unit)} onEnter={null} />;
+}
+
 describe("the tools of a poste in m²", () => {
   it("are « Tracer une surface » and « Remplir une zone »: no « Suivre un trait du plan », no U, in the toolbar or on the way in", async () => {
     mount(double({ pages: [page()] }).client, { target: surfaceTarget,
-      children: <section aria-label="Poste"><HandMeasuresStart besidePanel /></section> });
+      children: <section aria-label="Poste"><PosteWayIn unit="m²" /></section> });
     const set = await screen.findByRole("group", { name: "Mesure à la main" });
     expect(within(set).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent))
       .toEqual(["Tracer une surface", "Remplir une zone", "Mesures à la main"]);
     expect(within(set).getByRole("button", { name: "Tracer une surface" })).toHaveTextContent("Tracer");
-    // The way in names the two gestures of a surface, tracing with how it ends; nothing speaks of a printed line.
-    const way = within(screen.getByRole("region", { name: "Poste" })).getByRole("region", { name: "Mesurer à la main" });
-    expect(within(way).getAllByRole("button").map((button) => button.textContent)).toEqual(["Tracer une surface", "Remplir une zone"]);
-    expect(way).toHaveTextContent("Touchez le plan point par point autour de la surface ; touchez le premier point, ou « Terminer », pour la fermer.");
+    // The way in names the two gestures of a surface, with how each goes; nothing speaks of a printed line.
+    const way = within(screen.getByRole("region", { name: "Poste" })).getByRole("region", { name: "Obtenir la quantité" });
+    expect(within(way).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Tracer une surface", "Remplir une zone"]);
+    expect(way).toHaveTextContent("Touchez le plan point par point autour de la surface, ou l’intérieur d’une pièce dessinée.");
     expect(document.body).not.toHaveTextContent(/Suivre un trait|trait dessiné|Tracer une longueur/);
     // U is no key of this poste; L is.
     fireEvent.keyDown(document.body, { key: "u" });

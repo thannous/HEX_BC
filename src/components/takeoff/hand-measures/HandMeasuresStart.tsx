@@ -11,9 +11,9 @@ import { HAND_GESTURE_TOOLS } from "./HandMeasuresTools";
 
 /**
  * How to measure by hand: the gestures of the poste's measure, each with its sentence and its button that starts it
- * (tracing and following for a length, tracing and filling a zone for a surface), where nothing is measured yet (the
- * measures' panel without a tracé, the poste's panel of a poste without a retained quantity). The toolbar's tools and
- * their keys only go faster.
+ * (tracing and following for a length, tracing and filling a zone for a surface), where nothing is measured yet on the
+ * page (the measures' panel without a tracé; the poste's window has its own row of tools, ItemDetailObtainQuantity). The
+ * toolbar's tools and their keys only go faster.
  */
 
 /** How each gesture goes, in one sentence. */
@@ -23,13 +23,9 @@ const HOW: Record<HandGesture, (measure: HandMeasure) => string> = {
   fill: () => HAND_FILL_SENTENCES.start,
 };
 
-export function HandMeasuresStart({ className, besidePanel = false }: {
-  className?: string;
-  /** Shown outside the measures' panel (the poste's): it gives way while that panel is open, which says the same. */
-  besidePanel?: boolean;
-}) {
+export function HandMeasuresStart({ className }: { className?: string }) {
   const hand = useHandMeasures();
-  if (!hand || hand.status !== "ready" || !hand.canEdit || (besidePanel && hand.panel.open)) return null;
+  if (!hand || hand.status !== "ready" || !hand.canEdit) return null;
   return (
     <section className={cn(workspaceContent.section, className)} aria-label="Mesurer à la main" data-testid="mesures-main-depart">
       <h3 className={workspaceContent.sectionTitle}>Mesurer à la main</h3>

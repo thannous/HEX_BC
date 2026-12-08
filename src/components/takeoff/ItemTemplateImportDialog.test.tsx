@@ -185,16 +185,17 @@ describe("importing a file into the member's own template", () => {
     expect(within(reopened).getByRole("button", { name: "Reprendre les postes" })).toBeDisabled();
   });
 
-  it("offers an example workbook to download, which the dialog then reads whole from its « Gabarit » sheet", async () => {
+  it("offers the file to fill, which reads back as an empty « Gabarit » sheet and says so", async () => {
     render(<PersonalItemTemplateEditor tenantId={TENANT} userId={USER} target={{ id: OWN, revision: 3 }} initialDefinition={initial} />);
     fireEvent.click(screen.getByRole("button", { name: "Importer un fichier" }));
     const dialog = await screen.findByRole("dialog", { name: "Importer un fichier" });
-    const example = within(dialog).getByRole("button", { name: "Télécharger un exemple (.xlsx)" });
-    expect(example).toBeVisible();
-    fireEvent.click(example);
+    expect(within(dialog).getByText("Pas encore de fichier ? Téléchargez le fichier à remplir : collez-y votre liste, puis importez-le.")).toBeVisible();
+    const skeleton = within(dialog).getByRole("button", { name: "Télécharger le fichier à remplir (.xlsx)" });
+    expect(skeleton).toBeVisible();
+    fireEvent.click(skeleton);
     await waitFor(() => expect(downloadBlobMock).toHaveBeenCalledTimes(1));
     const [blob, name] = downloadBlobMock.mock.calls[0]! as [Blob, string];
-    expect(name).toBe("Exemple_import_gabarit_MergeOne.xlsx");
+    expect(name).toBe("Gabarit_a_remplir_MergeOne.xlsx");
 
     const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
       const reader = new FileReader();
@@ -205,10 +206,21 @@ describe("importing a file into the member's own template", () => {
     const file = new File([bytes], name);
     Object.defineProperty(file, "arrayBuffer", { value: async () => bytes.slice(0) });
     fireEvent.change(pickerOf(dialog), { target: { files: [file] } });
-    expect(await within(dialog).findByTestId("item-template-import-reading")).toHaveTextContent(/^9 postes lus dans 3 familles\.$/);
+    expect(await within(dialog).findByTestId("item-template-import-reading")).toHaveTextContent(/^0 poste lu dans 0 famille\.$/);
     expect(within(dialog).getByRole("combobox", { name: "Feuille" })).toHaveDisplayValue("Gabarit");
-    expect(within(dialog).getByRole("button", { name: "Reprendre 9 postes" })).toBeEnabled();
+    expect(within(dialog).getByText("L’onglet « Gabarit » est vide : collez-y votre liste, puis importez de nouveau.")).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Reprendre les postes" })).toBeDisabled();
     expect(savePersonalTemplateAction).not.toHaveBeenCalled();
+  });
+
+  it("puts a list without families into « Postes » and says so, « Remplacer » still offered", async () => {
+    render(<PersonalItemTemplateEditor tenantId={TENANT} userId={USER} target={{ id: OWN, revision: 3 }} initialDefinition={initial} />);
+    const dialog = await importFile(csvFile("liste-nue.csv",
+      "Famille;Désignation;Unité\n;Tube PER Ø16;\n;Nourrice 4 départs;\nChauffage;Radiateur acier;u\n;Robinet thermostatique;u\n"));
+    expect(within(dialog).getByTestId("item-template-import-reading")).toHaveTextContent(
+      "4 postes lus dans 2 familles. 2 postes sans famille rangés dans « Postes ».");
+    expect(within(dialog).queryByRole("region", { name: /^Lignes non reprises/ })).toBeNull();
+    expect(within(dialog).getByRole("radio", { name: /^Remplacer les postes/ })).toBeEnabled();
   });
 
   it("refuses a file it cannot read, and offers nothing to take", async () => {

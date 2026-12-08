@@ -2,6 +2,7 @@ export {
   useWorkspaceNarrow, useWorkspaceToolSheet, useWorkspaceWindowed, Workspace, WORKSPACE_NARROW_ATTRIBUTE, WORKSPACE_PANE_ATTRIBUTE,
   type WorkspaceEndResize, type WorkspaceProps,
 } from "./Workspace";
+export { WORKSPACE_RESIZING_ATTRIBUTE, WorkspaceResizeGrip, WorkspaceWindowGrip } from "./WorkspaceResizeGrip";
 export { focusWindowButton, WorkspaceRail, WorkspaceRailGroup, WorkspaceRailWindow, WorkspaceWindowClose } from "./WorkspaceRail";
 export { bareKeyMayDecide } from "./bareKey";
 export { WorkspaceCanvasBar, WorkspaceCanvasBarButton } from "./WorkspaceCanvasBar";

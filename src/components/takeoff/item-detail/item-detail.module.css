@@ -210,14 +210,13 @@
   overflow: hidden;
 }
 
-/* « Repères du poste » floats as a panel of its column when the tool shows it. */
+/* « Repères du poste » floats as a panel of its column when the tool shows it. It scrolls in a box inside it
+   (CountMarksPanel), so as a window its grip can stand in the gap under it. */
 .marksPanel {
   display: flex;
   flex: 0 1 auto;
   flex-direction: column;
   min-block-size: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
   background: var(--surface);
   border: var(--border-width-thin) solid var(--border);
   border-radius: var(--radius-card);
@@ -277,11 +276,4 @@
   align-items: center;
   inline-size: 0.875rem;
   block-size: 1lh;
-}
-
-/* « Mesurer à la main » at the top of the poste's panel: the panel's inset, a rule under it. */
-.handStart.handStart {
-  flex: none;
-  padding: var(--space-2) var(--space-4) var(--space-4);
-  border-block-end: var(--border-width-thin) solid var(--border-subtle);
 }

@@ -12,23 +12,20 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { useWorkspacePanel, WorkspacePanel, workspaceContent } from "@/components/workspace";
 import {
-  entryAgrees,
   entryMismatchSentence,
   formatHandFigure,
   formatHandQuantity,
-  handMeasureNote,
   HAND_MEASURE_SENTENCES as SAY,
   HAND_MEASURE_UNIT,
   offMeasureSentence,
   parseTypedLength,
-  quantityInUnit,
-  retainBlocked,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { describePlanTraceValue, formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { cn } from "@/lib/utils";
 
 import { useTraceOrigins } from "./HandMeasuresRemoveDialog";
 import { HandMeasuresStart } from "./HandMeasuresStart";
+import { handRetainState } from "./handRetainState";
 import { HAND_MEASURES_PANEL_ID, useHandMeasures, type HandMeasuresContextValue,
   type HandTraceShown } from "./handMeasuresContext";
 
@@ -246,7 +243,6 @@ function TotalSection({ hand }: { hand: HandMeasuresContextValue }) {
   const { text: uiText } = useUiLanguage();
   const sum = hand.total;
   const valued = sum && !("refused" in sum) ? sum : null;
-  const quantity = valued ? quantityInUnit(valued.total, hand.unit) : null;
   return (
     <section className={workspaceContent.section} aria-labelledby="mesures-main-total">
       <h3 id="mesures-main-total" className={workspaceContent.sectionTitle}>Total du poste sur ce plan</h3>
@@ -255,38 +251,30 @@ function TotalSection({ hand }: { hand: HandMeasuresContextValue }) {
           : "{count} tracé compté"} values={{ count: valued.counted }} /> : null)} />
       {hand.offMeasure > 0 ? <p className="text-sm text-foreground-secondary" data-testid="mesures-main-hors-total">
         {offMeasureSentence(hand.offMeasure, hand.measure)}</p> : null}
-      <Retain hand={hand} quantity={quantity} pages={hand.measuredPages} />
+      <Retain hand={hand} />
     </section>
   );
 }
 
-function Retain({ hand, quantity, pages }: { hand: HandMeasuresContextValue; quantity: number | null; pages: number[] }) {
+function Retain({ hand }: { hand: HandMeasuresContextValue }) {
   const { text: uiText } = useUiLanguage();
-  const retain = hand.retain;
-  const sum = hand.total && !("refused" in hand.total) ? hand.total : null;
-  if (!retain || !sum) return null;
-  if (hand.frozen) return null;
-  if (quantity === null) return <p className="text-sm">{uiText(SAY.unitNotServed)}</p>;
-  // A partial total, or one that rounds to nothing, is not retained.
-  const blocked = retainBlocked(sum, quantity);
-  if (blocked) return <p className="text-sm text-foreground-secondary" data-testid="mesures-main-retenir">{uiText(blocked)}</p>;
-  const shown = formatHandQuantity(quantity, hand.unit);
-  const entry = retain.entry;
-  const agrees = entry ? entryAgrees(entry, sum.total, hand.unit) : null;
-  const open = () => retain.onRetain({ quantity: formatHandFigure(quantity), unit: hand.unit,
-    note: handMeasureNote({ counted: sum.counted, pages, provenances: sum.provenances, leftOut: sum.leftOut }) });
+  const state = handRetainState(hand);
+  if (state.kind === "none") return null;
+  if (state.kind === "unit") return <p className="text-sm">{uiText(state.sentence)}</p>;
+  if (state.kind === "blocked") return <p className="text-sm text-foreground-secondary" data-testid="mesures-main-retenir">{uiText(state.sentence)}</p>;
+  const { entry, agrees, shown } = state;
   return (
     <div className="flex flex-col gap-2" data-testid="mesures-main-retenir">
       {entry && agrees ? <p className="text-sm text-success">{uiText(SAY.entryMatches)}</p> : null}
       {entry && !agrees ? <p role="status" className="text-sm text-warning">
         {entryMismatchSentence(formatHandQuantity(entry.quantity, entry.unit), shown)}
       </p> : null}
-      {retain.affaireEntry ? <p className="text-xs text-foreground-secondary">{uiText(SAY.affaireEntry)}</p> : null}
-      {retain.refusal ? <p className="text-sm text-foreground-secondary">{uiText(retain.refusal)}</p>
+      {state.affaireEntry ? <p className="text-xs text-foreground-secondary">{uiText(SAY.affaireEntry)}</p> : null}
+      {state.refusal ? <p className="text-sm text-foreground-secondary">{uiText(state.refusal)}</p>
         : entry && agrees ? null : (
           <>
             {entry ? <p className="text-xs text-foreground-secondary">{uiText(SAY.replaceEntry)}</p> : null}
-            <Button size="sm" className={cn("self-start", touch)} disabled={hand.settling} onClick={open}>
+            <Button size="sm" className={cn("self-start", touch)} disabled={state.settling} onClick={state.open}>
               <UiText value={entry ? "Remplacer la saisie par {quantity}" : "Retenir {quantity} pour ce poste"} values={{ quantity: shown }} />
             </Button>
           </>

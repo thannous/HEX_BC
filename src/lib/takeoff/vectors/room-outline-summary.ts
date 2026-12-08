@@ -30,6 +30,14 @@ export type RoomOutlineSummaryItem = {
   holesM?: readonly (readonly number[])[] | null;
   /** Optional saved manual deduction zones in metres from top-left of the sheet. */
   deductionsM?: readonly (readonly number[])[] | null;
+  /** Whether this saved room can be edited or removed via `/room-outlines`. */
+  canEdit?: boolean;
+  /** Exact `takeoff_items.updated_at` timestamp for optimistic concurrency on `update`/`remove`. */
+  updatedAt?: string | null;
+  /** Saved note metadata for prefilling the room edit form. */
+  note?: string | null;
+  /** Whether saved surface deductions currently prevent contour replacement. */
+  hasDeductions?: boolean;
 };
 
 export type RoomOutlineSummaryGroup = {

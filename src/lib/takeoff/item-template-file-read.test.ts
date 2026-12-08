@@ -98,6 +98,19 @@ describe("reading an imported template file", () => {
     expect(empty.names[empty.selected]).toBe("Bordereau");
   });
 
+  it("never reads « Exemple » or « Mode d’emploi » by default, even when « Gabarit » is empty", async () => {
+    const example: [string, unknown[][]] = ["Exemple", [["Famille", "Désignation"], ["Évacuations", "Tube PVC"]]];
+    const guide: [string, unknown[][]] = ["Mode d'emploi", [["Colonne", "Obligatoire ?", "Rôle"], ["Désignation", "Oui", "Le libellé"]]];
+    const unfilled = await sheetOf(picked("a-remplir.xlsx", workbook([["Gabarit", [["Famille", "Désignation"]]], example, guide])));
+    expect(unfilled.names[unfilled.selected]).toBe("Gabarit");
+    const blank = await sheetOf(picked("a-remplir.xlsx", workbook([["Gabarit", [[]]], example, guide])));
+    expect(blank.names[blank.selected]).toBe("Gabarit");
+    const own = await sheetOf(picked("a-remplir.xlsx", workbook([example, guide, ["Ma liste", [["Désignation"], ["Tube PER"]]]])));
+    expect(own.names[own.selected]).toBe("Ma liste");
+    expect(await readItemTemplateFile(picked("a-remplir.xlsx", workbook([example, guide])))).toEqual({ refusal:
+      "Ce classeur ne contient que les onglets « Exemple » et « Mode d’emploi », qui ne sont jamais importés : collez votre liste dans un onglet « Gabarit », puis importez de nouveau." });
+  });
+
   it("bounds the rows and columns of a sheet that declares a huge range, and says the read may be cut", async () => {
     const bytes = declaringHugeRange(workbook([["Bordereau", [["Désignation", "Unité"], ["Tube", "ml"]]]]));
     expect(XLSX.read(bytes, { type: "array" }).Sheets.Bordereau!["!ref"]).toBe("A1:XFD1048576");
