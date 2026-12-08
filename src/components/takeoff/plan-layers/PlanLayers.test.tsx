@@ -265,4 +265,73 @@ describe("PlanLayersScope, PlanLayersPanel, and PlanLayersOverlay", () => {
     await waitFor(() => expect(onRefused).toHaveBeenCalledTimes(1));
     expect(onRefused.mock.calls[0]?.[0]).toMatchObject({ status: 403, code: "FORBIDDEN" });
   });
+
+  it("refreshes sibling layers when HandMeasuresScope page revision changes (including first hand scale) without an extra initial fetch", async () => {
+    const { HandMeasuresContext } = await import("@/components/takeoff/hand-measures/handMeasuresContext");
+    const makeHandContext = (status: "loading" | "ready", revision: number | null) =>
+      ({
+        status,
+        pageView: revision === null ? null : { page: 1, revision },
+      }) as never;
+
+    const { rerender } = render(
+      <HandMeasuresContext.Provider value={makeHandContext("loading", null)}>
+        <PlanLayersScope
+          projectId={PROJECT_ID}
+          sheet={{ planLogicalId: PLAN_ID, planContentSha256: SHA, planFileId: PLAN_FILE_ID, page: 1 }}
+          activeItemId={ACTIVE_ITEM}
+          panelOpen={true}
+        >
+          <PlanLayersPanel />
+        </PlanLayersScope>
+      </HandMeasuresContext.Provider>,
+    );
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    // Initial ready with no pageView yet (revision 0) -> no redundant fetch
+    rerender(
+      <HandMeasuresContext.Provider value={makeHandContext("ready", null)}>
+        <PlanLayersScope
+          projectId={PROJECT_ID}
+          sheet={{ planLogicalId: PLAN_ID, planContentSha256: SHA, planFileId: PLAN_FILE_ID, page: 1 }}
+          activeItemId={ACTIVE_ITEM}
+          panelOpen={true}
+        >
+          <PlanLayersPanel />
+        </PlanLayersScope>
+      </HandMeasuresContext.Provider>,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // First hand scale posed (0 -> 1) -> refreshes sibling layers automatically
+    rerender(
+      <HandMeasuresContext.Provider value={makeHandContext("ready", 1)}>
+        <PlanLayersScope
+          projectId={PROJECT_ID}
+          sheet={{ planLogicalId: PLAN_ID, planContentSha256: SHA, planFileId: PLAN_FILE_ID, page: 1 }}
+          activeItemId={ACTIVE_ITEM}
+          panelOpen={true}
+        >
+          <PlanLayersPanel />
+        </PlanLayersScope>
+      </HandMeasuresContext.Provider>,
+    );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+    // Hand scale changed or cleared (1 -> 2) -> refreshes sibling layers again
+    rerender(
+      <HandMeasuresContext.Provider value={makeHandContext("ready", 2)}>
+        <PlanLayersScope
+          projectId={PROJECT_ID}
+          sheet={{ planLogicalId: PLAN_ID, planContentSha256: SHA, planFileId: PLAN_FILE_ID, page: 1 }}
+          activeItemId={ACTIVE_ITEM}
+          panelOpen={true}
+        >
+          <PlanLayersPanel />
+        </PlanLayersScope>
+      </HandMeasuresContext.Provider>,
+    );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+  });
 });

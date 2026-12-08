@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { planLayersResponseSchema, type PlanLayersResponse } from "@/lib/takeoff/plan-layers/contracts";
 
 export type PlanLayersSheetTarget = {
@@ -159,6 +160,30 @@ export function PlanLayersScope({
       ? `${projectId}:${planLogicalId.toLowerCase()}:${planContentSha256.toLowerCase()}:${sheetPage}:${planFileId?.toLowerCase() ?? ""}`
       : null;
   const shouldFetch = Boolean(sheetKey) && (panelOpen || prefs.showOtherPostes || prefs.showRooms);
+
+  // HandMeasuresScope shares this page's hand scale and trace revision: whenever a hand-scale
+  // or trace command bumps `pageView.revision` on the displayed sheet, refresh sibling layers so
+  // derived sibling lengths/surfaces stay in sync with the active page scale.
+  const handMeasures = useHandMeasures();
+  const handPageRevision =
+    handMeasures?.status === "ready" && sheetPage !== null
+      ? handMeasures.pageView && handMeasures.pageView.page === sheetPage
+        ? handMeasures.pageView.revision
+        : 0
+      : null;
+  const seenHandRevisionRef = useRef<{ sheetKey: string; revision: number } | null>(null);
+  useEffect(() => {
+    if (!sheetKey || handPageRevision === null) return;
+    const seen = seenHandRevisionRef.current;
+    if (!seen || seen.sheetKey !== sheetKey) {
+      seenHandRevisionRef.current = { sheetKey, revision: handPageRevision };
+      return;
+    }
+    if (seen.revision !== handPageRevision) {
+      seenHandRevisionRef.current = { sheetKey, revision: handPageRevision };
+      setManualTick((value) => value + 1);
+    }
+  }, [handPageRevision, sheetKey]);
 
   useEffect(() => {
     if (!shouldFetch || !planLogicalId || !planContentSha256 || sheetPage === null || !sheetKey) {
