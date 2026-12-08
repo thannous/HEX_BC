@@ -1515,7 +1515,7 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     function Finds() {
       const held = useReviewFindingsWindow();
       return (
-        <WorkspacePanel title="Ouvrages repérés" id={held?.id} control={held?.control} count={10}>
+        <WorkspacePanel title="Autres ouvrages repérés" id={held?.id} control={held?.control} count={10}>
           <ul>{Array.from({ length: 10 }, (_, index) => <li key={index}>Ouvrage fictif {index + 1}</li>)}</ul>
         </WorkspacePanel>
       );
@@ -1527,16 +1527,16 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
       { analysis: await rdcReview({ readings }), reviewFindings: <Finds />, reviewFindingsCount: 10 });
     await settle();
     // A window closed at first, its button saying how many there are; open, it stacks under the list's and hides neither.
-    const works = rail("Fenêtres").getByRole("button", { name: "Ouvrages repérés" });
+    const works = rail("Fenêtres").getByRole("button", { name: "Autres ouvrages repérés" });
     expect(works).toHaveAttribute("aria-expanded", "false");
     expect(works).toHaveAccessibleDescription("10");
     fireEvent.click(works);
     expect(works).toHaveAttribute("aria-expanded", "true");
-    expect(works).toHaveAttribute("aria-controls", screen.getByRole("region", { name: "Ouvrages repérés" }).id);
+    expect(works).toHaveAttribute("aria-controls", screen.getByRole("region", { name: "Autres ouvrages repérés" }).id);
     expect(screen.getAllByText(/^Ouvrage fictif/)).toHaveLength(10);
     expect(list()).toBeVisible();
     expect(screen.getByRole("button", { name: "Liste des postes" })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("region", { name: "Ouvrages repérés" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Autres ouvrages repérés" })).toBeVisible();
     list().focus();
     fireEvent.click(within(list()).getByRole("option", { name: /WC suspendu/ }));
     await settle();
@@ -1776,7 +1776,7 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     expect(screen.queryByRole("region", { name: "Liste des postes" })).toBeNull();
     // Neither window is reviewed here: no frame of an analysis, no works found.
     expect(rail("Fenêtres").queryByRole("button", { name: "Cadre de cette analyse" })).toBeNull();
-    expect(rail("Fenêtres").queryByRole("button", { name: "Ouvrages repérés" })).toBeNull();
+    expect(rail("Fenêtres").queryByRole("button", { name: "Autres ouvrages repérés" })).toBeNull();
     // The keyboard waits on the plan, where the list's keys are read while the list is closed.
     expect(planRegion()).toHaveFocus();
   });

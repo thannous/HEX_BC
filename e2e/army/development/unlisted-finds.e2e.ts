@@ -148,8 +148,8 @@ armyTest("TKFIND01 les ouvrages hors liste sont décidés, mesurés sur le forfa
       await ui.browser.setViewport({ width: 1440, height: 844 });
       await ui.app.open(`/dashboard/affaires/${project}/takeoff/${next.id}/review`);
       await waitForHydration(ui.browser);
-      await button("Ouvrages repérés").click();
-      const workshopFinds = ui.screen.getByRole("region", "Ouvrages repérés", { exact: true });
+      await button("Autres ouvrages repérés").click();
+      const workshopFinds = ui.screen.getByRole("region", "Autres ouvrages repérés", { exact: true });
       const allFinds = workshopFinds.getByRole("checkbox", "Tout sélectionner", { exact: true });
       const newFind = workshopFinds.getByRole("checkbox", /Évacuation EV en PVC Me/);
       await expect(workshopFinds.getByRole("checkbox")).toHaveCount(3);

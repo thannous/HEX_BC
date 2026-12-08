@@ -1033,7 +1033,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       attention: toDecide > 0, detail: toDecide > 0 ? `${toDecide} à décider` : undefined }] : []),
     ...(postePanel ? [{ ...toggles("poste"), label: "Poste sélectionné", icon: <ClipboardList />, dot: posteTag?.variant === "warning",
       detail: posteTag?.variant === "warning" ? posteTag.label : undefined }] : []),
-    ...(findingsPanel ? [{ ...toggles("findings"), label: "Ouvrages repérés", icon: <ScanSearch />,
+    ...(findingsPanel ? [{ ...toggles("findings"), label: "Autres ouvrages repérés", icon: <ScanSearch />,
       badge: findingsCount > 0 ? findingsCount : undefined, detail: findingsCount > 0 ? String(findingsCount) : undefined }] : []),
   ];
   const contextWindows: ItemDetailWindow[] = [
@@ -1071,7 +1071,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                 sheet. The marks' scope around it is keyed by the estimate shown: another estimate mounts the frame again,
                 and its hook (`plan`, held by this view) follows the elements it is given, drawing the page on the new
                 canvas from the fitted view. */}
-            <Workspace canvasLabel="Plan du poste" className="min-h-0 flex-1"
+            <Workspace canvasLabel="Plan du poste" className="min-h-0 flex-1" sizesKey={analysis ? "revue-metre" : "detail-poste"}
               canvas={<div ref={freeArea} className="absolute inset-0">
                 <ItemDetailPlanFrame plan={plan} className={cn("h-full", hideItem && "hidden")} layer={(frame) => (
                   <Fragment key={itemId}>
