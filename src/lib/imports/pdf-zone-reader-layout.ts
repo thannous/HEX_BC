@@ -4,6 +4,8 @@
 // Copyright 2026 Kentucky AI and the OpenTakeoff contributors.
 // MergeOne changes: retain positions and confidence, and isolate DPGF columns.
 
+import { foldWords } from "@/lib/text/fold";
+
 import { dpgfColumnRole, type DpgfColumnRole } from "./dpgf-column-role";
 import { supplierPdfColumn, type SupplierPdfColumn } from "./supplier-pdf-columns";
 
@@ -81,12 +83,30 @@ function headerSpans(line: VisualLine, kind: PdfZoneTableKind): Array<Span & { t
   });
 }
 
+/**
+ * A DPGF prints a quantity or a price in several columns: the designer's quantity beside the bidder's (« Q »,
+ * « Q. Ent »), a unit price per nature (« PU fourniture », « PU pose »). Each keeps its own heading as its import field
+ * and is read as a number. The designation and the unit stay one column each, two columns under one heading (whatever
+ * its case, accents and punctuation) could not be told apart at import, and a supplier tariff has one price.
+ */
+function repeatsRole(spans: ReturnType<typeof headerSpans>, kind: PdfZoneTableKind) {
+  const headings = new Map<DpgfColumnRole, Set<string>>();
+  for (const { role, text } of spans) {
+    if (role === "other") continue;
+    const seen = headings.get(role) ?? new Set<string>();
+    const heading = foldWords(text);
+    if (seen.size && (kind !== "dpgf" || role === "description" || role === "unit" || seen.has(heading))) return true;
+    headings.set(role, seen.add(heading));
+  }
+  return false;
+}
+
 function findColumns(lines: VisualLine[], range: Span, kind: PdfZoneTableKind) {
   const numericHeader = kind === "dpgf" ? "quantity" : "unit-price";
   for (const [index, line] of lines.slice(0, 12).entries()) {
     const spans = headerSpans(line, kind);
-    const roles = spans.map(({ role }) => role).filter((role) => role !== "other");
-    if (!roles.includes("description") || !roles.includes(numericHeader) || new Set(roles).size !== roles.length) continue;
+    const roles = spans.map(({ role }) => role);
+    if (!roles.includes("description") || !roles.includes(numericHeader) || repeatsRole(spans, kind)) continue;
     if (spans.length < 2 || spans.length > 64) continue;
     const separators = spans.slice(0, -1).map((span, i) => {
       const next = spans[i + 1];
