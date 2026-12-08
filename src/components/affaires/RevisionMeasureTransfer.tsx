@@ -74,6 +74,8 @@ type HandTraceTransferState = {
   preview: PlanTraceRevisionTransferPreview;
   projected: ProjectedHandTrace[];
   siteTarget: ImageSize | null;
+  targetInspectStatus: "verified" | "format" | null;
+  targetInspectSize: ImageSize | null;
   pendingApply: PendingHandApply | null;
   appliedMessage: string;
   errorMessage: string;
@@ -98,6 +100,7 @@ function buildPendingApply(projected: readonly ProjectedHandTrace[]): PendingHan
 function resolveTargetPageSize(
   preview: PlanTraceRevisionTransferPreview,
   targetGeometry: TransferPageGeometry | null | undefined,
+  targetInspectSize?: ImageSize | null,
 ) {
   if (preview.target?.registeredGeometry) {
     return {
@@ -108,6 +111,9 @@ function resolveTargetPageSize(
   if (targetGeometry) {
     const geom = countPageGeometry(targetGeometry);
     return { width: geom.width, height: geom.height };
+  }
+  if (targetInspectSize && targetInspectSize.width > 0 && targetInspectSize.height > 0) {
+    return { width: targetInspectSize.width, height: targetInspectSize.height };
   }
   return null;
 }
@@ -185,6 +191,8 @@ export function RevisionMeasureTransfer({
   function projectPreview(
     preview: PlanTraceRevisionTransferPreview,
     siteTarget: ImageSize | null,
+    targetInspectStatus: "verified" | "format" | null,
+    targetInspectSize: ImageSize | null,
     changed: ReturnType<typeof changedRegion>,
   ) {
     return projectHandTracesForRevision({
@@ -195,7 +203,11 @@ export function RevisionMeasureTransfer({
       registration,
       changed,
       siteTarget,
-      targetPageSize: resolveTargetPageSize(preview, context.targetGeometry),
+      targetPageSize: resolveTargetPageSize(preview, context.targetGeometry, targetInspectSize),
+      targetScale: preview.target?.scale ?? null,
+      targetHandScale: preview.target?.handScale ?? null,
+      enforceTargetTraceScale: Boolean(preview.target),
+      targetInspectStatus,
       existingTargetTraces: preview.target?.existingTraces ?? [],
       sentItemIds: preview.target?.sentItemIds ?? [],
     });
@@ -242,6 +254,11 @@ export function RevisionMeasureTransfer({
       }
 
       const targetScale = scaleResult.ok ? scaleResult.data : null;
+      const targetInspectStatus = targetScale?.scaleStatus ?? null;
+      const targetInspectSize =
+        targetScale && targetScale.width > 0 && targetScale.height > 0
+          ? { width: targetScale.width, height: targetScale.height }
+          : null;
       const siteTarget = targetScale?.denominator
         ? {
             width: pointsToMetres(targetScale.width, targetScale.denominator),
@@ -327,12 +344,20 @@ export function RevisionMeasureTransfer({
         );
       } else if (handPreview && handPreview.sourceTraces.length > 0) {
         setHandLoadError("");
-        const projected = projectPreview(handPreview, siteTarget, changed);
+        const projected = projectPreview(
+          handPreview,
+          siteTarget,
+          targetInspectStatus,
+          targetInspectSize,
+          changed,
+        );
         handRows = projected.map(handTraceToTransferRow);
         setHandState({
           preview: handPreview,
           projected,
           siteTarget,
+          targetInspectStatus,
+          targetInspectSize,
           pendingApply: buildPendingApply(projected),
           appliedMessage: "",
           errorMessage: "",
@@ -371,12 +396,20 @@ export function RevisionMeasureTransfer({
       targetPage: currentHand.preview.targetPage,
       targetDocumentId: context.currentId,
     });
-    const projected = projectPreview(refreshed, currentHand.siteTarget, changedRegion(raster));
+    const projected = projectPreview(
+      refreshed,
+      currentHand.siteTarget,
+      currentHand.targetInspectStatus,
+      currentHand.targetInspectSize,
+      changedRegion(raster),
+    );
     const handRows = projected.map(handTraceToTransferRow);
     setHandState({
       preview: refreshed,
       projected,
       siteTarget: currentHand.siteTarget,
+      targetInspectStatus: currentHand.targetInspectStatus,
+      targetInspectSize: currentHand.targetInspectSize,
       pendingApply: buildPendingApply(projected),
       appliedMessage: feedback.appliedMessage ?? "",
       errorMessage: feedback.errorMessage ?? "",
@@ -541,7 +574,7 @@ export function RevisionMeasureTransfer({
           )}
           {handLoadError && <p role="alert">{handLoadError}</p>}
           {handState && projectedHand.length > 0 && (
-            <div className="space-y-2 rounded border border-border/60 p-3">
+            <div className="space-y-2 rounded border border-border/60 p-4">
               <h3 className="text-sm font-medium">Tracés à la main</h3>
               <p>
                 {transferableCount} tracé(s) intact(s) reportable(s) · {reviewHandCount} à re-mesurer

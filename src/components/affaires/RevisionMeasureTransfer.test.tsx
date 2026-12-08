@@ -100,6 +100,16 @@ function makePreview(overrides: Partial<PlanTraceRevisionTransferPreview> = {}):
       page: 1,
       seenRevision: 0,
       registeredGeometry: null,
+      scale: {
+        status: "verified",
+        reason: null,
+        denominator: 50,
+        cartouche: { denominator: 50, text: "1/50", labelled: true },
+        format: { cartouche: "A1", page_mm: [841, 594], matches: true },
+        cotes: [],
+        calibration: null,
+      },
+      handScale: null,
       existingTraces: [],
       sentItemIds: [],
       edit: { allowed: true, reason: null },
@@ -140,7 +150,7 @@ beforeEach(() => {
   } as never);
   vi.mocked(inspectRevisionScale).mockResolvedValue({
     ok: true,
-    data: { width: 1000, height: 800, denominator: 50 },
+    data: { width: 1000, height: 800, denominator: 50, scaleStatus: "verified" },
   } as never);
 });
 
@@ -360,5 +370,43 @@ describe("RevisionMeasureTransfer — manual hand traces", () => {
     await screen.findByText("0 contribution(s) reportée(s) · 1 à revoir à la résolution comparée.");
     expect(screen.getByRole("alert").textContent).toContain("Service tracés indisponible.");
     expect(screen.queryByText("Tracés à la main")).toBeNull();
+  });
+
+  it("refuses lengths on a format-only target scale so unmeasurable traces cannot be applied directly", async () => {
+    const formatOnlyPreview = makePreview({
+      target: {
+        ...makePreview().target!,
+        scale: {
+          status: "format",
+          reason: null,
+          denominator: 50,
+          cartouche: { denominator: 50, text: "1/50", labelled: true },
+          format: { cartouche: "A1", page_mm: [841, 594], matches: true },
+          cotes: [],
+          calibration: null,
+        },
+      },
+    });
+    previewMock.mockResolvedValue(formatOnlyPreview);
+    vi.mocked(inspectRevisionScale).mockResolvedValue({
+      ok: true,
+      data: { width: 1000, height: 800, denominator: 50, scaleStatus: "format" },
+    } as never);
+
+    render(
+      <RevisionMeasureTransfer
+        context={makeContext()}
+        raster={makeRaster([[650, 520]])}
+        registration={IDENTITY}
+        source={CANVAS}
+        target={CANVAS}
+      />,
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Confirmer le calage et préparer le report du métré" }),
+    );
+    await screen.findByText(/L’échelle du cartouche n’est contrôlée par aucune cote/);
+    expect(screen.queryByRole("button", { name: /Reporter .* sur le nouvel indice/ })).toBeNull();
   });
 });

@@ -8,6 +8,7 @@ import {
 } from "@/lib/takeoff/plan-traces/api-contracts";
 import {
   PLAN_TRACE_LIMITS,
+  planTraceHandScaleSchema,
   planTracePageSchema,
   planTracePointSchema,
   planTraceShapeSchema,
@@ -16,6 +17,7 @@ import {
   takeoffResponseCountSchema as count,
   takeoffResponseUuidSchema as uuid,
 } from "@/lib/takeoff/response-contracts";
+import { VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
 
 /**
  * Shared Zod contracts for transferring manual plan traces (`takeoff_plan_traces`)
@@ -63,6 +65,8 @@ export const planTraceRevisionTransferTargetSchema = z.strictObject({
   page: pageNumber,
   seenRevision: count,
   registeredGeometry: planTracePageSchema.shape.geometry.nullable(),
+  scale: VectorPageRecordSchema.shape.scale.nullable(),
+  handScale: planTraceHandScaleSchema.nullable(),
   existingTraces: z.array(planTraceViewSchema),
   sentItemIds: z.array(uuid),
   edit: z.strictObject({

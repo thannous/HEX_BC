@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { IDENTITY, type Affine } from "@/lib/cad/geometry";
 import { PLAN_TRACE_SHAPE_REFUSALS } from "@/lib/takeoff/plan-traces/geometry";
+import { PLAN_TRACE_SCALE_REFUSALS } from "@/lib/takeoff/plan-traces/scale";
 import {
   HAND_TRACE_TRANSFER_SENTENCES,
   handTraceToTransferRow,
@@ -10,6 +11,7 @@ import {
   type HandTraceTransferSource,
 } from "@/lib/takeoff/plan-traces/revision-transfer";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
+import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 
 const ITEM_PIPE = "d0000000-0000-4000-8000-000000000001";
 const ITEM_ROOM = "d0000000-0000-4000-8000-000000000002";
@@ -368,5 +370,71 @@ describe("projectHandTracesForRevision", () => {
       projectedPoints: null,
       projectedShape: null,
     });
+  });
+
+  it("refuses lengths on a format-only target scale while allowing surfaces or a hand-calibrated target", () => {
+    const formatOnlyScale: VectorPageRecord["scale"] = {
+      status: "format",
+      reason: null,
+      denominator: 50,
+      cartouche: { denominator: 50, text: "1/50", labelled: true },
+      format: { cartouche: "A1", page_mm: [841, 594], matches: true },
+      cotes: [],
+      calibration: null,
+    };
+
+    const [lengthResult, surfaceResult] = projectHandTracesForRevision({
+      traces: [pipeTrace(), roomTrace()],
+      source: CANVAS,
+      target: CANVAS,
+      raster: makeRaster(),
+      registration: IDENTITY,
+      siteTarget: SITE_50,
+      targetPageSize: PAGE_PT,
+      targetScale: formatOnlyScale,
+      targetHandScale: null,
+      enforceTargetTraceScale: true,
+    });
+
+    expect(lengthResult.status).toBe("review");
+    expect(lengthResult.review).toBe(PLAN_TRACE_SCALE_REFUSALS.format_only);
+    expect(surfaceResult.status).toBe("transferable");
+    expect(surfaceResult.review).toBeNull();
+
+    // Once Indice B has a matching hand scale (~1/50: 200 pt = 70.5556 mm on paper -> 3.52778 m at 1/50), length is transferable
+    const [handCalibratedLength] = projectHandTracesForRevision({
+      traces: [pipeTrace()],
+      source: CANVAS,
+      target: CANVAS,
+      raster: makeRaster(),
+      registration: IDENTITY,
+      siteTarget: null,
+      targetPageSize: PAGE_PT,
+      targetScale: formatOnlyScale,
+      targetHandScale: {
+        from: { x: 0.1, y: 0.1 },
+        to: { x: 0.3, y: 0.1 },
+        length: pointsToMetres(200, 50),
+        unit: "m",
+      },
+      enforceTargetTraceScale: true,
+    });
+    expect(handCalibratedLength.status).toBe("transferable");
+    expect(handCalibratedLength.review).toBeNull();
+
+    // Unsealed PDF-only preview also refuses lengths on format-only inspected scale
+    const [unsealedFormatLength] = projectHandTracesForRevision({
+      traces: [pipeTrace()],
+      source: CANVAS,
+      target: CANVAS,
+      raster: makeRaster(),
+      registration: IDENTITY,
+      siteTarget: SITE_50,
+      targetPageSize: PAGE_PT,
+      enforceTargetTraceScale: false,
+      targetInspectStatus: "format",
+    });
+    expect(unsealedFormatLength.status).toBe("review");
+    expect(unsealedFormatLength.review).toBe(PLAN_TRACE_SCALE_REFUSALS.format_only);
   });
 });

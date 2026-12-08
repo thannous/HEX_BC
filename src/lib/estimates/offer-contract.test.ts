@@ -243,12 +243,12 @@ describe("Client1/Proof1/Seal5 contracts", () => {
       }
     });
     it("allows zero quantity/free line and rounded unit×quantity display difference", () => {
-      const captured = snapshot(); captured.rows[1].quantity = 0; captured.rows[1].unitSaleHtCents = 0;
+      const captured = snapshot(); setAt(captured, "rows.1.quantity", 0); captured.rows[1].unitSaleHtCents = 0;
       captured.rows[1].saleHtCents = 0; captured.rows[0].saleHtCents = 0;
       captured.totals = { saleHtCents: 5000, taxCents: 1000, calculatedTtcCents: 6000,
         payableTtcCents: 6000, roundingAdjustmentCents: 0 };
       expect(api.parseClientContractSnapshot(captured)).toEqual(captured);
-      const rounded = snapshot(); rounded.rows[1].quantity = 3; rounded.rows[1].unitSaleHtCents = 3333;
+      const rounded = snapshot(); setAt(rounded, "rows.1.quantity", 3); rounded.rows[1].unitSaleHtCents = 3333;
       expect(api.parseClientContractSnapshot(rounded)).toEqual(rounded);
     });
     it("captures engine1's chosen presentation without silently reallocating its historic gap", () => {
@@ -419,7 +419,7 @@ describe("Client1/Proof1/Seal5 contracts", () => {
       priced.rows[1].unitSaleHtCents = 5500; priced.rows[0].saleHtCents = 11000;
       priced.totals = { saleHtCents: 16000, taxCents: 3200, calculatedTtcCents: 19200,
         payableTtcCents: 19200, roundingAdjustmentCents: 0 };
-      const preciseQuantity = copy(originalSnapshot); preciseQuantity.rows[1].quantity = 2.0001;
+      const preciseQuantity = copy(originalSnapshot); setAt(preciseQuantity, "rows.1.quantity", 2.0001);
       for (const changed of [priced, preciseQuantity]) {
         expect(api.computeOfferSealHash({ calculationHash: CALCULATION_HASH,
           snapshot: changed, documentProof: proof(changed) })).not.toBe(original);

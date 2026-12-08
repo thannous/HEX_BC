@@ -8,7 +8,7 @@ import {
 } from "@/lib/affaires/revision-transfer";
 import type { Affine } from "@/lib/cad/geometry";
 import type { MeasurementShape, XY } from "@/lib/takeoff/measurement-shapes";
-import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
+import type { PlanTraceHandScale, PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import {
   areaInSquarePoints,
   perimeterInPoints,
@@ -22,8 +22,10 @@ import {
   SAME_PATH_TOLERANCE_PT,
   samePlanPath,
 } from "@/lib/takeoff/plan-traces/hand-measures";
-import type { PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
+import { PLAN_TRACE_SCALE_REFUSALS } from "@/lib/takeoff/plan-traces/scale";
+import { planTraceValue, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { distanceToSegment, pointsToMetres } from "@/lib/takeoff/vectors/geometry";
+import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 
 /**
  * Pure geometric projection and classification of manual `takeoff_plan_traces`
@@ -201,6 +203,12 @@ export type ProjectHandTracesParams = {
   changed?: (shape: MeasurementShape) => boolean;
   siteTarget: ImageSize | null;
   targetPageSize?: PlanPageSize | null;
+  targetScale?: VectorPageRecord["scale"] | null;
+  targetHandScale?: PlanTraceHandScale | null;
+  /** When true (target is sealed in DB), require `planTraceValue` on Indice B's scale/handScale so no unmeasurable trace is marked transferable. */
+  enforceTargetTraceScale?: boolean;
+  /** Scale status from `inspectRevisionScale` for unsealed PDF-only previews. */
+  targetInspectStatus?: "verified" | "format" | null;
   existingTargetTraces?: readonly ExistingTargetHandTrace[];
   sentItemIds?: readonly string[];
 };
@@ -267,21 +275,64 @@ export function projectHandTracesForRevision(params: ProjectHandTracesParams): P
       }
     }
 
+    const comparisonSize = params.targetPageSize ?? trace.sourcePageSize;
+
     if (review === null) {
       const siteSource = sourceSiteSize(trace);
-      const scalePreserved = Boolean(
-        siteSource &&
-          params.siteTarget &&
-          preservesPhysicalScale(
-            params.source,
-            params.target,
-            siteSource,
-            params.siteTarget,
-            params.registration,
-          ),
-      );
-      if (!scalePreserved) {
-        review = HAND_TRACE_TRANSFER_SENTENCES.unverifiedScale;
+      if (params.enforceTargetTraceScale && validProjectedPoints) {
+        const targetValue = planTraceValue(
+          { kind: trace.kind, points: validProjectedPoints },
+          {
+            scale: params.targetScale ?? null,
+            hand: params.targetHandScale ?? null,
+            size: comparisonSize,
+          },
+        );
+        if (!targetValue || "refused" in targetValue) {
+          review =
+            targetValue && "refused" in targetValue
+              ? targetValue.refused
+              : HAND_TRACE_TRANSFER_SENTENCES.unverifiedScale;
+        } else {
+          const effectiveSiteTarget =
+            comparisonSize.width > 0 && comparisonSize.height > 0 && targetValue.scale.denominator > 0
+              ? {
+                  width: pointsToMetres(comparisonSize.width, targetValue.scale.denominator),
+                  height: pointsToMetres(comparisonSize.height, targetValue.scale.denominator),
+                }
+              : params.siteTarget;
+          const scalePreserved = Boolean(
+            siteSource &&
+              effectiveSiteTarget &&
+              preservesPhysicalScale(
+                params.source,
+                params.target,
+                siteSource,
+                effectiveSiteTarget,
+                params.registration,
+              ),
+          );
+          if (!scalePreserved) {
+            review = HAND_TRACE_TRANSFER_SENTENCES.unverifiedScale;
+          }
+        }
+      } else if (trace.kind === "length" && params.targetInspectStatus === "format") {
+        review = PLAN_TRACE_SCALE_REFUSALS.format_only;
+      } else {
+        const scalePreserved = Boolean(
+          siteSource &&
+            params.siteTarget &&
+            preservesPhysicalScale(
+              params.source,
+              params.target,
+              siteSource,
+              params.siteTarget,
+              params.registration,
+            ),
+        );
+        if (!scalePreserved) {
+          review = HAND_TRACE_TRANSFER_SENTENCES.unverifiedScale;
+        }
       }
     }
 
@@ -291,7 +342,6 @@ export function projectHandTracesForRevision(params: ProjectHandTracesParams): P
         ? projected.shape
         : null;
 
-    const comparisonSize = params.targetPageSize ?? trace.sourcePageSize;
     const alreadyPresent =
       validProjectedPoints !== null &&
       existing.length > 0 &&

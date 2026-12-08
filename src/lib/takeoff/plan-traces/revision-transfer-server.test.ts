@@ -289,10 +289,83 @@ describe("readPlanTracesRevisionTransfer", () => {
       page: 1,
       seenRevision: 0,
       registeredGeometry: GEOMETRY,
+      scale: null,
+      handScale: null,
       existingTraces: [],
       sentItemIds: [ITEM_2],
       edit: { allowed: true, reason: null },
     });
+  });
+
+  it("returns target: null when targetDocumentId has no sealed answer even if another document shares the same bytes", async () => {
+    const otherDocumentId = "a0000000-0000-4000-8000-000000000099";
+    const preview = await readPlanTracesRevisionTransfer(PROJECT, {
+      sourceSha256: SOURCE_SHA,
+      sourcePage: 1,
+      targetSha256: TARGET_SHA,
+      targetPage: 1,
+      targetDocumentId: otherDocumentId,
+    });
+
+    expect(preview.sourceTraces).toHaveLength(2);
+    expect(preview.target).toBeNull();
+  });
+
+  it("resolves target vector scale from sealed takeoff_vector_pages when target page has no hand traces yet", async () => {
+    const planSetId = "50000000-0000-4000-8000-000000000001";
+    const verifiedScale = {
+      status: "verified",
+      reason: null,
+      denominator: 50,
+      cartouche: { denominator: 50, text: "1/50", labelled: true },
+      format: { cartouche: "A1", page_mm: [841, 594], matches: true },
+      cotes: [],
+      calibration: null,
+    };
+    tables.takeoff_jobs = [
+      {
+        id: JOB_APPLIED,
+        tenant_id: TENANT,
+        project_id: PROJECT,
+        plan_set_id: planSetId,
+        status: "applied",
+        created_at: TIME,
+        sources: [
+          {
+            document_id: TARGET_FILE,
+            kind: "plan",
+            active: true,
+            confirmed: true,
+            plan_set_id: planSetId,
+            content_hash: TARGET_SHA,
+          },
+        ],
+      },
+    ];
+    tables.takeoff_vector_pages = [
+      {
+        id: "60000000-0000-4000-8000-000000000001",
+        tenant_id: TENANT,
+        job_id: JOB_APPLIED,
+        plan_file_id: TARGET_FILE,
+        source_page: 1,
+        rotate: 0,
+        size: [1000, 800],
+        scale: verifiedScale,
+      },
+    ];
+
+    const preview = await readPlanTracesRevisionTransfer(PROJECT, {
+      sourceSha256: SOURCE_SHA,
+      sourcePage: 1,
+      targetSha256: TARGET_SHA,
+      targetPage: 1,
+      targetDocumentId: TARGET_PLAN,
+    });
+
+    expect(planTraceRevisionTransferPreviewSchema.parse(preview)).toEqual(preview);
+    expect(preview.target?.scale).toEqual(verifiedScale);
+    expect(preview.target?.handScale).toBeNull();
   });
 
   it("returns target: null when Indice B is not yet sealed in takeoff_item_answers", async () => {

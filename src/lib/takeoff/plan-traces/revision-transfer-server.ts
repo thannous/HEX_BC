@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 
 import { requireAffaireAccess, type AffaireAccess } from "@/lib/affaires/access-server";
 import { unprocessableEntity } from "@/lib/http/api-error";
@@ -26,6 +27,7 @@ import {
   type PlanTraceRevisionTransferSourceTrace,
 } from "@/lib/takeoff/plan-traces/revision-transfer-contracts";
 import { editPlanTraces, readPlanTraces } from "@/lib/takeoff/plan-traces/server";
+import { VectorPageRecordSchema, type VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import type { Database } from "@/types/database";
 
 /**
@@ -158,6 +160,17 @@ async function readItemLabels(
   return labels;
 }
 
+const sealedSourceSchema = z.object({
+  document_id: z.string(),
+  kind: z.string(),
+  active: z.boolean(),
+  confirmed: z.boolean(),
+  plan_set_id: z.string().nullable().optional(),
+  content_hash: z.string().nullable().optional(),
+});
+
+const close = (a: number, b: number) => Math.abs(a - b) <= 0.001 * Math.max(a, b);
+
 async function readSealedTargetCopy(
   access: AffaireAccess,
   targetSha256: string,
@@ -178,8 +191,7 @@ async function readSealedTargetCopy(
       .order("id" as never, { ascending: true })
       .limit(1);
     if (error) throw mapSupabaseError(error as never, READ_FAILURE);
-    const preferred = ((data ?? []) as unknown as SealedAnswerRow[])[0];
-    if (preferred) return preferred;
+    return ((data ?? []) as unknown as SealedAnswerRow[])[0] ?? null;
   }
 
   const { data, error } = await client
@@ -193,6 +205,105 @@ async function readSealedTargetCopy(
     .limit(1);
   if (error) throw mapSupabaseError(error as never, READ_FAILURE);
   return ((data ?? []) as unknown as SealedAnswerRow[])[0] ?? null;
+}
+
+/**
+ * Resolve the latest sealed vector reading scale for `(planFileId, digest, page)` when the target
+ * page does not yet have a `takeoff_plan_trace_pages` row. Mirrors `readPageScales` in `server.ts`.
+ */
+async function readSealedTargetVectorScale(
+  access: AffaireAccess,
+  planFileId: string,
+  digest: string,
+  page: number,
+  registeredGeometry: PlanTraceCommandPage["geometry"] | null,
+): Promise<VectorPageRecord["scale"] | null> {
+  const client = clientOf(access);
+  const { context, project } = access;
+  const rows = await readAllRows<
+    {
+      id: string;
+      job_id: string;
+      plan_file_id: string | null;
+      source_page: number;
+      rotate: unknown;
+      size: unknown;
+      scale: unknown;
+    },
+    unknown
+  >(
+    () =>
+      client
+        .from("takeoff_vector_pages" as never)
+        .select(
+          "id, job_id, plan_file_id, source_page, rotate:reading->rotate, size:reading->size_pt, scale:reading->scale" as never,
+          { count: "exact" },
+        )
+        .eq("tenant_id" as never, context.tenantId as never)
+        .eq("plan_file_id" as never, planFileId as never)
+        .eq("source_page" as never, page as never) as never,
+  );
+  if (rows.error) throw mapSupabaseError(rows.error as never, READ_FAILURE);
+  const vectorPages = rows.data ?? [];
+  if (!vectorPages.length) return null;
+
+  const jobIds = [...new Set(vectorPages.map((row) => row.job_id))];
+  const jobs = await readAllRowsInChunks<
+    { id: string; plan_set_id: string | null; status: string; created_at: string; sources: unknown },
+    unknown
+  >(
+    jobIds,
+    (ids) =>
+      client
+        .from("takeoff_jobs")
+        .select("id, plan_set_id, status, created_at, sources:preparation_snapshot->preparation->sources", {
+          count: "exact",
+        })
+        .eq("tenant_id", context.tenantId)
+        .eq("project_id", project.id)
+        .in("status", ["completed", "applied"])
+        .in("id", ids) as never,
+  );
+  if (jobs.error) throw mapSupabaseError(jobs.error as never, READ_FAILURE);
+
+  const sealing = new Map<string, { plan_set_id: string | null; created_at: string; sources: unknown }>();
+  for (const job of jobs.data ?? []) {
+    sealing.set(job.id.toLowerCase(), job);
+  }
+
+  let latest: { at: string; id: string; scale: VectorPageRecord["scale"] } | null = null;
+  for (const row of vectorPages) {
+    const job = sealing.get(row.job_id.toLowerCase());
+    if (!job?.plan_set_id || !Array.isArray(job.sources)) continue;
+    const sameBytes = job.sources.some((entry) => {
+      const parsed = sealedSourceSchema.safeParse(entry);
+      return (
+        parsed.success &&
+        parsed.data.kind === "plan" &&
+        parsed.data.active &&
+        parsed.data.confirmed &&
+        parsed.data.plan_set_id === job.plan_set_id &&
+        parsed.data.document_id.toLowerCase() === planFileId &&
+        parsed.data.content_hash?.toLowerCase() === digest
+      );
+    });
+    if (!sameBytes) continue;
+    if (registeredGeometry) {
+      const size = z.tuple([z.number().finite(), z.number().finite()]).safeParse(row.size);
+      const sameSheet =
+        size.success &&
+        close(size.data[0], registeredGeometry.width) &&
+        close(size.data[1], registeredGeometry.height) &&
+        row.rotate === registeredGeometry.rotation;
+      if (!sameSheet) continue;
+    }
+    const scale = VectorPageRecordSchema.shape.scale.safeParse(row.scale);
+    if (!scale.success) continue;
+    if (!latest || job.created_at > latest.at || (job.created_at === latest.at && row.id > latest.id)) {
+      latest = { at: job.created_at, id: row.id, scale: scale.data };
+    }
+  }
+  return latest?.scale ?? null;
 }
 
 /**
@@ -404,12 +515,27 @@ export async function readPlanTracesRevisionTransfer(
     registeredGeometry = parseRegisteredGeometry(existingCountPage);
   }
 
-  const sentItemIds = await readTargetSentItemIds(
-    access,
-    targetPlanLogicalId,
-    sourceTraces.map((trace) => trace.itemId),
-    targetView.sentItemIds,
-  );
+  const targetPlanFileId = sealedTarget.plan_file_id.toLowerCase();
+  const [sentItemIds, targetScale] = await Promise.all([
+    readTargetSentItemIds(
+      access,
+      targetPlanLogicalId,
+      sourceTraces.map((trace) => trace.itemId),
+      targetView.sentItemIds,
+    ),
+    targetPageView
+      ? Promise.resolve(targetPageView.scale)
+      : readSealedTargetVectorScale(access, targetPlanFileId, targetSha256, targetPage, registeredGeometry),
+  ]);
+
+  const targetHandScale = targetPageView?.handScale
+    ? {
+        from: targetPageView.handScale.from,
+        to: targetPageView.handScale.to,
+        length: targetPageView.handScale.length,
+        unit: targetPageView.handScale.unit,
+      }
+    : null;
 
   return {
     sourceSha256,
@@ -419,12 +545,14 @@ export async function readPlanTracesRevisionTransfer(
     sourceTraces,
     target: {
       planLogicalId: targetPlanLogicalId,
-      planFileId: sealedTarget.plan_file_id.toLowerCase(),
+      planFileId: targetPlanFileId,
       planGeneration: sealedTarget.plan_generation ?? null,
       planContentSha256: targetSha256,
       page: targetPage,
       seenRevision: targetPageView?.revision ?? 0,
       registeredGeometry,
+      scale: targetScale,
+      handScale: targetHandScale,
       existingTraces: targetPageView?.traces ?? [],
       sentItemIds,
       edit: targetView.edit,

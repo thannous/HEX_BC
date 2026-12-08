@@ -24,15 +24,21 @@ export async function inspectRevisionScale(input: z.infer<typeof reference>) {
       throw Error("La source du nouvel indice a changé.");
     const page = await extractVectorPage(bytes, args.page);
     const { scale } = readVectorPage(page);
+    const denominator =
+      (scale.status === "verified" || scale.status === "format") &&
+      !scale.calibration?.multiple_scales &&
+      !cartoucheScale(page.texts).multipleScales
+        ? scale.denominator
+        : null;
+    const scaleStatus: "verified" | "format" | null =
+      denominator !== null && (scale.status === "verified" || scale.status === "format")
+        ? scale.status
+        : null;
     return {
       width: page.width,
       height: page.height,
-      denominator:
-        (scale.status === "verified" || scale.status === "format") &&
-        !scale.calibration?.multiple_scales &&
-        !cartoucheScale(page.texts).multipleScales
-          ? scale.denominator
-          : null,
+      denominator,
+      scaleStatus,
     };
   });
 }

@@ -66748,6 +66748,771 @@
                           }
                         ]
                       },
+                      "scale": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "rule_version": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "verified",
+                                  "format",
+                                  "calibrated",
+                                  "unverified",
+                                  "zoned"
+                                ]
+                              },
+                              "zones": {
+                                "maxItems": 12,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "title": {
+                                      "type": "string",
+                                      "maxLength": 120
+                                    },
+                                    "bounds_pt": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "x0": {
+                                              "type": "number"
+                                            },
+                                            "y0": {
+                                              "type": "number"
+                                            },
+                                            "x1": {
+                                              "type": "number"
+                                            },
+                                            "y1": {
+                                              "type": "number"
+                                            }
+                                          },
+                                          "required": [
+                                            "x0",
+                                            "y0",
+                                            "x1",
+                                            "y1"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "denominator": {
+                                      "type": "number",
+                                      "exclusiveMinimum": 0
+                                    },
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "verified",
+                                        "no_dimension",
+                                        "dimension_mismatch"
+                                      ]
+                                    },
+                                    "unmeasured_networks": {
+                                      "maxItems": 30,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "enum": [
+                                          "EF",
+                                          "EFA",
+                                          "ECS",
+                                          "RECS",
+                                          "EU",
+                                          "EV",
+                                          "EUV",
+                                          "EUG",
+                                          "EP",
+                                          "CS",
+                                          "COND",
+                                          "VP",
+                                          "GAZ",
+                                          "RIA",
+                                          "SPK",
+                                          "CHW",
+                                          "CHW-S",
+                                          "CHW-R",
+                                          "HW",
+                                          "HW-S",
+                                          "HW-R",
+                                          "GLY",
+                                          "GLY-S",
+                                          "GLY-R",
+                                          "HRC",
+                                          "HRC-S",
+                                          "HRC-R",
+                                          "CW",
+                                          "CW-S",
+                                          "CW-R"
+                                        ]
+                                      }
+                                    },
+                                    "cotes": {
+                                      "maxItems": 50,
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "text": {
+                                            "type": "string",
+                                            "maxLength": 40
+                                          },
+                                          "value_m": {
+                                            "type": "number"
+                                          },
+                                          "measured_m": {
+                                            "type": "number"
+                                          },
+                                          "delta_m": {
+                                            "type": "number"
+                                          },
+                                          "consistent": {
+                                            "type": "boolean"
+                                          },
+                                          "tolerance": {
+                                            "type": "number",
+                                            "minimum": 0
+                                          },
+                                          "tolerance_rate": {
+                                            "type": "number",
+                                            "minimum": 0
+                                          }
+                                        },
+                                        "required": [
+                                          "text",
+                                          "value_m",
+                                          "measured_m",
+                                          "consistent"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "title",
+                                    "bounds_pt",
+                                    "denominator",
+                                    "status",
+                                    "cotes"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "crossings": {
+                                "type": "object",
+                                "properties": {
+                                  "paths": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "networks": {
+                                    "maxItems": 30,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "EF",
+                                        "EFA",
+                                        "ECS",
+                                        "RECS",
+                                        "EU",
+                                        "EV",
+                                        "EUV",
+                                        "EUG",
+                                        "EP",
+                                        "CS",
+                                        "COND",
+                                        "VP",
+                                        "GAZ",
+                                        "RIA",
+                                        "SPK",
+                                        "CHW",
+                                        "CHW-S",
+                                        "CHW-R",
+                                        "HW",
+                                        "HW-S",
+                                        "HW-R",
+                                        "GLY",
+                                        "GLY-S",
+                                        "GLY-R",
+                                        "HRC",
+                                        "HRC-S",
+                                        "HRC-R",
+                                        "CW",
+                                        "CW-S",
+                                        "CW-R"
+                                      ]
+                                    }
+                                  },
+                                  "segments_pt": {
+                                    "maxItems": 80,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "x0": {
+                                          "type": "number"
+                                        },
+                                        "y0": {
+                                          "type": "number"
+                                        },
+                                        "x1": {
+                                          "type": "number"
+                                        },
+                                        "y1": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "x0",
+                                        "y0",
+                                        "x1",
+                                        "y1"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "paths",
+                                  "networks",
+                                  "segments_pt"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 64
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "denominator": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "cartouche": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "denominator": {
+                                        "type": "number",
+                                        "exclusiveMinimum": 0
+                                      },
+                                      "text": {
+                                        "type": "string",
+                                        "maxLength": 120
+                                      },
+                                      "labelled": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "denominator",
+                                      "text",
+                                      "labelled"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "format": {
+                                "type": "object",
+                                "properties": {
+                                  "cartouche": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 40
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "page_mm": {
+                                    "type": "array",
+                                    "prefixItems": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "number"
+                                      }
+                                    ],
+                                    "items": false,
+                                    "minItems": 2,
+                                    "maxItems": 2
+                                  },
+                                  "matches": {
+                                    "type": [
+                                      "boolean",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "cartouche",
+                                  "page_mm",
+                                  "matches"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "cotes": {
+                                "maxItems": 50,
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "text": {
+                                      "type": "string",
+                                      "maxLength": 40
+                                    },
+                                    "value_m": {
+                                      "type": "number"
+                                    },
+                                    "measured_m": {
+                                      "type": "number"
+                                    },
+                                    "delta_m": {
+                                      "type": "number"
+                                    },
+                                    "consistent": {
+                                      "type": "boolean"
+                                    },
+                                    "tolerance": {
+                                      "type": "number",
+                                      "minimum": 0
+                                    },
+                                    "tolerance_rate": {
+                                      "type": "number",
+                                      "minimum": 0
+                                    }
+                                  },
+                                  "required": [
+                                    "text",
+                                    "value_m",
+                                    "measured_m",
+                                    "consistent"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "calibration": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "denominator": {
+                                        "type": "number",
+                                        "exclusiveMinimum": 0
+                                      },
+                                      "source": {
+                                        "type": "string",
+                                        "maxLength": 500
+                                      },
+                                      "reference_span_pt": {
+                                        "type": "number",
+                                        "exclusiveMinimum": 0
+                                      },
+                                      "reference_line": {
+                                        "type": "array",
+                                        "prefixItems": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "x": {
+                                                "type": "number",
+                                                "minimum": 0
+                                              },
+                                              "y": {
+                                                "type": "number",
+                                                "minimum": 0
+                                              }
+                                            },
+                                            "required": [
+                                              "x",
+                                              "y"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "x": {
+                                                "type": "number",
+                                                "minimum": 0
+                                              },
+                                              "y": {
+                                                "type": "number",
+                                                "minimum": 0
+                                              }
+                                            },
+                                            "required": [
+                                              "x",
+                                              "y"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        ],
+                                        "items": false,
+                                        "minItems": 2,
+                                        "maxItems": 2
+                                      },
+                                      "multiple_scales": {
+                                        "type": "boolean"
+                                      },
+                                      "checks": {
+                                        "maxItems": 100,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "calibration_line": {
+                                              "type": "array",
+                                              "prefixItems": [
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "x": {
+                                                      "type": "number",
+                                                      "minimum": 0
+                                                    },
+                                                    "y": {
+                                                      "type": "number",
+                                                      "minimum": 0
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "x",
+                                                    "y"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "x": {
+                                                      "type": "number",
+                                                      "minimum": 0
+                                                    },
+                                                    "y": {
+                                                      "type": "number",
+                                                      "minimum": 0
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "x",
+                                                    "y"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              ],
+                                              "items": false,
+                                              "minItems": 2,
+                                              "maxItems": 2
+                                            },
+                                            "check_line": {
+                                              "type": "array",
+                                              "prefixItems": [
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "x": {
+                                                      "type": "number",
+                                                      "minimum": 0
+                                                    },
+                                                    "y": {
+                                                      "type": "number",
+                                                      "minimum": 0
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "x",
+                                                    "y"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "x": {
+                                                      "type": "number",
+                                                      "minimum": 0
+                                                    },
+                                                    "y": {
+                                                      "type": "number",
+                                                      "minimum": 0
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "x",
+                                                    "y"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              ],
+                                              "items": false,
+                                              "minItems": 2,
+                                              "maxItems": 2
+                                            },
+                                            "zone": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "array",
+                                                  "prefixItems": [
+                                                    {
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "x": {
+                                                          "type": "number",
+                                                          "minimum": 0
+                                                        },
+                                                        "y": {
+                                                          "type": "number",
+                                                          "minimum": 0
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "x",
+                                                        "y"
+                                                      ],
+                                                      "additionalProperties": false
+                                                    },
+                                                    {
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "x": {
+                                                          "type": "number",
+                                                          "minimum": 0
+                                                        },
+                                                        "y": {
+                                                          "type": "number",
+                                                          "minimum": 0
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "x",
+                                                        "y"
+                                                      ],
+                                                      "additionalProperties": false
+                                                    }
+                                                  ],
+                                                  "items": false,
+                                                  "minItems": 2,
+                                                  "maxItems": 2
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "expected": {
+                                              "type": "string",
+                                              "pattern": "^\\d{1,6}(?:[.,]\\d{1,6})?$"
+                                            },
+                                            "unit": {
+                                              "type": "string",
+                                              "enum": [
+                                                "m",
+                                                "cm",
+                                                "mm"
+                                              ]
+                                            },
+                                            "replaces_check_id": {
+                                              "type": "string",
+                                              "pattern": "^[0-9a-f]{64}$"
+                                            },
+                                            "id": {
+                                              "type": "string",
+                                              "pattern": "^[0-9a-f]{64}$"
+                                            },
+                                            "unlocated_surfaces": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "comparison": {
+                                              "type": "object",
+                                              "properties": {
+                                                "text": {
+                                                  "type": "string",
+                                                  "maxLength": 40
+                                                },
+                                                "value_m": {
+                                                  "type": "number"
+                                                },
+                                                "measured_m": {
+                                                  "type": "number"
+                                                },
+                                                "delta_m": {
+                                                  "type": "number"
+                                                },
+                                                "consistent": {
+                                                  "type": "boolean"
+                                                },
+                                                "tolerance": {
+                                                  "type": "number",
+                                                  "minimum": 0
+                                                },
+                                                "tolerance_rate": {
+                                                  "type": "number",
+                                                  "minimum": 0
+                                                }
+                                              },
+                                              "required": [
+                                                "text",
+                                                "value_m",
+                                                "measured_m",
+                                                "consistent",
+                                                "tolerance",
+                                                "tolerance_rate"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "required": [
+                                            "calibration_line",
+                                            "check_line",
+                                            "zone",
+                                            "expected",
+                                            "unit",
+                                            "id",
+                                            "comparison"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "denominator",
+                                      "source"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "status",
+                              "reason",
+                              "denominator",
+                              "cartouche",
+                              "format",
+                              "cotes",
+                              "calibration"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "handScale": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "from": {
+                                "type": "object",
+                                "properties": {
+                                  "x": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "y": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                },
+                                "required": [
+                                  "x",
+                                  "y"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "to": {
+                                "type": "object",
+                                "properties": {
+                                  "x": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  },
+                                  "y": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                },
+                                "required": [
+                                  "x",
+                                  "y"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "length": {
+                                "type": "number",
+                                "exclusiveMinimum": 0,
+                                "maximum": 100000
+                              },
+                              "unit": {
+                                "type": "string",
+                                "enum": [
+                                  "m",
+                                  "cm",
+                                  "mm"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "from",
+                              "to",
+                              "length",
+                              "unit"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "existingTraces": {
                         "type": "array",
                         "items": {
@@ -67079,6 +67844,8 @@
                       "page",
                       "seenRevision",
                       "registeredGeometry",
+                      "scale",
+                      "handScale",
                       "existingTraces",
                       "sentItemIds",
                       "edit"
