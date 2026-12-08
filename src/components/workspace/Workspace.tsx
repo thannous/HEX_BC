@@ -8,6 +8,8 @@ import { useIsNarrowViewport } from "@/hooks/useIsTablet";
 import { cn } from "@/lib/utils";
 
 import { usePlanOnlyKey, WorkspacePlanOnlyToggle } from "./WorkspacePlanOnly";
+import { WorkspaceResizeGrip } from "./WorkspaceResizeGrip";
+import { useWorkspaceStoredSize } from "./useWorkspaceSizes";
 import styles from "./workspace.module.css";
 
 /** Marks an element F6 and Shift+F6 cycle through: the canvas, each panel, the tabs and the toolbar. Custom slot
@@ -74,9 +76,6 @@ export type WorkspaceEndResize = {
   /** A new width, already within bounds. */
   onChange: (value: number) => void;
 };
-
-// One arrow press moves the separator this far.
-const RESIZE_STEP = 40;
 
 /** Whether the surrounding Workspace is narrower than 64rem; false outside a Workspace and before it is measured. */
 export function useWorkspaceNarrow(): boolean {
@@ -227,8 +226,12 @@ export type WorkspaceProps = {
   notice?: React.ReactNode;
   /** From 64rem, makes the end column as wide as the screen keeps it, for results that need more than the token's
    *  width, with a separator along its start edge (pointer, arrows, Home and End). The column never grows so wide
-   *  that the canvas between the columns keeps less than a third of the workspace. */
+   *  that the canvas between the columns keeps less than a third of the workspace. A column of windows (`endRail`)
+   *  has its separator without it, its width kept by the frame. */
   endResize?: WorkspaceEndResize;
+  /** Names the screen for the sizes the member gives its windows (the column's width), kept in this browser:
+   *  « detail-poste ». Without it they last as long as the frame. Each window's height is kept under its own id. */
+  sizesKey?: string;
   /** False when the canvas holds no plan to give the screen to (a sentence): no « Plan seul » then. */
   planOnly?: boolean;
   /** From 64rem, a bar of icons along the start edge, as tall as the workspace: the plan's tools, in a WorkspaceRail.
@@ -257,17 +260,19 @@ export type WorkspaceProps = {
  * left keeps its state, so coming back is exact. It starts off on every mount: only the member's gesture turns it on.
  */
 export function Workspace({
-  canvasLabel, canvas, start, end, bottom, top, topEnd, notice, endResize, planOnly: offersPlanOnly = true, startRail, endRail,
-  onNarrowChange, className,
+  canvasLabel, canvas, start, end, bottom, top, topEnd, notice, endResize, sizesKey, planOnly: offersPlanOnly = true, startRail,
+  endRail, onNarrowChange, className,
 }: Readonly<WorkspaceProps>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   usePaneCycling(rootRef);
-  const layout = useLayoutWidths(rootRef, onNarrowChange);
+  const [layout, measureLayout] = useLayoutWidths(rootRef, onNarrowChange);
   const narrow = layout.narrow;
   // The rails exist from 64rem only; the frame around them stays whatever the width, so nothing inside is mounted again.
   const railed = startRail !== undefined || endRail !== undefined;
   const showsStartRail = !narrow && Boolean(startRail);
   const showsEndRail = !narrow && Boolean(endRail);
+  // The rails take their room once they show: the end column's cap counts them.
+  React.useLayoutEffect(() => measureLayout(), [measureLayout, showsStartRail, showsEndRail]);
   const [planOnlyChosen, setPlanOnly] = React.useState(false);
   // A screen that stops offering « Plan seul » (its plan gone) drops the choice: it never comes back by itself.
   if (!offersPlanOnly && planOnlyChosen) setPlanOnly(false);
@@ -294,10 +299,12 @@ export function Workspace({
   const startRailContext = React.useMemo(() => ({ side: "start" as const,
     planOnly: railPlanOnly ? { on: planOnly, toggle: togglePlanOnly, buttonRef: toggleRef } : null }),
   [railPlanOnly, planOnly, togglePlanOnly]);
+  const windowsWidth = useWindowsWidth(rootRef, sizesKey, layout, Boolean(end) && showsEndRail && !endResize, Boolean(endResize));
   const resizable = endResize && end && !narrow ? endResize : null;
   const widest = resizable ? widestEnd(layout, resizable.min) : null;
   const endMax = resizable?.max === undefined ? widest : Math.max(resizable.min, Math.min(resizable.max, widest ?? resizable.max));
-  const endWidth = resizable ? Math.max(resizable.min, Math.min(resizable.value, endMax ?? resizable.value)) : null;
+  const endWidth = resizable ? Math.max(resizable.min, Math.min(resizable.value, endMax ?? resizable.value))
+    : windowsWidth?.chosen ?? null;
   const assistant = useAssistantPlaces();
   const overlay = (
     <div className={styles.overlay} data-workspace-overlay="" data-workspace-rails={showsStartRail || showsEndRail ? "" : undefined}>
@@ -317,7 +324,14 @@ export function Workspace({
       {start ? <div className={cn(styles.slot, styles.start)} data-workspace-slot="start" hidden={planOnly}>{start}</div> : null}
       {end ? (
         <div className={cn(styles.slot, styles.end)} data-workspace-slot="end" hidden={planOnly}>
-          {resizable && endWidth !== null ? <EndSeparator resize={resizable} width={endWidth} max={endMax} /> : null}
+          {resizable && endWidth !== null ? (
+            <WorkspaceResizeGrip axis="inline" grows={-1} label={resizable.label} value={endWidth} min={resizable.min} max={endMax}
+              onCommit={resizable.onChange} />
+          ) : windowsWidth ? (
+            <WorkspaceResizeGrip axis="inline" grows={-1} label="Largeur des fenêtres" value={windowsWidth.value} min={windowsWidth.min}
+              max={windowsWidth.max} automatic={windowsWidth.chosen === null} onPreview={windowsWidth.preview}
+              onRevert={windowsWidth.revert} onCommit={windowsWidth.commit} onReset={windowsWidth.reset} />
+          ) : null}
           {end}
         </div>
       ) : null}
@@ -422,17 +436,80 @@ function AssistantSheet({ onShown }: { onShown(shown: boolean): void }) {
   return null;
 }
 
-type LayoutWidths = { narrow: boolean; width: number; start: number; inset: number };
+type LayoutWidths = {
+  narrow: boolean; width: number; start: number; inset: number;
+  /** The rails' slots, side by side: from 64rem the canvas lies between them. */
+  rails: number;
+  /** The end column's width by its token at this width (--workspace-panel-width-end, compact under 80rem), in pixels. */
+  endToken: number;
+};
 
-/** The widest the end column may be: the canvas between the columns keeps a third of the workspace. Null until
- *  the workspace is laid out. */
+/** The widest the end column may be: the canvas between the columns (and between the rails) keeps a third of the
+ *  workspace. Null until the workspace is laid out. */
 function widestEnd(layout: LayoutWidths, min: number): number | null {
   if (layout.width === 0) return null;
-  return Math.max(min, Math.floor((layout.width * 2) / 3 - layout.start - 4 * layout.inset));
+  return Math.max(min, Math.floor((layout.width * 2) / 3 - layout.start - layout.rails - 4 * layout.inset));
 }
 
-function useLayoutWidths(rootRef: React.RefObject<HTMLDivElement | null>, onNarrowChange?: (narrow: boolean) => void): LayoutWidths {
-  const [layout, setLayout] = React.useState<LayoutWidths>({ narrow: false, width: 0, start: 0, inset: 0 });
+// Where the side columns take their full token width (workspace.module.css), and that width when no token is read.
+const WIDE_WORKSPACE_REM = 80;
+const END_TOKEN_REM = 20;
+const END_TOKEN_COMPACT_REM = 18;
+
+/** The end column's token width at this workspace width, read from the stylesheet (tokens.css), in pixels. */
+function endToken(root: HTMLElement, width: number, rem: number): number {
+  const wide = width >= WIDE_WORKSPACE_REM * rem;
+  const raw = getComputedStyle(root).getPropertyValue(wide ? "--workspace-panel-width-end" : "--workspace-panel-width-end-compact").trim();
+  const value = Number.parseFloat(raw);
+  if (Number.isFinite(value) && raw.endsWith("rem")) return Math.round(value * rem);
+  if (Number.isFinite(value) && raw.endsWith("px")) return Math.round(value);
+  return Math.round((wide ? END_TOKEN_REM : END_TOKEN_COMPACT_REM) * rem);
+}
+
+/**
+ * The width of a column of windows (from 64rem, with an end rail, when the screen keeps no width itself): the token's
+ * until the member drags its separator, then the width he chose, kept in this browser under the screen's `sizesKey`.
+ * Never under the token, never so wide that the canvas keeps less than a third of the workspace. A drag shows each
+ * width on the frame's root (the property the column reads) without rendering the frame again; the width is kept when
+ * the drag ends, and a drag cancelled (or cut short: the grip gone under 64rem) puts the width the frame draws back.
+ * Null when the frame has no such column; `held` when the screen keeps the column's width itself (`endResize`).
+ */
+function useWindowsWidth(rootRef: React.RefObject<HTMLDivElement | null>, sizesKey: string | undefined, layout: LayoutWidths,
+  on: boolean, held: boolean) {
+  const [stored, setStored] = useWorkspaceStoredSize(sizesKey ? `colonne:${sizesKey}` : null);
+  const min = layout.endToken;
+  const max = widestEnd(layout, min);
+  const chosen = stored === null ? null : Math.max(min, Math.min(stored, max ?? stored));
+  // What the frame draws now, read when a drag ends without its width: after this render's commit, not during it.
+  const drawn = React.useRef({ on, held, chosen });
+  React.useLayoutEffect(() => { drawn.current = { on, held, chosen }; });
+  const revert = React.useCallback(() => {
+    const root = rootRef.current;
+    const now = drawn.current;
+    if (!root || now.held) return;
+    if (now.on && now.chosen !== null) root.style.setProperty("--workspace-end-size", `${now.chosen}px`);
+    else root.style.removeProperty("--workspace-end-size");
+  }, [rootRef]);
+  const preview = React.useCallback((width: number) => {
+    rootRef.current?.style.setProperty("--workspace-end-size", `${width}px`);
+  }, [rootRef]);
+  const commit = React.useCallback((width: number) => setStored(width), [setStored]);
+  const reset = React.useCallback(() => {
+    rootRef.current?.style.removeProperty("--workspace-end-size");
+    setStored(null);
+  }, [rootRef, setStored]);
+  if (!on) return null;
+  return { value: chosen ?? min, chosen, min, max, preview, commit, reset, revert };
+}
+
+/** The frame's widths, measured as it resizes; and a way to measure them again (the rails just shown). */
+function useLayoutWidths(rootRef: React.RefObject<HTMLDivElement | null>, onNarrowChange?: (narrow: boolean) => void)
+  : [LayoutWidths, () => void] {
+  const [layout, setLayout] = React.useState<LayoutWidths>({
+    narrow: false, width: 0, start: 0, inset: 0, rails: 0, endToken: END_TOKEN_REM * 16,
+  });
+  const again = React.useRef<() => void>(() => {});
+  const measureAgain = React.useCallback(() => again.current(), []);
   const tell = React.useRef(onNarrowChange);
   React.useLayoutEffect(() => { tell.current = onNarrowChange; });
   React.useLayoutEffect(() => {
@@ -457,64 +534,33 @@ function useLayoutWidths(rootRef: React.RefObject<HTMLDivElement | null>, onNarr
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       const overlay = root.querySelector<HTMLElement>("[data-workspace-overlay]");
       const startSlot = root.querySelector<HTMLElement>("[data-workspace-slot=start]");
+      const rails = [...root.querySelectorAll<HTMLElement>("[data-workspace-slot^=rail-]")]
+        .reduce((sum, slot) => sum + slot.getBoundingClientRect().width, 0);
       const next = {
         narrow: width < NARROW_WORKSPACE_REM * rem,
         width,
         start: startSlot?.getBoundingClientRect().width ?? 0,
         inset: overlay ? Number.parseFloat(getComputedStyle(overlay).paddingInlineStart) || 0 : 0,
+        rails: Math.round(rails),
+        endToken: endToken(root, width, rem),
       };
       say(next.narrow);
-      setLayout((current) => (current.narrow === next.narrow && current.width === next.width
-        && current.start === next.start && current.inset === next.inset ? current : next));
+      setLayout((current) => (current.narrow === next.narrow && current.width === next.width && current.start === next.start
+        && current.inset === next.inset && current.rails === next.rails && current.endToken === next.endToken ? current : next));
     };
+    again.current = measure;
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(root);
     // The start column narrows between 64rem and 80rem: the end column's cap follows it.
     const startSlot = root.querySelector("[data-workspace-slot=start]");
     if (startSlot) observer.observe(startSlot);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      again.current = () => {};
+    };
   }, [rootRef]);
-  return layout;
-}
-
-/** The separator along the end column's start edge: drag it, or use the arrows (Left widens, Right narrows),
- *  Home (narrowest) and End (widest). */
-function EndSeparator({ resize, width, max }: Readonly<{ resize: WorkspaceEndResize; width: number; max: number | null }>) {
-  const drag = React.useRef<{ x: number; width: number } | null>(null);
-  const clamp = (value: number) => Math.max(resize.min, Math.min(max ?? value, Math.round(value)));
-  return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label={resize.label}
-      aria-valuenow={width}
-      aria-valuemin={resize.min}
-      aria-valuemax={max ?? undefined}
-      tabIndex={0}
-      className={styles.endSeparator}
-      onPointerDown={(event) => {
-        if (event.button !== 0) return;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        drag.current = { x: event.clientX, width };
-      }}
-      onPointerMove={(event) => {
-        if (drag.current) resize.onChange(clamp(drag.current.width - (event.clientX - drag.current.x)));
-      }}
-      onPointerUp={() => { drag.current = null; }}
-      onPointerCancel={() => { drag.current = null; }}
-      onKeyDown={(event) => {
-        const next = event.key === "ArrowLeft" ? width + RESIZE_STEP
-          : event.key === "ArrowRight" ? width - RESIZE_STEP
-          : event.key === "Home" ? resize.min
-          : event.key === "End" && max !== null ? max
-          : null;
-        if (next === null) return;
-        event.preventDefault();
-        resize.onChange(clamp(next));
-      }}
-    />
-  );
+  return [layout, measureAgain];
 }
 
 const TABBABLE = [

@@ -383,16 +383,16 @@ describe("a total retained", () => {
 });
 
 describe("where the detail of a poste offers the hand measures", () => {
-  const offered = { analysis: false, earlierReading: false, sentRevision: false, blocked: false, hidden: false, unit: "m",
+  const offered = { earlierReading: false, sentRevision: false, blocked: false, hidden: false, unit: "m",
     documentUnavailable: false, contentSha256: "c".repeat(64), planFileId: plan.planFileId };
 
-  it("on a poste in a metric length or in m², on the exact copy a reading sealed", () => {
+  it("on a poste in a metric length or in m², on the exact copy a reading sealed, from the métré table as in a review", () => {
     expect(handMeasuresOffered(offered)).toBe(true);
     expect(handMeasuresOffered({ ...offered, unit: "m²" })).toBe(true);
   });
 
   it("nowhere else", () => {
-    for (const change of [{ analysis: true }, { earlierReading: true }, { sentRevision: true }, { blocked: true }, { hidden: true },
+    for (const change of [{ earlierReading: true }, { sentRevision: true }, { blocked: true }, { hidden: true },
       { unit: "u" }, { unit: "Ft" }, { unit: "cm2" }, { unit: "ha" }, { unit: null }, { documentUnavailable: true }, { contentSha256: null }, { planFileId: null }]) {
       expect(handMeasuresOffered({ ...offered, ...change })).toBe(false);
     }

@@ -148,6 +148,30 @@ describe("reading item template rows", () => {
     expect(reading.collapsed.map(({ row }) => row)).toEqual([3]);
   });
 
+  it("puts the lines before any family in « Postes », counted, and keeps collapsing and refusing as before", () => {
+    const matrix = [
+      ["Famille", "ID poste", "Désignation", "Unité"],
+      ["", "", "Tube PER Ø16", "ml"],
+      ["", "", "tube per Ø16", "ML"],
+      ["", "per", "Tube PER Ø20", "ml"],
+      ["", "per", "Tube PER Ø20", "u"],
+      ["", "", "", "ml"],
+      ["Chauffage", "", "Radiateur acier", "u"],
+      ["", "", "Robinet thermostatique", "u"],
+    ];
+    const reading = readItemTemplateRows(matrix, guessItemTemplateColumns(matrix[0]!), 0);
+    expect(reading.families.map(({ title, lines }) => [title, lines.map(({ label }) => label)])).toEqual([
+      ["Postes", ["Tube PER Ø16", "Tube PER Ø20"]],
+      ["Chauffage", ["Radiateur acier", "Robinet thermostatique"]],
+    ]);
+    expect(reading.unfiled).toBe(2);
+    expect(reading.collapsed).toEqual([{ row: 3, message: "Même poste que la ligne 2 : regroupé." }]);
+    expect(reading.errors).toEqual([
+      { row: 5, conflictingIdRow: 4, message: "Même ID poste que la ligne 4 avec une autre définition." },
+      { row: 6, message: "Désignation manquante." },
+    ]);
+  });
+
   it("lists each row in error with its spreadsheet row number, the others still read", () => {
     const reading = readItemTemplateRows([
       ["Famille", "ID poste", "Désignation", "Unité", "Référence"],

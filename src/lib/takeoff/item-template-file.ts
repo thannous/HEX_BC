@@ -27,30 +27,40 @@ export function itemTemplateExportRows(definition: ItemTemplateDefinition): stri
 
 const fileBase = (definition: ItemTemplateDefinition) => `gabarit-${itemTemplateSlug(definition.title || "postes")}`;
 
-/** A sheet of text cells written after « Gabarit » (the example's « Mode d’emploi »). */
-export type ItemTemplateExtraSheet = { name: string; rows: readonly (readonly string[])[]; maxWidth?: number };
+/**
+ * A sheet of text cells. Its columns are sized on `widthRows` (its own rows when not given): a header row alone can be
+ * sized on the lines it will hold, a guide on its table rather than on its sentences, which run over the empty cells.
+ */
+export type ItemTemplateSheetSpec = {
+  name: string; rows: readonly (readonly string[])[]; maxWidth?: number; widthRows?: readonly (readonly string[])[];
+};
 
 /** A sheet of text cells, each column as wide as its longest text, within 8 and `maxWidth` characters. */
-function textSheet(xlsx: typeof import("xlsx"), rows: readonly (readonly string[])[], maxWidth: number) {
-  const sheet = xlsx.utils.aoa_to_sheet(rows.map((row) => [...row]));
-  const columns = Math.max(...rows.map((row) => row.length));
+function textSheet(xlsx: typeof import("xlsx"), spec: ItemTemplateSheetSpec) {
+  const sheet = xlsx.utils.aoa_to_sheet(spec.rows.map((row) => [...row]));
+  const sized = spec.widthRows ?? spec.rows;
+  const columns = Math.max(...sized.map((row) => row.length));
   sheet["!cols"] = Array.from({ length: columns }, (_, column) =>
-    ({ wch: Math.min(Math.max(...rows.map((row) => (row[column] ?? "").length), 8), maxWidth) }));
+    ({ wch: Math.min(Math.max(...sized.map((row) => (row[column] ?? "").length), 8), spec.maxWidth ?? 60) }));
   return sheet;
 }
 
-/**
- * The Excel file of a definition: the « Gabarit » sheet of text cells (no number, date or formula is read into them),
- * then the extra sheets given, in order.
- */
-export async function itemTemplateWorkbook(definition: ItemTemplateDefinition, extraSheets: readonly ItemTemplateExtraSheet[] = []) {
+/** A workbook of text-cell sheets (no number, date or formula is read into them), in the order given. */
+export async function itemTemplateSheetsWorkbook(sheets: readonly ItemTemplateSheetSpec[]) {
   const xlsx = await import("xlsx");
   const workbook = xlsx.utils.book_new();
-  xlsx.utils.book_append_sheet(workbook,
-    textSheet(xlsx, [[...ITEM_TEMPLATE_EXPORT_HEADERS], ...itemTemplateExportRows(definition)], 60), ITEM_TEMPLATE_SHEET_NAME);
-  for (const extra of extraSheets) xlsx.utils.book_append_sheet(workbook, textSheet(xlsx, extra.rows, extra.maxWidth ?? 60), extra.name);
+  for (const spec of sheets) xlsx.utils.book_append_sheet(workbook, textSheet(xlsx, spec), spec.name);
   const bytes = xlsx.write(workbook, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
   return new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+
+/** The « Gabarit » sheet's rows of a definition: the headings, then one row per line. */
+export const itemTemplateSheetRows = (definition: ItemTemplateDefinition) =>
+  [[...ITEM_TEMPLATE_EXPORT_HEADERS], ...itemTemplateExportRows(definition)];
+
+/** The Excel file of a definition: its « Gabarit » sheet alone. */
+export function itemTemplateWorkbook(definition: ItemTemplateDefinition) {
+  return itemTemplateSheetsWorkbook([{ name: ITEM_TEMPLATE_SHEET_NAME, rows: itemTemplateSheetRows(definition) }]);
 }
 
 export async function downloadItemTemplateWorkbook(definition: ItemTemplateDefinition) {

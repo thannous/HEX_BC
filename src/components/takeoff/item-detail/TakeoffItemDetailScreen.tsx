@@ -75,7 +75,6 @@ type Pending = {
   scopeKey: string;
   value: { quantity: number; unit: string } | null;
   initial: string;
-  inline?: boolean;
   preferWholeEntry?: boolean;
   dpgf?: ItemDpgfProposal;
   /** The reason « Écarter » starts with, when one of its own was asked for. */
@@ -136,11 +135,10 @@ function resultNotice(result: ItemReviewResult, done: string): Notice {
 }
 
 /** The value of an entry typed for the item shown: a quantity and its unit, the item's expected unit by default. */
-function EntryValueDialog({ projectId, line, initial, initialUnit, origin, dpgf, proposedBy, focusTitle, inline, surveyOnly = false,
+function EntryValueDialog({ projectId, line, initial, initialUnit, origin, dpgf, proposedBy, focusTitle, surveyOnly = false,
   onClose, onConfirm, onImport }: {
   projectId: string;
   line: ItemDetailLine; initial: string; dpgf?: ItemDpgfProposal; proposedBy?: string; focusTitle: boolean; onClose: () => void;
-  inline?: boolean;
   surveyOnly?: boolean;
   /** The unit the field starts with, when not the item's expected one. */
   initialUnit?: string;
@@ -150,7 +148,6 @@ function EntryValueDialog({ projectId, line, initial, initialUnit, origin, dpgf,
   onImport: (entry: BimSurveyEntry) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
-  const unitInput = useRef<HTMLInputElement>(null);
   const quantityId = useId();
   const unitId = useId();
   const titleId = useId();
@@ -161,25 +158,12 @@ function EntryValueDialog({ projectId, line, initial, initialUnit, origin, dpgf,
   const value = parseEnteredQuantity(quantity);
   const complete = value !== null && unit.trim() !== "";
   const confirm = () => { if (complete) onConfirm({ quantity: value!, unit: unit.trim() }); };
-  useEffect(() => { if (inline) unitInput.current?.focus(); }, [inline]);
   const unitField = (
-    <Field className={inline ? undefined : "w-24"}>
+    <Field className="w-24">
       <FieldLabel htmlFor={unitId}>Unité</FieldLabel>
-      <Input ref={unitInput} id={unitId} value={unit} maxLength={TAKEOFF_ITEM_UNIT_MAX_LENGTH} onChange={(event) => setUnit(event.target.value)} />
+      <Input id={unitId} value={unit} maxLength={TAKEOFF_ITEM_UNIT_MAX_LENGTH} onChange={(event) => setUnit(event.target.value)} />
     </Field>
   );
-  if (inline) {
-    return (
-      <form aria-label="Unité de la quantité" className="space-y-2 rounded-control border border-border-subtle p-2"
-        onSubmit={(event) => { event.preventDefault(); confirm(); }}>
-        {unitField}
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" size="xs" variant="outline" onClick={onClose}>Annuler</Button>
-          <Button type="submit" size="xs" disabled={!complete}>Continuer</Button>
-        </div>
-      </form>
-    );
-  }
   if (importing) return (
     <Dialog open onOpenChange={open => { if (!open && !joining) onClose(); }}>
       <DialogContent size="xl" showCloseButton={!joining}>
@@ -422,21 +406,17 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
     }
     const dpgf = request.gesture === "enter_quantity" ? request.prefill?.dpgf : undefined;
     if (dpgf && !sameItemDpgfProposal(dpgf, itemDpgfProposal(shown.line))) return;
-    const inline = request.gesture === "enter_quantity" ? request.inline : undefined;
-    const inlineQuantity = inline ? parseEnteredQuantity(request.initial ?? "") : null;
-    if (inline && inlineQuantity === null) return;
-    const inlineUnit = inline?.unit?.trim();
-    const value = inlineQuantity !== null && inlineUnit ? { quantity: inlineQuantity, unit: inlineUnit } : null;
+    // A poste whose quantity retained is its whole-affaire entry: a new entry starts on replacing it, at the affaire.
     const wholeEntry = shown.line.wholeEntry ?? (shown.line.entry?.scope === "affaire" ? shown.line.entry : null);
+    const replacesWhole = request.gesture === "enter_quantity" && shown.line.retained?.source === "entered" && wholeEntry?.included === true;
     // The member's own hand measures: their total as typed, never an agent's proposal.
-    const measure = request.gesture === "enter_quantity" && !dpgf && !inline && request.measure ? request.measure : undefined;
+    const measure = request.gesture === "enter_quantity" && !dpgf && request.measure ? request.measure : undefined;
     const initial = dpgf ? String(dpgf.quantity) : measure ? measure.quantity
       : request.gesture === "enter_quantity" ? entryInitialText(request.initial, request.prefill?.quantity) : request.initial ?? "";
     // A quantity a browser agent gave (the DPGF proposal included), kept by the field: never one the member typed or said.
     const agentQuantity = request.gesture === "enter_quantity" && request.prefill?.fromAgent && initial ? Number(initial) : null;
-    setPending({ gesture: request.gesture, intentKey: newIntent(), key: shown.key, viewerKey, scopeKey, value, dpgf, initial,
-      ...(inline ? { inline: true } : {}),
-      ...(inline?.whole && wholeEntry?.included ? { preferWholeEntry: true } : {}),
+    setPending({ gesture: request.gesture, intentKey: newIntent(), key: shown.key, viewerKey, scopeKey, value: null, dpgf, initial,
+      ...(replacesWhole ? { preferWholeEntry: true } : {}),
       reason: request.gesture === "set_aside" ? setAsideInitialReason(request.prefill?.reason) : null,
       ...(agentQuantity === null ? {} : { agent: agentQuantity }),
       ...(measure ? { measure: { unit: measure.unit, note: measure.note, planKey: measure.planKey } } : {}),
@@ -492,7 +472,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
     const completion = begin({ screen: screenKey, item: entry.key });
     const closeEntry = () => setPending(current => current?.intentKey === entry.intentKey ? null : current);
     entryPanel = entry.value ? (
-      <EntryDialog key={entry.intentKey} projectId={projectId} viewScope={scope} inline={entry.inline}
+      <EntryDialog key={entry.intentKey} projectId={projectId} viewScope={scope}
         onRefused={error => completion.ownScreen() && withdrawOnRefusal(error)}
         onClose={closeEntry} values={[{ line: entry.line, ...entry.value }]}
         preferWholeEntry={entry.preferWholeEntry}
@@ -515,7 +495,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
     ) : (
       <EntryValueDialog key={entry.intentKey} projectId={projectId} line={entry.line} initial={entry.initial} dpgf={entry.dpgf} focusTitle={entry.byTools}
         initialUnit={entry.measure?.unit} origin={entry.measure ? "Total des tracés à la main de ce poste sur ce plan." : undefined}
-        inline={entry.inline} surveyOnly={entry.surveyOnly} onClose={closeEntry} proposedBy={agentQuantityMention(entry.line, entry.agent, entry.dpgf)}
+        surveyOnly={entry.surveyOnly} onClose={closeEntry} proposedBy={agentQuantityMention(entry.line, entry.agent, entry.dpgf)}
         onConfirm={(value) => setPending(current => current?.intentKey === entry.intentKey ? { ...current, value,
           dpgf: entry.dpgf?.quantity === value.quantity && entry.dpgf.unit === value.unit ? entry.dpgf : undefined } : current)}
         onImport={({ quantity, unit, note }) => setPending(current => current?.intentKey === entry.intentKey ? {
@@ -534,7 +514,6 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
         backLabel={backLabel} trail={trail} onReviewItemShown={reviewNavigation ? rememberReviewItem : undefined}
         onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
         confirming={pending !== null || saving > 0} decisionNotice={notice}
-        inlineEntry={active?.inline ? { key: active.key, panel: entryPanel } : undefined}
         onScopeApplied={(done) => setNotice({ tone: "success", text: done })}
         analysis={analysis} hrefForAddress={analysis ? reviewHref : undefined} reviewFindings={reviewFindings} reviewFindingsCount={reviewFindingsCount}
         openNonFound={openNonFound} otherPlans={otherPlans}
@@ -559,7 +538,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
           onConfirm={(reason: ItemSetAsideReason, note: string | null) => void runCommand({ ...base(active.line, active.intentKey),
             gesture: "set_aside", reason, ...(note ? { note } : {}) }, "écarté", pending)} />
       ) : null}
-      {active?.inline ? null : entryPanel}
+      {entryPanel}
     </div>
   );
 }

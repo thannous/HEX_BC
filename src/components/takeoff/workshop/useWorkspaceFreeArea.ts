@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 
-import { WORKSPACE_NARROW_ATTRIBUTE } from "@/components/workspace";
+import { WORKSPACE_NARROW_ATTRIBUTE, WORKSPACE_RESIZING_ATTRIBUTE } from "@/components/workspace";
 
 /** What the floating parts of a workspace cover on each edge of its canvas, in pixels. */
 export type WorkspaceInsets = { top: number; right: number; bottom: number; left: number };
@@ -27,6 +27,8 @@ function measure(root: HTMLElement): WorkspaceInsets {
     // which (where a box sits or how tall it is says nothing).
     const column = !narrow;
     for (const part of slot.children) {
+      // A column's separator lies in the gap beside it, which GAP already keeps.
+      if (part.getAttribute("role") === "separator") continue;
       const rect = part.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) continue;
       // A rail (from 64rem) is a bar along its side, whatever else the frame holds.
@@ -52,17 +54,21 @@ export function useWorkspaceFreeArea(): [(node: HTMLElement | null) => (() => vo
   const ref = useCallback((node: HTMLElement | null) => {
     const root = node?.closest<HTMLElement>("[data-workspace]");
     if (!root || typeof ResizeObserver === "undefined") return undefined;
-    const update = () => setInsets((current) => {
-      const next = measure(root);
-      return same(current, next) ? current : next;
-    });
+    // While a grip is dragged the drawing stays as it is: it is fitted once, when the drag ends.
+    const update = () => {
+      if (root.hasAttribute(WORKSPACE_RESIZING_ATTRIBUTE)) return;
+      setInsets((current) => {
+        const next = measure(root);
+        return same(current, next) ? current : next;
+      });
+    };
     // A part hidden or collapsed changes size, which the size observer reports.
     const sizes = new ResizeObserver(update);
     // A slot or a part appears or leaves (a panel shown only for some items): its size is watched from then on.
     const parts = new MutationObserver(() => watch());
-    // The frame may say its side slots turned into sheets (or back) after the boxes moved.
+    // The frame may say its side slots turned into sheets (or back) after the boxes moved, or a drag of a grip ended.
     const layout = new MutationObserver(update);
-    layout.observe(root, { attributes: true, attributeFilter: [WORKSPACE_NARROW_ATTRIBUTE] });
+    layout.observe(root, { attributes: true, attributeFilter: [WORKSPACE_NARROW_ATTRIBUTE, WORKSPACE_RESIZING_ATTRIBUTE] });
     const watch = () => {
       sizes.disconnect();
       parts.disconnect();

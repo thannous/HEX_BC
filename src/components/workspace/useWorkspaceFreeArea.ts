@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { WORKSPACE_NARROW_ATTRIBUTE } from "./Workspace";
+import { WORKSPACE_RESIZING_ATTRIBUTE } from "./WorkspaceResizeGrip";
 
 /** How far the uncovered part of the canvas lies from each edge of the measured element, in pixels. */
 export type WorkspaceFreeInsets = { top: number; right: number; bottom: number; left: number };
@@ -80,6 +81,8 @@ export function useWorkspaceFreeArea(ref: React.RefObject<HTMLElement | null>): 
     const root = element?.closest("[data-workspace]");
     if (!element || !root) return;
     const measure = () => {
+      // A grip being dragged: once, when the drag ends (below), not at every step.
+      if (root.hasAttribute(WORKSPACE_RESIZING_ATTRIBUTE)) return;
       const next = measureWorkspaceFreeArea(element);
       setFree((current) => (same(current, next) ? current : next));
     };
@@ -104,7 +107,7 @@ export function useWorkspaceFreeArea(ref: React.RefObject<HTMLElement | null>): 
     if (overlay) mutation.observe(overlay, { childList: true, subtree: true });
     // The frame may say its side slots turned into sheets (or back) after the boxes moved: measure again then.
     const layout = new MutationObserver(measure);
-    layout.observe(root, { attributes: true, attributeFilter: [WORKSPACE_NARROW_ATTRIBUTE] });
+    layout.observe(root, { attributes: true, attributeFilter: [WORKSPACE_NARROW_ATTRIBUTE, WORKSPACE_RESIZING_ATTRIBUTE] });
     observeParts();
     measure();
     return () => {

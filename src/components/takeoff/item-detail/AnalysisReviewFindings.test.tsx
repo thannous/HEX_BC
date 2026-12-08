@@ -68,7 +68,7 @@ async function openFindings() {
     </AnalysisReviewFindings>
   );
   const { rerender } = render(analysis(PLAN), { wrapper: FreshCache });
-  await user.click(await screen.findByRole("button", { name: "Ouvrages repérés" }));
+  await user.click(await screen.findByRole("button", { name: "Autres ouvrages repérés" }));
   return { user, showPlan: (planKey: string) => rerender(analysis(planKey)) };
 }
 
@@ -282,7 +282,7 @@ describe("a find's place, beside the plan", () => {
         {(findings) => findings}
       </AnalysisReviewFindings>
     </PlanPageTurnerContext.Provider>, { wrapper: FreshCache });
-    await user.click(await screen.findByRole("button", { name: "Ouvrages repérés" }));
+    await user.click(await screen.findByRole("button", { name: "Autres ouvrages repérés" }));
     await user.click(await screen.findByRole("button", { name: `${PLAN_NAME} · page ${FIRST.page}` }));
     expect(turn).toHaveBeenCalledWith({ jobId: JOB, fileId: FILE, page: FIRST.page });
     expect(screen.getByRole("link", { name: `Ouvrir le PDF de ${PLAN_NAME}, page ${FIRST.page}, dans un nouvel onglet` }))

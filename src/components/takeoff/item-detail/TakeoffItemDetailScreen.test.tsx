@@ -1,5 +1,4 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -155,7 +154,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
         verifiedMarks: { revision: 1, verified: true, counted: true, quantity: 1, unit: "u", pages: [1] } } : reading);
     open(ITEMS.basin, PLAN_R1, JOB_R1, `postePlan=${PLAN_R1}&tab=jobs`);
     await settle();
-    expect(evidence().getByText(/Deux lavabos, sanitaires étage/)).toBeInTheDocument();
+    expect(evidence().getAllByText(/Deux lavabos, sanitaires étage/).length).toBeGreaterThan(0);
     expect(evidence().queryByRole("group", { name: "Quantité retenue pour ce poste sur ce plan" })).not.toBeInTheDocument();
     expect(evidence().queryByRole("textbox", { name: "Quantité retenue" })).not.toBeInTheDocument();
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
@@ -166,7 +165,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     client.sendItemReviewCommand.mockResolvedValue(result);
     open(ITEMS.homonym, PLAN_R1, JOB_R1, `postePlan=${PLAN_R1}&tab=jobs`);
     await settle();
-    fireEvent.click(evidence().getByRole("button", { name: "Accepter" }));
+    fireEvent.click(evidence().getByRole("button", { name: /^Valider/ }));
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
     expect(dialog().getByText(/Portée : plan « Plan R\+1 »/)).toBeTruthy();
     const tableReads = client.fetchItemTable.mock.calls.length;
@@ -255,43 +254,26 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
       return { outcome: "applied", applied: [{ itemId: ITEMS.notFound, label: "Siphon de sol", answers: 1 }], skipped: [] };
     });
     const line = tableOf().page.lines.find(({ itemId }) => itemId === ITEMS.notFound)!;
-    const user = userEvent.setup();
     client.fetchFrozenItemSelection.mockResolvedValueOnce({ items: [{ itemId: line.itemId, target: line.targets, entryPlans: entryPlans(line),
       eligible: ["enter_quantity"], wholeEntry: null }] });
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
     await settle();
-    const quantities = within(evidence().getByRole("form", { name: "Quantités du poste sur ce plan" }));
-    expect(quantities.getByText("Mesuré sur plan")).toBeVisible();
-    expect(quantities.getByText("Non trouvé")).toBeVisible();
-    const retained = quantities.getByRole("textbox", { name: "Quantité retenue" });
-    const next = quantities.getByRole("button", { name: "Continuer" });
-    expect(retained).toBeRequired();
-    fireEvent.change(retained, { target: { value: "0" } });
+    expect(evidence().getByText("u · rien de mesuré sur ce plan")).toBeVisible();
+    fireEvent.click(within(evidence().getByRole("region", { name: "Obtenir la quantité" })).getByRole("button", { name: "Saisir une quantité" }));
+    const next = dialog().getByRole("button", { name: "Continuer" });
+    fireEvent.change(dialog().getByLabelText("Quantité"), { target: { value: "0" } });
+    expect(next).toBeDisabled();
+    fireEvent.change(dialog().getByLabelText("Quantité"), { target: { value: "2,5" } });
     fireEvent.click(next);
-    expect(quantities.getByRole("alert")).toHaveTextContent("Saisissez une quantité positive.");
-    expect(evidence().queryByRole("region", { name: "Justification de la quantité" })).toBeNull();
-    expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.change(retained, { target: { value: "2,5" } });
-    expect(quantities.getByText("Non trouvé")).toBeVisible();
-    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
-    await user.click(retained);
-    await user.keyboard("{Enter}");
-
-    const justification = within(await evidence().findByRole("region", { name: "Justification de la quantité" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(retained).toHaveValue("2,5");
-    await waitFor(() => expect(justification.getByLabelText("Portée de la saisie")).toHaveValue(PLAN_RDC));
-    const source = justification.getByLabelText("Source de la quantité");
+    await waitFor(() => expect(dialog().getByLabelText("Portée de la saisie")).toHaveValue(PLAN_RDC));
+    const source = dialog().getByLabelText("Source de la quantité");
     expect(source).toHaveValue("");
-    expect(justification.getByLabelText("Note (facultative)")).toBeVisible();
-    expect(justification.queryByText(/La même note est écrite sur chaque poste/)).toBeNull();
-    const confirm = justification.getByRole("button", { name: "Enregistrer" });
+    const confirm = dialog().getByRole("button", { name: "Enregistrer" });
     expect(confirm).toBeDisabled();
     fireEvent.click(confirm);
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
     fireEvent.change(source, { target: { value: "site_survey" } });
     expect(confirm).toBeEnabled();
-    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
     fireEvent.click(confirm);
     await settle();
 
@@ -300,10 +282,10 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
       values: [{ item_id: ITEMS.notFound, quantity: 2.5, unit: "u" }], entry: { category: "site_survey" },
     }));
     expect(await screen.findByText("Poste saisi.")).toBeVisible();
-    expect(evidence().queryByRole("region", { name: "Justification de la quantité" })).toBeNull();
-    const updated = within(evidence().getByRole("form", { name: "Quantités du poste sur ce plan" }));
-    expect(updated.getByText("Non trouvé")).toBeVisible();
-    expect(updated.getByRole("textbox", { name: "Quantité retenue" })).toHaveValue("2,5");
+    // The figure is the quantity retained; what the reading found on this plan stays beside it, on its own line.
+    expect(await evidence().findByText("u retenues")).toBeVisible();
+    const lecture = evidence().getAllByRole("term").find((term) => term.textContent === "Lecture")!;
+    expect(lecture.nextElementSibling).toHaveTextContent("Aucun siphon de sol dessiné sur les pages lues.");
   });
 
   it("preserves the typed decimal and asks for the unit if the poste has none", async () => {
@@ -313,23 +295,16 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
       eligible: ["enter_quantity"], wholeEntry: null }] });
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
     await settle();
-    const quantities = within(evidence().getByRole("form", { name: "Quantités du poste sur ce plan" }));
-    fireEvent.change(quantities.getByRole("textbox", { name: "Quantité retenue" }), { target: { value: "2,5" } });
-    fireEvent.click(quantities.getByRole("button", { name: "Continuer" }));
-
-    const unitPanel = within(await evidence().findByRole("form", { name: "Unité de la quantité" }));
-    const unit = unitPanel.getByRole("textbox", { name: "Unité" });
+    fireEvent.click(within(evidence().getByRole("region", { name: "Obtenir la quantité" })).getByRole("button", { name: "Saisir une quantité" }));
+    fireEvent.change(dialog().getByLabelText("Quantité"), { target: { value: "2,5" } });
+    const unit = dialog().getByLabelText("Unité");
     expect(unit).toHaveValue("");
-    expect(quantities.getByRole("textbox", { name: "Quantité retenue" })).toHaveValue("2,5");
-    const next = unitPanel.getByRole("button", { name: "Continuer" });
+    const next = dialog().getByRole("button", { name: "Continuer" });
     expect(next).toBeDisabled();
-    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.change(unit, { target: { value: "ml" } });
     fireEvent.click(next);
-    const justification = await evidence().findByRole("region", { name: "Justification de la quantité" });
-    expect(justification).toBeVisible();
-    expect(within(justification).getByText("2,5 ml")).toBeVisible();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await dialog().findByLabelText("Portée de la saisie")).toBeVisible();
+    expect(dialog().getAllByText(/2,5 ml/).length).toBeGreaterThan(0);
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 
@@ -348,17 +323,13 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
       eligible: ["enter_quantity"], wholeEntry: { ...saved, author: "Camille Fictive" } }] });
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
     await settle();
-    const quantities = within(evidence().getByRole("form", { name: "Quantités du poste" }));
-    expect(quantities.getByText("Non trouvé")).toBeVisible();
-    const total = quantities.getByRole("textbox", { name: "Total retenu pour toute l’affaire" });
-    expect(total).toHaveValue("4");
-    fireEvent.change(total, { target: { value: "5" } });
-    fireEvent.click(quantities.getByRole("button", { name: "Continuer" }));
-
-    const justification = within(await evidence().findByRole("region", { name: "Justification de la quantité" }));
-    await waitFor(() => expect(justification.getByLabelText("Portée de la saisie")).toHaveValue("affaire"));
-    expect(justification.getByText(/La saisie en place sera remplacée.+4 u/)).toBeVisible();
-    expect(justification.getByRole("button", { name: "Remplacer la saisie" })).toBeDisabled();
+    expect(evidence().getByText(/^Total saisi pour toute l’affaire · 4 u/)).toBeVisible();
+    fireEvent.click(evidence().getByRole("button", { name: "Saisir une quantité" }));
+    fireEvent.change(dialog().getByLabelText("Quantité"), { target: { value: "5" } });
+    fireEvent.click(dialog().getByRole("button", { name: "Continuer" }));
+    await waitFor(() => expect(dialog().getByLabelText("Portée de la saisie")).toHaveValue("affaire"));
+    expect(dialog().getByText(/La saisie en place sera remplacée.+4 u/)).toBeVisible();
+    expect(dialog().getByRole("button", { name: "Remplacer la saisie" })).toBeDisabled();
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 
@@ -368,7 +339,7 @@ describe("TakeoffItemDetailScreen, the decisions", () => {
     open(ITEMS.homonym, PLAN_R1, JOB_R1);
     await settle();
     const linesBefore = client.fetchItemLine.mock.calls.length;
-    fireEvent.click(evidence().getByRole("button", { name: "Accepter" }));
+    fireEvent.click(evidence().getByRole("button", { name: /^Valider/ }));
     fireEvent.click(dialog().getByRole("button", { name: "Accepter 1 poste" }));
     await settle();
     expect(screen.getByTestId("poste-detail-decision").textContent).toMatch(/^Rien n’a été appliqué : le poste a changé/);
@@ -491,7 +462,7 @@ describe("TakeoffItemDetailScreen, a refusal of the member's right", () => {
     client.sendItemReviewCommand.mockImplementation(() => new Promise((_, reject) => { refuse = reject; }));
     open(ITEMS.homonym, PLAN_R1, JOB_R1);
     await settle();
-    fireEvent.click(evidence().getByRole("button", { name: "Accepter" }));
+    fireEvent.click(evidence().getByRole("button", { name: /^Valider/ }));
     fireEvent.click(dialog().getByRole("button", { name: "Accepter 1 poste" }));
     await settle();
     // Another item's address arrives (the browser's history) while the command is on its way, in the same scope.
@@ -623,7 +594,7 @@ describe("TakeoffItemDetailScreen, review of #483", () => {
   it("closes an operator's pending dialog when the screen receives a reader identity", async () => {
     const wrapper = open(ITEMS.homonym, PLAN_R1, JOB_R1);
     await settle();
-    fireEvent.click(evidence().getByRole("button", { name: "Accepter" }));
+    fireEvent.click(evidence().getByRole("button", { name: /^Valider/ }));
     expect(screen.getByRole("dialog")).toBeTruthy();
     scenario.canReview = false;
     wrapper.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:reader" />);
@@ -1027,21 +998,21 @@ describe("the retention panel checks the current measure", () => {
     client.fetchFrozenItemSelection.mockResolvedValueOnce({ items: [{ itemId: line.itemId, target: line.targets, entryPlans: entryPlans(line),
       eligible: ["enter_quantity"], wholeEntry: null }] });
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}`);
-    fireEvent.change(await screen.findByRole("textbox", { name: "Quantité retenue" }), { target: { value: "2,5" } });
-    fireEvent.click(evidence().getByRole("button", { name: "Continuer" }));
-    const justification = await evidence().findByRole("region", { name: "Justification de la quantité" });
-    const note = within(justification).getByLabelText("Note (facultative)");
+    fireEvent.click(await screen.findByRole("button", { name: "Saisir une quantité" }));
+    fireEvent.change(dialog().getByLabelText("Quantité"), { target: { value: "2,5" } });
+    fireEvent.click(dialog().getByRole("button", { name: "Continuer" }));
+    const note = await dialog().findByLabelText("Note (facultative)");
     fireEvent.change(note, { target: { value: "Contrôlé sur place" } });
 
     const recheck = Promise.withResolvers<MeasureReview>();
     review.mockReturnValueOnce(recheck.promise);
     act(() => window.dispatchEvent(new Event("focus")));
-    await evidence().findByText("Vérification de la décision sur cette mesure…");
-    expect(evidence().getByRole("textbox", { name: "Quantité retenue" })).toHaveValue("2,5");
-    expect(note).toBeVisible();
+    // The dialog is modal: the window behind it is read, not reached.
+    await screen.findByText("Vérification de la décision sur cette mesure…");
+    expect(dialog().getByLabelText("Note (facultative)")).toHaveValue("Contrôlé sur place");
     await act(async () => recheck.resolve(measure));
-    expect(await evidence().findByRole("textbox", { name: "Quantité retenue" })).toBeVisible();
-    expect(within(justification).getByLabelText("Note (facultative)")).toHaveValue("Contrôlé sur place");
+    await settle();
+    expect(dialog().getByLabelText("Note (facultative)")).toHaveValue("Contrôlé sur place");
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 
@@ -1522,14 +1493,24 @@ describe("TakeoffItemDetailScreen, retaining hand measures", () => {
     expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 
-  it("names the two gestures in the poste's panel of a poste without a retained quantity, each starting its tool", async () => {
+  it("offers the tools in the poste's window of a poste without a retained quantity, each starting its own", async () => {
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
     await settle();
-    const way = within(screen.getByRole("complementary", { name: "Preuve et décisions du poste" }).closest("[data-testid='poste-detail-evidence-panel']")
-      ?? document.body).getByRole("region", { name: "Mesurer à la main" });
-    fireEvent.click(within(way).getByRole("button", { name: "Tracer une longueur" }));
+    const way = within(evidence().getByRole("region", { name: "Obtenir la quantité" }));
+    fireEvent.click(way.getByRole("button", { name: "Tracer une longueur" }));
     expect(within(screen.getByRole("toolbar", { name: "Outils du plan" })).getByRole("button", { name: "Tracer une longueur" }))
       .toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("gives the window the tracés' total for its figure, their list, and « Retenir » at its foot, opening the entry prefilled", async () => {
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
+    await settle();
+    expect(await evidence().findByText("ml tracés")).toBeVisible();
+    expect(within(evidence().getByRole("region", { name: "Tracés · 1" })).getByRole("button", { name: "Tracé 1, page 1 : 3,53 m" })).toBeVisible();
+    fireEvent.click(within(evidence().getByRole("group", { name: "Décider du poste" })).getByRole("button", { name: "Retenir 3,53 ml" }));
+    expect(dialog().getByLabelText("Quantité")).toHaveValue("3,53");
+    expect(dialog().getByText("Total des tracés à la main de ce poste sur ce plan.")).toBeInTheDocument();
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   });
 
     it("opens the entry as on main when no measure starts it", async () => {
@@ -1558,9 +1539,11 @@ describe("TakeoffItemDetailScreen, retaining hand measures", () => {
       ? Response.json({ ok: true, data: surfaces }) : others(input))));
     open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
     await settle();
-    const way = within(screen.getByRole("complementary", { name: "Preuve et décisions du poste" }).closest("[data-testid='poste-detail-evidence-panel']")
-      ?? document.body).getByRole("region", { name: "Mesurer à la main" });
-    expect(within(way).getAllByRole("button").map((button) => button.textContent)).toEqual(["Tracer une surface"]);
+    const way = evidence().getByRole("region", { name: "Obtenir la quantité" });
+    expect(within(way).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Tracer une surface", "Saisir une quantité"]);
+    // The window's figure is the traced area, and its foot retains it.
+    expect(evidence().getByText("m² tracés")).toBeVisible();
+    expect(within(evidence().getByRole("group", { name: "Décider du poste" })).getByRole("button", { name: "Retenir 6,22 m²" })).toBeVisible();
     // The rail at the left of the plan: the one gesture, and no « Suivre un trait du plan ».
     const tools = within(screen.getByRole("toolbar", { name: "Outils du plan" }));
     expect(tools.getByRole("button", { name: "Tracer une surface" })).toHaveAttribute("aria-pressed", "false");
