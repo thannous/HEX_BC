@@ -37,17 +37,17 @@ export const PLAN_BRING = {
 
 /**
  * The scale showing `box` in `area` by the rule above. `fitted`: the scale of the sheet fitted in the area; `ceiling`: the
- * viewer's largest scale. With `keepCloser`, a closer view the member chose stays (up to the viewer's own ceiling): what
- * they zoomed in on themselves is not taken from them.
+ * largest scale a bring chooses. With `keepCloser`, a closer view the member chose stays, up to `keepCeiling` (the
+ * member's own ceiling, above the bring's; `ceiling` without it): what they zoomed in on themselves is not taken from them.
  */
-export function broughtScale({ box, page, area, fitted, ceiling, current, keepCloser = false }: {
-  box: PlanBox; page: Size; area: Size; fitted: number; ceiling: number; current?: number; keepCloser?: boolean;
+export function broughtScale({ box, page, area, fitted, ceiling, current, keepCloser = false, keepCeiling = ceiling }: {
+  box: PlanBox; page: Size; area: Size; fitted: number; ceiling: number; current?: number; keepCloser?: boolean; keepCeiling?: number;
 }) {
   const width = Math.max((box.x1 - box.x0) * page.width, 1e-6), height = Math.max((box.y1 - box.y0) * page.height, 1e-6);
   const top = Math.max(fitted, Math.min(PLAN_BRING.maxPixelsPerPoint, ceiling));
   const wanted = PLAN_BRING.share * Math.min(area.width / width, area.height / height);
   const scale = Math.max(fitted, Math.min(wanted, top));
-  return keepCloser && current !== undefined && current > scale && current <= Math.max(ceiling, fitted) ? current : scale;
+  return keepCloser && current !== undefined && current > scale && current <= Math.max(keepCeiling, fitted) ? current : scale;
 }
 
 /** A small box around a point of the page (a mark drawn as a point): PLAN_BRING.pointHalfPt around it. */

@@ -23,6 +23,7 @@ import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import type { ItemDetailPlanView } from "@/lib/takeoff/item-detail-contracts";
 import { describeItemUncertainty, UNAVAILABLE_ITEM_REASON } from "@/lib/takeoff/item-uncertainty";
 import {
+  itemDetailPlanKeys,
   itemTotalPlanCount,
   type ItemDetailEntry,
   type ItemDetailGestureOffer,
@@ -333,16 +334,16 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   const methods = methodLabels(historical?.observations ?? answer?.observations ?? []);
   const comparison = itemComparison(line, { listOrigin, wholeAffaire });
   // The item's totals add up every plan it was read on, not only the plan shown: from two plans on, each says how many,
-  // and the plan shown's own figure is said apart (« Sur ce plan »). An earlier reading shows that plan's own figure.
+  // and the plan shown's own figure is said apart (« Mesuré sur ce plan »). An earlier reading shows that plan's own figure.
   const { text: uiText } = useUiLanguage();
   const observedPlans = earlier || comparison.measured.kind !== "value" ? 0 : itemTotalPlanCount(line);
   const retainedPlans = earlier || !showPosteDecision || !line.retained || retainedScope === "unconfirmed" ? 0 : itemTotalPlanCount(line, "retained");
   const overPlans = (label: string, plans: number) => plans <= 1 ? label : label === COMPARED.measured
     ? uiFill(uiText("Mesuré sur {count} plans"), { count: plans })
     : `${uiText(label)} · ${uiFill(uiText("{count} plans"), { count: plans })}`;
-  // A poste read on several plans says what the plan shown holds, even while its total is still to verify.
-  const severalPlans = observedPlans > 1 || retainedPlans > 1
-    || (!earlier && line.readings.filter(({ answer: read }) => read !== null).length > 1);
+  // A poste of several plans says what the plan shown holds: while its total is still to verify, and on a plan still to
+  // measure beside a total read elsewhere.
+  const severalPlans = observedPlans > 1 || retainedPlans > 1 || (!earlier && itemDetailPlanKeys(line).size > 1);
   const measuredText = comparison.measured.kind === "value"
     ? `${formatItemQuantity(comparison.measured.quantity, comparison.measured.unit)}${comparison.measured.partial ? " (partiel)" : ""}`
     : comparison.measured.kind === "to_verify" ? COMPARED.toVerify : "—";
@@ -434,7 +435,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
             ? [{ term: overPlans(retainedLabel, retainedPlans), value: retainedText, mono: true }] : []),
           // The plan shown's own figure, when the totals above add up several plans (the inline form says it already).
           ...(severalPlans && !showInlineQuantities && (choice.kind === "reading" || choice.kind === "dossier")
-            ? [{ term: uiText("Sur ce plan"), value: rawMeasuredText, mono: true }] : []),
+            ? [{ term: uiText("Mesuré sur ce plan"), value: rawMeasuredText, mono: true }] : []),
           { term: "Plan", value: shownPlanName ? sourcePage !== null ? (
             <Button variant="link" size="xs" className="inline-flex h-auto max-w-36 gap-1 p-0 font-mono text-xs"
               title={`Montrer ${shownPlanName}, page ${sourcePage}, sur le plan`}

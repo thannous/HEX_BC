@@ -29,6 +29,8 @@ type PlanTab = { value: string; label: string; jobId: string | null };
  */
 function readingWord(reading: ItemDetailLine["readings"][number]) {
   const { answer } = reading;
+  // Read again: the item's total leaves this plan out until the new reading ends, so its tab says where that reading is.
+  if (reading.unit === "queued" || reading.unit === "running") return ITEM_UNIT_STATE_LABELS[reading.unit];
   if (answer?.outcome === "measured" && answer.quantity) return formatItemQuantity(answer.quantity.quantity, answer.quantity.unit);
   return answer ? ITEM_DETAIL_OUTCOME_LABELS[answer.outcome] : ITEM_UNIT_STATE_LABELS[reading.unit];
 }

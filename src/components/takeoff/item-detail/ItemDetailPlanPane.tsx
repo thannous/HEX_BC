@@ -417,9 +417,10 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
       const at = view.basis ?? latestBasis.current;
       // The free area the box is shown in: what the panels leave, or the whole frame.
       const area = insets !== undefined ? { width: freeWidth, height: freeHeight } : frameSize;
+      // A bring chooses at most bringMaxZoom; a closer zoom the member chose (up to PLAN_MAX_ZOOM) stays with keepCloser.
       const shownScale = broughtScale({ box, page: pageSize, area, fitted: at.fit, ceiling: at.fit * bringMaxZoom,
-        current: at.fit * view.zoom, keepCloser: options.keepCloser });
-      const zoom = options.zoomIfNeeded && seenWell ? view.zoom : zoomedBy(1, shownScale / at.fit, bringMaxZoom);
+        current: at.fit * view.zoom, keepCloser: options.keepCloser, keepCeiling: at.fit * PLAN_MAX_ZOOM });
+      const zoom = options.zoomIfNeeded && seenWell ? view.zoom : zoomedBy(1, shownScale / at.fit, PLAN_MAX_ZOOM);
       const nextScale = at.fit * zoom;
       // As `centre`, at the scale the box is brought to: into the middle of the area free now (the panels may have opened
       // or moved since the view's basis was set), the page placed from that basis when the frame contains it.

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   PDF_MAX_CANVAS_PIXELS,
-  PLAN_MAX_ZOOM,
   normalizePdfRotation,
   pdfCanvasPixels,
   pdfCanvasScale,
@@ -118,7 +117,6 @@ describe("visiblePointToScreen and screenPointToVisible", () => {
 
 describe("zoomedBy", () => {
   it("lets the member zoom past 16 × the fitted size, up to 64 ×, and back out to a quarter", () => {
-    expect(PLAN_MAX_ZOOM).toBe(64);
     let zoom = 1;
     for (let step = 0; step < 40; step += 1) zoom = zoomedBy(zoom, 1.25);
     expect(zoom).toBe(64);
