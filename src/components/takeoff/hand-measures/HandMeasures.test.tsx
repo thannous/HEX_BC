@@ -500,6 +500,42 @@ describe("concurrency and failures", () => {
     expect(state.commands[1]).toEqual(state.commands[0]);
     await waitFor(() => expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1));
   });
+
+  // A failed read turns the tool off without the member: the stroke and its lost command go with it, as by hand.
+  it("lets the stroke and its « Réessayer » go with a tool turned off by a failed read: the next stroke is sent, not the lost one", async () => {
+    const { state, client, apply } = double({ pages: [page({ traces: [trace(1, [at(100, 450), at(300, 450)])] })] });
+    state.answer = async () => {
+      throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+    };
+    const toolbar = () => within(screen.getByRole("toolbar", { name: "Outils du plan" }));
+    mount(client);
+    await openPanel();
+    fireEvent.click(await toolbar().findByRole("button", { name: "Tracer une longueur" }));
+    tap(100, 100);
+    tap(300, 100);
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    expect(await within(card()).findByRole("button", { name: "Réessayer" })).toBeInTheDocument();
+    state.answer = apply;
+    vi.mocked(client.read).mockRejectedValueOnce(new TakeoffApiError("Impossible de lire les tracés du plan.", 0, null, null));
+    fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    // Reopened, the tool starts with no stroke; the one ended now is the one sent, under its own intention key.
+    fireEvent.click(await toolbar().findByRole("button", { name: "Tracer une longueur" }));
+    expect(card()).not.toHaveTextContent("2 points");
+    // Enter with no point laid ends nothing: the lost command is not sent again from the tool reopened.
+    fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });
+    await act(async () => {});
+    expect(state.commands).toHaveLength(2);
+    tap(100, 300);
+    tap(400, 300);
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    await waitFor(() => expect(state.commands).toHaveLength(3));
+    expect(state.commands[2]!.intent_key).not.toBe(state.commands[0]!.intent_key);
+    expect(state.commands[2]!.gestures).toMatchObject([{ type: "add", points: [at(100, 300), at(400, 300)] }]);
+  });
 });
 
 // Review round 2: what a page turned, a poste changed, a lost answer or a sent poste must not let slip.
@@ -562,6 +598,27 @@ describe("a poste or a page changed while something is under way", () => {
     expect(within(screen.getByTestId("mesures-main-calque")).queryByText(/8,82 m/)).not.toBeInTheDocument();
     await act(async () => release());
     expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
+    expect(state.commands).toHaveLength(1);
+  });
+
+  it("reads the page again when the page turns away from a removal whose answer was lost: applied after all, it is no longer listed", async () => {
+    const { state, client, apply } = double({ pages: [page({ traces: [trace(1, [at(100, 450), at(300, 450)])] }), page({ page: 3 })] });
+    state.answer = async (command) => {
+      await apply(command);
+      throw lost();
+    };
+    const { update } = mount(client);
+    await openPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "Retirer le tracé 1" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
+    expect(await screen.findByRole("button", { name: "Réessayer" })).toBeInTheDocument();
+    expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1);
+    state.answer = null;
+    // Its « Réessayer » goes with the page: the page read again shows the removal written.
+    update({ page: 3, frame: frame({ page: 3 }) });
+    expect(screen.queryByRole("button", { name: "Réessayer" })).not.toBeInTheDocument();
+    update({ page: 1, frame: frame() });
+    await waitFor(() => expect(screen.queryAllByTestId("mesures-main-trace")).toHaveLength(0));
     expect(state.commands).toHaveLength(1);
   });
 });
