@@ -5,6 +5,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { DoorScheduleReview } from "./DoorScheduleReview";
 
 const downloads = vi.hoisted(() => [] as { blob: Blob; name: string }[]);
+vi.mock("@/lib/takeoff/door-table-file-client", async () => {
+  const { readDoorTableFile } = await import("@/lib/takeoff/door-schedule-import");
+  return {
+    readDoorTableInWorker: ({ file, kind, selection }: import("@/workers/door-table-file.worker").DoorTableWorkerRequest) =>
+      readDoorTableFile(file, kind, selection),
+  };
+});
 vi.mock("@/lib/browser-download", () => ({
   downloadBlob: (blob: Blob, name: string) => downloads.push({ blob, name }),
 }));
@@ -170,4 +177,43 @@ it("shows no summary while a file is read, nor after a refused file until its ta
   expect(screen.queryByRole("alert")).toBeNull();
   reconcile();
   expect(within(screen.getByRole("list", { name: "Quincaillerie comptée" })).getByText("Paumelle · 6")).toBeTruthy();
+});
+
+it("lets the estimator exclude a sheet and change the selected columns before reconciling again", async () => {
+  render(<DoorScheduleReview marks={["P01"]} source="Plan fictif.pdf" />);
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+    ["Repère", "Code de chiffrage", "Vantaux"], ["Fabricant-011", "P01", 2],
+  ]), "RDC");
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([
+    ["Repère", "Vantaux"], ["P08", 2],
+  ]), "Variante");
+  const bytes = XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer;
+  pick(/^Nomenclature des portes/, fileOf("portes.xlsx", bytes));
+  expect(within(await screen.findByRole("list", { name: "Écarts entre le plan et la nomenclature" })).getByText("P08")).toBeTruthy();
+  fireEvent.click(screen.getByText("Choisir les feuilles et les colonnes"));
+  const variante = screen.getByRole("group", { name: "Variante" });
+  fireEvent.click(within(variante).getByRole("checkbox", { name: "Importer cette feuille" }));
+  const rdc = screen.getByRole("group", { name: "RDC" });
+  fireEvent.click(within(rdc).getByRole("checkbox", { name: "Choisir les colonnes à la main" }));
+  fireEvent.change(within(rdc).getByRole("combobox", { name: "repère" }), { target: { value: "1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Appliquer à l’import" }));
+  await within(await screen.findByRole("list", { name: "Écarts entre le plan et la nomenclature" }))
+    .findByText("Nomenclature · feuille « Variante » · non lue : feuille non sélectionnée");
+  expect(screen.getByText("1 ouverture(s) · 2 vantail(aux) identifiés")).toBeTruthy();
+  expect(within(gapsList()).getByText("Nomenclature · feuille « Variante » · non lue : feuille non sélectionnée")).toBeTruthy();
+  expect(within(gapsList()).queryByText("P08")).toBeNull();
+});
+
+
+it("keeps the active import and its diagnostics when a new mapping is refused", async () => {
+  render(<DoorScheduleReview marks={["P01"]} source="Plan fictif.pdf" />);
+  pick(/^Nomenclature des portes/, fileOf("portes.csv", "Repère;Vantaux\nP01;2\nP02;3"));
+  await screen.findByText("Choisir les colonnes");
+  fireEvent.click(screen.getByText("Choisir les colonnes"));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Choisir les colonnes à la main" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "repère" }), { target: { value: "1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Appliquer à l’import" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Les choix n’ont pas été appliqués.");
+  expect(within(gapsList()).getByText("Nomenclature · portes.csv, ligne 3 · P02 · vantaux « 3 » : 1 ou 2 attendu")).toBeTruthy();
 });

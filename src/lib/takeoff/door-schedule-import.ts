@@ -5,6 +5,7 @@
  * any cell is read, and a table that goes past a bound is refused rather than read in part.
  */
 import { neutralizeCsvFormulaCell } from "@/lib/csv-security";
+import { workbookColumnLetter } from "@/lib/material-requests/workbook-mapping";
 import { foldWords } from "@/lib/text/fold";
 
 import { itemTemplateCsvSeparator, parseItemTemplateCsv } from "./item-template-file-read";
@@ -72,7 +73,22 @@ export type DoorTableSource = { sheet: string | null; headerRow: number | null; 
  * A table read from a file: every sheet whose headings name it, one after the other. A sheet left out that may hold
  * lines is among the reading's issues (row 0), so that it reaches the summary and its exports like a line left out.
  */
-export type DoorTableFile = DoorTable & { sources: DoorTableSource[] };
+export type DoorTableFile = DoorTable & { sources: DoorTableSource[]; choices: DoorTableSheetChoice[] };
+export type DoorTableFileResult = DoorTableFile | { refusal: string; choices?: DoorTableSheetChoice[] };
+export type DoorTableSelection = {
+  sheet: string | null;
+  /** Omit the mapping to keep automatic detection for this sheet. */
+  mapping?: { columns: DoorColumnMapping; firstDataRow: number };
+};
+export type DoorTableSheetChoice = {
+  sheet: string | null;
+  columns: { label: string; index: number }[];
+  suggested: DoorColumnMapping;
+  firstDataRow: number;
+  firstRow: number;
+  lastRow: number;
+  selected: boolean;
+};
 /** What a spreadsheet knows of a cell beyond its text: the number it holds, and whether a merged range covers it. */
 export type SheetCells = {
   number: (index: number, column: number) => number | null;
@@ -113,10 +129,18 @@ const HARDWARE_RULES = [
 ] as const;
 type ScheduleField = (typeof SCHEDULE_RULES)[number][0];
 type HardwareField = (typeof HARDWARE_RULES)[number][0];
+export type DoorTableField = ScheduleField | HardwareField;
+export type DoorColumnMapping = Partial<Record<DoorTableField, number>>;
+type ManualMapping = NonNullable<DoorTableSelection["mapping"]> & { firstColumn?: number };
+
 const SCHEDULE_LABELS: Record<ScheduleField, string> = { mark: "repère", leaves: "vantaux", hardware: "ensemble", quantity: "quantité" };
 const HARDWARE_LABELS: Record<HardwareField, string> = {
   set: "ensemble", part: "article", reference: "référence", perOpening: "par ouverture", perLeaf: "par vantail",
 };
+export function doorTableColumnLabels(kind: DoorTableKind): Partial<Record<DoorTableField, string>> {
+  return kind === "schedule" ? SCHEDULE_LABELS : HARDWARE_LABELS;
+}
+
 /** The columns read when no heading is recognised: those of the paste format shown as an example. */
 const SCHEDULE_ORDER: Partial<Record<ScheduleField, number>> = { mark: 0, leaves: 1, hardware: 2, quantity: 3 };
 const HARDWARE_ORDER: Partial<Record<HardwareField, number>> = { set: 0, part: 1, perOpening: 2, perLeaf: 3 };
@@ -210,8 +234,12 @@ const signature = (cells: readonly string[]) => {
  * one that fails to read but names a key also read below them; a title block names none.
  */
 function readTable<F extends string, T>(matrix: Matrix, firstRow: number, sheet: SheetCells | undefined, where: string | undefined,
-  shape: Shape<F, T>, parse: (at: (field: F) => Cell, fresh: boolean) => Parsed<T>): Reading<T> {
-  const { header, body, columns, headings, repeated } = locate(matrix, shape.rules, shape.required, shape.order);
+  shape: Shape<F, T>, parse: (at: (field: F) => Cell, fresh: boolean) => Parsed<T>, manual?: ManualMapping): Reading<T> {
+  const detected = locate(matrix, shape.rules, shape.required, shape.order);
+  const body = manual ? manual.firstDataRow - firstRow : detected.body;
+  const header = detected.body <= body ? detected.header : null;
+  const repeated = header === null ? [] : detected.repeated;
+  const columns = manual ? new Map(Object.entries(manual.columns) as [F, number][]) : detected.columns;
   const signatures = new Set(repeated.map(signature));
   const above: DoorTableIssue[] = [];
   const entries: T[] = [];
@@ -221,7 +249,7 @@ function readTable<F extends string, T>(matrix: Matrix, firstRow: number, sheet:
   let fresh = true;
   for (const [index, cells] of matrix.entries()) {
     const first = cells.find((cell) => cell.trim());
-    if ((index >= (header ?? 0) && index < body) || first === undefined || TOTALS.has(foldWords(first))
+    if ((header !== null && index >= header && index < detected.body) || first === undefined || TOTALS.has(foldWords(first))
       || signatures.has(signature(cells))) {
       fresh = true;
       continue;
@@ -236,8 +264,9 @@ function readTable<F extends string, T>(matrix: Matrix, firstRow: number, sheet:
     fresh = false;
     const row = firstRow + index;
     if (index < body) {
-      if (parsed && "entry" in parsed) issue(row, "au-dessus de la ligne d’en-têtes, non lue", shape.key(parsed.entry));
-      else if (parsed?.key) above.push({ row, message: `au-dessus de la ligne d’en-têtes, non lue (${parsed.issue})`, key: parsed.key,
+      const reason = manual ? "avant la première ligne de données choisie, non lue" : "au-dessus de la ligne d’en-têtes, non lue";
+      if (parsed && "entry" in parsed) issue(row, reason, shape.key(parsed.entry));
+      else if (parsed?.key) above.push({ row, message: `${reason} (${parsed.issue})`, key: parsed.key,
         ...(where ? { where } : {}) });
       fresh = true;
     } else if (parsed && "entry" in parsed) entries.push({ ...parsed.entry, row } as T);
@@ -247,8 +276,12 @@ function readTable<F extends string, T>(matrix: Matrix, firstRow: number, sheet:
   issues.unshift(...above.filter((issue) => keys.has(markKey(issue.key!))));
   issues.sort((a, b) => a.row - b.row);
   const described = [...columns].sort(([, a], [, b]) => a - b)
-    .map(([field, column]) => `${shape.labels[field]} « ${tidy(headings[column] ?? "")} »`);
-  return { entries, issues, headerRow: header === null ? null : firstRow + header, columns: header === null ? [] : described };
+    .map(([field, column]) => {
+      const heading = header === null ? "" : tidy(detected.headings[column] ?? "");
+      const letter = workbookColumnLetter((manual?.firstColumn ?? 0) + column);
+      return `${shape.labels[field]} « ${heading || `colonne ${letter}`} »`;
+    });
+  return { entries, issues, headerRow: header === null ? null : firstRow + header, columns: header === null && !manual ? [] : described };
 }
 
 const SCHEDULE_SHAPE: Shape<ScheduleField, DoorScheduleEntry> = {
@@ -263,7 +296,7 @@ const HARDWARE_SHAPE: Shape<HardwareField, HardwareSetEntry> = {
 const MERGED = "fusionnée sur plusieurs lignes : précisez-la ligne par ligne";
 
 /** The door schedule of a sheet: a repère, its leaves, its hardware set and, when the sheet gives one, its quantity. */
-export function readDoorScheduleRows(matrix: Matrix, firstRow = 1, sheet?: SheetCells, where?: string): DoorScheduleReading {
+export function readDoorScheduleRows(matrix: Matrix, firstRow = 1, sheet?: SheetCells, where?: string, manual?: ManualMapping): DoorScheduleReading {
   let quantityColumn = false;
   const reading = readTable(matrix, firstRow, sheet, where, SCHEDULE_SHAPE, (at) => {
     const mark = tidy(at("mark").text);
@@ -279,7 +312,7 @@ export function readDoorScheduleRows(matrix: Matrix, firstRow = 1, sheet?: Sheet
     if (quantity === false) return { key: mark, issue: `quantité « ${shown(quantityCell)} » : nombre entier attendu` };
     if (quantity !== null) quantityColumn = true;
     return { entry: { mark, leaves, hardware: tidy(at("hardware").text), quantity } };
-  });
+  }, manual);
   return { ...reading, hasQuantity: quantityColumn };
 }
 
@@ -288,7 +321,7 @@ export function readDoorScheduleRows(matrix: Matrix, firstRow = 1, sheet?: Sheet
  * without a code belongs to the set above it, up to a blank line or a total. Lines that name the same article under
  * two references stay two articles.
  */
-export function readHardwareSetRows(matrix: Matrix, firstRow = 1, sheet?: SheetCells, where?: string): HardwareSetReading {
+export function readHardwareSetRows(matrix: Matrix, firstRow = 1, sheet?: SheetCells, where?: string, manual?: ManualMapping): HardwareSetReading {
   let current = "";
   return readTable(matrix, firstRow, sheet, where, HARDWARE_SHAPE, (at, fresh) => {
     if (fresh) current = "";
@@ -313,12 +346,12 @@ export function readHardwareSetRows(matrix: Matrix, firstRow = 1, sheet?: SheetC
     }
     if (!perOpening && !perLeaf) return { key: set, issue: `${part} · aucune quantité par ouverture ni par vantail` };
     return { entry: { set, part, reference, perOpening: perOpening ?? 0, perLeaf: perLeaf ?? 0 } };
-  });
+  }, manual);
 }
 
-export function readDoorTable(kind: DoorTableKind, matrix: Matrix, firstRow = 1, sheet?: SheetCells, where?: string): DoorTable {
-  return kind === "schedule" ? { kind, reading: readDoorScheduleRows(matrix, firstRow, sheet, where) }
-    : { kind, reading: readHardwareSetRows(matrix, firstRow, sheet, where) };
+export function readDoorTable(kind: DoorTableKind, matrix: Matrix, firstRow = 1, sheet?: SheetCells, where?: string, manual?: ManualMapping): DoorTable {
+  return kind === "schedule" ? { kind, reading: readDoorScheduleRows(matrix, firstRow, sheet, where, manual) }
+    : { kind, reading: readHardwareSetRows(matrix, firstRow, sheet, where, manual) };
 }
 
 /**
@@ -377,8 +410,9 @@ type Xlsx = typeof import("xlsx");
  * and each merged range's value copied into the cells it covers. A sheet that goes past a bound, or declares that it
  * does, is refused: rows past the parsed ones cannot be seen.
  */
-function sheetMatrix(xlsx: Xlsx, sheet: import("xlsx").WorkSheet):
-  { matrix: string[][]; firstRow: number; cells: SheetCells } | { refusal: string } | null {
+type FileMatrix = { matrix: string[][]; firstRow: number; firstColumn: number; cells?: SheetCells };
+
+function sheetMatrix(xlsx: Xlsx, sheet: import("xlsx").WorkSheet): FileMatrix | { refusal: string } | null {
   const declared = xlsx.utils.decode_range(String(sheet["!fullref"] ?? sheet["!ref"] ?? "A1"));
   const data = (sheet["!data"] ?? []) as Array<Array<import("xlsx").CellObject | undefined> | undefined>;
   let lastRow = -1;
@@ -427,6 +461,7 @@ function sheetMatrix(xlsx: Xlsx, sheet: import("xlsx").WorkSheet):
   return {
     matrix,
     firstRow: top + 1,
+    firstColumn: left,
     cells: {
       number: (index, column) => numbers.get(index * width + column) ?? null,
       covered: (index, column) => covered.has(index * width + column),
@@ -451,14 +486,46 @@ function joinTables(tables: DoorTable[]): DoorTable {
 const sourceOf = (table: DoorTable, sheet: string | null): DoorTableSource =>
   ({ sheet, headerRow: table.reading.headerRow, columns: table.reading.columns, lines: table.reading.entries.length });
 
-/**
- * The door schedule or the hardware sets of a CSV or Excel file. In a workbook, every sheet whose headings name the
- * table is read, one after the other (a schedule split by level); a sheet of headings alone is passed over. When no
- * sheet's headings are recognised, the first sheet that reads as lines in the default column order is read so. A sheet
- * past a bound, or one that reads as lines without being read, is named as left out.
- */
-export async function readDoorTableFile(file: Pick<File, "name" | "size" | "arrayBuffer">, kind: DoorTableKind):
-  Promise<DoorTableFile | { refusal: string }> {
+function detectColumns(kind: DoorTableKind, matrix: Matrix) {
+  return kind === "schedule"
+    ? locate(matrix, SCHEDULE_SHAPE.rules, SCHEDULE_SHAPE.required, SCHEDULE_ORDER)
+    : locate(matrix, HARDWARE_SHAPE.rules, HARDWARE_SHAPE.required, HARDWARE_ORDER);
+}
+
+function sheetChoice(kind: DoorTableKind, sheet: string | null, data: FileMatrix): DoorTableSheetChoice {
+  const detection = detectColumns(kind, data.matrix);
+  const width = data.matrix.reduce((max, row) => Math.max(max, row.length), 0);
+  const sample = detection.header === null
+    ? data.matrix.slice(0, HEADING_ROWS).find((row) => row.filter((value) => value.trim()).length >= 2)
+    : detection.headings;
+  const columns = Array.from({ length: width }, (_, index) => {
+    const letter = workbookColumnLetter(data.firstColumn + index);
+    const heading = tidy(sample?.[index] ?? "").slice(0, 100);
+    return { index, label: heading ? `${letter} · ${heading}` : letter };
+  });
+  const suggested = Object.fromEntries([...detection.columns].filter(([, index]) => index < width));
+  return { sheet, columns, suggested, firstDataRow: Math.min(detection.body, data.matrix.length - 1) + data.firstRow,
+    firstRow: data.firstRow, lastRow: data.firstRow + data.matrix.length - 1, selected: false };
+}
+
+function validMapping(kind: DoorTableKind, choice: DoorTableSheetChoice, mapping: ManualMapping) {
+  const { firstDataRow, columns } = mapping;
+  if (!Number.isInteger(firstDataRow) || firstDataRow < choice.firstRow || firstDataRow > choice.lastRow) return false;
+  const labels = doorTableColumnLabels(kind);
+  const assigned = Object.entries(columns);
+  if (assigned.some(([field, index]) => !Object.hasOwn(labels, field) || !choice.columns.some((column) => column.index === index))) return false;
+  if (new Set(assigned.map(([, index]) => index)).size !== assigned.length) return false;
+  const fields = new Map(assigned);
+  return kind === "schedule"
+    ? SCHEDULE_SHAPE.required(fields as Map<ScheduleField, number>)
+    : HARDWARE_SHAPE.required(fields as Map<HardwareField, number>);
+}
+
+type ChosenTable = { table: DoorTable; sheet: string | null };
+
+/** Start with automatic detection, then let the user override the chosen sheets and each sheet’s columns. */
+export async function readDoorTableFile(file: Pick<File, "name" | "size" | "arrayBuffer">, kind: DoorTableKind,
+  selection?: DoorTableSelection[]): Promise<DoorTableFileResult> {
   if (file.size > DOOR_TABLE_FILE_MAX_BYTES) return { refusal: REFUSALS.heavy };
   const extension = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toLowerCase() ?? "";
   if (!TEXT_EXTENSIONS.has(extension) && !WORKBOOK_EXTENSIONS.has(extension)) return { refusal: REFUSALS.kind };
@@ -468,8 +535,14 @@ export async function readDoorTableFile(file: Pick<File, "name" | "size" | "arra
     const text = doorTableMatrix(decodedText(bytes));
     if ("refusal" in text) return text;
     if (!filled(text.matrix)) return { refusal: REFUSALS.empty };
-    const table = readDoorTable(kind, text.matrix, 1, undefined, file.name);
-    return { ...table, sources: [sourceOf(table, null)] };
+    const data = { matrix: text.matrix, firstRow: 1, firstColumn: 0 };
+    const choice = { ...sheetChoice(kind, null, data), selected: true };
+    const mapping = selection?.[0]?.mapping;
+    if (mapping && !validMapping(kind, choice, mapping)) {
+      return { refusal: "Vérifiez les colonnes obligatoires, les doublons et la première ligne de données.", choices: [choice] };
+    }
+    const table = readDoorTable(kind, text.matrix, 1, undefined, file.name, mapping);
+    return { ...table, sources: [sourceOf(table, null)], choices: [choice] };
   }
   const head = new Uint8Array(bytes, 0, Math.min(4, bytes.byteLength));
   if (head[0] === 0x50 && head[1] === 0x4b) {
@@ -489,8 +562,11 @@ export async function readDoorTableFile(file: Pick<File, "name" | "size" | "arra
   }
   const beyond = "au-delà des 20 premières feuilles";
   const unread = names.slice(MAX_SHEETS).map((sheet) => ({ sheet, reason: beyond }));
-  const recognised: { table: DoorTable; sheet: string }[] = [];
-  const positional: { table: DoorTable; sheet: string }[] = [];
+  const recognised: ChosenTable[] = [];
+  const positional: ChosenTable[] = [];
+  const manual: ChosenTable[] = [];
+  const choices: DoorTableSheetChoice[] = [];
+  const requested = new Map(selection?.map((entry) => [entry.sheet, entry.mapping]));
   for (const name of names.slice(0, MAX_SHEETS)) {
     const sheet = workbook.Sheets[name];
     const read = sheet ? sheetMatrix(xlsx, sheet) : null;
@@ -499,24 +575,39 @@ export async function readDoorTableFile(file: Pick<File, "name" | "size" | "arra
       continue;
     }
     if (!read || !filled(read.matrix)) continue;
-    const table = readDoorTable(kind, read.matrix, read.firstRow, read.cells, `feuille « ${name} »`);
-    if (table.reading.headerRow === null) positional.push({ table, sheet: name });
+    const choice = sheetChoice(kind, name, read);
+    choices.push(choice);
+    if (selection && !requested.has(name)) {
+      unread.push({ sheet: name, reason: "feuille non sélectionnée" });
+      continue;
+    }
+    const mapping = requested.get(name);
+    if (mapping && !validMapping(kind, choice, mapping)) {
+      return { refusal: `Feuille « ${name} » : vérifiez les colonnes obligatoires, les doublons et la première ligne de données.` };
+    }
+    const table = readDoorTable(kind, read.matrix, read.firstRow, read.cells, `feuille « ${name} »`,
+      mapping ? { ...mapping, firstColumn: read.firstColumn } : undefined);
+    if (selection) manual.push({ table, sheet: name });
+    else if (table.reading.headerRow === null) positional.push({ table, sheet: name });
     else if (table.reading.entries.length || table.reading.issues.length) recognised.push({ table, sheet: name });
   }
-  const chosen = recognised.length ? recognised
-    : [positional.find(({ table }) => table.reading.entries.length) ?? positional[0]].filter((found) => found !== undefined);
+  if (selection && (!manual.length || manual.length !== requested.size)) {
+    return { refusal: "Sélectionnez au moins une feuille lisible." };
+  }
+  const fallback = positional.find(({ table }) => table.reading.entries.length) ?? positional[0];
+  const chosen = selection ? manual : recognised.length ? recognised : fallback ? [fallback] : [];
+  const chosenSheets = new Set(chosen.map(({ sheet }) => sheet));
+  for (const choice of choices) choice.selected = chosenSheets.has(choice.sheet);
   for (const { table, sheet } of positional) {
-    if (!chosen.some((found) => found.sheet === sheet) && table.reading.entries.length) {
-      unread.push({ sheet, reason: "en-têtes non reconnus" });
-    }
+    if (sheet && !chosenSheets.has(sheet) && table.reading.entries.length) unread.push({ sheet, reason: "en-têtes non reconnus" });
   }
   if (!chosen.length) return { refusal: unread.find((entry) => entry.reason !== beyond)?.reason ?? REFUSALS.empty };
   const joined = joinTables(chosen.map(({ table }) => table));
   // The text field holds one heading line and the lines read: past the bound, it would refuse what the import took.
-  if (joined.reading.entries.length > DOOR_TABLE_MAX_ROWS) return { refusal: REFUSALS.rows };
+  if (joined.reading.entries.length > DOOR_TABLE_MAX_ROWS) return { refusal: REFUSALS.rows, choices };
   joined.reading.issues.push(...unread.map(({ sheet, reason }) =>
     ({ row: 0, where: `feuille « ${sheet} »`, message: `non lue : ${reason}` })));
-  return { ...joined, sources: chosen.map(({ table, sheet }) => sourceOf(table, sheet)) };
+  return { ...joined, choices, sources: chosen.map(({ table, sheet }) => sourceOf(table, sheet)) };
 }
 
 const textCell = (value: string) => (/[;,"\t\r\n]|^\s|\s$/.test(value) ? `"${value.replaceAll("\"", "\"\"")}"` : value);

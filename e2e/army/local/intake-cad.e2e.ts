@@ -280,6 +280,27 @@ armyTest("CAD02 reads a DXF of the dossier: layers, quantities and a scaled PDF 
   await screen.getByRole("button", "Tout afficher", { exact: true }).click();
   await expect.poll(async () => (await totals())["Tracé"]).toBe("32 m");
 
+  // Use the browser's real Excel worker in the CAD preview, even on this plan without door marks.
+  const workbook = utils.book_new();
+  utils.book_append_sheet(workbook, utils.aoa_to_sheet([
+    ["Repère", "Code de chiffrage", "Vantaux"], ["Fabricant-011", "P01", 2],
+  ]), "RDC");
+  utils.book_append_sheet(workbook, utils.aoa_to_sheet([["Repère", "Vantaux"], ["P08", 2]]), "Variante");
+  const doorSchedule = path.join(directory, "portes-fictives.xlsx");
+  await writeFile(doorSchedule, write(workbook, { type: "buffer", bookType: "xlsx" }));
+  await screen.getByText("Portes et quincaillerie", { exact: true }).click();
+  const doors = screen.getByRole("region", "Portes et quincaillerie", { exact: true });
+  await doors.getByLabel("Nomenclature des portes (CSV ou Excel)", { exact: true }).setInputFiles(doorSchedule);
+  await expect(doors.getByText(/^Feuille « Variante » · 1 ligne/)).toBeVisible();
+  await doors.getByText("Choisir les feuilles et les colonnes", { exact: true }).click();
+  await doors.getByRole("group", "Variante", { exact: true }).getByLabel("Importer cette feuille", { exact: true }).uncheck();
+  const groundFloor = doors.getByRole("group", "RDC", { exact: true });
+  await groundFloor.getByLabel("Choisir les colonnes à la main", { exact: true }).check();
+  await groundFloor.getByLabel("repère", { exact: true }).selectOption({ value: "1" });
+  await doors.getByRole("button", "Appliquer à l’import", { exact: true }).click();
+  await expect(doors.getByText(/^Feuille « RDC » · 1 ligne.*repère « Code de chiffrage »/)).toBeVisible();
+  await expect(doors.getByText(/^Feuille « Variante » · 1 ligne/)).toHaveCount(0);
+
   // The plotted PDF joins the dossier at the scale the plan announces.
   await screen.getByRole("button", "Ajouter le tracé PDF au dossier", { exact: true }).click();
   await expect(screen.getByText(`« ${plotName} » est dans le dossier : 1/50 sur une feuille de 260 × 224 mm.`, { exact: true })).toBeVisible({ timeout: 60_000 });
