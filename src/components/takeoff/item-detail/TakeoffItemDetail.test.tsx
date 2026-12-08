@@ -1969,7 +1969,9 @@ describe("TakeoffItemDetail, the rails from 64rem", () => {
     const post = screen.getByRole("region", { name: "Poste sélectionné" });
     expect(list).toBeVisible();
     expect(post).toBeVisible();
-    expect(list.parentElement).toBe(post.parentElement);
+    // One column of windows (each one in the box the frame keeps it in).
+    expect(list.closest("[data-workspace-slot]")).toBe(post.closest("[data-workspace-slot]"));
+    expect(list.closest("[data-workspace-slot]")).toHaveAttribute("data-workspace-slot", "end");
     expect(list.compareDocumentPosition(post) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The cross closes the window whole, and the focus goes back to its button.
     const close = within(post).getByRole("button", { name: "Fermer Poste sélectionné" });
