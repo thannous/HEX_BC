@@ -1667,6 +1667,27 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
 
   // Written with the fix (review of the redrawn detail): « Cadre de cette analyse » had moved into the « Poste sélectionné » panel,
   // which a review does not show for an item its analysis did not find; on main the frame was read under any item.
+  // Codex's review of #1097: in the whole affaire, « Valider » accepts the poste's answers on every plan, while the
+  // figure it named was the plan shown's alone (3 u for an acceptance of 3 u and 2 u).
+  it("names on « Valider » only the quantity it accepts: the answer shown alone, or no figure for several plans", async () => {
+    const undecided = DETAIL_READINGS.map((reading) => (reading.itemId === ITEMS.basin ? { ...reading, decision: null, decisionRevision: 0 } : reading));
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => (String(input).includes("/items/measures/")
+      ? Response.json({ ok: true, data: fixtureMeasureReview(String(input).split("/").at(-1)!, undecided) }) : others(input))));
+    open(address({}), { readings: undecided });
+    await settle();
+    const decide = () => within(evidence().getByRole("group", { name: "Décider du poste" }));
+    expect(await decide().findByRole("button", { name: "Valider" })).toBeVisible();
+    expect(decide().queryByRole("button", { name: /^Valider \d/ })).toBeNull();
+    cleanup();
+
+    // One plan, one answer: the figure is the one accepted.
+    const single = undecided.filter((reading) => reading.itemId !== ITEMS.basin || reading.planKey === PLAN_RDC);
+    open(address({}), { readings: single });
+    await settle();
+    expect(await decide().findByRole("button", { name: "Valider 3 u" })).toBeVisible();
+  });
+
   it("keeps « Cadre de cette analyse » reachable in a review whatever the item shown", async () => {
     const review = await rdcReview();
     const allNotFound = { ...review, method: "Lecture fictive", initial: { ...review.initial, notFoundCount: review.initial.page.total,

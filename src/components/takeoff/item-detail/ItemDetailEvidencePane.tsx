@@ -391,6 +391,12 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
   // The fold of the proof: why nothing was found where the reading answered without a quantity, the whole proof otherwise.
   const proofTitle = measuredHere || (earlier && historical?.quantity) ? "Preuve complète"
     : answer || unavailable ? "Pourquoi la lecture n’a rien trouvé" : "Preuve";
+  // « Valider » accepts every answer of the poste in the table's scope (its targets, maybe several plans): it names a
+  // quantity only when it accepts the answer shown alone, never this plan's figure for a command over several.
+  const acceptsShown = Boolean(answer && line.targets.answers.length === 1
+    && line.targets.answers[0]!.answerId.toLowerCase() === answer.answerId.toLowerCase());
+  const acceptedText = acceptsShown && answer?.outcome === "measured" && answer.quantity
+    ? formatItemQuantity(answer.quantity.quantity, answer.quantity.unit) : null;
   const deadEnd = answer && answer.outcome !== "measured" && !reading?.sent && !reading?.decision && !reading?.entry && !line.entry
     && !line.wholeEntry && !showTools;
 
@@ -588,7 +594,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       {!earlier || analysisReview ? (
         <div className="flex shrink-0 flex-col gap-2 border-t border-border-subtle px-4 py-2">
           {!earlier ? <ItemDetailDecisionGroup line={line} decide={decide} countScope={countScope} primaryAccept={primaryAccept}
-            accepted={answer?.outcome === "measured" && answer.quantity ? formatItemQuantity(answer.quantity.quantity, answer.quantity.unit) : null}
+            accepted={acceptedText}
             lead={retainHere ? <PosteRetainAction obtain={obtain} primary={primaryAccept} /> : null}
             enterAbove={Boolean(enterHere && showTools)} /> : null}
           {analysisReview ? (
