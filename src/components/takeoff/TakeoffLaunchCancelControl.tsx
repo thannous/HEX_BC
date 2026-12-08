@@ -64,7 +64,7 @@ export function TakeoffLaunchCancelControl({ projectId, requestId, disabled = fa
         className={cn("pointer-coarse:min-h-11", className)} disabled={disabled} />}>
         Annuler ce lancement
       </AlertDialogTrigger>
-      <AlertDialogContent size="sm">
+      <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Annuler ce lancement ?</AlertDialogTitle>
           <AlertDialogDescription>
