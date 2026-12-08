@@ -2719,6 +2719,21 @@ describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
     expect(poste().queryByRole("button", { name: /^Retenir/ })).toBeNull();
   });
 
+  // Review of the branch (finding 2): on an older reading of the plan, while the poste's current reading there has no
+  // answer yet, the tracés would be laid on the older reading's copy of the plan.
+  it("offers no hand tool on an older reading, while the poste's current reading of the plan has no answer yet", async () => {
+    serve(false);
+    const queued = readings.map((reading) => (reading.itemId === ITEMS.basin && reading.planKey === PLAN_RDC
+      ? { ...reading, answer: null, unit: "queued" as const, reading: "in_flight" as const } : reading));
+    open(address({ itemId: ITEMS.basin, planKey: PLAN_RDC, jobId: JOB_EARLIER }), { items, readings: queued }, undefined, null,
+      { analysis: await review(ITEMS.basin, queued) });
+    await settle();
+    await waitFor(() => expect(screen.getByRole("region", { name: /Plan du poste/ })).toBeInTheDocument());
+    await settle();
+    expect(screen.queryByRole("button", { name: "Tracer une longueur" })).toBeNull();
+    expect(traceReads).toEqual([]);
+  });
+
   it("offers no hand tool to a member who may only read the tracés, the entry still", async () => {
     serve(false, false);
     open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings }, undefined, null,
@@ -2783,6 +2798,20 @@ describe("TakeoffItemDetail, every tool in the analysis perimeter", () => {
     expect(screen.getByTestId("reperes-lecture-ancienne")).toHaveTextContent("ceux de la lecture actuelle");
     expect(screen.getByRole("button", { name: "Ouvrir la lecture actuelle" })).toBeInTheDocument();
     expect(fetch.mock.calls.map((call) => String(call[0])).filter((url) => url.includes("count-marks"))).toEqual([]);
+  });
+
+  // Review of the branch (finding 2): an older reading is not current even while the poste's current reading of the plan
+  // has no answer yet (queued). « Mesurer ce poste » and the hand tools would then act on the older reading's copy.
+  it("offers no tool of the current reading on an older one, while the current reading has no answer yet", async () => {
+    const items = DETAIL_ITEMS.map((item) => (item.id === ITEMS.basin ? { ...item, expectedUnit: "ml" } : item));
+    const readings = DETAIL_READINGS.map((value) => (value.itemId === ITEMS.basin && value.planKey === PLAN_RDC
+      ? { ...value, answer: null, unit: "queued" as const, reading: "in_flight" as const, decision: null, decisionRevision: 0 } : value));
+    open(address({ planKey: PLAN_RDC, jobId: JOB_EARLIER, page: 2 }), { items, readings }, undefined, null,
+      await inAnalysis(JOB_EARLIER, { items, readings }));
+    await settle();
+    await waitFor(() => expect(screen.getByRole("region", { name: /Plan du poste/ })).toBeInTheDocument());
+    await settle();
+    expect(evidence().queryByRole("button", { name: "Mesurer ce poste" })).toBeNull();
   });
 
   it("opens « Apport au devis » where the plan was sent, as the other perimeters do", async () => {

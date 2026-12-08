@@ -829,6 +829,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // the same reading a mark may be given to. Only the item's current reading: an earlier one's plan is another sheet, and
   // its own marks are not readable by its job yet.
   const earlierReading = choice.kind === "reading" && !choice.current && choice.reading.answer ? choice : null;
+  // A reading that is not the poste's current one on its plan, whether or not that current one answered yet: the tools
+  // that act on the current reading's copy of the plan (« Mesurer ce poste », the hand measures) are never offered on it.
+  const olderReading = choice.kind === "reading" && !choice.current;
   // An earlier reading's own answer, as the server proved it with its plan (the job answered the item there): its marks,
   // read only, on its own copy of the plan.
   const earlierAnswer = earlierReading && view?.reading?.jobId === earlierReading.jobId ? view.reading.answer ?? null : null;
@@ -918,7 +921,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // revision's proof. Nothing of them goes to the reader or the assistant.
   const handPlan = view?.plan ?? null;
   const handUnit = line?.expectedUnit ?? null;
-  const handOn = handMeasuresOffered({ earlierReading: Boolean(earlierReading),
+  const handOn = handMeasuresOffered({ earlierReading: olderReading,
     sentRevision: address.marksRevision !== undefined, blocked, hidden: hideItem, unit: handUnit,
     documentUnavailable: view?.document.kind === "unavailable", contentSha256: handPlan?.contentSha256, planFileId: handPlan?.planFileId });
   const handTarget = useMemo<HandMeasuresTarget | null>(() => (handOn && handPlan && handUnit ? { itemId, unit: handUnit,
@@ -1140,7 +1143,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused} onApplied={onScopeApplied}
             onRefresh={uncertain => onMeasureChanged ? onMeasureChanged(line.itemId, uncertain) : rereadItem(line.itemId, uncertain)} />}
           showPosteDecision={showPosteDecision} primaryAccept={!reviewAction} countScope={countScope} retainedScope={retainedScope}
-          measure={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !earlierReading ? (
+          measure={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !olderReading ? (
             <MeasureItemOnPlan key={`${itemId}:${view.plan.key}:${view.plan.planFileId}`} projectId={projectId} line={line}
               plan={view.plan} page={opening.page} listRevisionId={fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : context?.listRevisionId) ?? null}
               onOpenComparison={(jobId, page) => go({ planKey: view.plan.key, jobId, page, answerId: null, observationId: null, source: null })}
