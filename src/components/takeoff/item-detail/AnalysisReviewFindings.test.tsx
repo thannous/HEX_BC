@@ -314,14 +314,31 @@ describe("adding a find as postes", () => {
     await user.click(panel().getByRole("button", { name: SIPHON.designation }));
     await user.click(within(rowOf(SIPHON).getByRole("group", { name: "Unité" })).getByRole("button", { name: "u" }));
     server.view = { ...server.view, revision: 6 };
+    // Another member's list arrives by a re-read while the draft is open: it was judged against the one before.
+    await user.click(screen.getByRole("button", { name: "Relire ailleurs" }));
+    await vi.waitFor(() => expect(client.fetchUnlistedFinds).toHaveBeenCalledTimes(2));
     await user.click(rowOf(SIPHON).getByRole("button", { name: "Ajouter au métré" }));
     expect(await rowOf(SIPHON).findByText("La liste a changé. Vérifiez les ouvrages encore à trier, puis ajoutez de nouveau.")).toBeVisible();
     expect(client.sendFindDecision).toHaveBeenCalledTimes(1);
+    expect(sentCommands()[0]).toMatchObject({ expectedRevision: FOUND.revision });
     await user.click(rowOf(SIPHON).getByRole("button", { name: "Ajouter au métré" }));
     expect(await panel().findByText("Ajouté au métré · 1 poste · à mesurer")).toBeVisible();
     const [first, second] = sentCommands() as Extract<FindCommand, { kind: "add" }>[];
     expect(second.expectedRevision).toBe(6);
     expect(second.intentKey).not.toBe(first.intentKey);
+  });
+
+  it("gives a companion added by hand the unit the proposal would: counted on a valve, measured on a pipe", async () => {
+    const VALVE = finding(12, "Vanne d’arrêt DN 50", 1, "Repère « V1 ».");
+    const { user } = await openFindings({ ...FOUND, finds: [VALVE, PIPE] });
+    for (const [find, unit] of [[VALVE, "u"], [PIPE, "m"]] as const) {
+      await user.click(panel().getByRole("button", { name: find.designation }));
+      await user.click(rowOf(find).getByRole("button", { name: "Scinder en plusieurs postes" }));
+      await user.click(within(rowOf(find).getByRole("group", { name: "Ajouter un poste associé" })).getByRole("button", { name: "Calorifuge" }));
+      const insulation = within(rowOf(find).getByRole("group", { name: "Poste 2" }));
+      expect(insulation.getByRole("textbox", { name: "Désignation" })).toHaveValue(`Calorifuge – ${find.designation}`);
+      expect(insulation.getByRole("button", { name: unit })).toHaveAttribute("aria-pressed", "true");
+    }
   });
 
   it("keeps an add whose answer never came locked, and sends the same command again, even after another plan", async () => {

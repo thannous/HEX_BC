@@ -97,6 +97,12 @@ const EQUIPMENT = new RegExp(`${EDGE_BEFORE}(?:vannes?|robinets?|clapets?|coudes
   + "bouchons?|ballons?|bouteilles?|r[eé]servoirs?|cuves?|pompes?|circulateurs?|[eé]changeurs?|vases?|filtres?|compteurs?|"
   + `d[eé]tendeurs?|r[eé]ducteurs?|s[eé]parateurs?|disconnecteurs?|purgeurs?|chauffe-eau|pr[eé]parateurs?)${EDGE_AFTER}`, "iu");
 
+/** A companion's unit beside this base: its own, or the one it takes on an appliance or a fitting. The proposal and a
+ *  companion added by hand choose it the same way. */
+export function companionUnit(kind: FoundCompanionKind, base: string) {
+  return EQUIPMENT.test(base) ? kind.equipmentUnit ?? kind.unit : kind.unit;
+}
+
 /** What the evidence quotes from the plan (« … »): its own sentence around it says nothing of the find. */
 const planQuotes = (evidence: string) => [...evidence.matchAll(/«([^»]+)»/gu)].map((match) => match[1]);
 
@@ -154,7 +160,7 @@ export function proposeFoundPostes({ designation, evidence }: { designation: str
     diameters,
     companions: found,
     postes: bases.flatMap((article) => [{ ...article, unit: article.unit || (lengthNamed && !equipment ? "m" : "") },
-      ...kinds.map((kind) => ({ label: kind.designation(article.label), unit: equipment ? kind.equipmentUnit ?? kind.unit : kind.unit,
+      ...kinds.map((kind) => ({ label: kind.designation(article.label), unit: companionUnit(kind, article.label),
         companion: kind.key }))]),
   };
 }

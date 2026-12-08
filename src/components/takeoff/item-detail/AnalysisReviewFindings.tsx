@@ -93,7 +93,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
   const [preparing, setPreparing] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const [selection, setSelection] = useState<(FindMeasureSelection & { scope: string }) | null>(null);
-  // The list revision this member judged against, one per affaire: the one read, or the one their own add made.
+  // The list a draft opened now is judged against: the one read, or the one this window's own add made.
   const [ownRevision, setOwnRevision] = useState<{ key: string; revision: number } | null>(null);
   // One add in flight per affaire (each is judged against the list the previous one made); the focus is per plan.
   const submitting = useRef(new Set<string>());
@@ -141,7 +141,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
   const retryDecided = attempt?.state === "retry" && attempt.indices.every((index) => byIndex.get(index)?.status !== "todo");
   const locking = attempt !== null && attempt.state !== "failed" && !retryDecided;
   const busy = locking || deciding || preparing || adding === affaireKey;
-  const draftOf = (find: UnlistedFind) => state.drafts[find.index] ?? draftFor(find);
+  const draftOf = (find: UnlistedFind) => state.drafts[find.index] ?? draftFor(find, judged);
   const batchPostes = state.batch ? checked.reduce((sum, index) => sum + (state.drafts[index]?.postes.length ?? 1), 0) : 0;
 
   /** The next find to sort after these, for the focus once they are decided; the summary when none is left. */
@@ -192,7 +192,8 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
         patch((sorting) => ({ ...sorting, attempt: { indices, from, command: null, state: "failed", error: problem } }), at);
         return;
       }
-      command = { kind: "add", intentKey: crypto.randomUUID(), expectedRevision: judged, entries };
+      // The oldest list any of these drafts was judged against: a change since then comes back as a conflict.
+      command = { kind: "add", intentKey: crypto.randomUUID(), expectedRevision: Math.min(...works.map(({ draft }) => draft.revision)), entries };
     }
     const sent = command;
     const replayOfDecided = retry !== null && retry.indices.every((index) => byIndex.get(index)?.status !== "todo");
@@ -206,9 +207,15 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
       for (const entry of sent.entries) counts[entry.index] = (counts[entry.index] ?? 0) + 1;
       const done = new Set(Object.keys(counts).map(Number));
       focusNext.current = nextTodo([...done], at);
-      // The list moved on by this add alone: what was judged against it still is, on every plan of the affaire.
+      // The list moved on by this add alone: the drafts judged against it still are, on every plan of the affaire.
       setOwnRevision((current) => ({ key: affaireKey,
         revision: Math.max(sent.expectedRevision + 1, current?.key === affaireKey ? current.revision : 0) }));
+      setSortings((current) => new Map([...current].map(([key, sorting]) => {
+        const [viewer, project] = JSON.parse(key) as string[];
+        if (JSON.stringify([viewer, project]) !== affaireKey) return [key, sorting];
+        return [key, { ...sorting, drafts: Object.fromEntries(Object.entries(sorting.drafts).map(([index, draft]) =>
+          [index, draft.revision === sent.expectedRevision ? { ...draft, revision: sent.expectedRevision + 1 } : draft])) }];
+      })));
       patch((sorting) => ({
         ...sorting, attempt: null, batch: false, open: sorting.open !== null && done.has(sorting.open) ? null : sorting.open,
         checked: sorting.checked.filter((index) => !done.has(index)), drafts: without(sorting.drafts, done),
@@ -231,7 +238,10 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
         const current = await mutate().catch(() => undefined);
         const error = current ? "La liste a changé. Vérifiez les ouvrages encore à trier, puis ajoutez de nouveau."
           : "La liste a changé. Actualisez la revue.";
-        patch((sorting) => ({ ...sorting, attempt: { indices: sentFor, from, command: null, state: "failed", error } }), at);
+        // Told the list changed, the person reviews these drafts: pressing again sends them against the list read now.
+        patch((sorting) => ({ ...sorting, attempt: { indices: sentFor, from, command: null, state: "failed", error },
+          drafts: current ? Object.fromEntries(Object.entries(sorting.drafts).map(([index, draft]) =>
+            [index, sentFor.includes(Number(index)) ? { ...draft, revision: current.revision } : draft])) : sorting.drafts }), at);
       } else {
         const error = cause instanceof Error ? cause.message : "Impossible d’ajouter les postes.";
         const retryable = status < 400 || status === 408 || status >= 500;

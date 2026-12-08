@@ -1,4 +1,4 @@
-import { FOUND_COMPANIONS, foundArticleQualifiers, proposeFoundArticles, proposeFoundPostes, type FoundProposal } from "@/lib/takeoff/found-articles";
+import { companionUnit, FOUND_COMPANIONS, foundArticleQualifiers, proposeFoundArticles, proposeFoundPostes, type FoundProposal } from "@/lib/takeoff/found-articles";
 import type { FindCommand, FindsView, UnlistedFind } from "@/lib/takeoff/unlisted-finds";
 
 export type AddCommand = Extract<FindCommand, { kind: "add" }>;
@@ -12,9 +12,12 @@ export const OTHER_UNIT = "autre";
 export type PosteDraft = { id: string; label: string; unit: string; other: boolean; companion?: string; base?: string };
 /**
  * What the estimator makes of one find before adding it: its postes, why they were proposed split (null once kept as
- * one), and the section they go in (« default », « new » or an existing section's id).
+ * one), and the section they go in (« default », « new » or an existing section's id). `revision` is the list it was
+ * judged against: a re-read never moves it (a change by someone else must come back as a conflict); only this window's
+ * own add, or the person pressing again once told the list changed, does.
  */
 export type FindDraft = {
+  revision: number;
   postes: PosteDraft[];
   why: string | null;
   splitting: boolean;
@@ -42,7 +45,7 @@ export function proposalWhy({ postes, diameters, companions }: FoundProposal): s
   return `Proposé : ${parts.join(", et ")}`;
 }
 
-export function draftFor(find: UnlistedFind): FindDraft {
+export function draftFor(find: UnlistedFind, revision: number): FindDraft {
   const proposal = proposeFoundPostes(find);
   let base: string | undefined;
   const postes = proposal.postes.map((article) => {
@@ -50,7 +53,7 @@ export function draftFor(find: UnlistedFind): FindDraft {
     if (!article.companion) base = draft.id;
     return draft;
   });
-  return { postes, why: proposalWhy(proposal), splitting: false, section: "default", sectionTitle: "" };
+  return { revision, postes, why: proposalWhy(proposal), splitting: false, section: "default", sectionTitle: "" };
 }
 
 /** Back to one poste, as the find was read: its own designation and the unit it suggests alone. */
@@ -73,7 +76,7 @@ export function withCompanion(draft: FindDraft, key: string): { draft: FindDraft
   const postes = [...draft.postes];
   let added: string | null = null;
   for (const base of bases) {
-    const companion = poste(kind.designation(base.label.trim()), kind.unit, { companion: kind.key, base: base.id });
+    const companion = poste(kind.designation(base.label.trim()), companionUnit(kind, base.label), { companion: kind.key, base: base.id });
     added ??= companion.id;
     // After the base and the companions it already has.
     let at = postes.indexOf(base) + 1;
