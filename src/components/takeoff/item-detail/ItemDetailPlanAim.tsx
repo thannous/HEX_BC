@@ -147,7 +147,9 @@ export function ItemDetailPlanAim({ aim, itemId, plan, observations, jobId, plan
     handled.current = aim.serial;
     const markBox = (observation: ItemDetailObservation) => !shownMarks || marksPage !== page ? null
       : unionBoxes(shownMarks.filter((mark) => mark.mark?.proposals.some((proposal) => proposal.observationId === observation.observationId))
-        .map((mark) => countMarkBox({ x: mark.x, y: mark.y, box: mark.mark?.box }, plan.pageFrame!.size)));
+        // A mark moved in this session (not saved yet) carries the box it was read with.
+        .map((mark) => countMarkBox({ x: mark.x, y: mark.y, box: mark.mark?.box,
+          boxAt: mark.mark ? { x: mark.mark.x, y: mark.mark.y } : undefined }, plan.pageFrame!.size)));
     const serial = aim.serial;
     void (async () => {
       const needsGeometry = jobId && planFileId && candidates.some((observation) => vectorItemOf(observation));

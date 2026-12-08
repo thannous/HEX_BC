@@ -76,6 +76,19 @@ describe("the plan aimed at an observation", () => {
     expect(contains(box, { x: 0.9, y: 0.5 })).toBe(false);
   });
 
+  it("brings an observation counted in pieces to where its boxed mark was moved, not saved yet", async () => {
+    const bringOn = vi.fn();
+    // Read at (0.2, 0.5) with its symbol's box, moved in this session to (0.7, 0.3).
+    const read = { markId: "m1", x: 0.2, y: 0.5, box: [0.19, 0.49, 0.21, 0.51], proposals: [{ observationId: "obs-1" }] };
+    marks.current = { status: "ready", page: 2, shown: [{ markId: "m1", x: 0.7, y: 0.3, mark: read }] };
+    render(<ItemDetailPlanAim viewer="lecteur-deplace-repere" aim={aim("obs-1")} itemId={ITEM} plan={plan(bringOn)} jobId={JOB}
+      planFileId={FILE} observations={[observation({ method: "symbol_count" })]} />);
+    await settle();
+    const box = bringOn.mock.calls[0][1];
+    expect(contains(box, { x: 0.7, y: 0.3 })).toBe(true);
+    expect(contains(box, { x: 0.2, y: 0.5 })).toBe(false);
+  });
+
   it("leaves the page as it is for an observation with neither geometry nor mark", async () => {
     const bringOn = vi.fn();
     render(<ItemDetailPlanAim viewer="lecteur-fictif" aim={aim("obs-1")} itemId={ITEM} plan={plan(bringOn)} jobId={JOB} planFileId={FILE}
