@@ -957,6 +957,66 @@ describe("filling a zone", () => {
     expect(state.pages[0]!.traces).toHaveLength(1);
   });
 
+  // What a command applied wrote is kept for the screen until a read succeeds (justSaved). A read that fails after a
+  // save, a removal or « Rétablir » stops the screen instead: no tracé drawn, no tool, no tap; read again, it is the
+  // database's, so a surface removed never blocks and one restored always does.
+  it("never blocks a zone by a surface removed, nor frees one restored, when the read after the command fails", async () => {
+    const { state, client } = double({ pages: [page()] });
+    const failRead = () => vi.mocked(client.read).mockRejectedValueOnce(new TakeoffApiError("Impossible de lire les tracés du plan.", 0, null, null));
+    const readAgain = async () => {
+      fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Réessayer" }));
+      await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    };
+    const stopped = () => {
+      expect(screen.getByRole("alert")).toHaveTextContent(SAY.readFailed);
+      expect(screen.queryAllByTestId("mesures-main-trace")).toHaveLength(0);
+      expect(zone()).not.toBeInTheDocument();
+      expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
+      expect(toolbar().queryByRole("button", { name: "Remplir une zone" })).not.toBeInTheDocument();
+    };
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await openPanel();
+    await startFill();
+    // Saved, its read lost: the screen stops; read again, the surface is the poste's, once.
+    tap(600, 150);
+    failRead();
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    stopped();
+    await readAgain();
+    expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1);
+    // Removed, its read lost: stopped again; read again, gone, and the room is free to fill.
+    fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
+    failRead();
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    stopped();
+    await readAgain();
+    expect(screen.queryAllByTestId("mesures-main-trace")).toHaveLength(0);
+    await startFill();
+    tap(600, 150);
+    expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeEnabled();
+    // Saved again and removed (read), then « Rétablir » whose read is lost: stopped; read again, the room is blocked.
+    const reads = state.reads;
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    await waitFor(() => expect(state.reads).toBe(reads + 1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Retirer le tracé 1" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Rétablir" })).toBeEnabled());
+    failRead();
+    fireEvent.click(screen.getByRole("button", { name: "Rétablir" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    stopped();
+    await readAgain();
+    expect(state.pages[0]!.traces).toHaveLength(1);
+    expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1);
+    await startFill();
+    tap(600, 150);
+    expect(card()).toHaveTextContent(SAY.fillTaken);
+    expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled();
+  });
+
   it("says once when a surface removed, then restored, under the zone shown frees it, then blocks it again, after what the command said", async () => {
     const traced = trace(1, [at(505, 105), at(695, 105), at(695, 195), at(505, 195)], { kind: "surface", origin: "hand" });
     const { state, client } = double({ pages: [page({ traces: [traced] })] });
