@@ -42,10 +42,10 @@ import { PLAN_STROKE_LENGTH_BUDGET, simplifyStroke } from "@/lib/takeoff/plan-tr
  *   to `collinearPt`, in one pass: turningVertices); its length is that polyline's. Past PLAN_TRACE_LIMITS.points (1,000), it is simplified with
  *   simplify.ts (at the smallest tolerance that fits, doubling from 0.05 pt) and says by how much its length changed.
  *
- * Not handled: a pipe drawn as two parallel edges (its run is one edge, not the axis); a dashed arc of tight radius
- * (consecutive dashes turn more than the angle: the run stops, the next click adds the rest); two collinear segments of
- * a style overlapping in part (their ends may read as a tee); an elbow drawn with its two ends apart by more than the
- * snap; and the clip of the page's drawing (drawn-strokes.ts).
+ * Not handled: a pipe drawn as two parallel edges (its run is one edge; drawn-axis.ts reads the axis); a dashed arc of
+ * tight radius (consecutive dashes turn more than the angle: the run stops, the next click adds the rest); two collinear
+ * segments of a style overlapping in part (their ends may read as a tee); an elbow drawn with its two ends apart by more
+ * than the snap; and the clip of the page's drawing (drawn-strokes.ts).
  */
 
 export const DRAWN_RUN_RULES = {
@@ -93,7 +93,32 @@ export type DrawnRunIndex = {
   near(point: PlanPagePoint, tolerance: number): DrawnStrokePoint | null;
 };
 
-type Hit = { segment: number; t: number; x: number; y: number; distance: number };
+/** A point of a printed segment: its parameter along it (0 at its first end), the point, and its distance to a query. */
+export type DrawnStrokeHit = { segment: number; t: number; x: number; y: number; distance: number };
+
+/**
+ * The index's grid and run walker, for the selection tools built on it (drawn-selection.ts): not for the screen, which
+ * takes a DrawnRunIndex or a DrawnSelectionIndex. A visit of `forEachNear` / `forEachAlong` must not query again (the
+ * stamps are shared): collect, then look.
+ */
+export type DrawnRunCore = {
+  index: DrawnRunIndex;
+  /** What `pick` takes first: the nearest printed point within the tolerance, by its rule of ties. */
+  nearest(point: PlanPagePoint, tolerance: number): DrawnStrokeHit | null;
+  /** Every segment within the tolerance, at its nearest point, nearest first (ties as `nearest`). */
+  hits(point: PlanPagePoint, tolerance: number): DrawnStrokeHit[];
+  /** The run through a point of a segment, as `pick` takes it from that point. */
+  runFrom(hit: DrawnStrokeHit): DrawnRun;
+  project(segment: number, x: number, y: number): DrawnStrokeHit;
+  forEachNear(x: number, y: number, radius: number, visit: (segment: number) => void): void;
+  forEachAlong(x0: number, y0: number, x1: number, y1: number, margin: number, visit: (segment: number) => void): void;
+  /** The parameters of the tees on a segment's body (ends of other segments of its style lying on it), in order. */
+  teesOn(segment: number): number[];
+  /** How far from a segment's axis a vertex still meets it: the snap plus half its stroke's width. */
+  reachOf(styleIndex: number): number;
+};
+
+type Hit = DrawnStrokeHit;
 type Continuation = { segment: number; end: 0 | 1 };
 
 /** One direction of the run from the pick: the segment it is on, the end it heads for, the points it laid. */
@@ -116,6 +141,10 @@ type Side = {
 const cos = (degrees: number) => Math.cos((degrees * Math.PI) / 180);
 
 export function createDrawnRunIndex(strokes: DrawnStrokes): DrawnRunIndex {
+  return createDrawnRunCore(strokes).index;
+}
+
+export function createDrawnRunCore(strokes: DrawnStrokes): DrawnRunCore {
   const { segments: xy, styleOf, count, styles } = strokes;
   const { width, height } = strokes.pageSize;
   const rules = DRAWN_RUN_RULES;
@@ -267,9 +296,44 @@ export function createDrawnRunIndex(strokes: DrawnStrokes): DrawnRunIndex {
     return best;
   };
 
+  const teesOn = (segment: number): number[] => {
+    const style = styleOf[segment];
+    const reach = reachOf(style);
+    const length = lengthOf(segment);
+    if (length === 0) return [];
+    const found: number[] = [];
+    forEachAlong(xy[4 * segment], xy[4 * segment + 1], xy[4 * segment + 2], xy[4 * segment + 3], reach, (other) => {
+      if (other === segment || styleOf[other] !== style) return;
+      const hits = ([0, 1] as const).map((end) => project(segment, ex(other, end), ey(other, end)));
+      if (hits.every((hit) => hit.distance <= reach)) return;
+      for (const hit of hits) if (hit.distance <= reach && hit.t * length > snap && (1 - hit.t) * length > snap) found.push(hit.t);
+    });
+    found.sort((a, b) => a - b);
+    return found.filter((t, index) => index === 0 || (t - found[index - 1]) * length > snap);
+  };
+
+  const hits = (point: PlanPagePoint, tolerance: number): Hit[] => {
+    if (!(tolerance >= 0) || count === 0) return [];
+    const found: Array<Hit & { inside: number }> = [];
+    forEachNear(point.x, point.y, tolerance, (segment) => {
+      const hit = project(segment, point.x, point.y);
+      if (hit.distance <= tolerance) found.push({ ...hit, inside: Math.min(hit.t, 1 - hit.t) * lengthOf(segment) });
+    });
+    found.sort((a, b) => (Math.abs(a.distance - b.distance) > 1e-6 ? a.distance - b.distance
+      : Math.abs(a.inside - b.inside) > 1e-6 ? b.inside - a.inside : b.segment - a.segment));
+    // The first is the one `nearest` takes, whatever the order of a near tie.
+    const first = nearest(point, tolerance);
+    const ordered = found.map(({ segment, t, x, y, distance }) => ({ segment, t, x, y, distance }));
+    if (!first) return ordered;
+    return [first, ...ordered.filter((hit) => hit.segment !== first.segment)];
+  };
+
   const pick = (point: PlanPagePoint, tolerance: number): DrawnRun | null => {
     const hit = nearest(point, tolerance);
-    if (!hit) return null;
+    return hit ? runFrom(hit) : null;
+  };
+
+  const runFrom = (hit: Hit): DrawnRun => {
     run += 1;
     const start = hit.segment;
     const style = styleOf[start];
@@ -465,10 +529,10 @@ export function createDrawnRunIndex(strokes: DrawnStrokes): DrawnRunIndex {
     return hit ? { point: { x: hit.x, y: hit.y }, distance: hit.distance, segment: hit.segment, styleIndex: styleOf[hit.segment] } : null;
   };
 
-  return { strokes, pick, near };
+  return { index: { strokes, pick, near }, nearest, hits, runFrom, project, forEachNear, forEachAlong, teesOn, reachOf };
 }
 
-function polylineLength(points: readonly PlanPagePoint[]) {
+export function polylineLength(points: readonly PlanPagePoint[]) {
   let length = 0;
   for (let k = 1; k < points.length; k += 1) length += Math.hypot(points[k].x - points[k - 1].x, points[k].y - points[k - 1].y);
   return length;
@@ -516,7 +580,7 @@ function turningVertices(points: readonly PlanPagePoint[]): PlanPagePoint[] {
 }
 
 /** The polyline with its collinear intermediate vertices dropped; a closed one from its sharpest corner, all round. */
-function withoutCollinear(points: readonly PlanPagePoint[], closed: boolean): PlanPagePoint[] {
+export function withoutCollinear(points: readonly PlanPagePoint[], closed: boolean): PlanPagePoint[] {
   const distinct = points.filter((point, index) => index === 0 || point.x !== points[index - 1].x || point.y !== points[index - 1].y);
   if (!closed) return turningVertices(distinct);
   // The ring once: a run that closed at a vertex ends on it, one that closed across a blank ends before it.
@@ -535,7 +599,7 @@ function withoutCollinear(points: readonly PlanPagePoint[], closed: boolean): Pl
 }
 
 /** A polyline of more than PLAN_TRACE_LIMITS.points vertices brought under it, at the smallest tolerance that fits. */
-function fitToLimit(points: readonly PlanPagePoint[], size: PlanPageSize): PlanPagePoint[] {
+export function fitToLimit(points: readonly PlanPagePoint[], size: PlanPageSize): PlanPagePoint[] {
   const normalised = points.map((point) => fromPagePoint(point, size));
   // At scale 1 a pixel is a point: the tolerance reads in page points.
   for (const lengthBudget of [PLAN_STROKE_LENGTH_BUDGET, Infinity]) {
