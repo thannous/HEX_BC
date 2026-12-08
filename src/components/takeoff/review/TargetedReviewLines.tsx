@@ -50,7 +50,7 @@ export type TargetedReviewLinesProps = {
 /**
  * The lines to review, as the detail's « Liste des postes » are: one row each, the designation first (it wraps rather than
  * being cut), the quantity in data type at the end, the state as its sign and its word with why, under it. The list
- * is a listbox the keys act from (↑ ↓, E, F2, V, I, a digit); its active line follows the focus.
+ * is a listbox the keys act from (↑ ↓, E, Q or F2, V, I, a digit); its active line follows the focus.
  */
 export function TargetedReviewLines({ lines, selectedId, keptId, saving, contextChangedIds, detailScaleIds, status, listRef, onListKeyDown, onChoose, filters,
   tools, foot }: Readonly<TargetedReviewLinesProps>) {
@@ -68,7 +68,7 @@ export function TargetedReviewLines({ lines, selectedId, keptId, saving, context
           {status === "empty" ? "Aucune recommandation affichée. Vérifiez aussi la couverture du périmètre attendu." : "Aucune ligne pour ces filtres."}
         </p>
       ) : null}
-      <ul ref={listRef} role="listbox" aria-label="Lignes à trancher" tabIndex={0} aria-keyshortcuts="ArrowUp ArrowDown E V F2 I Escape"
+      <ul ref={listRef} role="listbox" aria-label="Lignes à trancher" tabIndex={0} aria-keyshortcuts="ArrowUp ArrowDown E V Q F2 I Escape"
         aria-activedescendant={active ? `targeted-line-${active.item.id}` : undefined} className={styles.list} onKeyDown={onListKeyDown}>
         {lines.map((line) => {
           const state = targetedLineState(line);

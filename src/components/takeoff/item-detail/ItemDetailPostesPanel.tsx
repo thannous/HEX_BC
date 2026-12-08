@@ -59,7 +59,7 @@ type Props = {
 
 /**
  * The panel « Liste des postes » of the detail: the queue the table filtered, as a listbox the keyboard drives (↑ ↓ to move,
- * Entrée to the evidence, Échap back to the table, V E I F2 to decide), the review's items not found folded at its end,
+ * Entrée to the evidence, Échap back to the table, V E I Q (or F2) to decide), the review's items not found folded at its end,
  * and at its foot the review's previous and next, or the keys of the list.
  */
 export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, list, onListKey, onOpen, note, notFound, steps,
@@ -89,7 +89,7 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
       ) : null}
       {showList ? (
         <ul ref={list} role="listbox" aria-label="Liste des postes" tabIndex={0} onKeyDown={onListKey}
-          aria-keyshortcuts="ArrowUp ArrowDown Enter Escape V E I F2"
+          aria-keyshortcuts="ArrowUp ArrowDown Enter Escape V E I Q F2"
           aria-activedescendant={selected ? `poste-detail-${itemId}` : undefined} className={styles.postes}>
           {rows.map((row) => (
             <li key={row.itemId} id={`poste-detail-${row.itemId}`} role="option" aria-selected={row.itemId === itemId}

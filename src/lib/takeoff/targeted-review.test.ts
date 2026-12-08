@@ -162,7 +162,7 @@ describe("acceptanceOf", () => {
     const both = acceptanceOf(line({ rule_results: [rule({}), rule({ rule: "non_observable", code: "NON_OBSERVABLE_TO_ENTER",
       acceptable: false })] }), "B");
     expect(both.enabled).toBe(false);
-    expect(both.reason).toBe("Une quantité à saisir ne s’accepte pas : saisissez-la (F2, puis Entrée).");
+    expect(both.reason).toBe("Une quantité à saisir ne s’accepte pas : saisissez-la (Q, puis Entrée).");
   });
 
   it("refuses V on a level C line without its localized proof, as the server does", () => {

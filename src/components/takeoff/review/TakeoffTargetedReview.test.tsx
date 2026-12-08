@@ -644,6 +644,18 @@ describe("TakeoffTargetedReview", () => {
     expect(quantity).toHaveValue("5");
   });
 
+  // An iPad's keyboard has no F2, and a Mac's sends brightness without fn: Q starts the same entry.
+  it("starts an entry with Q as with F2", async () => {
+    const list = await open();
+    choose(list, "EF Z1");
+    act(() => list.focus());
+    fireEvent.keyDown(list, { key: "q" });
+
+    const quantity = await screen.findByLabelText("Quantité");
+    await waitFor(() => expect(quantity).toHaveFocus());
+    expect(quantity).toHaveValue("5");
+  });
+
   // TI-686 D9: « Retenir 20 m² » saves the printed surface, but the computation that follows failed: the line is stale,
   // so the acceptance stays closed. The dialog says why, where the user acts, instead of a silent disabled button.
   it("says why the acceptance stays closed when the line is stale after the printed surface is retained", async () => {
