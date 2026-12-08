@@ -404,6 +404,7 @@ armyTest("TKPA02 l’onglet Métrés distingue le suivi opérateur des résultat
   const reading = screen.getByRole("region", /^Lecture du /);
   const progress = reading.getByRole("progressbar", "Postes mesurés", { exact: true });
   const openReadingResults = () => reading.getByText("Résultats de la lecture IA", { exact: true }).click();
+  const findings = reading.getByRole("link", "Voir les signalements", { exact: true });
   const counter = (label: string) => browser.locator(`main dt:text-is("${label}") + dd`);
 
   await app.open(`/dashboard/affaires/${empty.projectId}?view=takeoff`);
@@ -413,12 +414,17 @@ armyTest("TKPA02 l’onglet Métrés distingue le suivi opérateur des résultat
   await expect(reading.getByRole("link", "Commencer la revue", { exact: true })).toBeVisible();
   await expect(reading.getByRole("link", "Reprendre la revue", { exact: true })).toHaveCount(0);
   await expect(progress).toHaveCount(0);
+  await expect(findings).toHaveCount(0);
   await openReadingResults();
   await expect(reading.getByRole("status").filter({ hasText: "0 mesuré · 12 à vérifier · 11 non mesurés" })).toBeVisible();
   await expect(progress).toHaveAttribute("value", "0");
   await expect(progress).toHaveAttribute("max", "23");
   await expect(reading.getByText(/^0\s+\/\s+23$/)).toBeVisible();
   const emptyScreenshot = await app.screenshot("takeoff-measured-zero");
+  await expect(findings).toHaveAttribute("href", "#takeoff-review-points-heading");
+  await findings.click();
+  await expect(browser).toHaveURL(/#takeoff-review-points-heading$/);
+  await expect(screen.getByRole("heading", "Postes à vérifier", { exact: true })).toBeFocused();
 
   await app.open(`/dashboard/affaires/${partial.projectId}?view=takeoff`);
   // The measured IA answer still awaits the member, alongside the two uncertain answers.
@@ -532,7 +538,14 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await expect(browser).toHaveURL(/[?&]lectureAnalyse=request%3A/);
   await expect(browser).not.toHaveURL(/[?&](?:metreDetails|status|planSuivi)=/);
   await browser.reload();
-  await screen.getByRole("link", "Reprendre la revue", { exact: true }).click();
+  const reading = screen.getByRole("region", /^Lecture du /);
+  await expect(reading.getByText(plan.name, { exact: true })).toBeVisible();
+  const resume = reading.getByRole("link", "Reprendre la revue", { exact: true });
+  await expect.poll(async () => {
+    const description = await resume.getAttribute("aria-describedby");
+    return description ? browser.evaluate((id) => document.getElementById(id)?.textContent ?? null, description) : null;
+  }).toBe(`${plan.name} · ${unlocated}`);
+  await resume.click();
   await expect.poll(async () => new URL(await browser.url()).pathname).toBe(`/dashboard/affaires/${seeded.projectId}/takeoff/${plan.jobId}/review`);
   await expect(screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true })
     .getByRole("heading", unlocated, { exact: true })).toBeVisible();
