@@ -6,7 +6,7 @@ import type { DrawnStrokes } from "@/lib/takeoff/plan-traces/drawn-strokes";
 import { DRAWN_SURFACE_REFUSALS } from "@/lib/takeoff/plan-traces/drawn-surface";
 import { toPagePoint } from "@/lib/takeoff/plan-traces/geometry";
 import {
-  fillRoomProblem, fillTap, fillValueWords, HAND_FILL_SENTENCES, SAME_ZONE_TOLERANCE_PT, samePlanZone, surfaceHolding, zoneAlreadyMeasured,
+  FILL_TAKE_DELAY_MS, fillRoomProblem, fillTap, fillValueWords, HAND_FILL_SENTENCES, SAME_ZONE_TOLERANCE_PT, samePlanZone, surfaceHolding, zoneAlreadyMeasured,
   zoneBeyondView, type FillTap, type FillZone,
 } from "@/lib/takeoff/plan-traces/hand-fill";
 
@@ -54,6 +54,15 @@ describe("a tap of « Remplir une zone »", () => {
     expect(tapAt(100, 200, { shown, strokes: NO_STROKES })).toEqual({ kind: "take" });
   });
 
+  it("keeps the zone shown under the second click of a double click: taken only once it has been shown half a second", () => {
+    const shown = zoneOf(tapAt(250, 200));
+    expect(tapAt(250, 200, { shown, shownForMs: 0 })).toEqual({ kind: "kept" });
+    expect(tapAt(120, 290, { shown, shownForMs: FILL_TAKE_DELAY_MS - 1 })).toEqual({ kind: "kept" });
+    expect(tapAt(120, 290, { shown, shownForMs: FILL_TAKE_DELAY_MS })).toEqual({ kind: "take" });
+    // Outside the zone shown, a quick tap is a tap as any other: the neighbour room is found.
+    expect(tapAt(550, 200, { shown, shownForMs: 0 }).kind).toBe("found");
+  });
+
   it("finds the other room when it falls elsewhere, in place of the one shown", () => {
     const shown = zoneOf(tapAt(250, 200));
     expect(corners(zoneOf(tapAt(550, 200, { shown })))).toEqual([[400, 100], [700, 100], [700, 300], [400, 300]]);
@@ -80,10 +89,10 @@ describe("a zone already measured for the poste", () => {
   const roomA = { id: "a", points: outline(100, 100, 400, 300) };
 
   it("is a tap inside one of its surfaces, whatever laid it: that tracé, and the engine is not asked", () => {
-    expect(tapAt(250, 200, { surfaces: [roomA], strokes: NO_STROKES })).toEqual({ kind: "measured", trace: roomA });
+    expect(tapAt(250, 200, { surfaces: [roomA], strokes: NO_STROKES })).toEqual({ kind: "measured", trace: roomA, by: "inside" });
     // A surface traced by hand across two rooms holds a tap in either.
     const both = { id: "ab", points: outline(100, 100, 700, 300) };
-    expect(tapAt(550, 200, { surfaces: [both] })).toEqual({ kind: "measured", trace: both });
+    expect(tapAt(550, 200, { surfaces: [both] })).toEqual({ kind: "measured", trace: both, by: "inside" });
   });
 
   it("is the smallest surface when several hold the tap", () => {
@@ -101,7 +110,7 @@ describe("a zone already measured for the poste", () => {
     const inside = { id: "hand", points: outline(101, 101, 399, 299) };
     // The tap is outside the hand-traced outline, inside the room: the zone found is that room.
     expect(surfaceHolding(at(100.5, 200), [inside], PAGE)).toBeNull();
-    expect(tapAt(100.5, 200, { surfaces: [inside] })).toEqual({ kind: "measured", trace: inside });
+    expect(tapAt(100.5, 200, { surfaces: [inside] })).toEqual({ kind: "measured", trace: inside, by: "outline" });
     // Traced 5 pt inside, it is another outline: the room is shown (two surfaces that overlap are not looked for).
     const further = { id: "hand", points: outline(105, 105, 395, 295) };
     expect(tapAt(102, 200, { surfaces: [further] }).kind).toBe("found");

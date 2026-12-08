@@ -29,6 +29,7 @@ import {
   ItemDetailPlanFrame, useItemDetailPlan, type ItemDetailPageFrame, type ItemDetailPlanResolution, type PlanTapListener,
 } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
+import { fillClock } from "@/components/takeoff/hand-measures/useHandFill";
 import type { PlanTracesClient } from "@/lib/takeoff/plan-traces/client";
 import { strokesOf } from "@/lib/takeoff/plan-traces/drawn-selection.test-utils";
 
@@ -180,13 +181,16 @@ describe("« Remplir une zone » in the plan's frame", () => {
     expect(screen.queryByTestId("mesures-main-etiquette")).not.toBeInTheDocument();
     expect(readStrokes).toHaveBeenCalledTimes(1);
     tapTool(INSIDE);
-    expect(screen.getByTestId("mesures-main-annonce")).toHaveTextContent("Cette zone est déjà mesurée pour ce poste.");
+    expect(screen.getByTestId("mesures-main-annonce")).toHaveTextContent("Ce point est dans une surface déjà mesurée pour ce poste.");
     expect(screen.queryByTestId("mesures-main-zone")).not.toBeInTheDocument();
-    // The neighbour room is found by the engine on the frame's strokes and drawn on the sheet; a second press takes it.
+    // The neighbour room is found by the engine on the frame's strokes and drawn on the sheet; a second press, once the
+    // zone could be read (no double click), takes it.
+    const clock = vi.spyOn(fillClock, "now").mockReturnValue(1000);
     tapTool(at(800, 200));
     expect(screen.getByTestId("mesures-main-annonce")).toHaveTextContent(/^Zone sélectionnée · 9,33 m²/);
     expect(screen.getByTestId("mesures-main-zone")).toBeInTheDocument();
     expect(state.commands).toEqual([]);
+    clock.mockReturnValue(2000);
     tapTool(at(800, 200));
     await settle();
     expect(state.commands).toHaveLength(1);

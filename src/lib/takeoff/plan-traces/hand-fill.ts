@@ -11,10 +11,14 @@ import { formatPlanTraceValue, type PlanTraceValue } from "@/lib/takeoff/plan-tr
  *
  * A tap, in this order, in page points:
  * 1. Inside the zone shown: the zone is taken (the second tap of the gesture). A zone is a set of points: a tap is in it
- *    or not, with no tolerance, whatever the pointer; a tap on its outline counts as in.
- * 2. Inside a surface the poste already has on the page: « déjà mesurée », that tracé shown, the engine not asked. Any
- *    surface of the poste counts, whatever laid it (a room traced by hand is measured as much as one filled), the
- *    smallest when several hold the tap. No tolerance either. Another poste's surfaces never count: it may take the zone.
+ *    or not, with no tolerance, whatever the pointer; a tap on its outline counts as in. A tap that comes less than
+ *    FILL_TAKE_DELAY_MS after the zone was shown takes nothing and leaves it shown: it is the second click of a double
+ *    click, made before the zone and its surface could be read, and the preview is the only guard of a room that leaks.
+ * 2. Inside a surface the poste already has on the page: the point is said to be in a surface already measured, that
+ *    tracé shown, the engine not asked. Any surface of the poste counts, whatever laid it (a room traced by hand is
+ *    measured as much as one filled), the smallest when several hold the tap. No tolerance either. The sentence speaks
+ *    of the point, not of the room: a surface traced over a part of a room holds the tap without measuring the room,
+ *    which a tap beside it still finds. Another poste's surfaces never count: it may take the zone.
  * 3. Else the engine is asked, once (synchronous and bounded, about 50 ms at worst: on a tap or a key, never on a hover
  *    nor on a pointer's move). Its refusal is said as it is, and nothing stays selected.
  * 4. A zone found whose outline is one of the poste's surfaces of the page (samePlanZone, within SAME_ZONE_TOLERANCE_PT)
@@ -31,6 +35,7 @@ export const HAND_FILL_SENTENCES = {
   start: "Touchez l’intérieur d’une pièce dessinée, vérifiez la zone montrée et sa surface, puis touchez-la de nouveau pour la prendre.",
   selected: "Touchez la zone de nouveau, ou « Prendre cette zone », pour la prendre ; touchez ailleurs pour une autre zone.",
   alreadyMeasured: "Cette zone est déjà mesurée pour ce poste.",
+  insideMeasured: "Ce point est dans une surface déjà mesurée pour ce poste.",
   beyondView: "Cette zone dépasse la partie visible du plan : dézoomez ou déplacez le plan pour la voir en entier avant de la prendre.",
   valueOnceTaken: "surface lue une fois la zone prise",
   noTraceRoom: "Cette page porte déjà le nombre maximal de tracés : retirez-en avant de prendre cette zone.",
@@ -72,6 +77,12 @@ export type FillZone = { points: PlanTracePoint[]; areaPt2: number };
  * than 1.4 pt), which holds the same floor: taking both would count it twice.
  */
 export const SAME_ZONE_TOLERANCE_PT = 2;
+
+/**
+ * How long a zone is shown before a tap inside it takes it (rule 1). A double click's two presses are at most about
+ * half a second apart on every system; no one reads an outline and a surface, then taps again, in less.
+ */
+export const FILL_TAKE_DELAY_MS = 500;
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
 const boxOf = (points: readonly PlanTracePoint[], size: PlanPageSize): Box => points.reduce((box, point) => ({
@@ -121,8 +132,13 @@ export function zoneAlreadyMeasured(zone: readonly PlanTracePoint[], surfaces: r
 export type FillTap =
   /** The tap is in the zone shown: it is taken. */
   | { kind: "take" }
-  /** The zone under the tap is already one of the poste's surfaces: that tracé is shown, nothing selected. */
-  | { kind: "measured"; trace: FillSurface }
+  /** The tap is in the zone shown, too soon after it was (a double click): the zone stays shown, nothing is taken. */
+  | { kind: "kept" }
+  /**
+   * The tap is `inside` one of the poste's surfaces, or the zone under it has the `outline` of one: that tracé is shown,
+   * nothing selected.
+   */
+  | { kind: "measured"; trace: FillSurface; by: "inside" | "outline" }
   /** A zone to show in place of any other. */
   | { kind: "found"; zone: FillZone }
   /** The engine's refusal, in its own sentence: nothing selected. */
@@ -130,19 +146,21 @@ export type FillTap =
 
 /**
  * What a tap of « Remplir une zone » does (the rules of this module's header): `point` normalised on the page of `size`
- * points, `strokes` the page's printed segments as they were read, `shown` the zone on screen, `surfaces` the poste's
- * surfaces of the page.
+ * points, `strokes` the page's printed segments as they were read, `shown` the zone on screen and `shownForMs` how long
+ * it has been (unsaid: long enough), `surfaces` the poste's surfaces of the page.
  */
 export function fillTap(input: { point: PlanTracePoint; size: PlanPageSize; strokes: DrawnStrokes; shown: FillZone | null;
-  surfaces: readonly FillSurface[]; options?: DrawnSurfaceOptions }): FillTap {
+  shownForMs?: number; surfaces: readonly FillSurface[]; options?: DrawnSurfaceOptions }): FillTap {
   const { point, size, surfaces } = input;
-  if (input.shown && holds(input.shown.points, point, size)) return { kind: "take" };
+  if (input.shown && holds(input.shown.points, point, size)) {
+    return (input.shownForMs ?? Infinity) < FILL_TAKE_DELAY_MS ? { kind: "kept" } : { kind: "take" };
+  }
   const under = surfaceHolding(point, surfaces, size);
-  if (under) return { kind: "measured", trace: under };
+  if (under) return { kind: "measured", trace: under, by: "inside" };
   const found = drawnSurfaceAt(point, size, input.strokes, input.options);
   if (!found.ok) return { kind: "refused", sentence: found.reason };
   const same = zoneAlreadyMeasured(found.shape.points, surfaces, size);
-  return same ? { kind: "measured", trace: same } : { kind: "found", zone: { points: found.shape.points, areaPt2: found.areaPt2 } };
+  return same ? { kind: "measured", trace: same, by: "outline" } : { kind: "found", zone: { points: found.shape.points, areaPt2: found.areaPt2 } };
 }
 
 /**

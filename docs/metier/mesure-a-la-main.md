@@ -15,7 +15,8 @@ On les trouve à trois endroits, chacun nommé en toutes lettres :
 - dans la fenêtre « Poste sélectionné » d'un poste sans quantité retenue, la rangée
   « Obtenir la quantité » offre les deux gestes et les lance ;
 - dans la barre d'outils du plan, l'ensemble « Mesure à la main », à part du zoom :
-  « Tracer », « Suivre un trait », « Mesures » (l'icône seule sur un téléphone) ;
+  « Tracer », « Suivre un trait » ou « Remplir », « Mesures » (l'icône seule sur un
+  téléphone) ;
 - dans le panneau « Mesures à la main », une page encore sans tracé montre les
   mêmes deux gestes.
 
@@ -83,11 +84,16 @@ Mêmes règles, avec ces différences :
   telle quelle, rien n'est sélectionné et l'outil reste allumé. Une page sans
   trait dessiné (un plan scanné), trop chargée ou dont les traits ne se lisent pas
   le dit et renvoie à « Tracer une surface ».
-- « Cette zone est déjà mesurée pour ce poste. » répond, en montrant le tracé, à
-  une tape à l'intérieur d'une surface du poste sur la page, tracée ou remplie
-  (bord compris, sans chercher de zone), et à une zone dont le contour est celui
-  d'une surface du poste à 2 points de page près. Un autre poste peut la prendre.
-  Une tape dans la zone montrée la prend avant toute autre règle.
+- Une tape à l'intérieur d'une surface du poste sur la page, tracée ou remplie
+  (bord compris, sans chercher de zone), répond « Ce point est dans une surface
+  déjà mesurée pour ce poste. » et montre ce tracé : la surface peut ne couvrir
+  qu'une partie de la pièce. Une zone dont le contour est celui d'une surface du
+  poste à 2 points de page près répond « Cette zone est déjà mesurée pour ce
+  poste. ». Un autre poste peut la prendre.
+- Une tape dans la zone montrée la prend avant toute autre règle, sauf dans la
+  demi-seconde qui suit son affichage : le second clic d'un double-clic ne prend
+  pas une zone qui n'a pas pu être lue. « Prendre cette zone » et Entrée la
+  prennent à tout moment.
 - Une zone que la page ne peut plus porter (nombre de tracés ou de points) est
   refusée avant l'envoi, avec la raison.
 - Une surface enregistrée se choisit d'une tape sur son bord, avec la tolérance

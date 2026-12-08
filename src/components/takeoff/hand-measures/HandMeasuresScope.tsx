@@ -427,12 +427,14 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         lastRefusal.current = SAY.stale;
         if (here()) setNotice({ text: SAY.stale, tone: "warning" });
         const next = await read();
-        // A stroke an earlier command already wrote (its answer lost, then laid again): the page read again carries it.
+        // A stroke or a zone an earlier command already wrote (its answer lost, then laid or taken again): the page
+        // read again carries it.
         const added = command.gestures[0];
         const live = next?.pages.find((entry) => entry.page === command.page.page)?.traces ?? [];
-        if (after.kind === "trace" && added?.type === "add" && live.some((trace) => trace.itemId === added.item_id
+        if ((after.kind === "trace" || after.kind === "fill") && added?.type === "add" && live.some((trace) => trace.itemId === added.item_id
           && (trace.id === added.id || samePoints(trace.points, added.points)))) {
-          setDraft((current) => (current.page === command.page.page ? { ...current, points: [] } : current));
+          if (after.kind === "fill") letGoZone(after.points);
+          else setDraft((current) => (current.page === command.page.page ? { ...current, points: [] } : current));
           if (here()) setNotice({ text: SAY.alreadySaved, tone: "neutral" });
           setAnnouncement(SAY.alreadySaved);
         }
@@ -659,14 +661,16 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         // The engine is asked here, on a tap or a key, and nowhere else (hand-fill.ts says in which order).
         const outcome = fillTool.tap(point);
         if (outcome.kind === "take") takeZone();
+        // The second click of a double click: the zone stays shown, as the card and the first tap's words say it.
+        else if (outcome.kind === "kept") return;
         else if (outcome.kind === "found") {
           setNotice(null);
           setSelectedId(null);
           setAnnouncement(`${uiText("Zone sélectionnée")} · ${uiText(fillValueWords(valueOf(outcome.zone.points, "surface")))}. ${uiText(FILL.selected)}`);
         } else {
-          // A refusal in the engine's own sentence, or a zone the poste already has, its tracé shown: nothing selected.
-          const said = outcome.kind === "measured" ? FILL.alreadyMeasured : outcome.sentence;
-          if (outcome.kind === "measured") setSelectedId(outcome.trace.id);
+          // A refusal in the engine's own sentence, nothing shown; or a surface the poste already has, that tracé shown.
+          const said = outcome.kind === "refused" ? outcome.sentence : outcome.by === "inside" ? FILL.insideMeasured : FILL.alreadyMeasured;
+          setSelectedId(outcome.kind === "measured" ? outcome.trace.id : null);
           setNotice({ text: said, tone: "warning" });
           setAnnouncement(said);
         }

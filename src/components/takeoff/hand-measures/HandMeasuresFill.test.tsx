@@ -24,11 +24,13 @@ import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { strokesOf, type Pt } from "@/lib/takeoff/plan-traces/drawn-selection.test-utils";
 import type { DrawnStrokes, DrawnStrokesReading } from "@/lib/takeoff/plan-traces/drawn-strokes";
 import { DRAWN_SURFACE_REFUSALS, drawnSurfaceAt } from "@/lib/takeoff/plan-traces/drawn-surface";
+import { FILL_TAKE_DELAY_MS } from "@/lib/takeoff/plan-traces/hand-fill";
 
 import {
   ITEM, OTHER_ITEM, SIZE, at, card, double, frame, mount, openPanel, page, pointerEvent, setUpHandMeasuresTests, surfaceTarget, tap,
   target as lengthTarget, trace,
 } from "./HandMeasures.test-utils";
+import { fillClock } from "./useHandFill";
 
 setUpHandMeasuresTests();
 beforeEach(() => vi.mocked(drawnSurfaceAt).mockClear());
@@ -157,6 +159,35 @@ describe("filling a zone", () => {
     expect(state.commands[1].gestures).toEqual([{ type: "remove", id: added.id }]);
     await waitFor(() => expect(announced()).toHaveTextContent("Zone retirée."));
     expect(screen.queryAllByTestId("mesures-main-trace")).toHaveLength(0);
+  });
+
+  it("does not take the zone under the second click of a double click: it stays shown, and is taken once it could be read", async () => {
+    const { state } = await startFill();
+    const clock = vi.mocked(fillClock.now);
+    clock.mockReturnValue(10_000);
+    tap(150, 350);
+    // The room leaks through its door: what the member must read before taking it.
+    expect(card()).toHaveTextContent(/^Zone sélectionnée · 14,00 m²/);
+    tap(150, 350);
+    clock.mockReturnValue(10_000 + FILL_TAKE_DELAY_MS - 1);
+    tap(300, 400);
+    expect(zones()).toHaveLength(1);
+    expect(card()).toHaveTextContent(/^Zone sélectionnée · 14,00 m²/);
+    expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
+    expect(vi.mocked(drawnSurfaceAt)).toHaveBeenCalledTimes(1);
+    expect(state.commands).toEqual([]);
+    // Half a second after it was shown, a tap inside takes it.
+    clock.mockReturnValue(10_000 + FILL_TAKE_DELAY_MS);
+    tap(150, 350);
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    await waitFor(() => expect(notice()).toHaveTextContent("Zone ajoutée · 14,00 m²"));
+    // A quick tap elsewhere is a tap as any other; « Prendre cette zone » and Enter are the member's word at any time.
+    clock.mockReturnValue(20_000);
+    tap(600, 150);
+    tap(800, 200);
+    expect(card()).toHaveTextContent(/^Zone sélectionnée · 9,33 m²/);
+    fireEvent.keyDown(surface(), { key: "Enter" });
+    await waitFor(() => expect(state.commands).toHaveLength(2));
   });
 
   it("shows the other zone in its place when the tap falls elsewhere, and takes it by « Prendre cette zone »", async () => {
@@ -348,12 +379,16 @@ describe("a zone already measured for the poste", () => {
     const { state } = await startFill({}, double({ pages: [page({ traces: [hand] })] }));
     await openPanel();
     tap(600, 150);
-    expect(notice()).toHaveTextContent(/^Cette zone est déjà mesurée pour ce poste\./);
-    expect(announced()).toHaveTextContent("Cette zone est déjà mesurée pour ce poste.");
+    expect(notice()).toHaveTextContent(/^Ce point est dans une surface déjà mesurée pour ce poste\./);
+    expect(announced()).toHaveTextContent("Ce point est dans une surface déjà mesurée pour ce poste.");
     expect(screen.getByTestId("mesures-main-trace")).toHaveAttribute("aria-current", "true");
     expect(zones()).toHaveLength(0);
-    // Known without the engine; the neighbour room is still to take.
+    // Known without the engine; a refusal of the engine then leaves nothing shown, that tracé neither.
     expect(vi.mocked(drawnSurfaceAt)).not.toHaveBeenCalled();
+    tap(950, 450);
+    expect(notice()).toHaveTextContent(DRAWN_SURFACE_REFUSALS.noZone);
+    expect(screen.getByTestId("mesures-main-trace")).not.toHaveAttribute("aria-current");
+    // The neighbour room is still to take.
     tap(800, 200);
     expect(card()).toHaveTextContent(/^Zone sélectionnée · 9,33 m²/);
     expect(screen.getByTestId("mesures-main-trace")).not.toHaveAttribute("aria-current");
@@ -367,7 +402,7 @@ describe("a zone already measured for the poste", () => {
     await waitFor(() => expect(notice()).toHaveTextContent("Zone ajoutée · 6,22 m²"));
     await openPanel();
     tap(550, 120);
-    await waitFor(() => expect(notice()).toHaveTextContent("Cette zone est déjà mesurée pour ce poste."));
+    await waitFor(() => expect(notice()).toHaveTextContent("Ce point est dans une surface déjà mesurée pour ce poste."));
     expect(screen.getByTestId("mesures-main-trace")).toHaveAttribute("aria-current", "true");
     expect(state.commands).toHaveLength(1);
     expect(screen.getByRole("region", { name: "Total du poste sur ce plan" })).toHaveTextContent("6,22m²1 tracé compté");
@@ -579,6 +614,60 @@ describe("a command that does not go through", () => {
     expect(zones()).toHaveLength(0);
   });
 
+  it("sends the very same command by « Réessayer » of the notice after a lost answer", async () => {
+    const { state, client, apply } = double({ pages: [page()] });
+    state.answer = async () => {
+      throw lost();
+    };
+    mount(client, { target: surfaceTarget, frame: floorFrame() });
+    fireEvent.click(await screen.findByRole("button", { name: "Remplir une zone" }));
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez l’intérieur d’une pièce dessinée"));
+    tap(600, 150);
+    tap(600, 150);
+    await waitFor(() => expect(notice()).toHaveTextContent("Le tracé n’a pas pu être enregistré"));
+    state.answer = apply;
+    fireEvent.click(within(notice()).getByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(state.commands).toHaveLength(2));
+    expect(state.commands[1]).toEqual(state.commands[0]);
+    await waitFor(() => expect(notice()).toHaveTextContent("Zone ajoutée · 6,22 m²"));
+    expect(state.pages[0].traces).toHaveLength(1);
+    expect(zones()).toHaveLength(0);
+  });
+
+  it("never counts a room twice when its zone, written under a lost answer, is let go then taken anew: the page read again carries it", async () => {
+    const { state, client, apply } = double({ pages: [page()] });
+    // The server applies the command; its answer is lost.
+    state.answer = async (command) => {
+      await apply(command);
+      throw lost();
+    };
+    mount(client, { target: surfaceTarget, frame: floorFrame() });
+    fireEvent.click(await screen.findByRole("button", { name: "Remplir une zone" }));
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez l’intérieur d’une pièce dessinée"));
+    tap(600, 150);
+    tap(600, 150);
+    await waitFor(() => expect(notice()).toHaveTextContent("Le tracé n’a pas pu être enregistré"));
+    // Escape lets the zone go, and the command held with it: the next take is a new command, of the revision seen before.
+    fireEvent.keyDown(surface(), { key: "Escape" });
+    expect(zones()).toHaveLength(0);
+    state.answer = null;
+    tap(600, 150);
+    expect(card()).toHaveTextContent(/^Zone sélectionnée · 6,22 m²/);
+    tap(600, 150);
+    await waitFor(() => expect(state.commands).toHaveLength(2));
+    expect(state.commands[1].intent_key).not.toBe(state.commands[0].intent_key);
+    // The server refuses it as stale; the page read again carries the room: said, the zone let go, nothing added.
+    await waitFor(() => expect(notice()).toHaveTextContent("Ce tracé était déjà enregistré : il n’est pas posé une seconde fois."));
+    expect(zones()).toHaveLength(0);
+    expect(state.pages[0].traces).toHaveLength(1);
+    // And the room, tapped again, is measured.
+    tap(600, 150);
+    expect(notice()).toHaveTextContent("Ce point est dans une surface déjà mesurée pour ce poste.");
+    expect(state.commands).toHaveLength(2);
+    await openPanel();
+    expect(screen.getByRole("region", { name: "Total du poste sur ce plan" })).toHaveTextContent("6,22m²1 tracé compté");
+  });
+
   it("keeps the zone on a stale page and under a refusal, each said; taken again, it goes through", async () => {
     const { state, client, apply } = double({ pages: [page()] });
     state.answer = async () => ({ outcome: "stale", revision: 2 });
@@ -644,7 +733,7 @@ describe("a command that does not go through", () => {
     fireEvent.click(fillButton());
     await waitFor(() => expect(card()).toHaveTextContent("Touchez l’intérieur d’une pièce dessinée"));
     tap(600, 150);
-    expect(notice()).toHaveTextContent("Cette zone est déjà mesurée pour ce poste.");
+    expect(notice()).toHaveTextContent("Ce point est dans une surface déjà mesurée pour ce poste.");
   });
 });
 

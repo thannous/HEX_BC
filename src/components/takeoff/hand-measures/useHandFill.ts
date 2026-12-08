@@ -17,6 +17,9 @@ import { HAND_MEASURE_SENTENCES as SAY } from "@/lib/takeoff/plan-traces/hand-me
  * 50 ms on a dense page, two to three times more on a tablet.
  */
 
+/** The clock a zone's age is read on (hand-fill.ts, FILL_TAKE_DELAY_MS): an object, for a test to set the time. */
+export const fillClock = { now: () => performance.now() };
+
 /** Two outlines alike within the rounding of a command (9 decimals): the zone a command wrote is found in what is shown. */
 const sameOutline = (left: readonly PlanTracePoint[], right: readonly PlanTracePoint[]) => left.length === right.length
   && left.every((point, index) => Math.abs(point.x - right[index]!.x) < 1e-9 && Math.abs(point.y - right[index]!.y) < 1e-9);
@@ -32,18 +35,23 @@ export function useHandFill({ strokes, size, page, active, surfaces }: {
 }) {
   // A zone belongs to its tool, its page and the strokes it was found on: kept with them and read through them, so a
   // zone of another page or of strokes read anew is never shown, and none outlives its tool.
-  const [held, setHeld] = useState<{ strokes: DrawnStrokes | null; page: number; zone: FillZone | null }>({ strokes: null, page, zone: null });
+  // `since`: when the zone was shown, for a double click not to take it unread.
+  const [held, setHeld] = useState<{ strokes: DrawnStrokes | null; page: number; zone: FillZone | null; since: number }>(
+    { strokes: null, page, zone: null, since: 0 });
   if (!active && held.zone) setHeld({ ...held, zone: null });
   const shown = active && held.strokes === strokes && held.page === page ? held.zone : null;
 
   /** A tap of the tool at a point of the page (normalised): what it does, the zone shown changed with it. */
   const tap = useCallback((point: PlanTracePoint): FillTap => {
     if (!strokes || !size) return { kind: "refused", sentence: SAY.readingStrokes };
-    const outcome = fillTap({ point, size, strokes, shown, surfaces });
+    const now = fillClock.now();
+    const outcome = fillTap({ point, size, strokes, shown, shownForMs: now - held.since, surfaces });
     // A zone found takes the place of any other; a refusal or a zone already measured leaves nothing selected.
-    if (outcome.kind !== "take") setHeld({ strokes, page, zone: outcome.kind === "found" ? outcome.zone : null });
+    if (outcome.kind !== "take" && outcome.kind !== "kept") {
+      setHeld({ strokes, page, zone: outcome.kind === "found" ? outcome.zone : null, since: now });
+    }
     return outcome;
-  }, [page, shown, size, strokes, surfaces]);
+  }, [held.since, page, shown, size, strokes, surfaces]);
 
   const clear = useCallback(() => setHeld((current) => (current.zone ? { ...current, zone: null } : current)), []);
 

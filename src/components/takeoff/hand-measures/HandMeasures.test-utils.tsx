@@ -8,6 +8,7 @@ import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasur
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
 import { HandMeasuresScope, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import { HandMeasuresStrokeCard, HandMeasuresToolbarTools } from "@/components/takeoff/hand-measures/HandMeasuresTools";
+import { fillClock } from "@/components/takeoff/hand-measures/useHandFill";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { WorkspaceToolbar } from "@/components/workspace";
 import { countPageGeometry } from "@/lib/takeoff/count-marks-view";
@@ -188,6 +189,10 @@ export async function openPanel() {
 export function setUpHandMeasuresTests() {
   beforeEach(() => {
     resetPlanPenSession();
+    // A second passes between two readings of the zone's clock: a second tap is never a double click's, unless a test
+    // sets the time itself.
+    let time = 0;
+    vi.spyOn(fillClock, "now").mockImplementation(() => (time += 1000));
     let n = 0;
     vi.spyOn(crypto, "randomUUID").mockImplementation(() => `e1000000-0000-4000-8000-${String(++n).padStart(12, "0")}` as `${string}-${string}-${string}-${string}-${string}`);
     // The surface is the sheet: 1000 × 500 pixels at the origin.

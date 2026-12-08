@@ -92,6 +92,31 @@ async function tapSheet(ui: NativeUi, x: number, y: number) {
   await ui.mouse.up();
 }
 
+/**
+ * A mouse's double click at a point of the sheet (PDF points, y up), its two presses 60 ms apart whatever the runner's
+ * pace: made in the page, as onSheet's, where only their trust differs from a mouse's.
+ */
+async function doubleClickSheet(ui: NativeUi, x: number, y: number) {
+  const box = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
+  if (!box) throw new Error("Le plan n’est pas affiché.");
+  const at = { x: box.x + (x / SHEET.width) * box.width, y: box.y + (1 - y / SHEET.height) * box.height };
+  await ui.browser.evaluate(async (point) => {
+    const press = () => {
+      for (const [type, buttons] of [["pointerdown", 1], ["pointerup", 0]] as const) {
+        const target = document.elementFromPoint(point.x, point.y);
+        if (!target) throw new Error("Rien sous ce point.");
+        target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: "mouse",
+          isPrimary: true, button: 0, buttons, clientX: point.x, clientY: point.y }));
+      }
+    };
+    press();
+    // eslint-disable-next-line mergeone/no-fixed-delay -- the delay is the subject: the time between a double click's two presses
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    press();
+    return true;
+  }, at);
+}
+
 type SheetPointer = { type: "pointerdown" | "pointermove" | "pointerup"; x: number; y: number; pointerType: "pen" | "touch";
   pointerId: number; buttons: number; width?: number };
 
@@ -636,21 +661,26 @@ describe("Mesure à la main d’un poste en surface", () => {
       await expect(zone).toHaveCount(0);
       await expect(fill).toHaveAttribute("aria-pressed", "true");
 
-      // A tap inside the room: its zone on the plan and its 12 m² on the card, nothing saved.
+      // A double click inside the room: its zone on the plan and its 12 m² on the card, nothing saved. The second click
+      // came before the zone could be read: it takes nothing, and the zone is still shown half a second later.
       const inside = { x: ROOM.x0 + 50, y: ROOM.y0 + 40 };
-      await tapSheet(ui, inside.x, inside.y);
+      await doubleClickSheet(ui, inside.x, inside.y);
       await expect(card).toContainText(/Zone sélectionnée · 1[12],\d\d m²/);
+      const said = await ui.browser.evaluate(() => document.querySelector("[data-testid='mesures-main-consigne']")?.textContent ?? "");
+      const shownSurface = /Zone sélectionnée · (\d+,\d\d) m²/.exec(said)![1];
+      await ui.browser.evaluate(() => new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 600)));
       await expect(zone).toHaveCount(1);
       await expect(notice).toHaveCount(0);
       await expect(rows).toHaveCount(0);
       const found = await app.screenshot("mesure-main-zone-trouvee");
-      // A second tap elsewhere in the zone takes it: the surface added is said, with « Annuler ».
+      // A second tap elsewhere in the zone takes it: the surface added is the one that was shown, said with « Annuler ».
       await tapSheet(ui, ROOM.x1 - 60, ROOM.y1 - 50);
-      await expect(notice).toContainText(/Zone ajoutée · 1[12],\d\d m²/);
+      await expect(notice).toContainText(`Zone ajoutée · ${shownSurface} m²`);
       await expect(notice.getByRole("button", "Annuler", exact)).toBeVisible();
       await expect(zone).toHaveCount(0);
       await expect(rows).toHaveCount(1);
-      await expect(rows).toContainText(/1[12],\d\d m².*zone remplie/);
+      await expect(rows).toContainText(`${shownSurface} m²`);
+      await expect(rows).toContainText("zone remplie");
 
       // With the tool on, a press inside the saved room, on the label of its value too, lands on the tool's surface,
       // by the browser's own hit-testing; the tap is answered: the room is measured, and nothing is added.
@@ -658,7 +688,7 @@ describe("Mesure à la main d’un poste en surface", () => {
       expect(await pressedAt(ui, centre.x, centre.y)).toBe("calque des mesures");
       expect(await pressedAt(ui, inside.x, inside.y)).toBe("calque des mesures");
       await tapSheet(ui, centre.x, centre.y);
-      await expect(notice).toContainText("Cette zone est déjà mesurée pour ce poste.");
+      await expect(notice).toContainText("Ce point est dans une surface déjà mesurée pour ce poste.");
       await expect(zone).toHaveCount(0);
       await expect(rows).toHaveCount(1);
       const measured = await app.screenshot("mesure-main-zone-deja-mesuree");
@@ -692,10 +722,11 @@ describe("Mesure à la main d’un poste en surface", () => {
       await fill.click();
       await expect(fill).toHaveAttribute("aria-pressed", "false");
 
-      // The total of the poste on the plan is the room taken.
+      // The total of the poste on the plan is the room taken: the very figure read on the card before it was.
       const retainLabel = await ui.browser.evaluate(() => [...document.querySelectorAll("[data-testid='mesures-main-retenir'] button")]
         .map((button) => button.textContent ?? "").find((text) => text.startsWith("Retenir")) ?? "");
       const total = /Retenir (\d+,\d\d) m2/.exec(retainLabel)![1];
+      expect(total).toBe(shownSurface);
       expect(figure(total)).toBeGreaterThan(11.5);
       expect(figure(total)).toBeLessThan(12.5);
 
