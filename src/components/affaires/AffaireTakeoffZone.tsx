@@ -169,7 +169,13 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     && model?.gesture?.kind === "resume" ? model.gesture : null;
   const dialogMode: LaunchMetreDialogMode | null = !options ? null : options.mode === "version" ? { kind: "version" }
     : options.mode === "request" ? { kind: "request", predecessorJobId: options.predecessorJobId, planDispatch: shown?.planDispatch }
-    : { kind: "save_only", reason: keyRecovery && model?.message ? takeoffReason(model.message) : options.reason };
+    : { kind: "save_only", reason: keyRecovery && model?.message ? takeoffReason(model.message) : options.reason,
+      // Launched and not started yet (no analysis runs): the page names it and says why it waits, from the request.
+      ...(shown?.request && shown.request.state !== "admitted" && !shown.unrequestedRunning && { waiting: {
+        label: "Déjà lancé", itemList: shown.request.reason === "ITEM_LIST_TO_PREPARE",
+        // The key's recovery already says the request's reason as the options' own: it is not said twice.
+        reason: model?.message && !keyRecovery ? takeoffReason(model.message) : null,
+      } }) };
   function gestureChanged(result: TakeoffLaunchGestureResult | null, viaKey: boolean) {
     if (!result) { void mutate(); return; }
     // Taken on, said as such only once it started (checked or admitted); otherwise it waits or did not start, its reason

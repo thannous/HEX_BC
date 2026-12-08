@@ -1,12 +1,14 @@
 "use client";
 
 import { CHATGPT_REASONING_EFFORT_LABELS } from "@/lib/ai/chatgpt-model-preferences";
-import { TakeoffActionError } from "@/lib/takeoff/action-result";
+import { TakeoffActionError, unwrapTakeoffActionResult } from "@/lib/takeoff/action-result";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
 import Link from "next/link";
+import useSWR from "swr";
 
 import { readAffaireBriefChoices } from "@/app/dashboard/affaires/_actions/intake";
+import { readPreparationItemListAction } from "@/app/dashboard/affaires/_actions/takeoff-dossier-item-list";
 import { useOptionalUserContext } from "@/lib/auth/user-context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -25,7 +27,8 @@ import { describeTakeoffRequestUnitState } from "@/lib/takeoff/request-activity"
 import type { TakeoffPaymentChoice } from "@/lib/takeoff/payment-choice";
 import { TakeoffPaymentFields } from "./TakeoffPaymentFields";
 import { TakeoffReasonText } from "./TakeoffReasonText";
-import { describeTakeoffPageLaunch, TakeoffPreparationPage, type TakeoffAssistancePlace, type TakeoffPageMissing } from "./TakeoffPreparationPage";
+import { describeTakeoffPageLaunch, TakeoffPreparationPage, type TakeoffAssistancePlace, type TakeoffPageMissing,
+  type TakeoffPreparationPageProps } from "./TakeoffPreparationPage";
 import { useTakeoffPaymentSettings } from "./useTakeoffPaymentSettings";
 
 const STEPS = ["Mes documents", "Ce que je veux mesurer", "Points à préciser", "Vérifier et lancer"];
@@ -72,6 +75,13 @@ export type TakeoffPreparationPanelProps = {
   analysisOnly?: boolean;
   /** The estimate version the results go to, said beside the page's launch button. */
   destinationSummary?: string | null;
+  /**
+   * The page's launch is a launch request (the brief's, or a request from the options): where the owner activated the
+   * measuring order, it reads a list of items, chosen in « Postes à mesurer » before the launch.
+   */
+  itemListOrder?: boolean;
+  /** A métré already launched waits (`launchDisabled`): the state the last step names, and why it has not started. */
+  launchWaiting?: TakeoffPreparationPageProps["launch"]["waiting"];
 } & (
   | { onLaunch: (revision: number, planFileCount: number, planIds?: string[], paymentChoice?: TakeoffPaymentChoice) => Promise<void>; briefConfirmation?: never }
   | { briefConfirmation: BriefConfirmation; onLaunch?: never }
@@ -82,7 +92,7 @@ export function TakeoffPreparationPanel(props: TakeoffPreparationPanelProps) {
   return <TakeoffPreparationPanelContent key={`${user?.tenantId ?? "unknown"}:${user?.profile?.id ?? "unknown"}:${props.projectId}`} {...props} />;
 }
 
-function TakeoffPreparationPanelContent({ projectId, asPage = false, destinationSummary = null, planSetId, estimateVersionId, documentControls, destinationControls, onLaunch, briefConfirmation, onBusyChange, onRegisterSave, planChoice, relaunchPlans, onRefreshRelaunchPlans, paymentSettingsStale, explicitPaymentRequired, onReloadPaymentSettings, onPaymentSettingsChange, launchDisabled = false, launchNotice = null, launchRecovery, analysisOnly = false, disabled = false }: TakeoffPreparationPanelProps) {
+function TakeoffPreparationPanelContent({ projectId, asPage = false, destinationSummary = null, itemListOrder = false, launchWaiting = null, planSetId, estimateVersionId, documentControls, destinationControls, onLaunch, briefConfirmation, onBusyChange, onRegisterSave, planChoice, relaunchPlans, onRefreshRelaunchPlans, paymentSettingsStale, explicitPaymentRequired, onReloadPaymentSettings, onPaymentSettingsChange, launchDisabled = false, launchNotice = null, launchRecovery, analysisOnly = false, disabled = false }: TakeoffPreparationPanelProps) {
   const stepsId = useId();
   const { record, support, draft, updateDraft, saveState, error, save, saveOptions, renew, reload, confirm, adopt, addProfile } = useTakeoffPreparation(projectId, planSetId);
   const [planChoices, setPlanChoices] = useState<Record<string, boolean>>({});
@@ -178,6 +188,16 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
     return offeredBriefPlans?.filter(({ id }) => active.has(id)).map(({ id, version }) => ({ id, version })) ?? [];
   }, [offeredBriefPlans, launchSources]);
   const briefPlanCountInvalid = Boolean(briefConfirmation && (!briefPlans.length || briefPlans.length > 20));
+  // The plans the launch reads, as the seal compares them with a list approved from the plans (item-list-server.ts).
+  const launchPlans = useMemo(() => JSON.stringify(launchSources?.filter((source) => source.active && source.kind === "plan")
+    .map(({ document_id, plan_set_id, content_hash, pages }) => ({ document_id, plan_set_id: plan_set_id ?? null, content_hash, pages })) ?? []),
+  [launchSources]);
+  // Read again whenever a list is applied or accepted from the page (useRefreshItemList: its key's third entry is the affaire).
+  const { data: itemList } = useSWR(asPage && itemListOrder && launchSources ? ["preparation-item-list", planSetId ?? "", projectId, launchPlans] : null,
+    async ([, , project, plans]) => unwrapTakeoffActionResult(await readPreparationItemListAction(project, JSON.parse(plans))),
+    { revalidateOnFocus: false, keepPreviousData: true, shouldRetryOnError: false });
+  // A list that the launch would not find holds it; a list that could not be read holds nothing (the server still checks).
+  const itemListMissing = itemList?.ready === false;
   const readiness = useMemo(() => effective && launchSources
     ? evaluateTakeoffPreparation({ ...effective, sources: launchSources }, { requireExplicitConfirmations: true })
     : null, [effective, launchSources]);
@@ -186,7 +206,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
     && Boolean(estimateVersionId) && effective.destination.estimate_version_id !== estimateVersionId;
   const canLaunch = Boolean(readiness?.can_launch && !needsAnalysisDestination && !needsTargetDestination
     && previousTargetVersion === estimateVersionId && !locked && !launchDisabled && !emptyChoice && !briefPlanCountInvalid
-    && saveState !== "error" && !stale && paymentReady);
+    && saveState !== "error" && !stale && paymentReady && !itemListMissing);
   const blockerSteps = new Set<number>(readiness?.blockers.map(({ path }) => {
     const field = path.split(".")[0];
     if (field === "sources") return 0;
@@ -420,6 +440,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
       ...(briefPlanCountInvalid ? [{ key: "brief-plans", target: "plans" as const, message: briefPlans.length ? "Choisissez au maximum 20 plans." : "Retenez au moins un plan disponible." }] : []),
       ...(needsAnalysisDestination ? [{ key: "analysis-destination", target: "destination" as const, message: "Cette préparation visait une version de devis : choisissez « Analyser sans devis »." }] : []),
       ...(needsTargetDestination ? [{ key: "target-destination", target: "destination" as const, message: "Associez la destination du métré à la version cible sélectionnée." }] : []),
+      ...(itemListMissing ? [{ key: "postes", target: "postes" as const, message: "Choisissez les postes à mesurer." }] : []),
     ];
     const payer = !launchDisabled && (briefConfirmation ? briefPayer : <p>{keyPayment ? "Avec votre clé API OpenAI" : "Avec votre forfait ChatGPT"}</p>);
     const recovery = launchDisabled ? launchRecovery : null;
@@ -438,6 +459,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
       planChoice={choosePlans ? { relaunch: isRelaunch, planIds: availablePlans.map((plan) => plan.document_id), chosen, describe: describeRelaunchPlan,
         unavailable: (id) => Boolean(relaunchPlans && !relaunchPlans.currentIds.includes(id)), onChoose: choosePlan } : undefined}
       blockers={readiness?.blockers ?? []} extraMissing={extraMissing} launchDisabled={launchDisabled} refusals={refusals}
+      itemList={itemList} itemListExpected={itemListOrder} planSetId={planSetId}
       aiAttention={!paymentAtLaunch && Boolean(paymentShown && (stale || payment.error || paymentQuote?.error))}
       plansNotices={<>{relaunchWithoutCopy}{changedSources}{legacyNotice}</>}
       assistance={assistance} profiles={profiles} triage={triage(true)}
@@ -459,6 +481,7 @@ function TakeoffPreparationPanelContent({ projectId, asPage = false, destination
         // A held launch's notice is said above the steps, from every step; the others stay beside the button.
         notices: <>{pagesNotice}{launchDisabled ? selectionNotice && <p role="status" className="text-sm text-muted-foreground">{selectionNotice}</p> : statusNotices}{reservations}</>,
         held: launchDisabled ? launchNotice : null,
+        waiting: launchWaiting,
         errors: errorNotice,
       }} />;
   }

@@ -15,7 +15,10 @@ import { OneLine } from "@/components/ui/one-line";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { StackedBar } from "@/components/ui/stacked-bar";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
-import { takeoffAnalysisSettingsSchema, type TakeoffAnalysisReview, type TakeoffAnalysisSettings } from "@/lib/takeoff/analysis-settings-contract";
+import {
+  takeoffAnalysisSettingsSchema, takeoffPreparationStepHref, type TakeoffAnalysisPreparation, type TakeoffAnalysisReview,
+  type TakeoffAnalysisSettings, type TakeoffPreparationStep,
+} from "@/lib/takeoff/analysis-settings-contract";
 import { analysisPointReturnQuery, atelierAnalysisPointHref, takeoffAnalysisSelectionKey,
   TAKEOFF_ANALYSIS_PARAM, TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/takeoff/atelier-proof";
 import { callTakeoffApi, TAKEOFF_READ_REQUEST_TIMEOUT_MS } from "@/lib/takeoff/client-http";
@@ -446,11 +449,40 @@ function ReadingCard({ projectId, viewerKey, analysis, selection, canManageTempl
   );
 }
 
+/** The rows of a reading launched but not started, each with the step of the preparation that holds its value. */
+const PREPARED_ROWS: ReadonlyArray<{ key: Exclude<keyof TakeoffAnalysisPreparation, "waiting">; term: string;
+  step: TakeoffPreparationStep; action: string }> = [
+  { key: "plans", term: "Plans retenus", step: "plans", action: "Choisir les plans" },
+  { key: "measures", term: "Mesures", step: "quantities", action: "Choisir les mesures" },
+  { key: "method", term: "Méthode", step: "quantities", action: "Choisir la méthode" },
+  { key: "scope", term: "Périmètre", step: "quantities", action: "Préciser le périmètre" },
+  { key: "items", term: "Postes", step: "postes", action: "Choisir les postes" },
+  { key: "points", term: "Points", step: "questions", action: "Répondre aux points" },
+];
+
+/** What the preparation of a reading not started says: a value missing leads to the step of the preparation that holds it. */
+function preparedFacts(projectId: string, prepared: TakeoffAnalysisPreparation) {
+  // A row the reading has no use for is absent (no list read by a free extraction), never « À choisir ».
+  return PREPARED_ROWS.filter(({ key }) => prepared[key] !== undefined).map(({ key, term, step, action }) => {
+    const value = prepared[key];
+    return { term, mono: false, value: value ?? (
+      <>
+        <span className="block">À choisir</span>
+        <Link className="journey-text-action pointer-coarse:min-h-11 [&>svg]:size-3.5" href={takeoffPreparationStepHref(projectId, step)}
+          prefetch={false}>
+          {action} <ArrowRight aria-hidden="true" />
+        </Link>
+      </>
+    ) };
+  });
+}
+
 function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, reviewLeads, settings, query, pilotage, error, reread }: {
   projectId: string; viewerKey: string; analysis: TakeoffReading; canManageTemplate: boolean; reviewLeads: boolean;
   query: string; pilotage: boolean;
   settings: TakeoffAnalysisSettings | undefined; error: unknown; reread: () => void;
 }) {
+  const prepared = settings?.preparation;
   const source = settings?.list?.source;
   const listSummary = source?.kind === "template" ? `${source.title} v${source.version}`
     : source?.kind === "dpgf" ? "DPGF du dossier" : null;
@@ -462,8 +494,13 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
   return (
     <>
       {pilotage ? <PlanReviewNavigation projectId={projectId} viewerKey={viewerKey} analysis={analysis} settings={settings}
-        query={query} leads={reviewLeads} /> : <ReviewProgress analysis={analysis} review={settings?.review ?? null} />}
-      <DefinitionList className="takeoff-reading-facts" items={[
+        query={query} leads={reviewLeads} /> : prepared ? (
+        // Not started: why it waits, where the reading's progress will be.
+        <div className="takeoff-reading-figure">
+          <p className="takeoff-reading-legend" role="status">{prepared.waiting ?? "La lecture n’a pas encore démarré."}</p>
+        </div>
+      ) : <ReviewProgress analysis={analysis} review={settings?.review ?? null} />}
+      <DefinitionList className="takeoff-reading-facts" items={prepared ? preparedFacts(projectId, prepared) : [
         // The two facts that gain a link once read hold that line's height before it: the card does not move.
         { term: "Méthode", mono: false, value: (
           <span className="block min-h-7">

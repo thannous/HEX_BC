@@ -767,10 +767,14 @@ async function inheritedDossierApproval(service: Client, scope: PosteListScope, 
   return source?.kind === "dossier" ? source : null;
 }
 
-/** The list sealed at admission. A plan-derived list covers the approved plan pages and file versions. */
+/**
+ * The list sealed at admission. A plan-derived list covers the approved plan pages and file versions. `readOnly`: only
+ * says whether a launch would find one (the preparation's « Postes à mesurer »): a first list a usable DPGF would give
+ * is not recorded, it answers `fromDpgf` instead.
+ */
 export async function resolveSealableItemList(service: Client, input: {
   tenantId: string; projectId: string; payerId: string; plans: readonly TakeoffPreparationSource[];
-  limitToApprovedPlans?: boolean;
+  limitToApprovedPlans?: boolean; readOnly?: boolean;
 }) {
   const scope = { tenantId: input.tenantId, projectId: input.projectId };
   const blocked = { blocked: "ITEM_LIST_TO_PREPARE" as const, order: null };
@@ -779,6 +783,7 @@ export async function resolveSealableItemList(service: Client, input: {
   if (!stored) {
     const sources = await resolveItemListSources(scope, service);
     if (sources.kind !== "dpgf" || !hasUsableDpgf(sources)) return blocked;
+    if (input.readOnly) return { fromDpgf: true as const, order: null };
     const first = proposeItemListRevision({ scope, current: null, sourceDrafts: sources.drafts });
     stored = await recordFirstList(service, scope, { actor: input.payerId,
       intentKey: derivedIntent(input.projectId, "sealed-initial"), sources: sourcesSummary(sources), revision: first.candidate });
@@ -814,4 +819,12 @@ export async function resolveSealableItemList(service: Client, input: {
     items: stored.revision.items,
     ...(input.limitToApprovedPlans && approvedPlanIds && { approvedPlanIds }),
   };
+}
+
+/** Whether a launch of these plans would find a list to seal, by the very rule of the seal, without recording anything. */
+export async function isItemListSealable(service: Client, input: {
+  tenantId: string; projectId: string; payerId: string; plans: readonly TakeoffPreparationSource[];
+}) {
+  const sealed = await resolveSealableItemList(service, { ...input, readOnly: true });
+  return sealed.order !== null || "fromDpgf" in sealed;
 }

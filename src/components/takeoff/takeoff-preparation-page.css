@@ -103,8 +103,42 @@
 /* « Assistance au cadrage », last in the column: the consigne, its proposals, then what the reader will not receive. */
 .takeoff-prep-assist { display: grid; gap: var(--space-4); min-width: 0; padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
 
+/* « Postes à mesurer »: three ways to set the list, one 44px row each, a filet apart; a way's form opens across the row. */
+.takeoff-prep-items { display: grid; gap: var(--space-4); min-width: 0; }
+.takeoff-prep-ways { border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); }
+.takeoff-prep-ways > * + * { border-top: 1px solid var(--border-subtle); }
+.takeoff-prep-way { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4);
+  min-height: 44px; padding: var(--space-2) var(--space-4); font-size: var(--font-size-sm); }
+.takeoff-prep-way-text { display: flex; flex: 1 1 18rem; flex-direction: column; min-width: 0; }
+.takeoff-prep-way-form { flex-basis: 100%; min-width: 0; padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); }
+
+/* The points to clarify: the answer across the item, then who decided and the decision on one row that wraps. */
+.takeoff-prep-point { display: grid; gap: var(--space-2); min-width: 0; }
+.takeoff-prep-point-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.takeoff-prep-point-decider { flex: 1 1 12rem; max-width: 18rem; }
+.takeoff-prep-point-decisions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* A new point, always shown: the question takes the room, the piece and « Ajouter » keep theirs. */
+.takeoff-prep-add-point { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: var(--space-2); }
+@media (width >= 40rem) {
+  .takeoff-prep-add-point { grid-template-columns: minmax(0, 1fr) minmax(0, 14rem) auto; }
+}
+
+/* « Ce que vous lancez »: a compact register of term, value and « Modifier », then the one confirmation. */
+.takeoff-prep-recap { display: grid; gap: var(--space-2); min-width: 0; }
+.takeoff-prep-recap-rows { border-block: 1px solid var(--border-subtle); }
+.takeoff-prep-recap-row { display: grid; grid-template-columns: 7rem minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-4);
+  padding-block: var(--space-1); font-size: var(--font-size-sm); }
+.takeoff-prep-recap-row + .takeoff-prep-recap-row { border-top: 1px solid var(--border-subtle); }
+.takeoff-prep-recap-row > dt { color: var(--muted-foreground); }
+.takeoff-prep-recap-row > dd { min-width: 0; overflow-wrap: anywhere; }
+.takeoff-prep-confirm { display: grid; gap: var(--space-1); min-width: 0; outline: none; }
+.takeoff-prep-confirm:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-control); }
+.takeoff-prep-confirm > .takeoff-prep-choice { padding-inline: 0; }
+
 @media (max-width: 639.98px) {
   .takeoff-prep-card, .takeoff-prep-aside { padding: var(--space-4); }
   .takeoff-prep-launch-button, .takeoff-prep-launch-button > button { width: 100%; min-height: 44px; }
   .takeoff-prep-measures { padding-left: var(--space-4); }
+  .takeoff-prep-recap-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-4); }
+  .takeoff-prep-recap-row > dd { grid-row: 2; grid-column: 1 / -1; }
 }

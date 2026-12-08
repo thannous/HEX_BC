@@ -164,3 +164,60 @@ describe("TakeoffAnalysisOverview, while it reads", () => {
     expect(screen.getByRole("heading", { name: "Lecture du 21 novembre" })).toBe(heading);
   });
 });
+
+describe("TakeoffAnalysisOverview, a reading launched but not started", () => {
+  // Launched on 8 December, waiting for its items: no unit, no analysis yet.
+  const waiting = fixtureRequest(null, [], { createdAt: "2026-12-08T09:00:00.000Z", state: "blocked",
+    reason: { code: "ITEM_LIST_TO_PREPARE", message: "Validez la liste des postes depuis les plans." } });
+  const preparation = { plans: "11 plans", measures: "Comptages et longueurs", method: "Échelles des feuilles · quantité incertaine signalée",
+    scope: "Tous les ouvrages des plans retenus", items: null, points: "2 réponses retenues · 1 réserve",
+    waiting: "Démarre dès que les postes sont choisis." };
+  const renderWaiting = () => render(<TakeoffAnalysisOverview projectId={FIXTURE_PROJECT} viewerKey="tenant:member" current={waiting}
+    history={[]} standaloneJobs={[]} canManageTemplate={false} pageControls={null} loading={false} paginatedHistory={false} />);
+
+  it("says what its preparation will read, and why it waits", () => {
+    settings.value = { ...reviewSettings(null), engines: [], preparation };
+    renderWaiting();
+    const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
+    expect(within(reading).getByText("Non démarrée")).toBeVisible();
+    const facts = within(reading).getAllByRole("definition").map((value) => value.textContent);
+    const terms = within(reading).getAllByRole("term").map((term) => term.textContent);
+    expect(Object.fromEntries(terms.map((term, index) => [term, facts[index]]))).toMatchObject({
+      "Plans retenus": "11 plans", Mesures: "Comptages et longueurs", Méthode: "Échelles des feuilles · quantité incertaine signalée",
+      Périmètre: "Tous les ouvrages des plans retenus", Points: "2 réponses retenues · 1 réserve",
+    });
+    expect(within(reading).getByRole("status")).toHaveTextContent("Démarre dès que les postes sont choisis.");
+    expect(within(reading).queryByText(/Non renseignée|Aucun gabarit renseigné|Périmètre non renseigné/)).toBeNull();
+  });
+
+  it("leads each value still to choose to the step of the preparation that holds it", () => {
+    settings.value = { ...reviewSettings(null), engines: [], preparation: { ...preparation, plans: null, method: null, points: null } };
+    renderWaiting();
+    const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
+    expect(within(reading).getAllByText("À choisir")).toHaveLength(4);
+    const step = (name: string) => within(reading).getByRole("link", { name }).getAttribute("href");
+    const href = (etape: string) => `/dashboard/affaires/${FIXTURE_PROJECT}?view=takeoff&metreOptions=1&metreEtape=${etape}#metre`;
+    expect(step("Choisir les plans")).toBe(href("plans"));
+    expect(step("Choisir la méthode")).toBe(href("quantities"));
+    expect(step("Choisir les postes")).toBe(href("postes"));
+    expect(step("Répondre aux points")).toBe(href("questions"));
+  });
+
+  it("has no « Postes » row when the reading reads no list", () => {
+    const free: Partial<typeof preparation> = { ...preparation };
+    delete free.items;
+    settings.value = { ...reviewSettings(null), engines: [], preparation: free };
+    renderWaiting();
+    const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
+    expect(within(reading).getByText("Plans retenus")).toBeInTheDocument();
+    expect(within(reading).queryByText("Postes")).toBeNull();
+    expect(within(reading).queryByRole("link", { name: "Choisir les postes" })).toBeNull();
+  });
+
+  it("keeps today's facts once the reading has an analysis", () => {
+    renderOverview();
+    const reading = screen.getByRole("region", { name: "Lecture du 21 novembre" });
+    expect(within(reading).getByText("Gabarit")).toBeInTheDocument();
+    expect(within(reading).queryByText("Mesures")).toBeNull();
+  });
+});

@@ -573,7 +573,7 @@ export function AffaireHub({
     setTakeoffZoneFocusRequest(0);
     const url = new URL(window.location.href);
     url.searchParams.set("view", section);
-    for (const key of ["intakeDocument", "intakeFilter", "briefBlock", "briefEntry", "metreOptions", "launchPlanSet", "metreDetails", "tab"]) {
+    for (const key of ["intakeDocument", "intakeFilter", "briefBlock", "briefEntry", "metreOptions", "metreEtape", "launchPlanSet", "metreDetails", "tab"]) {
       url.searchParams.delete(key);
     }
     url.hash = "";
