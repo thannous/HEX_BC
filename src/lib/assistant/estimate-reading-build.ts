@@ -56,6 +56,7 @@ export function buildEstimateReading(source: EstimateReadingSource, view: Estima
       amounts.set(line.id, {
         puHtCents: line.pu_ht_cents, totalHtCents: line.gross_ht_cents, netHtCents: line.line_total_ht_cents,
         costHtCents: line.cost_ht_cents, foHtCents: line.gross_fo_ht_cents, moHtCents: line.gross_mo_ht_cents, hours: line.h_mo,
+        ...(line.pu_imposed ? { computedPuHtCents: line.computed_pu_ht_cents } : {}),
       });
     }
     // The engine warns for every status other than priced; only « Non chiffrée » is work left to do.
@@ -144,6 +145,7 @@ export function buildEstimateReading(source: EstimateReadingSource, view: Estima
         unitPriceHtCents: item.unit_price_ht_cents, kFo: item.k_fo, hMoPerUnit: item.h_mo_per_unit,
         // On engine 3 the line's hours are computed, not entered: they are read with the amounts.
         hMo: isV3 ? null : item.h_mo, kMo: item.k_mo, taxRateBp: item.tax_rate_bp,
+        ...(isV3 && item.imposed_pu_ht_cents != null ? { imposedPuHtCents: item.imposed_pu_ht_cents } : {}),
       },
       amounts: amounts.get(item.id) ?? null,
       // The factor-by-factor sentence is the one engine 3 computes; older engines price supply differently.
@@ -176,7 +178,7 @@ function withoutEditorSide(reading: EstimateReading): EstimateReading {
         ...node.line, description: null, source: null, foCostText: null,
         inputs: { unitPriceHtCents: null, kFo: null, hMoPerUnit: null, hMo: null, kMo: null, taxRateBp: node.line.inputs.taxRateBp },
         amounts: node.line.amounts === null ? null
-          : { ...node.line.amounts, costHtCents: null, foHtCents: null, moHtCents: null, hours: null },
+          : { ...node.line.amounts, costHtCents: null, foHtCents: null, moHtCents: null, hours: null, computedPuHtCents: undefined },
       },
     }),
   };

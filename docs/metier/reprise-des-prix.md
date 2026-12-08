@@ -4,6 +4,10 @@ Pour un même client ou une même opération, viser les mêmes prix unitaires
 pour les mêmes articles à prestation et conditions comparables. Justifier
 chaque différence de PU. Pour un marché passé, retenir la version contractuelle.
 
+## Même client, même prix
+
+Un PU imposé de la référence est repris tel quel. Avec « Reprendre les PU vendus à l'identique », actif par défaut, le PU vendu de la référence est imposé quand les saisies reprises donnent un autre PU dans le nouveau devis.
+
 ## Rapprochement
 
 Des cotes seules ne suffisent pas à reconnaître une prestation. Le chiffreur

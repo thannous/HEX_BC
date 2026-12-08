@@ -17,6 +17,7 @@ import { matchPriceReuseLines, type PriceReuseMatch } from "@/lib/estimates/pric
 import {
   hasPriceReuseInput, PRICE_REUSE_COPIED_FIELDS, planPriceReuseOperations, PriceReusePlanError, type PriceReuseRole,
 } from "@/lib/estimates/price-reuse-plan";
+import { computeReusedPus, imposedPuByReference } from "@/lib/estimates/price-reuse-sold-pu-server";
 import { readAllItemsForCopy } from "@/lib/estimates/section-copy-read-server";
 import { assertDraftStatus, getAuthenticatedContext, getVersionAccessOrThrow } from "@/lib/estimates/server-context";
 import type { Database } from "@/types/database";
@@ -118,12 +119,17 @@ export async function previewPriceReuse(versionId: string, input: PriceReusePrev
   const targetById = new Map(targetLines.map((item) => [item.id, item]));
   const usedReferences = new Set(matches.flatMap((match) => match.candidates.map((candidate) => candidate.referenceId)));
   const used = [...usedReferences].map((id) => referenceById.get(id)!);
-  const [roleNames, supplyNames, aiOptions, label] = await Promise.all([
+  const [roleNames, supplyNames, aiOptions, label, targetRoles, referenceRoles] = await Promise.all([
     readNames(context, "labor_roles", new Set(used.map((item) => item.labor_role_id).filter((id): id is string => Boolean(id)))),
     readNames(context, "supply_types", new Set(used.map((item) => item.supply_type_id).filter((id): id is string => Boolean(id)))),
     readArbiters(context),
     readVersionLabel(context, reference.version.id),
+    readRoles(context, target.project.user_id),
+    readRoles(context, reference.project.user_id),
   ]);
+  const reusedPus = await computeReusedPus({
+    context, target, references: used.filter((item) => item.pricing_status === "priced"), targetRoles, referenceRoles,
+  });
   const lines = matches.map((match) => {
     const item = targetById.get(match.lineId)!;
     const proposed = match.proposedReferenceId ? referenceById.get(match.proposedReferenceId) : undefined;
@@ -148,7 +154,8 @@ export async function previewPriceReuse(versionId: string, input: PriceReusePrev
       section_path: referencePath(item), unit_price_ht_cents: item.unit_price_ht_cents,
       h_mo_per_unit: item.h_mo_per_unit === null ? null : Number(item.h_mo_per_unit), pu_ht_cents: item.pu_ht_cents,
       labor_role_name: item.labor_role_id ? roleNames.get(item.labor_role_id) ?? null : null,
-      supply_type_name: item.supply_type_id ? supplyNames.get(item.supply_type_id) ?? null : null })),
+      supply_type_name: item.supply_type_id ? supplyNames.get(item.supply_type_id) ?? null : null,
+      imposed_pu_ht_cents: item.imposed_pu_ht_cents ?? null, reused_pu_ht_cents: reusedPus.get(item.id) ?? null })),
     ...aiOptions,
   });
 }
@@ -227,9 +234,17 @@ export async function applyPriceReuse(versionId: string, input: PriceReuseApplyI
   const [targetRoles, referenceRoles] = await Promise.all([
     readRoles(context, target.project.user_id), readRoles(context, reference.project.user_id),
   ]);
+  const selectedIds = new Set(input.selections.map((selection) => selection.reference_line_id));
+  const selected = referenceItems.filter((item) => selectedIds.has(item.id) && item.item_type === "line" && item.pricing_status === "priced");
+  // Absent (an API client written before the option): today's reuse, the inputs only. The dialog sends true by default.
+  const reuseSoldPu = input.reuse_sold_pu ?? false;
+  const reusedPus = reuseSoldPu
+    ? await computeReusedPus({ context, target, references: selected, targetRoles, referenceRoles })
+    : new Map<string, number | null>();
   let plan;
   try {
-    plan = planPriceReuseOperations({ targets: targetItems, references: referenceItems, selections: input.selections, targetRoles, referenceRoles });
+    plan = planPriceReuseOperations({ targets: targetItems, references: referenceItems, selections: input.selections, targetRoles,
+      referenceRoles, imposedPuByReferenceId: imposedPuByReference(selected, reusedPus, reuseSoldPu) });
   } catch (error) {
     if (!(error instanceof PriceReusePlanError)) throw error;
     throw new ApiError({ status: PLAN_ERROR_STATUS[error.code], code: error.code, message: error.message,
@@ -269,7 +284,8 @@ export async function applyPriceReuse(versionId: string, input: PriceReuseApplyI
     lines: plan.operations.map((operation) => {
       const referenceLineId = referenceOf.get(operation.id)!;
       return { line_id: operation.id, reference_line_id: referenceLineId, title: titleOf.get(operation.id) ?? "",
-        reference_pu_ht_cents: referencePu.get(referenceLineId) ?? null, pu_ht_cents: saved.get(operation.id) ?? null };
+        reference_pu_ht_cents: referencePu.get(referenceLineId) ?? null, pu_ht_cents: saved.get(operation.id) ?? null,
+        pu_imposed: (operation.data.imposed_pu_ht_cents ?? null) !== null };
     }),
     version: { id: result.version.id, updated_at: result.version.updated_at },
   });

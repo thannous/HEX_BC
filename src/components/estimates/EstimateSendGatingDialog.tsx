@@ -5,6 +5,7 @@ import { useId, useRef, useState } from "react";
 import { Loader2Icon, XIcon } from "lucide-react";
 
 import { EstimateSendBlockerLines } from "@/components/estimates/EstimateSendBlockerLines";
+import { UiText } from "@/components/i18n/ui-copy";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -462,7 +463,7 @@ function renderFlags(
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium text-foreground">
-                    {flag.label}
+                    <UiText value={flag.label} />
                   </span>
                   <Badge variant="outline" size="sm">
                     {ESTIMATE_READINESS_CATEGORY_LABELS[category]}
@@ -473,7 +474,7 @@ function renderFlags(
                 </span>
               </div>
               <p className="mt-1 text-xs text-foreground-secondary">
-                {flag.description}
+                <UiText value={flag.description} />
               </p>
               {renderFlagDetails(flag)}
               {statusReason && flag.key === "excluded_without_reason"

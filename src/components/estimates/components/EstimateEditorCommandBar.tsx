@@ -17,6 +17,7 @@ import {
 import {
   useEstimateEditorMeta,
 } from "@/components/estimates/context/EstimateEditorContext";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { usePopover } from "@/hooks/usePopover";
 import type { ColumnKey, ColumnPreset } from "@/hooks/useColumnVisibility";
 import type { EstimateColumnId } from "@/hooks/useEstimateColumnWidths";
@@ -209,6 +210,7 @@ export function EstimateEditorCommandBar({
   quickTemplatePickerNode,
   kfoRefresh,
 }: EstimateEditorCommandBarProps) {
+  const { text: uiText } = useUiLanguage();
   const meta = useEstimateEditorMeta();
   const isSimplifiedMode = uiMode === "simplified";
   const availableColumnPresets = Object.keys(columnPresetLabels) as Array<keyof typeof columnPresetLabels>;
@@ -579,7 +581,7 @@ export function EstimateEditorCommandBar({
                         (flag) => qualityCounts.byFlag[flag] > 0,
                       ).map((flag) => (
                         <option key={flag} value={flag}>
-                          {ESTIMATE_QUALITY_FLAG_META[flag].label} ({qualityCounts.byFlag[flag]})
+                          {uiText(ESTIMATE_QUALITY_FLAG_META[flag].label)} ({qualityCounts.byFlag[flag]})
                         </option>
                       ))}
                     </NativeSelect>

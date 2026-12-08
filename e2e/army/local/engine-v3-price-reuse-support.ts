@@ -125,6 +125,13 @@ export async function openAndCompare(ui: Ui, army: ArmyState, fixture: PriceReus
   return dialog;
 }
 
+/** The PU each row will impose (« PU imposé … repris au centime »), or null. */
+export async function readImposedMarks(ui: Ui) {
+  return ui.browser.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll("[data-testid=\"price-reuse-row\"]"))
+    .map((row) => [row.getAttribute("data-line-id"),
+      (row.querySelector("[data-testid=\"price-reuse-imposed\"]")?.textContent ?? "").replace(/\s+/g, " ").trim() || null])));
+}
+
 export async function readRows(ui: Ui) {
   return ui.browser.evaluate(() => Object.fromEntries(Array.from(document.querySelectorAll("[data-testid=\"price-reuse-row\"]"))
     .map((row) => {
@@ -200,32 +207,37 @@ const priceView = (view: LineView) => ({ title: view.title, unit: view.unit, qua
 /**
  * After « Appliquer 3 reprises » (T1, T2 identiques, T3 confirmée) : prix de référence repris, quantités et désignations
  * du métré conservées, T6 (déjà chiffrée à la main) inchangée, T4/T5 intactes ; la référence n'est jamais écrite.
- * PU v3 = ⌈PR × 1,02 × 1,30 + h/u × 40 € × 1,20⌋ : T1 3 338, T2 6 965, T3 8 797, T6 5 715.
+ * PU calculé ici = ⌈PR × 1,02 × 1,30 + h/u × 40 € × 1,20⌋ : T1 3 338, T2 6 965, T3 8 797, T6 5 715.
+ * PRX01 : la référence vend à c_FO 1 (⌈PR × 1,02 + h/u × 40 € × 1,20⌋ : 2 955, 6 078, 7 542) ; « Reprendre les PU
+ * vendus à l'identique » (par défaut) impose ces PU au centime, les saisies de coût restant celles de la référence.
+ * PRX02 : mêmes coefficients des deux côtés, le PU calculé est le PU vendu : rien n'est imposé.
  */
 export async function verifyAppliedPrices(ui: Ui, army: ArmyState, fixture: PriceReuseFixture, label: string,
   referenceBefore: Awaited<ReturnType<typeof readEstimate>>,
-  t3 = { prFo: 4100, hPerUnit: 0.7, pu: 8797, net: 35188 }) {
+  t3 = { prFo: 4100, hPerUnit: 0.7, pu: 7542, net: 30168 }) {
   const summary = ui.screen.getByTestId("estimate-editor-alert-import-summary");
   await expect(summary).toBeVisible({ timeout: 60_000 });
   const { T1, T2, T3, T4, T5, T6, T7, T8 } = fixture.lines;
   const message = normalized(await summary.textContent());
-  expect(message).toContain("3 prix repris depuis le devis de référence.");
-  if (label === "prx01") {
-    expect(message).toContain("PU de vente différent de la référence");
-    for (const [line, targetPu, sourcePu] of [[T1, 3338, 2955], [T2, 6965, 6078], [T3, 8797, 7542]] as const) {
-      expect(message).toContain(`« ${line.title} » ${eur(targetPu)} au lieu de ${eur(sourcePu)}`);
-    }
-  } else {
-    expect(message).toBe("3 prix repris depuis le devis de référence.");
-  }
+  const sold = label === "prx01";
+  expect(message).toBe(sold
+    ? "3 prix repris depuis le devis de référence. 3 PU imposés au PU de la référence."
+    : "3 prix repris depuis le devis de référence.");
   const role = fixture.tuyauteurId;
   const after = await readConsistent(ui, fixture.target.versionId);
   const view = (item: ArmyItem) => priceView(lineView(after.items.find((candidate) => candidate.id === item.id)!));
   const actual = { T1: view(T1), T2: view(T2), T3: view(T3), T4: view(T4), T5: view(T5), T6: view(T6) };
-  await recordEvidence(army, `${label}-applied`, { versionId: fixture.target.versionId, actual });
+  const imposed = Object.fromEntries([T1, T2, T3, T6].map((line) =>
+    [line.id, after.items.find((candidate) => candidate.id === line.id)?.imposed_pu_ht_cents ?? null]));
+  await recordEvidence(army, `${label}-applied`, { versionId: fixture.target.versionId, actual, imposed });
+  const t1 = sold ? { pu: 2955, net: 118200 } : { pu: 3338, net: 133520 };
+  const t2 = sold ? { pu: 6078, net: 36468 } : { pu: 6965, net: 41790 };
+  expect(imposed).toEqual(sold
+    ? { [T1.id]: 2955, [T2.id]: 6078, [T3.id]: 7542, [T6.id]: null }
+    : { [T1.id]: null, [T2.id]: null, [T3.id]: null, [T6.id]: null });
   expect(actual).toEqual({
-    T1: { title: T1.title, unit: "ml", quantity: 40, prFo: 1250, hPerUnit: 0.35, roleId: role, pu: 3338, net: 133520 },
-    T2: { title: T2.title, unit: "u", quantity: 6, prFo: 2900, hPerUnit: 0.65, roleId: role, pu: 6965, net: 41790 },
+    T1: { title: T1.title, unit: "ml", quantity: 40, prFo: 1250, hPerUnit: 0.35, roleId: role, ...t1 },
+    T2: { title: T2.title, unit: "u", quantity: 6, prFo: 2900, hPerUnit: 0.65, roleId: role, ...t2 },
     T3: { title: T3.title, unit: "u", quantity: 4, roleId: role, ...t3 },
     T4: { title: T4.title, unit: "u", quantity: 2, prFo: 0, hPerUnit: 0, roleId: null, pu: 0, net: 0 },
     T5: { title: T5.title, unit: "ml", quantity: 12, prFo: 0, hPerUnit: 0, roleId: null, pu: 0, net: 0 },
@@ -237,10 +249,10 @@ export async function verifyAppliedPrices(ui: Ui, army: ArmyState, fixture: Pric
   const referenceAfter = await readEstimate(ui.browser, fixture.reference.versionId);
   expect({ token: referenceAfter.version.updated_at, lines: referenceAfter.items.map((item) => [item.id, item.unit_price_ht_cents]) })
     .toEqual({ token: referenceBefore.version.updated_at, lines: referenceBefore.items.map((item) => [item.id, item.unit_price_ht_cents]) });
-  const totalHt = 133520 + 41790 + t3.net + 11430;
+  const totalHt = t1.net + t2.net + t3.net + 11430;
   const tax = Math.round(totalHt * 0.2);
   await checkpoint(ui, army, `${label}-final`, fixture.target.versionId, {
-    api: { version: { totals: [totalHt, tax, totalHt + tax] }, lines: { [T1.id]: { net: 133520 }, [T3.id]: { net: t3.net } } },
+    api: { version: { totals: [totalHt, tax, totalHt + tax] }, lines: { [T1.id]: { net: t1.net }, [T3.id]: { net: t3.net } } },
     screen: { chips: [`Total HT : ${eur(totalHt)}`] },
   });
 }
