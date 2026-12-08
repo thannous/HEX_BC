@@ -962,7 +962,7 @@ if (!existsSync(liveProbePath)) test("AUTO07 a member who stays on the affaire w
     // meta line, set in capitals.
     await expect(screen.getByRole("region", "Brief de l’affaire", { exact: true })).toContainText(/^Brief de l’affaire\s*À confirmer/, DEV_SERVER_WORK);
     await expect(screen.getByRole("region", "Pièces du dossier", { exact: true })).toContainText(/^Pièces du dossier\s*1 pièce\b/i);
-    await screen.getByRole("button", "Revoir le brief", { exact: true }).click();
+    await screen.getByRole("button", "Vérifier le brief", { exact: true }).click();
     await reviewBriefSections(screen);
     await screen.getByRole("button", "Confirmer le brief", { exact: true }).click();
     const dialog = screen.getByRole("region", "Préparer le métré", { exact: true });
