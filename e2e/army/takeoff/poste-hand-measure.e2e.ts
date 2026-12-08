@@ -1,0 +1,144 @@
+import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+
+import { recordEvidence } from "../critical/fixtures";
+import { waitForHydration } from "../critical/hydration-support";
+import { querySql } from "../local/calculation-gate-support";
+import { signUpDedicatedOwner } from "../local/dedicated-owner";
+import { readOwnedEntries } from "./item-table-support";
+import { describe, expect, nativeTest as test, type NativeUi } from "./native-ui";
+import { seedItemSendAffaire } from "./poste-send-support";
+
+// The hand measures of a length poste the reading left uncertain, on a fictional plumbing sheet: no vector reading, so
+// no scale of its own. The estimator poses the scale on a printed dimension, traces a run by taps, follows a printed
+// pipe, reads the total, retains it through the existing entry, and finds tracés and entry again after a reload.
+
+const SHEET = { width: 595, height: 842 } as const;
+/** 1 m of the building at 1/50 is 20 mm of paper. */
+const POINTS_PER_METRE_AT_50 = 20 / (25.4 / 72);
+/** A printed dimension of 5 m at 1/50, a run of 7 m to trace by hand, a pipe of 4 m then 3 m to follow. */
+const DIMENSION = { y: 250, from: 100, to: 100 + 5 * POINTS_PER_METRE_AT_50 } as const;
+const RUN = { y: 150, from: 100, to: 100 + 7 * POINTS_PER_METRE_AT_50 } as const;
+const PIPE = { y: 620, from: 100, corner: 100 + 4 * POINTS_PER_METRE_AT_50, down: 620 - 3 * POINTS_PER_METRE_AT_50 } as const;
+
+/** Nine fictional pages, each with the same sheet: the dimension, the run and the pipe, drawn as a CAD export draws lines. */
+async function handMeasurePlanPdf() {
+  const document = await PDFDocument.create();
+  const font = await document.embedFont(StandardFonts.Helvetica);
+  for (let page = 1; page <= 9; page += 1) {
+    const sheet = document.addPage([SHEET.width, SHEET.height]);
+    sheet.drawText(`Réseau EF fictif — page ${page}`.normalize("NFD").replace(/[̀-ͯ]/g, ""), { x: 60, y: 790, size: 14, font });
+    const line = (x0: number, y0: number, x1: number, y1: number, thickness = 0.7) =>
+      sheet.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness, color: rgb(0, 0, 0) });
+    line(DIMENSION.from, DIMENSION.y, DIMENSION.to, DIMENSION.y, 0.3);
+    line(DIMENSION.from, DIMENSION.y - 6, DIMENSION.from, DIMENSION.y + 6, 0.3);
+    line(DIMENSION.to, DIMENSION.y - 6, DIMENSION.to, DIMENSION.y + 6, 0.3);
+    sheet.drawText("5,00", { x: (DIMENSION.from + DIMENSION.to) / 2 - 10, y: DIMENSION.y + 6, size: 9, font });
+    line(RUN.from, RUN.y, RUN.to, RUN.y, 1.2);
+    line(PIPE.from, PIPE.y, PIPE.corner, PIPE.y, 1.2);
+    line(PIPE.corner, PIPE.y, PIPE.corner, PIPE.down, 1.2);
+  }
+  return Buffer.from(await document.save());
+}
+
+/** A tap of the mouse on a point of the sheet, given in PDF points (y up). The taps of a journey are centimetres apart: none
+ *  is the second tap of a double tap, which would end a stroke. */
+async function tapSheet(ui: NativeUi, x: number, y: number) {
+  const box = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
+  if (!box) throw new Error("Le plan n’est pas affiché.");
+  const at = { x: box.x + (x / SHEET.width) * box.width, y: box.y + (1 - y / SHEET.height) * box.height };
+  await ui.mouse.move(at.x, at.y);
+  await ui.mouse.down();
+  await ui.mouse.up();
+}
+
+const exact = { exact: true } as const;
+const figure = (text: string) => Number(text.replace(/\s/g, "").replace(",", "."));
+
+describe("Mesure à la main d’un poste en longueur", () => {
+  test("MAIN01 pose l’échelle, trace un parcours, suit une conduite, retient le total et le retrouve après rechargement",
+    { session: "army", trace: "off", tags: ["critical", "local"], timeout: 240_000 }, async ({ ui }) => {
+      const { app, army, screen } = ui;
+      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "MAIN" });
+      const label = "Réseau eau froide";
+      const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-MAIN`, labels: [label], unit: "m",
+        plans: [{ name: "plan-reseau-ef.pdf", pdf: await handMeasurePlanPdf(),
+          measures: { [label]: { quantity: null, page: null, outcome: "uncertain" } } }] });
+      const plan = seeded.plans[0];
+      const itemId = seeded.items[label];
+      // The detail of the poste on its plan's reading, as the table's link opens it.
+      const detailUrl = `/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${itemId}`
+        + `&plan=${plan.fileId}&lecture=${plan.jobId}`;
+      await app.open(detailUrl);
+      await waitForHydration(ui.browser);
+      const detail = ui.locator('[data-testid="poste-detail"]');
+      const tools = detail.getByRole("toolbar", "Outils du plan", exact);
+      await expect(detail.getByTestId("mesures-main-calque")).toBeVisible({ timeout: 60_000 });
+
+      // The page has no scale of its own: it is posed by hand on the printed dimension.
+      await tools.getByRole("button", "Mesures à la main", exact).click();
+      const panel = detail.getByTestId("mesures-main-panneau");
+      await expect(panel.getByTestId("mesures-main-echelle")).toContainText("L’échelle de cette page se lit avec son premier tracé");
+      await panel.getByRole("button", "Poser l’échelle", exact).click();
+      await tapSheet(ui, DIMENSION.from, DIMENSION.y);
+      await tapSheet(ui, DIMENSION.to, DIMENSION.y);
+      await panel.getByLabel("Longueur réelle de la cote").fill("5");
+      await panel.getByRole("button", "Poser l’échelle", exact).click();
+      await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main · 1\/(49|50)/);
+      const scaled = await app.screenshot("mesure-main-echelle");
+
+      // A run traced by two taps, ended by « Terminer ».
+      await tools.getByRole("button", "Tracer une longueur", exact).click();
+      await tapSheet(ui, RUN.from, RUN.y);
+      await tapSheet(ui, RUN.to, RUN.y);
+      const stroke = detail.getByTestId("mesures-main-trait");
+      // Two vertices laid; the value follows the mouse resting on the second end.
+      await expect(stroke).toContainText(/2 points · [67],\d\d m/);
+      await stroke.getByRole("button", "Terminer", exact).click();
+      await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(1);
+
+      // A printed pipe followed by one tap.
+      await tools.getByRole("button", "Suivre un trait du plan", exact).click();
+      await expect(stroke).toContainText("Touchez un trait du plan pour prendre son parcours.", { timeout: 30_000 });
+      await tapSheet(ui, (PIPE.from + PIPE.corner) / 2, PIPE.y);
+      await expect(detail.getByTestId("mesures-main-avis")).toContainText(/Parcours ajouté · [67],\d\d m/);
+      await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(2);
+      const traced = await app.screenshot("mesure-main-traces");
+
+      // The total, retained through the existing entry, every value prefilled and confirmed by the member.
+      const retain = panel.getByRole("button", /^Retenir \d+,\d\d m pour ce poste$/);
+      await expect(retain).toBeVisible();
+      const retainLabel = await ui.browser.evaluate(() => [...document.querySelectorAll("[data-testid='mesures-main-retenir'] button")]
+        .map((button) => button.textContent ?? "").find((text) => text.startsWith("Retenir")) ?? "");
+      const total = /Retenir (\d+,\d\d) m/.exec(retainLabel)![1];
+      expect(figure(total)).toBeGreaterThan(13.5);
+      expect(figure(total)).toBeLessThan(14.5);
+      await retain.click();
+      const dialog = screen.getByRole("dialog");
+      await expect(dialog.getByLabel("Quantité", exact)).toHaveValue(total);
+      await expect(dialog.getByLabel("Unité", exact)).toHaveValue("m");
+      await dialog.getByRole("button", "Continuer", exact).click();
+      await expect(dialog.getByLabel("Portée de la saisie")).toHaveValue(plan.fileId);
+      await expect(dialog.getByLabel("Ce qui fonde ces quantités")).toHaveValue("documented_calculation");
+      await expect(dialog.getByLabel("Note (facultative)")).toHaveValue(/^Mesuré à la main sur le plan : 2 tracés, page \d+, échelle posée à la main \(1\/(49|50)/);
+      const entryDialog = await app.screenshot("mesure-main-saisie");
+      await dialog.getByRole("button", "Enregistrer", exact).click();
+      await expect(detail.getByTestId("poste-detail-decision")).toContainText("saisi");
+
+      // After a reload: the tracés, the hand scale and the entry, which matches them.
+      await app.open(detailUrl);
+      await waitForHydration(ui.browser);
+      await expect(detail.getByTestId("mesures-main-calque")).toBeVisible({ timeout: 60_000 });
+      await detail.getByRole("toolbar", "Outils du plan", exact).getByRole("button", "Mesures à la main", exact).click();
+      await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(2);
+      await expect(panel.getByTestId("mesures-main-echelle")).toContainText("échelle posée à la main");
+      await expect(panel).toContainText("La saisie correspond aux tracés.");
+      const entries = await readOwnedEntries(seeded.projectId);
+      expect(entries).toEqual([expect.objectContaining({ item_id: itemId, quantity: figure(total), unit: "m", category: "documented_calculation" })]);
+      expect(entries[0].note).toMatch(/^Mesuré à la main sur le plan : 2 tracés/);
+      const stored = await querySql(`select jsonb_build_array(origin, kind) from public.takeoff_plan_traces
+        where project_id = '${seeded.projectId}' and item_id = '${itemId}' and removed_at is null order by created_at;`);
+      expect(stored.map((row) => JSON.parse(row))).toEqual([["hand", "length"], ["drawing", "length"]]);
+      await recordEvidence(army, "MAIN01", { projectId: seeded.projectId, itemId, plan: plan.fileId, total, entries,
+        screenshots: [scaled, traced, entryDialog] });
+    });
+});

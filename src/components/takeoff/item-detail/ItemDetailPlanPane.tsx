@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
   type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus } from "lucide-react";
 
+import { shownPageStrokesReader, type ReadShownPageStrokes } from "@/components/plan-traces/readShownPageStrokes";
 import { useTakeoffToolView, type TakeoffToolPlanIdentity } from "@/components/takeoff/takeoff-tool-view";
 import { usePdfPage, type PdfPageGeometry, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
@@ -69,6 +70,8 @@ export type ItemDetailPageFrame = {
   fittedByUser?: boolean;
   /** Pixels of the attested reading, shared with the symbol review on this page. */
   drawing?: { answerId: string; canvas: RefObject<HTMLCanvasElement | null> };
+  /** Reads the printed strokes of this page in the browser (the hand measures' snapping and runs), when pdf.js has it. */
+  drawnStrokes?: ReadShownPageStrokes;
 };
 
 /** opening: the bytes are asked; served: the route served them (the attested route checks their digest); failed. */
@@ -276,9 +279,11 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const { painted } = reader;
   const attestedAnswerId = view?.document.kind === "attested" ? view.reading?.answer?.answerId : undefined;
   const drawing = useMemo(() => attestedAnswerId ? { answerId: attestedAnswerId, canvas } : undefined, [attestedAnswerId, canvas]);
+  const { pdfPage, optionalContent } = reader;
+  const drawnStrokes = useMemo(() => pdfPage ? shownPageStrokesReader(pdfPage, optionalContent) : undefined, [pdfPage, optionalContent]);
   const pageFrame = useMemo<ItemDetailPageFrame | null>(() => (pageSize && scale > 0 && !currentFailure
-    ? { page, size: pageSize, geometry: reader.geometry, scale, offset, frame: frameSize, centre, painted, drawing, fittedByUser } : null),
-  [centre, offset, fittedByUser, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale]);
+    ? { page, size: pageSize, geometry: reader.geometry, scale, offset, frame: frameSize, centre, painted, drawing, fittedByUser, drawnStrokes } : null),
+  [centre, offset, fittedByUser, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale, drawnStrokes]);
   function touchPoint(event: ReactPointerEvent<HTMLDivElement>): PdfPoint {
     const rect = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };

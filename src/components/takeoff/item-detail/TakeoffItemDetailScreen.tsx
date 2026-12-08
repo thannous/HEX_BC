@@ -73,6 +73,8 @@ type Pending = {
   reason: ItemSetAsideReason | null;
   /** The quantity « Saisir une quantité » starts with, given by a browser agent: said in the dialog, never its category. */
   agent?: number;
+  /** The member's own hand measures retained: the entry starts with their unit, plan, « Calcul documenté » and note. */
+  measure?: { unit: string; note: string; planKey: string };
   /**
    * Opened by another part of the page, at a moment the member did not choose: the dialog gives the keyboard to its
    * title, never to a field or a button, so that a key meant for the chatbox confirms nothing.
@@ -123,9 +125,13 @@ function resultNotice(result: ItemReviewResult, done: string): Notice {
 }
 
 /** The value of an entry typed for the item shown: a quantity and its unit, the item's expected unit by default. */
-function EntryValueDialog({ line, initial, dpgf, proposedBy, focusTitle, inline, onClose, onConfirm }: {
+function EntryValueDialog({ line, initial, initialUnit, origin, dpgf, proposedBy, focusTitle, inline, onClose, onConfirm }: {
   line: ItemDetailLine; initial: string; dpgf?: ItemDpgfProposal; proposedBy?: string; focusTitle: boolean; onClose: () => void;
   inline?: boolean;
+  /** The unit the field starts with, when not the item's expected one. */
+  initialUnit?: string;
+  /** Where the starting quantity comes from, in the member's words (« Total des tracés à la main sur ce plan »). */
+  origin?: string;
   onConfirm: (value: { quantity: number; unit: string }) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
@@ -133,7 +139,7 @@ function EntryValueDialog({ line, initial, dpgf, proposedBy, focusTitle, inline,
   const quantityId = useId();
   const unitId = useId();
   const [quantity, setQuantity] = useState(initial);
-  const [unit, setUnit] = useState(line.expectedUnit ?? "");
+  const [unit, setUnit] = useState(initialUnit ?? line.expectedUnit ?? "");
   const value = parseEnteredQuantity(quantity);
   const complete = value !== null && unit.trim() !== "";
   const confirm = () => { if (complete) onConfirm({ quantity: value!, unit: unit.trim() }); };
@@ -165,6 +171,7 @@ function EntryValueDialog({ line, initial, dpgf, proposedBy, focusTitle, inline,
             « {line.label} » : la valeur saisie est écrite à part de la lecture, qui reste consultable.
             {dpgf ? <span className="block">Source DPGF{dpgf.reference ? ` · ${dpgf.reference}` : ""}</span> : null}
             {proposedBy ? <span className="block">{proposedBy}</span> : null}
+            {origin ? <span className="block">{origin}</span> : null}
           </DialogDescription>
         </DialogHeader>
         <div
@@ -365,7 +372,9 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
     const inlineUnit = inline?.unit?.trim();
     const value = inlineQuantity !== null && inlineUnit ? { quantity: inlineQuantity, unit: inlineUnit } : null;
     const wholeEntry = shown.line.wholeEntry ?? (shown.line.entry?.scope === "affaire" ? shown.line.entry : null);
-    const initial = dpgf ? String(dpgf.quantity)
+    // The member's own hand measures: their total as typed, never an agent's proposal.
+    const measure = request.gesture === "enter_quantity" && !dpgf && !inline && request.measure ? request.measure : undefined;
+    const initial = dpgf ? String(dpgf.quantity) : measure ? measure.quantity
       : request.gesture === "enter_quantity" ? entryInitialText(request.initial, request.prefill?.quantity) : request.initial ?? "";
     // A quantity a browser agent gave (the DPGF proposal included), kept by the field: never one the member typed or said.
     const agentQuantity = request.gesture === "enter_quantity" && request.prefill?.fromAgent && initial ? Number(initial) : null;
@@ -374,6 +383,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
       ...(inline?.whole && wholeEntry?.included ? { preferWholeEntry: true } : {}),
       reason: request.gesture === "set_aside" ? setAsideInitialReason(request.prefill?.reason) : null,
       ...(agentQuantity === null ? {} : { agent: agentQuantity }),
+      ...(measure ? { measure: { unit: measure.unit, note: measure.note, planKey: measure.planKey } } : {}),
       byTools: request.prefill !== undefined });
   };
 
@@ -430,6 +440,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
         onRefused={error => completion.ownScreen() && withdrawOnRefusal(error)}
         onClose={closeEntry} values={[{ line: entry.line, ...entry.value }]}
         preferWholeEntry={entry.preferWholeEntry}
+        initial={entry.measure ? { planKey: entry.measure.planKey, category: "documented_calculation", note: entry.measure.note } : undefined}
         dpgf={entry.dpgf} proposedBy={agentQuantityMention(entry.line, entry.agent, entry.dpgf, entry.value)}
         onFinished={(result, batch, error) => {
           if (!completion.ownScreen()) return;
@@ -446,6 +457,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
         }} />
     ) : (
       <EntryValueDialog key={entry.intentKey} line={entry.line} initial={entry.initial} dpgf={entry.dpgf} focusTitle={entry.byTools}
+        initialUnit={entry.measure?.unit} origin={entry.measure ? "Total des tracés à la main de ce poste sur ce plan." : undefined}
         inline={entry.inline} onClose={closeEntry} proposedBy={agentQuantityMention(entry.line, entry.agent, entry.dpgf)}
         onConfirm={(value) => setPending(current => current?.intentKey === entry.intentKey ? { ...current, value,
           dpgf: entry.dpgf?.quantity === value.quantity && entry.dpgf.unit === value.unit ? entry.dpgf : undefined } : current)} />

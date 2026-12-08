@@ -7,6 +7,7 @@ import { ArrowLeft, Maximize2, Minus, Plus } from "lucide-react";
 
 import { CountMarksToolbarTools } from "@/components/takeoff/count-marks/CountMarksTools";
 import { CountSymbolSearchTools } from "@/components/takeoff/count-marks/CountSymbolSearch";
+import { HandMeasuresStrokeCard, HandMeasuresToolbarTools } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { ItemDetailPlanPages, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -95,13 +96,15 @@ export function ItemDetailStrip({ title, onBack, position, reading, action }: {
 
 /**
  * The plan's toolbar: the zoom (« Ajuster » fits the page in what the panels leave free), then the marks' and the
- * symbol search's commands, the surface deductions when the plan has one, and the page being drawn. The symbol
- * search's own commands and messages sit on a card above it.
+ * symbol search's commands, the hand measures' tools, the surface deductions when the plan has one, and the page being
+ * drawn. The symbol search's own commands and messages, and the stroke in progress's controls, sit on cards above it
+ * (kept in « Plan seul » with the toolbar).
  */
 export function ItemDetailPlanToolbar({ plan, surfaceHref }: { plan: ItemDetailPlan; surfaceHref: string | null }) {
   return (
     <div className={styles.stack}>
       <div className={cn(styles.floating, styles.symbolTools)}><CountSymbolSearchTools /></div>
+      <HandMeasuresStrokeCard className={cn(styles.floating, styles.symbolTools)} />
       <WorkspaceToolbar label="Outils du plan">
         <ToolbarGroup aria-label="Zoom du plan" className="flex items-center gap-1">
           <WorkspaceToolButton label="Zoom arrière" icon={<Minus />} onClick={plan.zoomOut} />
@@ -110,6 +113,7 @@ export function ItemDetailPlanToolbar({ plan, surfaceHref }: { plan: ItemDetailP
           <WorkspaceToolButton label="Ajuster" icon={<Maximize2 />} onClick={plan.fit} />
         </ToolbarGroup>
         <CountMarksToolbarTools />
+        <HandMeasuresToolbarTools />
         {surfaceHref ? <ToolbarLink className={styles.surfaceLink} render={<Link href={surfaceHref} />}>Déductions de surface</ToolbarLink> : null}
         <span className={styles.spinner}>{plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}</span>
       </WorkspaceToolbar>
