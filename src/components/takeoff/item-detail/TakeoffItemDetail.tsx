@@ -260,8 +260,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   /** The table's page read with the item asked: the queue shown beside an item outside the filter. */
   const [anchor, setAnchor] = useState<number | null>(analysis?.initial.page.offset ?? null);
   const [notice, setNotice] = useState("");
-  /** The « Poste » panel as the member left it; opened again when the evidence is asked for (Entrée, a link). */
-  // « Postes » open at first at every width (the list holds the keyboard); « Poste » follows the frame's default until
+  /** The « Poste sélectionné » panel as the member left it; opened again when the evidence is asked for (Entrée, a link). */
+  // « Liste des postes » open at first at every width (the list holds the keyboard); « Poste sélectionné » follows the frame's default until
   // the screen or the member chooses. The frame's folds stay apart from these choices.
   // Whether the workspace is narrower than 64rem (the frame says, as it lays itself out): from 64rem the tools are in
   // the start rail and every panel is a window against the end rail; under it, nothing changes.
@@ -657,7 +657,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   }, [key, line, offeredKey, countScope, unmeasuredSurvey]);
   useEffect(() => () => tellShown(null), []);
 
-  // Escape comes back to the table from the whole « Poste » panel, its heading and its tag included, as from the list
+  // Escape comes back to the table from the whole « Poste sélectionné » panel, its heading and its tag included, as from the list
   // (Enter gives the evidence the focus). Read from the page, so a dialog opened from the panel keeps its own Escape.
   const onPosteKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
@@ -676,15 +676,15 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     event.preventDefault();
     if (action.kind === "move") void move(action.step);
     else if (action.kind === "evidence") {
-      // A collapsed « Poste » panel (a sheet under 64rem) is opened first; the focus follows once it is shown.
+      // A collapsed « Poste sélectionné » panel (a sheet under 64rem) is opened first; the focus follows once it is shown.
       panels.set("poste", true);
       setFocusEvidence(true);
     } else if (action.kind === "back") back();
     else gesture(action.gesture, action.initial);
   };
   // The same keys read on the document from 64rem (ItemDetailKeys), where the list may be closed; never Échap, which
-  // leaves the screen from the list or from « Poste » alone. A decision key read there decides on the item the member
-  // has under the eyes: with « Poste » closed, the first press opens it and decides nothing, the next one decides.
+  // leaves the screen from the list or from « Poste sélectionné » alone. A decision key read there decides on the item the member
+  // has under the eyes: with « Poste sélectionné » closed, the first press opens it and decides nothing, the next one decides.
   const onKeyAction = (action: ItemDetailKeyAction) => {
     if (action.kind === "move") void move(action.step);
     else if (action.kind === "evidence") {
@@ -709,7 +709,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
 
   // A guided review owns the focus when it opens another plan in the filtered reader.
   const guidingSymbols = Boolean(useCountSymbolReviewQueue()?.queue?.length);
-  // Under 64rem the list holds the item keys: a folded « Postes » opens before the screen gives it the focus, else the
+  // Under 64rem the list holds the item keys: a folded « Liste des postes » opens before the screen gives it the focus, else the
   // focus would land on a hidden list and the keyboard be left nowhere. The member may fold it again. From 64rem the
   // list is a window, closed at first, and its keys are read from the plan (ItemDetailKeys): the plan takes the focus,
   // or the list where the member has it open.
@@ -958,7 +958,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     </WorkspacePanel>
   ) : null;
   const postePanel = showItem && line ? (
-    <WorkspacePanel key="poste" id={WINDOW_IDS.poste} title="Poste" control={panels.control("poste")} bodyClassName={styles.ownBody}
+    <WorkspacePanel key="poste" id={WINDOW_IDS.poste} title="Poste sélectionné" control={panels.control("poste")} bodyClassName={styles.ownBody}
       actions={posteTag ? <Badge variant={posteTag.variant}>{posteTag.label}</Badge> : null}>
       <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
         {/* A poste without a retained quantity, where the hand measure is offered: its two gestures, each started here. */}
@@ -1038,9 +1038,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     onToggle: () => panels.set(name, panels.open[name] !== true) });
   const findingsCount = reviewFindingsCount ?? 0;
   const mainWindows: ItemDetailWindow[] = [
-    ...(postesPanel ? [{ ...toggles("postes"), label: "Postes", icon: <ListChecks />, badge: toDecide > 0 ? toDecide : undefined,
+    ...(postesPanel ? [{ ...toggles("postes"), label: "Liste des postes", icon: <ListChecks />, badge: toDecide > 0 ? toDecide : undefined,
       attention: toDecide > 0, detail: toDecide > 0 ? `${toDecide} à décider` : undefined }] : []),
-    ...(postePanel ? [{ ...toggles("poste"), label: "Poste", icon: <ClipboardList />, dot: posteTag?.variant === "warning",
+    ...(postePanel ? [{ ...toggles("poste"), label: "Poste sélectionné", icon: <ClipboardList />, dot: posteTag?.variant === "warning",
       detail: posteTag?.variant === "warning" ? posteTag.label : undefined }] : []),
     ...(findingsPanel ? [{ ...toggles("findings"), label: "Ouvrages repérés", icon: <ScanSearch />,
       badge: findingsCount > 0 ? findingsCount : undefined, detail: findingsCount > 0 ? String(findingsCount) : undefined }] : []),

@@ -360,10 +360,10 @@ describe("TakeoffVectorViewer in a workshop, the page and the notes over the pla
 });
 
 // Fifth review of the frame: the workshop mounts its viewer again for each sheet it shows. Under 64rem the new frame kept
-// open the sheet last in the tree (« Poste »), not the one the member was working in: a post picked from « Postes »
+// open the sheet last in the tree (« Poste sélectionné »), not the one the member was working in: a post picked from « Liste des postes »
 // folded the list it was picked from, and the keyboard was left on the page. Sixth review: « Réseaux » and « Réglages et
 // preuves » mount only once the reading has answered; a trace's settings, taken for a use as they arrived, folded
-// « Postes » again and took the keyboard to its heading; and every later mount for the same post took the keyboard back.
+// « Liste des postes » again and took the keyboard to its heading; and every later mount for the same post took the keyboard back.
 describe("TakeoffVectorViewer in the workshop, mounted again for the sheet picked", () => {
   const post = (index: number) => ({ itemId: itemOf(index), label: `Poste fictif ${index}`, expectedUnit: "ml", reference: null, observed: null,
     readings: [{ planKey: "plan-fictif", answer: { answerId: `6666666${index}-6666-4666-8666-666666666666`, revision: "r1", observations: [{ page: 1 }] } }],
@@ -390,17 +390,17 @@ describe("TakeoffVectorViewer in the workshop, mounted again for the sheet picke
     </section>;
   }
 
-  it("keeps « Postes » open with the keyboard on the post picked, over « Poste » and a trace's settings used before", async () => {
+  it("keeps « Liste des postes » open with the keyboard on the post picked, over « Poste sélectionné » and a trace's settings used before", async () => {
     frameWidth = 820;
     stubReading([page(1, 1)]);
     const { rerender } = render(<Atelier visit={1} />);
     await settle();
     const toggle = (name: string) => screen.getByRole("button", { name });
-    fireEvent.click(toggle("Poste"));
+    fireEvent.click(toggle("Poste sélectionné"));
     fireEvent.click(screen.getByRole("button", { name: "Suivre une conduite" }));
-    fireEvent.click(toggle("Postes"));
+    fireEvent.click(toggle("Liste des postes"));
     await settle();
-    expect(toggle("Poste")).toHaveAttribute("aria-expanded", "false");
+    expect(toggle("Poste sélectionné")).toHaveAttribute("aria-expanded", "false");
     expect(toggle("Réglages et preuves")).toHaveAttribute("aria-expanded", "false");
     const list = () => screen.getByRole("table", { name: "Postes affichés dans l’atelier" });
     within(list()).getByRole("button", { name: "Poste fictif 2" }).focus();
@@ -408,8 +408,8 @@ describe("TakeoffVectorViewer in the workshop, mounted again for the sheet picke
     // The reading answers after the frame is mounted: the settings and the networks come then.
     await settle();
     expect(toggle("Réglages et preuves")).toBeInTheDocument();
-    expect(toggle("Postes")).toHaveAttribute("aria-expanded", "true");
-    expect(toggle("Poste")).toHaveAttribute("aria-expanded", "false");
+    expect(toggle("Liste des postes")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("Poste sélectionné")).toHaveAttribute("aria-expanded", "false");
     expect(toggle("Réglages et preuves")).toHaveAttribute("aria-expanded", "false");
     expect(list()).toContainElement(document.activeElement as HTMLElement);
     expect(document.activeElement).toHaveTextContent("Poste fictif 2");

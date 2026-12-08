@@ -239,14 +239,14 @@ const TAKES_LETTERS = "[role=listbox], [role=grid], [role=tree], [role=menu], [r
 
 /**
  * The keys of the list of items, from 64rem, where the list is a window that may be closed: read on the document, so
- * they move and decide whether « Postes » is open or not. The same keys and the same actions as the list's own
+ * they move and decide whether « Liste des postes » is open or not. The same keys and the same actions as the list's own
  * (itemDetailKeyAction), which keeps handling them while it holds the focus, but Échap: it leaves the screen from the
- * list alone (and from « Poste »), never from the page, the plan or the marks' layer. Under bareKeyMayDecide: never from
+ * list alone (and from « Poste sélectionné »), never from the page, the plan or the marks' layer. Under bareKeyMayDecide: never from
  * a field, a dialog, the top strip or the assistant. V, E, I, F2 and the digits act from the work, except from a widget
  * that takes letters; ↑ ↓ and Entrée only from the page or the plan itself, so a rail keeps its arrows and a button its
  * Entrée. None while a tool of the plan is armed: the keys are the tool's then, and a decision would land on an item
  * the member is not looking at. A decision is the screen's to take or to hold (`onAction`): it decides only with
- * « Poste » open, the item under the member's eyes. Under 64rem the list holds the keys, as before. It renders nothing.
+ * « Poste sélectionné » open, the item under the member's eyes. Under 64rem the list holds the keys, as before. It renders nothing.
  */
 export function ItemDetailKeys({ plan, on, root, onAction }: {
   plan: ItemDetailPlan;

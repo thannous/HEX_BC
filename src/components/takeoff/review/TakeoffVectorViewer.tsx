@@ -95,8 +95,8 @@ type VectorItem = VectorPage["items"][number];
  * The metering workshop around the viewer: it lays the plan on the canvas of a Workspace frame, under the workshop's
  * own top row (`top`: the sheets of the post, `topEnd`: the affaire and its actions), with its notes (`notice`), the
  * posts it shows, and the post's panel (`poste`, with its `posteFooter`). The panels' state is the workshop's (it lives
- * across the posts and sheets the viewer is mounted again for). Two hosts lay it out: the atelier (its « Postes » and
- * « Poste », the defaults) and the targeted review, which names its panels (`names`), adds its own under the posts
+ * across the posts and sheets the viewer is mounted again for). Two hosts lay it out: the atelier (its « Liste des postes » and
+ * « Poste sélectionné », the defaults) and the targeted review, which names its panels (`names`), adds its own under the posts
  * (`startPanels`), says the note of a line without geometry in its words (`noLocation`; `null` while it has no line
  * chosen) and keeps a resizable end column (`endResize`).
  */
@@ -1139,7 +1139,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const { panels, names } = workshop;
   const panelProps = (name: AtelierPanelName) => atelierPanelProps(name, panels, trace.active);
   const titles = {
-    posts: names?.posts?.title ?? uiText("Postes"), poste: names?.poste?.title ?? uiText("Poste"),
+    posts: names?.posts?.title ?? uiText("Liste des postes"), poste: names?.poste?.title ?? uiText("Poste sélectionné"),
     networks: uiText("Réseaux"), settings: uiText("Réglages et preuves"),
   };
   const hostPanels = workshop.startPanels ?? [];

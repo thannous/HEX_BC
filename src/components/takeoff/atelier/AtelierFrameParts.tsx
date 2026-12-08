@@ -110,7 +110,7 @@ export function AtelierPostePanel({ line, listOrigin, wholeAffaire, sheet }: {
 
 /** The post's panel where the workshop lays it out itself (the count): the viewer lays it in its end column. */
 export function AtelierPosteFrame({ panels, footer, children }: { panels: AtelierPanels; footer?: ReactNode; children: ReactNode }) {
-  return <WorkspacePanel title="Poste" control={panels.control("poste")} footer={footer}>
+  return <WorkspacePanel title="Poste sélectionné" control={panels.control("poste")} footer={footer}>
     {children}
   </WorkspacePanel>;
 }
@@ -119,11 +119,11 @@ export function AtelierPosteFrame({ panels, footer, children }: { panels: Atelie
 export const atelierPostPick = (target: { itemId: string; answerId: string; page: number }) =>
   `${target.itemId}:${target.answerId}:${target.page}`;
 
-/** A sheet picked from « Postes », kept until the list shown with it has taken the keyboard back (`taken`). */
+/** A sheet picked from « Liste des postes », kept until the list shown with it has taken the keyboard back (`taken`). */
 export type AtelierPostsPick = { sheet: string; taken: boolean };
 
 /**
- * Where the keyboard goes as the workshop shows another sheet: a sheet picked from « Postes » gives it back to the list
+ * Where the keyboard goes as the workshop shows another sheet: a sheet picked from « Liste des postes » gives it back to the list
  * shown with it, once (AtelierPostsTable); any other way to a sheet, or a picked sheet that ends without the list (its
  * plan unavailable, a page its answer does not name), gives it to the workshop's heading. `shown`: the sheet shown
  * (atelierPostPick); `waiting`: what decides the frame is still loading; `postsShown`: the frame shows the list.

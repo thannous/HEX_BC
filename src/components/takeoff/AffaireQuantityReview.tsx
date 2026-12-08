@@ -231,7 +231,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       return toolViews?.publish("atelierPlan", { query, answerRevision, visitId, name: null, painted: false, unavailable });
     }
   }, [toolViews, query, answerRevision, visitId, unavailable]);
-  // The keyboard as another sheet shows: back to « Postes » for a sheet picked there, once its list is shown, else to the
+  // The keyboard as another sheet shows: back to « Liste des postes » for a sheet picked there, once its list is shown, else to the
   // workshop's heading (useAtelierSheetFocus); out of the workshop, to the post's opener.
   const shownAnswerId = reading?.answer?.answerId;
   const sheetFocus = useAtelierSheetFocus(heading, {
