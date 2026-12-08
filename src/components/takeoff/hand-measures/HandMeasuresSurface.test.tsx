@@ -680,6 +680,20 @@ describe("filling a zone", () => {
     await waitFor(() => expect(state.commands).toHaveLength(1));
   });
 
+  it("saves a corridor beside a room the poste traced a few points over their wall: a thin band, however large a share of it", async () => {
+    // A corridor 28 points wide (1 m at 1/100); the neighbour traced from 525, 3 points over: 10,7 % of the corridor.
+    const corridor = walls([500, 100, 528, 100], [528, 100, 528, 400], [528, 400, 500, 400], [500, 400, 500, 100]);
+    const neighbour = trace(1, [at(525, 100), at(800, 100), at(800, 400), at(525, 400)], { kind: "surface", origin: "hand" });
+    const { state, client } = double({ pages: [page({ traces: [neighbour] })] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(corridor)) });
+    await startFill();
+    tap(510, 250);
+    expect(zone()).toHaveAttribute("points", "500,100 528,100 528,400 500,400");
+    expect(card()).not.toHaveTextContent("déjà mesurée");
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+  });
+
   it("saves a zone tapped in a room the poste has not measured: its surface elsewhere, another poste's here, hold nothing", async () => {
     const elsewhere = trace(1, [at(100, 300), at(300, 300), at(300, 400), at(100, 400)], { kind: "surface", origin: "hand" });
     const another = trace(2, [at(505, 105), at(695, 105), at(695, 195), at(505, 195)],

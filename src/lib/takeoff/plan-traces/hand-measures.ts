@@ -9,7 +9,7 @@ import { areaInSquarePoints, distanceToPlanTrace, lengthInPoints, planTraceShape
 import { PLAN_TRACE_SCALE_REFUSALS, planTraceScale, planTraceScaleLabel } from "@/lib/takeoff/plan-traces/scale";
 import { toUnitToken } from "@/lib/takeoff/units";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
-import { roomOutlineIntersectionArea } from "@/lib/takeoff/vectors/room-outlines";
+import { roomOutlineIntersectionPieces } from "@/lib/takeoff/vectors/room-outlines";
 import { plural } from "@/lib/text/plural";
 
 /**
@@ -234,18 +234,29 @@ export const HAND_FILL_TAKEN_SENTENCES = {
 
 /**
  * The share of the smaller of two areas (the zone's, a surface's) they must have in common for the zone to overlap that
- * surface: a room traced by hand a few points over its wall into the neighbour shares far less. Business value awaiting
- * the owner's validation (the batch room detection has none to reuse: it lists any overlap from 0,01 m² and leaves out
- * a room covered over half its floor).
+ * surface, or of the zone the surfaces must cover together: a room traced by hand a few points over its wall into the
+ * neighbour shares far less. Business value awaiting the owner's validation (the batch room detection has none to
+ * reuse: it lists any overlap from 0,01 m² and leaves out a room covered over half its floor).
  */
 export const HAND_FILL_OVERLAP_MIN_SHARE = 0.1;
 
 /**
+ * The mean thickness, in page points, a piece shared with a surface must exceed to count (twice its area over its
+ * perimeter: a band's depth, half a square's side): about 2 mm of paper, a wall drawn at 1/100, the hand snap's 6 pixels
+ * at 1:1. A neighbour traced a few points over the wall lays a thinner band along the zone's edge, which a corridor or
+ * a closet would hold as a large share. Business value awaiting the owner's validation.
+ */
+export const HAND_FILL_OVERLAP_MIN_THICKNESS_PT = 6;
+
+/**
  * Whether the zone found round a tap is already measured by the poste's tracés (`traces`, any origin), on its page:
  * first as the same outline (sameSurfaceOutline), then as a tap inside one of its surfaces (surfaceHolding), which
- * catches a room traced by hand a few points off its walls, then as a zone sharing with one of them at least
- * HAND_FILL_OVERLAP_MIN_SHARE of the smaller area (concave outlines clipped as they are: room-outlines' intersection).
- * A clipping that fails blocks nothing on its own. Another poste's tracés are not given.
+ * catches a room traced by hand a few points off its walls, then as an overlap (concave outlines clipped as they are:
+ * room-outlines' intersection). Of what the zone shares with a surface, a piece counts when thicker than
+ * HAND_FILL_OVERLAP_MIN_THICKNESS_PT, or when it holds most of that surface (a duct in the room, thin and wholly there):
+ * a band along an edge never does. The zone overlaps when one surface shares HAND_FILL_OVERLAP_MIN_SHARE of the smaller
+ * area, or the surfaces together that share of the zone (their own overlaps counted twice). A surface whose box misses
+ * the zone's is not clipped; a clipping that fails blocks nothing on its own. Another poste's tracés are not given.
  */
 export function handFillTaken(fill: { page: number; points: readonly PlanTracePoint[]; at: PlanTracePoint },
   traces: ReadonlyArray<{ page: number; shape: PlanTraceShape }>, size: PlanPageSize): HandFillTaken | null {
@@ -254,16 +265,30 @@ export function handFillTaken(fill: { page: number; points: readonly PlanTracePo
   if (surfaces.some((trace) => sameSurfaceOutline(fill.points, trace.shape.points, size))) return "zone";
   if (surfaceHolding(surfaces, fill.page, fill.at, size)) return "inside";
   const ring = (points: readonly PlanTracePoint[]) => points.map((point): [number, number] => [point.x * size.width, point.y * size.height]);
+  const box = (points: ReadonlyArray<readonly [number, number]>) => points.reduce((b, [x, y]) => ({ x0: Math.min(b.x0, x),
+    y0: Math.min(b.y0, y), x1: Math.max(b.x1, x), y1: Math.max(b.y1, y) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
   const zone = ring(fill.points);
+  const zoneBox = box(zone);
   const zoneArea = areaInSquarePoints(fill.points, size);
-  return surfaces.some((trace) => {
-    const smaller = Math.min(zoneArea, areaInSquarePoints(trace.shape.points, size));
+  let covered = 0;
+  for (const trace of surfaces) {
+    const outline = ring(trace.shape.points);
+    const outlineBox = box(outline);
+    if (outlineBox.x0 >= zoneBox.x1 || outlineBox.x1 <= zoneBox.x0 || outlineBox.y0 >= zoneBox.y1 || outlineBox.y1 <= zoneBox.y0) continue;
+    const area = areaInSquarePoints(trace.shape.points, size);
+    let shared = 0;
     try {
-      return smaller > 0 && roomOutlineIntersectionArea(zone, ring(trace.shape.points)) >= HAND_FILL_OVERLAP_MIN_SHARE * smaller;
+      for (const piece of roomOutlineIntersectionPieces(zone, outline)) {
+        if (piece.area > 0 && (2 * piece.area > HAND_FILL_OVERLAP_MIN_THICKNESS_PT * piece.perimeter || 2 * piece.area > area)) shared += piece.area;
+      }
     } catch {
-      return false;
+      continue;
     }
-  }) ? "overlap" : null;
+    const smaller = Math.min(zoneArea, area);
+    if (smaller > 0 && shared >= HAND_FILL_OVERLAP_MIN_SHARE * smaller) return "overlap";
+    covered += shared;
+  }
+  return zoneArea > 0 && covered >= HAND_FILL_OVERLAP_MIN_SHARE * zoneArea ? "overlap" : null;
 }
 
 /** The fewest points a stroke is saved with: the two ends of a length, three corners of a surface. */
