@@ -28,8 +28,10 @@ import {
   HAND_MEASURE_TOLERANCE_PX,
   HAND_MEASURE_UNIT,
   HAND_MEASURE_WORDS,
+  HAND_FILL_TAKEN_SENTENCES,
   HAND_SCALE_TYPED_REFUSALS,
   handFillRefusal,
+  handFillTaken,
   handMeasureCommandPage,
   handMeasureOf,
   handMeasureSummary,
@@ -39,7 +41,6 @@ import {
   handTraceTap,
   pageScaleFrozen,
   roundPlanTraceCommand,
-  sameSurfaceOutline,
   coveredByPlanPaths,
   SAME_PATH_TOLERANCE_PT,
   samePlanPath,
@@ -146,8 +147,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   /** The page (of this poste and copy) where the member declined posing the scale first. */
   const [declined, setDeclined] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ page: number; points: PlanTracePoint[] }>({ page, points: [] });
-  /** « Remplir une zone »: the zone found round the last tap, on its page, not saved yet. */
-  const [fill, setFill] = useState<{ page: number; points: PlanTracePoint[] } | null>(null);
+  /** « Remplir une zone »: the zone found round the last tap (`at`), on its page, not saved yet. */
+  const [fill, setFill] = useState<{ page: number; points: PlanTracePoint[]; at: PlanTracePoint } | null>(null);
   const [hovered, setHovered] = useState<PlanTracePoint | null>(null);
   /** What hovers: its reach on a point already laid is its own (a pen's is wider than a mouse's). */
   const [hoveredBy, setHoveredBy] = useState<HandMeasurePointer>("mouse");
@@ -657,10 +658,15 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     send([{ type: "add", id: newKey(), item_id: target.itemId, kind: measure, origin: "hand", points: [...points] }], { kind: "trace" });
   }, [busy, draft, failed, measure, page, run, send, target]);
 
-  /** The zone shown on this page, if any; and whether the poste already has that very zone here (never saved twice). */
+  /**
+   * The zone shown on this page, if any; and why the poste already measures it here (handFillTaken: never saved twice).
+   * Read again whenever the poste's tracés change under the zone shown. A save whose answer was lost is sent again
+   * before this is looked at (confirmFill, « Réessayer »): the same command, never a second zone.
+   */
   const fillHere = fill && fill.page === page ? fill : null;
-  const fillTaken = useMemo(() => Boolean(fillHere && size && traces.some((trace) => trace.shape.kind === "surface"
-    && sameSurfaceOutline(fillHere.points, trace.shape.points, size))), [fillHere, size, traces]);
+  const fillTakenOf = useCallback((zone: { page: number; points: readonly PlanTracePoint[]; at: PlanTracePoint }) => (
+    size ? handFillTaken(zone, traces.map((trace) => ({ page, shape: trace.shape })), size) : null), [page, size, traces]);
+  const fillTaken = useMemo(() => (fillHere ? fillTakenOf(fillHere) : null), [fillHere, fillTakenOf]);
 
   /**
    * « Enregistrer la zone »: the zone shown, saved as a surface taken from the drawing; its command sent again as it was
@@ -673,8 +679,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       return;
     }
     if (fillTaken) {
-      setNotice({ text: SAY.fillTaken, tone: "warning" });
-      setAnnouncement(SAY.fillTaken);
+      setNotice({ text: HAND_FILL_TAKEN_SENTENCES[fillTaken], tone: "warning" });
+      setAnnouncement(HAND_FILL_TAKEN_SENTENCES[fillTaken]);
       return;
     }
     setFailed(null);
@@ -722,10 +728,13 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         }
         // What the last command said goes, unless it still offers to act on it (another gesture's « Réessayer », an undo).
         setNotice((current) => (current?.undo?.length || current?.restore || current?.retry ? current : null));
-        setFill({ page, points: found.shape.points });
+        const zone = { page, points: found.shape.points, at: point };
+        setFill(zone);
         const value = valueOf(found.shape.points, "surface");
+        // A zone that may not be saved is said so with it, not on Enter only: its outline is then no longer to check.
+        const taken = fillTakenOf(zone);
         setAnnouncement([SAY.fillFound, value ? "refused" in value ? uiText("Sans échelle") : formatPlanTraceValue(value) : SAY.fillValueLater,
-          SAY.fillCheck].join(" · "));
+          taken ? HAND_FILL_TAKEN_SENTENCES[taken] : SAY.fillCheck].join(" · "));
         return;
       }
       const pageSize = pageStrokes.index.strokes.pageSize;
@@ -776,7 +785,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setNotice(strokeChanged);
     setDraft((current) => ({ page, points: [...(current.page === page ? current.points : []), at] }));
     setAnnouncement(uiText("Point posé."));
-  }, [uiText, abandonFailed, busy, canEdit, draft, finish, followTool, measure, page, pageStrokes, panel, pixelsBetween, pointer, scaleDraft,
+  }, [uiText, abandonFailed, busy, canEdit, draft, fillTakenOf, finish, followTool, measure, page, pageStrokes, panel, pixelsBetween, pointer, scaleDraft,
     shownFrame, size, snapped, take, tool, valueOf]);
 
   // The tap made while the strokes were read, once they are: taken, or answered by their refusal; dropped with its tool.
