@@ -515,6 +515,26 @@ describe("Gabarits personnels de postes", () => {
     await openPersonalTemplates(ui);
     await expect(personalTemplateLink(ui, savedTitle)).toHaveCount(0);
     await expect(personalTemplateLink(ui, otherTitle)).toBeVisible();
+
+    // Several templates go at once from the list: the remaining copy, then every template through « Tout sélectionner ».
+    const spareTitle = "Raccords de chantier";
+    await createSinglePostTemplate(ui, spareTitle, "Raccord union", "u");
+    await waitForHydration(browser);
+    const deleteSelection = screen.getByRole("button", /^Supprimer la sélection/);
+    await expect(deleteSelection).toBeDisabled();
+    await screen.getByRole("checkbox", `Sélectionner « ${otherTitle} »`, exact).check();
+    await expect(screen.getByRole("button", "Supprimer la sélection (1)", exact)).toBeEnabled();
+    await screen.getByRole("checkbox", "Tout sélectionner", exact).check();
+    await screen.getByRole("button", "Supprimer la sélection (2)", exact).click();
+    const bulkConfirmation = screen.getByRole("region", "Confirmer la suppression des gabarits", exact);
+    await expect(bulkConfirmation.getByText("Supprimer tous vos gabarits personnels (2) ?", exact)).toBeVisible();
+    await bulkConfirmation.getByRole("button", "Confirmer la suppression", exact).click();
+    await expect(screen.getByRole("status").filter({ hasText: "2 gabarits supprimés." })).toBeVisible();
+    await expect(personalTemplateLink(ui, otherTitle)).toHaveCount(0);
+    await expect(personalTemplateLink(ui, spareTitle)).toHaveCount(0);
+    await expect(screen.getByText("Vous n’avez pas encore de gabarit personnel.", exact)).toBeVisible();
+    expect(await rows(`select id from public.takeoff_personal_item_templates
+      where tenant_id = '${admin.tenantId}' and owner_id = '${author.userId}'`)).toEqual([]);
     table = await openTemplateDossier(ui, projectId);
     await applied();
     const stored = await rows(`select r.revision, r.item_count, r.sources, e.label, e.expected_unit
