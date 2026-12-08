@@ -65,7 +65,9 @@ import {
 } from "@/components/workspace";
 import { useWorkspaceFreeArea } from "@/components/takeoff/workshop/useWorkspaceFreeArea";
 import { cn } from "@/lib/utils";
-import { itemDetailHref, ITEM_TABLE_PARAM_PREFIX, itemTablePageOffset, itemTableReturnHref, type ItemDetailAddress } from "@/lib/takeoff/item-detail-address";
+import {
+  itemDetailHref, itemDetailPerimeterParams, ITEM_TABLE_PARAM_PREFIX, itemTablePageOffset, itemTableReturnHref, type ItemDetailAddress,
+} from "@/lib/takeoff/item-detail-address";
 import { ItemDetailPlanError, isPassingPlanFailure, type ItemDetailReader } from "@/lib/takeoff/item-detail-client";
 import type { ItemDetailPlanRequest } from "@/lib/takeoff/item-detail-contracts";
 import {
@@ -90,7 +92,7 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { atelierRoomToolHref } from "@/lib/takeoff/atelier-proof";
 import { fetchRoomToolPages, roomToolOffered } from "@/lib/takeoff/room-tool-offer";
 import { ITEM_DECISION_LABELS, ITEM_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
-import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
+import { readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 
 import styles from "./item-detail.module.css";
 
@@ -245,10 +247,9 @@ function useToolPlanIdentity(itemId: string, planRequest: string, page: number, 
   return useMemo(() => ({ itemId, planRequest, page, documentKey }), [itemId, planRequest, page, documentKey]);
 }
 
-/** The list scoped to a plan, or over the whole affaire (`planKey` null), from its first page. */
+/** The list scoped to a plan, or over the whole affaire (`planKey` null), from its first page: no analysis's. */
 function tableQueryForPlan(tableQuery: string, planKey: string | null) {
-  return withItemTableParams(tableQuery, itemTableAddressParams({ scope: planKey ? { kind: "plan", planKey } : { kind: "affaire" }, offset: 0 },
-    ITEM_TABLE_PARAM_PREFIX));
+  return withItemTableParams(tableQuery, itemDetailPerimeterParams(planKey ? { kind: "plan", planKey } : { kind: "affaire" }));
 }
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, backLabel, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,

@@ -2,13 +2,14 @@
 
 import { loadAnalysisReviewPageAction } from "@/app/dashboard/affaires/_actions/takeoff-analysis-review";
 import { AnalysisReviewFindings } from "./AnalysisReviewFindings";
+import { useAssistantScreen } from "@/components/assistant/dock-context";
 import { AnalysisReviewSendButton } from "./AnalysisReviewSendButton";
 import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
 import { itemDpgfProposal, sameItemDpgfProposal, type ItemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
-import { itemDetailHref, type ItemDetailAddress } from "@/lib/takeoff/item-detail-address";
-import { TAKEOFF_ITEM_DETAIL_PARAMS, takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { itemDetailPerimeterParams } from "@/lib/takeoff/item-detail-address";
+import { TAKEOFF_ITEM_DETAIL_PARAMS } from "@/lib/takeoff/review-href";
 import { PLAN_REVIEW_RESUME_ITEM, rememberPlanReviewProgress } from "@/lib/takeoff/plan-review-navigation";
-import { itemTableAddressParams, withItemTableParams } from "@/lib/takeoff/item-table-query";
+import { withItemTableParams } from "@/lib/takeoff/item-table-query";
 import { ItemQuantityChoiceButtons } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
@@ -240,6 +241,9 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
 }) {
   const searchParams = useSearchParams();
   const router = useRouter();
+  // The assistant keeps the analysis it had on the review route: same screen, same job, same tools.
+  useAssistantScreen(analysis ? { projectId, screen: {
+    screen: "takeoff_review", versionId: analysis.versionId ?? undefined, jobId: analysis.jobId } } : null);
   const initialItemId = analysis?.initial.page.lines[0]?.itemId;
   const resumedItem = searchParams.has(PLAN_REVIEW_RESUME_ITEM) ? reviewNavigation?.resumeItemId : null;
   const requestedItem = searchParams.get(TAKEOFF_ITEM_DETAIL_PARAMS.itemId)?.toLowerCase() ?? resumedItem;
@@ -248,9 +252,9 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
     && analysis.initial.page.offset + initialPosition >= analysis.initial.page.total - analysis.initial.notFoundCount);
   const query = useMemo(() => {
     if (!analysis) return searchParams.toString();
-    const params = withItemTableParams(searchParams.toString(), itemTableAddressParams({
-      scope: { kind: "plan", planKey: analysis.planKey }, filter: {}, offset: 0, focusItemId: null,
-    }, ITEM_TABLE_PARAM_PREFIX));
+    // The analysis perimeter, on the takeoff page's one address: the list of the postes this analysis read on its plan.
+    const params = withItemTableParams(searchParams.toString(), itemDetailPerimeterParams({
+      kind: "analysis", planKey: analysis.planKey, jobId: analysis.jobId }));
     const { itemId, planKey, jobId, versionId } = TAKEOFF_ITEM_DETAIL_PARAMS;
     params.delete(PLAN_REVIEW_RESUME_ITEM);
     const defaultItem = resumedItem ?? initialItemId;
@@ -284,10 +288,6 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
     } });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the table view and viewer identify the reader
   }, [analysis, projectId, viewerKey, tableView]);
-  function reviewHref(address: ItemDetailAddress) {
-    const href = itemDetailHref(projectId, address, query);
-    return analysis ? `${takeoffReviewHref({ projectId, jobId: analysis.jobId })}${href.slice(href.indexOf("?"))}` : href;
-  }
   // A review's « Changer de plan »: the item read over the whole affaire (its every plan), and another page pushed, so
   // that the browser's way back returns to the plan left.
   const otherPlans = useMemo(() => analysis ? {
@@ -515,7 +515,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
         onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
         confirming={pending !== null || saving > 0} decisionNotice={notice}
         onScopeApplied={(done) => setNotice({ tone: "success", text: done })}
-        analysis={analysis} hrefForAddress={analysis ? reviewHref : undefined} reviewFindings={reviewFindings} reviewFindingsCount={reviewFindingsCount}
+        analysis={analysis} reviewFindings={reviewFindings} reviewFindingsCount={reviewFindingsCount}
         openNonFound={openNonFound} otherPlans={otherPlans}
         reviewAction={analysis ? <AnalysisReviewSendButton jobId={analysis.jobId} planName={analysis.planName}
           projectId={projectId} viewerKey={viewerKey} onRefused={withdrawOnRefusal} /> : undefined} />

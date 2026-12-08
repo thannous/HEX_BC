@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  analysisPerimeterHref,
   itemDetailHref,
+  itemDetailPerimeterParams,
   itemTableLineDetailHref,
   itemTablePageOffset,
   itemTableReturnHref,
   readItemDetailAddress,
+  readItemDetailPerimeter,
   readItemDetailPlanRequest,
   type ItemDetailAddress,
 } from "@/lib/takeoff/item-detail-address";
+import { withItemTableParams } from "@/lib/takeoff/item-table-query";
 import {
   DETAIL_PROJECT, ITEMS, JOB_R1, JOB_RDC, PLAN_R1, PLAN_RDC, PLAN_SCAN, basinLine, toMeasureLine,
 } from "@/lib/takeoff/item-detail.test-fixtures";
@@ -153,5 +157,81 @@ describe("itemTableLineDetailHref", () => {
       itemTableLineDetailHref(DETAIL_PROJECT, toMeasureLine, "")]) {
       expect(read(new URL(href, "https://app.test").search).kind).toBe("detail");
     }
+  });
+});
+
+// The owner's request (2026-12-08): one screen, one address. The list beside the poste is its perimeter, in the table's
+// parameters: the whole affaire, one plan, or the postes one analysis read on its plan (`posteAnalyse` beside
+// `postePlan`), whatever reading of the plan is shown. Ways it could open the wrong list: an analysis read over the whole
+// affaire or beside two plans (guessed instead of « not found »), the analysis taken from the reading shown (`lecture`),
+// a stale analysis carried to the table or to another perimeter.
+describe("the detail's perimeter", () => {
+  const perimeter = (query: string) => readItemDetailPerimeter(new URLSearchParams(query));
+  const PLAN = "77777777-7777-4777-8777-777777777777";
+
+  it("reads the whole affaire, one plan, or one analysis on its plan, whatever reading is shown", () => {
+    expect(perimeter(`poste=${ITEM}`)).toEqual({ kind: "affaire" });
+    expect(perimeter(`poste=${ITEM}&postePlan=`)).toEqual({ kind: "affaire" });
+    expect(perimeter(`poste=${ITEM}&postePlan=${PLAN}`)).toEqual({ kind: "plan", planKey: PLAN });
+    expect(perimeter(`poste=${ITEM}&postePlan=${PLAN}&posteAnalyse=${JOB.toUpperCase()}`)).toEqual({ kind: "analysis", planKey: PLAN, jobId: JOB });
+    // Another reading of the plan shown: the list stays the analysis's.
+    expect(perimeter(`poste=${ITEM}&postePlan=${PLAN}&posteAnalyse=${JOB}&plan=${PLAN}&lecture=${ANSWER}`))
+      .toEqual({ kind: "analysis", planKey: PLAN, jobId: JOB });
+    // The poste is the analysis's to choose when the address names none (where it starts, or where the suivi left it).
+    expect(perimeter(`postePlan=${PLAN}&posteAnalyse=${JOB}`)).toEqual({ kind: "analysis", planKey: PLAN, jobId: JOB });
+  });
+
+  it.each([
+    ["an analysis over the whole affaire", `posteAnalyse=${JOB}`],
+    ["an analysis beside an empty plan", `postePlan=&posteAnalyse=${JOB}`],
+    ["an analysis beside two plans", `postePlan=${PLAN}&postePlan=${PIECE}&posteAnalyse=${JOB}`],
+    ["two analyses", `postePlan=${PLAN}&posteAnalyse=${JOB}&posteAnalyse=${ANSWER}`],
+    ["an analysis that is not an identifier", `postePlan=${PLAN}&posteAnalyse=revue`],
+    ["an empty analysis", `postePlan=${PLAN}&posteAnalyse=`],
+  ])("is invalid for %s, never guessed", (_case, query) => {
+    expect(perimeter(`poste=${ITEM}&${query}`)).toEqual({ kind: "invalid" });
+  });
+
+  it("writes each perimeter as it reads it, the analysis's list unfiltered and every list from its start", () => {
+    const from = `posteState=measured&posteOffset=25&posteFocus=${OTHER_ITEM}&tab=jobs&poste=${ITEM}`;
+    const write = (kind: Parameters<typeof itemDetailPerimeterParams>[0]) => withItemTableParams(from, itemDetailPerimeterParams(kind));
+    const affaire = write({ kind: "affaire" });
+    expect(perimeter(affaire.toString())).toEqual({ kind: "affaire" });
+    expect(affaire.getAll("posteState")).toEqual(["measured"]);
+    const plan = write({ kind: "plan", planKey: PLAN });
+    expect(perimeter(plan.toString())).toEqual({ kind: "plan", planKey: PLAN });
+    expect(plan.getAll("posteState")).toEqual(["measured"]);
+    const analysis = write({ kind: "analysis", planKey: PLAN, jobId: JOB });
+    expect(perimeter(analysis.toString())).toEqual({ kind: "analysis", planKey: PLAN, jobId: JOB });
+    expect(analysis.has("posteState")).toBe(false);
+    for (const written of [affaire, plan, analysis]) {
+      expect(written.has("posteOffset")).toBe(false);
+      expect(written.has("posteFocus")).toBe(false);
+      expect(written.get("tab")).toBe("jobs");
+      expect(written.get("poste")).toBe(ITEM);
+    }
+    // Leaving the analysis leaves nothing of it.
+    expect(withItemTableParams(analysis.toString(), itemDetailPerimeterParams({ kind: "plan", planKey: PLAN })).has("posteAnalyse")).toBe(false);
+  });
+
+  it("gives the table back without the analysis, which the table does not have", () => {
+    expect(itemTableReturnHref(PROJECT, `postePlan=${PLAN}&posteAnalyse=${JOB}&poste=${ITEM}&lecture=${JOB}&plan=${PLAN}`, null))
+      .toBe(`${TAKEOFF}?postePlan=${PLAN}`);
+  });
+
+  it("opens a review's address on its analysis perimeter, every parameter it honoured kept", () => {
+    const review = new URLSearchParams({ poste: ITEM, versionId: VERSION, suiviLecture: `job:${JOB}`, suiviFiltres: "tab=jobs",
+      posteRepris: OTHER_ITEM, page: "3", plan: PIECE, lecture: ANSWER, posteState: "measured" });
+    const href = new URL(analysisPerimeterHref(PROJECT, { planKey: PLAN, jobId: JOB }, review), "https://app.test");
+    expect(href.pathname).toBe(TAKEOFF);
+    expect(perimeter(href.search)).toEqual({ kind: "analysis", planKey: PLAN, jobId: JOB });
+    expect(Object.fromEntries(["poste", "versionId", "suiviLecture", "suiviFiltres", "posteRepris", "page", "plan", "lecture"]
+      .map((name) => [name, href.searchParams.get(name)]))).toEqual({ poste: ITEM, versionId: VERSION, suiviLecture: `job:${JOB}`,
+      suiviFiltres: "tab=jobs", posteRepris: OTHER_ITEM, page: "3", plan: PLAN, lecture: JOB });
+    expect(href.searchParams.has("posteState")).toBe(false);
+    expect(read(href.search)).toMatchObject({ kind: "detail", address: { itemId: ITEM, planKey: PLAN, jobId: JOB, page: 3, versionId: VERSION } });
+    // A review opened at the analysis's start names no poste: the perimeter alone.
+    const bare = new URL(analysisPerimeterHref(PROJECT, { planKey: PLAN, jobId: JOB }, ""), "https://app.test");
+    expect(bare.search).toBe(`?postePlan=${PLAN}&posteAnalyse=${JOB}&plan=${PLAN}&lecture=${JOB}`);
   });
 });

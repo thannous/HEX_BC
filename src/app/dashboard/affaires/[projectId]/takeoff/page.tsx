@@ -13,7 +13,8 @@ import { readAtelierAnalysisPoint, TAKEOFF_ANALYSIS_POINT_PARAM } from "@/lib/ta
 import { readEarlierAnalysisParam } from "@/lib/takeoff/earlier-analysis";
 import { readEarlierTakeoffAnalysis } from "@/lib/takeoff/earlier-analysis-server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
-import { itemTableReturnHref, readItemDetailAddress } from "@/lib/takeoff/item-detail-address";
+import { ITEM_DETAIL_ANALYSIS_PARAM, itemTableReturnHref, readItemDetailAddress, readItemDetailPerimeter } from "@/lib/takeoff/item-detail-address";
+import { openAnalysisPerimeter } from "@/lib/takeoff/analysis-perimeter-server";
 import { isTakeoffLaunchActive } from "@/lib/takeoff/launch-request-server";
 import { TAKEOFF_ITEM_DETAIL_PARAMS } from "@/lib/takeoff/review-href";
 import { resolveTakeoffReviewLink } from "@/lib/takeoff/review-link";
@@ -71,8 +72,17 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
   }
 
   // The detail of an item opened from the table of items (`?poste=…`): the same page, its address and its reads
-  // (the table's routes, which check the member's access to the affaire), the table one step back.
-  if (query[TAKEOFF_ITEM_DETAIL_PARAMS.itemId] !== undefined) {
+  // (the table's routes, which check the member's access to the affaire), the table one step back. In the analysis
+  // perimeter (`posteAnalyse=…`, the poste then optional) the postes one analysis read on its plan, opened with the
+  // checks the review's page applied (analysis-perimeter-server.ts): any refusal is « not found », as it was there.
+  if (query[TAKEOFF_ITEM_DETAIL_PARAMS.itemId] !== undefined || search.has(ITEM_DETAIL_ANALYSIS_PARAM)) {
+    const perimeter = readItemDetailPerimeter(search);
+    if (perimeter.kind === "invalid") notFound();
+    // A version given twice names none: not found, as the review's access check answered it.
+    if (perimeter.kind === "analysis" && Array.isArray(query.versionId)) notFound();
+    const opening = perimeter.kind === "analysis" ? await openAnalysisPerimeter({ projectId, jobId: perimeter.jobId,
+      planKey: perimeter.planKey, versionId: query.versionId as string | undefined, search }) : null;
+    if (perimeter.kind === "analysis" && !opening) notFound();
     const detail = readItemDetailAddress(search);
     const [project, sentCountProofKey] = await Promise.all([
       fetchAffaireProjectBasic(projectId),
@@ -84,6 +94,7 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
       <div className="flex h-full min-h-0 flex-col">
         <Suspense>
           <TakeoffItemDetailScreen projectId={projectId} viewerKey={`${tenantId}:${profile?.id ?? ""}`} sentCountProofKey={sentCountProofKey}
+            analysis={opening?.analysis} reviewNavigation={opening?.navigation}
             trail={[
               { label: "Affaires", href: "/dashboard/affaires" },
               { label: project.name, href: `/dashboard/affaires/${projectId}` },

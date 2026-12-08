@@ -39,6 +39,12 @@ export function takeoffReviewHref(input: TakeoffReviewHrefInput): string {
   return search ? `${path}?${search}` : path;
 }
 
+/**
+ * The parameters that make a review's address name one of its specialised views (a mode, a view, a comparison, a line):
+ * the review renders the postes of its plan only on an address without any of them (the review's page).
+ */
+export const TAKEOFF_REVIEW_VIEW_PARAMS = ["reviewMode", "view", "dpgfView", "compareWith", "threshold", "line"] as const;
+
 /** The review opened on the DPGF reconciliation's exceptions only. */
 export function takeoffDpgfExceptionsHref(
   input: Pick<TakeoffReviewHrefInput, "projectId" | "jobId" | "versionId" | "reviewMode">
