@@ -708,6 +708,27 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     expect(evidence().getByRole("heading", { level: 2 })).toHaveTextContent("Lavabo");
   });
 
+  // Codex review of #1118 (issue 1119): the refusal was already shown when the member went back. It stayed in place of
+  // the detail of the perimeter they returned to, where its « Relire la liste de l’analyse » reads nothing.
+  it("leaves an analysis's refusal behind once the member goes back to another perimeter", async () => {
+    const stale = await rdcAnalysis();
+    const opened = { ...stale, initial: { ...stale.initial, page: { ...stale.initial.page,
+      lines: stale.initial.page.lines.filter(({ itemId }) => itemId !== ITEMS.basin) } } };
+    analysisActions.loadAnalysisReviewPageAction.mockImplementationOnce(async () => ({ ok: false, status: 409, message: "x" }));
+    analysisActions.openAnalysisPerimeterAction.mockResolvedValue({ ok: false, status: 500, message: "La liste de l’analyse n’a pas pu être relue." });
+    window.history.replaceState(null, "", takeoffItemDetailHref({ projectId: DETAIL_PROJECT, itemId: ITEMS.basin, planKey: PLAN_RDC,
+      jobId: JOB_RDC, from: TABLE }));
+    window.history.pushState(null, "", window.location.href);
+    openAnalysis(opened);
+    await settle();
+    expect(screen.getByTestId("poste-detail-refus")).toHaveTextContent("La liste de l’analyse n’a pas pu être relue.");
+    await act(async () => { window.history.back(); });
+    await settle();
+    expect(screen.queryByTestId("poste-detail-refus")).toBeNull();
+    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
+    expect(evidence().getByRole("heading", { level: 2 })).toHaveTextContent("Lavabo");
+  });
+
   // The analysis is named by `posteAnalyse` alone: the reading shown is the address's, an earlier one included.
   it("shows the reading the address names in the analysis perimeter, never forcing the analysis's own", async () => {
     openAnalysis(await rdcAnalysis(), JOB_EARLIER);
