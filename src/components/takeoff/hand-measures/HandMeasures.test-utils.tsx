@@ -123,9 +123,7 @@ export function frame(values: Partial<ItemDetailPageFrame> = {}, reading: DrawnS
 }
 
 export type MountOptions = { frame?: ItemDetailPageFrame; retain?: HandMeasuresRetain | null; page?: number; showPage?: (page: number) => void;
-  target?: HandMeasuresTarget; marks?: CountMarksContextValue; children?: ReactNode;
-  /** Another tool of the plan takes its presses (what the detail tells the layer). */
-  quiet?: boolean };
+  target?: HandMeasuresTarget; marks?: CountMarksContextValue; children?: ReactNode };
 
 export function tree(client: PlanTracesClient, options: MountOptions, pageFrame: ItemDetailPageFrame) {
   const content = (
@@ -134,7 +132,7 @@ export function tree(client: PlanTracesClient, options: MountOptions, pageFrame:
         retain={options.retain ?? null} showPage={options.showPage ?? (() => undefined)}>
         <WorkspaceToolbar label="Outils du plan"><HandMeasuresToolbarTools /></WorkspaceToolbar>
         <HandMeasuresStrokeCard />
-        <HandMeasuresLayer frame={pageFrame} quiet={options.quiet} />
+        <HandMeasuresLayer frame={pageFrame} />
         <HandMeasuresPanel />
         {options.children}
       </HandMeasuresScope>

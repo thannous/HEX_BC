@@ -65,9 +65,15 @@ Mêmes règles, avec ces différences :
 - Un contour qui se croise ou sans aire n'est pas envoyé : l'écran dit la phrase
   du contrat et garde le tracé en cours, pour reprendre le dernier point.
 - « Suivre un trait du plan » n'est pas offert : un parcours n'est pas une surface.
-- Une surface enregistrée se choisit d'une tape dedans ou sur son bord. Tant qu'un
-  autre outil du plan prend les tapes (un repère à poser, un symbole à encadrer),
-  seul son bord la choisit.
+- Une surface enregistrée se choisit d'une tape sur son bord, avec la tolérance
+  d'une longueur, ou sur l'étiquette de sa valeur. Son intérieur ne prend aucune
+  tape : un repère, un symbole imprimé ou un glissé du plan y répondent comme
+  sans surface.
+- Au clavier, Espace là où un point est déjà posé suit la règle d'une tape sur ce
+  point (fermer, finir, ou la phrase des trois points) et ne pose rien ; cela vaut
+  aussi pour une longueur.
+- Si l'unité du poste change de mesure pendant un tracé, le tracé en cours est
+  abandonné et l'outil s'éteint.
 - Le total et « Retenir » se lisent en m². Une saisie en mètres ne correspond
   jamais à un total en m², à chiffre égal.
 - L'échelle du cartouche qu'aucune cote ne contrôle vaut pour une surface, pas
@@ -177,8 +183,8 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
 - Surfaces : m² seulement (ni cm², mm², ha, km², ft²). Pas de remplissage d'une
   zone d'un clic, pas de déduction (trémie). Deux surfaces qui se recouvrent sont
   comptées deux fois.
-- Un repère posé à l'intérieur d'une surface tracée ne se choisit plus d'une tape
-  sur le plan : il se choisit dans « Repères du poste ».
+- Un repère ou un symbole posé sur le bord d'une surface, ou sous l'étiquette de
+  sa valeur, est couvert par elle, comme sous le trait d'une longueur.
 - Pas encore de complément à un poste déjà mesuré sur le plan.
 - Deux tuyaux parallèles d'un même stylo, dessinés d'un trait chacun, peuvent se
   lire comme les deux bords d'un seul : « Prendre le bord » ou le tracé à la main

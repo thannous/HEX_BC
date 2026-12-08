@@ -133,6 +133,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const [declined, setDeclined] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ page: number; points: PlanTracePoint[] }>({ page, points: [] });
   const [hovered, setHovered] = useState<PlanTracePoint | null>(null);
+  /** What hovers: its reach on a point already laid is its own (a pen's is wider than a mouse's). */
+  const [hoveredBy, setHoveredBy] = useState<HandMeasurePointer>("mouse");
   const [pointer, setPointer] = useState<PlanTracePoint | null>(null);
   const [snap, setSnap] = useState(true);
   const [scaleDraft, setScaleDraft] = useState<ScaleDraft>({ page, from: null, to: null });
@@ -244,6 +246,21 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const served = handMeasureOf(target?.unit);
   const measure: HandMeasure = served ?? "length";
   const gestures: readonly HandGesture[] = HAND_MEASURE_GESTURES[measure];
+  // The poste's unit changed under the screen (a length's poste turned to m², or to a unit not served): points laid for
+  // one measure are no stroke of the other, and a scale declined was declined for what the other measure could read.
+  const [shownMeasure, setShownMeasure] = useState(served);
+  if (shownMeasure !== served) {
+    setShownMeasure(served);
+    setToolState(null);
+    setScaleFirst(null);
+    setDraft({ page, points: [] });
+    if (!scaleDraft.to) setScaleDraft({ page, from: null, to: null });
+    setHovered(null);
+    setPointer(null);
+    setDeclined(null);
+    setWaiting(null);
+    setNotice(strokeChanged);
+  }
   const pageView = view?.pages.find((entry) => entry.page === page) ?? null;
   // A page without tracés has no state yet: its own scale comes with its first command (the reader gives registered pages).
   const pageScale = pageView?.scale ?? null;
@@ -590,11 +607,18 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       }
       return;
     }
-    // A tap on the last point laid ends the stroke, as one on the first point of a surface's outline (handTraceTap); the
-    // keyboard's pointer only lays, Enter ends.
+    // A tap on the last point laid ends the stroke, as one on the first point of a surface's outline (handTraceTap), by
+    // the keyboard's pointer (Space) as by a hand's. Where the point would land counts as where it was pressed: caught on
+    // the printed end a point already sits on, it is a tap on that point, so no vertex is ever laid twice in a row. A
+    // hand's tap has its pointer's reach on the screen; the keyboard's pointer is exact and steps by whole points of the
+    // page: it is on a point when it stands where that point was laid, at any zoom.
     const laid = draft.page === page ? draft.points : [];
-    const does = given && laid.length ? handTraceTap({ measure, laid: laid.length, toFirstPx: pixelsBetween(point, laid[0]!),
-      toLastPx: pixelsBetween(point, laid.at(-1)!), pointer: kind }) : "lay";
+    const away = (from: PlanTracePoint) => {
+      const pixels = Math.min(pixelsBetween(point, from), pixelsBetween(at, from));
+      return given ? pixels : pixels < shownFrame.scale / 2 ? 0 : Infinity;
+    };
+    const does = laid.length ? handTraceTap({ measure, laid: laid.length, toFirstPx: away(laid[0]!), toLastPx: away(laid.at(-1)!),
+      pointer: kind }) : "lay";
     if (does === "end") finish();
     else if (does === "short") {
       setNotice({ text: HAND_MEASURE_WORDS[measure].tooFewPoints, tone: "warning", stroke: true });
@@ -751,7 +775,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   // The tip over the first or the last point of an outline, where a tap would close it and lay nothing (a mouse rests
   // there after each click, a pen where it lifted): the outline reads as it would be saved, not with that point twice.
   const tipCloses = measure === "surface" && hovered !== null && draftPoints.length > 0 && handTraceTap({ measure, laid: draftPoints.length,
-    toFirstPx: pixelsBetween(hovered, draftPoints[0]!), toLastPx: pixelsBetween(hovered, draftPoints.at(-1)!), pointer: "mouse" }) !== "lay";
+    toFirstPx: pixelsBetween(hovered, draftPoints[0]!), toLastPx: pixelsBetween(hovered, draftPoints.at(-1)!), pointer: hoveredBy }) !== "lay";
   const tip = tool === "trace" && hovered && draftPoints.length && !tipCloses ? [...draftPoints, tipCaught?.point ?? hovered] : draftPoints;
   const draftValue = valueOf(tip, measure);
   const followShown = followTool.shown;
@@ -785,7 +809,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     status, itemId, unit: target.unit, measure, gestures, page, view, pageView, traces, frame: shownFrame, setFrame, canEdit, readOnly, frozen, pointingBlocked,
     tool, setTool, draft: tip, laid: draftPoints.length, draftValue, preview, caught: tipCaught, pointer, movePointer: setPointer, act,
     // A hover that arrives once the tool is off (a frame requested before) is dropped.
-    hover: (point) => setHovered(toolRef.current ? point : null), finish, undoVertex, escape,
+    hover: (point, by = "mouse") => {
+      setHovered(toolRef.current ? point : null);
+      setHoveredBy(by);
+    },
+    finish, undoVertex, escape,
     cancelStroke, snap, setSnap, strokes: pageStrokes, retryStrokes, scaleOffer,
     scaleDraft: scaleDraft.page === page ? scaleDraft : { page, from: null, to: null }, scaleFrozen, setScale, clearScale,
     cancelScale: () => {

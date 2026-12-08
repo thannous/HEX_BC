@@ -135,6 +135,24 @@ async function onTopAt(ui: NativeUi, x: number, y: number) {
 }
 
 /**
+ * What a press at a point of the sheet lands on, by the browser's own hit-testing: a tracé's edge, the label of a
+ * surface's value, or what lies under the hand measures (named by its test id or its tag: the marks' layer, the page).
+ */
+async function pressedAt(ui: NativeUi, x: number, y: number) {
+  const box = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
+  if (!box) throw new Error("Le plan n’est pas affiché.");
+  const at = { x: box.x + (x / SHEET.width) * box.width, y: box.y + (1 - y / SHEET.height) * box.height };
+  return ui.browser.evaluate(({ x: px, y: py }) => {
+    const hit = document.elementFromPoint(px, py);
+    if (!hit) return "rien";
+    if (hit.closest("[data-testid='mesures-main-cible']")) return "bord";
+    if (hit.closest("[data-testid='mesures-main-etiquette']")) return "étiquette";
+    if (hit.closest("[data-testid='mesures-main-calque']")) return "calque des mesures";
+    return `dessous : ${hit.getAttribute("data-testid") ?? hit.tagName.toLowerCase()}`;
+  }, at);
+}
+
+/**
  * The tools of the plan (its rail at the left from 64rem, its toolbar at the bottom under it) and the buttons of the
  * windows' rail whose middle is not on top where they are drawn: cut off, scrolled away or covered.
  */
@@ -452,14 +470,43 @@ describe("Mesure à la main d’un poste en surface", () => {
       await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(1);
       await expect(panel.getByTestId("mesures-main-trace")).toContainText(/1[12],\d\d m²/);
 
-      // The tool left, a tap inside the room chooses its surface: its value and « Retirer » at hand.
+      // The tool left, the inside of the room is the plan's: a press there lands on what a press on bare paper lands
+      // on (the marks' layer, where a mark laid in the room takes its own), never on the surface; it chooses nothing.
       await trace.click();
       await expect(trace).toHaveAttribute("aria-pressed", "false");
-      await tapSheet(ui, (ROOM.x0 + ROOM.x1) / 2, (ROOM.y0 + ROOM.y1) / 2 + 30);
       const chosen = detail.getByTestId("mesures-main-trace-choisi");
+      const inside = { x: ROOM.x0 + 50, y: ROOM.y0 + 40 };
+      const bare = await pressedAt(ui, ROOM.x1 + 80, ROOM.y1 + 60);
+      expect(bare).toMatch(/^dessous : /);
+      expect(await pressedAt(ui, inside.x, inside.y)).toBe(bare);
+      await tapSheet(ui, inside.x, inside.y);
+      await expect(chosen).toHaveCount(0);
+      // The plan drags from inside the room as from anywhere else, and the drag chooses nothing.
+      const placed = await sheetPlace(ui);
+      const calque = (await ui.locator('[data-testid="mesures-main-calque"]').boundingBox())!;
+      const grip = { x: calque.x + (inside.x / SHEET.width) * calque.width, y: calque.y + (1 - inside.y / SHEET.height) * calque.height };
+      await ui.mouse.move(grip.x, grip.y);
+      await ui.mouse.down();
+      await ui.mouse.move(grip.x + 20, grip.y + 12);
+      await ui.mouse.move(grip.x + 40, grip.y + 24);
+      await ui.mouse.up();
+      expect(await sheetPlace(ui)).not.toBe(placed);
+      await expect(chosen).toHaveCount(0);
+
+      // A tap on the room's edge chooses its surface: its value and « Retirer » at hand.
+      const onEdge = { x: ROOM.x0, y: (ROOM.y0 + ROOM.y1) / 2 + 25 };
+      expect(await pressedAt(ui, onEdge.x, onEdge.y)).toBe("bord");
+      await tapSheet(ui, onEdge.x, onEdge.y);
       await expect(chosen).toContainText(/1[12],\d\d m²/);
       await expect(chosen.getByRole("button", "Retirer", exact)).toBeVisible();
       const traced = await app.screenshot("mesure-main-surface-choisie");
+      await chosen.getByRole("button", "Fermer", exact).click();
+      await expect(chosen).toHaveCount(0);
+      // So does a tap on the label of its value, at the room's centre.
+      const centre = { x: (ROOM.x0 + ROOM.x1) / 2, y: (ROOM.y0 + ROOM.y1) / 2 };
+      expect(await pressedAt(ui, centre.x, centre.y)).toBe("étiquette");
+      await tapSheet(ui, centre.x, centre.y);
+      await expect(chosen).toContainText(/1[12],\d\d m²/);
       await chosen.getByRole("button", "Fermer", exact).click();
 
       // The area, retained through the existing entry, every value prefilled and confirmed by the member.

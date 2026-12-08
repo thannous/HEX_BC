@@ -147,7 +147,8 @@ export type HandMeasuresContextValue = {
   movePointer: (point: PlanTracePoint) => void;
   /** A tap or a key at a point: lays a vertex, takes the run, or points a dimension's end, as the tool does. */
   act: (point: PlanTracePoint | null, pointer: HandMeasurePointer) => void;
-  hover: (point: PlanTracePoint | null) => void;
+  /** Where the tip is above the plan, and what it is (a mouse unless said): its reach on a point laid is its own. */
+  hover: (point: PlanTracePoint | null, pointer?: HandMeasurePointer) => void;
   finish: () => void;
   undoVertex: () => void;
   /** Escape: the stroke in progress first, then the tool. */

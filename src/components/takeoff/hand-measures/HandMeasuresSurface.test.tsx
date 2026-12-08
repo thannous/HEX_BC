@@ -8,13 +8,17 @@ import { describe, expect, it, vi } from "vitest";
 // - a value in metres, a total that adds lengths to surfaces, a quantity retained in the wrong measure;
 // - « Suivre un trait du plan » offered, or spoken of, where a printed run can be no surface;
 // - a tracé of the other measure hidden, counted, or blocking « Retenir »;
+// - a corner laid twice from the keyboard, then refused as an outline that crosses itself;
+// - points laid for a length sent as a surface once the poste's unit changed under the stroke;
 // - a poste in metres changed by any of it.
+// What a tap inside a saved surface reaches is a browser's hit-testing, which jsdom has not: the edge and the label are
+// pressed here, the inside in HandMeasuresPlanFrame.test.tsx as far as jsdom goes, and for real by the journey MAIN03.
 
 import { HandMeasuresStart } from "@/components/takeoff/hand-measures/HandMeasuresStart";
 import { PLAN_TRACE_SHAPE_REFUSALS } from "@/lib/takeoff/plan-traces/geometry";
 
 import {
-  ITEM, at, double, mount, tap, page, trace, card, openPanel, pointerEvent, surfaceTarget, setUpHandMeasuresTests,
+  ITEM, at, double, mount, tap, page, trace, card, openPanel, pointerEvent, surfaceTarget, target as lengthTarget, setUpHandMeasuresTests,
 } from "./HandMeasures.test-utils";
 
 setUpHandMeasuresTests();
@@ -119,6 +123,107 @@ describe("tracing a surface", () => {
     // Away from both, the tip is the next corner.
     await rest(500, 200);
     expect(card()).toHaveTextContent("3 points · 6,22 m²");
+  });
+
+  it("reads the outline as lifting would close it under a pen within its own reach of the first point, wider than a mouse's", async () => {
+    const { client } = double({ pages: [page()] });
+    mount(client, { target: surfaceTarget });
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une surface" }));
+    corners([[500, 100], [700, 100], [700, 200]]);
+    const surface = screen.getByTestId("mesures-main-surface");
+    // 9 pixels from the first point: within a pen's 10, beyond a mouse's 8.
+    const near = { clientX: 506.4, clientY: 106.4 };
+    pointerEvent(surface, "pointermove", { pointerId: 2, pointerType: "pen", ...near, buttons: 0 });
+    // Lifting the pen there would close the triangle: that is what is read, not a fourth corner.
+    await waitFor(() => expect(card()).toHaveTextContent("3 points · 3,11 m²"));
+    // A mouse at the same place would lay a corner there: its preview counts it.
+    fireEvent.pointerMove(surface, { ...near, pointerType: "mouse", buttons: 0 });
+    await waitFor(() => expect(card()).toHaveTextContent("3 points · 3,21 m²"));
+  });
+
+  it("follows a tap's rule from the keyboard: Space where a point stands lays none, says « trop court », then closes on the first", async () => {
+    const { state, client } = double({ pages: [page()] });
+    mount(client, { target: surfaceTarget });
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une surface" }));
+    const surface = screen.getByTestId("mesures-main-surface");
+    const key = (name: string, shiftKey = false) => fireEvent.keyDown(surface, { key: name, shiftKey });
+    // The pointer starts at the middle of the frame. Space twice without moving: one corner, and the sentence.
+    key(" ");
+    key(" ");
+    expect(card()).toHaveTextContent(/^1 point(?!s)/);
+    expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("Posez au moins trois points pour fermer la surface.");
+    // One step of the page away is another point, whatever the zoom: a second corner, then a third.
+    key("ArrowRight");
+    key(" ");
+    expect(card()).toHaveTextContent("2 points");
+    key("ArrowDown", true);
+    key(" ");
+    key(" ");
+    // Space again on the corner just laid ends, as a tap on the last point does: the triangle is sent, no corner twice.
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(state.commands[0].gestures[0]).toMatchObject({ kind: "surface", points: [at(500, 250), at(501, 250), at(501, 260)] });
+    await waitFor(() => expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1));
+    // Three corners again, then the pointer brought back onto the first: Space closes there, the first corner not laid again.
+    key("ArrowDown", true);
+    key(" ");
+    key("ArrowRight", true);
+    key(" ");
+    key("ArrowDown", true);
+    key(" ");
+    key("ArrowUp", true);
+    key("ArrowLeft", true);
+    key(" ");
+    await waitFor(() => expect(state.commands).toHaveLength(2));
+    expect(state.commands[1].gestures[0]).toMatchObject({ kind: "surface", points: [at(501, 270), at(511, 270), at(511, 280)] });
+  });
+
+  it("lays no point twice from the keyboard on a poste in metres either: Space on the last point ends the length, as a tap does", async () => {
+    const { state, client } = double({ pages: [page()] });
+    mount(client);
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    const surface = screen.getByTestId("mesures-main-surface");
+    const key = (name: string, shiftKey = false) => fireEvent.keyDown(surface, { key: name, shiftKey });
+    // A single point pressed again stays a single point, without a word, as under a tap.
+    key(" ");
+    key(" ");
+    expect(card()).toHaveTextContent(/^1 point(?!s)/);
+    expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
+    key("ArrowRight", true);
+    key(" ");
+    expect(card()).toHaveTextContent(/^2 points/);
+    key(" ");
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(state.commands[0].gestures[0]).toMatchObject({ kind: "length", points: [at(500, 250), at(510, 250)] });
+  });
+
+  it("gives up the stroke, the tool and a scale declined when the poste's unit changes of measure under it", async () => {
+    const { state, client } = double({ pages: [page({ scale: null })] });
+    const { update } = mount(client);
+    // A page without a scale: the length is traced without one, on the member's word.
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    fireEvent.click(within(card()).getByRole("button", { name: "Tracer sans échelle" }));
+    corners([[500, 100], [700, 100], [700, 200]]);
+    expect(card()).toHaveTextContent(/^3 points/);
+    // The poste's unit becomes the square metre: three points of a length are no outline.
+    update({ target: surfaceTarget });
+    expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("mesures-main-trait")).not.toBeInTheDocument();
+    const trace = await screen.findByRole("button", { name: "Tracer une surface" });
+    expect(trace).toHaveAttribute("aria-pressed", "false");
+    // Nothing of it is kept: the tool asked again starts from no point, and the scale is asked first again.
+    fireEvent.click(trace);
+    expect(card()).toHaveTextContent("Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.");
+    fireEvent.click(within(card()).getByRole("button", { name: "Tracer sans échelle" }));
+    expect(card()).toHaveTextContent("Touchez le plan pour poser chaque point du contour");
+    fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });
+    expect(state.commands).toEqual([]);
+    // And back: a surface's corners are no length's points.
+    corners([[500, 100], [700, 100]]);
+    update({ target: lengthTarget });
+    expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    expect(card()).toHaveTextContent("Cette page n’a pas d’échelle utilisable");
+    expect(state.commands).toEqual([]);
   });
 
   it("closes the outline by a tap on its first point, which lays no point of its own", async () => {
@@ -248,14 +353,16 @@ describe("tracing a surface", () => {
 });
 
 describe("a surface saved", () => {
-  it("is chosen by a tap inside it or on its edge, its value and « Retirer » at hand; removed, it can be laid again", async () => {
+  it("is chosen by a tap on its edge, its value and « Retirer » at hand; removed, it can be laid again", async () => {
     const { state, client } = double({ pages: [page({ traces: [room(1)] })] });
     mount(client, { target: surfaceTarget });
-    const target = await screen.findByTestId("mesures-main-cible");
-    expect(target.tagName.toLowerCase()).toBe("polygon");
-    // The inside takes the tap, not the edge alone.
-    expect(target).toHaveAttribute("pointer-events", "all");
-    fireEvent.click(target);
+    const edge = await screen.findByTestId("mesures-main-cible");
+    // Its target is its outline as a line: no fill to press, the stroke alone takes the pointer, as along a length.
+    expect(edge.tagName.toLowerCase()).toBe("polygon");
+    expect(edge).toHaveAttribute("fill", "none");
+    expect(edge).toHaveAttribute("pointer-events", "stroke");
+    expect(edge).toHaveAttribute("stroke-width", "14");
+    fireEvent.click(edge);
     const chosen = screen.getByRole("group", { name: "Tracé 1 sélectionné" });
     expect(chosen).toHaveTextContent("6,22 m² · à la main");
     fireEvent.click(within(chosen).getByRole("button", { name: "Retirer" }));
@@ -271,20 +378,41 @@ describe("a surface saved", () => {
     await waitFor(() => expect(announced()).toHaveTextContent("Tracé rétabli."));
   });
 
-  it("is not chosen by a press that moved the plan, and lets another tool's presses through its inside", async () => {
-    const { client } = double({ pages: [page({ traces: [room(1)] })] });
-    const { update } = mount(client, { target: surfaceTarget });
-    const target = await screen.findByTestId("mesures-main-cible");
-    // Pressed in the room, slid 40 pixels, lifted: the plan was moved, nothing is chosen.
-    pointerEvent(target, "pointerdown", { pointerId: 1, pointerType: "mouse", clientX: 600, clientY: 150 });
-    fireEvent.click(target, { clientX: 640, clientY: 150 });
+  it("is chosen by a tap on the label of its value, which says what the chip under it says; none for a surface without a value", async () => {
+    const { client } = double({ pages: [page({ scale: null, hand: null, traces: [room(1)] })] });
+    mount(client, { target: surfaceTarget });
+    // No scale on the page: the chip reads « Sans échelle », and so does the target over it.
+    const label = await screen.findByTestId("mesures-main-etiquette");
+    expect(label).toHaveTextContent(/^Sans échelle$/);
+    expect(label).toHaveAttribute("aria-hidden", "true");
+    expect(label).toHaveStyle({ left: "600px", top: "150px" });
+    fireEvent.click(label);
+    expect(screen.getByRole("group", { name: "Tracé 1 sélectionné" })).toHaveTextContent("Sans échelle · à la main");
+    // Pressed again, it lets go, as a line does.
+    fireEvent.click(label);
     expect(screen.queryByTestId("mesures-main-trace-choisi")).not.toBeInTheDocument();
-    pointerEvent(target, "pointerdown", { pointerId: 1, pointerType: "mouse", clientX: 600, clientY: 150 });
-    fireEvent.click(target, { clientX: 601, clientY: 150 });
-    expect(screen.getByTestId("mesures-main-trace-choisi")).toBeInTheDocument();
-    // A mark being placed, a symbol framed: only the edge still takes a tap.
-    update({ target: surfaceTarget, quiet: true });
-    expect(screen.getByTestId("mesures-main-cible")).toHaveAttribute("pointer-events", "stroke");
+    // A tool on: the plan's presses are the tool's, no tracé is a target.
+    fireEvent.click(screen.getByRole("button", { name: "Tracer une surface" }));
+    fireEvent.click(within(card()).getByRole("button", { name: "Tracer sans échelle" }));
+    expect(screen.queryByTestId("mesures-main-etiquette")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("mesures-main-cible")).not.toBeInTheDocument();
+  });
+
+  it("is not chosen by a press on its edge or on its label that slid: the plan was moved under it", async () => {
+    const { client } = double({ pages: [page({ traces: [room(1)] })] });
+    mount(client, { target: surfaceTarget });
+    for (const testId of ["mesures-main-cible", "mesures-main-etiquette"]) {
+      const pressed = await screen.findByTestId(testId);
+      if (testId === "mesures-main-etiquette") expect(pressed).toHaveTextContent(/^6,22 m²$/);
+      // Pressed, slid 40 pixels, lifted: nothing is chosen.
+      pointerEvent(pressed, "pointerdown", { pointerId: 1, pointerType: "mouse", clientX: 600, clientY: 150 });
+      fireEvent.click(pressed, { clientX: 640, clientY: 150 });
+      expect(screen.queryByTestId("mesures-main-trace-choisi")).not.toBeInTheDocument();
+      // Pressed and lifted in place: chosen; « Fermer » lets go.
+      pointerEvent(pressed, "pointerdown", { pointerId: 1, pointerType: "mouse", clientX: 600, clientY: 150 });
+      fireEvent.click(pressed, { clientX: 601, clientY: 150 });
+      fireEvent.click(within(screen.getByTestId("mesures-main-trace-choisi")).getByRole("button", { name: "Fermer" }));
+    }
   });
 
   it("is listed in the panel, where choosing it centres the plan on it", async () => {
