@@ -267,6 +267,15 @@ export function CountMarksFoot({ marks, numbers, bar, onSave, capped = false, on
   const foot = useRef<HTMLDivElement>(null);
   const held = useRef<HTMLElement | null>(null);
   const [proofOpen, setProofOpen] = useState(false);
+  // A mark chosen on the plan unfolds its proof; the member folds it again as they like.
+  const proofAsked = marks.proofAsked;
+  useEffect(() => {
+    if (proofAsked > 0) setProofOpen(true);
+  }, [proofAsked]);
+  // Once unfolded for a mark chosen on the plan, the proof is brought into the foot's view.
+  useEffect(() => {
+    if (proofAsked > 0 && proofOpen) foot.current?.querySelector("[data-testid=reperes-preuve]")?.scrollIntoView?.({ block: "nearest" });
+  }, [proofAsked, proofOpen]);
   // « Retenir » goes once the mark is retained, « Retirer » once it is removed: the keyboard goes to the next gesture.
   // Only when the button that held the keyboard went away while holding it: a member who moved it elsewhere, or let it
   // go, keeps it there.
@@ -301,7 +310,9 @@ export function CountMarksFoot({ marks, numbers, bar, onSave, capped = false, on
     // The foot follows the scroll region, beside it, never over it, and never covers a row. When the window is short it
     // gives way (the list keeps its minimum) and its own parts scroll inside it.
     <div ref={foot} className={cn("flex min-h-0 flex-[0_1_auto] flex-col gap-2 overflow-y-auto overscroll-contain border-t border-border",
-      "bg-surface px-4 py-2", capped && "max-h-[max(9.5rem,calc(var(--workspace-sheet-max-block-size)/2))]")}
+      "bg-surface px-4 py-2", capped && "max-h-[max(9.5rem,calc(var(--workspace-sheet-max-block-size)/2))]",
+      // A proof unfolded is read in full: the foot stops giving way to the body above, up to half the window.
+      selected && proofOpen && "shrink-0 max-h-[50%]")}
       data-testid="reperes-pied">
       {parts}
     </div>
