@@ -142,10 +142,10 @@ export function RevisionMeasureTransfer({
   const [handState, setHandState] = useState<HandTraceTransferState | null>(null);
   const { text: uiText } = useUiLanguage();
 
-  const { projectId, currentId, previousPage, currentPage, oldHash, newHash } = context;
+  const { projectId, previousId, currentId, previousPage, currentPage, oldHash, newHash } = context;
 
   const isReference = (i: IntakePlanRevisionImpact) =>
-    i.documentId === context.previousId &&
+    i.documentId === previousId &&
     (i.page === previousPage ||
       i.contributions?.some((entry) => entry.page === previousPage));
   const hasVectorImpacts = context.impacts.some(isReference);
@@ -169,6 +169,7 @@ export function RevisionMeasureTransfer({
             sourcePage: previousPage,
             targetSha256: resolvedNewHash,
             targetPage: currentPage,
+            sourceDocumentId: previousId,
             targetDocumentId: currentId,
           },
           controller.signal,
@@ -184,7 +185,7 @@ export function RevisionMeasureTransfer({
       cancelled = true;
       controller.abort();
     };
-  }, [hasVectorImpacts, projectId, currentId, previousPage, currentPage, oldHash, newHash]);
+  }, [hasVectorImpacts, projectId, previousId, currentId, previousPage, currentPage, oldHash, newHash]);
 
   if (!hasVectorImpacts && !hasHandTraces) return null;
 
@@ -234,6 +235,7 @@ export function RevisionMeasureTransfer({
             sourcePage: context.previousPage,
             targetSha256: newHash,
             targetPage: context.currentPage,
+            sourceDocumentId: context.previousId,
             targetDocumentId: context.currentId,
           })
           .then((data) => ({ ok: true as const, data }))
@@ -394,6 +396,7 @@ export function RevisionMeasureTransfer({
       sourcePage: currentHand.preview.sourcePage,
       targetSha256: currentHand.preview.targetSha256,
       targetPage: currentHand.preview.targetPage,
+      sourceDocumentId: context.previousId,
       targetDocumentId: context.currentId,
     });
     const projected = projectPreview(

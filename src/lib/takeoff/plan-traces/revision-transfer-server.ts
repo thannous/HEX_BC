@@ -413,11 +413,11 @@ export async function readPlanTracesRevisionTransfer(
   const { context, project } = access;
   const sourceSha256 = parsed.data.sourceSha256.toLowerCase();
   const targetSha256 = parsed.data.targetSha256.toLowerCase();
-  const { sourcePage, targetPage, targetDocumentId } = parsed.data;
+  const { sourcePage, targetPage, sourceDocumentId, targetDocumentId } = parsed.data;
 
   const sourcePagesResult = await readAllRows<CountPageRow, unknown>(
-    () =>
-      client
+    () => {
+      let query = client
         .from("takeoff_count_pages" as never)
         .select("id, plan_logical_id, plan_file_id, plan_generation, plan_content_sha256, page" as never, {
           count: "exact",
@@ -425,7 +425,12 @@ export async function readPlanTracesRevisionTransfer(
         .eq("tenant_id" as never, context.tenantId as never)
         .eq("project_id" as never, project.id as never)
         .eq("plan_content_sha256" as never, sourceSha256 as never)
-        .eq("page" as never, sourcePage as never) as never,
+        .eq("page" as never, sourcePage as never);
+      if (sourceDocumentId) {
+        query = query.eq("plan_logical_id" as never, sourceDocumentId.toLowerCase() as never);
+      }
+      return query as never;
+    },
   );
   if (sourcePagesResult.error) throw mapSupabaseError(sourcePagesResult.error as never, READ_FAILURE);
 

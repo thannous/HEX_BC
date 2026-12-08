@@ -23,6 +23,9 @@ export function createPlanTracesRevisionTransferClient(projectId: string) {
         targetSha256: query.targetSha256,
         targetPage: String(query.targetPage),
       });
+      if (query.sourceDocumentId) {
+        search.set("sourceDocumentId", query.sourceDocumentId);
+      }
       if (query.targetDocumentId) {
         search.set("targetDocumentId", query.targetDocumentId);
       }

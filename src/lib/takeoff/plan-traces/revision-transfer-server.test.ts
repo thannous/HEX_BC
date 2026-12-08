@@ -304,11 +304,42 @@ describe("readPlanTracesRevisionTransfer", () => {
       sourcePage: 1,
       targetSha256: TARGET_SHA,
       targetPage: 1,
+      sourceDocumentId: SOURCE_PLAN,
       targetDocumentId: otherDocumentId,
     });
 
     expect(preview.sourceTraces).toHaveLength(2);
     expect(preview.target).toBeNull();
+  });
+
+  it("scopes source traces to sourceDocumentId when another document shares identical PDF bytes", async () => {
+    const duplicateSourcePlan = "a0000000-0000-4000-8000-000000000088";
+    tables.takeoff_count_pages.push({
+      id: "10000000-0000-4000-8000-000000000088",
+      tenant_id: TENANT,
+      project_id: PROJECT,
+      plan_logical_id: duplicateSourcePlan,
+      plan_file_id: "b0000000-0000-4000-8000-000000000088",
+      plan_generation: "A",
+      plan_content_sha256: SOURCE_SHA,
+      page: 1,
+    });
+
+    const preview = await readPlanTracesRevisionTransfer(PROJECT, {
+      sourceSha256: SOURCE_SHA,
+      sourcePage: 1,
+      targetSha256: TARGET_SHA,
+      targetPage: 1,
+      sourceDocumentId: SOURCE_PLAN,
+      targetDocumentId: TARGET_PLAN,
+    });
+
+    expect(preview.sourceTraces).toHaveLength(2);
+    expect(
+      vi
+        .mocked(readPlanTraces)
+        .mock.calls.some(([, query]) => query.planLogicalId === duplicateSourcePlan),
+    ).toBe(false);
   });
 
   it("resolves target vector scale from sealed takeoff_vector_pages when target page has no hand traces yet", async () => {

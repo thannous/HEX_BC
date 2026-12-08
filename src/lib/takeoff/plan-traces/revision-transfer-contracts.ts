@@ -33,6 +33,7 @@ export const planTraceRevisionTransferQuerySchema = z.object({
   sourcePage: queryPageNumber,
   targetSha256: sha256,
   targetPage: queryPageNumber,
+  sourceDocumentId: uuid.optional(),
   targetDocumentId: uuid.optional(),
 });
 export type PlanTraceRevisionTransferQuery = z.infer<typeof planTraceRevisionTransferQuerySchema>;
