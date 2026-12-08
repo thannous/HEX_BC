@@ -1291,10 +1291,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                     </Fragment>
                   </>
                 )} />
-                {card ? <div key={itemId} className={styles.stateCard}>{card}</div> : null}
+                {card ? <div key={`${itemId}:card`} className={styles.stateCard}>{card}</div> : null}
                 {/* The notes about the item and its plan, at the top of what the panels leave free: inside the plan's
                     region, so a message and its « Réessayer » are read with the plan they are about. */}
-                <div key={itemId} className={styles.notes} style={{ top: insets.top, left: insets.left, right: insets.right }}>
+                <div key={`${itemId}:notes`} className={styles.notes} style={{ top: insets.top, left: insets.left, right: insets.right }}>
                   {decisionNotice ? <WorkspaceNote tone={decisionNotice.tone === "danger" ? "danger" : "neutral"}>
                     <span data-testid="poste-detail-decision" className={decisionNotice.tone === "success" ? "text-success" : undefined}>{decisionNotice.text}</span>
                   </WorkspaceNote> : null}
