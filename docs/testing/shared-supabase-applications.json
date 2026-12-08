@@ -1723,6 +1723,19 @@
         "Le prévol a vérifié l’ancien index et les corps des deux fonctions. Les index de recherche par repérage et de mise à l’écart sont présents après application. Les deux nouveaux corps correspondent au SQL fusionné. RLS reste actif sur takeoff_find_decisions et seul service_role peut exécuter les deux fonctions parmi les rôles API vérifiés.",
         "Le projet partagé a répondu ACTIVE_HEALTHY et le connecteur de sécurité a renvoyé les quatre mêmes avis. Le scénario de scission, de rejeu et de préparation de la mesure a été exécuté sur une pile locale jetable."
       ]
+    },
+    {
+      "date": "2026-12-08",
+      "title": "Métré · justificatif de quantité par relevé BIM (PR #1071)",
+      "migrations": [
+        "20261208100000_takeoff_bim_survey_entry"
+      ],
+      "checks": [
+        "La PR #1071 a été fusionnée dans main au commit f985c03f8 après réussite de Quality Gate, E2E RLS Matrix, TesterArmy Critical et TesterArmy anonymous smoke. https://github.com/thannous/HEX_BC/pull/1071",
+        "Le registre partagé est passé de 524 à 525 entrées et les 524 paires nom/version précédentes ont été conservées. La version 20261208110944 contient un seul bloc SQL de 2981 octets. Son empreinte correspond au manifeste et au SQL fusionné (1eb6b31fbb1d7230533aa753884058725935557ce244bf7e61e1f660f37cfe06).",
+        "Le rédacteur privé vérifie le justificatif BIM dans la même affaire. Le propriétaire, SECURITY DEFINER, search_path et les droits EXECUTE des fonctions de revue correspondent à leur relevé avant application. Les vérifications sur la base partagée ont été menées en lecture seule après la migration.",
+        "Les conseillers de sécurité ont retourné les mêmes 183 avis, répartis en 4 catégories."
+      ]
     }
   ]
 }
