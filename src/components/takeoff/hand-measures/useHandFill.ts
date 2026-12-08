@@ -44,11 +44,11 @@ export function useHandFill({ strokes, size, page, active, surfaces }: {
   /** A tap of the tool at a point of the page (normalised): what it does, the zone shown changed with it. */
   const tap = useCallback((point: PlanTracePoint): FillTap => {
     if (!strokes || !size) return { kind: "refused", sentence: SAY.readingStrokes };
-    const now = fillClock.now();
-    const outcome = fillTap({ point, size, strokes, shown, shownForMs: now - held.since, surfaces });
-    // A zone found takes the place of any other; a refusal or a zone already measured leaves nothing selected.
+    const outcome = fillTap({ point, size, strokes, shown, shownForMs: fillClock.now() - held.since, surfaces });
+    // A zone found takes the place of any other, shown from now (the engine's own time is not time to read it); a
+    // refusal or a zone already measured leaves nothing selected.
     if (outcome.kind !== "take" && outcome.kind !== "kept") {
-      setHeld({ strokes, page, zone: outcome.kind === "found" ? outcome.zone : null, since: now });
+      setHeld({ strokes, page, zone: outcome.kind === "found" ? outcome.zone : null, since: fillClock.now() });
     }
     return outcome;
   }, [held.since, page, shown, size, strokes, surfaces]);

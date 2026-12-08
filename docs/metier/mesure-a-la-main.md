@@ -92,8 +92,8 @@ Mêmes règles, avec ces différences :
   poste. ». Un autre poste peut la prendre.
 - Une tape dans la zone montrée la prend avant toute autre règle, sauf dans la
   demi-seconde qui suit son affichage : le second clic d'un double-clic ne prend
-  pas une zone qui n'a pas pu être lue. « Prendre cette zone » et Entrée la
-  prennent à tout moment.
+  pas une zone qui n'a pas pu être lue, une touche maintenue non plus. « Prendre
+  cette zone » et Entrée la prennent à tout moment.
 - Une zone que la page ne peut plus porter (nombre de tracés ou de points) est
   refusée avant l'envoi, avec la raison.
 - Une surface enregistrée se choisit d'une tape sur son bord, avec la tolérance

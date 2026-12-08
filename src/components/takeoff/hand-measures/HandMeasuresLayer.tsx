@@ -189,6 +189,11 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
       return;
     }
     if (event.ctrlKey || event.metaKey) return;
+    // « Remplir une zone »: a key held down finds a zone, and its repeats would take it before it could be read.
+    if (event.repeat && hand.tool === "fill" && (event.key === " " || event.key === "Enter")) {
+      handled();
+      return;
+    }
     switch (event.key) {
       case "Escape": handled(); hand.escape(); return;
       case "Enter":

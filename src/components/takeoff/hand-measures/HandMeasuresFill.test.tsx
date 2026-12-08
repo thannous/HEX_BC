@@ -204,6 +204,21 @@ describe("filling a zone", () => {
     await waitFor(() => expect(notice()).toHaveTextContent("Zone ajoutée · 9,33 m²"));
   });
 
+  it("does not bring a zone back with its page: the tool is left when the page turns, and the zone with it", async () => {
+    const { update } = await startFill({}, double({ pages: [page(), page({ page: 2 })] }));
+    tap(600, 150);
+    expect(zones()).toHaveLength(1);
+    update({ page: 2, frame: floorFrame({ page: 2 }) });
+    await waitFor(() => expect(fillButton()).toHaveAttribute("aria-pressed", "false"));
+    expect(zones()).toHaveLength(0);
+    // The first page again, its strokes as they were read, and the tool turned on: no zone is there to take unread.
+    update({ page: 1 });
+    fireEvent.click(fillButton());
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez l’intérieur d’une pièce dessinée"));
+    expect(zones()).toHaveLength(0);
+    expect(within(card()).queryByRole("button", { name: "Prendre cette zone" })).not.toBeInTheDocument();
+  });
+
   it("lets go of the zone by « Désélectionner » or Escape; Escape again leaves the tool", async () => {
     const { state } = await startFill();
     tap(600, 150);
@@ -490,6 +505,31 @@ describe("by the keyboard, a pen and a finger", () => {
     expect(announced()).not.toHaveTextContent("point");
   });
 
+  it("takes nothing by a key held down: the repeats of Space and of Enter find no zone and take none", async () => {
+    const { state } = await startFill();
+    const held = (name: string) => fireEvent.keyDown(surface(), { key: name, repeat: true });
+    // The pointer in room A (511, 150), as above.
+    for (let step = 0; step < 10; step += 1) fireEvent.keyDown(surface(), { key: "ArrowUp", shiftKey: true });
+    fireEvent.keyDown(surface(), { key: "ArrowRight", shiftKey: true });
+    fireEvent.keyDown(surface(), { key: " " });
+    expect(card()).toHaveTextContent(/^Zone sélectionnée · 6,22 m²/);
+    // Its repeats, however long the key is held (the harness's clock gives each a second), and Enter's.
+    held(" ");
+    held(" ");
+    held("Enter");
+    expect(zones()).toHaveLength(1);
+    expect(state.commands).toEqual([]);
+    // Enter held from a room without a zone shown finds it, and its repeats do not take it.
+    fireEvent.keyDown(surface(), { key: "Escape" });
+    fireEvent.keyDown(surface(), { key: "Enter" });
+    expect(card()).toHaveTextContent(/^Zone sélectionnée · 6,22 m²/);
+    held("Enter");
+    expect(state.commands).toEqual([]);
+    // Pressed anew, it takes.
+    fireEvent.keyDown(surface(), { key: "Enter" });
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+  });
+
   it("takes a pen's and a finger's taps as a mouse's, and lets fingers only navigate once a pen is seen", async () => {
     const { state } = await startFill();
     tap(600, 150, "touch");
@@ -634,7 +674,7 @@ describe("a command that does not go through", () => {
     expect(zones()).toHaveLength(0);
   });
 
-  it("never counts a room twice when its zone, written under a lost answer, is let go then taken anew: the page read again carries it", async () => {
+  it("says a zone written under a lost answer already saved when it is let go then taken anew, and lets it go: the page read again carries it", async () => {
     const { state, client, apply } = double({ pages: [page()] });
     // The server applies the command; its answer is lost.
     state.answer = async (command) => {

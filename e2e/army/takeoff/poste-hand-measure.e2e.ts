@@ -93,8 +93,9 @@ async function tapSheet(ui: NativeUi, x: number, y: number) {
 }
 
 /**
- * A mouse's double click at a point of the sheet (PDF points, y up), its two presses 60 ms apart whatever the runner's
- * pace: made in the page, as onSheet's, where only their trust differs from a mouse's.
+ * A mouse's double click at a point of the sheet (PDF points, y up): made in the page, as onSheet's, where only their
+ * trust differs from a mouse's. The second press follows the screen's answer to the first (rendered in a microtask)
+ * with no timer between them, which a busy runner could stretch past the time a double click takes.
  */
 async function doubleClickSheet(ui: NativeUi, x: number, y: number) {
   const box = await ui.locator('[data-testid="mesures-main-calque"]').boundingBox();
@@ -110,8 +111,8 @@ async function doubleClickSheet(ui: NativeUi, x: number, y: number) {
       }
     };
     press();
-    // eslint-disable-next-line mergeone/no-fixed-delay -- the delay is the subject: the time between a double click's two presses
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await Promise.resolve();
+    await Promise.resolve();
     press();
     return true;
   }, at);
