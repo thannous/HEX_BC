@@ -1139,6 +1139,12 @@ select is((select count(*) from public.takeoff_count_mark_proposals where answer
   'and its labels are left out');
 select is((select quantity from public.takeoff_item_answers where id = pg_temp.label_answer(19)), 4::numeric,
   'the answer is the reading''s');
+create function pg_temp.labels_left_out(round_no integer) returns boolean language sql stable as $$
+  select exists (select 1 from public.takeoff_results r cross join lateral jsonb_array_elements(r.warnings) w(value)
+    where r.job_id = pg_temp.job(round_no, pg_temp.plan(1)) and w.value ->> 'code' = 'POSTE_REPERES_LIBELLES_ECARTES')
+$$;
+select ok(pg_temp.labels_left_out(19), 'the result says the labels were left out');
+select ok(not pg_temp.labels_left_out(18), 'and says nothing when they were published');
 
 -- An answer read without them: located once, by an operator of the affaire, never by another member or in another affaire.
 select is(has_function_privilege('authenticated', 'public.locate_takeoff_answer_count_marks(uuid, uuid, uuid, uuid, jsonb, jsonb)',
@@ -1187,5 +1193,43 @@ select results_eq($$select (select count(*) from public.takeoff_count_mark_attri
     (private.takeoff_count_mark_summary(pg_temp.label_answer(20)) ->> 'pending')::bigint,
     private.takeoff_count_marks_revision(pg_temp.label_answer(20))$$, $$values (0::bigint, 2::bigint, 1)$$,
   'the proposals wait unattributed, the member''s revision unchanged');
+
+-- An answer read before, accepted at its marks revision 0: locating never moves that revision, so the acceptance stands.
+select is((select outcome from pg_temp.detail_measure(null, 21, 302, 1, 320)), 'admitted', 'a fourth reading is admitted');
+select is(pg_temp.claim(pg_temp.job(21, pg_temp.plan(1)), 923), 1, 'it starts');
+select is(pg_temp.publish_labels(21, null), 1, 'it publishes without labels');
+set local session_replication_role = replica;
+insert into public.takeoff_item_answer_decisions (answer_id, tenant_id, project_id, item_id, plan_logical_id, kind, revision,
+  actor_id, decided_at, command_id, marks_revision)
+select pg_temp.label_answer(21), pg_temp.f(10), pg_temp.f(20), pg_temp.f(302), pg_temp.plan(1), 'accepted', 1, pg_temp.f(1), now(),
+  c.id, 0
+from public.takeoff_item_review_commands c where c.intent_key = pg_temp.f(601);
+set local session_replication_role = origin;
+create function pg_temp.acceptance(round_no integer) returns text language sql stable as $$
+  select private.takeoff_item_decision_effective(d.kind, false, d.marks_revision,
+    private.takeoff_count_marks_revision(d.answer_id))
+  from public.takeoff_item_answer_decisions d where d.answer_id = pg_temp.label_answer(round_no)
+$$;
+select is(pg_temp.acceptance(21), 'accepted', 'the answer is accepted at its marks revision');
+select is(pg_temp.locate(1, answer => pg_temp.label_answer(21)), '{"already":false,"effective":false,"marks":2,"located":1}'::jsonb,
+  'an accepted answer is located without taking the proposals');
+select results_eq($$select private.takeoff_count_marks_revision(pg_temp.label_answer(21)),
+    (private.takeoff_count_mark_summary(pg_temp.label_answer(21)) ->> 'pending')::integer, pg_temp.acceptance(21)$$,
+  $$values (0, 2, 'accepted'::text)$$, 'its marks revision stays 0, the proposals wait and the acceptance stands');
+
+-- A paid generation carrying a label the marks' command refuses (an observation the answer does not have): the paid
+-- proposals publish alone, the labels are left out and the result says so.
+select is((select outcome from pg_temp.detail_measure(2, 22, 303, 1, 320, pg_temp.mark_option(array[700], array[2], 4))),
+  'admitted', 'a reading with the tile option is admitted');
+select is(pg_temp.claim(pg_temp.job(22, pg_temp.plan(1)), 924), 1, 'it starts');
+select is((select outcome from public.reserve_takeoff_launch_call(pg_temp.job(22, pg_temp.plan(1)), pg_temp.f(924),
+  'tile:2:1', 'count_tile', 30000)), 'reserved', 'its first tile may be read');
+select remaining_tokens from public.record_takeoff_launch_usage(pg_temp.job(22, pg_temp.plan(1)), pg_temp.f(924), 'tile:2:1', 100, 0) \gset
+select is(pg_temp.publish_one(22, 303, 1, jsonb_set(pg_temp.current_generation(), '{count_mark_generation,marks,1}',
+    pg_temp.label_mark(0.6, 'label:2:o1:1', 1, 303, 'label_text', 'proposed'))), 1,
+  'a refused label never refuses the paid reading');
+select results_eq($$select q.method from public.takeoff_count_mark_proposals q
+    where q.job_id = pg_temp.job(22, pg_temp.plan(1))$$, $$values ('tile'::text)$$, 'the paid proposal is published alone');
+select ok(pg_temp.labels_left_out(22), 'and the result says the labels were left out');
 select * from finish();
 rollback;

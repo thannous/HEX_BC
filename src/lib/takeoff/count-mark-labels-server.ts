@@ -1,7 +1,7 @@
 import "server-only";
 
 import { countMarkPageFrames } from "./count-mark-geometry-server";
-import { labelKeep, labelPageMarks, locatableObservations, type LabelAnswer, type LabelMark } from "./count-mark-labels";
+import { labelKeep, labelPageMarks, labelPageReadable, locatableObservations, type LabelAnswer, type LabelMark } from "./count-mark-labels";
 import type { Poste } from "./poste-list";
 import type { TakeoffItemAnswer } from "./poste-publication-size";
 import { jsonbTextBytes } from "./rules/jsonb-size";
@@ -28,9 +28,10 @@ export function labelAnswersOf(answers: readonly TakeoffItemAnswer[], items: rea
 
 /**
  * The label proposals of these answers on the original PDF (count-mark-labels.ts): each page their observations name
- * extracted once, framed as the marks are (the visible page at scale 1). A page that cannot be framed or extracted, a scan,
- * locates nothing and stops nothing. Answers which observations were located, by item, with the generation; null when
- * nothing was located.
+ * extracted once, framed as the marks are (the visible page at scale 1). A page that cannot be framed or extracted, a scan
+ * or a page hiding a layer locates nothing and stops nothing: it is named in `unread`, apart from a page read whose cited
+ * terms are not found. Answers which observations were located, by item, with the generation; null when nothing was
+ * located.
  */
 export async function locateLabelGeneration(input: { bytes: Uint8Array; answers: readonly LabelAnswer[];
   extract?: (bytes: Uint8Array, page: number) => ReturnType<typeof extractVectorPage> }) {
@@ -38,12 +39,16 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   const located = new Map<string, Set<number>>();
   const pages = [...new Set(input.answers.flatMap((answer) => answer.observations.map((observation) => observation.page)))]
     .sort((left, right) => left - right);
-  if (!pages.length) return { generation: null, located };
+  if (!pages.length) return { generation: null, located, unread: [] as number[] };
   const frames = await countMarkPageFrames(input.bytes, pages, { omitUnreadable: true }).catch(() => [] as Frame[]);
+  const unread = pages.filter((page) => !frames.some((frame) => frame.page === page));
   const generation = { pages: [] as Frame[], marks: [] as LabelMark[] };
   for (const frame of frames) {
     const extraction = await extract(input.bytes, frame.page).catch(() => null);
-    if (!extraction) continue;
+    if (!extraction || !labelPageReadable(extraction, frame.geometry)) {
+      unread.push(frame.page);
+      continue;
+    }
     const keep = labelKeep(extraction);
     const lines = mergeTextLines(extraction.texts);
     let onPage = 0;
@@ -60,26 +65,44 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
     }
     if (onPage) generation.pages.push({ page: frame.page, geometry: { ...frame.geometry, view_box: [...frame.geometry.view_box] } });
   }
-  if (!generation.marks.length || jsonbTextBytes(generation) > GENERATION_LIMITS.bytes) return { generation: null, located: new Map<string, Set<number>>() };
-  return { generation, located };
+  unread.sort((left, right) => left - right);
+  if (!generation.marks.length || jsonbTextBytes(generation) > GENERATION_LIMITS.bytes) {
+    return { generation: null, located: new Map<string, Set<number>>(), unread };
+  }
+  return { generation, located, unread };
 }
+
+type PaidMark = { page: number; x: number; y: number; proposals: Array<{ item_id: string } & Record<string, unknown>> };
 
 /**
  * The label marks added to a paid generation of the same job (its frames are the job's own pages): only on a page it frames,
- * within the publication's bounds; whatever does not fit is left out, the paid generation untouched.
+ * within the publication's bounds; whatever does not fit is left out. A label on the same object as a paid mark of the same
+ * item (within 4 points, the marks' rule of one object) joins that mark as its proposals, so that the object stays one mark
+ * linked to its observation; any other is its own mark. The publication sends them together and, should the label
+ * proposals be refused, publishes the paid ones alone (publish_takeoff_item_answers).
  */
 export function withLabelMarks(generation: CountMarkGenerationPayload, labels: readonly LabelMark[]): CountMarkGenerationPayload {
-  const framed = new Set(generation.pages.map((frame) => frame.page));
+  const frames = new Map(generation.pages.map((frame) => [frame.page, frame.geometry]));
   const perPage = new Map<number, number>();
   for (const mark of generation.marks as Array<{ page: number }>) perPage.set(mark.page, (perPage.get(mark.page) ?? 0) + 1);
-  const marks = [...generation.marks];
+  const marks = (generation.marks as PaidMark[]).map((mark) => ({ ...mark, proposals: [...mark.proposals] }));
   let bytes = jsonbTextBytes(generation);
   for (const mark of labels) {
+    const frame = frames.get(mark.page);
+    const itemId = mark.proposals[0]?.item_id;
+    const same = frame && marks.find((paid) => paid.page === mark.page && paid.proposals.some((entry) => entry.item_id === itemId)
+      && !paid.proposals.some((entry) => entry.method === mark.proposals[0]?.method)
+      && Math.hypot((paid.x - mark.x) * frame.width, (paid.y - mark.y) * frame.height) <= 4);
+    if (same && same.proposals.length + mark.proposals.length <= 8 && bytes + jsonbTextBytes(mark.proposals) <= GENERATION_LIMITS.bytes) {
+      same.proposals.push(...mark.proposals);
+      bytes += jsonbTextBytes(mark.proposals);
+      continue;
+    }
     const size = jsonbTextBytes(mark) + 2;
     const count = perPage.get(mark.page) ?? 0;
-    if (!framed.has(mark.page) || count >= GENERATION_LIMITS.pageMarks || marks.length >= GENERATION_LIMITS.marks
+    if (!frame || count >= GENERATION_LIMITS.pageMarks || marks.length >= GENERATION_LIMITS.marks
       || bytes + size > GENERATION_LIMITS.bytes) continue;
-    marks.push(mark);
+    marks.push(mark as PaidMark);
     perPage.set(mark.page, count + 1);
     bytes += size;
   }

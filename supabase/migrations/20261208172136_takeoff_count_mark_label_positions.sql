@@ -11,13 +11,16 @@
 --    only of label proposals (no paid reader ran, so no coverage). Anything else without the schedule is still refused
 --    (TAKEOFF_MARKS_NOT_REQUESTED), and a job with the schedule is checked as before (its tiles, its frames). A label-only
 --    generation never refuses the answers: a page of evidence already recorded keeps its frame, and what the marks'
---    command refuses as malformed or foreign is left out. Published by the existing command (generation 1): an answer
+--    command refuses as malformed or foreign is left out, the result saying so in its warnings; label proposals sent
+--    with a paid generation are retried without it the same way. Published by the existing command (generation 1): an answer
 --    no gesture touched takes the proposals as proposed marks; an answer already changed keeps its marks and the
 --    proposals wait unattributed.
 -- 3. public.locate_takeoff_answer_count_marks: the same proposals for an answer read before this change, asked by an
 --    operator of the affaire (an administrator, or the engineer who owns it) through the server: once per answer (an
 --    answer that already has label proposals is answered as it is, nothing written), on a current, measured answer of a
---    poste counted in pieces whose plan is not sent, with the same rule for an answer already changed.
+--    poste counted in pieces whose plan is not sent, with the same rule for an answer already changed or decided: its
+--    marks revision never moves, so an acceptance taken at it stands (private.takeoff_item_decision_effective). The
+--    publication's answers are new rows, with no decision yet: the rule there is the existing one.
 --
 -- Locks: the affaire for key share, then the answer for key share, then its marks state for update, then its pages of
 -- evidence, as the marks' commands take them. Nothing is backfilled.
@@ -77,6 +80,8 @@ declare
   schedule jsonb;
   labels_only boolean := false;
   label_pages jsonb;
+  labels_left_out boolean := false;
+  paid_marks jsonb;
 begin
   if p_job_id is null or p_lease_token is null or p_completed_at is null
     or pg_catalog.jsonb_typeof(p_exchange) is distinct from 'object'
@@ -325,10 +330,38 @@ begin
             and abs(g.height - (f.value #>> '{geometry,height}')::numeric) <= 0.001 * g.height)), '[]'::jsonb);
       perform public.publish_takeoff_count_marks(p_job_id, p_lease_token, 1, label_pages, generation -> 'marks');
     exception when sqlstate '22023' or sqlstate '22P02' then
-      null;
+      labels_left_out := true;
+    end;
+  elsif generation is not null and jsonb_array_length(generation -> 'marks') > 0 and exists (
+      select 1 from jsonb_array_elements(generation -> 'marks') m(value)
+      cross join lateral jsonb_array_elements(m.value -> 'proposals') p(value) where p.value ->> 'method' = 'label_text') then
+    -- A paid generation that carries label proposals: published whole, and if the marks' command refuses it as malformed
+    -- or foreign, published again without its label proposals, exactly as the paid readers gave it (whose own refusal then
+    -- refuses the publication, as before). The labels never cost the paid reading.
+    begin
+      perform public.publish_takeoff_count_marks(p_job_id, p_lease_token, 1, generation -> 'pages', generation -> 'marks');
+    exception when sqlstate '22023' or sqlstate '22P02' then
+      labels_left_out := true;
+      paid_marks := coalesce((select jsonb_agg(jsonb_set(m.value, '{proposals}', remaining.proposals) order by m.position)
+        from jsonb_array_elements(generation -> 'marks') with ordinality m(value, position)
+        cross join lateral (select jsonb_agg(p.value order by p.position) as proposals
+          from jsonb_array_elements(m.value -> 'proposals') with ordinality p(value, position)
+          where p.value ->> 'method' is distinct from 'label_text') remaining
+        where remaining.proposals is not null), '[]'::jsonb);
+      if jsonb_array_length(paid_marks) > 0 then
+        perform public.publish_takeoff_count_marks(p_job_id, p_lease_token, 1, generation -> 'pages', paid_marks);
+      end if;
     end;
   elsif generation is not null and jsonb_array_length(generation -> 'marks') > 0 then
     perform public.publish_takeoff_count_marks(p_job_id,p_lease_token,1,generation -> 'pages',generation -> 'marks');
+  end if;
+  -- What the result says when the labels were left out: « Situer sur le plan » can propose them again.
+  if labels_left_out then
+    update public.takeoff_results r set warnings = r.warnings || jsonb_build_array(jsonb_build_object(
+      'code', 'POSTE_REPERES_LIBELLES_ECARTES', 'severity', 'info',
+      'message', 'Les éléments situés par les libellés cités n’ont pas pu être enregistrés avec cette lecture : '
+        || '« Situer sur le plan » peut les proposer de nouveau.'))
+    where r.id = new_result;
   end if;
   return query select new_result, false, written;
 end;
@@ -379,6 +412,11 @@ begin
   digest := private.takeoff_sha256(pg_catalog.jsonb_build_object('answer_id', p_answer_id, 'pages', p_pages, 'marks', p_marks));
 
   perform 1 from public.estimate_projects p where p.id = p_project_id and p.tenant_id = p_tenant_id for key share;
+  -- The answer's job for share (rank 5, as the marks' edit takes it), then the answer: a send of its plan updates the job's
+  -- row, so it waits for this command, or this command waits for the send and then reads its plan sent.
+  perform 1 from public.takeoff_jobs j where j.tenant_id = p_tenant_id and j.id = (select a.job_id
+    from public.takeoff_item_answers a where a.id = p_answer_id and a.tenant_id = p_tenant_id and a.project_id = p_project_id)
+  for share;
   select a.* into answer from public.takeoff_item_answers a
   where a.id = p_answer_id and a.tenant_id = p_tenant_id and a.project_id = p_project_id for key share;
   if not found then
@@ -423,8 +461,11 @@ begin
       from public.takeoff_count_mark_proposals q where q.answer_id = answer.id and q.method = 'label_text');
   end if;
   -- As a later machine generation: an answer whose marks were never changed takes the proposals; any other keeps its marks
-  -- and the proposals wait there, unattributed, for a member to retain them one by one.
-  effective := answer_state.revision = 0;
+  -- and the proposals wait there, unattributed, for a member to retain them one by one. An answer with a decision (an
+  -- acceptance stands only at the marks revision it was taken on, private.takeoff_item_decision_effective) keeps its
+  -- revision too: locating never changes what was decided. Its proposals wait the same way.
+  effective := answer_state.revision = 0
+    and not exists (select 1 from public.takeoff_item_answer_decisions d where d.answer_id = answer.id);
   known := array(select t.mark_id from public.takeoff_count_mark_attributions t where t.answer_id = answer.id
     union select q.mark_id from public.takeoff_count_mark_proposals q where q.answer_id = answer.id);
 

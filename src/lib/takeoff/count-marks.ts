@@ -119,6 +119,8 @@ export const TAKEOFF_COUNT_MARK_EDIT_REFUSALS = {
     "Ce repère ne peut pas être affecté à ce poste : autre plan, page non lue ou autre unité.",
   TAKEOFF_MARKS_UNDECIDED: "Décidez de chaque repère proposé sur cette page avant de la déclarer vérifiée.",
   TAKEOFF_MARKS_LIMIT_EXCEEDED: "Ce poste a trop de repères sur ce plan.",
+  TAKEOFF_MARKS_ITEM_FOREIGN: "Ces repères ne portent pas sur ce poste : rouvrez-le avant de les situer.",
+  TAKEOFF_MARKS_OBSERVATION_FOREIGN: "La lecture de ce poste a changé pendant la recherche : relancez « Situer sur le plan ».",
   TAKEOFF_MARKS_PLAN_SENT:
     "Ce plan a déjà été envoyé au devis : ses repères se consultent ici, une correction passera par une révision de l’apport.",
 } as const;

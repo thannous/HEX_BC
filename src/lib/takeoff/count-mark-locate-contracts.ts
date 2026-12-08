@@ -18,13 +18,20 @@ export const countMarksLocateResultSchema = z.object({
   located: count.describe("Observations comptées dont un libellé cité a été trouvé sur leur page."),
   unlocated: count.describe("Observations comptées dont aucun libellé cité n’a été trouvé (page scannée, terme absent)."),
   marks: count.describe("Repères proposés sur les libellés trouvés (éléments situés), à vérifier."),
+  unread: count.describe("Pages des observations dont le dessin n’a pas pu être lu pour y chercher (extraction en échec ou trop longue, "
+    + "page scannée, calque masqué) : à part des termes cités absents d’une page lue. 0 pour une réponse déjà située."),
 }).strict();
 export type CountMarksLocateResult = z.infer<typeof countMarksLocateResultSchema>;
 
 /** The status line of the result, as the proof section says it. */
-export function describeCountMarksLocate(result: Pick<CountMarksLocateResult, "marks">) {
-  if (result.marks === 0) return "Aucun élément situé : les termes cités n’ont pas été trouvés sur le plan";
-  return result.marks === 1 ? "1 élément situé" : `${result.marks} éléments situés`;
+export function describeCountMarksLocate(result: Pick<CountMarksLocateResult, "marks" | "unread">) {
+  if (result.marks === 0) {
+    return result.unread > 0 ? "Le plan n’a pas pu être lu pour situer les éléments."
+      : "Aucun élément situé : les termes cités n’ont pas été trouvés sur le plan";
+  }
+  const situated = result.marks === 1 ? "1 élément situé" : `${result.marks} éléments situés`;
+  if (result.unread === 0) return situated;
+  return `${situated} · ${result.unread === 1 ? "1 page n’a pas pu être lue" : `${result.unread} pages n’ont pas pu être lues`}`;
 }
 
 type PublishedLikeObservation = {

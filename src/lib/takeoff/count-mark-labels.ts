@@ -2,7 +2,7 @@ import { installationRegions } from "./bench/count-pins/propose";
 import { ORGANS } from "./bench/keys";
 import { readItemKey } from "./bench/item-keys";
 import type { VectorPageExtraction, VectorText } from "./vectors/extraction";
-import { LEGEND_RULE_VERSION, readLegend } from "./vectors/legend";
+import { readLegend } from "./vectors/legend";
 import { mergeTextLines } from "./vectors/labels";
 import { buildPageModel } from "./vectors/page-model";
 import { isRasterExtraction } from "./vectors/pipeline";
@@ -141,12 +141,29 @@ export function findLabelHits(lines: readonly VectorText[], terms: readonly stri
   return hits;
 }
 
-/** What the page's legend covers, as the vector reading finds it, and the rows under a « Légende » or « Détail type » heading. */
+/**
+ * What the page's legend covers, as the vector reading finds it (its legend rows: a drawn sample beside its text), and the
+ * rows under a « Légende » or « Détail type » heading. The page model merges a layered page's strokes by layer, where a
+ * legend's samples of several colours are one group and no row is found (the vector reading names networks by layer
+ * there); here the rows are only places to leave out, so they are looked for on the strokes by colour, as on a page
+ * without layers (a page hiding a layer is not read at all: labelPageReadable).
+ */
 export function labelKeep(extraction: VectorPageExtraction) {
-  const model = buildPageModel(extraction);
-  const layered = extraction.layers.length > 0 && model.groups.some((group) => group.layer !== null);
-  const legend = layered ? { version: LEGEND_RULE_VERSION, entries: [], colors: [], nonProject: [], boxes: [] } : readLegend(model);
+  const byColour = extraction.layers.length
+    ? { ...extraction, layers: [], groups: extraction.groups.map((group) => ({ ...group, layer: null })) } : extraction;
+  const legend = readLegend(buildPageModel(byColour));
   return installationRegions(extraction, { legend, networks: null }).onInstallation;
+}
+
+/**
+ * Whether the text of an extraction can be located on the frame's page: its own page (the same visible size), drawn (not a
+ * scan), and without a hidden layer. pdf.js gives a page's text whatever the optional content that holds it
+ * (getTextContent names no layer), so a page that hides a layer could propose a text nobody sees: it locates nothing.
+ */
+export function labelPageReadable(extraction: VectorPageExtraction, frame: { width: number; height: number }) {
+  return Math.abs(extraction.width - frame.width) <= 1e-6 * frame.width
+    && Math.abs(extraction.height - frame.height) <= 1e-6 * frame.height
+    && !isRasterExtraction(extraction) && !extraction.layers.some((layer) => !layer.visible);
 }
 
 export type LabelProposal = {
@@ -160,15 +177,13 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
 /**
  * The label proposals of one page of one item: each occurrence a mark, holding one proposal per observation that cites it
- * (at most eight, the publication's bound), in the page's frame (its visible width and height at scale 1). A page whose
- * extraction is a scan, or not the frame's page, gives none.
+ * (at most eight, the publication's bound), in the page's frame (its visible width and height at scale 1). A page that
+ * is not readable (labelPageReadable) gives none. `located`: the observations a kept proposal names.
  */
 export function labelPageMarks(input: { extraction: VectorPageExtraction; frame: { width: number; height: number }; page: number;
   itemId: string; label: string; observations: readonly LabelObservation[]; keep?: (point: Point) => boolean; lines?: readonly VectorText[] }) {
   const { extraction, frame, page } = input;
-  const sameFrame = Math.abs(extraction.width - frame.width) <= 1e-6 * frame.width
-    && Math.abs(extraction.height - frame.height) <= 1e-6 * frame.height;
-  if (!sameFrame || isRasterExtraction(extraction) || !extraction.texts.length) return { marks: [] as LabelMark[], located: new Set<number>() };
+  if (!labelPageReadable(extraction, frame) || !extraction.texts.length) return { marks: [] as LabelMark[], located: new Set<number>() };
   const keep = input.keep ?? labelKeep(extraction);
   const lines = input.lines ?? mergeTextLines(extraction.texts);
   const marks: Array<LabelMark & { raw: Box }> = [];
@@ -178,7 +193,6 @@ export function labelPageMarks(input: { extraction: VectorPageExtraction; frame:
     const hits = findLabelHits(lines, observationTerms(observation.evidence, input.label), keep);
     hits.forEach((hit, index) => {
       if (marks.length >= COUNT_MARK_LABEL_PAGE_LIMIT) return;
-      located.add(observation.ordinal);
       const proposal: LabelProposal = {
         item_id: input.itemId, state: "proposed", method: COUNT_MARK_LABEL_METHOD, method_version: COUNT_MARK_LABEL_VERSION,
         source_key: `label:${page}:o${observation.ordinal}:${index + 1}`, observation_ordinal: observation.ordinal,
@@ -189,13 +203,17 @@ export function labelPageMarks(input: { extraction: VectorPageExtraction; frame:
       };
       const shared = marks.find((mark) => overlapping(mark.raw, hit.box));
       if (shared) {
-        if (shared.proposals.length < 8 && !shared.proposals.some((entry) => entry.observation_ordinal === observation.ordinal)) shared.proposals.push(proposal);
+        if (shared.proposals.length < 8 && !shared.proposals.some((entry) => entry.observation_ordinal === observation.ordinal)) {
+          shared.proposals.push(proposal);
+          located.add(observation.ordinal);
+        }
         return;
       }
       const box: [number, number, number, number] = [clamp(hit.box.x0 / frame.width), clamp(hit.box.y0 / frame.height),
         clamp(hit.box.x1 / frame.width), clamp(hit.box.y1 / frame.height)];
       marks.push({ page, x: clamp(hit.centre.x / frame.width), y: clamp(hit.centre.y / frame.height),
         ...(box[0] < box[2] && box[1] < box[3] && { box }), proposals: [proposal], raw: hit.box });
+      located.add(observation.ordinal);
     });
   }
   return { marks: marks.map((mark): LabelMark => ({ page: mark.page, x: mark.x, y: mark.y, ...(mark.box && { box: mark.box }),

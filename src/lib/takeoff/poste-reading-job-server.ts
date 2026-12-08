@@ -231,9 +231,6 @@ export async function processItemListLevelC(input: {
     reading.costCents += marks.costCents;
     reading.calls += marks.calls;
   }
-  // Every call is paid: a renewal that could not be made (a transport error is reported as a conflict) never discards the
-  // reading. The command checks the lease under its lock, and only its own answer that the lease is lost ends the attempt.
-  await input.renewLease().catch(() => undefined);
   const completedAt = input.now();
   const totalDurationMs = Math.max(reading.durationMs, completedAt.getTime() - input.processingStartedAt.getTime());
   const publication = buildTakeoffItemAnswersPublication({ job, items, reading, plan, planFile, vectorOutcomes,
@@ -246,14 +243,18 @@ export async function processItemListLevelC(input: {
     publication.p_result.count_mark_generation = marks.generation;
     publication.p_result.provider_meta.count_marks = marks.coverage;
   }
-  // Where each counted observation's cited text stands on its page: free proposals to verify, linked to their observation.
-  // Locating never stops a paid reading: a failure, a scan or nothing found publishes the answers without them.
+  // Where each counted observation's cited text stands on its page: free proposals to verify, linked to their observation,
+  // located before the lease is renewed. Locating never stops a paid reading: a failure, a scan or nothing found publishes
+  // the answers without them. (The vector reading above keeps no page's extraction: each page cited is extracted again.)
   const labels = original ? await locateLabelGeneration({ bytes: new Uint8Array(original.bytes),
     answers: labelAnswersOf(publication.p_answers, items) }).catch(() => null) : null;
   if (labels?.generation) {
     const paid = publication.p_result.count_mark_generation;
     publication.p_result.count_mark_generation = paid ? withLabelMarks(paid, labels.generation.marks) : labels.generation;
   }
+  // Every call is paid: a renewal that could not be made (a transport error is reported as a conflict) never discards the
+  // reading. The command checks the lease under its lock, and only its own answer that the lease is lost ends the attempt.
+  await input.renewLease().catch(() => undefined);
   const resultId = await publishTakeoffItemAnswers(input.supabase, publication, { renewLease: input.renewLease });
   await logCompletedAuditEvent({ supabase: input.supabase, userId: input.userId, job, resultId, itemsCount: publication.p_items.length,
     warningsCount: publication.p_result.warnings.length, durationMs: totalDurationMs });

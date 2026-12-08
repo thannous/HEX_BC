@@ -4,6 +4,7 @@ import {
   COUNT_MARK_LABEL_METHOD,
   fallbackTerms,
   labelPageMarks,
+  labelPageReadable,
   locatableObservations,
   observationTerms,
   quotedTerms,
@@ -89,6 +90,33 @@ describe("the label locator on a vector page", () => {
     const { marks } = locate(page, [observation("« WC »")]);
     expect(marks).toHaveLength(1);
     expect(marks[0].x).toBeLessThan(0.5);
+  });
+
+  it("leaves out a legend row on a layered page too, and locates nothing on a page that hides a layer", () => {
+    // Three legend rows of the networks, each its sample stroke then its text (as legend.test.ts draws them), on a layer;
+    // a « WC » printed inside the legend, another on the plan.
+    const rows = [["Eau froide (EF)", "#0000ff"], ["Eaux usées et eaux vannes", "#ff8000"], ["Retour eau glacée", "#00ffff"]];
+    const legendText = (str: string, x: number, y: number): VectorText => ({ str, x, y, width: 0.55 * 8 * str.length, height: 8, angle: 0 });
+    const layered: VectorPageExtraction = {
+      ...sheet([...rows.map(([label], row) => legendText(label, 88, 60 + 24 * row)), text("WC", 36, 100, 4), text("WC", 500, 400)]),
+      layers: [{ id: "plan", name: "Plan", visible: true }],
+      groups: rows.map(([, color]) => ({ layer: "plan", color, width: 0.5, dash: null })),
+      paths: rows.map((_, row) => ({ group: row, start: 2 * row, count: 2, closed: false })),
+      points: Float32Array.from(rows.flatMap((_, row) => [40, 56 + 24 * row, 80, 56 + 24 * row])),
+      counts: { operators: 0, strokePaths: 3, fillPaths: 0, clipPaths: 0, images: 0, imageCoverage: 0 } };
+    const { marks } = locate(layered, [observation("« WC »")]);
+    expect(marks.map((mark) => Math.round(mark.x * 800))).toEqual([505]);
+    const hiding = { ...layered, layers: [...layered.layers, { id: "masque", name: "Masque", visible: false }] };
+    expect(labelPageReadable(hiding, frame)).toBe(false);
+    expect(locate(hiding, [observation("« WC »")]).marks).toEqual([]);
+  });
+
+  it("counts an observation located only by a proposal it keeps", () => {
+    const page = sheet([text("WC", 100, 100)]);
+    const nine = Array.from({ length: 9 }, (_, index) => observation("« WC »", index + 1));
+    const { marks, located } = locate(page, nine);
+    expect(marks[0].proposals).toHaveLength(8);
+    expect([...located].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
   it("makes one mark of one place cited by two observations, each linked", () => {

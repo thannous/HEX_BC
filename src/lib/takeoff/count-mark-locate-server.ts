@@ -46,8 +46,8 @@ export async function locateAnswerCountMarks(projectId: string, input: CountMark
   for (const read of [observations, entry, labels]) if (read.error) throw mapSupabaseError(read.error, READ_FAILURE);
   if (!entry.data || !isTakeoffCountUnit(entry.data.expected_unit) || answer.outcome !== "measured") throw badRequest(NOT_COUNTED);
   const counted = locatableObservations({ outcome: answer.outcome, observations: observations.data ?? [] }, entry.data.expected_unit);
-  const result = (already: boolean, marks: number, located: number): CountMarksLocateResult => ({ answerId, already, marks, located,
-    unlocated: Math.max(0, counted.length - located) });
+  const result = (already: boolean, marks: number, located: number, unread = 0): CountMarksLocateResult => ({ answerId, already, marks,
+    located, unlocated: Math.max(0, counted.length - located), unread });
   const known = labels.data ?? [];
   if (known.length) {
     return result(true, new Set(known.map(({ mark_id }) => mark_id)).size,
@@ -56,14 +56,14 @@ export async function locateAnswerCountMarks(projectId: string, input: CountMark
   if (!counted.length) return result(false, 0, 0);
 
   const bytes = new Uint8Array(await readAttestedTakeoffPlan(answer.job_id, answer.plan_file_id));
-  const { generation } = await locateLabelGeneration({ bytes,
+  const { generation, unread } = await locateLabelGeneration({ bytes,
     answers: [{ itemId: answer.item_id, label: entry.data.label, observations: counted }] });
-  if (!generation) return result(false, 0, 0);
+  if (!generation) return result(false, 0, 0, unread.length);
   const { data, error: locateError } = await createServiceRoleClient().rpc("locate_takeoff_answer_count_marks", {
     p_tenant_id: context.tenantId, p_project_id: project.id, p_actor_id: context.userId, p_answer_id: answerId,
     p_pages: generation.pages as never, p_marks: generation.marks as never,
   });
   if (locateError) throwMarkEditRefusal(locateError);
   const written = data as { already?: unknown; marks?: unknown; located?: unknown } | null;
-  return result(written?.already === true, Number(written?.marks ?? 0), Number(written?.located ?? 0));
+  return result(written?.already === true, Number(written?.marks ?? 0), Number(written?.located ?? 0), written?.already === true ? 0 : unread.length);
 }

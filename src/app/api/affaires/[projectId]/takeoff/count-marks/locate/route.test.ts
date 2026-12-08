@@ -111,7 +111,8 @@ describe("POST /api/affaires/{projectId}/takeoff/count-marks/locate", () => {
     const response = await post({ answerId: ANSWER });
     expect(response.status).toBe(200);
     const { data } = await response.json();
-    expect(countMarksLocateResultSchema.parse(data)).toEqual({ answerId: ANSWER, already: false, marks: 2, located: 1, unlocated: 1 });
+    expect(countMarksLocateResultSchema.parse(data)).toEqual({ answerId: ANSWER, already: false, marks: 2, located: 1, unlocated: 1,
+      unread: 0 });
     expect(rpc).toHaveBeenCalledTimes(1);
     const [name, args] = rpc.mock.calls[0];
     expect(name).toBe("locate_takeoff_answer_count_marks");
@@ -128,7 +129,7 @@ describe("POST /api/affaires/{projectId}/takeoff/count-marks/locate", () => {
     rows.takeoff_count_mark_proposals = [{ tenant_id: TENANT, answer_id: ANSWER, method: "label_text", mark_id: "m1", observation_id: "o1" },
       { tenant_id: TENANT, answer_id: ANSWER, method: "label_text", mark_id: "m2", observation_id: "o1" }];
     const response = await post({ answerId: ANSWER });
-    expect((await response.json()).data).toEqual({ answerId: ANSWER, already: true, marks: 2, located: 1, unlocated: 1 });
+    expect((await response.json()).data).toEqual({ answerId: ANSWER, already: true, marks: 2, located: 1, unlocated: 1, unread: 0 });
     expect(readAttestedTakeoffPlan).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
   });
@@ -146,7 +147,25 @@ describe("POST /api/affaires/{projectId}/takeoff/count-marks/locate", () => {
     access("admin");
     vi.mocked(extractVectorPage).mockImplementation(async (_bytes, page) => ({ ...sheet(page), texts: [] }));
     const response = await post({ answerId: ANSWER });
-    expect((await response.json()).data).toEqual({ answerId: ANSWER, already: false, marks: 0, located: 0, unlocated: 2 });
+    expect((await response.json()).data).toEqual({ answerId: ANSWER, already: false, marks: 0, located: 0, unlocated: 2, unread: 0 });
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("tells a page it could not read apart from terms not found", async () => {
+    access("admin");
+    vi.mocked(extractVectorPage).mockRejectedValue(new Error("extraction fictive trop longue"));
+    const response = await post({ answerId: ANSWER });
+    expect((await response.json()).data).toEqual({ answerId: ANSWER, already: false, marks: 0, located: 0, unlocated: 2, unread: 1 });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("answers the command's refusals with their own status and code", async () => {
+    access("admin");
+    for (const [code, status] of [["TAKEOFF_MARKS_ANSWER_REPLACED", 409], ["TAKEOFF_MARKS_ITEM_FOREIGN", 409],
+      ["TAKEOFF_MARKS_OBSERVATION_FOREIGN", 409], ["TAKEOFF_MARKS_PLAN_SENT", 409], ["TAKEOFF_MARKS_INVALID", 400]] as const) {
+      rpc.mockResolvedValueOnce({ data: null, error: { message: code, details: "", hint: "", code: "22023" } });
+      const response = await post({ answerId: ANSWER });
+      expect([response.status, (await response.json()).error?.code]).toEqual([status, code]);
+    }
   });
 });

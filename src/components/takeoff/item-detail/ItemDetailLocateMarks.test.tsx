@@ -54,7 +54,7 @@ describe("Situer sur le plan", () => {
   });
 
   it("asks the server, says how many elements it situated and reads the marks again", async () => {
-    const fetch = answering({ ok: true, data: { answerId: ANSWER, already: false, located: 1, unlocated: 0, marks: 4 } });
+    const fetch = answering({ ok: true, data: { answerId: ANSWER, already: false, located: 1, unlocated: 0, marks: 4, unread: 0 } });
     const marks = marksValue();
     show(marks);
     fireEvent.click(screen.getByRole("button", { name: "Situer sur le plan" }));
@@ -66,11 +66,18 @@ describe("Situer sur le plan", () => {
   });
 
   it("says when the cited terms are not on the plan", async () => {
-    answering({ ok: true, data: { answerId: ANSWER, already: false, located: 0, unlocated: 2, marks: 0 } });
+    answering({ ok: true, data: { answerId: ANSWER, already: false, located: 0, unlocated: 2, marks: 0, unread: 0 } });
     show(marksValue());
     fireEvent.click(screen.getByRole("button", { name: "Situer sur le plan" }));
     expect((await screen.findByRole("status")).textContent)
       .toBe("Aucun élément situé : les termes cités n’ont pas été trouvés sur le plan");
+  });
+
+  it("says when the plan could not be read, apart from terms not found", async () => {
+    answering({ ok: true, data: { answerId: ANSWER, already: false, located: 0, unlocated: 2, marks: 0, unread: 1 } });
+    show(marksValue());
+    fireEvent.click(screen.getByRole("button", { name: "Situer sur le plan" }));
+    expect((await screen.findByRole("status")).textContent).toBe("Le plan n’a pas pu être lu pour situer les éléments.");
   });
 
   it("says a refusal and keeps the button", async () => {
