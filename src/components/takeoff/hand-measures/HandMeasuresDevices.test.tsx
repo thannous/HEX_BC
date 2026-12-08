@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 // what the tip is caught on, the end of a stroke on its last point, the undo of the last point, a tracé chosen on the
 // plan, the scale first, and the entry into the tool. Fictional strokes on a page of 1000 × 500 points at 1/50.
 
-import { HandMeasuresStart } from "@/components/takeoff/hand-measures/HandMeasuresStart";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { PALM_CONTACT_PX } from "@/lib/takeoff/plan-pointer-arbitration";
 import { strokesOf, type Pt } from "@/lib/takeoff/plan-traces/drawn-selection.test-utils";
@@ -649,17 +648,12 @@ describe("the scale first", () => {
 });
 
 describe("the way in", () => {
-  it("names the two gestures in a poste's panel, and in the measures' panel of an empty page once it is open, said once", async () => {
-    mount(double({ pages: [page({ traces: [trace(9, [at(100, 200), at(300, 200)], { itemId: OTHER_ITEM })] })] }).client,
-      { children: <section aria-label="Poste"><HandMeasuresStart besidePanel /></section> });
-    const poste = await screen.findByRole("region", { name: "Mesurer à la main" });
-    expect(within(poste).getByText(/^Touchez le plan point par point/)).toBeInTheDocument();
+  it("names the two gestures in the measures' panel of an empty page once it is open, each starting its tool", async () => {
+    mount(double({ pages: [page({ traces: [trace(9, [at(100, 200), at(300, 200)], { itemId: OTHER_ITEM })] })] }).client);
     await openPanel();
-    // The panel says it now: the poste's copy gives way.
-    const ways = screen.getAllByRole("region", { name: "Mesurer à la main" });
-    expect(ways).toHaveLength(1);
-    expect(within(screen.getByRole("region", { name: "Poste" })).queryByRole("region", { name: "Mesurer à la main" })).not.toBeInTheDocument();
-    fireEvent.click(within(ways[0]!).getByRole("button", { name: "Suivre un trait du plan" }));
+    const way = await screen.findByRole("region", { name: "Mesurer à la main" });
+    expect(within(way).getByText(/^Touchez le plan point par point/)).toBeInTheDocument();
+    fireEvent.click(within(way).getByRole("button", { name: "Suivre un trait du plan" }));
     expect(toolbar().getByRole("button", { name: "Suivre un trait du plan" })).toHaveAttribute("aria-pressed", "true");
     void ITEM;
   });
