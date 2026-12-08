@@ -223,6 +223,9 @@ for (const failure of ["unavailable", "inconsistent-counts"] as const) {
     const href = `/dashboard/affaires/${fixture.projectId}#finish-line-orders`;
     const panel = browser.locator("#finish-line-orders");
     await app.open(href);
+    // The page reads the preparation once it has read its address, after the page is open: wait for that first read to
+    // be answered, so that it cannot take the failure installed below for the reload (Full run 47966874484).
+    await expect.poll(async () => (await surfaces(browser)).panel.badge).not.toBe("Vérification");
     const real = await preview(browser, fixture, army);
     expect(real.summary).toMatchObject({ total_supplier_lines: 4, draftable_lines: 3, transferred_lines: 1, blocked_lines: 0 });
     fixture.responseOverride = failure === "unavailable"
