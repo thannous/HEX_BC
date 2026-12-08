@@ -153,7 +153,7 @@ describe("importing a file into the member's own template", () => {
       "Réseaux;tube;Tube cuivre;m;Longueur suivant axe",
       "Réseaux;tube;Tube cuivre;m;Longueur hors raccords",
     ].join("\n")));
-    expect(within(dialog).getByText("Ligne 3 : même ID poste que la ligne 2 avec une autre définition.")).toBeVisible();
+    expect(within(dialog).getByText("Ligne 3 : Même ID poste que la ligne 2 avec une autre définition.")).toBeVisible();
     expect(within(dialog).getByRole("radio", { name: /Remplacer les postes \(indisponible\)/ })).toBeDisabled();
 
     fireEvent.change(pickerOf(dialog), { target: { files: [csvFile("ouvert.csv", "Famille;Désignation;Unité\nRéseaux;Tube;m\nRéseaux;\"Vanne;u\nRéseaux;Coude;u\n")] } });

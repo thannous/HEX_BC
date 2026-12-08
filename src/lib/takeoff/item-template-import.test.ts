@@ -211,6 +211,17 @@ describe("reading item template rows", () => {
     }
   });
 
+  it("lets a row without an ID collapse into a later row's ID only when both define the same line whole", () => {
+    const headers = ["Famille", "ID poste", "Désignation", "Unité", "Base de mesure"];
+    const same = read([headers, ["Réseaux", "", "Tube", "m", "Longueur suivant axe"], ["Réseaux", "tube", "Tube", "m", "Longueur suivant axe"]]);
+    expect(same.errors).toEqual([]);
+    expect(same.families[0]!.lines.map(({ id, measurementBasis }) => [id, measurementBasis])).toEqual([["tube", "Longueur suivant axe"]]);
+    const different = read([headers, ["Réseaux", "", "Tube", "m", "Longueur suivant axe"], ["Réseaux", "tube", "Tube", "m", "Longueur hors raccords"]]);
+    expect(different.errors).toEqual([{ row: 3, conflictingIdRow: 2, message: "Même poste que la ligne 2 avec une autre définition." }]);
+    expect(different.collapsed).toEqual([]);
+    expect(different.families[0]!.lines.map(({ id, measurementBasis }) => [id ?? null, measurementBasis])).toEqual([[null, "Longueur suivant axe"]]);
+  });
+
   it("refuses a second row of the same ID poste with other content", () => {
     const reading = read([
       ["Famille", "ID poste", "Désignation", "Unité"],

@@ -14,6 +14,8 @@ import { type ItemTemplateDefinition, itemTemplateDefinitionSchema } from "@/lib
 import { useWebMcpTools } from "@/lib/webmcp/use-webmcp-tools";
 import { ItemTemplateFamilies } from "./ItemTemplateFamilies";
 import { ItemTemplateFileActions } from "./ItemTemplateFileActions";
+import { itemTemplateImportedNotice } from "./ItemTemplateImportDialog";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { itemTemplatePrepareWebMcpTool, itemTemplateReadWebMcpTools } from "./item-template-webmcp";
 
 const path = "/dashboard/takeoff/gabarits";
@@ -27,6 +29,7 @@ export function PersonalItemTemplateEditor({ tenantId, userId, target, initialDe
   webMcp?: boolean;
 }) {
   const router = useRouter();
+  const { text: uiText } = useUiLanguage();
   const pathname = usePathname();
   const [definition, setDefinition] = useState(initialDefinition);
   /** The items the assistant or the browser's agent added (TI-741): marked until the member saves. */
@@ -116,11 +119,12 @@ export function PersonalItemTemplateEditor({ tenantId, userId, target, initialDe
           <Input id="personal-template-title" value={definition.title} maxLength={120} required
             onChange={event => setDefinition({ ...definition, title: event.target.value })} />
         </Field>
-        <ItemTemplateFileActions definition={definition} disabled={pending || confirmDelete} onImport={({ definition: imported, summary }) => {
+        <ItemTemplateFileActions definition={definition} disabled={pending || confirmDelete} onImport={(file) => {
+          const imported = file.definition;
           latest.current = imported;
           setDefinition(imported);
           setFormReset(reset => reset + 1);
-          setNotice(`${summary} : vérifiez-les, puis enregistrez votre gabarit.`);
+          setNotice(itemTemplateImportedNotice(file, "personal", uiText));
         }} />
         <ItemTemplateFamilies key={formReset} definition={definition} setDefinition={setDefinition} prepared={prepared} />
       </fieldset>

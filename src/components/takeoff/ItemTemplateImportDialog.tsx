@@ -25,31 +25,41 @@ import {
 } from "@/lib/takeoff/item-template-file-read";
 import { readItemTemplateDefinition, readItemTemplateRows, type ItemTemplateImportNote } from "@/lib/takeoff/item-template-import";
 import { mergeItemTemplateImport, type ItemTemplateImportMode, type ItemTemplateMergeOptions } from "@/lib/takeoff/item-template-merge";
+import { fillPlaceholders, say } from "@/lib/takeoff/item-template-messages";
 
-const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
 const EXAMPLES = 3;
 const count = new Intl.NumberFormat("fr-FR");
 /** A select a finger chooses: 44 px high and 16 px text on a touch screen, so that iOS does not zoom on its focus. */
 const TOUCH = "pointer-coarse:h-11 pointer-coarse:text-base";
 type SheetsContent = Extract<ItemTemplateFileContent, { kind: "sheets" }>;
 
+const fill = fillPlaceholders;
+
 /** The rows that may hold the headings: the first 30 that are not empty and the one chosen, each named by its cells. */
-function headingCandidates(sheet: ItemTemplateSheet, current: number) {
+function headingCandidates(sheet: ItemTemplateSheet, current: number, empty: string) {
   return sheet.matrix.flatMap((cells, index) => {
     const text = cells.map((cell) => cell.trim()).filter(Boolean).join(" · ");
     return (index < 30 && text) || index === current
-      ? [{ row: sheet.firstRow + index, text: Array.from(text || "ligne vide").slice(0, 60).join("") }] : [];
+      ? [{ row: sheet.firstRow + index, text: Array.from(text || empty).slice(0, 60).join("") }] : [];
   });
 }
 
-/** What the editor receives: the merged definition, unsaved, and what the import did (« 3 postes repris de … »). */
-export type ItemTemplateImported = { definition: ItemTemplateDefinition; summary: string };
+/** What the editor receives: the merged definition, unsaved, and what the import did, already in the member's language. */
+export type ItemTemplateImported = { definition: ItemTemplateDefinition; lines: number; file: string; changes: string };
+
+/** What an editor says once a file filled it: what it took, then what the member does next, for each editor. */
+export function itemTemplateImportedNotice(imported: ItemTemplateImported, editor: "personal" | "company",
+  uiText: (key: string) => string) {
+  const many = imported.lines > 1;
+  const key = editor === "personal"
+    ? many ? uiText("{lines} postes repris de « {file} » ({changes}) : vérifiez-les, puis enregistrez votre gabarit.")
+      : uiText("{lines} poste repris de « {file} » ({changes}) : vérifiez-le, puis enregistrez votre gabarit.")
+    : many ? uiText("{lines} postes repris de « {file} » ({changes}) : vérifiez-les, puis enregistrez le brouillon. L’aperçu de la publication montre l’écart.")
+      : uiText("{lines} poste repris de « {file} » ({changes}) : vérifiez-le, puis enregistrez le brouillon. L’aperçu de la publication montre l’écart.");
+  return fill(key, { lines: imported.lines, file: imported.file, changes: imported.changes });
+}
 
 type Loaded = { name: string; content: ItemTemplateFileContent };
-
-function noteText(note: ItemTemplateImportNote) {
-  return `${note.row !== null ? `Ligne ${note.row}` : note.where ?? "Définition"} : ${note.message}`;
-}
 
 /** The notes of one kind, listed whole: a row left out is always named, with its spreadsheet row. */
 function NoteList({ id, title, notes }: { id: string; title: string; notes: ItemTemplateImportNote[] }) {
@@ -57,10 +67,9 @@ function NoteList({ id, title, notes }: { id: string; title: string; notes: Item
   if (!notes.length) return null;
   return <TaskSection id={id} title={title} count={notes.length}>
     <ul className="max-h-48 space-y-1 overflow-y-auto text-sm">
-      {notes.map((note, index) => <li key={index} className="break-words">{note.conflictingIdRow && note.row !== null
-        ? uiText("Ligne {row} : même ID poste que la ligne {earlier} avec une autre définition.")
-          .replace("{row}", String(note.row)).replace("{earlier}", String(note.conflictingIdRow))
-        : noteText(note)}</li>)}
+      {notes.map((note, index) => <li key={index} className="break-words">{note.row !== null
+        ? fill(uiText("Ligne {row} : {message}"), { row: note.row, message: note.message })
+        : fill(uiText("{where} : {message}"), { where: note.where ?? "", message: note.message })}</li>)}
     </ul>
   </TaskSection>;
 }
@@ -97,11 +106,11 @@ function ColumnMapping({ columns, examples, onAssign, disabled }: {
       </thead>
       <tbody>
         {columns.map((column) => {
-          const heading = column.heading || `Colonne ${column.index + 1}`;
+          const heading = column.heading || fill(uiText("Colonne {number}"), { number: column.index + 1 });
           return <tr key={column.index}>
             <th scope="row" data-sticky="start" className="whitespace-normal break-words font-medium">{heading}</th>
             <td>
-              <NativeSelect size="sm" className={TOUCH} wrapperClassName="min-w-64" aria-label={`Contenu de la colonne ${heading}`} value={column.role ?? ""} disabled={disabled}
+              <NativeSelect size="sm" className={TOUCH} wrapperClassName="min-w-64" aria-label={fill(uiText("Contenu de la colonne {heading}"), { heading })} value={column.role ?? ""} disabled={disabled}
                 onChange={(event) => onAssign(column.index, (event.target.value || null) as ItemTemplateColumnRole | null)}>
                 <option value="">{column.priced ? "Ignorée (quantité ou prix)" : "Ignorée"}</option>
                 {ITEM_TEMPLATE_COLUMN_ROLES.map((role) => <option key={role} value={role}>{roles[role]}</option>)}
@@ -171,18 +180,18 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
 
   const result = useMemo(() => {
     if (!loaded) return null;
-    const read = loaded.content.kind === "definition" ? readItemTemplateDefinition(loaded.content.value)
-      : sheet ? readItemTemplateRows(sheet.matrix, columns, headerIndex, (index) => sheet.firstRow + index) : null;
+    const read = loaded.content.kind === "definition" ? readItemTemplateDefinition(loaded.content.value, uiText)
+      : sheet ? readItemTemplateRows(sheet.matrix, columns, headerIndex, (index) => sheet.firstRow + index, uiText) : null;
     if (!read) return null;
     // « Remplacer » would retire the lines of the rows in error, or of rows the reading may not have reached: only
     // « Ajouter » is offered while there are some.
     const incomplete = loaded.content.kind === "sheets" && sheet !== null && itemTemplateSheetIncomplete(sheet);
     const effective = read.errors.length || incomplete ? "add" : mode;
     const merged = read.families.length ? mergeItemTemplateImport(definition, read.families,
-      { ...merge, mode: effective, rowErrors: read.errors.length, incompleteRead: incomplete })
-      : { refusal: read.errors.length ? "Aucune ligne lisible : corrigez les lignes en erreur ou le choix des colonnes." : "Aucun poste à reprendre dans ce fichier." };
+      { ...merge, mode: effective, rowErrors: read.errors.length, incompleteRead: incomplete, translate: uiText })
+      : { refusal: say(uiText, read.errors.length ? "nothingReadable" : "nothingToTake") };
     return { read, merged, mode: effective, incomplete };
-  }, [loaded, sheet, columns, headerIndex, definition, merge, mode]);
+  }, [loaded, sheet, columns, headerIndex, definition, merge, mode, uiText]);
 
   async function choose(file: File | undefined) {
     reset();
@@ -191,13 +200,10 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
     setPicked(file);
     setReading(true);
     try {
-      const content = await readItemTemplateFile(file);
+      const content = await readItemTemplateFile(file, uiText);
       if (read !== reads.current) return;
       if ("refusal" in content) {
-        setRefusal(content.unclosedQuoteRow
-          ? uiText("Le fichier CSV contient un guillemet non refermé (à partir de la ligne {row}) : corrigez-le puis réessayez.")
-            .replace("{row}", String(content.unclosedQuoteRow))
-          : content.refusal);
+        setRefusal(content.refusal);
         return;
       }
       setLoaded({ name: file.name, content });
@@ -219,10 +225,12 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
   function confirm() {
     if (!merged || !loaded || !result) return;
     const title = result.read.title && !definition.title.trim() ? result.read.title : definition.title;
-    const changes = [merged.added && plural(merged.added, "ajouté"), merged.updated && `${merged.updated} mis à jour`,
-      merged.removed && plural(merged.removed, "retiré")].filter(Boolean).join(", ");
-    onImport({ definition: { ...merged.definition, title },
-      summary: `${plural(lines, "poste")} repris de « ${loaded.name} »${changes ? ` (${changes})` : ""}` });
+    const changes = [
+      merged.added && fill(merged.added > 1 ? uiText("{count} ajoutés") : uiText("{count} ajouté"), { count: merged.added }),
+      merged.updated && fill(uiText("{count} mis à jour"), { count: merged.updated }),
+      merged.removed && fill(merged.removed > 1 ? uiText("{count} retirés") : uiText("{count} retiré"), { count: merged.removed }),
+    ].filter(Boolean).join(", ");
+    onImport({ definition: { ...merged.definition, title }, lines, file: loaded.name, changes });
     setOpen(false);
     reset();
   }
@@ -230,7 +238,11 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
   const footerNote = reading ? uiText("Lecture du fichier…")
     : !loaded ? uiText("Rien n’est envoyé : les postes lus remplissent l’éditeur, que vous vérifiez puis enregistrez.")
       : result && "refusal" in result.merged ? <TaskReason kind="blocking">{result.merged.refusal}</TaskReason>
-        : merged ? `${plural(merged.added, "poste")} ajouté${merged.added > 1 ? "s" : ""}, ${merged.updated} mis à jour, ${plural(merged.removed, "poste")} retiré${merged.removed > 1 ? "s" : ""} : rien n’est enregistré avant votre enregistrement.`
+        : merged ? <UiText values={{ added: merged.added, updated: merged.updated, removed: merged.removed }} value={merged.added > 1
+          ? merged.removed > 1 ? "{added} postes ajoutés, {updated} mis à jour, {removed} postes retirés : rien n’est enregistré avant votre enregistrement."
+            : "{added} postes ajoutés, {updated} mis à jour, {removed} poste retiré : rien n’est enregistré avant votre enregistrement."
+          : merged.removed > 1 ? "{added} poste ajouté, {updated} mis à jour, {removed} postes retirés : rien n’est enregistré avant votre enregistrement."
+            : "{added} poste ajouté, {updated} mis à jour, {removed} poste retiré : rien n’est enregistré avant votre enregistrement."} />
           : null;
   return <Dialog open={open} onOpenChange={(next) => {
     setOpen(next);
@@ -250,7 +262,8 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
           reset();
         }}>Annuler</Button>
         <Button type="button" disabled={!merged || reading} aria-describedby={`${ids}-note`} onClick={confirm}>
-          {merged ? `Reprendre ${plural(lines, "poste")}` : "Reprendre les postes"}
+          {merged ? <UiText values={{ count: lines }} value={lines > 1 ? "Reprendre {count} postes" : "Reprendre {count} poste"} />
+            : "Reprendre les postes"}
         </Button>
       </>}>
       <div className="space-y-6">
@@ -260,7 +273,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
           {/* The system picker behind a French button: on the iPad, Files, iCloud Drive and its other providers. The
               chosen file's name stays beside the button once it is read. */}
           <FileInput accept={ITEM_TEMPLATE_FILE_ACCEPT.split(",")} disabled={reading} value={picked ? [picked] : []}
-            announcement={({ added }) => added[0] ? `Fichier choisi : ${added[0].name}.` : null}
+            announcement={({ added }) => added[0] ? fill(uiText("Fichier choisi : {name}."), { name: added[0].name }) : null}
             onValueChange={(files) => void choose(files[0])}
             onReject={() => {
               reset();
@@ -301,7 +314,8 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
                 setHeaderRow(row);
                 chooseLayout(sheet, row - sheet.firstRow);
               }}>
-                {headingCandidates(sheet, headerIndex).map(({ row, text }) => <option key={row} value={row}>{`Ligne ${row} : ${text}`}</option>)}
+                {headingCandidates(sheet, headerIndex, uiText("ligne vide")).map(({ row, text }) =>
+                  <option key={row} value={row}>{fill(uiText("Ligne {row} : {text}"), { row, text })}</option>)}
               </NativeSelect>
             </Field>
           </div>
@@ -311,12 +325,14 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
               value="Le fichier va au-delà de {count} lignes : seules les {count} premières ont été lues." />}
             {sheet.truncatedColumns && <UiText after=" " values={{ count: count.format(ITEM_TEMPLATE_SHEET_COLUMNS) }}
               value="Le fichier va au-delà de {count} colonnes : seules les {count} premières ont été lues." />}
-            {loaded.content.omitted > 0 ? `${plural(loaded.content.omitted, "autre feuille")} du classeur ne ${loaded.content.omitted > 1 ? "sont" : "est"} pas proposée${loaded.content.omitted > 1 ? "s" : ""}.` : ""}
+            {loaded.content.omitted > 0 && <UiText values={{ count: loaded.content.omitted }} value={loaded.content.omitted > 1
+              ? "{count} autres feuilles du classeur ne sont pas proposées." : "{count} autre feuille du classeur n’est pas proposée."} />}
           </p>}
-          <TaskSection id={`${ids}-columns`} title={uiText("Colonnes")} count={`${columns.filter((column) => column.role).length} reprises`}>
+          <TaskSection id={`${ids}-columns`} title={uiText("Colonnes")} count={fill(columns.filter((column) => column.role).length > 1 ? uiText("{count} reprises") : uiText("{count} reprise"),
+            { count: columns.filter((column) => column.role).length })}>
             <p className="text-sm text-muted-foreground">
               Corrigez au besoin ce que contient chaque colonne. Les colonnes de quantité et de prix sont ignorées : un
-              gabarit ne porte ni quantité ni prix.{priced.length ? ` Ignorées ici : ${priced.join(", ")}.` : ""}
+              gabarit ne porte ni quantité ni prix.{priced.length > 0 && <UiText before=" " values={{ list: priced.join(", ") }} value="Ignorées ici : {list}." />}
             </p>
             <ColumnMapping columns={columns} examples={sheet.matrix.slice(headerIndex + 1, headerIndex + 1 + 20)}
               disabled={reading} onAssign={(index, role) => setColumns((current) => assignItemTemplateColumn(current, index, role))} />

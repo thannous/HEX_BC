@@ -11,6 +11,8 @@ import { StateSign } from "@/components/ui/state-sign";
 import { StickyActionBar } from "@/components/ui/sticky-action-bar";
 import { ItemTemplateFamilies } from "./ItemTemplateFamilies";
 import { ItemTemplateFileActions } from "./ItemTemplateFileActions";
+import { itemTemplateImportedNotice } from "./ItemTemplateImportDialog";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import {
   diffItemTemplateDefinitions,
   itemTemplateDefinitionSchema,
@@ -39,6 +41,7 @@ async function send(method: string, url: string, body: unknown) {
  */
 export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
   const router = useRouter();
+  const { text: uiText } = useUiLanguage();
   const [definition, setDefinition] = useState<ItemTemplateDefinition>(draft?.definition ?? published.definition);
   const [revision, setRevision] = useState(draft?.revision ?? 0);
   const [token, setToken] = useState<string | null>(draft?.token ?? null);
@@ -108,10 +111,11 @@ export function ItemTemplateEditor({ templateKey, published, draft }: Props) {
         description="Les postes proposés aux affaires sans DPGF. Une nouvelle version vaut pour les prochaines affaires ; une affaire existante se voit proposer l’écart."
       />
       <div className="space-y-2">
-        <ItemTemplateFileActions definition={definition} company={companyIds} disabled={pending} onImport={({ definition: imported, summary }) => {
+        <ItemTemplateFileActions definition={definition} company={companyIds} disabled={pending} onImport={(file) => {
+          const imported = file.definition;
           setDefinition(imported);
           setFormReset((reset) => reset + 1);
-          setNotice(`${summary} : vérifiez-les, puis enregistrez le brouillon. L’aperçu de la publication montre l’écart.`);
+          setNotice(itemTemplateImportedNotice(file, "company", uiText));
         }} />
         {notice && <p role="status" className="text-sm">{notice}</p>}
       </div>

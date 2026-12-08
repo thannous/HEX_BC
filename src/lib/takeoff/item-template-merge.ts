@@ -4,8 +4,9 @@
  */
 import { itemTemplateDefinitionSchema, type ItemTemplateDefinition, type ItemTemplateLine } from "./item-template";
 import { ITEM_TEMPLATE_LIMITS } from "./item-template-ids";
+import { frenchText, say, type Translate } from "./item-template-messages";
 import {
-  itemTemplateLineFullKey, itemTemplateLineMatchKey, normalizedTemplateText, type ImportedItemTemplateFamily, type ImportedItemTemplateLine,
+  describeItemTemplateIssue, itemTemplateLineFullKey, itemTemplateLineMatchKey, normalizedTemplateText, type ItemTemplateIssue, type ImportedItemTemplateFamily, type ImportedItemTemplateLine,
   type ItemTemplateImportNote,
 } from "./item-template-import";
 
@@ -24,6 +25,8 @@ export type ItemTemplateMergeOptions = {
   rowErrors?: number;
   /** The file may not have been read whole (rows or columns past the bounds): « Remplacer » refuses for the same reason. */
   incompleteRead?: boolean;
+  /** The member's language for the refusals and notes; French by default. */
+  translate?: Translate;
 };
 export type ItemTemplateMerge = {
   definition: ItemTemplateDefinition;
@@ -132,13 +135,10 @@ function matchLines(current: ItemTemplateDefinition, families: readonly Imported
 export function mergeItemTemplateImport(current: ItemTemplateDefinition, families: readonly ImportedItemTemplateFamily[],
   options: ItemTemplateMergeOptions): ItemTemplateMerge | { refusal: string } {
   const lineCount = families.reduce((sum, family) => sum + family.lines.length, 0);
-  if (lineCount === 0) return { refusal: "Aucun poste à reprendre dans ce fichier." };
-  if (options.mode === "replace" && (options.rowErrors ?? 0) > 0) {
-    return { refusal: "« Remplacer » est indisponible tant que des lignes du fichier sont en erreur : leurs postes seraient retirés. Rien n’a été repris." };
-  }
-  if (options.mode === "replace" && options.incompleteRead) {
-    return { refusal: "« Remplacer » est indisponible : le fichier n’a peut-être pas été lu en entier, et les postes des lignes non lues seraient retirés. Rien n’a été repris." };
-  }
+  const t = options.translate ?? frenchText;
+  if (lineCount === 0) return { refusal: say(t, "nothingToTake") };
+  if (options.mode === "replace" && (options.rowErrors ?? 0) > 0) return { refusal: say(t, "replaceWithErrors") };
+  if (options.mode === "replace" && options.incompleteRead) return { refusal: say(t, "replaceIncomplete") };
   const notes: ItemTemplateImportNote[] = [];
   const currentLines = new Map(current.families.flatMap((family) => family.lines.map((line) => [line.id, line] as const)));
   const retired = (id: string) => Boolean(options.retiredLineIds?.has(id)) && !currentLines.has(id);
@@ -168,7 +168,7 @@ export function mergeItemTemplateImport(current: ItemTemplateDefinition, familie
     for (const [lineIndex, { row, id: givenId, ...fields }] of imported.lines.entries()) {
       let id = givenId;
       if (id && retired(id)) {
-        notes.push({ row, message: `ID poste « ${id} » retiré du gabarit : un nouvel identifiant est attribué.` });
+        notes.push({ row, message: say(t, "retiredId", { id }) });
         id = undefined;
       }
       if (!givenId) id = matchedId(index, lineIndex);
@@ -193,13 +193,18 @@ export function mergeItemTemplateImport(current: ItemTemplateDefinition, familie
   const definition: ItemTemplateDefinition = { ...current, families: base };
   const total = base.reduce((sum, family) => sum + family.lines.length, 0);
   if (total > ITEM_TEMPLATE_LIMITS.lines) {
-    return { refusal: `Le gabarit compterait ${total} postes : 1 000 au plus. Rien n’a été repris.` };
+    return { refusal: say(t, "tooManyLines", { count: total }) };
   }
   if (base.length > ITEM_TEMPLATE_LIMITS.families) {
-    return { refusal: `Le gabarit compterait ${base.length} familles : ${ITEM_TEMPLATE_LIMITS.families} au plus. Rien n’a été repris.` };
+    return { refusal: say(t, "tooManyFamilies", { count: base.length }) };
   }
   // The save path validates again; the title is the member's to type and is not checked here.
-  const checked = itemTemplateDefinitionSchema.safeParse({ ...definition, title: "Gabarit importé" });
-  if (!checked.success) return { refusal: `${checked.error.issues[0]?.message ?? "Gabarit invalide"} Rien n’a été repris.` };
+  const titled = { ...definition, title: "Gabarit importé" };
+  const checked = itemTemplateDefinitionSchema.safeParse(titled);
+  if (!checked.success) {
+    const issue = checked.error.issues[0];
+    return { refusal: say(t, "nothingTaken", { reason: issue
+      ? describeItemTemplateIssue(issue as unknown as ItemTemplateIssue, titled, t) : say(t, "invalidTemplate") }) };
+  }
   return { definition, added, updated, removed, notes };
 }

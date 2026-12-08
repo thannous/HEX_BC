@@ -8,6 +8,7 @@ import { resolveSheetMatrixOrigin } from "@/lib/imports/sheet-matrix-origin";
 import { selectDpgfSheetIndex } from "@/lib/imports/sheet-selection";
 
 import { ITEM_TEMPLATE_LIMITS } from "./item-template-ids";
+import { frenchText, say, type Translate } from "./item-template-messages";
 
 export const ITEM_TEMPLATE_FILE_MAX_BYTES = 5 * 1024 * 1024;
 /** Rows read in a sheet: a template's lines, a heading per family, and a window above the headings. */
@@ -196,18 +197,18 @@ function sheetMatrix(xlsx: Xlsx, sheet: import("xlsx").WorkSheet, rows: number) 
 }
 
 /** The file's sheet of text cells (the one a template most likely holds), or the JSON value; a refusal says why not. */
-export async function readItemTemplateFile(file: Pick<File, "name" | "size" | "arrayBuffer">):
+export async function readItemTemplateFile(file: Pick<File, "name" | "size" | "arrayBuffer">, t: Translate = frenchText):
   Promise<ItemTemplateFileContent | { refusal: string; unclosedQuoteRow?: number }> {
-  if (file.size > ITEM_TEMPLATE_FILE_MAX_BYTES) return { refusal: "Fichier trop lourd : 5 Mo au plus." };
+  if (file.size > ITEM_TEMPLATE_FILE_MAX_BYTES) return { refusal: say(t, "fileTooHeavy") };
   const kind = extension(file.name);
-  if (!["xlsx", "csv", "json"].includes(kind)) return { refusal: "Choisissez un fichier .xlsx, .csv ou .json." };
+  if (!["xlsx", "csv", "json"].includes(kind)) return { refusal: say(t, "fileKind") };
   const bytes = await file.arrayBuffer();
-  if (bytes.byteLength > ITEM_TEMPLATE_FILE_MAX_BYTES) return { refusal: "Fichier trop lourd : 5 Mo au plus." };
+  if (bytes.byteLength > ITEM_TEMPLATE_FILE_MAX_BYTES) return { refusal: say(t, "fileTooHeavy") };
   if (kind === "json") {
     try {
       return { kind: "definition", value: JSON.parse(decodedText(bytes)) };
     } catch {
-      return { refusal: "Ce fichier JSON est illisible : exportez-le depuis un gabarit MergeOne." };
+      return { refusal: say(t, "jsonUnreadable") };
     }
   }
   if (kind === "csv") {
@@ -215,9 +216,9 @@ export async function readItemTemplateFile(file: Pick<File, "name" | "size" | "a
     const { rows, truncatedRows, truncatedColumns, unclosedQuoteRow } = parseItemTemplateCsv(text, itemTemplateCsvSeparator(text));
     if (unclosedQuoteRow) {
       return { unclosedQuoteRow,
-        refusal: `Le fichier CSV contient un guillemet non refermé (à partir de la ligne ${unclosedQuoteRow}) : corrigez-le puis réessayez.` };
+        refusal: say(t, "csvUnclosedQuote", { row: unclosedQuoteRow }) };
     }
-    if (!rows.some((row) => row.some((cell) => cell.trim()))) return { refusal: "Ce fichier ne contient aucune ligne." };
+    if (!rows.some((row) => row.some((cell) => cell.trim()))) return { refusal: say(t, "noRows") };
     const sheet = { name: file.name, matrix: rows, firstRow: 1, truncatedRows, truncatedColumns };
     return { kind: "sheets", names: [file.name], omitted: 0, selected: 0, sheet, read: () => sheet };
   }
@@ -232,10 +233,10 @@ export async function readItemTemplateFile(file: Pick<File, "name" | "size" | "a
     workbook = xlsx.read(bytes, { type: "array", sheets: names.slice(0, ITEM_TEMPLATE_SHEETS), sheetRows: PARSED_ROWS,
       dense: true, cellFormula: false, cellHTML: false, cellStyles: false });
   } catch {
-    return { refusal: "Ce fichier est illisible : vérifiez qu’il s’ouvre dans Excel." };
+    return { refusal: say(t, "workbookUnreadable") };
   }
   const names = workbook.SheetNames.slice(0, ITEM_TEMPLATE_SHEETS).filter((name) => workbook.Sheets[name]);
-  if (!names.length) return { refusal: "Ce fichier ne contient aucune feuille lisible." };
+  if (!names.length) return { refusal: say(t, "noSheet") };
   const read = (index: number): ItemTemplateSheet => {
     const name = names[index] ?? names[0]!;
     const sheet = workbook.Sheets[name]!;
@@ -244,7 +245,7 @@ export async function readItemTemplateFile(file: Pick<File, "name" | "size" | "a
   };
   const previews = names.map((name) => sheetMatrix(xlsx, workbook.Sheets[name]!, SELECTION_ROWS).matrix);
   if (!previews.some((matrix) => matrix.some((row) => row.some((cell) => cell.trim())))) {
-    return { refusal: "Ce fichier ne contient aucune ligne." };
+    return { refusal: say(t, "noRows") };
   }
   const selected = Math.max(0, selectDpgfSheetIndex(names, previews));
   return { kind: "sheets", names, omitted, selected, sheet: read(selected), read };

@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { RegisterCard, RegisterCardNote, RegisterTableScroll } from "@/components/ui/register-card";
 import { StateSign } from "@/components/ui/state-sign";
 import { cn } from "@/lib/utils";
+import { UiText, useUiLanguage } from "@/components/i18n/ui-copy";
+import { fillPlaceholders } from "@/lib/takeoff/item-template-messages";
 import { ITEM_TEMPLATE_REFERENCE_MAX, type ItemTemplateDefinition, type ItemTemplateLine } from "@/lib/takeoff/item-template";
 import { freshItemTemplateId } from "@/lib/takeoff/item-template-ids";
 
@@ -19,27 +21,29 @@ import { freshItemTemplateId } from "@/lib/takeoff/item-template-ids";
 const TWO_COLUMNS_FROM = "@min-[90rem]/families:grid-cols-2";
 
 const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
-const synonymCount = (count: number) => count === 0 ? "Aucun synonyme" : `${count} synonyme${count > 1 ? "s" : ""}`;
-
 type Qualifiers = ItemTemplateLine["qualifiers"];
-const QUALIFIERS: ReadonlyArray<[keyof Qualifiers, string]> = [
-  ["network", "Réseau"], ["material", "Matériau"], ["diameter", "Diamètre"], ["convention", "Convention"], ["scope", "Périmètre"],
-];
-/** How a discriminant reads as a chip: its name and value, the DN by its value alone (« DN20 »). */
-const CHIPS: ReadonlyArray<[keyof Qualifiers, string | null]> = [
-  ["network", "Réseau"], ["material", "Matériau"], ["diameter", null], ["convention", "Convention"], ["scope", "Périmètre"],
-];
+const QUALIFIER_KEYS: ReadonlyArray<keyof Qualifiers> = ["network", "material", "diameter", "convention", "scope"];
+
+/** The discriminants' names in the member's language: the literals are the catalogue's keys. */
+function useQualifierNames(): Record<keyof Qualifiers, string> {
+  const { text: uiText } = useUiLanguage();
+  return { network: uiText("Réseau"), material: uiText("Matériau"), diameter: uiText("Diamètre"),
+    convention: uiText("Convention"), scope: uiText("Périmètre") };
+}
 
 /**
  * The discriminants of a line under its designation, read-only: what tells apart three « Réducteur de pression » that
  * differ only by their DN. Read with the row as « Discriminants : Réseau EF, DN20 »; edited in the line's detail.
  */
 function DiscriminantChips({ id, qualifiers }: { id: string; qualifiers: Qualifiers }) {
-  const chips = CHIPS.flatMap(([key, label]) => qualifiers[key] ? [label ? `${label} ${qualifiers[key]}` : qualifiers[key]!] : []);
+  const { text: uiText } = useUiLanguage();
+  const names = useQualifierNames();
+  // Each chip its name in the member's language and the value as the member wrote it; the DN by its value alone.
+  const chips = QUALIFIER_KEYS.flatMap((key) => qualifiers[key] ? [key === "diameter" ? qualifiers[key]! : `${names[key]} ${qualifiers[key]}`] : []);
   if (!chips.length) return null;
   // One sentence for assistive technologies (and the field's description); the chips are its picture.
   return <p className="mt-1 mb-1 flex flex-wrap gap-1 whitespace-normal">
-    <span id={id} className="sr-only">{`Discriminants : ${chips.join(", ")}`}</span>
+    <span id={id} className="sr-only">{fillPlaceholders(uiText("Discriminants : {list}"), { list: chips.join(", ") })}</span>
     {chips.map((chip, index) => <Badge key={index} aria-hidden="true" variant="outline" size="sm"
       className="h-auto min-h-5 max-w-full whitespace-normal break-words font-normal">{chip}</Badge>)}
   </p>;
@@ -71,7 +75,10 @@ function LineRows({ line, prepared, companyIds, onChange, onRemove }: {
   const [open, setOpen] = useState(prepared);
   const detailId = `detail-${line.id}`;
   const chipsId = `discriminants-${line.id}`;
-  const hasChips = CHIPS.some(([key]) => line.qualifiers[key]);
+  const hasChips = QUALIFIER_KEYS.some((key) => line.qualifiers[key]);
+  const { text: uiText } = useUiLanguage();
+  const names = useQualifierNames();
+  const synonyms = line.synonyms.length;
   return <>
     <tr aria-label={`Poste ${line.id}`}>
       <td data-sticky="start">
@@ -88,8 +95,8 @@ function LineRows({ line, prepared, companyIds, onChange, onRemove }: {
       </td>
       <td>
         {/* The line's code in the costing bible: its kit's, else its article's, as the company writes it. */}
-        <CellInput id={`reference-${line.id}`} className="typo-data min-w-[17ch]" aria-label={`Référence du poste ${line.id}`}
-          title={line.reference ? `Référence : ${line.reference}` : undefined}
+        <CellInput id={`reference-${line.id}`} className="typo-data min-w-[17ch]" aria-label={fillPlaceholders(uiText("Référence du poste {id}"), { id: line.id })}
+          title={line.reference ? fillPlaceholders(uiText("Référence : {reference}"), { reference: line.reference }) : undefined}
           value={line.reference ?? ""} maxLength={ITEM_TEMPLATE_REFERENCE_MAX} autoCapitalize="off" autoCorrect="off" spellCheck={false}
           onChange={event => onChange({ reference: event.target.value || undefined })} />
       </td>
@@ -104,9 +111,12 @@ function LineRows({ line, prepared, companyIds, onChange, onRemove }: {
       <td>
         {/* Named for what it opens, its visible count included: « Discriminants et synonymes du poste … : 2 synonymes ». */}
         <Button type="button" variant="ghost" size="sm" aria-expanded={open} aria-controls={detailId} onClick={() => setOpen(!open)}
-          aria-label={`Discriminants et synonymes du poste ${line.id} : ${synonymCount(line.synonyms.length).toLocaleLowerCase("fr")}`}
+          aria-label={fillPlaceholders(synonyms === 0 ? uiText("Discriminants et synonymes du poste {id} : aucun synonyme")
+            : synonyms > 1 ? uiText("Discriminants et synonymes du poste {id} : {count} synonymes")
+              : uiText("Discriminants et synonymes du poste {id} : {count} synonyme"), { id: line.id, count: synonyms })}
           className="gap-1 rounded-tag px-2 font-normal whitespace-nowrap pointer-coarse:h-11">
-          <span>{synonymCount(line.synonyms.length)}</span>
+          <span><UiText values={{ count: synonyms }}
+            value={synonyms === 0 ? "Aucun synonyme" : synonyms > 1 ? "{count} synonymes" : "{count} synonyme"} /></span>
           <ChevronDown aria-hidden="true" className={cn("motion-safe:transition-transform motion-safe:duration-180", open && "rotate-180")} />
         </Button>
       </td>
@@ -119,9 +129,10 @@ function LineRows({ line, prepared, companyIds, onChange, onRemove }: {
     <tr id={detailId} hidden={!open} aria-label={`Détail du poste ${line.id}`}>
       <td colSpan={6} className="whitespace-normal py-4">
         <div className="grid gap-x-4 gap-y-2 sm:grid-cols-3">
-          {QUALIFIERS.map(([key, label]) => <Field key={key}>
-            <FieldLabel htmlFor={`${key}-${line.id}`}>{label}</FieldLabel>
-            <Input id={`${key}-${line.id}`} size="sm" aria-label={`${label} du poste ${line.id}`} value={line.qualifiers[key] ?? ""}
+          {QUALIFIER_KEYS.map((key) => <Field key={key}>
+            <FieldLabel htmlFor={`${key}-${line.id}`}>{names[key]}</FieldLabel>
+            <Input id={`${key}-${line.id}`} size="sm" aria-label={fillPlaceholders(uiText("{field} du poste {id}"), { field: names[key], id: line.id })}
+              value={line.qualifiers[key] ?? ""}
               onChange={event => {
                 const qualifiers: Qualifiers = { ...line.qualifiers };
                 if (event.target.value) qualifiers[key] = event.target.value;

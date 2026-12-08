@@ -1,6 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useState } from "react";
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+
+import { UiLanguageProvider } from "@/components/i18n/ui-copy";
 
 import type { ItemTemplateDefinition } from "@/lib/takeoff/item-template";
 
@@ -174,5 +178,28 @@ describe("ItemTemplateFamilies", () => {
     // The same card, not a new one: what was typed in it is still there.
     expect(screen.getByRole("region", { name: "Appareils" })).toBe(appareils);
     expect(screen.getByRole("textbox", { name: "Nouveau poste de Appareils" })).toHaveValue("Lavabo");
+  });
+
+  it("reads in English: the synonyms counted, the chips' names translated and the member's values as written", async () => {
+    vi.stubGlobal("fetch", async (url: string) => new Response(readFileSync(resolve("public", "." + url), "utf8")));
+    localStorage.setItem("mergeone.ui.language", "en");
+    try {
+      const english: ItemTemplateDefinition = { ...definition, families: [{ ...definition.families[0]!, lines: [{ ...definition.families[0]!.lines[0]!,
+        qualifiers: { network: "EF", material: "Cuivre écroui", diameter: "DN22", scope: "Logements" }, synonyms: ["Cuivre 22", "Cu 22"] }] }] };
+      function English() {
+        const [current, setCurrent] = useState(english);
+        return <ItemTemplateFamilies definition={current} setDefinition={setCurrent} usedLineIds={["cu-22"]} />;
+      }
+      render(<UiLanguageProvider><English /></UiLanguageProvider>);
+      await waitFor(() => expect(document.documentElement.lang).toBe("en"));
+      const line = screen.getByRole("row", { name: "Poste cu-22" });
+      expect(within(line).getByText("2 synonyms")).toBeVisible();
+      for (const chip of ["Network EF", "Material Cuivre écroui", "DN22", "Perimeter Logements"]) expect(within(line).getByText(chip)).toBeVisible();
+      expect(screen.getByRole("textbox", { name: "Désignation du poste cu-22" }))
+        .toHaveAccessibleDescription("Distinguishing features: Network EF, Material Cuivre écroui, DN22, Perimeter Logements");
+    } finally {
+      vi.unstubAllGlobals();
+      localStorage.removeItem("mergeone.ui.language");
+    }
   });
 });
