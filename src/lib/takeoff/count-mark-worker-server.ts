@@ -8,7 +8,10 @@ import { asRecord } from "@/lib/value-guards";
 import { readItemKey } from "./bench/item-keys";
 import { readDeterministic } from "./bench/count-pins/propose";
 import type { JudgedPin, PageFrame } from "./bench/count-pins/types";
+import { replayTileLayout as tileLayout } from "./count-mark-reading";
+import { blockCrops, blockLabels, blockPromptSentence, blockTiles, type PageBlockTargets } from "./count-mark-blocks";
 import { countMarkPageFrames } from "./count-mark-geometry-server";
+import { labelKeep } from "./count-mark-labels";
 import { locationResponse, pageProposals, readCountMarkTiles } from "./count-mark-reading";
 import { countMarkSchedule, countMarkScheduleSchema, type MarkCoverage } from "./count-mark-schedule";
 import { TakeoffError, TakeoffErrorCode } from "./errors";
@@ -104,7 +107,13 @@ export async function prepareCountMarkReading(input: {
 
 type Prepared = NonNullable<Awaited<ReturnType<typeof prepareCountMarkReading>>>;
 
-export async function produceCountMarkGeneration(input: Prepared, call: StructuredCall, model: string) {
+/**
+ * The paid mark reading of the job's pages. On a page whose schematics carrying the poste's labels have a letter and whose
+ * plan marks blocks of that letter (`blocks`), the reader reads one image per block, in the slots of the page's sealed grid
+ * (never more calls than confirmed); any other page is read by its grid, as before.
+ */
+export async function produceCountMarkGeneration(input: Prepared, call: StructuredCall, model: string,
+  blocks?: ReadonlyMap<number, PageBlockTargets>) {
   const { item } = input;
   const designation = [item.label, item.qualifiers.diameter].filter(Boolean).join(" ");
   const key = readItemKey({ designation, unit: "u" }, { rooms: [] });
@@ -117,6 +126,8 @@ export async function produceCountMarkGeneration(input: Prepared, call: Structur
   let calls = 0;
   let stopped = false;
   const generation = { pages: input.frames, marks: [] as ReturnType<typeof pageProposals>["marks"] };
+  /** The pages read by block: their crops' letters and the sealed slots they used. */
+  const byBlock: Array<{ page: number; letters: string[][]; slots: number }> = [];
   let bytes = jsonbTextBytes(generation);
   for (const { page, geometry } of input.frames) {
     const frame: PageFrame = {
@@ -129,8 +140,14 @@ export async function produceCountMarkGeneration(input: Prepared, call: Structur
     let vectorState: MarkCoverage[number]["vector_state"] = "failed";
     let vector: JudgedPin[] = [];
     let onInstallation: ((pin: JudgedPin) => boolean) | undefined;
+    let targeted: ReturnType<typeof blockTiles> = null;
     try {
       const extraction = await extractVectorPage(input.bytes, page);
+      const wanted = blocks?.get(page);
+      if (wanted?.targets.size && extraction.width === frame.width && extraction.height === frame.height) {
+        const labels = blockLabels(extraction.texts, { exclude: wanted.schematics, keep: labelKeep(extraction) });
+        targeted = blockTiles(blockCrops(labels, wanted.targets, frame), tileLayout(frame).length);
+      }
       if (!extraction.paths.length && !extraction.texts.length) vectorState = "no_layer";
       else if (extraction.width === frame.width && extraction.height === frame.height) {
         const pins = readDeterministic({ id: input.sheet, generation: input.jobId, examples: [], extraction });
@@ -144,6 +161,7 @@ export async function produceCountMarkGeneration(input: Prepared, call: Structur
       // Independent readers: a failed vector extraction still permits the agreed tiles to be read.
     }
     const result = await readCountMarkTiles(frame, target, async ({ id, crop }) => {
+      const letters = targeted?.[id]?.letters;
       if (stopped) return { status: "not_read", stop: true };
       const rendered = await renderPdfPages(input.bytes, {
         pages: [page],
@@ -173,6 +191,7 @@ export async function produceCountMarkGeneration(input: Prepared, call: Structur
             "Pour chaque occurrence visible, encadre son dessin entre 0 et 1 dans cette image, origine en haut à gauche. " +
             "Donne le DN seulement s’il est lisible, sinon null. Sur une image vide, renvoie pins vide. " +
             "Si tu ne peux pas terminer la tuile, renvoie le statut truncated.\n" +
+            (letters ? blockPromptSentence(letters) + "\n" : "") +
             JSON.stringify({ poste: item.label, précisions: item.qualifiers }),
         });
         calls++;
@@ -194,10 +213,10 @@ export async function produceCountMarkGeneration(input: Prepared, call: Structur
         usage.totalTokens += paid;
         return { status: asRecord(error.details)?.truncated ? "truncated" : "failed" };
       }
-    });
+    }, targeted ?? undefined);
     stopped ||= result.stopped;
     const installed = onInstallation ? result.pins.filter(onInstallation) : result.pins;
-    const proposed = pageProposals(vector, installed, frame, item.id, diameter);
+    const proposed = pageProposals(vector, installed, frame, item.id, diameter, targeted ? { layout: targeted, blocks: targeted } : undefined);
     let limited = proposed.limited;
     for (const mark of proposed.marks) {
       const size = jsonbTextBytes(mark) + (generation.marks.length ? 2 : 0);
@@ -209,6 +228,17 @@ export async function produceCountMarkGeneration(input: Prepared, call: Structur
       bytes += size;
     }
     coverage.push({ page, vector_state: vectorState, tiles: result.tiles, limited });
+    if (targeted) byBlock.push({ page, letters: targeted.map((tile) => tile.letters), slots: result.tiles.length });
   }
-  return { generation, coverage, usage, costCents, calls };
+  return { generation, coverage, usage, costCents, calls, byBlock };
+}
+
+/** What the result says of the pages read by block: its coverage counts the sealed slots, the unused ones « non lues ». */
+export function blockReadingWarning(byBlock: ReadonlyArray<{ page: number; letters: string[][]; slots: number }>) {
+  if (!byBlock.length) return null;
+  const pages = byBlock.map(({ page, letters, slots }) =>
+    `page ${page} : ${letters.map((group) => group.join("+")).join(", ")} (${letters.length} appel${letters.length > 1 ? "s" : ""} sur ${slots})`);
+  return { code: "POSTE_REPERES_PAR_BLOC", severity: "info" as const,
+    message: `Repères lus par bloc sanitaire du type cité, au lieu des tuiles de la page — ${pages.join(" ; ")}. ` +
+      "Les tuiles indiquées non lues sont les appels confirmés non utilisés." };
 }

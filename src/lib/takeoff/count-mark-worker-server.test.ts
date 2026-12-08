@@ -2,7 +2,7 @@ import { PDFDocument, degrees } from "pdf-lib";
 import { expect, it, vi } from "vitest";
 
 import { countMarkPageFrames } from "./count-mark-geometry-server";
-import { prepareCountMarkReading, produceCountMarkGeneration } from "./count-mark-worker-server";
+import { blockReadingWarning, prepareCountMarkReading, produceCountMarkGeneration } from "./count-mark-worker-server";
 import { TakeoffError, TakeoffErrorCode } from "./errors";
 import type { Poste } from "./poste-list";
 
@@ -12,9 +12,15 @@ vi.mock("@/lib/pdf/page-render-server", () => ({
     pages: [{ image: { data: "ZmljdGlvbg==", mimeType: "image/jpeg" }, droppedImages: 0 }],
   }),
 }));
+const page = vi.hoisted(() => ({ extraction: { paths: [], texts: [] } as Record<string, unknown> }));
 vi.mock("./vectors/extraction", async (original) => ({
   ...(await original<typeof import("./vectors/extraction")>()),
-  extractVectorPage: async () => ({ paths: [], texts: [] }),
+  extractVectorPage: async () => page.extraction,
+}));
+// The legend's exclusion is the label locator's own (tested there): here every place of the page is kept.
+vi.mock("./count-mark-labels", async (original) => ({
+  ...(await original<typeof import("./count-mark-labels")>()),
+  labelKeep: () => () => true,
 }));
 
 const item = { id: "fixture", label: "Vanne DN 20", qualifiers: {}, referenceQuantity: 98241 } as Poste;
@@ -114,4 +120,53 @@ it("refuses a second PDF read before spending even when forty classifier calls r
   await expect(prepareCountMarkReading({ ...run, pdfCalls: 2, classifierCalls: 0 }))
     .rejects.toMatchObject({ code: TakeoffErrorCode.TAKEOFF_PREPARATION_SOURCE_CHANGED });
   await expect(prepareCountMarkReading({ ...run, pdfCalls: 1, classifierCalls: 40 })).resolves.toBeTruthy();
+});
+
+it("reads one image per sanitary block of a cited schematic's type, in the sealed slots, and the grid without a block", async () => {
+  const pdf = await PDFDocument.create();
+  pdf.addPage([1500, 1000]);
+  const bytes = await pdf.save();
+  const frames = await countMarkPageFrames(bytes, [1]);
+  const snapshot = {
+    remeasure_item: item.id, remeasure_count_mark_frames: frames,
+    remeasure_count_marks: { pages: [{ page: 1, width_points: 1500 }], tile_calls: 6, other_calls: 1, total_calls: 7 },
+    remeasure_count_mark_execution: { pdf_calls: 1, classifier_calls: 0,
+      chunking: { thresholdPages: 15, chunkSizePages: 10, overlapPages: 2, maxPdfPages: 200 } },
+  };
+  const prepared = await prepareCountMarkReading({ jobId: "job", snapshot, bytes, items: [item], planFileId: "sheet", pages: [1],
+    pdfCalls: 1, classifierCalls: 0, remainingTokens: Number.POSITIVE_INFINITY });
+  const text = (str: string, x: number, y: number) => ({ str, x, y, width: 60, height: 10, angle: 0 });
+  page.extraction = { width: 1500, height: 1000, paths: [], layers: [], groups: [],
+    texts: [text("TYPE: H", 270, 305), text("TYPE: H", 1170, 705), text("TYPE: M", 700, 505), text("TYPE: H", 1270, 105)] };
+  type Request = { prompt: string; takeoffTile: { page: number; ordinal: number } };
+  const call = vi.fn<(request: Request) => Promise<unknown>>(async () => ({
+    data: { status: "complete", pins: [{ dn: null, x0: 0.45, x1: 0.55, y0: 0.45, y1: 0.55 }] },
+    tokenUsage: { totalTokens: 5, inputTokens: 3, outputTokens: 2, reasoningTokens: 0 },
+    costCents: 0,
+  }));
+  // The schematic « TYPE: H » (at its own place, where a caption « TYPE: H » is left out) carries the cited labels of
+  // observation 2; the plan has two blocks H (and one M, not cited).
+  const blocks = new Map([[1, { schematics: [{ x0: 1200, y0: 50, x1: 1450, y1: 200 }], targets: new Map([["H", 2]]) }]]);
+  const result = await produceCountMarkGeneration(prepared!, call as never, "fixture-model", blocks);
+  expect(call).toHaveBeenCalledTimes(2);
+  expect(call.mock.calls.map(([request]) => request.takeoffTile.ordinal)).toEqual([1, 2]);
+  expect(call.mock.calls[0][0].prompt).toContain("Le bloc sanitaire repéré « TYPE: H » est au centre de l’image");
+  expect(result.coverage[0].tiles).toEqual(["read", "read", "not_read", "not_read", "not_read", "not_read"]);
+  const proposals = result.generation.marks.map((mark) => ({ ...mark.proposals[0], at: [Math.round(mark.x * 1500), Math.round(mark.y * 1000)] }));
+  expect(proposals).toEqual([
+    expect.objectContaining({ at: [300, 300], source_ref: "tile:1", observation_ordinal: 2, source_key: expect.stringMatching(/:bloc:H$/) }),
+    expect.objectContaining({ at: [1200, 700], source_ref: "tile:2", observation_ordinal: 2, source_key: expect.stringMatching(/:bloc:H$/) }),
+  ]);
+  expect(result.byBlock).toEqual([{ page: 1, letters: [["H"], ["H"]], slots: 6 }]);
+  expect(blockReadingWarning(result.byBlock)?.message).toContain("page 1 : H, H (2 appels sur 6)");
+
+  // No block of the cited type on the plan: the page's grid, as before.
+  call.mockClear();
+  const grid = await produceCountMarkGeneration(prepared!, call as never, "fixture-model",
+    new Map([[1, { schematics: [], targets: new Map([["Z", 1]]) }]]));
+  expect(call).toHaveBeenCalledTimes(6);
+  expect(call.mock.calls[0][0].prompt).not.toContain("bloc sanitaire");
+  expect(grid.byBlock).toEqual([]);
+  expect(blockReadingWarning(grid.byBlock)).toBeNull();
+  page.extraction = { paths: [], texts: [] };
 });

@@ -9,6 +9,7 @@ import {
   OCR_IMAGE_MAX_PAGE_SHARE, OCR_IMAGE_MIN_SIDE_PT, OCR_MIN_SOURCE_DPI, OCR_PAGE_MAX_IMAGES, OCR_RENDER_DPI, OCR_RENDER_MAX_SIDE_PX,
   ocrPageTexts, type OcrText,
 } from "./count-mark-label-ocr";
+import type { Schematic } from "./count-mark-blocks";
 
 /**
  * Reads the words printed inside the raster images of one PDF page (count-mark-label-ocr.ts), in a child process killed at
@@ -34,12 +35,16 @@ const WordSchema = z.object({ text: z.string().max(500), confidence: z.number().
   box: z.object({ x: z.number().finite(), y: z.number().finite(), width: z.number().finite(), height: z.number().finite() }) });
 const OutputSchema = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), complete: z.boolean(), images: z.array(z.object({ x0: z.number().finite(), y0: z.number().finite(),
+    x1: z.number().finite(), y1: z.number().finite(), letter: z.string().regex(/^[A-Z]$/).nullable(),
     scale: z.number().positive(), sourceDpi: z.number().positive(), words: z.array(WordSchema).max(20_000) })).max(OCR_PAGE_MAX_IMAGES) }),
   z.object({ ok: z.literal(false), error: z.string() }),
 ]);
 
-/** What one page's images read: their words as text runs of the page, and whether every image was read. */
-export type PageImageWords = { texts: OcrText[]; complete: boolean };
+/**
+ * What one page's images read: their words as text runs of the page, whether every image was read, and each image read
+ * as a schematic (its place in visible-page points, the letter after its « TYPE: » word if one reads, count-mark-blocks.ts).
+ */
+export type PageImageWords = { texts: OcrText[]; complete: boolean; schematics?: Schematic[] };
 
 export class LabelOcrError extends Error {
   constructor(readonly reason: "timeout" | "failed" | "too_large", message: string) {
@@ -123,7 +128,8 @@ export async function readPageImageWords(bytes: Uint8Array, page: number, option
         finish({ error: new LabelOcrError("failed", `Lecture des images impossible (page ${page}) : ${parsed.data.error}`) });
         return;
       }
-      finish({ value: { texts: ocrPageTexts(parsed.data.images), complete: parsed.data.complete } });
+      finish({ value: { texts: ocrPageTexts(parsed.data.images), complete: parsed.data.complete,
+        schematics: parsed.data.images.map((image) => ({ box: { x0: image.x0, y0: image.y0, x1: image.x1, y1: image.y1 }, letter: image.letter })) } });
     });
     child.once("error", () => finish({ error: new LabelOcrError("failed", "Le processus de lecture des images n’a pas démarré.") }));
     child.stdin.on("error", () => undefined);

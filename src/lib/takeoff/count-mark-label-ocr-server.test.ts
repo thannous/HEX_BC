@@ -53,12 +53,43 @@ describe("reading the labels printed in a page's images", () => {
     expect(Math.abs(lavabo.y - 162.5)).toBeLessThan(3);
   }, 60_000);
 
+  it("reads a schematic's type letter, printed in a cyan circle after a black « TYPE: », as the schematic's letter", async () => {
+    const canvas = createCanvas(1600, 1000);
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, 1600, 1000);
+    context.fillStyle = "#000";
+    context.font = "64px 'Fictive Sans'";
+    context.textBaseline = "middle";
+    context.fillText("TYPE:", 200, 150);
+    const after = 200 + context.measureText("TYPE:").width + 40;
+    context.strokeStyle = "#00ffff";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(after + 20, 150, 44, 0, Math.PI * 2);
+    context.stroke();
+    context.fillStyle = "#00ffff";
+    context.textAlign = "center";
+    context.fillText("E", after + 20, 152);
+    context.textAlign = "left";
+    context.fillStyle = "#000";
+    context.fillText("WC", 800, 600);
+    const document = await PDFDocument.create();
+    const page = document.addPage([1000, 700]);
+    page.drawImage(await document.embedPng(canvas.toBuffer("image/png")), { x: 100, y: 700 - 100 - 250, width: 400, height: 250 });
+    const result = await readPageImageWords(await document.save(), 1, { timeoutMs: 30_000 });
+    expect(result.schematics).toHaveLength(1);
+    expect(result.schematics![0].letter).toBe("E");
+    const box = result.schematics![0].box;
+    expect([box.x0, box.y0, box.x1, box.y1].map((value) => Math.round(value))).toEqual([100, 100, 500, 350]);
+  }, 60_000);
+
   it("reads nothing, and loads no model, on a page without an image or an empty page", async () => {
     const document = await PDFDocument.create();
     document.addPage([600, 400]).drawText("WC fictif", { x: 100, y: 200, size: 12 });
     document.addPage([600, 400]);
     const bytes = await document.save();
-    await expect(readPageImageWords(bytes, 1, { timeoutMs: 15_000 })).resolves.toEqual({ texts: [], complete: true });
-    await expect(readPageImageWords(bytes, 2, { timeoutMs: 15_000 })).resolves.toEqual({ texts: [], complete: true });
+    await expect(readPageImageWords(bytes, 1, { timeoutMs: 15_000 })).resolves.toEqual({ texts: [], complete: true, schematics: [] });
+    await expect(readPageImageWords(bytes, 2, { timeoutMs: 15_000 })).resolves.toEqual({ texts: [], complete: true, schematics: [] });
   }, 30_000);
 });

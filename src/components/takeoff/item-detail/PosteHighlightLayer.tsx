@@ -91,7 +91,7 @@ function toggleButton(overlay: HTMLElement | null) {
   return [...root.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find(named) ?? null;
 }
 
-export function PosteHighlightLayer({ frame, selection, posteKey, answerId, counted, symbolsEngaged, movedAt, aimAt, onPage, locate }: {
+export function PosteHighlightLayer({ frame, selection, posteKey, answerId, counted, symbolsEngaged, movedAt, aimAt, onPage, locate, findInRooms }: {
   frame: ItemDetailPageFrame;
   /** The screen's selection (usePosteHighlightSelection), for this poste. */
   selection: RefObject<PosteHighlightSelection>;
@@ -110,6 +110,11 @@ export function PosteHighlightLayer({ frame, selection, posteKey, answerId, coun
   onPage: (page: number) => void;
   /** « Situer sur le plan » where the proof offers it and does not show it already (ItemDetailLocateMarks decides the rest). */
   locate?: { projectId: string; locatable: boolean };
+  /**
+   * « Trouver dans les pièces »: opens « Mesurer ce poste » with its proposals ticked (count-mark-blocks.ts), offered where
+   * the page shows the poste's elements in its schematic and none in its rooms, when the member may measure.
+   */
+  findInRooms?: () => void;
 }) {
   const marks = useCountMarks();
   const search = useCountSymbolSearch();
@@ -243,6 +248,8 @@ export function PosteHighlightLayer({ frame, selection, posteKey, answerId, coun
           </WorkspaceCanvasBarButton>
         </> : null}
         {chosen.length ? <IdenticalSymbolsDisplayPicker {...shownDisplay} /> : null}
+        {findInRooms && groups.label > 0 && groups.room === 0 ? <WorkspaceCanvasBarButton onClick={findInRooms}>
+          {POSTE_HIGHLIGHT_WORDS.findInRooms}</WorkspaceCanvasBarButton> : null}
         {!chosen.length && elsewhere.length ? <WorkspaceCanvasBarButton onClick={() => turn(elsewhere[0].page)}>
           {POSTE_HIGHLIGHT_WORDS.goTo(elsewhere[0].page)}</WorkspaceCanvasBarButton> : null}
         {!chosen.length && !elsewhere.length && locate ? <ItemDetailLocateMarks projectId={locate.projectId} answerId={answerId}
