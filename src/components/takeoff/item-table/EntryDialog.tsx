@@ -26,13 +26,15 @@ type Value = { line: ItemTableResponseLine; quantity: number; unit: string };
  * `proposedBy`: a sentence saying who proposed the quantities (an agent), shown with what they rest on, which it never
  * chooses: the member does.
  */
-export function EntryDialog({ projectId, viewScope, values, resume, dpgf, proposedBy, preferWholeEntry, onClose, onRefused, onFinished }: {
+export function EntryDialog({ projectId, viewScope, values, resume, dpgf, proposedBy, preferWholeEntry, inline, onClose, onRefused, onFinished }: {
   projectId: string; viewScope: ItemTableScope; values: Value[]; resume?: EntryBatch; dpgf?: ItemDpgfProposal; proposedBy?: string; onClose: () => void;
   preferWholeEntry?: boolean;
+  inline?: boolean;
   onRefused: (error: unknown) => boolean;
   onFinished: (result: ItemReviewResult, batch: EntryBatch, failure?: unknown) => void;
 }) {
   const [seen] = useState(() => values);
+  const embedded = inline && seen.length === 1;
   const [initial] = useState(() => seen.map(({ line }) => ({ target: line.targets, plans: entryPlans(line),
     wholeEligible: line.eligibility.enter_quantity.eligible, wholeEntry: null })));
   const filtered = viewScope.kind === "plan" ? viewScope.planKey : null;
@@ -74,6 +76,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
     return { item, eligible, key, keepDraft, destination: entryDestination(item, key), value: seen[index] };
   });
   const scopeId = useId();
+  const titleId = useId();
   const categoryId = useId();
   const proposedById = useId();
   const noteId = useId();
@@ -87,9 +90,13 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
   const replacements = rows.filter(r => r.destination?.existing).length;
   const [pending, setPending] = useState<EntryBatch | null>(resume ?? null);
   const [busy, setBusy] = useState(false);
+  const categorySelect = useRef<HTMLSelectElement>(null);
   const running = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    if (embedded) categorySelect.current?.focus();
+  }, [embedded]);
   const close = () => {
     if (running.current) return;
     if (pending) onFinished(pending.result, pending);
@@ -112,7 +119,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
       while (batch.remaining.length) {
         const [command, ...later] = batch.remaining;
         const next = await sendItemReviewCommand(projectId, command);
-        if (!mounted.current) return;
+        if (!mounted.current && !embedded) return;
         const stored = new Set(next.applied.map(row => row.itemId));
         const skipped = new Map(next.skipped.map(row => [row.itemId, ITEM_INELIGIBILITY_LABELS[row.reason]]));
         batch = { remaining: later, result: { outcome: next.outcome, applied: [...batch.result.applied, ...next.applied],
@@ -123,44 +130,47 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
       }
       onFinished(batch.result, batch);
     } catch (error) {
-      if (!mounted.current || onRefused(error)) return;
+      if ((!mounted.current && !embedded) || (mounted.current && onRefused(error))) return;
       const refused = isTakeoffApiError(error) && error.status >= 400 && error.status < 500 && error.status !== 408;
       const reason = refused ? itemReviewStaleLines(error) ? "Écran périmé" : error.message : undefined;
       const ids = new Set(batch.remaining[0].targets.map(target => target.itemId));
       batch = { ...batch, remaining: refused ? batch.remaining.slice(1) : batch.remaining,
         rows: batch.rows.map(row => ids.has(row.id) ? { ...row, state: refused ? "Refusé" : "État inconnu", reason } : row) };
-      if (batch.remaining.length) setPending(batch);
+      if (batch.remaining.length && mounted.current) setPending(batch);
       else onFinished(batch.result, batch, error);
     } finally {
       running.current = false;
       if (mounted.current) setBusy(false);
     }
   }
-  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
-    <DialogContent size="md">
-      <DialogHeader>
-        <DialogTitle>Enregistrer les quantités saisies</DialogTitle>
-        <DialogDescription>{formatItemCount(pending?.rows.length ?? seen.length, "valeur", "valeurs")}. Une saisie sur un plan peut être envoyée avec ce plan si l’aperçu la retient. Un total de toute l’affaire ne part avec aucun plan.</DialogDescription>
-      </DialogHeader>
-      {!pending && <fieldset disabled={busy} className="flex min-w-0 flex-col gap-4" onKeyDown={confirmOnEnter(() => { if (!replacements) void confirm(); })}>
+  const readingScopes = needsRead && !items.length && !loadError;
+  const fields = <>
+      {!pending && <fieldset disabled={busy} className={embedded ? "flex min-w-0 flex-col gap-2" : "flex min-w-0 flex-col gap-4"}
+        onKeyDown={embedded ? undefined : confirmOnEnter(() => { if (!replacements) void confirm(); })}>
         <Field>
           <FieldLabel htmlFor={scopeId}>Portée de la saisie</FieldLabel>
-          <NativeSelect id={scopeId} value={selected} onChange={event => setChoice(event.target.value)}>
+          <NativeSelect id={scopeId} size={embedded ? "sm" : undefined} value={selected} disabled={embedded && readingScopes}
+            onChange={event => setChoice(event.target.value)}>
             <option value="">Choisir une portée…</option>
             {plans.map(plan => <option key={plan.key} value={plan.key}>{plan.name}</option>)}
             {canSplit && <option value="individual">Chaque valeur sur son plan</option>}
             <option value="affaire" disabled={!canEnterWhole}>Total de toute l’affaire</option>
           </NativeSelect>
           {selected === "individual" && <FieldDescription>Les valeurs sont enregistrées plan par plan.</FieldDescription>}
+          {embedded && selected === "affaire" && <FieldDescription>Ce total reste à l’échelle de l’affaire.</FieldDescription>}
+          {embedded && readingScopes && <FieldDescription role="status">Lecture des portées…</FieldDescription>}
           {loadError && <FieldDescription role="alert">{loadError}</FieldDescription>}
         </Field>
-        <ul className="max-h-52 space-y-2 overflow-y-auto text-sm">
+        <ul className={embedded ? "space-y-2 text-xs empty:hidden" : "max-h-52 space-y-2 overflow-y-auto text-sm"}>
           {seen.map((value, index) => {
             const row = rows[index];
             const existing = row?.destination?.existing;
             const id = value.line.itemId;
+            const ineligible = row?.item.plans.filter(p => !p.eligible) ?? [];
+            const keepsWhole = row?.destination && row.key !== "affaire" && row.item.wholeEntry;
+            if (embedded && !ineligible.length && !existing && !keepsWhole) return null;
             return <li key={id}>
-              <p>{value.line.label} : {formatEntryQuantity(value.quantity, value.unit)}</p>
+              {!embedded && <p>{value.line.label} : {formatEntryQuantity(value.quantity, value.unit)}</p>}
               {selected === "individual" && row && <Field>
                 <FieldLabel htmlFor={scopeId + id}>Plan pour {value.line.label}</FieldLabel>
                 <NativeSelect id={scopeId + id} value={row.key} onChange={e => setPerItem({ ...perItem, [id]: e.target.value })}>
@@ -171,15 +181,17 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
                 </NativeSelect>
                 {!row.eligible.length && !row.item.wholeEligible && <FieldDescription>Aucune portée admissible pour ce poste.</FieldDescription>}
               </Field>}
-              {row?.item.plans.filter(p => !p.eligible).map(p => <p key={p.key}>{p.name} · {p.reason ?? "Plan non admissible"}</p>)}
+              {ineligible.map(p => <p key={p.key}>{p.name} · {p.reason ?? "Plan non admissible"}</p>)}
               {existing && <p>La saisie en place sera remplacée, avec sa catégorie et sa note : {formatEntryQuantity(existing.quantity, existing.unit)} · {QUANTITY_ENTRY_CATEGORIES[existing.category]} · {existing.author}, le {date.format(new Date(existing.at))}{existing.note && ` · ${existing.note}`}</p>}
-              {row?.destination && row.key !== "affaire" && row.item.wholeEntry && <p>Le total de l’affaire garde la priorité. Ce poste ne part avec aucun plan tant que ce total n’est pas rattaché à un plan ou retiré.</p>}
+              {keepsWhole && <p>Le total de l’affaire garde la priorité. Ce poste ne part avec aucun plan tant que ce total n’est pas rattaché à un plan ou retiré.</p>}
             </li>;
           })}
         </ul>
         <Field>
-          <FieldLabel htmlFor={categoryId}>Ce qui fonde ces quantités</FieldLabel>
-          <NativeSelect id={categoryId} aria-describedby={proposedBy ? proposedById : undefined} disabled={!!dpgf} value={category} onChange={event => setCategory(event.target.value as QuantityEntryCategory | "")}>
+          <FieldLabel htmlFor={categoryId}>{seen.length > 1 ? "Ce qui fonde ces quantités" : "Source de la quantité"}</FieldLabel>
+          <NativeSelect id={categoryId} ref={categorySelect} size={embedded ? "sm" : undefined}
+            aria-describedby={proposedBy ? proposedById : undefined} disabled={!!dpgf} value={category}
+            onChange={event => setCategory(event.target.value as QuantityEntryCategory | "")}>
             <option value="">Choisir…</option>
             {CATEGORIES.map(key => <option key={key} value={key}>{QUANTITY_ENTRY_CATEGORIES[key]}</option>)}
           </NativeSelect>
@@ -187,20 +199,49 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
         </Field>
         <Field>
           <FieldLabel htmlFor={noteId}>{category === "hypothesis" ? "Ce qui est supposé (obligatoire)" : "Note (facultative)"}</FieldLabel>
-          <Textarea id={noteId} rows={2} value={note} maxLength={2000} readOnly={!!dpgf} onChange={e => setNote(e.target.value)} />
-          {!dpgf && <FieldDescription>{category === "hypothesis" ? `${HYPOTHESIS_NOTE.min} à ${HYPOTHESIS_NOTE.max} caractères. Une hypothèse saisie ne compte qu’une fois incluse, poste par poste.` :
-            "La même note est écrite sur chaque poste : ne la donnez que si elle vaut pour chacun."}</FieldDescription>}
+          <Textarea id={noteId} rows={2} value={note} maxLength={2000} required={category === "hypothesis"}
+            readOnly={!!dpgf} onChange={e => setNote(e.target.value)} />
+          {!dpgf && category === "hypothesis" && <FieldDescription>
+            {`${HYPOTHESIS_NOTE.min} à ${HYPOTHESIS_NOTE.max} caractères. Une hypothèse saisie ne compte qu’une fois incluse${seen.length > 1 ? ", poste par poste" : ""}.`}
+          </FieldDescription>}
+          {!dpgf && category !== "hypothesis" && seen.length > 1 && <FieldDescription>
+            La même note est écrite sur chaque poste : ne la donnez que si elle vaut pour chacun.
+          </FieldDescription>}
           {invalid && <p role="alert">{invalid}</p>}
         </Field>
       </fieldset>}
       {pending && <div role="status"><EntryBatchResult rows={pending.rows} />
         {pending.rows.some(r => r.state === "État inconnu") && <p>Réessayez la même saisie ou fermez pour relire les postes concernés.</p>}
       </div>}
+  </>;
+  const actions = <>
+    <Button type="button" size={embedded ? "sm" : undefined} variant="outline" disabled={busy} onClick={close}>Annuler</Button>
+    <Button type="button" size={embedded ? "sm" : undefined} disabled={(!pending && !complete) || busy}
+      variant={replacements ? "danger" : "primary"} onClick={() => void confirm()}>
+      {pending ? pending.rows.some(r => r.state === "État inconnu") ? "Réessayer la même saisie" : "Envoyer les valeurs non envoyées"
+        : replacements === 1 ? "Remplacer la saisie" : replacements ? `Remplacer les ${replacements} saisies` : "Enregistrer"}
+    </Button>
+  </>;
+
+  if (embedded) return (
+    <section aria-labelledby={titleId} className="min-w-0 space-y-2 rounded-control border border-border-subtle bg-surface-subtle p-2">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+        <h3 id={titleId} className="text-sm font-semibold">Justification de la quantité</h3>
+        <p className="text-xs tabular-nums text-muted-foreground">{formatEntryQuantity(seen[0].quantity, seen[0].unit)}</p>
+      </header>
+      {fields}
+      <div className="flex flex-wrap justify-end gap-2">{actions}</div>
+    </section>
+  );
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent size="md">
+      <DialogHeader>
+        <DialogTitle>Enregistrer les quantités saisies</DialogTitle>
+        <DialogDescription>{formatItemCount(pending?.rows.length ?? seen.length, "valeur", "valeurs")}. Une saisie sur un plan peut être envoyée avec ce plan si l’aperçu la retient. Un total de toute l’affaire ne part avec aucun plan.</DialogDescription>
+      </DialogHeader>
+      {fields}
       <DialogFooter>
-        <Button variant="outline" disabled={busy} onClick={close}>Annuler</Button>
-        <Button disabled={(!pending && !complete) || busy} variant={replacements ? "danger" : "primary"} onClick={() => void confirm()}>
-          {pending ? pending.rows.some(r => r.state === "État inconnu") ? "Réessayer la même saisie" : "Envoyer les valeurs non envoyées" : replacements === 1 ? "Remplacer la saisie" : replacements ? `Remplacer les ${replacements} saisies` : "Enregistrer"}
-        </Button>
+        {actions}
       </DialogFooter>
     </DialogContent>
   </Dialog>;

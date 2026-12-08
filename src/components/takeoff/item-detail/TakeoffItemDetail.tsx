@@ -138,6 +138,7 @@ type Props = {
   onShown?: (shown: ItemDetailShown | null) => void;
   /** One of the page's confirmations is open, or its decision is being saved. */
   confirming?: boolean;
+  inlineEntry?: { key: string; panel: ReactNode };
   /** What the page's last decision did (« Poste accepté. »), shown over the plan with the detail's own notes. */
   decisionNotice?: { tone: "success" | "info" | "danger"; text: string } | null;
   /** An entry's scope gesture was applied (attached, withdrawn, replaced): what it did, in the history's words. */
@@ -201,7 +202,7 @@ function tableQueryForPlan(tableQuery: string, planKey: string) {
 }
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
-  refresh = null, onShown, confirming = false, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, openNonFound = false, decisionNotice = null,
+  refresh = null, onShown, confirming = false, inlineEntry, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, openNonFound = false, decisionNotice = null,
   onScopeApplied }: Props) {
   const version = refresh?.version ?? 0;
   const queue = useMemo(() => {
@@ -916,6 +917,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                       historyVersion={version} onRefused={historyRefused} historyScope={`lecteur-${readerIdentity(reader)}`}
                       proof={chosen.kind === "reading" && !chosen.current ? resolution.state === "ready" ? "proven"
                         : resolution.state === "loading" ? "pending" : "unproven" : null}
+                      inlineEntry={inlineEntry?.key === key ? inlineEntry.panel : undefined}
                       decide={{ offer, onGesture: (requested, quantityChoice) => gesture(requested, null, quantityChoice),
                         inlineDisabled: confirming,
                         ...((choice.kind === "reading" || choice.kind === "dossier") && tableScope.kind === "plan" && choice.planKey === tableScope.planKey

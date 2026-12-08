@@ -524,7 +524,7 @@ describe("TakeoffItemTable", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Enregistrer les saisies (1)" }));
       const dialog = await screen.findByRole("dialog");
       fireEvent.change(within(dialog).getByLabelText("Portée de la saisie"), { target: { value: "affaire" } });
-      fireEvent.change(within(dialog).getByRole("combobox", { name: "Ce qui fonde ces quantités" }), { target: { value: "site_survey" } });
+      fireEvent.change(within(dialog).getByRole("combobox", { name: "Source de la quantité" }), { target: { value: "site_survey" } });
       fireEvent.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
     };
     const targetsOf = (response: ItemTableResponse) => [response.page.lines.find(({ itemId }) => itemId === fixtureItemId(3))!.targets];
@@ -1171,7 +1171,7 @@ it("retries an uncertain entry with exactly the frozen command, including its in
   fireEvent.click(screen.getByRole("button", { name: "Enregistrer les saisies (1)" }));
   const dialog = within(await screen.findByRole("dialog"));
   fireEvent.change(dialog.getByLabelText("Portée de la saisie"), { target: { value: "affaire" } });
-  fireEvent.change(dialog.getByLabelText("Ce qui fonde ces quantités"), { target: { value: "site_survey" } });
+  fireEvent.change(dialog.getByLabelText("Source de la quantité"), { target: { value: "site_survey" } });
   fireEvent.click(dialog.getByRole("button", { name: "Enregistrer" }));
   fireEvent.click(await dialog.findByRole("button", { name: "Réessayer la même saisie" }));
   await waitFor(() => expect(client.sendItemReviewCommand).toHaveBeenCalledTimes(2));
@@ -1198,7 +1198,7 @@ it("shows a whole-affaire entry and its priority per poste before confirming the
   expect(await dialog.findByText(/Le total de l’affaire garde la priorité/)).toBeVisible();
   fireEvent.change(dialog.getByLabelText("Portée de la saisie"), { target: { value: "affaire" } });
   expect(screen.getByRole("dialog")).toHaveTextContent("2,0004 u · Relevé chantier · Léa Martin, le 22/11/2026");
-  fireEvent.change(dialog.getByLabelText("Ce qui fonde ces quantités"), { target: { value: "site_survey" } });
+  fireEvent.change(dialog.getByLabelText("Source de la quantité"), { target: { value: "site_survey" } });
   fireEvent.keyDown(dialog.getByLabelText("Note (facultative)"), { key: "Enter" });
   expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
   fireEvent.click(dialog.getByRole("button", { name: "Remplacer la saisie" }));
@@ -1261,7 +1261,7 @@ it("publishes only the masked row while the outcome of its entry is being read",
   fireEvent.click(screen.getByRole("button", { name: "Enregistrer les saisies (1)" }));
   const dialog = within(await screen.findByRole("dialog"));
   fireEvent.change(dialog.getByLabelText("Portée de la saisie"), { target: { value: "affaire" } });
-  fireEvent.change(dialog.getByLabelText("Ce qui fonde ces quantités"), { target: { value: "site_survey" } });
+  fireEvent.change(dialog.getByLabelText("Source de la quantité"), { target: { value: "site_survey" } });
   fireEvent.click(dialog.getByText("Enregistrer"));
   await dialog.findByText("Réessayer la même saisie");
   fireEvent.click(dialog.getByText("Annuler"));
@@ -1284,7 +1284,7 @@ it("rereads an uncertain draft on another page by id and withholds entry until t
   fireEvent.click(screen.getByRole("button", { name: "Enregistrer les saisies (1)" }));
   const dialog = within(await screen.findByRole("dialog"));
   fireEvent.change(dialog.getByLabelText("Portée de la saisie"), { target: { value: "affaire" } });
-  fireEvent.change(dialog.getByLabelText("Ce qui fonde ces quantités"), { target: { value: "site_survey" } });
+  fireEvent.change(dialog.getByLabelText("Source de la quantité"), { target: { value: "site_survey" } });
   fireEvent.click(dialog.getByText("Enregistrer"));
   await dialog.findByText("Réessayer la même saisie");
   fireEvent.click(dialog.getByText("Annuler"));
