@@ -73,9 +73,9 @@ const SENTENCES_IN_ENGLISH: Array<[string, string]> = [
   [TAKEOFF_KEY_LIMIT_REACHED_NOTE,
     "A limit of this request paid with the OpenAI API key has been reached. The reason is shown on each plan."],
   [describePosteReadingBounds({ ...refused, ok: true, readingCalls: 1200 }),
-    "Reading 300 items on 16 plans: 1 200 reading calls and at most 80 for vector classification, about 9 h 30 on a Mac."],
+    "Reading 300 items on 16 drawings: 1 200 reading calls and at most 80 for vector classification, about 9 h 30 on a Mac."],
   [sayTakeoffReason("readingBudgetLeft", { bounds: describePosteReadingBounds({ ...refused, ok: true, classifierCalls: 0, minutes: 60 }) }),
-    "Reading 300 items on 16 plans: 512 reading calls, about 1 h on a Mac. The budget left to this analysis no longer covers its "
+    "Reading 300 items on 16 drawings: 512 reading calls, about 1 h on a Mac. The budget left to this analysis no longer covers its "
     + "calls: relaunch it from the takeoff options."],
   [describeTakeoffRelaunchChoice({ withoutCopy: [{ name: "A.pdf", reason: "removed" }, { name: "B.pdf", reason: "copy_missing" }], remaining: [] }),
     "« A.pdf » is no longer among the project’s plans; « B.pdf » has no working copy for now (missing or unreadable): the analysis "
@@ -119,7 +119,7 @@ describe("a takeoff reason in the member's language", () => {
   it("translates the counts and limits a refused reading says", () => {
     expect(translateTakeoffReason(describeTakeoffLaunchReason("PLAN_SET_TOO_LARGE", pieces, refused), german)).toBe(
       "Die Pläne « Plan RDC.pdf », « R+1 ; réseaux.pdf » überschreiten die Grenzen eines Auslesens gegen die Positionsliste. "
-      + "Auslesen von 300 Positionen (16 Pläne): 512 Leseaufrufe und höchstens 80 zur Vektorklassifizierung, etwa 9 h 30 auf einem Mac. "
+      + "Auslesen von 300 Positionen (16 Zeichnungen): 512 Leseaufrufe und höchstens 80 zur Vektorklassifizierung, etwa 9 h 30 auf einem Mac. "
       + "Höchstens 400 Leseaufrufe pro Anfrage, 32 pro Plan und 30 Seiten pro Plan: Reduzieren Sie die zu lesenden Pläne oder Seiten.");
   });
 
