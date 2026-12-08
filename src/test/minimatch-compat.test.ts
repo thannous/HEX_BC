@@ -1,13 +1,12 @@
-// minimatch < 11.0.1 (GHSA-g3hv-75wg-m249) leaves the graph through two local packages:
+// minimatch < 11.0.1 (GHSA-g3hv-75wg-m249) leaves the graph through a local package,
 // tools/minimatch-v3-api, the minimatch 3 call surface of eslint-plugin-import, -jsx-a11y and
-// -react, and tools/glob-v7-api, the glob 7 surface of rimraf 2.7.1 (exceljs > unzipper >
-// fstream). Both delegate to the patched releases. The expected values below were recorded
-// from minimatch 3.1.5, glob 7.2.3 and rimraf 2.7.1 (lockfile integrity) by the scripts kept
-// with the remediation evidence, outside the repository.
+// -react, which delegates to the patched release. The expected values below were recorded from
+// minimatch 3.1.5 (lockfile integrity) by the scripts kept with the remediation evidence,
+// outside the repository.
 //
 // Ways this can fail, each covered below:
-// 1. A consumer still resolves minimatch 3.x or glob 7 (override path, hoisting), or a package
-//    resolves its own copy instead of delegating to minimatch 11.0.10 / glob 14.0.7.
+// 1. A consumer still resolves minimatch 3.x (override path, hoisting), or the package
+//    resolves its own copy instead of delegating to minimatch 11.0.10.
 // 2. A missing export or call shape: callable require() result, Babel `_interopRequireDefault`
 //    `.default`, `new Minimatch(pattern).match(path)`, `makeRe(pattern).test(string)` and
 //    `makeRe` returning false for comments and empty patterns; an ESM default import.
@@ -31,16 +30,7 @@
 // 8. The advisory's amplification pattern or deeply nested extglobs become slow, end in a
 //    RangeError, or optimizationLevel >= 2 becomes reachable.
 // 9. A plugin rule changes outcome through the real consumer.
-// 10. rimraf: hasMagic counts braces like glob 7; an existing path with glob characters is
-//     removed literally and a missing one expands to the same files (sync and async), with the
-//     case-sensitive wildcards of glob 7 on macOS and Windows too; other patterns and options,
-//     including a literal portion after ** that glob 7 finds by stat, are rejected,
-//     asynchronously through the callback. hasMagic is true wherever glob 7 may see a glob
-//     character, so that a missing path reaches those refusals instead of a silent literal
-//     no-op; ? is rejected, since glob 14 reads one code point where glob 7 reads one UTF-16
-//     unit (astral file names such as a😀.txt).
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -55,15 +45,6 @@ interface MinimatchV3 {
   Minimatch: new (pattern: string, options?: Options) => { match(path: string): boolean };
   makeRe(pattern: string, options?: Options): false | { test(value: string): boolean };
 }
-type Callback = (error: Error | null, results?: string[]) => void;
-interface GlobV7 {
-  (pattern: string, options: Options, callback: Callback): void;
-  sync(pattern: string, options?: Options): string[];
-  hasMagic(pattern: string, options?: Options): boolean;
-}
-type Rimraf = ((target: string, callback: (error: Error | null) => void) => void) & {
-  sync(target: string): void;
-};
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const rootRequire = createRequire(path.join(root, "package.json"));
@@ -72,9 +53,6 @@ const pluginEntries = ["eslint-plugin-import", "eslint-plugin-jsx-a11y", "eslint
   .map((name) => nextRequire.resolve(name));
 const minimatchEntry = () => createRequire(pluginEntries[0]).resolve("minimatch");
 const loadMinimatch = () => createRequire(pluginEntries[0])("minimatch") as MinimatchV3;
-const rimrafEntry = () => [rootRequire.resolve("exceljs"), "unzipper", "fstream", "rimraf"]
-  .reduce((from, name) => createRequire(from).resolve(name));
-const globEntry = () => createRequire(rimrafEntry()).resolve("glob");
 
 // The nearest package.json with a name: dist/commonjs/package.json only sets the module type.
 function packageOf(entry: string): { directory: string; name?: string; version?: string } {
@@ -311,27 +289,6 @@ const LINT_CASES: Array<[string, unknown, string, string, string[]]> = [
     "import a from 'zod';\nmodule.exports = a;", "src/zz-case.js", ["import/no-import-module-exports:1:1"]],
 ];
 
-// glob 7.2.3 sees magic in more patterns than glob 14 ({a}, [1], a{,}b, a\\*b, a(b), a[, a]):
-// these are true, so rimraf stats first, removes an existing path literally as glob 7 does, and
-// sends a missing one to the refusals instead of treating it silently as a literal.
-const GLOB_HAS_MAGIC: Array<[string, boolean]> = [
-  ["/tmp/x/plain.txt", false], ["/tmp/x/a*", true], ["/tmp/x/a?.txt", true], ["/tmp/x/[ab].txt", true],
-  ["/tmp/x/{a,b}.txt", true], ["/tmp/x/{a}.txt", true], ["/tmp/x/+(a|b).txt", true], ["/tmp/x/!(a).txt", true],
-  ["/tmp/x/a\\*b", true], ["/tmp/x/a(b).txt", true], ["/tmp/x/.hidden", false], ["relative/a*", true],
-  ["a{b,c}d", true], ["/tmp/x/a[", true], ["/tmp/x/a]", true], ["/tmp/x/report[1].xlsx", true], ["/tmp/x/a{,}b", true],
-];
-// Files that rimraf 2.7.1 removed through glob 7.2.3 from the fixture below. glob 7 never folds
-// the case of a wildcard portion, so a*.txt keeps A5.txt on macOS and Windows too.
-const RIMRAF_REMOVED: Array<[string, string[]]> = [
-  ["lit*eral.txt", ["lit*eral.txt"]],
-  ["a*.txt", ["a1.txt", "a2.txt", "a\u{1F600}.txt"]],
-  ["*5.txt", ["A5.txt"]],
-  ["sub/*.txt", ["sub/a3.txt"]],
-  ["sub/**/*.txt", ["sub/a3.txt", "sub/deep/a4.txt"]],
-  ["nope*", []],
-  ["{a1,b}.txt", ["a1.txt", "b.txt"]],
-];
-
 describe("minimatch 3 call surface for the ESLint plugins", () => {
   it("is what every plugin resolves, and delegates to minimatch 11.0.10", () => {
     for (const entry of pluginEntries) {
@@ -491,86 +448,5 @@ describe("minimatch 3 call surface for the ESLint plugins", () => {
       }], path.join(root, file))
       .map((message) => message.fatal ? `fatal:${message.message}` : `${message.ruleId}:${message.line}:${message.column}`));
     expect(outcomes).toEqual(LINT_CASES.map((testCase) => testCase[4]));
-  });
-});
-
-describe("glob 7 call surface for rimraf", () => {
-  const fixture = () => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "mergeone-rimraf-"));
-    fs.mkdirSync(path.join(directory, "sub/deep"), { recursive: true });
-    for (const file of ["a1.txt", "a2.txt", "A5.txt", "a\u{1F600}.txt", "b.txt", ".hidden", "lit*eral.txt", "literal.txt",
-      "sub/a3.txt", "sub/.x", "sub/deep/a4.txt"]) fs.writeFileSync(path.join(directory, file), file);
-    fs.symlinkSync(path.join(directory, "sub"), path.join(directory, "link"), "dir");
-    fs.symlinkSync(path.join(directory, "missing"), path.join(directory, "dangling"));
-    return directory;
-  };
-  // Symbolic links are listed, never followed.
-  const files = (directory: string, prefix = ""): string[] => fs.readdirSync(path.join(directory, prefix), { withFileTypes: true })
-    .flatMap((entry) => {
-      const name = prefix ? `${prefix}/${entry.name}` : entry.name;
-      return entry.isDirectory() ? [name, ...files(directory, name)] : [name];
-    }).sort();
-  const removed = (before: string[], after: string[]) => before.filter((file) => !after.includes(file));
-
-  it("is what rimraf resolves, and delegates to glob 14.0.7", () => {
-    const resolved = packageOf(globEntry());
-    expect(resolved.name).toBe("@mergeone/glob-v7-api");
-    const delegate = packageOf(createRequire(path.join(resolved.directory, "index.cjs")).resolve("glob-14"));
-    expect([delegate.name, delegate.version]).toEqual(["glob", "14.0.7"]);
-  });
-
-  it("detects glob characters like glob 7.2.3", () => {
-    const glob = createRequire(rimrafEntry())("glob") as GlobV7;
-    expect(GLOB_HAS_MAGIC.map(([pattern]) => [pattern, glob.hasMagic(pattern)])).toEqual(GLOB_HAS_MAGIC);
-  });
-
-  it("lets rimraf remove the files that glob 7.2.3 removed, sync and async", async () => {
-    const rimraf = rootRequire(rimrafEntry()) as Rimraf;
-    for (const [pattern, expected] of RIMRAF_REMOVED) {
-      for (const mode of ["sync", "async"]) {
-        const directory = fixture();
-        const before = files(directory);
-        try {
-          if (mode === "sync") rimraf.sync(path.join(directory, pattern));
-          else await new Promise<void>((resolve, reject) => rimraf(path.join(directory, pattern),
-            (error) => error ? reject(error) : resolve()));
-          expect([pattern, mode, removed(before, files(directory))]).toEqual([pattern, mode, expected]);
-        } finally {
-          fs.rmSync(directory, { recursive: true, force: true });
-        }
-      }
-    }
-  });
-
-  it("rejects other patterns and options, through the callback when asynchronous", async () => {
-    const glob = createRequire(rimrafEntry())("glob") as GlobV7;
-    const rimraf = rootRequire(rimrafEntry()) as Rimraf;
-    const directory = fixture();
-    const before = files(directory);
-    try {
-      // glob 14.0.7 expands the braces that follow ${, glob 7.2.3 does not. glob 7.2.3 finds a literal
-      // portion after ** by stat, which follows the case rules of the file system; glob 14.0.7
-      // compares names. Braces could hide a ** or the portion after it.
-      for (const pattern of ["x[ab].txt", "+(a|b).txt", "a\\*.txt", "{a1,}.txt", "**/**/a*", "sub/**", "sub/", "./a*",
-        "${x}{a1,b}.txt", "**/a4.txt", "sub/**/deep/*.txt", "sub/**/{a*,b}.txt", "{sub/**,x}/*.txt", "{*,x}*/a4.txt",
-        "a?.txt", "a??.txt"]) {
-        expect(() => glob.sync(directory + "/" + pattern, { nosort: true, silent: true })).toThrow(/@mergeone\/glob-v7-api/);
-      }
-      expect(() => glob.sync(path.join(directory, "a*"), { dot: true })).toThrow(TypeError);
-      const error = await new Promise<Error | null>((resolve) => rimraf(path.join(directory, "x[ab].txt"), resolve));
-      expect(error).toBeInstanceOf(TypeError);
-      // A missing path that glob 7 reads as a pattern is refused, never removed as glob 14 would read it.
-      for (const missing of ["a?.txt", "report[1].xlsx", "a{,}b", "a[1]"]) {
-        expect(() => rimraf.sync(path.join(directory, missing))).toThrow(TypeError);
-        const failure = await new Promise<Error | null>((resolve) => rimraf(path.join(directory, missing), resolve));
-        expect(failure).toBeInstanceOf(TypeError);
-      }
-      const optionError = await new Promise<Error | null>((resolve) => glob(path.join(directory, "a*"), { nodir: true },
-        (failure) => resolve(failure)));
-      expect(optionError).toBeInstanceOf(TypeError);
-      expect(files(directory)).toEqual(before);
-    } finally {
-      fs.rmSync(directory, { recursive: true, force: true });
-    }
   });
 });

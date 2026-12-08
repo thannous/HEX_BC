@@ -5,6 +5,7 @@ import { planTraceCommandPageSchema } from "@/lib/takeoff/plan-traces/api-contra
 import {
   entryAgrees,
   handFillRefusal,
+  handFillTaken,
   handMeasureCommandPage,
   handMeasureNote,
   handMeasureOf,
@@ -26,6 +27,7 @@ import {
   coveredByPlanPaths,
   samePlanPath,
   sameSurfaceOutline,
+  surfaceHolding,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { PLAN_TRACE_EDIT_REFUSALS, planTraceCommandSchema, type PlanTraceCommand, type PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
 import { PLAN_TRACE_SHAPE_REFUSALS } from "@/lib/takeoff/plan-traces/geometry";
@@ -266,6 +268,52 @@ describe("« Remplir une zone » on a page", () => {
     expect(sameSurfaceOutline(room, [...room, at(500, 150)], size)).toBe(false);
     expect(sameSurfaceOutline(room, room.slice(0, 3), size)).toBe(false);
     expect(sameSurfaceOutline(room, room.map((point) => ({ x: point.x + 0.2, y: point.y })), size)).toBe(false);
+  });
+
+  describe("a tap inside a surface the poste already has", () => {
+    // A fictional page of 1000 × 500 points: a room traced by hand a few points inside its walls (500, 100)–(700, 200).
+    const size = { width: 1000, height: 500 };
+    const at = (x: number, y: number) => ({ x: x / size.width, y: y / size.height });
+    const walls = [at(500, 100), at(700, 100), at(700, 200), at(500, 200)];
+    const hand = { id: "hand", page: 1, shape: { kind: "surface" as const, points: [at(505, 105), at(695, 105), at(695, 195), at(505, 195)] } };
+    const fill = (x: number, y: number, page = 1) => ({ page, points: walls, at: at(x, y) });
+
+    it("is held by that surface, on the page; a tap outside it, or on another page, is not", () => {
+      expect(surfaceHolding([hand], 1, at(600, 150), size)).toBe(hand);
+      expect(surfaceHolding([hand], 1, at(502, 150), size)).toBeNull();
+      expect(surfaceHolding([hand], 1, at(300, 150), size)).toBeNull();
+      expect(surfaceHolding([hand], 2, at(600, 150), size)).toBeNull();
+      expect(handFillTaken(fill(600, 150), [hand], size)).toBe("inside");
+      expect(handFillTaken(fill(502, 150), [hand], size)).toBeNull();
+      expect(handFillTaken(fill(600, 150, 2), [hand], size)).toBeNull();
+      expect(HAND_MEASURE_SENTENCES.fillInside).toBe("Ce point est dans une surface déjà mesurée pour ce poste.");
+    });
+
+    it("is never held by a length, even one along the room's walls", () => {
+      const run = { id: "run", page: 1, shape: { kind: "length" as const, points: [...walls, walls[0]!] } };
+      expect(surfaceHolding([run], 1, at(600, 150), size)).toBeNull();
+      expect(handFillTaken(fill(600, 150), [run], size)).toBeNull();
+    });
+
+    it("follows a concave outline: a tap in the notch of an L is outside it", () => {
+      const ell = { id: "ell", page: 1, shape: { kind: "surface" as const,
+        points: [at(500, 100), at(700, 100), at(700, 150), at(600, 150), at(600, 200), at(500, 200)] } };
+      expect(surfaceHolding([ell], 1, at(550, 175), size)).toBe(ell);
+      expect(surfaceHolding([ell], 1, at(650, 125), size)).toBe(ell);
+      expect(surfaceHolding([ell], 1, at(650, 175), size)).toBeNull();
+    });
+
+    it("is the smallest surface when several hold the tap", () => {
+      const flat = { id: "flat", page: 1, shape: { kind: "surface" as const, points: [at(100, 50), at(900, 50), at(900, 450), at(100, 450)] } };
+      expect(surfaceHolding([flat, hand], 1, at(600, 150), size)).toBe(hand);
+      expect(surfaceHolding([flat, hand], 1, at(300, 300), size)).toBe(flat);
+    });
+
+    it("says first that the zone is the same outline when it is: the zone, not the point, is already measured", () => {
+      const drawn = { id: "drawn", page: 1, shape: { kind: "surface" as const, points: [...walls].reverse() } };
+      expect(handFillTaken(fill(600, 150), [hand, drawn], size)).toBe("zone");
+      expect(handFillTaken(fill(502, 150), [drawn], size)).toBe("zone");
+    });
   });
 });
 
