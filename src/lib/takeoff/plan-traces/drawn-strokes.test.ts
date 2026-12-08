@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName, PDFNumber, degrees } from "pdf-lib";
+import { PDFDocument, PDFName, PDFNumber, degrees, drawObject, popGraphicsState, pushGraphicsState } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -188,6 +188,81 @@ describe("what the walk keeps of a stroke", () => {
   it("cuts a stroke at the edge of the page and drops one wholly outside it", () => {
     const strokes = read([stroke(m(-100, 100), l(100, 100)), stroke(m(-100, 200), l(-10, 200)), stroke(m(500, 900), l(700, 900))]);
     expect(segmentsOf(strokes).map(({ at }) => at)).toEqual([[0, 742, 100, 742]]);
+  });
+});
+
+describe("what a form's box clips", () => {
+  const box = (...values: number[]) => new Float32Array(values);
+  const form = (matrix: number[] | null, bbox: Float32Array | null) => op(OPS.paintFormXObjectBegin, matrix && new Float32Array(matrix), bbox);
+  const end = () => op(OPS.paintFormXObjectEnd);
+
+  it("cuts a line to its form's BBox: only the visible part is followed, and the outer drawing is clipped no more after it", () => {
+    const strokes = read([
+      form(null, box(0, 0, 100, 100)), stroke(m(0, 50), l(500, 50)), stroke(m(200, 20), l(300, 20)), end(),
+      stroke(m(200, 20), l(300, 20)),
+    ]);
+    // The line of 500 points shows 100 of them; the one wholly outside the box is dropped, and kept once the form ends.
+    expect(segmentsOf(strokes).map(({ at }) => at)).toEqual([[0, 792, 100, 792], [200, 822, 300, 822]]);
+  });
+
+  it("keeps the pieces of a stroke the box cuts in two apart, nothing laid along the edge between them", () => {
+    const strokes = read([form(null, box(0, 0, 100, 100)), stroke(m(10, 10), l(200, 10), l(200, 90), l(10, 90)), end()]);
+    const segments = segmentsOf(strokes);
+    expect(segments.map(({ at }) => at)).toEqual([[10, 832, 100, 832], [100, 752, 10, 752]]);
+    expect(segments[0].subpath).not.toBe(segments[1].subpath);
+    expect(total(strokes)).toBeCloseTo(180, 3);
+  });
+
+  it("clips a nested form to both boxes, and its parent to its own once the inner one ends", () => {
+    const strokes = read([
+      form([1, 0, 0, 1, 0, 0], box(0, 0, 300, 300)),
+      form([1, 0, 0, 1, 50, 0], box(0, 0, 100, 100)), stroke(m(-50, 50), l(500, 50)), end(),
+      stroke(m(0, 20), l(500, 20)),
+      end(),
+    ]);
+    expect(segmentsOf(strokes).map(({ at }) => at)).toEqual([[50, 792, 150, 792], [0, 822, 300, 822]]);
+  });
+
+  it("clips a form drawn inside a transformed and turned form by its box as placed on the page", () => {
+    // Scaled by 2 from (300, 100), then a form turned a quarter: its box 100 × 50 stands from x 200 to 300 and y 100 to 300.
+    const strokes = read([
+      op(OPS.save), op(OPS.transform, 2, 0, 0, 2, 300, 100),
+      form([0, 1, -1, 0, 0, 0], box(0, 0, 100, 50)), stroke(m(-20, 25), l(200, 25)), end(),
+      op(OPS.restore),
+    ]);
+    expect(segmentsOf(strokes).map(({ at }) => at)).toEqual([[250, 742, 250, 542]]);
+  });
+
+  it("clips a transparency group's form by the box the group carries, in the space of its matrix", () => {
+    const strokes = read([
+      op(OPS.beginGroup, { matrix: [1, 0, 0, 1, 200, 0], bbox: box(0, 0, 100, 100), needsIsolation: false }),
+      form([1, 0, 0, 1, 200, 0], null), stroke(m(0, 50), l(500, 50)), end(),
+      op(OPS.endGroup),
+    ]);
+    expect(segmentsOf(strokes).map(({ at }) => at)).toEqual([[200, 792, 300, 792]]);
+  });
+
+  it("reads the box of a form and of a transparency group as pdf.js hands them over from a real PDF", async () => {
+    const document = await PDFDocument.create();
+    const page = document.addPage([A4.width, A4.height]);
+    const formOf = (content: string, extra: Record<string, unknown>) => document.context.register(document.context.stream(content,
+      { Type: "XObject", Subtype: "Form", BBox: [0, 0, 100, 100], ...extra }));
+    const plain = page.node.newXObject("Fm", formOf("0 50 m 500 50 l S", {}));
+    const group = page.node.newXObject("Gp", formOf("0 20 m 500 20 l S", {
+      Matrix: [1, 0, 0, 1, 200, 0], Group: document.context.obj({ S: "Transparency" }) }));
+    page.pushOperators(pushGraphicsState(), drawObject(plain), popGraphicsState(), pushGraphicsState(), drawObject(group), popGraphicsState());
+    const task = getDocument({ data: await document.save(), useSystemFonts: true, verbosity: 0 });
+    try {
+      const pdfPage = await (await task.promise).getPage(1);
+      const viewport = pdfPage.getViewport({ scale: 1 });
+      const list = await pdfPage.getOperatorList();
+      const reading = readDrawnStrokesNow({ fnArray: list.fnArray, argsArray: list.argsArray, ops: OPS, viewportTransform: viewport.transform,
+        pageSize: { width: viewport.width, height: viewport.height }, hiddenLayers: new Set() });
+      if (reading.status !== "read") throw new Error("The page was refused.");
+      expect(segmentsOf(reading.strokes).map(({ at }) => at)).toEqual([[0, 792, 100, 792], [200, 822, 300, 822]]);
+    } finally {
+      await task.destroy();
+    }
   });
 });
 

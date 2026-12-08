@@ -172,6 +172,10 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
 - Une paume posée avant le stylet déplace le plan tant que le stylet ne s'est pas
   encore levé une fois.
 - Pendant la lecture des traits d'une page, seule la dernière tape est gardée.
+- Un trait n'est suivi que dans la page et dans le cadre (BBox) de chaque
+  formulaire du PDF qui le dessine ; un cadre tourné d'un angle quelconque compte
+  pour le rectangle qui l'englobe. Un autre chemin de découpe (W n) n'est pas
+  appliqué : un trait qu'il cache peut encore être sélectionné.
 - Un trait trop détaillé pour tenir en 1 000 sommets à 1 % de sa longueur près
   ne se suit pas d'un clic, ni seul, ni dans un chemin, ni par son style : il se
   trace à la main. « Autre chemin » ne propose pas un chemin qui passe par lui.

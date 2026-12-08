@@ -76,6 +76,15 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
   languageRef.current = language;
   /** The strokes the reading of a same style was asked on. */
   const readingOn = useRef<DrawnSelectionIndex | null>(null);
+  /**
+   * A selection the estimator makes (a tap, a path, the next run, the axis or the face, the next way): it ends a reading
+   * of a same style under way, whose answer is then dropped rather than laid over the newer choice.
+   */
+  const choose = useCallback((next: Update) => {
+    reading.current?.abort();
+    reading.current = null;
+    setSelection(next);
+  }, [setSelection]);
 
   const clear = useCallback(() => {
     reading.current?.abort();
@@ -119,9 +128,9 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     if ((axis ?? listed[0])?.unfit) return { kind: "said", sentence: DRAWN_SELECTION_REFUSALS.tooDetailed };
     const candidates = listed.filter((run) => !run.unfit);
     if (!candidates.length && !axis) return { kind: "said", sentence: SAY.noStrokeHere };
-    setSelection({ kind: "run", anchor: point, candidates, index: 0, axis, useAxis: axis !== null });
+    choose({ kind: "run", anchor: point, candidates, index: 0, axis, useAxis: axis !== null });
     return { kind: "selected" };
-  }, [index, setSelection]);
+  }, [choose, index]);
 
   /** A tap of the tool on the plan, in page points: select, take, or the way between two taps. */
   const tap = useCallback((point: PlanPagePoint, tolerance: number): Outcome => {
@@ -131,36 +140,37 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     const found = index.path(selection.anchor, point, tolerance);
     if (found.status === "found") {
       const base = selection.kind === "path" ? selection.base : selection;
-      setSelection({ kind: "path", anchor: selection.anchor, paths: [found.path, ...found.alternatives], index: 0, base });
+      choose({ kind: "path", anchor: selection.anchor, paths: [found.path, ...found.alternatives], index: 0, base });
       return { kind: "selected" };
     }
     // No stroke under the second tap: said, the selection kept. Another network: its own run is selected.
     if (found.reason === "no_end") return { kind: "said", sentence: found.refusal };
     if (found.reason === "not_connected" || found.reason === "same_point") return selectAt(point, tolerance);
     return { kind: "said", sentence: found.refusal };
-  }, [index, onSelection, selectAt, selection, setSelection]);
+  }, [choose, index, onSelection, selectAt, selection]);
 
   const nextCandidate = useCallback(() => {
-    setSelection((value) => {
+    choose((value) => {
       if (value?.kind !== "run" || value.candidates.length < 2 || !index) return value;
       const next = (value.index + 1) % value.candidates.length;
       const found = index.axisOf(value.candidates[next]!);
       const axis = found && !found.unfit ? found : null;
       return { ...value, index: next, axis, useAxis: axis !== null };
     });
-  }, [index, setSelection]);
+  }, [choose, index]);
 
   const toggleAxis = useCallback(() => {
-    setSelection((value) => (value?.kind === "run" && value.axis && value.candidates.length ? { ...value, useAxis: !value.useAxis } : value));
-  }, [setSelection]);
+    choose((value) => (value?.kind === "run" && value.axis && value.candidates.length ? { ...value, useAxis: !value.useAxis } : value));
+  }, [choose]);
 
   const nextPath = useCallback(() => {
-    setSelection((value) => (value?.kind === "path" && value.paths.length > 1 ? { ...value, index: (value.index + 1) % value.paths.length } : value));
-  }, [setSelection]);
+    choose((value) => (value?.kind === "path" && value.paths.length > 1 ? { ...value, index: (value.index + 1) % value.paths.length } : value));
+  }, [choose]);
 
   /**
    * Every run of the page drawn with the pen of the selected run; a refusal comes back as its sentence, and so do the runs
-   * left out for being too detailed (their count), the others selected.
+   * left out for being too detailed (their count), the others selected. The answer is laid only over its own reading
+   * selection, still current and not ended by a choice of the estimator (`choose`): a late one changes and says nothing.
    */
   const sameStyle = useCallback(async (): Promise<string | null> => {
     if (!index || !selection) return null;
@@ -172,19 +182,22 @@ export function useHandFollow({ index, size, active }: { index: DrawnSelectionIn
     const controller = new AbortController();
     reading.current = controller;
     readingOn.current = index;
-    setSelection({ kind: "style", base, status: "reading" });
+    const pending: FollowSelection = { kind: "style", base, status: "reading" };
+    setSelection(pending);
+    // Only over the reading it answers: any other selection is newer.
+    const answer = (next: FollowSelection) => setSelection((value) => (value === pending ? next : value));
     try {
       const result = await index.sameStyle(run, { signal: controller.signal });
-      if (controller.signal.aborted) return null;
+      if (controller.signal.aborted || reading.current !== controller) return null;
       if (result.status === "too_many") {
-        setSelection(base);
+        answer(base);
         return result.refusal;
       }
       if (!result.runs.length) {
-        setSelection(base);
+        answer(base);
         return DRAWN_SELECTION_REFUSALS.tooDetailed;
       }
-      setSelection({ kind: "style", base, status: "ready", runs: result.runs, length: result.length });
+      answer({ kind: "style", base, status: "ready", runs: result.runs, length: result.length });
       if (!result.tooDetailed) return null;
       return uiFill(languageRef.current(result.tooDetailed > 1 ? DRAWN_SELECTION_REFUSALS.tooDetailedLeftOutMany
         : DRAWN_SELECTION_REFUSALS.tooDetailedLeftOutOne), { count: result.tooDetailed });

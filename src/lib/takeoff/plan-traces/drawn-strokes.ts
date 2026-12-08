@@ -15,6 +15,9 @@ import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
  * - the CTM follows save / restore / transform, paintFormXObjectBegin (its matrix, args[0], may be null) /
  *   paintFormXObjectEnd, and beginGroup / endGroup; page space is then `page.getViewport({ scale: 1 }).transform`
  *   applied after the CTM, which carries the CropBox origin, /Rotate and UserUnit: points of the visible sheet, y down;
+ * - a form's BBox clips its content: args[1] of paintFormXObjectBegin, in the form's space (after its matrix), a
+ *   normalised Float32Array or null. A transparency group form arrives as beginGroup [{ matrix, bbox, … }] around its
+ *   paintFormXObjectBegin, whose bbox is then null: its bbox is in the space of the group's matrix;
  * - the line width comes from setLineWidth and setGState LW, in user space (scaled here by the CTM's mean scale, √|det|);
  *   the dash from setDash [array, phase] and setGState D; the colour from setStrokeRGBColor (every device colour space
  *   reaches the list as a hex string), setStrokeColorN (a pattern, kept as « pattern ») and setStrokeTransparent (an
@@ -29,11 +32,16 @@ import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
  *
  * What it keeps, for picking: each stroked segment of the visible page, curves flattened as the server flattens them
  * (2 to 16 chords by the length of the control polygon, at most 2 pt per chord), cut to the page (a segment wholly
- * outside it is dropped); its style (colour, width in page points to the hundredth, dashed or not, and its innermost
- * named layer: two pipes of one pen on two layers, existing and new, are two drawings); the subpath it belongs to.
- * Clip paths other than the page are NOT applied: a stroke a clip hides (a pipe cut at a viewport's frame, a detail
- * masked by a white form) may be picked. What a click takes is the estimator's own measure, checked by eye on the plan
- * he sees, and the clip of a CAD export is mostly the sheet itself; following clips would double this walker for that.
+ * outside it is dropped) and to the BBox of every form it is drawn in, as the server reader does: the clip is a box of
+ * page space kept in the graphics state (saved and restored with it), intersected at each form with the box of its
+ * BBox's four corners (exact for a form drawn upright or turned by quarter turns, the bounding box of the turned box
+ * otherwise). A segment is cut to that box and one wholly outside is dropped; a stroke the box cuts into pieces keeps
+ * them apart (the piece after a cut starts a subpath of its own, nothing laid along the edge between them). Its style
+ * (colour, width in page points to the hundredth, dashed or not, and its innermost named layer: two pipes of one pen on
+ * two layers, existing and new, are two drawings); the subpath it belongs to.
+ * Clip paths (W n, W* n) are NOT applied: a stroke such a clip hides (a pipe cut at a viewport's frame drawn as a clip
+ * path) may be picked. What a click takes is the estimator's own measure, checked by eye on the plan he sees, and the
+ * clip of a CAD export is mostly the sheet or a form's frame.
  * Text is never a stroke here (glyphs are no path in the operator list), nor are tiling patterns' contents.
  *
  * It is bounded: past DRAWN_STROKES_LIMITS.segments it stops and answers that the page is too dense (the screen then
@@ -118,8 +126,11 @@ export type DrawnStrokesInput = {
 };
 
 type Matrix = [number, number, number, number, number, number];
+type Box = readonly [number, number, number, number];
 type State = {
   ctm: Matrix; color: string; transparent: boolean; width: number; dashed: boolean; strokeAlpha: number; fillAlpha: number;
+  /** What can be printed, in page space ([x0, y0, x1, y1], y down): the page, cut by the BBox of each form drawn in. */
+  clip: Box;
   /** Inside a group painted at ca 0, or a soft mask's group: nothing is printed. */
   clear: boolean;
 };
@@ -141,6 +152,18 @@ function multiply(m: readonly number[], n: readonly number[]): Matrix {
 
 const isMatrix = (value: unknown): value is number[] =>
   (Array.isArray(value) || ArrayBuffer.isView(value)) && (value as ArrayLike<number>).length === 6;
+const isRect = (value: unknown): value is ArrayLike<number> =>
+  (Array.isArray(value) || ArrayBuffer.isView(value)) && (value as ArrayLike<number>).length === 4;
+
+/** The clip cut by a rectangle of user space drawn through matrix `m` (to page space): by the box of its corners. */
+function clipBy(clip: Box, m: readonly number[], rect: ArrayLike<number>): Box {
+  const xs: number[] = [], ys: number[] = [];
+  for (const [x, y] of [[rect[0], rect[1]], [rect[2], rect[1]], [rect[2], rect[3]], [rect[0], rect[3]]]) {
+    xs.push(m[0] * x + m[2] * y + m[4]);
+    ys.push(m[1] * x + m[3] * y + m[5]);
+  }
+  return [Math.max(clip[0], Math.min(...xs)), Math.max(clip[1], Math.min(...ys)), Math.min(clip[2], Math.max(...xs)), Math.min(clip[3], Math.max(...ys))];
+}
 
 /** Whether a dash array draws dashes: a non-empty array not all zeros (« [] 0 d » is solid). */
 function dashedOf(array: unknown) {
@@ -245,7 +268,8 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
     return index;
   };
 
-  let state: State = { ctm: IDENTITY, color: PDF_INITIAL_STROKE, transparent: false, width: 1, dashed: false, strokeAlpha: 1, fillAlpha: 1, clear: false };
+  let state: State = { ctm: IDENTITY, color: PDF_INITIAL_STROKE, transparent: false, width: 1, dashed: false, strokeAlpha: 1, fillAlpha: 1,
+    clip: [0, 0, pageWidth, pageHeight], clear: false };
   const stack: State[] = [];
   // Per open marked-content level: the layer it names (undefined: no OC; null: an OC without an id) and whether it is shown.
   const marked: Array<string | null | undefined> = [];
@@ -254,13 +278,16 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
   let subpath = 0;
   let work = 0;
 
-  // A segment of page space, cut to the page (Liang–Barsky); false once the bound is passed.
+  // The clip of the path being read (state.clip), in four numbers.
+  let left = 0, top = 0, right = pageWidth, bottom = pageHeight;
+  // A segment of page space, cut to the clip (Liang–Barsky); false once the bound is passed. A piece whose start was cut
+  // begins a subpath of its own: two pieces a clip parts are never one line.
   const emit = (x0: number, y0: number, x1: number, y1: number, style: number) => {
     if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) return;
     if (x0 === x1 && y0 === y1) return;
     let t0 = 0, t1 = 1;
     const dx = x1 - x0, dy = y1 - y0;
-    const p = [-dx, dx, -dy, dy], q = [x0, pageWidth - x0, y0, pageHeight - y0];
+    const p = [-dx, dx, -dy, dy], q = [x0 - left, right - x0, y0 - top, bottom - y0];
     for (let k = 0; k < 4; k += 1) {
       if (p[k] === 0) {
         if (q[k] < 0) return;
@@ -276,6 +303,7 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
       }
     }
     if (t1 <= t0) return;
+    if (t0 > 0) subpath += 1;
     if (!store.push(x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy, style, subpath)) throw new TooDense();
     work += 1;
   };
@@ -295,11 +323,19 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
         case ops.paintFormXObjectBegin:
           stack.push({ ...state });
           if (args && isMatrix(args[0])) state.ctm = multiply(state.ctm, Array.from(args[0]));
+          // The form's BBox, in its own space, clips its content.
+          if (args && isRect(args[1])) state.clip = clipBy(state.clip, multiply(vt, state.ctm), args[1]);
           break;
         case ops.paintFormXObjectEnd: if (stack.length) state = stack.pop()!; break;
         case ops.beginGroup: {
-          const group = (args?.[0] ?? {}) as { smask?: unknown; needsIsolation?: boolean; isolated?: boolean; hasSoftMask?: boolean; knockout?: boolean; isGray?: boolean };
+          const group = (args?.[0] ?? {}) as { smask?: unknown; needsIsolation?: boolean; isolated?: boolean; hasSoftMask?: boolean; knockout?: boolean;
+            isGray?: boolean; matrix?: unknown; bbox?: unknown };
           stack.push({ ...state });
+          // A group form's BBox, in the space of its matrix (its paintFormXObjectBegin then carries none).
+          if (isRect(group.bbox)) {
+            const m = multiply(vt, state.ctm);
+            state.clip = clipBy(state.clip, isMatrix(group.matrix) ? multiply(m, Array.from(group.matrix)) : m, group.bbox);
+          }
           // A soft mask's group form (/SMask /G) is only ever used as a mask: pdf.js's canvas never paints it.
           if (group.smask) state.clear = true;
           const simple = (!group.needsIsolation || (!group.isolated && !group.hasSoftMask)) && !group.knockout && !group.isGray && state.fillAlpha === 1;
@@ -343,6 +379,9 @@ export function* walkDrawnStrokes(input: DrawnStrokesInput): Generator<void, Dra
           const buffer = (args?.[1] as ArrayLike<number>[] | undefined)?.[0];
           if (typeof paint !== "number" || !STROKE.has(paint) || !buffer) break;
           if (hiddenLevels > 0 || state.clear || state.transparent || !(state.strokeAlpha > 0)) break;
+          [left, top, right, bottom] = state.clip;
+          // A form wholly off the page, or whose box is empty: nothing of it is printed.
+          if (!(right > left) || !(bottom > top)) break;
           const m = multiply(vt, state.ctm);
           let layer: string | null = null;
           for (let k = marked.length - 1; k >= 0; k -= 1) {

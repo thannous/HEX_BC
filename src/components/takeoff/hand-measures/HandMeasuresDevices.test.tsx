@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 // The hand measures by mouse, pen and finger, and the selection tools on a vector plan: the stroke-selection index
@@ -432,6 +432,55 @@ describe("a take that stops early", () => {
     fireEvent.click(within(card()).getByRole("button", { name: "Tous les traits de ce style" }));
     expect(await within(card()).findByText(/^60 traits de ce style/)).toBeInTheDocument();
     expect(screen.getByTestId("mesures-main-place")).toHaveTextContent("Cette page n’a plus la place pour toute cette sélection");
+  });
+});
+
+describe("a take whose page is turned before it ends", () => {
+  it("reads the plan again: the poste's total on the plan counts what it wrote", async () => {
+    const { state, client, apply } = double({ pages: [page(), page({ page: 2 })] });
+    const answers: Array<() => void> = [];
+    state.answer = (command) => new Promise((resolve) => answers.push(() => resolve(apply(command))));
+    const { update } = mount(client, { frame: networkFrame() });
+    await openPanel();
+    await startTool("Suivre un trait du plan");
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    tap(700, 62);
+    fireEvent.click(within(card()).getByRole("button", { name: "Prendre ce parcours" }));
+    await waitFor(() => expect(answers).toHaveLength(1));
+    update({ page: 2, frame: frame({ page: 2 }) });
+    const reads = state.reads;
+    answers[0]!();
+    await waitFor(() => expect(state.reads).toBe(reads + 1));
+    // 300 points of paper at 1/50, written on page 1: the total of the plan, shown from page 2, carries it.
+    await waitFor(() => expect(screen.getByRole("region", { name: "Total du poste sur ce plan" })).toHaveTextContent("5,29m1 tracé compté"));
+    // What belongs to page 1 is not said on page 2.
+    expect(screen.queryByText(/Parcours ajouté/)).not.toBeInTheDocument();
+  });
+});
+
+describe("every run of a pen, while it is read", () => {
+  it("ends when the estimator chooses another run: the newer choice stays, and « Prendre » takes it", async () => {
+    const { state, client } = double({ pages: [page()] });
+    mount(client, { frame: networkFrame() });
+    await startTool("Suivre un trait du plan");
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    tap(700, 62);
+    fireEvent.click(within(card()).getByRole("button", { name: "Tous les traits de ce style" }));
+    // The answer of the reading is not in yet: a tap on the branch chooses it meanwhile.
+    expect(card()).toHaveTextContent("Lecture des traits de ce style…");
+    tap(250, 40);
+    expect(card()).toHaveTextContent("Trait sélectionné · 1,23 m");
+    // The reading's answer, settled: whatever it brings is applied by now.
+    await act(async () => {});
+    expect(card()).toHaveTextContent("Trait sélectionné · 1,23 m");
+    expect(screen.getAllByTestId("mesures-main-selection")).toHaveLength(1);
+    expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
+    fireEvent.click(within(card()).getByRole("button", { name: "Prendre ce parcours" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    const taken = state.commands[0].gestures as Array<{ points: Array<{ x: number; y: number }> }>;
+    expect(taken).toHaveLength(1);
+    expect(taken[0]!.points.map(({ x, y }) => [Math.round(x * SIZE.width), Math.round(y * SIZE.height)]).sort())
+      .toEqual([[250, 100], [250, 30]].sort());
   });
 });
 

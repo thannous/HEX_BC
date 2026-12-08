@@ -421,16 +421,18 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
    * The end of a take, sent at once or retried: what it wrote and what it found already measured leave the selection,
    * the page is read again (the totals with it), and the notice says what was added with its total and « Annuler » for
    * all the take wrote. A take that stopped early never reads as a success: how many were taken out of how many, why it
-   * stopped when known, and that the rest, still selected, is not measured. Said only on the page and poste it was for.
+   * stopped when known, and that the rest, still selected, is not measured. The view is the poste's on the whole plan:
+   * read again whenever the take wrote, wherever the estimator turned meanwhile (the plan's total, « Retenir »); what
+   * belongs to the page (the selection let go of, the notice, the announcement) only on the page the take was for.
    */
   const endTake = useCallback(async (record: Take, written: number, letGo: readonly PlanTracePoint[][], stoppedBy: string | null) => {
+    if (latest.current.identity !== identity) return;
     const here = () => latest.current.identity === identity && pageRef.current === record.page;
-    if (!here()) return;
-    followTool.letGo(letGo);
+    if (here()) followTool.letGo(letGo);
     const ids = record.adds.slice(0, written).map(({ id }) => id);
     const complete = written === record.adds.length;
     if (!ids.length) {
-      if (stoppedBy) setNotice((current) => current ?? { text: stoppedBy, tone: "danger" });
+      if (stoppedBy && here()) setNotice((current) => current ?? { text: stoppedBy, tone: "danger" });
       return;
     }
     const next = await read();
