@@ -9,6 +9,7 @@ import { PipeTraceHighlight, PipeTracePanel } from "@/components/takeoff/review/
 import { MetreDxfDownload } from "./MetreDxfDownload";
 import { MeasuredPlanTools } from "./MeasuredPlanTools";
 import { usePipeTrace } from "@/components/takeoff/review/usePipeTrace";
+import { usePlanPan } from "@/components/takeoff/usePlanPan";
 import { outlinePath, SurfaceDeductionHandles, SurfaceDeductionPaths } from "@/components/takeoff/review/SurfaceDeductionLayer";
 import { SurfaceDeductionPanel, SurfaceDeductionsReport, type MeasuredSurface } from "@/components/takeoff/review/SurfaceDeductionPanel";
 import { useSurfaceProposalTools } from "@/components/takeoff/review/useSurfaceProposalTools";
@@ -468,6 +469,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     userMovedAt.current = performance.now();
     if (pageId !== null) setViews((current) => withView(current, pageId, (view) => change(rebase(view))));
   }, [pageId, rebase, setViews]);
+  // The middle button pans whatever the mode (draw, point, trace, selection): a drag already past its slop, never a point.
+  const pan = usePlanPan((event) => { drag.current = { x: event.clientX - offset.x, y: event.clientY - offset.y, pointerId: event.pointerId, moved: true }; });
   const pageOffset = { x: origin.x + offset.x, y: origin.y + offset.y };
   const scale = fit * zoom;
   const plan = usePdfPage({ source: pdfSource, page: page?.source_page ?? null, scale, canvas, detailCanvas, frame, offset: pageOffset });
@@ -990,8 +993,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const planFrame = (
     <div ref={frame} data-workshop-frame={contextual || undefined} tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
       aria-label={tracing ? "Pointage de la conduite sur le plan" : capture ? "Pointage de la cote sur le plan" : undefined}
-      className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
-      onKeyDown={onPointKey} onPointerDownCapture={() => moving.current?.cancel()} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+      className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pan.panning ? "cursor-grabbing" : pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
+      {...pan.frame} onKeyDown={onPointKey} onPointerDownCapture={(event) => { moving.current?.cancel(); pan.frame.onPointerDownCapture(event); }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerLeave={releaseDrag} onPointerCancel={releaseDrag}
       onClick={(event) => {
         if (!drawMode) return;
