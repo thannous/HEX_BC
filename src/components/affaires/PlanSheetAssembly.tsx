@@ -9,8 +9,10 @@ import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
 import type { ImagePoint } from "@/lib/affaires/plan-revision-overlay";
 import { downloadBlob } from "@/lib/browser-download";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
+import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { openPlanPdf, inspectPlanPage } from "@/lib/takeoff/plan-pdf-client";
 import { assembleSheets, assemblyLength, type SheetJoin } from "@/lib/takeoff/sheet-assembly";
+import { SHEET_SCALE_INPUT_HINT, sheetScaleDenominator } from "@/lib/takeoff/sheet-scale-input";
 
 export type SourcePdf = { documentId: string; fileName: string };
 type Source = { id: string; page: number };
@@ -311,7 +313,7 @@ export function PlanSheetAssembly({
       setSheets(loaded);
       setJoins(loaded.slice(1).map(emptyJoin));
       setWhich(0);
-      setBase(loaded[0].denominator?.toString() ?? "");
+      setBase(formatDecimalInput(loaded[0].denominator));
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Lecture impossible.");
     } finally {
@@ -320,7 +322,10 @@ export function PlanSheetAssembly({
   }
   function fit() {
     try {
-      setAssembly(assembleSheets(sheets, joins, Number(base), Number(tolerance)));
+      // « 100 » or « 1/100 »: any other text is refused with what to type; left empty, assembleSheets asks for it.
+      const denominator = sheetScaleDenominator(base);
+      if (base.trim() && denominator === null) throw new Error("Échelle invalide : " + SHEET_SCALE_INPUT_HINT);
+      setAssembly(assembleSheets(sheets, joins, denominator ?? Number.NaN, Number(tolerance)));
       setMessage("");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Raccord impossible.");
@@ -421,9 +426,7 @@ export function PlanSheetAssembly({
             <label>
               Échelle de la première feuille · 1 /
               <Input
-                type="number"
-                min={0.01}
-                step="any"
+                inputMode="decimal"
                 value={base}
                 onChange={(e) => {
                   setBase(e.target.value);
