@@ -6,11 +6,18 @@ import {
   entryAgrees,
   handMeasureCommandPage,
   handMeasureNote,
+  handMeasureOf,
   handMeasureRetain,
+  handMeasureSummary,
   handScaleOffer,
+  handTraceProblem,
+  handTraceTap,
+  HAND_MEASURE_GESTURES,
   HAND_MEASURE_SENTENCES,
+  HAND_MEASURE_WORDS,
   handMeasuresOffered,
   isHandMeasureUnit,
+  offMeasureSentence,
   pageScaleFrozen,
   quantityInUnit,
   retainBlocked,
@@ -18,7 +25,8 @@ import {
   coveredByPlanPaths,
   samePlanPath,
 } from "@/lib/takeoff/plan-traces/hand-measures";
-import { PLAN_TRACE_EDIT_REFUSALS, planTraceCommandSchema, type PlanTraceCommand } from "@/lib/takeoff/plan-traces/api-contracts";
+import { PLAN_TRACE_EDIT_REFUSALS, planTraceCommandSchema, type PlanTraceCommand, type PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
+import { PLAN_TRACE_SHAPE_REFUSALS } from "@/lib/takeoff/plan-traces/geometry";
 import { PLAN_TRACE_SCALE_REFUSALS } from "@/lib/takeoff/plan-traces/scale";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
@@ -85,6 +93,16 @@ describe("what « retenir » writes", () => {
     expect(entryAgrees({ quantity: 18, unit: "m" }, 20.5, "m")).toBe(false);
     expect(entryAgrees({ quantity: 20.5, unit: "u" }, 20.5, "m")).toBe(false);
   });
+
+  it("gives a surface's total in m² to two decimals, and never lets metres agree with square metres", () => {
+    expect(quantityInUnit(36.204, "m²")).toBe(36.2);
+    expect(quantityInUnit(36.2, "M2")).toBe(36.2);
+    expect(entryAgrees({ quantity: 36.2, unit: "m2" }, 36.203, "m²")).toBe(true);
+    expect(entryAgrees({ quantity: 30, unit: "m²" }, 36.2, "m²")).toBe(false);
+    // The same figure in the other measure is another quantity.
+    expect(entryAgrees({ quantity: 36.2, unit: "m" }, 36.2, "m²")).toBe(false);
+    expect(entryAgrees({ quantity: 36.2, unit: "m²" }, 36.2, "m")).toBe(false);
+  });
 });
 
 describe("the scale a page offers its hand measures", () => {
@@ -97,18 +115,29 @@ describe("the scale a page offers its hand measures", () => {
   const hand = { from: { x: 100 / 1190, y: 0.8 }, to: { x: 300 / 1190, y: 0.8 }, length: (200 * MM_PER_POINT * 50) / 1000, unit: "m" as const };
 
   it("is unknown on a page the reader has not registered yet", () => {
-    expect(handScaleOffer({ registered: false, scale: null, hand: null, size })).toEqual({ kind: "unknown" });
+    expect(handScaleOffer({ registered: false, scale: null, hand: null, size, measure: "length" })).toEqual({ kind: "unknown" });
   });
 
   it("is the page's own when usable, with no hand scale to pose", () => {
-    expect(handScaleOffer({ registered: true, scale: verified, hand, size })).toEqual({ kind: "own", label: "page vérifiée · 1/50" });
+    expect(handScaleOffer({ registered: true, scale: verified, hand, size, measure: "length" })).toEqual({ kind: "own", label: "page vérifiée · 1/50" });
+    expect(handScaleOffer({ registered: true, scale: verified, hand, size, measure: "surface" })).toEqual({ kind: "own", label: "page vérifiée · 1/50" });
   });
 
   it("says why a scale is to be posed, then names the one posed by hand", () => {
-    expect(handScaleOffer({ registered: true, scale: null, hand: null, size }))
-      .toEqual({ kind: "none", reason: PLAN_TRACE_SCALE_REFUSALS.no_reading, canPose: true });
-    expect(handScaleOffer({ registered: true, scale: null, hand, size }))
-      .toEqual({ kind: "hand", label: "échelle posée à la main · 1/50", reason: PLAN_TRACE_SCALE_REFUSALS.no_reading });
+    for (const measure of ["length", "surface"] as const) {
+      expect(handScaleOffer({ registered: true, scale: null, hand: null, size, measure }))
+        .toEqual({ kind: "none", reason: PLAN_TRACE_SCALE_REFUSALS.no_reading, canPose: true });
+      expect(handScaleOffer({ registered: true, scale: null, hand, size, measure }))
+        .toEqual({ kind: "hand", label: "échelle posée à la main · 1/50", reason: PLAN_TRACE_SCALE_REFUSALS.no_reading });
+    }
+  });
+
+  it("is asked for the poste's measure: a title block's unchecked scale serves a surface, never a length", () => {
+    const format: VectorPageRecord["scale"] = { ...verified, status: "format" };
+    expect(handScaleOffer({ registered: true, scale: format, hand: null, size, measure: "surface" }))
+      .toEqual({ kind: "own", label: "échelle du cartouche · 1/50" });
+    expect(handScaleOffer({ registered: true, scale: format, hand: null, size, measure: "length" }))
+      .toEqual({ kind: "none", reason: PLAN_TRACE_SCALE_REFUSALS.format_only, canPose: true });
   });
 });
 
@@ -181,11 +210,130 @@ describe("coveredByPlanPaths", () => {
 });
 
 describe("the units a hand measure serves", () => {
-  it("are metric lengths only: a forfait written « Ft » is none, nor are feet and inches", () => {
-    for (const unit of ["m", "ML", "ml", "cm", "mm", "km", " M "]) expect(isHandMeasureUnit(unit)).toBe(true);
-    for (const unit of ["Ft", "FT", "ft", "in", "u", "m2", "ens", null, undefined]) expect(isHandMeasureUnit(unit)).toBe(false);
+  it("are the metric lengths, measured as lengths: a forfait written « Ft » is none, nor are feet and inches", () => {
+    for (const unit of ["m", "ML", "ml", "cm", "mm", "km", " M "]) {
+      expect(isHandMeasureUnit(unit)).toBe(true);
+      expect(handMeasureOf(unit)).toBe("length");
+    }
+    for (const unit of ["Ft", "FT", "ft", "in", "u", "ens", null, undefined]) expect(isHandMeasureUnit(unit)).toBe(false);
     expect(quantityInUnit(67.26, "Ft")).toBeNull();
     expect(quantityInUnit(67.26, "ML")).toBe(67.26);
+  });
+
+  it("and the square metre, measured as a surface, however it is written; no other surface unit", () => {
+    for (const unit of ["m2", "m²", "M2", " M² ", "m 2"]) {
+      expect(isHandMeasureUnit(unit)).toBe(true);
+      expect(handMeasureOf(unit)).toBe("surface");
+    }
+    for (const unit of ["cm2", "mm²", "ha", "km2", "ft2", "m3"]) {
+      expect(handMeasureOf(unit)).toBeNull();
+      expect(quantityInUnit(12, unit)).toBeNull();
+    }
+  });
+
+  it("give a length two gestures and a surface one: a printed run is never a surface", () => {
+    expect(HAND_MEASURE_GESTURES.length).toEqual(["trace", "follow"]);
+    expect(HAND_MEASURE_GESTURES.surface).toEqual(["trace"]);
+  });
+});
+
+describe("a tap on a stroke in progress", () => {
+  const tap = (measure: "length" | "surface", laid: number, toFirstPx: number, toLastPx: number, pointer: "mouse" | "pen" | "touch" = "mouse") =>
+    handTraceTap({ measure, laid, toFirstPx, toLastPx, pointer });
+
+  it("lays a point anywhere but on the stroke's ends", () => {
+    expect(tap("length", 0, 0, 0)).toBe("lay");
+    expect(tap("surface", 0, 0, 0)).toBe("lay");
+    expect(tap("length", 2, 200, 9)).toBe("lay");
+    expect(tap("surface", 3, 9, 200)).toBe("lay");
+  });
+
+  it("ends a length on its last point only: its first point is a place like any other", () => {
+    expect(tap("length", 2, 200, 8)).toBe("end");
+    expect(tap("length", 3, 0, 200)).toBe("lay");
+    // A double tap on the only point lays nothing and ends nothing.
+    expect(tap("length", 1, 3, 3)).toBe("nothing");
+  });
+
+  it("closes a surface on its first point or on its last, from three points; under three it says so", () => {
+    expect(tap("surface", 3, 8, 200)).toBe("end");
+    expect(tap("surface", 4, 200, 8)).toBe("end");
+    expect(tap("surface", 2, 5, 200)).toBe("short");
+    expect(tap("surface", 2, 200, 5)).toBe("short");
+    expect(tap("surface", 1, 2, 2)).toBe("short");
+  });
+
+  it("is wider under a finger than under a mouse or a pen", () => {
+    expect(tap("surface", 3, 20, 200, "touch")).toBe("end");
+    expect(tap("surface", 3, 20, 200, "pen")).toBe("lay");
+    expect(tap("surface", 3, 20, 200, "mouse")).toBe("lay");
+  });
+});
+
+describe("a stroke that is not saved as it stands", () => {
+  const at = (x: number, y: number) => ({ x: x / 1000, y: y / 500 });
+
+  it("is too short for its measure, in that measure's words", () => {
+    expect(handTraceProblem("length", [at(100, 100)])).toBe("Posez au moins deux points pour terminer le tracé.");
+    expect(handTraceProblem("surface", [at(100, 100), at(300, 100)])).toBe("Posez au moins trois points pour fermer la surface.");
+    expect(handTraceProblem("length", [at(100, 100), at(300, 100)])).toBeNull();
+    expect(handTraceProblem("surface", [at(100, 100), at(300, 100), at(300, 300)])).toBeNull();
+  });
+
+  it("is a shape the contract refuses, in the contract's own sentence", () => {
+    // A bow tie: the second edge crosses the closing one.
+    expect(handTraceProblem("surface", [at(100, 100), at(300, 300), at(300, 100), at(100, 300)]))
+      .toBe(PLAN_TRACE_SHAPE_REFUSALS.crossingSurface);
+    expect(handTraceProblem("surface", [at(100, 100), at(200, 100), at(300, 100)])).toBe(PLAN_TRACE_SHAPE_REFUSALS.flatSurface);
+    expect(handTraceProblem("length", [at(100, 100), at(100, 100)])).toBe(PLAN_TRACE_SHAPE_REFUSALS.emptyLength);
+  });
+});
+
+describe("what the tools say of a poste in m²", () => {
+  it("names its gesture and how it ends, and never speaks of a printed line, a run or a selection", () => {
+    const words = HAND_MEASURE_WORDS.surface;
+    expect(words.trace).toBe("Tracer une surface");
+    expect(words.tooFewPoints).toBe("Posez au moins trois points pour fermer la surface.");
+    for (const said of [words.trace, words.traceHelp, words.start, words.tooFewPoints, words.tracing.one, words.tracing.many, words.keys]) {
+      expect(said).not.toMatch(/longueur|trait|parcours|sélection|deux points/i);
+    }
+  });
+
+  it("leaves a length's words as they were", () => {
+    const words = HAND_MEASURE_WORDS.length;
+    expect(words.trace).toBe("Tracer une longueur");
+    expect(words.traceHelp).toBe("Touchez le plan pour poser chaque point ; touchez le dernier point, ou « Terminer », pour finir.");
+    expect(words.start).toBe("Touchez le plan point par point ; touchez le dernier point, ou « Terminer », pour finir.");
+    expect(words.keys).toBe("Flèches : déplacer le pointeur (Maj : 10 points) · Espace : poser un point ou sélectionner le trait · "
+      + "Entrée : terminer ou prendre la sélection · Tab : trait suivant · Ctrl ou ⌘ + Z : annuler le dernier point · "
+      + "Échap : annuler le tracé, puis quitter l’outil");
+  });
+});
+
+describe("what the panel reads of a poste on its plan", () => {
+  const item = "d0000000-0000-4000-8000-000000000001";
+  const other = "d0000000-0000-4000-8000-000000000002";
+  const sum = (measure: "length" | "surface", total: number) => ({ measure, total, counted: 1, leftOut: 0, provenances: ["page vérifiée · 1/50"],
+    mixed: false, note: null });
+  const view = { pages: [
+    { page: 1, traces: [{ itemId: item, kind: "surface" }, { itemId: item, kind: "length" }, { itemId: other, kind: "length" }] },
+    { page: 2, traces: [{ itemId: item, kind: "length" }] },
+    { page: 3, traces: [{ itemId: other, kind: "surface" }] },
+    { page: 4, traces: [{ itemId: item, kind: "surface" }] },
+  ], totals: [{ itemId: item, length: sum("length", 7), surface: sum("surface", 36.2) }] } as unknown as PlanTracesView;
+
+  it("takes the total of its measure, the pages that carry it, and counts apart the tracés of the other measure", () => {
+    expect(handMeasureSummary(view, item, "surface", 1)).toEqual({ total: sum("surface", 36.2), measuredPages: [1, 4],
+      otherPages: [{ page: 2, count: 1 }, { page: 4, count: 1 }], offMeasure: 2 });
+    expect(handMeasureSummary(view, item, "length", 2)).toEqual({ total: sum("length", 7), measuredPages: [1, 2],
+      otherPages: [{ page: 1, count: 2 }, { page: 4, count: 1 }], offMeasure: 2 });
+    expect(handMeasureSummary(null, item, "surface", 1)).toEqual({ total: null, measuredPages: [], otherPages: [], offMeasure: 0 });
+  });
+
+  it("says in one sentence what the total leaves out", () => {
+    expect(offMeasureSentence(1, "surface")).toBe("1 longueur tracée pour ce poste n’est pas comptée : son unité attend une surface.");
+    expect(offMeasureSentence(2, "surface")).toBe("2 longueurs tracées pour ce poste ne sont pas comptées : son unité attend une surface.");
+    expect(offMeasureSentence(1, "length")).toBe("1 surface tracée pour ce poste n’est pas comptée : son unité attend une longueur.");
   });
 });
 
@@ -238,13 +386,14 @@ describe("where the detail of a poste offers the hand measures", () => {
   const offered = { analysis: false, earlierReading: false, sentRevision: false, blocked: false, hidden: false, unit: "m",
     documentUnavailable: false, contentSha256: "c".repeat(64), planFileId: plan.planFileId };
 
-  it("on a metric length poste, on the exact copy a reading sealed", () => {
+  it("on a poste in a metric length or in m², on the exact copy a reading sealed", () => {
     expect(handMeasuresOffered(offered)).toBe(true);
+    expect(handMeasuresOffered({ ...offered, unit: "m²" })).toBe(true);
   });
 
   it("nowhere else", () => {
     for (const change of [{ analysis: true }, { earlierReading: true }, { sentRevision: true }, { blocked: true }, { hidden: true },
-      { unit: "u" }, { unit: "Ft" }, { unit: null }, { documentUnavailable: true }, { contentSha256: null }, { planFileId: null }]) {
+      { unit: "u" }, { unit: "Ft" }, { unit: "cm2" }, { unit: "ha" }, { unit: null }, { documentUnavailable: true }, { contentSha256: null }, { planFileId: null }]) {
       expect(handMeasuresOffered({ ...offered, ...change })).toBe(false);
     }
   });

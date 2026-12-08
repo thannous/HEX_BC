@@ -17,21 +17,31 @@ import {
 } from "@/lib/takeoff/plan-traces/api-contracts";
 import { createPlanTracesClient, type PlanTracesClient } from "@/lib/takeoff/plan-traces/client";
 import { PLAN_TRACE_LIMITS, type PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
-import { distanceToPlanTrace, fromPagePoint, halfwayAlong, screenToleranceInPoints, toPagePoint } from "@/lib/takeoff/plan-traces/geometry";
+import { distanceToPlanTrace, fromPagePoint, halfwayAlong, planTraceShapeProblem, screenToleranceInPoints, surfaceCentre,
+  toPagePoint } from "@/lib/takeoff/plan-traces/geometry";
 import {
-  HAND_MEASURE_LAST_POINT_PX,
   formatHandQuantity,
+  HAND_MEASURE_GESTURES,
+  HAND_MEASURE_MIN_POINTS,
   HAND_MEASURE_SENTENCES as SAY,
   HAND_MEASURE_TOLERANCE_PX,
+  HAND_MEASURE_UNIT,
+  HAND_MEASURE_WORDS,
   HAND_SCALE_TYPED_REFUSALS,
   handMeasureCommandPage,
+  handMeasureOf,
+  handMeasureSummary,
   handPickTolerancePx,
   handScaleOffer,
+  handTraceProblem,
+  handTraceTap,
   pageScaleFrozen,
   roundPlanTraceCommand,
   coveredByPlanPaths,
   SAME_PATH_TOLERANCE_PT,
   samePlanPath,
+  type HandGesture,
+  type HandMeasure,
   type HandMeasurePointer,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { handScaleDenominator } from "@/lib/takeoff/plan-traces/scale";
@@ -51,13 +61,16 @@ import { HandMeasuresRemoveDialog } from "./HandMeasuresRemoveDialog";
 import { useHandFollow } from "./useHandFollow";
 import { useHandStrokes } from "./useHandStrokes";
 
-export { useHandMeasures, HAND_MEASURES_PANEL_ID, HAND_MEASURES_PLAN_KEYS_HELP } from "./handMeasuresContext";
+export { useHandMeasures, HAND_MEASURES_PANEL_ID } from "./handMeasuresContext";
 export type { HandMeasurePrefill, HandMeasuresRetain, HandMeasuresTarget } from "./handMeasuresContext";
 
 /**
- * The hand measures of a length poste on its plan (the detail of a poste): one state for the layer over the plan, the
- * tools of the toolbar and the panel « Mesures à la main », fed by the tracés' reader and changed only by their command.
+ * The hand measures of a poste on its plan (the detail of a poste): one state for the layer over the plan, the tools of
+ * the toolbar and the panel « Mesures à la main », fed by the tracés' reader and changed only by their command.
  *
+ * - The poste's measure (lengths, or surfaces for a poste in m²) is read once from its unit (handMeasureOf): the kind of
+ *   the tracé laid, the gestures offered, the total read and the words said follow it. Each gesture has its own branch
+ *   of the pointing (`act`) and its own state: a stroke's points here, a run's selection in useHandFollow.
  * - The tracés of the copy are read once per poste and copy, and read again after each command applied.
  * - A stroke is kept until its command is applied. « stale »: the page is read again, the stroke kept, the member told.
  *   A refusal: its sentence, the stroke kept. A network failure: the stroke kept and « Réessayer » (or « Terminer »)
@@ -71,6 +84,9 @@ export type { HandMeasurePrefill, HandMeasuresRetain, HandMeasuresTarget } from 
 
 const newKey = () => crypto.randomUUID();
 
+/** A notice said of the stroke as it stood (too short, an outline that crosses itself) goes once the stroke changes. */
+const strokeChanged = (notice: HandNotice | null) => (notice?.stroke ? null : notice);
+
 /** Two point lists the database would store alike: the same coordinates, rounded as every command rounds them. */
 const samePoints = (left: readonly PlanTracePoint[], right: readonly PlanTracePoint[]) => left.length === right.length
   && left.every((point, index) => Math.abs(point.x - right[index]!.x) < 1e-9 && Math.abs(point.y - right[index]!.y) < 1e-9);
@@ -81,7 +97,7 @@ const inBatches = <T,>(items: readonly T[]) => Array.from({ length: Math.ceil(it
 
 type Failed = { command: PlanTraceCommand; after: After };
 type ScaleDraft = { page: number; from: PlanTracePoint | null; to: PlanTracePoint | null };
-type Saved = { id: string; page: number; points: PlanTracePoint[]; origin: "hand" | "drawing" };
+type Saved = { id: string; page: number; kind: HandMeasure; points: PlanTracePoint[]; origin: "hand" | "drawing" };
 /** Runs taken at once (« Prendre »): each laid as a tracé, in batches, on a page; how many were already measured. */
 type Take = { page: number; adds: Array<{ id: string; points: PlanTracePoint[] }>; skipped: number };
 /**
@@ -223,6 +239,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   }, [read, attempt]);
 
   const itemId = target?.itemId ?? "";
+  // The poste's measure, read here and nowhere else on the screen; a unit the hand measures do not serve mounts nothing
+  // (see the return).
+  const served = handMeasureOf(target?.unit);
+  const measure: HandMeasure = served ?? "length";
+  const gestures: readonly HandGesture[] = HAND_MEASURE_GESTURES[measure];
   const pageView = view?.pages.find((entry) => entry.page === page) ?? null;
   // A page without tracés has no state yet: its own scale comes with its first command (the reader gives registered pages).
   const pageScale = pageView?.scale ?? null;
@@ -235,25 +256,31 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const pointingBlocked = !shownFrame ? null : pageView && !sameCountPage(pageView.size, shownFrame.size) ? SAY.pageChanged
     : !pageView && !shownFrame.geometry ? SAY.noGeometry : null;
   const canEdit = status === "ready" && Boolean(view?.edit.allowed) && !frozen && !pointingBlocked && shownFrame !== null;
-  const scaleOffer = size && status === "ready" ? handScaleOffer({ registered: pageView !== null, scale: pageScale, hand, size }) : null;
+  const scaleOffer = size && status === "ready"
+    ? handScaleOffer({ registered: pageView !== null, scale: pageScale, hand, size, measure }) : null;
 
-  const valueOf = useCallback((points: readonly PlanTracePoint[]): PlanTraceValue | null => {
+  /** The value of points as a tracé of a kind: a length unless said (a printed run followed is always one). */
+  const valueOf = useCallback((points: readonly PlanTracePoint[], kind: HandMeasure = "length"): PlanTraceValue | null => {
     // Unknown, not refused, on a page the reader has not registered yet: its value comes with the first command.
-    if (!size || !pageView || points.length < 2) return null;
-    return planTraceValue({ kind: "length", points: [...points] }, { scale: pageScale, hand, size });
+    if (!size || !pageView || points.length < HAND_MEASURE_MIN_POINTS[kind]) return null;
+    const shape = { kind, points: [...points] };
+    // An outline that crosses itself or encloses nothing has no surface to read yet: no value, rather than « Sans échelle ».
+    if (kind === "surface" && planTraceShapeProblem(shape)) return null;
+    return planTraceValue(shape, { scale: pageScale, hand, size });
   }, [hand, pageScale, pageView, size]);
 
   const traces = useMemo<HandTraceShown[]>(() => {
     const own = (pageView?.traces ?? []).filter((trace) => trace.itemId === itemId);
-    const shown: HandTraceShown[] = own.map((trace) => ({ id: trace.id, shape: { kind: "length", points: trace.points },
+    const shown: HandTraceShown[] = own.map((trace) => ({ id: trace.id, shape: { kind: trace.kind, points: trace.points },
       value: trace.value, author: trace.createdBy === view?.viewerId ? null : view?.names[trace.createdBy] ?? uiText("Un autre membre"),
-      origin: trace.origin }));
+      origin: trace.origin, counted: trace.kind === measure }));
     for (const saved of justSaved) {
       if (saved.page !== page || own.some((trace) => trace.id === saved.id)) continue;
-      shown.push({ id: saved.id, shape: { kind: "length", points: saved.points }, value: valueOf(saved.points), origin: saved.origin });
+      shown.push({ id: saved.id, shape: { kind: saved.kind, points: saved.points }, value: valueOf(saved.points, saved.kind),
+        origin: saved.origin, counted: saved.kind === measure });
     }
     return shown;
-  }, [uiText, itemId, justSaved, page, pageView, valueOf, view]);
+  }, [uiText, itemId, justSaved, measure, page, pageView, valueOf, view]);
 
   /**
    * The poste's followed tracé of this page that a run would count again, if any (another poste's never counts): the
@@ -294,12 +321,14 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   }, [marks, page]);
   /** A tool asked: on a page whose own scale is known to be unusable, the scale is posed first, unless declined there. */
   const setTool = useCallback((next: HandTool | null) => {
+    // A gesture the poste's measure does not have (a printed run is no surface) is not turned on, wherever it is asked from.
+    if (next !== null && next !== "scale" && !gestures.includes(next)) return;
     const needsScale = (next === "trace" || next === "follow") && scaleOffer?.kind === "none" && scaleOffer.canPose && !scaleFrozen
       && declined !== `${identity}|${page}` && canEdit;
     setScaleFirst(needsScale ? next : null);
     applyTool(needsScale ? "scale" : next);
     if (needsScale) setAnnouncement(SAY.scaleFirst);
-  }, [applyTool, canEdit, declined, identity, page, scaleFrozen, scaleOffer]);
+  }, [applyTool, canEdit, declined, gestures, identity, page, scaleFrozen, scaleOffer]);
   const declineScale = useCallback(() => {
     const next = scaleFirst;
     setDeclined(`${identity}|${page}`);
@@ -314,7 +343,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   }, [marksPointing]);
   // No tool where the member may not draw, nor while the tracés are not read (a failed read): a tool never looks on and
   // does nothing.
-  if ((tool !== null || scaleFirst !== null) && (status !== "ready" || !canEdit)) {
+  const offered = (asked: HandTool | null) => asked === null || asked === "scale" || gestures.includes(asked);
+  if ((tool !== null || scaleFirst !== null) && (status !== "ready" || !canEdit || !offered(tool) || !offered(scaleFirst))) {
     setToolState(null);
     setScaleFirst(null);
   }
@@ -371,7 +401,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       reached.current.set(`${at}|${command.page.page}`, result.revision);
       setFailed(settled);
       const adds = command.gestures.flatMap((gesture) => (gesture.type === "add"
-        ? [{ id: gesture.id, page: command.page.page, points: gesture.points, origin: gesture.origin }] : []));
+        ? [{ id: gesture.id, page: command.page.page, kind: gesture.kind, points: gesture.points, origin: gesture.origin }] : []));
       if (adds.length) setJustSaved((current) => [...current, ...adds]);
       if (after.kind === "trace") {
         setDraft((current) => (current.page === command.page.page ? { ...current, points: [] } : current));
@@ -449,7 +479,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       .map((trace) => trace.value) ?? record.adds.slice(0, written).map(({ points }) => valueOf(points))
       .filter((value): value is PlanTraceValue => value !== null);
     const sum = values.length ? sumPlanTraceValues(values) : null;
-    const total = sum && !("refused" in sum) ? formatHandQuantity(sum.total, "m") : uiText("Sans échelle");
+    const total = sum && !("refused" in sum) ? formatHandQuantity(sum.total, HAND_MEASURE_UNIT.length) : uiText("Sans échelle");
     const skipped = record.skipped;
     // Facts joined by « · », each a message of its own.
     const text = complete ? [ids.length > 1 ? uiFill(uiText("{count} parcours ajoutés"), { count: ids.length }) : uiText("Parcours ajouté"), total,
@@ -496,13 +526,20 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       return;
     }
     const points = draft.page === page ? draft.points : [];
-    if (points.length < 2) {
-      setNotice({ text: SAY.tooFewPoints, tone: "warning" });
+    // Too short, or a shape the contract refuses (an outline that crosses itself): said here, the stroke kept as it is.
+    const problem = handTraceProblem(measure, points);
+    if (problem) {
+      setNotice({ text: problem, tone: "warning", stroke: true });
+      setAnnouncement(problem);
       return;
     }
     setFailed(null);
-    send([{ type: "add", id: newKey(), item_id: target.itemId, kind: "length", origin: "hand", points: [...points] }], { kind: "trace" });
-  }, [busy, draft, failed, page, run, send, target]);
+    send([{ type: "add", id: newKey(), item_id: target.itemId, kind: measure, origin: "hand", points: [...points] }], { kind: "trace" });
+  }, [busy, draft, failed, measure, page, run, send, target]);
+
+  /** How far apart two points of the page are on the screen, in CSS pixels. */
+  const pixelsBetween = useCallback((a: PlanTracePoint, b: PlanTracePoint) => (size && shownFrame
+    ? Math.hypot((a.x - b.x) * size.width, (a.y - b.y) * size.height) * shownFrame.scale : Infinity), [shownFrame, size]);
 
   const act = useCallback((given: PlanTracePoint | null, kind: HandMeasurePointer) => {
     if (!canEdit || !tool) return;
@@ -553,18 +590,23 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       }
       return;
     }
-    // A tap on the last point laid ends the stroke (two at least); on the only one, it lays nothing.
+    // A tap on the last point laid ends the stroke, as one on the first point of a surface's outline (handTraceTap); the
+    // keyboard's pointer only lays, Enter ends.
     const laid = draft.page === page ? draft.points : [];
-    const last = laid.at(-1);
-    const pixels = (a: PlanTracePoint, b: PlanTracePoint) => Math.hypot((a.x - b.x) * size.width, (a.y - b.y) * size.height) * shownFrame.scale;
-    if (given && last && pixels(point, last) <= HAND_MEASURE_LAST_POINT_PX[kind]) {
-      if (laid.length >= 2) finish();
-      return;
+    const does = given && laid.length ? handTraceTap({ measure, laid: laid.length, toFirstPx: pixelsBetween(point, laid[0]!),
+      toLastPx: pixelsBetween(point, laid.at(-1)!), pointer: kind }) : "lay";
+    if (does === "end") finish();
+    else if (does === "short") {
+      setNotice({ text: HAND_MEASURE_WORDS[measure].tooFewPoints, tone: "warning", stroke: true });
+      setAnnouncement(HAND_MEASURE_WORDS[measure].tooFewPoints);
     }
+    if (does !== "lay") return;
     setFailed(null);
+    setNotice(strokeChanged);
     setDraft((current) => ({ page, points: [...(current.page === page ? current.points : []), at] }));
     setAnnouncement(uiText("Point posé."));
-  }, [uiText, busy, canEdit, draft, finish, followTool, page, pageStrokes, panel, pointer, scaleDraft, shownFrame, size, snapped, take, tool]);
+  }, [uiText, busy, canEdit, draft, finish, followTool, measure, page, pageStrokes, panel, pixelsBetween, pointer, scaleDraft, shownFrame, size,
+    snapped, take, tool]);
 
   // The tap made while the strokes were read, once they are: taken, or answered by their refusal; dropped with its tool.
   useEffect(() => {
@@ -596,6 +638,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       return;
     }
     setFailed(null);
+    setNotice(strokeChanged);
     setDraft((current) => ({ page, points: current.page === page ? current.points.slice(0, -1) : [] }));
     setAnnouncement(uiText("Dernier point annulé."));
   }, [uiText, busy, page, sayBusy, tool]);
@@ -608,6 +651,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setDraft({ page, points: [] });
     setScaleDraft({ page, from: null, to: null });
     setFailed(null);
+    setNotice(strokeChanged);
     followTool.clear();
     setAnnouncement(uiText("Tracé annulé."));
   }, [uiText, busy, followTool, page, sayBusy]);
@@ -632,8 +676,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setSelectedId((current) => (current === id ? null : current));
     const said = trace?.value && !("refused" in trace.value) ? uiFill(uiText("Tracé retiré · {value}"), { value: formatPlanTraceValue(trace.value) })
       : uiText("Tracé retiré.");
-    send([{ type: "remove", id }], { kind: "remove", restore: trace && trace.shape.kind === "length"
-      ? { origin: trace.origin, points: [...trace.shape.points] } : null, said });
+    send([{ type: "remove", id }], { kind: "remove", restore: trace && (trace.shape.kind === "length" || trace.shape.kind === "surface")
+      ? { kind: trace.shape.kind, origin: trace.origin, points: [...trace.shape.points] } : null, said });
   }, [uiText, busy, canEdit, sayBusy, send, traces]);
 
   /** « Annuler » the runs just added (removed in commands of 50), or « Rétablir » the tracé just removed. */
@@ -642,7 +686,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     if (!current || !target || busy) return;
     setNotice(null);
     if (current.restore) {
-      send([{ type: "add", id: newKey(), item_id: target.itemId, kind: "length", origin: current.restore.origin,
+      send([{ type: "add", id: newKey(), item_id: target.itemId, kind: current.restore.kind, origin: current.restore.origin,
         points: current.restore.points }], { kind: "restore" });
       return;
     }
@@ -697,13 +741,19 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const select = useCallback((id: string | null) => {
     setSelectedId(id);
     const trace = id ? traces.find((entry) => entry.id === id) : null;
-    if (trace && trace.shape.kind === "length" && size) shownFrame?.centre(halfwayAlong(trace.shape.points, size).point);
+    // The plan centres on where the tracé's value sits: halfway along a length, at a surface's centre of area.
+    if (trace && trace.shape.kind === "surface") shownFrame?.centre(surfaceCentre(trace.shape.points));
+    else if (trace && trace.shape.kind === "length" && size) shownFrame?.centre(halfwayAlong(trace.shape.points, size).point);
   }, [shownFrame, size, traces]);
 
   const draftPoints = draft.page === page ? draft.points : [];
   const tipCaught = (tool === "trace" || tool === "scale") && hovered ? catchAt(hovered) : null;
-  const tip = tool === "trace" && hovered && draftPoints.length ? [...draftPoints, tipCaught?.point ?? hovered] : draftPoints;
-  const draftValue = valueOf(tip);
+  // The tip over the first or the last point of an outline, where a tap would close it and lay nothing (a mouse rests
+  // there after each click, a pen where it lifted): the outline reads as it would be saved, not with that point twice.
+  const tipCloses = measure === "surface" && hovered !== null && draftPoints.length > 0 && handTraceTap({ measure, laid: draftPoints.length,
+    toFirstPx: pixelsBetween(hovered, draftPoints[0]!), toLastPx: pixelsBetween(hovered, draftPoints.at(-1)!), pointer: "mouse" }) !== "lay";
+  const tip = tool === "trace" && hovered && draftPoints.length && !tipCloses ? [...draftPoints, tipCaught?.point ?? hovered] : draftPoints;
+  const draftValue = valueOf(tip, measure);
   const followShown = followTool.shown;
   const preview = useMemo(() => {
     if (tool !== "follow" || !hovered || followShown || !index || !shownFrame) return null;
@@ -728,15 +778,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     points: Math.max(0, PLAN_TRACE_LIMITS.pagePoints - pageView.traces.reduce((sum, trace) => sum + trace.points.length, 0)),
   } : null), [pageView]);
 
-  const otherPages = useMemo(() => (view?.pages ?? []).flatMap((entry) => {
-    const count = entry.traces.filter((trace) => trace.itemId === itemId).length;
-    return entry.page !== page && count ? [{ page: entry.page, count }] : [];
-  }), [itemId, page, view]);
-  const total = view?.totals.find((entry) => entry.itemId === itemId)?.length ?? null;
+  const summary = useMemo(() => handMeasureSummary(view, itemId, measure, page), [itemId, measure, page, view]);
 
-  if (!target) return <>{children}</>;
+  if (!target || !served) return <>{children}</>;
   const value: HandMeasuresContextValue = {
-    status, itemId, unit: target.unit, page, view, pageView, traces, frame: shownFrame, setFrame, canEdit, readOnly, frozen, pointingBlocked,
+    status, itemId, unit: target.unit, measure, gestures, page, view, pageView, traces, frame: shownFrame, setFrame, canEdit, readOnly, frozen, pointingBlocked,
     tool, setTool, draft: tip, laid: draftPoints.length, draftValue, preview, caught: tipCaught, pointer, movePointer: setPointer, act,
     // A hover that arrives once the tool is off (a frame requested before) is dropped.
     hover: (point) => setHovered(toolRef.current ? point : null), finish, undoVertex, escape,
@@ -757,7 +803,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       back: followTool.back, clear: followTool.clear,
     },
     scaleFirst, declineScale,
-    total, otherPages, showPage, selectedId, select, remove, askRemove: setRemoving, undoNotice, notice,
+    ...summary, showPage, selectedId, select, remove, askRemove: setRemoving, undoNotice, notice,
     dismissNotice: () => setNotice(null), retry,
     inform: (text) => { setNotice({ text, tone: "neutral" }); setAnnouncement(text); },
     readAgain: () => { setStatus((current) => (current === "error" ? "loading" : current)); setAttempt((count) => count + 1); },

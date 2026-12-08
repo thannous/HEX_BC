@@ -2,8 +2,9 @@
 
 Le métré automatique peut laisser un poste sans quantité (« Incertain », « Non
 trouvé »). Le chiffreur mesure alors lui-même, sur la copie exacte du plan que la
-lecture a scellée, ce qui manque. Cette première livraison sert les postes dont
-l'unité attendue est une longueur métrique (m, ml, cm, mm ou km). Un poste en
+lecture a scellée, ce qui manque. L'outil sert les postes dont l'unité attendue
+est une longueur métrique (m, ml, cm, mm ou km), mesurés en longueurs, et les
+postes en m², mesurés en surfaces (« Un poste en m² », plus bas). Un poste en
 « Ft » est un forfait, pas des pieds : il n'a pas l'outil. Les pièces se comptent
 déjà par les repères (« Ajouter un repère »).
 
@@ -52,6 +53,32 @@ Les gestes :
 Un tracé enregistré se choisit d'une tape sur le plan (outil éteint) : sa valeur
 et « Retirer » s'affichent à côté. Retirer un tracé demande confirmation ; le
 message qui suit offre « Rétablir ».
+
+## Un poste en m²
+
+Mêmes règles, avec ces différences :
+
+- **Tracer une surface** (touche L) tient la place de « Tracer une longueur » :
+  chaque tape pose un point du contour. Une tape sur le premier point ou sur le
+  dernier, « Terminer » ou Entrée ferme le contour et l'enregistre, à partir de
+  trois points. La valeur en m² suit la pointe dès qu'il y a une surface à lire.
+- Un contour qui se croise ou sans aire n'est pas envoyé : l'écran dit la phrase
+  du contrat et garde le tracé en cours, pour reprendre le dernier point.
+- « Suivre un trait du plan » n'est pas offert : un parcours n'est pas une surface.
+- Une surface enregistrée se choisit d'une tape dedans ou sur son bord. Tant qu'un
+  autre outil du plan prend les tapes (un repère à poser, un symbole à encadrer),
+  seul son bord la choisit.
+- Le total et « Retenir » se lisent en m². Une saisie en mètres ne correspond
+  jamais à un total en m², à chiffre égal.
+- L'échelle du cartouche qu'aucune cote ne contrôle vaut pour une surface, pas
+  pour une longueur (règle du métré vectoriel) : une même page peut demander
+  « Poser l'échelle » à un poste en m et pas à un poste en m².
+
+L'unité d'un poste peut changer en revue, et la route des tracés accepte les deux
+sortes pour tout poste. Un tracé qui n'est pas de la mesure actuelle du poste
+reste sur le plan et dans la liste avec sa valeur, marqué « hors total » ; il se
+retire, n'entre pas dans le total, ne bloque pas « Retenir », et le total dit
+combien il en laisse de côté.
 
 ## Souris, stylet et doigt
 
@@ -147,7 +174,11 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
 
 ## Limites connues
 
-- Pas encore d'outil de surface.
+- Surfaces : m² seulement (ni cm², mm², ha, km², ft²). Pas de remplissage d'une
+  zone d'un clic, pas de déduction (trémie). Deux surfaces qui se recouvrent sont
+  comptées deux fois.
+- Un repère posé à l'intérieur d'une surface tracée ne se choisit plus d'une tape
+  sur le plan : il se choisit dans « Repères du poste ».
 - Pas encore de complément à un poste déjà mesuré sur le plan.
 - Deux tuyaux parallèles d'un même stylo, dessinés d'un trait chacun, peuvent se
   lire comme les deux bords d'un seul : « Prendre le bord » ou le tracé à la main

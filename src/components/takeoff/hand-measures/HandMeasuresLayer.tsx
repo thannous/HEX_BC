@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent } from "react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { PlanTracesLayer, type PlanTraceDraft } from "@/components/plan-traces/PlanTracesLayer";
@@ -11,11 +12,12 @@ import { nudgeCountPoint, visibleCountRegion } from "@/lib/takeoff/count-marks-v
 import { PLAN_POINTER_SLOP, type PlanPointerIntent } from "@/lib/takeoff/plan-pointer-arbitration";
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
-import { halfwayAlong } from "@/lib/takeoff/plan-traces/geometry";
+import { areaInSquarePoints, halfwayAlong, surfaceCentre } from "@/lib/takeoff/plan-traces/geometry";
+import { HAND_MEASURE_WORDS } from "@/lib/takeoff/plan-traces/hand-measures";
 import { formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { cn } from "@/lib/utils";
 
-import { HAND_MEASURES_PLAN_KEYS_HELP, useHandMeasures } from "./handMeasuresContext";
+import { useHandMeasures } from "./handMeasuresContext";
 import { useTraceOrigins } from "./HandMeasuresRemoveDialog";
 
 /**
@@ -23,8 +25,10 @@ import { useTraceOrigins } from "./HandMeasuresRemoveDialog";
  * arbitration of pointers (usePlanPointers, tool « point »): a pen presses, slides to aim and lays the point where it
  * lifts, its hover previewing; a mouse clicks to lay, moves to preview, drags to pan; a finger taps to lay until a pen
  * has been seen, then only navigates; a palm beside the pen does nothing (the plan's frame ignores it). The frame keeps
- * the pan and the pinch. Without a tool on, the layer takes no pointer but on the poste's tracés: a tap on one selects
- * it, « Retirer » at hand. With the focus on the surface, the arrows move a pointer, Space acts at it, Enter ends or
+ * the pan and the pinch. Without a tool on, the layer takes no pointer but on the poste's tracés: a tap on a line, on a
+ * surface's edge or inside it selects it, « Retirer » at hand; a press that slid (the plan moved under it) selects
+ * nothing. `quiet`: another tool of the plan takes its presses (a mark placed, a symbol framed or matched), so the inside
+ * of a surface, which may cover a whole room, lets them through; its edge still selects it, as a line does. With the focus on the surface, the arrows move a pointer, Space acts at it, Enter ends or
  * takes, Tab steps to the next run, Ctrl/⌘ + Z or Backspace takes the last point back, Escape cancels, then leaves.
  */
 
@@ -49,7 +53,7 @@ function CaughtMarker({ kind, x, y }: { kind: DrawnSnapKind; x: number; y: numbe
 const polylineOf = (points: readonly PlanTracePoint[], width: number, height: number) =>
   points.map((point) => `${point.x * width},${point.y * height}`).join(" ");
 
-export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
+export function HandMeasuresLayer({ frame, quiet = false }: { frame: ItemDetailPageFrame; quiet?: boolean }) {
   const hand = useHandMeasures();
   const { text: uiText } = useUiLanguage();
   const origins = useTraceOrigins();
@@ -130,6 +134,8 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   /** Where a finger pressed, to tell a tap from a pan; and whether the finger's rule was said already. */
   const fingerDown = useRef<{ id: number; x: number; y: number } | null>(null);
   const fingerSaid = useRef(false);
+  /** Where a tracé was pressed, to tell the tap that selects it from a press that moved the plan. */
+  const targetDown = useRef<{ x: number; y: number; slop: number } | null>(null);
 
   if (!hand || hand.status !== "ready") return null;
 
@@ -206,16 +212,36 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
 
   const { scaleDraft, follow } = hand;
   const dimension = scaleDraft.from ? [scaleDraft.from, ...(scaleDraft.to ? [scaleDraft.to] : [])] : [];
+  const words = HAND_MEASURE_WORDS[hand.measure];
   const draft: PlanTraceDraft | null = tool === "follow" ? (hand.preview ? { kind: "length", ...hand.preview } : null)
     : dimension.length ? { kind: "length", points: dimension, value: null }
-      : hand.draft.length ? { kind: "length", points: hand.draft, value: hand.draftValue } : null;
-  const label = uiFill(tool === "trace" ? (hand.laid > 1 ? uiText("Tracé d’une longueur, page {page} : {count} points posés")
-    : uiText("Tracé d’une longueur, page {page} : {count} point posé"))
+      : hand.draft.length ? { kind: hand.measure, points: hand.draft, value: hand.draftValue } : null;
+  const label = uiFill(tool === "trace" ? uiText(hand.laid > 1 ? words.tracing.many : words.tracing.one)
     : tool === "follow" ? uiText("Suivre un trait du plan, page {page}") : uiText("Pose de l’échelle, page {page}"), { page: frame.page, count: hand.laid });
   const selected = !tool && hand.selectedId ? hand.traces.find((trace) => trace.id === hand.selectedId) ?? null : null;
-  const selectedAt = selected && selected.shape.kind === "length" ? halfwayAlong(selected.shape.points, frame.size).point : null;
+  // Where the tracé's value sits: halfway along a length, at a surface's centre of area.
+  const selectedAt = !selected ? null : selected.shape.kind === "surface" ? surfaceCentre(selected.shape.points)
+    : selected.shape.kind === "length" ? halfwayAlong(selected.shape.points, frame.size).point : null;
   const hitWidth = coarse() ? 28 : 14;
   const caught = hand.caught;
+  // The targets of a tap, in the order drawn (PlanTracesLayer): surfaces under lines, a larger surface under a smaller
+  // one, so a run drawn in a room and a room traced inside another stay reachable.
+  const area = (trace: (typeof hand.traces)[number]) => (trace.shape.kind === "surface" ? areaInSquarePoints(trace.shape.points, frame.size) : -1);
+  const targets = tool ? [] : hand.traces.filter((trace) => trace.shape.kind === "length" || trace.shape.kind === "surface")
+    .map((trace, order) => ({ trace, order, area: area(trace) })).sort((left, right) => right.area - left.area || left.order - right.order);
+  const target = (id: string) => ({
+    "data-testid": "mesures-main-cible", "data-trace": id, className: "cursor-pointer", stroke: "transparent", strokeWidth: hitWidth,
+    onPointerDown: (event: ReactPointerEvent) => {
+      targetDown.current = { x: event.clientX, y: event.clientY, slop: PLAN_POINTER_SLOP[event.pointerType === "touch" ? "touch" : "mouse"] };
+    },
+    onClick: (event: ReactMouseEvent) => {
+      const down = targetDown.current;
+      targetDown.current = null;
+      if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) >= down.slop) return;
+      event.stopPropagation();
+      hand.select(id === hand.selectedId ? null : id);
+    },
+  });
 
   return (
     <div ref={setRootElement} className="pointer-events-none absolute left-0 top-0" style={{ width, height }} data-testid="mesures-main-calque"
@@ -230,13 +256,15 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
             stroke="var(--trace-measure)" strokeWidth={2.5} strokeDasharray="7 6" strokeLinecap="butt" strokeLinejoin="round"
             strokeOpacity={0.9} />
         ))}
-        {/* The poste's tracés take a tap where no tool is on: a wide invisible line, a finger's width on a touch screen. */}
-        {!tool ? hand.traces.map((trace) => (trace.shape.kind === "length" ? (
-          <polyline key={trace.id} data-testid="mesures-main-cible" data-trace={trace.id} className="cursor-pointer"
-            points={polylineOf(trace.shape.points, width, height)} fill="none" stroke="transparent" strokeWidth={hitWidth}
-            strokeLinecap="round" pointerEvents="stroke"
-            onClick={(event) => { event.stopPropagation(); hand.select(trace.id === hand.selectedId ? null : trace.id); }} />
-        ) : null)) : null}
+        {/* The poste's tracés take a tap where no tool is on: a wide invisible line, a finger's width on a touch screen; a
+            surface, its inside too. */}
+        {targets.map(({ trace }) => (trace.shape.kind === "surface" ? (
+          <polygon key={trace.id} {...target(trace.id)} points={polylineOf(trace.shape.points, width, height)} fill="transparent"
+            strokeLinejoin="round" pointerEvents={quiet ? "stroke" : "all"} />
+        ) : trace.shape.kind === "length" ? (
+          <polyline key={trace.id} {...target(trace.id)} points={polylineOf(trace.shape.points, width, height)} fill="none"
+            strokeLinecap="round" pointerEvents="stroke" />
+        ) : null))}
         {caught ? (
           <g data-testid="mesures-main-accroche" data-kind={caught.kind}>
             <CaughtMarker kind={caught.kind} x={caught.point.x * width} y={caught.point.y * height} />
@@ -260,7 +288,7 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
           className={cn("pointer-events-auto absolute inset-0 cursor-crosshair focus-visible:outline-2 focus-visible:outline-offset-2",
             "focus-visible:outline-ring")}
           onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerMove={onPointerMove} onPointerLeave={() => hand.hover(null)} onKeyDown={onKeyDown}>
-          <p id={helpId} className="sr-only">{HAND_MEASURES_PLAN_KEYS_HELP}</p>
+          <p id={helpId} className="sr-only">{uiText(words.keys)}</p>
           {hand.pointer ? (
             <span data-testid="mesures-main-reticule" aria-hidden="true"
               className="pointer-events-none absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary"

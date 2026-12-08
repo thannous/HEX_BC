@@ -9,8 +9,9 @@ import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope"
 import { CountMarksToolbarTools, CountMarksWindowButton } from "@/components/takeoff/count-marks/CountMarksTools";
 import { CountSymbolSearchTools, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
+import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton } from "@/components/takeoff/hand-measures/HandMeasuresTools";
-import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPageFrame, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { Breadcrumbs, type BreadcrumbItem } from "@/components/layout/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -228,6 +229,15 @@ function usePlanTools(plan: ItemDetailPlan) {
       if (matching) plan.symbolTool.toggle();
     },
   };
+}
+
+/**
+ * The hand measures' layer of the detail's plan. While another tool of the plan takes its presses (a mark placed or
+ * moved, a symbol framed or matched), the inside of a traced surface lets them through: it may cover the whole room the
+ * tool is used in.
+ */
+export function ItemDetailHandLayer({ plan, frame }: { plan: ItemDetailPlan; frame: ItemDetailPageFrame }) {
+  return <HandMeasuresLayer frame={frame} quiet={usePlanTools(plan).armed} />;
 }
 
 // The keys that move or lead somewhere: a button, a bar, a list, a grid keep theirs; they act from the page or the plan.
