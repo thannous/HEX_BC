@@ -10,7 +10,8 @@ import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
 import type { DrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
 import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
-import type { HandGesture, HandMeasure, HandMeasurePointer, HandScaleOffer, HandStrokesRefusal } from "@/lib/takeoff/plan-traces/hand-measures";
+import type { HandFillTaken, HandGesture, HandMeasure, HandMeasurePointer, HandScaleOffer, HandStrokesRefusal }
+  from "@/lib/takeoff/plan-traces/hand-measures";
 
 import type { FollowShown } from "./useHandFollow";
 import type { PlanTraceSum, PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
@@ -149,13 +150,13 @@ export type HandMeasuresContextValue = {
   };
   /**
    * « Remplir une zone » (a poste in m²): the zone found round the last tap, shown before it is saved, with its value;
-   * `taken` when the poste already has that very zone on this page (never saved twice); `refusal`, why the tool is not
-   * offered on this page (its strokes cannot be read), or null.
+   * `taken`, why the poste already measures it on this page (handFillTaken: never saved twice), or null; `refusal`, why
+   * the tool is not offered on this page (its strokes cannot be read), or null.
    */
   fill: {
     shown: FillShown | null;
     value: PlanTraceValue | null;
-    taken: boolean;
+    taken: HandFillTaken | null;
     refusal: string | null;
     confirm: () => void;
     clear: () => void;

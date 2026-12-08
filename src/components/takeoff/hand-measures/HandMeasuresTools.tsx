@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { bareKeyMayDecide, WorkspaceRailWindow, WorkspaceToolbarSeparator, WorkspaceToolButton, WorkspaceToolSet } from "@/components/workspace";
 import { isItemDetailFieldTarget } from "@/lib/takeoff/item-detail-keys";
-import { HAND_MEASURE_MIN_POINTS, HAND_MEASURE_SENTENCES as SAY, HAND_MEASURE_WORDS, type HandGesture,
+import { HAND_FILL_TAKEN_SENTENCES, HAND_MEASURE_MIN_POINTS, HAND_MEASURE_SENTENCES as SAY, HAND_MEASURE_WORDS, type HandGesture,
   type HandMeasure } from "@/lib/takeoff/plan-traces/hand-measures";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
 import { formatPlanTraceValue, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
@@ -148,7 +148,8 @@ function instruction(hand: HandMeasuresContextValue, uiText: Translate, caughtWo
     if (strokes.status === "refused") return uiText(hand.fill.refusal ?? SAY.fillStrokesFailed);
     if (!hand.fill.shown) return uiText(SAY.fillHelp);
     // A page without a tracé yet has no scale read: its value comes with the zone's own command.
-    return facts(uiText(SAY.fillFound), valueWords(hand.fill.value, uiText) ?? uiText(SAY.fillValueLater), hand.fill.taken && uiText(SAY.fillTaken));
+    return facts(uiText(SAY.fillFound), valueWords(hand.fill.value, uiText) ?? uiText(SAY.fillValueLater),
+      hand.fill.taken && uiText(HAND_FILL_TAKEN_SENTENCES[hand.fill.taken]));
   }
   if (tool === "trace") {
     const caught = hand.caught ? caughtWords(hand.caught.kind) : null;
@@ -248,7 +249,7 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
         <>
           {/* The zone is checked by eye before it is kept: a room open by a door leaks into the next closed zone. */}
           <p className="px-1 text-xs text-pretty text-warning" data-testid="mesures-main-zone-verifier">{uiText(SAY.fillCheck)}</p>
-          <Button size="sm" className={touch} disabled={busy || hand.fill.taken} onClick={hand.fill.confirm}>Enregistrer la zone</Button>
+          <Button size="sm" className={touch} disabled={busy || hand.fill.taken !== null} onClick={hand.fill.confirm}>Enregistrer la zone</Button>
           <Button size="sm" variant="ghost" className={touch} disabled={busy} onClick={hand.fill.clear}>Annuler</Button>
         </>
       ) : null}

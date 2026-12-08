@@ -611,7 +611,52 @@ describe("filling a zone", () => {
     expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled();
     fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });
     expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("Cette zone est déjà mesurée pour ce poste.");
+    expect(announced()).toHaveTextContent(SAY.fillTaken);
+    expect(card()).not.toHaveTextContent("Ce point est dans une surface");
     expect(state.commands).toEqual([]);
+  });
+
+  it("does not save a zone tapped inside a room the poste has traced by hand: shown, said, « Enregistrer la zone » and Enter do nothing", async () => {
+    // The room traced by hand a few points inside its walls: another outline than the zone the drawing closes.
+    const traced = trace(1, [at(505, 105), at(695, 105), at(695, 195), at(505, 195)], { kind: "surface", origin: "hand" });
+    const { state, client } = double({ pages: [page({ traces: [traced] })] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    tap(600, 150);
+    // The zone found is shown, for the member to see what would have been taken, in the blocked state of a zone measured.
+    expect(zone()).toHaveAttribute("points", "500,100 700,100 700,200 500,200");
+    expect(card()).toHaveTextContent("Zone détectée · 6,22 m² · Ce point est dans une surface déjà mesurée pour ce poste.");
+    expect(card()).not.toHaveTextContent(SAY.fillTaken);
+    expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled();
+    fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });
+    expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("Ce point est dans une surface déjà mesurée pour ce poste.");
+    expect(announced()).toHaveTextContent("Ce point est dans une surface déjà mesurée pour ce poste.");
+    // Let go as any zone shown: « Annuler », then Escape; « Tracer une surface » takes it away too.
+    fireEvent.click(within(card()).getByRole("button", { name: "Annuler" }));
+    expect(zone()).not.toBeInTheDocument();
+    tap(600, 150);
+    fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Escape" });
+    expect(zone()).not.toBeInTheDocument();
+    tap(600, 150);
+    fireEvent.click(toolbar().getByRole("button", { name: "Tracer une surface" }));
+    expect(zone()).not.toBeInTheDocument();
+    await act(async () => {});
+    expect(state.commands).toEqual([]);
+  });
+
+  it("saves a zone tapped in a room the poste has not measured: its surface elsewhere, another poste's here, hold nothing", async () => {
+    const elsewhere = trace(1, [at(100, 300), at(300, 300), at(300, 400), at(100, 400)], { kind: "surface", origin: "hand" });
+    const another = trace(2, [at(505, 105), at(695, 105), at(695, 195), at(505, 195)],
+      { kind: "surface", origin: "hand", itemId: "e0000000-0000-4000-8000-000000000099" });
+    const { state, client } = double({ pages: [page({ traces: [elsewhere, another] })] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    tap(600, 150);
+    expect(card()).toHaveTextContent("Zone détectée · 6,22 m²");
+    expect(card()).not.toHaveTextContent("déjà mesurée");
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(state.commands[0]!.gestures[0]).toMatchObject({ kind: "surface", origin: "drawing", points: ROOM });
   });
 
   it("shows a zone leaked through an open door as found, for the member to let go: « Annuler », then Escape, then the tool left", async () => {

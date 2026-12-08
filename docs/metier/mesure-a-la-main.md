@@ -103,7 +103,9 @@ les traits vectoriels de la page dessinent autour du point touché.
 - Quand le dessin ne ferme aucune zone autour du clic, la carte donne la phrase du
   moteur et propose « Tracer une surface ».
 - La même zone, déjà enregistrée pour ce poste sur la page, ne l'est pas deux
-  fois : « Cette zone est déjà mesurée pour ce poste. »
+  fois : « Cette zone est déjà mesurée pour ce poste. » Un clic dans une surface
+  du poste, tracée à la main ou remplie, montre la zone sans l'enregistrer :
+  « Ce point est dans une surface déjà mesurée pour ce poste. »
 - Sur une page dont les traits ne se lisent pas (trop chargée, sans trait),
   l'outil est grisé, la raison dans son infobulle, « Mesurer à la main » et
   « Obtenir la quantité » ; par Z, la carte la dit et propose « Tracer une
@@ -215,8 +217,8 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
   entre murs de plus d'un demi-point de papier plus la demi-épaisseur du trait
   n'est pas comblé ; hachures et cotes en travers d'une pièce la coupent ; l'arc d'une
   porte ferme la pièce à cet arc ; aucun filtre de calque ni de style. « Déjà
-  mesurée » ne reconnaît qu'une zone dont chaque sommet est à un demi-point d'une
-  surface du poste, pas un contour tracé à main levée.
+  mesurée » ne voit ni une zone qui chevauche une surface du poste sans que le
+  clic y tombe, ni une petite surface du poste dans une pièce cliquée à côté.
 - Un repère ou un symbole posé sur le bord d'une surface, ou sous l'étiquette de
   sa valeur, est couvert par elle, comme sous le trait d'une longueur.
 - Pas encore de complément à un poste déjà mesuré sur le plan.

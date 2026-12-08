@@ -2,9 +2,10 @@ import { countPageGeometry } from "@/lib/takeoff/count-marks-view";
 import { entryPlans } from "@/lib/takeoff/item-entry-choice";
 import type { PlanTraceCommand, PlanTraceCommandPage, PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
 import type { ItemTableLine } from "@/lib/takeoff/item-table";
-import type { PlanTraceHandScale, PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
+import type { PlanTraceHandScale, PlanTracePoint, PlanTraceShape } from "@/lib/takeoff/plan-traces/contracts";
 import { DRAWN_STROKES_REFUSALS } from "@/lib/takeoff/plan-traces/drawn-strokes";
-import { distanceToPlanTrace, lengthInPoints, planTraceShapeProblem, toPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
+import { areaInSquarePoints, distanceToPlanTrace, lengthInPoints, planTraceShapeProblem, toPagePoint, type PlanPageSize }
+  from "@/lib/takeoff/plan-traces/geometry";
 import { PLAN_TRACE_SCALE_REFUSALS, planTraceScale, planTraceScaleLabel } from "@/lib/takeoff/plan-traces/scale";
 import { toUnitToken } from "@/lib/takeoff/units";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
@@ -84,6 +85,7 @@ export const HAND_MEASURE_SENTENCES = {
   fillFound: "Zone détectée",
   fillCheck: "Vérifiez le contour sur le plan : une porte ouverte ou un mur manquant fait déborder la zone dans la pièce voisine.",
   fillTaken: "Cette zone est déjà mesurée pour ce poste.",
+  fillInside: "Ce point est dans une surface déjà mesurée pour ce poste.",
   fillValueLater: "surface lue à l’enregistrement, avec l’échelle de la page",
   fillSaved: "Zone enregistrée.",
   fillTooDense: "Ce plan est trop chargé pour lire ses traits : tracez la surface à la main.",
@@ -180,8 +182,8 @@ export function handFillRefusal(strokes: { status: "idle" | "reading" | "read" }
 /**
  * Whether two outlines of a page are the same zone: as many vertices, each within `tolerance` page points of its
  * match, from any starting vertex and in either direction. A zone filled again from the same drawing gives the same
- * outline (drawnSurfaceAt starts it at its topmost then leftmost vertex, clockwise); an outline traced by hand round
- * the same room is not recognised.
+ * outline (drawnSurfaceAt starts it at its topmost then leftmost vertex, clockwise). An outline traced by hand round
+ * the same room is another outline: a tap inside it is recognised instead (handFillTaken).
  */
 export function sameSurfaceOutline(a: readonly PlanTracePoint[], b: readonly PlanTracePoint[], size: PlanPageSize,
   tolerance = SAME_PATH_TOLERANCE_PT) {
@@ -198,6 +200,41 @@ export function sameSurfaceOutline(a: readonly PlanTracePoint[], b: readonly Pla
     }
   }
   return false;
+}
+
+/**
+ * The surface of a page that holds a point of it, the smallest when several do (a room inside a flat), or null: even-odd
+ * inside the outline, its edge included, no tolerance. A length never holds one, even along a room's walls.
+ */
+export function surfaceHolding<T extends { page: number; shape: PlanTraceShape }>(traces: readonly T[], page: number,
+  point: PlanTracePoint, size: PlanPageSize): T | null {
+  const at = toPagePoint(point, size);
+  let best: { trace: T; area: number } | null = null;
+  for (const trace of traces) {
+    if (trace.page !== page || trace.shape.kind !== "surface" || distanceToPlanTrace(trace.shape, at, size) !== 0) continue;
+    const area = areaInSquarePoints(trace.shape.points, size);
+    if (!best || area < best.area) best = { trace, area };
+  }
+  return best?.trace ?? null;
+}
+
+/** Why « Remplir une zone » may not save the zone shown: the poste has that very outline, or a surface under the tap. */
+export type HandFillTaken = "zone" | "inside";
+export const HAND_FILL_TAKEN_SENTENCES = {
+  zone: HAND_MEASURE_SENTENCES.fillTaken, inside: HAND_MEASURE_SENTENCES.fillInside,
+} as const satisfies Record<HandFillTaken, string>;
+
+/**
+ * Whether the zone found round a tap is already measured by the poste's tracés (`traces`, any origin), on its page:
+ * first as the same outline (sameSurfaceOutline), then as a tap inside one of its surfaces (surfaceHolding), which
+ * catches a room traced by hand a few points off its walls. Not looked for: a zone that only overlaps a surface the tap is not in,
+ * and a small surface inside a larger room tapped beside it (« Limites connues »). Another poste's tracés are not given.
+ */
+export function handFillTaken(fill: { page: number; points: readonly PlanTracePoint[]; at: PlanTracePoint },
+  traces: ReadonlyArray<{ page: number; shape: PlanTraceShape }>, size: PlanPageSize): HandFillTaken | null {
+  if (traces.some((trace) => trace.page === fill.page && trace.shape.kind === "surface"
+    && sameSurfaceOutline(fill.points, trace.shape.points, size))) return "zone";
+  return surfaceHolding(traces, fill.page, fill.at, size) ? "inside" : null;
 }
 
 /** The fewest points a stroke is saved with: the two ends of a length, three corners of a surface. */
