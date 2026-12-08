@@ -1,7 +1,6 @@
 "use client";
 
 import {uiString} from "@/components/i18n/ui-copy";
-import { LanguagePicker } from "@/components/i18n/LanguagePicker";
 
 import Link from "next/link";
 import { LegalLinks } from "@/components/public/legal-links";
@@ -345,7 +344,7 @@ export default function LoginForm({ showLocalAccounts }: { showLocalAccounts: bo
               </Link>
             </p>
           </form>
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4"><LegalLinks /><LanguagePicker /></div>
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-4"><LegalLinks /></div>
           </div>
         </div>
       </main>

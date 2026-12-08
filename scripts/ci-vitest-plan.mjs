@@ -1,12 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const common = /^(?:\.nvmrc|\.npmrc|package(?:-lock)?\.json|vitest(?:\.[^/]+)?\.config\.[^/]+|tsconfig(?:\.[^/]+)?\.json|src\/test\/vitest\.setup\.ts)$/u;
-// The catalogue test reads its inputs from disk, out of the import graph that `--changed` follows.
-const { CATALOGUE_TEST, isCatalogueInput } = createRequire(import.meta.url)("./i18n/catalogue-inputs.cjs");
 const nodeInputs = /^(?:\.github\/|scripts\/|docs\/test-fixtures\/|\.githooks\/|config\/|tools\/|docs\/testing\/(?:tester-army-ci\.md|shared-supabase-applications\.json)$)/u;
 
 export function planVitest(env = process.env, cwd = process.cwd()) {
@@ -22,7 +19,7 @@ export function planVitest(env = process.env, cwd = process.cwd()) {
   return {
     node: files.some((file) => nodeInputs.test(file)) ? [1, 2] : [1],
     jsdom: "changed",
-    jsdomFiles: files.some(isCatalogueInput) ? [CATALOGUE_TEST] : [],
+    jsdomFiles: [],
   };
 }
 

@@ -98,14 +98,12 @@ armyTest(
       retained,
       validatedRefusal: refused.status,
     });
-    await browser.evaluate(() => { localStorage.setItem("mergeone.ui.language", "en"); return null; });
-    await browser.reload();
-    const reopen = screen.getByRole("button", "Edit line 3", { exact: true });
+    const reopen = screen.getByRole("button", "Modifier la ligne 3", { exact: true });
     await reopen.focus();
     await browser.keyboard.press("Enter");
-    await expect(screen.getByLabel("Quantity, line 3", { exact: true })).toBeFocused();
-    await screen.getByRole("button", "Add a line", { exact: true }).click();
-    await expect(screen.getByLabel("Quantity, line 5", { exact: true })).toBeFocused();
+    await expect(screen.getByLabel("Quantité, ligne 3", { exact: true })).toBeFocused();
+    await screen.getByRole("button", "Ajouter une ligne", { exact: true }).click();
+    await expect(screen.getByLabel("Quantité, ligne 5", { exact: true })).toBeFocused();
   },
 );
 

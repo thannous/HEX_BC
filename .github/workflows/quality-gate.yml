@@ -253,8 +253,7 @@ jobs:
       # Lean PR gate: run affected jsdom tests on pull requests without army-full
       # (falling back to full on config/lockfile/setup changes). merge_group, push:main,
       # workflow_dispatch, and army-full PRs always run the complete jsdom suite.
-      # SUITE_FILES adds the tests whose inputs are read from disk, which --changed cannot see
-      # (the interface catalogue: scripts/i18n/catalogue-inputs.cjs).
+      # SUITE_FILES adds any explicit extra jsdom tests planned by ci-vitest-plan.mjs.
       - name: Unit tests (jsdom)
         id: jsdom
         if: steps.jsdom_proof.outputs.reused != 'true'
