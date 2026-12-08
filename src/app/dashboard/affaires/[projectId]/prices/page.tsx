@@ -5,6 +5,7 @@ import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { getUserContext } from "@/lib/auth/server";
 import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { notFoundOrRethrow } from "../_lib/not-found";
+import { isAffaireId } from "@/lib/affaires/affaire-route";
 
 type Props = {
   params: Promise<{ projectId: string }>;
@@ -15,6 +16,8 @@ export default async function AffairePricesPage({ params }: Props) {
     params,
     getUserContext(),
   ]);
+  // A malformed id names no affaire: answered before any read, which the database would refuse (22P02).
+  if (!isAffaireId(projectId)) notFound();
 
   if (!tenantId) {
     notFound();
