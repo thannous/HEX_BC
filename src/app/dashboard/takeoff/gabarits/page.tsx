@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { ItemTemplateReadTools } from "@/components/takeoff/ItemTemplateReadTools";
 import { PersonalItemTemplateEditor } from "@/components/takeoff/PersonalItemTemplateEditor";
+import { PersonalItemTemplateList } from "@/components/takeoff/PersonalItemTemplateList";
 import { buttonVariants } from "@/components/ui/button";
 import { UiAgentBridge } from "@/components/webmcp/UiAgentBridge";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
@@ -55,19 +56,7 @@ export default async function PersonalItemTemplatesPage({ searchParams }: {
           <h2 id="mes-gabarits" className="text-lg font-semibold">Mes gabarits personnels</h2>
           <Link className={buttonVariants()} href={path + "?action=creer"}>Créer un gabarit</Link>
         </div>
-        {templates.length ? (
-          <ul className="divide-y rounded-control border">
-            {templates.map(template => (
-              <li key={template.id}>
-                <Link href={path + "?gabarit=" + template.id}
-                  className="flex items-center justify-between gap-4 rounded-control px-4 py-4 hover:bg-muted focus-visible:outline-ring">
-                  <span className="min-w-0 break-words font-medium">{template.title}</span>
-                  <span aria-hidden="true" className="shrink-0 text-sm text-muted-foreground">Version {template.revision}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="rounded-control border p-4 text-sm text-muted-foreground">Vous n’avez pas encore de gabarit personnel.</p>}
+        <PersonalItemTemplateList tenantId={context.tenantId} templates={templates} />
       </section>
       <section aria-labelledby="gabarit-entreprise" className="space-y-4">
         <h2 id="gabarit-entreprise" className="text-lg font-semibold">Gabarit de l’entreprise</h2>
