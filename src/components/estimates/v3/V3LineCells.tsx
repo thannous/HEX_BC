@@ -106,7 +106,9 @@ function areV3LineResultsEqual(
     left.h_mo_chantier === right.h_mo_chantier &&
     left.pricing_status === right.pricing_status &&
     left.tax_rate_bp === right.tax_rate_bp &&
-    left.labor_split === right.labor_split
+    left.labor_split === right.labor_split &&
+    left.computed_pu_ht_cents === right.computed_pu_ht_cents &&
+    left.pu_imposed === right.pu_imposed
   );
 }
 

@@ -29,6 +29,8 @@ import {
 import { ESTIMATE_VERSION_CONFLICT_MESSAGE } from "@/lib/estimates/constants";
 import type { EstimateItem } from "@/lib/estimates/editor-items";
 import type { EstimateQualityFilter } from "@/lib/estimates/editor-quality-filter";
+import type { EstimateV3Breakdown } from "@/lib/estimates/engine-v3";
+import { indexEstimateV3Lines } from "@/lib/estimates/v3-editor";
 import {
   DEFAULT_ESTIMATE_OUTLIER_CONFIG,
   detectEstimateOutliers,
@@ -49,6 +51,8 @@ type EstimateEditorQualityControllerInput = {
   reloadToken: number;
   items: EstimateItem[];
   deferredItems: EstimateItem[];
+  /** Moteur 3 : l'aperçu calculé, pour relire les PU imposés (absent ailleurs). */
+  v3Breakdown?: EstimateV3Breakdown | null;
   categories: EstimateCategory[];
   settings: EstimateChecklistSettingsInput | null;
   isReadOnly: boolean;
@@ -101,6 +105,7 @@ export function useEstimateEditorQualityController({
   reloadToken,
   items,
   deferredItems,
+  v3Breakdown,
   categories,
   settings,
   isReadOnly,
@@ -232,16 +237,22 @@ export function useEstimateEditorQualityController({
     [categories, deferredItems, outlierConfig]
   );
 
+  const imposedPuLinesById = useMemo(
+    () => (v3Breakdown ? indexEstimateV3Lines(v3Breakdown) : undefined),
+    [v3Breakdown]
+  );
   const qualityFlagsByItemId = useMemo(
     () =>
       computeEstimateQualityFlagsByItemId(deferredItems, {
         outlierFlagsByItemId: detectedOutlierFlagsByItemId,
         dismissedOutlierFlagsByItemId,
+        imposedPuLinesById,
       }),
     [
       deferredItems,
       detectedOutlierFlagsByItemId,
       dismissedOutlierFlagsByItemId,
+      imposedPuLinesById,
     ]
   );
 

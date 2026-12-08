@@ -57,6 +57,8 @@ export type EstimateV3LineRecord = {
   h_mo_per_unit?: Numeric;
   h_mo_atelier_per_unit?: Numeric;
   h_mo_chantier_per_unit?: Numeric;
+  /** PU de vente HT imposé (centimes) ; nul = PU calculé. */
+  imposed_pu_ht_cents?: number | null;
 };
 
 export type EstimateV3LineProjection = {
@@ -87,6 +89,8 @@ export const V3_ITEM_INPUT_KEYS = [
   "h_mo_chantier_per_unit",
   // TI-682, lot C : motif interne d'une exclusion (statuts Inclus, Pour mémoire, Hors lot, Sans objet).
   "status_reason",
+  // PU de vente HT imposé (centimes) : remplace le PU calculé de la ligne chiffrée.
+  "imposed_pu_ht_cents",
 ] as const;
 
 /** Totaux d'heures de ligne : dérivés en v3, jamais écrits par un client (D4). */
@@ -225,6 +229,9 @@ export function normalizeV3ItemWrite<T extends Record<string, unknown>>(
   if ("unit_code" in data) next.unit_code = normalizeV3UnitCode(data.unit_code as string | null | undefined);
   if ("pricing_status" in data && data.pricing_status !== undefined) {
     next.pricing_status = resolveV3PricingStatus(data.pricing_status as string | null);
+    // A line that leaves « Chiffrée » drops its imposed PU (applyImposedPuStatusRule, derive_estimate_item_v3_columns):
+    // the write says so explicitly, whatever the line stored before.
+    if (next.pricing_status !== "priced") next.imposed_pu_ht_cents = null;
   }
   return next as T;
 }
@@ -261,6 +268,7 @@ export function buildEstimateV3Input(input: {
       labor_rate_cents: nullableRate(input.laborRatesById, line.labor_role_id),
       labor_rate_atelier_cents: nullableRate(input.laborRatesById, line.labor_role_atelier_id),
       labor_rate_chantier_cents: nullableRate(input.laborRatesById, line.labor_role_chantier_id),
+      imposed_pu_ht_cents: line.imposed_pu_ht_cents ?? null,
       pricing_status: resolveV3PricingStatus(line.pricing_status),
       // Taux omis : celui de la version, comme le déclencheur M4 (D8).
       tax_rate_bp: line.tax_rate_bp ?? version.tax_rate_bp,

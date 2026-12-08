@@ -529,4 +529,3 @@ it("keeps RoomOutlinePanel mounted while the plan re-renders so the settings pan
     measured.mockRestore();
   }
 });
-

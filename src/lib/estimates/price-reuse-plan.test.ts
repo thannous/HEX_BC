@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { planPriceReuseOperations, PriceReusePlanError, type PriceReuseItem } from "@/lib/estimates/price-reuse-plan";
+import {
+  hasPriceReuseInput, planPriceReuseOperations, planReusedPriceInputs, PriceReusePlanError, soldPuToImpose, type PriceReuseItem,
+} from "@/lib/estimates/price-reuse-plan";
 
 /*
  * Ways the plan that turns confirmed matches into writer updates can fail, written before the plan (AGENTS.md):
@@ -16,6 +18,9 @@ import { planPriceReuseOperations, PriceReusePlanError, type PriceReuseItem } fr
  * 8. A reference line left « priced » at 0 € without hours (an unfilled line) becomes a price source.
  * 9. A supplier offer retained on the line stays attached while its FO price becomes the reference's.
  * 10. Two target roles of the same name: one is picked silently.
+ * 11. The sold price is lost: an imposed PU of the reference is dropped, or a different computed PU (other sale
+ *     coefficients, other hourly rates) replaces the PU sold to the same client.
+ * 12. A PU is imposed needlessly: the reused inputs already give the sold PU, or the owner turned the option off.
  */
 
 const ROLE_REF = "11111111-1111-4111-8111-111111111111";
@@ -69,8 +74,44 @@ describe("price reuse write plan", () => {
         k_fo: 1.1, k_fo_manual: true, h_mo_per_unit: 0.35, h_mo_atelier_per_unit: 0.1, h_mo_chantier_per_unit: 0.25, h_mo_majoration: 1.05,
         k_mo: 1.2, k_mo_atelier: 1.3, k_mo_chantier: 1.4,
         labor_role_id: ROLE_TARGET, labor_role_atelier_id: ROLE_TARGET_CAL, labor_role_chantier_id: ROLE_TARGET,
+        imposed_pu_ht_cents: null,
       } }],
     });
+  });
+
+  it("copies the imposed PU of the reference as is, and clears the line's own when the reference has none", () => {
+    const imposed = plan({ references: [{ ...referenceLine, imposed_pu_ht_cents: 5666 }] });
+    expect(imposed.operations[0].data.imposed_pu_ht_cents).toBe(5666);
+    const cleared = plan({ targets: [{ ...targetLine, imposed_pu_ht_cents: 4000 }] });
+    expect(cleared.operations[0].data.imposed_pu_ht_cents).toBeNull();
+  });
+
+  it("writes the PU decided for each reference (sold PU kept to the cent)", () => {
+    const kept = plan({ imposedPuByReferenceId: new Map([["ref", 5666]]) });
+    expect(kept.operations[0].data.imposed_pu_ht_cents).toBe(5666);
+  });
+
+  it("imposes the sold PU only when the reused inputs give another PU here, or the reference imposed one", () => {
+    expect([
+      soldPuToImpose({ pu_ht_cents: 5666, imposed_pu_ht_cents: null }, 7135, true),
+      soldPuToImpose({ pu_ht_cents: 5666, imposed_pu_ht_cents: null }, 5666, true),
+      soldPuToImpose({ pu_ht_cents: 5666, imposed_pu_ht_cents: null }, null, true),
+      soldPuToImpose({ pu_ht_cents: 5666, imposed_pu_ht_cents: null }, 7135, false),
+      soldPuToImpose({ pu_ht_cents: 5666, imposed_pu_ht_cents: 5666 }, 7135, false),
+      soldPuToImpose({ pu_ht_cents: 0, imposed_pu_ht_cents: null }, 120, true),
+    ]).toEqual([5666, null, 5666, null, 5666, null]);
+  });
+
+  it("gives the inputs a reference would write here, without an imposed PU, and skips one whose role is missing", () => {
+    const inputs = planReusedPriceInputs({ references: [referenceLine, { ...referenceLine, id: "orphan",
+      labor_role_id: "99999999-9999-4999-8999-999999999999" }], ...roles });
+    expect(inputs.map((entry) => entry.referenceId)).toEqual(["ref"]);
+    expect(inputs[0].data).toMatchObject({ unit_price_ht_cents: 1250, k_fo: 1.1, labor_role_id: ROLE_TARGET, imposed_pu_ht_cents: null });
+  });
+
+  it("counts a line with only an imposed PU as a price", () => {
+    expect(hasPriceReuseInput({ unit_price_ht_cents: 0, h_mo_per_unit: null, h_mo_atelier_per_unit: null,
+      h_mo_chantier_per_unit: null, imposed_pu_ht_cents: 4500 })).toBe(true);
   });
 
   it("keeps a role id the target owner already has", () => {

@@ -153,6 +153,8 @@ function createV3Line(id: string, puHtCents: number): EstimateV3LineResult {
     pricing_status: "priced",
     tax_rate_bp: 2000,
     labor_split: false,
+    computed_pu_ht_cents: puHtCents,
+    pu_imposed: false,
   };
 }
 
@@ -191,6 +193,8 @@ const QUALITY_COUNTS = {
     line_nature_mismatch: 0,
     price_outlier: 0,
     quantity_outlier: 0,
+    imposed_pu_below_computed: 0,
+    imposed_pu_below_cost: 0,
     supplier_price_outdated: 0,
     labor_split_incomplete: 0,
   },

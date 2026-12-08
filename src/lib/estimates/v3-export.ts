@@ -294,6 +294,7 @@ export async function writeEstimateV3DpgfWorkbook(input: {
     { header: `PU vente HT ${currency}`, key: "pu_vente_ht_eur", width: 18 },
     { header: `Total HT brut ${currency}`, key: "total_ht_brut_eur", width: 18 },
     { header: "Transport FO", key: "transport_fo", width: 18 },
+    { header: `PU imposé HT ${currency}`, key: "pu_impose_ht_eur", width: 18 },
   ];
   styleHeader(sheet);
   const depths = depthsOf(input.document.items);
@@ -318,7 +319,8 @@ export async function writeEstimateV3DpgfWorkbook(input: {
       hours(item.h_mo_atelier_per_unit), item.k_mo_atelier ?? null, role(item.labor_role_atelier_id),
       hours(item.h_mo_chantier_per_unit), item.k_mo_chantier ?? null, role(item.labor_role_chantier_id),
       priced ? euros(line.unitSaleHtCents) : null, priced ? euros(line.saleHtCents) : status, foTransportLabel(item.fo_price_origin),
-    ], { currency: priced ? [8, 22, 23] : [] });
+      priced && item.imposed_pu_ht_cents != null ? euros(item.imposed_pu_ht_cents) : null,
+    ], { currency: priced ? [8, 22, 23, 25] : [] });
   }
   sheet.commit();
 

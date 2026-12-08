@@ -64,7 +64,11 @@ export async function bulkUpdateEstimateItems(
 }
 
 // Lot 2, sous-lot 2.6 (revue) : colonnes de saisie d'une ligne v3 (D4, D9), transmises à la création.
-const V3_CREATE_INPUT_KEYS = ["unit_code", "pricing_status", "h_mo_per_unit", "h_mo_atelier_per_unit", "h_mo_chantier_per_unit"] as const;
+// PU imposé : le PU vendu suit la ligne recréée (annulation d'une suppression) ou dupliquée. Le motif interne d'une
+// exclusion n'y est pas : la création unitaire le refuse par son nom (ESTIMATE_STATUS_REASON_BATCH_ONLY, TI-682).
+const V3_CREATE_INPUT_KEYS = [
+  "unit_code", "pricing_status", "h_mo_per_unit", "h_mo_atelier_per_unit", "h_mo_chantier_per_unit", "imposed_pu_ht_cents",
+] as const;
 
 export function toCreateEstimateItemBody(
   item: Database["public"]["Tables"]["estimate_items"]["Insert"]

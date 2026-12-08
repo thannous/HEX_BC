@@ -49,6 +49,8 @@ export type EstimateV3ItemInput = {
   labor_rate_cents: V3Numeric | null;
   labor_rate_atelier_cents: V3Numeric | null;
   labor_rate_chantier_cents: V3Numeric | null;
+  /** PU de vente HT imposé (centimes, > 0) ; absent ou nul = PU calculé (comme le jumeau SQL). */
+  imposed_pu_ht_cents?: V3Numeric | null;
   pricing_status: EstimateV3PricingStatus;
   tax_rate_bp: V3Numeric | null;
   unit_code: string | null;
@@ -114,6 +116,13 @@ export type EstimateV3LineResult = EstimateV3CanonicalLine & {
   tax_rate_bp: number;
   /** Ventilation atelier/chantier effectivement appliquée à la ligne. */
   labor_split: boolean;
+  /**
+   * PU que donnent les saisies de coût et les coefficients de vente, imposé ou non (nul hors « Chiffrée »).
+   * Hors du contrat canonique : le jumeau SQL ne le rend pas.
+   */
+  computed_pu_ht_cents: number | null;
+  /** La ligne chiffrée porte un PU imposé : `pu_ht_cents` est ce PU, plus le PU calculé. */
+  pu_imposed: boolean;
 };
 
 export type EstimateV3DiscountSummary = {

@@ -164,3 +164,20 @@ describe("lot 4 v3 section copy of a line a send by item fed", () => {
     expect(bare.createdIds).toEqual([{ index: 0, id: "copy-line" }]);
   });
 });
+
+// PU imposé (revue 1) : une ligne copiée d'une v3 vend au même PU ; une ligne d'un autre moteur n'en a pas.
+describe("v3 section copy of a line with an imposed PU", () => {
+  const plan = (sourceIsV3: boolean) => {
+    const source = item({ unit_code: "ml", imposed_pu_ht_cents: 5666, pu_ht_cents: 5666 });
+    const [operation] = planV3SectionCopy({ payload: [{ ...source, id: "copy-line", source_metadata: source.source_metadata ?? {} }],
+      sourceIdByNewId: new Map([["copy-line", source.id]]), sourceItemsById: new Map([[source.id, source]]),
+      sourceIsV3, sameVersion: false }).operations;
+    if (operation.op !== "create" || operation.data.item_type !== "line") throw new Error("Expected the real line create payload");
+    return operation.data as Record<string, unknown>;
+  };
+
+  it("carries the imposed PU of a v3 line, and never one from another engine", () => {
+    expect(plan(true).imposed_pu_ht_cents).toBe(5666);
+    expect(Object.hasOwn(plan(false), "imposed_pu_ht_cents")).toBe(false);
+  });
+});

@@ -18,6 +18,8 @@ const LINE_FIELDS = [
   "unit_code", "pricing_status", "h_mo_per_unit", "h_mo_atelier_per_unit", "h_mo_chantier_per_unit",
   // TI-682, lot C : motif interne d'une exclusion.
   "status_reason",
+  // PU de vente HT imposé (centimes) : remplace le PU calculé.
+  "imposed_pu_ht_cents",
 ] as const;
 const UPDATE_FIELDS = [
   "assembly_quantity", "item_type",
@@ -28,7 +30,7 @@ const UPDATE_FIELDS = [
   "line_total_ht_cents", "line_tax_cents", "line_total_ttc_cents", "labor_role_id",
   "category_id", "supply_type_id", "product_id", "selected_supplier_price_id", "fo_price_origin",
   "unit_code", "pricing_status", "h_mo_per_unit", "h_mo_atelier_per_unit", "h_mo_chantier_per_unit",
-  "status_reason",
+  "status_reason", "imposed_pu_ht_cents",
 ] as const;
 const UUID_FIELDS = new Set([
   "parent_id", "source_job_id", "labor_role_id", "labor_role_atelier_id",

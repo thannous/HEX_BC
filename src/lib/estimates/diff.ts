@@ -182,6 +182,11 @@ const LINE_FIELD_DEFINITIONS: readonly DiffFieldDefinition[] = [
     kind: "money",
   },
   {
+    key: "imposed_pu_ht_cents",
+    label: "PU imposé HT",
+    kind: "money",
+  },
+  {
     key: "line_total_ht_cents",
     label: "Total HT",
     kind: "money",

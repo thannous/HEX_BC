@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { EstimateSendBlockerLines } from "@/components/estimates/EstimateSendBlockerLines";
+import { UiText } from "@/components/i18n/ui-copy";
 import { EstimatePdfDownloadButton } from "@/components/estimates/EstimatePdfDownloadButton";
 import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
@@ -75,9 +76,9 @@ export function EstimateSendBlockers({
           return (
             <li key={flag.key} className="rounded-control border border-border bg-surface px-4 py-2 text-foreground">
               <p className="text-sm font-semibold">
-                {flag.label}
+                <UiText value={flag.label} />
               </p>
-              <p className="mt-1 text-xs text-foreground-secondary">{flag.description}</p>
+              <p className="mt-1 text-xs text-foreground-secondary"><UiText value={flag.description} /></p>
               {category === "pdf" ? (
                 <div className="mt-2">
                   <EstimatePdfDownloadButton
