@@ -72,7 +72,7 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
   const queue = review?.queue;
   const setQueue = review?.setQueue;
   const focusedQueue = useRef<typeof queue>(null);
-  const positioned = useRef<{ id: string; centre: (point: CountMarkPoint) => void } | null>(null);
+  const positioned = useRef<{ id: string; centre: (point: CountMarkPoint) => void; placed: string } | null>(null);
   const launch = useRef<HTMLButtonElement>(null);
   const actions = useRef<HTMLDivElement>(null);
   const retain = useRef<HTMLButtonElement>(null);
@@ -95,6 +95,11 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
   const saveBeforeNext = !!next && sheet?.answerId !== next.answerId && !!marks?.draft?.entries.length;
   const select = marks?.select;
   const centre = marks?.planFrame?.centre;
+  // The candidate is centred again when the plan is laid anew (the frame resized as the controls of a newly drawn sheet
+  // replace their loading state, a panel moved) or zoomed: the review's own zoom, which the plan shares.
+  const placed = `${marks?.planFrame?.placement ?? ""}@${review?.zoom ?? ""}`;
+  // Read when the candidate would be centred, from the view as it is then: « Ajuster » gives the review its zoom in the
+  // same update as the fitted view, before the scope hears anything of the frame.
   const fittedByUser = marks?.planFrame?.fittedByUser;
   const canAdvance = ready && !id && !marks.loaded?.nextAfter && !marks.question && !marks.dialog && !saveBeforeNext;
   useEffect(() => {
@@ -106,15 +111,15 @@ export function CountSymbolReview({ enabled }: { enabled: boolean }) {
     if (!id || !proposal || !centre) return;
     const returning = id === preferredMarkId && focusedQueue.current !== queue;
     const prior = positioned.current;
-    if (!returning && prior?.id === id && prior.centre === centre) return;
-    positioned.current = { id, centre };
-    if (!returning && prior?.id === id && fittedByUser) return;
+    if (!returning && prior?.id === id && prior.centre === centre && prior.placed === placed) return;
+    positioned.current = { id, centre, placed };
+    if (!returning && prior?.id === id && fittedByUser?.()) return;
     if (returning || prior?.id !== id) select?.(id, { centre: false, announce: false });
     // The plan frame can resize when the controls for a newly drawn sheet replace their loading state.
     centre(proposal);
     if (returning || document.activeElement === document.body) retain.current?.focus({ preventScroll: true });
     if (returning) focusedQueue.current = queue;
-  }, [centre, fittedByUser, id, preferredMarkId, proposal, queue, select, sheet]);
+  }, [centre, fittedByUser, id, placed, preferredMarkId, proposal, queue, select, sheet]);
   useEffect(() => {
     if (!canAdvance || !queue) return;
     if (next) openPage?.(next.plan, next.page);

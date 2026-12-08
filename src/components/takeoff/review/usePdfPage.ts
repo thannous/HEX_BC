@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, RenderTask } from "pdfjs-dist";
 
 import {
@@ -106,11 +106,24 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
   const [loaded, setLoaded] = useState<LoadedDocument | null>(null);
   const [shown, setShown] = useState<LoadedPage | null>(null);
   const [sourceFailure, setSourceFailure] = useState<{ key: string; failure: PdfPageFailure } | null>(null);
-  const [pageFailure, setPageFailure] = useState<{
+  const [pageFailure, setPageFailureState] = useState<{
     document: LoadedDocument; page: number; scale?: number; failure: PdfPageFailure;
   } | null>(null);
   const [opening, setOpening] = useState(false);
-  const [rendering, setRendering] = useState(false);
+  const [rendering, setRenderingState] = useState(false);
+  // What was last asked of each: every step of a zoom starts a render again, while one is already under way and no failure
+  // is shown. Asking React for the same value right after a commit still costs a commit of its own, at every frame.
+  const asked = useRef<{ rendering: boolean; failed: boolean }>({ rendering: false, failed: false });
+  const setRendering = useCallback((value: boolean) => {
+    if (asked.current.rendering === value) return;
+    asked.current.rendering = value;
+    setRenderingState(value);
+  }, []);
+  const setPageFailure = useCallback((value: Parameters<typeof setPageFailureState>[0]) => {
+    if (value === null && !asked.current.failed) return;
+    asked.current.failed = value !== null;
+    setPageFailureState(value);
+  }, []);
   const [painted, setPainted] = useState<{ page: LoadedPage; scale: number } | null>(null);
 
   // Only keep pixels across zooms of this exact page. Clear before the overlay of a different page can paint.
@@ -163,7 +176,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       previews?.dispose();
       void task?.destroy().catch(() => undefined);
     };
-  }, [key]);
+  }, [key, setPageFailure, setRendering]);
 
   useEffect(() => {
     setShown(null);
@@ -187,7 +200,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     return () => {
       active = false;
     };
-  }, [loaded, key, page, canvas]);
+  }, [loaded, key, page, canvas, setPageFailure, setRendering]);
 
   useLayoutEffect(() => {
     const element = canvas.current;
@@ -281,7 +294,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       clearTimeout(timer);
       task?.cancel();
     };
-  }, [shown, loaded, key, page, scale, canvas]);
+  }, [shown, loaded, key, page, scale, canvas, setPageFailure, setRendering]);
 
   const x = offset?.x ?? 0;
   const y = offset?.y ?? 0;
