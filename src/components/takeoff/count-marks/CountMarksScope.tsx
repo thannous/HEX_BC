@@ -110,6 +110,13 @@ export {
   type CountMarksTarget,
 } from "./countMarksContext";
 
+/** The same labels for the same items, whatever the object that carries them. */
+function sameLabels(left: Record<string, string>, right: Record<string, string>) {
+  if (left === right) return true;
+  const items = Object.keys(left);
+  return items.length === Object.keys(right).length && items.every((itemId) => left[itemId] === right[itemId]);
+}
+
 /**
  * A mark (or a point) brought into view: its box (a symbol found) or a small box around it, zoomed by the shared rule
  * (plan-bring.ts); only centred where the plan cannot zoom.
@@ -438,7 +445,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       return;
     }
     // By the keyboard, a mark starts at the centre of the part of the page in the frame: none, and none is placed.
-    const region = drawn.visible;
+    const region = drawn.visible();
     if (!region) {
       setNotice(NOTHING_IN_FRAME_NOTICE);
       return;
@@ -458,7 +465,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
       setNotice(pointingBlocked ?? "Le plan n’est pas affiché : un repère se déplace sur la page dessinée.");
       return;
     }
-    if (!drawn.visible) {
+    if (!drawn.visible()) {
       setNotice(NOTHING_IN_FRAME_NOTICE);
       return;
     }
@@ -527,7 +534,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const place = useCallback((point?: CountMarkPoint) => {
     if (mode.kind === "idle") return;
     // Placed by the keyboard (no point given), a mark needs a part of the page in the frame.
-    if (!point && !frameRef.current?.visible) {
+    if (!point && !frameRef.current?.visible()) {
       setNotice(NOTHING_IN_FRAME_NOTICE);
       return;
     }
@@ -886,8 +893,12 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   // The destinations the command accepts for a mark of this page: an answer that read it.
   const shownTargets = useMemo(() => (answerId && destinations[answerId]
     ? destinations[answerId].filter((target) => target.scopePages.includes(page)) : []), [answerId, destinations, page]);
-  const itemLabels = useMemo(() => ({ ...labelsGiven, ...Object.fromEntries(shownTargets.map(({ itemId, label }) => [itemId, label])) }),
-    [labelsGiven, shownTargets]);
+  // The labels given, kept while their content is the same: a screen builds them anew at each of its renders (a step of a
+  // pan or a zoom of the plan is one), and the marks drawn and every reader of the scope would be made again for nothing.
+  const [labelsKept, setLabelsKept] = useState(labelsGiven);
+  if (!sameLabels(labelsKept, labelsGiven)) setLabelsKept(labelsGiven);
+  const itemLabels = useMemo(() => ({ ...labelsKept, ...Object.fromEntries(shownTargets.map(({ itemId, label }) => [itemId, label])) }),
+    [labelsKept, shownTargets]);
 
   const sentRevisionChanged = current && sentRevision !== undefined && current.view.revision !== sentRevision;
   const status: CountMarksStatus = !answer ? "none" : refused ? "refused" : !inScope ? "outside" : sentRevisionChanged ? "sent-changed"

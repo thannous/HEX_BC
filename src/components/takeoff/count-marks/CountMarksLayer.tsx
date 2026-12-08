@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent, type ReactElement } from "react";
 
 import { countMarkOriginLabel } from "@/lib/takeoff/count-marks-view";
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
+import type { CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
 import { countMarkShapeClass, countMarkSignText } from "@/components/takeoff/count-marks/CountMarkSign";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import {
@@ -43,6 +45,23 @@ function markClass(mark: CountMarkShown, active: boolean, claimed: boolean) {
   );
 }
 
+function markSign(mark: CountMarkShown, { labels, loaded, active, choose }: { labels: Record<string, string>;
+  loaded: CountMarksContextValue["loaded"]; active: boolean; choose: (markId: string) => boolean }) {
+  const claimed = (mark.mark?.others ?? []).filter((other) => other.state === "retained");
+  const claim = claimed.length ? ` · retenu aussi pour ${claimed.map((other) => `« ${labels[other.itemId] ?? "un autre poste"} »`).join(", ")}` : "";
+  const origin = mark.mark && loaded ? countMarkOriginLabel(mark.mark, loaded.view.names, loaded.view.viewerId) : null;
+  return (
+    <span key={mark.markId} data-testid="repere" data-mark={mark.markId} data-state={mark.state} data-unsaved={String(mark.unsaved)}
+      data-claimed={String(claimed.length > 0)} aria-hidden="true"
+      title={`${COUNT_MARK_SHOWN_STATE_LABELS[mark.state]}${mark.unsaved ? " (non enregistré)" : ""}${claim}${origin ? " · " + origin : ""}`}
+      className={markClass(mark, active, claimed.length > 0)}
+      style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%` }}
+      onClick={(event) => { if (choose(mark.markId)) event.stopPropagation(); }}>
+      {countMarkSignText(mark.state)}
+    </span>
+  );
+}
+
 export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const marks = useCountMarks();
   const helpId = useId();
@@ -50,14 +69,29 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const press = useRef<{ x: number; y: number } | null>(null);
   const setPlanFrame = marks?.setPlanFrame;
 
-  // The scope knows the page drawn: its size and geometry, the part of it the frame shows, and how to centre a mark.
+  // The scope knows the page drawn: its size and geometry, whether its sheet is drawn, where it is laid. A pan or a zoom
+  // changes none of it: the part of the page the frame shows, and how to centre or bring a mark, are read from the view as
+  // it is when the member acts (a step of a gesture is never copied into the scope).
   const shownRegion = visibleCountRegion({ frame: frame.frame, offset: frame.offset, scale: frame.scale, size: frame.size });
-  const [rx0, ry0, rx1, ry1] = shownRegion ? [shownRegion.x0, shownRegion.y0, shownRegion.x1, shownRegion.y1] : [0, 0, 0, 0];
-  const hasRegion = shownRegion !== null;
+  const given = useRef(frame);
+  useLayoutEffect(() => { given.current = frame; });
+  const now = useCallback(() => given.current.latest?.() ?? given.current, []);
+  const centre = useCallback((point: { x: number; y: number }) => now().centre(point), [now]);
+  const bring = useCallback<ItemDetailPageFrame["bring"]>((box, options) => now().bring(box, options), [now]);
+  const visibleNow = useCallback(() => {
+    const shown = now();
+    return visibleCountRegion({ frame: shown.frame, offset: shown.offset, scale: shown.scale, size: shown.size });
+  }, [now]);
+  const fittedByUser = useCallback(() => !!now().fittedByUser, [now]);
+  const { free } = frame;
+  const placement = `${frame.page}:${frame.size.width}x${frame.size.height}:${frame.frame.width}x${frame.frame.height}`
+    + `:${free.x},${free.y},${free.width},${free.height}`;
+  const canBring = Boolean(frame.bring);
   useEffect(() => {
-    setPlanFrame?.({ page: frame.page, size: frame.size, geometry: frame.geometry, centre: frame.centre, bring: frame.bring,
-      visible: hasRegion ? { x0: rx0, y0: ry0, x1: rx1, y1: ry1 } : null, painted: frame.painted, drawing: frame.drawing, fittedByUser: frame.fittedByUser });
-  }, [frame.bring, frame.centre, frame.drawing, frame.fittedByUser, frame.geometry, frame.page, frame.painted, frame.size, hasRegion, rx0, rx1, ry0, ry1, setPlanFrame]);
+    setPlanFrame?.({ page: frame.page, size: frame.size, geometry: frame.geometry, centre, bring: canBring ? bring : undefined, visible: visibleNow,
+      placement, painted: frame.painted, drawing: frame.drawing, fittedByUser });
+  }, [bring, canBring, centre, fittedByUser, frame.drawing, frame.geometry, frame.page, frame.painted, frame.size, placement, setPlanFrame,
+    visibleNow]);
   // A pointing mode takes the keyboard on the plan, wherever it was started from (the toolbar, the list).
   const pointing = marks?.mode.kind !== undefined && marks.mode.kind !== "idle";
   useEffect(() => {
@@ -65,8 +99,29 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
   }, [pointing]);
   useEffect(() => () => setPlanFrame?.(null), [setPlanFrame]);
 
+  // A pan or a zoom only changes which marks are drawn, never how one is drawn (its place is a share of the page): each
+  // mark's sign is made once and handed back as is, so React skips the marks a move leaves unchanged.
+  const markLoaded = marks?.loaded;
+  const labels = marks?.itemLabels;
+  const activeMark = marks?.activeId;
+  const select = marks?.select;
+  const signOf = useMemo(() => {
+    const signs = new WeakMap<CountMarkShown, ReactElement>();
+    const choose = (markId: string) => {
+      if (pointing) return false;
+      select?.(markId, { centre: false });
+      layer.current?.focus({ preventScroll: true });
+      return true;
+    };
+    return (mark: CountMarkShown) => {
+      const made = signs.get(mark) ?? markSign(mark, { labels: labels ?? {}, loaded: markLoaded ?? null, active: mark.markId === activeMark, choose });
+      signs.set(mark, made);
+      return made;
+    };
+  }, [activeMark, labels, markLoaded, pointing, select]);
+
   if (!marks || marks.status !== "ready") return null;
-  const { shown, mode, activeId, loaded, itemLabels } = marks;
+  const { shown, mode, activeId, loaded } = marks;
   const width = frame.size.width * frame.scale;
   const height = frame.size.height * frame.scale;
   const region = shownRegion;
@@ -147,26 +202,7 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
       onPointerDown={(event) => { press.current = { x: event.clientX, y: event.clientY }; }}
       onClick={onClick} onKeyDown={onKeyDown}>
       <p id={helpId} className="sr-only">{COUNT_MARKS_PLAN_KEYS_HELP}</p>
-      {drawn.map((mark) => {
-        const claimed = (mark.mark?.others ?? []).filter((other) => other.state === "retained");
-        const claim = claimed.length ? ` · retenu aussi pour ${claimed.map((other) => `« ${itemLabels[other.itemId] ?? "un autre poste"} »`).join(", ")}` : "";
-        const origin = mark.mark && loaded ? countMarkOriginLabel(mark.mark, loaded.view.names, loaded.view.viewerId) : null;
-        return (
-          <span key={mark.markId} data-testid="repere" data-mark={mark.markId} data-state={mark.state} data-unsaved={String(mark.unsaved)}
-            data-claimed={String(claimed.length > 0)} aria-hidden="true"
-            title={`${COUNT_MARK_SHOWN_STATE_LABELS[mark.state]}${mark.unsaved ? " (non enregistré)" : ""}${claim}${origin ? " · " + origin : ""}`}
-            className={markClass(mark, mark.markId === activeId, claimed.length > 0)}
-            style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%` }}
-            onClick={(event) => {
-              if (mode.kind !== "idle") return;
-              event.stopPropagation();
-              marks.select(mark.markId, { centre: false });
-              layer.current?.focus({ preventScroll: true });
-            }}>
-            {countMarkSignText(mark.state)}
-          </span>
-        );
-      })}
+      {drawn.map(signOf)}
       {box ? (
         <span aria-hidden="true" data-testid="symbol-review-outline" data-mark={activeId}
           className="pointer-events-none absolute rounded-tag border-2 border-primary"
