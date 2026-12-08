@@ -29,6 +29,8 @@ export type TransferRow = {
   geometryId: string | null;
   shape: MeasurementShape | null;
   review: string | null;
+  sourceKind?: "vector" | "hand_trace";
+  traceId?: string;
 };
 export type TransferRecord = {
   schema: 1;
