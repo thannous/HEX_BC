@@ -2821,7 +2821,7 @@ describe("processLevelC", () => {
   // TI-704 option B: with Decisions configured too, a job's vector groups are read by its creator's plan, never by
   // Decisions (a server key and its spending).
   it("reads a job's vector groups with its creator's plan, never Decisions", async () => {
-    for (const [name, value] of Object.entries({ MERGEONE_TAKEOFF_VECTORS: "1", MERGEONE_TAKEOFF_DECISIONS: "1", MERGEONE_OPENAI_DECISIONS: "1",
+    for (const [name, value] of Object.entries({ MERGEONE_TAKEOFF_VECTORS: "1", MERGEONE_TAKEOFF_VECTOR_GROUPS_AI: "1", MERGEONE_TAKEOFF_DECISIONS: "1", MERGEONE_OPENAI_DECISIONS: "1",
       OPENAI_DECISIONS_API_KEY: "fictional-key", MERGEONE_CHATGPT_LOCAL: "1", CI: "", VERCEL: "" })) vi.stubEnv(name, value);
     try {
       const planSetId = "55555555-5555-4555-8555-555555555555";

@@ -91,7 +91,7 @@ export function DossierItemProposalForm({ projectId, planSets, initialPlanSetId,
           </Button>
         </div>
       )}
-      {status === "generate" && <p role="status" className="text-sm">Lecture des plans avec votre forfait ChatGPT…</p>}
+      {status === "generate" && <p role="status" className="text-sm">Lecture des plans par l’IA de Mon profil…</p>}
       {error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
       {saved && <p role="status" className="text-sm">{saved}</p>}
       {preview && (

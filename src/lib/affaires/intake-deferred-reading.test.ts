@@ -6,6 +6,7 @@ import { scheduleIntakeTranscriptionAfterRetry, transcribeIntakeDocument } from 
 import { callLocalChatGptStructured } from "@/lib/ai/chatgpt-local-inference";
 import { IntakeAiBudgetStopped } from "./intake-ai-server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { readStoredAiRequestDefaultSource } from "@/lib/ai/request-settings-server";
 
 const { afterResponse } = vi.hoisted(() => ({ afterResponse: vi.fn<(job: () => Promise<void>) => void>() }));
 vi.mock("next/server", () => ({ after: afterResponse }));
@@ -14,6 +15,7 @@ vi.mock("@/lib/ai/chatgpt-local-auth", () => ({
   isLocalChatGptEnabled: () => true,
   getLocalChatGptCredential: async () => ({ model: "fixture" }),
 }));
+vi.mock("@/lib/ai/request-settings-server", () => ({ readStoredAiRequestDefaultSource: vi.fn(async () => "chatgpt_plan") }));
 vi.mock("@/lib/ai/chatgpt-local-inference", () => ({
   assertLocalChatGptOverride: async () => ({ model: "fixture" }),
   callLocalChatGptStructured: vi.fn(),
@@ -85,4 +87,42 @@ it("keeps an earlier transcription of the same bytes when a retry cannot afford 
   })).rejects.toBeInstanceOf(IntakeAiBudgetStopped);
   expect(run).toHaveBeenCalledOnce();
   expect(requests).toHaveBeenCalledOnce();
+});
+
+it("reads nothing without a batch when the profile names the key, and records why on the piece", async () => {
+  vi.mocked(readStoredAiRequestDefaultSource).mockResolvedValueOnce("personal_api_key");
+  vi.mocked(callLocalChatGptStructured).mockClear();
+  const written: unknown[] = [];
+  const service = createClient("http://127.0.0.1:54321", "fictional", { global: { fetch: async (_input, init) => {
+    if (init?.method === "POST") written.push(JSON.parse(String(init.body)));
+    return Response.json(init?.method === "POST" ? [] : null);
+  } } });
+  const owner = { userId: "historical-payer", tenantId: "tenant" };
+  await transcribeIntakeDocument({
+    supabase: service as ReturnType<typeof createServiceRoleClient>, owner,
+    document: { id: "piece", tenantId: "tenant", fileName: "scan.png" },
+    bytes: new Uint8Array([0, 1]).buffer, mimeType: "image/png", sourceSha256: "scan", renewLease: vi.fn(),
+  });
+  expect(readStoredAiRequestDefaultSource).toHaveBeenCalledWith(owner);
+  expect(callLocalChatGptStructured).not.toHaveBeenCalled();
+  expect(written).toEqual([expect.objectContaining({ status: "failed", error_code: "AI_PROFILE_KEY", ai_source: null })]);
+});
+
+it("keeps an earlier reading of the same bytes when the profile names the key and no batch reads it again", async () => {
+  vi.mocked(readStoredAiRequestDefaultSource).mockResolvedValueOnce("personal_api_key");
+  vi.mocked(callLocalChatGptStructured).mockClear();
+  const existing = { source_sha256: "same-scan", status: "partial", error_code: "AI_QUOTA",
+    pages: [{ page: 1, text: "Lecture fictive déjà conservée", illegible: 0 }] };
+  const methods: (string | undefined)[] = [];
+  const service = createClient("http://127.0.0.1:54321", "fictional", { global: { fetch: async (_input, init) => {
+    methods.push(init?.method);
+    return Response.json(existing);
+  } } });
+  await expect(transcribeIntakeDocument({
+    supabase: service as ReturnType<typeof createServiceRoleClient>, owner: { userId: "historical-payer", tenantId: "tenant" },
+    document: { id: "piece", tenantId: "tenant", fileName: "scan.png" },
+    bytes: new Uint8Array([0, 1]).buffer, mimeType: "image/png", sourceSha256: "same-scan", renewLease: vi.fn(),
+  })).resolves.toEqual({ transcribed: false, reason: "profile_key" });
+  expect(callLocalChatGptStructured).not.toHaveBeenCalled();
+  expect(methods).toEqual(["GET"]);
 });

@@ -139,6 +139,14 @@ export async function readAiRequestDefaultSource(owner: Owner): Promise<AiBillin
   return (await readProfile(owner, await localAccess())).defaultSource;
 }
 
+/**
+ * The same payer read by a background worker of this Mac, which has no request whose host could be checked: the
+ * local metadata only, null when it cannot be read. A request screen uses readAiRequestDefaultSource.
+ */
+export async function readStoredAiRequestDefaultSource(owner: Owner): Promise<AiBillingSource | null> {
+  return (await readProfile(owner, "allowed")).defaultSource;
+}
+
 /** Read the options for a screen using the same defaults and availability rules as dispatch. */
 export async function readAiRequestOptions(
   owner: Owner, policy: RequestPolicy, planCatalogue: "live" | "cached" = "live",

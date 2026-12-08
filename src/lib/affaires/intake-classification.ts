@@ -1,5 +1,5 @@
-import { IntakeAiBudgetStopped, IntakeAiLedgerError, type IntakeAiRunner } from "@/lib/affaires/intake-ai-server";
-import type { IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
+import { IntakeAiBudgetStopped, IntakeAiLedgerError, intakeMayUsePlanWithoutBatch, type IntakeAiRunner } from "@/lib/affaires/intake-ai-server";
+import { INTAKE_PROFILE_KEY_ERROR, INTAKE_PROFILE_KEY_NEEDS_LAUNCH, type IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
 import { isApiKeyError } from "@/lib/ai/access/api-key-errors";
 import { AffaireIntakeLeaseUnavailableError } from "@/lib/workflows/affaire-intake-lifecycle";
 import { LocalChatGptConnectionWithdrawnError } from "@/lib/ai/chatgpt-sign-in-errors";
@@ -25,8 +25,6 @@ import {
   type AffaireIntakeExtractedMetadata,
 } from "@/lib/affaires/intake";
 import { addIssue } from "@/lib/affaires/intake-rows";
-
-const AFFAIRE_INTAKE_CLASSIFICATION_MODEL = "gemini-3-flash-preview";
 
 export function getSafeProviderErrorCode(error: unknown) {
   if (error instanceof StructuredAiError || isApiKeyError(error)) return error.code;
@@ -102,6 +100,15 @@ export async function classifyAffaireIntakeDocument(input: {
     };
   }
 
+  // Without a batch the key is never spent: a key default keeps the rules-only classification.
+  if (!input.ai && !await intakeMayUsePlanWithoutBatch(input.aiOwner)) {
+    return {
+      result: { ...heuristicResult, issues: addIssue(heuristicResult.issues, INTAKE_PROFILE_KEY_NEEDS_LAUNCH) },
+      source: "heuristic",
+      analysisFailure: { code: INTAKE_PROFILE_KEY_ERROR, message: INTAKE_PROFILE_KEY_NEEDS_LAUNCH, scope: "provider" },
+    };
+  }
+
   await input.beforeProviderCall?.();
 
   try {
@@ -113,10 +120,7 @@ export async function classifyAffaireIntakeDocument(input: {
       schema: affaireIntakeClassificationAiResultSchema,
       files: [filePayload],
       beforeSend: input.beforeProviderCall,
-      context: {
-        model: AFFAIRE_INTAKE_CLASSIFICATION_MODEL,
-        promptVersion: AFFAIRE_INTAKE_CLASSIFICATION_PROMPT_VERSION,
-      },
+      context: { promptVersion: AFFAIRE_INTAKE_CLASSIFICATION_PROMPT_VERSION },
     };
     const answer = input.ai ? await input.ai.run("classification", options) : await callStructuredAi(options, input.aiOwner);
 

@@ -47,7 +47,7 @@ export async function refreshAffaireBriefFromDocuments(input: {
   briefOnly?: boolean;
   renewLease?: () => Promise<void>;
   aiOwner?: ChatGptOwner | null;
-  /** Supplied only by a worker or action holding an explicit AI batch. Historical callers use the plan. */
+  /** Supplied only by a worker or action holding an explicit AI batch. Historical callers use the plan, if it is the profile's default. */
   ai?: IntakeAiRunner;
   /** A retry offers analysis proposals. Preserve published and manually edited briefs. */
   retry?: boolean;
