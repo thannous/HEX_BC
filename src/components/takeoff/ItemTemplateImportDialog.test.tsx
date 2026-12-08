@@ -37,13 +37,14 @@ async function importFile(file: File) {
   fireEvent.click(screen.getByRole("button", { name: "Importer un fichier" }));
   const dialog = await screen.findByRole("dialog", { name: "Importer un fichier" });
   expect(within(dialog).getByText("Aucun fichier choisi")).toBeVisible();
-  expect(within(dialog).getByRole("button", { name: "Fichier du gabarit Choisir un fichier" })).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Fichier source Choisir un fichier" })).toBeVisible();
   fireEvent.change(pickerOf(dialog), { target: { files: [file] } });
   await within(dialog).findByTestId("item-template-import-reading");
   // In French, with the name of the file read, and a button to choose another.
-  expect(within(dialog).getByText(file.name)).toBeVisible();
+  const mode = within(dialog).getByRole("group", { name: "Effet de l’import sur le gabarit" });
+  expect(within(mode).getByText(file.name)).toBeVisible();
   // The field's label names the trigger, with the button's own text.
-  expect(within(dialog).getByRole("button", { name: "Fichier du gabarit Choisir un autre fichier" })).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Fichier source Choisir un autre fichier" })).toBeVisible();
   expect(document.body.textContent).not.toMatch(/Choose File|No file chosen|accepted/);
   return dialog;
 }
@@ -79,10 +80,13 @@ describe("importing a file into the member's own template", () => {
   it("recognises the columns, ignores the prices, lists the rows it leaves out, and fills the editor unsaved", async () => {
     render(<PersonalItemTemplateEditor tenantId={TENANT} userId={USER} target={{ id: OWN, revision: 3 }} initialDefinition={initial} />);
     const dialog = await importFile(csvFile("devis-fictif.csv", quote));
+    const mode = within(dialog).getByRole("group", { name: "Effet de l’import sur le gabarit" });
+    expect(within(mode).getByText("Mon gabarit")).toBeVisible();
 
-    expect(within(dialog).getByRole("combobox", { name: "Contenu de la colonne Code" })).toHaveValue("reference");
-    expect(within(dialog).getByRole("combobox", { name: "Contenu de la colonne Désignation" })).toHaveValue("label");
-    expect(within(dialog).getByRole("combobox", { name: "Contenu de la colonne Qté" })).toHaveValue("");
+    expect(within(dialog).getByRole("combobox", { name: "Ligne des intitulés" })).toHaveTextContent("Ligne 1 : Code · Désignation · U · Qté · PU HT");
+    expect(within(dialog).getByRole("combobox", { name: "Contenu de la colonne Code" })).toHaveTextContent("Référence");
+    expect(within(dialog).getByRole("combobox", { name: "Contenu de la colonne Désignation" })).toHaveTextContent("Désignation");
+    expect(within(dialog).getByRole("combobox", { name: "Contenu de la colonne Qté" })).toHaveTextContent("Ignorée (quantité ou prix)");
     expect(within(dialog).getByText(/un gabarit ne porte ni quantité ni prix\. Ignorées ici : Qté, PU HT\./)).toBeVisible();
     expect(within(dialog).getByTestId("item-template-import-reading")).toHaveTextContent(
       "3 postes lus dans 2 familles. 1 ligne en erreur non reprise. 1 doublon regroupé.");
@@ -93,7 +97,7 @@ describe("importing a file into the member's own template", () => {
     // A row in error would retire its line: « Remplacer » waits for a file without errors, « Ajouter » stays.
     expect(within(dialog).getByRole("radio", { name: /Remplacer les postes \(indisponible\)/ })).toBeDisabled();
     expect(within(dialog).getByText(/Indisponible tant que des lignes sont en erreur/)).toBeVisible();
-    expect(within(dialog).getByRole("radio", { name: /Ajouter aux postes/ })).toBeChecked();
+    expect(within(dialog).getByRole("radio", { name: /Ajouter au gabarit/ })).toBeChecked();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Reprendre 3 postes" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -118,7 +122,14 @@ describe("importing a file into the member's own template", () => {
   it("lets the member correct a column and replace the editor's lines", async () => {
     render(<PersonalItemTemplateEditor tenantId={TENANT} userId={USER} target={{ id: OWN, revision: 3 }} initialDefinition={initial} />);
     const dialog = await importFile(csvFile("liste.csv", "Famille;Libellé;Unité;Note\nChauffage;Radiateur acier;u;Logements\n"));
-    fireEvent.change(within(dialog).getByRole("combobox", { name: "Contenu de la colonne Note" }), { target: { value: "scope" } });
+    const column = within(dialog).getByRole("combobox", { name: "Contenu de la colonne Note" });
+    fireEvent.click(column);
+    const scope = await within(dialog).findByRole("option", { name: "Périmètre" });
+    expect(scope).toHaveAccessibleDescription("Zone ou partie du projet où chercher le poste. Exemple : Locaux techniques");
+    fireEvent.pointerMove(scope, { pointerType: "mouse" });
+    expect(dialog.querySelector('[data-slot="import-choice-help"]')).toHaveTextContent("Exemple : Locaux techniques");
+    fireEvent.click(scope);
+    expect(column).toHaveTextContent("Périmètre");
     fireEvent.click(within(dialog).getByRole("radio", { name: /Remplacer les postes/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Reprendre 1 poste" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -142,7 +153,7 @@ describe("importing a file into the member's own template", () => {
     expect(within(dialog).getByText(/^Le fichier va au-delà de 1.200 lignes : seules les 1.200 premières ont été lues\.$/)).toBeVisible();
     expect(within(dialog).getByRole("radio", { name: /Remplacer les postes \(indisponible\)/ })).toBeDisabled();
     expect(within(dialog).getByText(/le fichier n’a peut-être pas été lu en entier/)).toBeVisible();
-    expect(within(dialog).getByRole("radio", { name: /Ajouter aux postes/ })).toBeChecked();
+    expect(within(dialog).getByRole("radio", { name: /Ajouter au gabarit/ })).toBeChecked();
     expect(within(dialog).getByRole("button", { name: "Reprendre 1 poste" })).toBeEnabled();
   });
 

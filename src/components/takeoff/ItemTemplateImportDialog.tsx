@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { controlSurface } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
 import { RegisterTableScroll } from "@/components/ui/register-card";
 import { TaskDialogContent, TaskReason, TaskSection } from "@/components/ui/task-dialog";
 import { cn } from "@/lib/utils";
@@ -27,10 +26,10 @@ import { readItemTemplateDefinition, readItemTemplateRows, type ItemTemplateImpo
 import { mergeItemTemplateImport, type ItemTemplateImportMode, type ItemTemplateMergeOptions } from "@/lib/takeoff/item-template-merge";
 import { fillPlaceholders, say } from "@/lib/takeoff/item-template-messages";
 
+import { ItemTemplateImportSelect, type ImportChoice } from "./ItemTemplateImportSelect";
+
 const EXAMPLES = 3;
 const count = new Intl.NumberFormat("fr-FR");
-/** A select a finger chooses: 44 px high and 16 px text on a touch screen, so that iOS does not zoom on its focus. */
-const TOUCH = "pointer-coarse:h-11 pointer-coarse:text-base";
 type SheetsContent = Extract<ItemTemplateFileContent, { kind: "sheets" }>;
 
 const fill = fillPlaceholders;
@@ -38,9 +37,12 @@ const fill = fillPlaceholders;
 /** The rows that may hold the headings: the first 30 that are not empty and the one chosen, each named by its cells. */
 function headingCandidates(sheet: ItemTemplateSheet, current: number, empty: string) {
   return sheet.matrix.flatMap((cells, index) => {
+    if (index >= 30 && index !== current) return [];
     const text = cells.map((cell) => cell.trim()).filter(Boolean).join(" · ");
-    return (index < 30 && text) || index === current
-      ? [{ row: sheet.firstRow + index, text: Array.from(text || empty).slice(0, 60).join("") }] : [];
+    if (!text && index !== current) return [];
+    const characters = Array.from(text || empty);
+    return [{ row: sheet.firstRow + index, text: characters.slice(0, 60).join(""),
+      example: characters.slice(0, 120).join("") }];
   });
 }
 
@@ -82,13 +84,28 @@ function ColumnMapping({ columns, examples, onAssign, disabled }: {
   disabled: boolean;
 }) {
   const { text: uiText } = useUiLanguage();
-  // Each role in the member's language: the literals are the catalogue's keys.
-  const roles: Record<ItemTemplateColumnRole, string> = {
-    family: uiText("Famille"), familyId: uiText("ID famille"), lineId: uiText("ID poste"), reference: uiText("Référence"),
-    label: uiText("Désignation"), unit: uiText("Unité"), basis: uiText("Base de mesure"), network: uiText("Réseau"),
-    material: uiText("Matériau"), diameter: uiText("DN"), convention: uiText("Convention"), scope: uiText("Périmètre"),
-    synonyms: uiText("Synonymes"),
+  const roles: Record<ItemTemplateColumnRole, [label: string, description: string, example: string]> = {
+    family: [uiText("Famille"), uiText("Groupe auquel rattacher le poste."), uiText("Robinetterie")],
+    familyId: [uiText("ID famille"), uiText("Identifiant stable de la famille."), "robinetterie"],
+    lineId: [uiText("ID poste"), uiText("Identifiant stable du poste dans le gabarit."), "mitigeur-lavabo"],
+    reference: [uiText("Référence"), `${uiText("Code du kit ou de l’article dans la bible de chiffrage")}.`, "K_MitLav_01"],
+    label: [uiText("Désignation"), uiText("Nom affiché du poste."), uiText("Mitigeur de lavabo")],
+    unit: [uiText("Unité"), uiText("Unité dans laquelle le poste est mesuré."), "u, m, m²"],
+    basis: [uiText("Base de mesure"), uiText("Règle utilisée pour compter ou mesurer le poste."), uiText("Longueur suivant axe")],
+    network: [uiText("Réseau"), uiText("Réseau auquel appartient le poste."), "EF, ECS, EU"],
+    material: [uiText("Matériau"), uiText("Matière de l’élément à mesurer."), "PVC, PEHD"],
+    diameter: [uiText("DN"), uiText("Diamètre ou DN permettant de distinguer le poste."), "DN 20, Ø 40 mm"],
+    convention: [uiText("Convention"), uiText("Repère graphique ou notation utilisé sur le plan."), uiText("Trait pointillé")],
+    scope: [uiText("Périmètre"), uiText("Zone ou partie du projet où chercher le poste."), uiText("Locaux techniques")],
+    synonyms: [uiText("Synonymes"), uiText("Autres noms du poste, séparés par des virgules."), uiText("Vasque, lave-mains")],
   };
+  const rolesWithHelp = ITEM_TEMPLATE_COLUMN_ROLES.map((value): ImportChoice<ItemTemplateColumnRole> => {
+    const [label, description, example] = roles[value];
+    return { value, label, help: fill(uiText("{description} Exemple : {example}"), { description, example }) };
+  });
+  const ignoredHelp = fill(uiText("{description} Exemple : {example}"), {
+    description: uiText("Écarte cette colonne du gabarit."), example: `${uiText("Qté")}, ${uiText("PU HT")}`,
+  });
   return <RegisterTableScroll label={uiText("Colonnes du fichier")}>
     {/* The choices are read whole: « Contenu » keeps the width of its longest one, the first rows give way and wrap. */}
     <table className="register-table min-w-[36rem]">
@@ -110,11 +127,11 @@ function ColumnMapping({ columns, examples, onAssign, disabled }: {
           return <tr key={column.index}>
             <th scope="row" data-sticky="start" className="whitespace-normal break-words font-medium">{heading}</th>
             <td>
-              <NativeSelect size="sm" className={TOUCH} wrapperClassName="min-w-64" aria-label={fill(uiText("Contenu de la colonne {heading}"), { heading })} value={column.role ?? ""} disabled={disabled}
-                onChange={(event) => onAssign(column.index, (event.target.value || null) as ItemTemplateColumnRole | null)}>
-                <option value="">{column.priced ? "Ignorée (quantité ou prix)" : "Ignorée"}</option>
-                {ITEM_TEMPLATE_COLUMN_ROLES.map((role) => <option key={role} value={role}>{roles[role]}</option>)}
-              </NativeSelect>
+              <ItemTemplateImportSelect size="sm" label={fill(uiText("Contenu de la colonne {heading}"), { heading })}
+                value={column.role ?? ""} disabled={disabled} onChange={(role) => onAssign(column.index, role || null)}
+                choices={[{
+                  value: "", label: column.priced ? uiText("Ignorée (quantité ou prix)") : uiText("Ignorée"), help: ignoredHelp,
+                }, ...rolesWithHelp]} />
             </td>
             <td className="whitespace-normal text-muted-foreground">
               {examples.map((row) => row[column.index] ?? "").filter(Boolean).slice(0, EXAMPLES).join(" · ") || "—"}
@@ -269,7 +286,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
       <div className="space-y-6">
         {/* UI SDK's Field: its label names the trigger (with the button's own text) and pressing it opens the picker. */}
         <PickerField className="flex w-full flex-col gap-2">
-          <PickerLabel className="w-fit text-sm leading-snug font-medium">Fichier du gabarit</PickerLabel>
+          <PickerLabel className="w-fit text-sm leading-snug font-medium">Fichier source</PickerLabel>
           {/* The system picker behind a French button: on the iPad, Files, iCloud Drive and its other providers. The
               chosen file's name stays beside the button once it is read. */}
           <FileInput accept={ITEM_TEMPLATE_FILE_ACCEPT.split(",")} disabled={reading} value={picked ? [picked] : []}
@@ -295,28 +312,31 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
           <div className="grid gap-4 sm:grid-cols-2">
             {loaded.content.names.length > 1 && <Field>
               <FieldLabel htmlFor={`${ids}-sheet`}>Feuille</FieldLabel>
-              <NativeSelect id={`${ids}-sheet`} className={TOUCH} value={String(sheetIndex)} onChange={(event) => {
-                const index = Number(event.target.value);
-                const next = (loaded.content as SheetsContent).read(index);
-                setSheetIndex(index);
-                setSheet(next);
-                setHeaderRow(null);
-                chooseLayout(next, itemTemplateHeaderRowIndex(next.matrix));
-              }}>
-                {loaded.content.names.map((name, index) => <option key={index} value={index}>{name}</option>)}
-              </NativeSelect>
+              <ItemTemplateImportSelect id={`${ids}-sheet`} value={String(sheetIndex)}
+                choices={loaded.content.names.map((name, index) => ({
+                  value: String(index), label: name,
+                  help: fill(uiText("Lit les postes de cet onglet du classeur. Exemple : {example}"), { example: name }),
+                }))} onChange={(value) => {
+                  const index = Number(value);
+                  const next = (loaded.content as SheetsContent).read(index);
+                  setSheetIndex(index);
+                  setSheet(next);
+                  setHeaderRow(null);
+                  chooseLayout(next, itemTemplateHeaderRowIndex(next.matrix));
+                }} />
             </Field>}
             <Field>
               <FieldLabel htmlFor={`${ids}-header`}>Ligne des intitulés</FieldLabel>
               {/* A choice among the first rows, read with their cells: no number to type with a pen. */}
-              <NativeSelect id={`${ids}-header`} className={TOUCH} value={String(sheet.firstRow + headerIndex)} onChange={(event) => {
-                const row = Number(event.target.value);
-                setHeaderRow(row);
-                chooseLayout(sheet, row - sheet.firstRow);
-              }}>
-                {headingCandidates(sheet, headerIndex, uiText("ligne vide")).map(({ row, text }) =>
-                  <option key={row} value={row}>{fill(uiText("Ligne {row} : {text}"), { row, text })}</option>)}
-              </NativeSelect>
+              <ItemTemplateImportSelect id={`${ids}-header`} value={String(sheet.firstRow + headerIndex)}
+                choices={headingCandidates(sheet, headerIndex, uiText("ligne vide")).map(({ row, text, example }) => ({
+                  value: String(row), label: fill(uiText("Ligne {row} : {text}"), { row, text }),
+                  help: fill(uiText("Utilise cette ligne comme en-tête des colonnes. Exemple : {example}"), { example }),
+                }))} onChange={(value) => {
+                  const row = Number(value);
+                  setHeaderRow(row);
+                  chooseLayout(sheet, row - sheet.firstRow);
+                }} />
             </Field>
           </div>
           {(itemTemplateSheetIncomplete(sheet) || loaded.content.omitted > 0) && <p className="text-sm text-muted-foreground">
@@ -343,18 +363,28 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
           </TaskSection>
         </>}
 
-        {result && <>
+        {result && loaded && <>
           <fieldset className="space-y-2">
-            <legend className="text-xs font-semibold text-foreground">Postes de l’éditeur</legend>
+            <legend className="text-xs font-semibold text-foreground">Effet de l’import sur le gabarit</legend>
+            <dl className="grid gap-x-3 gap-y-1 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
+              <dt className="font-medium">Fichier source</dt>
+              <dd className="wrap-anywhere text-muted-foreground">{loaded.name}</dd>
+              {loaded.content.kind === "sheets" && loaded.content.names.length > 1 && sheet && <>
+                <dt className="font-medium">Feuille</dt>
+                <dd className="wrap-anywhere text-muted-foreground">{sheet.name}</dd>
+              </>}
+              <dt className="font-medium">Gabarit ouvert</dt>
+              <dd className="wrap-anywhere text-muted-foreground">{definition.title.trim() || uiText("Nouveau gabarit")}</dd>
+            </dl>
             {/* Each label and help is a literal of UiText: the catalogue reads them, the member reads them in their language. */}
-            {([["add", <UiText key="label" value="Ajouter aux postes" />,
-              <UiText key="help" value="Les postes de l’éditeur sont gardés ; un poste du fichier déjà présent est mis à jour, sa famille prend le titre du fichier." />],
+            {([["add", <UiText key="label" value="Ajouter au gabarit" />,
+              <UiText key="help" value="Ajoute les postes du fichier à la liste actuelle. Les postes reconnus sont mis à jour et les familles correspondantes prennent le nom indiqué dans le fichier." />],
               ["replace", <UiText key="label" value={result.read.errors.length || result.incomplete ? "Remplacer les postes (indisponible)" : "Remplacer les postes"} />,
                 <UiText key="help" value={result.read.errors.length
                   ? "Indisponible tant que des lignes sont en erreur : leurs postes seraient retirés du gabarit. Corrigez le fichier, ou ajoutez les postes lus."
                   : result.incomplete
                     ? "Indisponible : le fichier n’a peut-être pas été lu en entier, et les postes des lignes non lues seraient retirés du gabarit. Ajoutez les postes lus, ou réduisez le fichier."
-                    : "Seuls les postes du fichier restent ; un poste déjà présent garde son identifiant."} />]] as const)
+                    : "La liste du gabarit devient celle du fichier source. Les postes qui correspondent gardent leur identifiant."} />]] as const)
               .map(([value, label, help]) => <label key={value}
                 className="flex min-h-11 cursor-pointer items-start gap-2 rounded-control border border-border px-4 py-2 has-checked:border-primary has-checked:bg-primary/5 has-disabled:cursor-not-allowed has-disabled:opacity-60">
                 <input type="radio" name={`${ids}-mode`} value={value} checked={result.mode === value} className="mt-1 size-4 accent-primary"
