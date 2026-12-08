@@ -289,6 +289,41 @@ describe("« Symboles identiques » as a tool of the plan", () => {
     expect(tool()).toHaveAttribute("aria-pressed", "false");
   });
 
+  // The owner pans by holding the wheel (the middle button), as in CAD software: armed or framing, the tool never takes it.
+  it("lets the middle button pan the plan while it is armed or framing a symbol, asking nothing; a tap still searches", async () => {
+    fetchMock.mockImplementation(async () => answer(nothing()));
+    render(<Pane />);
+    await settle();
+    fireEvent.click(tool());
+    const sheet = () => screen.getByRole("img", { name: "Plan fictif R+1, page 1" }).parentElement!.style.transform;
+    const middle = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 1, buttons: 4 };
+    /** A press of the wheel at `from`, dragged to `to`: the frame keeps the pointer, so its moves and its release come to it. */
+    const middleDrag = (target: Element, from: [number, number], to: [number, number]) => {
+      fireEvent.pointerDown(target, { ...middle, clientX: from[0], clientY: from[1] });
+      fireEvent.pointerMove(plan(), { ...middle, clientX: to[0], clientY: to[1] });
+      fireEvent.pointerUp(plan(), { ...middle, buttons: 0, clientX: to[0], clientY: to[1] });
+      fireEvent(plan(), new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1, clientX: to[0], clientY: to[1] }));
+    };
+
+    const armed = sheet();
+    middleDrag(screen.getByRole("img", { name: "Plan fictif R+1, page 1" }), [500, 300], [560, 330]);
+    await settle();
+    expect(sheet()).not.toBe(armed);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(said()).toHaveTextContent("Touchez un symbole sur le plan.");
+
+    // A left tap still reaches the tool; found nothing, it offers to frame the symbol, and the wheel still only pans.
+    await tap(500, 300);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Encadrer le symbole" }));
+    const framing = sheet();
+    middleDrag(screen.getByRole("group", { name: "Rectangle du symbole" }), [480, 270], [440, 250]);
+    await settle();
+    expect(sheet()).not.toBe(framing);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("group", { name: "Rectangle du symbole" })).toBeInTheDocument();
+  });
+
   it("waits for the next symbol after a tap beside the copies, while it is armed", async () => {
     render(<Pane />);
     await settle();

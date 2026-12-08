@@ -202,6 +202,42 @@ describe("the plan's frame mounted again under the same hook", () => {
     expect((220 - after.offset.y) / after.width).toBeCloseTo((220 - before.offset.y) / before.width);
   });
 
+  // Recorded on the owner's session: he pans by holding the wheel (the middle button), as in CAD software, and every such
+  // drag left the plan still. Whatever tool lies over the plan, the middle button pans and reaches no tool.
+  it("pans with the middle button at once, whatever tool lies over the plan, and gives that tool nothing", async () => {
+    stubPdf();
+    const seen = { press: vi.fn(), capture: vi.fn(), click: vi.fn(), aux: vi.fn() };
+    const tool = <div data-testid="outil-fictif" onPointerDownCapture={seen.capture} onPointerDown={seen.press} onClick={seen.click}
+      onAuxClick={seen.aux}>Outil fictif</div>;
+    render(<div onAuxClick={seen.aux}><Detail estimate="devis-1" insets={{ top: 20, right: 200, bottom: 30, left: 100 }} tool={tool} /></div>);
+    await settle();
+    const target = screen.getByTestId("outil-fictif");
+    const frame = screen.getByTestId("poste-detail-plan");
+    const middle = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 1, buttons: 4 };
+    const offset = sheetOffset();
+
+    // The browser's own use of the press (autoscroll on Windows and Linux) is taken; the frame keeps the pointer.
+    expect(fireEvent.pointerDown(target, { ...middle, clientX: 300, clientY: 210 })).toBe(false);
+    expect(fireEvent.mouseDown(target, { button: 1 })).toBe(false);
+    fireEvent.pointerMove(frame, { ...middle, clientX: 302, clientY: 211 });
+    expect(sheetOffset()).toEqual({ x: offset.x + 2, y: offset.y + 1 });
+    fireEvent.pointerMove(frame, { ...middle, clientX: 360, clientY: 240 });
+    fireEvent.pointerUp(frame, { ...middle, buttons: 0, clientX: 360, clientY: 240 });
+    expect(fireEvent(frame, new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }))).toBe(false);
+    expect(sheetOffset().x).toBeCloseTo(offset.x + 60);
+    expect(sheetOffset().y).toBeCloseTo(offset.y + 30);
+    expect(seen.capture).not.toHaveBeenCalled();
+    expect(seen.press).not.toHaveBeenCalled();
+    expect(seen.click).not.toHaveBeenCalled();
+    expect(seen.aux).not.toHaveBeenCalled();
+
+    // Released, the plan stays where it was taken; the next primary press is the tool's again.
+    fireEvent.pointerMove(frame, { ...middle, buttons: 0, clientX: 400, clientY: 260 });
+    expect(sheetOffset().x).toBeCloseTo(offset.x + 60);
+    fireEvent.pointerDown(target, { ...middle, button: 0, buttons: 1, clientX: 300, clientY: 210 });
+    expect(seen.press).toHaveBeenCalledTimes(1);
+  });
+
   it("reads a finger's press as a tap under its 8 px slop and as a pan past it", async () => {
     stubPdf();
     const onMark = vi.fn();
