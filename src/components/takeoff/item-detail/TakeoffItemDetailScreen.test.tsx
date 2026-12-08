@@ -1545,4 +1545,35 @@ describe("TakeoffItemDetailScreen, retaining hand measures", () => {
     expect(dialog().getByLabelText("Source de la quantité")).toHaveValue("");
     expect(dialog().getByLabelText("Note (facultative)")).toHaveValue("");
   });
+
+  it("serves a poste in m² by its traced surfaces: one gesture on the way in, the area and its unit in the entry", async () => {
+    // The same poste written « m² », with a fictional room of 200 × 100 points of paper traced for it: 6,22 m² at 1/50.
+    scenario.items = DETAIL_ITEMS.map((item) => (item.id === ITEMS.notFound ? { ...item, expectedUnit: "m²" } : item));
+    const outline = [[100, 100], [300, 100], [300, 200], [100, 200]].map(([x, y]) => ({ x: x! / SHEET.width, y: y! / SHEET.height }));
+    const area = planTraceValue({ kind: "surface", points: outline }, { scale: verifiedScale, hand: null, size: SHEET })!;
+    const surfaces = { ...traces, pages: [{ ...traces.pages[0]!, traces: [{ ...traces.pages[0]!.traces[0]!, kind: "surface", points: outline, value: area }] }],
+      totals: [{ itemId: ITEMS.notFound, length: null, surface: sumPlanTraceValues([area]) }] };
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => (String(input).includes("/takeoff/plan-traces")
+      ? Response.json({ ok: true, data: surfaces }) : others(input))));
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
+    await settle();
+    const way = within(screen.getByRole("complementary", { name: "Preuve et décisions du poste" }).closest("[data-testid='poste-detail-evidence-panel']")
+      ?? document.body).getByRole("region", { name: "Mesurer à la main" });
+    expect(within(way).getAllByRole("button").map((button) => button.textContent)).toEqual(["Tracer une surface"]);
+    // The rail at the left of the plan: the one gesture, and no « Suivre un trait du plan ».
+    const tools = within(screen.getByRole("toolbar", { name: "Outils du plan" }));
+    expect(tools.getByRole("button", { name: "Tracer une surface" })).toHaveAttribute("aria-pressed", "false");
+    expect(tools.queryByRole("button", { name: "Suivre un trait du plan" })).not.toBeInTheDocument();
+    expect(tools.queryByRole("button", { name: "Tracer une longueur" })).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "Fenêtres" })).getByRole("button", { name: "Mesures à la main" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Retenir 6,22 m² pour ce poste" }));
+    expect(dialog().getByLabelText("Quantité")).toHaveValue("6,22");
+    expect(dialog().getByLabelText("Unité")).toHaveValue("m²");
+    fireEvent.click(dialog().getByRole("button", { name: "Continuer" }));
+    await waitFor(() => expect(dialog().getByLabelText("Portée de la saisie")).toHaveValue(PLAN_RDC));
+    expect(dialog().getByLabelText("Source de la quantité")).toHaveValue("documented_calculation");
+    expect(dialog().getByLabelText("Note (facultative)")).toHaveValue("Mesuré à la main sur le plan : 1 tracé, page 1, page vérifiée (1/50).");
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+  });
 });

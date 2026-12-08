@@ -825,8 +825,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     resolution: blocked ? { state: "none" } : line ? resolution : { state: "loading" }, page: opening.page, pagesOfInterest,
     onPage: (page) => go({ page, observationId: null }), onDocumentState: setDocumentState,
     emptyMessage: "Aucun plan n’est associé à ce poste pour le moment.", insets });
-  // The hand measures of a length poste (lengths laid or followed on the plan): on the exact copy a reading sealed, never
-  // in a review, on an earlier reading or on a sent revision's proof. Nothing of them goes to the reader or the assistant.
+  // The hand measures of a poste in a metric length (lengths laid or followed on the plan) or in m² (surfaces traced):
+  // on the exact copy a reading sealed, never in a review, on an earlier reading or on a sent revision's proof. Nothing of
+  // them goes to the reader or the assistant.
   const handPlan = view?.plan ?? null;
   const handUnit = line?.expectedUnit ?? null;
   const handOn = handMeasuresOffered({ analysis: Boolean(analysis), earlierReading: Boolean(earlierReading),
@@ -961,7 +962,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     <WorkspacePanel key="poste" id={WINDOW_IDS.poste} title="Poste sélectionné" control={panels.control("poste")} bodyClassName={styles.ownBody}
       actions={posteTag ? <Badge variant={posteTag.variant}>{posteTag.label}</Badge> : null}>
       <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
-        {/* A poste without a retained quantity, where the hand measure is offered: its two gestures, each started here. */}
+        {/* A poste without a retained quantity, where the hand measure is offered: its gestures, each started here. */}
         {handTarget && !line.retained ? <HandMeasuresStart className={styles.handStart} besidePanel /> : null}
         <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
           entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}

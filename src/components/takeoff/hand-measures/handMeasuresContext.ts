@@ -10,7 +10,7 @@ import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
 import type { DrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
 import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
-import type { HandMeasurePointer, HandScaleOffer } from "@/lib/takeoff/plan-traces/hand-measures";
+import type { HandGesture, HandMeasure, HandMeasurePointer, HandScaleOffer } from "@/lib/takeoff/plan-traces/hand-measures";
 
 import type { FollowShown } from "./useHandFollow";
 import type { PlanTraceSum, PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
@@ -23,7 +23,7 @@ import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
 /** The poste shown and the exact copy of its plan: only a copy a reading sealed carries tracés. */
 export type HandMeasuresTarget = {
   itemId: string;
-  /** The poste's expected unit, a length. */
+  /** The poste's expected unit: a metric length or the square metre (its measure is read from it, handMeasureOf). */
   unit: string;
   plan: { logicalId: string; planFileId: string; generation: string | null; contentSha256: string };
 };
@@ -46,8 +46,12 @@ export type HandMeasuresRetain = {
   onRetain: (prefill: HandMeasurePrefill) => void;
 };
 
-/** « trace »: lay vertices; « follow »: take a printed run; « scale »: point the two ends of a printed dimension. */
-export type HandTool = "trace" | "follow" | "scale";
+/**
+ * « trace »: lay the points of a length or of a surface's outline; « follow »: take a printed run (lengths only);
+ * « scale »: point the two ends of a printed dimension. The first two measure (HandGesture): which of them a poste has
+ * comes from its measure (HAND_MEASURE_GESTURES).
+ */
+export type HandTool = HandGesture | "scale";
 
 /** The page the plan shows, as the layer reports it. */
 export type HandMeasuresFrame = {
@@ -73,25 +77,34 @@ export type HandNotice = {
   tone: "neutral" | "success" | "warning" | "danger";
   /** « Annuler » the runs just added (removes them). */
   undo?: string[];
-  /** « Rétablir » a tracé just removed (lays it again). */
-  restore?: { origin: "hand" | "drawing"; points: PlanTracePoint[] };
+  /** « Rétablir » a tracé just removed (lays it again, of the kind it was). */
+  restore?: { kind: HandMeasure; origin: "hand" | "drawing"; points: PlanTracePoint[] };
   /** « Réessayer » the command that met a network failure, with the same intention key. */
   retry?: boolean;
+  /** Said of the stroke in progress as it stood: let go once a point is laid or taken back. */
+  stroke?: boolean;
 };
 
 export type HandMeasuresStatus = "loading" | "ready" | "error" | "refused";
 
-/** A tracé of the poste as the layer and the panel show it: « hand » laid freehand, « drawing » taken on a printed run. */
-export type HandTraceShown = PlanTraceShown & { origin: "hand" | "drawing" };
+/**
+ * A tracé of the poste as the layer and the panel show it: « hand » laid freehand, « drawing » taken on a printed run;
+ * `counted` unless it is of the other measure than the poste's (a length on a poste in m²), which no total adds.
+ */
+export type HandTraceShown = PlanTraceShown & { origin: "hand" | "drawing"; counted: boolean };
 
 export type HandMeasuresContextValue = {
   status: HandMeasuresStatus;
   itemId: string;
   unit: string;
+  /** What the poste's tracés measure, read once from its unit: lengths or surfaces. */
+  measure: HandMeasure;
+  /** The gestures that measure it, in the order the tools show them. */
+  gestures: readonly HandGesture[];
   page: number;
   view: PlanTracesView | null;
   pageView: PlanTracesPageView | null;
-  /** The poste's tracés of this page, in the order laid, each with its value and author (not the viewer). */
+  /** The poste's tracés of this page, of either measure, in the order laid, each with its value and author (not the viewer). */
   traces: HandTraceShown[];
   frame: HandMeasuresFrame | null;
   setFrame: (frame: HandMeasuresFrame | null) => void;
@@ -134,7 +147,8 @@ export type HandMeasuresContextValue = {
   movePointer: (point: PlanTracePoint) => void;
   /** A tap or a key at a point: lays a vertex, takes the run, or points a dimension's end, as the tool does. */
   act: (point: PlanTracePoint | null, pointer: HandMeasurePointer) => void;
-  hover: (point: PlanTracePoint | null) => void;
+  /** Where the tip is above the plan, and what it is (a mouse unless said): its reach on a point laid is its own. */
+  hover: (point: PlanTracePoint | null, pointer?: HandMeasurePointer) => void;
   finish: () => void;
   undoVertex: () => void;
   /** Escape: the stroke in progress first, then the tool. */
@@ -153,7 +167,12 @@ export type HandMeasuresContextValue = {
   setScale: (length: number, unit: "m" | "cm" | "mm") => Promise<string | null>;
   clearScale: () => void;
   cancelScale: () => void;
+  /** The sum of the poste's tracés of its measure on this plan. */
   total: PlanTraceSum | null;
+  /** The pages of this plan that carry a tracé of the poste's measure. */
+  measuredPages: number[];
+  /** The poste's tracés of the other measure on this plan: shown, never counted. */
+  offMeasure: number;
   otherPages: Array<{ page: number; count: number }>;
   showPage: (page: number) => void;
   selectedId: string | null;
@@ -182,15 +201,10 @@ export type HandMeasuresContextValue = {
 
 export const HandMeasuresContext = createContext<HandMeasuresContextValue | null>(null);
 
-/** The hand measures of the poste shown, or null where the screen offers none (not a length, no sealed copy…). */
+/** The hand measures of the poste shown, or null where the screen offers none (a unit they do not serve, no sealed copy…). */
 export function useHandMeasures() {
   return useContext(HandMeasuresContext);
 }
 
 /** The panel « Mesures à la main » the tool opens. */
 export const HAND_MEASURES_PANEL_ID = "poste-detail-mesures-main";
-
-/** The keys of the plan while a hand tool is on, said to assistive tech by the layer (the « Raccourcis » dialog lists them). */
-export const HAND_MEASURES_PLAN_KEYS_HELP = "Flèches : déplacer le pointeur (Maj : 10 points) · Espace : poser un point ou sélectionner le trait · "
-  + "Entrée : terminer ou prendre la sélection · Tab : trait suivant · Ctrl ou ⌘ + Z : annuler le dernier point · "
-  + "Échap : annuler le tracé, puis quitter l’outil";

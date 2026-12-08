@@ -53,7 +53,7 @@ function open({ hand, marks = "idle", selecting = false, symbols = false }: Tool
   const save = vi.fn();
   const onAction = vi.fn<(action: ItemDetailKeyAction) => void>();
   search.current = { selecting, cancel };
-  const handValue = { status: "ready", canEdit: true, tool: null, scaleFirst: null, setTool, escape: vi.fn(), panel: { open: false, set: vi.fn() }, ...hand } as unknown as HandMeasuresContextValue;
+  const handValue = { status: "ready", canEdit: true, measure: "length", gestures: ["trace", "follow"], tool: null, scaleFirst: null, setTool, escape: vi.fn(), panel: { open: false, set: vi.fn() }, ...hand } as unknown as HandMeasuresContextValue;
   const marksValue = { status: "ready", canEdit: true, mode: { kind: marks }, pointingBlocked: null, planFrame: {}, cancelMode, startAdd, save,
     panel: { open: false, set: vi.fn() } } as unknown as CountMarksContextValue;
   const plan = { rendering: false, zoomIn: vi.fn(), zoomOut: vi.fn(), zoomReset: vi.fn(), fit: vi.fn(),
