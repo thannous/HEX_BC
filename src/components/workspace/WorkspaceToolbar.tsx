@@ -166,7 +166,8 @@ export function WorkspaceToolLink({ label, icon, href, newTab = false }: Readonl
  * A worded action of the toolbar, its key shown as a mono hint: the decisions of a review screen (« Passer »,
  * « Bon »). `primary` draws the screen's main action in ink; keep one per screen. The key is announced, not bound:
  * the screen binds it. With `pressed`, a tool the member engages and leaves (announced as pressed, drawn in ink while
- * on); `compactLabel` keeps its words for wide screens, the icon alone on narrow ones (the words stay its name).
+ * on); `compactLabel` keeps its words for wide screens, the icon alone on narrow ones and wherever the toolbar lacks the
+ * room for its words (useToolbarWords: they give way with the worded tools'); the words stay its name.
  */
 export function WorkspaceToolAction({ children, icon, shortcut, primary = false, pressed, compactLabel = false, disabled, onClick }: Readonly<{
   children: React.ReactNode;
@@ -189,8 +190,8 @@ export function WorkspaceToolAction({ children, icon, shortcut, primary = false,
       className={styles.toolAction}
     >
       {icon}
-      {compactLabel ? <span className={styles.toolActionLabel}>{children}</span> : children}
-      {shortcut ? <kbd className={styles.toolKey}>{shortcut}</kbd> : null}
+      {compactLabel ? <span className={styles.toolActionLabel} data-tool-text="">{children}</span> : children}
+      {shortcut ? <kbd className={styles.toolKey} data-tool-text={compactLabel ? "" : undefined}>{shortcut}</kbd> : null}
     </ToolbarButton>
   );
 }

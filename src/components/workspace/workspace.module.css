@@ -1029,6 +1029,23 @@ a.tab {
   }
 }
 
+/* Where the toolbar lacks the room for its words (useToolbarWords sets data-words-hidden), a compact action gives its
+   words and its key way with the worded tools': the icon stays, the words stay its name (clipped, not removed), and
+   both keep their width out of the flow so the room they need stays known. */
+.toolbar[data-words-hidden] .toolAction:has(.toolActionLabel) {
+  position: relative;
+  overflow: hidden;
+}
+
+.toolbar[data-words-hidden] .toolActionLabel,
+.toolbar[data-words-hidden] .toolAction:has(.toolActionLabel) .toolKey {
+  position: absolute;
+  inset-inline-start: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .toolAction[data-disabled] {
   opacity: 0.5;
   cursor: not-allowed;
