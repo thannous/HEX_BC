@@ -649,6 +649,23 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
       reviewNavigation={reviewNavigation} />, { wrapper: FreshCache });
   };
 
+  // TKFIND01 in CI (runs 48131993522 to 48156207565): an add from « Autres ouvrages repérés » refreshes the route, the server
+  // opens the analysis again on the new list, and the window the member was working in closed under them (the detail was
+  // mounted anew for each opening). The analysis opened again is the same screen: its windows and its plan stay.
+  it("keeps the windows open and the plan when the server opens the analysis again after a change of the list", async () => {
+    const first = await rdcAnalysis();
+    const opened = openAnalysis(first);
+    await settle();
+    const shown = frame();
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "Fenêtres" })).getByRole("button", { name: "Cadre de cette analyse" }));
+    expect(screen.getByRole("region", { name: "Cadre de cette analyse" })).toBeInTheDocument();
+    const refreshed: AnalysisReview = { ...first, listRevision: 2, initial: { ...first.initial, listRevisionId: "revision-after-add" } };
+    opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={refreshed} />);
+    await settle();
+    expect(screen.getByRole("region", { name: "Cadre de cette analyse" })).toBeInTheDocument();
+    expect(frame()).toBe(shown);
+  });
+
   // The affaire's list changed since the analysis was opened (a poste added from its ouvrages repérés, here or elsewhere):
   // its next read answers 409. The member is not thrown out: the analysis is opened again on the poste shown, in place.
   it("opens the analysis again in place when the affaire's list changed, the member kept on the poste", async () => {
