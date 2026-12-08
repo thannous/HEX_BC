@@ -1,0 +1,232 @@
+"use client";
+
+import * as React from "react";
+import { createPortal } from "react-dom";
+
+import styles from "./workspace.module.css";
+
+/** On the box that holds a panel a Workspace keeps across its side slots (`keepPanels`): a box of its own, directly in
+ *  the slot, that lays out as nothing (display: contents). What reads a slot's parts sees through it. */
+export const WORKSPACE_KEPT_ATTRIBUTE = "data-workspace-kept";
+
+/** The parts a slot holds, as its stylesheet lays them out: its children, and in place of a kept panel's box, what
+ *  that box holds. */
+export function workspaceSlotParts(slot: Element): Element[] {
+  return [...slot.children].flatMap((child) => (child.hasAttribute(WORKSPACE_KEPT_ATTRIBUTE) ? [...child.children] : [child]));
+}
+
+/** A selector for the parts of the slots `slot` (one compound selector, no list) matches, kept panels' boxes seen through:
+ *  what `${slot} > *` named before panels were kept. */
+export function workspaceSlotPartSelector(slot: string): string {
+  return `${slot} > :not([${WORKSPACE_KEPT_ATTRIBUTE}]), ${slot} > [${WORKSPACE_KEPT_ATTRIBUTE}] > *`;
+}
+
+/** The slot a part stands in (its parent, or its kept box's parent); null outside a slot's children. */
+export function workspaceSlotOf(part: Element): Element | null {
+  const parent = part.parentElement;
+  return parent?.hasAttribute(WORKSPACE_KEPT_ATTRIBUTE) ? parent.parentElement : parent;
+}
+
+/** A panel of a side slot, by the key the screen gives it: the same key is the same panel, wherever it is laid. */
+export type WorkspaceKeptPart = { key: string; node: React.ReactNode };
+
+/**
+ * What a side slot holds, as kept panels: its keyed elements, an array or a fragment without a key opened (a screen
+ * hands `<>{a}{b}</>` or `[a, b]`), nothing (null, false) left out. A part without a key is kept by its place in its
+ * slot only: given to the other slot, it is another panel there.
+ */
+export function workspaceKeptParts(node: React.ReactNode, slot: "start" | "end"): WorkspaceKeptPart[] {
+  const parts: WorkspaceKeptPart[] = [];
+  const walk = (child: React.ReactNode) => {
+    if (child === null || child === undefined || typeof child === "boolean") return;
+    if (Array.isArray(child)) {
+      child.forEach(walk);
+      return;
+    }
+    if (React.isValidElement<{ children?: React.ReactNode }>(child) && child.type === React.Fragment && child.key === null) {
+      walk(child.props.children);
+      return;
+    }
+    const key = React.isValidElement(child) && child.key !== null ? `panel:${child.key}` : `${slot}:${parts.length}`;
+    parts.push({ key, node: child });
+  };
+  walk(node);
+  return parts;
+}
+
+type Saved = { scrolls: Array<{ element: Element; top: number; left: number }>; focus: HTMLElement | null };
+
+type MovableParent = Element & { moveBefore?: (node: Node, child: Node | null) => void };
+
+/** Where `element` and what it holds are scrolled to, and whether it holds the focus: what a plain move loses. */
+function save(element: Element, saved: Saved) {
+  for (const scrolled of [element, ...element.querySelectorAll("*")]) {
+    if (scrolled.scrollTop !== 0 || scrolled.scrollLeft !== 0) {
+      saved.scrolls.push({ element: scrolled, top: scrolled.scrollTop, left: scrolled.scrollLeft });
+    }
+  }
+  const active = element.ownerDocument.activeElement;
+  if (active instanceof HTMLElement && element.contains(active)) saved.focus = active;
+}
+
+function restore(saved: Saved) {
+  for (const { element, top, left } of saved.scrolls) {
+    if (!element.isConnected) continue;
+    element.scrollTop = top;
+    element.scrollLeft = left;
+  }
+  const focus = saved.focus;
+  if (focus?.isConnected && focus.ownerDocument.activeElement !== focus) focus.focus({ preventScroll: true });
+  saved.scrolls = [];
+  saved.focus = null;
+}
+
+/**
+ * Moves `node` into `parent` before `before`: with Element.moveBefore where the browser has it, which keeps the scroll
+ * offsets, the focus and what runs inside; else removed and inserted, what it held saved first, to be put back.
+ */
+function move(parent: MovableParent, node: Element, before: Node | null, saved: Saved) {
+  if (node.parentNode === parent && node.nextSibling === before) return;
+  if (node.isConnected && parent.isConnected && typeof parent.moveBefore === "function") {
+    try {
+      parent.moveBefore(node, before);
+      return;
+    } catch {
+      // Refused (another document, a parent the browser will not move into): moved the plain way below.
+    }
+  }
+  if (node.isConnected) save(node, saved);
+  parent.insertBefore(node, before);
+}
+
+type PlacerProps = {
+  /** Each kept panel's box, by its key. */
+  hosts: Map<string, HTMLElement>;
+  /** The keys of each side slot's panels, in the order the slot shows them. */
+  start: string[];
+  end: string[];
+  /** Whether each side slot is rendered after this commit; and the frame's root, where a box waits while its slot goes. */
+  startShown: boolean;
+  endShown: boolean;
+  railed: boolean;
+  slots: { start: React.RefObject<HTMLDivElement | null>; end: React.RefObject<HTMLDivElement | null> };
+  rootRef: React.RefObject<HTMLDivElement | null>;
+};
+
+/**
+ * Lays each kept panel's box in its slot, in the slot's order, after the slot's own parts (the column's separator):
+ * once the frame's elements are in the page and before the panels' layout effects run (it renders before them), so a
+ * panel always measures itself where it shows. A slot about to leave the page (the start column from 64rem) gives its
+ * boxes to the frame's root first, before React takes it out: a box taken out of the page with it would lose its
+ * scroll offsets and the focus.
+ */
+class WorkspaceKeptPlacer extends React.Component<PlacerProps> {
+  private readonly saved: Saved = { scrolls: [], focus: null };
+
+  override getSnapshotBeforeUpdate(previous: PlacerProps) {
+    const root = this.props.rootRef.current;
+    if (!root) return null;
+    const overlayGoes = previous.railed !== this.props.railed;
+    const going = [
+      overlayGoes || !this.props.startShown ? this.props.slots.start.current : null,
+      overlayGoes || !this.props.endShown ? this.props.slots.end.current : null,
+    ];
+    for (const host of this.props.hosts.values()) {
+      if (host.parentElement && going.includes(host.parentElement as HTMLDivElement)) move(root, host, null, this.saved);
+    }
+    return null;
+  }
+
+  override componentDidMount() {
+    this.place();
+  }
+
+  override componentDidUpdate() {
+    this.place();
+  }
+
+  override componentWillUnmount() {
+    // The frame no longer keeps its panels (or leaves the page): their boxes leave its slots. Still known, so a
+    // component mounted again at once (StrictMode) lays the same boxes back.
+    for (const host of this.props.hosts.values()) host.remove();
+  }
+
+  private place() {
+    const { hosts, start, end, slots } = this.props;
+    const wanted = new Set([...start, ...end]);
+    for (const [key, host] of hosts) {
+      if (wanted.has(key)) continue;
+      host.remove();
+      hosts.delete(key);
+    }
+    for (const [slot, keys] of [[slots.start.current, start], [slots.end.current, end]] as const) {
+      if (!slot) continue;
+      const boxes = keys.flatMap((key) => hosts.get(key) ?? []);
+      const mine = new Set<Element>(boxes);
+      // The slot's own parts first, then the boxes: as the slot held them before panels were kept. A box of the other
+      // slot still here is passed over; it leaves when that slot is laid.
+      const ordered = [...[...slot.children].filter((child) => !child.hasAttribute(WORKSPACE_KEPT_ATTRIBUTE)), ...boxes];
+      const passOver = (node: Element | null) => {
+        let next = node;
+        while (next && next.hasAttribute(WORKSPACE_KEPT_ATTRIBUTE) && !mine.has(next)) next = next.nextElementSibling;
+        return next;
+      };
+      // Each part where it belongs, from the first: only what is out of place moves (the separator React added last
+      // goes back before the boxes, rather than every box after it).
+      let previous: Element | null = null;
+      for (const node of ordered) {
+        const there = passOver(previous ? previous.nextElementSibling : slot.firstElementChild);
+        if (there !== node) move(slot, node, there, this.saved);
+        previous = node;
+      }
+    }
+    restore(this.saved);
+  }
+
+  override render() {
+    return null;
+  }
+}
+
+const subscribeNothing = () => () => {};
+
+/**
+ * The side slots' panels of a Workspace that keeps them (`keepPanels`): each one rendered once, by its key, through a
+ * portal into a box of its own that never changes, and that box laid in the slot the screen gives it. A panel the screen
+ * moves from one slot to the other is never mounted again: it keeps its state, its elements (what is typed in them),
+ * its scroll offsets and, where the browser can move an element whole, the focus. Rendered after the frame's root, inside
+ * its context. Nothing on the server, nor while the page hydrates: a portal has no place there.
+ */
+export function WorkspaceKeptPanels({ start, end, ...placement }: Omit<PlacerProps, "hosts" | "start" | "end"> & {
+  start: WorkspaceKeptPart[]; end: WorkspaceKeptPart[];
+}) {
+  const client = React.useSyncExternalStore(subscribeNothing, () => true, () => false);
+  const [hosts] = React.useState(() => new Map<string, HTMLElement>());
+  if (!client) return null;
+  // One panel per key: a key given twice is laid once, where it comes first.
+  const seen = new Set<string>();
+  const unique = (parts: WorkspaceKeptPart[]) => parts.filter((part) => {
+    if (seen.has(part.key)) return false;
+    seen.add(part.key);
+    return true;
+  });
+  const startParts = unique(start);
+  const endParts = unique(end);
+  const host = (key: string) => {
+    let box = hosts.get(key);
+    if (!box) {
+      box = document.createElement("div");
+      box.setAttribute(WORKSPACE_KEPT_ATTRIBUTE, "");
+      box.className = styles.kept;
+      hosts.set(key, box);
+    }
+    return box;
+  };
+  return (
+    <>
+      <WorkspaceKeptPlacer hosts={hosts} start={startParts.map((part) => part.key)} end={endParts.map((part) => part.key)}
+        {...placement} />
+      {[...startParts, ...endParts].map((part) => createPortal(part.node, host(part.key), part.key))}
+    </>
+  );
+}

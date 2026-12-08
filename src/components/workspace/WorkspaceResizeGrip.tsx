@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
+import { workspaceSlotOf } from "./WorkspaceKeptPanels";
 import { useWorkspaceStoredSize } from "./useWorkspaceSizes";
 import styles from "./workspace-resize.module.css";
 
@@ -285,8 +286,10 @@ export function WorkspaceWindowGrip({ sizeKey, title }: Readonly<{
     read();
     const observer = new ResizeObserver(() => read());
     observer.observe(element);
-    // A window above that opens, closes or changes height moves this one's top, and its room: the column says so.
-    if (element.parentElement) observer.observe(element.parentElement);
+    // A window above that opens, closes or changes height moves this one's top, and its room: the column says so (the
+    // slot, not a kept panel's box, which has none).
+    const column = workspaceSlotOf(element);
+    if (column) observer.observe(column);
     return () => observer.disconnect();
   }, [read, windowOf]);
   const min = measured?.min ?? WINDOW_MIN_REM * 16;

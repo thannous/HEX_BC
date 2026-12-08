@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { WORKSPACE_NARROW_ATTRIBUTE } from "./Workspace";
+import { WORKSPACE_KEPT_ATTRIBUTE, workspaceSlotOf, workspaceSlotPartSelector } from "./WorkspaceKeptPanels";
 import { WORKSPACE_RESIZING_ATTRIBUTE } from "./WorkspaceResizeGrip";
 
 /** How far the uncovered part of the canvas lies from each edge of the measured element, in pixels. */
@@ -27,11 +28,12 @@ function cutAround(free: Box, part: Box, gap: number): Box {
   return candidates.reduce((best, candidate) => (area(candidate) > area(best) ? candidate : best));
 }
 
-/** The floating parts of a Workspace: what its slots hold, not the slots (an empty cell covers nothing). The corners
+/** The floating parts of a Workspace: what its slots hold (a kept panel, not its box), not the slots (an empty cell
+ *  covers nothing). The corners
  *  beside the toolbar (« Plan seul », the assistant's entry) are left out: with a toolbar they stand in its band, and
  *  without one they would cost the plan a band for two small buttons. */
 function floatingParts(root: Element, hiddenToo = false): Element[] {
-  return [...root.querySelectorAll("[data-workspace-slot] > *")].filter((part) => (
+  return [...root.querySelectorAll(workspaceSlotPartSelector("[data-workspace-slot]"))].filter((part) => (
     part.getAttribute("role") !== "separator" && !part.hasAttribute("data-workspace-corner")
     && (hiddenToo || typeof (part as HTMLElement).checkVisibility !== "function" || (part as HTMLElement).checkVisibility())
   ));
@@ -48,7 +50,7 @@ export function measureWorkspaceFreeArea(element: HTMLElement): WorkspaceFreeIns
   // size. A sheet at its cap on a tablet held upright would otherwise keep more room cut as a column, and the plan would
   // be fitted beside it, under the other sheet.
   const narrow = root.hasAttribute(WORKSPACE_NARROW_ATTRIBUTE);
-  const isSheet = (part: Element) => narrow && part.parentElement?.matches("[data-workspace-slot=start], [data-workspace-slot=end]") === true;
+  const isSheet = (part: Element) => narrow && workspaceSlotOf(part)?.matches("[data-workspace-slot=start], [data-workspace-slot=end]") === true;
   // The largest parts first: they decide the shape, the small ones only trim it.
   const parts = floatingParts(root).map((part) => ({ sheet: isSheet(part), box: part.getBoundingClientRect() }))
     .filter(({ box }) => box.width > 0 && box.height > 0)
@@ -94,10 +96,10 @@ export function useWorkspaceFreeArea(ref: React.RefObject<HTMLElement | null>): 
       // it takes a size, which the observer reports.
       for (const part of floatingParts(root, true)) resize.observe(part);
     };
-    // A part that appears or leaves (a note, a panel) changes the area without resizing anything observed.
+    // A part that appears or leaves (a note, a panel, in its kept box) changes the area without resizing anything observed.
     const mutation = new MutationObserver((records) => {
       if (records.some((record) => record.target instanceof Element && record.target.matches(
-        "[data-workspace-slot], [data-workspace-overlay], [data-workspace-overlay] > *, [data-workspace-frame]"))) {
+        `[data-workspace-slot], [${WORKSPACE_KEPT_ATTRIBUTE}], [data-workspace-overlay], [data-workspace-overlay] > *, [data-workspace-frame]`))) {
         observeParts();
         measure();
       }
