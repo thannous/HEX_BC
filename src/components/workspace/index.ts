@@ -3,6 +3,7 @@ export {
   type WorkspaceEndResize, type WorkspaceProps,
 } from "./Workspace";
 export { bareKeyMayDecide } from "./bareKey";
+export { WorkspaceCanvasBar, WorkspaceCanvasBarButton } from "./WorkspaceCanvasBar";
 export { workspaceContent } from "./WorkspaceContent";
 export { sameWorkspaceArea, watchWorkspaceFreeArea, WorkspaceFreeArea, workspaceFreeArea, type WorkspaceArea } from "./WorkspaceFreeArea";
 export { WorkspaceNav, type WorkspaceNavItem } from "./WorkspaceNav";

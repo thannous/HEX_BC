@@ -36,6 +36,7 @@ La direction « Papier & instruments » a deux registres : un écran en choisit 
 | `.typo-meta`, `.typo-data` | La ligne méta (mono 11, capitales) ; les quantités, repères et sources (mono 12, tabulaire). |
 | `.register-table` | Un tableau dans une carte : en-têtes méta, lignes d'une ligne, filets, colonnes alignées. `data-figure` aligne un chiffre à droite, `data-sticky` fige une colonne, `data-fold-below` (cadre `.register-table-frame`) replie une colonne secondaire ; un en-tête de ligne (`th scope="row"`) se lit comme une cellule, la ligne visée par l'adresse (`aria-current="true"`) est sur Sable. |
 | `WorkspaceFreeArea`, `workspaceFreeArea` | Un document ou un plan posé dans la part du canvas qu'aucune partie flottante ne couvre. |
+| `WorkspaceCanvasBar`, `WorkspaceCanvasBarButton` | L'état d'une aide posée sur le dessin et ses quelques actions, en bas au centre de la zone libre : statut annoncé poliment, pressions gardées (le plan ne glisse ni n'entend de toucher dessous). |
 | `WorkspaceNav`, `WorkspaceToolAction`, `endResize` | Les écrans d'un outil en onglets-liens ; une décision en toutes lettres avec sa touche ; une colonne de résultats élargissable. |
 | `Workspace` et ses parties | L'écran d'outil : plan plein cadre, panneaux, onglets, bandeau, note, barre d'outils, contenu `workspaceContent` : voir [workspace.md](workspace.md). |
 

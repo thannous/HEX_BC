@@ -1,0 +1,160 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
+import type { ItemDetailObservation } from "@/lib/takeoff/item-detail";
+import { countMarkBox, unionBoxes, vectorGeometryBox, type PlanBox } from "@/lib/takeoff/plan-bring";
+import { isTakeoffCountUnit } from "@/lib/takeoff/units";
+import { z } from "zod";
+
+import type { ItemDetailPlan } from "./ItemDetailPlanPane";
+
+/**
+ * What a click in the detail's lists aims the plan at (an observation, a post's first located observation), brought into
+ * view on its page by the shared rule (plan-bring.ts) and outlined for a moment:
+ * - a vector observation (its attested geometry, `vectorItemId`, or the analysis line of a vector reading): the box of
+ *   that geometry on its page, read from the reading's vector pages;
+ * - an observation counted in pieces: the box of the marks of its page whose proposal came from it;
+ * - anything else (no geometry, no mark): nothing more than the page, turned by the caller.
+ * An aim is read once, when its page is drawn (and its marks read): a later reload brings nothing.
+ */
+
+/**
+ * `observationId` null: the first observation of the page shown that can be located (a post opened from the list), on
+ * the page the detail opens for it. `itemId`: the item whose observations are aimed at; `at`: when it was asked (a move
+ * of the member's own since then cancels it).
+ */
+export type ItemDetailPlanAimRequest = { serial: number; itemId: string; page: number | null; observationId: string | null; at: number };
+/**
+ * An aim left unanswered (its post without location, its geometry slow to read) expires AIM_LIFE_MS after its page is
+ * drawn: a heavy sheet that takes seconds to draw still gets its aim. One whose page is never drawn is dropped after
+ * AIM_WAIT_MS, so a page the member comes back to later is not moved under them.
+ */
+const AIM_LIFE_MS = 5_000;
+const AIM_WAIT_MS = 60_000;
+
+// What an aim reads of a job's vector pages (GET /api/takeoff/jobs/{jobId}/vector-pages, read-contracts.ts): where a
+// geometry lies, nothing more, read page by page and item by item: one odd item disables none of the others.
+const finite = z.number().finite();
+const pageSchema = z.object({
+  plan_file_id: z.string().nullable(),
+  source_page: z.number().int(),
+  reading: z.object({
+    size_pt: z.tuple([finite, finite]),
+    scale: z.object({ status: z.string(), denominator: finite.nullable(), reason: z.string().nullable(),
+      calibration: z.object({ denominator: finite }).nullable().optional(), zones: z.array(z.object({ denominator: finite })).optional() }),
+  }),
+  items: z.array(z.unknown()),
+});
+const itemSchema = z.object({ takeoff_item_id: z.string(), geometry: z.object({
+  segments_m: z.array(z.tuple([finite, finite, finite, finite])), polygon_m: z.array(finite).nullable(),
+  bounds_m: z.tuple([finite, finite, finite, finite]).optional(), scale_zone: z.number().int().optional(),
+}) });
+type Places = Array<z.infer<typeof pageSchema> & { located: Array<z.infer<typeof itemSchema>> }>;
+
+function placesOf(body: unknown): Places | null {
+  const pages = z.object({ pages: z.array(z.unknown()) }).safeParse(body);
+  if (!pages.success) return null;
+  return pages.data.pages.flatMap((entry) => {
+    const page = pageSchema.safeParse(entry);
+    if (!page.success) return [];
+    return [{ ...page.data, located: page.data.items.flatMap((item) => {
+      const read = itemSchema.safeParse(item);
+      return read.success ? [read.data] : [];
+    }) }];
+  });
+}
+
+/** Readings kept at once, and for how long: a few jobs, a couple of minutes, never past the member who read them. */
+const KEPT_READINGS = 4;
+const READING_LIFE_MS = 120_000;
+const readings = new Map<string, { at: number; read: Promise<Places | null> }>();
+/** A job's vector pages as this member reads them (`viewer`: the member and tenant), dropped on failure. */
+function vectorReading(viewer: string, jobId: string) {
+  const key = `${viewer}:${jobId}`;
+  const kept = readings.get(key);
+  if (kept && performance.now() - kept.at < READING_LIFE_MS) return kept.read;
+  const read = fetch(`/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-pages`, { cache: "no-store" })
+    .then(async (response) => response.ok ? placesOf(((await response.json()) as { data?: unknown }).data) : null)
+    .catch(() => null);
+  readings.delete(key);
+  readings.set(key, { at: performance.now(), read });
+  while (readings.size > KEPT_READINGS) readings.delete(readings.keys().next().value!);
+  void read.then((value) => { if (!value && readings.get(key)?.read === read) readings.delete(key); });
+  return read;
+}
+
+const VECTOR_METHODS = new Set(["vector_reading"]);
+const vectorItemOf = (observation: ItemDetailObservation) =>
+  observation.vectorItemId ?? (observation.method && VECTOR_METHODS.has(observation.method) ? observation.takeoffItemId : null);
+
+export function ItemDetailPlanAim({ aim, itemId, plan, observations, jobId, planFileId, viewer }: {
+  aim: ItemDetailPlanAimRequest | null;
+  /** The member and tenant reading: what was read for one is never shown to another. */
+  viewer: string;
+  /** The item whose observations are given (null while it is read). */
+  itemId: string | null;
+  plan: ItemDetailPlan;
+  observations: readonly ItemDetailObservation[];
+  jobId: string | null;
+  planFileId: string | null;
+}) {
+  const marks = useCountMarks();
+  const handled = useRef<number | null>(null);
+  /** When the aim's page was first drawn for it: its life counts from there. */
+  const drawn = useRef<{ serial: number; at: number } | null>(null);
+  const page = plan.pageFrame?.page ?? null;
+  // The aim and page now: an answer read late (the vector pages) brings nothing once another aim or page is shown.
+  const latest = useRef({ aim, page });
+  useEffect(() => { latest.current = { aim, page }; });
+  const painted = Boolean(plan.pageFrame?.painted);
+  const { bringOn } = plan;
+  // The view as the member left it at the click: a later move of theirs cancels the aim (read in the effect, not kept).
+  const marksPage = marks?.status === "ready" ? marks.page : null;
+  const shownMarks = marks?.status === "ready" ? marks.shown : null;
+
+  useEffect(() => {
+    if (!aim || handled.current === aim.serial || aim.itemId !== itemId || !painted || page === null
+      || (aim.page !== null && aim.page !== page)) return;
+    if (drawn.current?.serial !== aim.serial) {
+      if (performance.now() - aim.at > AIM_WAIT_MS) return;
+      drawn.current = { serial: aim.serial, at: performance.now() };
+    }
+    const drawnAt = drawn.current.at;
+    if (performance.now() - drawnAt > AIM_LIFE_MS) return;
+    const candidates = observations.filter((observation) => observation.page === page
+      && (aim.observationId === null || observation.observationId === aim.observationId));
+    // A post opened from the list: its page may not be shown yet.
+    if (aim.observationId === null && !candidates.length) return;
+    const counted = candidates.some((observation) => isTakeoffCountUnit(observation.unit) && !vectorItemOf(observation));
+    // An observation counted in pieces waits for its page's marks.
+    if (counted && marks && marksPage !== page && marks.status !== "error" && marks.status !== "refused") return;
+    handled.current = aim.serial;
+    const markBox = (observation: ItemDetailObservation) => !shownMarks || marksPage !== page ? null
+      : unionBoxes(shownMarks.filter((mark) => mark.mark?.proposals.some((proposal) => proposal.observationId === observation.observationId))
+        .map((mark) => countMarkBox({ x: mark.x, y: mark.y, box: mark.mark?.box }, plan.pageFrame!.size)));
+    const serial = aim.serial;
+    void (async () => {
+      const needsGeometry = jobId && planFileId && candidates.some((observation) => vectorItemOf(observation));
+      const reading = needsGeometry ? await vectorReading(viewer, jobId) : null;
+      const vectorPage = reading?.find((entry) => entry.plan_file_id === planFileId && entry.source_page === page);
+      const geometryBox = (observation: ItemDetailObservation): PlanBox | null => {
+        const id = vectorItemOf(observation);
+        const item = id ? vectorPage?.located.find((entry) => entry.takeoff_item_id === id) : undefined;
+        return item && vectorPage ? vectorGeometryBox(item.geometry, vectorPage.reading) : null;
+      };
+      for (const observation of candidates) {
+        const box = geometryBox(observation) ?? (isTakeoffCountUnit(observation.unit) ? markBox(observation) : null);
+        if (box) {
+          // Read late (the vector pages): still the aim shown, still fresh, and the member has not moved the view since.
+          const still = latest.current.aim?.serial === serial && latest.current.page === page
+            && performance.now() - drawnAt <= AIM_LIFE_MS && plan.movedAt() <= aim.at;
+          if (still) bringOn(page, box, { outline: true });
+          return;
+        }
+      }
+    })();
+  }, [aim, bringOn, itemId, jobId, marks, marksPage, observations, page, painted, plan, planFileId, shownMarks, viewer]);
+  return null;
+}

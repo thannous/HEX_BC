@@ -1,0 +1,25 @@
+/* What the plan was just brought to: a ring of the accent around it, with a light halo, that fades. */
+.outline {
+  position: absolute;
+  border: 2px solid var(--brand-accent);
+  border-radius: var(--radius-control);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--paper) 85%, transparent);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .outline {
+    animation: fade var(--plan-outline-ms, 1600ms) ease-in forwards;
+  }
+}
+
+@keyframes fade {
+  0%,
+  60% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}

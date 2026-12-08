@@ -150,7 +150,12 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     return { shapes, far, ux, uy, norm, px, py };
   }
 
-  type MatchOptions = { onePerPathSet?: boolean; maxAttempts?: number; maxMatches?: number; deadline?: number };
+  /**
+   * `aborted`: asked with the deadline, every 64 attempts; true stops the match as `limited`. `anchors`: only the subpaths
+   * of this id range anchor a copy (a match run in slices; every subpath may still be a part of the copies found).
+   */
+  type MatchOptions = { onePerPathSet?: boolean; maxAttempts?: number; maxMatches?: number; deadline?: number; aborted?: () => boolean;
+    anchors?: { from: number; to: number } };
   function matchPattern({ shapes, far, ux, uy, norm, px, py }: ReturnType<typeof pattern>, options: MatchOptions = {}) {
     const first = shapes[0];
     const pins: Pin[] = [];
@@ -185,7 +190,7 @@ export function indexSymbolPage(page: VectorPageExtraction) {
     function spend() {
       attempts++;
       limited ||= attempts > (options.maxAttempts ?? Infinity) || pins.length >= (options.maxMatches ?? Infinity)
-        || (options.deadline !== undefined && attempts % 64 === 1 && performance.now() >= options.deadline);
+        || (attempts % 64 === 1 && ((options.deadline !== undefined && performance.now() >= options.deadline) || options.aborted?.() === true));
       return !limited;
     }
     // Assign one distinct printed path to each part, including coincident parts.
@@ -221,7 +226,9 @@ export function indexSymbolPage(page: VectorPageExtraction) {
       return shapes.every((_, k) => k === 0 || assign(k, new Set()))
         ? [anchorId, ...assigned.keys()].sort((a, b) => a - b) : null;
     }
-    search: for (const [id, p] of paths.entries()) {
+    const [from, to] = options.anchors ? [Math.max(0, options.anchors.from), Math.min(paths.length, options.anchors.to)] : [0, paths.length];
+    search: for (let id = from; id < to; id++) {
+      const p = paths[id];
       if (vertices[id] !== first.n || p.closed !== first.closed
         || first.paint !== paint[p.group] || first.negative !== negative[p.group]) continue;
       for (let j = 0; j < (first.closed ? first.n : 1); j++)

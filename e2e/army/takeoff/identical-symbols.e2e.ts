@@ -1,0 +1,188 @@
+import { randomUUID } from "node:crypto";
+
+import { apiRequest, recordEvidence } from "../critical/fixtures";
+import { querySql } from "../local/calculation-gate-support";
+import { signUpDedicatedOwner } from "../local/dedicated-owner";
+import { readCountAnswers } from "./count-marks-support";
+import { describe, expect, nativeTest as test } from "./native-ui";
+import { seedItemSendAffaire } from "./poste-send-support";
+import { REVIEW_EQUIPMENT, REVIEW_EXAMPLE, REVIEW_LEGEND, SYMBOL_SHEET, symbolSearchPdf } from "./symbol-search-support";
+
+// « Symboles identiques » on the detail of an item, on the owned stack: a fictional vector plan of nine pages whose page 2
+// draws six identical valves and a seventh in its legend (symbol-search-support.ts), read against the affaire's list, one
+// count mark placed on the second valve. At three screen sizes (a laptop, a tablet held both ways), the estimator presses
+// the plan's « Symboles identiques » tool, taps a valve: the six are highlighted and counted, the legend's copy shown
+// apart and never counted; the bar visits them and, the plan zoomed on one, says where the others lie beyond its edges.
+// A tap beside any symbol, the tool armed, says what to do instead. A click on the mark in « Repères du poste » brings the plan to it,
+// zoomed in from the whole sheet. A viewing aid: no mark, no quantity, no row is written by it. Each state is captured.
+// Fictional values; no AI call, no e-mail.
+
+const OPTIONS = { session: "army", trace: "off" as const, tags: ["critical", "local"], timeout: 300_000 };
+const LABEL = "Vanne d’arrêt fictive";
+const PAGE = REVIEW_EXAMPLE.page;
+const ON_PAGE = REVIEW_EQUIPMENT.filter((symbol) => symbol.page === PAGE).length;
+const MARKED = REVIEW_EQUIPMENT.filter((symbol) => symbol.page === PAGE)[1];
+const SIZES = [[1366, 900], [1180, 820], [820, 1180]] as const;
+
+/** What the affaire holds that a viewing aid must never change: its marks, their commands and journal, its answers. */
+const written = (projectId: string) => querySql(`select jsonb_build_array(
+  (select count(*) from public.takeoff_count_marks where project_id = '${projectId}'),
+  (select count(*) from public.takeoff_count_mark_commands where project_id = '${projectId}'),
+  (select count(*) from public.takeoff_count_mark_events where project_id = '${projectId}'),
+  (select jsonb_agg(jsonb_build_array(id, reading_revision) order by id) from public.takeoff_item_answers
+    where project_id = '${projectId}'))::text;`);
+
+describe("Symboles identiques sur le plan", () => {
+  test("SYMBOLES-IDENTIQUES01 montre les symboles identiques à celui touché, les parcourt, ramène le plan au repère cliqué, sans rien écrire",
+    OPTIONS, async ({ ui }) => {
+      const { app, army, browser, screen } = ui;
+      const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "SYMID" });
+      const name = "Vannes-identiques-fictif.pdf";
+      const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-SYMBOLES-IDENTIQUES`, labels: [LABEL],
+        plans: [{ name, measures: { [LABEL]: { quantity: ON_PAGE, page: PAGE } },
+          pdf: await symbolSearchPdf("vector", [...REVIEW_EQUIPMENT, REVIEW_LEGEND]) }] });
+      const [plan] = seeded.plans;
+      const itemId = seeded.items[LABEL];
+      const answerId = (await readCountAnswers(seeded.projectId))[itemId];
+      const detail = `/dashboard/affaires/${seeded.projectId}/takeoff?poste=${itemId}&plan=${plan.fileId}&page=${PAGE}`;
+      await app.open(detail);
+      // One mark on the second valve, as the member would have placed it: the list's click brings the plan to it.
+      const marked = await apiRequest(browser, "POST", `/api/affaires/${seeded.projectId}/takeoff/count-marks`, {
+        intentKey: randomUUID(), revisions: { [answerId]: 0 },
+        gestures: [{ op: "add", answer_id: answerId, key: randomUUID(), page: PAGE, x: MARKED.x / SYMBOL_SHEET.width,
+          y: MARKED.y / SYMBOL_SHEET.height, geometry: { version: 1, view_box: [0, 0, SYMBOL_SHEET.width, SYMBOL_SHEET.height],
+            rotation: 0, user_unit: 1, width: SYMBOL_SHEET.width, height: SYMBOL_SHEET.height } }],
+      });
+      expect(marked.status).toBe(200);
+      const before = await written(seeded.projectId);
+      const label = `${name}, page ${PAGE}`;
+      const sheet = screen.getByRole("img", label, { exact: true });
+      // The tool's name is its words, then its key (S) shown beside them.
+      const tool = screen.getByRole("button", /^Symboles identiques/);
+      const bar = screen.getByRole("group", "Symboles identiques", { exact: true });
+      // What the tool says, read from its one live region (the bar shows the same words).
+      const status = ui.locator('[data-testid="symboles-identiques-annonce"]');
+      const shots: string[] = [];
+      /** A state captured once the sheet is drawn at its scale and the tools' short transitions are over. */
+      const capture = async (name: string) => {
+        await expect(screen.getByLabel("Rendu du plan", { exact: true })).toHaveCount(0);
+        // The finite motions over (transitions, the plan's move, the rings' emphasis); the waiting pulse loops.
+        await expect.poll(() => browser.evaluate(() => document.getAnimations().filter((motion) => motion.playState === "running"
+          && motion.effect?.getComputedTiming().iterations !== Infinity).length)).toBe(0);
+        shots.push(await app.screenshot(name));
+      };
+
+      /** Where a point of the sheet is on screen, once the sheet stops moving. */
+      const onScreen = (point: { x: number; y: number }) => browser.evaluate(async ({ label, point, size }) => {
+        const canvas = [...document.querySelectorAll<HTMLCanvasElement>('canvas[role="img"]')].find((item) => item.getAttribute("aria-label") === label)!;
+        let previous: DOMRect | null = null;
+        for (let frame = 0; frame < 600; frame++) {
+          await new Promise(requestAnimationFrame);
+          const box = canvas.getBoundingClientRect();
+          if (previous && box.left === previous.left && box.top === previous.top && box.width === previous.width && box.width > 0) {
+            return { x: box.left + box.width * point.x / size.width, y: box.top + box.height * point.y / size.height };
+          }
+          previous = box;
+        }
+        throw new Error("La feuille ne s’est pas posée.");
+      }, { label, point, size: SYMBOL_SHEET });
+      const tap = async (point: { x: number; y: number }) => {
+        const at = await onScreen(point);
+        await browser.mouse.move(at.x, at.y);
+        await browser.mouse.down();
+        await browser.mouse.up();
+      };
+      // The bar shares the bottom of the plan with its toolbar: never over it, never off the screen.
+      const barClear = () => browser.evaluate(() => {
+        const bar = document.querySelector('[role="group"][aria-label="Symboles identiques"]')?.getBoundingClientRect();
+        const toolbar = document.querySelector('[role="toolbar"][aria-label="Outils du plan"]')?.getBoundingClientRect();
+        if (!bar || !toolbar) return false;
+        const apart = bar.bottom <= toolbar.top + 1 || bar.top >= toolbar.bottom - 1 || bar.right <= toolbar.left || bar.left >= toolbar.right;
+        return apart && bar.left >= 0 && bar.right <= innerWidth && bar.bottom <= innerHeight;
+      });
+
+      for (const [width, height] of SIZES) {
+        await browser.setViewport({ width, height });
+        await app.open(detail);
+        await expect(sheet).toBeVisible({ timeout: 30_000 });
+        const size = `${width}x${height}`;
+
+        // Armed from the plan's tools: the bar says what to do.
+        await expect(tool).toHaveAttribute("aria-pressed", "false");
+        await tool.click();
+        await expect(tool).toHaveAttribute("aria-pressed", "true");
+        await expect(status).toHaveText("Touchez un symbole sur le plan.");
+        await expect.poll(barClear).toBe(true);
+        await capture(`symboles-identiques-${size}-arme`);
+
+        // The tap: its spot pulses while the server looks.
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        const route = "**/takeoff/count-marks/identical-symbols";
+        await browser.route(route, async (request) => { await held; await request.fallback(); });
+        await tap({ x: REVIEW_EXAMPLE.x + 6, y: REVIEW_EXAMPLE.y });
+        await expect(status).toHaveText("Recherche des symboles identiques…");
+        await expect(ui.locator('[data-testid="symboles-identiques-attente"]')).toBeVisible();
+        await capture(`symboles-identiques-${size}-recherche`);
+        release();
+        await browser.unroute(route);
+
+        // The copies, the legend's apart.
+        await expect(status).toHaveText(`${ON_PAGE} symboles identiques sur cette feuille · 1 dans la légende, non compté`,
+          { timeout: 30_000 });
+        await expect(bar).toContainText(`1 / ${ON_PAGE}`);
+        await expect(ui.locator('[data-testid="symbole-identique"][data-legend]')).toHaveCount(1);
+        await expect(tool).toHaveAttribute("aria-pressed", "true");
+        await expect.poll(barClear).toBe(true);
+        await capture(`symboles-identiques-${size}-resultat`);
+
+        // One copy brought into view: the others lie beyond the edges, each edge saying how many.
+        await bar.getByRole("button", "Symbole suivant", { exact: true }).click();
+        await expect(bar).toContainText(`2 / ${ON_PAGE}`);
+        await expect(screen.getByRole("button", /^\d+ symboles? identiques? (plus haut|à droite|plus bas|à gauche) : montrer le plus proche$/)
+          .first()).toBeVisible();
+        await capture(`symboles-identiques-${size}-bords`);
+        await bar.getByRole("button", "Symbole précédent", { exact: true }).click();
+        await bar.getByRole("button", "Symbole précédent", { exact: true }).click();
+        await expect(bar).toContainText(`${ON_PAGE} / ${ON_PAGE}`);
+
+        // Pressed again, the tool leaves; nothing is highlighted any more.
+        await tool.click();
+        await expect(tool).toHaveAttribute("aria-pressed", "false");
+        await expect(bar).toHaveCount(0);
+        await expect(ui.locator('[data-testid="symbole-identique"]')).toHaveCount(0);
+
+        // A tap beside any symbol, the tool armed: the bar says what to do instead. Escape leaves.
+        await screen.getByRole("button", "Ajuster", { exact: true }).click();
+        await tool.click();
+        await expect(status).toHaveText("Touchez un symbole sur le plan.");
+        await tap({ x: 600, y: 440 });
+        await expect(status).toHaveText("Aucun symbole reconnu ici. Touchez le centre du symbole ou encadrez-le.", { timeout: 30_000 });
+        await expect(bar.getByRole("button", "Encadrer le symbole", { exact: true })).toBeVisible();
+        await capture(`symboles-identiques-${size}-rien`);
+        await browser.keyboard.press("Escape");
+        await expect(bar).toHaveCount(0);
+
+        // The mark clicked in « Repères du poste »: the plan brings it into the free area and outlines it for a moment. It
+        // zooms in only when the mark is out of sight (under the panel just opened) or too small; it never zooms out.
+        await screen.getByRole("button", "Ajuster", { exact: true }).click();
+        const fitted = (await sheet.boundingBox())!.width;
+        const panel = screen.getByRole("button", "Repères du poste", { exact: true });
+        if (await panel.getAttribute("aria-expanded") !== "true") await panel.click();
+        await ui.locator('[data-testid="repere-ligne"]').first().click();
+        await expect(ui.locator('[data-testid="plan-brought"]')).toBeVisible();
+        await expect.poll(async () => (await sheet.boundingBox())!.width).toBeGreaterThan(fitted * 0.98);
+        await expect.poll(() => browser.evaluate(() => {
+          const area = document.querySelector("[data-workshop-fit-area]")!.getBoundingClientRect();
+          const pin = document.querySelector('[data-testid="repere"]')!.getBoundingClientRect();
+          const x = pin.left + pin.width / 2, y = pin.top + pin.height / 2;
+          return x > area.left && x < area.right && y > area.top && y < area.bottom;
+        })).toBe(true);
+        await capture(`symboles-identiques-${size}-repere-ramene`);
+      }
+
+      expect(await written(seeded.projectId)).toEqual(before);
+      await recordEvidence(army, "SYMBOLES-IDENTIQUES01", { projectId: seeded.projectId, plan: plan.fileId, page: PAGE,
+        counted: ON_PAGE, legend: 1, sizes: SIZES, unchanged: before, screenshots: shots });
+    });
+});

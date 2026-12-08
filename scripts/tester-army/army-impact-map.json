@@ -1249,6 +1249,27 @@
       ]
     },
     {
+      "id": "takeoff-identical-symbols",
+      "note": "Symboles identiques (SYMBOLES-IDENTIQUES01) : un toucher sur un symbole du plan surligne ses copies de la feuille, la barre les compte (la légende à part) et les parcourt, Échap ferme ; rien n’est écrit.",
+      "paths": [
+        "src/components/takeoff/identical-symbols/**",
+        "src/components/takeoff/item-detail/ItemDetailPlanPane.tsx",
+        "src/components/takeoff/item-detail/PlanRectangle.tsx",
+        "src/components/workspace/WorkspaceCanvasBar.tsx",
+        "src/app/api/affaires/[projectId]/takeoff/count-marks/identical-symbols/**",
+        "src/lib/takeoff/identical-symbols*.ts",
+        "src/lib/takeoff/count-marks-symbol-reader-server.ts",
+        "src/lib/takeoff/count-marks-symbol-vector.ts",
+        "src/lib/takeoff/count-marks-symbol-raster.ts",
+        "src/components/takeoff/item-detail/ItemDetailWorkspaceParts.tsx",
+        "src/components/takeoff/count-marks/CountSymbolSearch.tsx",
+        "src/lib/takeoff/bench/count-pins/**",
+        "e2e/army/takeoff/symbol-search-support.ts",
+        "e2e/army/takeoff/poste-send-support.ts"
+      ],
+      "journeys": ["e2e/army/takeoff/identical-symbols.e2e.ts"]
+    },
+    {
       "id": "takeoff-item-table",
       "note": "Tableau des postes (POSTE-REVUE01 et POSTE-ECART01) : lecture paginée, sélection sur deux pages, décisions, filtres par section et écart DPGF, preuve sur le plan. Mesurer puis comparer (C6, TI-775) : relevé du plan et sa page, quantité DPGF et écart côte à côte, inchangés après la décision.",
       "paths": [

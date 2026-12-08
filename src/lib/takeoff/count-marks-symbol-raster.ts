@@ -156,6 +156,8 @@ export function collapseSymbolOccurrences<T extends SymbolOccurrence>(hits: T[])
 
 export function matchRasterSymbol(page: Bitmap, symbol: RasterSymbol, options: {
   scale: number; deadline: number; maxHits: number; eligible: (centre: Pixel) => boolean;
+  /** Asked with the deadline: true stops the match as `limited`. */
+  aborted?: () => boolean;
 }) {
   const tolerant = spread(page).ink;
   const countInk = integral(page);
@@ -206,7 +208,7 @@ export function matchRasterSymbol(page: Bitmap, symbol: RasterSymbol, options: {
       }
     };
 
-    const overBudget = () => performance.now() >= options.deadline || hits.length >= MAX_TENTATIVE_HITS;
+    const overBudget = () => performance.now() >= options.deadline || hits.length >= MAX_TENTATIVE_HITS || options.aborted?.() === true;
     if (anchors) {
       for (const [i, point] of anchors.points.entries()) {
         if (i % 64 === 0 && overBudget()) { limited = true; break; }

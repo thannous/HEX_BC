@@ -43,7 +43,10 @@ import { ATELIER_PANEL_NAMES, type AtelierPanelName, type AtelierPanels } from "
 import { useTakeoffToolView } from "../takeoff-tool-view";
 import { AtelierInspector, atelierPanelProps, AtelierPlanToolbar, focusAtelierTool, unverifiedScaleWarning, VectorNetworkToggles,
   type WorkshopPanel, type WorkshopPanelNames } from "./AtelierVectorParts";
-import { fitScale, fittedOrigin, FITTED, type TakeoffVectorViews, type View, viewIn, withView, zoomed } from "./AtelierVectorViews";
+import { broughtView, fitScale, fittedOrigin, FITTED, type TakeoffVectorViews, type View, viewIn, withView, zoomed } from "./AtelierVectorViews";
+import { PlanBroughtOutline } from "../item-detail/PlanBroughtOutline";
+import { animatePlanMove, currentPlacement, type PlanPlacement } from "../item-detail/planMotion";
+import { PLAN_BRING, unionBoxes, vectorGeometryBox, type PlanBox } from "@/lib/takeoff/plan-bring";
 
 export type { TakeoffVectorViews } from "./AtelierVectorViews";
 
@@ -184,6 +187,12 @@ function useConfirmedPath(page: VectorPage | null, receipt: PipeTraceReceipt | u
  * of the first of those lines and draws them over the others, dimmed; `fill` lets the viewer take the height of a
  * tool layout panel instead of its fixed frame.
  */
+/** What the viewer draws of a geometry, so a bring aims at it: a network's centreline, a room's outline (as `missingLocation`). */
+function drawnGeometry(geometry: VectorPage["items"][number]["geometry"]) {
+  return geometry.kind === "surface" ? (geometry.polygon_m?.length ?? 0) >= 6
+    : geometry.kind === "network" && geometry.segments_m.some(([x0, y0, x1, y1]) => x0 !== x1 || y0 !== y1);
+}
+
 export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, sourcePage, sourceName, sourcePlanFileId, renderSourcePdf, proofSelection, workshop, fill = false, attestedPlan: attestedByScreen = false,
   editDeductions = false, readOnly = false, initialSurfaceId = null, surfaceReportTarget, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
   onCalibrationSaved, onRoomOutlineSaved, calibrationDisabled = false }: {
@@ -217,6 +226,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const canvas = useRef<HTMLCanvasElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<PlanDrag | null>(null);
+  /** A programmatic move under way, and when the member last moved the view themselves (a later bring then waits). */
+  const moving = useRef<Animation | null>(null);
+  const userMovedAt = useRef(0);
   const [panMode, setPanMode] = useState(false);
   const [pickedItemId, setPickedItemId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -227,6 +239,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const [keyboardPoint, setKeyboardPoint] = useState<Point | null>(null);
   const [selection, setSelection] = useState<SurfaceSelection | null>(null);
   const [location, setLocation] = useState<SurfaceLocation | null>(null);
+  // In the workshop, a focus the member asked for (a post, a sheet, a point of an analysis, a line of the targeted review)
+  // is brought into view on its page, unless the member comes back to a view they already had of it.
+  const [aimed, setAimed] = useState<{ pageId: string; focusKey: string } | null>(null);
   const [newReports, setNewReports] = useState<ReadonlyMap<string, SurfaceDeductionReport>>(() => new Map());
   const [readRevision, setReadRevision] = useState(0);
 
@@ -285,6 +300,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       const target = [fromItemDetail, ...focusKey.split(",")].filter(Boolean)
         .map((id) => reading.pages.find((entry) => entry.items.some((item) => item.takeoff_item_id === id))).find(Boolean);
       if (target && target.id !== pageId) setPageId(target.id);
+      if (workshop && target && focusKey && (focusRequested || views.get(target.id)?.broughtFor !== focusKey)) {
+        setAimed({ pageId: target.id, focusKey });
+      }
       if (target && fromItemDetail && target.items.some((item) => item.takeoff_item_id === fromItemDetail)) {
         setSelection({ pageId: target.id, itemId: fromItemDetail, zoneId: null });
       }
@@ -451,7 +469,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   // the end column is resized or « Plan seul » is chosen, and a fitted page is fitted again (AtelierVectorViews.ts).
   const rebase = useCallback((view: View) => (contextual ? viewIn(view, base, fitArea) : view), [base, contextual, fitArea]);
   const { zoom, offset } = rebase((pageId === null ? undefined : views.get(pageId)) ?? FITTED);
+  /** The member's own change of the view (a drag, the zoom, « Ajuster »): a move under way ends where it goes. */
   const changeView = (change: (view: View) => View) => {
+    moving.current?.cancel();
+    userMovedAt.current = performance.now();
     if (pageId !== null) setViews((current) => withView(current, pageId, (view) => change(rebase(view))));
   };
   const pageOffset = { x: origin.x + offset.x, y: origin.y + offset.y };
@@ -492,6 +513,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
+      moving.current?.cancel();
+      userMovedAt.current = performance.now();
       if (contextual) releaseDrag();
       setViews((current) => withView(current, pageId, (view) => zoomed(rebase(view), event.deltaY < 0 ? 1.15 : 1 / 1.15)));
     };
@@ -525,6 +548,53 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const pdfHash = hashDocument && checkedPdf?.read === hashDocument ? checkedPdf.hash : undefined;
   const confirmedPath = useConfirmedPath(page, selectedReceipt, pdfHash);
   const visibleProof = confirmedPath && selectedReceipt && !hidden.has(selectedReceipt.network) ? selectedReceipt : null;
+
+  // What is brought into view moves there in one short motion, and is outlined for a moment (plan-bring.ts).
+  const sheet = useRef<HTMLDivElement>(null);
+  const motion = useRef<PlanPlacement | null>(null);
+  const [outlined, setOutlined] = useState<{ pageId: string; box: PlanBox; serial: number } | null>(null);
+  // Declared before the effects that bring: in the commit after a bring, the page is laid out where it goes and moves
+  // there from where it was; a bring's own commit (its layout not changed yet) leaves the move for the next one.
+  useLayoutEffect(() => {
+    const from = motion.current;
+    if (!from) return;
+    motion.current = null;
+    moving.current?.cancel();
+    moving.current = animatePlanMove(sheet.current, from, { x: pageOffset.x, y: pageOffset.y, scale });
+  });
+  const bringInto = useCallback((target: VectorPage, box: PlanBox | null, broughtFor: string) => {
+    if (!box || !base || !(fitArea.width > 0) || !(fitArea.height > 0)) return;
+    motion.current = (moving.current?.playState === "running" ? currentPlacement(sheet.current, scale) : null)
+      ?? { x: pageOffset.x, y: pageOffset.y, scale };
+    setViews((current) => withView(current, target.id, () => broughtView({ box, base, fit, area: fitArea, broughtFor })));
+    setOutlined((value) => ({ pageId: target.id, box, serial: (value?.serial ?? 0) + 1 }));
+  }, [base, fit, fitArea, pageOffset.x, pageOffset.y, scale, setViews]);
+  useLayoutEffect(() => {
+    if (!aimed || !page || aimed.pageId !== page.id || !base || !(fitArea.width > 0) || !(fitArea.height > 0)) return;
+    setAimed(null);
+    // Only what the viewer draws is brought to (a network's centreline, a room's outline), as `missingLocation` reads it.
+    bringInto(page, unionBoxes(page.items.filter((item) => focus.has(item.takeoff_item_id) && drawnGeometry(item.geometry))
+      .map((item) => vectorGeometryBox(item.geometry, page.reading))), aimed.focusKey);
+  }, [aimed, page, base, fitArea.width, fitArea.height, bringInto, focus]);
+  // A validated pipe trace the member chooses among the sheet's proofs is brought into view too (one named by the address,
+  // a visit come back to, keeps the view).
+  const receiptChosen = useRef<{ id: string; at: number } | null>(null);
+  useLayoutEffect(() => {
+    const id = visibleProof?.id ?? null;
+    // Chosen by the member and not moved past since (its path is read and checked first, which takes a while).
+    if (!id || id !== receiptChosen.current?.id || userMovedAt.current > receiptChosen.current.at || !workshop || !page || !base || !(fitArea.width > 0) || !confirmedPath || !visibleProof) return;
+    receiptChosen.current = null;
+    const perPoint = pointsToMetres(1, visibleProof.scale.denominator);
+    const [width, height] = page.reading.size_pt;
+    bringInto(page, unionBoxes(confirmedPath.map(({ segment_m: [x0, y0, x1, y1] }) => ({ x0: Math.min(x0, x1) / perPoint / width,
+      y0: Math.min(y0, y1) / perPoint / height, x1: Math.max(x0, x1) / perPoint / width, y1: Math.max(y0, y1) / perPoint / height }))),
+    `parcours:${id}`);
+  });
+  useEffect(() => {
+    if (!outlined) return;
+    const timer = window.setTimeout(() => setOutlined((value) => (value === outlined ? null : value)), PLAN_BRING.outlineMs);
+    return () => window.clearTimeout(timer);
+  }, [outlined]);
   const metres = (length: number) => length.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " m";
   const traceAvailable = !capture && !editor.draft && !editor.pending && !roomEditor.draft && !roomEditor.pending && !planWarning && plan.painted && !!plan.contentHash;
   const tracing = trace.active && traceAvailable && !trace.pending;
@@ -913,7 +983,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     {!workshop && scaleWarning ? <p className="text-xs text-warning">{scaleWarning}</p> : null}
     {proofSelection && selectableReceipts.length > 0 && !trace.active && <label className="grid gap-1 text-xs font-medium">
       {focus.size ? "Preuve du poste sur le plan" : "Parcours validés de la feuille"}
-      <NativeSelect size="sm" value={selectedReceipt?.id ?? ""} onChange={event => proofSelection.select(event.target.value)}>
+      <NativeSelect size="sm" value={selectedReceipt?.id ?? ""} onChange={event => {
+        receiptChosen.current = event.target.value ? { id: event.target.value, at: performance.now() } : null;
+        proofSelection.select(event.target.value);
+      }}>
         <option value="" disabled>Choisir un parcours validé</option>
         {selectableReceipts.map(receipt => <option key={receipt.id} value={receipt.id}>
           {receipt.network} · {metres(receipt.length_m)} · {receipt.reason}
@@ -967,7 +1040,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     <div ref={frame} data-workshop-frame={contextual || undefined} tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
       aria-label={tracing ? "Pointage de la conduite sur le plan" : capture ? "Pointage de la cote sur le plan" : undefined}
       className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
-      onKeyDown={onPointKey} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+      onKeyDown={onPointKey} onPointerDownCapture={() => moving.current?.cancel()} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerLeave={releaseDrag} onPointerCancel={releaseDrag}
       onClick={(event) => {
         if (!drawMode) return;
@@ -979,7 +1052,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       {/* Where the plan is fitted: the part of the canvas the floating panels leave free. */}
       {contextual && <span data-workshop-fit-area aria-hidden="true" className={styles.fitArea}
         style={{ left: fitArea.x, top: fitArea.y, width: fitArea.width, height: fitArea.height }} />}
-      <div data-workshop-sheet={contextual || undefined} className="absolute left-0 top-0" style={{ transform: `translate(${pageOffset.x}px, ${pageOffset.y}px)` }}>
+      <div ref={sheet} data-workshop-sheet={contextual || undefined} className="absolute left-0 top-0" style={{ transform: `translate(${pageOffset.x}px, ${pageOffset.y}px)` }}>
+        {outlined && outlined.pageId === pageId && base ? <PlanBroughtOutline key={outlined.serial} box={outlined.box}
+          page={{ width: base.width * scale, height: base.height * scale }} /> : null}
         <canvas ref={canvas} aria-hidden className="block" />
         <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
         {base ? (

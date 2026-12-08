@@ -1,0 +1,136 @@
+import { beforeAll, describe, expect, it } from "vitest";
+
+import { fictionalSheets } from "./bench/count-pins/fiction";
+import { indexSymbolPage } from "./bench/count-pins/symbols";
+import { installationOf } from "./count-marks-symbol-reader-server";
+import { symbolPatternOrNull, vectorSymbolHits } from "./count-marks-symbol-vector";
+import { denseFictionalSheet } from "./identical-symbols-dense.test-utils";
+import { identicalSymbolsAtPoint, identicalSymbolsInBox, symbolNeighbourhood } from "./identical-symbols-match";
+import { extractVectorPage, type VectorPageExtraction } from "./vectors/extraction";
+
+type Sheet = Awaited<ReturnType<typeof fictionalSheets>>[number];
+let sheets: Sheet[];
+const readings = new Map<string, { page: VectorPageExtraction; index: ReturnType<typeof indexSymbolPage>;
+  area: ReturnType<typeof symbolNeighbourhood>; onInstallation: (point: { x: number; y: number }) => boolean }>();
+
+async function reading(sheet: Sheet) {
+  const key = sheet.id + ":" + sheet.page;
+  if (!readings.has(key)) {
+    const page = await extractVectorPage(sheet.bytes, sheet.page, { includeFilledSymbols: true });
+    readings.set(key, { page, index: indexSymbolPage(page), area: symbolNeighbourhood(page),
+      onInstallation: installationOf(page, Infinity) });
+  }
+  return readings.get(key)!;
+}
+
+const tap = (sheet: Sheet, point: { x: number; y: number }, pixels = 12, pagePixels = 960) =>
+  ({ x: point.x / sheet.size.width, y: point.y / sheet.size.height, tolerance: pixels / pagePixels });
+const centreOf = ({ box }: { box: { x0: number; y0: number; x1: number; y1: number } }, sheet: Sheet) =>
+  ({ x: (box.x0 + box.x1) / 2 * sheet.size.width, y: (box.y0 + box.y1) / 2 * sheet.size.height });
+const near = (sheet: Sheet, occurrence: { box: { x0: number; y0: number; x1: number; y1: number } }, point: { x: number; y: number }) => {
+  const centre = centreOf(occurrence, sheet);
+  return Math.hypot(centre.x - point.x, centre.y - point.y) < 2;
+};
+
+beforeAll(async () => {
+  sheets = await fictionalSheets();
+}, 30_000);
+
+// The fictional sheets of the count bench (bench/count-pins/fiction.ts): valves, pumps and check valves on pipes, with
+// labels and leaders, a rotated and a mirrored copy, a legend and a « DETAIL TYPE » repeating a pump.
+describe("the symbol under a tap on a vector page", () => {
+  it("finds the pump tapped and its copies, the mirrored one included, the detail's copy shown apart", async () => {
+    const sheet = sheets[0];
+    const pumps = sheet.truth.filter((pin) => pin.organ === "pompe");
+    const result = await identicalSymbolsAtPoint(await reading(sheet), tap(sheet, { x: pumps[0].x + 1, y: pumps[0].y + 2 }), Infinity);
+    expect(result.status).toBe("vector");
+    const counted = result.occurrences.filter(({ legend }) => !legend);
+    expect(counted).toHaveLength(pumps.length);
+    expect(pumps.every((pump) => counted.some((occurrence) => near(sheet, occurrence, pump)))).toBe(true);
+    // The tapped pump comes first; the detail's pump is shown, never counted.
+    expect(near(sheet, result.occurrences[0], pumps[0])).toBe(true);
+    expect(result.occurrences.filter(({ legend }) => legend)).toHaveLength(1);
+    expect(result.example).not.toBeNull();
+  }, 20_000);
+
+  it("finds a valve's copy turned a quarter on the same page", async () => {
+    const sheet = sheets[0];
+    // The same drawing twice: the first example, and a copy turned a quarter. The other valves are another drawing.
+    const [first, rotated] = ["first example", "rotated"].map((scenario) => sheet.truth.find((pin) => pin.scenario === scenario)!);
+    const result = await identicalSymbolsAtPoint(await reading(sheet), tap(sheet, first), Infinity);
+    expect(result.status).toBe("vector");
+    expect(result.occurrences).toHaveLength(2);
+    expect(near(sheet, result.occurrences[0], first)).toBe(true);
+    expect(near(sheet, result.occurrences[1], rotated)).toBe(true);
+  }, 20_000);
+
+  it("answers no symbol on the paper, on a long pipe and on a label's leader alone", async () => {
+    const sheet = sheets[0];
+    const read = await reading(sheet);
+    expect((await identicalSymbolsAtPoint(read, tap(sheet, { x: 200, y: 400 }), Infinity)).status).toBe("no_symbol");
+    const pump = sheet.truth.find((pin) => pin.organ === "pompe")!;
+    // Along the pipe, 30 points left of the pump: far from any symbol.
+    expect((await identicalSymbolsAtPoint(read, tap(sheet, { x: pump.x - 30, y: pump.y }), Infinity)).status).toBe("no_symbol");
+    // On the leader, halfway to its label.
+    expect((await identicalSymbolsAtPoint(read, tap(sheet, { x: pump.x + 9, y: pump.y - 15 }, 4), Infinity)).status).toBe("no_symbol");
+  }, 20_000);
+
+  it("searches from a framed box when the tap is not enough", async () => {
+    const sheet = sheets[0];
+    const [example] = sheet.examples;
+    const box = { x0: example.box.x0 / sheet.size.width, y0: example.box.y0 / sheet.size.height,
+      x1: example.box.x1 / sheet.size.width, y1: example.box.y1 / sheet.size.height };
+    const result = await identicalSymbolsInBox(await reading(sheet), box, Infinity);
+    expect(result?.status).toBe("vector");
+    expect(near(sheet, result!.occurrences[0], sheet.truth[example.truthIndex])).toBe(true);
+  }, 20_000);
+
+  it("on a dense sheet, finds in slices the copies the search across sheets' budget misses", async () => {
+    const sheet = await denseFictionalSheet(130_000);
+    const page = await extractVectorPage(sheet.bytes, 1, { includeFilledSymbols: true, timeoutMs: 30_000 });
+    const read = { page, index: indexSymbolPage(page), area: symbolNeighbourhood(page), onInstallation: installationOf(page, Infinity) };
+    const [valve] = sheet.valves;
+    const at = { x: (valve.x + 8) / sheet.size.width, y: valve.y / sheet.size.height, tolerance: 12 / 3000 };
+    // The search across sheets' budget of 250,000 attempts is spent on the hatch's strokes: it finds nothing there.
+    const tapped = (await identicalSymbolsAtPoint(read, at, performance.now() + 8_000)).example!;
+    const seed = read.index.inside({ x0: tapped.x0 * page.width - 0.3, y0: tapped.y0 * page.height - 0.3,
+      x1: tapped.x1 * page.width + 0.3, y1: tapped.y1 * page.height + 0.3 });
+    expect(vectorSymbolHits(page, read.index.pattern(seed), performance.now() + 8_000, { index: read.index }))
+      .toMatchObject({ limited: true, hits: [] });
+    const found = await identicalSymbolsAtPoint(read, at, performance.now() + 8_000);
+    expect(found.status).toBe("vector");
+    expect(found.occurrences).toHaveLength(sheet.valves.length);
+  }, 60_000);
+});
+
+describe("answers that never fail a legitimate tap", () => {
+  // A drawing of two strokes, three copies, the last one 0.01 pt past the page's right edge (the extraction keeps a subpath
+  // that far past its clip).
+  function page(width: number) {
+    const copies = [[10, 10], [40, 10], [width - 4.99, 30]];
+    const strokes = copies.flatMap(([x, y]) => [[x, y, x + 5, y], [x + 5, y, x + 5, y + 3]]);
+    let start = 0;
+    return {
+      width, height: 50, page: 1, texts: [], layers: [], groups: [{ layer: null, color: "#000000" }],
+      paths: strokes.map(() => { const path = { group: 0, start, count: 2, closed: false }; start += 2; return path; }),
+      points: Float32Array.from(strokes.flat()),
+    } as unknown as VectorPageExtraction;
+  }
+  const readingOf = (extraction: VectorPageExtraction) => ({ page: extraction, index: indexSymbolPage(extraction),
+    area: symbolNeighbourhood(extraction), onInstallation: () => true });
+
+  it("keeps every box on the page, a copy drawn past its edge included", async () => {
+    const extraction = page(60);
+    const result = await identicalSymbolsAtPoint(readingOf(extraction), { x: 12.5 / 60, y: 10 / 50, tolerance: 0.02 }, Infinity);
+    expect(result.occurrences).toHaveLength(3);
+    for (const { box } of result.occurrences) for (const value of [box.x0, box.y0, box.x1, box.y1]) {
+      expect(value).toBeGreaterThanOrEqual(0);
+      expect(value).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("answers no pattern, never a failure, for a drawing the matcher refuses", () => {
+    const extraction = page(60);
+    expect(symbolPatternOrNull(extraction, indexSymbolPage(extraction), [0, 0])).toBeNull();
+  });
+});

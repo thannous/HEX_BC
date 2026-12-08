@@ -6,7 +6,8 @@ import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/Coun
 import { useWorkspacePanelState } from "@/components/workspace";
 import { isRightRefusal, useCompletions } from "@/components/takeoff/item-detail/useCompletions";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
-import type { TakeoffCountMarkRemovalReason, TakeoffCountPageGeometry } from "@/lib/takeoff/count-marks";
+import type { TakeoffCountMark, TakeoffCountMarkRemovalReason, TakeoffCountPageGeometry } from "@/lib/takeoff/count-marks";
+import { countMarkBox } from "@/lib/takeoff/plan-bring";
 import { createCountMarksReader, type CountMarksReader } from "@/lib/takeoff/count-marks-client";
 import {
   ChangingMarksError,
@@ -108,6 +109,24 @@ export {
   type CountMarksStatus,
   type CountMarksTarget,
 } from "./countMarksContext";
+
+/**
+ * A mark (or a point) brought into view: its box (a symbol found) or a small box around it, zoomed by the shared rule
+ * (plan-bring.ts); only centred where the plan cannot zoom.
+ */
+function bringMark(frame: CountMarksPlanFrame | null,
+  mark: CountMarkPoint & { mark?: TakeoffCountMark | null; box?: readonly number[] | null }) {
+  if (!frame) return;
+  if (!frame.bring) {
+    frame.centre(mark);
+    return;
+  }
+  // A point may carry its own box (a symbol search's proposal), else the mark's, else its symbol proposal's.
+  const box = mark.box ?? mark.mark?.box ?? symbolSearchProposal(mark.mark)?.box;
+  // A mark in sight and drawn large enough keeps the scale (centred and ringed): checking marks one after the other with
+  // the list's keys never waits for the sheet to be drawn again.
+  frame.bring(countMarkBox({ x: mark.x, y: mark.y, box }, frame.size), { keepCloser: true, outline: true, zoomIfNeeded: true });
+}
 
 export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiven, reader: given, onSaved, readOnly = false, revisionVersion, sentRevision,
   onRefused, showPage, symbolSearchItemId, defaultPanelOpen = true, children }: {
@@ -390,7 +409,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const select = useCallback((markId: string | null, options: { centre?: boolean; announce?: boolean } = {}) => {
     setActiveId(markId);
     const mark = markOf(markId);
-    if (mark && options.centre !== false) frameRef.current?.centre(mark);
+    if (mark && options.centre !== false) bringMark(frameRef.current, mark);
     if (mark && options.announce !== false) setAnnouncement(describe(mark));
   }, [describe, markOf]);
 
@@ -700,7 +719,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   const centreOn = useCallback((onPage: number, point: CountMarkPoint) => {
     const frameNow = frameRef.current;
     if (frameNow && frameNow.page === onPage) {
-      frameNow.centre(point);
+      bringMark(frameNow, point);
       return;
     }
     setPendingCentre({ page: onPage, point });
@@ -709,7 +728,7 @@ export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiv
   useEffect(() => {
     // Once that page's sheet is drawn, not while its render is still pending.
     if (!pendingCentre || !planFrame || planFrame.page !== pendingCentre.page || !planFrame.painted) return;
-    planFrame.centre(pendingCentre.point);
+    bringMark(planFrame, pendingCentre.point);
     setPendingCentre(null);
   }, [pendingCentre, planFrame]);
 

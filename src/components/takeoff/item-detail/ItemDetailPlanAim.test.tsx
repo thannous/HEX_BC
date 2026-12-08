@@ -1,0 +1,124 @@
+import { act, cleanup, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { marks } = vi.hoisted(() => ({ marks: { current: null as unknown } }));
+vi.mock("@/components/takeoff/count-marks/CountMarksScope", () => ({ useCountMarks: () => marks.current }));
+
+import { ItemDetailPlanAim } from "@/components/takeoff/item-detail/ItemDetailPlanAim";
+import type { ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import type { ItemDetailObservation } from "@/lib/takeoff/item-detail";
+import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
+
+// What a click on an observation (or a post) brings the plan to: its geometry, its marks, or its page alone. Fictional ids.
+const ITEM = "10000000-0000-4000-8000-000000000001";
+const JOB = "f0000000-0000-4000-8000-000000000001";
+const FILE = "c0000000-0000-4000-8000-000000000001";
+const VECTOR = "a0000000-0000-4000-8000-000000000009";
+const size = { width: 1000, height: 700 };
+let moved = 0;
+
+const observation = (values: Partial<ItemDetailObservation>): ItemDetailObservation => ({ observationId: "obs-1", role: "contribution",
+  quantity: 2, unit: "u", page: 2, evidence: null, confidence: null, method: null, takeoffItemId: null, row: null, ...values } as ItemDetailObservation);
+
+function plan(bringOn = vi.fn(), painted = true) {
+  return { pageFrame: { page: 2, painted, size }, bringOn, movedAt: () => moved } as unknown as ItemDetailPlan;
+}
+
+async function settle() {
+  for (let index = 0; index < 5; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+}
+
+const aim = (observationId: string | null) => ({ serial: 1, itemId: ITEM, page: 2, observationId, at: performance.now() });
+const contains = (box: { x0: number; y0: number; x1: number; y1: number }, point: { x: number; y: number }) =>
+  box.x0 <= point.x && point.x <= box.x1 && box.y0 <= point.y && point.y <= box.y1;
+
+beforeEach(() => {
+  marks.current = null;
+  moved = 0;
+  const metres = pointsToMetres(1, 50);
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: { job_id: JOB, source_download_url: null, attested_plans: true,
+    pages: [{ id: "b0000000-0000-4000-8000-000000000001", plan_file_id: FILE, source_file_name: "plan.pdf", source_page: 2,
+      reading: { size_pt: [1000, 700], scale: { status: "verified", denominator: 50, reason: null, calibration: null } },
+      items: [{ takeoff_item_id: VECTOR, geometry: { segments_m: [[600 * metres, 300 * metres, 700 * metres, 300 * metres]], polygon_m: null } }] }],
+  } }), { status: 200 })));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("the plan aimed at an observation", () => {
+  it("brings a vector observation's geometry into view, outlined", async () => {
+    const bringOn = vi.fn();
+    render(<ItemDetailPlanAim viewer="lecteur-fictif" aim={aim("obs-1")} itemId={ITEM} plan={plan(bringOn)} jobId={JOB} planFileId={FILE}
+      observations={[observation({ vectorItemId: VECTOR, unit: "m" })]} />);
+    await settle();
+    expect(bringOn).toHaveBeenCalledWith(2, expect.anything(), { outline: true });
+    expect(contains(bringOn.mock.calls[0][1], { x: 0.65, y: 300 / 700 })).toBe(true);
+  });
+
+  it("brings an observation counted in pieces to the marks that came from it, once its page's marks are read", async () => {
+    const bringOn = vi.fn();
+    const mark = (x: number, observationId: string | null) => ({ markId: `m${x}`, x, y: 0.5, mark: { box: null,
+      proposals: [{ observationId }] } });
+    marks.current = { status: "loading", page: 2, shown: [] };
+    const view = render(<ItemDetailPlanAim viewer="lecteur-fictif" aim={aim("obs-1")} itemId={ITEM} plan={plan(bringOn)} jobId={JOB} planFileId={FILE}
+      observations={[observation({ method: "symbol_count" })]} />);
+    await settle();
+    expect(bringOn).not.toHaveBeenCalled();
+    marks.current = { status: "ready", page: 2, shown: [mark(0.2, "obs-1"), mark(0.3, "obs-1"), mark(0.9, "autre")] };
+    view.rerender(<ItemDetailPlanAim viewer="lecteur-fictif" aim={aim("obs-1")} itemId={ITEM} plan={plan(bringOn)} jobId={JOB} planFileId={FILE}
+      observations={[observation({ method: "symbol_count" })]} />);
+    await settle();
+    const box = bringOn.mock.calls[0][1];
+    expect(contains(box, { x: 0.2, y: 0.5 }) && contains(box, { x: 0.3, y: 0.5 })).toBe(true);
+    expect(contains(box, { x: 0.9, y: 0.5 })).toBe(false);
+  });
+
+  it("leaves the page as it is for an observation with neither geometry nor mark", async () => {
+    const bringOn = vi.fn();
+    render(<ItemDetailPlanAim viewer="lecteur-fictif" aim={aim("obs-1")} itemId={ITEM} plan={plan(bringOn)} jobId={JOB} planFileId={FILE}
+      observations={[observation({ unit: "m", method: "scaled_measure" })]} />);
+    await settle();
+    expect(bringOn).not.toHaveBeenCalled();
+  });
+
+  it("brings nothing when the member moved the view while the geometry was read", async () => {
+    const bringOn = vi.fn();
+    const asked = aim("obs-1");
+    moved = performance.now() + 1;
+    render(<ItemDetailPlanAim viewer="lecteur-deplace" aim={asked} itemId={ITEM} plan={plan(bringOn)} jobId={JOB} planFileId={FILE}
+      observations={[observation({ vectorItemId: VECTOR, unit: "m" })]} />);
+    await settle();
+    moved = 0;
+    expect(bringOn).not.toHaveBeenCalled();
+  });
+
+  it("still brings an aim whose heavy page took longer than its life to draw", async () => {
+    const bringOn = vi.fn();
+    const asked = { ...aim("obs-1"), at: performance.now() - 8_000 };
+    // The member has not moved the view (the test's clock starts near zero, before the aim).
+    moved = -Infinity;
+    const observations = [observation({ vectorItemId: VECTOR, unit: "m" })];
+    const view = render(<ItemDetailPlanAim viewer="lecteur-lent" aim={asked} itemId={ITEM} plan={plan(bringOn, false)} jobId={JOB}
+      planFileId={FILE} observations={observations} />);
+    await settle();
+    expect(bringOn).not.toHaveBeenCalled();
+    view.rerender(<ItemDetailPlanAim viewer="lecteur-lent" aim={asked} itemId={ITEM} plan={plan(bringOn)} jobId={JOB}
+      planFileId={FILE} observations={observations} />);
+    await settle();
+    moved = 0;
+    expect(bringOn).toHaveBeenCalledWith(2, expect.anything(), { outline: true });
+  });
+
+  it("drops an aim whose page was never drawn while the member waited", async () => {
+    const bringOn = vi.fn();
+    moved = -Infinity;
+    render(<ItemDetailPlanAim viewer="lecteur-parti" aim={{ ...aim("obs-1"), at: performance.now() - 90_000 }} itemId={ITEM}
+      plan={plan(bringOn)} jobId={JOB} planFileId={FILE} observations={[observation({ vectorItemId: VECTOR, unit: "m" })]} />);
+    await settle();
+    moved = 0;
+    expect(bringOn).not.toHaveBeenCalled();
+  });
+});
