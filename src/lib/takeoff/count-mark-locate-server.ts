@@ -6,7 +6,7 @@ import { mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 import { locatableObservations } from "./count-mark-labels";
-import { locateLabelGeneration } from "./count-mark-labels-server";
+import { LABEL_LOCATE_ROUTE_BUDGET_MS, locateLabelGeneration } from "./count-mark-labels-server";
 import type { CountMarksLocateRequest, CountMarksLocateResult } from "./count-mark-locate-contracts";
 import { TAKEOFF_COUNT_MARK_EDIT_REFUSALS } from "./count-marks";
 import { mayOperate, throwMarkEditRefusal } from "./count-marks-server";
@@ -24,6 +24,7 @@ const NOT_COUNTED = "Seul un poste compté en pièces et mesuré se situe sur le
  * gives a quantity: the proposals are marks to verify.
  */
 export async function locateAnswerCountMarks(projectId: string, input: CountMarksLocateRequest): Promise<CountMarksLocateResult> {
+  const deadline = performance.now() + LABEL_LOCATE_ROUTE_BUDGET_MS;
   // The right of the marks' edit (count-marks POST): an operator of the affaire; the command checks it again.
   const access = await requireAffaireAccess(projectId, "read");
   if (!mayOperate(access)) throw forbidden(TAKEOFF_COUNT_MARK_EDIT_REFUSALS.TAKEOFF_MARKS_FORBIDDEN, undefined, "TAKEOFF_MARKS_FORBIDDEN");
@@ -56,7 +57,7 @@ export async function locateAnswerCountMarks(projectId: string, input: CountMark
   if (!counted.length) return result(false, 0, 0);
 
   const bytes = new Uint8Array(await readAttestedTakeoffPlan(answer.job_id, answer.plan_file_id));
-  const { generation, unread } = await locateLabelGeneration({ bytes,
+  const { generation, unread } = await locateLabelGeneration({ bytes, deadline,
     answers: [{ itemId: answer.item_id, label: entry.data.label, observations: counted }] });
   if (!generation) return result(false, 0, 0, unread.length);
   const { data, error: locateError } = await createServiceRoleClient().rpc("locate_takeoff_answer_count_marks", {

@@ -52,7 +52,9 @@ describe("the observations a reading lets locate", () => {
     expect(locatableObservations(answer, "u").map(({ ordinal, page }) => [ordinal, page])).toEqual([[1, 2], [6, 3]]);
     expect(locatableObservations(answer, "ml")).toEqual([]);
     expect(locatableObservations({ ...answer, outcome: "uncertain" }, "u")).toEqual([]);
-    expect(locatableObservations({ outcome: "measured", observations: [{ ...base, ordinal: 4 }] }, null)[0].ordinal).toBe(4);
+    expect(locatableObservations({ outcome: "measured", observations: [{ ...base, ordinal: 4 }] }, "U")[0].ordinal).toBe(4);
+    // A poste without a sealed unit is not counted in pieces, whatever its observation counts: the command refuses it too.
+    expect(locatableObservations({ outcome: "measured", observations: [base] }, null)).toEqual([]);
   });
 });
 

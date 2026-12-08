@@ -6,11 +6,21 @@ import type { Poste } from "./poste-list";
 import type { TakeoffItemAnswer } from "./poste-publication-size";
 import { jsonbTextBytes } from "./rules/jsonb-size";
 import { mergeTextLines } from "./vectors/labels";
-import { extractVectorPage } from "./vectors/extraction";
+import { extractVectorPage, VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE } from "./vectors/extraction";
 
 type Frame = Awaited<ReturnType<typeof countMarkPageFrames>>[number];
 /** A machine generation of marks as the publication takes it (public.publish_takeoff_count_marks). */
 export type CountMarkGenerationPayload = { pages: Frame[]; marks: object[] };
+
+/**
+ * The time locating may take, from its start: « Situer sur le plan » answers within its route's 60 s (and the screen's),
+ * leaving 20 s for its reads before and the command after; a reading's job locates before renewing its lease, which
+ * lasts far longer, and never spends more than a minute on it. A page is not started with less than 2 s left; each
+ * extraction gets at most what is left (and never more than its own 15 s).
+ */
+export const LABEL_LOCATE_ROUTE_BUDGET_MS = 40_000;
+export const LABEL_LOCATE_JOB_BUDGET_MS = 60_000;
+const LABEL_PAGE_MINIMUM_MS = 2_000;
 
 /** The publication's bounds of one generation: 20,000 marks, 5,000 on a page, 16 MiB. */
 const GENERATION_LIMITS = { marks: 20_000, pageMarks: 5_000, bytes: 16_777_216 };
@@ -30,12 +40,14 @@ export function labelAnswersOf(answers: readonly TakeoffItemAnswer[], items: rea
  * The label proposals of these answers on the original PDF (count-mark-labels.ts): each page their observations name
  * extracted once, framed as the marks are (the visible page at scale 1). A page that cannot be framed or extracted, a scan
  * or a page hiding a layer locates nothing and stops nothing: it is named in `unread`, apart from a page read whose cited
- * terms are not found. Answers which observations were located, by item, with the generation; null when nothing was
- * located.
+ * terms are not found. So is a page not started, or cut, once the deadline (an instant of `clock`, performance.now by
+ * default) is near. Answers which observations were located, by item, with the generation; null when nothing was located.
  */
-export async function locateLabelGeneration(input: { bytes: Uint8Array; answers: readonly LabelAnswer[];
-  extract?: (bytes: Uint8Array, page: number) => ReturnType<typeof extractVectorPage> }) {
+export async function locateLabelGeneration(input: { bytes: Uint8Array; answers: readonly LabelAnswer[]; deadline: number;
+  clock?: () => number;
+  extract?: (bytes: Uint8Array, page: number, options: { timeoutMs: number }) => ReturnType<typeof extractVectorPage> }) {
   const extract = input.extract ?? extractVectorPage;
+  const clock = input.clock ?? (() => performance.now());
   const located = new Map<string, Set<number>>();
   const pages = [...new Set(input.answers.flatMap((answer) => answer.observations.map((observation) => observation.page)))]
     .sort((left, right) => left - right);
@@ -44,7 +56,13 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   const unread = pages.filter((page) => !frames.some((frame) => frame.page === page));
   const generation = { pages: [] as Frame[], marks: [] as LabelMark[] };
   for (const frame of frames) {
-    const extraction = await extract(input.bytes, frame.page).catch(() => null);
+    const left = input.deadline - clock();
+    if (left < LABEL_PAGE_MINIMUM_MS) {
+      unread.push(frame.page);
+      continue;
+    }
+    const extraction = await extract(input.bytes, frame.page, { timeoutMs: Math.min(VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE, left) })
+      .catch(() => null);
     if (!extraction || !labelPageReadable(extraction, frame.geometry)) {
       unread.push(frame.page);
       continue;

@@ -46,14 +46,17 @@ type PublishedLikeObservation = {
 };
 
 /**
- * The observations of an answer the locator reads: a measured answer of a poste counted in pieces (its sealed unit; for a
- * poste without one, the observation's own count), each contribution of the model's reading on a page, counted
- * (`symbol_count`, or a quantity in pieces), with its evidence. Its ordinal is its place in its answer, from 1.
+ * The observations of an answer the locator reads: a measured answer of a poste counted in pieces, each contribution of the
+ * model's reading on a page, counted (`symbol_count`, or a quantity in pieces), with its evidence. Its ordinal is its place
+ * in its answer, from 1. The one rule of every layer (the proof's button, the route, a reading's job, and the database's
+ * public.locate_takeoff_answer_count_marks): a poste counted in pieces is one whose sealed unit counts pieces
+ * (private.takeoff_count_unit_counts, the marks' own rule of a count); a poste without a unit is not, whatever its
+ * observations count, so nothing offers what the command would refuse.
  */
 export function locatableObservations(answer: { outcome: string; observations: readonly PublishedLikeObservation[] },
   expectedUnit: string | null): Array<{ ordinal: number; page: number; evidence: string; confidence: number | null }> {
   if (answer.outcome !== "measured") return [];
-  if (expectedUnit !== null && !isTakeoffCountUnit(expectedUnit)) return [];
+  if (!isTakeoffCountUnit(expectedUnit)) return [];
   return answer.observations.flatMap((observation, index) => {
     const counted = observation.method === "symbol_count" || isTakeoffCountUnit(observation.unit);
     if (observation.role !== "contribution" || (observation.source ?? "model") !== "model" || observation.page === null

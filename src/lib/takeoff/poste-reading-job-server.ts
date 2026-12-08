@@ -1,6 +1,6 @@
 import "server-only";
 
-import { labelAnswersOf, locateLabelGeneration, withLabelMarks } from "./count-mark-labels-server";
+import { LABEL_LOCATE_JOB_BUDGET_MS, labelAnswersOf, locateLabelGeneration, withLabelMarks } from "./count-mark-labels-server";
 import { countMarkExecution, prepareCountMarkReading, produceCountMarkGeneration } from "./count-mark-worker-server";
 import type { StructuredCall } from "@/lib/ai/structured-call";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
@@ -247,6 +247,7 @@ export async function processItemListLevelC(input: {
   // located before the lease is renewed. Locating never stops a paid reading: a failure, a scan or nothing found publishes
   // the answers without them. (The vector reading above keeps no page's extraction: each page cited is extracted again.)
   const labels = original ? await locateLabelGeneration({ bytes: new Uint8Array(original.bytes),
+    deadline: performance.now() + LABEL_LOCATE_JOB_BUDGET_MS,
     answers: labelAnswersOf(publication.p_answers, items) }).catch(() => null) : null;
   if (labels?.generation) {
     const paid = publication.p_result.count_mark_generation;

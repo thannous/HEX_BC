@@ -134,9 +134,12 @@ describe("POST /api/affaires/{projectId}/takeoff/count-marks/locate", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it("refuses a poste not counted in pieces, and an answer of another affaire is not found", async () => {
+  it("refuses a poste not counted in pieces or without a unit, and an answer of another affaire is not found", async () => {
     access("admin");
     rows.takeoff_list_revision_entries[0].expected_unit = "ml";
+    expect((await post({ answerId: ANSWER })).status).toBe(400);
+    // Without a sealed unit, as the proof's button rule says (locatableObservations): not offered, refused alike.
+    rows.takeoff_list_revision_entries[0].expected_unit = null;
     expect((await post({ answerId: ANSWER })).status).toBe(400);
     rows.takeoff_item_answers[0].project_id = "11111111-1111-4111-8111-111111111112";
     expect((await post({ answerId: ANSWER })).status).toBe(404);
