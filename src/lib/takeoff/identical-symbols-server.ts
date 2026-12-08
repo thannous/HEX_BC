@@ -270,13 +270,14 @@ async function find(entry: CachedPage, load: Load, request: IdenticalSymbolsRequ
     const framed = await identicalSymbolsInBox(drawing, box, matchDeadline(), { aborted: isAborted });
     if (framed) return framed;
   }
-  const raster = await part("raster", () => readRaster(entry, load, frame));
+  // A page with a drawing is rendered finer and matched with the stricter tuning (count-marks-symbol-raster.ts).
+  const raster = await part("raster", () => readRaster(entry, load, frame, drawing !== null));
   if (raster === "aborted") return empty("limited");
   if ("failed" in raster) return empty(raster.failed === "failed" ? "unreadable" : raster.failed === "busy" ? "busy" : "limited");
   const { width, height } = frame.geometry;
   const legend = drawing?.onInstallation;
   return identicalRasterSymbols(raster.raster, box, Math.min(deadline, performance.now() + RASTER_MATCH_MS),
-    legend ? (centre) => legend({ x: centre.x * width, y: centre.y * height }) : undefined, isAborted);
+    legend ? (centre) => legend({ x: centre.x * width, y: centre.y * height }) : undefined, isAborted, drawing !== null);
 }
 
 async function readFrame(entry: CachedPage, load: Load, pageNumber: number): Promise<Frame | Failure> {
@@ -336,11 +337,11 @@ function readVector(entry: CachedPage, load: Load, frame: Frame): Promise<Vector
 
 /** A scan's pixels, one page read at a time; a page whose picture cannot be made (an image dropped, too large, a render
  * that fails) will not be made again and is remembered. */
-function readRaster(entry: CachedPage, load: Load, frame: Frame): Promise<Raster> {
+function readRaster(entry: CachedPage, load: Load, frame: Frame, drawn: boolean): Promise<Raster> {
   return oneAtATime(entry, async (): Promise<Raster> => {
     const bytes = await bytesOf(entry, load);
     if (!bytes) return transient;
-    const read = await rasterPageRead({ ...frame, bytes }, performance.now() + READ_PAGE_MS).catch((): Failure => transient);
+    const read = await rasterPageRead({ ...frame, bytes }, performance.now() + READ_PAGE_MS, { drawn }).catch((): Failure => transient);
     if (!("raster" in read)) return read;
     entry.weight += read.raster.ink.byteLength;
     trim();
