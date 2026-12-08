@@ -1033,11 +1033,12 @@ set constraints all deferred;
 insert into public.estimate_projects (id, tenant_id, user_id, name)
 values (pg_temp.f(23), pg_temp.f(10), pg_temp.f(1), 'Relevés BIM (fictif)');
 insert into public.affaire_intake_uploads (id, project_id, created_by, status)
-values (pg_temp.f(33), pg_temp.f(23), pg_temp.f(1), 'deposited');
+values (pg_temp.f(33), pg_temp.f(23), pg_temp.f(1), 'deposited'),
+  (pg_temp.f(34), pg_temp.f(21), pg_temp.f(1), 'deposited');
 insert into public.affaire_intake_documents (id, upload_id, file_name, mime_type, upload_status, storage_path,
-  classification_status, document_kind, size_bytes) values
-  (pg_temp.f(73), pg_temp.f(33), 'Relevé BIM.csv', 'text/csv', 'uploaded', 'fixture/releve-bim-23.csv', 'awaiting_launch', 'a_classer', 12),
-  (pg_temp.f(74), pg_temp.f(31), 'Relevé BIM.csv', 'text/csv', 'uploaded', 'fixture/releve-bim-21.csv', 'awaiting_launch', 'a_classer', 12);
+  classification_status, document_kind, classification_source, size_bytes) values
+  (pg_temp.f(73), pg_temp.f(33), 'Relevé BIM.csv', 'text/csv', 'uploaded', 'fixture/releve-bim-23.csv', 'classified', 'annexes', 'manual', 12),
+  (pg_temp.f(74), pg_temp.f(34), 'Relevé BIM.csv', 'text/csv', 'uploaded', 'fixture/releve-bim-21.csv', 'classified', 'annexes', 'manual', 12);
 set local session_replication_role = replica;
 insert into public.takeoff_list_items (id, tenant_id, project_id, origin_kind, created_in_revision, created_by)
 values (pg_temp.f(323), pg_temp.f(10), pg_temp.f(23), 'manual', 1, pg_temp.f(1));
