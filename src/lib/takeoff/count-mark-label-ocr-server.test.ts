@@ -187,6 +187,18 @@ describe("reading the labels printed in a page's images", () => {
     expect(await words(2)).toEqual(expect.arrayContaining(["LAVABO", "WC"]));
   }, 60_000);
 
+  it("reads no image painted at fill opacity 0, and the same image painted opaque", async () => {
+    const document = await PDFDocument.create();
+    const image = await document.embedPng(schematicPng());
+    // drawImage's opacity is an ExtGState ca.
+    for (const opacity of [0, 1]) document.addPage([1000, 700]).drawImage(image, { x: 100, y: 350, width: 400, height: 250, opacity });
+    const bytes = await document.save();
+    const words = async (page: number) => (await readPageImageWords(bytes, page, { timeoutMs: 30_000 })).texts
+      .map(({ text }) => text.str.trim().toUpperCase());
+    expect(await words(1)).toEqual([]);
+    expect(await words(2)).toContain("WC");
+  }, 60_000);
+
   it("reads nothing, and loads no model, on a page without an image or an empty page", async () => {
     const document = await PDFDocument.create();
     document.addPage([600, 400]).drawText("WC fictif", { x: 100, y: 200, size: 12 });

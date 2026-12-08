@@ -17,9 +17,14 @@
  * page-aligned rectangle, a turned form or group box) leaves its images out, as does an image less than
  * `minVisibleShare` of which is visible: what the crop would read there might lie where nothing is seen.
  *
+ * The opacity, as the vector extraction follows it: an image is painted at the fill opacity (ExtGState ca), through
+ * save/restore and forms; a transparency group that needs isolation is painted whole at its own ca and starts at 1 inside,
+ * and a soft mask's group is never painted. An image painted below 1/255 (nothing left once composited on 8 bits) is
+ * invisible and left out.
+ *
  * @param {ArrayLike<number>} fnArray
  * @param {ArrayLike<unknown>} argsArray
- * @param {Record<"save" | "restore" | "transform" | "paintFormXObjectBegin" | "paintFormXObjectEnd" | "paintImageXObject" | "paintInlineImageXObject" | "clip" | "eoClip" | "constructPath" | "beginGroup" | "endGroup", number>} ops
+ * @param {Record<"save" | "restore" | "transform" | "paintFormXObjectBegin" | "paintFormXObjectEnd" | "paintImageXObject" | "paintInlineImageXObject" | "clip" | "eoClip" | "constructPath" | "beginGroup" | "endGroup" | "setGState", number>} ops
  * @param {readonly number[]} viewportTransform
  * @param {{ width: number, height: number }} page
  * @param {{ minSidePt: number, maxPageShare: number, minSourceDpi: number, maxImages: number, minVisibleShare: number }} limits
@@ -66,7 +71,7 @@ export function ocrImagePlacements(fnArray, argsArray, ops, viewportTransform, p
     }
     return { box: shown.length ? boxOf(shown) : [0, 0, 0, 0], exact: rectangle };
   };
-  let state = { ctm: [1, 0, 0, 1, 0, 0], clip: [0, 0, page.width, page.height], exact: true };
+  let state = { ctm: [1, 0, 0, 1, 0, 0], clip: [0, 0, page.width, page.height], exact: true, fillAlpha: 1, clear: false };
   let pendingClip = false;
   const stack = [];
   const narrow = (cut) => {
@@ -93,8 +98,15 @@ export function ocrImagePlacements(fnArray, argsArray, ops, viewportTransform, p
       if (group.bbox && group.bbox.length === 4) {
         narrow(boxThrough(multiply(multiply(viewportTransform, state.ctm), group.matrix ?? [1, 0, 0, 1, 0, 0]), Array.from(group.bbox)));
       }
+      // A soft mask's group form only masks: it is never painted.
+      if (group.smask) state = { ...state, clear: true };
+      const simple = (!group.needsIsolation || (!group.isolated && !group.hasSoftMask)) && !group.knockout && !group.isGray
+        && state.fillAlpha === 1;
+      if (!simple) state = { ...state, clear: state.clear || !(state.fillAlpha > 0), fillAlpha: 1 };
     } else if (fn === ops.endGroup) state = stack.pop() ?? state;
-    else if (fn === ops.clip || fn === ops.eoClip) pendingClip = true;
+    else if (fn === ops.setGState && Array.isArray(args?.[0])) {
+      for (const [key, value] of args[0]) if (key === "ca") state = { ...state, fillAlpha: Number(value) };
+    } else if (fn === ops.clip || fn === ops.eoClip) pendingClip = true;
     else if (fn === ops.constructPath) {
       // The clip (W) named before this path applies with it.
       if (pendingClip) {
@@ -106,7 +118,7 @@ export function ocrImagePlacements(fnArray, argsArray, ops, viewportTransform, p
       const image = args[0];
       const pixelWidth = Number(typeof image === "object" && image ? image.width : args[1]);
       const pixelHeight = Number(typeof image === "object" && image ? image.height : args[2]);
-      if (!(pixelWidth > 0) || !(pixelHeight > 0) || !state.exact) continue;
+      if (!(pixelWidth > 0) || !(pixelHeight > 0) || !state.exact || state.clear || !(state.fillAlpha >= 1 / 255)) continue;
       const m = multiply(viewportTransform, state.ctm);
       const whole = boxOf(through(m, [[0, 0], [1, 0], [0, 1], [1, 1]]));
       const [x0, y0, x1, y1] = intersect(whole, state.clip);
@@ -347,7 +359,7 @@ async function cropMain(input, write) {
     const placements = ocrImagePlacements(list.fnArray, list.argsArray, { save: O.save, restore: O.restore, transform: O.transform,
       paintFormXObjectBegin: O.paintFormXObjectBegin, paintFormXObjectEnd: O.paintFormXObjectEnd,
       paintImageXObject: O.paintImageXObject, paintInlineImageXObject: O.paintInlineImageXObject, clip: O.clip, eoClip: O.eoClip,
-      constructPath: O.constructPath, beginGroup: O.beginGroup, endGroup: O.endGroup },
+      constructPath: O.constructPath, beginGroup: O.beginGroup, endGroup: O.endGroup, setGState: O.setGState },
       viewport.transform, { width: viewport.width, height: viewport.height }, input.limits);
     // An image's decoded pixels, as pdf.js sent them with the operator list (an id of the page, or of the document when it
     // starts with « g_ »); an inline image carries its own.
