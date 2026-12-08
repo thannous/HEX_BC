@@ -55,6 +55,7 @@ import { StandardMoCells } from "@/components/estimates/components/estimate-edit
 import { EstimateLineNatureSelect } from "@/components/estimates/components/estimate-editor-row/EstimateLineNatureSelect";
 import { siteCostLabelOf, V3SiteCostDialog } from "@/components/estimates/v3/V3SiteCostControl";
 import { V3PuCell } from "@/components/estimates/v3/V3PuCell";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { isPoseOnlyLine } from "@/lib/estimates/line-nature";
 import type { EstimateV3LineResult } from "@/lib/estimates/engine-v3";
 import { readEstimateV3LineMargin } from "@/lib/estimates/v3-editor";
@@ -339,6 +340,7 @@ export function LineRow({
   onLineSelectionInteraction,
   onOpenMobileEditor,
 }: LineRowProps) {
+  const { text: uiText } = useUiLanguage();
   const [catalogueSuggestionsAnchor, setCatalogueSuggestionsAnchor] =
     useState<HTMLDivElement | null>(null);
   const [siteCostOpen, setSiteCostOpen] = useState(false); // TI-541 : formulaire du coût chantier, hors du menu « … ».
@@ -550,7 +552,7 @@ export function LineRow({
                 <span
                   key={flag}
                   className={`estimate-quality-dot estimate-quality-dot--${flag.replace(/_/g, "-")}`}
-                  title={`${ESTIMATE_QUALITY_FLAG_META[flag].label} — Cliquer pour aller au champ`}
+                  title={uiText("{label} — Cliquer pour aller au champ").replace("{label}", () => uiText(ESTIMATE_QUALITY_FLAG_META[flag].label))}
                   role="button"
                   tabIndex={0}
                   onClick={focusTargetCell}
@@ -568,7 +570,7 @@ export function LineRow({
               <span
                 key={flag}
                 className={`estimate-quality-dot estimate-quality-dot--${flag.replace(/_/g, "-")}`}
-                title={ESTIMATE_QUALITY_FLAG_META[flag].label}
+                title={uiText(ESTIMATE_QUALITY_FLAG_META[flag].label)}
               />
             );
           })}
@@ -577,7 +579,7 @@ export function LineRow({
               className="estimate-quality-overflow"
               title={qualityFlags
                 .slice(3)
-                .map((flag) => ESTIMATE_QUALITY_FLAG_META[flag].label)
+                .map((flag) => uiText(ESTIMATE_QUALITY_FLAG_META[flag].label))
                 .join(", ")}
             >
               +{qualityFlags.length - 3}
@@ -587,7 +589,7 @@ export function LineRow({
             <span
               key={`dismissed:${flag}`}
               className="estimate-quality-dot estimate-quality-dot--dismissed"
-              title={`${ESTIMATE_QUALITY_FLAG_META[flag].label} (accepté)`}
+              title={uiText("{label} (accepté)").replace("{label}", () => uiText(ESTIMATE_QUALITY_FLAG_META[flag].label))}
             />
           ))}
         </div>

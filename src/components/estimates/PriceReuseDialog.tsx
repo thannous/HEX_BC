@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AssistantAiFeatureSettings, effectiveAiChoice, useAssistantAiSettings } from "@/components/ai/AssistantAiSettings";
 import { LoadingState } from "@/components/layout/loading-state";
 import { Alert } from "@/components/ui/alert";
+import { UiText } from "@/components/i18n/ui-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -430,9 +431,10 @@ export function PriceReuseDialog({ isOpen, targetVersionId, onClose, prepareComp
                           {imposedPu !== null ? (
                             <p data-testid="price-reuse-imposed" className="flex flex-wrap items-center gap-2 text-xs text-foreground">
                               <Badge size="sm" variant="info">PU imposé</Badge>{" "}
-                              {`${formatEUR(imposedPu)} repris au centime`}
-                              {selected?.reused_pu_ht_cents != null && selected.reused_pu_ht_cents !== imposedPu
-                                ? ` (les saisies reprises donneraient ${formatEUR(selected.reused_pu_ht_cents)} ici)` : ""}
+                              {selected?.reused_pu_ht_cents != null && selected.reused_pu_ht_cents !== imposedPu ? (
+                                <UiText value="{sold} repris au centime (les saisies reprises donneraient {reused} ici)"
+                                  values={{ sold: formatEUR(imposedPu), reused: formatEUR(selected.reused_pu_ht_cents) }} />
+                              ) : <UiText value="{sold} repris au centime" values={{ sold: formatEUR(imposedPu) }} />}
                             </p>
                           ) : null}
                           {candidate?.differences.map((difference) => (

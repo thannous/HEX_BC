@@ -11,6 +11,7 @@ import {
   toCellClassName,
   toCellKeyDownHandler,
 } from "@/components/estimates/components/estimate-editor-row/shared";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { describedByIds, InvalidDraftReason } from "@/components/ui/invalid-draft-reason";
 import { Input } from "@/components/ui/input";
 import { useEstimateV3Line } from "@/components/estimates/v3/V3LineCells";
@@ -32,16 +33,38 @@ function parseImposedPuCents(raw: string): number | null {
   return cents === null || cents <= 0 ? null : cents;
 }
 
-const refusalOf = (raw: string) =>
-  `PU HT : « ${raw.trim()} » n'est pas un PU accepté (un montant de plus de 0, au centime). Le PU de la ligne est gardé.`;
+const fill = (template: string, values: Readonly<Record<string, string>>) =>
+  template.replace(/\{(\w+)\}/gu, (token, key: string) => (Object.hasOwn(values, key) ? values[key] : token));
 
-/** « PU imposé » et l'écart avec le PU calculé, tels que les lecteurs d'écran les lisent avec le champ. */
-function imposedDescription(imposed: number | null, line: ReturnType<typeof useEstimateV3Line>) {
-  if (imposed === null) return null;
-  const gap = readImposedPuGap(line);
-  if (!gap) return "PU imposé.";
-  return `PU imposé. PU calculé ${euros(gap.computedCents)}, écart ${euros(gap.gapCents)}${
-    gap.gapRatio === null ? "" : ` (${PERCENT.format(gap.gapRatio)})`}.`;
+/**
+ * Textes du PU imposé dans la langue de l'interface : chaque phrase est une clé du catalogue, ses montants et son
+ * pourcentage des champs `{…}` mis en forme comme aujourd'hui.
+ */
+function useImposedPuCopy() {
+  const { text: uiText } = useUiLanguage();
+  return {
+    untitled: uiText("sans titre"),
+    refusal: (raw: string) => fill(
+      uiText("PU HT : « {draft} » n'est pas un PU accepté (un montant de plus de 0, au centime). Le PU de la ligne est gardé."),
+      { draft: raw.trim() }),
+    /** « PU imposé » et l'écart avec le PU calculé, tels que les lecteurs d'écran les lisent avec le champ. */
+    description: (imposed: number | null, line: ReturnType<typeof useEstimateV3Line>) => {
+      if (imposed === null) return null;
+      const gap = readImposedPuGap(line);
+      if (!gap) return uiText("PU imposé.");
+      const values = { computed: euros(gap.computedCents), gap: euros(gap.gapCents) };
+      return gap.gapRatio === null
+        ? fill(uiText("PU imposé. PU calculé {computed}, écart {gap}."), values)
+        : fill(uiText("PU imposé. PU calculé {computed}, écart {gap} ({ratio})."), { ...values, ratio: PERCENT.format(gap.gapRatio) });
+    },
+    clearHint: uiText("Videz le champ pour revenir au PU calculé."),
+    computedHint: uiText("PU calculé par les coûts et les coefficients. Saisissez un PU pour l’imposer."),
+    cellLabel: (title: string) => fill(uiText("Prix de vente unitaire HT pour {title}"), { title }),
+    gapLabel: (title: string) => fill(uiText("Écart avec le PU calculé pour {title}"), { title }),
+    fieldLabel: (title: string) => fill(uiText("PU de vente imposé HT pour {title}"), { title }),
+    computedPlaceholder: (cents: number | null) =>
+      cents === null ? uiText("PU calculé") : fill(uiText("Calculé : {amount}"), { amount: euros(cents) }),
+  };
 }
 
 /**
@@ -124,11 +147,12 @@ export function V3PuCell({
   const gap = readImposedPuGap(line);
   const imposed = item.imposed_pu_ht_cents ?? null;
   const priced = (item.pricing_status ?? "priced") === "priced";
-  const label = item.title || "sans titre";
+  const copy = useImposedPuCopy();
+  const label = item.title || copy.untitled;
   const ids = useId();
   const describedId = `${ids}-imposed`;
   const refusedId = `${ids}-refused`;
-  const description = imposedDescription(imposed, line);
+  const description = copy.description(imposed, line);
   const draft = useImposedPuDraft(priceText(item.pu_ht_cents), (cents) => {
     if (cents === null) {
       if (imposed !== null) onPatchItem(item.id, { imposed_pu_ht_cents: null }, { persist: true });
@@ -138,8 +162,8 @@ export function V3PuCell({
     onPatchItem(item.id, { imposed_pu_ht_cents: cents }, { persist: true });
   });
   const title = imposed !== null
-    ? `${description} Videz le champ pour revenir au PU calculé.`
-    : "PU calculé par les coûts et les coefficients. Saisissez un PU pour l’imposer.";
+    ? `${description} ${copy.clearHint}`
+    : copy.computedHint;
 
   const input = (
     // A cell of the estimate spreadsheet: its `.estimate-input` field, driven by the grid's editor props, like the unit
@@ -152,10 +176,10 @@ export function V3PuCell({
       type="text"
       inputMode="decimal"
       value={draft.value}
-      aria-label={`Prix de vente unitaire HT pour ${label}`}
+      aria-label={copy.cellLabel(label)}
       aria-invalid={draft.invalid || undefined}
       aria-describedby={describedByIds(description && describedId, draft.refused !== null && refusedId)}
-      title={draft.invalid ? refusalOf(draft.value) : title}
+      title={draft.invalid ? copy.refusal(draft.value) : title}
       onFocus={(event) => {
         draft.onFocus();
         editorProps.onFocus(event);
@@ -195,7 +219,7 @@ export function V3PuCell({
             title={title} aria-hidden="true">
             <span>imposé</span>
             {gap?.gapRatio != null ? (
-              <output aria-label={`Écart avec le PU calculé pour ${label}`} className="tabular-nums">
+              <output aria-label={copy.gapLabel(label)} className="tabular-nums">
                 {PERCENT.format(gap.gapRatio)}
               </output>
             ) : null}
@@ -204,7 +228,7 @@ export function V3PuCell({
       )}
       {description ? <span id={describedId} className="sr-only">{description}</span> : null}
       {draft.refused !== null ? (
-        <InvalidDraftReason id={refusedId} refusedDraft={draft.refused}>{refusalOf(draft.refused)}</InvalidDraftReason>
+        <InvalidDraftReason id={refusedId} refusedDraft={draft.refused}>{copy.refusal(draft.refused)}</InvalidDraftReason>
       ) : null}
     </div>
   );
@@ -225,13 +249,14 @@ export function V3ImposedPuField({
   isReadOnly: boolean;
   onPatchItem: PatchItem;
 }) {
+  const copy = useImposedPuCopy();
   const line = useEstimateV3Line(item.id);
   const imposed = item.imposed_pu_ht_cents ?? null;
   const priced = (item.pricing_status ?? "priced") === "priced";
   const ids = useId();
   const describedId = `${ids}-imposed`;
   const refusedId = `${ids}-refused`;
-  const description = imposedDescription(imposed, line);
+  const description = copy.description(imposed, line);
   const draft = useImposedPuDraft(priceText(imposed), (cents) => {
     if (cents !== imposed) onPatchItem(item.id, { imposed_pu_ht_cents: cents }, { persist: true });
   });
@@ -242,10 +267,10 @@ export function V3ImposedPuField({
         type="text"
         inputMode="decimal"
         value={draft.value}
-        aria-label={`PU de vente imposé HT pour ${item.title || "sans titre"}`}
+        aria-label={copy.fieldLabel(item.title || copy.untitled)}
         aria-invalid={draft.invalid || undefined}
         aria-describedby={describedByIds(description && describedId, draft.refused !== null && refusedId)}
-        placeholder={line?.computed_pu_ht_cents != null ? `Calculé : ${euros(line.computed_pu_ht_cents)}` : "PU calculé"}
+        placeholder={copy.computedPlaceholder(line?.computed_pu_ht_cents ?? null)}
         onFocus={draft.onFocus}
         onKeyDown={draft.onKeyDown}
         onChange={(event) => draft.onChange(event.currentTarget.value)}
@@ -254,7 +279,7 @@ export function V3ImposedPuField({
       />
       {description ? <span id={describedId} className="mt-1 block text-xs text-slate-500">{description}</span> : null}
       {draft.refused !== null ? (
-        <InvalidDraftReason id={refusedId} refusedDraft={draft.refused}>{refusalOf(draft.refused)}</InvalidDraftReason>
+        <InvalidDraftReason id={refusedId} refusedDraft={draft.refused}>{copy.refusal(draft.refused)}</InvalidDraftReason>
       ) : null}
     </>
   );

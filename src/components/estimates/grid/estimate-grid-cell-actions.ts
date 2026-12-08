@@ -13,6 +13,8 @@ import type { EstimateEditorItemPatch } from "@/hooks/useEstimateEditorItemsCont
 import type { GridSelection } from "@/hooks/useGridNavigation";
 import type { SpreadsheetNavigationRow } from "@/hooks/useSpreadsheetNavigation";
 import { resolveUniqueEstimateType, type EstimateTypeOption } from "@/lib/estimates/type-search";
+import { uiString } from "@/components/i18n/ui-copy";
+import { PU_COLUMN_WRITE_REFUSAL_LABEL } from "@/lib/estimates/imposed-pu-copy";
 import { resolveEstimateV3UnitInput } from "@/lib/estimates/v3-editor";
 import { parseCurrencyToCents, type SupportedEstimateCurrency } from "@/lib/money";
 import { formatDecimalInput, parseHoursPerUnit } from "@/lib/numeric-input/parsers";
@@ -285,9 +287,7 @@ const COLUMN_DESCRIPTORS: Record<string, ColumnDescriptor> = {
     // Engine 3: « Suppr » returns an imposed PU to the computed PU. A PU is imposed only by typing it in its cell: a
     // paste or a fill down would freeze computed prices without anyone choosing them (owner's decision, 08/12/2026).
     clear: (item, context) => (context.isV3 && item.imposed_pu_ht_cents != null ? ok({ imposed_pu_ht_cents: null }) : null),
-    writeRefusal: (context) => (context.isV3
-      ? "PU HT : la colonne n'est ni collée ni recopiée. Saisissez le PU à imposer dans sa cellule."
-      : null),
+    writeRefusal: (context) => (context.isV3 ? uiString(PU_COLUMN_WRITE_REFUSAL_LABEL) : null),
   },
   [K.total]: {
     read: (item) =>

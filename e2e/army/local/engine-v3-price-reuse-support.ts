@@ -221,7 +221,7 @@ export async function verifyAppliedPrices(ui: Ui, army: ArmyState, fixture: Pric
   const message = normalized(await summary.textContent());
   const sold = label === "prx01";
   expect(message).toBe(sold
-    ? "3 prix repris depuis le devis de référence. 3 PU imposé(s) au PU de la référence."
+    ? "3 prix repris depuis le devis de référence. 3 PU imposés au PU de la référence."
     : "3 prix repris depuis le devis de référence.");
   const role = fixture.tuyauteurId;
   const after = await readConsistent(ui, fixture.target.versionId);

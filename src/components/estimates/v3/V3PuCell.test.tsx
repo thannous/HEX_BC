@@ -1,7 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { UiLanguageProvider } from "@/components/i18n/ui-copy";
 import { EstimateV3GridProvider } from "@/components/estimates/v3/V3LineCells";
 import { V3ImposedPuField, V3PuCell } from "@/components/estimates/v3/V3PuCell";
 import { useSpreadsheetNavigation } from "@/hooks/useSpreadsheetNavigation";
@@ -128,5 +131,31 @@ describe("V3ImposedPuField (mobile editor)", () => {
     expect(input).toHaveValue("56,66");
     expect(screen.getByRole("alert")).toHaveTextContent("« 0 » n'est pas un PU accepté");
     expect(save).not.toHaveBeenCalled();
+  });
+});
+
+describe("V3PuCell in another language", () => {
+  it("describes the imposed PU and its gap in the reader's language, with the amounts", async () => {
+    localStorage.setItem("mergeone.ui.language", "en");
+    vi.stubGlobal("fetch", async (url: string) => new Response(readFileSync(resolve("public", "." + url), "utf8")));
+    const cell = { rowId: imposedLine.id, columnKey: "pu_ht" };
+    const rows = [{ rowId: cell.rowId, columnKeys: [cell.columnKey] }];
+    function PuEditor() {
+      const navigation = useSpreadsheetNavigation({ rows });
+      return <V3PuCell item={imposedLine} cell={cell} navigation={navigation} cellProps={navigation.getCellProps(cell)}
+        editorProps={navigation.getEditorProps<HTMLInputElement>(cell)} isReadOnly={false} onPatchItem={vi.fn()} />;
+    }
+    try {
+      render(<UiLanguageProvider><EstimateV3GridProvider value={imposedGrid}><PuEditor /></EstimateV3GridProvider></UiLanguageProvider>);
+      await waitFor(() => expect(document.documentElement.lang).toBe("en"));
+      const input = screen.getByLabelText("Sale unit price excl. tax for Tube cuivre");
+      expect(input).toHaveAccessibleDescription(
+        /^Fixed unit price\. Calculated unit price 71,35\s€, gap -14,69\s€ \(-20,6\s%\)\.$/u);
+      expect(screen.getByLabelText("Gap from the calculated unit price for Tube cuivre")).toHaveTextContent("-20,6 %");
+    } finally {
+      vi.unstubAllGlobals();
+      localStorage.removeItem("mergeone.ui.language");
+      document.documentElement.lang = "fr";
+    }
   });
 });

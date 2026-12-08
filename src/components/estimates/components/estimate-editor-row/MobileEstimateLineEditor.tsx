@@ -10,6 +10,7 @@ import { type ReactNode } from "react";
 import { Modal } from "@/components/ui-legacy/Modal";
 import { DecimalDraftInput } from "@/components/estimates/components/estimate-editor-row/DecimalDraftInput";
 import { V3ImposedPuField } from "@/components/estimates/v3/V3PuCell";
+import { UiText } from "@/components/i18n/ui-copy";
 import {
   formatEstimateV3Hours,
   useEstimateV3IsActive,
@@ -61,7 +62,7 @@ function Field({
   label,
   children,
 }: Readonly<{
-  label: string;
+  label: ReactNode;
   children: ReactNode;
 }>) {
   return (
@@ -269,7 +270,7 @@ export function MobileEstimateLineEditor({
           {isV3 ? (
             <section className="space-y-4 rounded-card border border-border p-4" aria-label="Prix de vente">
               <SectionTitle>Prix de vente</SectionTitle>
-              <Field label="PU de vente imposé HT">
+              <Field label={<UiText value="PU de vente imposé HT" />}>
                 <V3ImposedPuField item={item} className={inputClassName} isReadOnly={isReadOnly} onPatchItem={onPatchItem} />
               </Field>
             </section>
