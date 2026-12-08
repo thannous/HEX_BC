@@ -15,14 +15,35 @@ export const ITEM_TEMPLATE_EXPORT_HEADERS = [
   "Famille", "ID famille", "ID poste", "Référence", "Désignation", "Unité", "Base de mesure",
   "Réseau", "Matériau", "DN", "Convention", "Périmètre", "Synonymes",
 ] as const;
+export type ItemTemplateHeading = (typeof ITEM_TEMPLATE_EXPORT_HEADERS)[number];
 
-/** One row per line, in the template's order: every cell a text, empty when the line has no value. */
-export function itemTemplateExportRows(definition: ItemTemplateDefinition): string[][] {
-  return definition.families.flatMap((family) => family.lines.map((line) => [
-    family.title, family.id, line.id, line.reference ?? "", line.label, line.expectedUnit ?? "", line.measurementBasis ?? "",
-    line.qualifiers.network ?? "", line.qualifiers.material ?? "", line.qualifiers.diameter ?? "",
-    line.qualifiers.convention ?? "", line.qualifiers.scope ?? "", joinItemTemplateSynonyms(line.synonyms),
-  ]));
+type Family = ItemTemplateDefinition["families"][number];
+type Line = Family["lines"][number];
+
+/** What each heading's cell holds for a line of a family. */
+const CELLS: Record<ItemTemplateHeading, (family: Family, line: Line) => string> = {
+  "Famille": (family) => family.title,
+  "ID famille": (family) => family.id,
+  "ID poste": (_, line) => line.id,
+  "Référence": (_, line) => line.reference ?? "",
+  "Désignation": (_, line) => line.label,
+  "Unité": (_, line) => line.expectedUnit ?? "",
+  "Base de mesure": (_, line) => line.measurementBasis ?? "",
+  "Réseau": (_, line) => line.qualifiers.network ?? "",
+  "Matériau": (_, line) => line.qualifiers.material ?? "",
+  "DN": (_, line) => line.qualifiers.diameter ?? "",
+  "Convention": (_, line) => line.qualifiers.convention ?? "",
+  "Périmètre": (_, line) => line.qualifiers.scope ?? "",
+  "Synonymes": (_, line) => joinItemTemplateSynonyms(line.synonyms),
+};
+
+/**
+ * One row per line, in the template's order, a cell per heading given (the export's 13 by default): every cell a text,
+ * empty when the line has no value.
+ */
+export function itemTemplateExportRows(definition: ItemTemplateDefinition,
+  headers: readonly ItemTemplateHeading[] = ITEM_TEMPLATE_EXPORT_HEADERS): string[][] {
+  return definition.families.flatMap((family) => family.lines.map((line) => headers.map((heading) => CELLS[heading](family, line))));
 }
 
 const fileBase = (definition: ItemTemplateDefinition) => `gabarit-${itemTemplateSlug(definition.title || "postes")}`;
@@ -54,9 +75,10 @@ export async function itemTemplateSheetsWorkbook(sheets: readonly ItemTemplateSh
   return new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 }
 
-/** The « Gabarit » sheet's rows of a definition: the headings, then one row per line. */
-export const itemTemplateSheetRows = (definition: ItemTemplateDefinition) =>
-  [[...ITEM_TEMPLATE_EXPORT_HEADERS], ...itemTemplateExportRows(definition)];
+/** The « Gabarit » sheet's rows of a definition: the headings given (the export's 13 by default), then one row per line. */
+export const itemTemplateSheetRows = (definition: ItemTemplateDefinition,
+  headers: readonly ItemTemplateHeading[] = ITEM_TEMPLATE_EXPORT_HEADERS) =>
+  [[...headers], ...itemTemplateExportRows(definition, headers)];
 
 /** The Excel file of a definition: its « Gabarit » sheet alone. */
 export function itemTemplateWorkbook(definition: ItemTemplateDefinition) {

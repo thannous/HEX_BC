@@ -13,7 +13,7 @@ import { PLAN_POINTER_SLOP, type PlanPointerIntent } from "@/lib/takeoff/plan-po
 import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
 import { areaInSquarePoints, halfwayAlong, surfaceCentre } from "@/lib/takeoff/plan-traces/geometry";
-import { HAND_MEASURE_WORDS } from "@/lib/takeoff/plan-traces/hand-measures";
+import { HAND_MEASURE_SENTENCES as SAY, HAND_MEASURE_WORDS } from "@/lib/takeoff/plan-traces/hand-measures";
 import { planTraceChipScaleNote } from "@/lib/takeoff/plan-traces/scale";
 import { formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { cn } from "@/lib/utils";
@@ -30,8 +30,9 @@ import { useTraceOrigins } from "./HandMeasuresRemoveDialog";
  * surface's edge (a line's tolerance) or on the label of its value selects it, « Retirer » at hand; a press that slid
  * (the plan moved under it) selects nothing. The inside of a surface takes nothing: it may cover a whole room, and what
  * is in it (a mark, a printed symbol, the plan to drag) answers as if no surface were traced. With the focus on the
- * surface, the arrows move a pointer, Space acts at it, Enter ends or takes, Tab steps to the next run, Ctrl/⌘ + Z or
- * Backspace takes the last point back, Escape cancels, then leaves.
+ * surface, the arrows move a pointer, Space acts at it, Enter ends, takes or saves the zone found, Tab steps to the next
+ * run, Ctrl/⌘ + Z or Backspace takes the last point back, Escape cancels, then leaves. A zone « Remplir une zone » found
+ * is drawn filled and dashed, as not saved, until « Enregistrer la zone ».
  */
 
 const coarse = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
@@ -190,9 +191,14 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
       case "Escape": handled(); hand.escape(); return;
       case "Enter":
         handled();
+        // A key held repeats: once is what was asked (a zone found by a first Enter is never saved by its repeat).
+        if (event.repeat) return;
         if (hand.tool === "trace") hand.finish();
         else if (hand.tool === "follow" && hand.follow.shown) hand.follow.take();
-        else hand.act(null, "pen");
+        // Enter saves the zone shown, and only it: Space finds one, so a zone is seen before it is saved.
+        else if (hand.tool === "fill") {
+          if (hand.fill.shown) hand.fill.confirm();
+        } else hand.act(null, "pen");
         return;
       case " ": handled(); hand.act(null, "pen"); return;
       case "Backspace": case "Delete": handled(); hand.undoVertex(); return;
@@ -217,11 +223,13 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const { scaleDraft, follow } = hand;
   const dimension = scaleDraft.from ? [scaleDraft.from, ...(scaleDraft.to ? [scaleDraft.to] : [])] : [];
   const words = HAND_MEASURE_WORDS[hand.measure];
-  const draft: PlanTraceDraft | null = tool === "follow" ? (hand.preview ? { kind: "length", ...hand.preview } : null)
+  const draft: PlanTraceDraft | null = tool === "fill" ? null : tool === "follow" ? (hand.preview ? { kind: "length", ...hand.preview } : null)
     : dimension.length ? { kind: "length", points: dimension, value: null }
       : hand.draft.length ? { kind: hand.measure, points: hand.draft, value: hand.draftValue } : null;
   const label = uiFill(tool === "trace" ? uiText(hand.laid > 1 ? words.tracing.many : words.tracing.one)
-    : tool === "follow" ? uiText("Suivre un trait du plan, page {page}") : uiText("Pose de l’échelle, page {page}"), { page: frame.page, count: hand.laid });
+    : tool === "follow" ? uiText("Suivre un trait du plan, page {page}") : tool === "fill" ? uiText("Remplir une zone, page {page}")
+      : uiText("Pose de l’échelle, page {page}"), { page: frame.page, count: hand.laid });
+  const zone = tool === "fill" ? hand.fill.shown : null;
   const selected = !tool && hand.selectedId ? hand.traces.find((trace) => trace.id === hand.selectedId) ?? null : null;
   // Where the tracé's value sits: halfway along a length, at a surface's centre of area.
   const selectedAt = !selected ? null : selected.shape.kind === "surface" ? surfaceCentre(selected.shape.points)
@@ -263,6 +271,12 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
             stroke="var(--trace-measure)" strokeWidth={2.5} strokeDasharray="7 6" strokeLinecap="butt" strokeLinejoin="round"
             strokeOpacity={0.9} />
         ))}
+        {/* The zone « Remplir une zone » found, not saved yet: the tracé's blue as a tint and a dashed outline, as a selection
+            not taken, so that a zone leaking through an open door into the next room shows before it is kept. */}
+        {zone ? (
+          <polygon data-testid="mesures-main-zone" points={polylineOf(zone.points, width, height)} fill="var(--trace-measure-tint)"
+            stroke="var(--trace-measure)" strokeWidth={2.5} strokeDasharray="7 6" strokeLinejoin="round" strokeOpacity={0.9} />
+        ) : null}
         {/* The poste's tracés take a tap where no tool is on: a wide invisible line along a length, along a surface's edge. */}
         {targets.map(({ trace }) => (trace.shape.kind === "surface" ? (
           <polygon key={trace.id} {...edge(trace.id)} points={polylineOf(trace.shape.points, width, height)} />
@@ -309,7 +323,7 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
           className={cn("pointer-events-auto absolute inset-0 cursor-crosshair focus-visible:outline-2 focus-visible:outline-offset-2",
             "focus-visible:outline-ring")}
           onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerMove={onPointerMove} onPointerLeave={() => hand.hover(null)} onKeyDown={onKeyDown}>
-          <p id={helpId} className="sr-only">{uiText(words.keys)}</p>
+          <p id={helpId} className="sr-only">{uiText(tool === "fill" ? SAY.fillKeys : words.keys)}</p>
           {hand.pointer ? (
             <span data-testid="mesures-main-reticule" aria-hidden="true"
               className="pointer-events-none absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary"

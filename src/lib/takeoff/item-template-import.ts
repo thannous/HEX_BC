@@ -5,13 +5,17 @@
  * A spreadsheet comes in one of two shapes. With a « Famille » column (the export's shape), each row is a line of the
  * family it names, or of the family named above it when its cell is empty (a family written once per block). Without
  * one (a quote-like list), a row with a designation and no unit opens a family, and the rows with a unit are its lines.
- * In both, the lines read before any family go to « Postes », and the reading counts them. Every row in error is listed
- * with its spreadsheet row number, never dropped silently.
+ * In both, the lines read before any family go to « Postes », and the reading counts them. Rows are compared on their
+ * effective base of measurement, written else implied by the unit (`measurementBasisFromUnit`), so that an inferred base
+ * never conflicts; a line without a written base then takes the one its unit implies (`storedBasis`), counted too, so
+ * that a list read twice gives the same lines. Every row in error is listed with its spreadsheet row number, never
+ * dropped silently.
  */
 import { ITEM_TEMPLATE_REFERENCE_MAX, itemTemplateDefinitionSchema, type ItemTemplateLine } from "./item-template";
 import { cellText, type ItemTemplateColumn, type ItemTemplateColumnRole } from "./item-template-columns";
 import { isItemTemplateSheet } from "./item-template-file-read";
 import { frenchText, say, word, type ItemTemplateWord, type Translate } from "./item-template-messages";
+import { measurementBasisFromUnit } from "./measurement-basis";
 
 const IDENTIFIER = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const QUALIFIER_ROLES = { network: "network", material: "material", diameter: "diameter", convention: "convention", scope: "scope" } as const;
@@ -20,7 +24,11 @@ type Qualifiers = ItemTemplateLine["qualifiers"];
 export const ITEM_TEMPLATE_DEFAULT_FAMILY_TITLE = "Postes";
 
 /** A line read from a file: its identifier only when the file gave one; `row` its spreadsheet row (null for JSON). */
-export type ImportedItemTemplateLine = Omit<ItemTemplateLine, "id"> & { id?: string; row: number | null };
+export type ImportedItemTemplateLine = Omit<ItemTemplateLine, "id"> & {
+  id?: string; row: number | null;
+  /** Its base of measurement was deduced from its unit, the row giving none. */
+  basisDeduced?: true;
+};
 export type ImportedItemTemplateFamily = { id?: string; title: string; lines: ImportedItemTemplateLine[] };
 /** A row (or a JSON path) and what is wrong with it, or what was done with it. */
 export type ItemTemplateImportNote = {
@@ -39,6 +47,13 @@ export type ItemTemplateImportReading = {
   title?: string;
   /** Lines of a sheet read before any family, put in « Postes » (ITEM_TEMPLATE_DEFAULT_FAMILY_TITLE). */
   unfiled?: number;
+  /** Lines of a sheet whose base of measurement was deduced from their unit. */
+  deducedBases?: number;
+  /**
+   * The fields a sheet has a column for. A field without one says nothing: a line the merge matches keeps the editor's
+   * value. Absent for a JSON definition, which is whole.
+   */
+  fields?: readonly ItemTemplateColumnRole[];
 };
 
 export const normalizedTemplateText = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "")
@@ -96,10 +111,12 @@ export function itemTemplateLineFullKey(line: Pick<ItemTemplateLine, "label" | "
 
 /**
  * Everything a line defines, as two rows naming one « ID poste » must both say it: designation, unit, base of
- * measurement and every qualifier (without case or accents), reference as written, synonyms as a set.
+ * measurement and every qualifier (without case or accents), reference as written, synonyms as a set. The base is the
+ * row's effective one, written else implied by its unit: an inferred base is never a conflict, two written bases can be.
  */
 function definitionKey(line: Omit<ImportedItemTemplateLine, "row">) {
-  return JSON.stringify([itemTemplateLineFullKey(line), normalizedTemplateText(line.measurementBasis ?? ""), line.reference ?? "",
+  const basis = line.measurementBasis ?? measurementBasisFromUnit(line.expectedUnit);
+  return JSON.stringify([itemTemplateLineFullKey(line), normalizedTemplateText(basis ?? ""), line.reference ?? "",
     [...new Set(line.synonyms.map(normalizedTemplateText))].sort()]);
 }
 
@@ -121,6 +138,7 @@ function rowProblems(values: RowValues, t: Translate) {
   return problems;
 }
 
+/** The line a row says, its base as written (null when the row gives none): `storedBasis` decides it once rows are merged. */
 function lineOf(values: RowValues, row: number): ImportedItemTemplateLine {
   const qualifiers: Qualifiers = {};
   for (const role of Object.keys(QUALIFIER_ROLES) as Array<keyof typeof QUALIFIER_ROLES>) {
@@ -139,6 +157,18 @@ function lineOf(values: RowValues, row: number): ImportedItemTemplateLine {
 }
 
 /**
+ * The base a line read from a sheet keeps, once the rows that say it are merged (`line.measurementBasis` is then the base
+ * any of them wrote): that written base; else none for an exported line, which names its « ID poste » in a file with a
+ * « Base de mesure » column and states its base whole, an empty one included, so that an export reads back exactly;
+ * else the base its unit implies.
+ */
+function storedBasis(line: ImportedItemTemplateLine, basisColumn: boolean): ImportedItemTemplateLine {
+  if (line.measurementBasis || (basisColumn && line.id)) return line;
+  const deduced = measurementBasisFromUnit(line.expectedUnit);
+  return deduced ? { ...line, measurementBasis: deduced, basisDeduced: true } : line;
+}
+
+/**
  * The families and lines of a sheet's rows under its heading row (`headerIndex`, 0-based in the matrix), as the columns
  * map them. `rowNumber` turns a matrix index into the spreadsheet's own row number.
  */
@@ -146,7 +176,9 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
   headerIndex: number, rowNumber: (index: number) => number = (index) => index + 1, t: Translate = frenchText): ItemTemplateImportReading {
   const mapped = columns.filter((column): column is ItemTemplateColumn & { role: ItemTemplateColumnRole } => column.role !== null);
   const shape = mapped.some((column) => column.role === "family") ? "families" : "headings";
-  const reading: ItemTemplateImportReading = { shape, families: [], errors: [], collapsed: [], unfiled: 0 };
+  const basisColumn = mapped.some((column) => column.role === "basis");
+  const reading: ItemTemplateImportReading = { shape, families: [], errors: [], collapsed: [], unfiled: 0, deducedBases: 0,
+    fields: [...new Set(mapped.map((column) => column.role))] };
   if (!mapped.some((column) => column.role === "label")) {
     reading.errors.push({ row: rowNumber(headerIndex), message: say(t, "noLabelColumn") });
     return reading;
@@ -238,6 +270,7 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
     // A row repeating an identifier already read (same content, checked above) is that line again.
     const same = line.id ? current.lines.find((other) => other.id === line.id) : undefined;
     if (same) {
+      same.measurementBasis ??= line.measurementBasis;
       reading.collapsed.push({ row, message: say(t, "collapsed", { row: lineIds.get(line.id!)!.row }) });
       continue;
     }
@@ -251,6 +284,8 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
         continue;
       }
       if (line.id && !earlier.line.id) earlier.line.id = line.id;
+      // The same base, one row writing it and the other leaving it to the unit: the written one is kept.
+      earlier.line.measurementBasis ??= line.measurementBasis;
       reading.collapsed.push({ row, message: say(t, "collapsed", { row: earlier.row }) });
       continue;
     }
@@ -259,7 +294,8 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
     if (unfiled) reading.unfiled! += 1;
   }
   reading.families = [...families.values()].filter((family) => family.lines.length > 0)
-    .map(({ id, title, lines }) => ({ ...(id ? { id } : {}), title, lines }));
+    .map(({ id, title, lines }) => ({ ...(id ? { id } : {}), title, lines: lines.map((line) => storedBasis(line, basisColumn)) }));
+  reading.deducedBases = reading.families.reduce((sum, family) => sum + family.lines.filter((line) => line.basisDeduced).length, 0);
   return reading;
 }
 

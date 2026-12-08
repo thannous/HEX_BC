@@ -73,16 +73,22 @@ import { pointInRing } from "@/lib/takeoff/vectors/geometry";
  *      otherwise (attached to the walls: setting it aside could open a room) `tooSmall`;
  *    - past the work budget (DRAWN_SURFACE_LIMITS.work), or past a size bound of its arrays, or a knot: `tooDense`;
  *    - an outline that cannot be kept under PLAN_TRACE_LIMITS.points within `areaBudget`, past the work budget while
- *      simplified or checked, crossing or touching itself once kept (planTraceShapeProblem), or crossed by a stroke away from its
- *      vertices (the graph cuts every crossing, so this never holds; it is checked anyway): `tooDetailed`;
+ *      simplified or checked, or crossing or touching itself once kept (planTraceShapeProblem): `tooDetailed`;
+ *    - a face crossed by a stroke away from its vertices (the graph cuts every crossing, so this never holds; it is
+ *      checked anyway): `tooDetailed`. This check is made on the face as walked, before rule 5 simplifies it, never on
+ *      the outline kept;
  *    - a click that the kept outline no longer holds (within a simplification's tolerance of it): `onStroke`;
  *    - strokes read on a page of another size than the one given (by more than half a point): `pageMismatch`.
  * 5. The outline kept: collinear vertices dropped (drawn-run.ts's withoutCollinear, 0.01 pt); past
  *    PLAN_TRACE_LIMITS.points, simplified (Ramer–Douglas–Peucker on the ring, at the smallest tolerance that fits,
  *    doubling from 0.05 pt up to `maxSimplifyPt`), its area within `areaBudget` (1 %) of the drawn outline's, else
  *    refused. Every removed vertex lies within the tolerance of the kept outline, so the area moves by at most
- *    tolerance × perimeter; the budget is checked on the figures themselves. Normalised to [0, 1] (only float noise
- *    clamped), from its topmost then leftmost vertex, clockwise as seen on the page, the first point not repeated;
+ *    tolerance × perimeter; the budget is checked on the figures themselves. The outline returned is never checked
+ *    against the strokes again (rule 4's stroke check is the face's): a chord may cut the end of a stroke that met a
+ *    removed vertex, within the tolerance. Each collinear vertex dropped lies within 0.01 pt of the edge kept in its
+ *    place (drawn-run.ts's sleeve), so an outline of PLAN_TRACE_LIMITS.points or fewer once they are dropped, never
+ *    simplified, keeps the face's check within those 0.01 pt. Normalised to [0, 1] (only float noise clamped), from
+ *    its topmost then leftmost vertex, clockwise as seen on the page, the first point not repeated;
  *    planTraceShapeProblem holds.
  *
  * Bounded: one budget of work for the whole call, every round together, in units of 1.5 to 3 ns (WORK weighs each
