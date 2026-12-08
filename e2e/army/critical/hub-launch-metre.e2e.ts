@@ -190,8 +190,8 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
     expect(saved.draft.scope.exclusions).toEqual(["RDC", "Zone 2"]);
     expect(saved.draft.processing).toEqual({ level: "C", provider: "chatgpt" });
     holding = true;
-    // Moving between the steps and closing and opening their disclosures sends nothing either. The assistance sits at
-    // the foot of the steps, whichever is open.
+    // Moving between the steps and closing and opening their disclosures sends nothing either. The assistance sits in
+    // the column beside the steps (under them on a narrow screen), whichever is open.
     const assistance = dialog.getByText("Assistance au cadrage", { exact: true });
     await expect(assistance).toBeVisible();
     await openStepContent(dialog, "Vérifier et lancer").getByText("Réglages avancés", { exact: true }).click();
@@ -203,9 +203,8 @@ armyTest("PRE07 opening the disclosures sends nothing the save or the assistance
     await openAdvancedSettings(dialog);
     await expect(assistance).toBeVisible();
     holding = false;
-    await assistance.click();
     await dialog.getByRole("button", "Proposer un cadrage", { exact: true }).click();
-    await expect(dialog.getByText(/Aucune assistance rédactionnelle n.est configurée/).first()).toBeVisible();
+    await expect(dialog.getByText(/IA non configurée sur cette instance/).first()).toBeVisible();
     expect(held).toEqual([]);
     expect((await read()).draft).toEqual(saved.draft);
     expect(await jobs.list()).toEqual([]);
@@ -469,19 +468,19 @@ armyTest("PRE04 unavailable writing AI and Decisions preserve the manually prepa
   await saveTakeoffPreparation(ui);
   const before = await read();
   await openAdvancedSettings(dialog);
-  await dialog.getByText("Assistance au cadrage", { exact: true }).click();
-  await dialog.getByLabel("Votre consigne pour le métré", { exact: true }).fill("Compter les vannes au R+1, zone 1, sans les locaux techniques.");
-  await dialog.getByRole("button", "Analyser ma consigne", { exact: true }).click();
-  await expect(dialog.getByText(/Aucune assistance rédactionnelle n.est configurée/)).toHaveCount(1);
-  await expect(dialog.getByText("La consigne n’a pas été analysée.", { exact: true })).toBeVisible();
-  await expect(dialog.getByRole("button", /^(Utiliser la proposition|Ajouter au métré$)/)).toHaveCount(0);
+  await dialog.getByLabel("Consigne pour le métré", { exact: true }).fill("Compter les vannes au R+1, zone 1, sans les locaux techniques.");
+  await dialog.getByRole("button", "Analyser la consigne", { exact: true }).click();
+  // One muted line says why; a sentence that is no explicit exclusion is not proposed without AI.
+  await expect(dialog.getByText(/IA non configurée sur cette instance/)).toHaveCount(1);
+  await expect(dialog.getByRole("button", /^Ajouter « /)).toHaveCount(0);
   await expect(dialog.getByRole("button", "Lancer le métré", { exact: true })).toBeEnabled();
   expect((await read()).draft).toEqual(before.draft);
-  await dialog.getByRole("button", "Renseigner une exclusion manuellement", { exact: true }).click();
+  await dialog.getByRole("button", "Ajouter une exclusion", { exact: true }).click();
   await dialog.getByLabel("Exclusion à ajouter", { exact: true }).fill("Locaux techniques");
   await dialog.getByRole("button", "Ajouter l’exclusion au métré", { exact: true }).click();
-  await expect(dialog.getByRole("heading", "Périmètre transmis au lecteur de plans au lancement", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("RDC · Zone 2 · Locaux techniques", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Exclusion ajoutée au métré.", { exact: true })).toBeVisible();
+  // The step « Ce que je veux mesurer » says the scope sent to the reader, the new exclusion included.
+  await expect(dialog.getByText(/^(?!Périmètre).*sauf RDC · Zone 2 · Locaux techniques$/)).toBeVisible();
   await saveTakeoffPreparation(ui);
   const after = await read();
   expect(after.draft.scope.exclusions).toEqual([...before.draft.scope.exclusions, "Locaux techniques"]);

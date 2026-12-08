@@ -515,7 +515,6 @@ describe("TakeoffPreparationPanel as a page", () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await steps();
-    await user.click(screen.getByText("Assistance au cadrage"));
     await user.click(screen.getByRole("button", { name: "Proposer un cadrage" }));
     await user.click(await screen.findByRole("button", { name: "Voir la prochaine étape proposée" }));
     expect(step("Ce que je veux mesurer")).toHaveAttribute("aria-current", "step");
@@ -533,49 +532,54 @@ describe("TakeoffPreparationPanel as a page", () => {
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await steps();
-    await user.click(screen.getByText("Assistance au cadrage"));
-    const guidance = screen.getByRole("textbox", { name: "Votre consigne pour le métré" });
-    const analyse = screen.getByRole("heading", { name: "Périmètre transmis au lecteur de plans au lancement" }).parentElement!;
+    const assistance = screen.getByRole("region", { name: "Assistance au cadrage" });
+    const guidance = within(assistance).getByRole("textbox", { name: "Consigne pour le métré" });
     await user.type(guidance, instruction);
-    await user.click(screen.getByRole("button", { name: "Analyser ma consigne" }));
-    await screen.findByRole("heading", { name: "Ce que l’assistant a compris" });
+    await user.click(within(assistance).getByRole("button", { name: "Analyser la consigne" }));
+    const proposals = await within(assistance).findByRole("list", { name: "Propositions de cadrage" });
+    expect(within(proposals).getByText("Locaux techniques")).toBeVisible();
+    expect(within(assistance).getByText("Via le forfait ChatGPT")).toBeVisible();
     expect(actions.assist).toHaveBeenLastCalledWith(expect.objectContaining({ instruction }));
-    expect(within(analyse).queryByText("Locaux techniques")).not.toBeInTheDocument();
+    expect(step("Ce que je veux mesurer")).not.toHaveAccessibleDescription(expect.stringContaining("Locaux techniques"));
     expect(stored.scope.exclusions).toEqual([]);
 
     await user.type(guidance, " Hors sous-sol.");
-    expect(screen.queryByRole("button", { name: "Ajouter au métré" })).not.toBeInTheDocument();
+    expect(within(assistance).queryByRole("button", { name: "Ajouter « Locaux techniques »" })).not.toBeInTheDocument();
+    expect(within(assistance).getByText("Consigne ou cadrage modifié : relancez l’analyse.")).toBeVisible();
     await user.clear(guidance);
     await user.type(guidance, instruction);
-    await user.click(screen.getByRole("button", { name: "Ajouter au métré" }));
+    await user.click(within(assistance).getByRole("button", { name: "Ajouter « Locaux techniques »" }));
 
-    expect(within(analyse).getByText("Locaux techniques")).toBeVisible();
+    expect(within(assistance).getByText("Ajouté")).toBeVisible();
+    expect(step("Ce que je veux mesurer")).toHaveAccessibleDescription(expect.stringContaining("sauf Locaux techniques"));
     await waitFor(() => expect(stored.scope.exclusions).toEqual(["Locaux techniques"]));
     expect(stored.scope.confirmed).toBe(false);
     expect(actions.confirm).not.toHaveBeenCalled();
   });
 
-  it("keeps manual exclusions available and previews only the scope sent to the reader", async () => {
-    const unavailable = "Aucune assistance rédactionnelle n’est configurée.";
+  it("says in one line which AI is missing and keeps manual exclusions available", async () => {
+    const unavailable = "Connectez ChatGPT dans Mon profil.";
     const withheld = "Exclure les postes chiffrés à 120 €";
     stored.scope.exclusions = [withheld];
     actions.assist.mockResolvedValue(success({ ...ASSISTANCE, status: "unavailable", message: unavailable,
-      capabilities: { ...ASSISTANCE.capabilities, writing: { status: "unavailable", provider: null, billing: null, message: unavailable } },
+      capabilities: { ...ASSISTANCE.capabilities, writing: { status: "unavailable", provider: "chatgpt", billing: "chatgpt_plan", message: unavailable } },
     }));
     const user = userEvent.setup();
     render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
     await steps();
-    await user.click(screen.getByText("Assistance au cadrage"));
-    await user.type(screen.getByRole("textbox", { name: "Votre consigne pour le métré" }), "Exclure les locaux techniques.");
-    await user.click(screen.getByRole("button", { name: "Analyser ma consigne" }));
-    expect(await screen.findAllByText(unavailable)).toHaveLength(1);
-    const preview = screen.getByRole("heading", { name: "Périmètre transmis au lecteur de plans au lancement" }).parentElement!;
-    expect(within(preview).queryByText(withheld)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Renseigner une exclusion manuellement" }));
-    await user.type(screen.getByRole("textbox", { name: "Exclusion à ajouter" }), "Locaux techniques");
-    await user.click(screen.getByRole("button", { name: "Ajouter l’exclusion au métré" }));
-    expect(within(preview).getByText("Locaux techniques")).toBeVisible();
-    expect(within(preview).queryByText(withheld)).not.toBeInTheDocument();
+    const assistance = screen.getByRole("region", { name: "Assistance au cadrage" });
+    expect(within(assistance).getByText("Certaines exclusions ne sont pas transmises au lecteur de plans.")).toBeVisible();
+    await user.type(within(assistance).getByRole("textbox", { name: "Consigne pour le métré" }), "Exclure les locaux techniques.");
+    await user.click(within(assistance).getByRole("button", { name: "Analyser la consigne" }));
+    const line = await within(assistance).findByText(unavailable, { exact: false });
+    expect(within(line).getByRole("link", { name: "Mon profil" })).toHaveAttribute("href", "/dashboard/profile");
+    expect(within(assistance).queryByText(/indisponible|n’a pas été analysée/)).not.toBeInTheDocument();
+    expect(within(assistance).queryByText(/^Via /)).not.toBeInTheDocument();
+
+    await user.click(within(assistance).getByRole("button", { name: "Ajouter une exclusion" }));
+    await user.type(within(assistance).getByRole("textbox", { name: "Exclusion à ajouter" }), "Locaux techniques{Enter}");
+    expect(within(assistance).getByRole("status")).toHaveTextContent("Exclusion ajoutée au métré.");
+    expect(step("Ce que je veux mesurer")).toHaveAccessibleDescription(expect.stringContaining("Locaux techniques"));
     await waitFor(() => expect(stored.scope.exclusions).toEqual([withheld, "Locaux techniques"]));
     expect(actions.confirm).not.toHaveBeenCalled();
   });
