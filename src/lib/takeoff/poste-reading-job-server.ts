@@ -1,5 +1,6 @@
 import "server-only";
 
+import { labelAnswersOf, locateLabelGeneration, withLabelMarks } from "./count-mark-labels-server";
 import { countMarkExecution, prepareCountMarkReading, produceCountMarkGeneration } from "./count-mark-worker-server";
 import type { StructuredCall } from "@/lib/ai/structured-call";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
@@ -244,6 +245,14 @@ export async function processItemListLevelC(input: {
   if (marks) {
     publication.p_result.count_mark_generation = marks.generation;
     publication.p_result.provider_meta.count_marks = marks.coverage;
+  }
+  // Where each counted observation's cited text stands on its page: free proposals to verify, linked to their observation.
+  // Locating never stops a paid reading: a failure, a scan or nothing found publishes the answers without them.
+  const labels = original ? await locateLabelGeneration({ bytes: new Uint8Array(original.bytes),
+    answers: labelAnswersOf(publication.p_answers, items) }).catch(() => null) : null;
+  if (labels?.generation) {
+    const paid = publication.p_result.count_mark_generation;
+    publication.p_result.count_mark_generation = paid ? withLabelMarks(paid, labels.generation.marks) : labels.generation;
   }
   const resultId = await publishTakeoffItemAnswers(input.supabase, publication, { renewLease: input.renewLease });
   await logCompletedAuditEvent({ supabase: input.supabase, userId: input.userId, job, resultId, itemsCount: publication.p_items.length,

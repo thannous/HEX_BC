@@ -87,7 +87,7 @@ export async function readCountMarkSummariesForAccess(access: AffaireAccess, ans
  * The operator rule of the database's edit (private.can_access_takeoff_scope with write: an administrator of the tenant,
  * or the engineer who owns the affaire), for what the screen offers; the command checks it again under its locks.
  */
-function mayOperate(access: AffaireAccess) {
+export function mayOperate(access: AffaireAccess) {
   const { context, project } = access;
   return !project.is_archived && (context.tenantRole === "admin"
     || (context.tenantRole === "engineer" && project.user_id === context.userId));

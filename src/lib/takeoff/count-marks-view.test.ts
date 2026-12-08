@@ -283,6 +283,14 @@ describe("words", () => {
       .toBe("Proposé par l'analyse · Corrigé par Léa Fictive");
   });
 
+  it("says which cited label a free proposal stands on", () => {
+    const label = { proposalId: id(70), answerId: id(71), jobId: id(72), observationId: id(73), generation: 1,
+      sourceKey: "label:2:o1:1", method: "label_text", methodVersion: "1", state: "proposed" as const, x: 0.2, y: 0.3, box: null,
+      rawCentre: null, rawBox: null, rawFrame: "visible_page_points", sourceRef: "texte:WC", subtype: null, diameterMm: null,
+      diameterSource: null, confidence: 0.9, publishedAt: "2026-12-08T10:00:00.000Z" };
+    expect(countMarkOriginLabel(mark(1, { proposals: [label] }), {}, VIEWER)).toBe("Proposé par l'analyse · Libellé « WC » cité par la lecture");
+  });
+
   it("says what each event of the journal did, before and after, with its reason", () => {
     expect(countMarkEventLabel({ gesture: "move", before: { x: 0.5, y: 0.25, box: null }, after: { x: 0.125, y: 0.75, box: null },
       reasonCode: null, reasonText: null })).toBe("Déplacé de 50,0 % × 25,0 % à 12,5 % × 75,0 %");

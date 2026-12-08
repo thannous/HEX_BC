@@ -430,6 +430,11 @@ export function countMarkOriginLabel(mark: Pick<TakeoffCountMark, "origin" | "cr
         parts.push(source.method === "symbol_vector" ? "Dessin vectoriel" : "Image du plan");
         continue;
       }
+      if (source.method === "label_text") {
+        const cited = source.sourceRef?.startsWith("texte:") ? source.sourceRef.slice(6) : null;
+        parts.push(cited ? `Libellé « ${cited} » cité par la lecture` : "Libellé cité par la lecture");
+        continue;
+      }
       const variant = source.sourceRef?.split(":")[0];
       const draw = variant === "label" ? "libellé" : variant === "pipe" ? "raccordement" : "symbole";
       const tile = source.sourceRef?.match(/^tile:(\d+)$/)?.[1];

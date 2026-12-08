@@ -1062,5 +1062,130 @@ select is(pg_temp.publish_one(17,303,1,pg_temp.machine_result()),1,
   'the settled API tile publishes with its proposal and the prior tile is recorded as unknown');
 select is((select count(*) from public.takeoff_count_mark_proposals where job_id = pg_temp.job(17,pg_temp.plan(1))),1::bigint,
   'the API-funded proposal persists on the published answer');
+-- 7. Where a counted reading found what it counted (20261208172136_takeoff_count_mark_label_positions.sql): free label
+--    proposals linked to their observation publish without a confirmed schedule, nothing else does; they never give a
+--    quantity nor refuse the answers; an answer read before is located once, by an operator, as a later generation.
+create function pg_temp.label_mark(x numeric, source_key text, ordinal integer, item_no integer, method text, state text)
+returns jsonb language sql immutable as $$
+  select jsonb_build_object('page', 2, 'x', x, 'y', 0.3, 'box', jsonb_build_array(x - 0.01, 0.29, x + 0.01, 0.31),
+    'proposals', jsonb_build_array(jsonb_build_object('item_id', pg_temp.f(item_no), 'state', state, 'method', method,
+      'method_version', '1', 'source_key', source_key, 'observation_ordinal', ordinal, 'raw_frame', 'visible_page_points',
+      'raw_centre', jsonb_build_array(x * 700, 150), 'source_ref', 'texte:WC', 'confidence', 0.9)))
+$$;
+create function pg_temp.labels(width numeric default 700, method text default 'label_text', state text default 'proposed',
+  ordinal integer default 1, item_no integer default 302) returns jsonb language sql immutable as $$
+  select jsonb_build_object('pages', jsonb_build_array(jsonb_build_object('page', 2, 'geometry', jsonb_build_object('version', 1,
+      'view_box', jsonb_build_array(0, 0, width, 500), 'width', width, 'height', 500, 'user_unit', 1, 'rotation', 0))),
+    'marks', jsonb_build_array(pg_temp.label_mark(0.2, 'label:2:o1:1', ordinal, item_no, method, state),
+      pg_temp.label_mark(0.6, 'label:2:o1:2', ordinal, item_no, method, state)))
+$$;
+-- A whole-plan reading of the bath on plan B (pages 2 and 7, as its earlier reading: each new one is current), measured 4 by
+-- its one observation of page 2, counted (symbol_count), with the generation given.
+create function pg_temp.publish_labels(round_no integer, generation jsonb, extra jsonb default '{}') returns integer
+language sql as $$
+  select answer_count from public.publish_takeoff_item_answers(pg_temp.job(round_no,pg_temp.plan(1)),pg_temp.f(902 + round_no),now(),
+    'autre-modele','takeoff-c-postes-v1','{"schema_version":"v2","prompt_version":"takeoff-c-postes-v1"}',array[2,7],
+    jsonb_build_array(pg_temp.measured(302, 880 + round_no, 4)), '[]',
+    '{"extracted_json":{},"warnings":[],"tables":[],"provider_meta":{},"token_count":10,"cost_cents":0,"duration_ms":5,"run_metrics":[]}'::jsonb
+      || case when generation is null then '{}'::jsonb else jsonb_build_object('count_mark_generation', generation) end || extra,
+    jsonb_build_array(pg_temp.row_(880 + round_no, 4, 'plan-b.pdf')))
+$$;
+create function pg_temp.label_answer(round_no integer) returns uuid language sql stable as $$
+  select id from public.takeoff_item_answers where job_id = pg_temp.job(round_no, pg_temp.plan(1))
+$$;
+-- The member's daily allowance of readings is not what this section checks: their earlier admissions are a day old.
+update public.takeoff_job_admissions set admitted_at = admitted_at - interval '25 hours' where created_by = pg_temp.f(2);
+select is((select outcome from pg_temp.detail_measure(null, 18, 302, 1, 320)), 'admitted', 'a reading without the tile option is admitted');
+select is(pg_temp.claim(pg_temp.job(18, pg_temp.plan(1)), 920), 1, 'it starts');
+select is(private.takeoff_confirmed_count_mark_schedule(j), null::jsonb, 'no member confirmed any paid localisation for it')
+from public.takeoff_jobs j where j.id = pg_temp.job(18, pg_temp.plan(1));
+select throws_ok($$select pg_temp.publish_labels(18, pg_temp.labels(method => 'vector'))$$, '22023', 'TAKEOFF_MARKS_NOT_REQUESTED',
+  'a vector or tile proposal still needs the confirmed schedule');
+select throws_ok($$select pg_temp.publish_labels(18, pg_temp.labels(state => 'to_attribute'))$$, '22023', 'TAKEOFF_MARKS_NOT_REQUESTED',
+  'a free label is only ever proposed');
+select throws_ok($$select pg_temp.publish_labels(18, pg_temp.labels() #- '{marks,0,proposals,0,observation_ordinal}')$$, '22023',
+  'TAKEOFF_MARKS_NOT_REQUESTED', 'a free label names the observation it locates');
+select throws_ok($$select pg_temp.publish_labels(18, jsonb_set(pg_temp.labels(), '{marks,1}',
+    pg_temp.label_mark(0.6, 'tile-1:1', 1, 302, 'tile', 'proposed')))$$, '22023', 'TAKEOFF_MARKS_NOT_REQUESTED',
+  'a paid proposal mixed into free labels still needs the schedule');
+select throws_ok($$select pg_temp.publish_labels(18, pg_temp.labels(), '{"provider_meta":{"count_marks":[]}}')$$, '22023',
+  'TAKEOFF_MARKS_NOT_REQUESTED', 'free labels report no paid coverage');
+select is((select count(*) from public.takeoff_item_answers where job_id = pg_temp.job(18, pg_temp.plan(1))), 0::bigint,
+  'each refusal published nothing');
+select is(pg_temp.publish_labels(18, pg_temp.labels()), 1, 'the answer publishes with its free label proposals');
+select results_eq($$select q.method, q.proposed_state, o.ordinal, o.page, q.observation_id is not null
+    from public.takeoff_count_mark_proposals q join public.takeoff_item_answer_observations o on o.id = q.observation_id
+    where q.answer_id = pg_temp.label_answer(18) order by q.source_key$$,
+  $$values ('label_text'::text, 'proposed'::text, 1, 2, true), ('label_text', 'proposed', 1, 2, true)$$,
+  'each proposal is linked to the observation it locates, on its page');
+select results_eq($$select t.state, count(*) from public.takeoff_count_mark_attributions t
+    where t.answer_id = pg_temp.label_answer(18) group by t.state$$, $$values ('proposed'::text, 2::bigint)$$,
+  'the untouched answer takes both occurrences as proposed marks');
+select is((select count(*) from public.takeoff_count_pages where plan_logical_id = pg_temp.plan(1) and page = 2), 1::bigint,
+  'the page already recorded keeps its one frame');
+select results_eq($$select a.quantity, s ->> 'quantity', (s ->> 'proposed')::integer, s ->> 'state'
+    from public.takeoff_item_answers a cross join lateral private.takeoff_count_mark_summary(a.id) s
+    where a.id = pg_temp.label_answer(18)$$, $$values (4::numeric, null::text, 2, 'to_check'::text)$$,
+  'the proposals change neither the reading''s quantity nor give a counted one');
+select is(pg_temp.publish_labels(18, pg_temp.labels()), 1, 'a lost response replays the publication');
+select is((select count(*) from public.takeoff_count_mark_proposals where answer_id = pg_temp.label_answer(18)), 2::bigint,
+  'the replay writes no second proposal');
+
+select is((select outcome from pg_temp.detail_measure(null, 19, 302, 1, 320)), 'admitted', 'the poste is measured again');
+select is(pg_temp.claim(pg_temp.job(19, pg_temp.plan(1)), 921), 1, 'that reading starts');
+select is(pg_temp.publish_labels(19, pg_temp.labels(width => 900)), 1,
+  'a frame that is not the recorded page''s never refuses the paid answers');
+select is((select count(*) from public.takeoff_count_mark_proposals where answer_id = pg_temp.label_answer(19)), 0::bigint,
+  'and its labels are left out');
+select is((select quantity from public.takeoff_item_answers where id = pg_temp.label_answer(19)), 4::numeric,
+  'the answer is the reading''s');
+
+-- An answer read without them: located once, by an operator of the affaire, never by another member or in another affaire.
+select is(has_function_privilege('authenticated', 'public.locate_takeoff_answer_count_marks(uuid, uuid, uuid, uuid, jsonb, jsonb)',
+  'EXECUTE'), false, 'a member''s session cannot write label proposals itself');
+insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at)
+values (pg_temp.f(5), 'item-remeasure-5@example.test', '{}'::jsonb, now());
+update public.tenant_memberships set is_default = false where user_id = pg_temp.f(5);
+insert into public.tenant_memberships (tenant_id, user_id, role, is_default, created_at)
+values (pg_temp.f(10), pg_temp.f(5), 'engineer', true, '2020-01-01');
+create function pg_temp.locate(actor integer, generation jsonb default pg_temp.labels(), answer uuid default null,
+  project integer default 20) returns jsonb language sql as $$
+  select public.locate_takeoff_answer_count_marks(pg_temp.f(10), pg_temp.f(project), pg_temp.f(actor),
+    coalesce(answer, pg_temp.label_answer(19)), generation -> 'pages', generation -> 'marks')
+$$;
+select throws_ok($$select pg_temp.locate(5)$$, '42501', 'TAKEOFF_MARKS_FORBIDDEN', 'an engineer who does not own the affaire may not');
+select throws_ok($$select pg_temp.locate(1, project => 21)$$, '42501', 'TAKEOFF_MARKS_FORBIDDEN', 'nor anyone in another affaire');
+select throws_ok($$select pg_temp.locate(1, pg_temp.labels(item_no => 301))$$, '22023', 'TAKEOFF_MARKS_ITEM_FOREIGN',
+  'a label of another poste is refused');
+select throws_ok($$select pg_temp.locate(1, pg_temp.labels(ordinal => 2))$$, '22023', 'TAKEOFF_MARKS_OBSERVATION_FOREIGN',
+  'an observation the answer does not have is refused');
+select throws_ok($$select pg_temp.locate(1, pg_temp.labels(method => 'vector'))$$, '22023', 'TAKEOFF_MARKS_INVALID',
+  'only label proposals are written this way');
+select throws_ok($$select pg_temp.locate(1, answer => pg_temp.label_answer(18))$$, '22023', 'TAKEOFF_MARKS_ANSWER_REPLACED',
+  'a replaced reading is history');
+select is(pg_temp.locate(1), '{"already":false,"effective":true,"marks":2,"located":1}'::jsonb,
+  'the owner locates the observation of the current reading');
+select results_eq($$select t.state, count(*) from public.takeoff_count_mark_attributions t
+    where t.answer_id = pg_temp.label_answer(19) group by t.state$$, $$values ('proposed'::text, 2::bigint)$$,
+  'its occurrences are proposed marks to verify');
+select is(pg_temp.locate(1), '{"already":true,"effective":false,"marks":2,"located":1}'::jsonb,
+  'a second request answers what was located, writing nothing');
+select is((select count(*) from public.takeoff_count_mark_proposals where answer_id = pg_temp.label_answer(19)), 2::bigint,
+  'still two proposals');
+select is((select private.takeoff_count_mark_summary(pg_temp.label_answer(19)) ->> 'quantity'), null::text,
+  'located proposals give no counted quantity');
+
+select is((select outcome from pg_temp.detail_measure(null, 20, 302, 1, 320)), 'admitted', 'a third reading is admitted');
+select is(pg_temp.claim(pg_temp.job(20, pg_temp.plan(1)), 922), 1, 'it starts');
+select is(pg_temp.publish_labels(20, null), 1, 'it publishes without labels');
+-- A member already changed its marks (as an edit does under the row's lock).
+insert into public.takeoff_count_answer_states (answer_id, tenant_id, project_id, revision, member_edited)
+values (pg_temp.label_answer(20), pg_temp.f(10), pg_temp.f(20), 1, true);
+select is(pg_temp.locate(1, answer => pg_temp.label_answer(20)), '{"already":false,"effective":false,"marks":2,"located":1}'::jsonb,
+  'an answer a member already changed keeps its marks');
+select results_eq($$select (select count(*) from public.takeoff_count_mark_attributions where answer_id = pg_temp.label_answer(20)),
+    (private.takeoff_count_mark_summary(pg_temp.label_answer(20)) ->> 'pending')::bigint,
+    private.takeoff_count_marks_revision(pg_temp.label_answer(20))$$, $$values (0::bigint, 2::bigint, 1)$$,
+  'the proposals wait unattributed, the member''s revision unchanged');
 select * from finish();
 rollback;

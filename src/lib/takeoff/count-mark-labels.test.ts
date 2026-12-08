@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  COUNT_MARK_LABEL_METHOD,
+  fallbackTerms,
+  labelPageMarks,
+  locatableObservations,
+  observationTerms,
+  quotedTerms,
+} from "./count-mark-labels";
+import type { VectorPageExtraction, VectorText } from "./vectors/extraction";
+
+// A fictional sheet of 800 × 600 points: text runs only, as pdf.js gives them (x, y: baseline start, top-left origin).
+const text = (str: string, x: number, y: number, height = 8, angle = 0): VectorText =>
+  ({ str, x, y, width: str.length * height * 0.6, height, angle });
+function sheet(texts: VectorText[], imageCoverage = 0): VectorPageExtraction {
+  return {
+    page: 1, pages: 1, width: 800, height: 600, userUnit: 1, rotate: 0, layers: [], groups: [], texts, paths: [],
+    points: new Float32Array(),
+    counts: { operators: 0, strokePaths: 0, fillPaths: 0, clipPaths: 0, images: imageCoverage ? 1 : 0, imageCoverage },
+    timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 },
+    memory: { max_rss_kb: 0, heap_used_mb: 0 },
+  };
+}
+const frame = { width: 800, height: 600 };
+const observation = (evidence: string, ordinal = 1, page = 1) => ({ ordinal, page, evidence, confidence: 0.8 });
+const locate = (extraction: VectorPageExtraction, observations: ReturnType<typeof observation>[], label = "WC suspendu (fictif)") =>
+  labelPageMarks({ extraction, frame, page: 1, itemId: "poste-wc", label, observations });
+
+describe("what an observation cites", () => {
+  it("reads the quoted terms first, each once, and skips quotes without a word", () => {
+    expect(quotedTerms("Le schéma du bloc fictif montre deux « WC » en haut et deux « wc » en bas, repère « 2 »."))
+      .toEqual(["WC"]);
+    expect(quotedTerms("Libellés “LAVABO” et \"LM\" lus sur les schémas fictifs")).toEqual(["LAVABO", "LM"]);
+  });
+
+  it("falls back on the poste's label and its organ's aliases only when nothing is quoted", () => {
+    expect(observationTerms("Quatre appareils comptés sur le schéma fictif", "WC suspendu (fictif)"))
+      .toEqual(["WC suspendu (fictif)", "WC", "cuvette"]);
+    expect(observationTerms("Quatre « WC » comptés", "Lavabo (fictif)")).toEqual(["WC"]);
+    expect(fallbackTerms("Lavabo (fictif)")).toContain("vasque");
+  });
+});
+
+describe("the observations a reading lets locate", () => {
+  const base = { role: "contribution", source: "model", page: 2, method: "symbol_count", unit: "u", evidence: "« WC »", confidence: 0.9 };
+
+  it("keeps the counted contributions of a measured answer of a poste counted in pieces, with their ordinal", () => {
+    const answer = { outcome: "measured", observations: [base, { ...base, role: "candidate" }, { ...base, method: "annotation", unit: "ml" },
+      { ...base, source: "vector" }, { ...base, page: null }, { ...base, method: "table_reading", unit: "U", page: 3 }] };
+    expect(locatableObservations(answer, "u").map(({ ordinal, page }) => [ordinal, page])).toEqual([[1, 2], [6, 3]]);
+    expect(locatableObservations(answer, "ml")).toEqual([]);
+    expect(locatableObservations({ ...answer, outcome: "uncertain" }, "u")).toEqual([]);
+    expect(locatableObservations({ outcome: "measured", observations: [{ ...base, ordinal: 4 }] }, null)[0].ordinal).toBe(4);
+  });
+});
+
+describe("the label locator on a vector page", () => {
+  it("proposes every whole-token occurrence of the quoted term, case and accents ignored, more than counted included", () => {
+    const page = sheet([text("WC", 100, 100), text("wc", 300, 100), text("Wc PMR", 500, 100), text("WCX", 100, 300),
+      text("lavabo", 200, 300)]);
+    const { marks, located } = locate(page, [observation("Deux « WC » comptés sur le schéma fictif")]);
+    expect(marks).toHaveLength(3);
+    expect([...located]).toEqual([1]);
+    const [first] = marks;
+    expect(first.proposals[0]).toMatchObject({ item_id: "poste-wc", state: "proposed", method: COUNT_MARK_LABEL_METHOD,
+      observation_ordinal: 1, raw_frame: "visible_page_points", source_ref: "texte:WC", confidence: 0.8 });
+    // The box is the text's own run, normalised to the visible page; the centre is inside it.
+    expect(first.box![0]).toBeCloseTo(100 / 800);
+    expect(first.box![3]).toBeCloseTo(100 / 600);
+    expect(first.x).toBeGreaterThan(first.box![0]);
+    expect(first.x).toBeLessThan(first.box![2]);
+  });
+
+  it("matches accented and multi-word terms and a plan's plural", () => {
+    const page = sheet([text("LAVE-MAINS", 100, 100), text("Lave mains", 300, 100), text("ÉVIERS", 500, 100)]);
+    expect(locate(page, [observation("« lave-mains »")]).marks).toHaveLength(2);
+    expect(locate(page, [observation("« évier »")]).marks).toHaveLength(1);
+  });
+
+  it("finds the aliases when nothing is quoted, and nothing when a quote is absent from the plan", () => {
+    const page = sheet([text("CUVETTE", 100, 100), text("WC", 300, 100)]);
+    expect(locate(page, [observation("Comptés sur le schéma fictif")]).marks).toHaveLength(2);
+    expect(locate(page, [observation("Deux « LM » lus")]).marks).toEqual([]);
+  });
+
+  it("leaves out the rows under a legend heading", () => {
+    const page = sheet([text("LÉGENDE", 600, 400), text("WC", 600, 420), text("WC", 100, 100)]);
+    const { marks } = locate(page, [observation("« WC »")]);
+    expect(marks).toHaveLength(1);
+    expect(marks[0].x).toBeLessThan(0.5);
+  });
+
+  it("makes one mark of one place cited by two observations, each linked", () => {
+    const page = sheet([text("WC", 100, 100)]);
+    const { marks } = locate(page, [observation("« WC »", 1), observation("« wc » du groupe bas", 2), observation("« WC »", 3, 2)]);
+    expect(marks).toHaveLength(1);
+    expect(marks[0].proposals.map((proposal) => proposal.observation_ordinal)).toEqual([1, 2]);
+    expect(new Set(marks[0].proposals.map((proposal) => proposal.source_key)).size).toBe(2);
+  });
+
+  it("locates nothing on a scan, nor on a page of another size", () => {
+    const words = [text("WC", 100, 100)];
+    expect(locate(sheet(words, 0.95), [observation("« WC »")]).marks).toEqual([]);
+    expect(labelPageMarks({ extraction: sheet(words), frame: { width: 600, height: 800 }, page: 1, itemId: "poste-wc", label: "WC",
+      observations: [observation("« WC »")] }).marks).toEqual([]);
+  });
+
+  it("follows a turned text run", () => {
+    const page = sheet([text("WC", 400, 300, 8, -Math.PI / 2)]);
+    const [mark] = locate(page, [observation("« WC »")]).marks;
+    // Upward text: the run rises from its baseline start, its glyphs on the baseline's side the text centre lies (textCentre).
+    expect(mark.box![1]).toBeLessThan(300 / 600);
+    expect(mark.box![3]).toBeCloseTo(300 / 600);
+    expect(mark.box![2]).toBeCloseTo(400 / 800);
+    expect(mark.box![0]).toBeCloseTo((400 - 8) / 800);
+  });
+});

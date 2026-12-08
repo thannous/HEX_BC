@@ -42,6 +42,7 @@ import {
   countMarksViewSchema,
 } from "@/lib/takeoff/count-marks-contracts";
 import { symbolSearchRequestSchema, symbolSearchResponseSchema } from "@/lib/takeoff/count-marks-symbol-contracts";
+import { countMarksLocateRequestSchema, countMarksLocateResultSchema } from "@/lib/takeoff/count-mark-locate-contracts";
 import { identicalSymbolsRequestSchema, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
 import { planTraceCommandSchema, planTraceEditResultSchema, planTracesViewSchema } from "@/lib/takeoff/plan-traces/api-contracts";
 import {
@@ -695,6 +696,25 @@ const takeoffOperationsContracts: RouteContract[] = [
     extraErrors: [
       { status: "409", description: "Révision dépassée, mot « même objet » ou « objet distinct » manquant, repère retenu pour un autre poste, lecture remplacée, page qui n’est plus celle du plan, plan déjà envoyé ou clé d’intention déjà employée pour un autre contenu : rien n’est écrit." },
       { status: "422", description: "Gestes illisibles ou hors des bornes de la commande." },
+    ],
+  },
+  {
+    id: "locate-affaire-takeoff-count-marks",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/count-marks/locate",
+    summary: "Situer sur le plan les éléments comptés d’une lecture",
+    description: "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient). Pour une réponse actuelle, mesurée, d’un poste compté en pièces dont le plan n’est pas envoyé au devis : sur la page de chaque observation comptée, les occurrences du texte qu’elle cite (termes entre guillemets, sinon le libellé du poste et ses synonymes connus) dans la couche vectorielle de la copie attestée du plan, hors légendes, deviennent des repères proposés à vérifier, liés à leur observation. Aucun appel à un modèle, gratuit ; une page scannée ne situe rien. Une seule fois par réponse : une réponse qui a déjà ses propositions de libellés est rendue telle quelle, rien n’est écrit. Une réponse dont un membre a déjà modifié les repères les garde : les propositions attendent, non attribuées. Ne change ni la quantité de la lecture, ni une décision, ni une saisie : un repère proposé ne compte qu’une fois retenu par un membre.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    body: { schema: countMarksLocateRequestSchema, description: "La réponse dont les observations comptées sont situées." },
+    success: [{ status: "200", description: "Les éléments situés (repères proposés), les observations situées et non situées.", schema: {
+      schemaName: "ApiTakeoffCountMarksLocateResponse", schema: z.object({ ok: z.literal(true), data: countMarksLocateResultSchema }), io: "output",
+    } }],
+    extraErrors: [
+      { status: "400", description: "Le poste n’est pas compté en pièces ou la réponse n’est pas mesurée." },
+      { status: "404", description: "Réponse introuvable pour ce membre, ou plan d’origine indisponible." },
+      { status: "409", description: "Plan déjà envoyé au devis, ou page dont le cadre n’est plus celui enregistré : rien n’est écrit." },
+      { status: "422", description: "Demande illisible, ou lecture remplacée." },
     ],
   },
   {
