@@ -919,6 +919,83 @@ describe("filling a zone", () => {
     await waitFor(() => expect(state.pages[0]!.traces).toHaveLength(0));
   });
 
+  // The zone written, its answer lost before the page turns (« Réessayer » let go with the page) or once turned (held
+  // for none): the page read again lists it and counts it, and the same room is then blocked.
+  it.each(["before", "after"] as const)("reads the page again when the answer of a zone saved is lost %s the page turns: listed once, never saved twice",
+    async (lost) => {
+      const { state, client, apply } = double({ pages: [page(), page({ page: 2 })] });
+      let fail: () => void = () => undefined;
+      state.answer = async (command) => {
+        await apply(command);
+        if (lost === "after") await new Promise<void>((resolve) => { fail = resolve; });
+        throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+      };
+      const { update, pageFrame } = mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+      await openPanel();
+      await startFill();
+      tap(600, 150);
+      fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+      if (lost === "before") expect(await within(card()).findByRole("button", { name: "Réessayer" })).toBeInTheDocument();
+      else await waitFor(() => expect(state.commands).toHaveLength(1));
+      expect(screen.queryAllByTestId("mesures-main-trace")).toHaveLength(0);
+      state.answer = null;
+      update({ page: 2, frame: { ...pageFrame, page: 2 } });
+      if (lost === "after") await act(async () => fail());
+      expect(screen.queryByRole("button", { name: "Réessayer" })).not.toBeInTheDocument();
+      update({ page: 1, frame: pageFrame });
+      await waitFor(() => expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1));
+      expect(screen.getByRole("region", { name: "Total du poste sur ce plan" })).toHaveTextContent("6,22m²1 tracé compté");
+      // The tool went with the page (none while the page shown is not framed yet). Turned on again, the same room is the
+      // zone the poste has.
+      await startFill();
+      tap(600, 150);
+      expect(card()).toHaveTextContent(SAY.fillTaken);
+      expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled();
+      expect(state.commands).toHaveLength(1);
+      expect(state.pages[0]!.traces).toHaveLength(1);
+    });
+
+  it("drops a zone saved again after a lost answer once the page read again shows it saved by this member", async () => {
+    const { state, client, apply } = double({ pages: [page()] });
+    state.answer = async (command) => {
+      await apply(command);
+      throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+    };
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await openPanel();
+    await startFill();
+    tap(600, 150);
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    expect(await within(card()).findByRole("button", { name: "Réessayer" })).toBeInTheDocument();
+    state.answer = null;
+    // « Annuler »: the zone and its « Réessayer » go, and the page is read again, slowly. Meanwhile the same room tapped
+    // again is free on the page last read: saved, it is a new command on the revision seen before, answered « stale ».
+    const real = vi.mocked(client.read).getMockImplementation()!;
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    vi.mocked(client.read).mockImplementationOnce(async (...args) => {
+      await held;
+      return real(...args);
+    });
+    fireEvent.click(within(card()).getByRole("button", { name: "Annuler" }));
+    expect(screen.queryByRole("button", { name: "Réessayer" })).not.toBeInTheDocument();
+    tap(600, 150);
+    expect(card()).not.toHaveTextContent("déjà mesurée");
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    // Read again, the surface is this member's, of these points: the zone shown is the one written, dropped and said so.
+    await waitFor(() => expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent(SAY.alreadySaved));
+    expect(state.commands).toHaveLength(2);
+    expect(state.commands[1]!.intent_key).not.toBe(state.commands[0]!.intent_key);
+    expect(zone()).not.toBeInTheDocument();
+    expect(announced()).toHaveTextContent(SAY.alreadySaved);
+    expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1);
+    // The slow read, answered last, changes nothing.
+    await act(async () => release());
+    expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1);
+    expect(screen.getByRole("region", { name: "Total du poste sur ce plan" })).toHaveTextContent("6,22m²1 tracé compté");
+    expect(state.pages[0]!.traces).toHaveLength(1);
+  });
+
   it("does not take a length of the same points for the zone saved when its command comes back stale", async () => {
     // A length the poste kept from when it was in metres, along the room's walls: out of the total, and no zone.
     const { state, client, apply } = double({ pages: [page({ traces: [trace(1, ROOM)] })] });

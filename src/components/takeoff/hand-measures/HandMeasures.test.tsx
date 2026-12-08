@@ -600,6 +600,27 @@ describe("a poste or a page changed while something is under way", () => {
     expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
     expect(state.commands).toHaveLength(1);
   });
+
+  it("reads the page again when the page turns away from a removal whose answer was lost: applied after all, it is no longer listed", async () => {
+    const { state, client, apply } = double({ pages: [page({ traces: [trace(1, [at(100, 450), at(300, 450)])] }), page({ page: 3 })] });
+    state.answer = async (command) => {
+      await apply(command);
+      throw lost();
+    };
+    const { update } = mount(client);
+    await openPanel();
+    fireEvent.click(await screen.findByRole("button", { name: "Retirer le tracé 1" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Retirer le tracé 1" })).getByRole("button", { name: "Retirer le tracé" }));
+    expect(await screen.findByRole("button", { name: "Réessayer" })).toBeInTheDocument();
+    expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1);
+    state.answer = null;
+    // Its « Réessayer » goes with the page: the page read again shows the removal written.
+    update({ page: 3, frame: frame({ page: 3 }) });
+    expect(screen.queryByRole("button", { name: "Réessayer" })).not.toBeInTheDocument();
+    update({ page: 1, frame: frame() });
+    await waitFor(() => expect(screen.queryAllByTestId("mesures-main-trace")).toHaveLength(0));
+    expect(state.commands).toHaveLength(1);
+  });
 });
 
 describe("an answer lost", () => {

@@ -221,8 +221,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setDraft({ page, points: [] });
     setFill(null);
     setScaleDraft({ page, from: null, to: null });
+    // Its « Réessayer » with it; the command it held is let go once drawn, the page read again (below).
     setNotice(null);
-    setFailed(null);
     setSelectedId(null);
     // The scale asked first belongs to the page that asked it.
     if (scaleFirst !== null) {
@@ -449,6 +449,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   useEffect(() => {
     if (tool === null) abandonFailed(["trace", "fill"], status === "ready");
   }, [abandonFailed, status, tool]);
+  // Nor from another page: the command lost on a page turned away from goes, and the page read again shows whether it
+  // was written after all (a zone written, its answer lost, is then listed and counted, never saved twice).
+  useEffect(() => {
+    if (failed && failed.command.page.page !== page) abandonFailed([failed.after.kind], status === "ready");
+  }, [abandonFailed, failed, page, status]);
 
   /** Where a point is caught on the printed strokes within 6 screen pixels (an end, a junction, a turn, the stroke). */
   const catchAt = useCallback((point: PlanTracePoint) => {
@@ -553,7 +558,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       }
       // Nothing is known of what happened: the very same command may be sent again. Held for the page it was sent on.
       lastRefusal.current = SAY.network;
-      if (!here()) return false;
+      // Lost after the page turned: held for none, the page read again shows whether it was written.
+      if (!here()) {
+        void read();
+        return false;
+      }
       // The stroke or the zone it would save left meanwhile with its tool: no « Réessayer » to send it from another one;
       // the page read again shows whether it was written.
       if ((after.kind === "trace" || after.kind === "fill") && toolRef.current !== after.kind) {
