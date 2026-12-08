@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ToolbarButton, ToolbarGroup, ToolbarLink } from "@ui-sdk/react/toolbar";
-import { ArrowLeft, ChevronLeft, ChevronRight, Hand, Maximize2, Minus, Plus, Shapes, SquareDashed, SquareMinus } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Hand, Maximize2, Minus, Plus, Shapes, SquareDashed, SquareMinus } from "lucide-react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountMarksToolbarTools, CountMarksWindowButton } from "@/components/takeoff/count-marks/CountMarksTools";
@@ -13,6 +13,9 @@ import { HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowBut
 import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { Breadcrumbs, type BreadcrumbItem } from "@/components/layout/breadcrumbs";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu, DropdownMenuChoiceItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import {
   bareKeyMayDecide, useWorkspaceNarrow, WorkspaceRail, WorkspaceRailGroup, WorkspaceRailWindow, WorkspaceStrip, WorkspaceTabs, WorkspaceToolAction,
@@ -43,26 +46,11 @@ function readingWord(reading: ItemDetailLine["readings"][number]) {
 }
 
 /**
- * The item's plans as the workspace's tabs, the plan shown selected: each plan a reading answered (its own quantity, or
- * its outcome), then the plans of the dossier still to measure. From an earlier reading none is selected, so its plan's
- * tab opens its current reading. A review shows its one plan.
+ * The plans of an item as its tabs name them: each plan a reading answered (its own quantity, or its outcome), then the
+ * plans of the dossier still to measure. `shown`, the plan shown, names a plan to measure the dossier does not name.
  */
-export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review, plan, onPlan }: {
-  line: ItemDetailLine | null;
-  choice: ItemDetailPlanChoice;
-  planNames: Record<string, string>;
-  /** The name of the plan shown, as its resolution gives it. */
-  shownName: string | null;
-  /** A review of one analysis on one plan: that plan, its name. */
-  review?: { planKey: string; planName: string | null } | null;
-  plan: ItemDetailPlan;
-  onPlan: (planKey: string, jobId: string | null) => void;
-}) {
-  const earlier = choice.kind === "reading" && !choice.current;
-  // A plan opened by its dossier piece is that plan: its tab is selected, so choosing it does not open it again.
-  const shown = choice.kind === "reading" || choice.kind === "dossier" ? choice.planKey
-    : choice.kind === "source" ? choice.documentId : null;
-  const tabs: PlanTab[] = review ? [{ value: review.planKey, label: shownName ?? review.planName ?? "Plan de l’analyse", jobId: null }] : line ? [
+function planTabsOf(line: ItemDetailLine, planNames: Record<string, string>, shown: string | null, shownName: string | null): PlanTab[] {
+  return [
     ...line.readings.map((entry) => ({
       value: entry.planKey, jobId: entry.answer?.jobId ?? null,
       label: [entry.planName, entry.location, entry.sent ? "envoyé" : null, readingWord(entry)].filter(Boolean).join(" · "),
@@ -70,7 +58,44 @@ export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review,
     ...line.remeasurePlans.filter((key) => !line.readings.some((entry) => entry.planKey === key)).map((key) => ({
       value: key, jobId: null, label: `${planNames[key] ?? (key === shown && shownName ? shownName : "Plan du dossier")} · À mesurer`,
     })),
-  ] : [];
+  ];
+}
+
+/** A review of one analysis on one plan: that plan, its name, and the way to the item's other plans. */
+export type ItemDetailPlanTabsReview = {
+  planKey: string;
+  planName: string | null;
+  /** The item over the whole affaire, read apart (a review's list holds its one plan): every plan it is on. */
+  poste?: { line: ItemDetailLine; planNames: Record<string, string> } | null;
+  /** Opens another plan of the item: its reading's review, or the item's detail on a plan still to measure. */
+  onOpenPlan?: (planKey: string, jobId: string | null) => void;
+};
+
+/**
+ * The item's plans as the workspace's tabs, the plan shown selected: each plan a reading answered (its own quantity, or
+ * its outcome), then the plans of the dossier still to measure. From an earlier reading none is selected, so its plan's
+ * tab opens its current reading. A review shows its one plan, and beside it « Changer de plan » when the item is on
+ * another plan: the item's plans as its detail's tabs name them, the review's own marked.
+ */
+export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review, plan, onPlan }: {
+  line: ItemDetailLine | null;
+  choice: ItemDetailPlanChoice;
+  planNames: Record<string, string>;
+  /** The name of the plan shown, as its resolution gives it. */
+  shownName: string | null;
+  review?: ItemDetailPlanTabsReview | null;
+  plan: ItemDetailPlan;
+  onPlan: (planKey: string, jobId: string | null) => void;
+}) {
+  const earlier = choice.kind === "reading" && !choice.current;
+  // A plan opened by its dossier piece is that plan: its tab is selected, so choosing it does not open it again.
+  const shown = choice.kind === "reading" || choice.kind === "dossier" ? choice.planKey
+    : choice.kind === "source" ? choice.documentId : null;
+  const tabs: PlanTab[] = review ? [{ value: review.planKey, label: shownName ?? review.planName ?? "Plan de l’analyse", jobId: null }]
+    : line ? planTabsOf(line, planNames, shown, shownName) : [];
+  const others = review?.poste && review.onOpenPlan ? planTabsOf(review.poste.line, review.poste.planNames, review.planKey, shownName) : [];
+  const change = review?.onOpenPlan && others.some(({ value }) => value !== review.planKey)
+    ? <ChangePlanMenu plans={others} current={review.planKey} onOpen={review.onOpenPlan} /> : null;
   return (
     <>
       {tabs.length ? (
@@ -79,11 +104,33 @@ export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review,
           onValueChange={(value) => {
             const tab = tabs.find((entry) => entry.value === value);
             if (tab && !review) onPlan(tab.value, tab.jobId);
-          }} />
+          }} after={change} />
       ) : null}
       {plan.view && plan.onPage && (plan.pageChoices.length > 1 || (plan.pageCount ?? 1) > 1)
         ? <ItemDetailPlanPages plan={plan} className={cn(styles.floating, styles.pages)} /> : null}
     </>
+  );
+}
+
+/** « Changer de plan »: the item's plans, the one shown marked; choosing another opens it, choosing it does nothing. */
+function ChangePlanMenu({ plans, current, onOpen }: {
+  plans: readonly PlanTab[]; current: string; onOpen: (planKey: string, jobId: string | null) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger aria-label="Changer de plan" title="Changer de plan"><ChevronDown aria-hidden="true" /></DropdownMenuTrigger>
+      <DropdownMenuContent className="w-auto! min-w-56 max-w-[calc(100vw-2rem)]">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Plans du poste</DropdownMenuLabel>
+          {plans.map((entry) => (
+            <DropdownMenuChoiceItem key={entry.value} checked={entry.value === current}
+              onSelect={() => { if (entry.value !== current) onOpen(entry.value, entry.jobId); }}>
+              <span className="truncate" title={entry.label}>{entry.label}</span>
+            </DropdownMenuChoiceItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

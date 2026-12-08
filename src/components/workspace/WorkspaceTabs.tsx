@@ -34,6 +34,9 @@ export type WorkspaceTabsProps = {
   onClose?: (value: string) => void;
   /** Accessible text of a close button, « Fermer » + the tab by default. */
   closeLabel?: (tab: WorkspaceDocumentTab) => string;
+  /** Beside the tabs, inside their strip: a control about them (« Changer de plan »), never a tab. Drawn like a tab and
+   *  as tall as one; it leaves with the tabs in « Plan seul ». */
+  after?: React.ReactNode;
   className?: string;
 };
 
@@ -53,6 +56,7 @@ export function WorkspaceTabs({
   onValueChange,
   onClose,
   closeLabel = defaultCloseLabel,
+  after,
   className,
 }: Readonly<WorkspaceTabsProps>) {
   const tabRefs = React.useRef(new Map<string, HTMLElement>());
@@ -154,6 +158,7 @@ export function WorkspaceTabs({
           })}
         </TabsList>
       </Tabs>
+      {after ? <div className={styles.tabsAfter}>{after}</div> : null}
     </div>
   );
 }

@@ -174,6 +174,11 @@ type Props = {
   decisionNotice?: { tone: "success" | "info" | "danger"; text: string } | null;
   /** An entry's scope gesture was applied (attached, withdrawn, replaced): what it did, in the history's words. */
   onScopeApplied?: (done: string) => void;
+  /**
+   * A review's way to the item's other plans (« Changer de plan »): the item's line over the whole affaire, which the
+   * review's list (read on its one plan) does not hold, and how the page opens another address.
+   */
+  otherPlans?: { read: (itemId: string) => Promise<ItemDetailLineRead | null>; open: (href: string) => void };
 };
 
 type Load = { state: "loading" } | { state: "ready" } | { state: "missing" } | { state: "error" };
@@ -237,13 +242,15 @@ function useToolPlanIdentity(itemId: string, planRequest: string, page: number, 
   return useMemo(() => ({ itemId, planRequest, page, documentKey }), [itemId, planRequest, page, documentKey]);
 }
 
-function tableQueryForPlan(tableQuery: string, planKey: string) {
-  return withItemTableParams(tableQuery, itemTableAddressParams({ scope: { kind: "plan", planKey }, offset: 0 }, ITEM_TABLE_PARAM_PREFIX));
+/** The list scoped to a plan, or over the whole affaire (`planKey` null), from its first page. */
+function tableQueryForPlan(tableQuery: string, planKey: string | null) {
+  return withItemTableParams(tableQuery, itemTableAddressParams({ scope: planKey ? { kind: "plan", planKey } : { kind: "affaire" }, offset: 0 },
+    ITEM_TABLE_PARAM_PREFIX));
 }
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, backLabel, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
   refresh = null, onShown, confirming = false, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, reviewFindingsCount, openNonFound = false, decisionNotice = null,
-  onScopeApplied }: Props) {
+  onScopeApplied, otherPlans }: Props) {
   const version = refresh?.version ?? 0;
   const queue = useMemo(() => {
     const initial = new ItemDetailQueue();
@@ -885,6 +892,25 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     : null;
   const onPlan = (planKey: string, jobId: string | null) => go({ planKey, jobId, receipt: planKey === view?.plan.key ? address.receipt : undefined,
     page: null, source: null, answerId: null, observationId: null });
+  // « Changer de plan » in a review: the item over the whole affaire, read again after each command of the page (the last
+  // read kept meanwhile, and shown only for the item it is about).
+  const poste = useSWR(analysis && otherPlans ? ["poste-plans", viewerKey, projectId, readerIdentity(reader), itemId, version] : null,
+    () => otherPlans!.read(itemId), { revalidateOnFocus: false, shouldRetryOnError: false, keepPreviousData: true });
+  const postePlanNames = useMemo(() => Object.fromEntries((poste.data?.plans ?? []).map(({ key, name }) => [key, name])), [poste.data]);
+  /**
+   * Another plan of the item, from a review: the review of its reading (the item kept, the list scoped to that plan, and
+   * nothing of this reading's page, answer or mark), or the item's detail on a plan nothing read yet, as its tabs open
+   * it. The page leaves as « Revenir aux postes » does: a move still waiting for a page is dropped.
+   */
+  const openPlan = (planKey: string, jobId: string | null) => {
+    if (!analysis || !otherPlans || planKey === analysis.planKey) return;
+    const target: ItemDetailAddress = { itemId, planKey, jobId, page: null, source: null, answerId: null, observationId: null,
+      versionId: address.versionId };
+    // A plan nothing read yet is in no plan-scoped list: the list reads the whole affaire, where the item has that plan.
+    const detail = itemDetailHref(projectId, target, tableQueryForPlan(tableQuery, jobId ? planKey : null));
+    navigation.current += 1;
+    otherPlans.open(jobId ? `${takeoffReviewHref({ projectId, jobId })}${detail.slice(detail.indexOf("?"))}` : detail);
+  };
   const rows: ItemDetailPosteRow[] = visibleLines.map((entry) => {
     const earlier = analysis && !entry.readings.some(({ answer }) => answer?.jobId === analysis.jobId);
     const historicalEntry = fresh[entry.itemId]?.evidence?.[entry.itemId] ?? context?.evidence?.[entry.itemId];
@@ -1115,7 +1141,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               top={trail || showItem ? <>
                 {trail ? <ItemDetailTrail items={trail} /> : null}
                 {showItem ? <ItemDetailPlanTabs line={line} choice={choice} planNames={planNames} shownName={view?.plan.name ?? null} plan={plan}
-                  review={analysis ? { planKey: analysis.planKey, planName: analysis.planName } : null} onPlan={onPlan} /> : null}
+                  review={analysis ? { planKey: analysis.planKey, planName: analysis.planName,
+                    poste: poste.data?.line && poste.data.line.itemId === itemId ? { line: poste.data.line, planNames: postePlanNames } : null,
+                    onOpenPlan: otherPlans ? openPlan : undefined } : null} onPlan={onPlan} /> : null}
               </> : null}
               topEnd={<ItemDetailStrip title={analysis ? "Revue du métré" : "Détail du poste"} onBack={back} backLabel={backLabel}
                 position={position && !hideItem ? position : null} action={analysis ? reviewAction : null}
