@@ -28,6 +28,8 @@ export const OCR_RENDER_MAX_PIXELS = 2_500_000;
 export const OCR_MAX_IMAGE_PIXELS = 48_000_000;
 /** At most this many images of a page are read (the largest sources first). */
 export const OCR_PAGE_MAX_IMAGES = 12;
+/** An image less of which is visible (its clip, a form's box) is not read. */
+export const OCR_MIN_VISIBLE_SHARE = 0.05;
 /** The effective resolution an image must have on the page to be read. */
 export const OCR_MIN_SOURCE_DPI = 150;
 /** The confidence a word must reach (the true labels of the measured schematics read at 0.89 and more). */

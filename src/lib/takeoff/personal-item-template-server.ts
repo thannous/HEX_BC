@@ -7,7 +7,7 @@ import { conflict, internalError, mapSupabaseError, notFound, unprocessableEntit
 import { readAllRows } from "@/lib/supabase/read-all";
 import { assertTakeoffEnabled } from "./feature-flags";
 import { findsTemplateSaveSchema } from "./finds-template";
-import { itemTemplateDefinitionSchema, type ItemTemplateDefinition, type ItemTemplateLine } from "./item-template";
+import { itemTemplateDefinitionSchema, PERSONAL_ITEM_TEMPLATE_DELETE_MAX, type ItemTemplateDefinition, type ItemTemplateLine } from "./item-template";
 
 type Context = Pick<AuthenticatedTenantContext, "supabase" | "tenantId" | "userId">;
 const STALE_TEMPLATE = "TAKEOFF_PERSONAL_ITEM_TEMPLATE_STALE";
@@ -148,4 +148,28 @@ export async function deletePersonalItemTemplate(tenantId: string, target: unkno
   const { id, revision } = editTarget.parse(target);
   const { error } = await supabase.rpc("delete_takeoff_personal_item_template", { p_id: id, p_expected_revision: revision });
   if (error) writeFailure(error);
+}
+
+const bulkTargets = z.array(editTarget).min(1).max(PERSONAL_ITEM_TEMPLATE_DELETE_MAX);
+
+/**
+ * Deletes the member's selected templates one by one through the same RPC as a single deletion. A template already gone
+ * counts as deleted; one changed since the list was read is kept and reported. Any other failure stops the run: what was
+ * already deleted stays deleted, and the caller reloads the list to show it.
+ */
+export async function deletePersonalItemTemplates(tenantId: string, targets: unknown) {
+  const parsed = bulkTargets.parse(targets);
+  if (new Set(parsed.map(({ id }) => id)).size !== parsed.length) {
+    throw unprocessableEntity("Un gabarit figure plusieurs fois dans la sélection. Rechargez la page.");
+  }
+  const { supabase } = await personalWriteContext(tenantId);
+  const deleted: string[] = [];
+  const stale: string[] = [];
+  for (const { id, revision } of parsed) {
+    const { error } = await supabase.rpc("delete_takeoff_personal_item_template", { p_id: id, p_expected_revision: revision });
+    if (!error || error.message.includes("TAKEOFF_PERSONAL_ITEM_TEMPLATE_NOT_FOUND")) deleted.push(id);
+    else if (error.message.includes(STALE_TEMPLATE)) stale.push(id);
+    else writeFailure(error);
+  }
+  return { deleted, stale };
 }

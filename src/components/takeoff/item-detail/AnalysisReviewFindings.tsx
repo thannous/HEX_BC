@@ -94,14 +94,15 @@ function FindingsPanel({ count, footer, children }: { count: ReactNode; footer: 
 export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, children }: {
   projectId: string;
   viewerKey: string;
-  jobId: string;
-  planKey: string;
+  /** The analysis's reading the window sorts the ouvrages of; none outside the analysis perimeter, where no window is shown. */
+  jobId: string | null;
+  planKey: string | null;
   /** The panel, and how many ouvrages are left to sort (what the button of its window counts). */
   children: (findings: ReactNode, count: number) => ReactNode;
 }) {
   const router = useRouter();
   const { data, error, isLoading, mutate } = useSWR(
-    ["unlisted-finds", viewerKey, projectId], () => fetchUnlistedFinds(projectId), { shouldRetryOnError: false },
+    jobId ? ["unlisted-finds", viewerKey, projectId] : null, () => fetchUnlistedFinds(projectId), { shouldRetryOnError: false },
   );
   const scope = JSON.stringify([viewerKey, projectId, jobId, planKey]);
   const [sortings, setSortings] = useState(() => new Map<string, Sorting>());
@@ -342,7 +343,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
   async function measure() {
     const at = scope;
     const items = toMeasure.slice(0, LIMIT);
-    if (!canWrite || !items.length || busy) return;
+    if (!canWrite || !items.length || busy || !planKey) return;
     setPreparing(true);
     patch((sorting) => ({ ...sorting, error: "" }), at);
     try {
@@ -459,7 +460,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
   const pages = new Map<number, FindRow[]>();
   for (const row of rows) pages.set(row.find.page, [...(pages.get(row.find.page) ?? []), row]);
 
-  const shown = isLoading || error || rows.length > 0 || attempt !== null;
+  const shown = Boolean(jobId) && (isLoading || error || rows.length > 0 || attempt !== null);
   const findings = shown ? (
     // Folded at first: the items to decide come first; the count says there is more to look at.
     // The count is a number beside the title (it never pushes it out of a narrow window); it is said « N à trier ».

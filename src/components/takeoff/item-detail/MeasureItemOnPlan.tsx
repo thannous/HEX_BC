@@ -21,7 +21,9 @@ import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 
 type Props = { projectId: string; line: ItemDetailLine; plan: ItemDetailPlanView["plan"]; page: number; listRevisionId: string | null;
   receipt: ItemDetailAddress["receipt"]; onFollow: (receipt: NonNullable<ItemDetailAddress["receipt"]>) => void;
-  onOpenComparison: (jobId: string, page: number) => void; onRefresh: () => void; onOpenCurrent: () => void; onRefused: (error: unknown) => boolean;
+  onOpenComparison: (jobId: string, page: number) => void;
+  /** The poste is to be read again; `replacement` is the job whose answer a measure just put in place of the plan's reading. */
+  onRefresh: (replacement?: string) => void; onOpenCurrent: () => void; onRefused: (error: unknown) => boolean;
   /** A new value opens the dialog for the whole plan with « Proposer des repères à vérifier » ticked (« Trouver dans les pièces »). */
   ask?: number | null };
 type Summary = { preview: ItemRemeasurePreview; command: Omit<ItemRemeasureCommand, "setting"> };
@@ -95,7 +97,8 @@ export function MeasureItemOnPlan({ projectId, line, plan, page, listRevisionId,
           timer = setTimeout(read, 2500);
         } else if (refreshWhenDone.current === result.jobId) {
           refreshWhenDone.current = null;
-          refreshed();
+          // A comparison replaces nothing: the reading it was asked beside stays the poste's.
+          refreshed(result.latest && !result.latest.comparisonOnly ? result.jobId : undefined);
         }
       } catch (error) {
         if (!live || generation !== readGeneration.current) return;

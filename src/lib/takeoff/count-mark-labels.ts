@@ -14,8 +14,9 @@ import { isRasterExtraction } from "./vectors/pipeline";
  * makes each one a machine mark proposal linked to that observation, to verify. No model is called; nothing here gives
  * a quantity or changes an answer: a proposal is evidence until a member retains it (the marks' summary).
  *
- * The terms: those the evidence quotes (« … », “…”, "…"); an evidence that quotes nothing falls back on the poste's own
- * label and the aliases of the organ it names (bench/keys.ts). A quote the plan does not hold locates nothing: the
+ * The terms: those the evidence quotes (« … », “…”, "…"); else its words written in capitals (« un LAVABO et un LM »),
+ * apart from plan vocabulary that names no fixture; an evidence with neither falls back on the poste's own label and the
+ * aliases of the organ it names (bench/keys.ts). A quote the plan does not hold locates nothing: the
  * fallback never stands in for what the model said it read. Whole tokens, case and accents ignored, on the page's merged
  * text lines; occurrences in a legend (its frame or the rows under a « Légende » or « Détail type » heading) are not
  * proposed; overlapping occurrences of one observation are one. Every occurrence found is proposed, more than the
@@ -93,9 +94,32 @@ export function fallbackTerms(label: string): string[] {
   });
 }
 
+/**
+ * Capital words of a plan that never label a fixture: the schematic's own heading (TYPE), sizes and materials (DN, PVC, PE,
+ * PER), networks (EF, EC, ECS, EFS, EU, EV, EP), levels (RDC, SS, R), and the abbreviations and conjunctions a sentence may
+ * write in capitals (NB, ET, OU).
+ */
+const CAPITAL_STOPWORDS = new Set(["TYPE", "DN", "PVC", "PE", "PER", "EF", "EC", "ECS", "EFS", "EU", "EV", "EP", "RDC", "SS",
+  "R", "NB", "ET", "OU"]);
+const CAPITAL_WORD = /(?<![\p{L}\p{N}])\p{Lu}{2,}(?![\p{L}\p{N}])/gu;
+
+/** The words of an evidence written entirely in capitals (two letters or more, accents allowed), each once, stopwords out. */
+export function capitalTerms(evidence: string): string[] {
+  const seen = new Set<string>();
+  return [...evidence.matchAll(CAPITAL_WORD)].map((match) => match[0]).filter((word) => {
+    const key = labelTokens(word).map((token) => token.text).join(" ");
+    if (CAPITAL_STOPWORDS.has(word) || !key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** The terms an observation cites: its quotes first, else its capital words, else its poste's fallback terms. */
 export function observationTerms(evidence: string, label: string) {
   const quoted = quotedTerms(evidence);
-  return quoted.length ? quoted : fallbackTerms(label);
+  if (quoted.length) return quoted;
+  const capitals = capitalTerms(evidence);
+  return capitals.length ? capitals : fallbackTerms(label);
 }
 
 // A plan's own plural of a cited word (« LAVABOS » for « lavabo »), for words of three letters or more.
