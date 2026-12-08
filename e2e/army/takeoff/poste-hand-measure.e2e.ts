@@ -403,7 +403,7 @@ describe("Mesure à la main d’un poste en surface", () => {
       await expect(tools.getByRole("button", "Tracer une surface", exact)).toBeVisible();
       await expect(tools.getByRole("button", "Suivre un trait du plan", exact)).toHaveCount(0);
       await expect(tools.getByRole("button", "Tracer une longueur", exact)).toHaveCount(0);
-      const way = detail.getByTestId("mesures-main-depart");
+      const way = detail.getByTestId("poste-detail-evidence-panel").getByTestId("mesures-main-depart");
       await expect(way.getByRole("button", "Tracer une surface", exact)).toBeVisible();
       await expect(way).not.toContainText("Suivre un trait");
       await expectToolsInView(ui);
