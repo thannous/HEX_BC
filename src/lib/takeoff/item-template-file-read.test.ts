@@ -53,6 +53,13 @@ describe("reading an imported template file", () => {
     expect(content.sheet.matrix).toEqual([["Bordereau, lot plomberie"], ["Désignation", "Unité", "DN"], ["Tube ; PVC", "ml", "1/2"], ["Vanne", "u", "0012"]]);
   });
 
+  it("guesses the separator from whole records: commas in a quoted designation on several lines never count", async () => {
+    const quoted = "Famille;Désignation;Unité\nRéseaux;\"Tube cuivre, écroui,\nposé en apparent, en gaine,\ncompris colliers, fixations,\nraccords, coudes, tés,\nmanchons, réductions,\nessais, rinçage,\net désinfection\";m\nRéseaux;Vanne;u\n";
+    expect(itemTemplateCsvSeparator(quoted)).toBe(";");
+    const content = await sheetOf(picked("multiligne.csv", text(quoted)));
+    expect(content.sheet.matrix[1]).toEqual(["Réseaux", "Tube cuivre, écroui,\nposé en apparent, en gaine,\ncompris colliers, fixations,\nraccords, coudes, tés,\nmanchons, réductions,\nessais, rinçage,\net désinfection", "m"]);
+  });
+
   it("reads a CSV that starts with « < » as text, never as a web page", async () => {
     const content = await sheetOf(picked("liste.csv", text("<table>;Unité\n<tr>Tube</tr>;ml\n")));
     expect(content.sheet.matrix).toEqual([["<table>", "Unité"], ["<tr>Tube</tr>", "ml"]]);
@@ -103,6 +110,21 @@ describe("reading an imported template file", () => {
     const exact = await sheetOf(picked("juste.xlsx", workbook([["Bordereau",
       Array.from({ length: ITEM_TEMPLATE_SHEET_ROWS }, (_, index) => [`Tube ${index}`, "m"])]])));
     expect(itemTemplateSheetIncomplete(exact.sheet)).toBe(false);
+  });
+
+  it("says a table starting lower in its sheet is cut at the parsing row, though it holds fewer lines than the bound", async () => {
+    const book = XLSX.utils.book_new();
+    const sheet = XLSX.utils.aoa_to_sheet([]);
+    XLSX.utils.sheet_add_aoa(sheet, [["Famille", "Désignation", "Unité"], ["Réseaux", "Tube cuivre", "m"]], { origin: "A10" });
+    XLSX.utils.sheet_add_aoa(sheet, [["Réseaux", "Tube caché", "m"]], { origin: `A${ITEM_TEMPLATE_SHEET_ROWS + 2}` });
+    // The used range Excel writes for it: from the headings on row 10, under 1 200 rows long.
+    sheet["!ref"] = `A10:C${ITEM_TEMPLATE_SHEET_ROWS + 2}`;
+    XLSX.utils.book_append_sheet(book, sheet, "Bordereau");
+    const content = await sheetOf(picked("decale.xlsx", new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer)));
+    expect(content.sheet.firstRow).toBe(10);
+    expect(content.sheet.matrix.slice(0, 2)).toEqual([["Famille", "Désignation", "Unité"], ["Réseaux", "Tube cuivre", "m"]]);
+    expect(content.sheet.matrix.flat()).not.toContain("Tube caché");
+    expect(content.sheet.truncatedRows).toBe(true);
   });
 
   it("says a sparse sheet with a line past the bound is cut, though the rows read end before it", async () => {

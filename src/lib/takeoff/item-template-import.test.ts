@@ -166,6 +166,20 @@ describe("reading item template rows", () => {
     expect(reading.families[0]!.lines.map(({ id }) => id)).toEqual(["tube-cu"]);
   });
 
+  it("collapses a repeated ID poste into that line and keeps two identifiers apart", () => {
+    const reading = read([
+      ["Famille", "ID poste", "Désignation", "Unité"],
+      ["Réseaux", "a", "Tube cuivre", "m"],
+      ["Réseaux", "b", "Tube cuivre", "m"],
+      ["Réseaux", "b", "Tube cuivre", "m"],
+    ]);
+    expect(reading.families[0]!.lines.map(({ id }) => id)).toEqual(["a", "b"]);
+    expect(reading.collapsed).toEqual([{ row: 4, message: "Même poste que la ligne 3 : regroupé." }]);
+    const merged = mergeItemTemplateImport(sample, reading.families, company);
+    if ("refusal" in merged) throw new Error(merged.refusal);
+    expect(merged.definition.families.flatMap(({ lines }) => lines.map(({ id }) => id))).toEqual(["a", "b"]);
+  });
+
   it("refuses a second row of the same ID poste with other content", () => {
     const reading = read([
       ["Famille", "ID poste", "Désignation", "Unité"],
@@ -264,6 +278,32 @@ describe("merging an import into the editor", () => {
     const added = mergeItemTemplateImport(sample, families, { ...company, mode: "add", rowErrors: 1 });
     if ("refusal" in added) throw new Error(added.refusal);
     expect(added.definition.families.flatMap(({ lines }) => lines.map(({ id }) => id))).toEqual(["tube-pvc-100", "regard-40", "lavabo"]);
+  });
+
+  it("never gives an unchanged line's identity to a new line listed before it", () => {
+    const tube = (network: string) => ({ label: "Tube cuivre 14/16", expectedUnit: "ml", measurementBasis: null,
+      qualifiers: { network, diameter: "DN14" }, synonyms: [], reference: "CU1416" });
+    const editor: ItemTemplateDefinition = { contract: 1, title: "Cuivre", families: [{ id: "sanitaires", title: "Sanitaires", lines: [
+      { id: "tube-ef", ...tube("EF") }] }] };
+    const file = [{ title: "Sanitaires", lines: [{ row: 2, ...tube("ECS") }, { row: 3, ...tube("EF") }] }];
+    for (const mode of ["add", "replace"] as const) {
+      const merged = mergeItemTemplateImport(editor, file, { ...company, mode, reservedLineIds: new Set(["tube-ef"]) });
+      if ("refusal" in merged) throw new Error(merged.refusal);
+      expect(merged.definition.families[0]!.lines.map(({ id, qualifiers }) => [id, qualifiers.network])).toEqual(
+        mode === "add" ? [["tube-ef", "EF"], ["tube-cuivre-14-16", "ECS"]] : [["tube-cuivre-14-16", "ECS"], ["tube-ef", "EF"]]);
+      expect({ added: merged.added, updated: merged.updated, removed: merged.removed }).toEqual({ added: 1, updated: 1, removed: 0 });
+    }
+  });
+
+  it("matches DN14 ECS listed before DN14 EF, both known, by their full key", () => {
+    const tube = (id: string, network: string) => ({ id, label: "Tube cuivre 14/16", expectedUnit: "ml", measurementBasis: null,
+      qualifiers: { network, diameter: "DN14" }, synonyms: [], reference: "CU1416" });
+    const editor: ItemTemplateDefinition = { contract: 1, title: "Cuivre", families: [{ id: "sanitaires", title: "Sanitaires",
+      lines: [tube("tube-ef", "EF"), tube("tube-ecs", "ECS")] }] };
+    const file = [{ title: "Sanitaires", lines: [tube("", "ECS"), tube("", "EF")].map((line, index) => ({ ...line, id: undefined, row: index + 2 })) }];
+    const merged = mergeItemTemplateImport(editor, file, company);
+    if ("refusal" in merged) throw new Error(merged.refusal);
+    expect(merged.definition.families[0]!.lines.map(({ id, qualifiers }) => [id, qualifiers.network])).toEqual([["tube-ecs", "ECS"], ["tube-ef", "EF"]]);
   });
 
   it("reserves every identifier the file names before matching a line by its reference", () => {

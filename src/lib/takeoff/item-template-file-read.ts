@@ -13,6 +13,11 @@ export const ITEM_TEMPLATE_FILE_MAX_BYTES = 5 * 1024 * 1024;
 /** Rows read in a sheet: a template's lines, a heading per family, and a window above the headings. */
 export const ITEM_TEMPLATE_SHEET_ROWS = ITEM_TEMPLATE_LIMITS.lines + ITEM_TEMPLATE_LIMITS.families + 150;
 export const ITEM_TEMPLATE_SHEET_COLUMNS = 60;
+/**
+ * Rows SheetJS parses in a sheet (`sheetRows`), counted from the sheet's first row whatever the table's offset: the
+ * bound and one more, so that a cell just past the bound is seen.
+ */
+const PARSED_ROWS = ITEM_TEMPLATE_SHEET_ROWS + 1;
 /** Sheets of a workbook offered: the first ones, the others named as left out. */
 export const ITEM_TEMPLATE_SHEETS = 20;
 /** Rows of each sheet read to choose the one a template most likely holds. */
@@ -53,25 +58,41 @@ export type ItemTemplateFileContent =
 const CANDIDATE_SEPARATORS = [";", ",", "\t"] as const;
 
 /**
- * The separator of a CSV: among « ; », « , » and tab, the one found outside quotes on the most of its first 30 non-empty
- * lines, then the most often; « ; » when none is.
+ * The separator of a CSV: among « ; », « , » and tab, the one found outside quotes in the most of its first 30 non-empty
+ * records, then the most often; « ; » when none is. A record ends at a line break outside quotes: a quoted designation
+ * on several lines, commas in it, stays one record and its commas never count.
  */
 export function itemTemplateCsvSeparator(text: string) {
-  const lines = text.split(/\r\n|\n|\r/).filter((line) => line.trim()).slice(0, 30);
   const score = new Map(CANDIDATE_SEPARATORS.map((separator) => [separator, { lines: 0, total: 0 }]));
-  for (const line of lines) {
-    const counts = new Map<string, number>();
-    let quoted = false;
-    for (const character of line) {
-      if (character === "\"") quoted = !quoted;
-      else if (!quoted && score.has(character as never)) counts.set(character, (counts.get(character) ?? 0) + 1);
+  let counts = new Map<string, number>();
+  let quoted = false;
+  let filled = false;
+  let records = 0;
+  const endRecord = () => {
+    if (filled) {
+      records += 1;
+      for (const [separator, count] of counts) {
+        const entry = score.get(separator as (typeof CANDIDATE_SEPARATORS)[number])!;
+        entry.lines += 1;
+        entry.total += count;
+      }
     }
-    for (const [separator, count] of counts) {
-      const entry = score.get(separator as (typeof CANDIDATE_SEPARATORS)[number])!;
-      entry.lines += 1;
-      entry.total += count;
+    counts = new Map();
+    filled = false;
+  };
+  for (const character of text) {
+    if (records >= 30) break;
+    if (character === "\"") {
+      quoted = !quoted;
+      filled = true;
+    } else if (!quoted && (character === "\n" || character === "\r")) {
+      endRecord();
+    } else {
+      if (!quoted && score.has(character as never)) counts.set(character, (counts.get(character) ?? 0) + 1);
+      if (!/\s/.test(character)) filled = true;
     }
   }
+  endRecord();
   const [best] = [...score].sort(([, a], [, b]) => b.lines - a.lines || b.total - a.total);
   return best && best[1].lines > 0 ? best[0] : ";";
 }
@@ -158,7 +179,9 @@ function sheetMatrix(xlsx: Xlsx, sheet: import("xlsx").WorkSheet, rows: number) 
     lastRow = Math.max(lastRow, row);
     lastColumn = Math.max(lastColumn, column);
   }));
-  const truncatedRows = lastRow >= range.s.r + rows || declared.e.r >= declared.s.r + rows;
+  // Parsing stops at an absolute row (`PARSED_ROWS`), not at the bound counted from where the table starts: a table whose
+  // used range starts lower (headings on row 10) loses its last rows to that cut even when it holds fewer than the bound.
+  const truncatedRows = lastRow >= range.s.r + rows || declared.e.r >= declared.s.r + rows || declared.e.r >= PARSED_ROWS;
   const truncatedColumns = lastColumn >= range.s.c + ITEM_TEMPLATE_SHEET_COLUMNS;
   range.e.r = Math.min(range.e.r, lastRow < 0 ? range.s.r : lastRow, range.s.r + rows - 1);
   range.e.c = Math.min(range.e.c, lastColumn < 0 ? range.s.c : lastColumn, range.s.c + ITEM_TEMPLATE_SHEET_COLUMNS - 1);
@@ -197,7 +220,7 @@ export async function readItemTemplateFile(file: Pick<File, "name" | "size" | "a
     // The sheets' names first (the workbook's index only), then the first sheets alone, each cut at its row bound.
     const names = xlsx.read(bytes, { type: "array", bookSheets: true }).SheetNames;
     omitted = Math.max(0, names.length - ITEM_TEMPLATE_SHEETS);
-    workbook = xlsx.read(bytes, { type: "array", sheets: names.slice(0, ITEM_TEMPLATE_SHEETS), sheetRows: ITEM_TEMPLATE_SHEET_ROWS + 1,
+    workbook = xlsx.read(bytes, { type: "array", sheets: names.slice(0, ITEM_TEMPLATE_SHEETS), sheetRows: PARSED_ROWS,
       dense: true, cellFormula: false, cellHTML: false, cellStyles: false });
   } catch {
     return { refusal: "Ce fichier est illisible : vérifiez qu’il s’ouvre dans Excel." };

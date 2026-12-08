@@ -62,27 +62,61 @@ function familyTargets(current: ItemTemplateDefinition, families: readonly Impor
 }
 
 /**
- * The line of the editor a file's line is, when the file names no identifier: among the lines of its family no other
- * line of the file claims, and whose reference does not differ from the file's, the one with the same designation,
- * unit and every qualifier; else the only one with the same designation, unit and DN. Two lines that differ only by a
- * discriminant (an EF and an ECS tube) are never swapped, whatever their order in the file. A reference names the
- * line when it is the only one of that reference in its family.
+ * The editor line each file line without an identifier is, decided over the whole file before any line is placed, so
+ * that identity never depends on the file's order. Passes, each over every remaining line, among the lines of the
+ * target family that no identifier of the file and no earlier pass claimed:
+ * 1. the same reference (or none on both), designation, unit and every qualifier;
+ * 2. the same reference: the only line of that reference left, or the only one of them with the same designation,
+ *    unit and DN;
+ * 3. the same designation, unit and DN, with a reference that does not differ, only where one file line and one
+ *    editor line name each other alone.
+ * Two lines that differ only by a discriminant (an EF and an ECS tube) are never swapped, and a new line never takes
+ * the identity of an unchanged one listed after it.
  */
-function matchedLine(candidates: readonly ItemTemplateLine[], line: ImportedItemTemplateLine) {
-  const compatible = candidates.filter((candidate) => !candidate.reference || !line.reference || candidate.reference === line.reference);
-  const sameReference = line.reference ? compatible.filter((candidate) => candidate.reference === line.reference) : [];
+function matchLines(current: ItemTemplateDefinition, families: readonly ImportedItemTemplateFamily[], targets: readonly string[],
+  claimed: ReadonlySet<string>) {
+  type Pending = { family: number; line: number; value: ImportedItemTemplateLine };
+  const matched = new Map<string, string>();
+  const used = new Set(claimed);
+  const key = (family: number, line: number) => `${family}:${line}`;
+  let pending: Pending[] = families.flatMap((family, index) => family.lines.flatMap((value, line) =>
+    value.id ? [] : [{ family: index, line, value }]));
+  const candidates = ({ family }: Pending) => (current.families.find((other) => other.id === targets[family])?.lines ?? [])
+    .filter((line) => !used.has(line.id));
+  const take = (item: Pending, id: string) => {
+    matched.set(key(item.family, item.line), id);
+    used.add(id);
+  };
+  const pass = (choose: (item: Pending, pool: ItemTemplateLine[]) => ItemTemplateLine | undefined) => {
+    pending = pending.filter((item) => {
+      const found = choose(item, candidates(item));
+      if (found) take(item, found.id);
+      return !found;
+    });
+  };
   const only = <T,>(found: readonly T[]) => found.length === 1 ? found[0] : undefined;
-  const full = itemTemplateLineFullKey(line);
-  const loose = itemTemplateLineMatchKey(line);
-  const fully = (pool: readonly ItemTemplateLine[]) => pool.filter((candidate) => itemTemplateLineFullKey(candidate) === full);
-  const loosely = (pool: readonly ItemTemplateLine[]) => pool.filter((candidate) => itemTemplateLineMatchKey(candidate) === loose);
-  return fully(sameReference)[0] ?? only(loosely(sameReference)) ?? only(sameReference)
-    ?? fully(compatible)[0] ?? only(loosely(compatible));
+  pass(({ value }, pool) => pool.find((line) => (line.reference ?? null) === (value.reference ?? null)
+    && itemTemplateLineFullKey(line) === itemTemplateLineFullKey(value)));
+  pass(({ value }, pool) => {
+    if (!value.reference) return undefined;
+    const sameReference = pool.filter((line) => line.reference === value.reference);
+    return only(sameReference.filter((line) => itemTemplateLineMatchKey(line) === itemTemplateLineMatchKey(value))) ?? only(sameReference);
+  });
+  // The loose key alone: kept only where it pairs one file line with one editor line.
+  const loose = pending.map((item) => ({ item, found: candidates(item).filter((line) =>
+    itemTemplateLineMatchKey(line) === itemTemplateLineMatchKey(item.value)
+    && (!line.reference || !item.value.reference || line.reference === item.value.reference)) }));
+  for (const { item, found } of loose) {
+    const [line] = found;
+    if (found.length !== 1 || used.has(line!.id)) continue;
+    if (loose.filter((other) => other.found.some((candidate) => candidate.id === line!.id)).length === 1) take(item, line!.id);
+  }
+  return (family: number, line: number) => matched.get(key(family, line));
 }
 
 /**
  * The editor's definition with the lines read merged in, all or none. A line keeps its identity: every « ID poste » the
- * file gives is its own first; a line without one is matched in its family (`matchedLine`), else takes a new identifier.
+ * file gives is its own first; a line without one is matched in its family (`matchLines`), else takes a new identifier.
  * « Ajouter » keeps the editor's lines and updates those the file says again; « Remplacer » keeps only the file's lines.
  * In both, a family is matched by its identifier, else by its title, and takes the file's title. The template's limits
  * hold before anything fills the editor.
@@ -112,6 +146,7 @@ export function mergeItemTemplateImport(current: ItemTemplateDefinition, familie
   let updated = 0;
 
   const targets = familyTargets(current, families, options.newFamilyId);
+  const matchedId = matchLines(current, families, targets, explicit);
   for (const [index, imported] of families.entries()) {
     const id = targets[index]!;
     let family = base.find((other) => other.id === id);
@@ -122,15 +157,13 @@ export function mergeItemTemplateImport(current: ItemTemplateDefinition, familie
       base.push(family);
     }
     const target = family;
-    const candidates = () => (current.families.find((other) => other.id === target.id)?.lines ?? [])
-      .filter((line) => !explicit.has(line.id) && !assigned.has(line.id));
-    for (const { row, id: givenId, ...fields } of imported.lines) {
+    for (const [lineIndex, { row, id: givenId, ...fields }] of imported.lines.entries()) {
       let id = givenId;
       if (id && retired(id)) {
         notes.push({ row, message: `ID poste « ${id} » retiré du gabarit : un nouvel identifiant est attribué.` });
         id = undefined;
       }
-      if (!id) id = matchedLine(candidates(), { row, ...fields })?.id;
+      if (!givenId) id = matchedId(index, lineIndex);
       if (id && assigned.has(id)) id = undefined;
       id ??= options.newLineId(fields.label, taken());
       assigned.add(id);

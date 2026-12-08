@@ -183,6 +183,12 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
       }
       if (!used) lineIds.set(line.id, { row, key, family: current.key });
     }
+    // A row repeating an identifier already read (same content, checked above) is that line again.
+    const same = line.id ? current.lines.find((other) => other.id === line.id) : undefined;
+    if (same) {
+      reading.collapsed.push({ row, message: `Même poste que la ligne ${lineIds.get(line.id!)!.row} : regroupé.` });
+      continue;
+    }
     // Two rows naming different identifiers are two lines, whatever they say. Collapsed, the line keeps the
     // identifier either row names, so a later row's « ID poste » is never lost.
     if (earlier && !(line.id && earlier.line.id && line.id !== earlier.line.id)) {
