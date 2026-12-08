@@ -9,6 +9,7 @@ import { fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import TakeoffReviewPage from "@/components/takeoff/TakeoffReviewPage";
 import { TakeoffPlanLocationsPanel } from "@/components/takeoff/TakeoffPlanLocationsPanel";
 import { TakeoffRequestPlansNav } from "@/components/takeoff/TakeoffRequestPlansNav";
+import { isAffaireId } from "@/lib/affaires/affaire-route";
 
 type Props = {
   params: Promise<{ projectId: string; jobId: string }>;
@@ -17,6 +18,8 @@ type Props = {
 
 export default async function AffaireTakeoffReviewPage({ params, searchParams }: Props) {
   const [{ projectId, jobId }, query] = await Promise.all([params, searchParams]);
+  // A malformed id names no affaire: answered before any read, which the database would refuse (22P02).
+  if (!isAffaireId(projectId)) notFound();
   // A version given twice names none: not found, as the access check below answers it.
   if (Array.isArray(query.versionId)) notFound();
   const versionId = query.versionId;

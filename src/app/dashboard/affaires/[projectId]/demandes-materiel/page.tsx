@@ -3,6 +3,8 @@ import { AffaireSupplyCost } from "@/components/material-requests/AffaireSupplyC
 import { MaterialRequestsList } from "@/components/material-requests/MaterialRequestsList";
 
 import { loadMaterialRequestAffaire } from "./_lib/affaire";
+import { isAffaireId } from "@/lib/affaires/affaire-route";
+import { notFound } from "next/navigation";
 
 type Props = {
   params: Promise<{ projectId: string }>;
@@ -10,6 +12,8 @@ type Props = {
 
 export default async function AffaireMaterialRequestsPage({ params }: Props) {
   const { projectId } = await params;
+  // A malformed id names no affaire: answered before any read, which the database would refuse (22P02).
+  if (!isAffaireId(projectId)) notFound();
   const project = await loadMaterialRequestAffaire(projectId);
 
   return (
