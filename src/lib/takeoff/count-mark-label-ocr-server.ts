@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { OCR_MODEL_ASSETS, OCR_MODEL_DIRECTORY } from "@/lib/imports/pdf-zone-reader-ocr-models";
 import {
-  OCR_IMAGE_MAX_PAGE_SHARE, OCR_IMAGE_MIN_SIDE_PT, OCR_MAX_IMAGE_PIXELS, OCR_MIN_SOURCE_DPI, OCR_PAGE_MAX_IMAGES, OCR_RENDER_DPI,
+  OCR_IMAGE_MAX_PAGE_SHARE, OCR_IMAGE_MIN_SIDE_PT, OCR_MAX_IMAGE_PIXELS, OCR_MIN_SOURCE_DPI, OCR_MIN_VISIBLE_SHARE, OCR_PAGE_MAX_IMAGES, OCR_RENDER_DPI,
   OCR_RENDER_MAX_PIXELS, OCR_RENDER_MAX_SIDE_PX, ocrPageTexts, type OcrImageWords, type OcrText,
 } from "./count-mark-label-ocr";
 
@@ -21,7 +21,7 @@ import {
  * Each program is killed at its deadline, or as soon as its resident memory passes its budget (polled every 200 ms): the
  * heap flag bounds neither the WebAssembly memory nor the canvases nor the decoded pictures. It writes a line per crop or
  * image as it finishes one, so that a killed program leaves what it finished; the page is then not complete. One page is
- * read at a time in a server process.
+ * read at a time in a server process: a page whose deadline passes while it waits for its turn reads nothing.
  */
 
 export const LABEL_OCR_TIMEOUT_MS_PER_PAGE = 30_000;
@@ -156,13 +156,43 @@ async function runProgram(mode: "crop" | "read", argument: object, stdin: Uint8A
   });
 }
 
-let queue: Promise<unknown> = Promise.resolve();
+let busy = false;
+const waiting: Array<() => void> = [];
 
-/** One page at a time in this server process: a second page waits for the first (its own deadline still runs). */
-function oneAtATime<T>(run: () => Promise<T>): Promise<T> {
-  const next = queue.then(run, run);
-  queue = next.catch(() => undefined);
-  return next;
+/**
+ * The turn of one page's OCR in this server process (one page at a time): resolves with the function that ends it, or
+ * with null as soon as `deadline` (an instant of performance.now) passes while waiting, the waiter then out of the line.
+ */
+export function waitForOcrTurn(deadline: number): Promise<(() => void) | null> {
+  const release = () => {
+    const next = waiting.shift();
+    if (next) next();
+    else busy = false;
+  };
+  const own = () => {
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      release();
+    };
+  };
+  if (!busy) {
+    busy = true;
+    return Promise.resolve(own());
+  }
+  return new Promise((resolve) => {
+    const start = () => {
+      clearTimeout(timer);
+      resolve(own());
+    };
+    const timer = setTimeout(() => {
+      const at = waiting.indexOf(start);
+      if (at >= 0) waiting.splice(at, 1);
+      resolve(null);
+    }, Math.max(0, deadline - performance.now()));
+    waiting.push(start);
+  });
 }
 
 /**
@@ -174,13 +204,15 @@ export async function readPageImageWords(bytes: Uint8Array, page: number,
   const memory = options.memoryBytes ?? { crop: LABEL_OCR_CROP_MEMORY_BYTES, read: LABEL_OCR_READ_MEMORY_BYTES };
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_INPUT_BYTES) return { texts: [], complete: false, failure: "pdf size" };
   const deadline = performance.now() + Math.min(options.timeoutMs ?? LABEL_OCR_TIMEOUT_MS_PER_PAGE, LABEL_OCR_TIMEOUT_MS_PER_PAGE);
-  return oneAtATime(async () => {
+  if (deadline - performance.now() < CHILD_IMAGE_MINIMUM_MS) return { texts: [], complete: false, failure: "no time left" };
+  const done = await waitForOcrTurn(deadline - CHILD_IMAGE_MINIMUM_MS);
+  if (!done) return { texts: [], complete: false, failure: "no time left after waiting for another page" };
+  try {
     const left = () => deadline - performance.now();
-    if (left() < CHILD_IMAGE_MINIMUM_MS) return { texts: [], complete: false, failure: "no time left after waiting" };
     const cropped = await runProgram("crop", { page, dpi: OCR_RENDER_DPI, maxSidePx: OCR_RENDER_MAX_SIDE_PX,
       maxPixels: OCR_RENDER_MAX_PIXELS, maxImagePixels: OCR_MAX_IMAGE_PIXELS,
       limits: { minSidePt: OCR_IMAGE_MIN_SIDE_PT, maxPageShare: OCR_IMAGE_MAX_PAGE_SHARE, minSourceDpi: OCR_MIN_SOURCE_DPI,
-        maxImages: OCR_PAGE_MAX_IMAGES } }, bytes,
+        maxImages: OCR_PAGE_MAX_IMAGES, minVisibleShare: OCR_MIN_VISIBLE_SHARE } }, bytes,
     { timeoutMs: Math.max(1, Math.min(CROP_TIMEOUT_MS, left())), memoryBytes: memory.crop });
     const crops = cropped.lines.flatMap((line) => (line.kind === "crop" ? [line.crop] : []));
     if (!crops.length) return { texts: [], complete: cropped.ended === "done", failure: cropped.detail };
@@ -195,5 +227,7 @@ export async function readPageImageWords(bytes: Uint8Array, page: number,
     const complete = cropped.ended === "done" && read.ended === "done" && finished?.kind === "done" && finished.complete;
     return { texts: ocrPageTexts(images), complete,
       failure: complete ? null : cropped.detail ?? read.detail ?? "read: stopped before its last image" };
-  });
+  } finally {
+    done();
+  }
 }

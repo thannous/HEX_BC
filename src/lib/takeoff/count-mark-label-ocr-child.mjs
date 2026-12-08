@@ -6,48 +6,112 @@
 
 /**
  * The images of an operator list worth reading, the sharpest (then the largest) first: each image paint's unit square
- * through the current matrix and the viewport's transform (scale 1, the page's rotation), as its bounding rectangle in
- * visible-page points. Images under `minSidePt` on their shorter side, page-sized images (a scan) and images under
- * `minSourceDpi` (a coarse raster, a table pasted at 72 dpi: its words read poorly and its text is no fixture's label) are
- * left out.
+ * through the current matrix and the viewport's transform (scale 1, the page's rotation), as the rectangle of it the
+ * clip shows, in visible-page points. Images under `minSidePt` on their shorter visible side, page-sized images (a scan)
+ * and images under `minSourceDpi` (a coarse raster, a table pasted at 72 dpi: its words read poorly and its text is no
+ * fixture's label) are left out.
+ *
+ * The clip: what the page (its crop box), each clipping path (W, W*, applied with the path that follows it), each form's
+ * BBox and each group's bbox leave visible, followed through save/restore and the matrices. A crop draws only its
+ * rectangle, so an image is read only where it can be seen. A clip the crop cannot reproduce (a clipping path that is no
+ * page-aligned rectangle, a turned form or group box) leaves its images out, as does an image less than
+ * `minVisibleShare` of which is visible: what the crop would read there might lie where nothing is seen.
  *
  * @param {ArrayLike<number>} fnArray
  * @param {ArrayLike<unknown>} argsArray
- * @param {Record<"save" | "restore" | "transform" | "paintFormXObjectBegin" | "paintFormXObjectEnd" | "paintImageXObject" | "paintInlineImageXObject", number>} ops
+ * @param {Record<"save" | "restore" | "transform" | "paintFormXObjectBegin" | "paintFormXObjectEnd" | "paintImageXObject" | "paintInlineImageXObject" | "clip" | "eoClip" | "constructPath" | "beginGroup" | "endGroup", number>} ops
  * @param {readonly number[]} viewportTransform
  * @param {{ width: number, height: number }} page
- * @param {{ minSidePt: number, maxPageShare: number, minSourceDpi: number, maxImages: number }} limits
+ * @param {{ minSidePt: number, maxPageShare: number, minSourceDpi: number, maxImages: number, minVisibleShare: number }} limits
  * @returns {Array<{ op: number, x0: number, y0: number, x1: number, y1: number, pixelWidth: number, pixelHeight: number, sourceDpi: number, matrix: number[], image: unknown }>}
  */
 export function ocrImagePlacements(fnArray, argsArray, ops, viewportTransform, page, limits) {
   const multiply = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
     m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
-  let current = [1, 0, 0, 1, 0, 0];
+  const EPSILON = 1e-3;
+  const intersect = (a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
+  const area = (box) => Math.max(0, box[2] - box[0]) * Math.max(0, box[3] - box[1]);
+  const boxOf = (points) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of points) {
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    }
+    return [x0, y0, x1, y1];
+  };
+  const through = (m, points) => points.map(([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
+  // A box of the matrix's own space, in the page: exact when the matrix keeps the box's sides along the page's.
+  const boxThrough = (m, b) => ({ box: boxOf(through(m, [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]])),
+    exact: (Math.abs(m[1]) < EPSILON && Math.abs(m[2]) < EPSILON) || (Math.abs(m[0]) < EPSILON && Math.abs(m[3]) < EPSILON) });
+  // A clipping path in the page: its bounding box, exact when it is one closed page-aligned rectangle (pdf.js path data:
+  // 0 moveTo, 1 lineTo, 2 curveTo, 3 quadraticCurveTo, 4 closePath).
+  const pathClip = (m, buffer) => {
+    const points = [];
+    let rectangle = true, moves = 0;
+    for (let j = 0; j < buffer.length;) {
+      const op = buffer[j++];
+      if (op === 0 || op === 1) {
+        if (op === 0) moves += 1;
+        points.push([buffer[j++], buffer[j++]]);
+      } else if (op === 2 || op === 3) {
+        rectangle = false;
+        const count = op === 2 ? 3 : 2;
+        for (let k = 0; k < count; k += 1) points.push([buffer[j++], buffer[j++]]);
+      } else if (op !== 4) return { box: [0, 0, 0, 0], exact: false };
+    }
+    const shown = through(m, points);
+    if (moves !== 1 || (shown.length !== 4 && shown.length !== 5)) rectangle = false;
+    for (let k = 0; rectangle && k < shown.length; k += 1) {
+      const [ax, ay] = shown[k], [bx, by] = shown[(k + 1) % shown.length];
+      if (Math.abs(ax - bx) > EPSILON && Math.abs(ay - by) > EPSILON) rectangle = false;
+    }
+    return { box: shown.length ? boxOf(shown) : [0, 0, 0, 0], exact: rectangle };
+  };
+  let state = { ctm: [1, 0, 0, 1, 0, 0], clip: [0, 0, page.width, page.height], exact: true };
+  let pendingClip = false;
   const stack = [];
+  const narrow = (cut) => {
+    state = { ...state, clip: intersect(state.clip, cut.box), exact: state.exact && cut.exact };
+  };
   const found = [];
   for (let index = 0; index < fnArray.length; index += 1) {
     const fn = fnArray[index];
     const args = argsArray[index];
-    if (fn === ops.save) stack.push(current);
-    else if (fn === ops.restore) current = stack.pop() ?? current;
-    else if (fn === ops.transform && args) current = multiply(current, args);
+    if (fn === ops.save) stack.push(state);
+    else if (fn === ops.restore) state = stack.pop() ?? state;
+    else if (fn === ops.transform && args) state = { ...state, ctm: multiply(state.ctm, args) };
     else if (fn === ops.paintFormXObjectBegin) {
-      stack.push(current);
+      stack.push(state);
       const matrix = args?.[0];
-      if (matrix && matrix.length === 6) current = multiply(current, Array.from(matrix));
-    } else if (fn === ops.paintFormXObjectEnd) current = stack.pop() ?? current;
-    else if ((fn === ops.paintImageXObject || fn === ops.paintInlineImageXObject) && args) {
+      if (matrix && matrix.length === 6) state = { ...state, ctm: multiply(state.ctm, Array.from(matrix)) };
+      // The form's BBox, in its own space, clips its content.
+      const bbox = args?.[1];
+      if (bbox && bbox.length === 4) narrow(boxThrough(multiply(viewportTransform, state.ctm), Array.from(bbox)));
+    } else if (fn === ops.paintFormXObjectEnd) state = stack.pop() ?? state;
+    else if (fn === ops.beginGroup) {
+      stack.push(state);
+      const group = args?.[0] ?? {};
+      if (group.bbox && group.bbox.length === 4) {
+        narrow(boxThrough(multiply(multiply(viewportTransform, state.ctm), group.matrix ?? [1, 0, 0, 1, 0, 0]), Array.from(group.bbox)));
+      }
+    } else if (fn === ops.endGroup) state = stack.pop() ?? state;
+    else if (fn === ops.clip || fn === ops.eoClip) pendingClip = true;
+    else if (fn === ops.constructPath) {
+      // The clip (W) named before this path applies with it.
+      if (pendingClip) {
+        const buffer = args?.[1]?.[0];
+        narrow(buffer ? pathClip(multiply(viewportTransform, state.ctm), buffer) : { box: [0, 0, 0, 0], exact: true });
+      }
+      pendingClip = false;
+    } else if ((fn === ops.paintImageXObject || fn === ops.paintInlineImageXObject) && args) {
       const image = args[0];
       const pixelWidth = Number(typeof image === "object" && image ? image.width : args[1]);
       const pixelHeight = Number(typeof image === "object" && image ? image.height : args[2]);
-      if (!(pixelWidth > 0) || !(pixelHeight > 0)) continue;
-      const m = multiply(viewportTransform, current);
-      const xs = [m[4], m[0] + m[4], m[2] + m[4], m[0] + m[2] + m[4]];
-      const ys = [m[5], m[1] + m[5], m[3] + m[5], m[1] + m[3] + m[5]];
-      const x0 = Math.max(0, Math.min(xs[0], xs[1], xs[2], xs[3])), y0 = Math.max(0, Math.min(ys[0], ys[1], ys[2], ys[3]));
-      const x1 = Math.min(page.width, Math.max(xs[0], xs[1], xs[2], xs[3]));
-      const y1 = Math.min(page.height, Math.max(ys[0], ys[1], ys[2], ys[3]));
+      if (!(pixelWidth > 0) || !(pixelHeight > 0) || !state.exact) continue;
+      const m = multiply(viewportTransform, state.ctm);
+      const whole = boxOf(through(m, [[0, 0], [1, 0], [0, 1], [1, 1]]));
+      const [x0, y0, x1, y1] = intersect(whole, state.clip);
       const width = x1 - x0, height = y1 - y0;
+      if (!(width > 0) || !(height > 0) || area([x0, y0, x1, y1]) < limits.minVisibleShare * area(whole)) continue;
       if (!(Math.min(width, height) >= limits.minSidePt) || width * height >= limits.maxPageShare * page.width * page.height) continue;
       // The image's own sides on the page (a turned image keeps its pixel rows along its own side).
       const side = (dx, dy) => Math.hypot(dx, dy);
@@ -141,7 +205,8 @@ async function cropMain(input, write) {
     const O = pdfjs.OPS;
     const placements = ocrImagePlacements(list.fnArray, list.argsArray, { save: O.save, restore: O.restore, transform: O.transform,
       paintFormXObjectBegin: O.paintFormXObjectBegin, paintFormXObjectEnd: O.paintFormXObjectEnd,
-      paintImageXObject: O.paintImageXObject, paintInlineImageXObject: O.paintInlineImageXObject },
+      paintImageXObject: O.paintImageXObject, paintInlineImageXObject: O.paintInlineImageXObject, clip: O.clip, eoClip: O.eoClip,
+      constructPath: O.constructPath, beginGroup: O.beginGroup, endGroup: O.endGroup },
       viewport.transform, { width: viewport.width, height: viewport.height }, input.limits);
     // An image's decoded pixels, as pdf.js sent them with the operator list (an id of the page, or of the document when it
     // starts with « g_ »); an inline image carries its own.
@@ -161,6 +226,7 @@ async function cropMain(input, write) {
       // crop's corner, as pdf.js paints it (its first row at the top of its unit square).
       const source = canvasModule.createCanvas(image.width, image.height);
       source.getContext("2d").putImageData(new canvasModule.ImageData(rgba, image.width, image.height), 0, 0);
+      // The crop is the rectangle the clip shows: the canvas's own edges clip the image to it.
       const canvas = canvasModule.createCanvas(Math.max(1, Math.ceil((placement.x1 - placement.x0) * scale)),
         Math.max(1, Math.ceil((placement.y1 - placement.y0) * scale)));
       const context = canvas.getContext("2d");
