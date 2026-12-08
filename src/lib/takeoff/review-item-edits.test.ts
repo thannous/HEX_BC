@@ -128,6 +128,15 @@ describe("a line validated while it is excluded", () => {
     }
   });
 
+  // A level C job validates a line on its localized proof (evidence and page), whatever its rules say.
+  it("stays excluded on a level C job when it has no localized proof, and is included when it has one", () => {
+    const unlocated = { ...excluded, evidence: null, source_page: null } as ReviewItem;
+    expect(reviewPatch(validateReviewItem(unlocated, true))).toEqual({ is_verified: true });
+    expect(validateReviewItem(unlocated, true).is_excluded).toBe(true);
+    expect(reviewPatch(validateReviewItem(unlocated))).toEqual({ is_excluded: false, exclusion_reason: null });
+    expect(reviewPatch(validateReviewItem(excluded, true))).toEqual({ is_excluded: false, exclusion_reason: null });
+  });
+
   it("is included and not validated when its content is edited while the inclusion is saved", () => {
     const validated = validateReviewItem(excluded);
     const edited = editReviewItem({ ...validated, _saving: true }, { quantity: 3 });

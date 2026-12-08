@@ -526,11 +526,12 @@ export default function TakeoffReviewPage({
         prev.map((item) => {
           if (item.id !== itemId) return item;
           // A validation includes an excluded line; it is sent once the inclusion is saved (validateReviewItem).
-          return field === "is_verified" && value === true ? validateReviewItem(item) : editReviewItem(item, { [field]: value });
+          return field === "is_verified" && value === true ? validateReviewItem(item, jobLevel === "C")
+            : editReviewItem(item, { [field]: value });
         })
       );
     },
-    [canEdit, items, projectId, router, jobId, versionId, toast]
+    [canEdit, items, jobLevel, projectId, router, jobId, versionId, toast]
   );
 
   // TI-664 L5c: PATCH answers carry the job's rule states; one that arrives after a later request's answer (autosave

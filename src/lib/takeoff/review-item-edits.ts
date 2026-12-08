@@ -1,3 +1,6 @@
+import { getTakeoffVerificationReadiness } from "@/lib/takeoff/guards";
+import { requiresEquippedSurface } from "@/lib/takeoff/quantity-policy";
+import { validNote } from "@/lib/takeoff/rules/acceptance-note";
 import { ruleFailuresReopen } from "@/lib/takeoff/rules/failure-keys";
 import { verificationError } from "@/lib/takeoff/rules/verification";
 import type { TakeoffItemPatchField, TakeoffJobItem } from "@/lib/takeoff/types";
@@ -34,8 +37,14 @@ function verifiesAfterInclusion(item: ReviewItem): boolean {
 export const VALIDATION_AFTER_INCLUSION_HELD =
   "Ligne réintégrée, validation non enregistrée : ses contrôles ont changé avec l’inclusion. Relisez la ligne, puis validez-la.";
 
-/** A plain V the server would take as the line stands: rules read, no failure that refuses it or asks for a reason. */
+/**
+ * A plain V the server would take as the line stands (prepareTakeoffItemPatch): rules read, no failure that refuses it
+ * or asks for a reason, an equipped surface entered and justified. The localized proof of a level C job depends on the
+ * evidence and the page only, which an inclusion leaves as they are: it is checked before the inclusion.
+ */
 function acceptsPlainVerification(item: TakeoffJobItem): boolean {
+  if (requiresEquippedSurface({ designation: item.designation, unit: item.unit, rule_results: item.rule_results })
+    && (item.quantity_entry_category == null || !validNote(item.quantity_entry_note ?? ""))) return false;
   return verificationError(item.rule_results, item.rules_stale, undefined, item.quantity) === null;
 }
 
@@ -76,10 +85,14 @@ export function editReviewItem(item: ReviewItem, changes: Partial<Pick<TakeoffJo
     _verification: verification, _dirty: dirty, _error: null };
 }
 
-/** A validation includes an excluded line: nothing counts the validation of a line left excluded. */
-export function validateReviewItem(item: ReviewItem): ReviewItem {
-  // A validation the server would refuse leaves the line excluded: it is sent as it is, and answered with its reason.
-  return editReviewItem(item, item.is_excluded && acceptsPlainVerification(item)
+/**
+ * A validation includes an excluded line: nothing counts the validation of a line left excluded. A validation the
+ * server would refuse (rules, equipped surface, or the localized proof a level C job requires) leaves the line
+ * excluded: it is sent as it is, and answered with its reason.
+ */
+export function validateReviewItem(item: ReviewItem, requiresLocalizedProof = false): ReviewItem {
+  const accepted = acceptsPlainVerification(item) && (!requiresLocalizedProof || getTakeoffVerificationReadiness(item).canVerify);
+  return editReviewItem(item, item.is_excluded && accepted
     ? { is_excluded: false, exclusion_reason: null, is_verified: true } : { is_verified: true });
 }
 
