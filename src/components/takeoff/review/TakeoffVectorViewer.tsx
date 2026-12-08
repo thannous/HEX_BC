@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
 
 import type { PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
@@ -18,6 +18,7 @@ import { RoomOutlinePanel } from "@/components/takeoff/review/RoomOutlinePanel";
 import { RoomOutlineSummary, type RoomOutlineReportPayload, type RoomOutlineReportTarget } from "@/components/takeoff/review/RoomOutlineSummary";
 import { useRoomOutlineEditor } from "@/components/takeoff/review/useRoomOutlineEditor";
 import { useRoomOutlineTools } from "@/components/takeoff/review/useRoomOutlineTools";
+import { useRoomAskOnArrival } from "@/components/takeoff/review/useRoomAskOnArrival";
 import { captureLabels, TakeoffScaleCheck, type ScaleCapture } from "@/components/takeoff/review/TakeoffScaleCheck";
 import { usePdfPage, type PdfPageFailure, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { Badge } from "@/components/ui/badge";
@@ -563,21 +564,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     workshop?.panels.set("settings", true);
     if (contextual) frame.current?.focus({ preventScroll: true });
   };
-  // The room measure the address asked for: it waits while the reading loads and the plan is drawn, arms as soon as the
-  // sheet takes a room, and is dropped where it cannot (read only, no surface sheet, a plan that failed, another task
-  // under way): the workshop then opens as it does without it.
-  const roomAsk = !roomAsked ? null
-    : !reading ? (error ? "drop" : "wait")
-      : !page || !roomSheetEditable || planWarning ? "drop"
-        : !plan.painted || !base ? "wait"
-          : canProposeRoom && !roomEditor.draft && !roomEditor.pending && !roomEditor.stale ? "arm" : "drop";
-  const settleRoomAsk = useEffectEvent((arm: boolean) => {
-    onRoomAskSettled?.();
-    if (arm) startRoom();
-  });
-  useEffect(() => {
-    if (roomAsk === "arm" || roomAsk === "drop") settleRoomAsk(roomAsk === "arm");
-  }, [roomAsk]);
+  useRoomAskOnArrival(roomAsked, {
+    read: Boolean(reading), failed: Boolean(error), takesRoom: Boolean(page) && roomSheetEditable && !planWarning,
+    drawn: plan.painted && Boolean(base), free: canProposeRoom && !roomEditor.draft && !roomEditor.pending && !roomEditor.stale,
+  }, startRoom, onRoomAskSettled);
   useSurfaceProposalTools(surfaceToolShown && page && selectedSurface && page.surface_sheet ? {
     jobId, id: selectedSurface.itemId, pageId: page.id, sourcePage: page.source_page, name: page.surface_sheet.name,
     revision: page.surface_sheet.index, gross: selectedSurface.gross, net: selectedSurface.report?.net_m2 ?? selectedSurface.gross,

@@ -1225,15 +1225,15 @@ a.tab {
   place-items: center;
   min-inline-size: var(--workspace-rail-badge-size);
   block-size: var(--workspace-rail-badge-size);
-  padding-inline: 3px;
+  padding-inline: var(--space-1);
   border-radius: var(--radius-pill);
   background: var(--secondary);
   box-shadow: 0 0 0 1.5px var(--surface);
   color: var(--foreground);
   font-family: var(--font-mono-family);
-  font-size: 0.625rem;
+  font-size: var(--font-size-micro);
   font-variant-numeric: tabular-nums;
-  line-height: 1;
+  line-height: var(--line-height-dense);
   pointer-events: none;
 }
 
