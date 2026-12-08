@@ -93,7 +93,6 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
-    "@mergeone/glob-v7-api": "file:tools/glob-v7-api",
     "@mlightcad/libredwg-web": "0.9.8",
     "@modelcontextprotocol/server": "2.4.0",
     "@react-email/components": "^1.0.8",
@@ -174,7 +173,8 @@
       "fast-glob": "file:../../../tools/next-eslint-root-glob"
     },
     "exceljs": {
-      "uuid": "11.1.1"
+      "uuid": "11.1.1",
+      "unzipper": "0.12.5"
     },
     "readdir-glob": {
       "minimatch": "11.0.10"
@@ -196,9 +196,6 @@
     },
     "archiver-utils": {
       "glob": "14.0.7"
-    },
-    "rimraf": {
-      "glob": "file:../../tools/glob-v7-api"
     }
   }
 }

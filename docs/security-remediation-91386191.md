@@ -29,7 +29,6 @@ La protection effective de la branche et de l'environnement staging dépend de l
 Les adaptateurs maintiennent les anciennes API avec les versions corrigées. Les comparaisons portent sur les entrées testées. Un déplacement d'un consommateur dans l'arbre npm ou un changement de version demande une revue, car les chemins `file:` dépendent de sa profondeur.
 
 - Retirer `minimatch-v3-api` quand les trois plugins ESLint acceptent une version corrigée de minimatch.
-- Retirer `glob-v7-api` quand ExcelJS ne passe plus par rimraf 2 et fstream.
 - Retirer l'override d'archiver-utils quand son archiver accepte glob 14.
 
 Veiller à ce que les motifs passés à `file.expand` et aux autres appels directs de glob soient fiables. Le code embarqué par Next échappe à l'audit npm.
