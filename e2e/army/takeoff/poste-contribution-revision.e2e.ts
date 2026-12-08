@@ -8,6 +8,14 @@ import { readCountAnswers } from "./count-marks-support";
 import { describe, expect, nativeTest as test } from "./native-ui";
 import { acceptOnPlan, fictionalSendPlanPdf, readOwnedLines, seedItemSendAffaire } from "./poste-send-support";
 
+// From 64rem the detail opens on its « Poste » window alone: « Apport au devis » is a window of the rail at the right,
+// which the member opens (it stays open while the detail stays on screen).
+type WindowToggle = { getAttribute(name: string): Promise<string | null>; click(): Promise<unknown> };
+const showContribution = async (screen: { getByRole(role: "button", name: string, options: { exact: true }): WindowToggle }) => {
+  const toggle = screen.getByRole("button", "Apport au devis", { exact: true });
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+};
+
 describe("Correction d’un apport de plan au devis", () => {
   test(
     "POSTE-REVISION01 corrige trois repères à deux dans le devis chiffré et bloque le changement d’unité",
@@ -144,6 +152,7 @@ describe("Correction d’un apport de plan au devis", () => {
       await screen.getByRole("dialog").getByRole("button", "Retirer le repère", { exact: true }).click();
       await grid.press("p");
       await screen.getByRole("button", "Enregistrer (2)").click();
+      await showContribution(screen);
       const expectQuantities = async (container: typeof detail) => {
         await expect(container.getByRole("group", "Déjà envoyé · V1", { exact: true })).toContainText("3 u · comptage vérifié");
         await expect(container.getByRole("group", "Correction à confirmer", { exact: true })).toContainText("2 u · comptage vérifié");
@@ -153,6 +162,7 @@ describe("Correction d’un apport de plan au devis", () => {
       const row = ui.locator(`[data-testid="poste-${itemId}"]`);
       await expectQuantities(row);
       await openDetail();
+      await showContribution(screen);
       const openPreview = screen.getByRole("button", "Prévisualiser la correction");
       await expect(openPreview).toBeVisible();
       await ui.browser.evaluate(() => {
@@ -218,6 +228,7 @@ describe("Correction d’un apport de plan au devis", () => {
       await app.open(table);
       await saveLine({ unit_code: "m" });
       await openDetail();
+      await showContribution(screen);
       await detail
         .getByTestId("revision-detail")
         .getByRole("button", "Retenir la mesure (2 u)", { exact: true })
@@ -266,6 +277,7 @@ describe("Correction d’un apport de plan au devis", () => {
         { jobId: plan.jobId, versionId: copy.body.data.version_id },
       );
       await app.open(upper);
+      await showContribution(screen);
       await expect(detail.getByLabel("Devis à consulter ou corriger")).toHaveValue(copy.body.data.version_id);
       await detail.getByRole("button", "Prévisualiser la correction").click();
       await expect(detail.getByRole("group", "Aperçu de la correction")).toBeVisible();
@@ -341,6 +353,7 @@ describe("Ajout d’un poste à un envoi", () => {
       const showItem = async () => {
         await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}`);
         await ui.screen.getByRole("link", "Détail de « Vanne » sur le plan", { exact: true }).click();
+        await showContribution(ui.screen);
         return ui.locator('[data-testid="revision-detail"]');
       };
       const include = async (amount: string) => {
@@ -358,6 +371,7 @@ describe("Ajout d’un poste à un envoi", () => {
         (await post<{ preview: RevisionPreview }>(route, { action: "preview", ...scope, choices: {} })).preview;
       await app.open(`/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}`);
       await ui.screen.getByRole("link", "Détail de « Lavabo » sur le plan", { exact: true }).click();
+      await showContribution(ui.screen);
       const basin = ui.locator('[data-testid="revision-detail"]');
       await basin.getByText("Corriger la saisie du plan", { exact: true }).click();
       await basin.getByLabel("Quantité du plan").fill("3");

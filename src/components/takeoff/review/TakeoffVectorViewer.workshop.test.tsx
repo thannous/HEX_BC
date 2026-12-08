@@ -527,6 +527,64 @@ describe("TakeoffVectorViewer in the workshop: direct room tool and grouped fini
   });
 });
 
+// The shortcut of the poste's screen opens the workshop with « Mesurer une pièce » asked for: armed once, when the sheet
+// allows it; dropped, without an error, where it cannot.
+describe("TakeoffVectorViewer in the workshop: a room measure asked for on arrival", () => {
+  const sheet = (state: { retained?: boolean; can_edit?: boolean } = {}) =>
+    ({ name: "A9.1-sols.pdf", index: "B", retained: true, can_edit: true, scale_usable: true, ...state });
+
+  function AskedWorkshop({ onSettled }: { onSettled: () => void }) {
+    const root = useRef<HTMLElement>(null);
+    const { panels: livePanels } = useAtelierPanels("wide");
+    // The screen ends the ask when the viewer has settled it, as the workshop does.
+    const [asked, setAsked] = useState(true);
+    return (
+      <section ref={root}>
+        <TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={{ root, panels: livePanels, postLabel: "Sol souple PVC", posts: <p>Les postes</p> }}
+          roomAsked={asked} onRoomAskSettled={() => { onSettled(); setAsked(false); }} />
+      </section>
+    );
+  }
+
+  it("arms the tool once the plan is drawn, and never again after the member leaves it", async () => {
+    stubReading([{ ...page(1, 1), surface_sheet: sheet() }]);
+    const onSettled = vi.fn();
+    render(<AskedWorkshop onSettled={onSettled} />);
+    await settle();
+    const room = screen.getByRole("button", { name: "Mesurer une pièce" });
+    expect(room).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Réglages et preuves" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/Cliquez à l’intérieur de la pièce/i)).toBeVisible();
+    expect(onSettled).toHaveBeenCalledTimes(1);
+    // Left by the member: the ask is spent, the tool stays off.
+    fireEvent.keyDown(screen.getByRole("region", { name: "Lecture vectorielle du plan" }), { key: "Escape" });
+    await settle();
+    expect(room).toHaveAttribute("aria-pressed", "false");
+    expect(onSettled).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens as it does without the ask where the sheet takes no room: no surface sheet, or a sheet read only", async () => {
+    stubReading([page(1, 1)]);
+    const onSettled = vi.fn();
+    render(<AskedWorkshop onSettled={onSettled} />);
+    await settle();
+    expect(screen.queryByRole("button", { name: "Mesurer une pièce" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(onSettled).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    stubReading([{ ...page(1, 1), surface_sheet: sheet({ can_edit: false }) }]);
+    const readOnly = vi.fn();
+    render(<AskedWorkshop onSettled={readOnly} />);
+    await settle();
+    const room = screen.getByRole("button", { name: "Mesurer une pièce" });
+    expect(room).toHaveAttribute("aria-pressed", "false");
+    expect(room).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByText(/Cliquez à l’intérieur de la pièce/i)).toBeNull();
+    expect(readOnly).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("TakeoffVectorViewer in a workshop, brought to the post picked", () => {
   it("zooms in on the focused geometry and lays it in the middle of the free area, instead of staying fitted", async () => {
     stubReading([page(1, 1)]);

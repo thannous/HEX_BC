@@ -108,10 +108,13 @@ async function onTopAt(ui: NativeUi, x: number, y: number) {
   }, at);
 }
 
-/** The tools of the plan's toolbar whose middle is not on top where they are drawn: cut off, scrolled away or covered. */
+/**
+ * The tools of the plan (its rail at the left from 64rem, its toolbar at the bottom under it) and the buttons of the
+ * windows' rail whose middle is not on top where they are drawn: cut off, scrolled away or covered.
+ */
 const toolsOutOfView = (ui: NativeUi) => ui.browser.evaluate(() => {
-  const bar = document.querySelector("[data-testid='poste-detail'] [role='toolbar'][aria-label='Outils du plan']");
-  return [...(bar?.querySelectorAll<HTMLElement>("button, a") ?? [])].filter((tool) => {
+  const bars = document.querySelectorAll("[data-testid='poste-detail'] [role='toolbar']");
+  return [...bars].flatMap((bar) => [...bar.querySelectorAll<HTMLElement>("button, a")]).filter((tool) => {
     const box = tool.getBoundingClientRect();
     if (!box.width) return false;
     const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
@@ -119,7 +122,7 @@ const toolsOutOfView = (ui: NativeUi) => ui.browser.evaluate(() => {
   }).map((tool) => tool.getAttribute("aria-label") ?? tool.textContent ?? "");
 });
 
-/** Every tool of the toolbar in view, with the « Poste » panel as it is and once folded or unfolded, then as it was. */
+/** Every tool in view, with the « Poste » panel (a window from 64rem) as it is and once closed or opened, then as it was. */
 async function expectToolsInView(ui: NativeUi) {
   const toggle = ui.locator('[data-testid="poste-detail"]').getByRole("button", "Poste", exact);
   for (let turn = 0; turn < 3; turn += 1) {
@@ -166,11 +169,16 @@ describe("Mesure à la main d’un poste en longueur", () => {
       const detail = ui.locator('[data-testid="poste-detail"]');
       const tools = detail.getByRole("toolbar", "Outils du plan", exact);
       await expect(detail.getByTestId("mesures-main-calque")).toBeVisible({ timeout: 60_000 });
-      // On a desktop, every tool of the toolbar in view, the « Poste » panel open or folded.
+      // On a desktop the tools stand in the rail at the left of the plan, « Déplacer le plan » pressed while none is armed;
+      // every tool in view, the « Poste » window open or closed.
+      await expect(tools).toHaveAttribute("aria-orientation", "vertical");
+      await expect(tools.getByRole("button", "Déplacer le plan", exact)).toHaveAttribute("aria-pressed", "true");
       await expectToolsInView(ui);
 
-      // The page has no scale of its own: it is posed by hand on the printed dimension.
-      await tools.getByRole("button", "Mesures à la main", exact).click();
+      // The page has no scale of its own: it is posed by hand on the printed dimension. « Mesures à la main » is a
+      // window of the rail at the right.
+      const windows = detail.getByRole("toolbar", "Fenêtres", exact);
+      await windows.getByRole("button", "Mesures à la main", exact).click();
       const panel = detail.getByTestId("mesures-main-panneau");
       await expect(panel.getByTestId("mesures-main-echelle")).toContainText("L’échelle de cette page se lit avec son premier tracé");
       await panel.getByRole("button", "Poser l’échelle", exact).click();
@@ -185,6 +193,7 @@ describe("Mesure à la main d’un poste en longueur", () => {
       // point ends the stroke.
       await tools.getByRole("button", "Tracer une longueur", exact).click();
       const stroke = detail.getByTestId("mesures-main-trait");
+      await expect(tools.getByRole("button", "Déplacer le plan", exact)).toHaveAttribute("aria-pressed", "false");
       await penOnSheet(ui, { x: RUN.from - 30, y: RUN.y + 20 }, { x: RUN.from, y: RUN.y });
       await expect(stroke).toContainText("1 point");
       await penOnSheet(ui, { x: RUN.to + 25, y: RUN.y - 15 }, { x: RUN.to, y: RUN.y });
@@ -241,7 +250,7 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await app.open(detailUrl);
       await waitForHydration(ui.browser);
       await expect(detail.getByTestId("mesures-main-calque")).toBeVisible({ timeout: 60_000 });
-      await detail.getByRole("toolbar", "Outils du plan", exact).getByRole("button", "Mesures à la main", exact).click();
+      await windows.getByRole("button", "Mesures à la main", exact).click();
       await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(2);
       await expect(panel.getByTestId("mesures-main-echelle")).toContainText("échelle posée à la main");
       await expect(panel).toContainText("La saisie correspond aux tracés.");

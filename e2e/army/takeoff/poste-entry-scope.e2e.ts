@@ -111,7 +111,8 @@ test("POSTE-PORTEE04 une saisie modifiée reste en place, puis son retrait rend 
   await f.open("?postePlan=" + f.seeded.plans[0].fileId);
   await ui.screen.getByRole("link", `Détail de « ${label} » sur le plan`, { exact: true }).click();
   await expect(f.button("Saisir une quantité")).toBeEnabled();
-  await ui.screen.getByRole("listbox", "Postes", { exact: true }).press("F2");
+  // The list « Postes » is a closed window from 64rem: its keys answer from the plan.
+  await ui.screen.getByRole("region", "Plan du poste", { exact: true }).press("F2");
   await f.dialog.getByLabel("Quantité", { exact: true }).fill("4");
   await f.dialog.getByRole("button", "Continuer").click();
   await f.dialog.getByLabel("Source de la quantité").selectOption({ value: "site_survey" });

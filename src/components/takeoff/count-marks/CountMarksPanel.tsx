@@ -25,7 +25,7 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
-import { useWorkspaceToolSheet } from "@/components/workspace";
+import { useWorkspaceToolSheet, useWorkspaceWindowed, WORKSPACE_PANE_ATTRIBUTE, WorkspaceWindowClose, workspaceContent } from "@/components/workspace";
 import {
   TAKEOFF_COUNT_MARK_REASON_LABELS,
   TAKEOFF_COUNT_MARK_REMOVAL_REASONS,
@@ -571,7 +571,8 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   /** Laid in a Workspace slot of its own, not in a WorkspacePanel (which already is one): under 64rem it is a bottom
    *  sheet and obeys the frame's rule, one sheet at a time: opening it folds the others, another sheet opening folds it.
    *  While one of its tools waits for a gesture on the plan (the search's rectangle, a mark placed or moved), whose
-   *  instruction it shows, it is held: neither folded nor folding, beside the other sheet. */
+   *  instruction it shows, it is held: neither folded nor folding, beside the other sheet. Where the frame shows its end
+   *  column as windows (from 64rem, with rails), it is one of them: a heading with a cross, opened from its rail button. */
   sheet?: boolean;
   className?: string;
 } = {}) {
@@ -588,6 +589,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
   const refusal = useRef<HTMLParagraphElement>(null);
   const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const windowed = useWorkspaceWindowed() && Boolean(sheet);
   // « Enregistrer » is disabled while its save runs (a browser takes the focus off it then) and goes with the session bar
   // once its gestures are saved. When the save ends — whichever came first, the focus dropped or the bar unmounted — a
   // keyboard left on the bar or on the document goes where the member continues: the list's current row (the grid holds
@@ -633,8 +635,15 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
 
   return (
     <section ref={panel} id={COUNT_MARKS_PANEL_ID} aria-label="Repères du poste" hidden={!marks.panel.open}
-      className={cn("flex max-h-[28rem] shrink-0 flex-col border-t border-border bg-surface", className)} data-testid="reperes-panneau">
+      className={cn("flex max-h-[28rem] shrink-0 flex-col border-t border-border bg-surface", className)} data-testid="reperes-panneau"
+      {...(windowed ? { [WORKSPACE_PANE_ATTRIBUTE]: "", tabIndex: -1 } : {})}>
       <p role="status" aria-live="polite" className="sr-only" data-testid="reperes-annonce">{marks.announcement}</p>
+      {windowed ? (
+        <div className={workspaceContent.windowHeader}>
+          <h2 ref={heading} tabIndex={-1}>Repères du poste</h2>
+          <WorkspaceWindowClose title="Repères du poste" onClose={() => marks.panel.set(false)} />
+        </div>
+      ) : null}
       <CountSymbolSearchInstruction />
       <CountSymbolReview enabled={tab === "list" && marks.panel.open} />
       {marks.status === "refused" ? (
@@ -667,7 +676,7 @@ export function CountMarksPanel({ sent = false, confirmationHref = null, sheet =
       ) : (
         <>
           <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
-            <h2 ref={heading} tabIndex={-1} className="text-sm font-semibold text-foreground">Repères du poste</h2>
+            {windowed ? null : <h2 ref={heading} tabIndex={-1} className="text-sm font-semibold text-foreground">Repères du poste</h2>}
             <span className="text-xs text-muted-foreground" data-testid="reperes-charges">
               Page {marks.page} : {loaded.marks.length} chargé{loaded.marks.length > 1 ? "s" : ""} sur {loaded.view.total} au total
             </span>

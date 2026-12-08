@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
 
 import type { PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
@@ -197,7 +197,7 @@ function useConfirmedPath(page: VectorPage | null, receipt: PipeTraceReceipt | u
  */
 export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevision = 0, sourcePage, sourceName, sourcePlanFileId, renderSourcePdf, proofSelection, workshop, fill = false, attestedPlan: attestedByScreen = false,
   editDeductions = false, readOnly = false, initialSurfaceId = null, surfaceReportTarget, roomReportTarget, reviewQuery = "", surfaceLabels = NO_SURFACE_LABELS, onLocateSurface,
-  onCalibrationSaved, onRoomOutlineSaved, calibrationDisabled = false }: {
+  onCalibrationSaved, onRoomOutlineSaved, calibrationDisabled = false, roomAsked = false, onRoomAskSettled }: {
   jobId: string; planSetId: string | null; focusItemIds?: readonly string[]; fill?: boolean; attestedPlan?: boolean;
   workshop?: Workshop; sourcePage?: number; sourceName?: string; sourcePlanFileId?: string;
   renderSourcePdf?: (reason: "missing" | "unavailable") => ReactNode;
@@ -214,6 +214,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   onCalibrationSaved?: () => Promise<void>;
   onRoomOutlineSaved?: (itemId: string) => void | Promise<void>;
   calibrationDisabled?: boolean;
+  /** « Mesurer une pièce » is asked for on arrival (the poste's shortcut): armed once the plan is drawn, or dropped where
+   *  the sheet cannot take a room or another task holds the plan; `onRoomAskSettled` then ends the ask, either way. */
+  roomAsked?: boolean;
+  onRoomAskSettled?: () => void;
 }) {
   const { text: uiText } = useUiLanguage();
   const [reading, setReading] = useState<TakeoffVectorReadingResponse | null>(null);
@@ -551,6 +555,29 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     && page.surface_sheet.scale_usable && Boolean(geometryDenominator);
   const canProposeRoom = roomSheetEditable && !trace.active && !capture && !editor.draft && !editor.pending
     && Boolean(base) && !planWarning && plan.painted;
+  const startRoom = () => {
+    if (!canProposeRoom || roomEditor.draft || roomEditor.pending || roomEditor.stale) return;
+    setKeyboardPoint(null);
+    setInspectorOpen(false);
+    roomEditor.start("find");
+    workshop?.panels.set("settings", true);
+    if (contextual) frame.current?.focus({ preventScroll: true });
+  };
+  // The room measure the address asked for: it waits while the reading loads and the plan is drawn, arms as soon as the
+  // sheet takes a room, and is dropped where it cannot (read only, no surface sheet, a plan that failed, another task
+  // under way): the workshop then opens as it does without it.
+  const roomAsk = !roomAsked ? null
+    : !reading ? (error ? "drop" : "wait")
+      : !page || !roomSheetEditable || planWarning ? "drop"
+        : !plan.painted || !base ? "wait"
+          : canProposeRoom && !roomEditor.draft && !roomEditor.pending && !roomEditor.stale ? "arm" : "drop";
+  const settleRoomAsk = useEffectEvent((arm: boolean) => {
+    onRoomAskSettled?.();
+    if (arm) startRoom();
+  });
+  useEffect(() => {
+    if (roomAsk === "arm" || roomAsk === "drop") settleRoomAsk(roomAsk === "arm");
+  }, [roomAsk]);
   useSurfaceProposalTools(surfaceToolShown && page && selectedSurface && page.surface_sheet ? {
     jobId, id: selectedSurface.itemId, pageId: page.id, sourcePage: page.source_page, name: page.surface_sheet.name,
     revision: page.surface_sheet.index, gross: selectedSurface.gross, net: selectedSurface.report?.net_m2 ?? selectedSurface.gross,
@@ -726,14 +753,6 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const cancelTrace = () => {
     returnToTraceControl.current = contextual;
     trace.cancel();
-  };
-  const startRoom = () => {
-    if (!canProposeRoom || roomEditor.draft || roomEditor.pending || roomEditor.stale) return;
-    setKeyboardPoint(null);
-    setInspectorOpen(false);
-    roomEditor.start("find");
-    workshop?.panels.set("settings", true);
-    if (contextual) frame.current?.focus({ preventScroll: true });
   };
   const cancelRoom = () => {
     returnToRoomControl.current = contextual;

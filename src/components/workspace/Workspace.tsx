@@ -42,8 +42,17 @@ export function nextSheetUse(): number {
   sheetUses += 1;
   return sheetUses;
 }
-const WorkspaceContext = React.createContext<{ narrow: boolean; sheets: WorkspaceSheets | null; assistantSheet: boolean }>(
-  { narrow: false, sheets: null, assistantSheet: false });
+const WorkspaceContext = React.createContext<{
+  narrow: boolean; sheets: WorkspaceSheets | null; assistantSheet: boolean;
+  /** From 64rem, with an end rail: the end column holds windows the rail opens and closes. */
+  windowed: boolean;
+}>({ narrow: false, sheets: null, assistantSheet: false, windowed: false });
+
+/** « Plan seul » as a rail shows it: the frame keeps the state, the rail draws the toggle. */
+export type WorkspaceRailPlanOnly = { on: boolean; toggle: () => void; buttonRef: React.RefObject<HTMLButtonElement | null> };
+
+/** Which rail a WorkspaceRail stands in: its tooltips open towards the canvas, and the start rail ends with « Plan seul ». */
+export const WorkspaceRailContext = React.createContext<{ side: "start" | "end"; planOnly: WorkspaceRailPlanOnly | null } | null>(null);
 
 /** Marks a part of the `notice` slot that warns: « Plan seul » keeps it, as it keeps an alert (workspace.module.css). */
 export const WORKSPACE_WARNS_ATTRIBUTE = "data-workspace-warns";
@@ -72,6 +81,14 @@ const RESIZE_STEP = 40;
 /** Whether the surrounding Workspace is narrower than 64rem; false outside a Workspace and before it is measured. */
 export function useWorkspaceNarrow(): boolean {
   return React.useContext(WorkspaceContext).narrow;
+}
+
+/**
+ * Whether the surrounding Workspace shows its end column as windows: from 64rem, with an `endRail`. A panel there is
+ * closed whole (no folded heading left over the plan) and carries a close button; its rail button opens it again.
+ */
+export function useWorkspaceWindowed(): boolean {
+  return React.useContext(WorkspaceContext).windowed;
 }
 
 /**
@@ -214,6 +231,17 @@ export type WorkspaceProps = {
   endResize?: WorkspaceEndResize;
   /** False when the canvas holds no plan to give the screen to (a sentence): no « Plan seul » then. */
   planOnly?: boolean;
+  /** From 64rem, a bar of icons along the start edge, as tall as the workspace: the plan's tools, in a WorkspaceRail.
+   *  « Plan seul » joins its end, and the bar stays in « Plan seul ». Under 64rem it is not shown: the screen keeps its
+   *  tools in `bottom`. A screen that has rails gives them on every render (null content aside), so the frame keeps
+   *  its structure. */
+  startRail?: React.ReactNode;
+  /** From 64rem, a bar of icons along the end edge: one WorkspaceRailWindow per window of `end`, which then opens
+   *  against it as a single column of windows (WorkspacePanel closes whole there). It leaves in « Plan seul ». */
+  endRail?: React.ReactNode;
+  /** Told whether the workspace is narrower than 64rem, in the same update as the frame's own: a screen that lays its
+   *  slots out differently on each side (rails from 64rem) keeps it in a state. */
+  onNarrowChange?: (narrow: boolean) => void;
   className?: string;
 };
 
@@ -221,18 +249,25 @@ export type WorkspaceProps = {
  * A tool screen where the drawing fills the area and the tools float over it (docs/design/workspace.md).
  * F6 moves the focus to the next pane (canvas, tabs, top strip, start panels, end panels, toolbar) and Shift+F6
  * to the previous one, as desktop applications cycle their panes; each pane gets back the element it last focused.
+ * With rails (from 64rem) the order is the one read across the screen: canvas, start rail, tabs, top strip, the open
+ * windows in the order of the end rail, end rail.
  *
  * « Plan seul » (the toggle beside the toolbar, or M) gives the plan the whole screen: the panels, the tabs, the notices
  * that do not warn and the shell around the page leave; the strip, the toolbar, the warnings and the assistant stay. Everything
  * left keeps its state, so coming back is exact. It starts off on every mount: only the member's gesture turns it on.
  */
 export function Workspace({
-  canvasLabel, canvas, start, end, bottom, top, topEnd, notice, endResize, planOnly: offersPlanOnly = true, className,
+  canvasLabel, canvas, start, end, bottom, top, topEnd, notice, endResize, planOnly: offersPlanOnly = true, startRail, endRail,
+  onNarrowChange, className,
 }: Readonly<WorkspaceProps>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   usePaneCycling(rootRef);
-  const layout = useLayoutWidths(rootRef);
+  const layout = useLayoutWidths(rootRef, onNarrowChange);
   const narrow = layout.narrow;
+  // The rails exist from 64rem only; the frame around them stays whatever the width, so nothing inside is mounted again.
+  const railed = startRail !== undefined || endRail !== undefined;
+  const showsStartRail = !narrow && Boolean(startRail);
+  const showsEndRail = !narrow && Boolean(endRail);
   const [planOnlyChosen, setPlanOnly] = React.useState(false);
   // A screen that stops offering « Plan seul » (its plan gone) drops the choice: it never comes back by itself.
   if (!offersPlanOnly && planOnlyChosen) setPlanOnly(false);
@@ -252,12 +287,63 @@ export function Workspace({
   }, [sheets]);
   // Under 64rem, while the assistant is open as this frame's sheet in use (AssistantSheet).
   const [assistantSheet, setAssistantSheet] = React.useState(false);
-  const context = React.useMemo(() => ({ narrow, sheets, assistantSheet }), [narrow, sheets, assistantSheet]);
+  const context = React.useMemo(() => ({ narrow, sheets, assistantSheet, windowed: showsEndRail }),
+    [narrow, sheets, assistantSheet, showsEndRail]);
+  // « Plan seul » stands at the end of the start rail when there is one, else beside the toolbar.
+  const railPlanOnly = showsStartRail && offersPlanOnly;
+  const startRailContext = React.useMemo(() => ({ side: "start" as const,
+    planOnly: railPlanOnly ? { on: planOnly, toggle: togglePlanOnly, buttonRef: toggleRef } : null }),
+  [railPlanOnly, planOnly, togglePlanOnly]);
   const resizable = endResize && end && !narrow ? endResize : null;
   const widest = resizable ? widestEnd(layout, resizable.min) : null;
   const endMax = resizable?.max === undefined ? widest : Math.max(resizable.min, Math.min(resizable.max, widest ?? resizable.max));
   const endWidth = resizable ? Math.max(resizable.min, Math.min(resizable.value, endMax ?? resizable.value)) : null;
   const assistant = useAssistantPlaces();
+  const overlay = (
+    <div className={styles.overlay} data-workspace-overlay="" data-workspace-rails={showsStartRail || showsEndRail ? "" : undefined}>
+      {top || topEnd ? (
+        <div className={styles.topRow} hidden={planOnly && !topEnd}>
+          {top ? <div className={cn(styles.slot, styles.top)} data-workspace-slot="top" hidden={planOnly}>{top}</div> : null}
+          {topEnd ? (
+            <div className={cn(styles.slot, styles.topEnd)} data-workspace-slot="top-end">{topEnd}</div>
+          ) : null}
+        </div>
+      ) : null}
+      {notice ? (
+        <div className={cn(styles.slot, styles.notice)} data-workspace-slot="notice">
+          {notice}
+        </div>
+      ) : null}
+      {start ? <div className={cn(styles.slot, styles.start)} data-workspace-slot="start" hidden={planOnly}>{start}</div> : null}
+      {end ? (
+        <div className={cn(styles.slot, styles.end)} data-workspace-slot="end" hidden={planOnly}>
+          {resizable && endWidth !== null ? <EndSeparator resize={resizable} width={endWidth} max={endMax} /> : null}
+          {end}
+        </div>
+      ) : null}
+      {bottom || assistant || (offersPlanOnly && !railPlanOnly) ? (
+        <div className={cn(styles.slot, styles.bottom)} data-workspace-slot="bottom">
+          {offersPlanOnly && !railPlanOnly ? (
+            <div className={cn(styles.corner, styles.planOnlyRoom)} data-workspace-corner="">
+              <WorkspacePlanOnlyToggle on={planOnly} onToggle={togglePlanOnly} buttonRef={toggleRef} />
+            </div>
+          ) : null}
+          {bottom}
+          {assistant ? (
+            <div ref={assistant.entry} className={cn(styles.corner, styles.assistantEntry)} data-workspace-corner=""
+              data-workspace-assistant-entry="" />
+          ) : null}
+        </div>
+      ) : null}
+      {assistant ? (
+        // A slot of its own: under 64rem the room the assistant's sheet holds counts among the floating parts.
+        <div ref={assistant.place} className={styles.assistantPlace} data-workspace-assistant="" data-workspace-slot="assistant">
+          <div className={styles.assistantRoom} data-workspace-assistant-room="" />
+          <AssistantSheet onShown={setAssistantSheet} />
+        </div>
+      ) : null}
+    </div>
+  );
   return (
     <WorkspaceContext.Provider value={context}>
       <div
@@ -271,49 +357,22 @@ export function Workspace({
         <div className={styles.canvas} role="region" aria-label={canvasLabel} tabIndex={-1} {...{ [WORKSPACE_PANE_ATTRIBUTE]: "" }}>
           {canvas}
         </div>
-        <div className={styles.overlay} data-workspace-overlay="">
-          {top || topEnd ? (
-            <div className={styles.topRow} hidden={planOnly && !topEnd}>
-              {top ? <div className={cn(styles.slot, styles.top)} data-workspace-slot="top" hidden={planOnly}>{top}</div> : null}
-              {topEnd ? (
-                <div className={cn(styles.slot, styles.topEnd)} data-workspace-slot="top-end">{topEnd}</div>
-              ) : null}
-            </div>
-          ) : null}
-          {notice ? (
-            <div className={cn(styles.slot, styles.notice)} data-workspace-slot="notice">
-              {notice}
-            </div>
-          ) : null}
-          {start ? <div className={cn(styles.slot, styles.start)} data-workspace-slot="start" hidden={planOnly}>{start}</div> : null}
-          {end ? (
-            <div className={cn(styles.slot, styles.end)} data-workspace-slot="end" hidden={planOnly}>
-              {resizable && endWidth !== null ? <EndSeparator resize={resizable} width={endWidth} max={endMax} /> : null}
-              {end}
-            </div>
-          ) : null}
-          {bottom || assistant || offersPlanOnly ? (
-            <div className={cn(styles.slot, styles.bottom)} data-workspace-slot="bottom">
-              {offersPlanOnly ? (
-                <div className={cn(styles.corner, styles.planOnlyRoom)} data-workspace-corner="">
-                  <WorkspacePlanOnlyToggle on={planOnly} onToggle={togglePlanOnly} buttonRef={toggleRef} />
-                </div>
-              ) : null}
-              {bottom}
-              {assistant ? (
-                <div ref={assistant.entry} className={cn(styles.corner, styles.assistantEntry)} data-workspace-corner=""
-                  data-workspace-assistant-entry="" />
-              ) : null}
-            </div>
-          ) : null}
-          {assistant ? (
-            // A slot of its own: under 64rem the room the assistant's sheet holds counts among the floating parts.
-            <div ref={assistant.place} className={styles.assistantPlace} data-workspace-assistant="" data-workspace-slot="assistant">
-              <div className={styles.assistantRoom} data-workspace-assistant-room="" />
-              <AssistantSheet onShown={setAssistantSheet} />
-            </div>
-          ) : null}
-        </div>
+        {railed ? (
+          // The rails stand outside the overlay's grid, on each side of it: its columns and its inset stay as they are.
+          <div className={styles.frame} data-workspace-frame="">
+            {showsStartRail ? (
+              <div className={cn(styles.slot, styles.railSlot)} data-workspace-slot="rail-start">
+                <WorkspaceRailContext.Provider value={startRailContext}>{startRail}</WorkspaceRailContext.Provider>
+              </div>
+            ) : null}
+            {overlay}
+            {showsEndRail ? (
+              <div className={cn(styles.slot, styles.railSlot)} data-workspace-slot="rail-end" hidden={planOnly}>
+                <WorkspaceRailContext.Provider value={END_RAIL}>{endRail}</WorkspaceRailContext.Provider>
+              </div>
+            ) : null}
+          </div>
+        ) : overlay}
       </div>
     </WorkspaceContext.Provider>
   );
@@ -340,6 +399,8 @@ function useAssistantPlaces() {
   const assistant = useDashboardAssistant();
   return assistant ? { place: assistant.setWorkspacePlace, entry: assistant.setWorkspaceEntry } : null;
 }
+
+const END_RAIL = { side: "end" as const, planOnly: null };
 
 const noOpenChange = () => () => {};
 const folded = () => false;
@@ -370,15 +431,28 @@ function widestEnd(layout: LayoutWidths, min: number): number | null {
   return Math.max(min, Math.floor((layout.width * 2) / 3 - layout.start - 4 * layout.inset));
 }
 
-function useLayoutWidths(rootRef: React.RefObject<HTMLDivElement | null>): LayoutWidths {
+function useLayoutWidths(rootRef: React.RefObject<HTMLDivElement | null>, onNarrowChange?: (narrow: boolean) => void): LayoutWidths {
   const [layout, setLayout] = React.useState<LayoutWidths>({ narrow: false, width: 0, start: 0, inset: 0 });
+  const tell = React.useRef(onNarrowChange);
+  React.useLayoutEffect(() => { tell.current = onNarrowChange; });
   React.useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
+    // What the screen was last told: a frame mounted again tells it anew, in the update that sets its own state, so the
+    // screen and the frame never draw two different widths.
+    let told: boolean | null = null;
+    const say = (narrow: boolean) => {
+      if (told === narrow) return;
+      told = narrow;
+      tell.current?.(narrow);
+    };
     const measure = () => {
       const width = root.getBoundingClientRect().width;
       // Not laid out (hidden, or no layout engine): keep the wide default.
-      if (width === 0) return;
+      if (width === 0) {
+        say(false);
+        return;
+      }
       const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       const overlay = root.querySelector<HTMLElement>("[data-workspace-overlay]");
       const startSlot = root.querySelector<HTMLElement>("[data-workspace-slot=start]");
@@ -388,6 +462,7 @@ function useLayoutWidths(rootRef: React.RefObject<HTMLDivElement | null>): Layou
         start: startSlot?.getBoundingClientRect().width ?? 0,
         inset: overlay ? Number.parseFloat(getComputedStyle(overlay).paddingInlineStart) || 0 : 0,
       };
+      say(next.narrow);
       setLayout((current) => (current.narrow === next.narrow && current.width === next.width
         && current.start === next.start && current.inset === next.inset ? current : next));
     };

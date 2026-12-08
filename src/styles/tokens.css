@@ -140,6 +140,12 @@
   --workspace-ground-pitch: var(--space-4);
   --workspace-tab-max-inline-size: 14rem;
   --workspace-sheet-max-block-size: 45cqb;
+  /* A tool of a toolbar or a rail: a 36 px square, 44 px for a coarse pointer (workspace.module.css). */
+  --workspace-tool-size: 2.25rem;
+  --workspace-tool-size-coarse: 2.75rem;
+  /* A count drawn on the icon of a rail's window button, and the mark that something waits there. */
+  --workspace-rail-badge-size: 0.875rem;
+  --workspace-rail-dot-size: 0.4375rem;
 
   /* Tracés drawn by hand on a plan (src/components/plan-traces): instruments laid on the paper, apart from the
      reading's networks. A measure is the board's tracé blue (Fondations: « Sélection, tracé »). Ink is the

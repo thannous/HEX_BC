@@ -19,6 +19,7 @@ import type { FindCommand, UnlistedFind } from "@/lib/takeoff/unlisted-finds";
 import { FindMeasureDialog, type FindMeasureSelection } from "../item-table/FindMeasureDialog";
 import { isTakeoffReadRefusal } from "../useTakeoffRequestActivity";
 import { usePlanPageTurner } from "./planPageTurner";
+import { useReviewFindingsWindow } from "./reviewFindingsWindow";
 import { SaveFindsTemplate } from "./SaveFindsTemplate";
 
 type AddCommand = Extract<FindCommand, { kind: "add" }>;
@@ -73,12 +74,24 @@ function FindPlace({ find }: { find: UnlistedFind }) {
   );
 }
 
+/** The panel itself: a window of the screen that lays it as one (the detail from 64rem), else folded by its own heading. */
+function FindingsPanel({ count, children }: { count: number | undefined; children: ReactNode }) {
+  const held = useReviewFindingsWindow();
+  return (
+    <WorkspacePanel title="Ouvrages repérés" id={held?.id} control={held?.control} count={count} defaultCollapsed
+      bodyClassName={workspaceContent.body}>
+      {children}
+    </WorkspacePanel>
+  );
+}
+
 export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, children }: {
   projectId: string;
   viewerKey: string;
   jobId: string;
   planKey: string;
-  children: (findings: ReactNode) => ReactNode;
+  /** The panel, and how many ouvrages it lists (what the button of its window counts). */
+  children: (findings: ReactNode, count: number) => ReactNode;
 }) {
   const router = useRouter();
   const { data, error, isLoading, mutate } = useSWR(
@@ -213,8 +226,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
 
   const findings = finds.length > 0 || pendingInScope.length > 0 || retrying || isLoading || error || status ? (
     // Folded at first: the items to decide come first; the count says there is more to look at.
-    <WorkspacePanel title="Ouvrages repérés" count={finds.length > 0 ? finds.length : undefined} defaultCollapsed
-      bodyClassName={workspaceContent.body}>
+    <FindingsPanel count={finds.length > 0 ? finds.length : undefined}>
       {isLoading ? <p role="status" className="text-xs text-muted-foreground">Chargement des ouvrages repérés…</p> : null}
       {error ? <Alert variant="danger">
         Impossible de lire les ouvrages repérés. <Button type="button" size="xs" variant="outline" onClick={() => void mutate()}>Réessayer</Button>
@@ -289,11 +301,11 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
       {preparing ? <p role="status" className="text-xs text-muted-foreground">Préparation de la mesure…</p> : null}
       {measureError ? <Alert variant="danger">{measureError}</Alert> : null}
       {status ? <p role="status" className="text-xs">{status}</p> : null}
-    </WorkspacePanel>
+    </FindingsPanel>
   ) : null;
 
   return <>
-    {children(findings)}
+    {children(findings, finds.length)}
     {editor?.open && canWrite ? (
       <Dialog open onOpenChange={(open) => { if (!open && !saving && !savingTemplate) closeEditor(); }}>
         <DialogContent size={articleCount === 1 ? "sm" : "md"} showCloseButton={!saving && !savingTemplate && !retrying}>

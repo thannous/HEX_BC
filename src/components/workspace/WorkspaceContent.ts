@@ -9,7 +9,8 @@ import styles from "./workspace.module.css";
  * - `row`: a 36 px line, an optional `tick` first, then the label on one line and the data at the end (its last
  *   child stays whole); a button or a link with this class gets the hover;
  * - `rowSelected`: the selected row, on sand;
- * - `tick`: a 12 × 3 px colour mark that reads `--tick-color` (style={{ "--tick-color": "var(--brand-blue)" }}).
+ * - `tick`: a 12 × 3 px colour mark that reads `--tick-color` (style={{ "--tick-color": "var(--brand-blue)" }});
+ * - `windowHeader`: the heading row of a window drawn outside WorkspacePanel: its `h2` title, then WorkspaceWindowClose.
  */
 export const workspaceContent: {
   body: string;
@@ -19,6 +20,7 @@ export const workspaceContent: {
   row: string;
   rowSelected: string;
   tick: string;
+  windowHeader: string;
 } = {
   body: styles.contentBody,
   flush: styles.contentBodyFlush,
@@ -27,4 +29,5 @@ export const workspaceContent: {
   row: styles.contentRow,
   rowSelected: styles.contentRowSelected,
   tick: styles.contentTick,
+  windowHeader: styles.windowHeader,
 };
