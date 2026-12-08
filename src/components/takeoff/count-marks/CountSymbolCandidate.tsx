@@ -85,7 +85,7 @@ export function CountSymbolThumbnail({ proposal }: { proposal: Proposal }) {
   }, [box, painted, sheet]);
   if (!marks || !sheet || !box) return null;
   return (
-    <span className="shrink-0 rounded-tag border border-border bg-paper p-0.5" data-testid="symbol-review-candidate" aria-hidden="true">
+    <span className="shrink-0 rounded-tag border border-border bg-paper p-px" data-testid="symbol-review-candidate" aria-hidden="true">
       <canvas ref={preview} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} className="block h-8 w-12 rounded-tag bg-paper" />
     </span>
   );

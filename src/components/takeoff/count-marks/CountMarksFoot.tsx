@@ -35,7 +35,7 @@ import { cn } from "@/lib/utils";
 /** The key of a gesture, beside its label: the list's and the plan's keys only accelerate what the button does. */
 export function KeyChip({ children }: { children: ReactNode }) {
   return (
-    <kbd aria-hidden="true" className="rounded-tag border border-current/25 px-1 font-mono text-micro font-normal leading-4 opacity-80">
+    <kbd aria-hidden="true" className="rounded-tag border border-current/25 px-1 font-mono text-micro font-normal leading-snug opacity-80">
       {children}
     </kbd>
   );
@@ -102,7 +102,7 @@ function MarkGestures({ marks, selected, held }: { marks: CountMarksContextValue
   const canMove = canRemove;
   const canGive = canRemove && !isDraftMarkId(markId) && !selected.mark?.others.some((other) => other.state === "retained");
   const pointing = !marks.pointingBlocked && Boolean(marks.planFrame);
-  const big = "h-11 min-w-0 flex-1 gap-2 px-3";
+  const big = "h-11 min-w-0 flex-1 gap-2 px-2";
   const more = "Autres gestes : déplacer, affecter à un autre poste";
   // A mark withdrawn as the same object as a retained one admits no gesture: no empty group.
   if (!canRetain && !canRestore && !canRemove && !canMove && !canGive) return null;
@@ -140,12 +140,12 @@ function MarkGestures({ marks, selected, held }: { marks: CountMarksContextValue
             return document.querySelector<HTMLElement>("[data-testid='reperes-calque']");
           }}>
             {canMove ? (
-              <DropdownMenuItem className="min-h-11 px-3" disabled={!pointing} onSelect={() => { moving.current = true; marks.startMove(markId); }}>
+              <DropdownMenuItem className="min-h-11 px-4" disabled={!pointing} onSelect={() => { moving.current = true; marks.startMove(markId); }}>
                 Déplacer<DropdownMenuShortcut aria-hidden="true">D</DropdownMenuShortcut>
               </DropdownMenuItem>
             ) : null}
             {canGive ? (
-              <DropdownMenuItem className="min-h-11 px-3" onSelect={() => marks.openDialog("reattribute", markId)}>
+              <DropdownMenuItem className="min-h-11 px-4" onSelect={() => marks.openDialog("reattribute", markId)}>
                 Affecter à un autre poste<DropdownMenuShortcut aria-hidden="true">A</DropdownMenuShortcut>
               </DropdownMenuItem>
             ) : null}
@@ -170,8 +170,8 @@ export function VerifyPage({ marks, inBody = false }: { marks: CountMarksContext
   if (marks.pageLeft === null || marks.pageLeft > 0
     || marks.shown.some(({ state }) => state === "proposed" || state === "to_attribute")) return null;
   return (
-    <div className={cn("flex flex-col", inBody && "px-4 pb-3")}>
-      <Button size="md" variant="outline" className={cn("h-11 gap-2 px-3", inBody ? "w-fit" : "w-full")} onClick={marks.verifyPage}>
+    <div className={cn("flex flex-col", inBody && "px-4 pb-2")}>
+      <Button size="md" variant="outline" className={cn("h-11 gap-2 px-4", inBody ? "w-fit" : "w-full")} onClick={marks.verifyPage}>
         Page {marks.page} vérifiée<KeyChip>P</KeyChip>
       </Button>
     </div>
@@ -195,7 +195,7 @@ function MarkProof({ marks, selected, open, onToggle }: { marks: CountMarksConte
           motion-reduce:transition-none" />
         Preuve du repère
       </summary>
-      <div className="flex max-h-48 flex-col gap-2 overflow-y-auto overscroll-contain pb-1 pl-5">
+      <div className="flex max-h-48 flex-col gap-2 overflow-y-auto overscroll-contain pb-1 pl-6">
         <p className="text-muted-foreground [overflow-wrap:anywhere]" data-testid="reperes-origine">
           {selected.mark ? countMarkOriginLabel(selected.mark, names, viewerId) : "Ajouté par vous, non enregistré"}
         </p>
@@ -247,10 +247,10 @@ function DraftBar({ marks, numbers, bar, onSave }: { marks: CountMarksContextVal
         </ul>
       </details>
       <div className="flex flex-wrap gap-2">
-        <Button size="md" className="h-11 flex-1 px-3" disabled={!marks.canEdit || marks.saving} onClick={onSave}>
+        <Button size="md" className="h-11 flex-1 px-4" disabled={!marks.canEdit || marks.saving} onClick={onSave}>
           {marks.saving ? <Spinner aria-label="Enregistrement" className="mr-1 size-3" /> : null}Enregistrer ({entries.length})
         </Button>
-        <Button size="md" variant="outline" className="h-11 px-3" disabled={marks.saving} onClick={marks.discard}>Abandonner</Button>
+        <Button size="md" variant="outline" className="h-11 px-4" disabled={marks.saving} onClick={marks.discard}>Abandonner</Button>
       </div>
     </div>
   );
@@ -301,7 +301,7 @@ export function CountMarksFoot({ marks, numbers, bar, onSave, capped = false, on
     // The foot follows the scroll region, beside it, never over it, and never covers a row. When the window is short it
     // gives way (the list keeps its minimum) and its own parts scroll inside it.
     <div ref={foot} className={cn("flex min-h-0 flex-[0_1_auto] flex-col gap-2 overflow-y-auto overscroll-contain border-t border-border",
-      "bg-surface px-4 py-3", capped && "max-h-[max(9.5rem,calc(var(--workspace-sheet-max-block-size)/2))]")}
+      "bg-surface px-4 py-2", capped && "max-h-[max(9.5rem,calc(var(--workspace-sheet-max-block-size)/2))]")}
       data-testid="reperes-pied">
       {parts}
     </div>

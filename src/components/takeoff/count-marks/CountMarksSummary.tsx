@@ -85,9 +85,9 @@ export function CountMarksSummary({ marks, sent, symbolReview, confirmationHref,
     const note = measureNote(measured, summary, true);
     return (
       <div className="flex flex-col border-b border-border" data-testid="reperes-decompte">
-        <p className="px-4 pt-3 text-sm font-semibold text-foreground" data-testid="reperes-etat">Aucun repère</p>
+        <p className="px-4 pt-2 text-sm font-semibold text-foreground" data-testid="reperes-etat">Aucun repère</p>
         {tools}
-        <div className="flex flex-col gap-1 px-4 py-3">
+        <div className="flex flex-col gap-1 px-4 py-2">
           <p className="text-sm text-muted-foreground">
             {summary.counted ? "Posez un repère sur chaque objet : leur nombre devient une quantité que vous pouvez vérifier."
               : `Ce poste se mesure en ${unitWords(summary.unit)} : un repère le situe sur le plan sans changer sa quantité.`}
@@ -125,8 +125,8 @@ export function CountMarksSummary({ marks, sent, symbolReview, confirmationHref,
   const confirm = confirmationHref && symbolReview && marks.canEdit && summary.quantity !== null && !preview && !unconfirmed
     && !historicalCount;
   return (
-    <div className="flex flex-col gap-2 border-b border-border px-4 py-3" data-testid="reperes-decompte">
-      <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1">
+    <div className="flex flex-col gap-2 border-b border-border px-4 py-2" data-testid="reperes-decompte">
+      <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-2 gap-y-1">
         <div className="min-w-0" data-testid="reperes-retenus">
           <KeyFigure size="atelier" label={eyebrow} value={String(summary.retained)} unit={unit} />
         </div>

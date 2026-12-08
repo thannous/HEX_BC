@@ -79,15 +79,15 @@ export function CountMarksWindowTools({ bare = false }: {
   const sheetDrawn = Boolean(marks.planFrame?.painted && marks.planFrame.geometry && marks.planFrame.page === search?.source?.page);
   const searching = search?.selecting === "example";
   return (
-    <div className={bare ? "flex flex-col gap-2 px-4 pt-2" : "flex flex-col gap-2 border-b border-border px-4 py-3"} data-testid="reperes-outils">
+    <div className={bare ? "flex flex-col gap-2 px-4 pt-2" : "flex flex-col gap-2 border-b border-border px-4 py-2"} data-testid="reperes-outils">
       <div role="group" aria-label="Outils des repères" className="flex flex-wrap gap-2">
-        <Button size="md" variant={adding ? "primary" : "outline"} aria-pressed={adding} className="h-11 flex-1 gap-2 px-3"
+        <Button size="md" variant={adding ? "primary" : "outline"} aria-pressed={adding} className="h-11 flex-1 gap-2 px-4"
           disabled={Boolean(marks.pointingBlocked) || !marks.planFrame}
           onClick={() => (adding ? marks.cancelMode() : marks.startAdd())}>
           <MapPinPlus aria-hidden="true" className="size-4" />Ajouter un repère<KeyChip>N</KeyChip>
         </Button>
         {search?.source ? (
-          <Button size="md" variant={searching ? "primary" : "outline"} aria-pressed={searching} className="h-11 flex-1 gap-2 px-3"
+          <Button size="md" variant={searching ? "primary" : "outline"} aria-pressed={searching} className="h-11 flex-1 gap-2 px-4"
             disabled={!sheetDrawn || search.busy || Boolean(marks.pointingBlocked)} onClick={() => search.start("example")}>
             <ScanSearch aria-hidden="true" className="size-4" />Chercher par exemple
           </Button>
@@ -99,7 +99,7 @@ export function CountMarksWindowTools({ bare = false }: {
             {marks.mode.kind === "move" ? "Touchez le plan à la nouvelle place de l’objet." : "Touchez le plan à l’endroit de l’objet."}
             {" "}Au clavier : flèches 1 point, Maj + flèche 10 points, Entrée pour poser, Échap pour quitter.
           </span>
-          <Button size="md" variant="outline" className="h-11 px-3" onClick={marks.cancelMode}>Annuler</Button>
+          <Button size="md" variant="outline" className="h-11 px-4" onClick={marks.cancelMode}>Annuler</Button>
         </p>
       ) : null}
     </div>
