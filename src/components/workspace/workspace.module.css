@@ -937,6 +937,43 @@ a.tab {
   pointer-events: none;
 }
 
+/* A worded tool (« Tracer »): its word beside the icon while the toolbar has the room for it where it sits; otherwise
+   the icon alone (useToolbarWords sets data-words-hidden), the word kept out of the flow so its width stays known. */
+.tool[data-worded] {
+  gap: var(--space-2);
+  padding-inline: var(--space-2);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+}
+
+.toolText {
+  pointer-events: none;
+}
+
+.toolbar[data-words-hidden] .tool[data-worded] {
+  position: relative;
+  overflow: hidden;
+}
+
+.toolbar[data-words-hidden] .toolText {
+  position: absolute;
+  inset-inline-start: 0;
+  visibility: hidden;
+}
+
+/* A set of tools that reads as one instrument: one sunk ground, apart from the zoom beside it. */
+.toolSet {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+
 /* WorkspaceToolAction: a worded action of the toolbar (« Passer »), its key as a mono hint; the screen's primary
    one in ink. */
 .toolAction {
@@ -990,6 +1027,23 @@ a.tab {
   .toolAction:has(.toolActionLabel) .toolKey {
     display: none;
   }
+}
+
+/* Where the toolbar lacks the room for its words (useToolbarWords sets data-words-hidden), a compact action gives its
+   words and its key way with the worded tools': the icon stays, the words stay its name (clipped, not removed), and
+   both keep their width out of the flow so the room they need stays known. */
+.toolbar[data-words-hidden] .toolAction:has(.toolActionLabel) {
+  position: relative;
+  overflow: hidden;
+}
+
+.toolbar[data-words-hidden] .toolActionLabel,
+.toolbar[data-words-hidden] .toolAction:has(.toolActionLabel) .toolKey {
+  position: absolute;
+  inset-inline-start: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .toolAction[data-disabled] {

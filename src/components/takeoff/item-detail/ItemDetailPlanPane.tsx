@@ -4,7 +4,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
   type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, Shapes } from "lucide-react";
 
+import { shownPageStrokesReader, type ReadShownPageStrokes } from "@/components/plan-traces/readShownPageStrokes";
 import { useTakeoffToolView, type TakeoffToolPlanIdentity } from "@/components/takeoff/takeoff-tool-view";
+import { PALM_AFTER_PEN_MS, PALM_CONTACT_PX, PLAN_POINTER_SLOP } from "@/lib/takeoff/plan-pointer-arbitration";
 import { usePdfPage, type PdfPageGeometry, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { useCountSymbolReviewQueue } from "@/components/takeoff/count-marks/CountSymbolReviewQueue";
 import { Button } from "@/components/ui/button";
@@ -50,13 +52,20 @@ type Basis = { fit: number; x: number; y: number };
 type View = { zoom: number; offset: { x: number; y: number }; basis?: Basis };
 type PlanDrag = { pointerId: number; origin: PdfPoint; offset: PdfPoint; moved: boolean };
 type Pinch = { midpoint: PdfPoint; distance: number };
+/** Keeps a pointer on the frame; one already lifted (its up racing this handler) has nothing left to keep. */
+function captureOn(element: Element, pointerId: number) {
+  try {
+    element.setPointerCapture?.(pointerId);
+  } catch {
+    // The pointer is gone: its up or cancel is on its way.
+  }
+}
 type PlanPointer = PlanTap["pointer"];
-/** A press that moved less than this, in pixels, is a tap, not a pan: a finger's contact is wider than a pen's tip. */
-const PLAN_POINTER_SLOP: Record<PlanPointer, number> = { pen: 4, mouse: 4, touch: 8 };
 /** How near a stroke a tap counts as on it, in pixels of the screen at the zoom shown. */
 const TAP_REACH_PX = 12;
 /** A box drawn at least this large on screen, and in sight, is seen well enough: a bring that may keep the scale keeps it. */
 const COMFORTABLE_PX = 24;
+/** The pointer of a press, as the shared arbitration names it: its slop (PLAN_POINTER_SLOP) tells a tap from a pan. */
 const planPointer = (type: string): PlanPointer => type === "pen" || type === "touch" ? type : "mouse";
 /** What a click on the frame reaches that is not the plan itself: a tap there is the control's, never the plan's. */
 const NOT_THE_PLAN = "button, a[href], input, select, textarea, [role='button'], [role='dialog'], [data-plan-tap-ignore]";
@@ -106,6 +115,12 @@ export type ItemDetailPageFrame = {
   fittedByUser?: boolean;
   /** Pixels of the attested reading, shared with the symbol review on this page. */
   drawing?: { answerId: string; canvas: RefObject<HTMLCanvasElement | null> };
+  /** Reads the printed strokes of this page in the browser (the hand measures' snapping and runs), when pdf.js has it. */
+  drawnStrokes?: ReadShownPageStrokes;
+  /** Keeps the plan where it is now: a panel folding or a card appearing no longer re-fits it under the member's hand. */
+  hold?: () => void;
+  /** Whether two fingers were on the plan since this time (event timestamps): their lift is a pinch's end, not a tap. */
+  pinchedSince?: (t: number) => boolean;
   /** The attested copy shown, as the server finds it again: the reading that sealed it and the copy. */
   attested?: { jobId: string; planFileId: string };
   /** Brings a normalised box of the page to the middle of the free area at the scale of the shared rule (plan-bring.ts). */
@@ -437,6 +452,14 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const { painted } = reader;
   const attestedAnswerId = view?.document.kind === "attested" ? view.reading?.answer?.answerId : undefined;
   const drawing = useMemo(() => attestedAnswerId ? { answerId: attestedAnswerId, canvas } : undefined, [attestedAnswerId, canvas]);
+  const { pdfPage, optionalContent } = reader;
+  const drawnStrokes = useMemo(() => pdfPage ? shownPageStrokesReader(pdfPage, optionalContent) : undefined, [pdfPage, optionalContent]);
+  // Pins the fitted view (its basis) once, so that later changes of what the panels leave free do not move the plan.
+  const latestChange = useRef(change);
+  latestChange.current = change;
+  const hold = useCallback(() => latestChange.current((value) => value), []);
+  const pinchAt = useRef(-Infinity);
+  const pinchedSince = useCallback((t: number) => pinchAt.current >= t, []);
   const attestedJobId = view?.document.kind === "attested" ? view.reading?.jobId ?? knownJobId : undefined;
   const attestedFileId = view?.document.kind === "attested" ? view.plan.planFileId : null;
   const attested = useMemo(() => attestedJobId && attestedFileId ? { jobId: attestedJobId, planFileId: attestedFileId } : undefined,
@@ -445,10 +468,13 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   const freeW = insets !== undefined ? freeWidth : frameSize.width, freeH = insets !== undefined ? freeHeight : frameSize.height;
   const freeArea = useMemo(() => ({ x: freeX, y: freeY, width: freeW, height: freeH }), [freeX, freeY, freeW, freeH]);
   const pageFrame = useMemo<ItemDetailPageFrame | null>(() => (pageSize && scale > 0 && !currentFailure
-    ? { page, size: pageSize, geometry: reader.geometry, scale, offset, frame: frameSize, centre, painted, drawing, fittedByUser,
-      attested, bring, bringOn, free: freeArea, overlay: overlayElement, listenTaps, symbols } : null),
-  [centre, offset, fittedByUser, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale, attested, bring,
-    bringOn, freeArea, overlayElement, listenTaps, symbols]);
+    ? { page, size: pageSize, geometry: reader.geometry, scale, offset, frame: frameSize, centre, painted, drawing, fittedByUser, drawnStrokes,
+      hold, pinchedSince, attested, bring, bringOn, free: freeArea, overlay: overlayElement, listenTaps, symbols } : null),
+  [centre, offset, fittedByUser, frameSize, page, pageSize, painted, drawing, currentFailure, reader.geometry, scale, drawnStrokes, hold,
+    pinchedSince, attested, bring, bringOn, freeArea, overlayElement, listenTaps, symbols]);
+  // A pen on the plan, and when it last lifted: a touch then is the palm resting beside it (the shared arbitration's rule).
+  const penDown = useRef(false);
+  const penLiftedAt = useRef(-Infinity);
   /** A tap at a point of the screen, given to the listener as a point of the page. The pointer arbitration calls it too. */
   function tapAt(client: PdfPoint, pointer: PlanPointer) {
     const listener = tapListener.current;
@@ -475,6 +501,14 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
   }
   const pointer = {
     onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.pointerType === "pen") penDown.current = true;
+      // A palm beside a pen moves nothing and reaches no tool: a touch while the pen is down, just after it lifted, or
+      // wider than a fingertip once a pen is in use.
+      if (event.pointerType === "touch" && (penDown.current || event.timeStamp - penLiftedAt.current < PALM_AFTER_PEN_MS
+        || (penLiftedAt.current > -Infinity && Math.max(event.width || 1, event.height || 1) > PALM_CONTACT_PX))) {
+        event.stopPropagation();
+        return;
+      }
       // The member takes the plan: a move under way ends where it goes.
       moving.current?.cancel();
       if (event.button !== 0) return;
@@ -490,10 +524,11 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
         touches.current.set(event.pointerId, touchPoint(event));
         if (touches.current.size === 2) {
           event.stopPropagation();
+          pinchAt.current = event.timeStamp;
           drag.current = null;
           suppressClick.current = true;
           pinch.current = currentPinch();
-          for (const id of touches.current.keys()) event.currentTarget.setPointerCapture?.(id);
+          for (const id of touches.current.keys()) captureOn(event.currentTarget, id);
         }
       }
     },
@@ -505,6 +540,7 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
       if (touches.current.has(event.pointerId)) {
         touches.current.set(event.pointerId, touchPoint(event));
         if (touches.current.size === 2) {
+          pinchAt.current = event.timeStamp;
           const previous = pinch.current;
           const next = currentPinch();
           pinch.current = next;
@@ -520,15 +556,25 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
         if (Math.hypot(x, y) < PLAN_POINTER_SLOP[planPointer(event.pointerType)]) return;
         start.moved = true;
         suppressClick.current = true;
-        event.currentTarget.setPointerCapture?.(event.pointerId);
+        captureOn(event.currentTarget, event.pointerId);
       }
       change((value) => ({ ...value, offset: { x: start.offset.x + x, y: start.offset.y + y } }));
     },
     onPointerUpCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.pointerType === "pen") {
+        penDown.current = false;
+        penLiftedAt.current = event.timeStamp;
+      }
       if (touches.current.has(event.pointerId) && suppressClick.current) event.stopPropagation();
       endPointer(event);
     },
-    onPointerCancelCapture: endPointer,
+    onPointerCancelCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.pointerType === "pen") {
+        penDown.current = false;
+        penLiftedAt.current = event.timeStamp;
+      }
+      endPointer(event);
+    },
     onPointerLeave: (event: ReactPointerEvent<HTMLDivElement>) => {
       if (!event.currentTarget.hasPointerCapture?.(event.pointerId)) endPointer(event);
     },

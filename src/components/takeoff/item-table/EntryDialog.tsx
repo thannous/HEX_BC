@@ -24,12 +24,15 @@ type Value = { line: ItemTableResponseLine; quantity: number; unit: string };
 
 /**
  * `proposedBy`: a sentence saying who proposed the quantities (an agent), shown with what they rest on, which it never
- * chooses: the member does.
+ * chooses: the member does. `initial`: what the member's own tool starts the entry with (the hand measures: their plan,
+ * « Calcul documenté », their note), every one still the member's to change; a plan that cannot receive the entry is not
+ * chosen.
  */
-export function EntryDialog({ projectId, viewScope, values, resume, dpgf, proposedBy, preferWholeEntry, inline, onClose, onRefused, onFinished }: {
+export function EntryDialog({ projectId, viewScope, values, resume, dpgf, proposedBy, preferWholeEntry, inline, initial: start, onClose, onRefused, onFinished }: {
   projectId: string; viewScope: ItemTableScope; values: Value[]; resume?: EntryBatch; dpgf?: ItemDpgfProposal; proposedBy?: string; onClose: () => void;
   preferWholeEntry?: boolean;
   inline?: boolean;
+  initial?: { planKey?: string; category?: QuantityEntryCategory; note?: string };
   onRefused: (error: unknown) => boolean;
   onFinished: (result: ItemReviewResult, batch: EntryBatch, failure?: unknown) => void;
 }) {
@@ -65,7 +68,9 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
   const [choice, setChoice] = useState<string | null>(null);
   const sole = plans[0]?.key;
   const suggestedPlan = filtered ? plans.find(p => p.key === filtered)?.key : sole && items.every(i => i.plans.length === 1) ? sole : "";
-  const suggested = preferWholeEntry ? (canEnterWhole ? "affaire" : "") : suggestedPlan;
+  // The member's own tool names its plan (the hand measures' tracés): it wins over the whole affaire preferred otherwise.
+  const startPlan = start?.planKey && plans.some(p => p.key === start.planKey) ? start.planKey : null;
+  const suggested = startPlan ?? (preferWholeEntry ? (canEnterWhole ? "affaire" : "") : suggestedPlan);
   const selected = choice ?? suggested ?? "";
   const [perItem, setPerItem] = useState<Record<string, string>>({});
   const rows = items.map((item, index) => {
@@ -80,9 +85,9 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
   const categoryId = useId();
   const proposedById = useId();
   const noteId = useId();
-  const [category, setCategory] = useState<QuantityEntryCategory | "">(dpgf ? "dpgf_cctp" : "");
+  const [category, setCategory] = useState<QuantityEntryCategory | "">(dpgf ? "dpgf_cctp" : start?.category ?? "");
   const provenance = dpgf?.reference ? "Source DPGF · " + dpgf.reference : "Source DPGF";
-  const [note, setNote] = useState(dpgf ? provenance : "");
+  const [note, setNote] = useState(dpgf ? provenance : start?.note ?? "");
   const text = noteText(note);
   const entry: QuantityEntry | null = category ? { category, ...(text ? { note: text } : {}) } : null;
   const invalid = entry && quantityEntryError(entry);

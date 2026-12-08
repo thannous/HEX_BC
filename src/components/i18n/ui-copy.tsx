@@ -131,9 +131,11 @@ export function UiText({
   values?: Readonly<Record<string, string | number>>;
 }) {
   const translated = useUiLanguage().text(value);
-  const message = values ? translated.replace(/\{(\w+)\}/g,
-    (token, key: string) => Object.hasOwn(values, key) ? String(values[key]) : token) : translated;
-  return before + message + after;
+  return before + uiFill(translated, values) + after;
+}
+/** A translated message with its `{name}` fields filled: for an attribute, where UiText cannot go. */
+export function uiFill(message: string, values?: Readonly<Record<string, string | number>>) {
+  return values ? message.replace(/\{(\w+)\}/g, (token, key: string) => Object.hasOwn(values, key) ? String(values[key]) : token) : message;
 }
 export function UiHost({
   tag,

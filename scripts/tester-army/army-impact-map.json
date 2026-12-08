@@ -1204,6 +1204,27 @@
       ]
     },
     {
+      "id": "takeoff-hand-measures",
+      "note": "MAIN01 pose l’échelle à la main, trace et suit un parcours sur un poste en longueur incertain, retient le total par la saisie et le relit après rechargement.",
+      "paths": [
+        "src/components/takeoff/hand-measures/**",
+        "src/components/plan-traces/**",
+        "src/components/takeoff/item-detail/**",
+        "src/components/takeoff/item-table/EntryDialog.tsx",
+        "src/components/takeoff/review/usePdfPage.ts",
+        "src/lib/takeoff/plan-traces/**",
+        "src/lib/takeoff/item-entry-choice.ts",
+        "src/lib/takeoff/units.ts",
+        "src/app/api/affaires/[projectId]/takeoff/plan-traces/**",
+        "supabase/migrations/*_takeoff_plan_traces.sql",
+        "e2e/army/takeoff/item-table-support.ts",
+        "e2e/army/takeoff/poste-send-support.ts"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/poste-hand-measure.e2e.ts"
+      ]
+    },
+    {
       "id": "estimate-variant-plan",
       "note": "VARIANTE-PLAN compare deux équipements remplacés avec la version de référence et rouvre leurs repères sur le plan.",
       "paths": [

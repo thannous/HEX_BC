@@ -7,6 +7,7 @@ import { ArrowLeft, Maximize2, Minus, Plus, Shapes } from "lucide-react";
 
 import { CountMarksToolbarTools } from "@/components/takeoff/count-marks/CountMarksTools";
 import { CountSymbolSearchTools } from "@/components/takeoff/count-marks/CountSymbolSearch";
+import { HandMeasuresStrokeCard, HandMeasuresToolbarTools } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -95,9 +96,10 @@ export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes
 }
 
 /**
- * The plan's toolbar: the zoom (« Ajuster » fits the page in what the panels leave free), then the marks' and the
- * symbol search's commands, the surface deductions when the plan has one, and the page being drawn. The symbol
- * search's own commands and messages sit on a card above it.
+ * The plan's toolbar: the zoom (« Ajuster » fits the page in what the panels leave free), then the hand measures' set
+ * (worded where it fits), the marks' and the symbol search's commands, the surface deductions when the plan has one, and
+ * the page being drawn. The symbol search's own commands and messages, and the stroke in progress's controls, sit on cards above it
+ * (kept in « Plan seul » with the toolbar).
  */
 export function ItemDetailPlanToolbar({ plan, surfaceHref }: { plan: ItemDetailPlan; surfaceHref: string | null }) {
   return (
@@ -106,6 +108,7 @@ export function ItemDetailPlanToolbar({ plan, surfaceHref }: { plan: ItemDetailP
       <div ref={plan.attach.barSlot} className={styles.barSlot} />
       {/* Hidden, not unmounted, while the bar holds the slot: the search keeps its state (folded or open). */}
       <div className={cn(styles.floating, styles.symbolTools)} hidden={plan.symbolTool.engaged}><CountSymbolSearchTools /></div>
+      <HandMeasuresStrokeCard className={cn(styles.floating, styles.handCard)} />
       <WorkspaceToolbar label="Outils du plan">
         <ToolbarGroup aria-label="Zoom du plan" className="flex items-center gap-1">
           <WorkspaceToolButton label="Zoom arrière" icon={<Minus />} onClick={plan.zoomOut} />
@@ -115,6 +118,7 @@ export function ItemDetailPlanToolbar({ plan, surfaceHref }: { plan: ItemDetailP
           {plan.symbolTool.available ? <WorkspaceToolAction icon={<Shapes aria-hidden="true" />} shortcut={SYMBOL_TOOL_KEY}
             pressed={plan.symbolTool.engaged} compactLabel onClick={plan.symbolTool.toggle}>Symboles identiques</WorkspaceToolAction> : null}
         </ToolbarGroup>
+        <HandMeasuresToolbarTools />
         <CountMarksToolbarTools />
         {surfaceHref ? <ToolbarLink className={styles.surfaceLink} render={<Link href={surfaceHref} />}>Déductions de surface</ToolbarLink> : null}
         <span className={styles.spinner}>{plan.rendering ? <Spinner aria-label="Rendu du plan" className="size-4" /> : null}</span>

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
+import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { SYMBOL_TOOL_KEY, type ItemDetailPageFrame, type PlanTap } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { PlanRectangle } from "@/components/takeoff/item-detail/PlanRectangle";
@@ -62,20 +63,27 @@ type State =
   | { kind: "failed"; place: string; message: string };
 const IDLE: State = { kind: "idle" };
 
+type HandMeasures = ReturnType<typeof useHandMeasures>;
+
 /**
  * Whether another tool of the plan takes its presses or the bottom of the plan: a count mark being placed or moved, a
- * search's rectangle, a search by example running or saying what failed.
+ * search's rectangle, a search by example running or saying what failed, a hand measure's tool (its taps lay points,
+ * select strokes or point a scale: none of them asks for a symbol).
  */
-export function anotherPlanToolActive(marks: ReturnType<typeof useCountMarks>, search: ReturnType<typeof useCountSymbolSearch>) {
-  return anotherPlanToolHolds(marks, search) || Boolean(search?.error);
+export function anotherPlanToolActive(marks: ReturnType<typeof useCountMarks>, search: ReturnType<typeof useCountSymbolSearch>,
+  hand: HandMeasures = null) {
+  return anotherPlanToolHolds(marks, search, hand) || Boolean(search?.error) || Boolean(hand?.tool);
 }
 
 /**
- * What the member's press cannot take over: a mark being placed or moved, a rectangle, a search running. A search's
- * leftover error is not one of them: the tool (or S) clears it and arms.
+ * What the member's press cannot take over: a mark being placed or moved, a rectangle, a search running, a hand measure
+ * with points laid or being saved. A search's leftover error is not one of them, nor a hand tool with nothing begun: the
+ * tool (or S) clears the first, puts the second down, and arms.
  */
-function anotherPlanToolHolds(marks: ReturnType<typeof useCountMarks>, search: ReturnType<typeof useCountSymbolSearch>) {
-  return Boolean((marks?.mode.kind !== undefined && marks.mode.kind !== "idle") || search?.selecting || search?.busy);
+function anotherPlanToolHolds(marks: ReturnType<typeof useCountMarks>, search: ReturnType<typeof useCountSymbolSearch>,
+  hand: HandMeasures = null) {
+  return Boolean((marks?.mode.kind !== undefined && marks.mode.kind !== "idle") || search?.selecting || search?.busy
+    || (hand?.tool && (hand.laid > 0 || hand.busy)));
 }
 
 /**
@@ -95,8 +103,9 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
   const shownDisplay = useIdenticalSymbolsDisplay();
   const marks = useCountMarks();
   const search = useCountSymbolSearch();
-  const otherTool = anotherPlanToolActive(marks, search);
-  const held = anotherPlanToolHolds(marks, search);
+  const hand = useHandMeasures();
+  const otherTool = anotherPlanToolActive(marks, search, hand);
+  const held = anotherPlanToolHolds(marks, search, hand);
   const { attested, page, listenTaps, bring } = frame;
   const place = attested ? `${attested.jobId}:${attested.planFileId}:${page}` : null;
   const [stored, setState] = useState<State>(IDLE);
@@ -106,8 +115,8 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
   if (stored.kind !== "idle" && state.kind === "idle") setState(IDLE);
   const sent = useRef<AbortController | null>(null);
   const serial = useRef(0);
-  const latest = useRef({ state, place, otherTool, held, search, attested, page });
-  useLayoutEffect(() => { latest.current = { state, place, otherTool, held, search, attested, page }; });
+  const latest = useRef({ state, place, otherTool, held, search, hand, attested, page });
+  useLayoutEffect(() => { latest.current = { state, place, otherTool, held, search, hand, attested, page }; });
   const path = `/api/affaires/${encodeURIComponent(projectId)}/takeoff/count-marks/identical-symbols`;
 
   // Armed from the toolbar or its key, the tool waits for the next symbol once copies are cleared; engaged by a tap on
@@ -127,10 +136,12 @@ export function IdenticalSymbolsLayer({ frame, projectId }: { frame: ItemDetailP
     setState(armed.current && at ? { kind: "armed", place: at } : IDLE);
   }, []);
   const arm = useCallback(() => {
-    const { place: at, held: taken, otherTool: other, search: searching } = latest.current;
+    const { place: at, held: taken, otherTool: other, search: searching, hand: measuring } = latest.current;
     if (!at || taken) return;
-    // A search's leftover error gives way: it said what failed, the member now asks for another tool.
+    // A search's leftover error gives way: it said what failed, the member now asks for another tool. So does a hand
+    // measure's tool with nothing begun: one tool on the plan at a time.
     if (other) searching?.dismissError();
+    if (measuring?.tool) measuring.setTool(null);
     armed.current = true;
     setState({ kind: "armed", place: at });
   }, []);

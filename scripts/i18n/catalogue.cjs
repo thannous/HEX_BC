@@ -50,6 +50,15 @@ function uiMessages(root = process.cwd()) {
           ts.isStringLiteral(node.initializer)
         )
           keys.add(node.initializer.text);
+        // A table of fixed sentences kept out of the components (`*_LABELS`, `*_SENTENCES`, `*_REFUSALS`): each string
+        // property is shown as it is, translated where the screen displays it.
+        if (ts.isVariableDeclaration(node) && /_(?:LABELS|SENTENCES|REFUSALS)$/.test(node.name.getText(tree)) && node.initializer) {
+          let table = node.initializer;
+          while (ts.isAsExpression(table) || ts.isSatisfiesExpression(table) || ts.isParenthesizedExpression(table)) table = table.expression;
+          if (ts.isObjectLiteralExpression(table))
+            for (const entry of table.properties)
+              if (ts.isPropertyAssignment(entry) && ts.isStringLiteralLike(entry.initializer)) keys.add(entry.initializer.text);
+        }
         ts.forEachChild(node, visit);
       };
       visit(tree);

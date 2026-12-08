@@ -4,11 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // pdfjs is replaced by a one-page document; the count's scopes by what each case needs of them.
 const { getDocument, tools } = vi.hoisted(() => ({
   getDocument: vi.fn(),
-  tools: { marks: null as null | { mode: { kind: string } }, search: null as null | { selecting: string | null } },
+  tools: { marks: null as null | { mode: { kind: string } }, search: null as null | { selecting: string | null },
+    hand: null as null | { tool: string | null; laid: number; busy: boolean; setTool: (tool: null) => void } },
 }));
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 vi.mock("@/components/takeoff/count-marks/CountMarksScope", () => ({ useCountMarks: () => tools.marks }));
 vi.mock("@/components/takeoff/count-marks/CountSymbolSearch", () => ({ useCountSymbolSearch: () => tools.search }));
+vi.mock("@/components/takeoff/hand-measures/handMeasuresContext", () => ({ useHandMeasures: () => tools.hand }));
 
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
 import { ItemDetailPlanFrame, ItemDetailPlanPane, useItemDetailPlan, type ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
@@ -76,6 +78,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   tools.marks = { mode: { kind: "idle" } };
   tools.search = { selecting: null };
+  tools.hand = null;
 });
 
 afterEach(() => {
@@ -148,6 +151,15 @@ describe("« Symboles identiques » on the plan", () => {
     tools.marks = { mode: { kind: "idle" } };
     tools.search = { selecting: "example" };
     rerender(<Plan />);
+    await settle();
+    await tap(500, 300);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(bar()).toBeNull();
+  });
+
+  it("asks nothing while a hand measure's tool is on: its taps are the measure's", async () => {
+    tools.hand = { tool: "trace", laid: 0, busy: false, setTool: vi.fn() };
+    render(<Plan />);
     await settle();
     await tap(500, 300);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -358,6 +370,28 @@ describe("« Symboles identiques » as a tool of the plan", () => {
     expect(dismissError).toHaveBeenCalledTimes(1);
     expect(tool()).toHaveAttribute("aria-pressed", "true");
     expect(said()).toHaveTextContent("Touchez un symbole sur le plan.");
+  });
+
+  it("puts down a hand measure's tool with nothing begun and arms when pressed", async () => {
+    const setTool = vi.fn(() => { tools.hand = null; });
+    tools.hand = { tool: "follow", laid: 0, busy: false, setTool };
+    tools.search = { selecting: null, dismissError: vi.fn() } as never;
+    render(<Pane />);
+    await settle();
+    fireEvent.click(tool());
+    expect(setTool).toHaveBeenCalledWith(null);
+    expect(tool()).toHaveAttribute("aria-pressed", "true");
+    expect(said()).toHaveTextContent("Touchez un symbole sur le plan.");
+  });
+
+  it("is not armed while a hand measure has points laid: the stroke begun is kept", async () => {
+    const setTool = vi.fn();
+    tools.hand = { tool: "trace", laid: 2, busy: false, setTool };
+    render(<Pane />);
+    await settle();
+    fireEvent.click(tool());
+    expect(setTool).not.toHaveBeenCalled();
+    expect(tool()).toHaveAttribute("aria-pressed", "false");
   });
 
   it("is not armed while a search by example runs", async () => {
