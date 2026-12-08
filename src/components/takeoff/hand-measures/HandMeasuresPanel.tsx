@@ -1,14 +1,11 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { uiFill, UiText, useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { KeyFigure } from "@/components/ui/key-figure";
-import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { useWorkspacePanel, WorkspacePanel, workspaceContent } from "@/components/workspace";
 import {
@@ -20,7 +17,6 @@ import {
   HAND_MEASURE_SENTENCES as SAY,
   HAND_MEASURE_UNIT,
   offMeasureSentence,
-  parseTypedLength,
   quantityInUnit,
   retainBlocked,
 } from "@/lib/takeoff/plan-traces/hand-measures";
@@ -29,6 +25,7 @@ import { cn } from "@/lib/utils";
 
 import { useTraceOrigins } from "./HandMeasuresRemoveDialog";
 import { HandMeasuresStart } from "./HandMeasuresStart";
+import { cardOffersScale, HandScaleChoice, HandScaleLengthForm } from "./HandScaleParts";
 import { HAND_MEASURES_PANEL_ID, useHandMeasures, type HandMeasuresContextValue,
   type HandTraceShown } from "./handMeasuresContext";
 
@@ -109,11 +106,6 @@ function PanelBody({ hand }: { hand: HandMeasuresContextValue }) {
 function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
   const { text: uiText } = useUiLanguage();
   const offer = hand.scaleOffer;
-  const lengthId = useId();
-  const unitId = useId();
-  const [length, setLength] = useState("");
-  const [unit, setUnit] = useState<"m" | "cm" | "mm">("m");
-  const [error, setError] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const pointed = hand.scaleDraft.from && hand.scaleDraft.to;
   // A page carrying a live tracé of a sent poste keeps its hand scale: the database refuses any change of it.
@@ -143,9 +135,10 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
           ) : (
             <div className="flex flex-col gap-2">
               <p className="text-sm" data-testid="mesures-main-echelle"><UiText value="Sans échelle : {reason}" values={{ reason: uiText(offer.reason) }} /></p>
-              {mayPose && offer.canPose && !pointed ? (
-                <Button size="xs" variant="outline" className={cn("self-start", touch)} onClick={() => hand.setTool("scale")}>Poser l’échelle</Button>
-              ) : null}
+              {/* The title block's ratio in one gesture where it may serve, a dimension pointed otherwise or instead; left to
+                  the stroke card while it offers them. */}
+              {mayPose && offer.canPose && !pointed && !(hand.scaleEntryInCard && cardOffersScale(hand))
+                ? <HandScaleChoice hand={hand} point /> : null}
             </div>
           )}
       {hand.scaleFrozen && offer?.kind !== "own" ? <p className="text-sm text-foreground-secondary" data-testid="mesures-main-echelle-figee">
@@ -165,41 +158,10 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
         </Dialog>
       ) : null}
       {hand.tool === "scale" ? <p className="text-xs text-foreground-secondary">{uiText(hand.scaleDraft.from ? SAY.scaleSecondPoint : SAY.scaleHelp)}</p> : null}
-      {pointed && mayPose ? (
-        <form className="flex flex-col gap-2" onSubmit={(event) => {
-          event.preventDefault();
-          const value = parseTypedLength(length);
-          if (value === null) {
-            setError("Saisissez une longueur réelle positive.");
-            return;
-          }
-          void hand.setScale(value, unit).then((refusal) => {
-            setError(refusal);
-            if (!refusal) setLength("");
-          });
-        }}>
-          <p className="text-xs text-foreground-secondary">
-            <UiText value="Cote pointée sur la page {page} : saisissez sa longueur réelle." values={{ page: hand.scaleDraft.page }} />
-          </p>
-          <div className="flex items-end gap-2">
-            <Field className="flex-1">
-              <FieldLabel htmlFor={lengthId}>Longueur réelle de la cote</FieldLabel>
-              <Input id={lengthId} inputMode="decimal" autoFocus value={length} onChange={(event) => setLength(event.target.value)} />
-            </Field>
-            <Field className="w-20">
-              <FieldLabel htmlFor={unitId}>Unité</FieldLabel>
-              <NativeSelect id={unitId} value={unit} onChange={(event) => setUnit(event.target.value as "m" | "cm" | "mm")}>
-                <option value="m">m</option><option value="cm">cm</option><option value="mm">mm</option>
-              </NativeSelect>
-            </Field>
-          </div>
-          {error ? <FieldDescription role="alert" className="text-danger">{uiText(error)}</FieldDescription> : null}
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="xs" className={touch} disabled={hand.busy}>Poser l’échelle</Button>
-            <Button type="button" size="xs" variant="ghost" className={touch} onClick={() => { setError(null); hand.cancelScale(); }}>Annuler</Button>
-          </div>
-        </form>
-      ) : null}
+      {/* Typed in the stroke card, where the member works, when one is shown; here otherwise. */}
+      {pointed && mayPose ? (hand.scaleEntryInCard
+        ? <p className="text-xs text-foreground-secondary" data-testid="mesures-main-cote-ailleurs">{uiText("Saisissez sa longueur réelle dans la barre de l’outil.")}</p>
+        : <HandScaleLengthForm hand={hand} />) : null}
     </section>
   );
 }

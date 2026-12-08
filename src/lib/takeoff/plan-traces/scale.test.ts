@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlanTraceHandScale, PlanTraceMeasureShape } from "@/lib/takeoff/plan-traces/contracts";
-import { PLAN_TRACE_SCALE_REFUSALS as SAYS, handScaleDenominator, planTraceChipScaleNote, planTraceScale, planTraceScaleLabel } from "@/lib/takeoff/plan-traces/scale";
+import { planTraceCommandSchema } from "@/lib/takeoff/plan-traces/api-contracts";
+import { PLAN_TRACE_SCALE_REFUSALS as SAYS, HAND_SCALE_MIN_SPAN_PT, HAND_SCALE_RATIO_AXIS, cartoucheHandScale, handScaleDenominator, handScaleForDenominator,
+  planTraceChipScaleNote, planTraceScale, planTraceScaleLabel } from "@/lib/takeoff/plan-traces/scale";
+import { planTraceValue } from "@/lib/takeoff/plan-traces/values";
 import type { CalibrationCheck } from "@/lib/takeoff/vectors/calibration-check";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
@@ -152,5 +155,103 @@ describe("what a value's chip says of its scale", () => {
     expect(usable({ kind: "zone", title: "Détail A" })).toBe("échelle de zone");
     expect(usable({ kind: "page", status: "verified" })).toBeNull();
     expect(usable({ kind: "page", status: "calibrated" })).toBeNull();
+  });
+});
+
+describe("the cartouche's ratio posed as the page's hand scale", () => {
+  // Sheets as their pages are sized in points: A4 and A1 either way up, A0, and odd sizes (a cropped scan, a strip).
+  const sheets = [{ width: 595.276, height: 841.89 }, { width: 841.89, height: 595.276 }, { width: 2383.94, height: 1683.78 },
+    { width: 1683.78, height: 2383.94 }, { width: 3370.39, height: 2383.94 }, { width: 1000.123, height: 77.7 }, { width: 61, height: 4000 },
+    size];
+  const ratios = [1, 2.5, 5, 10, 20, 25, 33.3, 50, 75, 100, 125, 200, 250, 500, 1000, 2500, 5000];
+
+  it("gives its denominator back through the hand scale's own reading, on every sheet, and reads as that ratio", () => {
+    for (const sheet of sheets) {
+      for (const denominator of ratios) {
+        const posed = handScaleForDenominator(denominator, sheet);
+        const where = `1/${denominator} on ${sheet.width} × ${sheet.height}`;
+        expect(posed, where).not.toBeNull();
+        const back = handScaleDenominator(posed!, sheet) as { denominator: number };
+        expect(Math.abs(back.denominator - denominator) / denominator, where).toBeLessThan(1e-12);
+        expect(planTraceScaleLabel({ usable: true, denominator: back.denominator, provenance: { kind: "hand" } }), where)
+          .toBe(`échelle posée à la main · 1/${String(denominator).replace(".", ",")}`);
+      }
+    }
+  });
+
+  it("reads a ratio a float's rounding away from a whole number as that number, and keeps a real decimal", () => {
+    const label = (denominator: number) => planTraceScaleLabel({ usable: true, denominator, provenance: { kind: "hand" } });
+    expect(label(124.99999999999999)).toBe("échelle posée à la main · 1/125");
+    expect(label(50.00000000000001)).toBe("échelle posée à la main · 1/50");
+    expect(label(52.34)).toBe("échelle posée à la main · 1/52,3");
+    expect(label(49.99)).toBe("échelle posée à la main · 1/50,0");
+  });
+
+  it("lays it on the page's horizontal middle axis, inside the page, as long as a dimension pointed must be", () => {
+    for (const sheet of sheets) {
+      const posed = handScaleForDenominator(50, sheet)!;
+      expect({ from: posed.from, to: posed.to }).toEqual(HAND_SCALE_RATIO_AXIS);
+      for (const end of [posed.from, posed.to]) {
+        for (const value of [end.x, end.y]) {
+          expect(value).toBeGreaterThanOrEqual(0);
+          expect(value).toBeLessThanOrEqual(1);
+        }
+      }
+      // Horizontal, and as long as a dimension pointed must be.
+      expect(posed.to.y).toBe(posed.from.y);
+      expect((posed.to.x - posed.from.x) * sheet.width).toBeGreaterThanOrEqual(HAND_SCALE_MIN_SPAN_PT);
+      // The real length that span measures at 1/50, in metres.
+      expect(posed.unit).toBe("m");
+      expect((handScaleDenominator(posed, sheet) as { denominator: number }).denominator).toBeCloseTo(50, 9);
+    }
+  });
+
+  it("is a command the contract takes as it stands, coordinates rounded or not", () => {
+    const posed = handScaleForDenominator(50, size)!;
+    const command = { command_version: 1, intent_key: "e1000000-0000-4000-8000-000000000001", seen_revision: 1,
+      page: { plan_logical_id: "a0000000-0000-4000-8000-000000000001", plan_file_id: "b0000000-0000-4000-8000-000000000001",
+        plan_generation: null, plan_content_sha256: "c".repeat(64), page: 1,
+        geometry: { version: 1, view_box: [0, 0, size.width, size.height], rotation: 0, user_unit: 1, width: size.width, height: size.height } },
+      gestures: [{ type: "set_scale", ...posed }] };
+    expect(planTraceCommandSchema.safeParse(command).success).toBe(true);
+    // At most 30 decimals in the database (takeoff_plan_trace_precise): a float written in JSON has at most 17 digits.
+    expect(String(posed.length).replace(/^\d+\.?/, "").length).toBeLessThanOrEqual(30);
+  });
+
+  it("is refused where no hand scale could carry it", () => {
+    expect(handScaleForDenominator(50, { width: 50, height: 500 })).toBeNull();
+    expect(handScaleForDenominator(20_000, size)).toBeNull();
+    expect(handScaleForDenominator(0, size)).toBeNull();
+  });
+
+  it("is offered from an unchecked cartouche, and every tracé of the page then reads at its ratio", () => {
+    const unverified: Scale = { ...base, status: "unverified", denominator: null, reason: "no_dimension_format_differs",
+      cartouche: { denominator: 50, text: "1/50", labelled: true } };
+    const offer = cartoucheHandScale(unverified, size);
+    expect(offer).toMatchObject({ denominator: 50, ratio: "1/50" });
+    const scale = answer(unverified, run([100, 100], [300, 100]), offer!.hand);
+    expect(scale).toEqual({ usable: true, denominator: 50, provenance: { kind: "hand" } });
+    expect(planTraceScaleLabel(scale as Extract<typeof scale, { usable: true }>)).toBe("échelle posée à la main · 1/50");
+    // 200 points of paper at 1/50: 3,53 m.
+    expect(planTraceValue(run([100, 100], [300, 100]), { scale: unverified, hand: offer!.hand, size })).toMatchObject({ metres: (200 * MM_PER_POINT * 50) / 1000 });
+    expect(cartoucheHandScale({ ...unverified, cartouche: { denominator: 2.5, text: "1/2,5", labelled: true } }, size)?.ratio).toBe("1/2,5");
+  });
+
+  it("is not offered without a ratio, on a page of several scales, or where a dimension or a check contradicts it", () => {
+    const unverified: Scale = { ...base, status: "unverified", denominator: null, reason: "no_dimension_format_unknown" };
+    expect(cartoucheHandScale(null, size)).toBeNull();
+    expect(cartoucheHandScale({ ...unverified, cartouche: null }, size)).toBeNull();
+    expect(cartoucheHandScale({ ...unverified, reason: "ambiguous_scale" }, size)).toBeNull();
+    expect(cartoucheHandScale(zoned, size)).toBeNull();
+    expect(cartoucheHandScale({ ...unverified, reason: "dimension_mismatch" }, size)).toBeNull();
+    expect(cartoucheHandScale({ ...calibrated([check([100, 100, 600, 500], true)]), cartouche: base.cartouche }, size)).toBeNull();
+    expect(cartoucheHandScale({ ...calibrated([check(null, false)], false), cartouche: base.cartouche }, size)).toBeNull();
+    expect(cartoucheHandScale({ ...calibrated([check([300, 150, 350, 250], false)], false), cartouche: base.cartouche }, size)).toBeNull();
+    // A calibrated page, even one said of a single scale and consistent: its calibration is its scale.
+    expect(cartoucheHandScale({ ...calibrated([check(null, true)], false), cartouche: base.cartouche }, size)).toBeNull();
+    // Its several scales not said, at another denominator than the title block's: 1/50 would override it outside its checked zones.
+    const silent: Scale = { ...base, status: "calibrated", reason: null,
+      calibration: { denominator: 100, source: "Plan témoin", checks: [check([100, 100, 600, 500], true)] } };
+    expect(cartoucheHandScale(silent, size)).toBeNull();
   });
 });

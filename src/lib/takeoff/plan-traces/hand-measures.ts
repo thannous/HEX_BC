@@ -54,6 +54,7 @@ export const HAND_MEASURE_SENTENCES = {
   scaleHelp: "Pointez les deux extrémités d’une cote imprimée sur le plan.",
   scaleSecondPoint: "Pointez l’autre extrémité de la cote.",
   scaleLength: "Saisissez la longueur réelle de la cote pointée.",
+  savedWithoutScale: "Tracé enregistré « Sans échelle ».",
   stale: "Les tracés de cette page ont changé : relisez-les avant de continuer.",
   network: "Le tracé n’a pas pu être enregistré : vérifiez la connexion, puis réessayez.",
   readFailed: "Les tracés de ce plan n’ont pas pu être lus.",
