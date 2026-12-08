@@ -215,15 +215,21 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
     ...((latestReadable.data ?? []) as JobRow[])];
   // The member's own read rights on every plan and piece the answer would name: its coverage's, and the plan each listed
   // analysis is named after (no read when there is none). Whether the automatic start can still begin, for this member.
-  const [visible, canStart] = await Promise.all([
+  const waits = request !== null && ["evaluating", "not_eligible", "blocked"].includes(request.state);
+  const [visible, canStart, canCancel] = await Promise.all([
     readTakeoffVisibleSources({ supabase: context.supabase, tenantId: context.tenantId, projectId,
       ids: [...coverageSourceIds(manifest), ...listedJobs.map(namedPlanFileOf), ...[...unitPlans.values()].map((plan) => plan.id)] }),
-    request?.origin === "automatic" && ["evaluating", "not_eligible", "blocked"].includes(request.state)
+    waits && request.origin === "automatic"
       ? facts.shown?.requestId === request.id ? { data: facts.shown.canStart, error: null }
         : createServiceRoleClient().rpc("takeoff_launch_request_can_start", { p_request_id: request.id, p_actor: context.userId })
       : Promise.resolve({ data: false, error: null }),
+    // « Annuler ce lancement », for a member who may pay on the affaire (the database's own rule).
+    waits && canOperate
+      ? createServiceRoleClient().rpc("takeoff_launch_request_can_cancel", { p_request_id: request.id, p_actor: context.userId })
+      : Promise.resolve({ data: false, error: null }),
   ]);
   if (canStart.error) readError(canStart.error);
+  if (canCancel.error) readError(canCancel.error);
   // Only an analysis of this request is named after its manifest's units: an older one never borrows a plan's name.
   const toJob = (row: unknown) => {
     const job = row as JobRow;
@@ -239,7 +245,8 @@ export async function readAffaireTakeoffZone(context: AuthenticatedTenantContext
       reason: request.reason, pieces: request.pieces, readingBounds: request.readingBounds ?? null, hasPayer: request.hasPayer,
       payerIsViewer: request.payerIsViewer,
       createdAt: request.createdAt, admittedAt: request.admittedAt, closedAt: request.closedAt, outcome: request.outcome,
-      units: request.units, action: request.action, canStart: canStart.data === true,
+      units: request.units, action: request.action, canStart: canStart.data === true, canCancel: canCancel.data === true,
+      canceledBy: request.canceledBy,
       jobs: inManifestOrder((requestJobs.data ?? []) as JobRow[], manifest).map(toJob),
       coverage: toAffaireTakeoffCoverage(manifest, visible),
       completionEventId,

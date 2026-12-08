@@ -73,6 +73,9 @@ export const takeoffAnalysisPreparationSchema = z.object({
     .describe("Liste des postes qui sera lue et son nombre de postes ; null tant qu’elle est à choisir ; absent quand la lecture n’en lit aucune (extraction libre)."),
   points: z.string().nullable().describe("Points à préciser tranchés (réponses, réserves) ; null tant qu’un point reste ouvert."),
   waiting: z.string().nullable().describe("Pourquoi la lecture attend, en français ; null sans motif enregistré."),
+  canCancel: z.boolean().optional().describe(
+    "Ce membre peut annuler ce lancement (« Annuler ce lancement ») : il peut payer le métré de l’affaire ; absent sinon.",
+  ),
 }).describe("Demande lancée mais pas démarrée : ce que dit sa préparation. Absent dès qu’une analyse existe.");
 export type TakeoffAnalysisPreparation = z.infer<typeof takeoffAnalysisPreparationSchema>;
 

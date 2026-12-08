@@ -2,8 +2,10 @@ import type { AffaireDossierState } from "@/lib/affaires/intake";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS, type TakeoffAnalysisOutcome } from "@/lib/takeoff/completion-outcome";
 import { sayTakeoffReason } from "@/lib/takeoff/launch-reason-copy";
 import {
+  describeTakeoffLaunchCancel,
   describeTakeoffLaunchReason,
   describeTakeoffLaunchReasonWithKey,
+  isTakeoffLaunchRequestCanceled,
   TAKEOFF_KEY_LIMIT_REACHED_NOTE,
   TAKEOFF_LAUNCH_TRANSIENT_REASONS,
   type TakeoffLaunchPiece,
@@ -60,6 +62,13 @@ export type AffaireTakeoffZoneRequest = {
    * (public.takeoff_launch_request_can_start): the options only save. Otherwise a launch sets it aside.
    */
   canStart: boolean;
+  /**
+   * The request waits (not started) and this member may cancel it, by the database's rule
+   * (public.takeoff_launch_request_can_cancel: a member who may pay on the affaire).
+   */
+  canCancel?: boolean;
+  /** A launch canceled before it started: who canceled it, as this member names them (« vous », a name). */
+  canceledBy?: string | null;
   /** Every analysis of the request, never only the latest by date. */
   jobs: AffaireTakeoffZoneJob[];
   /**
@@ -181,6 +190,8 @@ export type AffaireTakeoffZoneModel = {
   notice: null | { eventId: string; title: string | null; at: string | null; reason: string | null };
   dossierChange: AffaireTakeoffZoneData["dossierChangedSinceAnalysis"];
   options: AffaireTakeoffZoneOptions | null;
+  /** « Annuler ce lancement »: the launch shown waits and this member may cancel it; null otherwise. */
+  cancel: null | { requestId: string };
   /** Something may change without a gesture of this member: read the state again while it is shown. */
   live: boolean;
 };
@@ -244,7 +255,7 @@ export function describeAffaireTakeoffPlanProgress(units: Pick<AffaireTakeoffZon
 
 export function describeAffaireTakeoffRequest(request: Pick<AffaireTakeoffZoneRequest,
   "state" | "reason" | "pieces" | "readingBounds" | "hasPayer" | "createdAt" | "admittedAt" | "closedAt" | "outcome" | "units" | "jobs"
-  | "keyLimitReached">): RequestState {
+  | "keyLimitReached" | "canceledBy">): RequestState {
   const facts: string[] = [];
   const reasonText = request.reason ? describeTakeoffLaunchReason(request.reason, request.pieces, request.readingBounds ?? null) : null;
   switch (request.state) {
@@ -261,6 +272,11 @@ export function describeAffaireTakeoffRequest(request: Pick<AffaireTakeoffZoneRe
         ? { tone: "progress", status: "En attente", message: reasonText, facts }
         : { tone: "warning", status: "Non démarré", message: reasonText, messageWithKey: describeTakeoffLaunchReasonWithKey(request.reason), facts };
     case "superseded":
+      // Canceled by a member before it started: never a failure.
+      if (isTakeoffLaunchRequestCanceled(request.state, request.reason)) {
+        facts.push(sayTakeoffReason("requestRecordedOn", { date: formatAffaireTakeoffZoneDate(request.createdAt) }));
+        return { tone: "neutral", status: "Annulé", message: describeTakeoffLaunchCancel(request.canceledBy), facts };
+      }
       return { tone: "neutral", status: "Remplacé", message: describeTakeoffLaunchReason("SUPERSEDED"), facts };
     case "admitted": {
       if (request.admittedAt) facts.push(sayTakeoffReason("requestStartedOn", { date: formatAffaireTakeoffZoneDate(request.admittedAt) }));
@@ -313,7 +329,13 @@ function decideOptions(input: AffaireTakeoffZoneInput, data: AffaireTakeoffZoneD
   if (!request && !data.latestJob && dossierWait && !data.confirmedWithoutRequest) {
     return { mode: "save_only", reason: "Vous pourrez choisir les plans à analyser en confirmant le brief." };
   }
+  // A launch canceled before it started has no analysis: the relaunch names the affaire's latest one, or none.
   return { mode: "request", predecessorJobId: request?.jobs[0]?.id ?? data.latestJob?.id ?? null };
+}
+
+function decideCancel(input: AffaireTakeoffZoneInput, data: AffaireTakeoffZoneData): AffaireTakeoffZoneModel["cancel"] {
+  const { request } = data;
+  return input.canOperate && isOpen(request) && request?.canCancel ? { requestId: request.id } : null;
 }
 
 export function buildAffaireTakeoffZone(zoneInput: AffaireTakeoffZoneInput): AffaireTakeoffZoneModel | null {
@@ -323,7 +345,7 @@ export function buildAffaireTakeoffZone(zoneInput: AffaireTakeoffZoneInput): Aff
   if (!data) {
     return { tone: "neutral", status: "Indisponible", message: "L’état du métré n’a pas pu être lu. Réessayez dans un instant.",
       facts: [], pieces: [], gesture: null, awayFromMac: false, reviews: [], planReviews: [], links: [], notice: null, dossierChange: null,
-      options: null, live: false };
+      options: null, cancel: null, live: false };
   }
   const { request, latestJob } = data;
   const hasDossier = input.dossier !== null && input.dossier !== "empty";
@@ -402,6 +424,7 @@ export function buildAffaireTakeoffZone(zoneInput: AffaireTakeoffZoneInput): Aff
         at: formatTakeoffCompletionDate(latestEnd.finishedAt), reason: latestEnd.reason },
     dossierChange: data.dossierChangedSinceAnalysis,
     options: decideOptions(input, data),
+    cancel: decideCancel(input, data),
     live,
   };
 }

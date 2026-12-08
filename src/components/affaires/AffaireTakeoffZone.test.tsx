@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { SWRConfig } from "swr";
@@ -14,16 +14,17 @@ import { takeoffActivityPace } from "@/lib/takeoff/activity-pace";
 import { formatAffaireTakeoffZoneDate, type AffaireTakeoffZoneData } from "@/lib/takeoff/affaire-takeoff-zone";
 import { FIXTURE_KEY_CONNECTION, fixtureTakeoffPaymentOptions, NO_PAYMENT_OPTIONS } from "@/lib/takeoff/payment-settings.test-fixtures";
 
-const { assume, read, dialog, payment, save, saveRegistration, toast } = vi.hoisted(() => ({
-  assume: vi.fn(), read: vi.fn(), dialog: vi.fn(), payment: vi.fn(), save: vi.fn(), saveRegistration: vi.fn(),
+const { assume, cancel, read, dialog, payment, save, saveRegistration, toast } = vi.hoisted(() => ({
+  assume: vi.fn(), cancel: vi.fn(), read: vi.fn(), dialog: vi.fn(), payment: vi.fn(), save: vi.fn(), saveRegistration: vi.fn(),
   toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
 }));
 vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({
-  assumeTakeoffLaunchRequestAction: assume, readAffaireTakeoffZoneAction: read,
+  assumeTakeoffLaunchRequestAction: assume, cancelTakeoffLaunchRequestAction: cancel, readAffaireTakeoffZoneAction: read,
   readTakeoffPaymentOptionsAction: payment,
 }));
 vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
-  LaunchMetreDialog: (props: { open: boolean; asPage?: boolean; launchMode: unknown; launchRecovery?: ReactNode; onRegisterSave?: (callback: typeof save | null) => void }) => {
+  LaunchMetreDialog: (props: { open: boolean; asPage?: boolean; launchMode: { waiting?: { cancel?: ReactNode } }; launchRecovery?: ReactNode;
+    onRegisterSave?: (callback: typeof save | null) => void }) => {
     dialog(props);
     const { onRegisterSave } = props;
     useEffect(() => {
@@ -31,7 +32,7 @@ vi.mock("@/components/affaires/LaunchMetreDialog", () => ({
       return () => onRegisterSave?.(null);
     }, [onRegisterSave]);
     return props.open && props.asPage ? <><p>Choisissez les documents</p>
-      <section aria-label="Vérifier et lancer">{props.launchRecovery}</section></> : null;
+      <section aria-label="Vérifier et lancer">{props.launchRecovery}{props.launchMode.waiting?.cancel}</section></> : null;
   },
 }));
 vi.mock("@/components/affaires/BriefTakeoffPreparation", () => ({ BriefTakeoffPreparation: () => null }));
@@ -176,6 +177,56 @@ describe("AffaireTakeoffZone", () => {
     expect(save.mock.invocationCallOrder[1]).toBeLessThan(assume.mock.invocationCallOrder[0]!);
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole("region", { name: "Métré de l’affaire" })).toBeVisible();
+  });
+
+  // « Annuler ce lancement »: one confirmation, then the zone reads itself at once and its options launch again, with no
+  // predecessor (the canceled launch never had an analysis).
+  it("cancels a launch that waits from its options, after one confirmation, then launches again from them", async () => {
+    const waiting = blocked({ reason: "ITEM_LIST_TO_PREPARE", action: "none", hasPayer: true, canStart: true, canCancel: true });
+    const canceled = blocked({ state: "superseded", reason: "CANCELED_BY_MEMBER", action: "none", hasPayer: true, canStart: false,
+      canCancel: false, canceledBy: "vous" });
+    // The zone reads the launch waiting until the database canceled it.
+    read.mockResolvedValue({ ok: true, data: waiting });
+    cancel.mockImplementation(async () => {
+      read.mockResolvedValue({ ok: true, data: canceled });
+      return { ok: true, data: { outcome: "canceled", message: "Lancement annulé." } };
+    });
+    const { onChanged } = show(waiting);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Options du métré" }));
+    expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({ launchMode: expect.objectContaining({ kind: "save_only" }) }));
+    await user.click(screen.getByRole("button", { name: "Annuler ce lancement" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Annuler ce lancement ?" });
+    expect(within(confirm).getByText("Le métré ne démarrera pas. Vos options restent enregistrées : vous pourrez relancer.")).toBeVisible();
+    expect(cancel).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole("button", { name: "Annuler ce lancement" }));
+    expect(cancel).toHaveBeenCalledExactlyOnceWith({ projectId, requestId });
+    await waitFor(() => expect(dialog).toHaveBeenLastCalledWith(expect.objectContaining({
+      launchMode: expect.objectContaining({ kind: "request", predecessorJobId: null }) })));
+    expect(screen.queryByRole("button", { name: "Annuler ce lancement" })).not.toBeInTheDocument();
+    expect(toast.success).toHaveBeenCalledWith(expect.objectContaining({ title: "Lancement annulé" }));
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the launch and says why when its cancel is refused", async () => {
+    cancel.mockResolvedValue({ ok: false, error: { status: 409, code: "CONFLICT", retryable: false,
+      message: "Le métré a déjà démarré : il ne peut plus être annulé. Suivez-le dans le centre d’activité." } });
+    const waiting = blocked({ reason: "ITEM_LIST_TO_PREPARE", action: "none", hasPayer: true, canCancel: true });
+    read.mockResolvedValue({ ok: true, data: waiting });
+    const { onChanged } = show(waiting);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Options du métré" }));
+    await user.click(screen.getByRole("button", { name: "Annuler ce lancement" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Annuler ce lancement ?" });
+    await user.click(within(confirm).getByRole("button", { name: "Annuler ce lancement" }));
+    expect(await within(confirm).findByRole("alert")).toHaveTextContent("Le métré a déjà démarré : il ne peut plus être annulé.");
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it("offers no cancel to a member the database does not let cancel", async () => {
+    show(blocked({ reason: "ITEM_LIST_TO_PREPARE", action: "none", hasPayer: true, canCancel: false }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Options du métré" }));
+    expect(screen.queryByRole("button", { name: "Annuler ce lancement" })).not.toBeInTheDocument();
   });
 
   it("keeps recovery from proceeding before the preparation has registered its save", async () => {

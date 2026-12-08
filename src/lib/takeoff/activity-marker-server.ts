@@ -8,6 +8,7 @@ import { forbidden, mapSupabaseError, notFound } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { TAKEOFF_ACTIVITY_FOCUS_REFRESH_MS, type TakeoffActivityPace } from "@/lib/takeoff/activity-marker";
 import { takeoffActivityPace, type TakeoffPaceJob, type TakeoffPaceRequest } from "@/lib/takeoff/activity-pace";
+import { isTakeoffLaunchRequestSetAside } from "@/lib/takeoff/launch-request";
 import { readTakeoffExecution } from "@/lib/takeoff/resume-viewer-server";
 
 export type { TakeoffActivityPace } from "@/lib/takeoff/activity-marker";
@@ -194,8 +195,8 @@ async function digest(context: Pick<AuthenticatedTenantContext, "tenantId" | "us
   const open = row.open ?? [];
   const moving = row.moving ?? [];
   // The request the screens show: the newest one not set aside, other than a dossier whose analysis was not asked for.
-  const shown = (row.recent ?? []).find((request) => request.state !== "superseded" && request.reason_code !== "ANALYSIS_NOT_REQUESTED")
-    ?? null;
+  const shown = (row.recent ?? []).find((request) => !isTakeoffLaunchRequestSetAside(request.state, request.reason_code)
+    && request.reason_code !== "ANALYSIS_NOT_REQUESTED") ?? null;
   const clock = await readClockFacts(context.tenantId, projectId, context.userId, shown, row, known);
   const pace = takeoffActivityPace({ open, shown, moving, unrequestedRunning: clock.unrequested != null, now: Date.now() });
   // The dossier's changes since the analysis are shown (and computed) for a request that was admitted, closed since or not

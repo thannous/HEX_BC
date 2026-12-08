@@ -12,6 +12,7 @@ import {
   maskTakeoffPieces,
   parseTakeoffRequestManifest,
   reviewableTakeoffRequestUnits,
+  takeoffRequestProgress,
   takeoffRequestRefreshInterval,
   TAKEOFF_REQUEST_LIVE_REFRESH_MS,
   TAKEOFF_REQUEST_WAITING_REFRESH_MS,
@@ -297,6 +298,19 @@ describe("buildTakeoffRequestActivity: what each member sees and may do", () => 
     const view = buildTakeoffRequestActivity({ request: request({ state: "superseded", admitted_at: null }), units: null,
       manifest: null, jobs: [], viewer: reader, now: NOW, visible: "all" });
     expect(view.reason?.code).toBe("SUPERSEDED");
+  });
+
+  it("says who canceled a launch before it started, never as a failure, and that it moves no more", () => {
+    const canceled = request({ state: "superseded", admitted_at: null, reason_code: "CANCELED_BY_MEMBER",
+      reason_details: { canceled_by: "55555555-5555-4555-8555-555555555555" } });
+    const view = buildTakeoffRequestActivity({ request: canceled, units: null, manifest: null, jobs: [], viewer: reader, now: NOW,
+      visible: "all", canceledBy: "Jeanne Martin" });
+    expect(view).toMatchObject({ state: "superseded", outcome: null, reason: { code: "CANCELED_BY_MEMBER",
+      message: "Lancement annulé par Jeanne Martin avant son démarrage. Le métré se relance depuis ses options." } });
+    expect(takeoffRequestProgress(view)).toBeNull();
+    // A name the reader may not read is not said; the cancel still is.
+    expect(buildTakeoffRequestActivity({ request: canceled, units: null, manifest: null, jobs: [], viewer: reader, now: NOW,
+      visible: "all" }).reason?.message).toBe("Lancement annulé avant son démarrage. Le métré se relance depuis ses options.");
   });
 });
 

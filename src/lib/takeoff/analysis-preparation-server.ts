@@ -76,7 +76,7 @@ async function readWaitingList(member: Client, scope: Scope, revisionId: string 
  * (counts and the preparation's own words, never a piece's name).
  */
 export async function readWaitingRequestPreparation(member: Client, scope: Scope,
-  request: WaitingRequestRow): Promise<TakeoffAnalysisPreparation | null> {
+  request: WaitingRequestRow, viewerId?: string): Promise<TakeoffAnalysisPreparation | null> {
   if (!isWaitingRequest(request)) return null;
   const service = createServiceRoleClient();
   const { data: sealed, error } = await service.from("takeoff_launch_requests")
@@ -86,13 +86,20 @@ export async function readWaitingRequestPreparation(member: Client, scope: Scope
   if (!sealed) return null;
   const plans = sealedBriefPlansSchema.safeParse(sealed.selected_plans);
   const selected = sealed.selected_plans != null && plans.success ? Object.keys(plans.data) : null;
-  const [preparation, list] = await Promise.all([
+  const [preparation, list, canCancel] = await Promise.all([
     readRequestPreparation(member, scope, sealed, selected),
     // A free extraction reads no list: none is said, not even the affaire's last one.
     readsItemList(service, request.reason_code)
       .then((reads) => reads ? readWaitingList(member, scope, request.item_list_revision_id) : undefined),
+    // « Annuler ce lancement »: the database's own rule (a member who may pay on the affaire).
+    viewerId ? service.rpc("takeoff_launch_request_can_cancel", { p_request_id: request.id, p_actor: viewerId })
+      .then(({ data, error: canCancelError }) => {
+        if (canCancelError) throw mapSupabaseError(canCancelError, FAILURE);
+        return data === true;
+      }) : false,
   ]);
   if (!preparation) return null;
-  return describeWaitingReading({ preparation, selectedPlanIds: selected ? new Set(selected) : null, list,
+  const said = describeWaitingReading({ preparation, selectedPlanIds: selected ? new Set(selected) : null, list,
     reasonCode: request.reason_code });
+  return canCancel ? { ...said, canCancel: true } : said;
 }

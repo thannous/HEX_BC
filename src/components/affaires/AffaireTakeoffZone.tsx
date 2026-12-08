@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { LaunchMetreDialog, type LaunchMetreDialogMode } from "@/components/affaires/LaunchMetreDialog";
 import { BriefTakeoffPreparation } from "@/components/affaires/BriefTakeoffPreparation";
 import { TakeoffAssumeControls } from "@/components/takeoff/TakeoffAssumeControls";
+import { TakeoffLaunchCancelControl } from "@/components/takeoff/TakeoffLaunchCancelControl";
 import { TakeoffReasonText, uiTakeoffReason, useTakeoffReason } from "@/components/takeoff/TakeoffReasonText";
 import { useToast } from "@/components/feedback/toast-provider";
 import { UiText, uiString } from "@/components/i18n/ui-copy";
@@ -175,6 +176,13 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         label: "Déjà lancé", itemList: shown.request.reason === "ITEM_LIST_TO_PREPARE",
         // The key's recovery already says the request's reason as the options' own: it is not said twice.
         reason: model?.message && !keyRecovery ? takeoffReason(model.message) : null,
+        // Canceled, the zone is read again at once: its options then launch with the current preparation.
+        ...(model?.cancel && { cancel: <TakeoffLaunchCancelControl key={model.cancel.requestId} projectId={projectId}
+          requestId={model.cancel.requestId} disabled={leaving || preparing || resuming} onCanceled={() => {
+            toast.success({ title: "Lancement annulé", description: "Vos options restent enregistrées : lancez le métré quand vous voulez.",
+              durationMs: 6000 });
+            refresh();
+          }} /> }),
       } }) };
   function gestureChanged(result: TakeoffLaunchGestureResult | null, viaKey: boolean) {
     if (!result) { void mutate(); return; }

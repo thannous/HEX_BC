@@ -174,7 +174,11 @@ export type TakeoffPreparationPageProps = {
      * A métré already launched that has not started: the state named on the last step (« Déjà lancé ») and, above the
      * launch, why it waits: the list of items to choose here, or the request's own reason.
      */
-    waiting?: { label: string; itemList: boolean; reason: string | null } | null;
+    waiting?: {
+      label: string; itemList: boolean; reason: string | null;
+      /** « Annuler ce lancement », for a member who may cancel it: said beside why the launch is held. */
+      cancel?: ReactNode;
+    } | null;
   };
 };
 
@@ -704,14 +708,19 @@ export function TakeoffPreparationPage({
   });
   // A held launch is said above the steps, so its « En attente » is never read without its reason.
   const held = launchDisabled ? launch.held || "Le lancement n’est pas disponible pour le moment." : null;
+  const heldCancel = held ? waiting?.cancel ?? null : null;
 
   const saveStatus = <SaveStatus saveState={saveState} unsaved={unsaved} onSaveNow={onSaveNow} locked={locked} />;
   return <div className="takeoff-prep" data-save-state={saveState}>
     {headerSlot ? createPortal(saveStatus, headerSlot) : <div className="takeoff-prep-save-row">{saveStatus}</div>}
     <div className="takeoff-prep-card">
-      <div role="status">{held && <p className="takeoff-prep-sign-line takeoff-prep-held">
-        <StateSign kind="blocking" /><span>{held}</span>
-      </p>}</div>
+      {/* A launch that waits can be canceled from beside why it waits: the options then launch again. */}
+      <div className={heldCancel ? "takeoff-prep-held-row" : undefined}>
+        <div role="status">{held && <p className="takeoff-prep-sign-line takeoff-prep-held">
+          <StateSign kind="blocking" /><span>{held}</span>
+        </p>}</div>
+        {heldCancel}
+      </div>
       <Steps mode="select" navigation keepContentMounted label="Étapes de préparation du métré" steps={steps} onSelect={(next) => goToStep(next as TakeoffPageStep)} />
     </div>
     <aside className="takeoff-prep-aside" aria-labelledby={`${id}-summary`}>

@@ -19,6 +19,7 @@ import {
   stopTakeoffLaunchRequest,
 } from "@/lib/takeoff/launch-request-server";
 import { readAffaireTakeoffZone } from "@/lib/takeoff/affaire-takeoff-zone-server";
+import { cancelTakeoffLaunchRequest } from "@/lib/takeoff/launch-cancel-server";
 import { takeoffPaymentChoiceSchema } from "@/lib/takeoff/payment-choice";
 import { assertTakeoffPaymentMatches, readTakeoffPaymentOptions } from "@/lib/takeoff/payment-server";
 import { takeoffPaymentSettingsChanged, usesTakeoffApiKey } from "@/lib/takeoff/payment-mandate-server";
@@ -271,4 +272,18 @@ export async function stopTakeoffLaunchRequestAction(input: z.input<typeof stopT
     revalidatePath(`/dashboard/affaires/${parsed.projectId}/takeoff`);
     return result;
   }, "Impossible d'arrêter le métré. Consultez l'activité du métré avant de réessayer.");
+}
+
+/**
+ * « Annuler ce lancement »: a launch that has not started is set aside for good; the takeoff's options then launch again
+ * with the current preparation.
+ */
+export async function cancelTakeoffLaunchRequestAction(input: z.input<typeof stopTakeoffSchema>) {
+  return runSafeTakeoffAction(async () => {
+    const parsed = stopTakeoffSchema.parse(input);
+    const result = await cancelTakeoffLaunchRequest({ context: await getAuthenticatedContext(), ...parsed });
+    revalidatePath(`/dashboard/affaires/${parsed.projectId}`);
+    revalidatePath(`/dashboard/affaires/${parsed.projectId}/takeoff`);
+    return result;
+  }, "Impossible d'annuler le lancement du métré. Rechargez l'affaire avant de réessayer.");
 }

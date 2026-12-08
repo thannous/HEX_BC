@@ -9,9 +9,29 @@ import { isTakeoffKeyStopMessage } from "@/lib/takeoff/visible-status";
  * analysis on a sealed manifest. The automatic request is the one start of an affaire, when its dossier is confirmed; a
  * manual request is one explicit command (a relaunch). This module holds what the server and the screens decide alike.
  */
-/** superseded: an automatic start set aside by an explicit relaunch, final. A command's receipt is not a request. */
+/**
+ * superseded: set aside for good, never started: an automatic start set aside by an explicit relaunch, or a launch a
+ * member canceled before it started (reason CANCELED_BY_MEMBER, migration 20261208222200). A command's receipt is not a
+ * request.
+ */
 export const TAKEOFF_LAUNCH_REQUEST_STATES = ["evaluating", "not_eligible", "blocked", "admitted", "closed", "superseded"] as const;
 export type TakeoffLaunchRequestState = (typeof TAKEOFF_LAUNCH_REQUEST_STATES)[number];
+
+/** The reason of a launch a member canceled before it started (« Annuler ce lancement »). */
+export const TAKEOFF_LAUNCH_CANCELED_REASON = "CANCELED_BY_MEMBER";
+
+/** A launch a member canceled before it started: set aside, and the screens show it as « Annulé ». */
+export function isTakeoffLaunchRequestCanceled(state: string, reasonCode: string | null | undefined) {
+  return state === "superseded" && reasonCode === TAKEOFF_LAUNCH_CANCELED_REASON;
+}
+
+/**
+ * An automatic start set aside by a relaunch: never the request the screens show for the affaire (its relaunch is). A
+ * launch canceled by a member is shown: it is the affaire's latest gesture.
+ */
+export function isTakeoffLaunchRequestSetAside(state: string, reasonCode: string | null | undefined) {
+  return state === "superseded" && reasonCode !== TAKEOFF_LAUNCH_CANCELED_REASON;
+}
 
 /** The dossier does not allow an analysis yet: a change of the dossier evaluates it again. */
 export const TAKEOFF_LAUNCH_DOSSIER_REASONS = [
@@ -30,10 +50,11 @@ export const TAKEOFF_LAUNCH_TRANSIENT_REASONS = ["ADMISSION_LIMIT", "SOURCE_UNRE
   "ITEM_LIST_TO_PREPARE"] as const;
 
 /**
- * Why a request ended without its units ending normally: its budget spent, set aside by a relaunch (its state), or the
- * rest of it stopped by a member (lot 3: the plans not read yet are cancelled, the plans read stay).
+ * Why a request ended without its units ending normally: its budget spent, set aside by a relaunch (its state), the rest
+ * of it stopped by a member (lot 3: the plans not read yet are cancelled, the plans read stay), or canceled by a member
+ * before it started.
  */
-export const TAKEOFF_LAUNCH_CLOSURE_REASONS = ["BUDGET_EXHAUSTED", "SUPERSEDED", "STOPPED_BY_MEMBER"] as const;
+export const TAKEOFF_LAUNCH_CLOSURE_REASONS = ["BUDGET_EXHAUSTED", "SUPERSEDED", "STOPPED_BY_MEMBER", "CANCELED_BY_MEMBER"] as const;
 
 export type TakeoffLaunchDossierReason = (typeof TAKEOFF_LAUNCH_DOSSIER_REASONS)[number];
 export type TakeoffLaunchMandateReason = (typeof TAKEOFF_LAUNCH_MANDATE_REASONS)[number];
@@ -444,7 +465,17 @@ const REASON_COPY: Record<Exclude<TakeoffLaunchReason, "PLAN_COPY_MISSING" | "PL
   SUPERSEDED: "superseded",
   BUDGET_EXHAUSTED: "budgetExhausted",
   STOPPED_BY_MEMBER: "stoppedByMember",
+  CANCELED_BY_MEMBER: "canceledByMember",
 };
+
+/**
+ * A launch canceled before it started, naming who canceled it as the reader may read it (« vous », a member's name), or
+ * nobody when that name cannot be read.
+ */
+export function describeTakeoffLaunchCancel(canceledBy: string | null | undefined): string {
+  return canceledBy?.trim() ? sayTakeoffReason("canceledByMemberNamed", { member: canceledBy.trim() })
+    : sayTakeoffReason("canceledByMember");
+}
 
 /**
  * The note of a request paid by a personal key and closed at one of its limits (BUDGET_EXHAUSTED): its dollars, its

@@ -91,6 +91,10 @@ describe("readAffaireTakeoffZone", () => {
           canStartAsked.push(args);
           return { data: canStart, error: null };
         },
+        takeoff_launch_request_can_cancel: (args) => {
+          canCancelAsked.push(args);
+          return { data: canCancel, error: null };
+        },
         takeoff_running_analysis_outside_request: (args) => {
           runningAsked.push(args);
           return { data: running, error: null };
@@ -99,11 +103,15 @@ describe("readAffaireTakeoffZone", () => {
     vi.mocked(createServiceRoleClient).mockReturnValue(service.client as never);
     canStart = false;
     canStartAsked.length = 0;
+    canCancel = false;
+    canCancelAsked.length = 0;
     running = null;
     runningAsked.length = 0;
   });
   let canStart = false;
   const canStartAsked: unknown[] = [];
+  let canCancel = false;
+  const canCancelAsked: unknown[] = [];
   let running: string | null = null;
   const runningAsked: unknown[] = [];
 
@@ -232,6 +240,19 @@ describe("readAffaireTakeoffZone", () => {
     canStart = true;
     expect((await read({ owner: true })).request?.canStart).toBe(true);
     expect(canStartAsked).toEqual([{ p_request_id: REQUEST, p_actor: VIEWER }, { p_request_id: REQUEST, p_actor: VIEWER }]);
+  });
+
+  // « Annuler ce lancement »: the database's rule for the member who reads, asked only for a launch that waits.
+  it("reads whether this member may cancel a launch that waits, and never for one that started", async () => {
+    const state = await readAffaireTakeoffLaunchState({} as never, PROJECT);
+    expect((await read({ owner: true })).request?.canCancel).toBe(false);
+    expect(canCancelAsked).toEqual([]);
+    vi.mocked(readAffaireTakeoffLaunchState).mockResolvedValue({ ...state,
+      request: { ...state.request!, state: "blocked", reason: "ITEM_LIST_TO_PREPARE", admittedAt: null, closedAt: null, outcome: null } } as never);
+    expect((await read({ owner: true })).request?.canCancel).toBe(false);
+    canCancel = true;
+    expect((await read({ owner: true })).request?.canCancel).toBe(true);
+    expect(canCancelAsked).toEqual([{ p_request_id: REQUEST, p_actor: VIEWER }, { p_request_id: REQUEST, p_actor: VIEWER }]);
   });
 
   // Follow-up of #684's review: a request a key paid, closed at one of its limits, names none of them in the zone either.

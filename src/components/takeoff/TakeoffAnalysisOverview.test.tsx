@@ -20,6 +20,8 @@ vi.mock("swr", () => ({ default: (key: readonly string[] | null) => ({
 }) }));
 let searchParams = new URLSearchParams();
 vi.mock("next/navigation", () => ({ useSearchParams: () => searchParams }));
+const cancelLaunch = vi.hoisted(() => vi.fn());
+vi.mock("@/app/dashboard/affaires/_actions/takeoff", () => ({ cancelTakeoffLaunchRequestAction: cancelLaunch }));
 
 import { TakeoffAnalysisOverview } from "./TakeoffAnalysisOverview";
 
@@ -201,6 +203,37 @@ describe("TakeoffAnalysisOverview, a reading launched but not started", () => {
     expect(step("Choisir la méthode")).toBe(href("quantities"));
     expect(step("Choisir les postes")).toBe(href("postes"));
     expect(step("Répondre aux points")).toBe(href("questions"));
+  });
+
+  it("offers to cancel the launch to a member who may, after one confirmation, then reads the affaire again", async () => {
+    settings.value = { ...reviewSettings(null), engines: [], preparation };
+    const onChanged = vi.fn();
+    cancelLaunch.mockReset().mockResolvedValue({ ok: true, data: { outcome: "canceled", message: "Lancement annulé." } });
+    const { unmount } = renderWaiting();
+    expect(screen.queryByRole("button", { name: "Annuler ce lancement" })).toBeNull();
+    unmount();
+    settings.value = { ...reviewSettings(null), engines: [], preparation: { ...preparation, canCancel: true } };
+    render(<TakeoffAnalysisOverview projectId={FIXTURE_PROJECT} viewerKey="tenant:member" current={waiting} history={[]}
+      standaloneJobs={[]} canManageTemplate={false} pageControls={null} loading={false} paginatedHistory={false} onChanged={onChanged} />);
+    const reading = screen.getByRole("region", { name: "Lecture du 8 décembre" });
+    fireEvent.click(within(reading).getByRole("button", { name: "Annuler ce lancement" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Annuler ce lancement ?" });
+    expect(cancelLaunch).not.toHaveBeenCalled();
+    fireEvent.click(within(confirm).getByRole("button", { name: "Annuler ce lancement" }));
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+    expect(cancelLaunch).toHaveBeenCalledExactlyOnceWith({ projectId: FIXTURE_PROJECT, requestId: waiting.id });
+  });
+
+  it("says a launch canceled before it started as canceled in the history, never as failed", () => {
+    settings.value = { ...reviewSettings(null), engines: [] };
+    const canceled = fixtureRequest(null, [], { createdAt: "2026-12-08T09:00:00.000Z", state: "superseded",
+      reason: { code: "CANCELED_BY_MEMBER", message: "Lancement annulé par vous avant son démarrage. Le métré se relance depuis ses options." } });
+    render(<TakeoffAnalysisOverview projectId={FIXTURE_PROJECT} viewerKey="tenant:member" current={canceled} history={[older]}
+      standaloneJobs={[]} canManageTemplate={false} pageControls={null} loading={false} paginatedHistory={false} />);
+    const history = screen.getByRole("region", { name: "Historique" });
+    const entries = within(history).getAllByRole("button").map((entry) => entry.textContent);
+    expect(entries[0]).toContain("Annulée");
+    expect(entries[0]).not.toMatch(/Échouée|Remplacée/);
   });
 
   it("has no « Postes » row when the reading reads no list", () => {

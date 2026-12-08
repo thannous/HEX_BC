@@ -121204,6 +121204,10 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "canCancel": {
+                    "description": "Ce membre peut annuler ce lancement (« Annuler ce lancement ») : il peut payer le métré de l’affaire ; absent sinon.",
+                    "type": "boolean"
                   }
                 },
                 "required": [

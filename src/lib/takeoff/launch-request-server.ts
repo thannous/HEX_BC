@@ -16,8 +16,9 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
 import { takeoffModuleDefault } from "@/lib/takeoff/feature-flags";
 import { describeTakeoffLaunchAction, viewerLaunchAction, type TakeoffLaunchAction } from "@/lib/takeoff/operator-state";
+import { readTakeoffCancelers, takeoffCancelerOf } from "@/lib/takeoff/launch-cancel-server";
 import {
-  describeTakeoffLaunchReason, isTakeoffLaunchReason,
+  describeTakeoffLaunchCancel, describeTakeoffLaunchReason, isTakeoffLaunchReason, isTakeoffLaunchRequestSetAside,
   type AnyTakeoffLaunchManifest, type TakeoffLaunchPiece, type TakeoffLaunchReason,
   type TakeoffLaunchRequestState,
 } from "@/lib/takeoff/launch-request";
@@ -227,6 +228,8 @@ export type AffaireTakeoffLaunchView = {
     /** Lot 4: the bounds of a reading against the list of items, when they refused the request. */
     readingBounds: PosteReadingBoundsFacts | null;
     hasPayer: boolean; payerIsViewer: boolean;
+    /** A launch canceled before it started: who canceled it, as this reader names them (« vous », a name); else null. */
+    canceledBy: string | null;
     createdAt: string; admittedAt: string | null; closedAt: string | null;
     outcome: "success" | "failure" | "canceled" | "partial" | null;
     /** The job of its first unit: its grouped unit (lot 2), or its first plan (lot 3, readTakeoffLaunchRequestUnits lists them all). */
@@ -273,7 +276,8 @@ export async function readAffaireTakeoffLaunchState(context: Context, projectId:
   if (requests.error) databaseError(requests.error, "Impossible de lire le métré de l’affaire.");
   if (brief.error) databaseError(brief.error, "Impossible de lire le brief de l’affaire.");
   const rows = (requests.data ?? []) as RequestRow[];
-  const latest = rows.find((row) => row.state !== "superseded") ?? rows[0] ?? null;
+  // An automatic start set aside by a relaunch is never shown; a launch a member canceled is (the affaire's latest gesture).
+  const latest = rows.find((row) => !isTakeoffLaunchRequestSetAside(row.state, row.reason_code)) ?? rows[0] ?? null;
   if (!latest) {
     return { active, confirmedWithoutRequest: brief.data?.status === "confirme", request: null, dossierChangedSinceAnalysis: null };
   }
@@ -289,7 +293,7 @@ export async function readAffaireTakeoffLaunchState(context: Context, projectId:
   const pieces = named.length ? maskTakeoffPieces(named, await readTakeoffVisibleSources({ supabase: context.supabase,
     tenantId: context.tenantId, projectId, ids: named.map((piece) => piece.id) })) : named;
   const handed = known?.shown?.requestId === latest.id ? known.shown : null;
-  const [allowed, jobs, dossierChangedSinceAnalysis] = await Promise.all([
+  const [allowed, jobs, dossierChangedSinceAnalysis, cancelers] = await Promise.all([
     handed ? { data: handed.action, error: null }
       : service.rpc("takeoff_launch_request_action", { p_request_id: latest.id, p_actor: context.userId }),
     // Its first unit by its place in the recorded order (a unit's key is a plan copy's identifier, not the members' order).
@@ -297,7 +301,10 @@ export async function readAffaireTakeoffLaunchState(context: Context, projectId:
       p_request_id: latest.id })
       : Promise.resolve({ data: null, error: null }),
     latest.admitted_at ? readDossierChangeSinceAnalysis(context, projectId, latest.id) : Promise.resolve(null),
+    takeoffCancelerOf(latest) ? readTakeoffCancelers(context, [latest]) : Promise.resolve(null),
   ]);
+  const canceler = takeoffCancelerOf(latest);
+  const canceledBy = canceler ? cancelers?.get(canceler) ?? null : null;
   if (allowed.error) databaseError(allowed.error, "Impossible de lire le métré de l’affaire.");
   if (jobs.error) databaseError(jobs.error, "Impossible de lire l’analyse du métré.");
   const action = viewerLaunchAction(allowed.data, Boolean(viewers(projectId).executionHostId), latest.state, latest.reason_code);
@@ -308,9 +315,9 @@ export async function readAffaireTakeoffLaunchState(context: Context, projectId:
       id: latest.id, origin: latest.origin === "manual" ? "manual" : "automatic", state: latest.state as TakeoffLaunchRequestState,
       mandateRevision: latest.mandate_revision,
       reason, pieces, readingBounds,
-      message: reason ? describeTakeoffLaunchReason(reason, pieces, readingBounds)
+      message: canceler ? describeTakeoffLaunchCancel(canceledBy) : reason ? describeTakeoffLaunchReason(reason, pieces, readingBounds)
         : latest.state === "superseded" ? describeTakeoffLaunchReason("SUPERSEDED") : null,
-      hasPayer: latest.payer_id !== null, payerIsViewer: latest.payer_id === context.userId,
+      hasPayer: latest.payer_id !== null, payerIsViewer: latest.payer_id === context.userId, canceledBy,
       createdAt: latest.created_at, admittedAt: latest.admitted_at, closedAt: latest.closed_at,
       outcome: latest.outcome as NonNullable<AffaireTakeoffLaunchView["request"]>["outcome"],
       jobId: ((jobs.data as { units?: Array<{ job_id?: string }> } | null)?.units?.[0]?.job_id) ?? null,

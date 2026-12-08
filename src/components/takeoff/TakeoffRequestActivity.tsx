@@ -469,7 +469,7 @@ export function TakeoffRequestActivity({ projectId, viewerKey, live, history: re
       emptyAction={!linked && !hasNewer && live.data && history.data && !live.error && !history.error ? overview.emptyAction : null}
       // « Aucune analyse enregistrée. » only when the reads answered so, never after a failed one.
       saysEmpty={live.data !== undefined && (linked !== null || history.data !== undefined)}
-      reviewLeads={overview.reviewLeads && !awaiting} compact={overviewOnly} busy={awaiting} />
+      reviewLeads={overview.reviewLeads && !awaiting} compact={overviewOnly} busy={awaiting} onChanged={onChanged} />
   ) : null;
   // A linked analysis without a request is the list's own (?job=): nothing to say here.
   const linkedRequestId = linked?.view === "request" ? linked.target : null;

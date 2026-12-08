@@ -898,4 +898,23 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     expect(step("Postes à mesurer")).toHaveAttribute("aria-current", "step");
     expect(within(openStep()).getByRole("link", { name: "Ouvrir le dossier" })).toBeVisible();
   });
+
+  // « Annuler ce lancement » is said beside why the launch is held, from every step; never once the launch is offered.
+  it("offers the cancel of a launch that waits beside why it waits, whatever the step", async () => {
+    const notice = "Le métré de l’affaire n’a pas encore démarré : il reprendra vos options à son démarrage.";
+    const cancel = <button type="button">Annuler ce lancement</button>;
+    const user = userEvent.setup();
+    const { rerender } = renderFresh(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} launchDisabled launchNotice={notice}
+      launchWaiting={{ label: "Déjà lancé", itemList: false, reason: null, cancel }} />);
+    await steps();
+    expect(screen.getByText(notice)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Annuler ce lancement" })).toBeVisible();
+    await user.click(step("Vérifier et lancer"));
+    expect(screen.getByRole("button", { name: "Annuler ce lancement" })).toBeVisible();
+    // Canceled, the page launches again: nothing is held, nothing is canceled.
+    rerender(<SWRConfig value={{ provider: () => new Map() }}><TakeoffPreparationPanel {...props} onLaunch={vi.fn()} /></SWRConfig>);
+    await steps();
+    expect(screen.queryByRole("button", { name: "Annuler ce lancement" })).not.toBeInTheDocument();
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+  });
 });

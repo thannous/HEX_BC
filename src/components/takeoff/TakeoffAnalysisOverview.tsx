@@ -32,6 +32,7 @@ import { takeoffDpgfExceptionsHref, takeoffReviewHref } from "@/lib/takeoff/revi
 import { cn } from "@/lib/utils";
 
 import { shownTakeoffReading, takeoffReadings, type StandaloneJob, type TakeoffReading } from "./TakeoffAnalysisOverviewReadings";
+import { TakeoffLaunchCancelControl } from "./TakeoffLaunchCancelControl";
 import { TakeoffPlanReviewChooser } from "./TakeoffPlanReviewChooser";
 import { isTakeoffReadRefusal } from "./useTakeoffRequestActivity";
 
@@ -419,9 +420,9 @@ function readingTitle(analysis: TakeoffReading | undefined) {
   return analysis ? `Lecture du ${readingDate.format(new Date(analysis.createdAt))}` : "Lecture";
 }
 
-function ReadingCard({ projectId, viewerKey, analysis, selection, canManageTemplate, reviewLeads, query, compact, busy }: {
+function ReadingCard({ projectId, viewerKey, analysis, selection, canManageTemplate, reviewLeads, query, compact, busy, onChanged }: {
   projectId: string; viewerKey: string; analysis: TakeoffReading | undefined; selection: string | undefined;
-  canManageTemplate: boolean; reviewLeads: boolean; query: string; compact: boolean; busy: boolean;
+  canManageTemplate: boolean; reviewLeads: boolean; query: string; compact: boolean; busy: boolean; onChanged?: () => void;
 }) {
   const { settings, error, mutate } = useAnalysisSettings(projectId, viewerKey, analysis);
   const pending = !analysis || (!settings && !error);
@@ -442,7 +443,7 @@ function ReadingCard({ projectId, viewerKey, analysis, selection, canManageTempl
         <div key={selection} className="takeoff-card-body" inert={busy}>
           <SelectedReading projectId={projectId} viewerKey={viewerKey} analysis={analysis} canManageTemplate={canManageTemplate}
             query={query} pilotage={compact && Boolean(analysis.planReview)} reviewLeads={reviewLeads && !busy}
-            settings={settings} error={error} reread={() => void mutate()} />
+            settings={settings} error={error} reread={() => void mutate()} onChanged={onChanged} />
         </div>
       ) : <p className="takeoff-overview-note">Chargement de la lecture…</p>}
     </section>
@@ -477,10 +478,13 @@ function preparedFacts(projectId: string, prepared: TakeoffAnalysisPreparation) 
   });
 }
 
-function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, reviewLeads, settings, query, pilotage, error, reread }: {
+function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, reviewLeads, settings, query, pilotage, error, reread,
+  onChanged }: {
   projectId: string; viewerKey: string; analysis: TakeoffReading; canManageTemplate: boolean; reviewLeads: boolean;
   query: string; pilotage: boolean;
   settings: TakeoffAnalysisSettings | undefined; error: unknown; reread: () => void;
+  /** After a gesture on the reading (its launch canceled): the page reads the affaire's takeoff again. */
+  onChanged?: () => void;
 }) {
   const prepared = settings?.preparation;
   const source = settings?.list?.source;
@@ -495,9 +499,11 @@ function SelectedReading({ projectId, viewerKey, analysis, canManageTemplate, re
     <>
       {pilotage ? <PlanReviewNavigation projectId={projectId} viewerKey={viewerKey} analysis={analysis} settings={settings}
         query={query} leads={reviewLeads} /> : prepared ? (
-        // Not started: why it waits, where the reading's progress will be.
+        // Not started: why it waits, where the reading's progress will be, and its cancel for a member who may.
         <div className="takeoff-reading-figure">
           <p className="takeoff-reading-legend" role="status">{prepared.waiting ?? "La lecture n’a pas encore démarré."}</p>
+          {prepared.canCancel && analysis.kind === "request" ? <TakeoffLaunchCancelControl projectId={projectId} requestId={analysis.id}
+            className="justify-self-start" onCanceled={() => { reread(); onChanged?.(); }} /> : null}
         </div>
       ) : <ReviewProgress analysis={analysis} review={settings?.review ?? null} />}
       <DefinitionList className="takeoff-reading-facts" items={prepared ? preparedFacts(projectId, prepared) : [
@@ -561,7 +567,8 @@ function historyName(analysis: TakeoffReading) {
 }
 
 export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history, standaloneJobs,
-  canManageTemplate, pageControls, loading, paginatedHistory, emptyAction, saysEmpty = true, reviewLeads = true, compact = false, busy = false }: {
+  canManageTemplate, pageControls, loading, paginatedHistory, emptyAction, saysEmpty = true, reviewLeads = true, compact = false, busy = false,
+  onChanged }: {
   projectId: string;
   viewerKey: string;
   current: TakeoffRequestActivity | null;
@@ -582,6 +589,8 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
    * controls inert, never the step.
    */
   busy?: boolean;
+  /** After a gesture on the reading shown (its launch canceled): the page reads the affaire's takeoff again. */
+  onChanged?: () => void;
 }) {
   const query = useSearchParams()?.toString() ?? "";
   const selectedKey = new URLSearchParams(query).get(TAKEOFF_ANALYSIS_PARAM);
@@ -612,7 +621,8 @@ export function TakeoffAnalysisOverview({ projectId, viewerKey, current, history
       {/* The reading is the work; the history only picks which reading, so it stays beside it, narrower. */}
       <div className="takeoff-overview-band">
         {selected || loading ? <ReadingCard projectId={projectId} viewerKey={viewerKey} analysis={selected} selection={selection}
-          canManageTemplate={canManageTemplate} reviewLeads={reviewLeads} query={proofQuery.toString()} compact={compact} busy={busy} /> : null}
+          canManageTemplate={canManageTemplate} reviewLeads={reviewLeads} query={proofQuery.toString()} compact={compact} busy={busy}
+          onChanged={onChanged} /> : null}
         <section className="takeoff-overview-card takeoff-overview-history" aria-labelledby="takeoff-overview-history"
           data-pending={loading && analyses.length === 0 ? "" : undefined} aria-busy={(loading && analyses.length === 0) || busy || undefined}>
           <header className="takeoff-overview-card-heading"><h2 id="takeoff-overview-history">Historique</h2></header>

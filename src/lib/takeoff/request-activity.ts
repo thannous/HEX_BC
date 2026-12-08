@@ -1,8 +1,10 @@
 import { TAKEOFF_PLAN_PUBLIC_FAILURE_CODES, TAKEOFF_PUBLIC_FAILURE_CODES } from "@/lib/takeoff/completion-outcome";
 import { readPosteReadingBoundsFacts } from "@/lib/takeoff/poste-reading-bounds-text";
 import {
+  describeTakeoffLaunchCancel,
   describeTakeoffLaunchReason,
   isTakeoffLaunchReason,
+  isTakeoffLaunchRequestCanceled,
   TAKEOFF_GROUPED_UNIT_KEY,
   TAKEOFF_KEY_LIMIT_REACHED_NOTE,
   takeoffRequestStoppedAtKeyLimit,
@@ -308,9 +310,13 @@ export function buildTakeoffRequestActivity(input: {
   dossierChanged?: TakeoffRequestActivity["dossierChanged"];
   /** The member writes the affaire's list of items (public.takeoff_item_list_may_write, the send's own rule); read once. */
   writesItems?: boolean;
+  /** A launch canceled before it started: who canceled it, as this member names them (« vous », a name); else null. */
+  canceledBy?: string | null;
 }): TakeoffRequestActivity {
   const { request, manifest, visible } = input;
-  const reason = isTakeoffLaunchReason(request.reason_code)
+  const reason = isTakeoffLaunchRequestCanceled(request.state, request.reason_code)
+    ? { code: request.reason_code!, message: describeTakeoffLaunchCancel(input.canceledBy) }
+    : isTakeoffLaunchReason(request.reason_code)
     ? { code: request.reason_code,
       message: describeTakeoffLaunchReason(request.reason_code, maskTakeoffPieces(toPieces(request.reason_details), visible),
         readPosteReadingBoundsFacts(isRecord(request.reason_details) ? request.reason_details.reading_bounds : null)) }
