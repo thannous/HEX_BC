@@ -477,11 +477,12 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         const next = await read();
         // A stroke or a zone an earlier command already wrote (its answer lost, then sent again): the page read again
         // carries it.
-        // Of its kind: a length the poste kept from when it was in metres is no surface saved, whatever its points.
+        // Of its kind: a length the poste kept from when it was in metres is no surface saved, whatever its points; and
+        // this member's: another's same outline is a zone measured, shown blocked (handFillTaken).
         const added = command.gestures[0];
         const live = next?.pages.find((entry) => entry.page === command.page.page)?.traces ?? [];
         if ((after.kind === "trace" || after.kind === "fill") && added?.type === "add" && live.some((trace) => trace.itemId === added.item_id
-          && (trace.id === added.id || (trace.kind === added.kind && samePoints(trace.points, added.points))))) {
+          && (trace.id === added.id || (trace.createdBy === next?.viewerId && trace.kind === added.kind && samePoints(trace.points, added.points))))) {
           if (after.kind === "trace") setDraft((current) => (current.page === command.page.page ? { ...current, points: [] } : current));
           else setFill((current) => (current?.page === command.page.page ? null : current));
           if (here()) setNotice({ text: SAY.alreadySaved, tone: "neutral" });
@@ -669,7 +670,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const fillTaken = useMemo(() => (fillHere ? fillTakenOf(fillHere) : null), [fillHere, fillTakenOf]);
   /**
    * That reason said once it changes under the same zone (a surface removed, restored, or read again), never at the tap,
-   * which says it: once a command under way is answered, after what it said (`before`: the announcement when it began).
+   * which says it: once a command under way is answered, after what it said (`before`: the announcement when it began);
+   * after « stale » (a save made under another member's surface), in its notice too.
    */
   const fillSaid = useRef<{ fill: typeof fillHere; taken: typeof fillTaken; before: string | null }>({ fill: null, taken: null, before: null });
   const announced = useRef(announcement);
@@ -689,9 +691,14 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     if (said.taken === fillTaken) return;
     said.taken = fillTaken;
     const sentence = fillTaken ? HAND_FILL_TAKEN_SENTENCES[fillTaken] : SAY.fillFree;
+    if (notice?.text === SAY.stale) {
+      setNotice({ ...notice, text: `${SAY.stale} ${sentence}` });
+      setAnnouncement(`${SAY.stale} ${sentence}`);
+      return;
+    }
     const own = before !== null && announced.current !== before ? announced.current : null;
     setAnnouncement(own ? `${own.replace(/\.$/, "")} · ${sentence}` : sentence);
-  }, [busy, fillHere, fillTaken]);
+  }, [busy, fillHere, fillTaken, notice]);
 
   /**
    * « Enregistrer la zone »: the zone shown, saved as a surface taken from the drawing; its command sent again as it was

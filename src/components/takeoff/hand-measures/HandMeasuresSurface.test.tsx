@@ -24,7 +24,7 @@ import { PLAN_TRACE_SHAPE_REFUSALS } from "@/lib/takeoff/plan-traces/geometry";
 import { HAND_MEASURE_SENTENCES as SAY } from "@/lib/takeoff/plan-traces/hand-measures";
 
 import {
-  ITEM, SIZE, at, double, frame, mount, tap, page, trace, card, openPanel, pointerEvent, surfaceTarget, target as lengthTarget,
+  COLLEAGUE, ITEM, SIZE, at, double, frame, mount, tap, page, trace, card, openPanel, pointerEvent, surfaceTarget, target as lengthTarget,
   setUpHandMeasuresTests,
 } from "./HandMeasures.test-utils";
 
@@ -922,6 +922,39 @@ describe("filling a zone", () => {
     state.answer = apply;
     fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
     await waitFor(() => expect(state.pages[0]!.traces.map((saved) => saved.kind)).toEqual(["length", "surface"]));
+  });
+
+  // Another member (or tab) saves a surface on the same room while the zone is shown: the command, made at the revision
+  // read, comes back « stale » and writes nothing (the database's rule, the double's); read again, the zone is blocked.
+  it.each([
+    ["the same outline", ROOM, SAY.fillTaken, 600, 150],
+    ["the room traced by hand a few points off", [at(505, 105), at(695, 105), at(695, 195), at(505, 195)], SAY.fillInside, 600, 150],
+    ["a cupboard inside the room, the tap beside it", [at(510, 110), at(550, 110), at(550, 150), at(510, 150)], SAY.fillOverlap, 650, 180],
+  ] as const)("shows the zone blocked once another member saved %s before « Enregistrer la zone »", async (_, points, reason, x, y) => {
+    const { state, client } = double({ pages: [page()] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    tap(x, y);
+    expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeEnabled();
+    // Camille's surface reaches the server first.
+    state.pages[0]!.traces.push(trace(9, [...points], { kind: "surface", origin: points === ROOM ? "drawing" : "hand", createdBy: COLLEAGUE }));
+    state.pages[0]!.revision += 1;
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    await waitFor(() => expect(state.reads).toBeGreaterThan(1));
+    await waitFor(() => expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled());
+    expect(state.commands).toHaveLength(1);
+    expect(state.pages[0]!.traces).toHaveLength(1);
+    // The zone still shown, blocked; why said on the card, after the stale sentence in the notice, and announced.
+    expect(zone()).toBeInTheDocument();
+    expect(card()).toHaveTextContent(reason);
+    expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent(`${SAY.stale} ${reason}`);
+    expect(announced()).toHaveTextContent(`${SAY.stale} ${reason}`);
+    expect(announced()).not.toHaveTextContent(SAY.alreadySaved);
+    fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    await act(async () => {});
+    expect(state.commands).toHaveLength(1);
+    expect(state.pages[0]!.traces).toHaveLength(1);
   });
 
   it("says once when a surface removed, then restored, under the zone shown frees it, then blocks it again, after what the command said", async () => {
