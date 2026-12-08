@@ -30,6 +30,9 @@ import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantit
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
 import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
+import { PlanLayersOverlay } from "@/components/takeoff/plan-layers/PlanLayersOverlay";
+import { PlanLayersPanel } from "@/components/takeoff/plan-layers/PlanLayersPanel";
+import { PlanLayersScope, type PlanLayersSheetTarget } from "@/components/takeoff/plan-layers/PlanLayersScope";
 import { handMeasureRetain, handMeasuresOffered } from "@/lib/takeoff/plan-traces/hand-measures";
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
@@ -192,15 +195,15 @@ const identities = { next: 0 };
 /** The identity of a reader: the detail is rebuilt from nothing for another one. */
 /** The detail's panels the screen keeps the open state of: the queue of posts, the post itself, and what frames them
  *  (the review's ouvrages repérés and its frame, the quote's contribution). The tools' own panels are kept by their scopes. */
-const DETAIL_PANELS = ["postes", "poste", "findings", "cadre", "apport"] as const;
+const DETAIL_PANELS = ["postes", "poste", "findings", "calques", "cadre", "apport"] as const;
 // Under 64rem, columns and sheets as before: the list open, what frames the review folded, the rest as the frame folds it.
-const NARROW_PANELS = { postes: true, findings: false, cadre: false } as const;
+const NARROW_PANELS = { postes: true, findings: false, calques: false, cadre: false } as const;
 // From 64rem, windows against the end rail: the post at first, and the quote's contribution where the plan has one (the
 // only place to act on a plan already sent); the others one press away.
-const WINDOW_PANELS = { postes: false, poste: true, findings: false, cadre: false, apport: true } as const;
+const WINDOW_PANELS = { postes: false, poste: true, findings: false, calques: false, cadre: false, apport: true } as const;
 /** The windows' ids in the page, which their rail buttons name. */
 const WINDOW_IDS = { postes: "poste-detail-fenetre-postes", poste: "poste-detail-fenetre-poste", findings: "poste-detail-fenetre-ouvrages",
-  cadre: "poste-detail-fenetre-cadre", apport: "poste-detail-fenetre-apport" } as const;
+  calques: "poste-detail-fenetre-calques", cadre: "poste-detail-fenetre-cadre", apport: "poste-detail-fenetre-apport" } as const;
 
 function readerIdentity(reader: ItemDetailReader) {
   const known = readers.get(reader);
@@ -558,6 +561,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     replaceAddress({ itemId: nextItemId, planKey: analysis?.planKey ?? null, jobId: analysis?.jobId ?? null,
       page: null, source: null, answerId: null, observationId: null, versionId: address.versionId });
   }, [address.versionId, aimAt, analysis, replaceAddress]);
+  const openItemOnSheet = useCallback((nextItemId: string) => {
+    navigation.current += 1;
+    replaceAddress({ itemId: nextItemId, planKey: analysis?.planKey ?? view?.plan.key ?? null, jobId: analysis?.jobId ?? null,
+      page: opening.page, source: null, answerId: null, observationId: null, versionId: address.versionId });
+  }, [address.versionId, analysis, opening.page, replaceAddress, view?.plan.key]);
 
   const move = useCallback(async (step: -1 | 1) => {
     if (analysis && position && position.index + step >= navigationTotal) return;
@@ -787,10 +795,12 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const answerItems = useRef<Record<string, string>>({});
   for (const entry of shownLines) for (const other of entry.readings) if (other.answer) answerItems.current[other.answer.answerId] = entry.itemId;
   if (marksAnswer) answerItems.current[marksAnswer.answerId] = itemId;
+  const [layersRefresh, setLayersRefresh] = useState(0);
   const marksSaved = useCallback((answers: ReadonlyArray<{ answerId: string; itemId: string | null }>) => {
     const items = new Set(answers.flatMap(({ answerId, itemId: named }) => named ?? answerItems.current[answerId] ?? []));
     for (const target of items) rereadItem(target);
     if (sentJob) void refreshRevision();
+    setLayersRefresh((value) => value + 1);
   }, [rereadItem, refreshRevision, sentJob]);
 
   const toolError = load.state === "missing" || gone ? TAKEOFF_TOOL_NOT_FOUND
@@ -971,7 +981,18 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   );
   const marksPanel = blocked ? null
     : <CountMarksPanel key={`reperes:${itemId}`} sent={!!sentJob} confirmationHref={confirmationHref} sheet className={styles.marksPanel} />;
+  const layersSheet = useMemo<PlanLayersSheetTarget | null>(() => (
+    !blocked && !hideItem && view && view.document.kind !== "unavailable" && view.plan.contentSha256
+      ? { planLogicalId: view.plan.key, planContentSha256: view.plan.contentSha256,
+        planFileId: view.plan.planFileId ?? null, page: opening.page }
+      : null
+  ), [blocked, hideItem, opening.page, view]);
   const handPanel = blocked ? null : <HandMeasuresPanel key="mesures" />;
+  const calquesPanel = showItem && layersSheet ? (
+    <WorkspacePanel key="calques" id={WINDOW_IDS.calques} title="Calques du plan" control={panels.control("calques")} bodyClassName={workspaceContent.body}>
+      <PlanLayersPanel onOpenItem={openItemOnSheet} />
+    </WorkspacePanel>
+  ) : null;
   // What frames the review, read whatever the item shown (a not-found one, a refused one), as on its page.
   const cadrePanel = analysis ? (
     <WorkspacePanel key="cadre" id={WINDOW_IDS.cadre} title="Cadre de cette analyse" control={panels.control("cadre")} bodyClassName={workspaceContent.body}>
@@ -1087,6 +1108,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             tableScope.kind === "plan" && tableScope.planKey !== plan.planKey ? tableQueryForPlan(tableQuery, plan.planKey) : undefined)}>
           <HandMeasuresScope projectId={projectId} target={handTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
             showPage={(next) => go({ page: next, observationId: null })}>
+            <PlanLayersScope projectId={projectId} sheet={layersSheet} activeItemId={itemId} panelOpen={panels.open.calques === true}
+              refreshVersion={layersRefresh + version} onRefused={onRefused}>
             <ItemDetailPlanAim aim={aim} itemId={answer ? itemId : null} plan={plan} observations={answer?.observations ?? NO_OBSERVATIONS}
               jobId={answer?.jobId ?? null} planFileId={view?.plan.planFileId ?? null} viewer={String(readerIdentity(reader))} />
             <ItemDetailKeys plan={plan} on={!narrow && !blocked} root={screen} onAction={onKeyAction} />
@@ -1100,11 +1123,14 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             <Workspace canvasLabel="Plan du poste" className="min-h-0 flex-1" sizesKey={analysis ? "revue-metre" : "detail-poste"}
               canvas={<div ref={freeArea} className="absolute inset-0">
                 <ItemDetailPlanFrame plan={plan} className={cn("h-full", hideItem && "hidden")} layer={(frame) => (
-                  <Fragment key={itemId}>
-                    <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
-                    <HandMeasuresLayer frame={frame} />
-                    <IdenticalSymbolsLayer frame={frame} projectId={projectId} />
-                  </Fragment>
+                  <>
+                    <PlanLayersOverlay frame={frame} />
+                    <Fragment key={itemId}>
+                      <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
+                      <HandMeasuresLayer frame={frame} />
+                      <IdenticalSymbolsLayer frame={frame} projectId={projectId} />
+                    </Fragment>
+                  </>
                 )} />
                 {card ? <div key={itemId} className={styles.stateCard}>{card}</div> : null}
                 {/* The notes about the item and its plan, at the top of what the panels leave free: inside the plan's
@@ -1152,15 +1178,16 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   onStep: (step) => void move(step) }}
                 reading={analysis ? [choice.kind === "reading" && choice.current ? choice.reading.location : null, formatItemDetailDate(analysis.at)]
                   .filter(Boolean).join(" · ") : null} />}
-              start={narrow ? <>{postesPanel}{findingsPanel}{marksPanel}{handPanel}{cadrePanel}</> : null}
+              start={narrow ? <>{postesPanel}{findingsPanel}{marksPanel}{handPanel}{calquesPanel}{cadrePanel}</> : null}
               end={laid(narrow ? [postePanel, apportPanel]
-                : [postesPanel, postePanel, findingsPanel, handPanel, marksPanel, cadrePanel, apportPanel])}
+                : [postesPanel, postePanel, findingsPanel, handPanel, marksPanel, calquesPanel, cadrePanel, apportPanel])}
               startRail={<ItemDetailPlanRail plan={plan} surfaceHref={surfaceHref} roomHref={roomHref} shown={showItem} />}
               endRail={mainWindows.length || contextWindows.length || showItem
-                ? <ItemDetailWindowsRail main={mainWindows} tools={showItem} context={contextWindows} /> : null}
+                ? <ItemDetailWindowsRail main={mainWindows} tools={showItem} calques={calquesPanel ? toggles("calques") : null} context={contextWindows} /> : null}
               onNarrowChange={setNarrow}
               bottom={showItem ? <ItemDetailPlanToolbar key={itemId} plan={plan} surfaceHref={surfaceHref} /> : null} />
           </CountSymbolReviewReader>
+            </PlanLayersScope>
           </HandMeasuresScope>
         </CountSymbolSearchScope>
       </CountMarksScope>

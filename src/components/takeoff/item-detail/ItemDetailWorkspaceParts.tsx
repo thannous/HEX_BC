@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ToolbarButton, ToolbarGroup, ToolbarLink } from "@ui-sdk/react/toolbar";
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Hand, Maximize2, Minus, Plus, Shapes, SquareDashed, SquareMinus } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Hand, Layers, Maximize2, Minus, Plus, Shapes, SquareDashed, SquareMinus } from "lucide-react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountMarksToolbarTools, CountMarksWindowButton } from "@/components/takeoff/count-marks/CountMarksTools";
 import { CountSymbolSearchTools, useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { useHandMeasures } from "@/components/takeoff/hand-measures/handMeasuresContext";
 import { HandMeasuresStrokeCard, HandMeasuresToolbarTools, HandMeasuresWindowButton } from "@/components/takeoff/hand-measures/HandMeasuresTools";
+import { usePlanLayers } from "@/components/takeoff/plan-layers/PlanLayersScope";
 import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { Breadcrumbs, type BreadcrumbItem } from "@/components/layout/breadcrumbs";
 import { Button } from "@/components/ui/button";
@@ -385,15 +386,32 @@ export type ItemDetailWindow = {
   badge?: ReactNode; attention?: boolean; dot?: boolean; detail?: string;
 };
 
+function PlanLayersRailWindow({ id, open, onToggle }: { id: string; open: boolean; onToggle: () => void }) {
+  const layers = usePlanLayers();
+  return (
+    <WorkspaceRailWindow
+      controls={id}
+      label="Calques du plan"
+      icon={<Layers />}
+      open={open}
+      onToggle={onToggle}
+      dot={layers?.hasActiveOverlay}
+      detail={layers?.hasActiveOverlay ? "Calques actifs" : undefined}
+    />
+  );
+}
+
 /**
  * The end rail of the detail, from 64rem: one button per window, in the order the windows stack against it. The list and
  * the item first (`main`), then the tools' own windows where the item has them (« Mesures à la main », « Repères du
  * poste »), then what frames the reading (`context`). A window the item shown does not have has no button.
  */
-export function ItemDetailWindowsRail({ main, tools, context }: {
+export function ItemDetailWindowsRail({ main, tools, calques, context }: {
   main: readonly ItemDetailWindow[];
   /** An item is shown on its plan: its tools' windows are offered as its toolbar offered them. */
   tools: boolean;
+  /** The multi-poste layers window control when a plan sheet copy is shown. */
+  calques?: { id: string; open: boolean; onToggle: () => void } | null;
   context: readonly ItemDetailWindow[];
 }) {
   const button = ({ id, onToggle, ...rest }: ItemDetailWindow) => <WorkspaceRailWindow key={id} controls={id} onToggle={onToggle} {...rest} />;
@@ -401,7 +419,10 @@ export function ItemDetailWindowsRail({ main, tools, context }: {
     <WorkspaceRail label="Fenêtres">
       <WorkspaceRailGroup>{main.map(button)}</WorkspaceRailGroup>
       <WorkspaceRailGroup>{tools ? <><HandMeasuresWindowButton /><CountMarksWindowButton /></> : null}</WorkspaceRailGroup>
-      <WorkspaceRailGroup>{context.map(button)}</WorkspaceRailGroup>
+      <WorkspaceRailGroup>
+        {calques ? <PlanLayersRailWindow {...calques} /> : null}
+        {context.map(button)}
+      </WorkspaceRailGroup>
     </WorkspaceRail>
   );
 }
