@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { afterReviewSave, editReviewItem, reviewPatch, sourcePageSaved, type ReviewItem } from "@/lib/takeoff/review-item-edits";
+import { afterReviewSave, editReviewItem, reviewPatch, sourcePageSaved, validateReviewItem, VALIDATION_AFTER_INCLUSION_HELD,
+  type ReviewItem } from "@/lib/takeoff/review-item-edits";
 
 const signed = { id: "weld", designation: "Soudure", unit: "u", quantity: 2, source_page: 1,
   is_verified: true, verified_by: "A", verified_at: "signed-at", is_excluded: false, exclusion_reason: null,
@@ -62,5 +63,102 @@ describe("a saved change of a line's source page (TI-682 lot D: the pages alread
     const restored = editReviewItem(editReviewItem(signed, { source_page: 2 }), { source_page: 1 });
     expect(sourcePageSaved(signed, restored)).toBe(false);
     expect(sourcePageSaved({ ...signed, source_page: 2 }, undefined)).toBe(false);
+  });
+});
+
+// Written before the fix: « Valider cet item » on an excluded line signed it and left it excluded; « Réintégrer » then
+// withdrew the signature with the inclusion (a content edit), so the line came back included and never validated. One
+// request cannot carry both on a line the rules read (the inclusion leaves its rules stale and V is refused).
+describe("a line validated while it is excluded", () => {
+  const excluded = { ...signed, is_verified: false, verified_by: null, verified_at: null, is_excluded: true,
+    exclusion_reason: "Comptage à vérifier sur le plan.", rule_results: [], rules_stale: false } as ReviewItem;
+  const included = { ...excluded, is_excluded: false, exclusion_reason: null };
+
+  it("is included by the validation, which is shown at once", () => {
+    expect(validateReviewItem(excluded)).toMatchObject({ is_excluded: false, exclusion_reason: null, is_verified: true, _dirty: true });
+  });
+
+  it("sends the inclusion alone, then the validation once the inclusion is saved", () => {
+    const validated = validateReviewItem(excluded);
+    expect(reviewPatch(validated)).toEqual({ is_excluded: false, exclusion_reason: null });
+    const result = afterReviewSave(included, validated, { ...validated, _saving: true });
+    expect(result).toMatchObject({ is_excluded: false, is_verified: true, _dirty: true, _saving: false });
+    expect(reviewPatch(result)).toEqual({ is_verified: true });
+    const signedNow = { ...included, is_verified: true, verified_by: "A", verified_at: "signed-at" };
+    expect(afterReviewSave(signedNow, result, { ...result, _saving: true })).toMatchObject({ is_verified: true, _dirty: false });
+  });
+
+  const dnMissing = { rule: "dn_network", status: "fail", code: "DN_NETWORK_DN_MISSING", reason: "DN manquant",
+    acceptable: true, version: 1 };
+  const overlap = { rule: "zone_overlap", status: "fail", code: "ZONE_OVERLAP_DUPLICATE", reason: "Zone déjà comptée",
+    acceptable: true, version: 1, details: { partners: ["other"], partner_count: 1 } };
+  const area = (key: string, status = "pass") => ({ rule: "area_printed", status, code: "AREA_PRINTED", reason: "Surface",
+    acceptable: true, version: 4, details: { quantity_context_key: key } });
+
+  it("stays to validate, and says so, when the saved inclusion leaves its rules stale or shows a failure the member had not seen", () => {
+    const validated = validateReviewItem(excluded);
+    for (const saved of [{ ...included, rules_stale: true }, { ...included, rule_results: [dnMissing] },
+      { ...included, rule_results: [overlap] }]) {
+      const result = afterReviewSave(saved as ReviewItem, validated, { ...validated, _saving: true });
+      expect(result).toMatchObject({ is_excluded: false, is_verified: false, _dirty: false, _error: VALIDATION_AFTER_INCLUSION_HELD });
+      expect(reviewPatch(result)).toEqual({});
+      // The next « Valider cet item » clears the notice and sends the validation alone.
+      expect(validateReviewItem(result)).toMatchObject({ is_verified: true, _dirty: true, _error: null });
+    }
+  });
+
+  // An included surface reads another quantity context than an excluded one (areaQuantityGroupKey): the key of
+  // area_printed always changes with the inclusion, and withheld every validation of a surface line.
+  it("is validated when only the context of a rule that passes changed with the inclusion", () => {
+    const surface = { ...excluded, unit: "m2", rule_results: [area("excluded")] } as ReviewItem;
+    const validated = validateReviewItem(surface);
+    const saved = { ...surface, is_excluded: false, exclusion_reason: null, rule_results: [area("line")] } as ReviewItem;
+    expect(reviewPatch(afterReviewSave(saved, validated, { ...validated, _saving: true }))).toEqual({ is_verified: true });
+    const failing = { ...saved, rule_results: [{ ...area("line", "fail"), acceptable: false }] } as ReviewItem;
+    expect(afterReviewSave(failing, validated, { ...validated, _saving: true }))
+      .toMatchObject({ is_verified: false, _error: VALIDATION_AFTER_INCLUSION_HELD });
+  });
+
+  it("stays excluded when its validation would be refused: the validation is sent as it is", () => {
+    for (const refused of [{ ...excluded, rules_stale: true },
+      { ...excluded, rule_results: [{ ...dnMissing, acceptable: false }] }]) {
+      const validated = validateReviewItem(refused as ReviewItem);
+      expect(validated.is_excluded).toBe(true);
+      expect(reviewPatch(validated)).toEqual({ is_verified: true });
+    }
+  });
+
+  it("is included and not validated when its content is edited while the inclusion is saved", () => {
+    const validated = validateReviewItem(excluded);
+    const edited = editReviewItem({ ...validated, _saving: true }, { quantity: 3 });
+    const result = afterReviewSave(included, validated, edited);
+    expect(result).toMatchObject({ is_verified: false, _error: null });
+    expect(reviewPatch(result)).toEqual({ quantity: 3 });
+  });
+
+  it("is included and not validated when the validation is withdrawn while the inclusion is saved", () => {
+    const validated = validateReviewItem(excluded);
+    const withdrawn = editReviewItem({ ...validated, _saving: true }, { is_verified: false });
+    const result = afterReviewSave(included, validated, withdrawn);
+    expect(result).toMatchObject({ is_excluded: false, is_verified: false, _dirty: false, _error: null });
+  });
+
+  it("is sent the same way when the line is included, then validated before the inclusion is saved", () => {
+    const reintegrated = editReviewItem(excluded, { is_excluded: false, exclusion_reason: null });
+    const validated = validateReviewItem(reintegrated);
+    expect(reviewPatch(validated)).toEqual({ is_excluded: false, exclusion_reason: null });
+    expect(reviewPatch(afterReviewSave(included, validated, { ...validated, _saving: true }))).toEqual({ is_verified: true });
+  });
+
+  it("is not validated when it is excluded again while the inclusion is saved", () => {
+    const validated = validateReviewItem(excluded);
+    const excludedAgain = editReviewItem({ ...validated, _saving: true }, { is_excluded: true, exclusion_reason: "Hors lot" });
+    const result = afterReviewSave(included, validated, excludedAgain);
+    expect(result.is_verified).toBe(false);
+    expect(reviewPatch(result)).toEqual({ is_excluded: true, exclusion_reason: "Hors lot" });
+  });
+
+  it("validates an included line as before, in one request", () => {
+    expect(reviewPatch(validateReviewItem(included))).toEqual({ is_verified: true });
   });
 });

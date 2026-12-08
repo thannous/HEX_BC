@@ -1,4 +1,5 @@
 import { ruleFailuresReopen } from "@/lib/takeoff/rules/failure-keys";
+import { verificationError } from "@/lib/takeoff/rules/verification";
 import type { TakeoffItemPatchField, TakeoffJobItem } from "@/lib/takeoff/types";
 
 export type ReviewItem = TakeoffJobItem & {
@@ -20,10 +21,39 @@ function difference(before: TakeoffJobItem, after: TakeoffJobItem): TakeoffItemP
   return fields;
 }
 
+/**
+ * A line validated while it was excluded is included first, in a request of its own: on a line the rules read, the
+ * inclusion leaves them stale and the same request's V is refused (TAKEOFF_RULES_STALE). The V follows the saved
+ * inclusion (afterReviewSave).
+ */
+function verifiesAfterInclusion(item: ReviewItem): boolean {
+  return item._verification?.value === true && (item._original ?? item).is_excluded && !item.is_excluded;
+}
+
+/** Shown on a line its validation included, when the rules read after the inclusion leave the validation to give again. */
+export const VALIDATION_AFTER_INCLUSION_HELD =
+  "Ligne réintégrée, validation non enregistrée : ses contrôles ont changé avec l’inclusion. Relisez la ligne, puis validez-la.";
+
+/** A plain V the server would take as the line stands: rules read, no failure that refuses it or asks for a reason. */
+function acceptsPlainVerification(item: TakeoffJobItem): boolean {
+  return verificationError(item.rule_results, item.rules_stale, undefined, item.quantity) === null;
+}
+
+/**
+ * The validation given with an inclusion is sent once the inclusion is saved as the member saw it, when the rules read
+ * with the line included accept it and show no failure the member had not seen. The rules of an included line read
+ * another context than those of an excluded one (area_printed): that alone withholds nothing when no rule fails.
+ */
+function replaysAfterInclusion(saved: TakeoffJobItem, submitted: ReviewItem): boolean {
+  return !Object.keys(difference(submitted, saved)).length && acceptsPlainVerification(saved)
+    && (!saved.rule_results?.some((result) => result.status === "fail")
+      || !ruleFailuresReopen(submitted.rule_results, saved.rule_results));
+}
+
 export function reviewPatch(item: ReviewItem): TakeoffItemPatchField {
   const fields = difference(item._original ?? item, item);
   if (fields.is_excluded === true) fields.exclusion_reason = item.exclusion_reason;
-  if (item._verification !== undefined) fields.is_verified = item._verification.value;
+  if (item._verification !== undefined && !verifiesAfterInclusion(item)) fields.is_verified = item._verification.value;
   return fields;
 }
 
@@ -46,6 +76,13 @@ export function editReviewItem(item: ReviewItem, changes: Partial<Pick<TakeoffJo
     _verification: verification, _dirty: dirty, _error: null };
 }
 
+/** A validation includes an excluded line: nothing counts the validation of a line left excluded. */
+export function validateReviewItem(item: ReviewItem): ReviewItem {
+  // A validation the server would refuse leaves the line excluded: it is sent as it is, and answered with its reason.
+  return editReviewItem(item, item.is_excluded && acceptsPlainVerification(item)
+    ? { is_excluded: false, exclusion_reason: null, is_verified: true } : { is_verified: true });
+}
+
 /**
  * TI-682 lot D: the save of this line changed its stored source page (the page the warning « Pages déjà au devis »
  * compares). Read against the stored value the edit started from, not the edit: a refused or unchanged save is not one.
@@ -59,7 +96,12 @@ export function afterReviewSave(saved: TakeoffJobItem, submitted: ReviewItem | u
   const clean = { ...saved, _dirty: false, _saving: false, _error: null };
   if (!submitted) return clean;
   const later = difference(submitted, current);
-  if (current._verification && current._verification !== submitted._verification) {
+  // The validation given with the inclusion still stands: not withdrawn, and no content edited since.
+  const deferred = verifiesAfterInclusion(submitted) && current._verification?.value === true && !Object.keys(later).length;
+  if (deferred) {
+    if (!replaysAfterInclusion(saved, submitted)) return { ...clean, _error: VALIDATION_AFTER_INCLUSION_HELD };
+    later.is_verified = true;
+  } else if (current._verification && current._verification !== submitted._verification) {
     // The user can withdraw a verification at any time. A positive decision only covers
     // the content and failures they saw, not an unseen cherry-pick or a newly blocked partner.
     if (!current._verification.value || (!saved.rules_stale && !Object.keys(difference(submitted, saved)).length
