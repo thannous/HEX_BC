@@ -1,4 +1,4 @@
--- Hand measures on a plan, storage (20261207230518_takeoff_plan_traces.sql): the tracés laid by hand on a page of a plan for a poste.
+-- Hand measures on a plan, storage (20261208032108_takeoff_plan_traces.sql): the tracés laid by hand on a page of a plan for a poste.
 -- 1. Who may read and write: the readers of the affaire read the tracés; an operator of the affaire (its admin, or the
 --    engineer who owns it; never on an archived affaire) writes through the one command; nobody writes a table directly.
 -- 2. The command's refusals, each with its code and nothing written: malformed points and commands, a copy no reading of

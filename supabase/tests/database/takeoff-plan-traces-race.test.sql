@@ -1,4 +1,4 @@
--- Hand measures on a plan, storage (20261207230518_takeoff_plan_traces.sql): the tracés across sessions.
+-- Hand measures on a plan, storage (20261208032108_takeoff_plan_traces.sql): the tracés across sessions.
 -- 1. The same intention key on two pages at once (a key reused for another content): the second command waits at the
 --    key for the first, then is refused (TAKEOFF_TRACES_INTENT_CONFLICT); nothing of it is written.
 -- 2. Two adds of one identity on two pages at once: the second waits at the tracé's key, then is refused
