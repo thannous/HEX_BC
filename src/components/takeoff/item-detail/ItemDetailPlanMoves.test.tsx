@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { Profiler, type ReactNode } from "react";
+import { Profiler, useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Reported by members (2026-12-08): moving or zooming the plan of a poste ended in « Maximum update depth exceeded », the
@@ -14,13 +14,13 @@ const { getDocument } = vi.hoisted(() => ({ getDocument: vi.fn() }));
 vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
 import { CountMarksLayer } from "@/components/takeoff/count-marks/CountMarksLayer";
-import { CountMarksScope } from "@/components/takeoff/count-marks/CountMarksScope";
+import { CountMarksScope, useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import { answer, double as marksDouble, mark, PROJECT, view } from "@/components/takeoff/count-marks/CountMarks.test-utils";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresScope } from "@/components/takeoff/hand-measures/HandMeasuresScope";
 import { double as tracesDouble, page as tracesPage, target, trace } from "@/components/takeoff/hand-measures/HandMeasures.test-utils";
 import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
-import { ItemDetailPlanFrame, useItemDetailPlan, type ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { ItemDetailPlanFrame, useItemDetailPlan, type ItemDetailPageFrame, type ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { PlanLayersOverlay } from "@/components/takeoff/plan-layers/PlanLayersOverlay";
 import { PlanLayersScope } from "@/components/takeoff/plan-layers/PlanLayersScope";
 
@@ -32,6 +32,19 @@ const ready = { state: "ready", view: {
 
 // Four hundred marks spread over the page, and a poste's tracé: what the layers draw at every step.
 const MARKS = Array.from({ length: 400 }, (_, n) => mark(n + 1, { x: ((n * 37) % 100) / 100 + 0.004, y: ((n * 53) % 100) / 100 + 0.004 }));
+
+/** The frame the layers were last given, and the labels the marks' scope last handed its readers. */
+let given: ItemDetailPageFrame | null = null;
+let labels: Record<string, string> | undefined;
+function KeepFrame({ frame }: { frame: ItemDetailPageFrame }) {
+  useEffect(() => { given = frame; });
+  return null;
+}
+function KeepLabels() {
+  const kept = useCountMarks()?.itemLabels;
+  useEffect(() => { labels = kept; });
+  return null;
+}
 
 /** The detail as it holds the plan: the view's hook above the scopes, the layers over the page. */
 function Detail({ children }: { children?: ReactNode }) {
@@ -47,8 +60,10 @@ function Detail({ children }: { children?: ReactNode }) {
               <CountMarksLayer frame={frame} />
               <HandMeasuresLayer frame={frame} />
               <IdenticalSymbolsLayer frame={frame} projectId={PROJECT} />
+              <KeepFrame frame={frame} />
             </>
           )} />
+          <KeepLabels />
           {children}
         </PlanLayersScope>
       </HandMeasuresScope>
@@ -93,8 +108,11 @@ async function mount() {
 
 const sheetTransform = () => screen.getByRole("img", { name: "Plan fictif R+1, page 7" }).parentElement!.style.transform;
 const sheetWidth = () => Number.parseFloat(screen.getByRole("img", { name: "Plan fictif R+1, page 7" }).style.width);
+const sheetHeight = () => Number.parseFloat(screen.getByRole("img", { name: "Plan fictif R+1, page 7" }).style.height);
 
 beforeEach(() => {
+  given = null;
+  labels = undefined;
   frame = 0;
   commits.length = 0;
   frames.length = 0;
@@ -185,5 +203,35 @@ describe("the plan moved by bursts of events", () => {
     expect(perFrame[0]).toBeLessThanOrEqual(3);
     expect(Math.max(...perFrame.slice(1))).toBe(1);
     expect(sheetWidth() / width).toBeCloseTo(1.15 ** 24, 1);
+  });
+
+  it("centres a point at the zoom given last, when a step of the wheel still waits for its frame", async () => {
+    const plan = await mount();
+    // Two notches in one frame: the first is drawn at once, the second waits.
+    await act(async () => { fireEvent.wheel(plan, { ctrlKey: true, deltaY: -10, clientX: 500, clientY: 300 }); });
+    await act(async () => { fireEvent.wheel(plan, { ctrlKey: true, deltaY: -10, clientX: 500, clientY: 300 }); });
+    // A key that nudges a pointer, a tracé chosen in the list: the point is brought to the middle of what the panels leave.
+    await act(async () => { given!.centre({ x: 0.25, y: 0.75 }); });
+    await nextFrame();
+    await settle();
+    const [, x, y] = /translate\(([^,]+)px, ([^)]+)px\)/.exec(sheetTransform())!.map(Number);
+    // The frame is 1000 by 700 and the panels take 100 and 200 at the sides, 40 and 60 above and below: its middle.
+    expect(x! + 0.25 * sheetWidth()).toBeCloseTo(450, 0);
+    expect(y! + 0.75 * sheetHeight()).toBeCloseTo(340, 0);
+  });
+
+  it("hands the marks the same labels while their content is the same, whatever the screen builds at each step", async () => {
+    const plan = await mount();
+    const mouse = { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0 };
+    const before = labels;
+    expect(before).toBeDefined();
+    fireEvent.pointerDown(plan, { ...mouse, clientX: 500, clientY: 300 });
+    for (let step = 0; step < 5; step += 1) {
+      await act(async () => { fireEvent.pointerMove(plan, { ...mouse, clientX: 520 + step * 10, clientY: 300 }); });
+      await nextFrame();
+    }
+    fireEvent.pointerUp(plan, { ...mouse, clientX: 560, clientY: 300 });
+    // The detail gave a new object at each of these steps (`itemLabels={{}}`): the marks drawn are not made again for it.
+    expect(labels).toBe(before);
   });
 });

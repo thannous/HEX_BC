@@ -452,13 +452,19 @@ export function useItemDetailPlan({ resolution, page, pagesOfInterest, onPage, o
     // view's own basis kept to place the page.
     const target = insets !== undefined ? { x: latestBasis.current.x, y: latestBasis.current.y }
       : { x: frameSize.width / 2, y: frameSize.height / 2 };
-    const offset = { x: target.x - point.x * pageSize.width * scale - centreX, y: target.y - point.y * pageSize.height * scale - centreY };
     updateView((value) => {
       const here = value.key === viewKey && value.frame === frameElement;
-      return { key: viewKey, frame: frameElement, view: keepBasis({ zoom: here ? value.view.zoom : reviewZoom, offset,
-        basis: here ? value.view.basis : undefined }) };
+      // At the zoom given last, which a step of a gesture still waiting for its frame may have changed since the page was
+      // drawn: the page is placed for that zoom, as `bring` places it, never for the scale on screen.
+      const view = keepBasis({ zoom: here ? value.view.zoom : reviewZoom, offset: FITTED.offset, basis: here ? value.view.basis : undefined });
+      const at = view.basis ?? latestBasis.current;
+      const given = at.fit * view.zoom;
+      const shift = contained ? { x: at.x - (pageSize.width * given) / 2, y: at.y - (pageSize.height * given) / 2 } : { x: 0, y: 0 };
+      return { key: viewKey, frame: frameElement, view: { ...view, offset: {
+        x: target.x - point.x * pageSize.width * given - shift.x, y: target.y - point.y * pageSize.height * given - shift.y,
+      } } };
     });
-  }, [centreX, centreY, frameElement, frameSize, insets, keepBasis, pageSize, reviewZoom, scale, updateView, viewKey]);
+  }, [contained, frameElement, frameSize, insets, keepBasis, pageSize, reviewZoom, scale, updateView, viewKey]);
   // A programmatic move animates from where the page was (planMotion.ts); what it brought is outlined for a moment.
   const motion = useRef<PlanPlacement | null>(null);
   const [outlined, setOutlined] = useState<{ key: string; box: PlanBox; serial: number } | null>(null);
