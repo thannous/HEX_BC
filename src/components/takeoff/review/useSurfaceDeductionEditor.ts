@@ -131,6 +131,16 @@ export function useSurfaceDeductionEditor(jobId: string, target: { item_id: stri
     proposeFromTool: (point: SurfacePoint, reason: string, signal: AbortSignal) => state.draft
       ? Promise.resolve({ erreur: "Terminez la zone déjà en cours dans le lecteur." })
       : propose(point, { id: crypto.randomUUID(), mode: "find", outline: [], reason }, signal),
+    /**
+     * Opens the integrated assistant's proposal as an editable draft on its surface, measured against the deductions'
+     * current revision; false (nothing opened) while another draft, a request or a stale revision holds the surface.
+     */
+    applyAssistantProposal: (proposal: { itemId: string; pageId: string; reason: string; outline: SurfacePoint[]; revision: number }) => {
+      if (!target || target.item_id !== proposal.itemId || target.page_id !== proposal.pageId || state.draft || state.pending
+        || state.stale || inFlight.current !== null || (report?.revision ?? 0) !== proposal.revision) return false;
+      update(() => ({ ...EMPTY, draft: { id: crypto.randomUUID(), mode: "edit", outline: proposal.outline, reason: proposal.reason } }));
+      return true;
+    },
     clear,
     trace: () => updateDraft((draft) => ({ ...draft, mode: "trace", outline: [] })),
     closeOutline: () => updateDraft((draft) => ({ ...draft, mode: "edit" })),

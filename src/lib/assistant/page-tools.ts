@@ -36,12 +36,20 @@ import {
 import {
   roomOutlineProposeTool, roomOutlineSheetReadTool, type RoomOutlineSheetRequest,
 } from "./room-outline-contract";
+import {
+  surfaceDeductionProposeTool, surfaceDeductionReadTool, type SurfaceDeductionSurfaceRequest,
+} from "./surface-deduction-contract";
+import {
+  COUNT_SYMBOL_EXAMPLE_MAX_SIDE, countSymbolProposeTool, countSymbolSheetReadTool, type CountSymbolSheetRequest,
+} from "./count-symbol-contract";
 import { assertTakeoffEnabled, isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 import {
   itemTemplateChoiceForAgent, listItemTemplatesForAgent, ownsPersonalItemTemplate, readItemTemplateForAgent,
 } from "@/lib/takeoff/item-template-agent-server";
 import { previewItemListTemplate } from "@/lib/takeoff/item-list-template-application-server";
 import { readRoomOutlineSheetForContext, runRoomOutlineCommand } from "@/lib/takeoff/room-outline-server";
+import { changeSurfaceDeductions, readSurfaceDeductionForAssistant } from "@/lib/takeoff/surface-deduction-server";
+import { readCountAnswerForAssistant } from "@/lib/takeoff/count-marks-server";
 
 type Owner = Pick<AuthenticatedTenantContext, "userId" | "tenantId">;
 export type AssistantPageMember = Owner & Pick<AuthenticatedTenantContext, "tenantRole"> & { supabase: SupabaseClient<Database> };
@@ -87,6 +95,10 @@ export function resolveAssistantPageScope(
   takeoffItemId?: string | null;
   /** The retained editable vector sheet shown on the takeoff/review page. */
   roomOutlineSheet?: RoomOutlineSheetRequest;
+  /** The measured surface selected on a retained sheet of the takeoff/review page. */
+  deductionSurface?: SurfaceDeductionSurfaceRequest;
+  /** The counting sheet the takeoff page's item detail shows. */
+  countSymbolSheet?: CountSymbolSheetRequest;
   templates?: AssistantTemplatesScope;
 } {
   const page = request.page ?? assistantPageForContext(context);
@@ -98,6 +110,11 @@ export function resolveAssistantPageScope(
   const roomOutlineSheet = onVectorScreen && request.roomOutlineSheet
     && (!context.screen.jobId || request.roomOutlineSheet.jobId === context.screen.jobId)
     ? request.roomOutlineSheet : undefined;
+  const deductionSurface = onVectorScreen && request.deductionSurface
+    && (!context.screen.jobId || request.deductionSurface.jobId === context.screen.jobId)
+    ? request.deductionSurface : undefined;
+  // A counting sheet belongs to the affaire, whichever analysis read it: the server checks its reading against the affaire.
+  const countSymbolSheet = onVectorScreen && request.countSymbolSheet ? request.countSymbolSheet : undefined;
   const { versionId, materialProjectId } = assistantWorkflowScope(context, page);
   const legacyLineId = context.kind === "project" ? context.screen.lineId : undefined;
   const material = request.materialDraftOnPage && canWriteTechnicians(member) ? materialProjectId : undefined;
@@ -112,6 +129,8 @@ export function resolveAssistantPageScope(
     ...(material && request.materialDraft ? { materialDraft: request.materialDraft } : {}),
     ...(takeoffProjectId ? { takeoffProjectId, takeoffItemId: request.takeoffItemId ?? null } : {}),
     ...(roomOutlineSheet ? { roomOutlineSheet } : {}),
+    ...(deductionSurface ? { deductionSurface } : {}),
+    ...(countSymbolSheet ? { countSymbolSheet } : {}),
     // The templates page lists and reads, and prepares items in the editor it says it shows; the affaire's takeoff page
     // lists, reads and opens the preview of an application in « Postes à mesurer ».
     ...(context.kind === "templates" ? { templates: request.itemTemplateEditor ? { editor: request.itemTemplateEditor } : {} }
@@ -157,23 +176,61 @@ export async function resolveAssistantRoomOutline(
 }
 
 /**
+ * The selected surface's deduction proposal tools for this member: verified on the server against tenant, project,
+ * rights, scale and revision.
+ */
+export async function resolveAssistantSurfaceDeduction(
+  member: AssistantPageMember, projectId: string | undefined, surface: SurfaceDeductionSurfaceRequest | undefined,
+) {
+  if (!projectId || !surface) return undefined;
+  if (!(await isTakeoffEnabled(member.tenantId, { supabase: member.supabase }).catch(() => false))) return undefined;
+  const readable = await runForMember(member, () =>
+    readSurfaceDeductionForAssistant(surface.jobId, { item_id: surface.itemId, page_id: surface.pageId }, projectId),
+  ).catch(() => null);
+  return readable ? {
+    projectId, jobId: surface.jobId, pageId: surface.pageId, itemId: surface.itemId, hasDraft: surface.hasDraft === true,
+  } : undefined;
+}
+
+/**
+ * The counting sheet's example tools for this member: its reading checked on the server to be the item's, in the
+ * affaire, on a page its count covers, and still correctable by this member.
+ */
+export async function resolveAssistantCountSymbol(
+  member: AssistantPageMember, projectId: string | undefined, sheet: CountSymbolSheetRequest | undefined,
+) {
+  if (!projectId || !sheet) return undefined;
+  if (!(await isTakeoffEnabled(member.tenantId, { supabase: member.supabase }).catch(() => false))) return undefined;
+  const answer = await runForMember(member, () => readCountAnswerForAssistant(projectId, sheet.answerId)).catch(() => null);
+  return answer && answer.editable && answer.itemId === sheet.itemId.toLowerCase() && answer.pages.includes(sheet.page) ? {
+    projectId, itemId: sheet.itemId.toLowerCase(), answerId: sheet.answerId.toLowerCase(), page: sheet.page, example: sheet.example ?? null,
+  } : undefined;
+}
+
+/**
  * The page tools of one question, on every channel: the takeoff, templates, room outline and pricing rights the page scope opens are
  * read together (each falls back to no tool on a refused read), then `buildAssistantPageTools` builds the tools on them.
  */
 export async function prepareAssistantPageTools(
   scope: {
     guidePage?: AssistantPage; takeoffProjectId?: string; takeoffItemId?: string | null;
-    roomOutlineSheet?: RoomOutlineSheetRequest; templates?: AssistantTemplatesScope; selection?: AssistantPageSelection;
+    roomOutlineSheet?: RoomOutlineSheetRequest; deductionSurface?: SurfaceDeductionSurfaceRequest; countSymbolSheet?: CountSymbolSheetRequest;
+    templates?: AssistantTemplatesScope; selection?: AssistantPageSelection;
   },
-  options: Omit<Parameters<typeof buildAssistantPageTools>[0], "selection" | "takeoff" | "roomOutline" | "templates" | "pricing" | "guidePage">,
+  options: Omit<Parameters<typeof buildAssistantPageTools>[0],
+    "selection" | "takeoff" | "roomOutline" | "surfaceDeduction" | "countSymbol" | "templates" | "pricing" | "guidePage">,
 ) {
-  const [takeoff, roomOutline, templates, pricing] = await Promise.all([
+  const [takeoff, roomOutline, surfaceDeduction, countSymbol, templates, pricing] = await Promise.all([
     resolveAssistantTakeoff(options.member, scope.takeoffProjectId, scope.takeoffItemId ?? null),
     resolveAssistantRoomOutline(options.member, options.projectId, scope.roomOutlineSheet),
+    resolveAssistantSurfaceDeduction(options.member, options.projectId, scope.deductionSurface),
+    resolveAssistantCountSymbol(options.member, options.projectId, scope.countSymbolSheet),
     resolveAssistantTemplates(options.member, scope.templates),
     resolveAssistantPricing(options.member, scope.selection, options.projectId),
   ]);
-  return buildAssistantPageTools({ ...options, guidePage: scope.guidePage, selection: scope.selection, takeoff, roomOutline, templates, pricing });
+  return buildAssistantPageTools({
+    ...options, guidePage: scope.guidePage, selection: scope.selection, takeoff, roomOutline, surfaceDeduction, countSymbol, templates, pricing,
+  });
 }
 
 /**
@@ -214,6 +271,12 @@ export function buildAssistantPageTools(options: {
   takeoff?: { projectId: string; canDecide: boolean; itemId: string | null };
   /** The retained editable vector sheet shown on screen (`resolveAssistantRoomOutline`), to propose room outlines. */
   roomOutline?: { projectId: string; jobId: string; pageId: string; hasDraft: boolean };
+  /** The measured surface selected on screen (`resolveAssistantSurfaceDeduction`), to propose a deduction draft. */
+  surfaceDeduction?: { projectId: string; jobId: string; pageId: string; itemId: string; hasDraft: boolean };
+  /** The counting sheet shown (`resolveAssistantCountSymbol`), to frame an example symbol in draft. */
+  countSymbol?: {
+    projectId: string; itemId: string; answerId: string; page: number; example: CountSymbolSheetRequest["example"] | null;
+  };
   /** The item templates' tools of the page (`resolveAssistantTemplates`); a preview only on the conversation's affaire. */
   templates?: AssistantTemplatesScope;
   /** The open estimate's pricing round (`resolveAssistantPricing`), on the conversation's affaire. */
@@ -625,6 +688,143 @@ export function buildAssistantPageTools(options: {
       "Contours de pièces sur la feuille affichée : appelle d’abord lire_feuille_pieces pour connaître la feuille, ses dimensions en mètres, son échelle et les pièces déjà mesurées. "
       + "proposer_contour_piece place un seul brouillon de contour de pièce par demande sur le plan (à partir d’un point_m [x, y] en mètres ou d’un polygone fermé contour_m en mètres). "
       + "Signale toujours la surface proposée et tout chevauchement éventuel avec une pièce existante. Ne dis jamais que la pièce est enregistrée : le chiffreur la vérifie et clique lui-même sur « Valider la pièce ».",
+    );
+  }
+  if (options.surfaceDeduction && options.surfaceDeduction.projectId === projectId) {
+    const surface = options.surfaceDeduction;
+    const target = { item_id: surface.itemId, page_id: surface.pageId };
+    let proposed = false;
+    tools.push({
+      ...surfaceDeductionReadTool,
+      activity: "Lecture de la surface mesurée",
+      run: (args) => runForMember(member, async () => {
+        surfaceDeductionReadTool.input.parse(args);
+        const info = await readSurfaceDeductionForAssistant(surface.jobId, target, surface.projectId);
+        return bound({ ...info, brouillon_en_cours: surface.hasDraft || proposed });
+      }),
+    }, {
+      ...surfaceDeductionProposeTool,
+      activity: "Proposition d’une zone à déduire",
+      run: (args, signal) => runForMember(member, async () => {
+        const input = surfaceDeductionProposeTool.input.parse(args);
+        if (surface.hasDraft) {
+          throw new AssistantToolError("Une zone à déduire est déjà en cours sur le plan : terminez-la ou annulez-la avant une nouvelle proposition.");
+        }
+        if (proposed) {
+          return { message: "Une proposition de zone à déduire est déjà ouverte à l’écran pour cette demande : invitez l’utilisateur à la vérifier et à la valider d’abord." };
+        }
+        if (input.surface.toLowerCase() !== surface.itemId.toLowerCase() || input.feuille.toLowerCase() !== surface.pageId.toLowerCase()) {
+          throw new AssistantToolError("La surface ou la feuille demandée ne correspond pas à la surface affichée. Relisez d’abord la surface avec lire_surface_metre.");
+        }
+        const answer = await changeSurfaceDeductions(surface.jobId, { action: "propose", ...target, point: input.point_m }, surface.projectId);
+        signal.throwIfAborted();
+        if (answer.action !== "propose" || !answer.outline) {
+          return { erreur: "Aucun contour fermé ici. Choisissez un autre point dans la zone à déduire." };
+        }
+        proposed = true;
+        publish({
+          type: "workflow",
+          id: crypto.randomUUID(),
+          workflow: {
+            kind: "surface_deduction_proposal",
+            jobId: surface.jobId,
+            pageId: surface.pageId,
+            itemId: surface.itemId,
+            reason: input.motif,
+            outline: answer.outline,
+            revision: answer.revision,
+            proposedNetM2: answer.proposed_net_m2,
+          },
+        });
+        return bound({
+          surface: surface.itemId,
+          feuille: surface.pageId,
+          motif: input.motif,
+          surface_nette_proposee_m2: answer.proposed_net_m2,
+          etat: "brouillon_a_valider",
+          message: "La zone proposée est affichée en brouillon sur le plan. Rien n’est enregistré : le chiffreur ajuste le contour si besoin et clique lui-même sur « Valider la déduction ».",
+        });
+      }),
+    });
+    rules.push(
+      "Déductions de surface sur la surface sélectionnée : appelle d’abord lire_surface_metre pour connaître la surface, sa feuille et ses quantités brute et nette. "
+      + "proposer_deduction_metre place un seul brouillon de zone à déduire par demande, à partir d’un point_m [x, y] en mètres dans la zone et d’un motif. "
+      + "Signale la surface nette proposée. Ne dis jamais que la déduction est enregistrée : le chiffreur la vérifie et clique lui-même sur « Valider la déduction ».",
+    );
+  }
+  if (options.countSymbol && options.countSymbol.projectId === projectId) {
+    const sheet = options.countSymbol;
+    let proposed = false;
+    const readSheet = async () => {
+      const answer = await readCountAnswerForAssistant(sheet.projectId, sheet.answerId);
+      if (!answer || answer.itemId !== sheet.itemId || !answer.pages.includes(sheet.page)) {
+        throw new AssistantToolError("La feuille de comptage n’est plus disponible. Relisez-la avec lire_feuille_comptage.");
+      }
+      return answer;
+    };
+    tools.push({
+      ...countSymbolSheetReadTool,
+      activity: "Lecture de la feuille de comptage",
+      run: (args) => runForMember(member, async () => {
+        countSymbolSheetReadTool.input.parse(args);
+        const answer = await readSheet();
+        return bound({
+          poste: sheet.itemId,
+          reponse: sheet.answerId,
+          page: sheet.page,
+          exemple: sheet.example ? { cadre: sheet.example.box, equipement: sheet.example.isEquipment === true } : null,
+          modifiable: answer.editable,
+          exemple_propose: proposed,
+        });
+      }),
+    }, {
+      ...countSymbolProposeTool,
+      activity: "Proposition d’un symbole d’exemple",
+      run: (args, signal) => runForMember(member, async () => {
+        const input = countSymbolProposeTool.input.parse(args);
+        if (proposed) {
+          return { message: "Un symbole d’exemple est déjà encadré à l’écran pour cette demande : invitez l’utilisateur à le vérifier puis à lancer la recherche." };
+        }
+        if (input.poste.toLowerCase() !== sheet.itemId || input.reponse.toLowerCase() !== sheet.answerId || input.page !== sheet.page) {
+          throw new AssistantToolError("Le poste, la réponse ou la page ne correspond pas à la feuille de comptage affichée. Relisez-la avec lire_feuille_comptage.");
+        }
+        const { cadre } = input.exemple;
+        if (cadre.x1 - cadre.x0 > COUNT_SYMBOL_EXAMPLE_MAX_SIDE || cadre.y1 - cadre.y0 > COUNT_SYMBOL_EXAMPLE_MAX_SIDE) {
+          throw new AssistantToolError("Encadrez de près un seul symbole.");
+        }
+        const answer = await readSheet();
+        if (!answer.editable) {
+          throw new AssistantToolError("Les repères de cette lecture ne peuvent plus être modifiés : rien n’a été proposé.");
+        }
+        signal.throwIfAborted();
+        proposed = true;
+        publish({
+          type: "workflow",
+          id: crypto.randomUUID(),
+          workflow: {
+            kind: "count_symbol_proposal",
+            projectId: sheet.projectId,
+            itemId: sheet.itemId,
+            answerId: sheet.answerId,
+            page: sheet.page,
+            box: cadre,
+            isEquipment: input.exemple.equipement === true,
+          },
+        });
+        return bound({
+          poste: sheet.itemId,
+          reponse: sheet.answerId,
+          page: sheet.page,
+          cadre,
+          etat: "exemple_a_verifier",
+          message: "Le symbole d’exemple est encadré en brouillon sur la feuille. Aucune recherche n’est lancée et rien n’est enregistré : le chiffreur vérifie le cadre puis clique lui-même sur « Rechercher les occurrences » (« Relancer la recherche » après une recherche précédente).",
+        });
+      }),
+    });
+    rules.push(
+      "Comptage par symbole sur la feuille affichée : appelle d’abord lire_feuille_comptage pour connaître le poste, la réponse, la page et l’exemple déjà encadré. "
+      + "proposer_reperes_metre encadre un seul symbole d’exemple par demande (cadre en coordonnées [0,1] de la page) ; propose-le seulement si l’utilisateur t’a indiqué où se trouve le symbole. "
+      + "Tu ne lances jamais la recherche et ne dis jamais que des repères sont comptés ou enregistrés : le chiffreur vérifie le cadre, clique lui-même sur « Rechercher les occurrences » (« Relancer la recherche » après une recherche précédente), puis valide les repères dans la revue.",
     );
   }
   return { tools, instructions: rules.join("\n") };

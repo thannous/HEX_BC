@@ -5,7 +5,9 @@ import { createHash } from "node:crypto";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { TakeoffError, TakeoffErrorCode } from "@/lib/takeoff/errors";
-import { getAuthenticatedTakeoffContext, getTakeoffJobDetailByIdOrThrow } from "@/lib/takeoff/job-read-server";
+import {
+  getAuthenticatedTakeoffContext, getTakeoffJobDetailByIdOrThrow, type AuthenticatedTakeoffContext,
+} from "@/lib/takeoff/job-read-server";
 import { recomputeTakeoffRulesQuietly } from "@/lib/takeoff/rules/recompute-server";
 import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
@@ -15,6 +17,7 @@ import {
   savedSurfaceDeductionReport,
   surfaceDeductionCommandSchema,
   surfaceDeductionRecordSchema,
+  surfaceDeductionTargetSchema,
   surfaceOutlineSchema,
   type SurfacePoint,
   type SurfaceZone,
@@ -33,19 +36,22 @@ import {
 } from "@/lib/takeoff/vectors/surface-deductions";
 import type { Json } from "@/types/database";
 
-export async function changeSurfaceDeductions(rawJobId: string, input: unknown) {
-  const context = await getAuthenticatedTakeoffContext();
-  assertTakeoffOperatorActionRole(context.tenantRole);
-  const { supabase, tenantId, userId } = context;
-  const jobId = parseWithSchema(takeoffJobIdSchema, rawJobId, "Identifiant du métré invalide.").toLowerCase();
-  const command = parseWithSchema(surfaceDeductionCommandSchema, input, "Zone à déduire invalide.");
+type SurfaceDeductionTarget = { item_id: string; page_id: string };
+
+/**
+ * The measured surface of a retained sheet a deduction is about, read and checked for the member (job, rights, sheet,
+ * scale, plan revision) before any proposal or change. `withStamp` reads the dossier fingerprint a change writes against.
+ */
+async function loadSurfaceDeductionTarget(context: AuthenticatedTakeoffContext, jobId: string, target: SurfaceDeductionTarget,
+  withStamp: boolean, expectedProjectId?: string) {
+  const { supabase, tenantId } = context;
   const job = await getTakeoffJobDetailByIdOrThrow({ supabase, tenantId, jobId });
   const conflict = (message: string) => new TakeoffError({
     status: 409, code: TakeoffErrorCode.CONFLICT, jobId, message, retryable: false,
   });
-  const invalid = (message: string) => new TakeoffError({
-    status: 422, code: TakeoffErrorCode.VALIDATION_ERROR, jobId, message, retryable: false,
-  });
+  if (expectedProjectId && job.project_id !== expectedProjectId) {
+    throw new TakeoffError({ status: 403, code: TakeoffErrorCode.FORBIDDEN, jobId, message: "Accès refusé.", retryable: false });
+  }
   if (job.status !== "completed" || job.level !== "C" || !job.plan_set_id) {
     throw conflict("Ce métré ne permet plus de modifier des zones à déduire.");
   }
@@ -57,16 +63,16 @@ export async function changeSurfaceDeductions(rawJobId: string, input: unknown) 
   // Read the same dossier fingerprint as the revision rules before reading their inputs.
   // The write checks the fingerprint again in its transaction.
   const [stamp, sourceRows, geometryRow, pageRow, itemRow] = await Promise.all([
-    command.action === "propose" ? null : service.rpc("read_takeoff_surface_dossier_stamp", {
+    withStamp ? service.rpc("read_takeoff_surface_dossier_stamp", {
       p_tenant_id: tenantId, p_project_id: job.project_id,
-    }),
+    }) : null,
     readSurfaceDeductionSources(context, job),
     supabase.from("takeoff_item_geometries").select("geometry,surface_deductions")
-      .eq("tenant_id", tenantId).eq("job_id", jobId).eq("takeoff_item_id", command.item_id).eq("vector_page_id", command.page_id).maybeSingle(),
+      .eq("tenant_id", tenantId).eq("job_id", jobId).eq("takeoff_item_id", target.item_id).eq("vector_page_id", target.page_id).maybeSingle(),
     supabase.from("takeoff_vector_pages").select("plan_file_id,source_page,reading")
-      .eq("tenant_id", tenantId).eq("job_id", jobId).eq("id", command.page_id).maybeSingle(),
+      .eq("tenant_id", tenantId).eq("job_id", jobId).eq("id", target.page_id).maybeSingle(),
     supabase.from("takeoff_items").select("unit,source_page")
-      .eq("tenant_id", tenantId).eq("job_id", jobId).eq("id", command.item_id).maybeSingle(),
+      .eq("tenant_id", tenantId).eq("job_id", jobId).eq("id", target.item_id).maybeSingle(),
   ]);
   const readError = stamp?.error ?? geometryRow.error ?? pageRow.error ?? itemRow.error;
   if (readError) throw mapSupabaseError(readError, "Impossible de relire la surface et son plan.");
@@ -91,12 +97,55 @@ export async function changeSurfaceDeductions(rawJobId: string, input: unknown) 
   const insidePage = ([x, y]: SurfacePoint) => x <= bounds[0] + 0.0001 && y <= bounds[1] + 0.0001;
 
   const record = geometryRow.data?.surface_deductions == null ? null : surfaceDeductionRecordSchema.parse(geometryRow.data.surface_deductions);
-  const previous = record?.zones ?? [];
   const checkScale = (zones: readonly SurfaceZone[]) => {
     if (!surfaceDeductionScaleUsable(pageReading.data.scale, geometry.data, zones)) {
       throw conflict("L’échelle de cette surface est à revoir.");
     }
   };
+  return {
+    job, service, stamp, page: { ...page, plan_file_id: page.plan_file_id }, source: { ...source, content_hash: source.content_hash },
+    geometry: geometry.data, pageReading: pageReading.data, denominator, insidePage, record, checkScale, conflict,
+  };
+}
+
+/**
+ * What the integrated assistant reads of the surface the viewer shows before proposing a deduction: the same checks as
+ * a change, on the conversation's affaire (`expectedProjectId`). Reads only.
+ */
+export async function readSurfaceDeductionForAssistant(rawJobId: string, target: SurfaceDeductionTarget, expectedProjectId: string) {
+  const context = await getAuthenticatedTakeoffContext();
+  assertTakeoffOperatorActionRole(context.tenantRole);
+  const jobId = parseWithSchema(takeoffJobIdSchema, rawJobId, "Identifiant du métré invalide.").toLowerCase();
+  const checked = parseWithSchema(surfaceDeductionTargetSchema, target, "Surface invalide.");
+  const loaded = await loadSurfaceDeductionTarget(context, jobId, checked, false, expectedProjectId);
+  loaded.checkScale(loaded.record?.zones ?? []);
+  const report = loaded.record ? savedSurfaceDeductionReport(loaded.record) : measureSurfaceDeductions(loaded.geometry, [], 0);
+  return {
+    surface: checked.item_id,
+    feuille: checked.page_id,
+    plan: loaded.source.document_name.slice(0, 100),
+    page: loaded.page.source_page,
+    revision: loaded.source.revision?.slice(0, 40) ?? null,
+    surface_brute_m2: report.gross_m2,
+    surface_nette_m2: report.net_m2,
+    zones_deduites: report.zones.length,
+    zones_max: SURFACE_DEDUCTION_LIMITS.zones,
+  };
+}
+
+export async function changeSurfaceDeductions(rawJobId: string, input: unknown, expectedProjectId?: string) {
+  const context = await getAuthenticatedTakeoffContext();
+  assertTakeoffOperatorActionRole(context.tenantRole);
+  const { supabase, tenantId, userId } = context;
+  const jobId = parseWithSchema(takeoffJobIdSchema, rawJobId, "Identifiant du métré invalide.").toLowerCase();
+  const command = parseWithSchema(surfaceDeductionCommandSchema, input, "Zone à déduire invalide.");
+  const invalid = (message: string) => new TakeoffError({
+    status: 422, code: TakeoffErrorCode.VALIDATION_ERROR, jobId, message, retryable: false,
+  });
+  const {
+    job, service, stamp, page, source, geometry, denominator, insidePage, record, checkScale, conflict,
+  } = await loadSurfaceDeductionTarget(context, jobId, command, command.action !== "propose", expectedProjectId);
+  const previous = record?.zones ?? [];
   if (command.action === "propose") {
     checkScale(previous);
     const revision = record?.revision ?? 0;
@@ -105,10 +154,10 @@ export async function changeSurfaceDeductions(rawJobId: string, input: unknown) 
     const bytes = await readAttestedTakeoffPlan(jobId, page.plan_file_id);
     try {
       const extraction = await extractVectorPage(new Uint8Array(bytes), page.source_page);
-      const outline = surfaceOutlineSchema.safeParse(proposeSurfaceDeduction(extraction, geometry.data, denominator, command.point));
+      const outline = surfaceOutlineSchema.safeParse(proposeSurfaceDeduction(extraction, geometry, denominator, command.point));
       if (!outline.success || !outline.data.every(insidePage) || previous.length >= SURFACE_DEDUCTION_LIMITS.zones) return empty;
       const zones = [...previous, { id: "", reason: "", outline: outline.data }];
-      const proposed = measureSurfaceDeductions(geometry.data, zones, revision);
+      const proposed = measureSurfaceDeductions(geometry, zones, revision);
       return { action: "propose" as const, outline: outline.data, revision, proposed_net_m2: proposed.net_m2 };
     } catch (error) {
       if (!(error instanceof VectorExtractionError)) throw error;
@@ -175,7 +224,7 @@ export async function changeSurfaceDeductions(rawJobId: string, input: unknown) 
   }
   checkScale(zones);
   const revision = command.revision + 1;
-  const report = measureSurfaceDeductions(geometry.data, zones, revision);
+  const report = measureSurfaceDeductions(geometry, zones, revision);
   if (command.action === "save" && !report.zones.find((zone) => zone.id === command.zone.id)?.inside_m2) {
     throw invalid("Le contour doit couvrir une partie de la surface mesurée.");
   }
