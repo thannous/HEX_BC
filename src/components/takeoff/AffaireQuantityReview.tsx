@@ -23,7 +23,7 @@ import { isRightRefusal } from "./item-detail/useCompletions";
 import { TakeoffVectorViewer, type TakeoffVectorViews } from "./review/TakeoffVectorViewer";
 import { ATELIER_COUNT_PARAM, ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierCountProof, atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation,
   readAtelierItemTableAddress, readAtelierOpeningItemId, returnToAtelierReview, type AtelierProof } from "./atelier-review-navigation";
-import { AtelierCompactTrail, AtelierPosteFrame, AtelierPosteLink, AtelierPostePanel, AtelierPostsTable, AtelierSheetTabs, AtelierStrip, atelierPostPick, useAtelierSheetFocus,
+import { AtelierCompactTrail, AtelierTopStart, AtelierPosteFrame, AtelierPosteLink, AtelierPostePanel, AtelierPostsTable, AtelierSheetTabs, AtelierStrip, atelierPostPick, useAtelierSheetFocus,
   type AtelierSheet } from "./atelier/AtelierFrameParts";
 import { AffaireReviewList } from "./atelier/AffaireReviewList";
 import { useAtelierLayout, useAtelierPanels } from "./atelier/atelier-layout";
@@ -307,7 +307,20 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       if (!countMode) { if (allowLeave()) navigation?.open(target); }
       else if (target.answerId === selectedAnswer?.answerId || allowLeave()) navigation?.openCount(target);
     };
-    const top = sheets.length > 0 ? <AtelierSheetTabs sheets={sheets} value={current} onSelect={openSheet} /> : undefined;
+    const backLink = back?.href && <Link href={back.href} aria-label={back.name} scroll={false} onNavigate={back.onNavigate}>{back.label}</Link>;
+    // The workshop's trail starts its top row, before the sheets: no line of its own over the plan, and gone with the
+    // row's start in « Plan seul ». After the plan in the tree: from the title, the keyboard reaches the plan first.
+    const trail = <AtelierCompactTrail>
+      <Link href="/dashboard/affaires">Affaires</Link>
+      <span aria-hidden="true">/</span>
+      <Link href={`/dashboard/affaires/${projectId}`} title={name}><OneLine>{name}</OneLine></Link>
+      <span aria-hidden="true">/</span>
+      {backLink}
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Atelier de métré</span>
+    </AtelierCompactTrail>;
+    const top = <AtelierTopStart trail={trail}
+      sheets={sheets.length > 0 ? <AtelierSheetTabs sheets={sheets} value={current} onSelect={openSheet} /> : null} />;
     // From the count, « Vue du plan » opens the sheet the answer observed the post on, this page first. An answer that
     // observed it on no sheet has no plan view to give (the count's canvas already shows its raster page): no switch.
     const countTargets = countMode && tableSelection && countProof ? atelierProofs(tableSelection) : [];
@@ -332,7 +345,6 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       wholeAffaire={address.scope.kind !== "plan"} sheet={planName ? `${planName} · p. ${page}` : null} /> : undefined;
     const posteHref = selected && selectedAnswer && reading ? takeoffItemDetailHref({ projectId, itemId: selected.itemId, answerId: selectedAnswer.answerId,
       jobId: selectedAnswer.jobId, planKey: reading.planKey, page, from: new URLSearchParams({ postePlan: reading.planKey }) }) + "#poste-detail-preuve" : null;
-    const backLink = back?.href && <Link href={back.href} aria-label={back.name} scroll={false} onNavigate={back.onNavigate}>{back.label}</Link>;
     return (
       <section ref={workspace} aria-labelledby="titre-revue-atelier" data-layout="workbench" data-typography-workshop className={styles.workshop}
         onKeyDown={event => {
@@ -342,16 +354,6 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
           }
         }}>
         {pilot}
-        {/* The trail starts the workshop at every width, before its title: from the title, the keyboard reaches the plan. */}
-        <AtelierCompactTrail>
-          <Link href="/dashboard/affaires">Affaires</Link>
-          <span aria-hidden="true">/</span>
-          <Link href={`/dashboard/affaires/${projectId}`} title={name}><OneLine>{name}</OneLine></Link>
-          <span aria-hidden="true">/</span>
-          {backLink}
-          <span aria-hidden="true">/</span>
-          <span aria-current="page">Atelier de métré</span>
-        </AtelierCompactTrail>
         <h1 id="titre-revue-atelier" ref={heading} tabIndex={-1} className="sr-only">Atelier de métré</h1>
         <div className={styles.stage}>
           {fromAnalysis ? (analysisProof && proofPage

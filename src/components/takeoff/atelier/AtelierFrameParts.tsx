@@ -214,7 +214,15 @@ export function AtelierPosteLink({ href, blocksNavigation }: { href: string; blo
     onNavigate={(event) => { if (blocksNavigation.current?.()) event.preventDefault(); }}>Ouvrir le poste de métré</Link>;
 }
 
-/** The workshop's trail, at the start of its frame at every width; it leaves with the shell in « Plan seul ». */
+/** The workshop's trail, at every width, at the start of its top row (AtelierTopStart). */
 export function AtelierCompactTrail({ children }: { children: ReactNode }) {
-  return <nav aria-label="Fil d’Ariane de l’Atelier" className={styles.compactTrail} data-hidden-when-alone="">{children}</nav>;
+  return <nav aria-label="Fil d’Ariane de l’Atelier" className={styles.compactTrail}>{children}</nav>;
+}
+
+/**
+ * The start of the workshop's top row: its trail, then the post's sheets. One row with them, so the trail takes no
+ * line of its own over the plan; they wrap when the row is too narrow. The row's start leaves in « Plan seul ».
+ */
+export function AtelierTopStart({ trail, sheets }: { trail: ReactNode; sheets: ReactNode }) {
+  return <div className={styles.topStart}>{trail}{sheets}</div>;
 }

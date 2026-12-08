@@ -837,8 +837,6 @@
    whole window. It wins over folded columns. */
 .root[data-app-shell][data-page-alone] :is(.rail, .fold, .sidebar, .statusBar) { display: none; }
 .root[data-app-shell][data-page-alone] .tool { border: 0; border-radius: 0; }
-/* A tool screen's own trail (data-hidden-when-alone) leaves with the shell: the plan takes the whole window. */
-.root[data-app-shell][data-page-alone] main [data-hidden-when-alone] { display: none !important; }
 
 :global(:root):has(.root[data-app-shell][data-page-alone]) {
   --shell-top-offset: 0px;
