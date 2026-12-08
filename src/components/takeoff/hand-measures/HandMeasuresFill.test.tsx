@@ -563,6 +563,8 @@ describe("the scale of the page", () => {
     tap(600, 150);
     await waitFor(() => expect(notice()).toHaveTextContent("Zone ajoutée · Sans échelle"));
     expect(state.commands).toHaveLength(1);
+    // Taken without a value: the page's scale is offered beside what was added, as for a run taken.
+    expect(within(card()).getByRole("button", { name: "Poser l’échelle" })).toBeInTheDocument();
   });
 
   it("goes on with the tool once the scale is posed, the zone read at it", async () => {

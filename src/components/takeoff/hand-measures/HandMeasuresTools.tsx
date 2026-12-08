@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffectEvent, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } from "react";
 import { PaintBucket, PenLine, Ruler, Spline } from "lucide-react";
 
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { HAND_MEASURES_PANEL_ID, useHandMeasures, type HandMeasuresContextValue } from "./handMeasuresContext";
 import { useCaughtWords } from "./HandMeasuresLayer";
+import { cardOffersScale, HandScaleChoice, HandScaleLengthForm, scaleEntryAsked } from "./HandScaleParts";
 
 /**
  * Bare keys of the tools: free on the detail of a poste (the list's V E I Q F2 digits, the marks' R T D A N P, « Plan seul »'s
@@ -169,13 +170,19 @@ const touch = "pointer-coarse:h-11 pointer-coarse:min-w-11";
  * suivant », the axis or the face of a two-face pipe, « Autre chemin », « Tous les traits de ce style »; for a zone
  * found, « Prendre cette zone » and « Désélectionner », with what stands in the way of taking it (a page that cannot
  * hold it) and what to look at first (a zone larger than the view); the scale first on a page without one, « Tracer
- * sans échelle » to decline it; and what the last command did, with its undo.
+ * sans échelle » to decline it or the title block's ratio in one gesture; once both ends of a dimension are pointed,
+ * its real length typed here; and what the last command did, with its undo (a tracé saved without a value offers the
+ * page's scale beside it).
  */
 export function HandMeasuresStrokeCard({ className }: { className?: string }) {
   const hand = useHandMeasures();
   const { text: uiText } = useUiLanguage();
   const caughtWords = useCaughtWords();
-  if (!hand || hand.status !== "ready" || (!hand.tool && !hand.notice)) return null;
+  // The real length of a dimension pointed is typed here, where the member works, rather than in the panel.
+  const hostScaleEntry = hand?.hostScaleEntry;
+  useEffect(() => hostScaleEntry?.(), [hostScaleEntry]);
+  const entry = Boolean(hand && scaleEntryAsked(hand));
+  if (!hand || hand.status !== "ready" || (!hand.tool && !hand.notice && !entry)) return null;
   const { tool, notice, laid, busy, follow } = hand;
   const says = instruction(hand, uiText, caughtWords);
   const shown = tool === "follow" ? follow.shown : null;
@@ -191,10 +198,14 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
         {says}
       </p> : null}
       {tool === "scale" && hand.scaleFirst ? (
-        <Button size="sm" variant="outline" className={touch} onClick={hand.declineScale}>
-          {WITHOUT_SCALE[hand.scaleFirst === "scale" ? "trace" : hand.scaleFirst]}
-        </Button>
+        <>
+          <HandScaleChoice hand={hand} point={false} size="sm" />
+          <Button size="sm" variant="outline" className={touch} onClick={hand.declineScale}>
+            {WITHOUT_SCALE[hand.scaleFirst === "scale" ? "trace" : hand.scaleFirst]}
+          </Button>
+        </>
       ) : null}
+      {entry ? <HandScaleLengthForm hand={hand} className="basis-full px-1" /> : null}
       {tool && tool !== "scale" && hand.scaleOffer?.kind === "unknown" && !laid && !shown && !zone ? (
         <Button size="sm" variant="outline" className={touch} onClick={() => hand.setTool("scale")}>Poser l’échelle d’abord</Button>
       ) : null}
@@ -268,6 +279,8 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
           <Button size="sm" variant="ghost" className={touch} onClick={hand.dismissNotice}>Fermer</Button>
         </p>
       ) : null}
+      {/* A tracé or a take saved without a value: the page's scale, where a scale is to be posed and may be. */}
+      {notice?.scale && cardOffersScale(hand) ? <HandScaleChoice hand={hand} point size="sm" className="px-1" /> : null}
     </div>
   );
 }

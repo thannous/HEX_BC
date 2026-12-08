@@ -46,7 +46,7 @@ import {
   type HandMeasure,
   type HandMeasurePointer,
 } from "@/lib/takeoff/plan-traces/hand-measures";
-import { handScaleDenominator } from "@/lib/takeoff/plan-traces/scale";
+import { cartoucheHandScale, handScaleDenominator } from "@/lib/takeoff/plan-traces/scale";
 import { formatPlanTraceValue, planTraceValue, sumPlanTraceValues, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 
 import {
@@ -82,6 +82,8 @@ export type { HandMeasurePrefill, HandMeasuresRetain, HandMeasuresTarget } from 
  * - The printed strokes of a page are read once (useHandStrokes), when a tool first needs them; tracing never waits.
  *   « Suivre un trait » and « Remplir une zone » need them: a tap made while they are read is taken once they are.
  * - A tool asked on a page whose scale is known to be unusable starts with posing the scale (the member may decline).
+ *   Where the page has none, its title block's unchecked ratio is offered in one gesture (cartoucheHandScale), posed as
+ *   a hand scale on the page's middle axis; a tracé or a take saved without a value says so with the same offer.
  * - While a hand tool is on, the counted marks' pointing mode is off, and the other way round.
  *
  * Nothing here is given to the plan reader, the assistant, WebMCP or any model: the tracés are the member's own measure.
@@ -164,6 +166,14 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   /** Runs just added, drawn until the view read again carries them. */
   const [justSaved, setJustSaved] = useState<Saved[]>([]);
   const panel = useWorkspacePanelState(false);
+  /** The stroke cards mounted, where the real length of a dimension pointed is typed (the panel's form otherwise). */
+  const [entryHosts, setEntryHosts] = useState(0);
+  const entryHostsRef = useRef(0);
+  entryHostsRef.current = entryHosts;
+  const hostScaleEntry = useCallback(() => {
+    setEntryHosts((count) => count + 1);
+    return () => setEntryHosts((count) => count - 1);
+  }, []);
   const marks = useCountMarks();
   // What a gesture did is said in the interface's language, read when it is said (a stable function for the callbacks).
   const language = useUiLanguage().text;
@@ -216,6 +226,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   pageRef.current = page;
   const latest = useRef({ identity });
   latest.current = { identity };
+  /** Whether the screen still shows the poste, copy and page a gesture was asked on, once its answer comes. */
+  const stillAsked = useCallback((asked: { identity: string | null; page: number }) =>
+    latest.current.identity === asked.identity && pageRef.current === asked.page, []);
   const refusedRef = useRef(onRefused);
   refusedRef.current = onRefused;
   const targetRef = useRef(target);
@@ -285,6 +298,10 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   const canEdit = status === "ready" && Boolean(view?.edit.allowed) && !frozen && !pointingBlocked && shownFrame !== null;
   const scaleOffer = size && status === "ready"
     ? handScaleOffer({ registered: pageView !== null, scale: pageScale, hand, size, measure }) : null;
+  // The title block's ratio, in one gesture, where a scale is to be posed and may be: never over a page's own usable scale
+  // or a hand one, on a contradicted page (canPose), by a member who may not draw, or under a scale a sent poste froze.
+  const cartouche = scaleOffer?.kind === "none" && scaleOffer.canPose && canEdit && !scaleFrozen && size
+    ? cartoucheHandScale(pageScale, size) : null;
 
   /** The value of points as a tracé of a kind: a length unless said (a printed run followed is always one). */
   const valueOf = useCallback((points: readonly PlanTracePoint[], kind: HandMeasure = "length"): PlanTraceValue | null => {
@@ -357,6 +374,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setPointer(null);
     if (next !== "trace") setDraft({ page, points: [] });
     if (next !== null) setScaleDraft({ page, from: null, to: null });
+    // A tool started: what the last command said goes, unless it still offers to act on it (« Annuler », « Rétablir »,
+    // « Réessayer »), as a notice of the stroke goes once the stroke changes.
+    if (next !== null) setNotice((current) => (current?.undo?.length || current?.restore || current?.retry ? current : null));
     if (next !== null && marks && marks.mode.kind !== "idle") marks.cancelMode();
   }, [marks, page]);
   /** A tool asked: on a page whose own scale is known to be unusable, the scale is posed first, unless declined there. */
@@ -455,7 +475,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         const next = await read();
         const value = next?.pages.find((entry) => entry.page === command.page.page)?.traces.find((trace) => trace.id === after.id)?.value ?? null;
         const said = [uiText("Zone ajoutée"), value ? uiText(fillValueWords(value)) : null].filter(Boolean).join(" · ");
-        if (here()) setNotice({ text: said, tone: "success", undo: [after.id], undoSaid: uiText("Zone retirée.") });
+        // A zone taken without a value: the page's scale is offered beside what was added, as for runs taken.
+        if (here()) setNotice({ text: said, tone: "success", undo: [after.id], undoSaid: uiText("Zone retirée."),
+          ...(value && "refused" in value ? { scale: true } : {}) });
         setAnnouncement(said);
         return true;
       } else if (after.kind === "remove") {
@@ -470,7 +492,19 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         setScaleDraft((current) => ({ ...current, from: null, to: null }));
         setAnnouncement(command.gestures[0]?.type === "clear_scale" ? uiText("Échelle retirée.") : uiText("Échelle enregistrée."));
       }
-      if (after.kind !== "take") await read();
+      if (after.kind === "take") return true;
+      const next = await read();
+      // A tracé saved without a value (its page has no usable scale): said on the card, the page's scale offered beside.
+      const added = after.kind === "trace" ? command.gestures[0] : null;
+      // Read again, its value as the reader gives it; the read lost or dropped, as this screen derives it (endTake does
+      // the same), so the tracé saved without a value is never left unsaid.
+      const value = added?.type !== "add" ? null : next ? next.pages.find((entry) => entry.page === command.page.page)?.traces
+        .find((trace) => trace.id === added.id)?.value : valueOf(added.points, added.kind);
+      if (value && "refused" in value && here()) {
+        const text = `${uiText(SAY.savedWithoutScale)} ${uiText(value.refused)}`;
+        setNotice({ text, tone: "warning", scale: true });
+        setAnnouncement(text);
+      }
       return true;
     } catch (error) {
       if (latest.current.identity !== at) return false;
@@ -491,7 +525,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     } finally {
       if (latest.current.identity === at) setBusy(false);
     }
-  }, [uiText, client, identity, letGoZone, read]);
+  }, [uiText, client, identity, letGoZone, read, valueOf]);
 
   /** Every command goes through here: its coordinates rounded to 9 decimals (HAND_COORDINATE_DECIMALS). */
   const commandOf = useCallback((gestures: PlanTraceGesture[]): PlanTraceCommand | null => {
@@ -540,7 +574,9 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       : [uiFill(uiText("Prise arrêtée : {taken} parcours pris sur {count} · {total} ; le reste n’est pas mesuré."),
         { taken: ids.length, count: record.adds.length, total }), stoppedBy ? uiText(stoppedBy) : null].filter(Boolean).join(" ");
     // A batch lost to the network is held (run): « Réessayer » sends it again beside « Annuler » for what was written.
-    setNotice({ text, tone: complete ? "success" : "danger", undo: ids, ...(stoppedBy === SAY.network ? { retry: true } : {}) });
+    setNotice({ text, tone: complete ? "success" : "danger", undo: ids, ...(stoppedBy === SAY.network ? { retry: true } : {}),
+      // Runs taken without a value: the page's scale is offered beside what was added.
+      ...(sum && "refused" in sum ? { scale: true } : {}) });
     setAnnouncement(text);
   }, [uiText, followTool, identity, read, valueOf]);
 
@@ -696,7 +732,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       } else {
         setScaleDraft({ page, from: scaleDraft.from, to: at });
         setToolState(null);
-        panel.set(true);
+        // Its real length is typed in the stroke card, where the member works; in the panel where no card is shown.
+        if (!entryHostsRef.current) panel.set(true);
         setAnnouncement(SAY.scaleLength);
       }
       return;
@@ -841,19 +878,48 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     const command = busy ? null : commandOf([{ type: "set_scale", from, to, length, unit }]);
     if (!command) return busy ? SAY.busy : SAY.noPage;
     const pending = scaleFirst;
+    const asked = { identity, page };
     void run(command, { kind: "scale" }).then((applied) => {
-      // The tool asked before the scale goes on, on the page now measurable.
-      if (applied && pending) {
+      // The tool asked before the scale goes on, on the page now measurable: only if the member is still on it.
+      if (applied && pending && stillAsked(asked)) {
         setScaleFirst(null);
         applyTool(pending);
       }
     });
     return null;
-  }, [applyTool, busy, commandOf, page, run, scaleDraft, scaleFirst, scaleFrozen, size]);
+  }, [applyTool, busy, commandOf, identity, page, run, scaleDraft, scaleFirst, scaleFrozen, size, stillAsked]);
 
   const clearScale = useCallback(() => {
     if (canEdit && !scaleFrozen) send([{ type: "clear_scale" }], { kind: "scale" });
   }, [canEdit, scaleFrozen, send]);
+
+  /**
+   * The title block's ratio posed in one gesture: the same set_scale as a dimension pointed (the command's contract
+   * checks it with handScaleDenominator; the database refuses it on a page a sent poste froze). It is offered only where
+   * it serves (cartoucheHandScale): on a contradicted page planTraceScale would ignore a hand scale anyway. Once it is
+   * written, on the page and poste it was asked for, the tool asked first goes on, or pointing a dimension, if on, stops.
+   */
+  const applyCartoucheScale = useCallback(() => {
+    if (!cartouche) return;
+    if (busy) {
+      sayBusy();
+      return;
+    }
+    const command = commandOf([{ type: "set_scale", ...cartouche.hand }]);
+    if (!command) return;
+    const pending = scaleFirst;
+    const asked = { identity, page };
+    const said = uiFill(uiText("Échelle {ratio} du cartouche posée : les tracés de cette page ont leur valeur."), { ratio: cartouche.ratio });
+    void run(command, { kind: "scale" }).then((applied) => {
+      if (!applied || !stillAsked(asked)) return;
+      if (pending) {
+        setScaleFirst(null);
+        applyTool(pending);
+      } else if (toolRef.current === "scale") applyTool(null);
+      setNotice({ text: said, tone: "success" });
+      setAnnouncement(said);
+    });
+  }, [applyTool, busy, cartouche, commandOf, identity, page, run, sayBusy, scaleFirst, stillAsked, uiText]);
 
   const retry = useCallback(() => {
     if (!failed || busy) return;
@@ -917,6 +983,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     finish, undoVertex, escape,
     cancelStroke, snap, setSnap, strokes: pageStrokes, retryStrokes, scaleOffer,
     scaleDraft: scaleDraft.page === page ? scaleDraft : { page, from: null, to: null }, scaleFrozen, setScale, clearScale,
+    cartoucheScale: cartouche ? { ratio: cartouche.ratio } : null, applyCartoucheScale, scaleEntryInCard: entryHosts > 0, hostScaleEntry,
     cancelScale: () => {
       setScaleDraft({ page, from: null, to: null });
       if (tool === "scale") applyTool(null);

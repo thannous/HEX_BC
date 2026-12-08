@@ -291,8 +291,10 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await panel.getByRole("button", "Poser l’échelle", exact).click();
       await tapSheet(ui, DIMENSION.from, DIMENSION.y);
       await tapSheet(ui, DIMENSION.to, DIMENSION.y);
-      await panel.getByLabel("Longueur réelle de la cote").fill("5");
-      await panel.getByRole("button", "Poser l’échelle", exact).click();
+      // Its real length is typed on the stroke's card, where the dimension was pointed.
+      const pointed = detail.getByTestId("mesures-main-trait");
+      await pointed.getByLabel("Longueur réelle de la cote").fill("5");
+      await pointed.getByRole("button", "Poser l’échelle", exact).click();
       await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main · 1\/(49|50)/);
       const scaled = await app.screenshot("mesure-main-echelle");
 
@@ -505,8 +507,10 @@ describe("Mesure à la main d’un poste en surface", () => {
       await panel.getByRole("button", "Poser l’échelle", exact).click();
       await tapSheet(ui, DIMENSION.from, DIMENSION.y);
       await tapSheet(ui, DIMENSION.to, DIMENSION.y);
-      await panel.getByLabel("Longueur réelle de la cote").fill("5");
-      await panel.getByRole("button", "Poser l’échelle", exact).click();
+      // Its real length is typed on the stroke's card, where the dimension was pointed.
+      const pointed = detail.getByTestId("mesures-main-trait");
+      await pointed.getByLabel("Longueur réelle de la cote").fill("5");
+      await pointed.getByRole("button", "Poser l’échelle", exact).click();
       await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main · 1\/(49|50)/);
 
       // The room's outline, a corner per tap; its area follows from the third; a tap on the first corner closes it.
