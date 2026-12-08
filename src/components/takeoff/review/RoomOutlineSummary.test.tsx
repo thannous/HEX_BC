@@ -210,4 +210,3 @@ describe("RoomOutlineSummary", () => {
     expect(screen.getByLabelText("Note (facultative)")).toHaveValue("Repère LVT-1 (2 pièces · 28,5 m²).");
   });
 });
-

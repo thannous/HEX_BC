@@ -235,4 +235,3 @@ it("exposes trimmed finish_tag from item metadata only for included room outline
     { takeoff_item_id: excludedItem, geometry: surfaceGeometry },
   ]);
 });
-
