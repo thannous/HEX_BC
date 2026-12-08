@@ -197,17 +197,63 @@ describe("reading item template rows", () => {
     expect(reading.deducedBases).toBe(5);
   });
 
-  it("deduces the base before comparing rows: a row stating the deduced base is the same line", () => {
+  it("compares rows on their effective base: a written base matches an empty one its unit implies, and is kept", () => {
     const reading = read([
       ["Famille", "ID poste", "Désignation", "Unité", "Base de mesure"],
       ["Réseaux", "", "Tube PER Ø16", "ml", ""],
       ["Réseaux", "", "Tube PER Ø16", "ml", PIPE_BASIS],
       ["Réseaux", "vanne", "Vanne", "u", ""],
+      ["Réseaux", "", "Coude", "u", ""],
     ]);
+    expect(reading.errors).toEqual([]);
     expect(reading.collapsed).toEqual([{ row: 3, message: "Même poste que la ligne 2 : regroupé." }]);
     // A row naming its « ID poste » under a « Base de mesure » column is an exported line: its empty base stays empty.
-    expect(reading.families[0]!.lines.map(({ measurementBasis }) => measurementBasis)).toEqual([PIPE_BASIS, null]);
+    expect(reading.families[0]!.lines.map(({ label, measurementBasis }) => [label, measurementBasis])).toEqual([
+      ["Tube PER Ø16", PIPE_BASIS], ["Vanne", null], ["Coude", COUNT_BASIS]]);
+    // Only the base no row wrote is deduced.
     expect(reading.deducedBases).toBe(1);
+  });
+
+  it("collapses a row without an ID into a later identical one naming its ID, whatever the base column", () => {
+    const withBasis = read([
+      ["Famille", "ID poste", "Désignation", "Unité", "Base de mesure"],
+      ["Réseaux", "", "Tube cuivre", "ml", ""],
+      ["Réseaux", "tube-cu", "Tube cuivre", "ml", ""],
+    ]);
+    expect(withBasis.errors).toEqual([]);
+    expect(withBasis.collapsed).toEqual([{ row: 3, message: "Même poste que la ligne 2 : regroupé." }]);
+    // The line names its « ID poste » under a « Base de mesure » column: an exported line, its empty base kept.
+    expect(withBasis.families[0]!.lines.map(({ id, measurementBasis }) => [id, measurementBasis])).toEqual([["tube-cu", null]]);
+    expect(withBasis.deducedBases).toBe(0);
+
+    const withoutBasis = read([
+      ["Famille", "ID poste", "Désignation", "Unité"],
+      ["Réseaux", "", "Tube cuivre", "ml"],
+      ["Réseaux", "tube-cu", "Tube cuivre", "ml"],
+    ]);
+    expect(withoutBasis.errors).toEqual([]);
+    expect(withoutBasis.collapsed).toEqual([{ row: 3, message: "Même poste que la ligne 2 : regroupé." }]);
+    expect(withoutBasis.families[0]!.lines.map(({ id, measurementBasis }) => [id, measurementBasis])).toEqual([["tube-cu", PIPE_BASIS]]);
+    expect(withoutBasis.deducedBases).toBe(1);
+  });
+
+  it("keeps a written base over an empty one under one ID, and refuses two different written bases", () => {
+    const written = read([
+      ["Famille", "ID poste", "Désignation", "Unité", "Base de mesure"],
+      ["Réseaux", "tube-cu", "Tube cuivre", "ml", ""],
+      ["Réseaux", "tube-cu", "Tube cuivre", "ml", PIPE_BASIS],
+    ]);
+    expect(written.errors).toEqual([]);
+    expect(written.collapsed).toEqual([{ row: 3, message: "Même poste que la ligne 2 : regroupé." }]);
+    expect(written.families[0]!.lines.map(({ id, measurementBasis }) => [id, measurementBasis])).toEqual([["tube-cu", PIPE_BASIS]]);
+
+    const conflicting = read([
+      ["Famille", "ID poste", "Désignation", "Unité", "Base de mesure"],
+      ["Réseaux", "tube-cu", "Tube cuivre", "ml", PIPE_BASIS],
+      ["Réseaux", "tube-cu", "Tube cuivre", "ml", "Longueur hors raccords"],
+    ]);
+    expect(conflicting.errors).toEqual([{ row: 3, conflictingIdRow: 2, message: "Même ID poste que la ligne 2 avec une autre définition." }]);
+    expect(conflicting.families[0]!.lines.map(({ measurementBasis }) => measurementBasis)).toEqual([PIPE_BASIS]);
   });
 
   it("lists each row in error with its spreadsheet row number, the others still read", () => {
