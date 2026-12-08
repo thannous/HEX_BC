@@ -46,7 +46,9 @@ function planOnCanvas() {
   const canvas = document.querySelector<HTMLElement>('[data-workspace] > [role="region"][aria-label="Plan"]')!.getBoundingClientRect();
   const frame = document.querySelector<HTMLElement>("[data-workshop-frame]")!.getBoundingClientRect();
   const fit = document.querySelector<HTMLElement>("[data-workshop-fit-area]")!.getBoundingClientRect();
-  const parts = Array.from(document.querySelectorAll<HTMLElement>('[data-workspace-slot]:not([data-workspace-slot="notice"]) > *'))
+  // What the slots lay out: a panel the frame keeps across its columns stands in a box of its own, which lays out as nothing.
+  const slots = '[data-workspace-slot]:not([data-workspace-slot="notice"])';
+  const parts = Array.from(document.querySelectorAll<HTMLElement>(`${slots} > :not([data-workspace-kept]), ${slots} > [data-workspace-kept] > *`))
     .filter(part => part.getClientRects().length > 0).map(part => part.getBoundingClientRect());
   const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
   const near = (a: number, b: number) => Math.abs(a - b) <= 1;

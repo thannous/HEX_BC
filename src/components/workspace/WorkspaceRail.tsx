@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { WORKSPACE_PANE_ATTRIBUTE, WorkspaceRailContext, type WorkspaceRailPlanOnly } from "./Workspace";
+import { workspaceSlotPartSelector } from "./WorkspaceKeptPanels";
 import { PLAN_ONLY_KEY } from "./WorkspacePlanOnly";
 import { ToolTooltip, WorkspaceToolbarSeparator } from "./WorkspaceToolbar";
 import styles from "./workspace.module.css";
@@ -113,7 +114,7 @@ export function WorkspaceRailWindow({ label, icon, open, controls, onToggle, bad
  *  a part of it. */
 function windowButton(from: Element): HTMLElement | null {
   const root = from.closest("[data-workspace]");
-  const pane = from.closest("[data-workspace-slot=end] > *");
+  const pane = from.closest(workspaceSlotPartSelector("[data-workspace-slot=end]"));
   if (!root || !pane) return null;
   for (const button of root.querySelectorAll<HTMLElement>("[data-workspace-slot=rail-end] [aria-controls]")) {
     const controlled = document.getElementById(button.getAttribute("aria-controls") ?? "");

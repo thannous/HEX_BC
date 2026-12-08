@@ -64,12 +64,21 @@
   pointer-events: none;
 }
 
-.slot > * {
+/* A panel a Workspace keeps across its side slots (`keepPanels`) stands in a box of its own that lays out as nothing:
+   the slot lays the panel out, and each rule that names what a slot holds names what that box holds too, the box
+   inside :where() so the rule weighs what it weighed before panels were kept. */
+.kept {
+  display: contents;
+}
+
+.slot > *,
+.slot > :where([data-workspace-kept]) > * {
   pointer-events: auto;
 }
 
 /* A child that only stacks rows (WorkspaceToolbarStack) leaves the pointer to the canvas between and beside them. */
-.slot > .stack {
+.slot > .stack,
+.slot > :where([data-workspace-kept]) > .stack {
   pointer-events: none;
 }
 
@@ -155,11 +164,13 @@
     max-block-size: 100%;
   }
 
-  .end > [data-workspace-window][data-workspace-sized] {
+  .end > [data-workspace-window][data-workspace-sized],
+  .end > :where([data-workspace-kept]) > [data-workspace-window][data-workspace-sized] {
     flex: 0 1 var(--workspace-window-block-size);
   }
 
-  .end:has(> [data-workspace-sized]) > [data-workspace-window]:not([data-workspace-sized]) {
+  .end:has(> [data-workspace-sized], > :where([data-workspace-kept]) > [data-workspace-sized]) > [data-workspace-window]:not([data-workspace-sized]),
+  .end:has(> [data-workspace-sized], > :where([data-workspace-kept]) > [data-workspace-sized]) > :where([data-workspace-kept]) > [data-workspace-window]:not([data-workspace-sized]) {
     flex-shrink: 1000;
   }
 }
@@ -1313,13 +1324,14 @@ a.tab {
 
 /* No window open: the column leaves with them (its separator is no window), so the notes and the bottom of the plan
    take the room it kept. */
-.overlay[data-workspace-rails] > .end:not(:has(> :not([hidden], [data-workspace-grip]))) {
+.overlay[data-workspace-rails] > .end:not(:has(> :not([hidden], [data-workspace-grip], :where([data-workspace-kept])), > :where([data-workspace-kept]) > :not([hidden], [data-workspace-grip]))) {
   display: none;
 }
 
 /* A window holds its grip in the gap under it (WorkspaceWindowGrip): positioned for it, and never folded below its
    heading. A WorkspacePanel clips its content in its own box (.panelClip), so its grip can stand outside. */
-.end > [data-workspace-window] {
+.end > [data-workspace-window],
+.end > :where([data-workspace-kept]) > [data-workspace-window] {
   position: relative;
   min-block-size: calc(var(--workspace-panel-heading-block-size) + 2 * var(--space-1) + 2 * var(--border-width-thin));
 }

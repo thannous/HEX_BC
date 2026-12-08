@@ -957,7 +957,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
 
   // The screen's panels, each one made once and laid out by the width: from 64rem every one is a window against the end
   // rail, in the rail's order; under it, the list and the tools' panels in the start column, the post in the end one.
-  // Keyed, so the post and the contribution, which stay in the end column, keep their state across 64rem.
+  // Keyed, and kept by the frame (`keepPanels`): each one keeps its state across 64rem, whichever column it moves to.
   const postesPanel = blocked ? null : (
     <ItemDetailPostesPanel key="postes" id={WINDOW_IDS.postes} rows={rows} itemId={itemId} list={list} onListKey={onListKey} onOpen={openItem}
       control={panels.control("postes")}
@@ -1188,7 +1188,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               startRail={<ItemDetailPlanRail plan={plan} surfaceHref={surfaceHref} roomHref={roomHref} shown={showItem} />}
               endRail={mainWindows.length || contextWindows.length || showItem
                 ? <ItemDetailWindowsRail main={mainWindows} tools={showItem} calques={calquesPanel ? toggles("calques") : null} context={contextWindows} /> : null}
-              onNarrowChange={setNarrow}
+              onNarrowChange={setNarrow} keepPanels
               bottom={showItem ? <ItemDetailPlanToolbar key={itemId} plan={plan} surfaceHref={surfaceHref} /> : null} />
           </CountSymbolReviewReader>
             </PlanLayersScope>

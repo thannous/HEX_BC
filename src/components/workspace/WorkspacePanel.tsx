@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import {
   nextSheetUse, useWorkspaceNarrow, useWorkspaceSheet, useWorkspaceSheetGivesWay, useWorkspaceWindowed, WORKSPACE_PANE_ATTRIBUTE,
 } from "./Workspace";
+import { workspaceGivesFocusBack } from "./WorkspaceKeptPanels";
 import { focusWindowButton, WorkspaceWindowClose } from "./WorkspaceRail";
 import { WorkspaceWindowGrip } from "./WorkspaceResizeGrip";
 import type { WorkspacePanelControl } from "./useWorkspacePanels";
@@ -156,10 +157,11 @@ export function WorkspacePanel({
     else used.current = nextSheetUse();
   };
   const usedAt = () => control ? control.usedAt() : persistKey ? persistedUses.get(persistKey) ?? 0 : used.current;
-  // A focus the frame moves itself (a fold under the member's focus) is no use of the panel.
+  // A focus the frame moves itself (a fold under the member's focus, the focus a kept panel's move gave back) is no use
+  // of the panel.
   const frameMovesFocus = React.useRef(false);
   const focusTouch = () => {
-    if (!frameMovesFocus.current) touch();
+    if (!frameMovesFocus.current && !workspaceGivesFocusBack()) touch();
   };
   const Heading = headingLevel === 2 ? "h2" : "h3";
   // Zero is a count worth showing.

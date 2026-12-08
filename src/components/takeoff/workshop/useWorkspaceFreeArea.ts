@@ -2,7 +2,9 @@
 
 import { useCallback, useState } from "react";
 
-import { WORKSPACE_NARROW_ATTRIBUTE, WORKSPACE_RESIZING_ATTRIBUTE } from "@/components/workspace";
+import {
+  WORKSPACE_KEPT_ATTRIBUTE, WORKSPACE_NARROW_ATTRIBUTE, WORKSPACE_RESIZING_ATTRIBUTE, workspaceSlotParts,
+} from "@/components/workspace";
 
 /** What the floating parts of a workspace cover on each edge of its canvas, in pixels. */
 export type WorkspaceInsets = { top: number; right: number; bottom: number; left: number };
@@ -26,7 +28,8 @@ function measure(root: HTMLElement): WorkspaceInsets {
     // A side slot is a column beside the drawing, or under 64rem a band of sheets above the toolbar: the frame says
     // which (where a box sits or how tall it is says nothing).
     const column = !narrow;
-    for (const part of slot.children) {
+    // A panel the frame keeps across its side slots counts, not its box (which lays out as nothing).
+    for (const part of workspaceSlotParts(slot)) {
       // A column's separator lies in the gap beside it, which GAP already keeps.
       if (part.getAttribute("role") === "separator") continue;
       const rect = part.getBoundingClientRect();
@@ -82,7 +85,9 @@ export function useWorkspaceFreeArea(): [(node: HTMLElement | null) => (() => vo
       }
       for (const slot of slots) {
         parts.observe(slot, { childList: true });
-        for (const part of slot.children) sizes.observe(part);
+        // A kept panel's box gains or loses its panel as the slot would.
+        for (const box of slot.querySelectorAll(`:scope > [${WORKSPACE_KEPT_ATTRIBUTE}]`)) parts.observe(box, { childList: true });
+        for (const part of workspaceSlotParts(slot)) sizes.observe(part);
       }
       update();
     };

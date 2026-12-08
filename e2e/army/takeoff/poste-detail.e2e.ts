@@ -19,6 +19,12 @@ import { fictionalSendPlanPdf, posteFigure, seedItemSendAffaire, seedUnansweredP
 const options = { session: "army", trace: "off" as const, tags: ["critical", "local"], timeout: 240_000 };
 const LABELS = ["Lavabo", "Vanne DN32", "Siphon de sol", "Évier"];
 const ANSWERS: SeededAnswer[] = ["measured", "uncertain", "not_found", "measured"];
+/** How « Détail du poste » lays its panels under 64rem, by the ids it gives them (never by what they say): the post and
+ *  its contribution in the end column, every other panel in the start one, in this order. From 64rem every panel is a
+ *  window of the end column. */
+const NARROW_END = ["poste-detail-fenetre-poste", "poste-detail-fenetre-apport"];
+const NARROW_START = ["poste-detail-fenetre-postes", "poste-detail-fenetre-ouvrages", "poste-detail-reperes", "poste-detail-mesures-main",
+  "poste-detail-fenetre-calques", "poste-detail-fenetre-cadre"];
 
 /** A fictional plan of nine pages, each saying its number. */
 async function fictionalPlanPdf(label: string) {
@@ -212,6 +218,70 @@ describe("Détail du poste", () => {
       await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
       await postesPanel.click();
       await expect(postesPanel).toHaveAttribute("aria-expanded", "true");
+      await expect(list).toBeVisible();
+
+      // 1b. The workspace crosses 64rem and back (the app's side panel opened on a laptop, a tablet turned): its windows
+      // turn into bottom sheets and back, and each panel stays the element it was, with what it holds. Each part of the
+      // side slots is marked from the page first, whatever it says, and « Liste des postes » scrolled (given a short
+      // height here, its four items fitting).
+      const viewport = await ui.browser.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }));
+      // What each side slot lays out, in its order (a panel the frame keeps seen through its box, the separator aside),
+      // each part by the mark it was given; whether the workspace is narrower than 64rem; the list's scroll.
+      const sides = () => ui.browser.evaluate(() => {
+        const laid = (side: string) => {
+          const column = document.querySelector(`[data-workspace-slot="${side}"]`);
+          return [...column?.children ?? []].flatMap((child) => (child.hasAttribute("data-workspace-kept") ? [...child.children] : [child]))
+            .filter((part) => part.getAttribute("role") !== "separator").map((part) => (part as HTMLElement).dataset.armyKept ?? "remonté");
+        };
+        const scroller = document.querySelector<HTMLElement>("[data-army-scroller]");
+        return {
+          narrow: document.querySelector("[data-workspace]")!.hasAttribute("data-workspace-narrow"),
+          start: laid("start"), end: laid("end"),
+          scrollTop: scroller?.checkVisibility() ? scroller.scrollTop : null,
+        };
+      });
+      const wide = await sides();
+      expect(wide.narrow).toBe(false);
+      expect(wide.start).toEqual([]);
+      // Each part marked in the order the end column lays it, known by its id (the hand measures' by the id inside it).
+      const named = await ui.browser.evaluate(() => [...document.querySelector('[data-workspace-slot="end"]')!.children]
+        .flatMap((child) => (child.hasAttribute("data-workspace-kept") ? [...child.children] : [child]))
+        .filter((part) => part.getAttribute("role") !== "separator")
+        .map((part, index) => {
+          (part as HTMLElement).dataset.armyKept = String(index);
+          return part.id || (part.querySelector("#poste-detail-mesures-main") ? "poste-detail-mesures-main" : "");
+        }));
+      expect(named.length).toBeGreaterThan(1);
+      expect(named.filter((id) => !NARROW_START.includes(id) && !NARROW_END.includes(id))).toEqual([]);
+      const marks = named.map((id, index) => ({ id, mark: String(index) }));
+      const order = (ids: string[]) => marks.filter(({ id }) => ids.includes(id)).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id))
+        .map(({ mark }) => mark);
+      const wideLayout = { narrow: false, start: [], end: marks.map(({ mark }) => mark) };
+      const narrowLayout = { narrow: true, start: order(NARROW_START), end: order(NARROW_END) };
+      // « Liste des postes » scrolled, given a short height here (its four items fitting).
+      const scrolled = await ui.browser.evaluate(() => {
+        let scroller = document.querySelector<HTMLElement>('#poste-detail-fenetre-postes [role="listbox"]');
+        while (scroller && !scroller.matches("[data-workspace-slot]") && !["auto", "scroll"].includes(getComputedStyle(scroller).overflowY)) {
+          scroller = scroller.parentElement;
+        }
+        if (!scroller || scroller.matches("[data-workspace-slot]")) return 0;
+        scroller.dataset.armyScroller = "";
+        scroller.style.maxBlockSize = "3rem";
+        scroller.scrollTop = 24;
+        return scroller.scrollTop;
+      });
+      expect(scrolled).toBeGreaterThan(0);
+      expect(await sides()).toEqual({ ...wideLayout, scrollTop: scrolled });
+      await ui.browser.setViewport({ width: 820, height: 1180 });
+      // Under 64rem the list may be a folded sheet: its scroll is read once it is a window again.
+      await expect.poll(async () => ({ ...await sides(), scrollTop: null })).toEqual({ ...narrowLayout, scrollTop: null });
+      shots.narrow = await app.screenshot("poste-detail-sous-64rem");
+      await ui.browser.setViewport(viewport);
+      await expect.poll(sides).toEqual({ ...wideLayout, scrollTop: scrolled });
+      await ui.browser.evaluate(() => {
+        document.querySelector<HTMLElement>("[data-army-scroller]")?.style.removeProperty("max-block-size");
+        return null;
+      });
       await expect(list).toBeVisible();
 
       // 2. The keyboard moves between the items of the frozen order in place: the history does not grow per arrow.

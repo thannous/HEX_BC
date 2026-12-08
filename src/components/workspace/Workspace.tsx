@@ -7,6 +7,7 @@ import { usePageAlone } from "@/components/shell/page-alone";
 import { useIsNarrowViewport } from "@/hooks/useIsTablet";
 import { cn } from "@/lib/utils";
 
+import { useWorkspaceKeptHosts, WorkspaceKeptPanels, workspaceKeptParts } from "./WorkspaceKeptPanels";
 import { usePlanOnlyKey, WorkspacePlanOnlyToggle } from "./WorkspacePlanOnly";
 import { WorkspaceResizeGrip } from "./WorkspaceResizeGrip";
 import { useWorkspaceStoredSize } from "./useWorkspaceSizes";
@@ -245,6 +246,16 @@ export type WorkspaceProps = {
   /** Told whether the workspace is narrower than 64rem, in the same update as the frame's own: a screen that lays its
    *  slots out differently on each side (rails from 64rem) keeps it in a state. */
   onNarrowChange?: (narrow: boolean) => void;
+  /** Keeps the panels of `start` and `end` mounted when the screen lays them in the other slot (by width, on each side
+   *  of 64rem): each keyed element of the two slots, in an array or a fragment, is one panel wherever it is given, never
+   *  mounted again as it moves, and keeps its state, its elements (what is typed in them), its scroll offsets and,
+   *  where the browser moves an element whole (Element.moveBefore), the focus. The slots show the same panels in the
+   *  given order; each one stands in a box of its own that lays out as nothing (display: contents), which the frame's
+   *  rules and what reads a slot's parts (workspaceSlotParts) see through. Their effects run in the order they would in
+   *  the slots. Given on every render; without it the slots hold what they are given, as given. On the server and while
+   *  the page hydrates the slots hold their panels as without it (the same HTML); once hydrated the frame lays them in
+   *  their boxes at once, which mounts each one a second time, once, before any gesture (useWorkspaceKeptHosts). */
+  keepPanels?: boolean;
   className?: string;
 };
 
@@ -261,9 +272,12 @@ export type WorkspaceProps = {
  */
 export function Workspace({
   canvasLabel, canvas, start, end, bottom, top, topEnd, notice, endResize, sizesKey, planOnly: offersPlanOnly = true, startRail,
-  endRail, onNarrowChange, className,
+  endRail, onNarrowChange, keepPanels = false, className,
 }: Readonly<WorkspaceProps>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
+  const keptHosts = useWorkspaceKeptHosts(keepPanels);
+  const startSlotRef = React.useRef<HTMLDivElement>(null);
+  const endSlotRef = React.useRef<HTMLDivElement>(null);
   usePaneCycling(rootRef);
   const [layout, measureLayout] = useLayoutWidths(rootRef, onNarrowChange);
   const narrow = layout.narrow;
@@ -306,58 +320,71 @@ export function Workspace({
   const endWidth = resizable ? Math.max(resizable.min, Math.min(resizable.value, endMax ?? resizable.value))
     : windowsWidth?.chosen ?? null;
   const assistant = useAssistantPlaces();
-  const overlay = (
-    <div className={styles.overlay} data-workspace-overlay="" data-workspace-rails={showsStartRail || showsEndRail ? "" : undefined}>
-      {top || topEnd ? (
-        <div className={styles.topRow} hidden={planOnly && !topEnd}>
-          {top ? <div className={cn(styles.slot, styles.top)} data-workspace-slot="top" hidden={planOnly}>{top}</div> : null}
-          {topEnd ? (
-            <div className={cn(styles.slot, styles.topEnd)} data-workspace-slot="top-end">{topEnd}</div>
-          ) : null}
+  const startSlot = start ? (
+    <div ref={startSlotRef} className={cn(styles.slot, styles.start)} data-workspace-slot="start" hidden={planOnly}>
+      {keptHosts ? null : start}
+    </div>
+  ) : null;
+  const endSlot = end ? (
+    <div ref={endSlotRef} className={cn(styles.slot, styles.end)} data-workspace-slot="end" hidden={planOnly}>
+      {resizable && endWidth !== null ? (
+        <WorkspaceResizeGrip axis="inline" grows={-1} label={resizable.label} value={endWidth} min={resizable.min} max={endMax}
+          onCommit={resizable.onChange} />
+      ) : windowsWidth ? (
+        <WorkspaceResizeGrip axis="inline" grows={-1} label="Largeur des fenêtres" value={windowsWidth.value} min={windowsWidth.min}
+          max={windowsWidth.max} automatic={windowsWidth.chosen === null} onPreview={windowsWidth.preview}
+          onRevert={windowsWidth.revert} onCommit={windowsWidth.commit} onReset={windowsWidth.reset} />
+      ) : null}
+      {keptHosts ? null : end}
+    </div>
+  ) : null;
+  // Kept panels stand where the slots stand in the frame, after them and before the bottom slot and the assistant: their
+  // effects run when the slots' own would.
+  const keptPanels = keptHosts ? (
+    <WorkspaceKeptPanels hosts={keptHosts} start={workspaceKeptParts(start, "start")} end={workspaceKeptParts(end, "end")}
+      startShown={Boolean(start)} endShown={Boolean(end)} slots={{ start: startSlotRef, end: endSlotRef }} rootRef={rootRef} />
+  ) : null;
+  const bottomSlot = bottom || assistant || (offersPlanOnly && !railPlanOnly) ? (
+    <div key="bottom" className={cn(styles.slot, styles.bottom)} data-workspace-slot="bottom">
+      {offersPlanOnly && !railPlanOnly ? (
+        <div className={cn(styles.corner, styles.planOnlyRoom)} data-workspace-corner="">
+          <WorkspacePlanOnlyToggle on={planOnly} onToggle={togglePlanOnly} buttonRef={toggleRef} />
         </div>
       ) : null}
-      {notice ? (
-        <div className={cn(styles.slot, styles.notice)} data-workspace-slot="notice">
-          {notice}
-        </div>
-      ) : null}
-      {start ? <div className={cn(styles.slot, styles.start)} data-workspace-slot="start" hidden={planOnly}>{start}</div> : null}
-      {end ? (
-        <div className={cn(styles.slot, styles.end)} data-workspace-slot="end" hidden={planOnly}>
-          {resizable && endWidth !== null ? (
-            <WorkspaceResizeGrip axis="inline" grows={-1} label={resizable.label} value={endWidth} min={resizable.min} max={endMax}
-              onCommit={resizable.onChange} />
-          ) : windowsWidth ? (
-            <WorkspaceResizeGrip axis="inline" grows={-1} label="Largeur des fenêtres" value={windowsWidth.value} min={windowsWidth.min}
-              max={windowsWidth.max} automatic={windowsWidth.chosen === null} onPreview={windowsWidth.preview}
-              onRevert={windowsWidth.revert} onCommit={windowsWidth.commit} onReset={windowsWidth.reset} />
-          ) : null}
-          {end}
-        </div>
-      ) : null}
-      {bottom || assistant || (offersPlanOnly && !railPlanOnly) ? (
-        <div className={cn(styles.slot, styles.bottom)} data-workspace-slot="bottom">
-          {offersPlanOnly && !railPlanOnly ? (
-            <div className={cn(styles.corner, styles.planOnlyRoom)} data-workspace-corner="">
-              <WorkspacePlanOnlyToggle on={planOnly} onToggle={togglePlanOnly} buttonRef={toggleRef} />
-            </div>
-          ) : null}
-          {bottom}
-          {assistant ? (
-            <div ref={assistant.entry} className={cn(styles.corner, styles.assistantEntry)} data-workspace-corner=""
-              data-workspace-assistant-entry="" />
-          ) : null}
-        </div>
-      ) : null}
+      {bottom}
       {assistant ? (
-        // A slot of its own: under 64rem the room the assistant's sheet holds counts among the floating parts.
-        <div ref={assistant.place} className={styles.assistantPlace} data-workspace-assistant="" data-workspace-slot="assistant">
-          <div className={styles.assistantRoom} data-workspace-assistant-room="" />
-          <AssistantSheet onShown={setAssistantSheet} />
-        </div>
+        <div ref={assistant.entry} className={cn(styles.corner, styles.assistantEntry)} data-workspace-corner=""
+          data-workspace-assistant-entry="" />
       ) : null}
     </div>
-  );
+  ) : null;
+  const assistantSlot = assistant ? (
+    // A slot of its own: under 64rem the room the assistant's sheet holds counts among the floating parts.
+    <div key="assistant" ref={assistant.place} className={styles.assistantPlace} data-workspace-assistant="" data-workspace-slot="assistant">
+      <div className={styles.assistantRoom} data-workspace-assistant-room="" />
+      <AssistantSheet onShown={setAssistantSheet} />
+    </div>
+  ) : null;
+  // The overlay's parts as children of their own, the kept panels among them only once laid: on the server and while
+  // the page hydrates the frame's tree is a plain frame's, so React's ids (useId) are the same; the keys of the bottom
+  // slot and the assistant keep them mounted when the kept panels come in before them.
+  const overlay = React.createElement("div", {
+    className: styles.overlay, "data-workspace-overlay": "", "data-workspace-rails": showsStartRail || showsEndRail ? "" : undefined,
+  },
+  top || topEnd ? (
+    <div className={styles.topRow} hidden={planOnly && !topEnd}>
+      {top ? <div className={cn(styles.slot, styles.top)} data-workspace-slot="top" hidden={planOnly}>{top}</div> : null}
+      {topEnd ? (
+        <div className={cn(styles.slot, styles.topEnd)} data-workspace-slot="top-end">{topEnd}</div>
+      ) : null}
+    </div>
+  ) : null,
+  notice ? (
+    <div className={cn(styles.slot, styles.notice)} data-workspace-slot="notice">
+      {notice}
+    </div>
+  ) : null,
+  startSlot, endSlot, ...(keptPanels ? [keptPanels] : []), bottomSlot, assistantSlot);
   return (
     <WorkspaceContext.Provider value={context}>
       <div
