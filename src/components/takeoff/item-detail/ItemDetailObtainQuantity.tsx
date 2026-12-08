@@ -91,10 +91,10 @@ export function PosteObtainTools({ obtain, onEnter }: { obtain: PosteObtain; onE
       <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${tools.length}, minmax(0, 1fr))` }}>
         {tools.map((tool) => (
           // Stacked, its icon and key over its word, so a narrow window (a tablet held sideways) never cuts the word.
-          <Button key={tool.key} size="sm" variant="outline" className="h-auto min-h-11 min-w-0 flex-col gap-1 whitespace-normal px-1 py-1.5"
+          <Button key={tool.key} size="sm" variant="outline" className="h-auto min-h-11 min-w-0 flex-col gap-1 whitespace-normal px-1 py-2"
             aria-label={tool.name} aria-keyshortcuts={tool.shortcut}
             aria-pressed={tool.key === "enter" ? undefined : Boolean(tool.pressed)} disabled={tool.disabled} onClick={tool.onClick}>
-            <span aria-hidden="true" className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="flex items-center gap-1">
               {tool.icon}<kbd className="font-mono text-micro font-normal opacity-70">{tool.shortcut}</kbd>
             </span>
             <span className="text-center leading-tight [overflow-wrap:anywhere]">{tool.label}</span>

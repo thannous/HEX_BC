@@ -416,7 +416,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
       {traced ? <PosteTraces obtain={obtain} /> : null}
 
       <div className="space-y-2">
-        <DefinitionList className="border-y border-border-subtle py-3" items={[
+        <DefinitionList className="border-y border-border-subtle py-4" items={[
           { term: overPlans(COMPARED.measured, observedPlans), value: earlier ? historical?.quantity
             ? formatItemQuantity(historical.quantity.value, historical.quantity.unit) : "—" : measuredText,
           mono: true, tone: !earlier && comparison.measured.kind === "to_verify" ? "warning" as const : "default" as const },
@@ -592,7 +592,7 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
             lead={retainHere ? <PosteRetainAction obtain={obtain} primary={primaryAccept} /> : null}
             enterAbove={Boolean(enterHere && showTools)} /> : null}
           {analysisReview ? (
-            <Link href={analysisReview.detailsHref} className="w-fit text-sm text-primary underline underline-offset-2 pointer-coarse:py-3">Détail complet du poste</Link>
+            <Link href={analysisReview.detailsHref} className="inline-flex w-fit items-center text-sm text-primary underline underline-offset-2 pointer-coarse:min-h-11">Détail complet du poste</Link>
           ) : null}
         </div>
       ) : null}
