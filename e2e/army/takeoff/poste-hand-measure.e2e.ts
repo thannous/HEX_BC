@@ -442,11 +442,11 @@ describe("Mesure à la main d’un poste en surface", () => {
       const tools = detail.getByRole("toolbar", "Outils du plan", exact);
       await expect(detail.getByTestId("mesures-main-calque")).toBeVisible({ timeout: 60_000 });
 
-      // A poste in m² has one gesture, in the rail and on the way in of its panel: no printed run is a surface.
+      // A poste in m² has one gesture, in the rail and in « Obtenir la quantité » of its window: no printed run is a surface.
       await expect(tools.getByRole("button", "Tracer une surface", exact)).toBeVisible();
       await expect(tools.getByRole("button", "Suivre un trait du plan", exact)).toHaveCount(0);
       await expect(tools.getByRole("button", "Tracer une longueur", exact)).toHaveCount(0);
-      const way = detail.getByTestId("poste-detail-evidence-panel").getByTestId("mesures-main-depart");
+      const way = detail.getByTestId("poste-detail-evidence-panel").getByRole("region", "Obtenir la quantité", exact);
       await expect(way.getByRole("button", "Tracer une surface", exact)).toBeVisible();
       await expect(way).not.toContainText("Suivre un trait");
       await expectToolsInView(ui);
