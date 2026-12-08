@@ -34926,8 +34926,8 @@
         "tags": [
           "Takeoff"
         ],
-        "summary": "Proposer ou valider un contour de pièce sur une feuille",
-        "description": "La feuille provient de la lecture vectorielle. Une proposition ne modifie rien ; la validation exige la feuille retenue, une échelle utilisable, une désignation et une clé de geste.",
+        "summary": "Proposer, valider, modifier ou retirer un contour de pièce sur une feuille",
+        "description": "La feuille provient de la lecture vectorielle. Une proposition, unitaire ou par lot sur toute la feuille, ne modifie rien ; la validation exige la feuille retenue, une échelle utilisable, une désignation et une clé de geste. La modification et le retrait d’une pièce enregistrée exigent sa clé de geste et son horodatage `updated_at` tel que lu ; un retrait exclut la ligne avec un motif et conserve son tracé.",
         "parameters": [
           {
             "name": "jobId",
@@ -34940,7 +34940,7 @@
           }
         ],
         "requestBody": {
-          "description": "Point à examiner, polygone proposé ou contour de pièce validé en mètres depuis le coin supérieur gauche.",
+          "description": "Point à examiner, polygone proposé, détection par lot, contour de pièce validé, modification ou retrait d’une pièce enregistrée ; coordonnées en mètres depuis le coin supérieur gauche.",
           "required": true,
           "content": {
             "application/json": {
@@ -34952,7 +34952,7 @@
         },
         "responses": {
           "200": {
-            "description": "Contour proposé avec surface et chevauchements, ou pièce enregistrée.",
+            "description": "Contour proposé avec surface et chevauchements, pièces proposées par lot, pièce enregistrée, modifiée ou retirée.",
             "content": {
               "application/json": {
                 "schema": {
@@ -143338,6 +143338,159 @@
               "outline"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "propose_batch"
+              },
+              "page_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 80
+              }
+            },
+            "required": [
+              "action",
+              "page_id"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "update"
+              },
+              "page_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "item_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "intent": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "expected_updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "designation": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "finish_tag": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "note": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "outline": {
+                "minItems": 3,
+                "maxItems": 96,
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 2,
+                  "maxItems": 2
+                }
+              }
+            },
+            "required": [
+              "action",
+              "page_id",
+              "item_id",
+              "intent",
+              "expected_updated_at"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "const": "remove"
+              },
+              "page_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "item_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "intent": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "expected_updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              }
+            },
+            "required": [
+              "action",
+              "page_id",
+              "item_id",
+              "intent",
+              "expected_updated_at"
+            ],
+            "additionalProperties": false
           }
         ]
       },
@@ -143765,6 +143918,492 @@
                   "geometry",
                   "overlaps",
                   "overlap_m2",
+                  "replayed"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "const": "propose_batch"
+                  },
+                  "candidates": {
+                    "maxItems": 80,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "outline": {
+                          "minItems": 3,
+                          "maxItems": 96,
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 2,
+                            "maxItems": 2
+                          }
+                        },
+                        "area_m2": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        "designation": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "finish_tag": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "overlaps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "item_id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "designation": {
+                                "type": "string"
+                              },
+                              "overlap_m2": {
+                                "type": "number",
+                                "exclusiveMinimum": 0
+                              }
+                            },
+                            "required": [
+                              "item_id",
+                              "designation",
+                              "overlap_m2"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "overlap_m2": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "outline",
+                        "area_m2",
+                        "designation",
+                        "finish_tag",
+                        "overlaps",
+                        "overlap_m2"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "truncated": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "action",
+                  "candidates",
+                  "total",
+                  "truncated"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "const": "updated"
+                  },
+                  "item_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "page_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "designation": {
+                    "type": "string"
+                  },
+                  "finish_tag": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "area_m2": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "geometry": {
+                    "type": "object",
+                    "properties": {
+                      "schema_version": {
+                        "type": "number",
+                        "const": 1
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "network",
+                          "insulation",
+                          "surface"
+                        ]
+                      },
+                      "network": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "EF",
+                              "EFA",
+                              "ECS",
+                              "RECS",
+                              "EU",
+                              "EV",
+                              "EUV",
+                              "EUG",
+                              "EP",
+                              "CS",
+                              "COND",
+                              "VP",
+                              "GAZ",
+                              "RIA",
+                              "SPK",
+                              "CHW",
+                              "CHW-S",
+                              "CHW-R",
+                              "HW",
+                              "HW-S",
+                              "HW-R",
+                              "GLY",
+                              "GLY-S",
+                              "GLY-R",
+                              "HRC",
+                              "HRC-S",
+                              "HRC-R",
+                              "CW",
+                              "CW-S",
+                              "CW-R"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "material": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "cuivre",
+                              "inox",
+                              "inox-304l",
+                              "inox-316l",
+                              "multicouche",
+                              "per",
+                              "pvc",
+                              "pvc-pression",
+                              "pehd",
+                              "pp",
+                              "fonte",
+                              "acier",
+                              "acier-noir",
+                              "acier-galvanise",
+                              "calorifuge",
+                              "cordon-chauffant"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "dn": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "exclusiveMinimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "zone": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 16
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "level": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 16
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "groups": {
+                        "maxItems": 64,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 120
+                        }
+                      },
+                      "scale_zone": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 11
+                      },
+                      "segments_m": {
+                        "maxItems": 4000,
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "number"
+                            }
+                          ],
+                          "items": false,
+                          "minItems": 4,
+                          "maxItems": 4
+                        }
+                      },
+                      "polygon_m": {
+                        "anyOf": [
+                          {
+                            "maxItems": 4000,
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "bounds_m": {
+                        "type": "array",
+                        "prefixItems": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ],
+                        "items": false,
+                        "minItems": 4,
+                        "maxItems": 4
+                      },
+                      "holes_m": {
+                        "maxItems": 16,
+                        "type": "array",
+                        "items": {
+                          "maxItems": 400,
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "length_m": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "area_m2": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "transform": {
+                        "anyOf": [
+                          {
+                            "minItems": 6,
+                            "maxItems": 6,
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            }
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "schema_version",
+                      "kind",
+                      "network",
+                      "material",
+                      "dn",
+                      "zone",
+                      "level",
+                      "groups",
+                      "segments_m",
+                      "polygon_m",
+                      "length_m",
+                      "area_m2",
+                      "transform"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "overlaps": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "item_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "designation": {
+                          "type": "string"
+                        },
+                        "overlap_m2": {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      },
+                      "required": [
+                        "item_id",
+                        "designation",
+                        "overlap_m2"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "overlap_m2": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "updated_at": {
+                    "type": "string"
+                  },
+                  "replayed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "action",
+                  "item_id",
+                  "page_id",
+                  "designation",
+                  "finish_tag",
+                  "note",
+                  "area_m2",
+                  "geometry",
+                  "overlaps",
+                  "overlap_m2",
+                  "updated_at",
+                  "replayed"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "const": "removed"
+                  },
+                  "item_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "page_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "updated_at": {
+                    "type": "string"
+                  },
+                  "replayed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "action",
+                  "item_id",
+                  "page_id",
+                  "updated_at",
                   "replayed"
                 ],
                 "additionalProperties": false

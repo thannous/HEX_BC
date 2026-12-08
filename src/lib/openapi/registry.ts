@@ -3431,17 +3431,17 @@ export const openApiOperationsRegistry: OpenApiOperationDefinition[] = [
   {
     method: "post",
     path: "/api/takeoff/jobs/{jobId}/room-outlines",
-    summary: "Proposer ou valider un contour de pièce sur une feuille",
-    description: "La feuille provient de la lecture vectorielle. Une proposition ne modifie rien ; la validation exige la feuille retenue, une échelle utilisable, une désignation et une clé de geste.",
+    summary: "Proposer, valider, modifier ou retirer un contour de pièce sur une feuille",
+    description: "La feuille provient de la lecture vectorielle. Une proposition, unitaire ou par lot sur toute la feuille, ne modifie rien ; la validation exige la feuille retenue, une échelle utilisable, une désignation et une clé de geste. La modification et le retrait d’une pièce enregistrée exigent sa clé de geste et son horodatage `updated_at` tel que lu ; un retrait exclut la ligne avec un motif et conserve son tracé.",
     tags: ["Takeoff"],
     parameters: [takeoffJobIdPathParameter],
     requestBody: jsonBody({
       name: "TakeoffRoomOutlineCommand",
-      description: "Point à examiner, polygone proposé ou contour de pièce validé en mètres depuis le coin supérieur gauche.",
+      description: "Point à examiner, polygone proposé, détection par lot, contour de pièce validé, modification ou retrait d’une pièce enregistrée ; coordonnées en mètres depuis le coin supérieur gauche.",
       schema: roomOutlineCommandSchema,
     }),
     responses: {
-      "200": jsonResponse("Contour proposé avec surface et chevauchements, ou pièce enregistrée.", apiTakeoffRoomOutlineSchemaDefinition),
+      "200": jsonResponse("Contour proposé avec surface et chevauchements, pièces proposées par lot, pièce enregistrée, modifiée ou retirée.", apiTakeoffRoomOutlineSchemaDefinition),
       ...takeoffJobsErrorResponses,
     },
   },

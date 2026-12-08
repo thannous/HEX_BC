@@ -1,6 +1,5 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import { mapSupabaseError } from "@/lib/http/api-response";
@@ -13,13 +12,22 @@ import {
 } from "@/lib/takeoff/job-read-server";
 import {
   ROOM_OUTLINE_LIMITS,
+  roomOutlineBatchCandidateSchema,
   roomOutlineCommandSchema,
   roomOutlinePolygonSchema,
   type RoomOutlineCommand,
   type RoomOutlinePoint,
 } from "@/lib/takeoff/room-outline-contracts";
-import { writableRuleInputs } from "@/lib/takeoff/rules/contracts";
-import { ruleInputsFromVector } from "@/lib/takeoff/rules/inputs";
+import {
+  assertAttestedRoomOutlineSheet,
+  measureSavableRoomOutline,
+  removeRoomOutline,
+  roomOutlineCommandDigest,
+  roomOutlineErrors,
+  roomOutlineEvidence,
+  roomOutlineRuleInputs,
+  updateRoomOutline,
+} from "@/lib/takeoff/room-outline-edit-server";
 import { readPlanRevisionSelection } from "@/lib/takeoff/rules/plan-revisions-server";
 import { recomputeTakeoffRulesQuietly } from "@/lib/takeoff/rules/recompute-server";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
@@ -33,20 +41,19 @@ import { extractVectorPage, VectorExtractionError } from "@/lib/takeoff/vectors/
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import { StoredVectorItemGeometrySchema, VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
 import { TAKEOFF_VECTOR_READ_LIMITS } from "@/lib/takeoff/vectors/read-contracts";
-import { checkAttestedTakeoffPlan, readAttestedTakeoffPlan } from "@/lib/takeoff/vectors/read-server";
+import { readAttestedTakeoffPlan } from "@/lib/takeoff/vectors/read-server";
+import { proposeRoomOutlineBatch } from "@/lib/takeoff/vectors/room-outline-batch";
 import {
   buildRoomOutlineGeometry,
   measureRoomOutlineArea,
   measureRoomOutlineOverlaps,
   proposeRoomOutline,
-  ROOM_OUTLINE_MAX_PAGE_SHARE,
   ROOM_OUTLINE_MIN_AREA_M2,
   roomOutlineInsidePage,
   roomOutlineScaleUsable,
   roomOutlineSheetScaleUsable,
   type ExistingRoomSurface,
 } from "@/lib/takeoff/vectors/room-outlines";
-import { isSimpleSurfaceOutline } from "@/lib/takeoff/vectors/surface-deductions";
 import type { Json } from "@/types/database";
 
 const SURFACE_GEOMETRY_PAGE_ROWS = 500;
@@ -183,10 +190,14 @@ async function loadEditableRoomOutlineSheet(
     denominator,
     boundsM,
     existingSurfaces,
+    /** The sheet's geometry rows as read with the caller's client: a row here proves its item lies on this sheet. */
+    surfaceRows,
     stamp: stamp?.data ?? null,
     service,
   };
 }
+
+export type EditableRoomOutlineSheet = Awaited<ReturnType<typeof loadEditableRoomOutlineSheet>>;
 
 /** Reads the editable vector sheet summary for the integrated assistant's `lire_feuille_pieces` tool. */
 export async function readRoomOutlineSheetForContext(
@@ -221,6 +232,38 @@ export async function readRoomOutlineSheetForContext(
   };
 }
 
+/**
+ * Detects every closed room the sheet's vectors draw, as drafts for the estimator to review: nothing is written, not
+ * even a dossier stamp. A malformed candidate is dropped rather than failing the whole sheet.
+ */
+async function proposeRoomOutlineBatchForSheet(jobId: string, loaded: EditableRoomOutlineSheet, limit?: number) {
+  const empty = { action: "propose_batch" as const, candidates: [], total: 0, truncated: false };
+  const bytes = await readAttestedTakeoffPlan(jobId, loaded.page.plan_file_id!);
+  let found: ReturnType<typeof proposeRoomOutlineBatch>;
+  try {
+    const extraction = await extractVectorPage(new Uint8Array(bytes), loaded.page.source_page);
+    found = proposeRoomOutlineBatch(extraction, loaded.denominator, loaded.boundsM, loaded.existingSurfaces, {
+      ...(limit === undefined ? {} : { limit }),
+      accept: (outline) => roomOutlineScaleUsable(loaded.pageReading.scale, outline),
+    });
+  } catch (error) {
+    if (!(error instanceof VectorExtractionError)) throw error;
+    return empty;
+  }
+  const candidates = found.candidates
+    .flatMap((candidate) => {
+      const parsed = roomOutlineBatchCandidateSchema.safeParse(candidate);
+      return parsed.success ? [parsed.data] : [];
+    })
+    .slice(0, limit ?? ROOM_OUTLINE_LIMITS.batchCandidates);
+  return {
+    action: "propose_batch" as const,
+    candidates,
+    total: Number.isInteger(found.total) && found.total >= candidates.length ? found.total : candidates.length,
+    truncated: found.truncated === true,
+  };
+}
+
 export async function runRoomOutlineCommand(
   context: AuthenticatedTakeoffContext,
   rawJobId: string,
@@ -228,20 +271,21 @@ export async function runRoomOutlineCommand(
   expectedProjectId?: string,
 ) {
   assertTakeoffOperatorActionRole(context.tenantRole);
-  const { supabase, tenantId, userId } = context;
+  const { tenantId, userId } = context;
   const jobId = parseWithSchema(takeoffJobIdSchema, rawJobId, "Identifiant du métré invalide.").toLowerCase();
   const command: RoomOutlineCommand = parseWithSchema(roomOutlineCommandSchema, input, "Contour de pièce invalide.");
-  const conflict = (message: string) =>
-    new TakeoffError({ status: 409, code: TakeoffErrorCode.CONFLICT, jobId, message, retryable: false });
-  const invalid = (message: string) =>
-    new TakeoffError({ status: 422, code: TakeoffErrorCode.VALIDATION_ERROR, jobId, message, retryable: false });
+  const errors = roomOutlineErrors(jobId);
+  const { conflict, invalid } = errors;
 
-  const loaded = await loadEditableRoomOutlineSheet(context, jobId, command.page_id, command.action === "save");
-  if (expectedProjectId && loaded.job.project_id !== expectedProjectId) {
-    throw new TakeoffError({ status: 403, code: TakeoffErrorCode.FORBIDDEN, jobId, message: "Accès refusé.", retryable: false });
-  }
+  // An update may replace the outline, whose area is then written under the current dossier stamp.
+  const includeStamp = command.action === "save" || command.action === "update";
+  const loaded = await loadEditableRoomOutlineSheet(context, jobId, command.page_id, includeStamp);
+  if (expectedProjectId && loaded.job.project_id !== expectedProjectId) throw errors.forbidden();
 
-  const pageAreaM2 = loaded.boundsM[0] * loaded.boundsM[1];
+  if (command.action === "propose_batch") return proposeRoomOutlineBatchForSheet(jobId, loaded, command.limit);
+  if (command.action === "update") return updateRoomOutline(context, jobId, loaded, command);
+  if (command.action === "remove") return removeRoomOutline(context, jobId, loaded, command);
+
   const insidePage = (point: RoomOutlinePoint) => roomOutlineInsidePage([point], loaded.boundsM);
 
   if (command.action === "propose") {
@@ -273,13 +317,7 @@ export async function runRoomOutlineCommand(
         return empty;
       }
     } else if (command.outline) {
-      if (!roomOutlineInsidePage(command.outline, loaded.boundsM) || !isSimpleSurfaceOutline(command.outline)) {
-        throw invalid("Le contour doit rester sur la feuille et ses côtés ne doivent pas se croiser.");
-      }
-      const area = measureRoomOutlineArea(command.outline);
-      if (area < ROOM_OUTLINE_MIN_AREA_M2 || area > pageAreaM2 * ROOM_OUTLINE_MAX_PAGE_SHARE) {
-        throw invalid("La surface du contour est hors limites pour une pièce de cette feuille.");
-      }
+      measureSavableRoomOutline(command.outline, loaded.boundsM, errors);
       candidate = command.outline;
     }
 
@@ -300,41 +338,18 @@ export async function runRoomOutlineCommand(
   }
 
   // Save (explicitly validated by the estimator on screen).
-  if (!roomOutlineInsidePage(command.outline, loaded.boundsM) || !isSimpleSurfaceOutline(command.outline)) {
-    throw invalid("Le contour doit rester sur la feuille et ses côtés ne doivent pas se croiser.");
-  }
-  const areaM2 = measureRoomOutlineArea(command.outline);
-  if (areaM2 < ROOM_OUTLINE_MIN_AREA_M2 || areaM2 > pageAreaM2 * ROOM_OUTLINE_MAX_PAGE_SHARE) {
-    throw invalid("La surface du contour est hors limites pour une pièce de cette feuille.");
-  }
+  const areaM2 = measureSavableRoomOutline(command.outline, loaded.boundsM, errors);
   if (!roomOutlineScaleUsable(loaded.pageReading.scale, command.outline)) {
     throw conflict("L’échelle de cette zone est à revoir avant d’enregistrer la pièce.");
   }
-
-  const attested = await checkAttestedTakeoffPlan(supabase, tenantId, jobId, loaded.page.plan_file_id!);
-  if (!attested.ok || attested.contentHash !== loaded.source.content_hash || !loaded.stamp) {
-    throw conflict("La copie attestée du plan a changé. Rechargez la lecture du métré.");
-  }
+  const attested = await assertAttestedRoomOutlineSheet(context, jobId, loaded, errors);
 
   const finishTag = command.finish_tag?.trim() || null;
   const note = command.note?.trim() || null;
   const geometry = buildRoomOutlineGeometry(command.outline, areaM2, loaded.pageReading);
 
-  const commandDigest = createHash("sha256").update(JSON.stringify(command)).digest("hex");
-  const evidenceParts = [
-    "Contour de pièce validé sur le plan",
-    finishTag ? `Repère ${finishTag}` : null,
-    note,
-  ].filter(Boolean);
-  const ruleInputs = writableRuleInputs(ruleInputsFromVector({
-    kind: "surface",
-    network: null,
-    material: null,
-    dn: null,
-    quantity: areaM2,
-    room: command.designation.trim(),
-    printed_m2: null,
-  }));
+  const commandDigest = roomOutlineCommandDigest(command);
+  const ruleInputs = roomOutlineRuleInputs(command.designation, areaM2);
   const metadata: Record<string, Json> = {
     source_document: {
       kind: "plan_file",
@@ -351,14 +366,14 @@ export async function runRoomOutlineCommand(
     p_job_id: jobId,
     p_page_id: command.page_id,
     p_actor_id: userId,
-    p_dossier_stamp: loaded.stamp,
-    p_source_hash: loaded.source.content_hash,
+    p_dossier_stamp: attested.stamp,
+    p_source_hash: attested.sourceHash,
     p_expected_scale: readScale,
     p_intent: command.intent,
     p_command_sha256: commandDigest,
     p_designation: command.designation,
     p_area_m2: areaM2,
-    p_evidence: evidenceParts.join(" · ").slice(0, ROOM_OUTLINE_LIMITS.note),
+    p_evidence: roomOutlineEvidence(finishTag, note),
     p_metadata: metadata,
     p_geometry: geometry as unknown as Json,
   });
