@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import type { EstimateItem, ItemPatch } from "@/components/estimates/components/estimate-editor-row/shared";
 import { useEstimateV3SaleCoefficientFo, V3LineStateControls } from "@/components/estimates/v3/V3LineCells";
 import { V3SiteCostControl } from "@/components/estimates/v3/V3SiteCostControl";
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { ESTIMATE_QUALITY_FLAG_META } from "@/lib/estimate-quality";
 import type { EstimateOutlierFlagKey } from "@/lib/estimates/outlier-detection";
 import { hasTakeoffSourceBadge } from "@/lib/takeoff/source-badge";
@@ -67,6 +68,7 @@ export function LineMoreMenuBody({
   onToggleOutlierDismiss,
 }: LineMoreMenuBodyProps) {
   const saleCoefficientFo = useEstimateV3SaleCoefficientFo();
+  const { text: uiText } = useUiLanguage();
 
   return (
     <div className="estimate-line-more__items">
@@ -125,11 +127,11 @@ export function LineMoreMenuBody({
                 className="btn btn-ghost btn-sm"
                 onClick={() => onToggleOutlierDismiss(item.id, flag, !isDismissed)}
                 disabled={isReadOnly || isOutlierActionPending}
-                title={ESTIMATE_QUALITY_FLAG_META[flag].description}
+                title={uiText(ESTIMATE_QUALITY_FLAG_META[flag].description)}
               >
-                {isDismissed
-                  ? `Réactiver ${ESTIMATE_QUALITY_FLAG_META[flag].label}`
-                  : `Accepter ${ESTIMATE_QUALITY_FLAG_META[flag].label}`}
+                {(isDismissed ? uiText("Réactiver {label}") : uiText("Accepter {label}")).replace("{label}", () =>
+                  uiText(ESTIMATE_QUALITY_FLAG_META[flag].label),
+                )}
               </button>
             );
           })}

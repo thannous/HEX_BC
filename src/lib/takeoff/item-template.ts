@@ -18,6 +18,15 @@ const trimmed = (max: number, label: string) => z.string().trim()
 const optionalText = (max: number, label: string) => z.string().trim().max(max, `${label} : ${max} caractères au plus.`)
   .nullable().transform((value) => value || null);
 const qualifier = z.string().trim().min(1).max(120);
+/** The bound of a line's « Référence », the code of its kit or article in the company's costing bible. */
+export const ITEM_TEMPLATE_REFERENCE_MAX = 64;
+/**
+ * The code of the line's kit (an ouvrage's code) or, without one, of its article in the company's costing bible: free
+ * text, its case kept, never a link to the catalogue (the bible may not be imported yet). Absent when the line has none:
+ * a definition saved before it existed reads and validates unchanged, and an empty value is dropped.
+ */
+const reference = z.string().trim().max(ITEM_TEMPLATE_REFERENCE_MAX, `Référence : ${ITEM_TEMPLATE_REFERENCE_MAX} caractères au plus.`)
+  .nullish().transform((value) => value || undefined).optional();
 
 export const itemTemplateLineSchema = z.object({
   id: identifier,
@@ -29,6 +38,7 @@ export const itemTemplateLineSchema = z.object({
     convention: qualifier.optional(), scope: qualifier.optional(),
   }).strict(),
   synonyms: z.array(z.string().trim().min(1).max(120)).max(20),
+  reference,
 }).strict();
 
 export const itemTemplateDefinitionSchema = z.object({
@@ -65,6 +75,7 @@ export const itemTemplateDefinitionSchema = z.object({
 export type ItemTemplateDefinition = z.infer<typeof itemTemplateDefinitionSchema>;
 export type ItemTemplateLine = ItemTemplateDefinition["families"][number]["lines"][number];
 
+
 export function itemTemplateDefinitionFromTemplate(template: PosteTemplate): ItemTemplateDefinition {
   return {
     contract: 1,
@@ -79,6 +90,7 @@ export function itemTemplateDefinitionFromTemplate(template: PosteTemplate): Ite
         measurementBasis: line.definition.measurementBasis,
         qualifiers: { ...line.definition.qualifiers },
         synonyms: [...(line.definition.synonyms ?? [])],
+        ...(line.reference ? { reference: line.reference } : {}),
       })),
     })),
   };
@@ -104,6 +116,7 @@ export function itemTemplateFromDefinition(input: {
           qualifiers: Object.fromEntries(Object.entries(line.qualifiers).filter(([, value]) => value)) as PosteQualifiers,
           synonyms: [...line.synonyms],
         },
+        ...(line.reference ? { reference: line.reference } : {}),
       })),
     })),
   };
@@ -117,7 +130,8 @@ function located(definition: ItemTemplateDefinition): Map<string, Located> {
 }
 
 const lineFacts = (line: ItemTemplateLine) =>
-  JSON.stringify([line.label, line.expectedUnit, line.measurementBasis, Object.entries(line.qualifiers).sort(), line.synonyms]);
+  JSON.stringify([line.label, line.expectedUnit, line.measurementBasis, Object.entries(line.qualifiers).sort(), line.synonyms,
+    line.reference ?? null]);
 
 /** What a correction does, line by line: the preview an administrator confirms before publishing. */
 export function diffItemTemplateDefinitions(previous: ItemTemplateDefinition, next: ItemTemplateDefinition) {

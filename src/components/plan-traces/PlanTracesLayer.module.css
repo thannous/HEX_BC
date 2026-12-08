@@ -1,0 +1,74 @@
+/* The tracés of a page over its sheet. Nothing here takes the pointer (the frame arbitrates it) nor animates. */
+
+.layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.drawing {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+/* A value on a small paper chip: hairline, mono, tabular, legible over a dense plan. */
+.chip {
+  position: absolute;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-tag);
+  background: color-mix(in oklab, var(--paper) 94%, transparent);
+  box-shadow: var(--shadow-xs);
+  color: var(--foreground);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-2xs);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-normal);
+  white-space: nowrap;
+}
+
+/* Beside its line: above a line that runs across, to the right of one that runs down. */
+.chip[data-side="above"] {
+  transform: translate(-50%, -100%);
+}
+
+.chip[data-side="right"] {
+  transform: translate(0, -50%);
+}
+
+.chip[data-side="centre"] {
+  transform: translate(-50%, -50%);
+}
+
+/* What the value rests on, after it: a scale posed by hand. */
+.chipNote {
+  color: var(--muted-foreground);
+}
+
+.chip[data-refused] {
+  color: var(--muted-foreground);
+}
+
+/* Selected: a second, ink hairline: said by the outline, not by a colour alone. */
+.chip[data-selected],
+.note[data-selected] {
+  outline: 2px solid var(--trace-selection);
+  outline-offset: 1px;
+}
+
+.note {
+  position: absolute;
+  max-width: 16rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-tag);
+  background: var(--paper);
+  box-shadow: var(--shadow-xs);
+  color: var(--foreground);
+  font-size: var(--font-size-2xs);
+  line-height: var(--line-height-snug);
+  overflow-wrap: anywhere;
+  transform: translate(0, -50%);
+}

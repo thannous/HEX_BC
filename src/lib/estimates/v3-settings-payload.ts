@@ -426,6 +426,8 @@ export type EstimateV3PreviewLine = {
   h_mo_per_unit?: Numeric;
   h_mo_atelier_per_unit?: Numeric;
   h_mo_chantier_per_unit?: Numeric;
+  /** PU de vente HT imposé (centimes) ; nul = PU calculé. */
+  imposed_pu_ht_cents?: number | null;
 };
 
 export type EstimateV3PreviewLaborRole = { id: string; hourly_rate_cents: number };
@@ -478,6 +480,7 @@ function toPreviewV3ItemInput(
     labor_rate_cents: rateOf(line.labor_role_id),
     labor_rate_atelier_cents: rateOf(line.labor_role_atelier_id),
     labor_rate_chantier_cents: rateOf(line.labor_role_chantier_id),
+    imposed_pu_ht_cents: line.imposed_pu_ht_cents ?? null,
     pricing_status: pricingStatusOf(line.pricing_status),
     tax_rate_bp: line.tax_rate_bp ?? defaultTaxRateBp,
     unit_code: line.unit_code ?? null,
@@ -511,6 +514,7 @@ function matchesCachedPreviewItem(
     cached.labor_rate_cents === expectedRate &&
     cached.labor_rate_atelier_cents === expectedAtelierRate &&
     cached.labor_rate_chantier_cents === expectedChantierRate &&
+    cached.imposed_pu_ht_cents === (line.imposed_pu_ht_cents ?? null) &&
     cached.pricing_status === (line.pricing_status ?? "priced") &&
     cached.tax_rate_bp === (line.tax_rate_bp ?? defaultTaxRateBp) &&
     cached.unit_code === (line.unit_code ?? null)

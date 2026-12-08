@@ -1,0 +1,310 @@
+/* « Symboles identiques »: a backdrop over the page with a clear window around each copy, a ring of the member's colour
+   around it, the legend's copies dashed and neutral. The backdrop is a veil of ink, or the paper washing the plan out
+   while each counted copy's strokes take the colour. Strokes are in pixels of the screen: the drawing is laid out in them. */
+
+.highlight {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.veil {
+  fill: var(--brand-ink);
+  fill-opacity: 0.45;
+}
+
+[data-backdrop="veil"][data-intensity="light"] .veil {
+  fill-opacity: 0.3;
+}
+
+[data-backdrop="veil"][data-intensity="strong"] .veil {
+  fill-opacity: 0.6;
+}
+
+/* Plan estompé: the plan fades toward the paper, still read as the context around the copies. */
+[data-backdrop="fade"] .veil {
+  fill: var(--paper);
+  fill-opacity: 0.8;
+}
+
+[data-backdrop="fade"][data-intensity="light"] .veil {
+  fill-opacity: 0.62;
+}
+
+[data-backdrop="fade"][data-intensity="strong"] .veil {
+  fill-opacity: 0.9;
+}
+
+/* The copies' strokes in the colour: over the canvas, lighten keeps the paper and turns the ink into the colour. */
+.recolour {
+  mix-blend-mode: lighten;
+}
+
+/* Laid right after the sheet's canvases: no stacking context of its own, so its content blends with the plan alone. */
+.underLayers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.tint {
+  fill: var(--identical-symbols-color, var(--brand-accent));
+}
+
+
+.halo {
+  fill: none;
+  stroke: var(--paper);
+  stroke-opacity: 0.9;
+  stroke-width: 4;
+}
+
+.ring {
+  fill: none;
+  stroke: var(--identical-symbols-color, var(--brand-accent));
+  stroke-width: 2;
+}
+
+.ring[data-current] {
+  stroke-width: 3.5;
+}
+
+.ring[data-legend] {
+  stroke: var(--muted-foreground);
+  stroke-dasharray: 4 3;
+}
+
+.badge {
+  fill: var(--identical-symbols-color, var(--brand-accent));
+}
+
+.badgeText {
+  fill: var(--brand-canvas);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* « Affichage », in the bar, and its panel over the plan: each change is seen at once behind it. */
+.displayTrigger {
+  flex: none;
+  gap: var(--space-1);
+}
+
+.displayPanel {
+  inline-size: min(20rem, calc(100vw - 1rem));
+  gap: var(--space-1);
+  padding: calc(var(--space-2) + var(--space-1));
+  border: var(--border-width-thin) solid var(--border);
+}
+
+.displayHeading {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.displayHeading:first-of-type {
+  margin-block-start: 0;
+}
+
+.displayValue {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.choices {
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  isolation: isolate;
+  padding: var(--space-1);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-block-size: 2.25rem;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-tag);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.choice[data-checked] {
+  color: var(--primary-foreground);
+}
+
+.choice:focus-visible,
+.swatch:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.choiceIndicator {
+  position: absolute;
+  z-index: -1;
+  top: var(--segmented-control-indicator-top);
+  left: var(--segmented-control-indicator-left);
+  inline-size: var(--segmented-control-indicator-width);
+  block-size: var(--segmented-control-indicator-height);
+  border-radius: var(--radius-tag);
+  background: var(--primary);
+}
+
+.choiceIndicator:not([data-visible]) {
+  display: none;
+}
+
+/* A drawn hint of each backdrop: a stroke on the ink, a stroke on the paper. */
+.backdropSample {
+  inline-size: 1rem;
+  block-size: 1rem;
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-tag);
+  background: linear-gradient(135deg, transparent 45%, var(--muted-foreground) 45% 55%, transparent 55%), var(--paper);
+}
+
+.backdropSample[data-backdrop="veil"] {
+  background: linear-gradient(135deg, transparent 45%, var(--paper) 45% 55%, transparent 55%), var(--brand-ink-light);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.swatch {
+  display: grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.swatch > span {
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+  border-radius: var(--radius-pill);
+}
+
+.swatch[data-checked] {
+  border-color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--foreground);
+}
+
+.displayFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--font-size-xs);
+}
+
+@media (pointer: coarse) {
+  .displayTrigger,
+  .displayReset {
+    min-block-size: 2.75rem;
+  }
+
+  .choice {
+    min-block-size: 2.75rem;
+  }
+
+  .swatch {
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .choiceIndicator {
+    transition-property: top, left, width, height;
+    transition-duration: 150ms;
+  }
+
+  .choiceIndicator[data-activation-direction="none"] {
+    transition: none;
+  }
+}
+
+/* Where the tap is read while the server looks. */
+.pulse {
+  position: absolute;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: 2px solid var(--identical-symbols-color, var(--brand-accent));
+  border-radius: var(--radius-pill);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+/* A copy beyond an edge of what is seen: its count and the way to it (a house button, outlined). */
+.edge {
+  min-inline-size: 2.25rem;
+  min-block-size: 2.25rem;
+  translate: -50% -50%;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-md);
+  font-family: var(--font-mono-family);
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+
+@media (pointer: coarse) {
+  .edge {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
+}
+
+/* One short emphasis as the copies appear, and a slow pulse while waiting; none for who asked the system for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .appear .ring,
+  .appear .halo {
+    animation: emphasis 220ms ease-out;
+  }
+
+  .appear .later {
+    animation: arrive 180ms ease-out 140ms both;
+  }
+
+  .pulse {
+    animation: pulse 900ms ease-in-out infinite;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes emphasis {
+  from {
+    stroke-width: 6;
+    stroke-opacity: 0.4;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    scale: 1.5;
+    opacity: 0.4;
+  }
+}

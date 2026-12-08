@@ -20,6 +20,8 @@ La pose seule n'impute ni pertes ni transport, même quand une petite fourniture
 Préserver par prudence les coefficients anciens dont la provenance est inconnue, y compris un coefficient neutre.
 L'actualisation doit réviser uniquement les K FO automatiques du brouillon, en respectant la préférence du propriétaire de l'affaire, le transport compris dans le prix et la priorité de toute saisie manuelle.
 
+Le **PU imposé** reproduit au centime un PU déjà vendu. Il remplace le PU calculé de la ligne chiffrée, sans toucher aux coûts saisis : le déboursé et la marge restent vrais. Les coefficients de vente de la version ne le changent pas ; la remise de version s'y applique. Le brut se répartit entre FO et MO au prorata des parts calculées, sinon en MO si la ligne a des heures, sinon en FO. L'envoi signale un PU imposé sous le PU calculé ou sous le déboursé. Une ligne qui quitte « Chiffrée », par l'éditeur, le lot ou un écrivain du métré (exclusion, classement par une mention), perd son PU imposé pour de bon : chiffrée de nouveau, elle revient au PU calculé.
+
 Un **kit métier** est un ensemble d'articles et de quantités prédéfinies dont les composants gardent leur famille et leur calcul.
 
 L'offre négociée prouve le **coût chantier** propre au devis, même après détachement de l'article du catalogue. Retaper le coût efface la source car elle ne prouve plus la valeur.

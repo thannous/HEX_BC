@@ -45,6 +45,11 @@ export type PosteOrigin = DpgfPosteOrigin | Readonly<{
   publicationId?: string;
   familyId: string;
   lineId: string;
+  /**
+   * The line's code in the company's costing bible (its kit, else its article), as the template gave it: provenance
+   * only, absent when the line had none. Never part of the item's identity (its origin key).
+   */
+  reference?: string;
 }> | Readonly<{
   kind: "dossier";
   key: string;
@@ -275,7 +280,9 @@ export function comparePosteRevisions(previous: PosteRevision, next: PosteRevisi
       canonical([textKey(item.label), measureKey(item)]);
     const targetChanged = old.label !== item.label || canonical(old.sections) !== canonical(item.sections) ||
       sourceKey(old.origin) !== sourceKey(item.origin) ||
-      (old.origin.kind === "dpgf" && item.origin.kind === "dpgf" && old.origin.reference !== item.origin.reference);
+      (old.origin.kind === "dpgf" && item.origin.kind === "dpgf" && old.origin.reference !== item.origin.reference) ||
+      // A template line's code in the costing bible, the only change a publication may make to a line.
+      (old.origin.kind === "template" && item.origin.kind === "template" && (old.origin.reference ?? null) !== (item.origin.reference ?? null));
     return [{
       previous: old, current: item, moved: before.index !== index, measurementChanged, referenceChanged, targetChanged,
       provenanceChanged: canonical(old.origin) !== canonical(item.origin),

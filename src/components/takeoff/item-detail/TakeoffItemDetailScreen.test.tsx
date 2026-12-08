@@ -68,6 +68,7 @@ import type { MeasureReview } from "@/lib/takeoff/measure-review-contracts";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { entryPlans } from "@/lib/takeoff/item-entry-choice";
+import { planTraceValue, sumPlanTraceValues } from "@/lib/takeoff/plan-traces/values";
 import type { ItemTableAddress } from "@/lib/takeoff/item-table-query";
 import {
   DETAIL_ITEMS, DETAIL_PLANS, DETAIL_PROJECT, DETAIL_READINGS, ITEMS, JOB_EARLIER, JOB_R1, JOB_RDC, PLAN_R1, PLAN_RDC, detailReadings,
@@ -1426,5 +1427,76 @@ describe("TakeoffItemDetailScreen, the guided review of the gaps", () => {
     fireEvent.click(dialog().getByRole("button", { name: "Écarter 1 poste" }));
     await settle();
     expect(shown(views).queue).toEqual({ index: 0, total: 2, gaps: true, settled: 1 });
+  });
+});
+
+// The hand measures' « Retenir », through the screen's own entry: measure → « Saisir une quantité » → the entry's scope.
+describe("TakeoffItemDetailScreen, retaining hand measures", () => {
+  const SHEET = { width: 1190.55, height: 841.89 };
+  const verifiedScale = { status: "verified" as const, reason: null, denominator: 50,
+    cartouche: { denominator: 50, text: "Échelle 1/50", labelled: true }, format: { cartouche: "A3", page_mm: [420, 297] as [number, number],
+      matches: true }, cotes: [], calibration: null };
+  // 200 points of paper at 1/50: 3,53 m, on page 1 of the plan the not-found item was searched on.
+  const points = [{ x: 100 / SHEET.width, y: 0.5 }, { x: 300 / SHEET.width, y: 0.5 }];
+  const value = planTraceValue({ kind: "length", points }, { scale: verifiedScale, hand: null, size: SHEET })!;
+  const traces = {
+    planLogicalId: PLAN_RDC, planContentSha256: "c".repeat(64), itemId: ITEMS.notFound,
+    pages: [{ page: 1, revision: 1, planFileId: "51111111-1111-4111-8111-111111111111", planGeneration: "1",
+      geometry: { version: 1, view_box: [0, 0, SHEET.width, SHEET.height], rotation: 0, user_unit: 1, width: SHEET.width, height: SHEET.height },
+      size: SHEET, scale: verifiedScale, handScale: null,
+      traces: [{ id: "e0000000-0000-4000-8000-000000000001", itemId: ITEMS.notFound, kind: "length", origin: "hand", points,
+        createdBy: JOB_RDC, createdAt: "2026-12-08T09:00:00Z", value }] }],
+    totals: [{ itemId: ITEMS.notFound, length: sumPlanTraceValues([value]), surface: null }],
+    sentItemIds: [], edit: { allowed: true, reason: null }, viewerId: JOB_RDC, names: {},
+  };
+
+  beforeEach(() => {
+    // A length poste (« ml »), as written in its list.
+    scenario.items = DETAIL_ITEMS.map((item) => (item.id === ITEMS.notFound ? { ...item, expectedUnit: "ml" } : item));
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => (String(input).includes("/takeoff/plan-traces")
+      ? Response.json({ ok: true, data: traces }) : others(input))));
+    const line = () => tableOf().page.lines.find(({ itemId }) => itemId === ITEMS.notFound)!;
+    client.fetchFrozenItemSelection.mockImplementation(async () => ({ items: [{ itemId: ITEMS.notFound, target: line().targets,
+      entryPlans: entryPlans(line()), eligible: ["enter_quantity"], wholeEntry: null }] }));
+  });
+
+  it("prefills this plan, the total in the poste's unit, « Calcul documenté » and the tool's note, and sends nothing", async () => {
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
+    await settle();
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "Outils du plan" })).getByRole("button", { name: "Mesures à la main" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Retenir 3,53 ml pour ce poste" }));
+    expect(dialog().getByLabelText("Quantité")).toHaveValue("3,53");
+    expect(dialog().getByLabelText("Unité")).toHaveValue("ml");
+    expect(dialog().getByText("Total des tracés à la main de ce poste sur ce plan.")).toBeInTheDocument();
+    fireEvent.click(dialog().getByRole("button", { name: "Continuer" }));
+    await waitFor(() => expect(dialog().getByLabelText("Portée de la saisie")).toHaveValue(PLAN_RDC));
+    expect(dialog().getByLabelText("Source de la quantité")).toHaveValue("documented_calculation");
+    expect(dialog().getByLabelText("Note (facultative)")).toHaveValue("Mesuré à la main sur le plan : 1 tracé, page 1, page vérifiée (1/50).");
+    expect(client.sendItemReviewCommand).not.toHaveBeenCalled();
+  });
+
+  it("names the two gestures in the poste's panel of a poste without a retained quantity, each starting its tool", async () => {
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
+    await settle();
+    const way = within(screen.getByRole("complementary", { name: "Preuve et décisions du poste" }).closest("[data-testid='poste-detail-evidence-panel']")
+      ?? document.body).getByRole("region", { name: "Mesurer à la main" });
+    fireEvent.click(within(way).getByRole("button", { name: "Tracer une longueur" }));
+    expect(within(screen.getByRole("toolbar", { name: "Outils du plan" })).getByRole("button", { name: "Tracer une longueur" }))
+      .toHaveAttribute("aria-pressed", "true");
+  });
+
+    it("opens the entry as on main when no measure starts it", async () => {
+    open(ITEMS.notFound, PLAN_RDC, JOB_RDC, `postePlan=${PLAN_RDC}&tab=jobs`);
+    await settle();
+    fireEvent.click(evidence().getByRole("button", { name: "Saisir une quantité" }));
+    expect(dialog().getByLabelText("Quantité")).toHaveValue("");
+    expect(dialog().getByLabelText("Unité")).toHaveValue("ml");
+    expect(dialog().queryByText("Total des tracés à la main de ce poste sur ce plan.")).not.toBeInTheDocument();
+    fireEvent.change(dialog().getByLabelText("Quantité"), { target: { value: "4" } });
+    fireEvent.click(dialog().getByRole("button", { name: "Continuer" }));
+    await waitFor(() => expect(dialog().getByLabelText("Portée de la saisie")).toHaveValue(PLAN_RDC));
+    expect(dialog().getByLabelText("Source de la quantité")).toHaveValue("");
+    expect(dialog().getByLabelText("Note (facultative)")).toHaveValue("");
   });
 });

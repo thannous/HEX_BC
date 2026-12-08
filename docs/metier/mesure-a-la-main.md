@@ -1,0 +1,185 @@
+# Mesure à la main sur le plan
+
+Le métré automatique peut laisser un poste sans quantité (« Incertain », « Non
+trouvé »). Le chiffreur mesure alors lui-même, sur la copie exacte du plan que la
+lecture a scellée, ce qui manque. Cette première livraison sert les postes dont
+l'unité attendue est une longueur métrique (m, ml, cm, mm ou km). Un poste en
+« Ft » est un forfait, pas des pieds : il n'a pas l'outil. Les pièces se comptent
+déjà par les repères (« Ajouter un repère »).
+
+## Les outils
+
+On les trouve à trois endroits, chacun nommé en toutes lettres :
+
+- dans le panneau « Poste » d'un poste sans quantité retenue, le bloc « Mesurer à
+  la main » nomme les deux gestes, une phrase chacun, et les lance ;
+- dans la barre d'outils du plan, l'ensemble « Mesure à la main », à part du zoom :
+  « Tracer », « Suivre un trait », « Mesures » (l'icône seule sur un téléphone) ;
+- dans le panneau « Mesures à la main », une page encore sans tracé montre les
+  mêmes deux gestes.
+
+Les gestes :
+
+- **Tracer une longueur** (touche L) : chaque tape pose un point ; la valeur du
+  tracé en cours suit la pointe. Toucher le dernier point, « Terminer » ou Entrée
+  l'enregistre (deux points au moins) ; « Annuler le dernier point », Ctrl ou ⌘ + Z
+  ou Retour arrière reprend le dernier point ; Échap annule le tracé, puis quitte
+  l'outil. Quand « Accrocher aux traits du plan » est coché, un point s'accroche au
+  trait imprimé le plus proche, à 6 pixels d'écran, et un repère dit où : un carré
+  sur une extrémité, un anneau sur un embranchement, un losange sur un angle, un
+  point sur le trait ; la carte de l'outil le dit aussi en mots.
+- **Suivre un trait du plan** (touche U) : une tape sur un trait imprimé le
+  sélectionne : en tirets bleus, le trait imprimé visible entre eux, sa valeur
+  dite. Une seconde tape dessus, ou « Prendre ce parcours », le prend. Une
+  tape plus loin sur le même réseau sélectionne le chemin entre les deux tapes ;
+  « Autre chemin » montre les autres chemins proches. Quand plusieurs traits sont
+  sous la tape, « Trait suivant » (ou Tab) passe au suivant. Sur un tuyau dessiné
+  par ses deux bords, l'axe est pris d'office et « Prendre le bord » donne le bord.
+  « Tous les traits de ce style » sélectionne chaque parcours dessiné avec le même
+  stylo : leur nombre et leur total sont dits avant de les prendre, chacun comme un
+  tracé à lui, et un seul « Annuler » les retire tous. Un parcours déjà pris pour
+  ce poste sur la page n'est pas repris : « Ce parcours est déjà mesuré pour ce
+  poste. », et son tracé est montré. Un autre poste peut le prendre. Un parcours,
+  un axe ou un chemin de plus de 1 000 sommets est simplifié pour tenir dans un
+  tracé, sans perdre plus de 1 % de sa longueur. Quand aucune simplification n'y
+  parvient (un zigzag de petits traits), il n'est ni sélectionné, ni raccourci, ni
+  coupé : « Ce trait est trop détaillé pour être suivi d’un clic : tracez
+  par-dessus. » « Tous les traits de ce style » le laisse de côté et dit combien.
+- **Mesures à la main** ouvre le panneau : l'échelle de la page, les tracés du
+  poste sur la page, les autres pages qui en portent, le total du poste sur ce
+  plan et « Retenir ».
+
+Un tracé enregistré se choisit d'une tape sur le plan (outil éteint) : sa valeur
+et « Retirer » s'affichent à côté. Retirer un tracé demande confirmation ; le
+message qui suit offre « Rétablir ».
+
+## Souris, stylet et doigt
+
+- Souris : un clic pose, le déplacement montre l'aperçu, un glissé déplace le plan.
+- Stylet (Apple Pencil) : appuyer, glisser pour viser, lever pose le point là où
+  il se lève ; le survol du stylet montre l'aperçu là où l'appareil le signale.
+  Pendant que le stylet sert, un doigt déplace le plan, deux doigts zooment, et la
+  paume posée à côté du stylet est ignorée.
+- Doigt, sans stylet : une tape pose, un glissé déplace le plan. Sous 8 pixels un
+  doigt tape, au-delà il glisse (4 pixels pour la souris et le stylet). Une fois un
+  stylet vu, les doigts ne font plus que naviguer.
+
+Le plan ne bouge pas quand un outil s'allume ou qu'une carte apparaît, même quand
+un panneau se replie. La carte de l'outil tient sur une ligne quand la place le
+permet : un état court et ses commandes ; la consigne longue ne reste que jusqu'au
+premier point, et « Quitter l'outil » n'y paraît que quand rien n'est en cours
+(comme Échap : d'abord annuler, puis quitter ; l'outil enfoncé de la barre le
+quitte aussi). Ce que la carte ou un panneau couvre se dégage en faisant glisser
+le plan, sans limite. Les mots des outils de la barre s'effacent devant leurs
+icônes quand la barre manque de place. Une tape n'est jamais perdue sans un mot :
+faite pendant la lecture des traits de la page, elle est prise dès la fin de la
+lecture ; faite pendant un enregistrement, la carte dit d'attendre, comme pour
+Retour arrière, Échap et « Retirer ». Une fois le stylet vu, la première tape du
+doigt dit qu'il ne fait que déplacer le plan. Une prise qui s'arrête en route (page
+pleine, refus, réseau) dit combien de parcours sont pris sur combien et pourquoi :
+le reste reste sélectionné, non mesuré. Arrêtée par le réseau, elle offre
+« Réessayer », qui renvoie le lot perdu tel quel ; une fois écrit, la prise finit
+comme si elle était passée d'un coup jusque-là : total relu, « Annuler » pour tout
+ce qu'elle a écrit, et les lots jamais envoyés restent sélectionnés, non mesurés.
+Un outil ne reste jamais allumé après une lecture des tracés en échec.
+
+Au clavier, les flèches déplacent un pointeur sur le plan
+(Maj : 10 points), Espace pose un point ou sélectionne le trait, Entrée termine ou
+prend la sélection ; la boîte « Raccourcis » liste toutes les touches. Au stylet ou
+au doigt, les commandes visibles près de la barre d'outils suffisent ; elles
+restent en « Plan seul ».
+
+Un outil à la main éteint le pointage des repères, et l'inverse. Un tracé en
+cours, une cote pointée et un message appartiennent à leur page : tourner la page
+les abandonne. Si la réponse d'un enregistrement se perd, « Terminer » renvoie
+le même tracé, que le serveur ne pose pas deux fois.
+
+## L'échelle
+
+La valeur d'un tracé n'est jamais stockée : le serveur la déduit à chaque lecture
+de ses points, de la taille de la page et de l'échelle permise (règles du métré
+vectoriel). La page garde sa propre échelle quand une lecture de ces mêmes octets
+la prouve. Sinon, le tracé se dessine, son étiquette dit « Sans échelle » et le
+panneau propose « Poser l'échelle ». Sur une page dont l'échelle est connue
+inutilisable, demander un outil commence par poser l'échelle ; « Tracer sans
+échelle » le refuse pour la page. Sur une page encore sans tracé, dont l'échelle
+propre ne se lit qu'avec le premier, la carte propose « Poser l'échelle d'abord ». Le chiffreur pointe les deux extrémités d'une
+cote imprimée, puis saisit sa longueur réelle (m, cm ou mm). Une cote de moins de
+1 cm sur la feuille ou une échelle invraisemblable est refusée avec sa phrase.
+Une échelle posée à la main ne vaut que pour sa page, et le total dit quand il
+additionne des échelles différentes. L'étiquette d'une valeur nomme son échelle
+quand ce n'est pas celle, contrôlée, de la page : « échelle posée », « échelle du
+cartouche », « échelle de zone ». « À la main » nomme seulement un tracé posé
+point par point. Retirer l'échelle posée demande confirmation, car les valeurs
+qui en dépendent repassent « Sans échelle ».
+
+## Ce que « Retenir » écrit
+
+« Retenir 20,50 m pour ce poste » ouvre la saisie existante (« Saisir une
+quantité »). La quantité est le total à deux décimales dans l'unité du poste ;
+la portée est ce plan ; la catégorie est « Calcul documenté » ; la note est
+rédigée par l'outil, par exemple « Mesuré à la main sur le plan : 3 tracés,
+page 1, échelle posée à la main (1/50). ». Le membre peut tout changer, et rien
+n'est envoyé avant sa confirmation. La saisie reste la sienne : elle n'est jamais
+présentée comme une proposition d'agent.
+
+Le bouton n'existe que si la saisie est offerte pour ce poste sur ce plan, si
+chaque tracé du poste sur ce plan a une valeur (sinon : « 1 tracé sans échelle :
+posez l'échelle de sa page avant de retenir. ») et si le total n'est pas nul.
+Sinon, le panneau en donne la raison. Un poste déjà mesuré sur ce plan affiche
+« les tracés la localisent, ils ne s'y ajoutent pas ». Quand le plan porte déjà
+une saisie, le panneau la compare au total. Si les deux diffèrent, « Remplacer la
+saisie » repasse par la même saisie, qui annonce le remplacement. Une saisie de
+plan ne se retire pas depuis le détail. Seule une saisie de toute l'affaire se
+rattache à un plan ou se retire.
+
+## Droits et figement
+
+Tout lecteur de l'affaire voit les tracés. Seul un opérateur du métré de
+l'affaire trace, retire ou pose l'échelle ; les autres lisent la raison dans le
+panneau. Une fois le plan envoyé au devis pour ce poste, les tracés ne changent
+plus. L'échelle à la main d'une page qui porte un tracé d'un poste envoyé ne se
+pose, ne se remplace ni ne se retire plus, quel que soit le poste montré : « Un
+poste mesuré sur cette page est parti au devis : son échelle ne change plus. »
+
+Les tracés, leurs valeurs et l'échelle à la main sont la mesure du chiffreur. Ils
+ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prompt.
+
+## Limites connues
+
+- Pas encore d'outil de surface.
+- Pas encore de complément à un poste déjà mesuré sur le plan.
+- Deux tuyaux parallèles d'un même stylo, dessinés d'un trait chacun, peuvent se
+  lire comme les deux bords d'un seul : « Prendre le bord » ou le tracé à la main
+  les reprend. L'axe d'une branche s'arrête à son ouverture dans le principal ;
+  une bride dessinée en travers d'un tuyau à deux bords fait retomber sur le bord.
+- Une page sans tracé ne donne son échelle propre qu'avec son premier tracé ou une
+  échelle posée : la valeur du tout premier tracé en cours ne s'affiche qu'après son
+  enregistrement.
+- Les outils de sélection (chemin, style, axe) n'ont été essayés que sur des plans
+  fictifs : le trait seul et le tracé à la main restent toujours possibles.
+- « Déjà mesuré » reconnaît un parcours couvert en entier par des tracés suivis du
+  poste sur la page (le même parcours, un chemin pris à travers lui, un parcours
+  plus long), dans un sens ou dans l'autre. Il ne reconnaît pas un parcours couvert
+  en partie : un chemin pris après un de ses parcours compte ce parcours deux fois.
+  Il ne reconnaît pas non plus les bords d'un tuyau dont l'axe est déjà pris :
+  prendre un bord après l'axe compte le tuyau deux fois. « Tous les traits de ce
+  style » n'est pas offert depuis un axe, qui prendrait les deux bords.
+- Un chemin part du trait sous la première tape, pas du trait choisi par « Trait
+  suivant » ; depuis un axe pointé entre deux bords écartés de plus que la tolérance
+  de la tape, la seconde tape répond « Aucun trait sous le premier point » :
+  « Prendre le bord », ou une tape sur un bord, permet de repartir.
+- Une paume posée avant le stylet déplace le plan tant que le stylet ne s'est pas
+  encore levé une fois.
+- Pendant la lecture des traits d'une page, seule la dernière tape est gardée.
+- Un trait n'est suivi que dans la page et dans le cadre (BBox) de chaque
+  formulaire du PDF qui le dessine ; un cadre tourné d'un angle quelconque compte
+  pour le rectangle qui l'englobe. Un autre chemin de découpe (W n) n'est pas
+  appliqué : un trait qu'il cache peut encore être sélectionné.
+- Un trait trop détaillé pour tenir en 1 000 sommets à 1 % de sa longueur près
+  ne se suit pas d'un clic, ni seul, ni dans un chemin, ni par son style : il se
+  trace à la main. « Autre chemin » ne propose pas un chemin qui passe par lui.
+- Deux murs parallèles d'un même stylo, jusqu'à 36 points d'écart, peuvent se lire
+  comme un tuyau à deux bords.
+- La valeur d'un tracé suit l'échelle d'une lecture ultérieure de la page, même
+  après l'envoi du plan au devis.

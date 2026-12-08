@@ -1,0 +1,196 @@
+"use client";
+
+import { createContext, useContext } from "react";
+
+import type { PlanTraceShown } from "@/components/plan-traces/PlanTracesLayer";
+import type { ReadShownPageStrokes } from "@/components/plan-traces/readShownPageStrokes";
+import type { WorkspacePanelState } from "@/components/workspace";
+import type { PlanTracesPageView, PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
+import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
+import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
+import type { DrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
+import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
+import type { HandMeasurePointer, HandScaleOffer } from "@/lib/takeoff/plan-traces/hand-measures";
+
+import type { FollowShown } from "./useHandFollow";
+import type { PlanTraceSum, PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
+import type { PdfPageRotation } from "@/lib/takeoff/pdf-page-geometry";
+
+/**
+ * What the hand measures' scope (HandMeasuresScope) shares with its layer on the plan, its tools and its panel.
+ */
+
+/** The poste shown and the exact copy of its plan: only a copy a reading sealed carries tracés. */
+export type HandMeasuresTarget = {
+  itemId: string;
+  /** The poste's expected unit, a length. */
+  unit: string;
+  plan: { logicalId: string; planFileId: string; generation: string | null; contentSha256: string };
+};
+
+/**
+ * What « retenir » opens the existing entry with: the total in the poste's unit (two decimals, French), that unit and the
+ * note the tool writes; the screen adds this plan as the scope and « Calcul documenté » as what it rests on. All stays
+ * the member's to change or cancel; nothing is sent before the entry's own confirmation.
+ */
+export type HandMeasurePrefill = { quantity: string; unit: string; note: string };
+
+/** Whether the entry gesture is offered for the poste on this plan, and the entry it already carries there. */
+export type HandMeasuresRetain = {
+  /** The sentence that says why the tracés cannot be retained here; null when they can. */
+  refusal: string | null;
+  /** The poste's entry on this plan, when there is one. */
+  entry: { quantity: number; unit: string } | null;
+  /** The poste has an entry for the whole affaire, which keeps its priority. */
+  affaireEntry: boolean;
+  onRetain: (prefill: HandMeasurePrefill) => void;
+};
+
+/** « trace »: lay vertices; « follow »: take a printed run; « scale »: point the two ends of a printed dimension. */
+export type HandTool = "trace" | "follow" | "scale";
+
+/** The page the plan shows, as the layer reports it. */
+export type HandMeasuresFrame = {
+  page: number;
+  size: PlanPageSize;
+  geometry: { viewBox: readonly [number, number, number, number]; rotation: PdfPageRotation; userUnit: number } | null;
+  /** Screen pixels per page point. */
+  scale: number;
+  centre: (point: PlanTracePoint) => void;
+  /** The part of the page the frame shows, normalised; null when none. */
+  visible: { x0: number; y0: number; x1: number; y1: number } | null;
+  drawnStrokes?: ReadShownPageStrokes;
+};
+
+export type HandStrokes =
+  | { status: "idle" }
+  | { status: "reading" }
+  | { status: "read"; index: DrawnSelectionIndex }
+  | { status: "refused"; sentence: string; retry?: boolean };
+
+export type HandNotice = {
+  text: string;
+  tone: "neutral" | "success" | "warning" | "danger";
+  /** « Annuler » the runs just added (removes them). */
+  undo?: string[];
+  /** « Rétablir » a tracé just removed (lays it again). */
+  restore?: { origin: "hand" | "drawing"; points: PlanTracePoint[] };
+  /** « Réessayer » the command that met a network failure, with the same intention key. */
+  retry?: boolean;
+};
+
+export type HandMeasuresStatus = "loading" | "ready" | "error" | "refused";
+
+/** A tracé of the poste as the layer and the panel show it: « hand » laid freehand, « drawing » taken on a printed run. */
+export type HandTraceShown = PlanTraceShown & { origin: "hand" | "drawing" };
+
+export type HandMeasuresContextValue = {
+  status: HandMeasuresStatus;
+  itemId: string;
+  unit: string;
+  page: number;
+  view: PlanTracesView | null;
+  pageView: PlanTracesPageView | null;
+  /** The poste's tracés of this page, in the order laid, each with its value and author (not the viewer). */
+  traces: HandTraceShown[];
+  frame: HandMeasuresFrame | null;
+  setFrame: (frame: HandMeasuresFrame | null) => void;
+  canEdit: boolean;
+  /** Why the member may only read: the sentence, or null. */
+  readOnly: string | null;
+  frozen: boolean;
+  /** The page shown is not the one the tracés were laid on, or its geometry is unknown: they are consulted only. */
+  pointingBlocked: string | null;
+  tool: HandTool | null;
+  setTool: (tool: HandTool | null) => void;
+  /** The stroke in progress and its value (the hovering tip included). */
+  draft: readonly PlanTracePoint[];
+  /** The vertices laid so far (the hovering tip is not one). */
+  laid: number;
+  draftValue: PlanTraceValue | null;
+  /** The run under a hovering mouse or pen, before the tap. */
+  preview: { points: PlanTracePoint[]; value: PlanTraceValue | null } | null;
+  /** What the tip is caught on (the snap's kind), for its marker and its word: an end, a junction, a turn, the stroke. */
+  caught: { point: PlanTracePoint; kind: DrawnSnapKind } | null;
+  /** « Suivre un trait » : what is selected before it is taken, and how to change it. */
+  follow: {
+    shown: FollowShown | null;
+    value: PlanTraceValue | null;
+    /** What the page can still hold at most, in tracés and points; null before the page is read. */
+    room: { traces: number; points: number } | null;
+    take: () => void;
+    nextCandidate: () => void;
+    toggleAxis: () => void;
+    nextPath: () => void;
+    sameStyle: () => void;
+    back: () => void;
+    clear: () => void;
+  };
+  /** A tool asked on a page without a usable scale: the scale is posed first, unless the member declines. */
+  scaleFirst: HandTool | null;
+  declineScale: () => void;
+  /** The keyboard's pointer on the plan, once a key moved it. */
+  pointer: PlanTracePoint | null;
+  movePointer: (point: PlanTracePoint) => void;
+  /** A tap or a key at a point: lays a vertex, takes the run, or points a dimension's end, as the tool does. */
+  act: (point: PlanTracePoint | null, pointer: HandMeasurePointer) => void;
+  hover: (point: PlanTracePoint | null) => void;
+  finish: () => void;
+  undoVertex: () => void;
+  /** Escape: the stroke in progress first, then the tool. */
+  escape: () => void;
+  cancelStroke: () => void;
+  snap: boolean;
+  setSnap: (snap: boolean) => void;
+  strokes: HandStrokes;
+  /** Reads again a page whose strokes could not be read. */
+  retryStrokes: () => void;
+  scaleOffer: HandScaleOffer | null;
+  /** The two ends of the dimension pointed, while the scale is posed. */
+  scaleDraft: { page: number; from: PlanTracePoint | null; to: PlanTracePoint | null };
+  /** A poste with a live tracé on this page was sent: its hand scale is neither posed, replaced nor cleared. */
+  scaleFrozen: boolean;
+  setScale: (length: number, unit: "m" | "cm" | "mm") => Promise<string | null>;
+  clearScale: () => void;
+  cancelScale: () => void;
+  total: PlanTraceSum | null;
+  otherPages: Array<{ page: number; count: number }>;
+  showPage: (page: number) => void;
+  selectedId: string | null;
+  select: (id: string | null) => void;
+  remove: (id: string) => void;
+  /** Asks to remove a tracé (the confirmation, from the panel or the plan). */
+  askRemove: (id: string) => void;
+  /** Lays again what was just removed, or removes what was just added. */
+  undoNotice: () => void;
+  notice: HandNotice | null;
+  /** Says a word on the card (and to assistive tech): what a gesture did not do, and why. */
+  inform: (text: string) => void;
+  dismissNotice: () => void;
+  retry: () => void;
+  readAgain: () => void;
+  busy: boolean;
+  /**
+   * A command of this screen is under way, or the tracés are being read again after it (a take's own read included):
+   * the total may be about to change, so it is not offered to be retained meanwhile.
+   */
+  settling: boolean;
+  announcement: string;
+  panel: WorkspacePanelState;
+  retain: HandMeasuresRetain | null;
+};
+
+export const HandMeasuresContext = createContext<HandMeasuresContextValue | null>(null);
+
+/** The hand measures of the poste shown, or null where the screen offers none (not a length, no sealed copy…). */
+export function useHandMeasures() {
+  return useContext(HandMeasuresContext);
+}
+
+/** The panel « Mesures à la main » the tool opens. */
+export const HAND_MEASURES_PANEL_ID = "poste-detail-mesures-main";
+
+/** The keys of the plan while a hand tool is on, said to assistive tech by the layer (the « Raccourcis » dialog lists them). */
+export const HAND_MEASURES_PLAN_KEYS_HELP = "Flèches : déplacer le pointeur (Maj : 10 points) · Espace : poser un point ou sélectionner le trait · "
+  + "Entrée : terminer ou prendre la sélection · Tab : trait suivant · Ctrl ou ⌘ + Z : annuler le dernier point · "
+  + "Échap : annuler le tracé, puis quitter l’outil";

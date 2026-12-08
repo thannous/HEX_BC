@@ -42,7 +42,28 @@
   padding: var(--space-1) var(--space-2);
 }
 
-.symbolTools:empty {
+/* The hand measure's card: one row while the bottom column holds it (a short state, then the actions), wrapped only
+   where it cannot; as wide as the column, not capped like the symbol search's notes. */
+.handCard {
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: var(--space-1) var(--space-2);
+}
+
+.symbolTools:empty,
+.symbolTools[hidden] {
+  display: none;
+}
+
+/* The slot « Symboles identiques » takes while engaged (the search card folds meanwhile); empty, it takes no room. It
+   spans the stack, so the bar's width is read from its words, not from a slot shrunk around it. */
+.barSlot {
+  display: flex;
+  align-self: stretch;
+  justify-content: center;
+}
+
+.barSlot:empty {
   display: none;
 }
 
@@ -209,4 +230,11 @@
   align-items: center;
   inline-size: 0.875rem;
   block-size: 1lh;
+}
+
+/* « Mesurer à la main » at the top of the poste's panel: the panel's inset, a rule under it. */
+.handStart.handStart {
+  flex: none;
+  padding: var(--space-2) var(--space-4) var(--space-4);
+  border-block-end: var(--border-width-thin) solid var(--border-subtle);
 }

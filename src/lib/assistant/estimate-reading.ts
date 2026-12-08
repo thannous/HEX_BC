@@ -13,6 +13,8 @@ import { foldText } from "@/lib/text/fold";
  */
 export type EstimateReadingAmounts = {
   puHtCents: number | null;
+  /** Engine 3, editor view: the PU the cost inputs give, when the line's PU is imposed (else absent). */
+  computedPuHtCents?: number | null;
   /** The line total the editor and the document show: before the discount and the commercial rounding are spread. */
   totalHtCents: number;
   /** After they are spread: what adds up to the sections and the footer. Same as the total without discount. */
@@ -41,6 +43,8 @@ export type EstimateReadingNode = {
     inputs: {
       unitPriceHtCents: number | null; kFo: number | null; hMoPerUnit: number | null; hMo: number | null;
       kMo: number | null; taxRateBp: number | null;
+      /** Engine 3: the sale PU imposed on the line (its PU, whatever its costs and coefficients), or null. */
+      imposedPuHtCents?: number | null;
     };
     /** Null when the line carries no amount: any status other than priced, or a draft the engine refuses. */
     amounts: EstimateReadingAmounts | null;
@@ -255,9 +259,12 @@ export function estimateLineDetail(reading: EstimateReading, lineId: string) {
       ...(line.foCostText === null ? { k_fo: line.inputs.kFo } : {}),
       heures_mo_par_unite: line.inputs.hMoPerUnit, heures_mo: line.inputs.hMo, k_mo: line.inputs.kMo,
       taux_tva: taxRate,
+      // An imposed PU is the line's PU: K FO, K MO or a coefficient no longer move it, only its cost and margin.
+      ...(line.inputs.imposedPuHtCents != null ? { pu_impose_ht: money(line.inputs.imposedPuHtCents) } : {}),
     },
     calcul: amounts === null ? null : {
       ...shownTotals(amounts),
+      ...(amounts.computedPuHtCents != null ? { pu_calcule_ht: money(amounts.computedPuHtCents) } : {}),
       debourse_ht: money(amounts.costHtCents), part_fo_ht: money(amounts.foHtCents), part_mo_ht: money(amounts.moHtCents),
       heures_mo: amounts.hours, detail_cout_fo: line.foCostText,
     },

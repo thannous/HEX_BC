@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+
+import { identicalSymbolAt, identicalSymbolRing, identicalSymbolsOffscreen } from "./identical-symbols-view";
+
+const copy = (x: number, y: number, legend = false) => ({ box: { x0: x - 0.01, y0: y - 0.01, x1: x + 0.01, y1: y + 0.01 }, legend });
+
+describe("where the copies are", () => {
+  it("draws a ring around a tiny copy no smaller than its minimum, and around a large one with a quarter of its size", () => {
+    const page = { width: 1000, height: 1000 };
+    const tiny = identicalSymbolRing({ x0: 0.5, y0: 0.5, x1: 0.501, y1: 0.501 }, page, { pad: 4, min: 16 });
+    expect(Math.min(tiny.width, tiny.height)).toBeGreaterThanOrEqual(16);
+    const large = identicalSymbolRing({ x0: 0.4, y0: 0.4, x1: 0.48, y1: 0.48 }, page, { pad: 4, min: 16 });
+    expect(large.width).toBeCloseTo(80 + 2 * 20);
+  });
+
+  it("tells the copies beyond each edge of what is seen, and which of them is nearest", () => {
+    const counted = [copy(0.5, 0.5), copy(0.5, 0.05), copy(0.5, 0.02), copy(0.95, 0.5)];
+    const edges = identicalSymbolsOffscreen(counted, { x0: 0.25, y0: 0.25, x1: 0.75, y1: 0.75 });
+    expect(edges).toEqual([{ edge: "top", count: 2, nearest: 1 }, { edge: "right", count: 1, nearest: 3 }]);
+    expect(identicalSymbolsOffscreen(counted, { x0: 0, y0: 0, x1: 1, y1: 1 })).toEqual([]);
+  });
+
+  it("finds the copy under a point", () => {
+    const counted = [copy(0.5, 0.5), copy(0.2, 0.2)];
+    expect(identicalSymbolAt(counted, { x: 0.2, y: 0.205 }, 0)).toBe(1);
+    expect(identicalSymbolAt(counted, { x: 0.3, y: 0.3 }, 0)).toBe(-1);
+  });
+});

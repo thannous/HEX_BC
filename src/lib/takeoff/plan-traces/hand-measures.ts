@@ -1,0 +1,339 @@
+import { countPageGeometry } from "@/lib/takeoff/count-marks-view";
+import { entryPlans } from "@/lib/takeoff/item-entry-choice";
+import type { PlanTraceCommand, PlanTraceCommandPage } from "@/lib/takeoff/plan-traces/api-contracts";
+import type { ItemTableLine } from "@/lib/takeoff/item-table";
+import type { PlanTraceHandScale, PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
+import { DRAWN_STROKES_REFUSALS } from "@/lib/takeoff/plan-traces/drawn-strokes";
+import { distanceToPlanTrace, lengthInPoints, toPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
+import { PLAN_TRACE_SCALE_REFUSALS, planTraceScale, planTraceScaleLabel } from "@/lib/takeoff/plan-traces/scale";
+import { toUnitToken } from "@/lib/takeoff/units";
+import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
+import { plural } from "@/lib/text/plural";
+
+/**
+ * The hand measures of a length poste on its plan (the detail of a poste): what the tools feel on the screen, what they
+ * say, and what « retenir » writes. Pure: the screen's scope (src/components/takeoff/hand-measures) holds the state.
+ *
+ * Nothing here, nor any value it derives, ever reaches the plan reader, the assistant, WebMCP or a model prompt: it is
+ * the estimator's own measure.
+ */
+
+/** Distances felt on the screen, in CSS pixels: a vertex snaps onto a printed stroke within `snap`; a click takes the
+ *  run under it within a pen's or a mouse's precision, or half a 44 px finger target on a coarse pointer. */
+export const HAND_MEASURE_TOLERANCE_PX = { snap: 6, pick: { mouse: 6, pen: 8, touch: 22 } } as const;
+
+/**
+ * A tap this close to the last point laid (CSS pixels) is a tap on it: it ends the stroke (a double tap is such a tap),
+ * and lays nothing. A finger is wide: half its 44 px target; a mouse and a pen are precise.
+ */
+export const HAND_MEASURE_LAST_POINT_PX = { mouse: 8, pen: 10, touch: 22 } as const;
+
+export type HandMeasurePointer = "mouse" | "pen" | "touch";
+
+/** The tolerance of a pick for a pointer: a finger is wide, a pen and a mouse are precise. */
+export function handPickTolerancePx(pointer: HandMeasurePointer) {
+  return HAND_MEASURE_TOLERANCE_PX.pick[pointer];
+}
+
+
+/** What the member reads, word for word. */
+export const HAND_MEASURE_SENTENCES = {
+  readingStrokes: "Lecture des traits du plan…",
+  tapWaits: "Lecture des traits du plan : votre pointage sera pris dès qu’elle se termine.",
+  tooDense: DRAWN_STROKES_REFUSALS.tooDense,
+  noStrokes: "Cette page n’a aucun trait dessiné à suivre : tracez par-dessus.",
+  strokesFailed: "Les traits de cette page n’ont pas pu être lus : tracez par-dessus.",
+  noStrokeHere: "Aucun trait sous ce point.",
+  alreadyTaken: "Ce parcours est déjà mesuré pour ce poste.",
+  traceHelp: "Touchez le plan pour poser chaque point ; touchez le dernier point, ou « Terminer », pour finir.",
+  followHelp: "Touchez un trait du plan pour le sélectionner.",
+  followSelected: "Touchez-le de nouveau pour le prendre, ou plus loin sur le réseau pour prendre le chemin entre les deux points.",
+  scaleFirst: "Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.",
+  scaleUnknownTool: "L’échelle de cette page se lira avec son premier tracé.",
+  scaleHelp: "Pointez les deux extrémités d’une cote imprimée sur le plan.",
+  scaleSecondPoint: "Pointez l’autre extrémité de la cote.",
+  scaleLength: "Saisissez la longueur réelle de la cote pointée.",
+  tooFewPoints: "Posez au moins deux points pour terminer le tracé.",
+  stale: "Les tracés de cette page ont changé : relisez-les avant de continuer.",
+  network: "Le tracé n’a pas pu être enregistré : vérifiez la connexion, puis réessayez.",
+  readFailed: "Les tracés de ce plan n’ont pas pu être lus.",
+  pageChanged: "Ce plan ne correspond plus à la page sur laquelle ces tracés ont été posés : ils se consultent sans tracer.",
+  noGeometry: "La géométrie de cette page n’a pas pu être lue : ses tracés se consultent sans tracer.",
+  frozen: "Plan envoyé au devis : ces tracés ne changent plus.",
+  scaleUnknown: "L’échelle de cette page se lit avec son premier tracé : tracez, ou posez l’échelle sur une cote connue.",
+  alreadyMeasured: "Ce poste a déjà une mesure sur ce plan : les tracés la localisent, ils ne s’y ajoutent pas.",
+  readingRunning: "Une lecture de ce poste est en cours sur ce plan : retenez les tracés quand elle sera finie.",
+  noReading: "Ce plan n’a pas de lecture de ce poste : les tracés ne peuvent pas y être retenus comme saisie.",
+  reader: "Un opérateur du métré de l’affaire peut retenir ces tracés comme quantité.",
+  notOffered: "La saisie d’une quantité n’est pas offerte pour ce poste sur ce plan.",
+  unitNotLength: "L’unité attendue de ce poste n’est pas une longueur : ses tracés ne se retiennent pas.",
+  entryMatches: "La saisie correspond aux tracés.",
+  replaceEntry: "« Saisir une quantité » remplace la saisie de ce plan par le total des tracés, après votre confirmation.",
+  affaireEntry: "Ce poste a une saisie pour toute l’affaire : elle garde la priorité sur une saisie de ce plan tant qu’elle n’est pas rattachée à un plan ou retirée.",
+  noTraces: "Aucun tracé de ce poste sur cette page.",
+  scaleFrozen: "Un poste mesuré sur cette page est parti au devis : son échelle ne change plus.",
+  alreadySaved: "Ce tracé était déjà enregistré : il n’est pas posé une seconde fois.",
+  busy: "Une modification est en cours d’enregistrement : réessayez dans un instant.",
+  noPage: "Le plan n’est pas affiché : l’échelle se pose sur la page dessinée.",
+  scaleOtherPage: "Les extrémités pointées étaient sur une autre page : pointez la cote de cette page.",
+  totalNil: "Le total des tracés est nul dans l’unité du poste : il n’y a rien à retenir.",
+  clearScale: "Les valeurs de cette page qui reposent sur elle passent « Sans échelle », et une saisie retenue d’après elles ne correspondra plus aux tracés.",
+} as const;
+
+/** Two decimals, French: « 20,50 ». */
+const FIGURE = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
+export const formatHandFigure = (value: number) => FIGURE.format(value);
+/** « 20,50 m », in the poste's own unit as written. */
+export const formatHandQuantity = (value: number, unit: string) => `${formatHandFigure(value)} ${unit.trim()}`;
+
+/**
+ * Metres in one of each unit a hand measure is retained in: metric lengths only, by normalised token (« ml », the mètre
+ * linéaire, is a metre). Not ft nor in: « Ft » is how a forfait is often written, and normalises to « ft ».
+ * (isTakeoffLengthUnit, units.ts, keeps its own meaning for the rest of the app.)
+ */
+const METRES_PER_HAND_UNIT: Readonly<Record<string, number>> = { m: 1, ml: 1, cm: 0.01, mm: 0.001, km: 1000 };
+
+/** Metres in one of a poste's unit when a hand measure may be retained in it, else null. */
+export function metresPerHandUnit(unit: string | null | undefined): number | null {
+  if (typeof unit !== "string") return null;
+  return METRES_PER_HAND_UNIT[toUnitToken(unit)] ?? null;
+}
+
+/** Whether a poste's expected unit is a metric length, the only one the hand measures serve. */
+export const isHandMeasureUnit = (unit: string | null | undefined) => metresPerHandUnit(unit) !== null;
+
+/** A total in metres in the poste's unit, to two decimals (what the entry starts with); null for a unit that is no metric length. */
+export function quantityInUnit(metres: number, unit: string | null | undefined): number | null {
+  const factor = metresPerHandUnit(unit);
+  if (factor === null || !Number.isFinite(metres)) return null;
+  return Math.round((metres / factor) * 100) / 100;
+}
+
+/** Whether an entry and the tracés' total say the same quantity: the entry in a length unit, equal to two decimals. */
+export function entryAgrees(entry: { quantity: number; unit: string }, totalMetres: number, unit: string) {
+  const factor = metresPerHandUnit(entry.unit);
+  const shown = quantityInUnit(totalMetres, unit);
+  if (factor === null || shown === null) return false;
+  const entryInUnit = quantityInUnit(entry.quantity * factor, unit);
+  return entryInUnit !== null && Math.abs(entryInUnit - shown) < 0.005;
+}
+
+/** « 18,00 m » ne correspond plus à « 20,50 m ». */
+export const entryMismatchSentence = (entry: string, traces: string) =>
+  `La saisie (${entry}) ne correspond plus aux tracés (${traces}).`;
+
+/** « page 1 », « pages 1 et 3 », « pages 1, 2 et 5 ». */
+function pagesPhrase(pages: readonly number[]) {
+  const sorted = [...new Set(pages)].sort((a, b) => a - b);
+  if (sorted.length === 1) return `page ${sorted[0]}`;
+  return `pages ${sorted.slice(0, -1).join(", ")} et ${sorted.at(-1)}`;
+}
+
+/** A scale's provenance in a sentence: « échelle posée à la main (1/50) », « page vérifiée (1/50) ». */
+const provenancePhrase = (label: string) => (label.includes(" · ") ? `${label.replace(" · ", " (")})` : label);
+
+/** The entry's note's bound (QUANTITY_ENTRY_NOTE_MAX): a longer list of pages or scales is said in short. */
+const NOTE_MAX = 500;
+
+/**
+ * The note « retenir » writes with the entry, said by the tool: what was measured, where, at which scale, and what was
+ * left out. « Mesuré à la main sur le plan : 3 tracés, page 1, échelle posée à la main (1/50). »
+ */
+export function handMeasureNote(input: { counted: number; pages: readonly number[]; provenances: readonly string[]; leftOut: number }) {
+  const scales = input.provenances.map(provenancePhrase);
+  const left = input.leftOut > 0 ? ` ${plural(input.leftOut, "tracé sans échelle n’est pas compté", "tracés sans échelle ne sont pas comptés")}.` : "";
+  const full = `Mesuré à la main sur le plan : ${plural(input.counted, "tracé", "tracés")}, ${pagesPhrase(input.pages)}, ${scales.join(" ; ")}.${left}`;
+  if (full.length <= NOTE_MAX) return full;
+  const pages = new Set(input.pages).size;
+  return `Mesuré à la main sur le plan : ${plural(input.counted, "tracé", "tracés")} sur ${plural(pages, "page", "pages")}, `
+    + `${plural(scales.length, "échelle", "échelles")} différentes.${left}`;
+}
+
+type PageScale = VectorPageRecord["scale"];
+
+/**
+ * What a page offers for the scale of its hand measures: its own scale, usable for a length laid across its middle
+ * (« page vérifiée · 1/50 »); else the scale posed by hand on it, if any; else the sentence that says why a scale is to
+ * be posed. A page whose own reading is contradicted is not offered a hand scale: its calibration is to be corrected.
+ */
+export type HandScaleOffer =
+  /** A page without tracés has no state yet: the reader gives its own scale with its first command. */
+  | { kind: "unknown" }
+  | { kind: "own"; label: string }
+  | { kind: "hand"; label: string; reason: string }
+  | { kind: "none"; reason: string; canPose: boolean };
+
+export function handScaleOffer(input: { registered: boolean; scale: PageScale | null; hand: PlanTraceHandScale | null;
+  size: PlanPageSize }): HandScaleOffer {
+  const { scale, hand, size } = input;
+  if (!input.registered) return { kind: "unknown" };
+  // A probe: 1 % of the page's width across its middle, the main view of a page.
+  const probe = { kind: "length" as const, points: [{ x: 0.495, y: 0.5 }, { x: 0.505, y: 0.5 }] };
+  const own = planTraceScale({ scale, hand: null, size, shape: probe });
+  if (own.usable) return { kind: "own", label: planTraceScaleLabel(own) };
+  const contradicted = own.reason === "page_contradicted" || own.reason === "contradicted_here";
+  if (hand && !contradicted) {
+    const posed = planTraceScale({ scale, hand, size, shape: probe });
+    if (posed.usable) return { kind: "hand", label: planTraceScaleLabel(posed), reason: own.sentence };
+    return { kind: "none", reason: posed.sentence, canPose: true };
+  }
+  return { kind: "none", reason: own.sentence, canPose: !contradicted };
+}
+
+/** The scale refusal a typed dimension gets before it is sent (the server says the same). */
+export const HAND_SCALE_TYPED_REFUSALS = {
+  length: "Saisissez une longueur réelle positive.",
+  short: PLAN_TRACE_SCALE_REFUSALS.hand_too_short,
+  implausible: PLAN_TRACE_SCALE_REFUSALS.hand_implausible,
+} as const;
+
+/** A length typed in French (« 2,50 »), or null. */
+export function parseTypedLength(text: string) {
+  const value = Number(text.trim().replace(/\s/g, "").replace(",", "."));
+  return text.trim() && Number.isFinite(value) && value > 0 && value <= 100_000 ? value : null;
+}
+
+/**
+ * Whether the tracés of a poste may be retained on the plan shown through « Saisir une quantité », the entry it already
+ * carries there, and why not otherwise, in one sentence: the item table's rule of an entry's plans (entryPlans) — a
+ * plan sent, a poste measured there, a reading under way or none — and the member's right.
+ */
+export function handMeasureRetain(input: { line: ItemTableLine; planKey: string; canReview: boolean; offered: boolean }) {
+  const plan = entryPlans(input.line).find((entry) => entry.key === input.planKey) ?? null;
+  const entry = plan?.entry ? { quantity: plan.entry.quantity, unit: plan.entry.unit } : null;
+  const affaireEntry = input.line.entry?.scope === "affaire" || Boolean(input.line.wholeEntry);
+  const refusal = !input.canReview ? HAND_MEASURE_SENTENCES.reader
+    : !plan ? HAND_MEASURE_SENTENCES.noReading
+      : plan.reason === "Plan déjà envoyé au devis" ? HAND_MEASURE_SENTENCES.frozen
+        : plan.reason === "Poste déjà mesuré" ? HAND_MEASURE_SENTENCES.alreadyMeasured
+          : plan.reason === "Lecture en cours" ? HAND_MEASURE_SENTENCES.readingRunning
+            : plan.reason ? HAND_MEASURE_SENTENCES.noReading
+              : !input.offered ? HAND_MEASURE_SENTENCES.notOffered : null;
+  return { refusal, entry, affaireEntry };
+}
+
+/**
+ * The page a command of the tracés names: the copy of the plan, the page and its descriptor. A page already registered
+ * keeps the descriptor it was registered with; a new one gets exactly the counted marks' descriptor of the same page
+ * frame (countPageGeometry, what CountMarksScope sends): the page row is shared with the marks and never changes, and a
+ * descriptor a float digit away would be refused for ever or would block the marks of that page.
+ */
+export function handMeasureCommandPage(input: {
+  plan: { logicalId: string; planFileId: string; generation: string | null; contentSha256: string };
+  page: number;
+  registered: PlanTraceCommandPage["geometry"] | null;
+  frameGeometry: Parameters<typeof countPageGeometry>[0] | null;
+}): PlanTraceCommandPage | null {
+  const marks = input.frameGeometry ? countPageGeometry(input.frameGeometry) : null;
+  // The marks' own numbers, copied as they are (the tuple only loses its readonly mark).
+  const geometry = input.registered ?? (marks ? { ...marks, view_box: [...marks.view_box] as [number, number, number, number] } : null);
+  if (!geometry) return null;
+  return { plan_logical_id: input.plan.logicalId, plan_file_id: input.plan.planFileId, plan_generation: input.plan.generation,
+    plan_content_sha256: input.plan.contentSha256, page: input.page, geometry };
+}
+
+/**
+ * Two followed runs are one path when every vertex of each lies within this of the other, in page points, and their
+ * lengths agree within twice it. A run taken again from the same strokes gives the same vertices up to the rounding of
+ * their normalised coordinates (far under 0.01 pt), whichever end it was walked from; the run index itself joins ends
+ * within 0.25 pt (DRAWN_RUN_RULES.vertexSnapPt), so twice that covers an end joined on either side. It stays well under
+ * the 1.7 pt between a pipe and the edge of its insulation drawn beside it, and a part of a run (a branch, a stretch
+ * past a tee) is no match: the longer one has vertices far from the shorter.
+ */
+export const SAME_PATH_TOLERANCE_PT = 0.5;
+
+/** Whether two polylines of a page are the same path, in either direction of travel. */
+export function samePlanPath(a: readonly PlanTracePoint[], b: readonly PlanTracePoint[], size: PlanPageSize,
+  tolerance = SAME_PATH_TOLERANCE_PT) {
+  if (a.length < 2 || b.length < 2) return false;
+  if (Math.abs(lengthInPoints(a, size) - lengthInPoints(b, size)) > 2 * tolerance) return false;
+  const lies = (from: readonly PlanTracePoint[], on: readonly PlanTracePoint[]) => from.every((point) =>
+    distanceToPlanTrace({ kind: "length", points: [...on] }, toPagePoint(point, size), size) <= tolerance);
+  return lies(a, b) && lies(b, a);
+}
+
+/**
+ * Whether a run lies entirely on tracés already laid, in page points within SAME_PATH_TOLERANCE_PT, whatever the
+ * direction they were drawn in and however many of them it takes: a run that a path across several runs already
+ * covers, or a stretch of a longer run already taken, is measured. It is checked along the run, a point every
+ * tolerance at most (so a gap between two tracés wider than twice it is found), only against the tracés whose box
+ * meets the run's. A run only partly covered is not: its uncovered part would go unmeasured.
+ */
+export function coveredByPlanPaths(run: readonly PlanTracePoint[], paths: ReadonlyArray<readonly PlanTracePoint[]>, size: PlanPageSize,
+  tolerance = SAME_PATH_TOLERANCE_PT) {
+  if (run.length < 2 || !paths.length) return false;
+  const page = run.map((point) => toPagePoint(point, size));
+  const box = (points: readonly { x: number; y: number }[]) => points.reduce((b, p) => ({ x0: Math.min(b.x0, p.x), y0: Math.min(b.y0, p.y),
+    x1: Math.max(b.x1, p.x), y1: Math.max(b.y1, p.y) }), { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+  const own = box(page);
+  const near = paths.filter((path) => {
+    if (path.length < 2) return false;
+    const other = box(path.map((point) => toPagePoint(point, size)));
+    return other.x0 <= own.x1 + tolerance && other.x1 >= own.x0 - tolerance && other.y0 <= own.y1 + tolerance && other.y1 >= own.y0 - tolerance;
+  });
+  if (!near.length) return false;
+  const onSome = (point: { x: number; y: number }) => near.some((path) =>
+    distanceToPlanTrace({ kind: "length", points: [...path] }, point, size) <= tolerance);
+  for (let index = 1; index < page.length; index += 1) {
+    const from = page[index - 1]!, to = page[index]!;
+    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / tolerance));
+    for (let step = 0; step <= steps; step += 1) {
+      if (!onSome({ x: from.x + ((to.x - from.x) * step) / steps, y: from.y + ((to.y - from.y) * step) / steps })) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * The decimals of a normalised coordinate a command carries: 9, a billionth of the page, under a nanometre of an A0
+ * sheet's paper (1189 mm × 10⁻⁹), far below any drawing's precision. Without it, a run clipped at a page edge can give
+ * 7.45e-19, which the database refuses (more than 30 decimals).
+ */
+export const HAND_COORDINATE_DECIMALS = 9;
+const SCALE = 10 ** HAND_COORDINATE_DECIMALS;
+const round = (value: number) => {
+  const rounded = Math.round(value * SCALE) / SCALE;
+  return Object.is(rounded, -0) ? 0 : rounded;
+};
+const roundPoint = (point: PlanTracePoint): PlanTracePoint => ({ x: round(point.x), y: round(point.y) });
+
+/** A command with every coordinate it carries (a tracé's points, a hand scale's two ends) rounded to 9 decimals. */
+export function roundPlanTraceCommand(command: PlanTraceCommand): PlanTraceCommand {
+  return { ...command, gestures: command.gestures.map((gesture) => {
+    if (gesture.type === "add") return { ...gesture, points: gesture.points.map(roundPoint) };
+    if (gesture.type === "set_scale") return { ...gesture, from: roundPoint(gesture.from), to: roundPoint(gesture.to) };
+    return gesture;
+  }) };
+}
+
+/**
+ * Whether the hand scale of a page is frozen: a poste with a live tracé on it was sent to the estimate (the database then
+ * refuses to pose, replace or clear it, for every poste, since it would change that poste's values).
+ */
+export function pageScaleFrozen(page: { traces: ReadonlyArray<{ itemId: string }> } | null, sentItemIds: readonly string[]) {
+  return Boolean(page?.traces.some((trace) => sentItemIds.includes(trace.itemId)));
+}
+
+/**
+ * Why a total may not be retained yet, or null: a tracé of the poste on this plan without a value (its page has no usable
+ * scale) would leave the entry short; a total that rounds to nothing in the poste's unit retains nothing.
+ */
+export function retainBlocked(sum: { leftOut: number }, quantity: number | null) {
+  if (sum.leftOut > 0) {
+    return sum.leftOut === 1 ? "1 tracé sans échelle : posez l’échelle de sa page avant de retenir."
+      : `${sum.leftOut} tracés sans échelle : posez l’échelle de leur page avant de retenir.`;
+  }
+  return quantity !== null && quantity <= 0 ? HAND_MEASURE_SENTENCES.totalNil : null;
+}
+
+/**
+ * Whether the detail of a poste offers the hand measures: a metric length poste, on the exact copy a reading sealed
+ * (its digest and copy known, its bytes served), never in a review, on an earlier reading, on a sent revision's proof,
+ * nor while the poste is withdrawn or hidden.
+ */
+export function handMeasuresOffered(input: { analysis: boolean; earlierReading: boolean; sentRevision: boolean; blocked: boolean;
+  hidden: boolean; unit: string | null | undefined; documentUnavailable: boolean; contentSha256: string | null | undefined;
+  planFileId: string | null | undefined }) {
+  return !input.analysis && !input.earlierReading && !input.sentRevision && !input.blocked && !input.hidden
+    && isHandMeasureUnit(input.unit) && !input.documentUnavailable && Boolean(input.contentSha256 && input.planFileId);
+}

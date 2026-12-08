@@ -96,6 +96,32 @@ select throws_ok($$ update public.takeoff_personal_item_templates set definition
 select throws_ok($$ delete from public.takeoff_personal_item_templates
   where id = (select id from template_refs where label = 'first') $$,
   '42501', null, 'the table endpoint cannot delete a private template outside revision checks');
+-- A line's reference in the costing bible: optional, case kept, a trimmed string of 64 characters at most.
+select is(public.create_takeoff_personal_item_template(pg_temp.fx(10), pg_temp.fx(53),
+  jsonb_set(pg_temp.definition('Sanitaires référencés'), '{families,0,lines,0,reference}', '"K_LavCer_60"')),
+  true, 'a line may carry its reference in the costing bible');
+insert into template_refs select 'referenced', id from public.takeoff_personal_item_templates
+where definition ->> 'title' = 'Sanitaires référencés';
+select results_eq($$ select definition #>> '{families,0,lines,0,reference}' from public.takeoff_personal_item_templates
+  where id = (select id from template_refs where label = 'referenced') $$,
+  $$ values ('K_LavCer_60') $$, 'the reference is stored as given, its case kept');
+select throws_ok($$ select public.create_takeoff_personal_item_template(pg_temp.fx(10), pg_temp.fx(54),
+  jsonb_set(pg_temp.definition('Référence longue'), '{families,0,lines,0,reference}', to_jsonb(repeat('K', 65)))) $$,
+  '22023', 'TAKEOFF_ITEM_TEMPLATE_INVALID', 'a reference holds 64 characters at most');
+select throws_ok($$ select public.create_takeoff_personal_item_template(pg_temp.fx(10), pg_temp.fx(54),
+  jsonb_set(pg_temp.definition('Référence non nettoyée'), '{families,0,lines,0,reference}', '" Car.bri.250"')) $$,
+  '22023', 'TAKEOFF_ITEM_TEMPLATE_INVALID', 'a reference is stored trimmed');
+select throws_ok($$ select public.create_takeoff_personal_item_template(pg_temp.fx(10), pg_temp.fx(54),
+  jsonb_set(pg_temp.definition('Référence avec tabulation'), '{families,0,lines,0,reference}', to_jsonb(E'Car.bri.250\t'::text))) $$,
+  '22023', 'TAKEOFF_ITEM_TEMPLATE_INVALID', 'a reference ending with a tab is refused');
+select throws_ok($$ select public.create_takeoff_personal_item_template(pg_temp.fx(10), pg_temp.fx(54),
+  jsonb_set(pg_temp.definition('Référence avec saut de ligne'), '{families,0,lines,0,reference}', to_jsonb(E'\nCar.bri.250'::text))) $$,
+  '22023', 'TAKEOFF_ITEM_TEMPLATE_INVALID', 'a reference starting with a new line is refused');
+select throws_ok($$ select public.create_takeoff_personal_item_template(pg_temp.fx(10), pg_temp.fx(54),
+  jsonb_set(pg_temp.definition('Référence nulle'), '{families,0,lines,0,reference}', 'null')) $$,
+  '22023', 'TAKEOFF_ITEM_TEMPLATE_INVALID', 'a line without a reference omits the key');
+select lives_ok($$ select public.delete_takeoff_personal_item_template(
+  (select id from template_refs where label = 'referenced'), 1) $$, 'the referenced template is deleted like any other');
 reset role;
 
 select pg_temp.sign_in(2);

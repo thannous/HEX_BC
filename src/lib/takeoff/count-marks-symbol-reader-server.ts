@@ -3,18 +3,16 @@ import "server-only";
 import { join } from "node:path";
 
 import { renderPdfPages } from "@/lib/pdf/page-render-server";
-import { legendSymbolPaths } from "./bench/count-pins/legend";
-import { installationRegions } from "./bench/count-pins/propose";
-import { indexSymbolPage } from "./bench/count-pins/symbols";
 import { countMarkPageFrames } from "./count-mark-geometry-server";
 import { symbolPageProposals } from "./count-mark-reading";
-import { collapseSymbolOccurrences, cropRasterSymbol, matchRasterSymbol, symbolBitmap } from "./count-marks-symbol-raster";
+import { cropRasterSymbol, matchRasterSymbol, symbolBitmap } from "./count-marks-symbol-raster";
 import { SYMBOL_SEARCH_LIMITS, type SymbolSearchPageStatus } from "./count-marks-symbol-contracts";
-import { extractVectorPage, type VectorPageExtraction } from "./vectors/extraction";
+import { extractVectorPage } from "./vectors/extraction";
+import { installationOf, vectorPattern, vectorSymbolHits } from "./count-marks-symbol-vector";
 import { boxContains, type Box, type Point } from "./vectors/geometry";
-import { readLegend } from "./vectors/legend";
-import { buildPageModel } from "./vectors/page-model";
 import { isRasterExtraction } from "./vectors/pipeline";
+
+export { installationOf, symbolPattern, vectorPattern, vectorSymbolHits, type SymbolPattern } from "./count-marks-symbol-vector";
 
 const RENDER_EDGE = 1600;
 const MAX_EMBEDDED_IMAGE_PIXELS = 24_000_000;
@@ -24,7 +22,8 @@ const MAX_VECTOR_PATHS = 90_000;
 const MAX_VECTOR_POINTS = 600_000;
 
 type Geometry = Awaited<ReturnType<typeof countMarkPageFrames>>[number]["geometry"];
-type Source = { bytes: Uint8Array; page: number; geometry: Geometry };
+export type SymbolPageSource = { bytes: Uint8Array; page: number; geometry: Geometry };
+type Source = SymbolPageSource;
 type SearchPageResult = {
   status: SymbolSearchPageStatus;
   marks: ReturnType<typeof symbolPageProposals>;
@@ -34,13 +33,21 @@ function deadlineIn(deadline: number, max: number) {
   return Math.max(1, Math.min(max, Math.floor(deadline - performance.now())));
 }
 
-async function vectorPage(source: Source, deadline: number) {
+/** What the search across sheets reads of one page: it reads up to twelve of them in one request. */
+export const SYMBOL_PAGE_LIMITS = { paths: MAX_VECTOR_PATHS, points: MAX_VECTOR_POINTS, timeoutMs: PAGE_TIMEOUT_MS } as const;
+export type SymbolPageLimits = { paths: number; points: number; timeoutMs: number };
+
+/**
+ * The page's vector drawing, or null past the limits given (subpaths, points, extraction time), the deadline, or a size
+ * that differs from the page's.
+ */
+export async function vectorPage(source: Source, deadline: number, limits: SymbolPageLimits = SYMBOL_PAGE_LIMITS) {
   if (performance.now() >= deadline) return null;
   try {
     const page = await extractVectorPage(source.bytes, source.page, {
-      includeFilledSymbols: true, timeoutMs: deadlineIn(deadline, PAGE_TIMEOUT_MS),
+      includeFilledSymbols: true, timeoutMs: deadlineIn(deadline, limits.timeoutMs),
     });
-    if (page.paths.length > MAX_VECTOR_PATHS || page.points.length > MAX_VECTOR_POINTS * 2
+    if (page.paths.length > limits.paths || page.points.length > limits.points * 2
       || Math.abs(page.width - source.geometry.width) > 0.02 || Math.abs(page.height - source.geometry.height) > 0.02) return null;
     return page;
   } catch {
@@ -48,8 +55,14 @@ async function vectorPage(source: Source, deadline: number) {
   }
 }
 
-async function rasterPage(source: Source, deadline: number) {
-  if (performance.now() >= deadline) return null;
+/** The page drawn as ink pixels (at most RENDER_EDGE on its longer side), or null when it cannot be drawn in time. */
+/**
+ * A page's pixels for the raster matcher, or why not: `failed` when the picture cannot be made of this page (an image
+ * left out as too large, a render that fails), `transient` when it may pass another time (out of time, no canvas).
+ */
+export async function rasterPageRead(source: Source, deadline: number)
+  : Promise<{ raster: ReturnType<typeof symbolBitmap> } | { failed: "failed" | "transient" }> {
+  if (performance.now() >= deadline) return { failed: "transient" };
   const { width, height } = source.geometry;
   const rendered = await renderPdfPages(source.bytes, {
     pages: [source.page], maxTextCharsPerPage: 1, maxTextItemsPerPage: 1, textItemOverflow: "truncate",
@@ -59,7 +72,11 @@ async function rasterPage(source: Source, deadline: number) {
       timeoutMs: deadlineIn(deadline, PAGE_TIMEOUT_MS) },
   });
   const result = rendered.pages[0];
-  if (!result?.image || result.failed || result.droppedImages || rendered.timedOut) return null;
+  if (rendered.timedOut || !result) return { failed: "transient" };
+  if (result.failed || result.droppedImages || result.imageIssue === "too_large" || result.imageIssue === "render_failed") {
+    return { failed: "failed" };
+  }
+  if (!result.image) return { failed: "transient" };
   try {
     // Resolve the same optional native canvas as the PDF renderer in the Node runtime.
     const fromProject = process.getBuiltinModule("node:module").createRequire(join(process.cwd(), "package.json"));
@@ -68,25 +85,16 @@ async function rasterPage(source: Source, deadline: number) {
     const surface = canvas.createCanvas(image.width, image.height);
     const context = surface.getContext("2d", { alpha: false });
     context.drawImage(image, 0, 0);
-    return symbolBitmap(image.width, image.height, context.getImageData(0, 0, image.width, image.height).data);
+    return { raster: symbolBitmap(image.width, image.height, context.getImageData(0, 0, image.width, image.height).data) };
   } catch {
-    return null;
+    return { failed: "transient" };
   }
 }
 
-function inPoints(bounds: Box, width: number, height: number) {
-  return { x0: bounds.x0 * width, y0: bounds.y0 * height, x1: bounds.x1 * width, y1: bounds.y1 * height };
-}
-
-function vectorPattern(page: VectorPageExtraction | null, box: Box) {
-  if (!page?.paths.length) return null;
-  const index = indexSymbolPage(page);
-  const paths = legendSymbolPaths(page, index, inPoints(box, page.width, page.height));
-  if (!paths || paths.some((id) => page.paths[id].count > 256)
-    || paths.reduce((total, id) => total + page.paths[id].count, 0) > 4096) return null;
-  const pattern = index.pattern(paths);
-  // A single straight segment is not a discriminating symbol.
-  return pattern.shapes.length > 1 || pattern.shapes[0].n > 2 ? pattern : null;
+/** A page's pixels for the raster matcher, or null (the search across sheets). */
+export async function rasterPage(source: Source, deadline: number) {
+  const read = await rasterPageRead(source, deadline);
+  return "raster" in read ? read.raster : null;
 }
 
 export async function makeSymbolReader(source: Source, example: Box, deadline: number) {
@@ -110,19 +118,13 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
     const vector = samePage ? sourceVector : await vectorPage(target, pageDeadline);
     const eligible = (centre: Point) => centre.x >= 0 && centre.x <= 1 && centre.y >= 0 && centre.y <= 1
       && !exclusions.some((box) => boxContains(box, centre));
-    const onInstallation = vector && vector.texts.length && performance.now() < pageDeadline
-      ? installationRegions(vector, { legend: readLegend(buildPageModel(vector)), networks: null }).onInstallation
-      : () => true;
+    const onInstallation = installationOf(vector, pageDeadline);
     const frame = { sheet: target.fileId, generation: target.revision, page: target.page, width, height };
     if (pattern && vector?.paths.length && !isRasterExtraction(vector)) {
-      const match = indexSymbolPage(vector).matchPattern(pattern, {
-        onePerPathSet: true, maxAttempts: 250_000, maxMatches: 1200, deadline: pageDeadline,
-      });
-      const candidates = match.pins.flatMap(({ x, y, box, pathIds }) => box && eligible({ x: x / width, y: y / height })
-        && onInstallation({ x, y }) && !pathIds?.some((id) => vector.groups[vector.paths[id].group].ambiguousFill)
-        ? [{ x, y, box, method: "symbol_vector" as const, confidence: 1 }] : []);
-      const hits = collapseSymbolOccurrences(candidates);
-      const limited = match.limited || hits.length > SYMBOL_SEARCH_LIMITS.pageHits || performance.now() >= pageDeadline;
+      const found = vectorSymbolHits(vector, pattern, pageDeadline,
+        { keep: (centre) => eligible({ x: centre.x / width, y: centre.y / height }) && onInstallation(centre) });
+      const hits = found.hits.map(({ x, y, box, method, confidence }) => ({ x, y, box, method, confidence }));
+      const limited = found.limited || hits.length > SYMBOL_SEARCH_LIMITS.pageHits || performance.now() >= pageDeadline;
       return { status: limited ? "limited" : "vector",
         marks: symbolPageProposals(frame, target.itemId, hits.slice(0, SYMBOL_SEARCH_LIMITS.pageHits)) };
     }

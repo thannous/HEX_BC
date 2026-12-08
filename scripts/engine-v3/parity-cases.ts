@@ -301,11 +301,50 @@ function foProvisionEdgeCases(): Array<[string, RawText]> {
   ];
 }
 
+/** Imposed sale unit price: one line in ten, whole cents from 1 to 100 000 (null = computed PU). */
+function randomImposedPu(random: Random) {
+  return maybe(random, 0.1, () => 1 + int(random, 99_999));
+}
+
+/** The imposed PU read by both engines (> 0, whole cents) and its FO/MO split, fallback included. */
+function imposedPuEdgeCases(): Array<[string, RawText]> {
+  const marker = "__LITERAL__";
+  const lineWith = (overrides: Record<string, unknown>, params: Record<string, unknown> = {}, literal?: string): RawText => ({
+    params: JSON.stringify({ ...EDGE_PARAMS, ...params }),
+    items: JSON.stringify([{ ...EDGE_LINE, unit_price_ht_cents: 1000, ...overrides }]).replace(`"${marker}"`, literal ?? `"${marker}"`),
+  });
+  return [
+    ["imposed PU below the computed PU", lineWith({ quantity: 12.5, unit_price_ht_cents: 5708, k_fo: 1.25, imposed_pu_ht_cents: 5666 })],
+    ["imposed PU split by FO and MO parts", lineWith({ h_mo_per_unit: 1, labor_rate_cents: 3000, imposed_pu_ht_cents: 2001 })],
+    ["imposed PU without parts, with hours (MO)", lineWith({ unit_price_ht_cents: 0, h_mo_per_unit: 1.5, imposed_pu_ht_cents: 4501 })],
+    ["imposed PU without parts or hours (FO)", lineWith({ unit_price_ht_cents: 0, imposed_pu_ht_cents: 4501 })],
+    ["imposed PU without parts, split hours", lineWith({ unit_price_ht_cents: 0, h_mo_atelier_per_unit: 1,
+      h_mo_chantier_per_unit: 3, imposed_pu_ht_cents: 1001 }, { labor_split_enabled: true })],
+    ["imposed PU without parts, split enabled and no hours", lineWith({ unit_price_ht_cents: 0, k_mo_atelier: 2,
+      imposed_pu_ht_cents: 1001 }, { labor_split_enabled: true })],
+    ["imposed PU with split hours but no split rate", lineWith({ h_mo_atelier_per_unit: 2, h_mo_chantier_per_unit: 1,
+      imposed_pu_ht_cents: 1001 }, { labor_split_enabled: true })],
+    ["imposed PU unmoved by sale coefficients", lineWith({ imposed_pu_ht_cents: 999 }, { sale_coefficient_fo: 7.5 })],
+    ["imposed PU on a line not priced", lineWith({ pricing_status: "for_memory", imposed_pu_ht_cents: 999 })],
+    ["imposed PU at the integer maximum", lineWith({ imposed_pu_ht_cents: 2147483647 })],
+    ["imposed PU whose gross overflows", lineWith({ quantity: 2, imposed_pu_ht_cents: 2147483647 })],
+    ["imposed PU null reads as the computed PU", lineWith({ imposed_pu_ht_cents: null })],
+    ["imposed PU of 0", lineWith({ imposed_pu_ht_cents: 0 })],
+    ["imposed PU with a cents fraction", lineWith({ imposed_pu_ht_cents: 12.5 })],
+    ["negative imposed PU", lineWith({ imposed_pu_ht_cents: -1 })],
+    ["imposed PU beyond the integer", lineWith({ imposed_pu_ht_cents: 2147483648 })],
+    ["imposed PU written as a string", lineWith({ imposed_pu_ht_cents: marker }, {}, '"5666"')],
+  ];
+}
+
 /** Every case, in a stable order, with consecutive ids from 1. */
 export function generateParityCases(seed = DEFAULT_PARITY_SEED): ParityCase[] {
   const random = mulberry32(seed);
   const provisionRandom = mulberry32(seed + 534);
-  const withFoProvision = (line: Record<string, unknown>) => ({ ...line, fo_provision: randomFoProvision(provisionRandom) });
+  const imposedRandom = mulberry32(seed + 1208);
+  const withFoProvision = (line: Record<string, unknown>) => ({
+    ...line, fo_provision: randomFoProvision(provisionRandom), imposed_pu_ht_cents: randomImposedPu(imposedRandom),
+  });
   const cases: ParityCase[] = [];
   const push = (family: ParityCase["family"], label: string, input: ParityCase["input"], raw?: RawText) =>
     cases.push({
@@ -329,12 +368,12 @@ export function generateParityCases(seed = DEFAULT_PARITY_SEED): ParityCase[] {
       if (item.item_type !== "line") return item;
       const signature = JSON.stringify({ ...item, id: null, parent_id: null });
       if (!provisions.has(signature)) provisions.set(signature, randomFoProvision(provisionRandom));
-      return { ...item, fo_provision: provisions.get(signature) };
+      return { ...item, fo_provision: provisions.get(signature), imposed_pu_ht_cents: randomImposedPu(imposedRandom) };
     });
     push("estimate", `estimate ${n + 1}`, { params: estimate.params, items });
   }
   for (const [label, input] of edgeCases()) push("edge", label, input);
-  for (const [label, raw] of [...rawEdgeCases(), ...foProvisionEdgeCases()]) {
+  for (const [label, raw] of [...rawEdgeCases(), ...foProvisionEdgeCases(), ...imposedPuEdgeCases()]) {
     push("edge", label, { params: JSON.parse(raw.params), items: JSON.parse(raw.items) }, raw);
   }
   return cases;
@@ -385,6 +424,7 @@ export function describeParityCoverage(cases: ParityCase[], outcomes: ParityOutc
       if (line.fo_provision !== null && line.fo_provision !== undefined && line.fo_provision !== 1) {
         add("lines with an FO provision other than 1");
       }
+      if (line.imposed_pu_ht_cents !== null && line.imposed_pu_ht_cents !== undefined) add("lines with an imposed PU");
     }
     if (params.reverse_charge) add("reverse charge");
     if (params.rounding_mode === "down") add("commercial rounding down");

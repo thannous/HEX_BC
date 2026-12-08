@@ -775,4 +775,29 @@ describe("useEstimateEditorPasteController duplicateLineBelow", () => {
     ]);
     expect(readHistoryCommand(harness.pushHistoryCommand).label).toBe("duplicate-line");
   });
+
+  // PU imposé (revue 1) : la copie vend au même prix, jusque dans le corps du lot (toCreateEstimateItemBody).
+  it("keeps the imposed PU of the duplicated v3 line", async () => {
+    const { buildEstimateV3ItemInsertPayload } = await vi.importActual<typeof import("@/lib/estimates/v3-editor")>(
+      "@/lib/estimates/v3-editor"
+    );
+    const { toCreateEstimateItemBody } = await vi.importActual<typeof import("@/lib/estimates/items-client")>(
+      "@/lib/estimates/items-client"
+    );
+    const v3Writer = {
+      deleteItems: vi.fn(), updateItems: vi.fn(), buildInsertPayload: buildEstimateV3ItemInsertPayload, buildUpdatePayload: vi.fn(),
+    } as unknown as EstimateV3EditorWriter;
+    const source = createItem("line-a", {
+      position: 1, quantity: 12.5, unit_price_ht_cents: 5708, tax_rate_bp: 2000, unit_code: "ml", pricing_status: "priced",
+      k_fo: 1.25, k_fo_manual: true, fo_provision: 1, h_mo_per_unit: 0, k_mo: 1, imposed_pu_ht_cents: 5666,
+    } as Partial<EditorEstimateItem>);
+    const harness = createHarness({ v3Writer, items: [source, createItem("line-b", { position: 2 })] });
+
+    await act(async () => {
+      await harness.result.current.actions.duplicateLineBelow("line-a");
+    });
+
+    const operations = mocks.batchEstimateOperations.mock.calls[0]?.[2] as CreateOperation[];
+    expect(toCreateEstimateItemBody(operations[0].data)).toMatchObject({ imposed_pu_ht_cents: 5666, unit_price_ht_cents: 5708 });
+  });
 });
