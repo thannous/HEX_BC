@@ -263,10 +263,16 @@ describe("TakeoffPreparationPanel as a page", () => {
     expect(within(missing()).getByRole("button", { name: "Choisissez le résultat attendu du métré." })).toBeVisible();
     await user.click(screen.getByRole("checkbox", { name: "Mesurer les longueurs" }));
     const scale = screen.getByRole("group", { name: "Échelle du plan" });
+    // Read from the dossier, the sheets' ratios lead; the cote waits for its basis, a page check stays folded.
+    expect(within(scale).getByRole("button", { name: "Lire les échelles" })).toBeVisible();
+    expect(within(scale).queryByRole("heading", { name: "Échelle par une cote" })).not.toBeInTheDocument();
+    await user.click(within(scale).getByText("Vérifier l’échelle sur une page"));
     expect(within(scale).getByRole("button", { name: "Vérifier l’échelle sur le plan" })).toBeVisible();
     expect(missing()).not.toHaveTextContent(/référence et une distance de calibration/);
 
     await user.selectOptions(within(scale).getByRole("combobox", { name: "Base de mesure" }), "calibrated");
+    expect(within(scale).getByRole("heading", { name: "Échelle par une cote" })).toBeVisible();
+    expect(within(scale).getAllByRole("button", { name: "Vérifier l’échelle sur le plan" })).toHaveLength(1);
     const item = within(missing()).getByRole("button", { name: /Renseignez une référence et une distance de calibration/ });
     await user.click(item);
     expect(scale).toHaveFocus();
