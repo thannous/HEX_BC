@@ -1,6 +1,7 @@
 import type { PosteDefinition, PosteDraft, PosteSection } from "./poste-list";
 
-type TemplateLine = Readonly<{ id: string; definition: Omit<PosteDefinition, "sections"> }>;
+/** reference: the code of the line's kit or article in the company's costing bible, carried to the item's origin. */
+type TemplateLine = Readonly<{ id: string; definition: Omit<PosteDefinition, "sections">; reference?: string }>;
 type TemplateFamily = Readonly<{ id: string; title: string; lines: readonly TemplateLine[] }>;
 
 export type PosteTemplate = Readonly<{
@@ -93,6 +94,7 @@ export function templatePosteDrafts(template: PosteTemplate) {
     origin: {
       kind: "template", templateId: template.id, version: template.version,
       ...(template.publicationId ? { publicationId: template.publicationId } : {}), familyId: family.id, lineId: line.id,
+      ...(line.reference ? { reference: line.reference } : {}),
     },
   } satisfies PosteDraft)));
 }

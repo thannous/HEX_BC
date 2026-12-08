@@ -2,7 +2,8 @@ import { z } from "zod";
 
 import { itemListTemplateChoiceSchema, type ItemListTemplateChoice, type ItemListTemplatePreview } from "@/lib/takeoff/item-list-template-contracts";
 import {
-  ITEM_TEMPLATE_KEYS, itemTemplateLineSchema, type ItemTemplateDefinition, type ItemTemplateKey, type ItemTemplateLine,
+  ITEM_TEMPLATE_KEYS, ITEM_TEMPLATE_REFERENCE_MAX, itemTemplateLineSchema, type ItemTemplateDefinition, type ItemTemplateKey,
+  type ItemTemplateLine,
 } from "@/lib/takeoff/item-template";
 
 /**
@@ -63,6 +64,8 @@ export const itemTemplateAgentLineSchema = z.strictObject({
   }).optional(),
   synonymes: z.array(z.string().trim().min(1).max(120)).max(20).optional()
     .describe("Autres noms du poste dans le vocabulaire du métier, par exemple « EF » pour eau froide."),
+  reference: z.string().trim().min(1).max(ITEM_TEMPLATE_REFERENCE_MAX).optional()
+    .describe("Code du poste dans la bible de chiffrage de l’entreprise : celui de son kit (ouvrage), sinon celui de son article. Texte libre, casse conservée."),
 });
 export type ItemTemplateAgentLine = z.infer<typeof itemTemplateAgentLineSchema>;
 
@@ -74,7 +77,7 @@ export const itemTemplateListTool = {
 
 export const itemTemplateReadTool = {
   name: "lire_gabarit",
-  description: `Lit les familles et les postes d’un gabarit (désignation, unité, base de mesure, discriminants, synonymes), ${L.linesPerPage} postes au plus par page. S’il reste des postes, rappelle l’outil avec \`offset\` égal à \`prochain_offset\` et la \`version\` renvoyée. Ne change pas l’écran.`,
+  description: `Lit les familles et les postes d’un gabarit (désignation, unité, base de mesure, discriminants, synonymes, référence dans la bible de chiffrage), ${L.linesPerPage} postes au plus par page. S’il reste des postes, rappelle l’outil avec \`offset\` égal à \`prochain_offset\` et la \`version\` renvoyée. Ne change pas l’écran.`,
   input: z.strictObject({
     gabarit: refInput,
     offset: z.number().int().min(0).max(1_000).optional(),
@@ -90,7 +93,7 @@ export const itemTemplatePreviewTool = {
 
 export const itemTemplatePrepareTool = {
   name: "preparer_postes_gabarit",
-  description: `Ajoute des postes dans l’éditeur ouvert d’un gabarit personnel de l’utilisateur (désignation, unité, base, discriminants, synonymes), ${L.preparedLines} au plus. N’enregistre rien : l’utilisateur vérifie les postes puis enregistre lui-même son gabarit.`,
+  description: `Ajoute des postes dans l’éditeur ouvert d’un gabarit personnel de l’utilisateur (désignation, unité, base, discriminants, synonymes, référence), ${L.preparedLines} au plus. N’enregistre rien : l’utilisateur vérifie les postes puis enregistre lui-même son gabarit.`,
   input: z.strictObject({ postes: z.array(itemTemplateAgentLineSchema).min(1).max(L.preparedLines) }),
 };
 
@@ -160,6 +163,7 @@ function agentLine(family: string, line: ItemTemplateLine) {
     base: line.measurementBasis === null ? null : cut(line.measurementBasis, 80),
     ...(qualifiers.length ? { discriminants: Object.fromEntries(qualifiers) } : {}),
     ...(line.synonyms.length ? { synonymes: line.synonyms.map((synonym) => cut(synonym, 60)) } : {}),
+    ...(line.reference ? { reference: line.reference } : {}),
   };
 }
 
@@ -249,6 +253,7 @@ export function prepareItemTemplateLines(definition: ItemTemplateDefinition, pos
       // A synonym repeated without case or accents is kept once, as first written.
       synonyms: (poste.synonymes ?? []).filter((synonym, index, all) =>
         all.findIndex((other) => normalized(other) === normalized(synonym)) === index),
+      ...(poste.reference ? { reference: poste.reference } : {}),
     });
     if (!line.success) return { refusal: `« ${cut(poste.designation, 80)} » : ${line.error.issues[0]?.message ?? "poste invalide"}.` };
     additions.set(index, [...(additions.get(index) ?? []), line.data]);

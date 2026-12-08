@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import * as XLSX from "xlsx";
 
 import { recordEvidence } from "../critical/fixtures";
 import { signIn, waitForHydration } from "../critical/hydration-support";
@@ -50,7 +54,7 @@ describe("Gabarit de postes de l’entreprise", () => {
     await expect(screen.getByText("Version publiée : 1 (livrée avec l’application).", { exact: false })).toBeVisible();
     // A draft saved then discarded leaves nothing: the editor starts again from the published version, and the next
     // draft is saved without a reload, never refused as a stale one.
-    const lavaboDetails = screen.getByRole("button", "Discriminants et synonymes du poste lavabo", { exact: true });
+    const lavaboDetails = screen.getByRole("button", /^Discriminants et synonymes du poste lavabo : /);
     const synonyms = screen.getByRole("textbox", "Synonymes du poste lavabo", { exact: true });
     await lavaboDetails.click();
     await expect(synonyms).toHaveValue("Vasque, Lave-mains");
@@ -707,5 +711,79 @@ describe("Gabarits personnels de postes", () => {
       where r.project_id = '${projectId}'`);
     expect(stored).toEqual([{ label: designation, expected_unit: "ml", reference_quantity: 17, origin_kind: "dpgf" }]);
     await recordEvidence(army, "TI741-04", { projectId, importId, stored });
+  });
+  test("GABARIT-IMPORT01 un chiffreur importe sa liste Excel, la vérifie et l’enregistre avec ses références", options, async ({ ui }) => {
+    const { app, army, browser, screen } = ui;
+    await app.open("/dashboard/affaires");
+    const owner = await signUpDedicatedOwner(browser, app.baseUrl!, army.runPrefix, { tag: "GABIMP" });
+    // A fictional quote-like list: a title block, chapters without a unit, quantities and prices the template ignores,
+    // one row without a designation, one row repeating the line above it (same reference, designation and unit), and one
+    // line sharing that reference under another designation, which stays a line of its own.
+    const sheet = [
+      ["Bordereau fictif de l’atelier"],
+      [],
+      ["Code", "Désignation", "U", "Qté", "PU HT"],
+      ["", "Évacuations", "", "", ""],
+      ["K_TuyPVCDi_100", "Tube PVC Ø 100", "ml", "12", "8,50"],
+      ["", "Regard 40 × 40", "u", "2", "40"],
+      ["", "", "m", "3", "5"],
+      ["", "Appareils", "", "", ""],
+      ["Car.bri.250", "Lavabo céramique", "u", "6", "90"],
+      ["Car.bri.250", "Lavabo céramique", "u", "1", "90"],
+      ["Car.bri.250", "Lavabo céramique sur colonne", "u", "2", "120"],
+    ];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(sheet), "Bordereau");
+    const directory = path.resolve(".e2e/army/critical/artifacts/fixtures", army.runPrefix);
+    await mkdir(directory, { recursive: true });
+    const filename = "gabarit-fictif.xlsx";
+    const filePath = path.join(directory, filename);
+    await writeFile(filePath, Buffer.from(XLSX.write(workbook, { bookType: "xlsx", type: "buffer" })));
+
+    await openPersonalTemplates(ui);
+    await screen.getByRole("link", "Créer un gabarit", exact).click();
+    await expect(screen.getByRole("heading", "Nouveau gabarit personnel", exact)).toBeVisible();
+    await waitForHydration(browser);
+    await screen.getByRole("button", "Importer un fichier", exact).click();
+    const dialog = screen.getByRole("dialog", "Importer un fichier", exact);
+    await expect(dialog).toBeVisible();
+    await browser.locator('[role="dialog"] input[type="file"]').setInputFiles(filePath);
+    await expect(dialog.getByLabel("Contenu de la colonne Code", exact)).toHaveValue("reference");
+    await expect(dialog.getByLabel("Contenu de la colonne Désignation", exact)).toHaveValue("label");
+    await expect(dialog.getByLabel("Contenu de la colonne Qté", exact)).toHaveValue("");
+    await expect(dialog.getByLabel("Ligne des intitulés", exact)).toHaveValue("3");
+    await expect(dialog.getByText("Ligne 7 : Désignation manquante.", exact)).toBeVisible();
+    await expect(dialog.getByText("Ligne 10 : Même poste que la ligne 9 : regroupé.", exact)).toBeVisible();
+    await expect(dialog.getByText("4 postes lus dans 2 familles. 1 ligne en erreur non reprise. 1 doublon regroupé.", exact)).toBeVisible();
+    await dialog.getByRole("button", "Reprendre 4 postes", exact).click();
+    await expect(dialog).toHaveCount(0);
+
+    // Review: the lines fill the editor unsaved, each with its reference in its row.
+    await expect(screen.getByText(`4 postes repris de « ${filename} » (4 ajoutés) : vérifiez-les, puis enregistrez votre gabarit.`, exact)).toBeVisible();
+    const evacuations = screen.getByRole("region", "Évacuations", exact);
+    const references = evacuations.getByRole("textbox", /^Référence du poste /);
+    await expect(references).toHaveCount(2);
+    await expect(references.first()).toHaveValue("K_TuyPVCDi_100");
+    // One reference, two lines: the repeated row is collapsed, the other designation is kept.
+    const sanitaryReferences = screen.getByRole("region", "Appareils", exact).getByRole("textbox", /^Référence du poste /);
+    await expect(sanitaryReferences).toHaveCount(2);
+    await expect(sanitaryReferences.first()).toHaveValue("Car.bri.250");
+    await expect(sanitaryReferences.nth(1)).toHaveValue("Car.bri.250");
+    expect(await rows(`select id from public.takeoff_personal_item_templates where owner_id = '${owner.userId}'`)).toEqual([]);
+
+    const title = "Gabarit importé de l’atelier";
+    await savePersonalTemplate(ui, title);
+    const [stored] = await rows(`select definition from public.takeoff_personal_item_templates where owner_id = '${owner.userId}'`);
+    const definition = stored!.definition as { families: Array<{ title: string; lines: Array<{ label: string; expectedUnit: string; reference?: string }> }> };
+    expect(definition.families.filter(({ lines }) => lines.length).map(({ title: family, lines }) =>
+      [family, lines.map(({ label, expectedUnit, reference }) => [label, expectedUnit, reference ?? null])])).toEqual([
+      ["Évacuations", [["Tube PVC Ø 100", "ml", "K_TuyPVCDi_100"], ["Regard 40 × 40", "u", null]]],
+      ["Appareils", [["Lavabo céramique", "u", "Car.bri.250"], ["Lavabo céramique sur colonne", "u", "Car.bri.250"]]],
+    ]);
+    await personalTemplateLink(ui, title).click();
+    await expect(screen.getByRole("region", "Appareils", exact).getByRole("textbox", /^Référence du poste /)).toHaveCount(2);
+    await expect(screen.getByRole("region", "Appareils", exact).getByRole("textbox", /^Référence du poste /).nth(1))
+      .toHaveValue("Car.bri.250");
+    await recordEvidence(army, "GABARIT-IMPORT01", { filename, sheet, definition });
   });
 });

@@ -9,6 +9,7 @@ export {
   createEstimateV3IncrementalBreakdownRunner,
 } from "@/lib/estimates/engine-v3/breakdown";
 export { computeEstimateV3Canonical } from "@/lib/estimates/engine-v3/canonical";
+export { computeEstimateV3LinesAlone, type EstimateV3LineAlone } from "@/lib/estimates/engine-v3/lines-alone";
 export {
   ESTIMATE_AMOUNT_OVERFLOW,
   ESTIMATE_V3_INPUT_INVALID,

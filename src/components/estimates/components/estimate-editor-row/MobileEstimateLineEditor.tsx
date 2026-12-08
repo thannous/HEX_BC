@@ -9,6 +9,8 @@ import { resolveLaborRoleHourlyRate } from "@/lib/estimates/editor-items";
 import { type ReactNode } from "react";
 import { Modal } from "@/components/ui-legacy/Modal";
 import { DecimalDraftInput } from "@/components/estimates/components/estimate-editor-row/DecimalDraftInput";
+import { V3ImposedPuField } from "@/components/estimates/v3/V3PuCell";
+import { UiText } from "@/components/i18n/ui-copy";
 import {
   formatEstimateV3Hours,
   useEstimateV3IsActive,
@@ -60,7 +62,7 @@ function Field({
   label,
   children,
 }: Readonly<{
-  label: string;
+  label: ReactNode;
   children: ReactNode;
 }>) {
   return (
@@ -264,6 +266,15 @@ export function MobileEstimateLineEditor({
               />
             </Field>
           </section>
+
+          {isV3 ? (
+            <section className="space-y-4 rounded-card border border-border p-4" aria-label="Prix de vente">
+              <SectionTitle>Prix de vente</SectionTitle>
+              <Field label={<UiText value="PU de vente imposé HT" />}>
+                <V3ImposedPuField item={item} className={inputClassName} isReadOnly={isReadOnly} onPatchItem={onPatchItem} />
+              </Field>
+            </section>
+          ) : null}
 
           <section className="space-y-4 rounded-card border border-warning-border bg-warning-subtle/70 p-4" aria-label="Main d’œuvre">
             <SectionTitle>Main d’œuvre</SectionTitle>

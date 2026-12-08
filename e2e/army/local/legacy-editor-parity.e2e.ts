@@ -566,27 +566,32 @@ armyTest("LEP04 computed cells remain read-only and keyboard replacement, local 
     const line = lines[0];
     const before = await readEstimate(browser, ids.versionId);
     const original = before.items.find((item) => item.id === line.id)!;
+    // Engine 3 (asserted by prepare): the PU cell imposes a typed PU (PU imposé); the total stays computed.
     const pu = screen.getByLabel(`Prix de vente unitaire HT pour ${line.title}`, { exact: true });
     await expect(pu).toBeEnabled();
-    await expect(pu).toHaveAttribute("readonly", "");
-    await expect(pu).toHaveAttribute("aria-readonly", "true");
+    await expect(pu).not.toHaveAttribute("readonly");
+    await expect(pu).not.toHaveAttribute("aria-readonly", "true");
     const puBefore = await pu.inputValue();
     const totalBefore = await cell(ui, line.id, "line_total_ht").textContent();
     expect(puBefore.trim().length).toBeGreaterThan(0);
     expect(totalBefore?.trim().length).toBeGreaterThan(0);
 
-    // Expert mode automatically selects Standard, whose last editable column
-    // is K MO, followed by the focusable read-only PU and total gridcells.
+    // Expert mode automatically selects Standard, whose last cost column is
+    // K MO, followed by the PU cell and the focusable read-only total gridcell.
     await cell(ui, line.id, "k_mo").focus();
     await browser.keyboard.press("Tab");
     await expect.poll(() => activeCellId(ui)).toBe(`${line.id}::pu_ht`);
+    // Typing replaces the PU like any editable cell; Escape abandons it and imposes nothing.
     await browser.keyboard.press("9");
+    await expect(pu).toBeFocused();
+    await expect(pu).toHaveValue("9");
+    await pu.press("Escape");
     await expect(pu).toHaveValue(puBefore);
+    await cell(ui, line.id, "pu_ht").focus();
     await browser.keyboard.press("Tab");
     await expect.poll(() => activeCellId(ui)).toBe(`${line.id}::line_total_ht`);
     await browser.keyboard.press("9");
     await expect(cell(ui, line.id, "line_total_ht")).toHaveText(totalBefore!);
-    await pu.press("9");
     await expect(pu).toHaveValue(puBefore);
 
     const title = row(ui, line.id).getByTestId("estimate-line-title-input");
@@ -626,7 +631,7 @@ armyTest("LEP04 computed cells remain read-only and keyboard replacement, local 
       (snapshot) => snapshot.items.find((item) => item.id === line.id)?.title === updatedTitle, army);
     const numericView = (item: ArmyItem) => ({
       quantity: item.quantity, purchase: item.unit_price_ht_cents, hMo: item.h_mo,
-      pu: item.pu_ht_cents, ht: item.line_total_ht_cents, tax: item.line_tax_cents, ttc: item.line_total_ttc_cents,
+      pu: item.pu_ht_cents, imposedPu: item.imposed_pu_ht_cents ?? null, ht: item.line_total_ht_cents, tax: item.line_tax_cents, ttc: item.line_total_ttc_cents,
     });
     expect(numericView(saved.items.find((item) => item.id === line.id)!)).toEqual(numericView(original));
     const untouched = saved.items.find((item) => item.id === lines[1].id)!;
@@ -644,7 +649,7 @@ armyTest("LEP04 computed cells remain read-only and keyboard replacement, local 
       .toEqual(lines.map((item) => item.id).sort());
     await recordEvidence(army, "lep04-inline-readonly-reloaded", {
       ...ids, lineId: line.id, expectedTitle: updatedTitle, original,
-      readOnly: { puBefore, totalBefore, keys: ["9 on PU cell", "9 on total cell", "9 on read-only PU input"] },
+      readOnly: { puBefore, totalBefore, keys: ["9 then Escape on the v3 PU cell imposes nothing", "9 on total cell"] },
       editKeys: ["double-click edits with the caret after the kept title", "R replaces from gridcell", "Escape restores", "F2", "ControlOrMeta+A then N", "ControlOrMeta+Z restores edit initial value", "Enter commits and moves down"],
       saved, reloaded,
     });
