@@ -20,6 +20,8 @@ const optionalText = (max: number, label: string) => z.string().trim().max(max, 
 const qualifier = z.string().trim().min(1).max(120);
 /** The bound of a line's « Référence », the code of its kit or article in the company's costing bible. */
 export const ITEM_TEMPLATE_REFERENCE_MAX = 64;
+/** Personal templates one deletion request may name; the list sends a longer selection in batches of this size. */
+export const PERSONAL_ITEM_TEMPLATE_DELETE_MAX = 500;
 /**
  * The code of the line's kit (an ouvrage's code) or, without one, of its article in the company's costing bible: free
  * text, its case kept, never a link to the catalogue (the bible may not be imported yet). Absent when the line has none:

@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { PERSONAL_ITEM_TEMPLATE_DELETE_MAX } from "@/lib/takeoff/item-template";
+
 import { PersonalItemTemplateList } from "./PersonalItemTemplateList";
 
 // Deleting several personal templates from the list. Ways it could mislead: deleting other templates than the ones the
@@ -20,6 +22,8 @@ const templates = [
 
 const deleteSelection = () => screen.getByRole("button", { name: /^Supprimer la sélection/ });
 const selectAll = () => screen.getByRole("checkbox", { name: "Tout sélectionner" });
+// The result shows before the deletion's transition ends: the controls come back a moment later, as for the member.
+const controlsBack = () => waitFor(() => expect(selectAll()).toBeEnabled());
 const tick = (title: string) => fireEvent.click(screen.getByRole("checkbox", { name: `Sélectionner « ${title} »` }));
 
 afterEach(() => {
@@ -72,6 +76,7 @@ describe("deleting several personal templates from the list", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmer la suppression" }));
     expect(await screen.findByRole("status")).toHaveTextContent("3 gabarits supprimés.");
     expect(vi.mocked(deletePersonalTemplatesAction).mock.calls[0]![1]).toHaveLength(3);
+    await controlsBack();
 
     view.rerender(<PersonalItemTemplateList tenantId={TENANT} templates={[templates[1]!]} />);
     vi.mocked(deletePersonalTemplatesAction).mockResolvedValue({ ok: true, data: { deleted: [templates[1]!.id], stale: [] } });
@@ -103,6 +108,8 @@ describe("deleting several personal templates from the list", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmer la suppression" }));
     expect(await screen.findByText("L’entreprise active a changé. Rechargez la page.")).toBeVisible();
     expect(screen.queryByRole("status")).toBeNull();
+    await controlsBack();
+    expect(deleteSelection()).toHaveAccessibleName("Supprimer la sélection (1)");
 
     vi.mocked(deletePersonalTemplatesAction).mockRejectedValueOnce(new TypeError("Failed to fetch"));
     fireEvent.click(deleteSelection());
@@ -121,6 +128,48 @@ describe("deleting several personal templates from the list", () => {
     expect(screen.getByRole("checkbox", { name: "Sélectionner « Sanitaires »" })).toBeChecked();
     expect(deleteSelection()).toHaveAccessibleName("Supprimer la sélection (1)");
     expect(screen.getAllByRole("link")).toHaveLength(3);
+  });
+
+  describe("a selection longer than one request allows", () => {
+    const many = Array.from({ length: PERSONAL_ITEM_TEMPLATE_DELETE_MAX + 1 }, (_, index) => ({
+      id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, revision: 1, title: `Gabarit ${String(index).padStart(4, "0")}`,
+    }));
+    const deleteEverything = () => {
+      render(<PersonalItemTemplateList tenantId={TENANT} templates={many} />);
+      fireEvent.click(selectAll());
+      fireEvent.click(deleteSelection());
+      expect(screen.getByRole("region", { name: "Confirmer la suppression des gabarits" }))
+        .toHaveTextContent(`Supprimer tous vos gabarits personnels (${many.length}) ?`);
+      fireEvent.click(screen.getByRole("button", { name: "Confirmer la suppression" }));
+    };
+
+    it("deletes it in successive requests and reports them together", async () => {
+      vi.mocked(deletePersonalTemplatesAction).mockImplementation(async (_tenant, targets) => {
+        const ids = (targets as Array<{ id: string }>).map(({ id }) => id);
+        return { ok: true, data: { deleted: ids.filter(id => id !== many[7]!.id), stale: ids.filter(id => id === many[7]!.id) } };
+      });
+      deleteEverything();
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        `${many.length - 1} gabarits supprimés. « Gabarit 0007 » a été modifié entre-temps : il n’a pas été supprimé.`);
+      const sent = vi.mocked(deletePersonalTemplatesAction).mock.calls.map(([, targets]) => targets as Array<{ id: string; revision: number }>);
+      expect(sent.map(batch => batch.length)).toEqual([PERSONAL_ITEM_TEMPLATE_DELETE_MAX, 1]);
+      expect(sent.flat()).toEqual(many.map(({ id, revision }) => ({ id, revision })));
+      expect(router.refresh).toHaveBeenCalled();
+    });
+
+    it("stops at a failed request and says how many were deleted before it", async () => {
+      vi.mocked(deletePersonalTemplatesAction)
+        .mockImplementationOnce(async (_tenant, targets) => ({ ok: true,
+          data: { deleted: (targets as Array<{ id: string }>).map(({ id }) => id), stale: [] } }))
+        .mockResolvedValueOnce({ ok: false,
+          error: { status: 409, code: "CONFLICT", message: "L’entreprise active a changé. Rechargez la page.", retryable: false } });
+      deleteEverything();
+      expect(await screen.findByText(
+        `${PERSONAL_ITEM_TEMPLATE_DELETE_MAX} gabarits supprimés avant l’erreur. L’entreprise active a changé. Rechargez la page.`)).toBeVisible();
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(deletePersonalTemplatesAction).toHaveBeenCalledTimes(2);
+      expect(router.refresh).toHaveBeenCalled();
+    });
   });
 
   it("says the list is empty and offers no selection when there is no template", () => {

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { getFreshAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { deletePersonalItemTemplates, readPersonalItemTemplate, saveFindsPersonalItemTemplate, savePersonalItemTemplate } from "./personal-item-template-server";
-import { itemTemplateDefinitionSchema, type ItemTemplateDefinition } from "./item-template";
+import { itemTemplateDefinitionSchema, PERSONAL_ITEM_TEMPLATE_DELETE_MAX, type ItemTemplateDefinition } from "./item-template";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/tenant-context", () => ({ getFreshAuthenticatedTenantContext: vi.fn() }));
@@ -192,7 +192,7 @@ describe("deleting several personal templates at once", () => {
       .rejects.toMatchObject({ status: 422 });
     await expect(deletePersonalItemTemplates("company", [])).rejects.toThrow();
     await expect(deletePersonalItemTemplates("company", [{ id: "not-a-template", revision: 1 }])).rejects.toThrow();
-    await expect(deletePersonalItemTemplates("company", Array.from({ length: 501 }, (_, index) => ({
+    await expect(deletePersonalItemTemplates("company", Array.from({ length: PERSONAL_ITEM_TEMPLATE_DELETE_MAX + 1 }, (_, index) => ({
       id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, revision: 1,
     })))).rejects.toThrow();
     await expect(deletePersonalItemTemplates("former-company", [{ id: ids[0], revision: 1 }])).rejects.toMatchObject({ status: 409 });

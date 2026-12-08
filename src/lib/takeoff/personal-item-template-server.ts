@@ -7,7 +7,7 @@ import { conflict, internalError, mapSupabaseError, notFound, unprocessableEntit
 import { readAllRows } from "@/lib/supabase/read-all";
 import { assertTakeoffEnabled } from "./feature-flags";
 import { findsTemplateSaveSchema } from "./finds-template";
-import { itemTemplateDefinitionSchema, type ItemTemplateDefinition, type ItemTemplateLine } from "./item-template";
+import { itemTemplateDefinitionSchema, PERSONAL_ITEM_TEMPLATE_DELETE_MAX, type ItemTemplateDefinition, type ItemTemplateLine } from "./item-template";
 
 type Context = Pick<AuthenticatedTenantContext, "supabase" | "tenantId" | "userId">;
 const STALE_TEMPLATE = "TAKEOFF_PERSONAL_ITEM_TEMPLATE_STALE";
@@ -150,7 +150,7 @@ export async function deletePersonalItemTemplate(tenantId: string, target: unkno
   if (error) writeFailure(error);
 }
 
-const bulkTargets = z.array(editTarget).min(1).max(500);
+const bulkTargets = z.array(editTarget).min(1).max(PERSONAL_ITEM_TEMPLATE_DELETE_MAX);
 
 /**
  * Deletes the member's selected templates one by one through the same RPC as a single deletion. A template already gone

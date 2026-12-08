@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { deletePersonalTemplatesAction } from "@/app/dashboard/takeoff/gabarits/actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { PERSONAL_ITEM_TEMPLATE_DELETE_MAX } from "@/lib/takeoff/item-template";
 
 const path = "/dashboard/takeoff/gabarits";
 
@@ -18,13 +19,14 @@ function deletionQuestion(count: number, all: boolean) {
   return count > 1 ? `Supprimer ${count} gabarits personnels ?` : "Supprimer 1 gabarit personnel ?";
 }
 
-function deletionReport(deleted: number, staleTitles: readonly string[]) {
-  const done = deleted === 0 ? "Aucun gabarit supprimé." : deleted > 1 ? `${deleted} gabarits supprimés.` : "1 gabarit supprimé.";
-  if (!staleTitles.length) return done;
-  const kept = staleTitles.length > 1
+const deletedCount = (count: number, suffix = "") => count === 0 ? `Aucun gabarit supprimé${suffix}.`
+  : count > 1 ? `${count} gabarits supprimés${suffix}.` : `1 gabarit supprimé${suffix}.`;
+
+function keptReport(staleTitles: readonly string[]) {
+  if (!staleTitles.length) return [];
+  return [staleTitles.length > 1
     ? `${staleTitles.map(quoted).join(", ")} ont été modifiés entre-temps : ils n’ont pas été supprimés.`
-    : `${quoted(staleTitles[0]!)} a été modifié entre-temps : il n’a pas été supprimé.`;
-  return `${done} ${kept}`;
+    : `${quoted(staleTitles[0]!)} a été modifié entre-temps : il n’a pas été supprimé.`];
 }
 
 /** The member's own templates: open one to edit it, or select several (or all) and delete them at once. */
@@ -53,33 +55,45 @@ export function PersonalItemTemplateList({ tenantId, templates }: {
     });
   }
 
+  /** One request per batch of at most PERSONAL_ITEM_TEMPLATE_DELETE_MAX templates, one after the other; a failure stops the rest. */
   function confirmDeletion() {
     const chosen = selected;
     setError(null);
     setReport(null);
     startTransition(async () => {
-      try {
-        const result = await deletePersonalTemplatesAction(tenantId, chosen.map(({ id, revision }) => ({ id, revision })));
-        setConfirming(false);
-        if (!result.ok) {
-          setError(result.error.message);
-          return;
+      const deleted: string[] = [];
+      const stale: string[] = [];
+      let failure: string | null = null;
+      for (let start = 0; start < chosen.length && failure === null; start += PERSONAL_ITEM_TEMPLATE_DELETE_MAX) {
+        const batch = chosen.slice(start, start + PERSONAL_ITEM_TEMPLATE_DELETE_MAX).map(({ id, revision }) => ({ id, revision }));
+        try {
+          const result = await deletePersonalTemplatesAction(tenantId, batch);
+          if (result.ok) {
+            deleted.push(...result.data.deleted);
+            stale.push(...result.data.stale);
+          } else failure = result.error.message;
+        } catch {
+          failure = "Impossible de joindre le serveur. Rechargez vos gabarits pour vérifier la suppression.";
         }
-        const titles = new Map(chosen.map(({ id, title }) => [id, title]));
-        setSelectedIds(new Set());
-        setReport(deletionReport(result.data.deleted.length, result.data.stale.map(id => titles.get(id) ?? id)));
-        router.refresh();
-      } catch {
-        setConfirming(false);
-        setError("Impossible de joindre le serveur. Rechargez vos gabarits pour vérifier la suppression.");
       }
+      const titles = new Map(chosen.map(({ id, title }) => [id, title]));
+      const kept = keptReport(stale.map(id => titles.get(id) ?? id));
+      setConfirming(false);
+      router.refresh();
+      if (failure !== null) {
+        // What earlier batches deleted stays deleted: say so before the error.
+        setError([...(deleted.length ? [deletedCount(deleted.length, " avant l’erreur")] : []), ...kept, failure].join(" "));
+        return;
+      }
+      setSelectedIds(new Set());
+      setReport([deletedCount(deleted.length), ...kept].join(" "));
     });
   }
 
   return (
     <div className="space-y-4">
       {templates.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-control pr-2 pl-4 text-sm font-medium">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-control pr-2 pl-4 text-sm font-medium">
           <input type="checkbox" className="size-5 accent-primary" checked={all} disabled={locked}
             aria-checked={partial ? "mixed" : all}
             ref={input => { if (input) input.indeterminate = partial; }}
