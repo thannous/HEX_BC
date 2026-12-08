@@ -62,6 +62,7 @@ import { fetchTakeoffDpgfSummaryForHub } from "@/lib/takeoff/server";
 import {
   getTakeoffFailureReasonLabel,
   resolveTakeoffVisibleJobStatus,
+  TAKEOFF_IN_FLIGHT_VISIBLE_JOB_STATUSES,
   type TakeoffVisibleJobStatus,
 } from "@/lib/takeoff/visible-status";
 import type { Database } from "@/types/database";
@@ -2242,7 +2243,8 @@ export const fetchAffaireHubPlansSummary = requestCache(
 export const fetchAffaireHubPlansSummaryWithItemDecisions = requestCache(
   async (projectId: string): Promise<AffaireHubPlansSummaryResult> => {
     const summary = await fetchAffaireHubPlansSummary(projectId);
-    const finished = summary.latestJob?.status === "completed" || summary.latestJob?.status === "review_required";
+    // Once the latest job is over, whatever it ended on: a partial request keeps the answers of its finished plans.
+    const finished = summary.latestJob !== null && !(TAKEOFF_IN_FLIGHT_VISIBLE_JOB_STATUSES as readonly string[]).includes(summary.latestJob.status);
     if (!finished) return { ...summary, itemDecisions: null };
     const itemDecisions = await readAffaireHubItemDecisions(await getAuthenticatedContext(), projectId);
     return itemDecisions === undefined ? summary : { ...summary, itemDecisions };

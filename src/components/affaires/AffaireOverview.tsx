@@ -140,7 +140,7 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
   canPrepareTakeoff: boolean;
 }) {
   const primary = (label: string, href: string) =>
-    <Link href={href} className={buttonVariants({ variant: "primary", size: "lg" })}>{label}<ArrowRight aria-hidden="true" /></Link>;
+    <Link href={href} className={buttonVariants({ variant: "primary", size: "lg" })}><UiText value={label} /><ArrowRight aria-hidden="true" /></Link>;
   const zoneLink = (label: string, href: string) => canPrepareTakeoff ? primary(label, href) : null;
   switch (step.id) {
     case "pieces":

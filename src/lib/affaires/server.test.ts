@@ -1243,6 +1243,37 @@ describe("affaires hub server", () => {
     expect(builder.eq.mock.calls).toEqual(expect.arrayContaining([["tenant_id", TENANT_ID], ["project_id", PROJECT_ID]]));
   });
 
+  // A request whose last plan failed still closes « partial »: the answers of its finished plans await their decisions.
+  it("counts the list's decisions once the latest job is over, even when it failed", async () => {
+    const context = createHubContext({
+      tableScenarios: {
+        estimate_projects: [{ maybeSingle: { data: { id: PROJECT_ID, tenant_id: TENANT_ID, user_id: USER_ID,
+          name: "Affaire partielle", reference: null, client_name: null, is_archived: false }, error: null } }],
+        plan_sets: [{ limit: { data: null, count: 1, error: null } }],
+        takeoff_jobs: [{ maybeSingle: { data: { id: "job-last", status: "failed", level: "B", source_file_name: null,
+          created_at: "2026-12-07T12:00:00+00:00", error_code: "PLAN_UNREADABLE", error_message: null,
+          estimate_version_id: null, plan_set_id: "set-partial" }, error: null } }],
+        plan_files: [
+          { limit: { data: null, count: 1, error: null } },
+          { limit: { data: [{ file_size_bytes: 100 }], error: null } },
+        ],
+      },
+    });
+    const eq = vi.fn().mockResolvedValue({ data: [
+      { facet: "decision", value: "pending", label: null, items: 4 },
+      { facet: "decision", value: "accepted", label: null, items: 1 },
+    ], error: null });
+    const tableRpc = context.supabase.rpc.getMockImplementation()!;
+    context.supabase.rpc.mockImplementation(((name: string) =>
+      name === "count_takeoff_item_table" ? { eq } : tableRpc(name)) as never);
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+
+    const summary = await fetchAffaireHubPlansSummaryWithItemDecisions(PROJECT_ID);
+
+    expect(summary.latestJob?.status).toBe("action_required");
+    expect(summary.itemDecisions).toEqual({ listed: 5, pending: 4, retained: 1 });
+  });
+
   it("leaves the count out when the takeoff table cannot count it, so that the page keeps the one it knows", async () => {
     const context = createHubContext({
       tableScenarios: {
