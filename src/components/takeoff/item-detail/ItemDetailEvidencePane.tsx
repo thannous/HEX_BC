@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { AnalysisReviewEvidence } from "@/lib/takeoff/analysis-review";
 import { ItemQuantityChoiceButtons, type ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import type { ItemQuantityChoice } from "@/lib/takeoff/item-table";
-import { forwardRef, useState, type ReactNode } from "react";
+import { forwardRef, useId, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 
 import type { ItemDetailDocumentState } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
@@ -12,10 +12,13 @@ import { ItemTableHistory } from "@/components/takeoff/item-table/ItemTableHisto
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DefinitionList } from "@/components/ui/definition-list";
+import { FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { KeyFigure } from "@/components/ui/key-figure";
 import { OneLine } from "@/components/ui/one-line";
 import { workspaceContent } from "@/components/workspace";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
+import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import type { ItemDetailPlanView } from "@/lib/takeoff/item-detail-contracts";
 import { describeItemUncertainty, UNAVAILABLE_ITEM_REASON } from "@/lib/takeoff/item-uncertainty";
 import type {
@@ -46,6 +49,7 @@ import {
   itemLineReasonLabel,
 } from "@/lib/takeoff/item-table-labels";
 import { CONFIDENCE_LEVEL_LABELS, quantityConfidence } from "@/lib/takeoff/quantity-review-policy";
+import { parseEnteredQuantity } from "@/lib/takeoff/quantity-entry";
 import {
   describeItemGap,
   describeItemGapPercent,
@@ -103,6 +107,7 @@ type Props = {
    * table's command.
    */
   decide: ItemDetailDecide;
+  inlineEntry?: ReactNode;
   /**
    * For an earlier reading: whether the server proved that this analysis answered the item on this plan (`proven`), is
    * checking it (`pending`) or could not (`unproven`). Nothing calls it an earlier reading of the item before it is proven.
@@ -113,6 +118,8 @@ type Props = {
 export type ItemDetailDecide = {
   offer: (gesture: ItemDetailOfferedGesture) => ItemDetailGestureOffer;
   onGesture: (gesture: ItemDetailOfferedGesture, quantityChoice?: ItemQuantityChoice) => void;
+  onEnterQuantity?: (text: string, context: { unit: string | null; whole: boolean }) => void;
+  inlineDisabled?: boolean;
 };
 
 /** The gestures offered as buttons, in the order of the list's keys (V, E, F2, I), each with the key of the list. */
@@ -269,9 +276,47 @@ function methodLabels(observations: ReadonlyArray<{ method: string | null }>) {
     .join(" · ");
 }
 
+function ItemDetailInlineQuantities({ measured, retained, unit, whole, disabled, onContinue }: {
+  measured: string;
+  retained: number | null;
+  unit: string | null;
+  whole: boolean;
+  disabled?: boolean;
+  onContinue: (text: string) => void;
+}) {
+  const inputId = useId();
+  const [text, setText] = useState(() => formatDecimalInput(retained));
+  const [invalid, setInvalid] = useState(false);
+  return (
+    <form aria-label={whole ? "Quantités du poste" : "Quantités du poste sur ce plan"}
+      className="grid grid-cols-2 gap-2 rounded-control border border-border-subtle p-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (disabled) return;
+        if (parseEnteredQuantity(text) === null) setInvalid(true);
+        else onContinue(text);
+      }}>
+      <div className="min-w-0 space-y-1">
+        <p className="text-xs font-medium text-muted-foreground">{COMPARED.measured}</p>
+        <p className="text-sm font-semibold [overflow-wrap:anywhere]">{measured}</p>
+      </div>
+      <div className="min-w-0 space-y-1">
+        <FieldLabel htmlFor={inputId} className="text-xs">{whole ? "Total retenu pour toute l’affaire" : "Quantité retenue"}</FieldLabel>
+        <Input id={inputId} size="sm" inputMode="decimal" value={text} required autoComplete="off" disabled={disabled}
+          aria-invalid={invalid || undefined}
+          aria-describedby={[unit && `${inputId}-unit`, invalid && `${inputId}-error`].filter(Boolean).join(" ") || undefined}
+          onChange={(event) => { setText(event.target.value); setInvalid(false); }} />
+        {unit ? <p id={`${inputId}-unit`} className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{unit}</p> : null}
+        <Button type="submit" size="xs" variant="outline" disabled={disabled}>Continuer</Button>
+      </div>
+      {invalid ? <p id={`${inputId}-error`} role="alert" className="col-span-2 text-xs text-danger">Saisissez une quantité positive.</p> : null}
+    </form>
+  );
+}
+
 export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(function ItemDetailEvidencePane(
   { projectId, line, choice, plan, documentState, names, outsideFilter, listOrigin = null, wholeAffaire = true, historyVersion, onRefused, historyScope, onObservation, onPage,
-    decide, entryScopeActions, measureRetention, measure, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", analysisReview, proof = null }, heading) {
+    decide, inlineEntry, entryScopeActions, measureRetention, measure, showPosteDecision, primaryAccept, countScope = "current", retainedScope = "current", analysisReview, proof = null }, heading) {
   // An earlier reading (an old bookmark) shows nothing of the current one: its answer, decision and entry are not its own.
   const earlier = choice.kind === "reading" && !choice.current;
   const reading = !earlier && (choice.kind === "reading" || choice.kind === "dossier") ? choice.reading : null;
@@ -299,6 +344,18 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
 
   const wholeEntry = line.wholeEntry ?? (line.entry?.scope === "affaire" ? line.entry : null);
   const canEnter = decide.offer("enter_quantity");
+  const planKey = choice.kind === "reading" || choice.kind === "dossier" ? choice.planKey : null;
+  const readingInFlight = reading?.unit === "queued" || reading?.unit === "running"
+    || reading?.attempt?.unit === "queued" || reading?.attempt?.unit === "running";
+  const enterInline = !wholeAffaire && !earlier && planKey && showPosteDecision && retainedScope === "current"
+    && !reading?.sent && !readingInFlight && canEnter.offered ? decide.onEnterQuantity : undefined;
+  const showInlineQuantities = Boolean(enterInline || inlineEntry);
+  const inlineRetained = showInlineQuantities ? line.retained : null;
+  const inlineUnit = inlineRetained?.unit ?? line.expectedUnit;
+  const inlineWhole = inlineRetained?.source === "entered" && wholeEntry?.included === true;
+  const rawMeasuredText = unavailable ? "Indisponible" : answer?.outcome === "uncertain" ? COMPARED.toVerify
+    : answer?.outcome === "measured" && answer.quantity ? formatItemQuantity(answer.quantity.quantity, answer.quantity.unit)
+      : answer?.outcome === "not_found" ? ITEM_DETAIL_OUTCOME_LABELS.not_found : "—";
   const uncertainty = answer?.outcome === "uncertain" ? describeItemUncertainty(answer, line.expectedUnit,
     !reading?.sent && reading?.decision?.kind !== "set_aside" && (canEnter.offered || canEnter.reason !== "reader")) : null;
   const selectedObservation = choice.kind === "reading" ? choice.observationId : null;
@@ -330,10 +387,18 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
           {line.label}
         </h2>
         {outsideFilter ? <Badge size="sm" variant="outline">Hors du filtre</Badge> : null}
-        <KeyFigure size="atelier" className="pt-1" label={figure?.label} value={figure ? QUANTITY_FORMAT.format(figure.quantity) : null}
-          unit={figureUnit ?? undefined} note={figure ? figure.partial ? "Quantité partielle" : undefined : figureReason} />
+        {!showInlineQuantities ? <KeyFigure size="atelier" className="pt-1" label={figure?.label} value={figure ? QUANTITY_FORMAT.format(figure.quantity) : null}
+          unit={figureUnit ?? undefined} note={figure ? figure.partial ? "Quantité partielle" : undefined : figureReason} /> : null}
       </header>
 
+      {showInlineQuantities ? (
+        <ItemDetailInlineQuantities
+          key={JSON.stringify([projectId, line.itemId, planKey, answer?.answerId, inlineRetained?.quantity, inlineUnit, inlineWhole])}
+          measured={rawMeasuredText} retained={inlineRetained?.quantity ?? null}
+          unit={inlineUnit} whole={inlineWhole} disabled={decide.inlineDisabled || !enterInline}
+          onContinue={(text) => enterInline?.(text, { unit: inlineUnit, whole: inlineWhole })} />
+      ) : null}
+      {inlineEntry}
       {reading?.sent ? (
         <p role="status" className="rounded-control bg-surface-subtle px-2 py-2 text-xs" data-testid="poste-detail-sent">
           Ce plan est envoyé au devis : sa lecture se consulte ici, aucune décision ne s’y prend plus.
@@ -342,13 +407,14 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
 
       <div className="space-y-2">
         <DefinitionList items={[
-          { term: COMPARED.measured, value: earlier ? historical?.quantity ? formatItemQuantity(historical.quantity.value, historical.quantity.unit) : "—" : measuredText,
-            mono: true, tone: !earlier && comparison.measured.kind === "to_verify" ? "warning" : "default" },
+          ...(!showInlineQuantities ? [{ term: COMPARED.measured, value: earlier ? historical?.quantity
+            ? formatItemQuantity(historical.quantity.value, historical.quantity.unit) : "—" : measuredText,
+          mono: true, tone: !earlier && comparison.measured.kind === "to_verify" ? "warning" as const : "default" as const }] : []),
           ...(earlier ? reference ? [{ term: COMPARED.reference, value: formatItemQuantity(reference.value, reference.unit), mono: true }] : []
             : referenceText ? [{ term: COMPARED.reference, value: referenceText, mono: true }] : []),
           ...(!earlier && comparison.reference.kind === "value"
             ? [{ term: COMPARED.gap, value: gapText, mono: true, tone: line.gap?.requiresReview ? "warning" as const : "default" as const }] : []),
-          ...(!earlier && showPosteDecision
+          ...(!earlier && showPosteDecision && (!showInlineQuantities || retainedScope !== "current")
             ? [{ term: retainedScope === "historical" ? "Retenu pour l’ancien périmètre" : COMPARED.retained, value: retainedText, mono: true }] : []),
           { term: "Plan", value: shownPlanName ? sourcePage !== null ? (
             <Button variant="link" size="xs" className="inline-flex h-auto max-w-36 gap-1 p-0 font-mono text-xs"

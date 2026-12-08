@@ -90,6 +90,8 @@ import styles from "./item-detail.module.css";
 /** A gesture asked on what the detail shows (`key`: the item and the reading shown when it was asked). */
 export type ItemDetailGestureRequest = {
   quantityChoice?: ItemQuantityChoice; gesture: ItemDetailKeyGesture; line: ItemDetailLine; initial: string | null; key: string;
+  /** Typed in the retained quantity field beside the measured quantity. */
+  inline?: { unit: string | null; whole: boolean };
   /**
    * Asked by another part of the page (the assistant's card, its written or spoken tools, WebMCP), never by a key or a
    * button of the detail: the values the confirmation starts with, which the dialog checks.
@@ -136,6 +138,7 @@ type Props = {
   onShown?: (shown: ItemDetailShown | null) => void;
   /** One of the page's confirmations is open, or its decision is being saved. */
   confirming?: boolean;
+  inlineEntry?: { key: string; panel: ReactNode };
   /** What the page's last decision did (« Poste accepté. »), shown over the plan with the detail's own notes. */
   decisionNotice?: { tone: "success" | "info" | "danger"; text: string } | null;
   /** An entry's scope gesture was applied (attached, withdrawn, replaced): what it did, in the history's words. */
@@ -199,7 +202,7 @@ function tableQueryForPlan(tableQuery: string, planKey: string) {
 }
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
-  refresh = null, onShown, confirming = false, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, openNonFound = false, decisionNotice = null,
+  refresh = null, onShown, confirming = false, inlineEntry, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, openNonFound = false, decisionNotice = null,
   onScopeApplied }: Props) {
   const version = refresh?.version ?? 0;
   const queue = useMemo(() => {
@@ -536,7 +539,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // What is offered on what is shown: the one rule the buttons, the keys and the page's confirmations read.
   const offer = useCallback((requested: ItemDetailOfferedGesture) =>
     itemDetailGestureOffer({ line: line!, choice, canReview: canReview && Boolean(onGesture) }, requested), [canReview, choice, line, onGesture]);
-  const gesture = useCallback((requested: ItemDetailKeyGesture, initial: string | null, quantityChoice?: ItemQuantityChoice) => {
+  const gesture = useCallback((requested: ItemDetailKeyGesture, initial: string | null, quantityChoice?: ItemQuantityChoice,
+    inline?: ItemDetailGestureRequest["inline"]) => {
     if (!line) return;
     const offered = offer(requested);
     if (!offered.offered) {
@@ -545,7 +549,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       setNotice(itemDetailGestureRefusalLabel(requested, offered) + (mention ? " Ouvrez « Retenir cette mesure »." : ""));
       return;
     }
-    onGesture!({ gesture: requested, line, initial, key, ...(quantityChoice ? { quantityChoice } : {}) });
+    onGesture!({ gesture: requested, line, initial, key, ...(quantityChoice ? { quantityChoice } : {}), ...(inline ? { inline } : {}) });
   }, [canRetain, key, line, offer, onGesture]);
   // The detail's moves and confirmations for the page's tools: the latest ones, behind one stable object.
   const latestActions = useRef<TakeoffToolActions>({ move: () => undefined, prepare: () => false, evidence: () => undefined });
@@ -913,7 +917,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                       historyVersion={version} onRefused={historyRefused} historyScope={`lecteur-${readerIdentity(reader)}`}
                       proof={chosen.kind === "reading" && !chosen.current ? resolution.state === "ready" ? "proven"
                         : resolution.state === "loading" ? "pending" : "unproven" : null}
-                      decide={{ offer, onGesture: (requested, quantityChoice) => gesture(requested, null, quantityChoice) }}
+                      inlineEntry={inlineEntry?.key === key ? inlineEntry.panel : undefined}
+                      decide={{ offer, onGesture: (requested, quantityChoice) => gesture(requested, null, quantityChoice),
+                        inlineDisabled: confirming,
+                        ...((choice.kind === "reading" || choice.kind === "dossier") && tableScope.kind === "plan" && choice.planKey === tableScope.planKey
+                          ? { onEnterQuantity: (text, context) => { if (!confirming) gesture("enter_quantity", text, undefined, context); } } : {}) }}
                       onObservation={(observation) => go({ page: observation.page, observationId: observation.observationId,
                         answerId: answer?.answerId ?? null })}
                       onPage={(page) => go({ page, observationId: null })} />

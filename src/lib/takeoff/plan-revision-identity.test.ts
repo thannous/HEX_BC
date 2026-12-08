@@ -56,6 +56,73 @@ describe("plan revisions", () => {
     expect(readPlanTitleBlock("Révision : B")?.revision).toBe("B");
   });
 
+  // TI-783: guards that only remove wrong readings. Each test names what main read wrongly before.
+  const reading = (text: string) => {
+    const identity = readPlanTitleBlock(text);
+    return identity && `${identity.number ?? "-"}/${identity.revision ?? "-"}/${identity.level ?? "-"}/${identity.building ?? "-"}`;
+  };
+  it("keeps every reading of a labelled title block that main gets right", () => {
+    expect([
+      "N° plan : PLB-301\nIndice : C 12 sept. 2026", "N° plan : PLB-302\nIndice : B du 03/11/2026", "N° plan : PLB-303\nIndice B - 03/11/26",
+      "N° plan : PLB-304\nIndice : C Date : 20/11/2026", "N° plan : PLB-305 Indice : B", "N° plan : PLB-306 - Niveau : R+1 - Indice : C",
+      "N° plan : PLB-307 / Indice : C", "N° plan : PLB-308 (RDC)\nIndice : A", "Code document : TIL-EXE-PLB-R1-NIV-0108-B01\nIndice : B",
+      "N° plan : PLB-309\nBON POUR EXÉCUTION – Indice B", "N° plan : PLB-310   Indice : C C   20/11/26   EXE\nB   03/11/26",
+      "N° plan : PLB 311\nBâtiment : A\nIndice : B 1 ex.",
+    ].map(reading)).toEqual(["plb-301/C/-/-", "plb-302/B/-/-", "plb-303/B/-/-", "plb-304/C/-/-", "plb-305/B/-/-", "plb-306/C/r+1/-",
+      "plb-307/C/-/-", "plb-308/A/-/-", "-/B/-/-", "plb-309/B/-/-", "plb-310/C/-/-", "plb 311/B/-/a"]);
+  });
+
+  it("keeps a digit index followed by its date, an index followed by a format cell, and dotted or dashed numbers", () => {
+    expect(["N° plan : PLB-402\nIndice : 1   12/09/26", "N° plan : PLB-403\nIndice : 2 - 03/11/2026", "N° plan : PLB-404\nIndice 03 03/11/26",
+      "N° plan : PLB-414\nIndice : 0 - 12/09/2026 - Création", "N° plan : PLB-411\nIndice B   A3",
+      "N° plan : 11.01.02\nIndice : B", "N° plan : 2105-11-01\nIndice : A"].map(reading))
+      .toEqual(["plb-402/1/-/-", "plb-403/2/-/-", "plb-404/03/-/-", "plb-414/0/-/-", "plb-411/B/-/-", "11.01.02/B/-/-",
+        "2105-11-01/A/-/-"]);
+    // A digit index, then a date whose month is written (second review).
+    expect(["Indice : 2 - 12 sept. 2026", "Indice : 1 - 20 novembre 2026", "Indice : 01 - 15 janvier 2026", "Indice : 2 – 12 sept. 2026",
+      "Rév. 3 - 15 mars 2026", "Rév. 2 - 03 nov. 2026", "Indice : 3 - 4 juin 2026 - DCE", "Indice 2 12 sept. 2026",
+      "Indice : 2 - 12 jan. 2026", "Indice : 2 - 12 fév. 2026", "Indice : 2 - 12 sep. 2026", "Indice : 2 - 12 aoû. 2026",
+      "Indice : 2 - 12 juill. 2026", "Indice : 2 - 12 jui. 2026", "Indice : 2 - 12 décemb. 2026", "Indice : 2 - 12 octob. 2026",
+      "Indice : 2 - 12 mar. 2026"]
+      .map((line) => reading(`N° plan : PLB-101\n${line}`)))
+      .toEqual(["2", "1", "01", "2", "3", "2", "3", "2", "2", "2", "2", "2", "2", "2", "2", "2", "2"].map((index) => `plb-101/${index}/-/-`));
+    // A word that merely starts like a month is no date: « 1 - 2 » stays a list (TI-787).
+    expect(reading("N° plan : PLB-101\nIndice : 1 - 2 Janssen")).toBe("plb-101/-/-/-");
+    // A letter is no day: « A - B jan. » stays a list.
+    expect(reading("N° plan : PLB-101\nIndice : A - B jan.")).toBe("plb-101/-/-/-");
+    // Affaire numbers written year first.
+    expect(["N° plan : 2026-15-03\nIndice : B", "N° plan : 2024-11-05\nIndice : A", "N° plan : 2025-01-12\nIndice : A"].map(reading))
+      .toEqual(["2026-15-03/B/-/-", "2024-11-05/A/-/-", "2025-01-12/A/-/-"]);
+  });
+
+  it("reads no drawing number without a digit, nor a date or a scale as one", () => {
+    expect(["N° plan : ABC", "N° plan : 12/09/2026", "N° plan : 3/11/26", "N° plan : 12/09/26", "N° plan : 1/50", "Niveau : 12/09/2026"]
+      .map(reading)).toEqual([null, null, null, null, null, null]);
+    expect(reading("N° plan : 12/09/2026\nN° plan : PLB-101\nIndice : B")).toBe("-/B/-/-");
+  });
+
+  it("reads no value that starts with or is the next label of the title block", () => {
+    expect(["N° PLAN ÉCHELLE 1/50 INDICE PLB-811 A", "N° PLAN DATE 12/09/2026 INDICE PLB-821 A", "N° PLAN LOT 11 IND. PLB-181 A",
+      "N° DE PLAN NIVEAU INDICE PLB-202 R+1 B", "N° plan : PLB-101\nNiveau : Indice\nBâtiment : Lot 3"].map(reading))
+      .toEqual([null, null, null, null, "plb-101/-/-/-"]);
+  });
+
+  it("reads « Ind » as the index label only where it starts a line and a colon follows", () => {
+    expect(["N° plan : PLB-101\nInd : C", "N° plan : PLB-101\nIND. : C", "N° plan : PLB-101\nChauffage ind. : 2",
+      "N° plan : PLB-101\nBallon ECS ind. 200 L", "N° plan : PLB-101\nLogement ind. : A", "N° plan : PLB-101\nInd C"].map(reading))
+      .toEqual(["plb-101/C/-/-", "plb-101/C/-/-", "plb-101/-/-/-", "plb-101/-/-/-", "plb-101/-/-/-", "plb-101/-/-/-"]);
+  });
+
+  it("reads no index from a label followed by a list of indexes", () => {
+    expect(["N° plan : PLB-801\nIndice A B C Date 12/09/26", "N° plan : PLB-801\nInd. : A | B | C", "N° plan : PLB-801\nIndice : A / B",
+      "N° plan : PLB-801\nRév. : 1 2 3", "N° plan : PLB-801 Indice A B"].map(reading))
+      .toEqual(["plb-801/-/-/-", "plb-801/-/-/-", "plb-801/-/-/-", "plb-801/-/-/-", "plb-801/-/-/-"]);
+    // An index followed by its status is no list (third review).
+    expect(["Indice : B - à vérifier", "Indice : B – à valider", "Indice : A à corriger", "Ind. : A | B | À"]
+      .map((line) => reading(`N° plan : PLB-801\n${line}`)))
+      .toEqual(["plb-801/B/-/-", "plb-801/B/-/-", "plb-801/A/-/-", "plb-801/-/-/-"]);
+  });
+
   it("flags suffixed drawing numbers without a readable title block", () => {
     const left = plan("a", "P-101_A");
     const right = plan("b", "P-101_B");

@@ -1088,7 +1088,7 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
         const shard = Number(options.shard ?? 1);
         if (script === nodeScript && !plan.node.includes(shard)) return { status: 0, calls: [] };
         const result = spawnSync("bash", ["-c", script], {
-          cwd: directory, encoding: "utf8", env: { ...env, SHARD: `${shard}/${plan.node.length}`, SUITE_MODE: plan.jsdom },
+          cwd: directory, encoding: "utf8", env: { ...env, SHARD: `${shard}/${plan.node.length}`, SUITE_MODE: plan.jsdom, SUITE_FILES: plan.jsdomFiles.join(" ") },
         });
         return { status: result.status, calls: fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean) };
       } finally {
@@ -1097,8 +1097,31 @@ Path(root, name).write_bytes(b"synthetic private SQL marker\\n")
     };
 
     // Normal PR: lean affected run + always ci-guardrails.test.ts on shard 1.
-    expect(runVitestStep(jsdomScript, { event: "pull_request", changedFiles: ["src/components/Foo.tsx"] }))
+    expect(runVitestStep(jsdomScript, { event: "pull_request", changedFiles: ["src/lib/foo.ts"] }))
       .toEqual({ status: 0, calls: ["run test:ci:jsdom -- --changed HEAD^1 --passWithNoTests"] });
+    // A path the interface catalogue reads adds its test, invisible to --changed, to the jsdom run;
+    // a failure of either run fails the step without skipping the other.
+    const catalogueRun = ["run test:ci:jsdom -- --changed HEAD^1 --passWithNoTests", "run test:ci:jsdom -- src/components/i18n/ui-copy.test.ts"];
+    for (const catalogueInput of [
+      "src/components/Foo.tsx",
+      "src/app/dashboard/page.tsx",
+      "src/lib/navigation/items.ts",
+      "src/lib/affaires/sections.ts",
+      "src/lib/takeoff/trade-quantity-labels.json",
+      "scripts/i18n/ui-copy.cjs",
+      "public/locales/ui/ja.json",
+    ]) {
+      expect(runVitestStep(jsdomScript, { event: "pull_request", changedFiles: ["docs/README.md", catalogueInput] }), catalogueInput)
+        .toEqual({ status: 0, calls: catalogueRun });
+    }
+    for (const otherPath of ["src/components/Foo.test.tsx", "src/lib/affaires/budget.ts", "public/icons/logo.svg", "docs/README.md"]) {
+      expect(runVitestStep(jsdomScript, { event: "pull_request", changedFiles: [otherPath] }), otherPath)
+        .toEqual({ status: 0, calls: [catalogueRun[0]] });
+    }
+    for (const failArg of ["--changed", "ui-copy"]) {
+      expect(runVitestStep(jsdomScript, { event: "pull_request", changedFiles: ["src/components/Foo.tsx"], failArg }), failArg)
+        .toEqual({ status: 37, calls: catalogueRun });
+    }
     expect(runVitestStep(nodeScript, { event: "pull_request", shard: "1", changedFiles: ["src/lib/foo.ts"] }))
       .toEqual({
         status: 0,

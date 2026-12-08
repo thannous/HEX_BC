@@ -2122,7 +2122,7 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
     // category; another number it gives is announced as the agent's, with nothing chosen for what it rests on.
     const value = screen.getByRole("dialog", "Saisir une quantité", { exact: true });
     const confirm = screen.getByRole("dialog", "Enregistrer les quantités saisies", { exact: true });
-    const basis = confirm.getByLabel("Ce qui fonde ces quantités");
+    const basis = confirm.getByLabel("Source de la quantité");
     const agentMention = "Quantité proposée par l’agent : vérifiez-la, puis dites ce qui la fonde.";
     // The page registers its tools and reads the detail shown after its first render: asked again until both are there.
     let proposed: { source?: string; quantite?: number; unite?: string; message?: string; erreur?: string } | null = null;
@@ -2161,7 +2161,7 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
     // Asked in the chatbox, the DPGF proposal is no agent's number.
     await expect(value.getByText(agentMention, { exact: true })).toBeHidden();
     await value.getByRole("button", "Continuer", { exact: true }).click(work);
-    await expect(confirm.getByLabel("Ce qui fonde ces quantités")).toHaveValue("dpgf_cctp", work);
+    await expect(confirm.getByLabel("Source de la quantité")).toHaveValue("dpgf_cctp", work);
     expect(await readOwnedEntries(projectId)).toEqual([]);
     // A second tab confirms a new list revision while this member still sees the initial DPGF proposal.
     await querySql(`with selected as materialized (
@@ -2188,7 +2188,7 @@ if (!existsSync(liveProbePath)) test("ASSIST14 guide des plans au métré et sou
     await expect(value.getByText(/^Source DPGF/)).toBeVisible(work);
     await expect(value.getByLabel("Quantité", { exact: true })).toHaveValue("30");
     await value.getByRole("button", "Continuer", { exact: true }).click(work);
-    await expect(confirm.getByLabel("Ce qui fonde ces quantités")).toHaveValue("dpgf_cctp", work);
+    await expect(confirm.getByLabel("Source de la quantité")).toHaveValue("dpgf_cctp", work);
     expect(await readOwnedEntries(projectId)).toEqual([]);
     await confirm.getByRole("button", "Enregistrer", { exact: true }).click(work);
     await expect(notice).toContainText("Poste saisi", work);

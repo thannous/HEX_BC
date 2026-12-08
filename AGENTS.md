@@ -75,6 +75,11 @@ Before using a UI SDK part or prop, read
 `src/components/ui` (disclosures, layout, CSS animations, scrollbars,
 performance, platform APIs), follow Modern Web Guidance.
 
+Interface text is written in French. A PR that adds or rewords it translates
+each new text into the fifteen `public/locales/ui` catalogs:
+`node scripts/i18n/catalogue.cjs --missing tmp/ui-missing.json`, fill it, then
+`--add tmp/ui-missing.json`.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

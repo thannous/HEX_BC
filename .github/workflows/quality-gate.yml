@@ -148,6 +148,7 @@ jobs:
     outputs:
       node: ${{ steps.plan.outputs.node }}
       jsdom: ${{ steps.plan.outputs.jsdom }}
+      jsdom_files: ${{ steps.plan.outputs.jsdom_files }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -252,16 +253,23 @@ jobs:
       # Lean PR gate: run affected jsdom tests on pull requests without army-full
       # (falling back to full on config/lockfile/setup changes). merge_group, push:main,
       # workflow_dispatch, and army-full PRs always run the complete jsdom suite.
+      # SUITE_FILES adds the tests whose inputs are read from disk, which --changed cannot see
+      # (the interface catalogue: scripts/i18n/catalogue-inputs.cjs).
       - name: Unit tests (jsdom)
         id: jsdom
         if: steps.jsdom_proof.outputs.reused != 'true'
         env:
           SUITE_MODE: ${{ needs.vitest-plan.outputs.jsdom }}
+          SUITE_FILES: ${{ needs.vitest-plan.outputs.jsdom_files }}
           NODE_COMPILE_CACHE: ${{ github.workspace }}/.next/cache/verify-pr-jsdom-compile
         run: |
           set -euo pipefail
           if [[ "$SUITE_MODE" == "changed" ]]; then
-            npm run test:ci:jsdom -- --changed HEAD^1 --passWithNoTests
+            status=0
+            npm run test:ci:jsdom -- --changed HEAD^1 --passWithNoTests || status=$?
+            read -ra suite_files <<< "${SUITE_FILES:-}"
+            if (( ${#suite_files[@]} )); then npm run test:ci:jsdom -- "${suite_files[@]}" || status=$?; fi
+            exit "$status"
           else
             npm run test:ci:jsdom
           fi
