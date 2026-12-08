@@ -12,14 +12,6 @@
   fill-opacity: 0.45;
 }
 
-.window {
-  fill: black;
-}
-
-.paper {
-  fill: white;
-}
-
 .halo {
   fill: none;
   stroke: var(--paper);
@@ -49,7 +41,7 @@
 .badgeText {
   fill: var(--brand-canvas);
   font-family: var(--font-mono-family);
-  font-size: 11px;
+  font-size: var(--font-size-micro);
   font-weight: 600;
   text-anchor: middle;
   dominant-baseline: central;
@@ -61,7 +53,7 @@
   inline-size: 1.5rem;
   block-size: 1.5rem;
   border: 2px solid var(--brand-accent);
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   translate: -50% -50%;
   pointer-events: none;
 }
@@ -71,7 +63,7 @@
   min-inline-size: 2.25rem;
   min-block-size: 2.25rem;
   translate: -50% -50%;
-  border-radius: 9999px;
+  border-radius: var(--radius-pill);
   box-shadow: var(--shadow-md);
   font-family: var(--font-mono-family);
   font-variant-numeric: tabular-nums;

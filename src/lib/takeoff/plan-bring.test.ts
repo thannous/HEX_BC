@@ -33,6 +33,12 @@ describe("the scale a target is brought at", () => {
 describe("the boxes brought", () => {
   it("are a mark's own box, else a small box around its point", () => {
     expect(countMarkBox({ x: 0.5, y: 0.5, box: [0.4, 0.4, 0.6, 0.6] }, page)).toEqual({ x0: 0.4, y0: 0.4, x1: 0.6, y1: 0.6 });
+    // Moved since its box was read (not saved yet): the box goes with the mark.
+    const moved = countMarkBox({ x: 0.7, y: 0.4, box: [0.4, 0.4, 0.6, 0.6], boxAt: { x: 0.5, y: 0.5 } }, page);
+    expect(moved.x0).toBeCloseTo(0.6);
+    expect(moved.x1).toBeCloseTo(0.8);
+    expect(moved.y0).toBeCloseTo(0.3);
+    expect(moved.y1).toBeCloseTo(0.5);
     const around = countMarkBox({ x: 0.5, y: 0.5, box: null }, page);
     expect(around.x0).toBeLessThan(0.5);
     expect(around.x1).toBeGreaterThan(0.5);

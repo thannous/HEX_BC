@@ -58,3 +58,21 @@ export function fictionalRingsPage(count: number, vertices = 128, radius = 6) {
   return { page: 1, pages: 1, width: side, height: side, userUnit: 1, rotate: 0, layers: [], texts: [],
     groups: [{ color: "#000000", fill: false, layer: null, width: 0.4 }], paths, points } as unknown as VectorPageExtraction;
 }
+
+/**
+ * A fictional extracted page of strokes given as polylines (sheet points, one style): `closed` rings and open lines, for
+ * a case built stroke by stroke.
+ */
+export function fictionalStrokesPage(strokes: ReadonlyArray<{ points: ReadonlyArray<[number, number]>; closed?: boolean }>,
+  size = { width: 600, height: 600 }) {
+  const points = new Float32Array(strokes.reduce((total, stroke) => total + stroke.points.length * 2, 0));
+  const paths = [];
+  let start = 0;
+  for (const stroke of strokes) {
+    stroke.points.forEach(([x, y], k) => points.set([x, y], 2 * (start + k)));
+    paths.push({ group: 0, start, count: stroke.points.length, closed: Boolean(stroke.closed) });
+    start += stroke.points.length;
+  }
+  return { page: 1, pages: 1, width: size.width, height: size.height, userUnit: 1, rotate: 0, layers: [], texts: [],
+    groups: [{ color: "#000000", fill: false, layer: null, width: 0.4 }], paths, points } as unknown as VectorPageExtraction;
+}

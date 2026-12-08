@@ -174,9 +174,36 @@ function grow(page: VectorPageExtraction, area: SymbolNeighbourhood, seed: numbe
   return { members: members.sort((a, b) => a - b), symbol, box };
 }
 
+const isLine = (page: VectorPageExtraction, id: number) => page.paths[id].count === 2 && !page.paths[id].closed;
+
+/**
+ * A group's strokes without the single straight segments that only meet it from outside: a short pipe or leader of the
+ * symbol's style that shares a vertex with it would make each copy differ by the length of its pipe. A segment within
+ * the box of the group's other strokes (a stem inside a body, a stroke across a ring) is the symbol's own; a group made
+ * only of segments (a valve drawn stroke by stroke) keeps them all.
+ */
+function withoutAttachedLines(page: VectorPageExtraction, area: SymbolNeighbourhood, members: readonly number[]) {
+  const core = members.filter((id) => !isLine(page, id));
+  if (!core.length || core.length === members.length) return { members: [...members], box: groupBox(area, members) };
+  const box = groupBox(area, core);
+  const kept = members.filter((id) => !isLine(page, id) || within(area.boxOf(id), box));
+  return { members: kept, box: groupBox(area, kept) };
+}
+
+function groupBox(area: SymbolNeighbourhood, members: readonly number[]) {
+  const box = emptyBox();
+  for (const id of members) {
+    const { x0, y0, x1, y1 } = area.boxOf(id);
+    extendBox(box, x0, y0);
+    extendBox(box, x1, y1);
+  }
+  return box;
+}
+
 /**
  * The symbol under a point of the page (sheet points): the group of short strokes nearest to it within `radius`, a tap
- * inside a small ring counting as on it. Null when only walls, pipes, leaders, text or nothing lie there.
+ * inside a small ring counting as on it, without the segments that only meet it from outside (withoutAttachedLines).
+ * Null when only walls, pipes, leaders, text or nothing lie there.
  */
 export function symbolAtPoint(page: VectorPageExtraction, area: SymbolNeighbourhood, at: Point, radius: number) {
   const reach = { x0: at.x - radius, y0: at.y - radius, x1: at.x + radius, y1: at.y + radius };
@@ -189,7 +216,12 @@ export function symbolAtPoint(page: VectorPageExtraction, area: SymbolNeighbourh
     if (++seeds > SEEDS_TRIED) break;
     const group = grow(page, area, id);
     for (const member of group.members) tried.add(member);
-    if (group.symbol && group.box) return { paths: group.members, box: group.box };
+    if (!group.symbol || !group.box) continue;
+    const symbol = withoutAttachedLines(page, area, group.members);
+    const edge = Math.max(symbol.box.x1 - symbol.box.x0, symbol.box.y1 - symbol.box.y0);
+    // Without them it is still a symbol; else the group as it grew is.
+    return edge >= SYMBOL_MIN_EDGE_PT && !straight(page, symbol.members) ? { paths: symbol.members, box: symbol.box }
+      : { paths: group.members, box: group.box };
   }
   return null;
 }

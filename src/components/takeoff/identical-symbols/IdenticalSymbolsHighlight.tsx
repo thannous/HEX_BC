@@ -41,10 +41,10 @@ export function IdenticalSymbolsHighlight({ counted, legend, current, page, visi
       className={`${styles.highlight} ${styles.appear}`} style={{ left: visible.x, top: visible.y }}
       width={visible.width} height={visible.height} viewBox={`${visible.x} ${visible.y} ${visible.width} ${visible.height}`}>
       <defs>
-        {/* The mask's luminance: the veil is laid where it is light, the windows are dark. */}
+        {/* The mask's luminance, not a colour shown: the veil is laid where it is white, the windows are black. */}
         <mask id={mask} maskUnits="userSpaceOnUse" x={visible.x} y={visible.y} width={visible.width} height={visible.height}>
-          <rect className={styles.paper} x={visible.x} y={visible.y} width={visible.width} height={visible.height} />
-          {shown.map(({ box, key }) => <rect key={key} className={styles.window} x={box.x} y={box.y} width={box.width}
+          <rect fill="white" x={visible.x} y={visible.y} width={visible.width} height={visible.height} />
+          {shown.map(({ box, key }) => <rect key={key} fill="black" x={box.x} y={box.y} width={box.width}
             height={box.height} rx={box.radius} />)}
         </mask>
       </defs>

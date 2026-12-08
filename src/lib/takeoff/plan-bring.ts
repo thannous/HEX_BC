@@ -64,10 +64,16 @@ export function unionBoxes(boxes: readonly (PlanBox | null | undefined)[]): Plan
     x1: Math.max(...known.map((box) => box.x1)), y1: Math.max(...known.map((box) => box.y1)) };
 }
 
-/** A count mark's box: its own (a symbol found), else a small box around its point. `box` is [x0, y0, x1, y1]. */
-export function countMarkBox(mark: { x: number; y: number; box?: readonly number[] | null }, page: Size): PlanBox {
+/**
+ * A count mark's box: its own (a symbol found), else a small box around its point. `box` is [x0, y0, x1, y1]; `boxAt`, the
+ * point the mark had when its box was read: a mark moved since (not saved yet) carries its box with it.
+ */
+export function countMarkBox(mark: { x: number; y: number; box?: readonly number[] | null; boxAt?: { x: number; y: number } },
+  page: Size): PlanBox {
   const [x0, y0, x1, y1] = mark.box ?? [];
-  return mark.box && x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : boxAround(mark, page);
+  if (!mark.box || !(x1 > x0) || !(y1 > y0)) return boxAround(mark, page);
+  const dx = mark.boxAt ? mark.x - mark.boxAt.x : 0, dy = mark.boxAt ? mark.y - mark.boxAt.y : 0;
+  return { x0: x0 + dx, y0: y0 + dy, x1: x1 + dx, y1: y1 + dy };
 }
 
 /**

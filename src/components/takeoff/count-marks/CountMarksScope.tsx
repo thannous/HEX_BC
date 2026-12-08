@@ -121,11 +121,14 @@ function bringMark(frame: CountMarksPlanFrame | null,
     frame.centre(mark);
     return;
   }
-  // A point may carry its own box (a symbol search's proposal), else the mark's, else its symbol proposal's.
-  const box = mark.box ?? mark.mark?.box ?? symbolSearchProposal(mark.mark)?.box;
+  // A point may carry its own box (a symbol search's proposal), else the mark's, else its symbol proposal's: those were
+  // read with the mark where it was read, and move with it when the session moved it (not saved yet).
+  const read = mark.box ? null : mark.mark?.box ?? symbolSearchProposal(mark.mark)?.box;
+  const box = mark.box ?? read;
+  const boxAt = read && mark.mark ? { x: mark.mark.x, y: mark.mark.y } : undefined;
   // A mark in sight and drawn large enough keeps the scale (centred and ringed): checking marks one after the other with
   // the list's keys never waits for the sheet to be drawn again.
-  frame.bring(countMarkBox({ x: mark.x, y: mark.y, box }, frame.size), { keepCloser: true, outline: true, zoomIfNeeded: true });
+  frame.bring(countMarkBox({ x: mark.x, y: mark.y, box, boxAt }, frame.size), { keepCloser: true, outline: true, zoomIfNeeded: true });
 }
 
 export function CountMarksScope({ projectId, answer, page, itemLabels: labelsGiven, reader: given, onSaved, readOnly = false, revisionVersion, sentRevision,

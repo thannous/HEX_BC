@@ -4,7 +4,7 @@ import { fictionalSheets } from "./bench/count-pins/fiction";
 import { indexSymbolPage } from "./bench/count-pins/symbols";
 import { installationOf } from "./count-marks-symbol-reader-server";
 import { symbolPattern, symbolPatternOrNull, vectorSymbolHits, vectorSymbolHitsInSlices } from "./count-marks-symbol-vector";
-import { denseFictionalSheet, fictionalRingsPage } from "./identical-symbols-dense.test-utils";
+import { denseFictionalSheet, fictionalRingsPage, fictionalStrokesPage } from "./identical-symbols-dense.test-utils";
 import { identicalSymbolsAtPoint, identicalSymbolsInBox, symbolNeighbourhood } from "./identical-symbols-match";
 import { extractVectorPage, type VectorPageExtraction } from "./vectors/extraction";
 
@@ -132,6 +132,38 @@ describe("answers that never fail a legitimate tap", () => {
   it("answers no pattern, never a failure, for a drawing the matcher refuses", () => {
     const extraction = page(60);
     expect(symbolPatternOrNull(extraction, indexSymbolPage(extraction), [0, 0])).toBeNull();
+  });
+});
+
+describe("the symbol tapped, not what is drawn against it", () => {
+  // Two identical diamonds (10 pt), each with a straight pipe of the same style leaving one of its corners, 20 and 30 pt
+  // long; the second diamond also crossed by a stroke of its own.
+  const diamond = (cx: number, cy: number): [number, number][] => [[cx - 5, cy], [cx, cy - 5], [cx + 5, cy], [cx, cy + 5]];
+  const pipe = (cx: number, cy: number, length: number): [number, number][] => [[cx + 5, cy], [cx + 5 + length, cy]];
+
+  it("leaves out a pipe that only meets the symbol at a corner, so its copies on other pipes match", async () => {
+    const page = fictionalStrokesPage([
+      { points: diamond(100, 100), closed: true }, { points: pipe(100, 100, 20) },
+      { points: diamond(300, 300), closed: true }, { points: pipe(300, 300, 30) },
+    ]);
+    const reading = { page, index: indexSymbolPage(page), area: symbolNeighbourhood(page), onInstallation: null };
+    const answer = await identicalSymbolsAtPoint(reading, { x: 100 / 600, y: 100 / 600, tolerance: 2 / 600 }, performance.now() + 5_000);
+    expect(answer.status).toBe("vector");
+    expect(answer.occurrences).toHaveLength(2);
+    expect(answer.example!.x1 * 600).toBeCloseTo(105, 0);
+  });
+
+  it("keeps a straight stroke inside the symbol's own outline", async () => {
+    const across = (cx: number, cy: number): [number, number][] => [[cx - 5, cy], [cx + 5, cy]];
+    const page = fictionalStrokesPage([
+      { points: diamond(100, 100), closed: true }, { points: across(100, 100) },
+      { points: diamond(300, 300), closed: true }, { points: across(300, 300) },
+      { points: diamond(500, 500), closed: true },
+    ]);
+    const reading = { page, index: indexSymbolPage(page), area: symbolNeighbourhood(page), onInstallation: null };
+    const answer = await identicalSymbolsAtPoint(reading, { x: 100 / 600, y: 98 / 600, tolerance: 2 / 600 }, performance.now() + 5_000);
+    // The crossed diamonds, not the plain one.
+    expect(answer.occurrences).toHaveLength(2);
   });
 });
 
