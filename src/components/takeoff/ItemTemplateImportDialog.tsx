@@ -194,7 +194,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
     const incomplete = loaded.content.kind === "sheets" && sheet !== null && itemTemplateSheetIncomplete(sheet);
     const effective = read.errors.length || incomplete ? "add" : mode;
     const merged = read.families.length ? mergeItemTemplateImport(definition, read.families,
-      { ...merge, mode: effective, rowErrors: read.errors.length, incompleteRead: incomplete, translate: uiText })
+      { ...merge, mode: effective, rowErrors: read.errors.length, incompleteRead: incomplete, translate: uiText, fields: read.fields })
       : { refusal: loaded.content.kind === "sheets" ? itemTemplateNothingToTake(read, sheet, headerIndex, uiText)
         : say(uiText, read.errors.length ? "nothingReadable" : "nothingToTake") };
     return { read, merged, mode: effective, incomplete };
@@ -228,6 +228,7 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
 
   const lines = result?.read.families.reduce((sum, family) => sum + family.lines.length, 0) ?? 0;
   const merged = result && !("refusal" in result.merged) ? result.merged : null;
+  const deducedBases = merged?.deducedBases ?? result?.read.deducedBases ?? 0;
   const priced = columns.filter((column) => column.priced && column.role === null).map((column) => column.heading);
   function confirm() {
     if (!merged || !loaded || !result) return;
@@ -405,6 +406,9 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
               value={result.read.collapsed.length > 1 ? "{count} doublons regroupés." : "{count} doublon regroupé."} />}
             {(result.read.unfiled ?? 0) > 0 && <UiText before=" " values={{ count: result.read.unfiled!, family: ITEM_TEMPLATE_DEFAULT_FAMILY_TITLE }}
               value={result.read.unfiled! > 1 ? "{count} postes sans famille rangés dans « {family} »." : "{count} poste sans famille rangé dans « {family} »."} />}
+            {/* The bases that go into the editor: a line the editor already holds keeps its own base where the file has none. */}
+            {deducedBases > 0 && <UiText before=" " values={{ count: deducedBases }}
+              value={deducedBases > 1 ? "Base de mesure déduite de l’unité pour {count} postes." : "Base de mesure déduite de l’unité pour {count} poste."} />}
           </p>
           <NoteList id={`${ids}-errors`} title={uiText("Lignes non reprises")} notes={result.read.errors} />
           <NoteList id={`${ids}-collapsed`} title={uiText("Doublons regroupés")} notes={result.read.collapsed} />

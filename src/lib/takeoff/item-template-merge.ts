@@ -3,6 +3,7 @@
  * writes: the member reviews the editor and saves it through the existing save path, which validates it again.
  */
 import { itemTemplateDefinitionSchema, type ItemTemplateDefinition, type ItemTemplateLine } from "./item-template";
+import type { ItemTemplateColumnRole } from "./item-template-columns";
 import { ITEM_TEMPLATE_LIMITS } from "./item-template-ids";
 import { frenchText, say, type Translate } from "./item-template-messages";
 import {
@@ -27,6 +28,11 @@ export type ItemTemplateMergeOptions = {
   incompleteRead?: boolean;
   /** The member's language for the refusals and notes; French by default. */
   translate?: Translate;
+  /**
+   * The fields the file has a column for (`ItemTemplateImportReading.fields`): a line matching an editor line keeps the
+   * editor's value of every other field. Absent: the file says every field (a JSON definition).
+   */
+  fields?: readonly ItemTemplateColumnRole[];
 };
 export type ItemTemplateMerge = {
   definition: ItemTemplateDefinition;
@@ -34,7 +40,32 @@ export type ItemTemplateMerge = {
   updated: number;
   removed: number;
   notes: ItemTemplateImportNote[];
+  /** Lines whose base of measurement, deduced from their unit, went into the editor. */
+  deducedBases: number;
 };
+
+const QUALIFIER_FIELDS = ["network", "material", "diameter", "convention", "scope"] as const;
+
+/**
+ * The line a file says over the editor's `existing` one: a field the file has no column for keeps the editor's value; a
+ * column with an empty cell clears it. A base deduced from the unit goes in only where the editor's line has none.
+ */
+function keepUnsaid(line: ItemTemplateLine, existing: ItemTemplateLine, fields: ReadonlySet<ItemTemplateColumnRole>) {
+  const kept: ItemTemplateLine = { ...line, qualifiers: { ...line.qualifiers } };
+  if (!fields.has("unit")) kept.expectedUnit = existing.expectedUnit;
+  if (!fields.has("basis")) kept.measurementBasis = existing.measurementBasis ?? line.measurementBasis;
+  if (!fields.has("synonyms")) kept.synonyms = existing.synonyms;
+  if (!fields.has("reference")) {
+    if (existing.reference) kept.reference = existing.reference;
+    else delete kept.reference;
+  }
+  for (const field of QUALIFIER_FIELDS) {
+    if (fields.has(field)) continue;
+    if (existing.qualifiers[field]) kept.qualifiers[field] = existing.qualifiers[field];
+    else delete kept.qualifiers[field];
+  }
+  return kept;
+}
 
 type Family = ItemTemplateDefinition["families"][number];
 
@@ -152,6 +183,8 @@ export function mergeItemTemplateImport(current: ItemTemplateDefinition, familie
     ...explicit, ...assigned]);
   let added = 0;
   let updated = 0;
+  let deducedBases = 0;
+  const fields = options.fields ? new Set(options.fields) : null;
 
   const targets = familyTargets(current, families, options.newFamilyId);
   const matchedId = matchLines(current, families, targets, explicit);
@@ -165,7 +198,7 @@ export function mergeItemTemplateImport(current: ItemTemplateDefinition, familie
       base.push(family);
     }
     const target = family;
-    for (const [lineIndex, { row, id: givenId, ...fields }] of imported.lines.entries()) {
+    for (const [lineIndex, { row, id: givenId, basisDeduced, ...said }] of imported.lines.entries()) {
       let id = givenId;
       if (id && retired(id)) {
         notes.push({ row, message: say(t, "retiredId", { id }) });
@@ -173,10 +206,14 @@ export function mergeItemTemplateImport(current: ItemTemplateDefinition, familie
       }
       if (!givenId) id = matchedId(index, lineIndex);
       if (id && assigned.has(id)) id = undefined;
-      id ??= options.newLineId(fields.label, taken());
+      id ??= options.newLineId(said.label, taken());
       assigned.add(id);
-      const line: ItemTemplateLine = { id, ...fields };
-      if (currentLines.has(id)) updated += 1;
+      const existing = currentLines.get(id);
+      const line: ItemTemplateLine = existing && fields ? keepUnsaid({ id, ...said }, existing, fields) : { id, ...said };
+      if (basisDeduced && line.measurementBasis === said.measurementBasis && existing?.measurementBasis !== said.measurementBasis) {
+        deducedBases += 1;
+      }
+      if (existing) updated += 1;
       else added += 1;
       // The same line again: updated where it is when it stays in its family, moved to the family the file names.
       for (const other of base) {
@@ -206,5 +243,5 @@ export function mergeItemTemplateImport(current: ItemTemplateDefinition, familie
     return { refusal: say(t, "nothingTaken", { reason: issue
       ? describeItemTemplateIssue(issue as unknown as ItemTemplateIssue, titled, t) : say(t, "invalidTemplate") }) };
   }
-  return { definition, added, updated, removed, notes };
+  return { definition, added, updated, removed, notes, deducedBases };
 }

@@ -1,3 +1,4 @@
+import { COUNT_BASIS, INSULATION_BASIS, PIPE_BASIS } from "./measurement-basis";
 import type { PosteDefinition, PosteDraft, PosteSection } from "./poste-list";
 
 /** reference: the code of the line's kit or article in the company's costing bible, carried to the item's origin. */
@@ -13,9 +14,6 @@ export type PosteTemplate = Readonly<{
   families: readonly TemplateFamily[];
 }>;
 
-const PIPE_BASIS = "Longueur suivant l’axe du réseau";
-const INSULATION_BASIS = "Longueur de canalisation à calorifuger";
-const COUNT_BASIS = "Comptage des éléments distincts";
 
 function pipe(
   id: string, label: string, network: string, material: string, diameter: string, synonyms: readonly string[],
