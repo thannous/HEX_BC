@@ -242,8 +242,10 @@ function useToolPlanIdentity(itemId: string, planRequest: string, page: number, 
   return useMemo(() => ({ itemId, planRequest, page, documentKey }), [itemId, planRequest, page, documentKey]);
 }
 
-function tableQueryForPlan(tableQuery: string, planKey: string) {
-  return withItemTableParams(tableQuery, itemTableAddressParams({ scope: { kind: "plan", planKey }, offset: 0 }, ITEM_TABLE_PARAM_PREFIX));
+/** The list scoped to a plan, or over the whole affaire (`planKey` null), from its first page. */
+function tableQueryForPlan(tableQuery: string, planKey: string | null) {
+  return withItemTableParams(tableQuery, itemTableAddressParams({ scope: planKey ? { kind: "plan", planKey } : { kind: "affaire" }, offset: 0 },
+    ITEM_TABLE_PARAM_PREFIX));
 }
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, backLabel, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
@@ -904,7 +906,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     if (!analysis || !otherPlans || planKey === analysis.planKey) return;
     const target: ItemDetailAddress = { itemId, planKey, jobId, page: null, source: null, answerId: null, observationId: null,
       versionId: address.versionId };
-    const detail = itemDetailHref(projectId, target, jobId ? tableQueryForPlan(tableQuery, planKey) : tableQuery);
+    // A plan nothing read yet is in no plan-scoped list: the list reads the whole affaire, where the item has that plan.
+    const detail = itemDetailHref(projectId, target, tableQueryForPlan(tableQuery, jobId ? planKey : null));
     navigation.current += 1;
     otherPlans.open(jobId ? `${takeoffReviewHref({ projectId, jobId })}${detail.slice(detail.indexOf("?"))}` : detail);
   };

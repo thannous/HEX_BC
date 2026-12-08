@@ -1625,7 +1625,9 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
       // Measured on the ground floor only; the first floor is a plan of the dossier still to measure.
       const otherPlans = wholeAffaire((line) => ({ ...line, readings: line.readings.filter(({ planKey }) => planKey === PLAN_RDC),
         remeasurePlans: [PLAN_RDC, PLAN_R1] }));
-      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { analysis: await rdcReview(), otherPlans });
+      // The review's list is scoped to its plan.
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { analysis: await rdcReview(), otherPlans,
+        tableQuery: TABLE.replace("postePlan=", `postePlan=${PLAN_RDC}`) });
       await settle();
       await user.click(change());
       expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Plan RDC · A · RDC · 3 u", "Plan R+1 · À mesurer"]);
@@ -1635,6 +1637,8 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
       expect(opened.searchParams.get("poste")).toBe(ITEMS.basin);
       expect(opened.searchParams.get("plan")).toBe(PLAN_R1);
       expect(opened.searchParams.has("lecture")).toBe(false);
+      // The list leaves the review's plan: read over the whole affaire, the item keeps the plan it opens on.
+      expect(opened.searchParams.get("postePlan") || null).toBeNull();
     });
 
     it("offers no arrow for an item on the review's plan alone, nor outside a review", async () => {
