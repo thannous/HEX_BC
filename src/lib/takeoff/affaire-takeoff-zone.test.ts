@@ -281,6 +281,16 @@ describe("buildAffaireTakeoffZone", () => {
         .toMatchObject({ options: { mode: "request", predecessorJobId: job().id } });
     });
 
+    // « Arrêter le reste du métré »: offered while a launch runs to a member who may operate on the affaire; the server
+    // checks the rest again.
+    it("offers to stop a running launch to a member who may operate, never a launch that waits or ended", () => {
+      const running = request({ state: "admitted", reason: null, hasPayer: true, canStart: false });
+      expect(zone({ data: data({ request: running }) })).toMatchObject({ stop: { requestId: running.id }, cancel: null });
+      expect(zone({ data: data({ request: running }), canOperate: false })!.stop).toBeNull();
+      expect(zone({ data: data({ request: { ...running, state: "blocked", reason: "ITEM_LIST_TO_PREPARE" } }) })!.stop).toBeNull();
+      expect(zone({ data: data({ request: { ...running, state: "closed", outcome: "success" } }) })!.stop).toBeNull();
+    });
+
     it("asks for plans when the affaire has none", () => {
       const model = zone({ data: data({ active: false }), dossier: "brief_to_confirm", planFileCount: 0 });
       expect(model).toMatchObject({ message: "Aucun plan à analyser pour le moment.", options: null });

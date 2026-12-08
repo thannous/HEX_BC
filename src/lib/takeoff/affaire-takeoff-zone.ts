@@ -192,6 +192,8 @@ export type AffaireTakeoffZoneModel = {
   options: AffaireTakeoffZoneOptions | null;
   /** « Annuler ce lancement »: the launch shown waits and this member may cancel it; null otherwise. */
   cancel: null | { requestId: string };
+  /** « Arrêter le reste du métré »: the launch shown runs and this member may launch on the affaire; null otherwise. */
+  stop?: null | { requestId: string };
   /** Something may change without a gesture of this member: read the state again while it is shown. */
   live: boolean;
 };
@@ -333,6 +335,12 @@ function decideOptions(input: AffaireTakeoffZoneInput, data: AffaireTakeoffZoneD
   return { mode: "request", predecessorJobId: request?.jobs[0]?.id ?? data.latestJob?.id ?? null };
 }
 
+/** The server checks again that the member may launch on the affaire and that the request still runs. */
+function decideStop(input: AffaireTakeoffZoneInput, data: AffaireTakeoffZoneData): AffaireTakeoffZoneModel["stop"] {
+  const { request } = data;
+  return input.canOperate && request?.state === "admitted" ? { requestId: request.id } : null;
+}
+
 function decideCancel(input: AffaireTakeoffZoneInput, data: AffaireTakeoffZoneData): AffaireTakeoffZoneModel["cancel"] {
   const { request } = data;
   return input.canOperate && isOpen(request) && request?.canCancel ? { requestId: request.id } : null;
@@ -345,7 +353,7 @@ export function buildAffaireTakeoffZone(zoneInput: AffaireTakeoffZoneInput): Aff
   if (!data) {
     return { tone: "neutral", status: "Indisponible", message: "L’état du métré n’a pas pu être lu. Réessayez dans un instant.",
       facts: [], pieces: [], gesture: null, awayFromMac: false, reviews: [], planReviews: [], links: [], notice: null, dossierChange: null,
-      options: null, cancel: null, live: false };
+      options: null, cancel: null, stop: null, live: false };
   }
   const { request, latestJob } = data;
   const hasDossier = input.dossier !== null && input.dossier !== "empty";
@@ -425,6 +433,7 @@ export function buildAffaireTakeoffZone(zoneInput: AffaireTakeoffZoneInput): Aff
     dossierChange: data.dossierChangedSinceAnalysis,
     options: decideOptions(input, data),
     cancel: decideCancel(input, data),
+    stop: decideStop(input, data),
     live,
   };
 }

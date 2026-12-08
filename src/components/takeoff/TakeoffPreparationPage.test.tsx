@@ -1000,6 +1000,25 @@ describe("TakeoffPreparationPanel as a page, its items to measure", () => {
     expect(screen.queryByText(notice)).not.toBeInTheDocument();
   });
 
+  // A métré that runs is said as such from every step, with its stop beside it; the launch row never offers a held
+  // « Lancer le métré » the member could take for one that still launches.
+  it("says a running métré and offers its stop, whatever the step, instead of a held launch", async () => {
+    const stop = <button type="button">Arrêter le reste du métré</button>;
+    const user = userEvent.setup();
+    renderFresh(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} launchDisabled
+      launchNotice="Une analyse de l’affaire est en cours : vos options s’appliqueront à la prochaine analyse."
+      launchWaiting={{ label: "En cours", itemList: false, reason: null, running: { progress: "11 plans à lire", stop } }} />);
+    await steps();
+    expect(screen.getByText(/^Métré en cours · 11 plans à lire\. Les changements faits ici serviront au prochain lancement\.$/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Arrêter le reste du métré" })).toBeVisible();
+    expect(step("Vérifier et lancer")).toHaveAccessibleDescription(expect.stringContaining("En cours"));
+    await user.click(step("Vérifier et lancer"));
+    expect(screen.getByRole("button", { name: "Arrêter le reste du métré" })).toBeVisible();
+    expect(within(openStep()).getByText(/Un métré est en cours : vous pourrez relancer quand il sera terminé ou arrêté/)).toBeVisible();
+    expect(within(openStep()).getByText("Métré en cours")).toBeVisible();
+    expect(within(openStep()).queryByRole("button", { name: /Lancer le métré/ })).not.toBeInTheDocument();
+  });
+
   it("shows the step a métré waiting on its list leads to while the list is read", async () => {
     const read = hold<typeof LIST>();
     readItemList.mockReset().mockImplementation(async () => success(await read.held));

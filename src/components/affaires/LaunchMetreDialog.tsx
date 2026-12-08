@@ -77,7 +77,9 @@ export type LaunchMetreDialogMode =
     /** A métré already launched that has not started: its state and why it waits, said beside the page's launch. */
     waiting?: { label: string; itemList: boolean; reason: string | null;
       /** « Annuler ce lancement », for a member who may cancel it (the affaire's takeoff zone decides it). */
-      cancel?: ReactNode } };
+      cancel?: ReactNode;
+      /** The métré launched runs: how far it read, and « Arrêter le reste du métré » for a member who may stop it. */
+      running?: { progress: string | null; stop?: ReactNode } } };
 
 type LaunchMetreDialogProps = {
   open: boolean;
