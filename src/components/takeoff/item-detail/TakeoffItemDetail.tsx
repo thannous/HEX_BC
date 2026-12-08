@@ -66,6 +66,7 @@ import {
   itemDetailGestureOffer,
   itemDetailOpeningPage,
   itemDetailPagesOfInterest,
+  itemTotalPlanCount,
   type ItemDetailLine,
   type ItemDetailLineRead,
   type ItemDetailObservation,
@@ -824,6 +825,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       : analysis && entry.decision !== "none" ? ITEM_DECISION_LABELS[entry.decision] : ITEM_STATE_LABELS[entry.state];
     return { itemId: entry.itemId, label: entry.label, quantity: quantity ? formatItemQuantity(quantity.quantity, quantity.unit) : null,
       state: `${state}${!found && entry.itemId === outside?.line.itemId ? " · hors du filtre" : ""}`,
+      // An earlier reading's quantity is that one plan's; the item's own is its total over the plans it adds up.
+      plans: earlier ? 0 : itemTotalPlanCount(entry),
       sign: earlier ? null : itemDetailPosteSign(entry, Boolean(analysis) || showPosteDecision) };
   });
   // « N à décider » only when the whole list is read: a count of the pages read so far would mislead.

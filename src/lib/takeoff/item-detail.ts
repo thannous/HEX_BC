@@ -55,6 +55,39 @@ export function itemDetailPlanKeys(line: ItemDetailLine): Set<string> {
   return new Set([...line.readings.map(({ planKey }) => planKey), ...line.remeasurePlans]);
 }
 
+/** Whether a plan's reading is still queued or read: the item table's in-flight reading (SQL's unit_state queued or running). */
+const readingInFlight = (reading: ItemDetailReading) => reading.unit === "queued" || reading.unit === "running";
+
+/**
+ * How many plans a line's total adds up, so that a figure shown beside one plan is never taken for that plan's own:
+ * the same rules as the item table's (item-table.ts).
+ *
+ * - `observed` (« Mesuré »): the plans whose current answer is measured with a quantity, and whose reading is not in
+ *   flight again, as aggregateItemReadings adds them; none when the line has no observed total (two units are never added).
+ * - `retained` (« Retenu »): the plans one part at least of which the line retains, as its retained total counts them
+ *   (item-table.ts's partsOf): neither an answer set aside nor one undecided; an accepted verified count, a plan's
+ *   included entry, or the positive rows of an accepted measured answer. An entry for the line itself is the total: it
+ *   adds no plan (none).
+ */
+export function itemTotalPlanCount(line: Pick<ItemDetailLine, "observed" | "retained" | "readings" | "entry" | "wholeEntry">,
+  total: "observed" | "retained" = "observed"): number {
+  if (total === "observed") {
+    if (!line.observed) return 0;
+    return line.readings.filter((reading) => !readingInFlight(reading) && reading.answer?.outcome === "measured"
+      && reading.answer.quantity !== null).length;
+  }
+  if (!line.retained || line.wholeEntry || line.entry) return 0;
+  return line.readings.filter((reading) => {
+    if (!reading.answer || reading.decision?.kind === "set_aside") return false;
+    if (reading.quantityDecision?.source === "verified_count") {
+      return reading.decision?.kind === "accepted" && reading.verifiedMarks?.quantity != null && Boolean(reading.verifiedMarks.unit);
+    }
+    if (reading.entry) return reading.entry.included;
+    return reading.decision?.kind === "accepted" && reading.answer.outcome === "measured" && reading.answer.observations
+      .some(({ role, row }) => role === "contribution" && row !== null && !row.isExcluded);
+  }).length;
+}
+
 /**
  * The plan the detail opens for a line: the one the address names, with its reading (an earlier one too: an old bookmark
  * opens the old reading's plan, without its evidence until answers are readable by their identity), else the first plan

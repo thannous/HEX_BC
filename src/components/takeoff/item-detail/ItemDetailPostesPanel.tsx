@@ -5,14 +5,20 @@ import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type RefObject } fr
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
+import { UiText, uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { WorkspacePanel, workspaceContent, type WorkspacePanelControl } from "@/components/workspace";
 import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
 import { cn } from "@/lib/utils";
 
 import styles from "./item-detail.module.css";
 
-/** A row of the list: the item, its state in words (the sign says it without colour) and its quantity, else « — ». */
-export type ItemDetailPosteRow = { itemId: string; label: string; state: string; sign: StateSignKind | null; quantity: string | null };
+/**
+ * A row of the list: the item, its state in words (the sign says it without colour) and its quantity, else « — ».
+ * `plans`: how many plans that quantity adds up (itemTotalPlanCount); said under it from two on, so that the item's total
+ * is never read as the plan shown's.
+ */
+export type ItemDetailPosteRow = { itemId: string; label: string; state: string; sign: StateSignKind | null; quantity: string | null;
+  plans?: number };
 
 /** The sign of an item's state: validated once accepted, entered by hand, to decide, or failed. */
 export function itemDetailPosteSign(line: ItemDetailLine, decided: boolean): StateSignKind | null {
@@ -56,6 +62,7 @@ type Props = {
  */
 export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, list, onListKey, onOpen, note, notFound, steps,
   control }: Props) {
+  const { text: uiText } = useUiLanguage();
   const selected = rows.some((row) => row.itemId === itemId);
   // The keys that move: each decision button already shows its own key (« Écarter E »), so the hint does not repeat them.
   const keys = ["↑ ↓ poste", "Entrée preuve", "Échap tableau"];
@@ -84,12 +91,16 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
           aria-activedescendant={selected ? `poste-detail-${itemId}` : undefined} className={styles.postes}>
           {rows.map((row) => (
             <li key={row.itemId} id={`poste-detail-${row.itemId}`} role="option" aria-selected={row.itemId === itemId}
-              title={`${row.label} · ${row.state}`}
+              title={`${row.label} · ${row.state}${row.plans && row.plans > 1
+                ? ` · ${uiFill(uiText("total de {count} plans"), { count: row.plans })}` : ""}`}
               onClick={() => { if (row.itemId !== itemId) onOpen(row.itemId); list.current?.focus(); }}
               className={cn(workspaceContent.row, styles.posteRow, styles.twoLines, row.itemId === itemId && workspaceContent.rowSelected)}>
               <span className={cn(styles.label, "font-medium text-foreground")}>{row.label}</span>
               <span className="sr-only">{row.state}</span>
-              <span className="typo-data text-end">{row.quantity ?? "—"}</span>
+              <span className="flex flex-col items-end text-end">
+                <span className="typo-data">{row.quantity ?? "—"}</span>
+                {row.plans && row.plans > 1 ? <span className="typo-meta"><UiText value="{count} plans" values={{ count: row.plans }} /></span> : null}
+              </span>
               <span className={styles.sign}>{row.sign ? <StateSign kind={row.sign} /> : null}</span>
             </li>
           ))}

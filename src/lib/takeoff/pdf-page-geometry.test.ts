@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   PDF_MAX_CANVAS_PIXELS,
+  PLAN_MAX_ZOOM,
   normalizePdfRotation,
   pdfCanvasPixels,
   pdfCanvasScale,
   pdfPointToVisible,
   screenPointToVisible,
   visiblePointToScreen,
+  zoomedBy,
   type PdfPageRotation,
 } from "@/lib/takeoff/pdf-page-geometry";
 
@@ -111,5 +113,21 @@ describe("visiblePointToScreen and screenPointToVisible", () => {
     expect(screenPointToVisible({ x: -41, y: 30 }, size, view)).toBeNull();
     expect(screenPointToVisible({ x: 100, y: 25 + 1001 }, size, view)).toBeNull();
     expect(screenPointToVisible({ x: 100, y: 100 }, size, { ...view, scale: 0 })).toBeNull();
+  });
+});
+
+describe("zoomedBy", () => {
+  it("lets the member zoom past 16 × the fitted size, up to 64 ×, and back out to a quarter", () => {
+    expect(PLAN_MAX_ZOOM).toBe(64);
+    let zoom = 1;
+    for (let step = 0; step < 40; step += 1) zoom = zoomedBy(zoom, 1.25);
+    expect(zoom).toBe(64);
+    expect(zoomedBy(16, 1.25)).toBe(20);
+    for (let step = 0; step < 60; step += 1) zoom = zoomedBy(zoom, 1 / 1.25);
+    expect(zoom).toBe(0.25);
+  });
+
+  it("keeps a lower ceiling when one is given", () => {
+    expect(zoomedBy(12, 2, 16)).toBe(16);
   });
 });
