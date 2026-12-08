@@ -424,6 +424,21 @@ describe("Mesure à la main d’un poste en surface", () => {
       await trace.click();
       const stroke = detail.getByTestId("mesures-main-trait");
       await expect(stroke).toContainText("Touchez le plan pour poser chaque point du contour");
+
+      // An outline that crosses itself, corner to opposite corner: refused before anything is sent, the stroke kept.
+      await tapSheet(ui, ROOM.x0, ROOM.y0);
+      await tapSheet(ui, ROOM.x1, ROOM.y1);
+      await tapSheet(ui, ROOM.x1, ROOM.y0);
+      await tapSheet(ui, ROOM.x0, ROOM.y1);
+      await expect(stroke).toContainText("4 points");
+      await stroke.getByRole("button", "Terminer", exact).click();
+      await expect(detail.getByTestId("mesures-main-avis")).toContainText("Le contour de cette surface se croise : redessinez-le sans le recouper.");
+      await expect(stroke).toContainText("4 points");
+      await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(0);
+      const crossed = await app.screenshot("mesure-main-surface-croisee");
+      await stroke.getByRole("button", "Annuler le tracé", exact).click();
+      await expect(stroke).toContainText("Touchez le plan pour poser chaque point du contour");
+
       await tapSheet(ui, ROOM.x0, ROOM.y0);
       await tapSheet(ui, ROOM.x1, ROOM.y0);
       await expect(stroke).toContainText("2 points");
@@ -481,6 +496,6 @@ describe("Mesure à la main d’un poste en surface", () => {
         where project_id = '${seeded.projectId}' and item_id = '${itemId}' and removed_at is null order by created_at;`);
       expect(stored.map((row) => JSON.parse(row))).toEqual([["hand", "surface"]]);
       await recordEvidence(army, "MAIN03", { projectId: seeded.projectId, itemId, plan: plan.fileId, total, entries,
-        screenshots: [outlined, traced, entryDialog] });
+        screenshots: [crossed, outlined, traced, entryDialog] });
     });
 });
