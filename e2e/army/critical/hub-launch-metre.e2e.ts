@@ -155,7 +155,8 @@ armyTest("PRE05 dossier defaults stay unsaved and require the recap's one confir
   await openPreparationStep(reopened, "Vérifier et lancer");
   const recap = reopened.getByRole("region", "Ce que vous lancez", { exact: true });
   await expect(recap).toContainText("Tout mesurer");
-  await expect(recap).toContainText("tous les ouvrages des plans retenus");
+  // The recap's value starts its row: capitalised, where the step's « Périmètre : … » line keeps it lower case.
+  await expect(recap).toContainText("Tous les ouvrages des plans retenus");
   await expect(launch).toBeDisabled();
   await confirmPreparationStep(reopened, "Vérifier et lancer");
   await expect(launch).toBeEnabled();
@@ -487,8 +488,10 @@ armyTest("PRE04 unavailable writing AI and Decisions preserve the manually prepa
   await dialog.getByLabel("Exclusion à ajouter", { exact: true }).fill("Locaux techniques");
   await dialog.getByRole("button", "Ajouter l’exclusion au métré", { exact: true }).click();
   await expect(dialog.getByText("Exclusion ajoutée au métré.", { exact: true })).toBeVisible();
-  // The step « Ce que je veux mesurer » says the scope sent to the reader, the new exclusion included.
-  await expect(dialog.getByText(/^(?!Périmètre).*sauf RDC · Zone 2 · Locaux techniques$/)).toBeVisible();
+  // The recap « Ce que vous lancez » says the scope sent to the reader, the new exclusion included. The step
+  // « Ce que je veux mesurer » repeats it in the steps' navigation, under its title: the recap's row is the one asserted.
+  await expect(dialog.getByRole("region", "Ce que vous lancez", { exact: true })
+    .getByText("Plomberie · R+1 · Zone 1 · Vannes repérées, sauf RDC · Zone 2 · Locaux techniques", { exact: true })).toBeVisible();
   await saveTakeoffPreparation(ui);
   const after = await read();
   expect(after.draft.scope.exclusions).toEqual([...before.draft.scope.exclusions, "Locaux techniques"]);
