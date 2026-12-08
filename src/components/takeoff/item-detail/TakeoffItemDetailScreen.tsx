@@ -7,6 +7,7 @@ import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
 import { itemDpgfProposal, sameItemDpgfProposal, type ItemDpgfProposal } from "@/lib/takeoff/item-dpgf-proposal";
 import { itemDetailHref, type ItemDetailAddress } from "@/lib/takeoff/item-detail-address";
 import { TAKEOFF_ITEM_DETAIL_PARAMS, takeoffReviewHref } from "@/lib/takeoff/review-href";
+import { PLAN_REVIEW_RESUME_ITEM, rememberPlanReviewProgress } from "@/lib/takeoff/plan-review-navigation";
 import { itemTableAddressParams, withItemTableParams } from "@/lib/takeoff/item-table-query";
 import { ItemQuantityChoiceButtons } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -204,6 +205,7 @@ type Props = {
   /** The member and their tenant: the detail's reads belong to them alone; another member starts from nothing. */
   viewerKey: string;
   analysis?: AnalysisReview;
+  reviewNavigation?: { selectionKey: string; returnHref: string; resumeItemId: string | null } | null;
   sentCountProofKey?: string | null;
 };
 
@@ -217,11 +219,12 @@ export function TakeoffItemDetailScreen(props: Props) {
   );
 }
 
-function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindings, sentCountProofKey }: Props & { reviewFindings?: ReactNode }) {
+function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNavigation, reviewFindings, sentCountProofKey }: Props & { reviewFindings?: ReactNode }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const initialItemId = analysis?.initial.page.lines[0]?.itemId;
-  const requestedItem = searchParams.get(TAKEOFF_ITEM_DETAIL_PARAMS.itemId)?.toLowerCase();
+  const resumedItem = searchParams.has(PLAN_REVIEW_RESUME_ITEM) ? reviewNavigation?.resumeItemId : null;
+  const requestedItem = searchParams.get(TAKEOFF_ITEM_DETAIL_PARAMS.itemId)?.toLowerCase() ?? resumedItem;
   const initialPosition = analysis?.initial.page.lines.findIndex((line) => line.itemId === requestedItem) ?? -1;
   const openNonFound = Boolean(analysis && initialPosition >= 0
     && analysis.initial.page.offset + initialPosition >= analysis.initial.page.total - analysis.initial.notFoundCount);
@@ -231,12 +234,14 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
       scope: { kind: "plan", planKey: analysis.planKey }, filter: {}, offset: 0, focusItemId: null,
     }, ITEM_TABLE_PARAM_PREFIX));
     const { itemId, planKey, jobId, versionId } = TAKEOFF_ITEM_DETAIL_PARAMS;
-    if (!params.has(itemId) && initialItemId) params.set(itemId, initialItemId);
+    params.delete(PLAN_REVIEW_RESUME_ITEM);
+    const defaultItem = resumedItem ?? initialItemId;
+    if (!params.has(itemId) && defaultItem) params.set(itemId, defaultItem);
     params.set(planKey, analysis.planKey);
     params.set(jobId, analysis.jobId);
     if (!params.has(versionId) && analysis.versionId) params.set(versionId, analysis.versionId);
     return params.toString();
-  }, [analysis, initialItemId, searchParams]);
+  }, [analysis, initialItemId, resumedItem, searchParams]);
   const detail = readItemDetailAddress(new URLSearchParams(query));
   const tableAddress = useMemo(() => readItemTableAddress(new URLSearchParams(query), ITEM_TABLE_PARAM_PREFIX), [query]);
   // One reader per member, affaire and table view. Moving between postes doesn't remount the plan.
@@ -309,6 +314,10 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
     if (!openedFromLabel.current) rememberItemDetailOpener(projectId, viewerKey, query, itemId);
   }, [projectId, viewerKey]);
   const back = useCallback((href: string) => {
+    if (reviewNavigation) {
+      router.replace(reviewNavigation.returnHref);
+      return;
+    }
     forgetItemDetailOpener(projectId, viewerKey);
     if (openedFromLabel.current && opened.current) {
       const { itemId, query } = opened.current;
@@ -317,7 +326,13 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
       rememberItemDetailOpener(projectId, viewerKey, new URL(href, window.location.origin).search, itemId, "label");
     }
     router.replace(href, { scroll: false });
-  }, [projectId, router, viewerKey]);
+  }, [projectId, reviewNavigation, router, viewerKey]);
+  const backLabel = reviewNavigation ? "Retour au suivi" : "Revenir aux postes";
+  const reviewJobId = analysis?.jobId;
+  const reviewSelectionKey = reviewNavigation?.selectionKey;
+  const rememberReviewItem = useCallback((itemId: string) => {
+    if (reviewJobId && reviewSelectionKey) rememberPlanReviewProgress(viewerKey, projectId, reviewSelectionKey, { jobId: reviewJobId, itemId });
+  }, [projectId, reviewJobId, reviewSelectionKey, viewerKey]);
   const tableHref = itemTableReturnHref(projectId, query, detail.kind === "detail" ? { itemId: detail.address.itemId, offset: 0 } : null);
 
   /** Sends a command from what is shown; `own`, the confirmation it was confirmed in (none for an inclusion). */
@@ -395,7 +410,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
         </Alert>
         {isTakeoffApiError(refusal) && refusal.code === "TAKEOFF_ANALYSIS_REVIEW_LIST_CHANGED" ? (
           <Button variant="outline" size="sm" onClick={() => window.location.reload()}>Recharger la revue</Button>
-        ) : <Button variant="outline" size="sm" onClick={() => back(tableHref)}>Revenir aux postes</Button>}
+        ) : <Button variant="outline" size="sm" onClick={() => back(tableHref)}>{backLabel}</Button>}
       </div>
     );
   }
@@ -405,7 +420,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
         <h1 className="text-xl font-semibold">Revue du métré</h1>
         {reviewFindings}
         <p>Aucun poste de cette analyse ne figure dans la liste actuelle de l’affaire.</p>
-        <Button variant="outline" size="sm" onClick={() => back(tableHref)}>Revenir aux postes</Button>
+        <Button variant="outline" size="sm" onClick={() => back(tableHref)}>{backLabel}</Button>
       </div>
     );
   }
@@ -415,7 +430,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
       <div className="space-y-4">
         <Alert variant="danger">{requestedProof ? "La preuve du comptage envoyé est indisponible."
           : "Ce lien ne désigne pas un poste de cette affaire."}</Alert>
-        <Button variant="outline" size="sm" onClick={() => back(tableHref)}>Revenir aux postes</Button>
+        <Button variant="outline" size="sm" onClick={() => back(tableHref)}>{backLabel}</Button>
       </div>
     );
   }
@@ -470,6 +485,7 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewFindin
       {/* A move inside replaces the address natively (history.replaceState), which the router's search parameters follow:
           no navigation, no server render per arrow. */}
       <TakeoffItemDetail viewerKey={viewerKey} projectId={projectId} address={detail.address} reader={reader} tableQuery={query} onBack={back}
+        backLabel={backLabel} onReviewItemShown={reviewNavigation ? rememberReviewItem : undefined}
         onGesture={onGesture} onRefused={withdrawOnRefusal} refresh={refresh} onMeasureChanged={refreshItem} onShown={setShown}
         confirming={pending !== null || saving > 0} decisionNotice={notice}
         inlineEntry={active?.inline ? { key: active.key, panel: entryPanel } : undefined}

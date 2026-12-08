@@ -67,6 +67,15 @@ describe("the doubts of a vector length (rule version 1)", () => {
     expect(doubtsOf([run(), unsized(10.5, "ECS")])).toEqual([]);
   });
 
+  it("doubts a sized total whose branches inherited at a tee are longer than 10 % of it, not at 10 % exactly (TI-788)", () => {
+    // 90 pt labelled and 10 pt inherited: 10 % exactly, no doubt; 10.5 pt of 100.5: just over it.
+    const inherited = (length: number) => run({ attached: "inherited", from: [100, 0], length_pt: length });
+    expect(doubtsOf([run({ length_pt: 90 }), inherited(10)])).toEqual([]);
+    expect(doubtsOf([run({ length_pt: 90 }), inherited(10.5)])).toEqual(["DN_INHERITED_AT_BRANCH"]);
+    // A total without DN holds no inherited branch.
+    expect(doubtsOf([run({ dn: null, attached: null, label: null })], total({ dn: null }))).not.toContain("DN_INHERITED_AT_BRANCH");
+  });
+
   it("doubts a total made for more than half of runs of at most 2 × BAND_MAX_PT, not at half exactly", () => {
     const fragments = (count: number) => Array.from({ length: count }, (_, index) => run({ from: [200 + 20 * index, 0], length_pt: 14 }));
     // 7 × 14 = 98 of 196, then 8 × 14 = 112 of 210.

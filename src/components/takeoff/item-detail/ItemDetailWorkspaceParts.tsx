@@ -72,9 +72,10 @@ export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review,
  * The strip at the top end: the way back to the items, the item's place in the list, the review's reading and its
  * send. The screen's heading is in it: the shell's header names the page from 64rem, so the heading is only read there.
  */
-export function ItemDetailStrip({ title, onBack, position, reading, action }: {
+export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes", position, reading, action }: {
   title: string;
   onBack: () => void;
+  backLabel?: string;
   position: { index: number; total: number } | null;
   /** The reading under review (its plan's location, its date). */
   reading?: string | null;
@@ -86,7 +87,7 @@ export function ItemDetailStrip({ title, onBack, position, reading, action }: {
       {reading ? <><span aria-hidden="true" className="lg:hidden"> · </span><span title={reading}>{reading}</span></> : null}
     </>}>
       <Button size="sm" variant="ghost" className="order-first shrink-0" onClick={onBack}>
-        <ArrowLeft aria-hidden="true" className="size-4" /><span className="max-xl:sr-only">Revenir aux postes</span>
+        <ArrowLeft aria-hidden="true" className="size-4" /><span className="max-xl:sr-only">{backLabel}</span>
       </Button>
       {position ? <span className="typo-data shrink-0 whitespace-nowrap px-2 text-muted-foreground">Poste {position.index + 1} sur {position.total}</span> : null}
       {action ? <span className="shrink-0">{action}</span> : null}

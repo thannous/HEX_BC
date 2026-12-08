@@ -172,15 +172,16 @@ tool(
 );
 tool(
   "mergeone_page_tools",
-  "Liste les outils de lecture que la personne a partagés depuis la page ouverte.",
+  "Liste les outils de lecture et de proposition en brouillon que la personne a partagés depuis la page ouverte.",
   z.strictObject({}),
   (_, ctx) => serialize(() => exchange({ method: "list" }, ctx.signal)),
 );
 tool(
   "mergeone_call_page_tool",
-  "Interroge un outil de lecture de la page autorisée, avec les paramètres indiqués par mergeone_page_tools.",
+  "Appelle un outil de lecture ou de proposition en brouillon de la page autorisée, avec les paramètres indiqués par mergeone_page_tools. Aucune donnée n’est enregistrée sans validation à l’écran.",
   z.strictObject({ name: z.string().min(1).max(150), input: z.record(z.string(), z.unknown()).default({}) }),
   (params, ctx) => serialize(() => exchange({ method: "call", ...params }, ctx.signal)),
+  false,
 );
 const transport = new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: MAX_REPLY });
 await server.connect(transport);

@@ -223,6 +223,9 @@ for (const failure of ["unavailable", "inconsistent-counts"] as const) {
     const href = `/dashboard/affaires/${fixture.projectId}#finish-line-orders`;
     const panel = browser.locator("#finish-line-orders");
     await app.open(href);
+    // The page reads the preparation once it has read its address, after the page is open: wait for that first read to
+    // be answered, so that it cannot take the failure installed below for the reload (Full run 47966874484).
+    await expect.poll(async () => (await surfaces(browser)).panel.badge).not.toBe("Vérification");
     const real = await preview(browser, fixture, army);
     expect(real.summary).toMatchObject({ total_supplier_lines: 4, draftable_lines: 3, transferred_lines: 1, blocked_lines: 0 });
     fixture.responseOverride = failure === "unavailable"
@@ -233,6 +236,7 @@ for (const failure of ["unavailable", "inconsistent-counts"] as const) {
       timer = setTimeout(() => reject(new Error("No readiness preview override was actually fulfilled.")), 15_000);
       fixture.onOverride = () => { clearTimeout(timer); resolve(); };
     });
+    const readsFrom = fixture.requests.length;
     try { await Promise.all([fulfilled, browser.reload()]); }
     finally { clearTimeout(timer); fixture.onOverride = undefined; }
     await recordEvidence(army, `readiness-${failure}-before-recovery-wait`, {
@@ -241,7 +245,13 @@ for (const failure of ["unavailable", "inconsistent-counts"] as const) {
     });
     const reload = panel.getByRole("button", "Recharger la préparation", { exact: true });
     await expect.soft(reload).toBeVisible();
-    const observed = await surfaces(browser);
+    // The panel answers a few milliseconds after the browser received its read: assert the state it settles on, not
+    // a snapshot taken while it still checks.
+    let observed!: Awaited<ReturnType<typeof surfaces>>;
+    await expect.poll(async () => (observed = await surfaces(browser)).panel.badge).not.toBe("Vérification");
+    // One read: the page holds the purchases' read until it has read its address, so the overview's panel, which
+    // #finish-line-orders replaces with the remise's, no longer shows an answer before a second check (run 47950949967).
+    expect.soft(fixture.completedOverrides).toHaveLength(1);
     await recordEvidence(army, `readiness-${failure}`, { real, injected: fixture.responseOverride, observed,
       proofBoundary: "Browser GET response only; this does not inject an internal server read failure." });
     for (const surface of [observed.panel]) {
@@ -259,6 +269,11 @@ for (const failure of ["unavailable", "inconsistent-counts"] as const) {
     await expect(panel.getByRole("button", "Recharger la préparation", { exact: true })).toHaveCount(0);
     await expect(panel.getByRole("listitem").filter({ hasText: "Quantité transférée :" })).toHaveCount(real.summary.transferred_lines);
     await expect(panel.getByRole("rowheader")).toHaveCount(real.summary.draftable_lines);
+    // Counted once the panel has recovered, so that a second read of the failure cannot slip past a snapshot: the page
+    // read the preparation once for the failure it showed and once to recover.
+    const pageReads = fixture.requests.slice(readsFrom).filter((request) => request.method === "GET" &&
+      request.pathname === `/api/estimates/${fixture.versionId}/purchase-order-drafts`);
+    expect.soft(pageReads).toHaveLength(2);
     const recovered = await preview(browser, fixture, army);
     expect(recovered.summary).toEqual(real.summary);
     await assertCounts(browser, army, `readiness-${failure}-recovered`, recovered.summary,

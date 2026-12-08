@@ -155,7 +155,7 @@ describe("Aperçu des postes à mesurer", () => {
     await expect(navigation.getByRole("link", "Chiffrage", { exact: true })).toBeVisible();
     await expect(screen.getByRole("link", "Ajouter des plans", { exact: true }))
       .toHaveAttribute("href", `/dashboard/affaires/${projectId}/plans`);
-    const details = screen.getByRole("link", "Détails du métré", { exact: true });
+    const details = screen.getByRole("link", "Suivi par plan", { exact: true });
     await expect(details).toBeVisible();
     const table = screen.getByRole("table", "Postes à mesurer", { exact: true });
     await expect(table).toHaveCount(0);

@@ -212,11 +212,30 @@ export function DesktopAgentConnection({ scope, initialPage }: { scope: string; 
               <p>
                 Outils de lecture partagés pour cet écran ·{" "}
                 {desktopReadTools()
+                  .filter((t) => t.annotations.readOnlyHint === true)
                   .map((t) => t.name)
                   .join(", ") || "aucun"}
                 .
               </p>
-              <Button disabled={!code.trim() || connecting} onClick={() => void connect()}>
+              {desktopReadTools().some((t) => t.annotations.desktopProposalHint === true) && (
+                <p id="desktop-agent-proposals-note">
+                  Propositions en brouillon (validation manuelle à l’écran requise) ·{" "}
+                  {desktopReadTools()
+                    .filter((t) => t.annotations.desktopProposalHint === true && t.annotations.readOnlyHint !== true)
+                    .map((t) => t.name)
+                    .join(", ")}
+                  .
+                </p>
+              )}
+              <Button
+                disabled={!code.trim() || connecting}
+                aria-describedby={
+                  desktopReadTools().some((t) => t.annotations.desktopProposalHint === true)
+                    ? "desktop-agent-proposals-note"
+                    : undefined
+                }
+                onClick={() => void connect()}
+              >
                 Autoriser la lecture de cet écran
               </Button>
             </>

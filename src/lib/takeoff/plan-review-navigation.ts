@@ -1,0 +1,81 @@
+import { UUID_PATTERN } from "@/lib/value-guards";
+import { atelierAnalysisReturnHref, TAKEOFF_ANALYSIS_PARAM } from "./atelier-proof";
+import { takeoffReviewHref } from "./review-href";
+
+const SELECTION = "suiviLecture";
+const RETURN_QUERY = "suiviFiltres";
+export const PLAN_REVIEW_RESUME_ITEM = "posteRepris";
+export const PLAN_REVIEW_RETURN_JOB = "planSuivi";
+
+export const TAKEOFF_ACTIVITY_FILTER_KEYS = ["version", "lot", "planSet", "status", "level", "period"] as const;
+const RETURN_FILTERS = ["tab", ...TAKEOFF_ACTIVITY_FILTER_KEYS, "request", "job", "offset", "ends", "postes"] as const;
+type Progress = { jobId: string; itemId: string };
+const unavailableStorage = new Map<string, Progress>();
+
+function returnFilters(query: string) {
+  const source = new URLSearchParams(query);
+  const filters = new URLSearchParams();
+  if (source.get("view") === "takeoff") filters.set("view", "takeoff");
+  if (source.get("metreDetails") === "1") filters.set("metreDetails", "1");
+  for (const name of RETURN_FILTERS) {
+    const values = source.getAll(name);
+    if (values.length === 1 && values[0] && values[0].length <= 128) filters.set(name, values[0]);
+  }
+  return filters;
+}
+
+export function planReviewHref({ projectId, jobId, versionId, selectionKey, returnQuery, itemId }: {
+  projectId: string; jobId: string; versionId?: string | null; selectionKey: string; returnQuery: string; itemId?: string | null;
+}): string {
+  const href = takeoffReviewHref({ projectId: encodeURIComponent(projectId), jobId: encodeURIComponent(jobId), versionId });
+  const params = new URLSearchParams({ [SELECTION]: selectionKey, [RETURN_QUERY]: returnFilters(returnQuery).toString() });
+  // A soft resume hint is separate from the strict `poste` used in normal review links.
+  if (itemId) params.set(PLAN_REVIEW_RESUME_ITEM, itemId);
+  return `${href}${versionId ? "&" : "?"}${params}`;
+}
+
+export function readPlanReviewContext(projectId: string, jobId: string, params: URLSearchParams) {
+  const selections = params.getAll(SELECTION);
+  const queries = params.getAll(RETURN_QUERY);
+  if (selections.length !== 1 || queries.length !== 1 || queries[0].length > 4096) return null;
+  const [kind, id, extra] = selections[0].split(":");
+  if ((kind !== "request" && kind !== "job") || !id || !UUID_PATTERN.test(id) || extra !== undefined) return null;
+  if (kind === "job" && id.toLowerCase() !== jobId.toLowerCase()) return null;
+  const selectionKey = `${kind}:${id.toLowerCase()}`;
+  const filters = returnFilters(queries[0]);
+  filters.set(TAKEOFF_ANALYSIS_PARAM, selectionKey);
+  filters.set(PLAN_REVIEW_RETURN_JOB, jobId);
+  const returnHref = atelierAnalysisReturnHref(encodeURIComponent(projectId), filters.toString()) + (filters.has("view") ? "#metre" : "");
+  const items = params.getAll(PLAN_REVIEW_RESUME_ITEM);
+  const resumedItemId = items.length === 1 && UUID_PATTERN.test(items[0]) ? items[0].toLowerCase() : null;
+  return { selectionKey, returnHref, resumedItemId };
+}
+
+function progressKey(viewerKey: string, projectId: string, selectionKey: string) {
+  return `mergeone:plan-review:v1:${JSON.stringify([viewerKey, projectId, selectionKey])}`;
+}
+
+export function readPlanReviewProgress(viewerKey: string, projectId: string, selectionKey: string): Progress | null {
+  if (typeof window === "undefined") return null;
+  const key = progressKey(viewerKey, projectId, selectionKey);
+  if (unavailableStorage.has(key)) return unavailableStorage.get(key) ?? null;
+  try {
+    const value = JSON.parse(window.localStorage.getItem(key) ?? "null") as Progress | null;
+    if (typeof value?.jobId !== "string" || typeof value.itemId !== "string"
+      || !UUID_PATTERN.test(value.jobId) || !UUID_PATTERN.test(value.itemId)) return null;
+    return { jobId: value.jobId, itemId: value.itemId };
+  } catch {
+    return null;
+  }
+}
+
+export function rememberPlanReviewProgress(viewerKey: string, projectId: string, selectionKey: string, progress: Progress) {
+  if (typeof window === "undefined") return;
+  const key = progressKey(viewerKey, projectId, selectionKey);
+  try {
+    window.localStorage.setItem(key, JSON.stringify(progress));
+    unavailableStorage.delete(key);
+  } catch {
+    unavailableStorage.set(key, progress);
+  }
+}

@@ -38,7 +38,7 @@ import { runTakeoffWorkflow } from "./takeoff-review-state";
 import { runPricingRoundWorkflow } from "./pricing-round-state";
 import {
   AssistantDockContext, type Registration, type RegisteredEstimateSelection, type RegisteredEstimateTools,
-  type RegisteredItemTemplatePage, type RegisteredPricingRound, type RegisteredTakeoffReview, type WorkbookStatus,
+  type RegisteredItemTemplatePage, type RegisteredPricingRound, type RegisteredRoomOutlinePage, type RegisteredTakeoffReview, type WorkbookStatus,
 } from "./dock-context";
 import shellStyles from "../DashboardShell.module.css";
 
@@ -113,6 +113,13 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   }, []);
   const itemTemplatePage = itemTemplateRegistration?.pathname === pathname ? itemTemplateRegistration : null;
   const itemTemplateEditor = useCallback(() => itemTemplatePage?.editor?.(), [itemTemplatePage]);
+  const [roomOutlineRegistration, setRoomOutlinePage] = useState<RegisteredRoomOutlinePage | null>(null);
+  const registerRoomOutlinePage = useCallback((value: RegisteredRoomOutlinePage) => {
+    setRoomOutlinePage(value);
+    return () => setRoomOutlinePage((current) => current === value ? null : current);
+  }, []);
+  const roomOutlinePage = roomOutlineRegistration?.pathname === pathname ? roomOutlineRegistration : null;
+  const roomOutlineSheet = useCallback(() => roomOutlinePage?.sheet(), [roomOutlinePage]);
   const isMac = useIsApplePlatform();
   const hydrated = useIsHydrated();
   const [workbookStatus, setWorkbookStatus] = useState<WorkbookStatus | null>(null);
@@ -231,6 +238,8 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
     if (workflow.kind === "pricing_round") return workflow.versionId === workflowScope.versionId && runPricingRoundWorkflow(pricingRound, workflow);
     // The item templates' requests too: the page's own dialog or editor, which the member then confirms or saves.
     if (workflow.kind === "item_template_preview" || workflow.kind === "item_template_lines") return itemTemplatePage?.run(workflow) ?? false;
+    // Room outline proposals open an editable draft directly on the displayed plan sheet; nothing is saved.
+    if (workflow.kind === "room_outline_proposal") return roomOutlinePage?.run(workflow) ?? false;
     if (workflow.kind === "cctp" ? workflow.versionId !== workflowScope.versionId
       : workflow.projectId !== workflowScope.materialProjectId) return false;
     const shown = presented.current;
@@ -254,7 +263,7 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
       setOpen(true);
     }
     return !pending;
-  }, [workflowScope, materialHere, takeoffReview, pricingRound, itemTemplatePage, correctMaterialDraft]);
+  }, [workflowScope, materialHere, takeoffReview, pricingRound, itemTemplatePage, roomOutlinePage, correctMaterialDraft]);
   const materialDraftBlocked = useCallback((): AssistantMaterialDraftBlocked | undefined => {
     const projectId = workflowScope.materialProjectId;
     if (!projectId) return undefined;
@@ -337,10 +346,10 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   const cctp = useMemo(() => cctpReport && versionId ? { versionId, report: cctpReport } : null, [cctpReport, versionId]);
   const interaction = useMemo(() => ({
     selection, materialDraftOnPage: Boolean(materialProjectId), showWorkflow,
-    estimateTools: tools && tools.versionId === versionId ? tools : null, cctp, takeoffReview, itemTemplateEditor,
+    estimateTools: tools && tools.versionId === versionId ? tools : null, cctp, takeoffReview, itemTemplateEditor, roomOutlineSheet,
     pricingRound: pricingRound && pricingRound.versionId === versionId ? pricingRound : null,
     materialCardSlot, materialCardOpen, materialDraftBlocked, materialDraftView, subscribeMaterialDraft,
-  }), [selection, materialProjectId, showWorkflow, tools, versionId, cctp, takeoffReview, pricingRound, itemTemplateEditor, materialCardSlot, materialCardOpen,
+  }), [selection, materialProjectId, showWorkflow, tools, versionId, cctp, takeoffReview, pricingRound, itemTemplateEditor, roomOutlineSheet, materialCardSlot, materialCardOpen,
     materialDraftBlocked, materialDraftView, subscribeMaterialDraft]);
   const materialCorrectable = useSyncExternalStore(subscribeMaterialDraft, () => Boolean(materialDraftView()), () => false);
   useAssistantWorkflowWebMcpTools({
@@ -544,9 +553,9 @@ function DashboardAssistant({ userId, tenantId, children }: { userId: string; te
   };
   const fold = useCallback(() => foldLatest.current(), []);
   const dock = useMemo(() => ({
-    register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, setShellTarget, setWorkbookStatus,
+    register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, registerRoomOutlinePage, setShellTarget, setWorkbookStatus,
     setWorkspacePlace, setWorkspaceEntry, workbookControls, workbookActive, openWorkbook, subscribeOpen, isOpen, fold,
-  }), [register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, workbookControls, workbookActive,
+  }), [register, setEstimateSelection, registerEstimateTools, registerTakeoffReview, registerPricingRound, registerItemTemplatePage, registerRoomOutlinePage, workbookControls, workbookActive,
     openWorkbook, subscribeOpen, isOpen, fold]);
   const workbookUpdate = workbookStatus?.running ? "Analyse en cours" : workbookStatus?.result ? "Analyse terminée" : null;
   // What the rail's dot says, each in its own words: an answer waits, the workbook's analysis runs or ended.
