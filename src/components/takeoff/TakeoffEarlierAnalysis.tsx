@@ -1,4 +1,5 @@
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
+import { UiText } from "@/components/i18n/ui-copy";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { buttonVariants } from "@/components/ui/button";
 import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
@@ -97,7 +98,7 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
   ];
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6" data-testid="analyse-anterieure">
-      <AffairePageHead projectId={projectId} projectName={projectName} parents={[{ label: "Métrés", href: back }]}
+      <AffairePageHead projectId={projectId} projectName={projectName} parents={[{ label: <UiText value="Métrés" />, href: back }]}
         title="Analyse antérieure"
         stage="Étude"
         context={name}

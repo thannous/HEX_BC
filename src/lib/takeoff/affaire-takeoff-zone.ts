@@ -143,6 +143,17 @@ export type AffaireTakeoffZoneOptions =
   | { mode: "request"; predecessorJobId: string | null }
   | { mode: "save_only"; reason: string };
 
+/**
+ * What a review is named by, said in the zone's words (AffaireTakeoffZone.tsx), which the interface translates: the
+ * analysis, the previous one, the latest plan read of several, or one plan, by its file name or else its rank in the
+ * request (the member may not read its name).
+ */
+export type AffaireTakeoffZoneReviewName =
+  | { kind: "analysis" }
+  | { kind: "previous" }
+  | { kind: "latest-plan" }
+  | { kind: "plan"; name: string | null; rank: number };
+
 export type AffaireTakeoffZoneModel = {
   tone: AffaireTakeoffZoneTone;
   /** The state in a few words. */
@@ -158,9 +169,9 @@ export type AffaireTakeoffZoneModel = {
   /** The gesture needs the connected Mac: this page runs elsewhere. */
   awayFromMac: boolean;
   /** The review in ink: the analysis's, or for a reading of several plans the latest plan read. */
-  reviews: Array<{ key: string; label: string; href: string }>;
+  reviews: Array<{ key: string; name: AffaireTakeoffZoneReviewName; href: string }>;
   /** A reading of several plans: each plan's review, by its name (« Plan N » for a plan the member may not read). */
-  planReviews: Array<{ key: string; label: string; href: string }>;
+  planReviews: Array<{ key: string; name: string | null; rank: number; href: string }>;
   links: AffaireTakeoffZoneLink[];
   /**
    * The end of the affaire's latest analysis. The end of the request shown here says only its reason (its state is the
@@ -352,16 +363,18 @@ export function buildAffaireTakeoffZone(zoneInput: AffaireTakeoffZoneInput): Aff
   const requestJobs = request?.jobs ?? (latestJob ? [latestJob] : []);
   const readable = requestJobs.filter((entry) => entry.reviewHref);
   // A reading of several plans: one review in ink, the latest plan read, and each plan's under one disclosure, by name.
-  const planName = (entry: AffaireTakeoffZoneJob) => entry.name ?? `Plan ${requestJobs.indexOf(entry) + 1}`;
+  const rank = (entry: AffaireTakeoffZoneJob) => requestJobs.indexOf(entry) + 1;
   const latestRead = readable.reduce<AffaireTakeoffZoneJob | null>((latest, entry) =>
     !latest || (entry.finishedAt ?? "") > (latest.finishedAt ?? "") ? entry : latest, null);
-  const planReviews = readable.length > 1 ? readable.map((entry) => ({ key: entry.id, href: entry.reviewHref!, label: planName(entry) })) : [];
-  const reviews = readable.length > 1 && latestRead ? [{ key: latestRead.id, href: latestRead.reviewHref!, label: "Revoir le dernier plan lu" }]
+  const planReviews = readable.length > 1
+    ? readable.map((entry) => ({ key: entry.id, href: entry.reviewHref!, name: entry.name, rank: rank(entry) })) : [];
+  const reviews: AffaireTakeoffZoneModel["reviews"] = readable.length > 1 && latestRead
+    ? [{ key: latestRead.id, href: latestRead.reviewHref!, name: { kind: "latest-plan" } }]
     : readable.map((entry) => ({ key: entry.id, href: entry.reviewHref!,
-      label: requestJobs.length > 1 ? `Revoir ${planName(entry)}` : "Revoir l’analyse" }));
+      name: requestJobs.length > 1 ? { kind: "plan", name: entry.name, rank: rank(entry) } : { kind: "analysis" } }));
   if (reviews.length === 0 && data.latestReview?.reviewHref && !requestJobs.some((entry) => entry.id === data.latestReview!.id)) {
     reviews.push({ key: data.latestReview.id, href: data.latestReview.reviewHref,
-      label: requestJobs.length > 0 ? "Revoir l’analyse précédente" : "Revoir l’analyse" });
+      name: requestJobs.length > 0 ? { kind: "previous" } : { kind: "analysis" } });
   }
   if (request || latestJob) links.push({ key: "activity", kind: "href", label: ACTIVITY_LABEL, href: activityHref });
 

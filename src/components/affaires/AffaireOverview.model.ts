@@ -30,8 +30,25 @@ import type { buildAffaireJourney } from "./AffaireJourneyPanel.model";
 
 export type OverviewStepId = "pieces" | "brief" | "preparation" | "lecture" | "revue" | "chiffrage" | "remise";
 
-/** What is left to do in a step, with its count: its expanded content lists it, each leading where it is done. */
-export type OverviewTask = { id: "ecarts" | "postes" | "questions"; label: string; href: string | null };
+/**
+ * What is left to do in a step, with its count: listed under its row, each leading where it is done. Its words are the
+ * view's (AffaireOverview.tsx), so that the interface translates them.
+ */
+export type OverviewTask = { id: "ecarts" | "postes" | "questions"; count: number; href: string | null };
+
+/**
+ * A fact of a step's row said with figures: its words are the view's (AffaireOverview.tsx), so that the interface
+ * translates them; the model gives only which fact and its figures.
+ */
+export type OverviewPhrase =
+  | { key: "plans-to-validate"; count: number }
+  | { key: "proposed-to-validate" }
+  | { key: "retained"; count: number; listed: number }
+  | { key: "without-gap" }
+  | { key: "reading-waits" }
+  | { key: "reading-held" }
+  | { key: "reading-stopped" }
+  | { key: "stopped-on"; date: string };
 
 export type OverviewStep = {
   id: OverviewStepId;
@@ -40,7 +57,7 @@ export type OverviewStep = {
    * Where the step stands, in facts. What is left to do (`tasks`) is listed under the row, never in it, whether the step
    * is the current one or the work went past it; the current step's content adds its action.
    */
-  detail: string;
+  detail: string | readonly OverviewPhrase[];
   tasks?: OverviewTask[];
   /** The figure or the date at the row's end; null when the affaire has none yet. */
   value: string | null;
@@ -227,26 +244,25 @@ function readingProgress(zone: AffaireTakeoffZoneData | null): StepProgress | un
  * counts speak of an older result: the step says what is known (the plans read), the register's questions aside.
  */
 function reviewFacts(input: { projectId: string; reading: OverviewReading; reviewed: AffaireHubPlansSummaryData | null;
-  plansSummary: AffaireHubPlansSummaryData | null }) {
+  plansSummary: AffaireHubPlansSummaryData | null }): { detail: readonly OverviewPhrase[]; retained: OverviewPhrase | null; tasks: OverviewTask[] } {
   const { projectId, reviewed } = input;
   const decisions = reviewed?.itemDecisions ?? null;
-  const retained = decisions && decisions.retained > 0
-    ? `${plural(decisions.retained, "poste retenu", "postes retenus")} sur ${decisions.listed}` : null;
+  const retained: OverviewPhrase | null = decisions && decisions.retained > 0
+    ? { key: "retained", count: decisions.retained, listed: decisions.listed } : null;
   const exceptions = reviewed?.exceptionCount ?? 0;
   const questions = input.plansSummary?.openQuestionsCount ?? 0;
   const tasks: OverviewTask[] = [
-    ...(exceptions > 0 && reviewed?.latestJob ? [{ id: "ecarts" as const, label: `${plural(exceptions, "écart", "écarts")} à trancher`,
+    ...(exceptions > 0 && reviewed?.latestJob ? [{ id: "ecarts" as const, count: exceptions,
       href: takeoffDpgfExceptionsHref({ projectId, jobId: reviewed.latestJob.jobId, versionId: reviewed.latestJob.reviewVersionId }) }] : []),
     ...(decisions && decisions.pending > 0
-      ? [{ id: "postes" as const, label: `${plural(decisions.pending, "poste", "postes")} à valider`, href: affaireItemsToDecideHref(projectId) }] : []),
-    ...(questions > 0 ? [{ id: "questions" as const, label: plural(questions, "question ouverte", "questions ouvertes"),
-      href: affaireSectionHref(projectId, "register") }] : []),
+      ? [{ id: "postes" as const, count: decisions.pending, href: affaireItemsToDecideHref(projectId) }] : []),
+    ...(questions > 0 ? [{ id: "questions" as const, count: questions, href: affaireSectionHref(projectId, "register") }] : []),
   ];
   const plansRead = input.reading.plansRead;
-  const lead = reviewed ? null : plansRead ? `Quantités de ${plural(plansRead, "plan", "plans")} à valider` : null;
+  const lead: OverviewPhrase | null = reviewed ? null : plansRead ? { key: "plans-to-validate", count: plansRead } : null;
   // The tasks are listed under the row: the row says only where the review stands.
-  const facts = [lead, retained].filter((fact): fact is string => fact !== null);
-  return { detail: facts.join(" · ") || "Quantités proposées à valider", retained, tasks };
+  const facts = [lead, retained].flatMap((fact) => fact ? [fact] : []);
+  return { detail: facts.length ? facts : [{ key: "proposed-to-validate" }], retained, tasks };
 }
 
 const STEP_ORDER: readonly OverviewStepId[] = ["pieces", "brief", "preparation", "lecture", "revue", "chiffrage", "remise"];
@@ -343,7 +359,7 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
     step({
       id: "preparation", title: "Préparation du métré", state: stateOf("preparation", started),
       // Its state only: the reason, and what to do, is what the open step says (the takeoff zone's badge and message).
-      detail: reading.phase === "waiting" ? "Lecture en attente" : reading.phase === "held" ? "Lecture non démarrée"
+      detail: reading.phase === "waiting" ? [{ key: "reading-waits" }] : reading.phase === "held" ? [{ key: "reading-held" }]
         : planFileCount ? `${plural(planFileCount, "plan", "plans")} au dossier` : "Aucun plan au dossier",
       value: started && reading.startedAt ? shortDate(reading.startedAt) : null,
       // The preparation's options are the operator's: a member who cannot launch a takeoff reads the step only.
@@ -352,7 +368,7 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
     step({
       id: "lecture", title: "Lecture des plans", state: stateOf("lecture", reading.phase === "done"),
       // Stopped: when, as a finished reading says it; why, and what to do, is what the open step says.
-      detail: reading.phase === "stopped" ? reading.finishedAt ? `Arrêtée le ${shortDate(reading.finishedAt)}` : "Lecture arrêtée"
+      detail: reading.phase === "stopped" ? [reading.finishedAt ? { key: "stopped-on", date: shortDate(reading.finishedAt) } : { key: "reading-stopped" }]
         : reading.phase === "running" ? reading.message ?? "Lecture en cours"
           : reading.phase === "done" ? reading.message ?? (reading.finishedAt ? `Terminée le ${shortDate(reading.finishedAt)}` : "Lecture terminée")
             : "À lancer après la préparation",
@@ -363,7 +379,7 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
     step({
       id: "revue", title: "Revue des quantités", state: stateOf("revue", reviewDone),
       detail: reviewPending ? review.detail
-        : reviewDone ? review.retained ? `Sans écart · ${review.retained}` : "Quantités proposées sans écart" : "Après la lecture des plans",
+        : reviewDone ? review.retained ? [{ key: "without-gap" } as const, review.retained] : "Quantités proposées sans écart" : "Après la lecture des plans",
       ...(reviewPending && review.tasks.length ? { tasks: review.tasks } : {}),
       value: coverage !== null && (reviewPending || reviewDone) ? `${coverage} % prouvés` : null,
       href: reviewHref,

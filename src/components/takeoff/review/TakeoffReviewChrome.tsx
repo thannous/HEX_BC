@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
+import { UiText } from "@/components/i18n/ui-copy";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StateSign } from "@/components/ui/state-sign";
@@ -11,7 +12,7 @@ import type { TakeoffApplyReadiness } from "@/lib/takeoff/apply-readiness";
 import { TAKEOFF_REVIEW_TITLE } from "./TakeoffReviewHeader";
 import "./takeoff-review-register.css";
 
-const metres = (projectId: string) => [{ label: "Métrés", href: `/dashboard/affaires/${projectId}/takeoff` }];
+const metres = (projectId: string) => [{ label: <UiText value="Métrés" />, href: `/dashboard/affaires/${projectId}/takeoff` }];
 
 /**
  * The page's header while the job is read. The page renders it in the place of the loaded header, so what follows the

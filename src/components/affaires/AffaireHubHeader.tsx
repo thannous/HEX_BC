@@ -3,6 +3,7 @@
 import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { UiText } from "@/components/i18n/ui-copy";
 import type { JourneyStageLabel } from "@/components/journey/JourneyPage";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge } from "@/components/ui/badge";
@@ -96,7 +97,7 @@ export function AffaireHubHeader({
   const heading = (saved: AffaireProjectDetailsValues, edit: ((variant: "ghost" | "outline") => ReactNode) | null) => {
     if (section !== "overview" || !overview) {
       return (
-        <AffairePageHead projectId={projectId} projectName={saved.projectName} title={AFFAIRE_SECTION_LABELS[section]} stage={stage}
+        <AffairePageHead projectId={projectId} projectName={saved.projectName} title={<UiText value={AFFAIRE_SECTION_LABELS[section]} />} stage={stage}
           context={factsLine([<span key="version" className="typo-data">{affaireVersionLabel(currentVersion)}</span>, addressee])}
           sections={sections} />
       );

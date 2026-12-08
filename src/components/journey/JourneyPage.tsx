@@ -10,8 +10,9 @@ import "./journey.css";
 /** Stage of the affaire journey a screen belongs to, as named on the hub. */
 export type JourneyStageLabel = "Cadrage" | "Étude" | "Remise" | "Achats";
 
-/** A parent page in a head's trail: its name and its address. */
-export type JourneyTrailItem = { label: string; href: string };
+/** A parent page in a head's trail: its name (a word of the interface, given translated, or a subject's own name) and
+ *  its address. */
+export type JourneyTrailItem = { label: ReactNode; href: string };
 
 /**
  * The page frame's head, the same on every page of a subject (an affaire's hub, its sections and its pages), at every
@@ -24,7 +25,7 @@ export type JourneyTrailItem = { label: string; href: string };
 export function JourneyPageHead({ trail, title, stage, tag, context, actions, facts, below }: Readonly<{
   /** The parents, first to last; the page itself is the title that ends the trail. */
   trail: readonly JourneyTrailItem[];
-  title: string;
+  title: ReactNode;
   stage?: JourneyStageLabel;
   /** A `Badge` beside the title (a status), outside the h1 so the heading keeps its exact name. */
   tag?: ReactNode;
@@ -41,7 +42,7 @@ export function JourneyPageHead({ trail, title, stage, tag, context, actions, fa
           <nav aria-label="Fil d'Ariane" className="journey-head-trail">
             <ol>
               {trail.map((item, index) => (
-                <li key={`${index}-${item.label}`}>
+                <li key={`${index}-${item.href}`}>
                   <NavigationLink href={item.href} prefetch={false} className="journey-head-link">{item.label}</NavigationLink>
                   <span className="journey-head-separator" aria-hidden="true">/</span>
                 </li>

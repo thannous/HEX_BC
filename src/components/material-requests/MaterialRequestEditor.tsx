@@ -1,5 +1,6 @@
 "use client";
 
+import { UiText } from "@/components/i18n/ui-copy";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Tabs, TabsPanel } from "@ui-sdk/react/tabs";
@@ -39,7 +40,7 @@ type RequestPageHeader = { projectId: string; projectName: string; listHref: str
 
 function requestHeader(pageHeader: RequestPageHeader, actions?: ReactNode) {
   return <AffairePageHead projectId={pageHeader.projectId} projectName={pageHeader.projectName}
-    parents={[{ label: "Achats", href: pageHeader.listHref }]} title="Demande de matériel" actions={actions} />;
+    parents={[{ label: <UiText value="Achats" />, href: pageHeader.listHref }]} title="Demande de matériel" actions={actions} />;
 }
 
 /** The step named in the address, when it names one: a reload or a shared link opens the same step. */

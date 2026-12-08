@@ -1,5 +1,6 @@
 "use client";
 
+import { UiText } from "@/components/i18n/ui-copy";
 import Link from "next/link";
 import type { ReactNode, RefObject } from "react";
 
@@ -67,7 +68,7 @@ export function AffaireReviewList({ projectId, name, acceptedAmount, data, error
   const page = data?.page;
   return <div className="journey-page">
     {pilot}
-    <AffairePageHead projectId={projectId} projectName={name} parents={[{ label: "Métrés", href: metres }]}
+    <AffairePageHead projectId={projectId} projectName={name} parents={[{ label: <UiText value="Métrés" />, href: metres }]}
       title="Revue de l’affaire" stage="Étude"
       context={acceptedAmount !== null ? <>Montant validé <span className="typo-data">{acceptedAmount} HT</span></> : undefined}
       actions={<>

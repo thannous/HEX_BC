@@ -1,5 +1,6 @@
 "use client";
 
+import { UiText } from "@/components/i18n/ui-copy";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -63,7 +64,7 @@ export function TakeoffReviewHeader({
   ].filter(Boolean).join(" · ");
 
   return (
-    <AffairePageHead projectId={projectId} projectName={projectName} parents={[{ label: "Métrés", href: takeoffHref }]}
+    <AffairePageHead projectId={projectId} projectName={projectName} parents={[{ label: <UiText value="Métrés" />, href: takeoffHref }]}
       title={TAKEOFF_REVIEW_TITLE}
       stage="Étude"
       tag={status ? <Badge variant={STATUS_VARIANT[status] ?? "neutral"} size="sm">{getStatusLabel(status)}</Badge> : undefined}

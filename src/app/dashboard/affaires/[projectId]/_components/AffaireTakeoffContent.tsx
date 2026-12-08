@@ -152,7 +152,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
               context={details ? null : description} actions={actions} />
           ) : (
             <AffairePageHead projectId={projectId} projectName={project.name} title="Métrés" stage="Étude"
-              facts={description} actions={actions} />
+              facts="Préparez vos métrés et vérifiez les quantités relevées." actions={actions} />
           )}
           {overviewOnly ? null : (
             <Suspense>

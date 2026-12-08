@@ -145,7 +145,7 @@ describe("buildAffaireTakeoffZone", () => {
       const model = zone({ data: data({ request: request({ state: "admitted", reason: null, hasPayer: true,
         units: { expected: 2, succeeded: 1, failed: 0, canceled: 0 }, jobs: [read, reading] }) }) });
       expect(model).toMatchObject({ status: "En cours", live: true,
-        reviews: [{ key: read.id, label: "Revoir Plans RDC.pdf", href: read.reviewHref }] });
+        reviews: [{ key: read.id, name: { kind: "plan", name: "Plans RDC.pdf", rank: 1 }, href: read.reviewHref }] });
       expect(model!.facts).toContain("1 plan lu sur 2");
     });
 
@@ -162,7 +162,7 @@ describe("buildAffaireTakeoffZone", () => {
       expect(model).toMatchObject({ status: "Terminé", tone: "success", live: false,
         message: "Vérifiez les quantités proposées avant de les envoyer au devis.",
         facts: [formatAffaireTakeoffZoneDate("2026-11-21T08:20:00.000Z")],
-        reviews: [{ key: done.id, label: "Revoir l’analyse", href: done.reviewHref }], planReviews: [], notice: null,
+        reviews: [{ key: done.id, name: { kind: "analysis" }, href: done.reviewHref }], planReviews: [], notice: null,
         options: { mode: "request", predecessorJobId: done.id } });
       // The end of another analysis than the request's is still told.
       expect(ended("event-2")!.notice).toEqual({ eventId: "event-2", title: "Analyse terminée",
@@ -176,11 +176,11 @@ describe("buildAffaireTakeoffZone", () => {
         finishedAt: `2026-11-21T08:2${index === 3 ? 0 : index + 1}:00.000Z` }));
       const model = zone({ data: data({ request: request({ state: "closed", reason: null, outcome: "success",
         closedAt: "2026-11-21T08:30:00.000Z", units: { expected: 3, succeeded: 3, failed: 0, canceled: 0 }, jobs: plans }) }) });
-      expect(model!.reviews).toEqual([{ key: "job-2", label: "Revoir le dernier plan lu", href: reviewOf("job-2") }]);
+      expect(model!.reviews).toEqual([{ key: "job-2", name: { kind: "latest-plan" }, href: reviewOf("job-2") }]);
       expect(model!.planReviews).toEqual([
-        { key: "job-1", label: "Plan 1", href: reviewOf("job-1") },
-        { key: "job-2", label: "Plan R+1.pdf", href: reviewOf("job-2") },
-        { key: "job-3", label: "Plan 3", href: reviewOf("job-3") },
+        { key: "job-1", name: null, rank: 1, href: reviewOf("job-1") },
+        { key: "job-2", name: "Plan R+1.pdf", rank: 2, href: reviewOf("job-2") },
+        { key: "job-3", name: null, rank: 3, href: reviewOf("job-3") },
       ]);
     });
 
@@ -194,7 +194,7 @@ describe("buildAffaireTakeoffZone", () => {
         latestJob: failed, latestReview: earlier,
       }) });
       expect(model).toMatchObject({ status: "Échoué", tone: "danger", message: "L’analyse s’est arrêtée : Délai dépassé.",
-        reviews: [{ key: earlier.id, label: "Revoir l’analyse précédente", href: earlier.reviewHref }],
+        reviews: [{ key: earlier.id, name: { kind: "previous" }, href: earlier.reviewHref }],
         options: { mode: "request", predecessorJobId: failed.id } });
     });
 

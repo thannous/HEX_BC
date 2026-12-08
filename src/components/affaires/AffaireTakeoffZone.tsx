@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftIcon, BellIcon, ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -8,6 +8,7 @@ import { LaunchMetreDialog, type LaunchMetreDialogMode } from "@/components/affa
 import { BriefTakeoffPreparation } from "@/components/affaires/BriefTakeoffPreparation";
 import { TakeoffAssumeControls } from "@/components/takeoff/TakeoffAssumeControls";
 import { useToast } from "@/components/feedback/toast-provider";
+import { UiText } from "@/components/i18n/ui-copy";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -23,11 +24,11 @@ import {
   type AffaireTakeoffZoneData,
   type AffaireTakeoffZoneLink,
   type AffaireTakeoffZoneModel,
+  type AffaireTakeoffZoneReviewName,
   type AffaireTakeoffZoneTone,
 } from "@/lib/takeoff/affaire-takeoff-zone";
 import type { TakeoffLaunchGestureResult } from "@/lib/takeoff/launch-payer-server";
 import { takeoffRequestHold } from "@/lib/takeoff/operator-state";
-import { plural } from "@/lib/text/plural";
 import { cn } from "@/lib/utils";
 
 import { useAffaireTakeoffZoneRead } from "./useAffaireTakeoffZoneRead";
@@ -80,6 +81,17 @@ type AffaireTakeoffZoneProps = {
   onChanged: () => void;
 };
 
+
+/** A review's name in the zone's words, which the interface translates. */
+function ReviewName({ name }: { name: AffaireTakeoffZoneReviewName }) {
+  switch (name.kind) {
+    case "analysis": return <UiText value="Revoir l’analyse" />;
+    case "previous": return <UiText value="Revoir l’analyse précédente" />;
+    case "latest-plan": return <UiText value="Revoir le dernier plan lu" />;
+    case "plan": return name.name ? <UiText value="Revoir {name}" values={{ name: name.name }} />
+      : <UiText value="Revoir le plan {rank}" values={{ rank: name.rank }} />;
+  }
+}
 
 function ZoneLink({ link, onReviewBrief, onOpenDocuments, onAddDocuments }: {
   link: AffaireTakeoffZoneLink; onReviewBrief: () => void; onOpenDocuments: () => void; onAddDocuments: () => void;
@@ -248,7 +260,10 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
     ...coverage.referencesOmitted.map((piece) => `${piece.name} (${OMITTED_REFERENCE[piece.reason]})`),
   ] : [];
   // One muted line of short facts (« 11 plans · 7 déc., 23:53 »): the badge says the state, the sentence what to do.
-  const factLine = [...(coverage ? [plural(coverage.plansRetained, "plan", "plans")] : []), ...model.facts].join(" · ");
+  const factLine = [
+    ...(coverage ? [<UiText key="plans" value={coverage.plansRetained > 1 ? "{count} plans" : "{count} plan"} values={{ count: coverage.plansRetained }} />] : []),
+    ...model.facts,
+  ].map((fact, index) => <Fragment key={index}>{index > 0 ? " · " : null}{fact}</Fragment>);
   const facts: DefinitionItem[] = [
     ...(model.pieces.length > 0 ? [{ term: "Pièces concernées", mono: false, value: <ul aria-label="Pièces concernées" className="grid">
       {model.pieces.map((piece) => <li key={piece.id} className="min-w-0"><OneLine>{piece.name}</OneLine></li>)}
@@ -276,7 +291,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
         {model.message ? (
           <p className="text-sm text-foreground-secondary">{(model.gesture && gestureViaKey ? model.messageWithKey : null) ?? model.message}</p>
         ) : null}
-        {factLine ? <p className="text-xs text-muted-foreground">{factLine}</p> : null}
+        {factLine.length ? <p className="text-xs text-muted-foreground">{factLine}</p> : null}
         {/* Values may be lists of file names: their column shrinks and each name keeps one line. */}
         {facts.length > 0 ? <DefinitionList items={facts} className="border-t border-border-subtle pt-4 [&_dd]:min-w-0" /> : null}
         {withheldPassages.length > 0 ? (
@@ -328,7 +343,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
           {/* One next action in ink: the gesture when there is one, else the first review. */}
           {model.reviews.map((review, index) => (
             <Link key={review.key} href={review.href} className={cn(buttonVariants({ variant: model.gesture || index > 0 ? "outline" : "primary", size: "md" }), ACTION_CLASS)}>
-              {review.label}
+              <ReviewName name={review.name} />
             </Link>
           ))}
           {model.links.map((link) => (
@@ -355,7 +370,7 @@ export function AffaireTakeoffZone(props: AffaireTakeoffZoneProps) {
             {model.planReviews.map((review) => (
               <li key={review.key} className="min-w-0">
                 <Link href={review.href} className="flex min-h-11 items-center rounded-control px-2 text-sm text-primary hover:bg-secondary">
-                  <OneLine>{review.label}</OneLine>
+                  {review.name ? <OneLine>{review.name}</OneLine> : <UiText value="Plan {rank}" values={{ rank: review.rank }} />}
                 </Link>
               </li>
             ))}

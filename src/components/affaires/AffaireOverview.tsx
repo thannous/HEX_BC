@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 
 import { useDirectionAlertDecision } from "@/components/direction/DirectionAlertDecision";
+import { UiText } from "@/components/i18n/ui-copy";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { buttonVariants } from "@/components/ui/button";
 import { type NumberedItem } from "@/components/ui/numbered-items";
@@ -28,7 +29,7 @@ import {
 } from "./AffaireJourneyPanel";
 import {
   buildOverviewSteps, dossierDeadline, estimateHref, keptDocuments, overviewReading, overviewStepsFact, readingSummary,
-  type OverviewReading, type OverviewStep, type OverviewTask, type OverviewVersion,
+  type OverviewPhrase, type OverviewReading, type OverviewStep, type OverviewTask, type OverviewVersion,
 } from "./AffaireOverview.model";
 import {
   OverviewPiecesCard, OverviewPointsCard, OverviewTotalCard, registerPoints, registerSummaryListed, SectionLink,
@@ -86,10 +87,43 @@ export type AffaireOverviewProps = JourneyStageProps & {
   freshStart?: boolean;
 };
 
+/** A task's words with its count, written here so that the interface translates them. */
+function TaskLabel({ task }: { task: OverviewTask }) {
+  const many = task.count > 1;
+  const values = { count: task.count };
+  switch (task.id) {
+    case "ecarts": return <UiText value={many ? "{count} écarts à trancher" : "{count} écart à trancher"} values={values} />;
+    case "postes": return <UiText value={many ? "{count} postes à valider" : "{count} poste à valider"} values={values} />;
+    case "questions": return <UiText value={many ? "{count} questions ouvertes" : "{count} question ouverte"} values={values} />;
+  }
+}
+
+/** A fact of a step's row, written here so that the interface translates it. */
+function PhraseText({ phrase }: { phrase: OverviewPhrase }) {
+  switch (phrase.key) {
+    case "plans-to-validate": return <UiText value={phrase.count > 1 ? "Quantités de {count} plans à valider" : "Quantités de {count} plan à valider"}
+      values={{ count: phrase.count }} />;
+    case "proposed-to-validate": return <UiText value="Quantités proposées à valider" />;
+    case "retained": return <UiText value={phrase.count > 1 ? "{count} postes retenus sur {listed}" : "{count} poste retenu sur {listed}"}
+      values={{ count: phrase.count, listed: phrase.listed }} />;
+    case "without-gap": return <UiText value="Sans écart" />;
+    case "reading-waits": return <UiText value="Lecture en attente" />;
+    case "reading-held": return <UiText value="Lecture non démarrée" />;
+    case "reading-stopped": return <UiText value="Lecture arrêtée" />;
+    case "stopped-on": return <UiText value="Arrêtée le {date}" values={{ date: phrase.date }} />;
+  }
+}
+
+/** A row's detail: its own words, or its facts joined by « · ». */
+function StepDetail({ detail }: { detail: OverviewStep["detail"] }) {
+  if (typeof detail === "string") return detail;
+  return detail.map((phrase, index) => <Fragment key={phrase.key}>{index > 0 ? " · " : null}<PhraseText phrase={phrase} /></Fragment>);
+}
+
 /** What is left to do on a step, each with its count, leading where it is done. */
 function StepTasks({ tasks }: { tasks: readonly OverviewTask[] }) {
   return <ul className="affaire-overview-tasks" aria-label="À faire">
-    {tasks.map((task) => <li key={task.id}>{task.href ? <JourneyLink href={task.href}>{task.label}</JourneyLink> : task.label}</li>)}
+    {tasks.map((task) => <li key={task.id}>{task.href ? <JourneyLink href={task.href}><TaskLabel task={task} /></JourneyLink> : <TaskLabel task={task} />}</li>)}
   </ul>;
 }
 
@@ -122,26 +156,26 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
     case "preparation":
       // The row says the reading waits or did not start; the reason says why and what to do.
       if (reading.phase === "waiting" || reading.phase === "held") {
-        return <StageContent sentence={reading.message ?? (reading.phase === "held" ? "Ouvrez le métré pour la démarrer." : "Elle démarrera d’elle-même.")}
+        return <StageContent sentence={reading.message ?? <UiText value={reading.phase === "held" ? "Ouvrez le métré pour la démarrer." : "Elle démarrera d’elle-même."} />}
           action={zoneLink("Ouvrir le métré", affaireTakeoffZoneHref(props.projectId))} />;
       }
       if (!canPrepareTakeoff) {
         return <StageContent
-          sentence="Les plans attendent leur préparation : un membre qui chiffre l’affaire choisit les plans à lire, leur échelle et les conventions." />;
+          sentence={<UiText value="Les plans attendent leur préparation : un membre qui chiffre l’affaire choisit les plans à lire, leur échelle et les conventions." />} />;
       }
-      return <StageContent sentence="Choisissez les plans à lire, leur échelle et les conventions avant la lecture."
+      return <StageContent sentence={<UiText value="Choisissez les plans à lire, leur échelle et les conventions avant la lecture." />}
         action={zoneLink("Préparer le métré", affaireTakeoffZoneHref(props.projectId, { openOptions: true }))}
         secondary={props.currentVersion || props.canCreateEstimate
           ? <JourneyLink href={estimateHref(props.projectId, props.currentVersion)}>Chiffrer sans métré</JourneyLink> : undefined} />;
     case "lecture":
       return step.state === "blocked"
-        ? <StageContent sentence={reading.message ?? "Le métré indique ce qui a arrêté la lecture."}
+        ? <StageContent sentence={reading.message ?? <UiText value="Le métré indique ce qui a arrêté la lecture." />}
           action={primary("Ouvrir le métré", affaireSectionHref(props.projectId, "takeoff"))} />
-        : <StageContent sentence="L’avancement se met à jour ici ; les quantités proposées seront ensuite à valider."
+        : <StageContent sentence={<UiText value="L’avancement se met à jour ici ; les quantités proposées seront ensuite à valider." />}
           action={primary("Suivre la lecture", affaireSectionHref(props.projectId, "takeoff"))} />;
     case "revue":
       return <StageContent
-        sentence={step.tasks?.length ? undefined : "Les quantités que vous retenez sont ensuite envoyées au devis."}
+        sentence={step.tasks?.length ? undefined : <UiText value="Les quantités que vous retenez sont ensuite envoyées au devis." />}
         items={step.tasks?.length ? <StepTasks tasks={step.tasks} /> : undefined}
         action={step.href ? primary("Ouvrir la revue", step.href) : null} />;
     case "chiffrage":
@@ -268,7 +302,7 @@ export function AffaireOverview(props: AffaireOverviewProps) {
     return {
       id: step.id,
       title: step.title,
-      description: step.detail,
+      description: <StepDetail detail={step.detail} />,
       state: step.state,
       href: reachable ? step.href! : undefined,
       end: step.value ? <span className="typo-data">{step.value}</span>
