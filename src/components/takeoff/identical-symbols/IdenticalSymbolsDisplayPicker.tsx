@@ -60,8 +60,8 @@ export function IdenticalSymbolsDisplayPicker({ display, change, reset }: Return
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
-        <p id={`${id}-color`} className={styles.displayHeading}>
-          {identicalSymbolsDisplayWords.color()}
+        <p className={styles.displayHeading}>
+          <span id={`${id}-color`}>{identicalSymbolsDisplayWords.color()}</span>
           <span className={styles.displayValue}>{identicalSymbolsColorName[display.color]()}</span>
         </p>
         <SegmentedControl aria-labelledby={`${id}-color`} value={display.color} className={styles.swatches}

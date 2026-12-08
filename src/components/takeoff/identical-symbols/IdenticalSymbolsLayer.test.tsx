@@ -377,6 +377,10 @@ describe("« Affichage » of the identical symbols", () => {
     await tap(500, 300);
     expect(coloured()).toBe(9);
     expect(screen.getByTestId("symboles-identiques-surlignage")).toHaveAttribute("data-backdrop", "fade");
+    // Repainted with the plan alone: its layer follows the plan's canvases, under whatever else is drawn over the plan.
+    expect(screen.getByTestId("symboles-identiques-couleur").parentElement?.previousElementSibling?.tagName).toBe("CANVAS");
+    expect(screen.getByTestId("symboles-identiques-couleur").compareDocumentPosition(screen.getByTestId("symboles-identiques-surlignage"))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("switches to the dark veil from the bar, writes nothing to the server, and remembers it on this device", async () => {

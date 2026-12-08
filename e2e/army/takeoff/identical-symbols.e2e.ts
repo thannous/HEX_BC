@@ -153,6 +153,13 @@ describe("Symboles identiques sur le plan", () => {
         }).toBe(true);
         if (index === 0) {
           await expect(recoloured).toHaveCount(ON_PAGE);
+          // The colour blends with the plan itself: its layer follows the page's canvas, and nothing isolates it from it.
+          expect(await browser.evaluate(() => {
+            const layer = document.querySelector('[data-testid="symboles-identiques-couleur"]');
+            const slot = layer?.parentElement;
+            return Boolean(layer && slot && getComputedStyle(layer).mixBlendMode === "lighten"
+              && slot.previousElementSibling?.tagName === "CANVAS" && getComputedStyle(slot).isolation !== "isolate");
+          })).toBe(true);
           await display.getByRole("radio", /Voile sombre/).click();
           await expect(highlight).toHaveAttribute("data-backdrop", "veil");
           await expect(recoloured).toHaveCount(0);
