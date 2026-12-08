@@ -734,7 +734,7 @@ describe("the takeoff's deduction and symbol count proposals", () => {
         if (answer instanceof Error) vi.mocked(readCountAnswerForAssistant).mockRejectedValueOnce(answer);
         else vi.mocked(readCountAnswerForAssistant).mockResolvedValueOnce(answer);
         const { tools, instructions } = await prepare({ countSymbolSheet: countSheet });
-        expect({ why, tools: names(tools), ruled: instructions.includes("Rechercher les occurrences") })
+        expect({ why, tools: names(tools), ruled: instructions.includes("« Rechercher »") })
           .toEqual({ why, tools: expected, ruled: expected.length > 0 });
       }
       expect(readCountAnswerForAssistant).toHaveBeenCalledWith(AFFAIRE, ANSWER);
@@ -751,7 +751,7 @@ describe("the takeoff's deduction and symbol count proposals", () => {
 
       const framed = await tool(tools, "proposer_reperes_metre").run(proposal(), signal());
       expect(framed).toMatchObject({ poste: POSTE, reponse: ANSWER, page: 2, cadre: BOX, etat: "exemple_a_verifier",
-        message: expect.stringContaining("Rechercher les occurrences") });
+        message: expect.stringContaining("« Rechercher »") });
       expect(publish).toHaveBeenCalledExactlyOnceWith({ type: "workflow", id: expect.any(String), workflow: {
         kind: "count_symbol_proposal", projectId: AFFAIRE, itemId: POSTE, answerId: ANSWER, page: 2, box: BOX, isEquipment: true,
       } });
