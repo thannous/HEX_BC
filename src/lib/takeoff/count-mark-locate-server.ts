@@ -23,6 +23,27 @@ const NOT_COUNTED = "Seul un poste compté en pièces et mesuré se situe sur le
  * under its locks. An answer that already has them is answered as it is, without reading its plan again. Nothing here
  * gives a quantity: the proposals are marks to verify.
  */
+type SupabaseLike = Awaited<ReturnType<typeof requireAffaireAccess>>["context"]["supabase"];
+
+/** Rows per read of the label proposals: under the API's `max_rows` (1,000), so each page comes back whole. */
+const PROPOSAL_PAGE = 1000;
+
+/**
+ * Every label proposal of an answer, read page by page in a stable order: an answer may hold more than one API page of
+ * them (up to 2,000 marks per item and page), and the counts of an earlier locate are made from all of them.
+ */
+async function labelProposalsOf(client: SupabaseLike, tenantId: string, answerId: string) {
+  const rows: { mark_id: string; observation_id: string | null }[] = [];
+  for (let from = 0; ; from += PROPOSAL_PAGE) {
+    const { data, error } = await client.from("takeoff_count_mark_proposals").select("mark_id, observation_id")
+      .eq("tenant_id", tenantId).eq("answer_id", answerId).eq("method", "label_text").order("id")
+      .range(from, from + PROPOSAL_PAGE - 1);
+    if (error) return { data: null, error };
+    rows.push(...(data ?? []));
+    if (!data || data.length < PROPOSAL_PAGE) return { data: rows, error: null };
+  }
+}
+
 export async function locateAnswerCountMarks(projectId: string, input: CountMarksLocateRequest): Promise<CountMarksLocateResult> {
   const deadline = performance.now() + LABEL_LOCATE_ROUTE_BUDGET_MS;
   // The right of the marks' edit (count-marks POST): an operator of the affaire; the command checks it again.
@@ -41,8 +62,7 @@ export async function locateAnswerCountMarks(projectId: string, input: CountMark
       .eq("tenant_id", context.tenantId).eq("answer_id", answerId).order("ordinal"),
     client.from("takeoff_list_revision_entries").select("label, expected_unit")
       .eq("revision_id", answer.list_revision_id).eq("item_id", answer.item_id).maybeSingle(),
-    client.from("takeoff_count_mark_proposals").select("mark_id, observation_id")
-      .eq("tenant_id", context.tenantId).eq("answer_id", answerId).eq("method", "label_text"),
+    labelProposalsOf(client, context.tenantId, answerId),
   ]);
   for (const read of [observations, entry, labels]) if (read.error) throw mapSupabaseError(read.error, READ_FAILURE);
   if (!entry.data || !isTakeoffCountUnit(entry.data.expected_unit) || answer.outcome !== "measured") throw badRequest(NOT_COUNTED);

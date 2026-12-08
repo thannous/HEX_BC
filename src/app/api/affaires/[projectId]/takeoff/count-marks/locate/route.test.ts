@@ -41,11 +41,15 @@ function database() {
     from(table: string) {
       reads.push(table);
       const filters: Record<string, unknown> = {};
-      const result = () => (rows[table] ?? []).filter((row) => Object.entries(filters).every(([column, value]) => row[column] === value));
+      let window: [number, number] = [0, Infinity];
+      // The API's `max_rows` (1,000): a read never returns more, whatever range it asks.
+      const result = () => (rows[table] ?? []).filter((row) => Object.entries(filters).every(([column, value]) => row[column] === value))
+        .slice(window[0], window[1] + 1).slice(0, 1000);
       const builder = {
         select: () => builder,
         eq: (column: string, value: unknown) => { filters[column] = value; return builder; },
         order: () => builder,
+        range: (from: number, to: number) => { window = [from, to]; return builder; },
         maybeSingle: () => Promise.resolve({ data: result()[0] ?? null, error: null }),
         then: (resolve: (value: unknown) => unknown) => resolve({ data: result(), error: null }),
       };
@@ -132,6 +136,16 @@ describe("POST /api/affaires/{projectId}/takeoff/count-marks/locate", () => {
     expect((await response.json()).data).toEqual({ answerId: ANSWER, already: true, marks: 2, located: 1, unlocated: 1, unread: 0 });
     expect(readAttestedTakeoffPlan).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("counts an earlier locate from all its proposals, past one API page of them", async () => {
+    access("admin");
+    // 1,500 proposals on 1,200 marks, every one of observation o1 but the last 300, of o2: more than one read of 1,000.
+    rows.takeoff_count_mark_proposals = Array.from({ length: 1500 }, (_, index) => ({ tenant_id: TENANT, answer_id: ANSWER,
+      method: "label_text", mark_id: `m${index % 1200}`, observation_id: index < 1200 ? "o1" : "o2" }));
+    const response = await post({ answerId: ANSWER });
+    expect((await response.json()).data).toEqual({ answerId: ANSWER, already: true, marks: 1200, located: 2, unlocated: 0, unread: 0 });
+    expect(readAttestedTakeoffPlan).not.toHaveBeenCalled();
   });
 
   it("refuses a poste not counted in pieces or without a unit, and an answer of another affaire is not found", async () => {
