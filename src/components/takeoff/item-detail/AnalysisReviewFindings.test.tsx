@@ -438,6 +438,30 @@ describe("an add whose answer was lost", () => {
     expect(panel().getByRole("button", { name: "Reprendre l’ajout" })).toBeVisible();
   });
 
+  it("survives another find's add refused before sending, then resends its own command", async () => {
+    const { user } = await loseAdd(true);
+    await user.click(screen.getByRole("button", { name: "Relire ailleurs" }));
+    await user.click(await panel().findByRole("button", { name: PIPE.designation }));
+    await user.click(rowOf(PIPE).getByRole("button", { name: "Ajouter au métré" }));
+    expect(rowOf(PIPE).getByText("Renseignez une désignation et une unité pour chaque poste.")).toBeVisible();
+    expect(client.sendFindDecision).toHaveBeenCalledTimes(1);
+    await user.click(panel().getByRole("button", { name: "Reprendre l’ajout" }));
+    expect(await rowOf(SIPHON).findByText("Ajouté au métré · 1 poste · à mesurer")).toBeVisible();
+    expect(sentCommands()[1]).toEqual(sentCommands()[0]);
+  });
+
+  it("survives another find's add whose answer is lost too: both stay offered", async () => {
+    const { user } = await loseAdd(true);
+    await user.click(screen.getByRole("button", { name: "Relire ailleurs" }));
+    await user.click(await panel().findByRole("button", { name: PIPE.designation }));
+    await user.click(within(rowOf(PIPE).getByRole("group", { name: "Unité" })).getByRole("button", { name: "m" }));
+    server.fail = (command) => command.kind === "add" ? new Error("Réseau coupé.") : null;
+    await user.click(rowOf(PIPE).getByRole("button", { name: "Ajouter au métré" }));
+    expect(await rowOf(PIPE).findByText("Réseau coupé.")).toBeVisible();
+    await user.click(panel().getByRole("button", { name: PIPE.designation }));
+    expect(panel().getAllByRole("button", { name: "Reprendre l’ajout" })).toHaveLength(2);
+  });
+
   it("waits for an add in flight on another plan of the affaire before adding", async () => {
     let answer: (receipt: { itemIds: string[] }) => void = () => undefined;
     client.sendFindDecision.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));

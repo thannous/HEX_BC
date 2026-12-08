@@ -34,8 +34,11 @@ type Sorting = {
   batch: boolean;
   drafts: Record<number, FindDraft>;
   attempt: Attempt | null;
-  /** A retry whose finds were since shown decided, set aside while another add goes: still offered, still the same command. */
-  kept: Attempt | null;
+  /**
+   * Adds whose answer was lost, set aside when anything else took the place of the current attempt (another add, valid
+   * or not, sent or refused): each still offered, still its same command, until its own resend resolves it.
+   */
+  kept: Attempt[];
   ask: { indices: number[]; place: "row" | "footer" } | null;
   adds: SessionAdd[];
   measured: string[];
@@ -47,7 +50,7 @@ type Sorting = {
   note: string;
   status: string;
 };
-const EMPTY: Sorting = { open: null, checked: [], batch: false, drafts: {}, attempt: null, kept: null, ask: null, adds: [], measured: [],
+const EMPTY: Sorting = { open: null, checked: [], batch: false, drafts: {}, attempt: null, kept: [], ask: null, adds: [], measured: [],
   measureIntent: null, dismissIntents: {}, error: "", note: "", status: "" };
 const LIMIT = ITEM_REVIEW_LIMITS.items;
 const postes = (count: number) => count === 1 ? "1 poste" : `${count} postes`;
@@ -57,6 +60,19 @@ const ACTION = "h-auto min-h-9 max-w-full shrink-0 grow whitespace-normal py-2 p
 const sameFinds = (a: number[], b: number[]) => a.length === b.length && a.every((index) => b.includes(index));
 const without = <T,>(record: Record<number, T>, gone: ReadonlySet<number>) =>
   Object.fromEntries(Object.entries(record).filter(([index]) => !gone.has(Number(index)))) as Record<number, T>;
+
+const intentOf = (attempt: Attempt | null) => attempt?.command?.intentKey;
+/**
+ * Applies a change to the window's work without ever dropping an add whose answer was lost: only its own resend (the same
+ * intent, then its outcome) ends it. Anything else that takes the attempt's place sets it aside, still offered.
+ */
+function keepRetry(before: Sorting, change: (sorting: Sorting) => Sorting): Sorting {
+  const after = change(before);
+  const pending = before.attempt?.state === "retry" ? before.attempt : null;
+  const intent = intentOf(pending);
+  if (!pending || !intent || intentOf(after.attempt) === intent || after.kept.some((kept) => intentOf(kept) === intent)) return after;
+  return { ...after, kept: [...after.kept, pending] };
+}
 
 /** The panel itself: a window of the screen that lays it as one (the detail from 64rem), else folded by its own heading. */
 function FindingsPanel({ count, footer, children }: { count: ReactNode; footer: ReactNode; children: ReactNode }) {
@@ -123,7 +139,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
   const state = sortings.get(scope) ?? EMPTY;
   // A change of the window's work, on the plan it was made for even when the answer comes after the review moved on.
   const patch = (change: (sorting: Sorting) => Sorting, at = scope) =>
-    setSortings((current) => new Map(current).set(at, change(current.get(at) ?? EMPTY)));
+    setSortings((current) => new Map(current).set(at, keepRetry(current.get(at) ?? EMPTY, change)));
   const canWrite = Boolean(view?.canWrite);
   const ofThisReading = (entry: { jobId: string; planKey: string }) => entry.jobId === jobId && entry.planKey === planKey;
   const measured = new Set(state.measured);
@@ -174,9 +190,8 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
     if (!view || !canWrite || submitting.current.has(affaireKey) || savingTemplate || deciding) return;
     // The kept command goes again only for its own finds (« Reprendre l’ajout », « Réessayer l’ajout »); any other add is
     // its own gesture, the pending retry left in place.
-    const keptRetry = state.kept && sameFinds(state.kept.indices, indices) ? state.kept : null;
+    const keptRetry = state.kept.find((kept) => sameFinds(kept.indices, indices)) ?? null;
     const retry = keptRetry ?? (attempt?.state === "retry" && sameFinds(attempt.indices, indices) ? attempt : null);
-    const park = !retry && attempt?.state === "retry" && retryDecided;
     let command = retry?.command ?? null;
     const sentFor = retry?.indices ?? indices;
     if (!command) {
@@ -200,7 +215,7 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
     const lock = affaireKey;
     submitting.current.add(lock);
     setAdding(lock);
-    patch((sorting) => ({ ...sorting, note: "", kept: park ? sorting.attempt : keptRetry ? null : sorting.kept, attempt: { indices: sentFor, from: retry?.from ?? from, command: sent, state: "sending", error: "" } }), at);
+    patch((sorting) => ({ ...sorting, note: "", kept: sorting.kept.filter((kept) => kept !== keptRetry), attempt: { indices: sentFor, from: retry?.from ?? from, command: sent, state: "sending", error: "" } }), at);
     try {
       const receipt = await sendFindDecision(projectId, sent);
       const counts: Record<number, number> = {};
@@ -378,14 +393,14 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
     const batchAttempt = attempt?.from === "batch" ? attempt : null;
     // A retry whose editors are folded away stays reachable here, whatever the list shows meanwhile. One whose finds are
     // shown decided waits beside the rest: only sending it again tells whose they are.
-    const decidedRetry = state.kept ?? (attempt?.state === "retry" && retryDecided ? attempt : null);
-    const hiddenRetry = !decidedRetry && attempt?.state === "retry" && (attempt.from === "batch" ? !state.batch
+    const waiting = [...state.kept, ...(attempt?.state === "retry" && retryDecided ? [attempt] : [])];
+    const hiddenRetry = attempt?.state === "retry" && !retryDecided && (attempt.from === "batch" ? !state.batch
       : state.open === null || !attempt.indices.includes(state.open)) ? attempt : null;
-    const offered = decidedRetry ? <div className="flex min-w-0 flex-wrap items-center gap-2">
+    const offered = waiting.length ? waiting.map((kept) => <div key={intentOf(kept)} className="flex min-w-0 flex-wrap items-center gap-2">
       <span className="min-w-0 grow text-xs">L’ajout reste à confirmer.</span>
       <Button type="button" variant="outline" className={ACTION} disabled={adding === affaireKey || deciding}
-        onClick={() => void add(decidedRetry.indices, decidedRetry.from)}>Reprendre l’ajout</Button>
-    </div> : null;
+        onClick={() => void add(kept.indices, kept.from)}>Reprendre l’ajout</Button>
+    </div>) : null;
     let actions: ReactNode = null;
     if (hiddenRetry) {
       actions = <div className="flex min-w-0 flex-wrap items-center gap-2">
