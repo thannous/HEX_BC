@@ -54,10 +54,16 @@ export function RoomOutlineSummary({
   summary,
   sheet,
   reportTarget,
+  onEditRoom,
+  onRemoveRoom,
+  actionsDisabled = false,
 }: {
   summary: RoomOutlineSummaryData;
   sheet: RoomOutlineExportSheet;
   reportTarget?: RoomOutlineReportTarget;
+  onEditRoom?: (room: RoomOutlineSummaryGroup["rooms"][number]) => void;
+  onRemoveRoom?: (room: RoomOutlineSummaryGroup["rooms"][number]) => void;
+  actionsDisabled?: boolean;
 }) {
   const [feedback, setFeedback] = useState<{ tone: "status" | "alert"; text: string } | null>(null);
 
@@ -165,11 +171,41 @@ export function RoomOutlineSummary({
               </summary>
               <ul className="mt-1 space-y-1 pl-4">
                 {group.rooms.map((room) => (
-                  <li key={room.itemId} className="flex items-baseline justify-between gap-2">
-                    <span className="min-w-0 break-words">{room.designation}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">
-                      {squareMetres(room.areaM2)}
-                    </span>
+                  <li key={room.itemId} className="space-y-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="min-w-0 break-words">{room.designation}</span>
+                      <span className="shrink-0 tabular-nums text-muted-foreground">
+                        {squareMetres(room.areaM2)}
+                      </span>
+                    </div>
+                    {room.canEdit && (onEditRoom || onRemoveRoom) && (
+                      <div className="flex flex-wrap gap-1">
+                        {onEditRoom && (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="ghost"
+                            disabled={actionsDisabled}
+                            aria-label={`Modifier ${room.designation}`}
+                            onClick={() => onEditRoom(room)}
+                          >
+                            Modifier
+                          </Button>
+                        )}
+                        {onRemoveRoom && (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="ghost"
+                            disabled={actionsDisabled}
+                            aria-label={`Retirer ${room.designation}`}
+                            onClick={() => onRemoveRoom(room)}
+                          >
+                            Retirer
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>

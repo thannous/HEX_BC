@@ -1532,6 +1532,33 @@ describe("the marks' window against the end rail, from 64rem", () => {
     expect(button).toHaveAttribute("aria-disabled", "true");
   });
 
+  // The owner's report (2026-12-08): the window, capped at its own height, cut its marks and pushed « Enregistrer » out
+  // of view. It is now sized from its foot like every window, and sizing it keeps the gestures waiting to be saved.
+  it("is sized from its foot, its gestures not saved yet kept, « Enregistrer » and « Abandonner » in the window", async () => {
+    window.localStorage.clear();
+    const { panel } = await mountWindow();
+    const grid = list();
+    grid.focus();
+    key(grid, "ArrowDown");
+    key(grid, "r");
+    const grip = within(panel).getByRole("separator", { name: "Hauteur de la fenêtre « Repères du poste »" });
+    expect(grip).toHaveAttribute("aria-orientation", "horizontal");
+    expect(grip).toHaveAttribute("aria-valuetext", expect.stringContaining("automatique"));
+    grip.focus();
+    key(grip, "ArrowDown");
+    expect(grip).toHaveAttribute("aria-valuetext", `${grip.getAttribute("aria-valuenow")} pixels`);
+    expect(Number(grip.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(Number(grip.getAttribute("aria-valuemin")));
+    const session = within(panel).getByTestId("reperes-session");
+    expect(session).toHaveTextContent("1 modification non enregistrée");
+    expect(within(session).getByRole("button", { name: "Enregistrer (1)" })).toBeVisible();
+    expect(within(session).getByRole("button", { name: "Abandonner" })).toBeVisible();
+    // A double click gives it back its automatic height; the gesture still waits.
+    fireEvent.doubleClick(grip);
+    expect(grip).toHaveAttribute("aria-valuetext", expect.stringContaining("automatique"));
+    expect(within(panel).getByRole("button", { name: "Enregistrer (1)" })).toBeVisible();
+    window.localStorage.clear();
+  });
+
   it("gives the focus to its rail button when the screen closes it under the focus", async () => {
     const { panel, button } = await mountWindow();
     const row = list();

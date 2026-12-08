@@ -27,6 +27,7 @@ import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
 import { parseWithSchema } from "@/lib/takeoff/server-helpers";
 import { geometryWeight, StoredVectorItemGeometrySchema, VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
 import { TAKEOFF_VECTOR_READ_LIMITS, takeoffVectorReadingResponseSchema, type TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
+import { ROOM_OUTLINE_GROUP_ID } from "@/lib/takeoff/vectors/room-outlines";
 
 // Reads a job's vector reading for the review viewer (TI-662) with the user's
 // session: the job must be readable (404 otherwise, as the job detail), and the
@@ -43,15 +44,37 @@ type GeometryRow = {
   vector_page_id: string;
   geometry: unknown;
   surface_deductions: unknown;
-  item?: { designation: string; exclusion_reason: string | null; is_excluded: boolean; metadata?: unknown } | null;
+  item?: {
+    designation: string;
+    exclusion_reason: string | null;
+    is_excluded: boolean;
+    metadata?: unknown;
+    updated_at?: string | null;
+  } | null;
 };
 
-function readFinishTag(metadata: unknown): string | undefined {
+function readMetadataText(metadata: unknown, key: string): string | undefined {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return undefined;
-  const raw = (metadata as Record<string, unknown>).finish_tag;
+  const raw = (metadata as Record<string, unknown>)[key];
   if (typeof raw !== "string") return undefined;
   const trimmed = raw.trim();
   return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function readRoomOutlineMeta(
+  item: GeometryRow["item"],
+  geometry: Record<string, unknown> | null,
+): { updated_at: string; note: string | null } | undefined {
+  if (!item || item.is_excluded !== false || typeof item.updated_at !== "string" || !item.updated_at) return undefined;
+  if (!item.metadata || typeof item.metadata !== "object" || Array.isArray(item.metadata)) return undefined;
+  if ((item.metadata as Record<string, unknown>).source !== "room_outline_proposal") return undefined;
+  if (geometry?.kind !== "surface" || !Array.isArray(geometry.groups) || !geometry.groups.includes(ROOM_OUTLINE_GROUP_ID)) {
+    return undefined;
+  }
+  return {
+    updated_at: item.updated_at,
+    note: readMetadataText(item.metadata, "note") ?? null,
+  };
 }
 
 const GEOMETRY_PAGE_ROWS = 500;
@@ -170,7 +193,7 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
   const networkPages = new Set<string>();
   for (let start = 0; ; start += GEOMETRY_PAGE_ROWS) {
     const { data, error, count } = await context.supabase.from("takeoff_item_geometries" as never)
-      .select("takeoff_item_id,vector_page_id,geometry,surface_deductions,item:takeoff_items(designation,exclusion_reason,is_excluded,metadata)" as never, { count: "exact" })
+      .select("takeoff_item_id,vector_page_id,geometry,surface_deductions,item:takeoff_items(designation,exclusion_reason,is_excluded,metadata,updated_at)" as never, { count: "exact" })
       .eq("tenant_id" as never, context.tenantId as never).eq("job_id" as never, jobId as never)
       .order("takeoff_item_id" as never).range(start, start + GEOMETRY_PAGE_ROWS - 1);
     if (error) readError(jobId, "Impossible de charger la géométrie du métré.", error);
@@ -254,11 +277,13 @@ export async function getTakeoffVectorReading(jobId: string): Promise<TakeoffVec
           const drawing = calibration_outline_m === undefined ? stored : visible;
           const geometry = mayHaveSurface ? StoredVectorItemGeometrySchema.parse(stored) : null;
           const usable = geometry && scale ? surfaceDeductionScaleUsable(scale, geometry, saved?.zones ?? []) : false;
-          const finishTag = row.item?.is_excluded === false ? readFinishTag(row.item.metadata) : undefined;
+          const finishTag = row.item?.is_excluded === false ? readMetadataText(row.item.metadata, "finish_tag") : undefined;
+          const roomOutline = readRoomOutlineMeta(row.item, stored);
           return { takeoff_item_id: row.takeoff_item_id, geometry: drawing,
             ...(row.item?.is_excluded === false && { dxf_label: row.item.designation }),
             ...(usable && boundLabels.has(row.takeoff_item_id) && { bound_surface_label: boundLabels.get(row.takeoff_item_id) }),
             ...(finishTag && { finish_tag: finishTag }),
+            ...(roomOutline && { room_outline: roomOutline }),
             ...(row.pipe_trace_excluded && { pipe_trace_excluded: true }),
             ...(geometry && { surface_scale_usable: usable }),
             ...(geometry && usable && surfacePolygon(geometry) && { can_deduct_surface: true as const }),

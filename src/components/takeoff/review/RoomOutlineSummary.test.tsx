@@ -209,4 +209,60 @@ describe("RoomOutlineSummary", () => {
     expect(screen.getByLabelText("Source de la quantité")).toHaveValue("documented_calculation");
     expect(screen.getByLabelText("Note (facultative)")).toHaveValue("Repère LVT-1 (2 pièces · 28,5 m²).");
   });
+
+  it("shows Modifier and Retirer buttons only on editable saved rooms", () => {
+    const onEditRoom = vi.fn();
+    const onRemoveRoom = vi.fn();
+    const summary = buildRoomOutlineSummary([
+      {
+        itemId: "room-editable",
+        designation: "Bureau 101",
+        finishTag: "LVT-1",
+        areaM2: 12,
+        pageNumber: 1,
+        sheetName: "A9.1-sols.pdf",
+        polygonM: [0, 0, 4, 0, 4, 3, 0, 3],
+        canEdit: true,
+        updatedAt: "2026-12-08T10:00:00.123456+00:00",
+        note: "Seuil alu",
+      },
+      {
+        itemId: "room-readonly",
+        designation: "Circulation",
+        finishTag: "LVT-1",
+        areaM2: 8,
+        pageNumber: 1,
+        sheetName: "A9.1-sols.pdf",
+        polygonM: [4, 0, 8, 0, 8, 2, 4, 2],
+        canEdit: false,
+      },
+    ]);
+
+    render(
+      <RoomOutlineSummary
+        summary={summary}
+        sheet={{ sheetName: "A9.1-sols.pdf", pageNumber: 1, pageHeightM: 20 }}
+        onEditRoom={onEditRoom}
+        onRemoveRoom={onRemoveRoom}
+      />,
+    );
+
+    const editBtn = screen.getByRole("button", { name: "Modifier Bureau 101" });
+    const removeBtn = screen.getByRole("button", { name: "Retirer Bureau 101" });
+    expect(screen.queryByRole("button", { name: "Modifier Circulation" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retirer Circulation" })).toBeNull();
+
+    fireEvent.click(editBtn);
+    expect(onEditRoom).toHaveBeenCalledTimes(1);
+    expect(onEditRoom.mock.calls[0]![0]).toMatchObject({
+      itemId: "room-editable",
+      designation: "Bureau 101",
+      updatedAt: "2026-12-08T10:00:00.123456+00:00",
+      note: "Seuil alu",
+    });
+
+    fireEvent.click(removeBtn);
+    expect(onRemoveRoom).toHaveBeenCalledTimes(1);
+    expect(onRemoveRoom.mock.calls[0]![0].itemId).toBe("room-editable");
+  });
 });

@@ -569,6 +569,8 @@ describe("Gabarits personnels de postes", () => {
         { exact: false })).toBeVisible();
     };
     await openProof();
+    // The proof of the measure sits in its fold, closed at first.
+    await browser.locator('[aria-label="Preuve et décisions du poste"] summary:text-is("Preuve complète")').click();
     await expect(evidence).toContainText("Mesuré · 3 u");
 
     const answerId = (await readCountAnswers(projectId))[itemId];

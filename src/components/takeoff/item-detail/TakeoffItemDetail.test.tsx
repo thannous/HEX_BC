@@ -40,6 +40,7 @@ import {
   PLAN_RDC, PLAN_SCAN, OUTSIDE_ITEM, basinLine, fixtureItemDetailReader, fixtureMeasureReview, notFoundLine, planViews,
 } from "@/lib/takeoff/item-detail.test-fixtures";
 import { fixtureAnswer, fixturePoste, fixtureReading } from "@/lib/takeoff/item-table.test-fixtures";
+import { planTraceValue, sumPlanTraceValues } from "@/lib/takeoff/plan-traces/values";
 
 const rendered: Array<{ url: string; page: number }> = [];
 const failing = new Set<string>();
@@ -333,7 +334,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     expect(terms()).toContain("Mesuré sur 2 plans : 5 u");
     // Only the ground floor is accepted: what is retained adds up that one plan, and says no count.
     expect(terms()).toContain("Retenu au devis : 3 u (partiel)");
-    expect(terms().slice(-2)).toEqual(["Mesuré sur ce plan : 3 u", expect.stringMatching(/^Plan : Plan RDC/)]);
+    expect(terms().slice(-3)).toEqual(["Mesuré sur ce plan : 3 u", expect.stringMatching(/^Plan : Plan RDC/), expect.stringMatching(/^Lecture : /)]);
     expect(figure().textContent).not.toMatch(/plans/);
 
     fireEvent.click(planTabs().getByRole("tab", { name: /^Plan R\+1/ }));
@@ -389,7 +390,7 @@ describe("TakeoffItemDetail, the states of an item", () => {
     const figure = panel.querySelector("[data-slot=key-figure]")!;
     expect(figure).toHaveAttribute("data-empty");
     expect(within(figure as HTMLElement).getByText("—")).toBeVisible();
-    expect(within(figure as HTMLElement).getByText("u")).toBeVisible();
+    expect(within(figure as HTMLElement).getByText("u · rien de mesuré sur ce plan")).toBeVisible();
   });
 
   it("names the keys that move in the list's hint, and each decision's key on its own button", async () => {
@@ -446,7 +447,8 @@ describe("TakeoffItemDetail, the states of an item", () => {
         text: excerpt, page: 2 }] } } } : reading);
     open(address({ itemId: ITEMS.scan }), { views, readings, canReview: false });
     await settle();
-    expect(evidence().getByText("Le motif détaillé est réservé aux lecteurs de ce plan.")).toBeTruthy();
+    // Said on the « Lecture » line and in the proof's fold, never the excerpt itself.
+    expect(evidence().getAllByText("Le motif détaillé est réservé aux lecteurs de ce plan.").length).toBeGreaterThan(0);
     expect(evidence().queryByText(excerpt)).toBeNull();
     expect(evidence().queryByRole("button", { name: /Vérifier le plan/ })).toBeNull();
     expect(evidence().queryByRole("table", { name: "Observations" })).toBeNull();
@@ -1665,6 +1667,27 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
 
   // Written with the fix (review of the redrawn detail): « Cadre de cette analyse » had moved into the « Poste sélectionné » panel,
   // which a review does not show for an item its analysis did not find; on main the frame was read under any item.
+  // Codex's review of #1097: in the whole affaire, « Valider » accepts the poste's answers on every plan, while the
+  // figure it named was the plan shown's alone (3 u for an acceptance of 3 u and 2 u).
+  it("names on « Valider » only the quantity it accepts: the answer shown alone, or no figure for several plans", async () => {
+    const undecided = DETAIL_READINGS.map((reading) => (reading.itemId === ITEMS.basin ? { ...reading, decision: null, decisionRevision: 0 } : reading));
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: string) => (String(input).includes("/items/measures/")
+      ? Response.json({ ok: true, data: fixtureMeasureReview(String(input).split("/").at(-1)!, undecided) }) : others(input))));
+    open(address({}), { readings: undecided });
+    await settle();
+    const decide = () => within(evidence().getByRole("group", { name: "Décider du poste" }));
+    expect(await decide().findByRole("button", { name: "Valider" })).toBeVisible();
+    expect(decide().queryByRole("button", { name: /^Valider \d/ })).toBeNull();
+    cleanup();
+
+    // One plan, one answer: the figure is the one accepted.
+    const single = undecided.filter((reading) => reading.itemId !== ITEMS.basin || reading.planKey === PLAN_RDC);
+    open(address({}), { readings: single });
+    await settle();
+    expect(await decide().findByRole("button", { name: "Valider 3 u" })).toBeVisible();
+  });
+
   it("keeps « Cadre de cette analyse » reachable in a review whatever the item shown", async () => {
     const review = await rdcReview();
     const allNotFound = { ...review, method: "Lecture fictive", initial: { ...review.initial, notFoundCount: review.initial.page.total,
@@ -1705,7 +1728,7 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     open(address({}), { items: [item], readings: [reading] });
     await settle();
     const decide = within(evidence().getByRole("group", { name: "Décider du poste" }));
-    expect(inks()).toEqual([decide.getByRole("button", { name: /^Accepter/ })]);
+    expect(inks()).toEqual([decide.getByRole("button", { name: /^Valider/ })]);
     cleanup();
 
     const send = <Button>Aperçu de l’envoi</Button>;
@@ -1713,7 +1736,7 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
       { analysis: await rdcReview(), reviewAction: send });
     await settle();
     expect(inks()).toEqual([screen.getByRole("button", { name: "Aperçu de l’envoi" })]);
-    expect(within(evidence().getByRole("group", { name: "Décider du poste" })).getByRole("button", { name: /^Accepter/ })).toBeVisible();
+    expect(within(evidence().getByRole("group", { name: "Décider du poste" })).getByRole("button", { name: /^Valider/ })).toBeVisible();
   });
 });
 
@@ -2106,6 +2129,121 @@ describe("TakeoffItemDetail, the workshop's room tool from the rail", () => {
     }
     expect(fetches.filter((url) => url.includes("/vector-pages"))).toEqual([`/api/takeoff/jobs/${JOB_RDC}/vector-pages`]);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+// The review of an analysis offers the hand measures as the detail does (the owner's tablet remark of 2026-12-08): a
+// length poste the analysis did not find is measured where the member reads it, without leaving for the detail.
+describe("TakeoffItemDetail, measuring a poste by hand in a review", () => {
+  const SHEET = { width: 1190.55, height: 841.89 };
+  const verifiedScale = { status: "verified" as const, reason: null, denominator: 50,
+    cartouche: { denominator: 50, text: "Échelle 1/50", labelled: true }, format: { cartouche: "A3", page_mm: [420, 297] as [number, number],
+      matches: true }, cotes: [], calibration: null };
+  // 200 points of paper at 1/50: 3,53 m, on page 1 of the plan the analysis searched.
+  const points = [{ x: 100 / SHEET.width, y: 0.5 }, { x: 300 / SHEET.width, y: 0.5 }];
+  const value = planTraceValue({ kind: "length", points }, { scale: verifiedScale, hand: null, size: SHEET })!;
+  const page = { page: 1, revision: 1, planFileId: COPY_RDC, planGeneration: "1",
+    geometry: { version: 1, view_box: [0, 0, SHEET.width, SHEET.height], rotation: 0, user_unit: 1, width: SHEET.width, height: SHEET.height },
+    size: SHEET, scale: verifiedScale, handScale: null, traces: [] as unknown[] };
+  const traces = (laid: boolean, allowed = true) => ({
+    planLogicalId: PLAN_RDC, planContentSha256: "c".repeat(64), itemId: ITEMS.notFound,
+    // The pages registered (by another poste's tracé, or one since removed): jsdom draws no page geometry to register them with.
+    pages: [{ ...page, traces: laid ? [{ id: "e0000000-0000-4000-8000-000000000001", itemId: ITEMS.notFound, kind: "length", origin: "hand",
+      points, createdBy: MEMBER, createdAt: "2026-12-08T09:00:00Z", value }] : [] }, { ...page, page: 2 }],
+    totals: laid ? [{ itemId: ITEMS.notFound, length: sumPlanTraceValues([value]), surface: null }] : [],
+    sentItemIds: [], edit: allowed ? { allowed: true, reason: null } : { allowed: false, reason: "reader" }, viewerId: MEMBER, names: {},
+  });
+  // Length postes (« ml »): one the analysis of the ground floor did not find, one it measured (not decided yet).
+  const items = DETAIL_ITEMS.map((item) => (item.id === ITEMS.notFound || item.id === ITEMS.basin ? { ...item, expectedUnit: "ml" } : item));
+  const readings = DETAIL_READINGS.map((reading) => (reading.itemId === ITEMS.basin && reading.planKey === PLAN_RDC
+    ? { ...reading, decision: null, decisionRevision: 0 } : reading));
+  async function review(itemId = ITEMS.notFound, read = readings) {
+    const page = await fixtureItemDetailReader({ items, readings: read }).reader.readQueue({ kind: "focus", itemId });
+    return { jobId: JOB_RDC, planKey: PLAN_RDC, planName: "Plan RDC", at: "2026-11-21T09:00:00.000Z", listSource: null,
+      listRevision: null, method: null, versionId: null,
+      initial: { ...page, evidence: {}, withdrawnCount: 0, notFoundCount: 0, firstNotFoundItemId: null, firstFoundItemId: ITEMS.basin } } satisfies AnalysisReview;
+  }
+  const traceReads: string[] = [];
+  function serve(laid: boolean, allowed = true) {
+    traceReads.length = 0;
+    const others = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (!String(input).includes("/takeoff/plan-traces")) return others(input);
+      traceReads.push(String(input));
+      return Response.json({ ok: true, data: traces(laid, allowed) });
+    }));
+  }
+  const poste = () => within(screen.getByTestId("poste-detail-evidence-panel"));
+
+  it("shows the hand tools in the plan's rail and the poste's window, with the entry beside them", async () => {
+    serve(false);
+    open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings }, undefined, null, { analysis: await review() });
+    await settle();
+    const way = within(await poste().findByRole("region", { name: "Obtenir la quantité" }));
+    // The tracés read are the analysis's own copy of the plan: its logical plan and the digest the reading sealed.
+    expect(traceReads.length).toBeGreaterThan(0);
+    for (const url of traceReads) {
+      expect(Object.fromEntries(new URL(url, "https://app.test").searchParams)).toMatchObject({ plan: PLAN_RDC, empreinte: "c".repeat(64) });
+    }
+    expect(rail("Outils du plan").getByRole("button", { name: "Tracer une longueur" })).toBeVisible();
+    expect(rail("Outils du plan").getByRole("button", { name: "Suivre un trait du plan" })).toBeVisible();
+    expect(rail("Fenêtres").getByRole("button", { name: "Mesures à la main" })).toBeVisible();
+    expect(way.getByRole("button", { name: "Suivre un trait du plan" })).toBeVisible();
+    expect(way.getByRole("button", { name: "Saisir une quantité" })).toBeVisible();
+    expect(way.getByText("Touchez le plan point par point, ou un trait dessiné.")).toBeVisible();
+    // The figure says nothing is measured here; the entry is offered once, with the tools, not again at the foot.
+    expect(poste().getByText("ml · rien de mesuré sur ce plan")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Saisir une quantité" })).toHaveLength(1);
+    fireEvent.click(way.getByRole("button", { name: "Tracer une longueur" }));
+    expect(rail("Outils du plan").getByRole("button", { name: "Tracer une longueur" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("retains the total of the poste's tracés from its window through the review's entry, prefilled", async () => {
+    serve(true);
+    const { onGesture } = open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings }, undefined, null,
+      { analysis: await review() });
+    await settle();
+    fireEvent.click(await poste().findByRole("button", { name: "Retenir 3,53 ml" }));
+    expect(onGesture).toHaveBeenCalledWith(expect.objectContaining({ gesture: "enter_quantity", initial: "3,53",
+      measure: { quantity: "3,53", unit: "ml", note: "Mesuré à la main sur le plan : 1 tracé, page 1, page vérifiée (1/50).", planKey: PLAN_RDC } }));
+  });
+
+  it("keeps a poste the analysis measured to its decision, the tools in the plan's rail", async () => {
+    serve(false);
+    open(address({ itemId: ITEMS.basin, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings }, undefined, null,
+      { analysis: await review(ITEMS.basin) });
+    await settle();
+    await waitFor(() => expect(rail("Outils du plan").getByRole("button", { name: "Tracer une longueur" })).toBeVisible());
+    expect(poste().queryByRole("region", { name: "Obtenir la quantité" })).toBeNull();
+    expect(within(poste().getByRole("group", { name: "Décider du poste" })).getByRole("button", { name: /^Valider/ })).toBeVisible();
+  });
+
+  it.each([
+    ["on a plan sent to the estimate", (reading: (typeof readings)[number]) => ({ ...reading, sent: true })],
+    ["once the poste is set aside", (reading: (typeof readings)[number]) => ({ ...reading, decisionRevision: 1,
+      decision: { kind: "set_aside" as const, revision: 1, reason: "duplicate" as const, note: null, actorId: MEMBER, at: "2026-12-08T09:00:00Z" } })],
+  ])("offers no way to get a quantity %s", async (_, change) => {
+    serve(true);
+    const changed = readings.map((reading) => (reading.itemId === ITEMS.notFound ? change(reading) : reading));
+    open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings: changed }, undefined, null,
+      { analysis: await review(ITEMS.notFound, changed) });
+    await settle();
+    await waitFor(() => expect(traceReads.length).toBeGreaterThan(0));
+    await settle();
+    expect(poste().queryByRole("region", { name: "Obtenir la quantité" })).toBeNull();
+    expect(poste().queryByRole("button", { name: /^Retenir/ })).toBeNull();
+  });
+
+  it("offers no hand tool to a member who may only read the tracés, the entry still", async () => {
+    serve(false, false);
+    open(address({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC }), { items, readings }, undefined, null,
+      { analysis: await review() });
+    await settle();
+    await waitFor(() => expect(traceReads.length).toBeGreaterThan(0));
+    await settle();
+    const way = within(poste().getByRole("region", { name: "Obtenir la quantité" }));
+    expect(way.queryByRole("button", { name: "Tracer une longueur" })).toBeNull();
+    expect(way.getByRole("button", { name: "Saisir une quantité" })).toBeVisible();
   });
 });
 

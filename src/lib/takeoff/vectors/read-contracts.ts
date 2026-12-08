@@ -44,6 +44,11 @@ export const takeoffVectorReadingResponseSchema = z.object({
       bound_surface_label: z.string().optional(),
       /** Finish tag recorded on a validated room outline item (e.g. "LVT-1"), when present. */
       finish_tag: z.string().optional(),
+      /** Present only for an included room outline item editable via `/room-outlines` (`update` / `remove`). */
+      room_outline: z.object({
+        updated_at: z.iso.datetime({ offset: true }),
+        note: z.string().nullable(),
+      }).strict().optional(),
       pipe_trace_excluded: z.literal(true).optional(),
       can_deduct_surface: z.literal(true).optional(),
       surface_scale_usable: z.boolean().optional(),

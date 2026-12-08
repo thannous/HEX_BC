@@ -440,9 +440,9 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
     // The count is a number beside the title (it never pushes it out of a narrow window); it is said « N à trier ».
     <FindingsPanel count={todo.length > 0 ? <><span aria-hidden="true">{todo.length}</span><span className="sr-only">{todo.length} à trier</span></>
       : rows.length > 0 ? "trié" : undefined} footer={footer()}>
-      {isLoading ? <p role="status" className="text-xs text-muted-foreground">Chargement des ouvrages repérés…</p> : null}
+      {isLoading ? <p role="status" className="text-xs text-muted-foreground">Chargement des autres ouvrages repérés…</p> : null}
       {error ? <Alert variant="danger">
-        Impossible de lire les ouvrages repérés. <Button type="button" size="xs" variant="outline" onClick={() => void mutate()}>Réessayer</Button>
+        Impossible de lire les autres ouvrages repérés. <Button type="button" size="xs" variant="outline" onClick={() => void mutate()}>Réessayer</Button>
       </Alert> : null}
       {notices.filter(listMismatchesPlan).map((notice) => (
         <Alert key={`mismatch-${notice.planKey}`} variant="warning">
