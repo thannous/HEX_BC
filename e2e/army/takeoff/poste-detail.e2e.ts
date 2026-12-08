@@ -254,7 +254,10 @@ describe("Détail du poste", () => {
       shots.narrow = await app.screenshot("poste-detail-sous-64rem");
       await ui.browser.setViewport(viewport);
       await expect.poll(sides).toEqual(kept);
-      await ui.browser.evaluate(() => document.querySelector<HTMLElement>("[data-army-scroller]")?.style.removeProperty("max-block-size"));
+      await ui.browser.evaluate(() => {
+        document.querySelector<HTMLElement>("[data-army-scroller]")?.style.removeProperty("max-block-size");
+        return null;
+      });
       await expect(list).toBeVisible();
 
       // 2. The keyboard moves between the items of the frozen order in place: the history does not grow per arrow.
