@@ -97,7 +97,7 @@ function ColumnMapping({ columns, examples, onAssign, disabled }: {
     diameter: [uiText("DN"), uiText("Diamètre ou DN permettant de distinguer le poste."), "DN 20, Ø 40 mm"],
     convention: [uiText("Convention"), uiText("Repère graphique ou notation utilisé sur le plan."), uiText("Trait pointillé")],
     scope: [uiText("Périmètre"), uiText("Zone ou partie du projet où chercher le poste."), uiText("Locaux techniques")],
-    synonyms: [uiText("Synonymes"), uiText("Autres noms du poste, séparés par des virgules."), uiText("Vasque, lave-mains")],
+    synonyms: [uiText("Synonymes"), uiText("Autres noms du poste, séparés par des points-virgules."), uiText("Vasque ; lave-mains")],
   };
   const rolesWithHelp = ITEM_TEMPLATE_COLUMN_ROLES.map((value): ImportChoice<ItemTemplateColumnRole> => {
     const [label, description, example] = roles[value];

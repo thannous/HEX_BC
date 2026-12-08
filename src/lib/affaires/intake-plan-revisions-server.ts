@@ -15,26 +15,36 @@ const HISTORY_READ_CONCURRENCY = 3;
 const MAX_HISTORICAL_READS = 6;
 
 export async function readIntakePlanIdentity(file: File, timeoutMs = 2000): Promise<IntakePlanRevisionProof | undefined> {
+  return (await readPlanIdentity(file, timeoutMs)).proof;
+}
+
+type PlanIdentityRead = { proof: IntakePlanRevisionProof | undefined; complete: boolean };
+const UNREAD: PlanIdentityRead = { proof: undefined, complete: false };
+
+/** The identity of the first page, and whether its reading went to its end within the time limit. */
+async function readPlanIdentity(file: File, timeoutMs: number): Promise<PlanIdentityRead> {
   const filename = readIndexedPlanFilename(file.name);
   const started = performance.now();
   const bytes = await file.arrayBuffer().then((buffer) => new Uint8Array(buffer)).catch(() => null);
-  if (!bytes) return undefined;
+  if (!bytes) return UNREAD;
   type Options = Parameters<typeof renderPdfPages>[1];
   const read = (textRegion: NonNullable<Options["textRegion"]>, remaining: number, textItems?: Options["textItems"]) => renderPdfPages(bytes, {
     ...TAKEOFF_PAGE_TRIAGE_TEXT, pages: [1], textItemOverflow: "truncate",
     textRegion, textItems, limits: { maxPages: 1, timeoutMs: remaining, maxHeapMb: 384 },
   }).catch(() => null);
   const pdf = await read(TAKEOFF_PAGE_TRIAGE_TEXT.textRegion, timeoutMs, INTAKE_TITLE_BLOCK_ITEMS);
-  if ((pdf?.pageCount ?? 0) > 1) return null;
+  let complete = pdf !== null && !pdf.timedOut;
+  if ((pdf?.pageCount ?? 0) > 1) return { proof: null, complete };
   const first = pdf?.pages[0];
   let region = readPlanTitleBlock(first?.regionText ?? "");
   const full = readPlanTitleBlock(first?.text ?? "");
   const numbered = (value: string | null | undefined) => value && /\d/.test(value) ? intakeDrawingNumber(value) : null;
   const remaining = Math.floor(timeoutMs - (performance.now() - started));
-  if (!numbered(region?.number) && numbered(full?.number) && full?.revision && remaining >= 250) {
+  if (!numbered(region?.number) && numbered(full?.number) && full?.revision) {
     // Alternative title blocks on the top edge are read spatially too. A body citation is not a cartouche.
-    const upper = await read({ x0: 0, y0: 0, x1: 1, y1: 0.25, maxChars: 2_000 }, remaining);
-    if (upper?.timedOut && !upper.pages.length) return undefined;
+    const upper = remaining >= 250 ? await read({ x0: 0, y0: 0, x1: 1, y1: 0.25, maxChars: 2_000 }, remaining) : null;
+    if (upper?.timedOut && !upper.pages.length) return UNREAD;
+    if (!upper || upper.timedOut) complete = false;
     const title = readPlanTitleBlock(upper?.pages[0]?.regionText ?? "");
     if (title?.revision) region = title;
   }
@@ -47,28 +57,52 @@ export async function readIntakePlanIdentity(file: File, timeoutMs = 2000): Prom
   const regionNumber = numbered(region?.number);
   const fullNumber = numbered(full?.number);
   if (!regionNumber || !region?.number) {
-    if (pdf?.timedOut) return undefined;
-    return filename ? { source: "filename", identity: filename } : null;
+    if (pdf?.timedOut) return UNREAD;
+    return { proof: filename ? { source: "filename", identity: filename } : null, complete };
   }
   // The block reader decides its scope and index itself: a level it left out (its label outside the block) stays out.
   const corroborated = !fromBlock && regionNumber === fullNumber ? full : null;
   const titleIndex = region.revision ?? corroborated?.revision;
   const filenameIndex = regionNumber === numbered(filename?.number) ? filename?.revision : null;
-  return { source: "title_block", identity: {
+  return { complete, proof: { source: "title_block", identity: {
     number: region.number,
     building: region.building ?? corroborated?.building ?? null,
     level: region.level ?? corroborated?.level ?? null,
     discipline: region.discipline ?? corroborated?.discipline ?? null,
     revision: titleIndex ?? filenameIndex ?? null,
-  }, ...(!titleIndex && filenameIndex && { indexSource: "filename" }) };
+  }, ...(!titleIndex && filenameIndex && { indexSource: "filename" }) } };
 }
 
-async function readOlderPlanIdentity(supabase: SupabaseClient<Database>, doc: AffaireIntakeDocumentRow) {
-  if (!doc.storage_path) return undefined;
+async function readOlderPlanIdentity(supabase: SupabaseClient<Database>, doc: AffaireIntakeDocumentRow): Promise<PlanIdentityRead> {
+  if (!doc.storage_path) return UNREAD;
   try {
     const { data } = await supabase.storage.from(AFFAIRE_INTAKE_BUCKET).download(doc.storage_path, {}, { signal: AbortSignal.timeout(1_000) });
-    return data ? await readIntakePlanIdentity(new File([data], doc.file_name, { type: "application/pdf" }), 1_000) : undefined;
-  } catch { return undefined; }
+    return data ? await readPlanIdentity(new File([data], doc.file_name, { type: "application/pdf" }), 1_000) : UNREAD;
+  } catch { return UNREAD; }
+}
+
+/**
+ * Indexes read from the title block of older sheets, by stored file. Each read of the dossier recovered them within a
+ * second: a read slowed past it came back without the index notice, and the comparison open on it closed (PLAN-INDICE).
+ * A deposit's stored file is never rewritten (a new deposit has its own path), so the index its title block gave holds
+ * for the process. Only an index the title block itself gave, from a reading that went to its end, is kept: a reading
+ * cut short, a sheet without an index and an index taken from the file name are read again.
+ */
+const titleBlockIndexes = new Map<string, IntakePlanRevisionProof>();
+const MAX_TITLE_BLOCK_INDEXES = 1_000;
+
+async function readOlderPlanIdentityOnce(supabase: SupabaseClient<Database>, doc: AffaireIntakeDocumentRow) {
+  const key = `${doc.id}:${doc.storage_path}:${doc.size_bytes}`;
+  const known = titleBlockIndexes.get(key);
+  if (known) return known;
+  const { proof, complete } = await readOlderPlanIdentity(supabase, doc);
+  if (complete && proof?.source === "title_block" && proof.identity.revision && !proof.indexSource) {
+    if (!titleBlockIndexes.has(key) && titleBlockIndexes.size >= MAX_TITLE_BLOCK_INDEXES) {
+      titleBlockIndexes.delete(titleBlockIndexes.keys().next().value!);
+    }
+    titleBlockIndexes.set(key, proof);
+  }
+  return proof;
 }
 
 /** Recover older local sheets in the read, without changing analysis or brief input versions. */
@@ -88,7 +122,7 @@ export async function withLegacyIntakePlanIdentities(supabase: SupabaseClient<Da
   const proofs = new Map<string, IntakePlanRevisionProof>();
   for (let index = 0; index < candidates.length; index += HISTORY_READ_CONCURRENCY) {
     await Promise.all(candidates.slice(index, index + HISTORY_READ_CONCURRENCY).map(async ({ doc }) => {
-      const planRevisionProof = await readOlderPlanIdentity(supabase, doc);
+      const planRevisionProof = await readOlderPlanIdentityOnce(supabase, doc);
       if (planRevisionProof !== undefined) proofs.set(doc.id, planRevisionProof);
     }));
   }
