@@ -32,6 +32,7 @@ const LOCAL_BUSINESS_JOURNEYS = [
   "e2e/army/local/chatgpt-local-decisions.e2e.ts",
   "e2e/army/local/chatgpt-local-assistant.e2e.ts",
   "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
+  "e2e/army/local/chatgpt-local-intake-launch.e2e.ts",
   "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
   "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
   "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",

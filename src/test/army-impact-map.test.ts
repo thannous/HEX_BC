@@ -159,6 +159,7 @@ const CHATGPT_DECISIONS = "e2e/army/local/chatgpt-local-decisions.e2e.ts";
 const CHATGPT_ASSISTANT = "e2e/army/local/chatgpt-local-assistant.e2e.ts";
 const CHATGPT_INTAKE = [
   "e2e/army/local/chatgpt-local-intake-confirmation.e2e.ts",
+  "e2e/army/local/chatgpt-local-intake-launch.e2e.ts",
   "e2e/army/local/chatgpt-local-intake-documents.e2e.ts",
   "e2e/army/local/chatgpt-local-intake-recovery.e2e.ts",
   "e2e/army/local/chatgpt-local-intake-transcription.e2e.ts",
@@ -368,6 +369,17 @@ describe("TesterArmy critical impact map", () => {
       .toEqual([map.suite.setup, "e2e/army/critical/dpgf-import.e2e.ts"].sort());
     expect(select(["e2e/army/critical/auth-rejection.e2e.ts"]).files)
       .toEqual([map.suite.setup, map.suite.anchor, "e2e/army/critical/auth-rejection.e2e.ts"].sort());
+  });
+
+  // TKW01 opens the takeoff notice from « Toutes les notifications » and marks it read: a change to that page alone
+  // must still run it, never leave both Army checks with nothing to prove.
+  it("runs the takeoff worker journey when only the notifications page changes", () => {
+    for (const file of ["src/app/dashboard/notifications/page.tsx", "src/app/dashboard/notifications/actions.ts"]) {
+      const selection = select([file]);
+      expect(selection.mode, file).toBe("none");
+      expect(selection.fullOnly, file).toMatchObject({ mode: "files" });
+      expect(selection.fullOnly.files, file).toContain("e2e/army/takeoff/worker-lifecycle.e2e.ts");
+    }
   });
 
   it("selects the authenticated legend reading when only its fictional pipe PDF changes", () => {

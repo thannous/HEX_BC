@@ -182,6 +182,10 @@ paquet, le CLI épinglé, son bundle PostgreSQL et les types générés. Après 
 Les compilations à froid simultanées se disputent la mémoire du runner.
 Laisser de la marge pour découper un fichier qui approche du plafond.
 
+Sur une PR, les shards critical et takeoff construisent l’application pendant
+le `db reset` de leur pile : attendre `army-build` les ferait démarrer plus
+tard. `army-build` ne sert qu’aux autres événements.
+
 Changer les durées change aussi les voisins qui se partagent la base. Vérifier
 les réglages globaux, le worker susceptible de prendre une demande de métré et
 les dépôts encore admissibles à la reprise. Avant de fusionner un nouveau

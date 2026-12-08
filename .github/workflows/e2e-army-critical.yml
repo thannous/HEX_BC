@@ -41,9 +41,10 @@ name: TesterArmy Critical
 # nothing. Never with the label army-full; the full campaign of main still runs
 # every journey after the merge.
 #
-# The army-build job builds the production application once, beside army-select.
-# Critical shards on a pull request start after selection and build for their
-# own stack. Other shards reuse the shared build when it is provably theirs
+# The army-build job builds the production application once, beside army-select,
+# outside pull requests. Critical and takeoff shards on a pull request start after
+# selection and build for their own stack during its database reset. Other shards
+# reuse the shared build when it is provably theirs
 # (scripts/tester-army/prebuilt-build.ts) and build it themselves otherwise.
 on:
   workflow_dispatch:
@@ -294,11 +295,13 @@ jobs:
 
   # The production build of this run, made once in parallel with army-select
   # (docs/testing/tester-army-ci.md, "Pile, confidentialité et diagnostic"):
-  # the takeoff shards and the non-PR critical shards download it and serve it
+  # outside pull requests, the takeoff and critical shards download it and serve it
   # only when the runner proves it is their checkout's build for their stack.
-  # When this job fails or builds nothing, those shards build for themselves.
+  # When this job fails, those shards build for themselves. On a pull request it
+  # does not run: each shard builds during its database reset, sooner than waiting.
   army-build:
     name: army-build
+    if: github.event_name != 'pull_request'
     runs-on: ${{ vars.CI_LARGE_RUNNER || 'ubuntu-24.04' }}
     # The checkout, an install, a bare native stack and one production build, with room to spare.
     timeout-minutes: 25
@@ -371,47 +374,21 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The pull request merge commit and its two parents, for the selection below.
-          fetch-depth: 2
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
-      # army-select's selection by impact, without the decision model: a pull
-      # request that reaches no takeoff journey needs no shared build. Any
-      # other event, the label army-full, a checkout that is not the merge commit
-      # and a selector error build.
-      - name: Decide whether this run needs the production build
-        id: need
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          ARMY_FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'army-full') }}
-        run: |
-          set -euo pipefail
-          outputs="$RUNNER_TEMP/army-build-selection"
-          if [[ "$EVENT_NAME" == "pull_request" && "$ARMY_FULL_LABEL" != "true" && "$(git rev-parse --verify --quiet 'HEAD^2' || true)" == "$PR_HEAD_SHA" ]] \
-            && GITHUB_OUTPUT="$outputs" GITHUB_STEP_SUMMARY=/dev/null node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tester-army/select-journeys.ts \
-              --event pull_request --report "$RUNNER_TEMP/army-build-selection.json" --base "$(git rev-parse 'HEAD^1')" --head "$(git rev-parse HEAD)" > /dev/null \
-            && grep -qx 'full_only_mode=none' "$outputs"; then
-            echo "build=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=TesterArmy build::Aucun parcours du métré concerné : pas de build partagé."
-          else
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: Restore node_modules cache
         id: node_modules_cache
-        if: steps.need.outputs.build == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules
           key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', '.npmrc', 'package-lock.json', 'tools/**') }}
       - name: Install dependencies
-        if: steps.need.outputs.build == 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
+        if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
       - name: Restore Supabase native stack cache
-        if: steps.need.outputs.build == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.supabase/cache/stack
@@ -419,7 +396,6 @@ jobs:
       # Next's Turbopack cache of the Army build (outside
       # the build fingerprint of build-local.mjs): the latest one main saved.
       - name: Restore the Army Next build cache
-        if: steps.need.outputs.build == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/tester-army/next/cache/turbopack
@@ -428,7 +404,6 @@ jobs:
             army-next-turbopack-${{ runner.os }}-${{ hashFiles('package-lock.json', 'next.config.ts') }}-
       - name: Build the production application once for this run
         id: build
-        if: steps.need.outputs.build == 'true'
         # Well under the job's limit: a hung build fails here and the warning below still runs.
         timeout-minutes: 15
         run: node --import tsx scripts/tester-army/army-build.ts --out "$RUNNER_TEMP/army-prebuilt"
@@ -783,9 +758,9 @@ jobs:
           directory="$RUNNER_TEMP/army-browser-install"
           mkdir -p "$directory"
           nohup bash -c 'npx @e2e-dev/web install chromium > "$1/install.log" 2>&1; echo $? > "$1/exit-code.tmp"; mv "$1/exit-code.tmp" "$1/exit-code"' install "$directory" > /dev/null 2>&1 &
-      # The production build of this run, from army-build: the runner serves it only
-      # when it is the build of this checkout for this job's stack (origin, anon
-      # key, sources, runtime and output digests; scripts/tester-army/prebuilt-build.ts)
+      # The production build of this run, from army-build (none on a pull request): the
+      # runner serves it only when it is the build of this checkout for this job's stack
+      # (origin, anon key, sources, runtime and output digests; scripts/tester-army/prebuilt-build.ts)
       # and builds as before otherwise, saying why. A missing artifact is no error.
       - name: Download the production build of this run
         id: prebuilt
@@ -814,7 +789,8 @@ jobs:
           ARMY_FILES: ${{ matrix.files }}
           ARMY_SHARD: ${{ matrix.shard }}/${{ matrix.total }}
           ARMY_BROWSER_INSTALL_DIR: ${{ runner.temp }}/army-browser-install
-          ARMY_PREBUILT_BUILD_DIR: ${{ runner.temp }}/army-prebuilt
+          # Empty on a pull request: army-build does not run, the shard builds during its database reset.
+          ARMY_PREBUILT_BUILD_DIR: ${{ github.event_name != 'pull_request' && format('{0}/army-prebuilt', runner.temp) || '' }}
         run: node --import tsx scripts/run-tester-army-ci.ts full --shard "$ARMY_SHARD" ${ARMY_FILES:+--files "$ARMY_FILES"}
       - name: Retain sanitized business evidence
         if: always() && steps.journeys.outputs.evidence != ''
