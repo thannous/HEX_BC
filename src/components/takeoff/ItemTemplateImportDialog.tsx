@@ -23,7 +23,10 @@ import {
   ITEM_TEMPLATE_FILE_ACCEPT, ITEM_TEMPLATE_SHEET_COLUMNS, ITEM_TEMPLATE_SHEET_ROWS, itemTemplateSheetIncomplete, readItemTemplateFile,
   type ItemTemplateFileContent, type ItemTemplateSheet,
 } from "@/lib/takeoff/item-template-file-read";
-import { readItemTemplateDefinition, readItemTemplateRows, type ItemTemplateImportNote } from "@/lib/takeoff/item-template-import";
+import {
+  ITEM_TEMPLATE_DEFAULT_FAMILY_TITLE, itemTemplateNothingToTake, readItemTemplateDefinition, readItemTemplateRows,
+  type ItemTemplateImportNote,
+} from "@/lib/takeoff/item-template-import";
 import { mergeItemTemplateImport, type ItemTemplateImportMode, type ItemTemplateMergeOptions } from "@/lib/takeoff/item-template-merge";
 import { fillPlaceholders, say } from "@/lib/takeoff/item-template-messages";
 
@@ -129,7 +132,8 @@ function ColumnMapping({ columns, examples, onAssign, disabled }: {
 /**
  * « Importer un fichier » (.xlsx, .csv, or the JSON a template exports): read in the browser, its columns recognised and
  * corrected by the member, then merged into the editor all or none. Nothing is sent: the member reviews the editor and
- * saves it as before. A member without a file downloads a fictional example workbook, built on the click.
+ * saves it as before. A member without a file downloads the file to fill (an empty « Gabarit » sheet, a fictional
+ * « Exemple », a « Mode d’emploi »), built on the click.
  */
 export function ItemTemplateImportDialog({ definition, merge, onImport, disabled = false }: {
   definition: ItemTemplateDefinition;
@@ -191,7 +195,8 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
     const effective = read.errors.length || incomplete ? "add" : mode;
     const merged = read.families.length ? mergeItemTemplateImport(definition, read.families,
       { ...merge, mode: effective, rowErrors: read.errors.length, incompleteRead: incomplete, translate: uiText })
-      : { refusal: say(uiText, read.errors.length ? "nothingReadable" : "nothingToTake") };
+      : { refusal: loaded.content.kind === "sheets" ? itemTemplateNothingToTake(read, sheet, headerIndex, uiText)
+        : say(uiText, read.errors.length ? "nothingReadable" : "nothingToTake") };
     return { read, merged, mode: effective, incomplete };
   }, [loaded, sheet, columns, headerIndex, definition, merge, mode, uiText]);
 
@@ -294,21 +299,21 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
             {refusal && <p role="alert" className="text-sm text-danger">{refusal}</p>}
           </PickerField>
           {/* Outside the picker's field, whose label names its trigger alone. Built on the click, by the export itself: the
-              example always has the columns the import reads, and its code stays out of this page. */}
+              file to fill always has the columns the import reads, and its code stays out of this page. */}
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-            <span>Pas encore de fichier ? Partez d’un classeur fictif, avec son mode d’emploi.</span>
+            <span>Pas encore de fichier ? Téléchargez le fichier à remplir : collez-y votre liste, puis importez-le.</span>
             <Button type="button" variant="outline" size="sm" className="pointer-coarse:h-11" leftIcon={<FileDown aria-hidden="true" />}
-              pendingAnnouncement={uiText("Préparation de l’exemple…")}
+              pendingAnnouncement={uiText("Préparation du fichier à remplir…")}
               onClick={async () => {
                 setExampleError("");
                 try {
-                  const { downloadItemTemplateExample } = await import("@/lib/takeoff/item-template-example");
-                  await downloadItemTemplateExample();
+                  const { downloadItemTemplateSkeleton } = await import("@/lib/takeoff/item-template-example");
+                  await downloadItemTemplateSkeleton();
                 } catch {
-                  setExampleError(uiText("L’exemple n’a pas pu être préparé. Réessayez."));
+                  setExampleError(uiText("Le fichier à remplir n’a pas pu être préparé. Réessayez."));
                 }
               }}>
-              Télécharger un exemple (.xlsx)
+              Télécharger le fichier à remplir (.xlsx)
             </Button>
           </p>
           {exampleError && <p role="alert" className="text-sm text-danger">{exampleError}</p>}
@@ -398,6 +403,8 @@ export function ItemTemplateImportDialog({ definition, merge, onImport, disabled
               value={result.read.errors.length > 1 ? "{count} lignes en erreur non reprises." : "{count} ligne en erreur non reprise."} />}
             {result.read.collapsed.length > 0 && <UiText before=" " values={{ count: result.read.collapsed.length }}
               value={result.read.collapsed.length > 1 ? "{count} doublons regroupés." : "{count} doublon regroupé."} />}
+            {(result.read.unfiled ?? 0) > 0 && <UiText before=" " values={{ count: result.read.unfiled!, family: ITEM_TEMPLATE_DEFAULT_FAMILY_TITLE }}
+              value={result.read.unfiled! > 1 ? "{count} postes sans famille rangés dans « {family} »." : "{count} poste sans famille rangé dans « {family} »."} />}
           </p>
           <NoteList id={`${ids}-errors`} title={uiText("Lignes non reprises")} notes={result.read.errors} />
           <NoteList id={`${ids}-collapsed`} title={uiText("Doublons regroupés")} notes={result.read.collapsed} />

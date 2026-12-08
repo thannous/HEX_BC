@@ -1,16 +1,19 @@
 /**
- * The example a member downloads from the import dialog: a fictional template written by the export itself (so that it
- * always matches what the import reads), full lines next to minimal ones, then a « Mode d’emploi » sheet that says what
- * each column holds. Loaded on click only: neither the dialog nor the pages that hold it carry it.
+ * The file to fill a member downloads from the import dialog: a « Gabarit » sheet holding the import's headings only,
+ * where the member pastes a list, then « Exemple », the same headings over fictional lines (full lines next to minimal
+ * ones), and « Mode d’emploi », how to fill it and what each column holds. Written by the export itself, so that it
+ * always matches what the import reads. Loaded on click only: neither the dialog nor the pages that hold it carry it.
  */
 import { downloadBlob } from "@/lib/browser-download";
 
 import type { ItemTemplateDefinition } from "./item-template";
-import { ITEM_TEMPLATE_EXPORT_HEADERS, itemTemplateWorkbook } from "./item-template-file";
-import { ITEM_TEMPLATE_SHEET_NAME } from "./item-template-file-read";
+import { ITEM_TEMPLATE_EXPORT_HEADERS, itemTemplateSheetRows, itemTemplateSheetsWorkbook } from "./item-template-file";
+import {
+  ITEM_TEMPLATE_EXAMPLE_SHEET_NAME, ITEM_TEMPLATE_GUIDE_SHEET_NAME, ITEM_TEMPLATE_SHEET_NAME,
+} from "./item-template-file-read";
+import { ITEM_TEMPLATE_DEFAULT_FAMILY_TITLE } from "./item-template-import";
 
-export const ITEM_TEMPLATE_EXAMPLE_FILE_NAME = "Exemple_import_gabarit_MergeOne.xlsx";
-export const ITEM_TEMPLATE_EXAMPLE_GUIDE_SHEET = "Mode d’emploi";
+export const ITEM_TEMPLATE_SKELETON_FILE_NAME = "Gabarit_a_remplir_MergeOne.xlsx";
 
 // Fictional lines only: no client, project, price or quantity.
 export const ITEM_TEMPLATE_EXAMPLE: ItemTemplateDefinition = { contract: 1, title: "Exemple de gabarit (fictif)", families: [
@@ -45,8 +48,8 @@ type Heading = (typeof ITEM_TEMPLATE_EXPORT_HEADERS)[number];
 
 /** Each column of the « Gabarit » sheet: whether a row needs it, and what it holds. */
 const GUIDE: Record<Heading, readonly [required: string, role: string]> = {
-  "Famille": ["Oui, sauf sans colonne Famille",
-    "Le titre de la famille du poste. Sans colonne Famille, une ligne de rubrique (une désignation sans unité) ouvre une famille, et les lignes avec une unité sous elle sont ses postes."],
+  "Famille": ["Non",
+    `Le titre de la famille du poste. Écrite une fois en tête d’un bloc, elle vaut pour les lignes en dessous ; les lignes avant toute famille vont dans « ${ITEM_TEMPLATE_DEFAULT_FAMILY_TITLE} ». Sans colonne Famille, une ligne de rubrique (une désignation sans unité) ouvre une famille, et les lignes avec une unité sous elle sont ses postes.`],
   "ID famille": ["Non", "L’identifiant de la famille, créé s’il est vide."],
   "ID poste": ["Non",
     "L’identifiant du poste, créé s’il est vide. Gardez-le pour mettre à jour un gabarit au lieu d’en dupliquer les postes."],
@@ -64,23 +67,50 @@ const GUIDE: Record<Heading, readonly [required: string, role: string]> = {
     "Les autres noms du poste, séparés par « ; ». Écrivez \\; pour un point-virgule à l’intérieur d’un synonyme."],
 };
 
-/** The « Mode d’emploi » sheet: a table Colonne / Obligatoire ? / Rôle in the export's column order, then the rules. */
-export function itemTemplateExampleGuideRows(): string[][] {
+/** The « Comment faire » block that opens the « Mode d’emploi » sheet: three steps, then which sheets are read. */
+export function itemTemplateSkeletonSteps(): string[][] {
   return [
-    ["Colonne", "Obligatoire ?", "Rôle"],
-    ...ITEM_TEMPLATE_EXPORT_HEADERS.map((heading) => [heading, ...GUIDE[heading]]),
-    [],
-    [`MergeOne lit la feuille « ${ITEM_TEMPLATE_SHEET_NAME} » : remplacez-y les postes de l’exemple par les vôtres. Cette feuille n’est pas importée.`],
-    ["Les colonnes de quantité et de prix sont ignorées : un gabarit ne porte ni quantité ni prix."],
-    ["Les postes de l’exemple sont fictifs."],
+    ["Comment faire"],
+    [`1. Collez votre liste dans l’onglet « ${ITEM_TEMPLATE_SHEET_NAME} » : la désignation suffit.`],
+    ["2. Complétez ce qui aide le métré à reconnaître chaque poste sur le plan : famille, unité, réseau, matériau, DN, synonymes."],
+    ["3. Importez le fichier dans MergeOne, relisez, enregistrez."],
+    [`Seul l’onglet « ${ITEM_TEMPLATE_SHEET_NAME} » est importé : les onglets « ${ITEM_TEMPLATE_EXAMPLE_SHEET_NAME} » et « ${ITEM_TEMPLATE_GUIDE_SHEET_NAME} » ne le sont jamais.`],
   ];
 }
 
-/** The example workbook: « Gabarit » first (what the import selects), then « Mode d’emploi ». */
-export function itemTemplateExampleWorkbook() {
-  return itemTemplateWorkbook(ITEM_TEMPLATE_EXAMPLE, [{ name: ITEM_TEMPLATE_EXAMPLE_GUIDE_SHEET, rows: itemTemplateExampleGuideRows(), maxWidth: 100 }]);
+/** The table of the « Mode d’emploi » sheet: Colonne / Obligatoire ? / Rôle, in the export's column order. */
+export function itemTemplateGuideTable(): string[][] {
+  return [
+    ["Colonne", "Obligatoire ?", "Rôle"],
+    ...ITEM_TEMPLATE_EXPORT_HEADERS.map((heading) => [heading, ...GUIDE[heading]]),
+  ];
 }
 
-export async function downloadItemTemplateExample() {
-  downloadBlob(await itemTemplateExampleWorkbook(), ITEM_TEMPLATE_EXAMPLE_FILE_NAME);
+/** The « Mode d’emploi » sheet: « Comment faire », the table of the columns, then the rules. */
+export function itemTemplateExampleGuideRows(): string[][] {
+  return [
+    ...itemTemplateSkeletonSteps(),
+    [],
+    ...itemTemplateGuideTable(),
+    [],
+    ["Les colonnes de quantité et de prix sont ignorées : un gabarit ne porte ni quantité ni prix."],
+    [`Les postes de l’onglet « ${ITEM_TEMPLATE_EXAMPLE_SHEET_NAME} » sont fictifs.`],
+  ];
+}
+
+/**
+ * The file to fill: « Gabarit » first (what the import selects), its headings alone and its columns as wide as the
+ * example's lines; then « Exemple » and « Mode d’emploi », never imported.
+ */
+export function itemTemplateSkeletonWorkbook() {
+  const example = itemTemplateSheetRows(ITEM_TEMPLATE_EXAMPLE);
+  return itemTemplateSheetsWorkbook([
+    { name: ITEM_TEMPLATE_SHEET_NAME, rows: [[...ITEM_TEMPLATE_EXPORT_HEADERS]], widthRows: example },
+    { name: ITEM_TEMPLATE_EXAMPLE_SHEET_NAME, rows: example },
+    { name: ITEM_TEMPLATE_GUIDE_SHEET_NAME, rows: itemTemplateExampleGuideRows(), widthRows: itemTemplateGuideTable(), maxWidth: 100 },
+  ]);
+}
+
+export async function downloadItemTemplateSkeleton() {
+  downloadBlob(await itemTemplateSkeletonWorkbook(), ITEM_TEMPLATE_SKELETON_FILE_NAME);
 }

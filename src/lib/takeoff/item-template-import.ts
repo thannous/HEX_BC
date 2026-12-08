@@ -3,16 +3,21 @@
  * writes: the member reviews the editor and saves it through the existing save path, which validates it again.
  *
  * A spreadsheet comes in one of two shapes. With a « Famille » column (the export's shape), each row is a line of the
- * family it names. Without one (a quote-like list), a row with a designation and no unit opens a family, and the rows
- * with a unit are its lines. Every row in error is listed with its spreadsheet row number, never dropped silently.
+ * family it names, or of the family named above it when its cell is empty (a family written once per block). Without
+ * one (a quote-like list), a row with a designation and no unit opens a family, and the rows with a unit are its lines.
+ * In both, the lines read before any family go to « Postes », and the reading counts them. Every row in error is listed
+ * with its spreadsheet row number, never dropped silently.
  */
 import { ITEM_TEMPLATE_REFERENCE_MAX, itemTemplateDefinitionSchema, type ItemTemplateLine } from "./item-template";
 import { cellText, type ItemTemplateColumn, type ItemTemplateColumnRole } from "./item-template-columns";
+import { isItemTemplateSheet } from "./item-template-file-read";
 import { frenchText, say, word, type ItemTemplateWord, type Translate } from "./item-template-messages";
 
 const IDENTIFIER = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const QUALIFIER_ROLES = { network: "network", material: "material", diameter: "diameter", convention: "convention", scope: "scope" } as const;
 type Qualifiers = ItemTemplateLine["qualifiers"];
+/** The family of the lines a file gives before naming any. */
+export const ITEM_TEMPLATE_DEFAULT_FAMILY_TITLE = "Postes";
 
 /** A line read from a file: its identifier only when the file gave one; `row` its spreadsheet row (null for JSON). */
 export type ImportedItemTemplateLine = Omit<ItemTemplateLine, "id"> & { id?: string; row: number | null };
@@ -32,6 +37,8 @@ export type ItemTemplateImportReading = {
   collapsed: ItemTemplateImportNote[];
   /** The definition's title, for a JSON definition. */
   title?: string;
+  /** Lines of a sheet read before any family, put in « Postes » (ITEM_TEMPLATE_DEFAULT_FAMILY_TITLE). */
+  unfiled?: number;
 };
 
 export const normalizedTemplateText = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "")
@@ -139,7 +146,7 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
   headerIndex: number, rowNumber: (index: number) => number = (index) => index + 1, t: Translate = frenchText): ItemTemplateImportReading {
   const mapped = columns.filter((column): column is ItemTemplateColumn & { role: ItemTemplateColumnRole } => column.role !== null);
   const shape = mapped.some((column) => column.role === "family") ? "families" : "headings";
-  const reading: ItemTemplateImportReading = { shape, families: [], errors: [], collapsed: [] };
+  const reading: ItemTemplateImportReading = { shape, families: [], errors: [], collapsed: [], unfiled: 0 };
   if (!mapped.some((column) => column.role === "label")) {
     reading.errors.push({ row: rowNumber(headerIndex), message: say(t, "noLabelColumn") });
     return reading;
@@ -149,6 +156,8 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
   const families = new Map<string, Family>();
   const lineIds = new Map<string, { row: number; key: string; definition: string; family: string }>();
   let current: Family | null = null;
+  // Whether `current` is « Postes » for want of a family named above: its lines are counted.
+  let unfiled = false;
   const familyFor = (title: string, id: string | undefined, row: number) => {
     const key = id ? `id:${id}` : `title:${normalizedTemplateText(title)}`;
     const byTitle = id ? undefined : [...families.values()].find((family) => normalizedTemplateText(family.title) === normalizedTemplateText(title));
@@ -174,6 +183,7 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
     if (shape === "headings" && values.label && !values.unit && !values.lineId && !values.reference) {
       // A heading row opens the family of the rows under it: a designation alone, without unit, identifier or reference.
       current = familyFor(values.label.slice(0, 120), values.familyId, row);
+      unfiled = false;
       if (problems.length) {
         current.invalid = row;
         reading.errors.push({ row, message: problems.join(" ; ") });
@@ -190,6 +200,7 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
       current = problems.length && (title.length > 120 || (values.familyId && !IDENTIFIER.test(values.familyId)))
         ? { key: `invalid:${row}`, row, title, lines: [], seen: new Map(), ids: new Map(), invalid: row }
         : familyFor(title, values.familyId, row);
+      unfiled = false;
     }
     if (!values.label) {
       reading.errors.push({ row, message: say(t, "missingLabel") });
@@ -199,10 +210,10 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
       reading.errors.push({ row, message: problems.join(" ; ") });
       continue;
     }
-    if (shape === "headings" && !current) current = familyFor("Postes", undefined, row);
+    // A line before any family: « Postes », counted so that the dialog says it.
     if (!current) {
-      reading.errors.push({ row, message: say(t, "missingFamily") });
-      continue;
+      current = familyFor(ITEM_TEMPLATE_DEFAULT_FAMILY_TITLE, undefined, row);
+      unfiled = true;
     }
     if (current.invalid && current.row !== row) {
       reading.errors.push({ row, message: say(t, "familyInError", { row: current.invalid }) });
@@ -245,10 +256,23 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
     }
     if (!earlier) current.seen.set(key, { row, line });
     current.lines.push(line);
+    if (unfiled) reading.unfiled! += 1;
   }
   reading.families = [...families.values()].filter((family) => family.lines.length > 0)
     .map(({ id, title, lines }) => ({ ...(id ? { id } : {}), title, lines }));
   return reading;
+}
+
+/**
+ * Why a sheet gives nothing to take: its rows in error, an unfilled « Gabarit » sheet (nothing under its headings), or
+ * no line at all.
+ */
+export function itemTemplateNothingToTake(reading: Pick<ItemTemplateImportReading, "errors">,
+  sheet: { name: string; matrix: readonly (readonly unknown[])[] } | null, headerIndex: number, t: Translate = frenchText) {
+  const blank = sheet && isItemTemplateSheet(sheet.name)
+    && !sheet.matrix.slice(headerIndex + 1).some((cells) => cells.some((cell) => cellText(cell)));
+  if (blank) return say(t, "emptyTemplateSheet", { sheet: sheet.name });
+  return say(t, reading.errors.length ? "nothingReadable" : "nothingToTake");
 }
 
 /** Where a JSON issue's path points, in the member's words: « Famille 2, poste 3 ». */
