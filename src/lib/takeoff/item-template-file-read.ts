@@ -21,6 +21,11 @@ export const ITEM_TEMPLATE_SHEET_COLUMNS = 60;
 const PARSED_ROWS = ITEM_TEMPLATE_SHEET_ROWS + 1;
 /** Sheets of a workbook offered: the first ones, the others named as left out. */
 export const ITEM_TEMPLATE_SHEETS = 20;
+/**
+ * The sheet the Excel export writes its lines in: a workbook that holds one, not empty, is read from it first (the example adds a
+ * « Mode d’emploi » sheet after it), whatever the other sheets' headings.
+ */
+export const ITEM_TEMPLATE_SHEET_NAME = "Gabarit";
 /** Rows of each sheet read to choose the one a template most likely holds. */
 const SELECTION_ROWS = 30;
 
@@ -253,6 +258,8 @@ export async function readItemTemplateFile(file: Pick<File, "name" | "size" | "a
   if (!previews.some((matrix) => matrix.some((row) => row.some((cell) => cell.trim())))) {
     return { refusal: say(t, "noRows") };
   }
-  const selected = Math.max(0, selectDpgfSheetIndex(names, previews));
+  const named = names.findIndex((name, index) => name.trim().toLocaleLowerCase("fr") === ITEM_TEMPLATE_SHEET_NAME.toLocaleLowerCase("fr")
+    && previews[index]!.some((row) => row.some((cell) => cell.trim())));
+  const selected = named >= 0 ? named : Math.max(0, selectDpgfSheetIndex(names, previews));
   return { kind: "sheets", names, omitted, selected, sheet: read(selected), read };
 }

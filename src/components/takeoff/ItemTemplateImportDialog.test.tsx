@@ -10,6 +10,8 @@ import { PersonalItemTemplateEditor } from "./PersonalItemTemplateEditor";
 // out without a word, a column of prices taken into the template, a saved template before the member's click, a
 // re-imported line that loses its identity.
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const { downloadBlobMock } = vi.hoisted(() => ({ downloadBlobMock: vi.fn() }));
+vi.mock("@/lib/browser-download", () => ({ downloadBlob: downloadBlobMock }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/dashboard/takeoff/gabarits" }));
 vi.mock("@/app/dashboard/takeoff/gabarits/actions", () => ({
   savePersonalTemplateAction: vi.fn(), deletePersonalTemplateAction: vi.fn(),
@@ -181,6 +183,32 @@ describe("importing a file into the member's own template", () => {
     expect(within(reopened).getByText("Aucun fichier choisi")).toBeVisible();
     expect(within(reopened).queryByTestId("item-template-import-reading")).toBeNull();
     expect(within(reopened).getByRole("button", { name: "Reprendre les postes" })).toBeDisabled();
+  });
+
+  it("offers an example workbook to download, which the dialog then reads whole from its « Gabarit » sheet", async () => {
+    render(<PersonalItemTemplateEditor tenantId={TENANT} userId={USER} target={{ id: OWN, revision: 3 }} initialDefinition={initial} />);
+    fireEvent.click(screen.getByRole("button", { name: "Importer un fichier" }));
+    const dialog = await screen.findByRole("dialog", { name: "Importer un fichier" });
+    const example = within(dialog).getByRole("button", { name: "Télécharger un exemple (.xlsx)" });
+    expect(example).toBeVisible();
+    fireEvent.click(example);
+    await waitFor(() => expect(downloadBlobMock).toHaveBeenCalledTimes(1));
+    const [blob, name] = downloadBlobMock.mock.calls[0]! as [Blob, string];
+    expect(name).toBe("Exemple_import_gabarit_MergeOne.xlsx");
+
+    const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(blob);
+    });
+    const file = new File([bytes], name);
+    Object.defineProperty(file, "arrayBuffer", { value: async () => bytes.slice(0) });
+    fireEvent.change(pickerOf(dialog), { target: { files: [file] } });
+    expect(await within(dialog).findByTestId("item-template-import-reading")).toHaveTextContent(/^9 postes lus dans 3 familles\.$/);
+    expect(within(dialog).getByRole("combobox", { name: "Feuille" })).toHaveDisplayValue("Gabarit");
+    expect(within(dialog).getByRole("button", { name: "Reprendre 9 postes" })).toBeEnabled();
+    expect(savePersonalTemplateAction).not.toHaveBeenCalled();
   });
 
   it("refuses a file it cannot read, and offers nothing to take", async () => {
