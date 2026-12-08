@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 
-import { buildPageRoomSummary } from "./room-outline-viewer-helpers";
+import {
+  applyRemovedRoomToReading,
+  applyUpdatedRoomToReading,
+  buildPageRoomSummary,
+} from "./room-outline-viewer-helpers";
 
 type VectorReadingPage = TakeoffVectorReadingResponse["pages"][number];
 type VectorItem = VectorReadingPage["items"][number];
@@ -115,5 +119,98 @@ describe("buildPageRoomSummary", () => {
     expect(summary.roomCount).toBe(1);
     expect(summary.totalAreaM2).toBe(90);
     expect(summary.groups[0]?.rooms[0]?.deductionsM).toEqual([[1, 1, 3, 1, 3, 6, 1, 6]]);
+  });
+
+  it("propagates room_outline edit metadata and applies in-memory update/remove patches", () => {
+    const updatedAt = "2026-12-08T10:00:00.123456+00:00";
+    const editable = makeSurfaceItem({
+      takeoff_item_id: "room-1",
+      dxf_label: "Bureau 101",
+      finish_tag: "LVT-1",
+      room_outline: { updated_at: updatedAt, note: "Seuil alu" },
+    });
+    const page = makePage({ items: [editable] });
+
+    const summary = buildPageRoomSummary({
+      page,
+      surfaces: [editable],
+      surfaceLabels: [],
+      savedRoomLabels: new Map(),
+      savedRoomFinishTags: new Map(),
+      newReports: new Map(),
+      canEditSheet: true,
+    });
+    expect(summary.groups[0]?.rooms[0]).toMatchObject({
+      canEdit: true,
+      updatedAt,
+      note: "Seuil alu",
+      hasDeductions: false,
+    });
+
+    const reading = { job_id: "job-1", source_download_url: null, attested_plans: true, pages: [page] } as unknown as TakeoffVectorReadingResponse;
+    const nextUpdatedAt = "2026-12-08T10:05:00.654321+00:00";
+    const afterUpdate = applyUpdatedRoomToReading(reading, {
+      itemId: "room-1",
+      pageId: "page-1",
+      designation: "Bureau 101 rénové",
+      finishTag: null,
+      note: "Accès PMR",
+      areaM2: 18,
+      geometry: { ...editable.geometry, area_m2: 18, polygon_m: [0, 0, 6, 0, 6, 3, 0, 3] },
+      updatedAt: nextUpdatedAt,
+    });
+    expect(afterUpdate?.pages[0]?.items[0]).toMatchObject({
+      dxf_label: "Bureau 101 rénové",
+      room_outline: { updated_at: nextUpdatedAt, note: "Accès PMR" },
+    });
+    expect(afterUpdate?.pages[0]?.items[0]?.finish_tag).toBeUndefined();
+
+    const afterRemove = applyRemovedRoomToReading(afterUpdate, {
+      itemId: "room-1",
+      pageId: "page-1",
+      updatedAt: "2026-12-08T10:10:00.000000+00:00",
+    });
+    expect(afterRemove?.pages[0]?.items).toHaveLength(0);
+  });
+
+  it("excludes soft-removed room outlines from summary, overlap checks, and sheet surfaces even before surfaceLabels refreshes", () => {
+    const active = makeSurfaceItem({
+      takeoff_item_id: "room-active",
+      dxf_label: "Salle réunion",
+      finish_tag: "CAR-2",
+      geometry: {
+        ...makeSurfaceItem().geometry,
+        groups: ["proposal:piece"],
+      },
+      room_outline: { updated_at: "2026-12-08T10:00:00.000000+00:00", note: null },
+    });
+    // Server returns excluded room_outline_proposal without dxf_label/finish_tag/room_outline
+    const excludedAfterReload = makeSurfaceItem({
+      takeoff_item_id: "room-removed",
+      dxf_label: undefined,
+      finish_tag: undefined,
+      geometry: {
+        ...makeSurfaceItem().geometry,
+        groups: ["proposal:piece"],
+      },
+      room_outline: undefined,
+    });
+    const staleLabels = [
+      { id: "room-active", designation: "Salle réunion", is_excluded: false },
+      { id: "room-removed", designation: "Bureau 101 rénové", is_excluded: false },
+    ];
+    const page = makePage({ items: [active, excludedAfterReload] });
+
+    const summary = buildPageRoomSummary({
+      page,
+      surfaces: [active, excludedAfterReload],
+      surfaceLabels: staleLabels,
+      savedRoomLabels: new Map(),
+      savedRoomFinishTags: new Map(),
+      newReports: new Map(),
+      canEditSheet: true,
+    });
+    expect(summary.roomCount).toBe(1);
+    expect(summary.groups[0]?.rooms.map((room) => room.itemId)).toEqual(["room-active"]);
   });
 });

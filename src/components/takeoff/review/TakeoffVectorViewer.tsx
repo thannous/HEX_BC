@@ -3,8 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
 
-import type { PipeTraceReceipt } from "@/lib/takeoff/pipe-trace-contracts";
-import { receiptMatchesPage, resolveValidatedPipePath } from "./validated-pipe-path";
+import { receiptMatchesPage } from "./validated-pipe-path";
 import { PipeTraceHighlight, PipeTracePanel } from "@/components/takeoff/review/PipeTracePanel";
 import { MetreDxfDownload } from "./MetreDxfDownload";
 import { MeasuredPlanTools } from "./MeasuredPlanTools";
@@ -14,13 +13,11 @@ import { SurfaceDeductionPanel, SurfaceDeductionsReport, type MeasuredSurface } 
 import { useSurfaceProposalTools } from "@/components/takeoff/review/useSurfaceProposalTools";
 import { useSurfaceDeductionEditor } from "@/components/takeoff/review/useSurfaceDeductionEditor";
 import { RoomOutlineDraftPath, RoomOutlineHandles } from "@/components/takeoff/review/RoomOutlineLayer";
-import { RoomOutlinePanel } from "@/components/takeoff/review/RoomOutlinePanel";
-import { RoomOutlineSummary, type RoomOutlineReportPayload, type RoomOutlineReportTarget } from "@/components/takeoff/review/RoomOutlineSummary";
-import { useRoomOutlineEditor } from "@/components/takeoff/review/useRoomOutlineEditor";
-import { useRoomOutlineTools } from "@/components/takeoff/review/useRoomOutlineTools";
+import type { RoomOutlineReportPayload, RoomOutlineReportTarget } from "@/components/takeoff/review/RoomOutlineSummary";
+import { RoomOutlineWorkspaceSection, useViewerRoomOutlines, useViewerRoomToolsAndSummary } from "@/components/takeoff/review/RoomOutlineWorkspaceSection";
 import { useRoomAskOnArrival } from "@/components/takeoff/review/useRoomAskOnArrival";
 import { captureLabels, TakeoffScaleCheck, type ScaleCapture } from "@/components/takeoff/review/TakeoffScaleCheck";
-import { usePdfPage, type PdfPageFailure, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
+import { usePdfPage, type PdfPageSource } from "@/components/takeoff/review/usePdfPage";
 import { Badge } from "@/components/ui/badge";
 import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
@@ -33,20 +30,28 @@ import { screenPointToVisible } from "@/lib/takeoff/pdf-page-geometry";
 import { attestedTakeoffPlanHref } from "@/lib/takeoff/review-href";
 import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 import type { SurfaceDeductionReport, SurfacePoint } from "@/lib/takeoff/surface-deduction-contracts";
-import { CLASS_SOURCE_LABELS, isLocalModelPromptVersion, isModelSource, type ClassSource } from "@/lib/takeoff/vectors/classify";
+import { isLocalModelPromptVersion } from "@/lib/takeoff/vectors/classify";
 import { takeoffVectorReadingResponseSchema, type TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 import { activeCalibrationChecks, calibrationZone, saveCalibrationCheckResultSchema,
   type CalibrationCheck, type CalibrationCheckInput } from "@/lib/takeoff/vectors/calibration-check";
 import { pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
-import { COUNT_FORMAT } from "@/lib/format/fr";
+import { buildEditableRoomFromVectorItem, isExcludedVectorSurface } from "./room-outline-viewer-helpers";
 import {
-  appendSavedRoomToReading,
-  buildExistingRoomSurfaces,
-  buildPageRoomSummary,
-  buildRoomSheetSurfaces,
-  buildShownRoomSheet,
-} from "./room-outline-viewer-helpers";
+  networkLabel,
+  networkSources,
+  PALETTE,
+  percent,
+  planMessage,
+  plural,
+  readJson,
+  SCALE_LABELS,
+  SURFACE_COLOR,
+  SURFACES,
+  toggleOf,
+  useConfirmedPath,
+  type VectorItem,
+} from "./vector-viewer-helpers";
 import styles from "../AtelierTypography.module.css";
 import { ATELIER_PANEL_NAMES, type AtelierPanelName, type AtelierPanels } from "../atelier/atelier-layout";
 import { useTakeoffToolView } from "../takeoff-tool-view";
@@ -84,13 +89,6 @@ export type { RoomOutlineReportPayload, RoomOutlineReportTarget };
 // again shows the area left on it, a page never seen opens fitted, and
 // « Ajuster » fits the page shown again.
 
-const PALETTE = ["var(--color-chart-1)", "var(--color-chart-2)", "var(--color-chart-3)", "var(--color-chart-4)", "var(--color-chart-5)"];
-const SCALE_LABELS: Record<string, string> = { verified: "vérifiée par une cote", format: "format conforme", calibrated: "calibrée", unverified: "non vérifiée", zoned: "par zone" };
-const SURFACES = "Surfaces";
-const SURFACE_COLOR = "var(--color-info)";
-
-type VectorPage = TakeoffVectorReadingResponse["pages"][number];
-type VectorItem = VectorPage["items"][number];
 /**
  * The metering workshop around the viewer: it lays the plan on the canvas of a Workspace frame, under the workshop's
  * own top row (`top`: the sheets of the post, `topEnd`: the affaire and its actions), with its notes (`notice`), the
@@ -129,67 +127,6 @@ type FrameSize = { width: number; height: number };
 
 const EMPTY_FRAME: FrameSize = { width: 0, height: 0 };
 const EMPTY_AREA: WorkspaceArea = { x: 0, y: 0, width: 0, height: 0 };
-
-const percent = (value: number) => `${Math.round(value * 100)} %`;
-const plural = (count: number, word: string) => `${COUNT_FORMAT.format(count)} ${word}${count > 1 ? "s" : ""}`;
-
-/**
- * How each network's class was read, from the groups its items measure: sources in order, a model's (Decisions, the
- * local plan's) at its lowest confidence.
- */
-function networkSources(page: VectorPage | null) {
-  const groups = new Map((page?.reading.groups ?? []).map((group) => [group.id, group]));
-  const found = new Map<string, { sources: Set<ClassSource>; lowest: Map<ClassSource, number> }>();
-  for (const item of page?.items ?? []) {
-    if (item.geometry.kind !== "network") continue;
-    const entry = found.get(networkLabel(item)) ?? { sources: new Set<ClassSource>(), lowest: new Map<ClassSource, number>() };
-    found.set(networkLabel(item), entry);
-    for (const id of item.geometry.groups) {
-      const group = groups.get(id);
-      // A shared legend colour decided per run by the labels has no class of its own.
-      const source = (group?.source ?? (group && group.candidates.length > 0 ? "label" : null)) as ClassSource | null;
-      if (!source || !(source in CLASS_SOURCE_LABELS)) continue;
-      entry.sources.add(source);
-      if (isModelSource(source) && group?.confidence != null) entry.lowest.set(source, Math.min(entry.lowest.get(source) ?? 1, group.confidence));
-    }
-  }
-  // In one order (keywords, legend, labels, document, user, Decisions, ChatGPT local), whatever the order of the item's groups.
-  const order = Object.keys(CLASS_SOURCE_LABELS) as ClassSource[];
-  return new Map([...found].map(([name, { sources, lowest }]) => [name, order.filter((source) => sources.has(source))
-    .map((source) => (lowest.has(source) ? `${CLASS_SOURCE_LABELS[source]} ${percent(lowest.get(source) as number)}` : CLASS_SOURCE_LABELS[source]))
-    .join(", ")]));
-}
-
-function networkLabel(item: VectorPage["items"][number]) {
-  return item.geometry.network ?? "à revoir";
-}
-
-/** The toggle an item follows: its network (an insulation with its pipe), « Surfaces » for a room polygon. */
-function toggleOf(item: VectorPage["items"][number]) {
-  return item.geometry.kind === "surface" ? SURFACES : networkLabel(item);
-}
-
-/** Why the page's plan is not drawn under its geometry, in the viewer's words. */
-function planMessage(failure: PdfPageFailure | null, unavailable: string | null) {
-  switch (failure) {
-    case "unavailable": return unavailable ?? "Le plan source de cette page n’est pas disponible ; la géométrie reste visible.";
-    case "load_failed": return unavailable ?? "Le plan de cette page n’a pas pu être affiché ; la géométrie reste visible.";
-    case "page_missing":
-    case "render_failed": return "Le plan de cette page n’a pas pu être affiché ; la géométrie reste visible.";
-    default: return "";
-  }
-}
-
-async function readJson(url: string) {
-  const response = await fetch(url, { cache: "no-store" });
-  if (!response.ok) throw new Error(String(response.status));
-  return response.json() as Promise<{ data?: unknown }>;
-}
-
-function useConfirmedPath(page: VectorPage | null, receipt: PipeTraceReceipt | undefined, pdfHash: string | undefined) {
-  return useMemo(() => page && receipt && pdfHash !== undefined ? resolveValidatedPipePath(page, receipt, pdfHash) : null,
-    [page, receipt, pdfHash]);
-}
 
 /**
  * In the targeted review, `focusItemIds` turns to the page
@@ -254,25 +191,6 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const [newReports, setNewReports] = useState<ReadonlyMap<string, SurfaceDeductionReport>>(() => new Map());
   const [readRevision, setReadRevision] = useState(0);
 
-  useEffect(() => {
-    let active = true;
-    void readJson(`/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-pages`)
-      .then((body) => {
-        const parsed = takeoffVectorReadingResponseSchema.parse(body.data);
-        if (!active) return;
-        const matching = sourcePage === undefined ? parsed.pages : parsed.pages.filter(entry => entry.source_page === sourcePage &&
-          (sourcePlanFileId ? entry.plan_file_id === sourcePlanFileId : entry.source_file_name === sourceName));
-        const pages = sourcePage !== undefined && matching.length !== 1 ? [] : matching;
-        setReading({ ...parsed, pages });
-        setPageId(current => pages.some(entry => entry.id === current) ? current : pages[0]?.id ?? null);
-        setError("");
-      })
-      .catch(() => active && setError("La lecture vectorielle de ce métré n’a pas pu être chargée."));
-    return () => {
-      active = false;
-    };
-  }, [jobId, readRevision, sourcePage, sourceName, sourcePlanFileId]);
-
   // The page of the first focused line that has geometry, turned to when the reading or the focus changes; a line
   // without geometry leaves the page as it is. Settled while rendering, so the page list shows it: an effect ran after
   // the list was shown and replaced a page picked meanwhile (TI-719).
@@ -320,20 +238,59 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const focus = useMemo(() => new Set(focusKey === "" ? [] : focusKey.split(",")), [focusKey]);
 
   const page = reading?.pages.find((entry) => entry.id === pageId) ?? null;
+  const pageItems = useMemo(() => page?.items ?? [], [page]);
   const networks = useMemo(() => {
     const totals = new Map<string, number>();
-    for (const item of page?.items ?? []) {
+    for (const item of pageItems) {
       if (item.geometry.kind !== "network") continue;
       totals.set(networkLabel(item), (totals.get(networkLabel(item)) ?? 0) + (item.geometry.length_m ?? 0));
     }
     return [...totals.entries()].sort(([left], [right]) => (left < right ? -1 : 1)).map(([name, length], index) => ({
       name, length, color: PALETTE[index % PALETTE.length],
     }));
-  }, [page]);
-  const surfaces = useMemo(() => (page?.items ?? []).filter((item) => item.geometry.kind === "surface"), [page]);
+  }, [pageItems]);
   const sources = useMemo(() => networkSources(page), [page]);
-  const [savedRoomLabels, setSavedRoomLabels] = useState<ReadonlyMap<string, string>>(() => new Map());
-  const [savedRoomFinishTags, setSavedRoomFinishTags] = useState<ReadonlyMap<string, string | null>>(() => new Map());
+  const {
+    surfaces,
+    surfaceLabelsById,
+    savedRoomLabels,
+    savedRoomFinishTags,
+    removedRoomIds,
+    clearRoomOverrides,
+    roomEditor,
+    roomBusy,
+  } = useViewerRoomOutlines({
+    jobId,
+    pageId,
+    pageItems,
+    surfaceLabels,
+    setReading,
+    setSelection,
+    setPickedItemId,
+    setReadRevision,
+    onRoomOutlineSaved,
+  });
+
+  useEffect(() => {
+    let active = true;
+    void readJson(`/api/takeoff/jobs/${encodeURIComponent(jobId)}/vector-pages`)
+      .then((body) => {
+        const parsed = takeoffVectorReadingResponseSchema.parse(body.data);
+        if (!active) return;
+        const matching = sourcePage === undefined ? parsed.pages : parsed.pages.filter(entry => entry.source_page === sourcePage &&
+          (sourcePlanFileId ? entry.plan_file_id === sourcePlanFileId : entry.source_file_name === sourceName));
+        const pages = sourcePage !== undefined && matching.length !== 1 ? [] : matching;
+        setReading({ ...parsed, pages });
+        clearRoomOverrides();
+        setPageId(current => pages.some(entry => entry.id === current) ? current : pages[0]?.id ?? null);
+        setError("");
+      })
+      .catch(() => active && setError("La lecture vectorielle de ce métré n’a pas pu être chargée."));
+    return () => {
+      active = false;
+    };
+  }, [clearRoomOverrides, jobId, readRevision, sourcePage, sourceName, sourcePlanFileId]);
+
   const measured = useMemo(() => {
     const labels = new Map(surfaceLabels.map((line) => [line.id, line.designation]));
     for (const [id, label] of savedRoomLabels) labels.set(id, label);
@@ -343,6 +300,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       const revisionState = source.retained ? "" : " · Révision à revoir, bilan antérieur";
       const sheetLabel = `${source.name} · Révision ${source.index ?? "non renseignée"} · page ${sheet.source_page}${revisionState}`;
       return sheet.items.flatMap((item): MeasuredSurface[] => {
+        if (isExcludedVectorSurface(item, surfaceLabelsById, savedRoomLabels, removedRoomIds)) return [];
         const itemId = item.takeoff_item_id;
         const report = newReports.get(itemId) ?? item.surface_deductions ?? null;
         if ((!item.can_deduct_surface && !report) || !item.geometry.area_m2) return [];
@@ -352,7 +310,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
           scaleUsable: usable, gross: report?.gross_m2 ?? item.geometry.area_m2, report }];
       });
     });
-  }, [newReports, reading, savedRoomLabels, surfaceLabels]);
+  }, [newReports, reading, removedRoomIds, savedRoomLabels, surfaceLabels, surfaceLabelsById]);
   const measurableOnPage = measured.filter((surface) => surface.pageId === pageId);
   const selectedSurfaceId = selection?.pageId === pageId ? selection.itemId
     : measurableOnPage.find((surface) => focus.has(surface.itemId))?.itemId;
@@ -365,20 +323,6 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       setSelection((current) => !selectedSurface || (current && current.itemId !== itemId) ? current
         : { pageId: selectedSurface.pageId, itemId, zoneId: savedZoneId });
     });
-  const existingRoomSurfaces = useMemo(
-    () => buildExistingRoomSurfaces(surfaces, savedRoomLabels, surfaceLabels),
-    [savedRoomLabels, surfaceLabels, surfaces],
-  );
-  const roomEditor = useRoomOutlineEditor(jobId, pageId, (saved) => {
-    setSavedRoomLabels((current) => new Map(current).set(saved.itemId, saved.designation));
-    setSavedRoomFinishTags((current) => new Map(current).set(saved.itemId, saved.finishTag));
-    setReading((current) => appendSavedRoomToReading(current, saved));
-    setSelection({ pageId: saved.pageId, itemId: saved.itemId, zoneId: null });
-    setReadRevision((value) => value + 1);
-    void Promise.resolve(onRoomOutlineSaved?.(saved.itemId)).catch(() => {
-      // The saved room is already reflected in the viewer; keep the session usable if the parent refresh fails.
-    });
-  }, existingRoomSurfaces);
 
   // The screen knows a takeoff of an affaire; the reading also says so for one sent since (lot 2 M2).
   const attestedPlan = attestedByScreen || reading?.attested_plans === true;
@@ -514,13 +458,13 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
 
   const capture = captureDraft?.pageId === pageId ? captureDraft : null;
   const trace = usePipeTrace(jobId, reading?.job_id === jobId ? page : null, hidden);
-  const selectionMode = contextual && !panMode && !trace.active && !capture && !editor.draft && !editor.pending && !roomEditor.draft && !roomEditor.pending;
+  const selectionMode = contextual && !panMode && !trace.active && !capture && !editor.draft && !editor.pending && !roomBusy;
   const blocksNavigation = workshop?.blocksNavigation;
   useLayoutEffect(() => {
     if (!blocksNavigation) return;
-    blocksNavigation.current = () => trace.active || !!capture || !!editor.draft || editor.pending || !!roomEditor.draft || roomEditor.pending || drag.current !== null;
+    blocksNavigation.current = () => trace.active || !!capture || !!editor.draft || editor.pending || roomBusy || drag.current !== null;
     return () => { blocksNavigation.current = null; };
-  }, [blocksNavigation, trace.active, capture, editor.draft, editor.pending, roomEditor.draft, roomEditor.pending]);
+  }, [blocksNavigation, trace.active, capture, editor.draft, editor.pending, roomBusy]);
   const availableReceipts = proofSelection && page ? trace.receipts.filter(receipt => receiptMatchesPage(page, receipt)) : [];
   const linkedReceipts = availableReceipts.filter(receipt => receipt.segments.some(segment => focus.has(segment.itemId)));
   const selectableReceipts = focus.size ? linkedReceipts : availableReceipts;
@@ -544,20 +488,20 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const { sheet, outlined, chooseReceipt } = useWorkshopBring({ workshop: Boolean(workshop), page, base, fit, fitArea, pageOffset,
     scale, setViews, focus, aimed, setAimed, moving, movedSince, visibleProof, confirmedPath });
   const metres = (length: number) => length.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " m";
-  const traceAvailable = !capture && !editor.draft && !editor.pending && !roomEditor.draft && !roomEditor.pending && !planWarning && plan.painted && !!plan.contentHash;
+  const traceAvailable = !capture && !editor.draft && !editor.pending && !roomBusy && !planWarning && plan.painted && !!plan.contentHash;
   const tracing = trace.active && traceAvailable && !trace.pending;
   // The proposal tools stay declared while the surface stays selected on its editable sheet (a zoom or a resize
   // repaints the plan): a proposal is refused, not the tool withdrawn, while the plan or another action is not ready.
   const surfaceToolShown = editDeductions && selectedSurface?.scaleUsable === true && page?.surface_sheet?.retained === true
     && page.surface_sheet.can_edit && !planWarning;
   const surfaceToolReady = surfaceToolShown && !trace.active && !capture && plan.painted;
-  const canEditSurface = surfaceToolReady && !roomEditor.draft && !roomEditor.pending;
+  const canEditSurface = surfaceToolReady && !roomBusy;
   const roomSheetEditable = !readOnly && page?.surface_sheet?.retained === true && page.surface_sheet.can_edit
     && page.surface_sheet.scale_usable && Boolean(geometryDenominator);
   const canProposeRoom = roomSheetEditable && !trace.active && !capture && !editor.draft && !editor.pending
     && Boolean(base) && !planWarning && plan.painted;
   const startRoom = () => {
-    if (!canProposeRoom || roomEditor.draft || roomEditor.pending || roomEditor.stale) return;
+    if (!canProposeRoom || roomBusy || roomEditor.stale) return;
     setKeyboardPoint(null);
     setInspectorOpen(false);
     roomEditor.start("find");
@@ -566,31 +510,21 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   };
   useRoomAskOnArrival(roomAsked, {
     read: Boolean(reading), failed: Boolean(error), takesRoom: Boolean(page) && roomSheetEditable && !planWarning,
-    drawn: plan.painted && Boolean(base), free: canProposeRoom && !roomEditor.draft && !roomEditor.pending && !roomEditor.stale,
+    drawn: plan.painted && Boolean(base), free: canProposeRoom && !roomBusy && !roomEditor.stale,
   }, startRoom, onRoomAskSettled);
   useSurfaceProposalTools(surfaceToolShown && page && selectedSurface && page.surface_sheet ? {
     jobId, id: selectedSurface.itemId, pageId: page.id, sourcePage: page.source_page, name: page.surface_sheet.name,
     revision: page.surface_sheet.index, gross: selectedSurface.gross, net: selectedSurface.report?.net_m2 ?? selectedSurface.gross,
     hasDraft: editor.draft !== null || editor.pending,
-    blockedBy: trace.active || capture ? "action" : roomEditor.draft || roomEditor.pending ? "room" : plan.painted ? null : "paint",
+    blockedBy: trace.active || capture ? "action" : roomBusy ? "room" : plan.painted ? null : "paint",
     propose: editor.proposeFromTool, applyAssistantProposal: editor.applyAssistantProposal,
   } : null);
-  const roomSheetSurfaces = useMemo(
-    () => buildRoomSheetSurfaces(surfaces, savedRoomLabels, surfaceLabels),
-    [savedRoomLabels, surfaceLabels, surfaces],
-  );
-  useRoomOutlineTools(buildShownRoomSheet({
-    editable: roomSheetEditable, jobId, page, geometryDenominator, base, planWarning,
-    planPainted: plan.painted,
+  const roomSummary = useViewerRoomToolsAndSummary({
+    jobId, page, surfaces, surfaceLabels, savedRoomLabels, savedRoomFinishTags, removedRoomIds, newReports, sourceName,
+    roomSheetEditable, geometryDenominator, base, planWarning, planPainted: plan.painted,
     busyWithOtherTool: trace.active || Boolean(capture) || Boolean(editor.draft) || editor.pending,
-    surfaces: roomSheetSurfaces, roomEditor,
-    openSettings: () => workshop?.panels.set("settings", true),
-  }));
-
-  const roomSummary = useMemo(
-    () => buildPageRoomSummary({ page, surfaces, surfaceLabels, savedRoomLabels, savedRoomFinishTags, newReports, sourceName }),
-    [newReports, page, savedRoomFinishTags, savedRoomLabels, sourceName, surfaceLabels, surfaces],
-  );
+    roomEditor, openSettings: () => workshop?.panels.set("settings", true),
+  });
 
   useLayoutEffect(() => {
     if (inspectorOpen) inspectorClose.current?.focus({ preventScroll: true });
@@ -603,10 +537,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     focusAtelierTool(workshopRoot?.current ?? null, "trace");
   }, [trace.active, workshopRoot]);
   useLayoutEffect(() => {
-    if (roomEditor.draft || !returnToRoomControl.current) return;
+    if (roomEditor.draft || roomEditor.batch || !returnToRoomControl.current) return;
     returnToRoomControl.current = false;
     focusAtelierTool(workshopRoot?.current ?? null, "room");
-  }, [roomEditor.draft, workshopRoot]);
+  }, [roomEditor.batch, roomEditor.draft, workshopRoot]);
 
   const readingStatus = error && !reading ? <p role="alert" className="text-sm text-danger">{error}</p>
     : !reading ? <p role="status" className="text-sm text-muted-foreground"><LoaderCircle className="mr-2 inline size-4 animate-spin" />Lecture vectorielle…</p>
@@ -745,6 +679,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     trace.cancel();
   };
   const cancelRoom = () => {
+    if (roomEditor.draft?.fromBatchId && roomEditor.batch) {
+      roomEditor.cancelDraft();
+      return;
+    }
     returnToRoomControl.current = contextual;
     roomEditor.clear();
   };
@@ -865,7 +803,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     }} />}
     {!workshop && <>
       <label className="text-xs font-medium text-muted-foreground" htmlFor={`vector-page-${jobId}`}>Page lue</label>
-      <NativeSelect id={`vector-page-${jobId}`} size="sm" disabled={sourcePage !== undefined} value={pageId ?? ""} onChange={(event) => setPageId(event.target.value)}>
+      <NativeSelect id={`vector-page-${jobId}`} size="sm" disabled={sourcePage !== undefined || roomBusy} value={pageId ?? ""} onChange={(event) => setPageId(event.target.value)}>
         {reading.pages.map((entry) => (
           <option key={entry.id} value={entry.id}>{entry.source_file_name ?? "Plan"} · page {entry.source_page}</option>
         ))}
@@ -892,21 +830,36 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
         editor.clear();
         setReadRevision((value) => value + 1);
       }} />}
-    {page?.surface_sheet && <RoomOutlinePanel key={"room-" + page.id} canEdit={roomSheetEditable}
-      disabled={!canProposeRoom} editor={roomEditor}
+    {page && <RoomOutlineWorkspaceSection
+      pageId={page.id}
+      hasSurfaceSheet={Boolean(page.surface_sheet)}
+      roomSheetEditable={roomSheetEditable}
+      canProposeRoom={canProposeRoom}
+      roomBusy={roomBusy}
+      roomEditor={roomEditor}
+      roomSummary={roomSummary}
+      sheet={{
+        sheetName: page.surface_sheet?.name ?? page.source_file_name ?? sourceName ?? "Plan",
+        revision: page.surface_sheet?.index ?? null,
+        pageNumber: page.source_page,
+        pageHeightM: base && geometryDenominator && scaleStatus !== "unverified"
+          ? pointsToMetres(base.height, geometryDenominator)
+          : null,
+      }}
+      roomReportTarget={roomReportTarget}
       onCancel={cancelRoom}
-      reload={() => {
+      onReload={() => {
+        clearRoomOverrides();
         roomEditor.clear();
         setReadRevision((value) => value + 1);
+      }}
+      onOpenSavedRoom={(room, outline, options) => {
+        setInspectorOpen(false);
+        setSelection({ pageId: page.id, itemId: room.itemId, zoneId: null });
+        setLocation({ pageId: page.id, outline });
+        roomEditor.startEdit(room, options);
+        workshop?.panels.set("settings", true);
       }} />}
-    {page && <RoomOutlineSummary key={"room-summary-" + page.id} summary={roomSummary} sheet={{
-      sheetName: page.surface_sheet?.name ?? page.source_file_name ?? sourceName ?? "Plan",
-      revision: page.surface_sheet?.index ?? null,
-      pageNumber: page.source_page,
-      pageHeightM: base && geometryDenominator && scaleStatus !== "unverified"
-        ? pointsToMetres(base.height, geometryDenominator)
-        : null,
-    }} reportTarget={roomReportTarget} />}
     <div className="flex flex-wrap gap-2">
       <Badge variant={scaleStatus === "unverified" ? "warning" : "neutral"}>
         Échelle {geometryDenominator ? `1/${formatDenominator(geometryDenominator)} ` : ""}{SCALE_LABELS[scaleStatus]}
@@ -949,7 +902,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       }} />}
     {page && calibration && <TakeoffScaleCheck key={page.id} scale={page.reading.scale} capture={capture}
       canStart={Boolean(onCalibrationSaved)} disabled={calibrationDisabled || trace.active || editor.draft !== null || editor.pending
-        || roomEditor.draft !== null || roomEditor.pending || !plan.contentHash || !plan.painted}
+        || roomBusy || !plan.contentHash || !plan.painted}
       onStart={startCapture} onChange={setCapture} onSave={saveCalibration} />}
     {decisions ? (
       <p className="text-xs text-muted-foreground">
@@ -1014,6 +967,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
             {zone && <rect x={zone.x0 * scale} y={zone.y0 * scale} width={(zone.x1 - zone.x0) * scale} height={(zone.y1 - zone.y0) * scale}
               fill="var(--color-info)" fillOpacity={0.08} stroke="var(--color-info)" strokeDasharray="6 3" />}
             {surfaces.map((item) => {
+              if (roomEditor.draft?.editing?.itemId === item.takeoff_item_id) return null;
               const picked = item.takeoff_item_id === selectedSurface?.itemId;
               const focused = picked || focus.has(item.takeoff_item_id);
               const { polygon_m: polygon, holes_m: holes } = item.geometry;
@@ -1101,7 +1055,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       if (trace.active && !trace.pending) {
         event.stopPropagation();
         cancelTrace();
-      } else if (roomEditor.draft && !roomEditor.pending) {
+      } else if ((roomEditor.draft || roomEditor.batch) && !roomEditor.pending && !roomEditor.batchPending && !roomEditor.batch?.saving) {
         event.stopPropagation();
         cancelRoom();
       }
@@ -1147,14 +1101,35 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const pageControl = !page ? null : sourcePage !== undefined ? { position: `Page ${page.source_page}`, fixed: "page de la feuille" }
     // The sheet's own page number, then its rank among the pages read: reading pages 2 and 7, « Page 7 · 2 / 2 pages lues ».
     : pages.length > 1 ? { position: `Page ${page.source_page} · ${pageIndex + 1} / ${pages.length} pages lues`,
-      previous: pageIndex > 0 ? () => setPageId(pages[pageIndex - 1].id) : undefined,
-      next: pageIndex < pages.length - 1 ? () => setPageId(pages[pageIndex + 1].id) : undefined,
-      // The reading opens the list of the pages read, each with its file, worded as main's « Page lue ».
-      choice: { value: page.id, choose: setPageId,
-        options: pages.map((entry) => ({ value: entry.id, label: `${entry.source_file_name ?? "Plan"} · page ${entry.source_page}` })) } }
+      ...(roomBusy ? {} : {
+        previous: pageIndex > 0 ? () => setPageId(pages[pageIndex - 1].id) : undefined,
+        next: pageIndex < pages.length - 1 ? () => setPageId(pages[pageIndex + 1].id) : undefined,
+        // The reading opens the list of the pages read, each with its file, worded as main's « Page lue ».
+        choice: { value: page.id, choose: setPageId,
+          options: pages.map((entry) => ({ value: entry.id, label: `${entry.source_file_name ?? "Plan"} · page ${entry.source_page}` })) },
+      }) }
     : null;
-  const roomActive = roomEditor.draft !== null;
-  const toolbarToolsDisabled = trace.active || !!capture || !!editor.draft || roomActive;
+  const roomActive = roomEditor.draft !== null || roomEditor.batch !== null;
+  const toolbarToolsDisabled = trace.active || !!capture || !!editor.draft || roomActive || roomEditor.batchPending;
+  const editablePickedRoom =
+    page && pickedItem && roomSheetEditable && canProposeRoom && !roomBusy && !roomEditor.stale
+      ? buildEditableRoomFromVectorItem({
+          pageId: page.id,
+          item: pickedItem,
+          savedRoomLabels,
+          savedRoomFinishTags,
+          surfaceLabels,
+          newReports,
+        })
+      : null;
+  const pickedEditableRoom = editablePickedRoom
+    ? () => {
+        setInspectorOpen(false);
+        setSelection({ pageId: editablePickedRoom.pageId, itemId: editablePickedRoom.itemId, zoneId: null });
+        roomEditor.startEdit(editablePickedRoom);
+        panels.set("settings", true);
+      }
+    : undefined;
   return (
     <section data-workshop-viewer aria-label="Lecture vectorielle du plan" className={styles.viewer} onKeyDown={(event) => {
       if (event.key !== "Escape" || event.defaultPrevented || document.fullscreenElement) return;
@@ -1166,7 +1141,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       if (trace.active && !trace.pending) {
         event.stopPropagation();
         cancelTrace();
-      } else if (roomEditor.draft && !roomEditor.pending) {
+      } else if ((roomEditor.draft || roomEditor.batch) && !roomEditor.pending && !roomEditor.batchPending && !roomEditor.batch?.saving) {
         event.stopPropagation();
         cancelRoom();
       } else if (section && ((name && panels.open[name]) || (hostPanel && section.querySelector("h2 [aria-expanded=true]")))) {
@@ -1216,11 +1191,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
             title={pickedItem.geometry.kind === "surface" ? "Surface mesurée" : `Réseau ${networkLabel(pickedItem)}`}
             color={pickedItem.geometry.kind === "surface" ? null : colorOf.get(networkLabel(pickedItem)) ?? PALETTE[0]}
             postLabel={focus.has(pickedItem.takeoff_item_id) ? workshop.postLabel : null}
-            sheet={`${page?.source_file_name ?? sourceName} · p. ${page?.source_page}`} metres={metres} />}
+            sheet={`${page?.source_file_name ?? sourceName} · p. ${page?.source_page}`} metres={metres}
+            onEditRoom={pickedEditableRoom} />}
         </>}
         bottom={planShown ? <AtelierPlanToolbar panMode={toolbarToolsDisabled ? null : panMode} toolsDisabled={toolbarToolsDisabled}
           setPanMode={setPanMode} trace={!readOnly && trace.sheet ? { disabled: !traceAvailable || !canStartTrace || trace.active, start: startTrace } : null}
-          room={!readOnly && page?.surface_sheet ? { disabled: !canProposeRoom || roomActive || roomEditor.pending || roomEditor.stale, active: roomActive, start: startRoom } : null}
+          room={!readOnly && page?.surface_sheet ? { disabled: !canProposeRoom || roomActive || roomBusy || roomEditor.stale, active: roomActive, start: startRoom } : null}
           page={pageControl} zoom={percent(zoom)} zoomBy={(factor) => changeView((view) => zoomed(view, factor))} resetZoom={() => changeView((view) => ({ ...view, zoom: 1 }))}
           fit={() => {
             if (frame.current) measureFrame(frame.current, true);

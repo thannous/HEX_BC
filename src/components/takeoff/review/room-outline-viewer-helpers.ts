@@ -1,26 +1,61 @@
 import type { SurfaceDeductionReport } from "@/lib/takeoff/surface-deduction-contracts";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
-import { buildRoomOutlineSummary, type RoomOutlineSummary } from "@/lib/takeoff/vectors/room-outline-summary";
-import type { ExistingRoomSurface } from "@/lib/takeoff/vectors/room-outlines";
+import {
+  buildRoomOutlineSummary,
+  type RoomOutlineSummary,
+  type RoomOutlineSummaryItem,
+} from "@/lib/takeoff/vectors/room-outline-summary";
+import { ROOM_OUTLINE_GROUP_ID, type ExistingRoomSurface } from "@/lib/takeoff/vectors/room-outlines";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
+import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 
-import type { SavedRoomOutline, useRoomOutlineEditor } from "./useRoomOutlineEditor";
+import type {
+  EditableSavedRoom,
+  RemovedRoomOutline,
+  SavedRoomOutline,
+  UpdatedRoomOutline,
+  useRoomOutlineEditor,
+} from "./useRoomOutlineEditor";
 import type { ShownRoomSheet, ShownRoomSurfaceSummary } from "./useRoomOutlineTools";
 
 type VectorReadingPage = TakeoffVectorReadingResponse["pages"][number];
 type VectorItem = VectorReadingPage["items"][number];
 export type ViewerSurfaceLabel = { id: string; designation: string; is_excluded?: boolean };
 
+export function isExcludedVectorSurface(
+  item: VectorItem,
+  surfaceLabelsById: ReadonlyMap<string, ViewerSurfaceLabel>,
+  savedRoomLabels: ReadonlyMap<string, string>,
+  removedRoomIds?: ReadonlySet<string>,
+): boolean {
+  if (removedRoomIds?.has(item.takeoff_item_id)) return true;
+  if (surfaceLabelsById.get(item.takeoff_item_id)?.is_excluded) return true;
+  if (
+    item.geometry.kind === "surface"
+    && Array.isArray(item.geometry.groups)
+    && item.geometry.groups.includes(ROOM_OUTLINE_GROUP_ID)
+    && !item.dxf_label
+    && !item.room_outline
+    && !savedRoomLabels.has(item.takeoff_item_id)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function buildExistingRoomSurfaces(
   surfaces: readonly VectorItem[],
   savedRoomLabels: ReadonlyMap<string, string>,
   surfaceLabels: readonly ViewerSurfaceLabel[],
+  removedRoomIds?: ReadonlySet<string>,
 ): ExistingRoomSurface[] {
+  const labelMap = new Map(surfaceLabels.map((line) => [line.id, line]));
   return surfaces.flatMap((item) => {
+    if (isExcludedVectorSurface(item, labelMap, savedRoomLabels, removedRoomIds)) return [];
     if (!item.geometry.area_m2 || !item.geometry.polygon_m) return [];
     const label = savedRoomLabels.get(item.takeoff_item_id)
-      ?? surfaceLabels.find((line) => line.id === item.takeoff_item_id)?.designation
+      ?? labelMap.get(item.takeoff_item_id)?.designation
       ?? item.dxf_label
       ?? "Surface mesurée";
     return [{ itemId: item.takeoff_item_id, designation: label, geometry: item.geometry }];
@@ -55,12 +90,65 @@ export function appendSavedRoomToReading(
   };
 }
 
+export function applyUpdatedRoomToReading(
+  current: TakeoffVectorReadingResponse | null,
+  updated: UpdatedRoomOutline,
+): TakeoffVectorReadingResponse | null {
+  if (!current) return current;
+  return {
+    ...current,
+    pages: current.pages.map((entry) =>
+      entry.id !== updated.pageId
+        ? entry
+        : {
+            ...entry,
+            items: entry.items.map((item) => {
+              if (item.takeoff_item_id !== updated.itemId) return item;
+              const next: VectorItem = {
+                ...item,
+                geometry: updated.geometry,
+                dxf_label: updated.designation,
+                room_outline: { updated_at: updated.updatedAt, note: updated.note },
+              };
+              if (updated.finishTag) {
+                next.finish_tag = updated.finishTag;
+              } else {
+                delete next.finish_tag;
+              }
+              return next;
+            }),
+          },
+    ),
+  };
+}
+
+export function applyRemovedRoomToReading(
+  current: TakeoffVectorReadingResponse | null,
+  removed: RemovedRoomOutline,
+): TakeoffVectorReadingResponse | null {
+  if (!current) return current;
+  return {
+    ...current,
+    pages: current.pages.map((entry) =>
+      entry.id !== removed.pageId
+        ? entry
+        : {
+            ...entry,
+            items: entry.items.filter((item) => item.takeoff_item_id !== removed.itemId),
+          },
+    ),
+  };
+}
+
 export function buildRoomSheetSurfaces(
   surfaces: readonly VectorItem[],
   savedRoomLabels: ReadonlyMap<string, string>,
   surfaceLabels: readonly ViewerSurfaceLabel[],
+  removedRoomIds?: ReadonlySet<string>,
 ): ShownRoomSurfaceSummary[] {
+  const labelMap = new Map(surfaceLabels.map((line) => [line.id, line]));
   return surfaces.flatMap((item) => {
+    if (isExcludedVectorSurface(item, labelMap, savedRoomLabels, removedRoomIds)) return [];
     const area = item.geometry.area_m2;
     if (!area) return [];
     const polygon = item.geometry.polygon_m;
@@ -78,7 +166,7 @@ export function buildRoomSheetSurfaces(
       bounds = [round(minX), round(minY), round(maxX), round(maxY)];
     }
     const label = savedRoomLabels.get(item.takeoff_item_id)
-      ?? surfaceLabels.find((line) => line.id === item.takeoff_item_id)?.designation
+      ?? labelMap.get(item.takeoff_item_id)?.designation
       ?? item.dxf_label
       ?? "Surface mesurée";
     return [{ id: item.takeoff_item_id, designation: label, surface_m2: area, bounds_m: bounds }];
@@ -91,16 +179,20 @@ export function buildPageRoomSummary({
   surfaceLabels,
   savedRoomLabels,
   savedRoomFinishTags,
+  removedRoomIds,
   newReports,
   sourceName,
+  canEditSheet = false,
 }: {
   page: VectorReadingPage | null;
   surfaces: readonly VectorItem[];
   surfaceLabels: readonly ViewerSurfaceLabel[];
   savedRoomLabels: ReadonlyMap<string, string>;
   savedRoomFinishTags: ReadonlyMap<string, string | null>;
+  removedRoomIds?: ReadonlySet<string>;
   newReports: ReadonlyMap<string, SurfaceDeductionReport>;
   sourceName?: string | null;
+  canEditSheet?: boolean;
 }): RoomOutlineSummary {
   if (!page) return buildRoomOutlineSummary([]);
   const labelMap = new Map(surfaceLabels.map((line) => [line.id, line]));
@@ -108,8 +200,8 @@ export function buildPageRoomSummary({
   const sheetRevision = page.surface_sheet?.index ?? null;
   return buildRoomOutlineSummary(
     surfaces.flatMap((item) => {
+      if (isExcludedVectorSurface(item, labelMap, savedRoomLabels, removedRoomIds)) return [];
       const line = labelMap.get(item.takeoff_item_id);
-      if (line?.is_excluded) return [];
       const scaleUsable =
         item.surface_scale_usable ??
         page.surface_sheet?.scale_usable ??
@@ -127,6 +219,7 @@ export function buildPageRoomSummary({
       const deductionsM = report?.zones.length
         ? report.zones.map((zone) => zone.outline.flat())
         : null;
+      const editableMeta = item.room_outline ?? null;
       return [{
         itemId: item.takeoff_item_id,
         designation: label,
@@ -140,9 +233,72 @@ export function buildPageRoomSummary({
         polygonM: item.geometry.polygon_m,
         holesM: item.geometry.holes_m ?? null,
         deductionsM,
+        canEdit: Boolean(canEditSheet && editableMeta && (item.geometry.polygon_m?.length ?? 0) >= 6),
+        updatedAt: editableMeta?.updated_at ?? null,
+        note: editableMeta?.note ?? null,
+        hasDeductions: Boolean(report?.zones.length),
       }];
     }),
   );
+}
+
+export function buildEditableRoomFromSummaryItem(
+  pageId: string,
+  room: RoomOutlineSummaryItem,
+): EditableSavedRoom | null {
+  if (!room.updatedAt || !room.polygonM || room.polygonM.length < 6) return null;
+  const outline = polygonPoints(room.polygonM);
+  if (outline.length < 3) return null;
+  return {
+    itemId: room.itemId,
+    pageId,
+    designation: room.designation,
+    finishTag: room.finishTag,
+    note: room.note ?? null,
+    outline,
+    areaM2: room.grossAreaM2 ?? room.areaM2,
+    updatedAt: room.updatedAt,
+    hasDeductions: room.hasDeductions,
+  };
+}
+
+export function buildEditableRoomFromVectorItem({
+  pageId,
+  item,
+  savedRoomLabels,
+  savedRoomFinishTags,
+  surfaceLabels,
+  newReports,
+}: {
+  pageId: string;
+  item: VectorItem;
+  savedRoomLabels: ReadonlyMap<string, string>;
+  savedRoomFinishTags: ReadonlyMap<string, string | null>;
+  surfaceLabels: readonly ViewerSurfaceLabel[];
+  newReports: ReadonlyMap<string, SurfaceDeductionReport>;
+}): EditableSavedRoom | null {
+  if (!item.room_outline || (item.geometry.polygon_m?.length ?? 0) < 6) return null;
+  const outline = polygonPoints(item.geometry.polygon_m!);
+  if (outline.length < 3) return null;
+  const label = savedRoomLabels.get(item.takeoff_item_id)
+    ?? surfaceLabels.find((line) => line.id === item.takeoff_item_id)?.designation
+    ?? item.dxf_label
+    ?? "Surface mesurée";
+  const finishTag = savedRoomFinishTags.has(item.takeoff_item_id)
+    ? (savedRoomFinishTags.get(item.takeoff_item_id) ?? null)
+    : (item.finish_tag ?? null);
+  const itemReport = newReports.get(item.takeoff_item_id) ?? item.surface_deductions ?? null;
+  return {
+    itemId: item.takeoff_item_id,
+    pageId,
+    designation: label,
+    finishTag,
+    note: item.room_outline.note,
+    outline,
+    areaM2: item.geometry.area_m2 ?? 0,
+    updatedAt: item.room_outline.updated_at,
+    hasDeductions: Boolean(itemReport?.zones.length),
+  };
 }
 
 export function buildShownRoomSheet({
@@ -183,7 +339,7 @@ export function buildShownRoomSheet({
     heightM: Math.round(pointsToMetres(base.height, geometryDenominator) * 1000) / 1000,
     scaleLabel: `1/${formatDenominator(geometryDenominator)}`,
     surfaces,
-    hasDraft: roomEditor.draft !== null,
+    hasDraft: roomEditor.draft !== null || roomEditor.batch !== null,
     propose: async (input, signal) => {
       if (busyWithOtherTool) {
         return { erreur: "Terminez l’action déjà en cours dans le lecteur avant de proposer une pièce." };

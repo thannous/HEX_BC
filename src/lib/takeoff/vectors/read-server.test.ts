@@ -235,3 +235,85 @@ it("exposes trimmed finish_tag from item metadata only for included room outline
     { takeoff_item_id: excludedItem, geometry: surfaceGeometry },
   ]);
 });
+
+it("exposes room_outline updated_at and note only for included room_outline_proposal surfaces", async () => {
+  const pageId = "cccccccc-3333-4333-8333-cccccccccccc";
+  const detectedSurface = "eeeeeeee-5555-4555-8555-eeeeeeeeeeee";
+  const excludedRoom = "ffffffff-6666-4666-8666-ffffffffffff";
+  const scope = { tenant_id: M3_TENANT_ID, job_id: JOB_ID };
+  const reading = {
+    schema_version: 1, reading_version: 19, mode: "layers", size_pt: [1190, 842], rotate: 0,
+    location: { zone: null, level: null, source: null },
+    scale: { status: "verified", reason: null, denominator: 50, cartouche: null, format: { cartouche: "Format A3", page_mm: [420, 297], matches: true }, cotes: [], calibration: null },
+    legend: [], detection: 1, groups: [], groups_total: 0, labels: null, surfaces: [],
+  };
+  const roomGeometry = {
+    schema_version: 1, kind: "surface", network: null, material: null, dn: null,
+    zone: null, level: null, groups: ["proposal:piece"], segments_m: [],
+    polygon_m: [0, 0, 4, 0, 4, 3, 0, 3], length_m: null, area_m2: 12, transform: null,
+  };
+  const plainGeometry = { ...roomGeometry, groups: ["fill:mur"] };
+  const updatedAt = "2026-12-08T10:00:00.123456+00:00";
+  const session = createSupabaseFake({
+    tables: {
+      takeoff_vector_pages: query => servedRows([{ ...scope, id: pageId, plan_file_id: null, source_page: 1,
+        source_file_name: "plan-sols.pdf", reading }], query),
+      takeoff_item_geometries: query => servedRows([
+        {
+          ...scope,
+          vector_page_id: pageId,
+          takeoff_item_id: M3_ITEM_ID,
+          geometry: roomGeometry,
+          item: {
+            designation: "Bureau 101",
+            exclusion_reason: null,
+            is_excluded: false,
+            updated_at: updatedAt,
+            metadata: { source: "room_outline_proposal", finish_tag: "LVT-1", note: " Seuil alu " },
+          },
+        },
+        {
+          ...scope,
+          vector_page_id: pageId,
+          takeoff_item_id: detectedSurface,
+          geometry: plainGeometry,
+          item: {
+            designation: "Local technique",
+            exclusion_reason: null,
+            is_excluded: false,
+            updated_at: updatedAt,
+            metadata: { source: "vector_room" },
+          },
+        },
+        {
+          ...scope,
+          vector_page_id: pageId,
+          takeoff_item_id: excludedRoom,
+          geometry: roomGeometry,
+          item: {
+            designation: "Pièce retirée",
+            exclusion_reason: "Doublon",
+            is_excluded: true,
+            updated_at: updatedAt,
+            metadata: { source: "room_outline_proposal", note: "Ignorer" },
+          },
+        },
+      ], query),
+    },
+  });
+  vi.mocked(getAuthenticatedTakeoffContext).mockResolvedValue({ supabase: session.client, tenantId: M3_TENANT_ID } as never);
+  vi.mocked(getTakeoffJobDetailByIdOrThrow).mockResolvedValue({ id: JOB_ID, plan_set_id: null, estimate_version_id: null } as never);
+
+  const { pages } = await getTakeoffVectorReading(JOB_ID);
+  expect(pages[0].items).toEqual([
+    {
+      takeoff_item_id: M3_ITEM_ID,
+      geometry: roomGeometry,
+      dxf_label: "Bureau 101",
+      finish_tag: "LVT-1",
+      room_outline: { updated_at: updatedAt, note: "Seuil alu" },
+    },
+    { takeoff_item_id: detectedSurface, geometry: plainGeometry, dxf_label: "Local technique" },
+    { takeoff_item_id: excludedRoom, geometry: roomGeometry },
+  ]);
+});

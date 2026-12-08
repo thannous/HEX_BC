@@ -142,7 +142,7 @@ export function VectorNetworkToggles({ networks, surfaces, surfaceArea, sources,
  * The element picked on the plan, in the workshop's end column under the post: what it is and what it measures. An
  * aside of its own (the member closes it, Escape too); its heading folds it like the other panels.
  */
-export function AtelierInspector({ item, title, color, postLabel, sheet, metres, closeRef, onClose }: {
+export function AtelierInspector({ item, title, color, postLabel, sheet, metres, closeRef, onClose, onEditRoom }: {
   item: VectorItem;
   title: string;
   color: string | null;
@@ -151,6 +151,7 @@ export function AtelierInspector({ item, title, color, postLabel, sheet, metres,
   metres: (length: number) => string;
   closeRef: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
+  onEditRoom?: () => void;
 }) {
   // Asked open as it shows up (the member's selection is the ask, so it is the sheet used last); the member's fold and
   // the frame's apart.
@@ -171,6 +172,13 @@ export function AtelierInspector({ item, title, color, postLabel, sheet, metres,
       {title}
     </p>
     <DefinitionList items={details} />
+    {onEditRoom ? (
+      <div className="mt-2">
+        <Button type="button" size="xs" variant="outline" onClick={onEditRoom}>
+          Modifier cette pièce
+        </Button>
+      </div>
+    ) : null}
   </WorkspacePanel>;
 }
 

@@ -3,7 +3,12 @@ import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RoomOutlinePanel } from "@/components/takeoff/review/RoomOutlinePanel";
-import { useRoomOutlineEditor, type SavedRoomOutline } from "@/components/takeoff/review/useRoomOutlineEditor";
+import {
+  useRoomOutlineEditor,
+  type RemovedRoomOutline,
+  type SavedRoomOutline,
+  type UpdatedRoomOutline,
+} from "@/components/takeoff/review/useRoomOutlineEditor";
 
 const JOB_A = "44444444-4444-4444-8444-444444444444";
 const JOB_B = "55555555-5555-4555-8555-555555555555";
@@ -17,16 +22,22 @@ function Harness({
   jobId = JOB_A,
   pageId = PAGE_1,
   onSaved = () => {},
+  onUpdated = () => {},
+  onRemoved = () => {},
+  reload = () => {},
 }: {
   jobId?: string;
   pageId?: string | null;
   onSaved?: (saved: SavedRoomOutline) => void;
+  onUpdated?: (updated: UpdatedRoomOutline) => void;
+  onRemoved?: (removed: RemovedRoomOutline) => void;
+  reload?: () => void;
 }) {
-  const editor = useRoomOutlineEditor(jobId, pageId, onSaved);
+  const editor = useRoomOutlineEditor(jobId, pageId, onSaved, [], { onUpdated, onRemoved });
   useEffect(() => {
     editorRef.current = editor;
   });
-  return <RoomOutlinePanel canEdit disabled={false} editor={editor} reload={() => {}} />;
+  return <RoomOutlinePanel canEdit disabled={false} editor={editor} reload={reload} />;
 }
 
 function mockProposeAndSave(options?: { failSave?: boolean; savedItemId?: string }) {
@@ -210,5 +221,485 @@ describe("useRoomOutlineEditor sticky finish_tag and chained room capture", () =
     // Switching jobId resets sticky finishTag
     rerender(<Harness jobId={JOB_B} />);
     expect(editorRef.current!.lastFinishTag).toBe("");
+  });
+});
+
+describe("useRoomOutlineEditor batch detection (propose_batch)", () => {
+  it("detects candidates with designation/finish_tag, requires designation before saving, and validates selected drafts explicitly", async () => {
+    const sentCommands: Array<Record<string, unknown>> = [];
+    let saveCount = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      sentCommands.push(body);
+      if (body.action === "propose_batch") {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            data: {
+              action: "propose_batch",
+              candidates: [
+                {
+                  outline: [[0, 0], [4, 0], [4, 3], [0, 3]],
+                  area_m2: 12,
+                  designation: "Bureau 101",
+                  finish_tag: "LVT-1",
+                  overlaps: [],
+                  overlap_m2: 0,
+                },
+                {
+                  outline: [[5, 0], [9, 0], [9, 3], [5, 3]],
+                  area_m2: 12,
+                  designation: null,
+                  finish_tag: "CAR-2",
+                  overlaps: [],
+                  overlap_m2: 0,
+                },
+                {
+                  outline: [[0, 4], [4, 4], [4, 7], [0, 7]],
+                  area_m2: 12,
+                  designation: "Chevauchement",
+                  finish_tag: null,
+                  overlaps: [{ item_id: ITEM_1, designation: "Existant", overlap_m2: 4 }],
+                  overlap_m2: 4,
+                },
+              ],
+              total: 3,
+              truncated: false,
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      saveCount += 1;
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          data: {
+            action: "saved",
+            item_id: saveCount === 1 ? ITEM_1 : ITEM_2,
+            page_id: body.page_id,
+            designation: body.designation,
+            finish_tag: body.finish_tag ?? null,
+            area_m2: 12,
+            geometry: {
+              schema_version: 1,
+              kind: "surface",
+              network: null,
+              material: null,
+              dn: null,
+              zone: null,
+              level: null,
+              groups: ["proposal:piece"],
+              segments_m: [],
+              polygon_m: (body.outline as [number, number][]).flat(),
+              length_m: null,
+              area_m2: 12,
+              transform: null,
+            },
+            overlaps: [],
+            overlap_m2: 0,
+            replayed: false,
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const onSaved = vi.fn();
+    render(<Harness onSaved={onSaved} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Détecter les pièces de la feuille" }));
+    await waitFor(() => expect(screen.getByText(/3 pièces détectées/)).toBeVisible());
+
+    // Never auto-saves on detection
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Désignation pièce détectée 1")).toHaveValue("Bureau 101");
+    expect(screen.getByLabelText("Repère pièce détectée 1")).toHaveValue("LVT-1");
+    expect(screen.getByLabelText("Désignation pièce détectée 2")).toHaveValue("");
+    expect(screen.getByLabelText("Repère pièce détectée 2")).toHaveValue("CAR-2");
+
+    // Overlapping candidate 3 is unchecked by default -> 2 selected
+    const validateBtn = screen.getByRole("button", { name: "Valider la sélection (2)" });
+    fireEvent.click(validateBtn);
+    expect(screen.getByText(/Renseignez la désignation de chaque pièce sélectionnée/)).toBeVisible();
+    expect(screen.getByText("Désignation requise.")).toBeVisible();
+    expect(sentCommands).toHaveLength(1); // Only propose_batch, zero saves
+
+    // Name candidate 2 and adjust finish_tag of candidate 1
+    fireEvent.change(screen.getByLabelText("Désignation pièce détectée 2"), { target: { value: "Sanitaire" } });
+    fireEvent.change(screen.getByLabelText("Repère pièce détectée 1"), { target: { value: "LVT-2" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Valider la sélection (2)" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(2));
+
+    const saveCalls = sentCommands.filter((cmd) => cmd.action === "save");
+    expect(saveCalls).toHaveLength(2);
+    expect(saveCalls[0]).toMatchObject({ designation: "Bureau 101", finish_tag: "LVT-2" });
+    expect(saveCalls[1]).toMatchObject({ designation: "Sanitaire", finish_tag: "CAR-2" });
+
+    // Remaining unchecked candidate stays available in batch list
+    expect(screen.getByText(/1 pièce détectée/)).toBeVisible();
+    expect(screen.getByText("2 pièces enregistrées.")).toBeVisible();
+  });
+
+  it("rotates the intent UUID when editing a failed batch candidate before retrying", async () => {
+    const sentIntents: string[] = [];
+    let saveAttempt = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      if (body.action === "propose_batch") {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            data: {
+              action: "propose_batch",
+              candidates: [
+                {
+                  outline: [[0, 0], [4, 0], [4, 3], [0, 3]],
+                  area_m2: 12,
+                  designation: "Bureau 101",
+                  finish_tag: "LVT-1",
+                  overlaps: [],
+                  overlap_m2: 0,
+                },
+              ],
+              total: 1,
+              truncated: false,
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      sentIntents.push(String(body.intent));
+      saveAttempt += 1;
+      if (saveAttempt === 1) {
+        return new Response(JSON.stringify({ ok: false, error: { message: "Erreur temporaire" } }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          data: {
+            action: "saved",
+            item_id: ITEM_1,
+            page_id: PAGE_1,
+            designation: String(body.designation),
+            finish_tag: (body.finish_tag as string | null) ?? null,
+            area_m2: 12,
+            geometry: {
+              schema_version: 1,
+              kind: "surface",
+              network: null,
+              material: null,
+              dn: null,
+              zone: null,
+              level: null,
+              groups: ["proposal:piece"],
+              segments_m: [],
+              polygon_m: [0, 0, 4, 0, 4, 3, 0, 3],
+              length_m: null,
+              area_m2: 12,
+              transform: null,
+            },
+            overlaps: [],
+            overlap_m2: 0,
+            replayed: false,
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const onSaved = vi.fn();
+    render(<Harness onSaved={onSaved} />);
+    fireEvent.click(screen.getByRole("button", { name: "Détecter les pièces de la feuille" }));
+    await waitFor(() => expect(screen.getByText(/1 pièce détectée/)).toBeVisible());
+
+    fireEvent.click(screen.getByRole("button", { name: "Valider la sélection (1)" }));
+    await waitFor(() => expect(sentIntents).toHaveLength(1));
+
+    fireEvent.change(screen.getByLabelText("Désignation pièce détectée 1"), { target: { value: "Bureau 101 bis" } });
+    fireEvent.click(screen.getByRole("button", { name: "Valider la sélection (1)" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+
+    expect(sentIntents).toHaveLength(2);
+    expect(sentIntents[1]).not.toBe(sentIntents[0]);
+  });
+
+  it("shows a clear empty message when propose_batch finds no closed room", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          data: { action: "propose_batch", candidates: [], total: 0, truncated: false },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Détecter les pièces de la feuille" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("Aucune nouvelle pièce fermée détectée sur cette feuille."),
+    );
+  });
+});
+
+describe("useRoomOutlineEditor update and remove with optimistic concurrency", () => {
+  const UPDATED_AT = "2026-12-08T10:00:00.123456+00:00";
+  const NEXT_UPDATED_AT = "2026-12-08T10:05:00.654321+00:00";
+
+  it("sends minimal update diff with expected_updated_at, and handles 409 conflicts by showing Recharger le plan", async () => {
+    const sentCommands: Array<Record<string, unknown>> = [];
+    let attempt = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      sentCommands.push(body);
+      attempt += 1;
+      if (attempt === 1) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            data: {
+              action: "updated",
+              item_id: ITEM_1,
+              page_id: PAGE_1,
+              designation: "Bureau 101 rénové",
+              finish_tag: "CAR-3",
+              note: "Accès PMR",
+              area_m2: 12,
+              geometry: {
+                schema_version: 1,
+                kind: "surface",
+                network: null,
+                material: null,
+                dn: null,
+                zone: null,
+                level: null,
+                groups: ["proposal:piece"],
+                segments_m: [],
+                polygon_m: [0, 0, 4, 0, 4, 3, 0, 3],
+                length_m: null,
+                area_m2: 12,
+                transform: null,
+              },
+              overlaps: [],
+              overlap_m2: 0,
+              updated_at: NEXT_UPDATED_AT,
+              replayed: false,
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          error: { message: "La pièce a changé depuis sa lecture. Rechargez le plan." },
+        }),
+        { status: 409, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const onUpdated = vi.fn();
+    const reload = vi.fn();
+    render(<Harness onUpdated={onUpdated} reload={reload} />);
+
+    act(() => {
+      editorRef.current!.startEdit({
+        itemId: ITEM_1,
+        pageId: PAGE_1,
+        designation: "Bureau 101",
+        finishTag: "LVT-1",
+        note: "Ancienne note",
+        outline: [[0, 0], [4, 0], [4, 3], [0, 3]],
+        areaM2: 12,
+        updatedAt: UPDATED_AT,
+      });
+    });
+
+    // Save button disabled until something actually changes
+    expect(screen.getByRole("button", { name: "Enregistrer les modifications" })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Désignation de la pièce"), { target: { value: "Bureau 101 rénové" } });
+    fireEvent.change(screen.getByLabelText("Repère de finition (facultatif)"), { target: { value: "CAR-3" } });
+    fireEvent.change(screen.getByLabelText("Remarque (facultatif)"), { target: { value: "Accès PMR" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer les modifications" }));
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledTimes(1));
+
+    expect(sentCommands[0]).toMatchObject({
+      action: "update",
+      page_id: PAGE_1,
+      item_id: ITEM_1,
+      expected_updated_at: UPDATED_AT,
+      designation: "Bureau 101 rénové",
+      finish_tag: "CAR-3",
+      note: "Accès PMR",
+    });
+    expect(sentCommands[0]).not.toHaveProperty("outline");
+    expect(onUpdated).toHaveBeenCalledWith(
+      expect.objectContaining({
+        itemId: ITEM_1,
+        designation: "Bureau 101 rénové",
+        finishTag: "CAR-3",
+        note: "Accès PMR",
+        updatedAt: NEXT_UPDATED_AT,
+      }),
+    );
+
+    // Second edit triggers 409 conflict -> stale state + reload button
+    act(() => {
+      editorRef.current!.startEdit({
+        itemId: ITEM_1,
+        pageId: PAGE_1,
+        designation: "Bureau 101 rénové",
+        finishTag: "CAR-3",
+        note: "Accès PMR",
+        outline: [[0, 0], [4, 0], [4, 3], [0, 3]],
+        areaM2: 12,
+        updatedAt: UPDATED_AT,
+      });
+    });
+    fireEvent.change(screen.getByLabelText("Désignation de la pièce"), { target: { value: "Autre nom" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer les modifications" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("La pièce a changé depuis sa lecture. Rechargez le plan."),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Recharger le plan" }));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes a saved room with explicit confirmation and optional motif", async () => {
+    const sentCommands: Array<Record<string, unknown>> = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      sentCommands.push(body);
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          data: {
+            action: "removed",
+            item_id: ITEM_1,
+            page_id: PAGE_1,
+            updated_at: NEXT_UPDATED_AT,
+            replayed: false,
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const onRemoved = vi.fn();
+    render(<Harness onRemoved={onRemoved} />);
+
+    act(() => {
+      editorRef.current!.startEdit({
+        itemId: ITEM_1,
+        pageId: PAGE_1,
+        designation: "Bureau 101",
+        finishTag: "LVT-1",
+        note: null,
+        outline: [[0, 0], [4, 0], [4, 3], [0, 3]],
+        areaM2: 12,
+        updatedAt: UPDATED_AT,
+      });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Retirer la pièce" }));
+    const motifInput = screen.getByLabelText("Motif du retrait (facultatif)");
+    expect(motifInput.closest("form")).toBeNull();
+    fireEvent.change(motifInput, { target: { value: "Doublon vérifié" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmer le retrait" }));
+
+    await waitFor(() => expect(onRemoved).toHaveBeenCalledTimes(1));
+    expect(sentCommands[0]).toMatchObject({
+      action: "remove",
+      page_id: PAGE_1,
+      item_id: ITEM_1,
+      expected_updated_at: UPDATED_AT,
+      reason: "Doublon vérifié",
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Pièce retirée du relevé.");
+  });
+
+  it("mints a new intent UUID when clearing finish_tag (null) after an update where finish_tag was omitted (undefined)", async () => {
+    const sentCommands: Array<Record<string, unknown>> = [];
+    let attempt = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      sentCommands.push(body);
+      attempt += 1;
+      if (attempt === 1) {
+        return new Response(JSON.stringify({ ok: false, error: { message: "Erreur réseau" } }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          data: {
+            action: "updated",
+            item_id: ITEM_1,
+            page_id: PAGE_1,
+            designation: "Bureau 101 rénové",
+            finish_tag: null,
+            note: null,
+            area_m2: 12,
+            geometry: {
+              schema_version: 1,
+              kind: "surface",
+              network: null,
+              material: null,
+              dn: null,
+              zone: null,
+              level: null,
+              groups: ["proposal:piece"],
+              segments_m: [],
+              polygon_m: [0, 0, 4, 0, 4, 3, 0, 3],
+              length_m: null,
+              area_m2: 12,
+              transform: null,
+            },
+            overlaps: [],
+            overlap_m2: 0,
+            updated_at: NEXT_UPDATED_AT,
+            replayed: false,
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const onUpdated = vi.fn();
+    render(<Harness onUpdated={onUpdated} />);
+    act(() => {
+      editorRef.current!.startEdit({
+        itemId: ITEM_1,
+        pageId: PAGE_1,
+        designation: "Bureau 101",
+        finishTag: "LVT-1",
+        note: null,
+        outline: [[0, 0], [4, 0], [4, 3], [0, 3]],
+        areaM2: 12,
+        updatedAt: UPDATED_AT,
+      });
+    });
+
+    fireEvent.change(screen.getByLabelText("Désignation de la pièce"), { target: { value: "Bureau 101 rénové" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer les modifications" }));
+    await waitFor(() => expect(sentCommands).toHaveLength(1));
+    expect(sentCommands[0]).not.toHaveProperty("finish_tag");
+
+    fireEvent.change(screen.getByLabelText("Repère de finition (facultatif)"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer les modifications" }));
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledTimes(1));
+
+    expect(sentCommands).toHaveLength(2);
+    expect(sentCommands[1]).toHaveProperty("finish_tag", null);
+    expect(sentCommands[1].intent).not.toBe(sentCommands[0].intent);
   });
 });
