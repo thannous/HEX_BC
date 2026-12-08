@@ -23,7 +23,8 @@ export function describePreparationItemList(state: PreparationItemList) {
 /**
  * « Postes à mesurer » of the preparation: the list the reading looks for on each plan, without which the takeoff does
  * not start. Three ways to set it: the dossier's DPGF (prepared in the dossier, recorded once usable), a proposal read
- * from the plans (one ChatGPT call, validated before it is kept), or a template (no AI call). Each embeds the list card's
+ * from the plans (one call to the AI chosen in Mon profil, its ChatGPT plan or its own OpenAI key, validated before it is
+ * kept), or a template (no AI call). Each embeds the list card's
  * own flow; once one is applied, the list is read again (useRefreshItemList) and the step says the list retained.
  */
 export function TakeoffPreparationItemList({ projectId, state, planSetId }: {
@@ -56,7 +57,7 @@ export function TakeoffPreparationItemList({ projectId, state, planSetId }: {
         <div className="takeoff-prep-way-text">
           <span className="font-medium">Proposée depuis les plans</span>
           <span className="takeoff-prep-choice-help">{state.canProposeFromPlans
-            ? "Une lecture des plans avec ChatGPT propose les postes ; vous validez ceux à garder." : plansUnavailable}</span>
+            ? "Une lecture des plans par l’IA de votre profil propose les postes ; vous validez ceux à garder." : plansUnavailable}</span>
         </div>
         {state.canProposeFromPlans && <Button type="button" variant="outline" size="sm" className="pointer-coarse:h-11"
           aria-expanded={proposing} aria-controls={`${id}-propose`} onClick={() => setProposing((open) => !open)}>

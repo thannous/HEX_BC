@@ -19,7 +19,8 @@ type Scope = { tenantId: string; projectId: string };
 const FAILURE = "Impossible de lire la préparation de cette analyse.";
 
 /** The states of a request that has not started: no analysis of it exists yet. */
-const WAITING_STATES = new Set(["evaluating", "not_eligible", "blocked"]);
+export const WAITING_REQUEST_STATES = ["evaluating", "not_eligible", "blocked"] as const;
+const WAITING_STATES = new Set<string>(WAITING_REQUEST_STATES);
 
 export type WaitingRequestRow = { id: string; state: string; reason_code: string | null; item_list_revision_id: string | null };
 

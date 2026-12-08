@@ -214,8 +214,12 @@ export function TakeoffPreparationPage({
     triage: `${id}-triage`, conventions: `${id}-conventions`, launch: `${id}-launch`, postes: `${id}-postes`, confirm: `${id}-recap-confirm`,
   } satisfies Record<TakeoffPageTarget, string>;
   const [requested] = useState(requestedStep);
-  // While the list is read, its step shows only for an address that opens on it; once read, wherever a launch reads one.
-  const postesShown = Boolean(itemList) || (itemList === undefined && itemListExpected && requested === "postes");
+  // A métré already launched that waits on its list: the step that sets it is shown from the start.
+  const waiting = launchDisabled ? launch.waiting : null;
+  // While the list is read, its step shows only for an address that opens on it or a launch waiting on it; once read,
+  // wherever a launch reads one.
+  const postesShown = Boolean(itemList)
+    || (itemList === undefined && itemListExpected && (requested === "postes" || Boolean(waiting?.itemList)));
   const shownSteps = TAKEOFF_PAGE_STEPS.filter((key) => key !== "postes" || postesShown);
   const headerSlot = usePreparationHeaderSlot();
   const objectives = getTakeoffObjectives(draft.objective);
@@ -627,7 +631,6 @@ export function TakeoffPreparationPage({
       : "En analyse, sans devis : vous les relisez dans la revue avant tout envoi au devis",
     ...(destinationShown && { onEdit: () => goTo("destination") }) },
   ];
-  const waiting = launchDisabled ? launch.waiting : null;
 
   function launchStep() {
     return <>
@@ -641,7 +644,8 @@ export function TakeoffPreparationPage({
         </p>}
         {waiting?.itemList ? <p className="takeoff-prep-sign-line">
           <StateSign kind="blocking" />
-          <span>Le métré lancé attend la liste des postes : choisissez-la à l’étape Postes à mesurer.{" "}
+          <span>{postesShown ? "Le métré lancé attend la liste des postes : choisissez-la à l’étape Postes à mesurer. "
+            : "Le métré lancé attend la liste des postes."}
             {postesShown && <Button type="button" variant="link" className="h-auto! min-h-11 px-0 align-baseline sm:min-h-0"
               onClick={() => goTo("postes")}>Choisir les postes</Button>}</span>
         </p> : waiting?.reason && waiting.reason !== launch.held ? <p className="takeoff-prep-sign-line"><StateSign kind="blocking" /><span>{waiting.reason}</span></p> : null}

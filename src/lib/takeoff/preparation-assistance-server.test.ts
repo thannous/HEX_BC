@@ -12,6 +12,8 @@ vi.mock("@/lib/ai/request-settings-server", () => ({
 const keyAccess = vi.hoisted(() => ({ prepare: vi.fn(), execute: vi.fn() }));
 vi.mock("@/lib/ai/access/openai-api", () => ({ openAiApiKeyAccess: () => keyAccess }));
 import { ApiKeyError } from "@/lib/ai/access/api-key-errors";
+import { formatUsdCeiling } from "@/lib/ai/access/openai-pricing";
+import { AI_REQUEST_CEILINGS_NANO_USD } from "@/lib/ai/request-ceilings";
 import { isLocalChatGptEnabled } from "@/lib/ai/chatgpt-local-auth";
 import { readChatGptStore } from "@/lib/ai/chatgpt-local-store";
 import { callOpenAiDecisions, getOpenAiDecisionsCapability } from "@/lib/ai/decisions";
@@ -160,6 +162,29 @@ describe("structured preparation assistance", () => {
     const limited = await generateTakeoffPreparationAssistance(input());
     expect(limited.message).toBe(new ApiKeyError("AI_KEY_SPEND_LIMIT").message);
     expect(callStructuredAi).not.toHaveBeenCalled();
+  });
+
+  it("keeps no answer past its ceiling or of an unknown cost, says why in French, and never turns to the plan", async () => {
+    vi.mocked(readAiRequestDefaultSource).mockResolvedValue("personal_api_key");
+    vi.mocked(resolveAiRequest).mockResolvedValue({ ok: true, source: "personal_api_key",
+      preferences: { model: "fixture-key-model", reasoningEffort: null }, connection: { id: "connection-a", version: 3 } } as never);
+    keyAccess.prepare.mockResolvedValue({ model: "fixture-key-model" });
+    const ceiling = AI_REQUEST_CEILINGS_NANO_USD.generationOrDocument;
+    keyAccess.execute.mockResolvedValue({ data: generated, model: "fixture-key-model", usage: { total: 42 }, costNanoUsd: ceiling + 1_000_000_000,
+      refused: false, schemaError: null });
+    const exceeded = await generateTakeoffPreparationAssistance(input());
+    expect(exceeded).toMatchObject({ status: "failed", proposals: [], questions: [],
+      message: `OpenAI a annoncé ${formatUsdCeiling(ceiling + 1_000_000_000)} pour cette assistance, au-delà de son plafond de ${formatUsdCeiling(ceiling)} : ses propositions ne sont pas reprises. Vérifiez votre consommation OpenAI. Vos données sont conservées ; continuez manuellement.` });
+    expect(exceeded.provenance).toMatchObject({ model: null, token_count: null });
+
+    keyAccess.execute.mockResolvedValue({ data: generated, model: "fixture-key-model", usage: { total: 42 }, costNanoUsd: null, refused: false, schemaError: null });
+    const unknown = await generateTakeoffPreparationAssistance(input());
+    expect(unknown).toMatchObject({ status: "failed", proposals: [], questions: [],
+      message: "Le coût de cet appel à OpenAI n’est pas connu : ses propositions ne sont pas reprises. Vérifiez votre consommation OpenAI. Vos données sont conservées ; continuez manuellement." });
+
+    expect(keyAccess.execute).toHaveBeenCalledTimes(2);
+    expect(callStructuredAi).not.toHaveBeenCalled();
+    expect(readChatGptStore).not.toHaveBeenCalled();
   });
 
   it("names the missing key and calls nothing, even with a ChatGPT plan connected", async () => {

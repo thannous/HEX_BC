@@ -3,8 +3,10 @@ import "server-only";
 import { z } from "zod";
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
+import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { mapSupabaseError } from "@/lib/http/api-response";
+import { WAITING_REQUEST_STATES } from "./analysis-preparation-server";
 import { isTakeoffLaunchActive } from "./launch-request-server";
 import { isTakeoffPlanDispatchActive } from "./local-dispatcher";
 import { isItemListSealable, loadAffaireItemList, type AffaireItemListView } from "./item-list-server";
@@ -50,17 +52,35 @@ function originOf(list: AffaireItemListView): string {
   return "Saisie à la main";
 }
 
+/** Whether the measuring order applies to a launch from the page now: launch, dispatch plan by plan and the order on. */
+async function isItemListOrderActive(service: ReturnType<typeof createServiceRoleClient>) {
+  const [launch, dispatch] = await Promise.all([isTakeoffLaunchActive(service), isTakeoffPlanDispatchActive(service)]);
+  if (!launch || !dispatch) return false;
+  const { data: active, error } = await service.rpc("takeoff_item_list_order_is_active");
+  if (error) throw mapSupabaseError(error, "Impossible de lire l’activation de la liste des postes.");
+  return active === true;
+}
+
+/** A request of the affaire launched and not started that waits on its list, read with the member's own session. */
+async function hasRequestWaitingOnItemList(context: AuthenticatedTenantContext, projectId: string) {
+  const { data, error } = await context.supabase.from("takeoff_launch_requests").select("id")
+    .eq("tenant_id", context.tenantId).eq("project_id", projectId)
+    .in("state", [...WAITING_REQUEST_STATES]).eq("reason_code", "ITEM_LIST_TO_PREPARE").limit(1);
+  if (error) throw mapSupabaseError(error, "Impossible de lire le métré en attente de l’affaire.");
+  return (data?.length ?? 0) > 0;
+}
+
 /**
  * The item list of an affaire as its preparation needs it, or null when no launch from the page reads one: the measuring
- * order applies to a launch request read plan by plan, once the owner activated it (item-list-seal-server.ts).
+ * order applies to a launch request read plan by plan, once the owner activated it (item-list-seal-server.ts). A request
+ * already waiting on its list reads one whatever the flags say now (analysis-preparation-server.ts): its list is shown.
  */
 export async function loadPreparationItemList(projectId: string, plans: PreparationItemListPlans): Promise<PreparationItemList | null> {
   const service = createServiceRoleClient();
-  const [launch, dispatch] = await Promise.all([isTakeoffLaunchActive(service), isTakeoffPlanDispatchActive(service)]);
-  if (!launch || !dispatch) return null;
-  const { data: active, error } = await service.rpc("takeoff_item_list_order_is_active");
-  if (error) throw mapSupabaseError(error, "Impossible de lire l’activation de la liste des postes.");
-  if (active !== true) return null;
+  if (!(await isItemListOrderActive(service))) {
+    const { context } = await requireAffaireAccess(projectId, "read");
+    if (!(await hasRequestWaitingOnItemList(context, projectId))) return null;
+  }
   // Read first under the member's own access: the seal's rule below reads with the service.
   const [list, planSets] = await Promise.all([
     loadAffaireItemList(projectId, { includePersonalTemplates: true }),
