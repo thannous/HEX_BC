@@ -128,17 +128,19 @@ describe("Recherche de symboles par exemple", () => {
       await drawLegend("Exclure une zone de légende");
       if (useWebMcp) {
         await expect.poll(async () => (await browser.webmcp.tools()).map(({ name }) => name)).toContain("proposer_reperes_metre");
-        const shown: { current?: { poste: string; reponse: string; page: number } } = {};
+        type Box = { x0: number; y0: number; x1: number; y1: number };
+        const shown: { current?: { poste: string; reponse: string; page: number; exemple: { cadre: Box; equipement: boolean } } } = {};
         await expect.poll(async () => shown.current = await browser.webmcp.callTool("lire_feuille_comptage", {}) as typeof shown.current)
-          .toMatchObject({ poste: itemId, reponse: expect.any(String), page: 2, plan: name });
+          .toMatchObject({ poste: itemId, reponse: expect.any(String), page: 2, plan: name, exemple: { cadre: expect.any(Object) } });
         const current = shown.current!;
-        expect(await browser.webmcp.callTool("proposer_reperes_metre", { poste: current.poste, reponse: current.reponse, page: 7 }))
+        const exemple = current.exemple;
+        expect(await browser.webmcp.callTool("proposer_reperes_metre", { poste: current.poste, reponse: current.reponse, page: 7, exemple }))
           .toMatchObject({ erreur: expect.any(String) });
-        expect(await browser.webmcp.callTool("proposer_reperes_metre", { poste: current.poste, reponse: current.reponse, page: current.page }))
-          .toMatchObject({ état: "à vérifier dans la revue des repères" });
-      } else {
-        await screen.getByRole("button", "Rechercher les occurrences", { exact: true }).click();
+        // The agent only frames the example in draft: the member starts the search, which records the proposals to review.
+        expect(await browser.webmcp.callTool("proposer_reperes_metre", { poste: current.poste, reponse: current.reponse, page: current.page, exemple }))
+          .toMatchObject({ etat: "exemple_a_verifier" });
       }
+      await screen.getByRole("button", "Rechercher les occurrences", { exact: true }).click();
       await expect(report).toBeVisible({ timeout: 60_000 });
       const search = (await apiRequest<Envelope<SymbolSearchResponse>>(browser, "GET", `${api}/count-marks/symbol-search?poste=${itemId}`)).body.data;
       const [{ answerId, pages, sha256 }] = search.report.plans;

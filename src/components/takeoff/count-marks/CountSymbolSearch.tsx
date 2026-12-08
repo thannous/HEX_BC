@@ -220,11 +220,37 @@ export function CountSymbolSearchScope({ projectId, itemId, source, planName = n
     }
   }
 
+  /**
+   * An agent's or the assistant's example, framed in the draft selection as a member's rectangle would be: the member
+   * checks it and starts the search. Refused while another selection, search or correction holds the sheet.
+   */
+  function frame(example: SymbolExample): true | { erreur: string } {
+    if (!source || !sameSymbolPage(source, example)) return { erreur: "La feuille ou le poste a changé. Relisez la feuille de comptage." };
+    if (!idle) return { erreur: "Terminez la sélection, la recherche ou les corrections en cours avant de proposer un exemple." };
+    if (!readings.some(({ answer, sent }) => !sent && answer?.answerId === example.answerId)) {
+      return { erreur: "Cette lecture ne permet plus de rechercher le symbole." };
+    }
+    const area = symbolAreaSchema.safeParse({ answerId: example.answerId, page: example.page, box: example.box });
+    if (!area.success || example.box.x1 - example.box.x0 > 0.35 || example.box.y1 - example.box.y0 > 0.35) {
+      return { erreur: "Encadrez de près un seul symbole." };
+    }
+    marks?.cancelMode();
+    setMode(null);
+    setOpenedExample(null);
+    setError(null);
+    setDraft({ example: { ...area.data, ...(example.isEquipment && { isEquipment: true as const }) }, exclusions: selection.exclusions });
+    marks?.panel.set(true);
+    marks?.centreOn(example.page, { x: (example.box.x0 + example.box.x1) / 2, y: (example.box.y0 + example.box.y1) / 2 });
+    return true;
+  }
+
   const painted = marks?.planFrame?.painted && marks.planFrame.drawing?.answerId === source?.answerId
     && marks.planFrame.page === source?.page;
+  // The tools follow the sheet, not its rendering: a zoom or a refit draws the same page again without withdrawing them.
   const toolAvailable = Boolean(source && marks?.canEdit && !marks.pointingBlocked);
   useCountSymbolTools(toolAvailable, source && toolAvailable ? {
-    ...source, itemId, planName, example: selection.example && sameSymbolPage(source, selection.example) ? selection.example : null, search,
+    ...source, projectId, itemId, planName, frame,
+    example: selection.example && sameSymbolPage(source, selection.example) ? selection.example : null,
   } : null, Boolean(painted));
 
   const hasOlderReading = result?.report.plans.some((plan) => plan.pages.some(({ status }) =>

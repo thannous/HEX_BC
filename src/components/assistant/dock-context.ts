@@ -4,7 +4,9 @@ import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect } from "react";
 
 import type { ItemTemplateEditorRequest, ItemTemplateWorkflow } from "@/lib/assistant/item-template-contract";
+import type { CountSymbolSheetRequest, CountSymbolWorkflow } from "@/lib/assistant/count-symbol-contract";
 import type { RoomOutlineSheetRequest, RoomOutlineWorkflow } from "@/lib/assistant/room-outline-contract";
+import type { SurfaceDeductionSurfaceRequest, SurfaceDeductionWorkflow } from "@/lib/assistant/surface-deduction-contract";
 import type { AssistantScreen } from "@/lib/assistant/prompt";
 import type { WorkbookSnapshot } from "@/lib/assistant/session-context";
 import type { TakeoffReviewController } from "@/components/takeoff/takeoff-review-controller";
@@ -51,6 +53,18 @@ export type RoomOutlinePage = {
   run(workflow: RoomOutlineWorkflow): boolean;
 };
 export type RegisteredRoomOutlinePage = RoomOutlinePage & { pathname: string };
+/** What the open vector viewer exposes to the integrated assistant to propose editable deduction drafts on the selected surface. */
+export type SurfaceDeductionPage = {
+  surface(): SurfaceDeductionSurfaceRequest | undefined;
+  run(workflow: SurfaceDeductionWorkflow): boolean;
+};
+export type RegisteredSurfaceDeductionPage = SurfaceDeductionPage & { pathname: string };
+/** What the counting sheet exposes to the integrated assistant to frame an example symbol in draft (never searches). */
+export type CountSymbolPage = {
+  sheet(): CountSymbolSheetRequest | undefined;
+  run(workflow: CountSymbolWorkflow): boolean;
+};
+export type RegisteredCountSymbolPage = CountSymbolPage & { pathname: string };
 export type WorkbookStatus = {
   running: boolean;
   result: boolean;
@@ -73,6 +87,10 @@ type DockContext = {
   registerItemTemplatePage?(value: RegisteredItemTemplatePage): () => void;
   /** Declares the editable vector sheet shown on the takeoff/review screen; the returned function withdraws it. */
   registerRoomOutlinePage?(value: RegisteredRoomOutlinePage): () => void;
+  /** Declares the measured surface selected in the takeoff viewer; the returned function withdraws it. */
+  registerSurfaceDeductionPage?(value: RegisteredSurfaceDeductionPage): () => void;
+  /** Declares the counting sheet of the item detail; the returned function withdraws it. */
+  registerCountSymbolPage?(value: RegisteredCountSymbolPage): () => void;
   workbookControls: HTMLDivElement | null;
   workbookActive: boolean;
   /** Where the shell's rail lays the assistant's entry, at its foot from 64rem and in the bottom bar under it. */

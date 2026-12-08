@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { X } from "lucide-react";
 
+import { useUiLanguage } from "@/components/i18n/ui-copy";
 import { affaireIntakeFileUrl } from "@/lib/affaires/intake";
 import { splitAssistantText } from "@/lib/assistant/client-stream";
 import { assistantPageDestinationLink } from "@/lib/assistant/page-context";
@@ -77,16 +78,20 @@ export const USER_BUBBLE = "flex w-fit max-w-[85%] flex-col gap-1 self-end round
  * the place of a list of readings: once the answer is there, nothing of it stays (`FailedReadings` keeps what failed).
  */
 export function ReadingLine({ text }: { text: string }) {
+  // A tool's activity is a catalogued sentence (PAGE_TOOL_ACTIVITY_LABELS), shown with its ellipsis.
+  const translate = useUiLanguage().text;
+  const shown = text.endsWith("…") ? translate(text.slice(0, -1)) + "…" : translate(text);
   return (
     <p className="m-0 flex min-w-0 items-center gap-2 text-xs text-(--workbook-composer-muted)" data-testid="assistant-reading">
       <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-(--workbook-composer-muted)" />
-      <span className="min-w-0 truncate">{text}</span>
+      <span className="min-w-0 truncate">{shown}</span>
     </p>
   );
 }
 
 /** The readings of an answer that failed, said under it once answered; those that worked leave no trace. */
 export function FailedReadings({ activity }: { activity: readonly AssistantActivity[] }) {
+  const translate = useUiLanguage().text;
   const failed = activity.filter((entry) => !entry.ok);
   if (!failed.length) return null;
   return (
@@ -95,7 +100,7 @@ export function FailedReadings({ activity }: { activity: readonly AssistantActiv
       {failed.map((entry, index) => (
         <li key={`${entry.name}-${index}`} className="flex items-center gap-2">
           <X aria-hidden="true" className="size-3 shrink-0" />
-          <span>{entry.activity} (refusée)</span>
+          <span>{translate(entry.activity)} ({translate("refusée")})</span>
         </li>
       ))}
     </ul>

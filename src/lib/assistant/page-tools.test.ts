@@ -9,20 +9,28 @@ vi.mock("@/lib/estimates/read-all-items-server", () => ({ readAllEstimateItems: 
 vi.mock("@/lib/takeoff/feature-flags", async (original) => ({ ...await original<object>(), isTakeoffEnabled: vi.fn() }));
 vi.mock("@/lib/takeoff/item-table-server", async (original) => ({ ...await original<object>(), loadItemLines: vi.fn(), readAffaireItemTable: vi.fn() }));
 vi.mock("@/lib/supabase/service-role", () => ({ createServiceRoleClient: vi.fn() }));
+vi.mock("@/lib/takeoff/surface-deduction-server", async (original) => ({
+  ...await original<object>(), readSurfaceDeductionForAssistant: vi.fn(), changeSurfaceDeductions: vi.fn(),
+}));
+vi.mock("@/lib/takeoff/count-marks-server", async (original) => ({ ...await original<object>(), readCountAnswerForAssistant: vi.fn() }));
 
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { runAssistantTool, type AssistantTool } from "@/lib/assistant/loop";
-import { buildAssistantPageTools, resolveAssistantPageScope, toolForMember, type AssistantWorkflowEvent } from "@/lib/assistant/page-tools";
+import {
+  buildAssistantPageTools, prepareAssistantPageTools, resolveAssistantPageScope, toolForMember, type AssistantWorkflowEvent,
+} from "@/lib/assistant/page-tools";
 import type { AssistantSessionContext } from "@/lib/assistant/session-context";
 import { buildAssistantTools } from "@/lib/assistant/tools";
-import { ASSISTANT_MATERIAL_DRAFT_BLOCKED } from "@/lib/assistant/workflow-contract";
+import { ASSISTANT_MATERIAL_DRAFT_BLOCKED, assistantWorkflowSchema } from "@/lib/assistant/workflow-contract";
 import { getAuthenticatedContext, type TenantRole } from "@/lib/auth/tenant-context";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { createInMemoryRestApi } from "@/test/in-memory-rest-api";
 import { resolveAssistantTakeoff } from "@/lib/assistant/page-tools";
 import { forbidden } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { readCountAnswerForAssistant } from "@/lib/takeoff/count-marks-server";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
+import { changeSurfaceDeductions, readSurfaceDeductionForAssistant } from "@/lib/takeoff/surface-deduction-server";
 import { loadItemLines, readAffaireItemTable } from "@/lib/takeoff/item-table-server";
 import { fixtureAnswer, fixtureItemTable, fixturePoste, fixtureReading } from "@/lib/takeoff/item-table.test-fixtures";
 
@@ -537,5 +545,266 @@ describe("the takeoff's guided review of the gaps", () => {
     const refused = await run(tools, "preparer_decision_poste", { geste: "ecarter", motif: "doublon" });
     expect(JSON.parse(refused.output)).toEqual({ erreur: "Un opérateur du métré de l’affaire peut décider de ce poste." });
     expect(publish).not.toHaveBeenCalled();
+  });
+});
+
+// Deduction and symbol count proposals of the integrated assistant, at parity with the room outline. Ways it could
+// mislead: a tool offered on another screen or job, a proposal on a surface or sheet the screen does not show, a second
+// draft replacing the one on screen, a search launched or anything written instead of a draft the estimator validates.
+describe("the takeoff's deduction and symbol count proposals", () => {
+  const JOB = "11111111-1111-4111-8111-111111111111";
+  const OTHER_JOB = "22222222-2222-4222-8222-222222222222";
+  const SHEET = "33333333-3333-4333-8333-333333333333";
+  const OTHER_SHEET = "44444444-4444-4444-8444-444444444444";
+  const SURFACE = "55555555-5555-4555-8555-555555555555";
+  const OTHER_SURFACE = "66666666-6666-4666-8666-666666666666";
+  const POSTE = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const OTHER_POSTE = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const ANSWER = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const OTHER_ANSWER = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const member = { userId: USER, tenantId: TENANT, tenantRole: "engineer" as const, supabase: {} as never };
+  const surface = { jobId: JOB, pageId: SHEET, itemId: SURFACE };
+  const countSheet = { itemId: POSTE, answerId: ANSWER, page: 2, example: null };
+  const OUTLINE: Array<[number, number]> = [[2, 1], [4, 1], [4, 3], [2, 3]];
+  const BOX = { x0: 0.1, y0: 0.2, x1: 0.14, y1: 0.23 };
+  const signal = () => new AbortController().signal;
+  const tool = (tools: AssistantTool[], name: string) => {
+    const found = tools.find((candidate) => candidate.name === name);
+    if (!found) throw new Error(`${name} absent`);
+    return found;
+  };
+  const prepare = (scope: Parameters<typeof prepareAssistantPageTools>[0], publish: (event: AssistantWorkflowEvent) => void = vi.fn(),
+    projectId: string | null = AFFAIRE) => prepareAssistantPageTools(scope, {
+    member, projectId: projectId ?? undefined, question: "Une question", today: "2026-12-08", output: "text", publish,
+  });
+  const workflows = (publish: ReturnType<typeof vi.fn>) => publish.mock.calls.map(([event]) => event.workflow);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(member as never);
+    vi.mocked(isTakeoffEnabled).mockResolvedValue(true);
+    vi.mocked(readSurfaceDeductionForAssistant).mockResolvedValue({
+      surface: SURFACE, feuille: SHEET, plan: "A2.3-niveau-fictif.pdf", page: 1, revision: "C", surface_brute_m2: 24,
+      surface_nette_m2: 24, zones_deduites: 0, zones_max: 24,
+    });
+    vi.mocked(changeSurfaceDeductions).mockResolvedValue({ action: "propose", outline: OUTLINE, revision: 3, proposed_net_m2: 20 } as never);
+    vi.mocked(readCountAnswerForAssistant).mockResolvedValue({ itemId: POSTE, editable: true, pages: [1, 2, 3] });
+  });
+
+  describe("the page scope", () => {
+    const scoped = (screen: Extract<AssistantSessionContext, { kind: "project" }>["screen"],
+      request: Parameters<typeof resolveAssistantPageScope>[1]) =>
+      resolveAssistantPageScope({ kind: "project", projectId: AFFAIRE, screen }, request, member);
+
+    it("keeps the selected surface on the takeoff screens of its job only", () => {
+      const cases: Array<[string, Parameters<typeof scoped>[0], Parameters<typeof scoped>[1], boolean]> = [
+        ["the affaire's takeoff page", { screen: "takeoff_review" }, { page: "takeoff", deductionSurface: surface }, true],
+        ["an analysis of the same job", { screen: "takeoff_review", jobId: JOB }, { page: "takeoff_review", deductionSurface: surface }, true],
+        ["the same job's takeoff page", { screen: "takeoff_review", jobId: JOB }, { page: "takeoff", deductionSurface: surface }, true],
+        ["an analysis of another job", { screen: "takeoff_review", jobId: OTHER_JOB }, { page: "takeoff_review", deductionSurface: surface }, false],
+        ["an estimate", { screen: "estimate_editor", versionId: VERSION }, { page: "estimate", deductionSurface: surface }, false],
+        ["the affaire's page", { screen: "affaire" }, { page: "project", deductionSurface: surface }, false],
+        ["the affaire's page calling itself takeoff", { screen: "affaire" }, { page: "takeoff", deductionSurface: surface }, false],
+      ];
+      for (const [where, screen, request, kept] of cases) {
+        expect({ where, surface: scoped(screen, request).deductionSurface }).toEqual({ where, surface: kept ? surface : undefined });
+      }
+    });
+
+    it("keeps the counting sheet on the takeoff screens, whichever analysis, and drops it elsewhere", () => {
+      const cases: Array<[string, Parameters<typeof scoped>[0], Parameters<typeof scoped>[1], boolean]> = [
+        ["the affaire's takeoff page", { screen: "takeoff_review" }, { page: "takeoff", countSymbolSheet: countSheet }, true],
+        ["an analysis", { screen: "takeoff_review", jobId: OTHER_JOB }, { page: "takeoff_review", countSymbolSheet: countSheet }, true],
+        ["an estimate", { screen: "estimate_editor", versionId: VERSION }, { page: "estimate", countSymbolSheet: countSheet }, false],
+        ["the affaire's page", { screen: "affaire" }, { page: "project", countSymbolSheet: countSheet }, false],
+        ["the affaire's plans", { screen: "affaire" }, { page: "affairePlans", countSymbolSheet: countSheet }, false],
+      ];
+      for (const [where, screen, request, kept] of cases) {
+        expect({ where, sheet: scoped(screen, request).countSymbolSheet }).toEqual({ where, sheet: kept ? countSheet : undefined });
+      }
+    });
+  });
+
+  describe("the deduction proposal", () => {
+    it("reads the selected surface and proposes one editable draft per answer, through the read-only propose", async () => {
+      const publish = vi.fn();
+      const { tools, instructions } = await prepare({ deductionSurface: surface }, publish);
+      expect(names(tools)).toEqual(["lire_surface_metre", "proposer_deduction_metre"]);
+      expect(instructions).toContain("Valider la déduction");
+      expect(instructions).toContain("lire_surface_metre");
+      expect(readSurfaceDeductionForAssistant).toHaveBeenCalledWith(JOB, { item_id: SURFACE, page_id: SHEET }, AFFAIRE);
+
+      const read = await tool(tools, "lire_surface_metre").run({}, signal());
+      expect(read).toMatchObject({ surface: SURFACE, feuille: SHEET, surface_nette_m2: 24, brouillon_en_cours: false });
+
+      const proposed = await tool(tools, "proposer_deduction_metre").run(
+        { surface: SURFACE, feuille: SHEET, point_m: [3, 2], motif: "Trémie gaine" }, signal());
+      expect(proposed).toMatchObject({
+        surface: SURFACE, feuille: SHEET, motif: "Trémie gaine", surface_nette_proposee_m2: 20, etat: "brouillon_a_valider",
+        message: expect.stringContaining("Valider la déduction"),
+      });
+      expect(changeSurfaceDeductions).toHaveBeenCalledExactlyOnceWith(
+        JOB, { action: "propose", item_id: SURFACE, page_id: SHEET, point: [3, 2] }, AFFAIRE);
+      expect(publish).toHaveBeenCalledExactlyOnceWith({ type: "workflow", id: expect.any(String), workflow: {
+        kind: "surface_deduction_proposal", jobId: JOB, pageId: SHEET, itemId: SURFACE, reason: "Trémie gaine", outline: OUTLINE,
+        revision: 3, proposedNetM2: 20,
+      } });
+      // What the page receives is a workflow it accepts.
+      expect(assistantWorkflowSchema.safeParse(workflows(publish)[0]).success).toBe(true);
+
+      // A second proposal in the same answer does not replace the draft on screen, and asks the server nothing.
+      const second = await tool(tools, "proposer_deduction_metre").run(
+        { surface: SURFACE, feuille: SHEET, point_m: [8, 2], motif: "Poteau" }, signal());
+      expect(second).toMatchObject({ message: expect.stringContaining("déjà ouverte") });
+      expect(publish).toHaveBeenCalledOnce();
+      expect(changeSurfaceDeductions).toHaveBeenCalledOnce();
+      expect(await tool(tools, "lire_surface_metre").run({}, signal())).toMatchObject({ brouillon_en_cours: true });
+    });
+
+    it("refuses a proposal while a draft is open, or on a surface or sheet the screen does not show", async () => {
+      const publish = vi.fn();
+      const drafting = await prepare({ deductionSurface: { ...surface, hasDraft: true } }, publish);
+      expect(await tool(drafting.tools, "lire_surface_metre").run({}, signal())).toMatchObject({ brouillon_en_cours: true });
+      await expect(tool(drafting.tools, "proposer_deduction_metre").run(
+        { surface: SURFACE, feuille: SHEET, point_m: [3, 2], motif: "Trémie" }, signal())).rejects.toThrow(/déjà en cours/);
+
+      const { tools } = await prepare({ deductionSurface: surface }, publish);
+      for (const [surfaceId, sheetId] of [[OTHER_SURFACE, SHEET], [SURFACE, OTHER_SHEET]]) {
+        await expect(tool(tools, "proposer_deduction_metre").run(
+          { surface: surfaceId, feuille: sheetId, point_m: [3, 2], motif: "Trémie" }, signal())).rejects.toThrow(/ne correspond pas à la surface affichée/);
+      }
+      expect(changeSurfaceDeductions).not.toHaveBeenCalled();
+      expect(publish).not.toHaveBeenCalled();
+    });
+
+    it("answers an error and publishes nothing when no closed outline is found, and lets a later point propose", async () => {
+      const publish = vi.fn();
+      const { tools } = await prepare({ deductionSurface: surface }, publish);
+      vi.mocked(changeSurfaceDeductions).mockResolvedValueOnce({ action: "propose", outline: null, revision: 0, proposed_net_m2: null } as never);
+      const empty = await tool(tools, "proposer_deduction_metre").run(
+        { surface: SURFACE, feuille: SHEET, point_m: [30, 30], motif: "Trémie" }, signal());
+      expect(empty).toEqual({ erreur: expect.stringContaining("Aucun contour fermé") });
+      expect(publish).not.toHaveBeenCalled();
+
+      await tool(tools, "proposer_deduction_metre").run({ surface: SURFACE, feuille: SHEET, point_m: [3, 2], motif: "Trémie" }, signal());
+      expect(workflows(publish)).toEqual([expect.objectContaining({ kind: "surface_deduction_proposal", outline: OUTLINE })]);
+    });
+
+    it("proposes nothing once the active session changed during the answer", async () => {
+      const publish = vi.fn();
+      const { tools } = await prepare({ deductionSurface: surface }, publish);
+      vi.mocked(getAuthenticatedContext).mockResolvedValue({ ...member, userId: OTHER_USER } as never);
+      const result = await run(tools, "proposer_deduction_metre", { surface: SURFACE, feuille: SHEET, point_m: [3, 2], motif: "Trémie" });
+      expect(JSON.parse(result.output)).toEqual({ erreur: "La session active a changé." });
+      expect(changeSurfaceDeductions).not.toHaveBeenCalled();
+      expect(publish).not.toHaveBeenCalled();
+    });
+
+    it("offers no tool when the surface's read is refused, without the takeoff module, or outside an affaire", async () => {
+      vi.mocked(readSurfaceDeductionForAssistant).mockRejectedValueOnce(forbidden("Accès refusé."));
+      const refused = await prepare({ deductionSurface: surface });
+      expect({ tools: names(refused.tools), ruled: refused.instructions.includes("lire_surface_metre") }).toEqual({ tools: [], ruled: false });
+
+      vi.mocked(isTakeoffEnabled).mockResolvedValueOnce(false);
+      expect(names((await prepare({ deductionSurface: surface })).tools)).toEqual([]);
+      expect(names((await prepare({ deductionSurface: surface }, vi.fn(), null)).tools)).toEqual([]);
+      expect(changeSurfaceDeductions).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the symbol count proposal", () => {
+    const proposal = (overrides: Record<string, unknown> = {}) =>
+      ({ poste: POSTE, reponse: ANSWER, page: 2, exemple: { cadre: BOX, equipement: true }, ...overrides });
+
+    it("offers its tools only on a reading of the item, still correctable, whose count covers the page", async () => {
+      const cases: Array<[string, Awaited<ReturnType<typeof readCountAnswerForAssistant>> | Error, string[]]> = [
+        ["the item's correctable reading", { itemId: POSTE, editable: true, pages: [1, 2, 3] }, ["lire_feuille_comptage", "proposer_reperes_metre"]],
+        ["another item's reading", { itemId: OTHER_POSTE, editable: true, pages: [2] }, []],
+        ["a reading no longer correctable", { itemId: POSTE, editable: false, pages: [2] }, []],
+        ["a count that skips the page", { itemId: POSTE, editable: true, pages: [1, 3] }, []],
+        ["a reading not found", null, []],
+        ["a read refused", forbidden("Accès refusé à cette affaire."), []],
+      ];
+      for (const [why, answer, expected] of cases) {
+        if (answer instanceof Error) vi.mocked(readCountAnswerForAssistant).mockRejectedValueOnce(answer);
+        else vi.mocked(readCountAnswerForAssistant).mockResolvedValueOnce(answer);
+        const { tools, instructions } = await prepare({ countSymbolSheet: countSheet });
+        expect({ why, tools: names(tools), ruled: instructions.includes("Rechercher les occurrences") })
+          .toEqual({ why, tools: expected, ruled: expected.length > 0 });
+      }
+      expect(readCountAnswerForAssistant).toHaveBeenCalledWith(AFFAIRE, ANSWER);
+      vi.mocked(isTakeoffEnabled).mockResolvedValueOnce(false);
+      expect(names((await prepare({ countSymbolSheet: countSheet })).tools)).toEqual([]);
+    });
+
+    it("reads the sheet shown and frames one example per answer, as a draft: never a search nor a write", async () => {
+      const publish = vi.fn();
+      const { tools } = await prepare({ countSymbolSheet: { ...countSheet, example: { box: BOX, isEquipment: true } } }, publish);
+      expect(await tool(tools, "lire_feuille_comptage").run({}, signal())).toEqual({
+        poste: POSTE, reponse: ANSWER, page: 2, exemple: { cadre: BOX, equipement: true }, modifiable: true, exemple_propose: false,
+      });
+
+      const framed = await tool(tools, "proposer_reperes_metre").run(proposal(), signal());
+      expect(framed).toMatchObject({ poste: POSTE, reponse: ANSWER, page: 2, cadre: BOX, etat: "exemple_a_verifier",
+        message: expect.stringContaining("Rechercher les occurrences") });
+      expect(publish).toHaveBeenCalledExactlyOnceWith({ type: "workflow", id: expect.any(String), workflow: {
+        kind: "count_symbol_proposal", projectId: AFFAIRE, itemId: POSTE, answerId: ANSWER, page: 2, box: BOX, isEquipment: true,
+      } });
+      expect(assistantWorkflowSchema.safeParse(workflows(publish)[0]).success).toBe(true);
+
+      const second = await tool(tools, "proposer_reperes_metre").run(proposal({ exemple: { cadre: { ...BOX, x0: 0.5, x1: 0.52 } } }), signal());
+      expect(second).toMatchObject({ message: expect.stringContaining("déjà encadré") });
+      expect(workflows(publish).map(({ kind }) => kind)).toEqual(["count_symbol_proposal"]);
+      expect(await tool(tools, "lire_feuille_comptage").run({}, signal())).toMatchObject({ exemple_propose: true });
+      // Nothing of the deduction's server is asked, and no other workflow ever leaves.
+      expect(changeSurfaceDeductions).not.toHaveBeenCalled();
+    });
+
+    it("frames a symbol that is not an equipment as such, with the ids the server compares in lower case", async () => {
+      const publish = vi.fn();
+      const { tools } = await prepare({ countSymbolSheet: { ...countSheet, itemId: POSTE.toUpperCase(), answerId: ANSWER.toUpperCase() } }, publish);
+      await tool(tools, "proposer_reperes_metre").run(proposal({ exemple: { cadre: BOX } }), signal());
+      expect(workflows(publish)).toEqual([expect.objectContaining({ itemId: POSTE, answerId: ANSWER, isEquipment: false })]);
+    });
+
+    it("refuses another item, reading or page, a frame wider than one symbol, and a reading no longer correctable", async () => {
+      const publish = vi.fn();
+      const { tools } = await prepare({ countSymbolSheet: countSheet }, publish);
+      for (const overrides of [{ poste: OTHER_POSTE }, { reponse: OTHER_ANSWER }, { page: 3 }]) {
+        await expect(tool(tools, "proposer_reperes_metre").run(proposal(overrides), signal())).rejects.toThrow(/ne correspond pas/);
+      }
+      const wide = await run(tools, "proposer_reperes_metre", proposal({ exemple: { cadre: { x0: 0.1, y0: 0.1, x1: 0.6, y1: 0.2 } } }));
+      expect(wide.ok).toBe(false);
+
+      vi.mocked(readCountAnswerForAssistant).mockResolvedValueOnce({ itemId: POSTE, editable: false, pages: [2] });
+      await expect(tool(tools, "proposer_reperes_metre").run(proposal(), signal())).rejects.toThrow(/ne peuvent plus être modifiés/);
+      vi.mocked(readCountAnswerForAssistant).mockResolvedValueOnce(null);
+      await expect(tool(tools, "proposer_reperes_metre").run(proposal(), signal())).rejects.toThrow(/n’est plus disponible/);
+      expect(publish).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the workflows the page receives", () => {
+    const deduction = {
+      kind: "surface_deduction_proposal", jobId: JOB, pageId: SHEET, itemId: SURFACE, reason: "Trémie", outline: OUTLINE, revision: 3,
+      proposedNetM2: 20,
+    };
+    const count = { kind: "count_symbol_proposal", projectId: AFFAIRE, itemId: POSTE, answerId: ANSWER, page: 2, box: BOX, isEquipment: false };
+
+    it("parses both proposals, and rejects an unknown field or a draft out of bounds", () => {
+      expect(assistantWorkflowSchema.parse(deduction)).toEqual(deduction);
+      expect(assistantWorkflowSchema.parse({ ...deduction, proposedNetM2: null })).toMatchObject({ proposedNetM2: null });
+      expect(assistantWorkflowSchema.parse(count)).toEqual(count);
+      const refused: Array<[string, object]> = [
+        ["a deduction saved", { ...deduction, saved: true }],
+        ["a count that searches", { ...count, search: true }],
+        ["an outline of two points", { ...deduction, outline: OUTLINE.slice(0, 2) }],
+        ["a deduction without reason", { ...deduction, reason: " " }],
+        ["a frame wider than one symbol", { ...count, box: { x0: 0, y0: 0, x1: 0.5, y1: 0.1 } }],
+      ];
+      for (const [why, workflow] of refused) {
+        expect({ why, parsed: assistantWorkflowSchema.safeParse(workflow).success }).toEqual({ why, parsed: false });
+      }
+    });
   });
 });
