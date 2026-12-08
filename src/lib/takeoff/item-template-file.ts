@@ -7,6 +7,7 @@ import { downloadBlob } from "@/lib/browser-download";
 
 import type { ItemTemplateDefinition } from "./item-template";
 import { itemTemplateSlug } from "./item-template-ids";
+import { joinItemTemplateSynonyms } from "./item-template-import";
 
 /** The export's headings, in order: what `guessItemTemplateColumns` recognises, column by column. */
 export const ITEM_TEMPLATE_EXPORT_HEADERS = [
@@ -19,7 +20,7 @@ export function itemTemplateExportRows(definition: ItemTemplateDefinition): stri
   return definition.families.flatMap((family) => family.lines.map((line) => [
     family.title, family.id, line.id, line.reference ?? "", line.label, line.expectedUnit ?? "", line.measurementBasis ?? "",
     line.qualifiers.network ?? "", line.qualifiers.material ?? "", line.qualifiers.diameter ?? "",
-    line.qualifiers.convention ?? "", line.qualifiers.scope ?? "", line.synonyms.join("; "),
+    line.qualifiers.convention ?? "", line.qualifiers.scope ?? "", joinItemTemplateSynonyms(line.synonyms),
   ]));
 }
 

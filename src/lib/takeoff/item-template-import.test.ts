@@ -8,7 +8,7 @@ import { freshItemTemplateId } from "./item-template-ids";
 import { guessItemTemplateColumns, itemTemplateColumnRole, itemTemplateHeaderRowIndex, assignItemTemplateColumn } from "./item-template-columns";
 import { ITEM_TEMPLATE_EXPORT_HEADERS, itemTemplateExportRows, itemTemplateWorkbook } from "./item-template-file";
 import { readItemTemplateFile } from "./item-template-file-read";
-import { readItemTemplateDefinition, readItemTemplateRows } from "./item-template-import";
+import { readItemTemplateDefinition, readItemTemplateRows, splitItemTemplateSynonyms } from "./item-template-import";
 import { mergeItemTemplateImport, type ItemTemplateMergeOptions } from "./item-template-merge";
 import { PLUMBING_TEMPLATE } from "./plumbing-template";
 
@@ -123,6 +123,18 @@ describe("reading item template rows", () => {
     if ("refusal" in merged) throw new Error(merged.refusal);
     expect(merged.definition).toEqual(shared);
     expect(merged.removed).toBe(0);
+  });
+
+  it("keeps a synonym holding « ; » or a backslash whole through an export and an import, and splits a cell typed by hand", () => {
+    const tricky: ItemTemplateDefinition = { contract: 1, title: "Synonymes", families: [{ id: "reseaux", title: "Réseaux", lines: [
+      { id: "tube", label: "Tube cuivre", expectedUnit: "m", measurementBasis: null, qualifiers: {}, synonyms: ["Tube; cuivre", "a\\b", "Cu"] }] }] };
+    const reading = read([[...ITEM_TEMPLATE_EXPORT_HEADERS], ...itemTemplateExportRows(tricky)]);
+    expect(reading.families[0]!.lines[0]!.synonyms).toEqual(["Tube; cuivre", "a\\b", "Cu"]);
+    const merged = mergeItemTemplateImport(tricky, reading.families, company);
+    if ("refusal" in merged) throw new Error(merged.refusal);
+    expect(merged.definition).toEqual(tricky);
+    expect(splitItemTemplateSynonyms("Vasque ; Lave-mains")).toEqual(["Vasque", "Lave-mains"]);
+    expect(splitItemTemplateSynonyms("Raccord 1\\2 ; PER")).toEqual(["Raccord 1\\2", "PER"]);
   });
 
   it("collapses a repeated designation, unit and DN without a reference", () => {
@@ -323,6 +335,21 @@ describe("merging an import into the editor", () => {
     const merged = mergeItemTemplateImport(editor, file, company);
     if ("refusal" in merged) throw new Error(merged.refusal);
     expect(merged.definition.families[0]!.lines.map(({ id, qualifiers }) => [id, qualifiers.network])).toEqual([["tube-ecs", "ECS"], ["tube-ef", "EF"]]);
+  });
+
+  it("keeps each line's identity when a file corrects the references of two lines that differ by their network", () => {
+    const tube = (network: string, reference: string) => ({ label: "Tube cuivre 14/16", expectedUnit: "ml", measurementBasis: null,
+      qualifiers: { network, diameter: "DN14" }, synonyms: [], reference });
+    const editor: ItemTemplateDefinition = { contract: 1, title: "Cuivre", families: [{ id: "sanitaires", title: "Sanitaires",
+      lines: [{ id: "tube-ef", ...tube("EF", "R1") }, { id: "tube-ecs", ...tube("ECS", "R2") }] }] };
+    const file = [{ title: "Sanitaires", lines: [{ row: 2, ...tube("EF", "R2") }, { row: 3, ...tube("ECS", "R1") }] }];
+    for (const mode of ["add", "replace"] as const) {
+      const merged = mergeItemTemplateImport(editor, file, { ...company, mode });
+      if ("refusal" in merged) throw new Error(merged.refusal);
+      expect(merged.definition.families[0]!.lines.map(({ id, qualifiers, reference }) => [id, qualifiers.network, reference]))
+        .toEqual([["tube-ef", "EF", "R2"], ["tube-ecs", "ECS", "R1"]]);
+      expect({ added: merged.added, updated: merged.updated, removed: merged.removed }).toEqual({ added: 0, updated: 2, removed: 0 });
+    }
   });
 
   it("reserves every identifier the file names before matching a line by its reference", () => {

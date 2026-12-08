@@ -66,9 +66,11 @@ function familyTargets(current: ItemTemplateDefinition, families: readonly Impor
  * that identity never depends on the file's order. Passes, each over every remaining line, among the lines of the
  * target family that no identifier of the file and no earlier pass claimed:
  * 1. the same reference (or none on both), designation, unit and every qualifier;
- * 2. the same reference: the only line of that reference left, or the only one of them with the same designation,
+ * 2. the same designation, unit and every qualifier, whatever the reference (a corrected reference), only where one
+ *    file line and one editor line name each other alone;
+ * 3. the same reference: the only line of that reference left, or the only one of them with the same designation,
  *    unit and DN;
- * 3. the same designation, unit and DN, with a reference that does not differ, only where one file line and one
+ * 4. the same designation, unit and DN, with a reference that does not differ, only where one file line and one
  *    editor line name each other alone.
  * Two lines that differ only by a discriminant (an EF and an ECS tube) are never swapped, and a new line never takes
  * the identity of an unchanged one listed after it.
@@ -95,22 +97,28 @@ function matchLines(current: ItemTemplateDefinition, families: readonly Imported
     });
   };
   const only = <T,>(found: readonly T[]) => found.length === 1 ? found[0] : undefined;
+  // A pairing kept only where one file line and one editor line name each other alone.
+  const pairAlone = (matches: (line: ItemTemplateLine, value: ImportedItemTemplateLine) => boolean) => {
+    const options = pending.map((item) => ({ item, found: candidates(item).filter((line) => matches(line, item.value)) }));
+    for (const { item, found } of options) {
+      const [line] = found;
+      if (found.length !== 1 || used.has(line!.id)) continue;
+      if (options.filter((other) => other.found.some((candidate) => candidate.id === line!.id)).length === 1) take(item, line!.id);
+    }
+    pending = pending.filter((item) => !matched.has(key(item.family, item.line)));
+  };
   pass(({ value }, pool) => pool.find((line) => (line.reference ?? null) === (value.reference ?? null)
     && itemTemplateLineFullKey(line) === itemTemplateLineFullKey(value)));
+  // A corrected reference: the same designation, unit and every qualifier (the network included), whatever the reference.
+  pairAlone((line, value) => itemTemplateLineFullKey(line) === itemTemplateLineFullKey(value));
   pass(({ value }, pool) => {
     if (!value.reference) return undefined;
     const sameReference = pool.filter((line) => line.reference === value.reference);
     return only(sameReference.filter((line) => itemTemplateLineMatchKey(line) === itemTemplateLineMatchKey(value))) ?? only(sameReference);
   });
-  // The loose key alone: kept only where it pairs one file line with one editor line.
-  const loose = pending.map((item) => ({ item, found: candidates(item).filter((line) =>
-    itemTemplateLineMatchKey(line) === itemTemplateLineMatchKey(item.value)
-    && (!line.reference || !item.value.reference || line.reference === item.value.reference)) }));
-  for (const { item, found } of loose) {
-    const [line] = found;
-    if (found.length !== 1 || used.has(line!.id)) continue;
-    if (loose.filter((other) => other.found.some((candidate) => candidate.id === line!.id)).length === 1) take(item, line!.id);
-  }
+  // The loose key alone, with a reference that does not differ.
+  pairAlone((line, value) => itemTemplateLineMatchKey(line) === itemTemplateLineMatchKey(value)
+    && (!line.reference || !value.reference || line.reference === value.reference));
   return (family: number, line: number) => matched.get(key(family, line));
 }
 

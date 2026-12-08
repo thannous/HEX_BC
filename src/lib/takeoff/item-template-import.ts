@@ -42,9 +42,31 @@ const FIELD_BOUNDS: ReadonlyArray<[ItemTemplateColumnRole, string, number]> = [
   ["diameter", "DN", 120], ["convention", "Convention", 120], ["scope", "Périmètre", 120], ["family", "Famille", 120],
 ];
 
-/** The synonyms of a cell, separated by « ; », each kept once whatever its case or accents. */
+/**
+ * The synonyms of a cell as the export writes them: separated by « ; », a « ; » inside a synonym written `\;` and a
+ * backslash `\\`. Any other backslash stays as written, so a cell typed by hand without them reads as it always did.
+ */
+export function joinItemTemplateSynonyms(synonyms: readonly string[]) {
+  return synonyms.map((synonym) => synonym.replace(/\\/g, "\\\\").replace(/;/g, "\\;")).join("; ");
+}
+
+/** The synonyms of a cell (`joinItemTemplateSynonyms`), each kept once whatever its case or accents. */
 export function splitItemTemplateSynonyms(text: string) {
-  return text.split(";").map((synonym) => synonym.trim()).filter(Boolean)
+  const parts: string[] = [];
+  let part = "";
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index]!;
+    const next = text[index + 1];
+    if (character === "\\" && (next === "\\" || next === ";")) {
+      part += next;
+      index += 1;
+    } else if (character === ";") {
+      parts.push(part);
+      part = "";
+    } else part += character;
+  }
+  parts.push(part);
+  return parts.map((synonym) => synonym.trim()).filter(Boolean)
     .filter((synonym, index, all) => all.findIndex((other) => normalizedTemplateText(other) === normalizedTemplateText(synonym)) === index);
 }
 
