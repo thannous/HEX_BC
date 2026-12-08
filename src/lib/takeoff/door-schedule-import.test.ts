@@ -71,6 +71,14 @@ describe("readDoorScheduleRows", () => {
     const reading = readDoorScheduleRows(matrixOf("Repère;Vantail principal;Nb de vantaux;Nb de clés;Qté de portes;Ensemble\nP01;1;2;1;4;Q1"));
     expect(reading.columns).toEqual(["repère « Repère »", "vantaux « Nb de vantaux »", "quantité « Qté de portes »", "ensemble « Ensemble »"]);
     expect(reading.entries).toEqual([door("P01", 2, "Q1", 4, 2)]);
+    const coded = readDoorScheduleRows(matrixOf("Code local;Repère;Vantaux;Ensemble\nL12;P01;1;Q1"));
+    expect(coded.columns).toEqual(["repère « Repère »", "vantaux « Vantaux »", "ensemble « Ensemble »"]);
+    expect(coded.entries).toEqual([door("P01", 1, "Q1", null, 2)]);
+  });
+
+  it("does not take a data line for a second row of headings", () => {
+    const reading = readDoorScheduleRows(matrixOf("Repère;Vantaux;Observations\nP01;1;Ensemble fourni par le lot 08"));
+    expect(reading).toMatchObject({ headerRow: 1, entries: [door("P01", 1, "", null, 2)], issues: [] });
   });
 
   it("leaves out the lines it cannot read and says which and why", () => {
@@ -81,6 +89,10 @@ describe("readDoorScheduleRows", () => {
       { row: 3, message: "repère manquant" },
       { row: 4, key: "P02", message: "nombre de vantaux manquant" },
       { row: 5, key: "P03", message: "quantité « 1,5 » : nombre entier attendu" },
+    ]);
+    expect(readDoorScheduleRows(matrixOf("Repère;Vantaux;Ensemble\nP01;-1;Q1\nP02;−2;Q1")).issues).toEqual([
+      { row: 2, key: "P01", message: "vantaux « -1 » : 1 ou 2 attendu" },
+      { row: 3, key: "P02", message: "vantaux « −2 » : 1 ou 2 attendu" },
     ]);
   });
 
@@ -94,6 +106,10 @@ describe("readDoorScheduleRows", () => {
     const reading = readDoorScheduleRows(matrixOf("P00;1;Q1\nRepère;Vantaux;Ensemble\nP01;1;Q1\nRepère;Vantaux;Ensemble\nP02;2;Q1"), 1, undefined, "saisie");
     expect(reading.entries.map((entry) => entry.mark)).toEqual(["P01", "P02"]);
     expect(reading.issues).toEqual([{ row: 1, key: "P00", where: "saisie", message: "au-dessus de la ligne d’en-têtes, non lue" }]);
+    const trailing = readDoorScheduleRows(matrixOf("P01;4;Q1\nP09;4;Q1\nRepère;Vantaux;Ensemble\nP01;1;Q1\nRepère;Vantaux;Ensemble;\nP02;2;Q1"));
+    expect(trailing.entries.map((entry) => entry.mark)).toEqual(["P01", "P02"]);
+    // A line above the headings that fails to read is named when its repère is read below: P09 is no repère of the table.
+    expect(trailing.issues).toEqual([{ row: 1, key: "P01", message: "au-dessus de la ligne d’en-têtes, non lue (vantaux « 4 » : 1 ou 2 attendu)" }]);
   });
 });
 
@@ -122,6 +138,8 @@ describe("readHardwareSetRows", () => {
     expect(twoRows).toMatchObject({ headerRow: 1, entries: [part("Q1", "Paumelle", 0, 3, 3)], issues: [] });
     const short = readHardwareSetRows(matrixOf("Ens.;Article;Qté/ouv.;Qté/vtl\nQ1;Serrure;1;0\nQ1;Paumelle;0;3"));
     expect(short.entries).toEqual([part("Q1", "Serrure", 1, 0, 2), part("Q1", "Paumelle", 0, 3, 3)]);
+    const wider = readHardwareSetRows(matrixOf("Ensemble;Article;Quantité\n;;par porte;par vantail\nQ1;Paumelle;0;3"));
+    expect(wider).toMatchObject({ headerRow: 1, entries: [part("Q1", "Paumelle", 0, 3, 3)], issues: [] });
   });
 
   it("keeps an article's reference and reads a single quantity column per opening", () => {
@@ -178,16 +196,22 @@ describe("readDoorTableFile", () => {
 
   it("reads the numbers a workbook holds whatever their display, and its merged cells", async () => {
     const sheet = XLSX.utils.aoa_to_sheet([["Ensemble", "Désignation", "Par ouverture", "Par vantail"],
-      ["Q1", "Joint", 1000, 0], ["", "Paumelle", 0, 3], ["Q2", "Plinthe", 1.5, 0], ["Q3", "Ferme-porte", 1, 0], ["", "Butée", "", 0]]);
+      ["Q1", "Joint", 1000, 0], ["", "Paumelle", 0, 3], ["Q2", "Plinthe", 1.5, 0], ["Q3", "Ferme-porte", 1, 0], ["", "Butée", "", 0],
+      ["Q4", "Ferme-porte", 1, 0], ["Q4", "Butée", "", 0]]);
     sheet.C2!.z = "#,##0";
     sheet.C4!.z = "0";
-    sheet["!merges"] = [XLSX.utils.decode_range("A2:A3"), XLSX.utils.decode_range("C5:C6")];
+    sheet.C7!.z = ";;;";
+    sheet["!merges"] = [XLSX.utils.decode_range("A2:A3"), XLSX.utils.decode_range("C5:C6"), XLSX.utils.decode_range("C7:C8")];
     const read = await readDoorTableFile(workbookFile("ensembles.xlsx", { Ensembles: sheet }), "hardware");
+    const merged = "quantité par ouverture fusionnée sur plusieurs lignes : précisez-la ligne par ligne";
     expect(read).toMatchObject({ reading: {
-      entries: [part("Q1", "Joint", 1000, 0, 2), part("Q1", "Paumelle", 0, 3, 3), part("Q3", "Ferme-porte", 1, 0, 5)],
+      entries: [part("Q1", "Joint", 1000, 0, 2), part("Q1", "Paumelle", 0, 3, 3), part("Q3", "Ferme-porte", 1, 0, 5),
+        part("Q4", "Ferme-porte", 1, 0, 7)],
       issues: [
         { row: 4, key: "Q2", message: "Plinthe · quantité « 1,5 » : nombre entier attendu" },
-        { row: 6, key: "Q3", message: "Butée · quantité par ouverture fusionnée sur plusieurs lignes : précisez-la ligne par ligne" },
+        { row: 6, key: "Q3", message: `Butée · ${merged}` },
+        // The number a display hides (« ;;; ») still covers the merged range.
+        { row: 8, key: "Q4", message: `Butée · ${merged}` },
       ],
     } });
   });
@@ -199,16 +223,34 @@ describe("readDoorTableFile", () => {
       .toMatchObject({ sources: [{ sheet: "Feuil1" }], reading: { entries: [door("007", 1, "Q4", null, 2)] } });
   });
 
-  it("refuses a sheet whose rows go past the bound, even after a blank stretch", async () => {
+  it("refuses a sheet whose rows go past the bound, even after a blank stretch, and sheets that add up past it", async () => {
     const rows: (string | number)[][] = [["Repère", "Vantaux", "Ensemble"], ["P01", 1, "Q1"]];
     rows[5_002] = ["P02", 1, "Q1"];
     const sheet = XLSX.utils.aoa_to_sheet(rows);
-    expect(await readDoorTableFile(workbookFile("long.xlsx", { Portes: sheet }), "schedule"))
-      .toEqual({ refusal: "Le tableau dépasse 5 000 lignes. Scindez-le avant de l’importer." });
+    const tooMany = { refusal: "Le tableau dépasse 5 000 lignes. Scindez-le avant de l’importer." };
+    expect(await readDoorTableFile(workbookFile("long.xlsx", { Portes: sheet }), "schedule")).toEqual(tooMany);
+    const level = (prefix: string) => [["Repère", "Vantaux", "Ensemble"], ...Array.from({ length: 2_600 }, (_, index) => [`${prefix}${index}`, 1, "Q1"])];
+    expect(await readDoorTableFile(workbookFile("niveaux.xlsx", { RDC: level("A"), "R+1": level("B") }), "schedule")).toEqual(tooMany);
+  });
+
+  it("names the sheets it leaves out: past a bound, or lines under headings it does not recognise", async () => {
     const wide = XLSX.utils.aoa_to_sheet([[...Array.from({ length: 300 }, (_, index) => `C${index}`)]]);
-    const both = await readDoorTableFile(workbookFile("deux.xlsx", { Large: wide, Portes: [["Repère", "Vantaux"], ["P01", 2]] }), "schedule");
-    expect(both).toMatchObject({ sources: [{ sheet: "Portes" }],
-      skipped: [{ sheet: "Large", reason: "Le tableau dépasse 256 colonnes. Retirez les colonnes inutiles avant de l’importer." }] });
+    const read = await readDoorTableFile(workbookFile("deux.xlsx", {
+      Large: wide, Portes: [["Repère", "Vantaux"], ["P01", 2]], Annexe: [["Ouvrage", "Battue", "Lot"], ["P02", 1, "Q1"]],
+      Notes: [["Affaire fictive"], ["Indice B"]],
+    }), "schedule");
+    expect(read).toMatchObject({ sources: [{ sheet: "Portes" }], reading: { entries: [door("P01", 2, "", null, 2)], issues: [
+      { row: 0, where: "feuille « Large »", message: "non lue : Le tableau dépasse 256 colonnes. Retirez les colonnes inutiles avant de l’importer." },
+      { row: 0, where: "feuille « Annexe »", message: "non lue : en-têtes non reconnus" },
+    ] } });
+    if (!("reading" in read) || read.kind !== "schedule") throw new Error("refusé");
+    const review = reconcileDoorSchedule(plan("P01"), read.reading.entries, [], { schedule: read.reading.issues }).review;
+    expect(review).toEqual([
+      "Nomenclature · feuille « Large » non lue : Le tableau dépasse 256 colonnes. Retirez les colonnes inutiles avant de l’importer.",
+      "Nomenclature · feuille « Annexe » non lue : en-têtes non reconnus",
+    ]);
+    const csv = doorReconciliationCsv(reconcileDoorSchedule(plan("P01"), read.reading.entries, [], { schedule: read.reading.issues }), "Plan.pdf");
+    expect(csv.split("\r\n")).toContain("Nomenclature;feuille « Annexe »;;;non lue : en-têtes non reconnus");
   });
 
   it("refuses another kind of file, a file too heavy, a file without lines and a damaged workbook", async () => {
@@ -319,6 +361,30 @@ describe("reconcileDoorSchedule", () => {
   it("asks for a set when the hardware sets are given but the schedule names none for a repère", () => {
     expect(reconcileDoorSchedule(plan("P01"), [door("P01", 2, "")], [part("Q1", "Paumelle", 0, 3)]).review)
       .toEqual(["P01 · ensemble de quincaillerie non renseigné"]);
+  });
+
+  it("counts a set's line read twice once, and says when two lines of a set disagree", () => {
+    const result = reconcileDoorSchedule(plan("P01", "P02"), [door("P01", 1, "Q1"), door("P02", 1, "Q2")], [
+      part("Q1", "Paumelle", 0, 3, 2), part("Q1", "Serrure", 1, 0, 3), part("Q1", "paumelle", 0, 3, 9),
+      part("Q2", "Butée", 1, 0, 4, "BT-1"), part("Q2", "Butée murale", 2, 0, 5, "BT-1"),
+    ]);
+    expect(result.parts).toEqual([
+      { part: "Butée", reference: "BT-1", quantity: 1 }, { part: "Paumelle", reference: "", quantity: 3 },
+      { part: "Serrure", reference: "", quantity: 1 },
+    ]);
+    expect(result.review).toEqual(["P02 · ensemble « Q2 » : quantités divergentes pour Butée (réf. BT-1)"]);
+  });
+
+  it("keeps the inner spaces of a reference, and says when every line of a set was left out", () => {
+    const result = reconcileDoorSchedule(plan("P01", "P02"), [door("P01", 1, "Q1"), door("P02", 1, "Q2")],
+      [part("Q1", "Paumelle", 0, 3, 2, "PA 01"), part("Q1", "Paumelle", 0, 1, 3, "PA01")],
+      { hardware: [{ row: 4, key: "Q2", message: "Serrure · quantité « 1,5 » : nombre entier attendu" }] });
+    expect(result.parts.map((found) => [found.reference, found.quantity])).toEqual([["PA 01", 3], ["PA01", 1]]);
+    expect(result.inconsistencies.map((line) => [line.mark, line.issues]))
+      .toEqual([["P02", ["ensemble « Q2 » non compté : ses 1 ligne(s) ont été écartées"]]]);
+    expect(reconcileDoorSchedule(plan("P02"), [door("P02", 1, "Q2")], [],
+      { hardware: [{ row: 4, key: "Q2", message: "Serrure · quantité « 1,5 » : nombre entier attendu" }] }).review)
+      .toContain("P02 · ensemble « Q2 » non compté : ses 1 ligne(s) ont été écartées");
   });
 });
 

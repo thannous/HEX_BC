@@ -134,3 +134,40 @@ it("keeps what is typed while a slower file is read", async () => {
   expect(field.value).toBe("P01;1;Q1");
   expect(screen.queryByText(/lent\.csv/)).toBeNull();
 });
+
+it("keeps the lines an import left out once the field is edited, until they are taken out of the summary", async () => {
+  render(<DoorScheduleReview marks={["P01", "P02"]} source="Plan.pdf" />);
+  pick(/^Nomenclature des portes/, fileOf("portes.csv", "Repère;Vantaux;Ensemble\nP01;1;Q1\nP02;4;Q1"));
+  expect(await screen.findByText("P02 · portes.csv, ligne 3 écartée (vantaux « 4 » : 1 ou 2 attendu)")).toBeTruthy();
+  const field = screen.getByLabelText(/^Nomenclature ·/) as HTMLTextAreaElement;
+  fireEvent.change(field, { target: { value: `${field.value}\nP03;1;Q1` } });
+  reconcile();
+  expect(screen.getByText("Modifié à la main depuis l’import : le bilan suit le texte saisi.")).toBeTruthy();
+  expect(within(gapsList()).getByText("P02 · portes.csv, ligne 3 écartée (vantaux « 4 » : 1 ou 2 attendu)")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Retirer du bilan les éléments écartés" }));
+  expect(screen.getByText("Éléments écartés retirés du bilan.")).toBeTruthy();
+  expect(within(gapsList()).queryByText(/portes\.csv/)).toBeNull();
+  expect(within(gapsList()).getByText("P02")).toBeTruthy();
+});
+
+it("shows no summary while a file is read, nor after a refused file until its table is typed", async () => {
+  render(<DoorScheduleReview marks={["P01"]} source="Plan.pdf" />);
+  fireEvent.change(screen.getByLabelText(/^Nomenclature ·/), { target: { value: "P01;2;Q1" } });
+  reconcile();
+  expect(screen.getByRole("button", { name: "Télécharger le bilan (CSV)" })).toBeTruthy();
+  let release: (bytes: ArrayBuffer) => void = () => {};
+  pick(/^Ensembles de quincaillerie/, fileOf("ensembles.csv", "", () => new Promise<ArrayBuffer>((resolve) => { release = resolve; })));
+  expect(screen.queryByRole("button", { name: "Télécharger le bilan (CSV)" })).toBeNull();
+  reconcile();
+  expect(screen.getByRole("alert").textContent).toBe("Patientez : un fichier est en cours de lecture.");
+  await act(async () => release(new TextEncoder().encode(";;\n").buffer));
+  expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([
+    "ensembles.csv · Le fichier ne contient aucune ligne.",
+    "Ensembles · le fichier « ensembles.csv » n’a pas été importé. Importez-en un autre ou modifiez le tableau à la main.",
+  ]);
+  expect(screen.queryByRole("button", { name: "Télécharger le bilan (CSV)" })).toBeNull();
+  fireEvent.change(screen.getByLabelText(/^Ensembles ·/), { target: { value: "Q1;Paumelle;0;3" } });
+  expect(screen.queryByRole("alert")).toBeNull();
+  reconcile();
+  expect(within(screen.getByRole("list", { name: "Quincaillerie comptée" })).getByText("Paumelle · 6")).toBeTruthy();
+});

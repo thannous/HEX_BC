@@ -34,20 +34,31 @@ const TYPED = "saisie à la main";
 
 type ImportNote =
   | { file: string; refusal: string; issues: DoorTableIssue[] }
-  | ({ file: string; text: string } & Pick<DoorTableFile, "sources" | "skipped"> & { issues: DoorTableIssue[] });
+  | ({ file: string; text: string; dismissed: boolean } & Pick<DoorTableFile, "sources"> & { issues: DoorTableIssue[] });
 type Opening = { reference: string; tag: string };
 type Outcome = { error: string } | { result: DoorScheduleReconciliation; openingsByMark: Opening[]; hasHardware: boolean };
 /** A click asks for the reconciliation; an import offers it as soon as the door schedule is there. */
 type Request = "click" | "import" | null;
 
 const issueText = (issue: DoorTableIssue) => `${issue.key ? `${issue.key} · ` : ""}${issue.message}`;
-/** The lines an import left out still count while its text stands as imported; once edited, the field speaks for itself. */
-const importedIssues = (note: ImportNote | undefined, text: string) =>
-  note && "text" in note && note.text === text ? note.issues : [];
+/**
+ * The lines an import left out stay in the summary, the field edited since or not, until they are taken out of it:
+ * typing a line again does not tell which of them it replaces.
+ */
+const importedIssues = (note: ImportNote | undefined) => (note && "text" in note && !note.dismissed ? note.issues : []);
 
 function reconcileTexts(tags: string, marks: readonly string[], references: readonly string[] | undefined,
   texts: Record<DoorTableKind, string>, notes: Partial<Record<DoorTableKind, ImportNote>>,
-  request: Exclude<Request, null>): Outcome | null {
+  request: Exclude<Request, null>, busy: boolean): Outcome | null {
+  // A summary of the tables as they were before a file is read, or before a file refused, would pass for its own.
+  if (busy) return request === "import" ? null : { error: "Patientez : un fichier est en cours de lecture." };
+  for (const kind of KINDS) {
+    const note = notes[kind];
+    if (note && "refusal" in note) {
+      return request === "import" ? null : { error: `${TABLES[kind].name} · le fichier « ${note.file} » n’a pas été importé. `
+        + "Importez-en un autre ou modifiez le tableau à la main." };
+    }
+  }
   if (!texts.schedule.trim()) {
     return request === "import" ? null : { error: "Importez ou saisissez la nomenclature des portes." };
   }
@@ -64,8 +75,8 @@ function reconcileTexts(tags: string, marks: readonly string[], references: read
   const openingsByMark = openings.map((tag, i) => ({ reference: references?.[i] ?? String(i + 1), tag }));
   return {
     result: reconcileDoorSchedule(openingsByMark, doors.entries, hardware.entries, {
-      schedule: [...importedIssues(notes.schedule, texts.schedule), ...doors.issues],
-      hardware: [...importedIssues(notes.hardware, texts.hardware), ...hardware.issues],
+      schedule: [...importedIssues(notes.schedule), ...doors.issues],
+      hardware: [...importedIssues(notes.hardware), ...hardware.issues],
     }),
     openingsByMark,
     hasHardware: hardware.entries.length > 0,
@@ -92,9 +103,10 @@ export function DoorScheduleReview({
   const reads = useRef({ schedule: 0, hardware: 0 });
   const texts = useMemo(() => ({ schedule, hardware: sets }), [schedule, sets]);
   const setText = { schedule: setSchedule, hardware: setSets };
+  const busy = KINDS.some((kind) => reading[kind]);
   const outcome = useMemo(
-    () => (request ? reconcileTexts(tags, marks, references, texts, notes, request) : null),
-    [request, tags, marks, references, texts, notes],
+    () => (request ? reconcileTexts(tags, marks, references, texts, notes, request, busy) : null),
+    [request, tags, marks, references, texts, notes, busy],
   );
   function edit(kind: DoorTableKind | "tags", value: string) {
     if (kind === "tags") setTags(value);
@@ -102,8 +114,22 @@ export function DoorScheduleReview({
       setText[kind](value);
       reads.current[kind] += 1;
       setReading((current) => ({ ...current, [kind]: false }));
+      // Typing the table instead answers a refused file.
+      setNotes((current) => {
+        const note = current[kind];
+        if (!note || !("refusal" in note)) return current;
+        const rest = { ...current };
+        delete rest[kind];
+        return rest;
+      });
     }
     setRequest(null);
+  }
+  function dismiss(kind: DoorTableKind) {
+    setNotes((current) => {
+      const note = current[kind];
+      return note && "text" in note ? { ...current, [kind]: { ...note, dismissed: true } } : current;
+    });
   }
   async function importFile(kind: DoorTableKind, file: File) {
     const token = ++reads.current[kind];
@@ -122,7 +148,7 @@ export function DoorScheduleReview({
     setText[kind](text);
     setNotes((current) => ({
       ...current,
-      [kind]: { file: file.name, text, sources: read.sources, skipped: read.skipped, issues: read.reading.issues },
+      [kind]: { file: file.name, text, sources: read.sources, issues: read.reading.issues, dismissed: false },
     }));
     setRequest("import");
   }
@@ -149,7 +175,9 @@ export function DoorScheduleReview({
             />
             <FieldDescription id={`${id}-${kind}-hint`}>{TABLES[kind].hint}</FieldDescription>
             {reading[kind] && <p role="status">Lecture du fichier…</p>}
-            {notes[kind] && <ImportSummary note={notes[kind]} order={TABLES[kind].order} text={texts[kind]} />}
+            {notes[kind] && (
+              <ImportSummary note={notes[kind]} order={TABLES[kind].order} text={texts[kind]} onDismiss={() => dismiss(kind)} />
+            )}
           </Field>
         ))}
       </div>
@@ -179,7 +207,12 @@ export function DoorScheduleReview({
   );
 }
 
-function ImportSummary({ note, order, text }: { note: ImportNote; order: string; text: string }) {
+function ImportSummary({ note, order, text, onDismiss }: {
+  note: ImportNote;
+  order: string;
+  text: string;
+  onDismiss: () => void;
+}) {
   if (!("text" in note)) {
     return (
       <div role="alert" className="space-y-1 text-sm">
@@ -203,23 +236,31 @@ function ImportSummary({ note, order, text }: { note: ImportNote; order: string;
               : `aucun en-tête reconnu, colonnes lues dans l’ordre ${order}`}
           </li>
         ))}
-        {note.skipped.map((skipped) => (
-          <li key={skipped.sheet} className="break-words">
-            Feuille « {skipped.sheet} » non lue · {skipped.reason}
-          </li>
-        ))}
       </ul>
       <IssueList issues={note.issues} />
       {note.text !== text && <p>Modifié à la main depuis l’import : le bilan suit le texte saisi.</p>}
+      {note.issues.length > 0 &&
+        (note.dismissed ? (
+          <p>Éléments écartés retirés du bilan.</p>
+        ) : (
+          <Button size="sm" variant="outline" onClick={onDismiss}>
+            Retirer du bilan les éléments écartés
+          </Button>
+        ))}
     </div>
   );
 }
 
 function IssueList({ issues }: { issues: readonly DoorTableIssue[] }) {
   if (!issues.length) return null;
+  // A sheet left out whole is row 0.
+  const sheets = issues.filter((issue) => issue.row === 0).length;
+  const lines = issues.length - sheets;
   return (
     <details className="rounded-control bg-warning-subtle px-2 py-1">
-      <summary>{issues.length} ligne(s) écartée(s)</summary>
+      <summary>
+        {[lines && `${lines} ligne(s) écartée(s)`, sheets && `${sheets} feuille(s) non lue(s)`].filter(Boolean).join(" · ")}
+      </summary>
       <ul>
         {issues.slice(0, LISTED_ISSUES).map((issue) => (
           <li key={`${issue.where}/${issue.row}`}>

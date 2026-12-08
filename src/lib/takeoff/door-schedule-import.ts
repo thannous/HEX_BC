@@ -68,8 +68,11 @@ export type DoorTable =
   | { kind: "schedule"; reading: DoorScheduleReading }
   | { kind: "hardware"; reading: HardwareSetReading };
 export type DoorTableSource = { sheet: string | null; headerRow: number | null; columns: string[]; lines: number };
-/** A table read from a file: every sheet whose headings name it, one after the other, and the sheets left out. */
-export type DoorTableFile = DoorTable & { sources: DoorTableSource[]; skipped: { sheet: string; reason: string }[] };
+/**
+ * A table read from a file: every sheet whose headings name it, one after the other. A sheet left out that may hold
+ * lines is among the reading's issues (row 0), so that it reaches the summary and its exports like a line left out.
+ */
+export type DoorTableFile = DoorTable & { sources: DoorTableSource[] };
 /** What a spreadsheet knows of a cell beyond its text: the number it holds, and whether a merged range covers it. */
 export type SheetCells = {
   number: (index: number, column: number) => number | null;
@@ -82,8 +85,9 @@ type Rules<F extends string> = readonly (readonly [F, RegExp])[];
 /**
  * Headings, matched on their folded words, in order: a column goes to the first rule it meets, and a field takes the
  * first column its rule meets. A precise rule comes before a loose one for the same field: « Nb de vantaux » is read
- * as the leaves before « Vantail principal » can be, and « Code quincaillerie » as a set before « code » can make it a
- * door mark. A quantity is a count of doors, never a count of something else (« Nb de clés »).
+ * as the leaves before « Vantail principal » can be, « Repère » as the mark before « Code local » can be, and « Code
+ * quincaillerie » as a set before « code » can make it a door mark. A quantity is a count of doors, never a count of
+ * something else (« Nb de clés »).
  */
 const COUNT = "(?:nb|nbre|nombre|qte|qt|quantite|qty|quantity)";
 const LEAF = "(?:vantaux|vantail|vant|vtx|vtl|vt|battants?|leaves|leafs?)";
@@ -92,7 +96,8 @@ const SCHEDULE_RULES = [
   ["leaves", new RegExp(`^(?:${COUNT}(?: de| d)? )?${LEAF}$`)],
   ["hardware", /\b(?:quincaillerie|quinc|ensembles?|ens|garnitures?|ferrage|hardware|set)\b/],
   ["quantity", new RegExp(`^${COUNT}(?: (?:de |d )?(?:portes?|blocs?(?: portes?)?|ouvertures?|u|unites?|ex|totale?))?$`)],
-  ["mark", /\b(?:reperes?|rep|marque|mark|numero|num|no|n|ref|reference|code|id|identifiant)\b/],
+  ["mark", /\b(?:reperes?|rep|marque|mark)\b|^(?:n|no|num|numero)(?: de)?(?: (?:portes?|bp|blocs? portes?|baies?))?$/],
+  ["mark", /\b(?:ref|reference|code|id|identifiant)\b/],
   ["leaves", /\b(?:vantail|vantaux|vtl|vtx|battants?|leaf|leaves)\b/],
   ["mark", /^(?:portes?|doors?|types?(?: de portes?)?|type porte)$/],
 ] as const;
@@ -134,8 +139,8 @@ function mapColumns<F extends string>(headings: readonly string[], rules: Rules<
 /**
  * The headings among the first rows that name every required field, on one row or on two (« Quantité » above « par
  * porte » and « par vantail »); else the default order. Two rows are read together only when the first names a field
- * on its own, the second is not a full set of headings itself, and together they name more fields than the first:
- * neither a data line below the headings nor one above them joins them.
+ * on its own, every cell of the second is itself a heading word, the second is not a full set of headings alone, and
+ * together they name more fields than the first: neither a data line below the headings nor one above them joins them.
  */
 function locate<F extends string>(matrix: Matrix, rules: Rules<F>, required: (found: Map<F, number>) => boolean,
   order: Partial<Record<F, number>>) {
@@ -143,10 +148,13 @@ function locate<F extends string>(matrix: Matrix, rules: Rules<F>, required: (fo
     if (cells.filter((cell) => cell.trim()).length < 2) continue;
     const single = mapColumns(cells, rules);
     const next = matrix[index + 1];
-    const joined = next && cells.map((cell, column) => `${cell} ${next[column] ?? ""}`.trim());
-    const double = joined && single.size > 0 && !required(mapColumns(next, rules)) ? mapColumns(joined, rules) : null;
+    const headingWords = next?.some((cell) => cell.trim())
+      && next.every((cell) => !cell.trim() || rules.some(([, pattern]) => pattern.test(foldWords(cell))));
+    const joined = headingWords ? Array.from({ length: Math.max(cells.length, next.length) },
+      (_, column) => `${cells[column] ?? ""} ${next[column] ?? ""}`.trim()) : null;
+    const double = joined && single.size > 0 && !required(mapColumns(next!, rules)) ? mapColumns(joined, rules) : null;
     if (double && double.size > single.size && required(double)) {
-      return { header: index, body: index + 2, columns: double, headings: joined!, repeated: [cells, next] };
+      return { header: index, body: index + 2, columns: double, headings: joined!, repeated: [cells, next!] };
     }
     if (required(single)) return { header: index, body: index + 1, columns: single, headings: [...cells], repeated: [cells] };
   }
@@ -161,6 +169,7 @@ const shown = (cell: Cell) => (cell.number !== null ? String(cell.number).replac
 /** « 2 », « 2 vantaux », « 2V », « double », « 2,00 » are two leaves; a door with any other count is left to the user. */
 function leafCount(cell: Cell): 1 | 2 | null {
   if (cell.number !== null) return cell.number === 1 || cell.number === 2 ? cell.number : null;
+  if (/^[-−–]/.test(cell.text)) return null;
   const words = foldWords(cell.text).replace(/^(\d)(v|vt|vtl|vtx)\b/, "$1 $2").split(" ")
     .filter((word) => !LEAF_WORD.test(word));
   const value = words.join(" ").replace(/^(\d+) 0+$/, "$1");
@@ -188,14 +197,23 @@ type Shape<F extends string, T> = {
   key: (entry: Omit<T, "row">) => string;
 };
 
+/** A row's folded cells without its trailing blanks: a repeated heading may end with one separator more. */
+const signature = (cells: readonly string[]) => {
+  const folded = cells.map(foldWords);
+  while (folded.length && !folded[folded.length - 1]) folded.pop();
+  return folded.join("|");
+};
+
 /**
  * A table's lines through `parse`. Blank lines, totals and repeated headings are passed over and end a section
- * (`fresh`); a line above the headings that would read as data is said left out, never dropped in silence.
+ * (`fresh`). A line above the headings that would read as data is said left out, never dropped in silence, and so is
+ * one that fails to read but names a key also read below them; a title block names none.
  */
 function readTable<F extends string, T>(matrix: Matrix, firstRow: number, sheet: SheetCells | undefined, where: string | undefined,
   shape: Shape<F, T>, parse: (at: (field: F) => Cell, fresh: boolean) => Parsed<T>): Reading<T> {
   const { header, body, columns, headings, repeated } = locate(matrix, shape.rules, shape.required, shape.order);
-  const signatures = new Set(repeated.map((cells) => cells.map(foldWords).join("|")));
+  const signatures = new Set(repeated.map(signature));
+  const above: DoorTableIssue[] = [];
   const entries: T[] = [];
   const issues: DoorTableIssue[] = [];
   const issue = (row: number, message: string, key?: string) =>
@@ -204,7 +222,7 @@ function readTable<F extends string, T>(matrix: Matrix, firstRow: number, sheet:
   for (const [index, cells] of matrix.entries()) {
     const first = cells.find((cell) => cell.trim());
     if ((index >= (header ?? 0) && index < body) || first === undefined || TOTALS.has(foldWords(first))
-      || signatures.has(cells.map(foldWords).join("|"))) {
+      || signatures.has(signature(cells))) {
       fresh = true;
       continue;
     }
@@ -219,10 +237,15 @@ function readTable<F extends string, T>(matrix: Matrix, firstRow: number, sheet:
     const row = firstRow + index;
     if (index < body) {
       if (parsed && "entry" in parsed) issue(row, "au-dessus de la ligne d’en-têtes, non lue", shape.key(parsed.entry));
+      else if (parsed?.key) above.push({ row, message: `au-dessus de la ligne d’en-têtes, non lue (${parsed.issue})`, key: parsed.key,
+        ...(where ? { where } : {}) });
       fresh = true;
     } else if (parsed && "entry" in parsed) entries.push({ ...parsed.entry, row } as T);
     else if (parsed) issue(row, parsed.issue, parsed.key);
   }
+  const keys = new Set(entries.map((entry) => markKey(shape.key(entry))));
+  issues.unshift(...above.filter((issue) => keys.has(markKey(issue.key!))));
+  issues.sort((a, b) => a.row - b.row);
   const described = [...columns].sort(([, a], [, b]) => a - b)
     .map(([field, column]) => `${shape.labels[field]} « ${tidy(headings[column] ?? "")} »`);
   return { entries, issues, headerRow: header === null ? null : firstRow + header, columns: header === null ? [] : described };
@@ -251,7 +274,7 @@ export function readDoorScheduleRows(matrix: Matrix, firstRow = 1, sheet?: Sheet
       return { key: mark, issue: leavesCell.text ? `vantaux « ${shown(leavesCell)} » : 1 ou 2 attendu` : "nombre de vantaux manquant" };
     }
     const quantityCell = at("quantity");
-    if (quantityCell.covered && quantityCell.text) return { key: mark, issue: `quantité ${MERGED}` };
+    if (quantityCell.covered && (quantityCell.text || quantityCell.number !== null)) return { key: mark, issue: `quantité ${MERGED}` };
     const quantity = wholeCount(quantityCell);
     if (quantity === false) return { key: mark, issue: `quantité « ${shown(quantityCell)} » : nombre entier attendu` };
     if (quantity !== null) quantityColumn = true;
@@ -282,7 +305,7 @@ export function readHardwareSetRows(matrix: Matrix, firstRow = 1, sheet?: SheetC
         : !set ? { issue: `${part} · ensemble manquant` } : { key: set, issue: "article manquant" };
     }
     for (const [cell, name] of [[opening, "par ouverture"], [leaf, "par vantail"]] as const) {
-      if (cell.covered && cell.text) return { key: set, issue: `${part} · quantité ${name} ${MERGED}` };
+      if (cell.covered && (cell.text || cell.number !== null)) return { key: set, issue: `${part} · quantité ${name} ${MERGED}` };
     }
     const perOpening = wholeCount(opening), perLeaf = wholeCount(leaf);
     if (perOpening === false || perLeaf === false) {
@@ -387,15 +410,16 @@ function sheetMatrix(xlsx: Xlsx, sheet: import("xlsx").WorkSheet):
   for (const merge of sheet["!merges"] ?? []) {
     const origin = (merge.s.r - top) * width + merge.s.c - left;
     const text = matrix[merge.s.r - top]?.[merge.s.c - left];
-    if (!text) continue;
+    const number = numbers.get(origin);
+    // A value hidden by its display (« ;;; ») still covers the range.
+    if (!text && number === undefined) continue;
     for (let row = Math.max(merge.s.r, top); row <= Math.min(merge.e.r, lastRow); row += 1) {
       for (let column = Math.max(merge.s.c, left); column <= Math.min(merge.e.c, lastColumn); column += 1) {
         const at = (row - top) * width + column - left;
         if (at === origin) continue;
         if ((budget -= 1) < 0) return { refusal: REFUSALS.merges };
-        matrix[row - top]![column - left] = text;
+        matrix[row - top]![column - left] = text ?? "";
         covered.add(at);
-        const number = numbers.get(origin);
         if (number !== undefined) numbers.set(at, number);
       }
     }
@@ -430,7 +454,8 @@ const sourceOf = (table: DoorTable, sheet: string | null): DoorTableSource =>
 /**
  * The door schedule or the hardware sets of a CSV or Excel file. In a workbook, every sheet whose headings name the
  * table is read, one after the other (a schedule split by level); a sheet of headings alone is passed over. When no
- * sheet's headings are recognised, the first sheet with cells is read in the default column order.
+ * sheet's headings are recognised, the first sheet that reads as lines in the default column order is read so. A sheet
+ * past a bound, or one that reads as lines without being read, is named as left out.
  */
 export async function readDoorTableFile(file: Pick<File, "name" | "size" | "arrayBuffer">, kind: DoorTableKind):
   Promise<DoorTableFile | { refusal: string }> {
@@ -444,7 +469,7 @@ export async function readDoorTableFile(file: Pick<File, "name" | "size" | "arra
     if ("refusal" in text) return text;
     if (!filled(text.matrix)) return { refusal: REFUSALS.empty };
     const table = readDoorTable(kind, text.matrix, 1, undefined, file.name);
-    return { ...table, sources: [sourceOf(table, null)], skipped: [] };
+    return { ...table, sources: [sourceOf(table, null)] };
   }
   const head = new Uint8Array(bytes, 0, Math.min(4, bytes.byteLength));
   if (head[0] === 0x50 && head[1] === 0x4b) {
@@ -462,24 +487,36 @@ export async function readDoorTableFile(file: Pick<File, "name" | "size" | "arra
   } catch {
     return { refusal: REFUSALS.unreadable };
   }
-  const skipped = names.slice(MAX_SHEETS).map((sheet) => ({ sheet, reason: "au-delà des 20 premières feuilles" }));
+  const beyond = "au-delà des 20 premières feuilles";
+  const unread = names.slice(MAX_SHEETS).map((sheet) => ({ sheet, reason: beyond }));
   const recognised: { table: DoorTable; sheet: string }[] = [];
-  let fallback: { table: DoorTable; sheet: string } | null = null;
+  const positional: { table: DoorTable; sheet: string }[] = [];
   for (const name of names.slice(0, MAX_SHEETS)) {
     const sheet = workbook.Sheets[name];
     const read = sheet ? sheetMatrix(xlsx, sheet) : null;
     if (read && "refusal" in read) {
-      skipped.push({ sheet: name, reason: read.refusal });
+      unread.push({ sheet: name, reason: read.refusal });
       continue;
     }
     if (!read || !filled(read.matrix)) continue;
     const table = readDoorTable(kind, read.matrix, read.firstRow, read.cells, `feuille « ${name} »`);
-    if (table.reading.headerRow === null) fallback ??= { table, sheet: name };
+    if (table.reading.headerRow === null) positional.push({ table, sheet: name });
     else if (table.reading.entries.length || table.reading.issues.length) recognised.push({ table, sheet: name });
   }
-  const chosen = recognised.length ? recognised : fallback ? [fallback] : [];
-  if (!chosen.length) return { refusal: skipped.find((entry) => !entry.reason.startsWith("au-delà"))?.reason ?? REFUSALS.empty };
-  return { ...joinTables(chosen.map(({ table }) => table)), sources: chosen.map(({ table, sheet }) => sourceOf(table, sheet)), skipped };
+  const chosen = recognised.length ? recognised
+    : [positional.find(({ table }) => table.reading.entries.length) ?? positional[0]].filter((found) => found !== undefined);
+  for (const { table, sheet } of positional) {
+    if (!chosen.some((found) => found.sheet === sheet) && table.reading.entries.length) {
+      unread.push({ sheet, reason: "en-têtes non reconnus" });
+    }
+  }
+  if (!chosen.length) return { refusal: unread.find((entry) => entry.reason !== beyond)?.reason ?? REFUSALS.empty };
+  const joined = joinTables(chosen.map(({ table }) => table));
+  // The text field holds one heading line and the lines read: past the bound, it would refuse what the import took.
+  if (joined.reading.entries.length > DOOR_TABLE_MAX_ROWS) return { refusal: REFUSALS.rows };
+  joined.reading.issues.push(...unread.map(({ sheet, reason }) =>
+    ({ row: 0, where: `feuille « ${sheet} »`, message: `non lue : ${reason}` })));
+  return { ...joined, sources: chosen.map(({ table, sheet }) => sourceOf(table, sheet)) };
 }
 
 const textCell = (value: string) => (/[;,"\t\r\n]|^\s|\s$/.test(value) ? `"${value.replaceAll("\"", "\"\"")}"` : value);
@@ -536,8 +573,11 @@ export type DoorScheduleReconciliation = {
 };
 
 const distinct = (values: readonly string[]) => [...new Map(values.map((value) => [markKey(value), value])).values()];
-export const doorTableIssuePlace = (issue: DoorTableIssue) => `${issue.where ? `${issue.where}, ` : ""}ligne ${issue.row}`;
-const rejectedText = (issue: DoorTableIssue) => `${doorTableIssuePlace(issue)} écartée (${issue.message})`;
+/** Where a line left out was: its file, sheet or field and its row; a whole sheet left out has row 0. */
+export const doorTableIssuePlace = (issue: DoorTableIssue) =>
+  issue.row > 0 ? `${issue.where ? `${issue.where}, ` : ""}ligne ${issue.row}` : issue.where ?? "";
+const rejectedText = (issue: DoorTableIssue) =>
+  issue.row > 0 ? `${doorTableIssuePlace(issue)} écartée (${issue.message})` : `${doorTableIssuePlace(issue)} ${issue.message}`;
 
 /**
  * The plan's openings set against the door schedule and its hardware sets. The plan gives the count: a quantity the
@@ -548,18 +588,29 @@ const rejectedText = (issue: DoorTableIssue) => `${doorTableIssuePlace(issue)} �
 export function reconcileDoorSchedule(openings: readonly PlanOpening[], schedule: readonly DoorScheduleEntry[],
   hardware: readonly HardwareSetEntry[],
   rejected: { schedule?: readonly DoorTableIssue[]; hardware?: readonly DoorTableIssue[] } = {}): DoorScheduleReconciliation {
-  const sets = new Map<string, HardwareSetEntry[]>();
-  // An article is its reference when the sets table gives one, else its name; it is named as the table first writes it.
-  const partKey = (item: HardwareSetEntry) => item.reference ? `r:${markKey(item.reference)}`
-    : `p:${item.part.normalize("NFC").toLocaleLowerCase("fr").replace(/\s+/g, " ").trim()}`;
+  // An article is its reference when the sets table gives one (« PA 01 » is not « PA01 »), else its name; it is named
+  // as the table first writes it. A set lists an article once: the same line read twice (two sheets) counts once, and
+  // two lines that disagree are said.
+  const partKey = (item: HardwareSetEntry) => item.reference ? `r:${tidy(item.reference).normalize("NFKC").toLocaleUpperCase("fr")}`
+    : `p:${tidy(item.part).toLocaleLowerCase("fr")}`;
   const partNames = new Map<string, { part: string; reference: string }>();
+  const sets = new Map<string, Map<string, HardwareSetEntry>>();
+  const divergent = new Map<string, string[]>();
   for (const item of hardware) {
     if (!item.part.trim() || ![item.perOpening, item.perLeaf].every((n) => Number.isSafeInteger(n) && n >= 0)) {
       throw new Error("Quantité de quincaillerie invalide.");
     }
-    const key = markKey(item.set);
-    sets.set(key, [...(sets.get(key) ?? []), item]);
-    if (!partNames.has(partKey(item))) partNames.set(partKey(item), { part: tidy(item.part), reference: tidy(item.reference) });
+    const key = markKey(item.set), part = partKey(item);
+    if (!partNames.has(part)) partNames.set(part, { part: tidy(item.part), reference: tidy(item.reference) });
+    const items = sets.get(key) ?? new Map<string, HardwareSetEntry>();
+    sets.set(key, items);
+    const known = items.get(part);
+    if (!known) items.set(part, item);
+    else if (known.perOpening !== item.perOpening || known.perLeaf !== item.perLeaf) {
+      const name = partNames.get(part)!;
+      divergent.set(key, [...(divergent.get(key) ?? []), name.reference && name.reference !== name.part
+        ? `${name.part} (réf. ${name.reference})` : name.part]);
+    }
   }
   const incomplete = new Map<string, number>();
   for (const issue of rejected.hardware ?? []) {
@@ -627,15 +678,20 @@ export function reconcileDoorSchedule(openings: readonly PlanOpening[], schedule
     if (line.leaves === null || setValues.length > 1) continue;
     matched += line.plan;
     leaves += line.plan * line.leaves;
-    if (!sets.size) continue;
+    // Sets typed or imported whose every line was left out still ask for each repère's set.
+    if (!sets.size && !incomplete.size) continue;
     const items = line.hardware ? sets.get(markKey(line.hardware)) : undefined;
+    const lostItems = line.hardware ? incomplete.get(markKey(line.hardware)) : undefined;
     if (!items) {
-      line.issues.push(line.hardware ? `ensemble « ${line.hardware} » absent des ensembles` : "ensemble de quincaillerie non renseigné");
+      line.issues.push(!line.hardware ? "ensemble de quincaillerie non renseigné"
+        : lostItems ? `ensemble « ${line.hardware} » non compté : ses ${lostItems} ligne(s) ont été écartées`
+          : `ensemble « ${line.hardware} » absent des ensembles`);
       continue;
     }
-    const lostItems = incomplete.get(markKey(line.hardware!));
     if (lostItems) line.issues.push(`ensemble « ${line.hardware} » incomplet : ${lostItems} ligne(s) écartée(s)`);
-    for (const item of items) {
+    const twice = divergent.get(markKey(line.hardware!));
+    if (twice) line.issues.push(`ensemble « ${line.hardware} » : quantités divergentes pour ${[...new Set(twice)].join(", ")}`);
+    for (const item of items.values()) {
       const key = partKey(item);
       parts.set(key, (parts.get(key) ?? 0) + line.plan * (item.perOpening + line.leaves * item.perLeaf));
     }
@@ -687,7 +743,7 @@ export function doorReconciliationCsv(result: DoorScheduleReconciliation, source
     ...result.marks.map((line) => [line.mark, line.plan, line.scheduled ?? "", line.leaves ?? "", line.hardware ?? "",
       line.issues.join(" · ")]),
     ...(lost.length ? [[], ["Tableau", "Origine", "Ligne", "Repère ou ensemble", "Motif"],
-      ...lost.map(([table, issue]) => [table, issue.where ?? "", issue.row, issue.key ?? "", issue.message])] : []),
+      ...lost.map(([table, issue]) => [table, issue.where ?? "", issue.row || "", issue.key ?? "", issue.message])] : []),
   ];
   return `﻿${rows.map((cells) => cells.map(csvCell).join(";")).join("\r\n")}\r\n`;
 }
