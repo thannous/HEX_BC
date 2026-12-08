@@ -187,9 +187,9 @@ function CurrentStepContent({ step, props, journey, reading, canPrepareTakeoff }
 }
 
 /**
- * A reading that ends while the overview is open, with analyses the plans' summary does not describe (or describes still
- * running): the summary is read once, on that change only (never at the first render, whose summary the server read
- * beside its zone), so the review says what the new result holds. Meanwhile the review step says it is to do, never
+ * A reading that is over while the plans' summary does not describe it (or describes it still running), whether it ends
+ * while the overview is open or ended between the server's two parallel reads: the summary is read once for it, so the
+ * review says what the new result holds. Meanwhile the review step says it is to do, never
  * « sans écart ». A summary that describes it without the list's decisions (the page opened on another section, or a
  * dossier's poll) is read again with them once, when the overview is on view: the hub's other sections never pay it.
  */
@@ -198,8 +198,9 @@ function useFinishedReadingSummary(reading: OverviewReading, reviewed: AffaireHu
   const jobs = reading.jobs.join(" ");
   const unread = reading.phase !== "done" ? null : !reviewed ? jobs
     : reviewed.itemDecisions === undefined && onView ? `${jobs}:decisions` : null;
-  // A first render that already lacks the decisions on view (a count the server could not read) asks for them once.
-  const seen = useRef(unread?.endsWith(":decisions") ? null : unread);
+  // A first render that already lacks them (a summary read just before the reading ended, or a count the server could
+  // not read) asks for them once, as a later change does.
+  const seen = useRef<string | null>(null);
   const latestReload = useRef(reload);
   useLayoutEffect(() => { latestReload.current = reload; });
   useEffect(() => {

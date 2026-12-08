@@ -643,6 +643,27 @@ describe("the plan reading, as the takeoff zone says it", () => {
       expect(reloadPlansSummary).toHaveBeenCalledTimes(1);
     });
 
+    // The analysis ended between the server's two parallel reads: the zone says it ended, the summary still saw it
+    // running. The summary is read again once, at once.
+    it("reads the summary again once when the page opens on an ended analysis its summary saw running", async () => {
+      const ENDED = job("completed", { id: "job-raced", finishedAt: "2026-12-04T10:00:00.000Z", reviewHref: "/review-raced" });
+      const ended = { ...zoneWith({ state: "closed", outcome: "success", closedAt: "2026-12-04T10:00:00.000Z",
+        units: { expected: 1, succeeded: 1, failed: 0, canceled: 0 }, jobs: [ENDED] }, { latestJob: ENDED, latestReview: ENDED }),
+      activityMarker: "m1" } as AffaireTakeoffZoneData;
+      const stale = { ...PLANS, coveragePercent: 100, exceptionCount: 0, itemDecisions: null,
+        latestJob: { ...PLANS.latestJob, jobId: "job-raced", status: "processing" as const } };
+      const reloadPlansSummary = vi.fn();
+      render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => new Map() }}>
+        <AffaireOverview {...overviewProps({ intakeWorkspace: WORKSPACE, plansSummary: stale, takeoffZone: ended, takeoffEnabled: true,
+          takeoffOnView: true, reloadPlansSummary })} />
+      </SWRConfig>);
+      await advance(100);
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(1);
+      expect(card()).not.toHaveTextContent("sans écart");
+      await advance(60_000);
+      expect(reloadPlansSummary).toHaveBeenCalledTimes(1);
+    });
+
     it("asks for the list's decisions while on view only, again when shown again, never more than once in 30 s", async () => {
       const ENDED = job("completed", { id: "job-done", finishedAt: "2026-12-04T10:00:00.000Z", reviewHref: "/review-done" });
       const ended = { ...zoneWith({ state: "closed", outcome: "success", closedAt: "2026-12-04T10:00:00.000Z",
