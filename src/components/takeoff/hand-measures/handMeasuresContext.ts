@@ -63,7 +63,7 @@ export type HandStrokes =
   | { status: "idle" }
   | { status: "reading" }
   | { status: "read"; index: DrawnRunIndex }
-  | { status: "refused"; sentence: string };
+  | { status: "refused"; sentence: string; retry?: boolean };
 
 export type HandNotice = {
   text: string;
@@ -119,9 +119,13 @@ export type HandMeasuresContextValue = {
   snap: boolean;
   setSnap: (snap: boolean) => void;
   strokes: HandStrokes;
+  /** Reads again a page whose strokes could not be read. */
+  retryStrokes: () => void;
   scaleOffer: HandScaleOffer | null;
   /** The two ends of the dimension pointed, while the scale is posed. */
-  scaleDraft: { from: PlanTracePoint | null; to: PlanTracePoint | null };
+  scaleDraft: { page: number; from: PlanTracePoint | null; to: PlanTracePoint | null };
+  /** A poste with a live tracé on this page was sent: its hand scale is neither posed, replaced nor cleared. */
+  scaleFrozen: boolean;
   setScale: (length: number, unit: "m" | "cm" | "mm") => Promise<string | null>;
   clearScale: () => void;
   cancelScale: () => void;

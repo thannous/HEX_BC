@@ -40,8 +40,12 @@ export const PLAN_TRACE_EDIT_REFUSALS = {
   TAKEOFF_TRACES_ITEM_NOT_FOUND: "Ce poste n’existe pas dans cette affaire.",
   TAKEOFF_TRACES_TRACE_CONFLICT: "Ce tracé a déjà été enregistré avec un autre contenu ou supprimé : rechargez la page.",
   TAKEOFF_TRACES_TRACE_NOT_FOUND: "Ce tracé n’existe pas sur cette page.",
+  /**
+   * Raised for an add or a removal of a tracé whose poste's plan was sent, and for a hand scale posed, replaced or cleared
+   * on a page carrying a live tracé of a sent poste (that scale gives its values): one sentence true of all three.
+   */
   TAKEOFF_TRACES_PLAN_SENT:
-    "Ce plan a déjà été envoyé au devis pour ce poste : ses tracés sont la preuve de la quantité envoyée et ne se modifient plus.",
+    "Ce plan a déjà été envoyé au devis pour un poste concerné : ses tracés, et l’échelle à la main de leur page, ne changent plus.",
   TAKEOFF_TRACES_LIMIT_EXCEEDED:
     "Cette page porte trop de tracés ou des tracés trop détaillés : supprimez-en ou simplifiez-les.",
   /** The server's own, before the command: a hand scale scale.ts refuses (its sentence is the detail's). */

@@ -19,6 +19,7 @@ import {
   HAND_MEASURE_SENTENCES as SAY,
   parseTypedLength,
   quantityInUnit,
+  retainBlocked,
 } from "@/lib/takeoff/plan-traces/hand-measures";
 import { describePlanTraceValue, formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
 import { plural } from "@/lib/text/plural";
@@ -124,6 +125,8 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
   const [error, setError] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const pointed = hand.scaleDraft.from && hand.scaleDraft.to;
+  // A page carrying a live tracé of a sent poste keeps its hand scale: the database refuses any change of it.
+  const mayPose = hand.canEdit && !hand.scaleFrozen;
   return (
     <section className={workspaceContent.section} aria-labelledby="mesures-main-echelle">
       <h3 id="mesures-main-echelle" className={workspaceContent.sectionTitle}>Échelle de la page {hand.page}</h3>
@@ -131,7 +134,7 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
         : offer.kind === "unknown" ? (
           <div className="flex flex-col gap-2">
             <p className="text-sm" data-testid="mesures-main-echelle">{SAY.scaleUnknown}</p>
-            {hand.canEdit && !pointed ? (
+            {mayPose && !pointed ? (
               <Button size="xs" variant="outline" className={cn("self-start", touch)} onClick={() => hand.setTool("scale")}>Poser l’échelle</Button>
             ) : null}
           </div>
@@ -139,7 +142,7 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
           : offer.kind === "hand" ? (
             <div className="flex flex-col gap-2">
               <p className="text-sm" data-testid="mesures-main-echelle">Échelle : {offer.label}</p>
-              {hand.canEdit && !pointed ? <div className="flex flex-wrap gap-2">
+              {mayPose && !pointed ? <div className="flex flex-wrap gap-2">
                 <Button size="xs" variant="outline" className={touch} onClick={() => hand.setTool("scale")}>Reposer</Button>
                 <Button size="xs" variant="ghost" className={touch} disabled={hand.busy} onClick={() => setClearing(true)}>Retirer</Button>
               </div> : null}
@@ -147,11 +150,13 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
           ) : (
             <div className="flex flex-col gap-2">
               <p className="text-sm" data-testid="mesures-main-echelle">Sans échelle : {offer.reason}</p>
-              {hand.canEdit && offer.canPose && !pointed ? (
+              {mayPose && offer.canPose && !pointed ? (
                 <Button size="xs" variant="outline" className={cn("self-start", touch)} onClick={() => hand.setTool("scale")}>Poser l’échelle</Button>
               ) : null}
             </div>
           )}
+      {hand.scaleFrozen && offer?.kind !== "own" ? <p className="text-sm text-foreground-secondary" data-testid="mesures-main-echelle-figee">
+        {SAY.scaleFrozen}</p> : null}
       {clearing ? (
         <Dialog open onOpenChange={(open) => { if (!open) setClearing(false); }}>
           <DialogContent size="sm">
@@ -167,7 +172,7 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
         </Dialog>
       ) : null}
       {hand.tool === "scale" ? <p className="text-xs text-foreground-secondary">{hand.scaleDraft.from ? SAY.scaleSecondPoint : SAY.scaleHelp}</p> : null}
-      {pointed && hand.canEdit ? (
+      {pointed && mayPose ? (
         <form className="flex flex-col gap-2" onSubmit={(event) => {
           event.preventDefault();
           const value = parseTypedLength(length);
@@ -180,7 +185,7 @@ function ScaleSection({ hand }: { hand: HandMeasuresContextValue }) {
             if (!refusal) setLength("");
           });
         }}>
-          <p className="text-xs text-foreground-secondary">{SAY.scaleLength}</p>
+          <p className="text-xs text-foreground-secondary">Cote pointée sur la page {hand.scaleDraft.page} : saisissez sa longueur réelle.</p>
           <div className="flex items-end gap-2">
             <Field className="flex-1">
               <FieldLabel htmlFor={lengthId}>Longueur réelle de la cote</FieldLabel>
@@ -256,6 +261,9 @@ function Retain({ hand, quantity, pages }: { hand: HandMeasuresContextValue; qua
   if (!retain || !sum) return null;
   if (hand.frozen) return null;
   if (quantity === null) return <p className="text-sm">{SAY.unitNotLength}</p>;
+  // A partial total, or one that rounds to nothing, is not retained.
+  const blocked = retainBlocked(sum, quantity);
+  if (blocked) return <p className="text-sm text-foreground-secondary" data-testid="mesures-main-retenir">{blocked}</p>;
   const shown = formatHandQuantity(quantity, hand.unit);
   const entry = retain.entry;
   const agrees = entry ? entryAgrees(entry, sum.total, hand.unit) : null;

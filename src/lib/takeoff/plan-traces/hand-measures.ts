@@ -1,12 +1,12 @@
 import { countPageGeometry } from "@/lib/takeoff/count-marks-view";
 import { entryPlans } from "@/lib/takeoff/item-entry-choice";
-import type { PlanTraceCommandPage } from "@/lib/takeoff/plan-traces/api-contracts";
+import type { PlanTraceCommand, PlanTraceCommandPage } from "@/lib/takeoff/plan-traces/api-contracts";
 import type { ItemTableLine } from "@/lib/takeoff/item-table";
 import type { PlanTraceHandScale, PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import { DRAWN_STROKES_REFUSALS } from "@/lib/takeoff/plan-traces/drawn-strokes";
 import { distanceToPlanTrace, lengthInPoints, toPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { PLAN_TRACE_SCALE_REFUSALS, planTraceScale, planTraceScaleLabel } from "@/lib/takeoff/plan-traces/scale";
-import { metresPerLengthUnit } from "@/lib/takeoff/units";
+import { toUnitToken } from "@/lib/takeoff/units";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
 import { plural } from "@/lib/text/plural";
 
@@ -34,7 +34,7 @@ export function handPickTolerancePx(pointer: HandMeasurePointer) {
 
 /** Whether a tap ends a stroke: it follows the previous one within the double tap's time and distance. */
 export function isSecondTap(previous: { at: number; x: number; y: number } | null, next: { at: number; x: number; y: number }) {
-  return previous !== null && next.at - previous.at <= HAND_MEASURE_DOUBLE_TAP.ms
+  return previous !== null && next.at >= previous.at && next.at - previous.at <= HAND_MEASURE_DOUBLE_TAP.ms
     && Math.hypot(next.x - previous.x, next.y - previous.y) <= HAND_MEASURE_DOUBLE_TAP.px;
 }
 
@@ -69,6 +69,12 @@ export const HAND_MEASURE_SENTENCES = {
   replaceEntry: "« Saisir une quantité » remplace la saisie de ce plan par le total des tracés, après votre confirmation.",
   affaireEntry: "Ce poste a une saisie pour toute l’affaire : elle garde la priorité sur une saisie de ce plan tant qu’elle n’est pas rattachée à un plan ou retirée.",
   noTraces: "Aucun tracé de ce poste sur cette page.",
+  scaleFrozen: "Un poste mesuré sur cette page est parti au devis : son échelle ne change plus.",
+  alreadySaved: "Ce tracé était déjà enregistré : il n’est pas posé une seconde fois.",
+  busy: "Une modification est en cours d’enregistrement : réessayez dans un instant.",
+  noPage: "Le plan n’est pas affiché : l’échelle se pose sur la page dessinée.",
+  scaleOtherPage: "Les extrémités pointées étaient sur une autre page : pointez la cote de cette page.",
+  totalNil: "Le total des tracés est nul dans l’unité du poste : il n’y a rien à retenir.",
   clearScale: "Les valeurs de cette page qui reposent sur elle passent « Sans échelle », et une saisie retenue d’après elles ne correspondra plus aux tracés.",
 } as const;
 
@@ -78,16 +84,32 @@ export const formatHandFigure = (value: number) => FIGURE.format(value);
 /** « 20,50 m », in the poste's own unit as written. */
 export const formatHandQuantity = (value: number, unit: string) => `${formatHandFigure(value)} ${unit.trim()}`;
 
-/** A total in metres in the poste's unit, to two decimals (what the entry starts with); null for a unit that is no length. */
+/**
+ * Metres in one of each unit a hand measure is retained in: metric lengths only, by normalised token (« ml », the mètre
+ * linéaire, is a metre). Not ft nor in: « Ft » is how a forfait is often written, and normalises to « ft ».
+ * (isTakeoffLengthUnit, units.ts, keeps its own meaning for the rest of the app.)
+ */
+const METRES_PER_HAND_UNIT: Readonly<Record<string, number>> = { m: 1, ml: 1, cm: 0.01, mm: 0.001, km: 1000 };
+
+/** Metres in one of a poste's unit when a hand measure may be retained in it, else null. */
+export function metresPerHandUnit(unit: string | null | undefined): number | null {
+  if (typeof unit !== "string") return null;
+  return METRES_PER_HAND_UNIT[toUnitToken(unit)] ?? null;
+}
+
+/** Whether a poste's expected unit is a metric length, the only one the hand measures serve. */
+export const isHandMeasureUnit = (unit: string | null | undefined) => metresPerHandUnit(unit) !== null;
+
+/** A total in metres in the poste's unit, to two decimals (what the entry starts with); null for a unit that is no metric length. */
 export function quantityInUnit(metres: number, unit: string | null | undefined): number | null {
-  const factor = metresPerLengthUnit(unit);
+  const factor = metresPerHandUnit(unit);
   if (factor === null || !Number.isFinite(metres)) return null;
   return Math.round((metres / factor) * 100) / 100;
 }
 
 /** Whether an entry and the tracés' total say the same quantity: the entry in a length unit, equal to two decimals. */
 export function entryAgrees(entry: { quantity: number; unit: string }, totalMetres: number, unit: string) {
-  const factor = metresPerLengthUnit(entry.unit);
+  const factor = metresPerHandUnit(entry.unit);
   const shown = quantityInUnit(totalMetres, unit);
   if (factor === null || shown === null) return false;
   const entryInUnit = quantityInUnit(entry.quantity * factor, unit);
@@ -226,4 +248,58 @@ export function samePlanPath(a: readonly PlanTracePoint[], b: readonly PlanTrace
   const lies = (from: readonly PlanTracePoint[], on: readonly PlanTracePoint[]) => from.every((point) =>
     distanceToPlanTrace({ kind: "length", points: [...on] }, toPagePoint(point, size), size) <= tolerance);
   return lies(a, b) && lies(b, a);
+}
+
+/**
+ * The decimals of a normalised coordinate a command carries: 9, a billionth of the page, under a nanometre of an A0
+ * sheet's paper (1189 mm × 10⁻⁹), far below any drawing's precision. Without it, a run clipped at a page edge can give
+ * 7.45e-19, which the database refuses (more than 30 decimals).
+ */
+export const HAND_COORDINATE_DECIMALS = 9;
+const SCALE = 10 ** HAND_COORDINATE_DECIMALS;
+const round = (value: number) => {
+  const rounded = Math.round(value * SCALE) / SCALE;
+  return Object.is(rounded, -0) ? 0 : rounded;
+};
+const roundPoint = (point: PlanTracePoint): PlanTracePoint => ({ x: round(point.x), y: round(point.y) });
+
+/** A command with every coordinate it carries (a tracé's points, a hand scale's two ends) rounded to 9 decimals. */
+export function roundPlanTraceCommand(command: PlanTraceCommand): PlanTraceCommand {
+  return { ...command, gestures: command.gestures.map((gesture) => {
+    if (gesture.type === "add") return { ...gesture, points: gesture.points.map(roundPoint) };
+    if (gesture.type === "set_scale") return { ...gesture, from: roundPoint(gesture.from), to: roundPoint(gesture.to) };
+    return gesture;
+  }) };
+}
+
+/**
+ * Whether the hand scale of a page is frozen: a poste with a live tracé on it was sent to the estimate (the database then
+ * refuses to pose, replace or clear it, for every poste, since it would change that poste's values).
+ */
+export function pageScaleFrozen(page: { traces: ReadonlyArray<{ itemId: string }> } | null, sentItemIds: readonly string[]) {
+  return Boolean(page?.traces.some((trace) => sentItemIds.includes(trace.itemId)));
+}
+
+/**
+ * Why a total may not be retained yet, or null: a tracé of the poste on this plan without a value (its page has no usable
+ * scale) would leave the entry short; a total that rounds to nothing in the poste's unit retains nothing.
+ */
+export function retainBlocked(sum: { leftOut: number }, quantity: number | null) {
+  if (sum.leftOut > 0) {
+    return sum.leftOut === 1 ? "1 tracé sans échelle : posez l’échelle de sa page avant de retenir."
+      : `${sum.leftOut} tracés sans échelle : posez l’échelle de leur page avant de retenir.`;
+  }
+  return quantity !== null && quantity <= 0 ? HAND_MEASURE_SENTENCES.totalNil : null;
+}
+
+/**
+ * Whether the detail of a poste offers the hand measures: a metric length poste, on the exact copy a reading sealed
+ * (its digest and copy known, its bytes served), never in a review, on an earlier reading, on a sent revision's proof,
+ * nor while the poste is withdrawn or hidden.
+ */
+export function handMeasuresOffered(input: { analysis: boolean; earlierReading: boolean; sentRevision: boolean; blocked: boolean;
+  hidden: boolean; unit: string | null | undefined; documentUnavailable: boolean; contentSha256: string | null | undefined;
+  planFileId: string | null | undefined }) {
+  return !input.analysis && !input.earlierReading && !input.sentRevision && !input.blocked && !input.hidden
+    && isHandMeasureUnit(input.unit) && !input.documentUnavailable && Boolean(input.contentSha256 && input.planFileId);
 }

@@ -56,6 +56,11 @@ export function HandMeasuresLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const tool = hand?.tool ?? null;
   useEffect(() => {
     if (tool) surface.current?.focus({ preventScroll: true });
+    // A hover frame requested while the tool was on is dropped with it.
+    else if (hoverFrame.current !== null) {
+      cancelAnimationFrame(hoverFrame.current);
+      hoverFrame.current = null;
+    }
   }, [tool]);
   useEffect(() => () => {
     if (hoverFrame.current !== null) cancelAnimationFrame(hoverFrame.current);

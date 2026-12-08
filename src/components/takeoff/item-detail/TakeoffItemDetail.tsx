@@ -24,8 +24,8 @@ import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantit
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
 import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
-import { handMeasureRetain } from "@/lib/takeoff/plan-traces/hand-measures";
-import { isTakeoffCountUnit, isTakeoffLengthUnit, toUnitToken } from "@/lib/takeoff/units";
+import { handMeasureRetain, handMeasuresOffered } from "@/lib/takeoff/plan-traces/hand-measures";
+import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
 import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
@@ -758,8 +758,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // in a review, on an earlier reading or on a sent revision's proof. Nothing of them goes to the reader or the assistant.
   const handPlan = view?.plan ?? null;
   const handUnit = line?.expectedUnit ?? null;
-  const handOn = !analysis && !earlierReading && address.marksRevision === undefined && !blocked && !hideItem && isTakeoffLengthUnit(handUnit)
-    && view?.document.kind !== "unavailable" && Boolean(handPlan?.contentSha256 && handPlan.planFileId);
+  const handOn = handMeasuresOffered({ analysis: Boolean(analysis), earlierReading: Boolean(earlierReading),
+    sentRevision: address.marksRevision !== undefined, blocked, hidden: hideItem, unit: handUnit,
+    documentUnavailable: view?.document.kind === "unavailable", contentSha256: handPlan?.contentSha256, planFileId: handPlan?.planFileId });
   const handTarget = useMemo<HandMeasuresTarget | null>(() => (handOn && handPlan && handUnit ? { itemId, unit: handUnit,
     plan: { logicalId: handPlan.key, planFileId: handPlan.planFileId!, generation: handPlan.generation, contentSha256: handPlan.contentSha256! } }
     : null), [handOn, handPlan, handUnit, itemId]);

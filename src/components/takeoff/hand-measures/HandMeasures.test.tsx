@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The hand measures of a length poste on its plan: the tools, the layer, the stroke's controls and the panel over a
@@ -12,13 +13,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
-import { HandMeasuresScope, type HandMeasuresRetain } from "@/components/takeoff/hand-measures/HandMeasuresScope";
+import { HandMeasuresScope, useHandMeasures, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
+import { CountMarksContext, type CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
 import { HandMeasuresStrokeCard, HandMeasuresToolbarTools } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import type { ItemDetailPageFrame } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
-import { WorkspaceToolbar } from "@/components/workspace";
+import userEvent from "@testing-library/user-event";
+import { Workspace, WorkspaceToolbar } from "@/components/workspace";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import { countPageGeometry } from "@/lib/takeoff/count-marks-view";
-import type { PlanTraceCommand, PlanTraceEditResult, PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
+import { planTraceCommandSchema, type PlanTraceCommand, type PlanTraceEditResult, type PlanTracesView } from "@/lib/takeoff/plan-traces/api-contracts";
 import type { PlanTracesClient } from "@/lib/takeoff/plan-traces/client";
 import type { DrawnStrokes, DrawnStrokesReading } from "@/lib/takeoff/plan-traces/drawn-strokes";
 import { planTraceValue, sumPlanTraceValues, type PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
@@ -54,6 +57,10 @@ function double(options: { pages?: Page[]; edit?: { allowed: boolean; reason: Pl
     commands: [] as PlanTraceCommand[],
     reads: 0,
     answer: null as null | ((command: PlanTraceCommand) => Promise<PlanTraceEditResult>),
+    /** A read held until released: what the screen does before the page is read again. */
+    holdRead: null as Promise<void> | null,
+    /** The commands applied, by intention key: one sent again is replayed (the database's own rule). */
+    applied: new Map<string, number>(),
   };
   const valued = (page: Page) => page.traces.map((trace): Trace => ({ ...trace, value: planTraceValue({ kind: "length", points: trace.points },
     { scale: page.scale, hand: page.hand, size: SIZE }) as PlanTraceValue }));
@@ -69,6 +76,8 @@ function double(options: { pages?: Page[]; edit?: { allowed: boolean; reason: Pl
   };
   /** The server's part: applies the gestures to the page. */
   const apply = async (command: PlanTraceCommand): Promise<PlanTraceEditResult> => {
+    const known = state.applied.get(command.intent_key);
+    if (known !== undefined) return { outcome: "replayed", revision: known };
     let page = state.pages.find((entry) => entry.page === command.page.page);
     if ((page?.revision ?? 0) !== command.seen_revision) return { outcome: "stale", revision: page?.revision ?? 0 };
     if (!page) {
@@ -84,11 +93,13 @@ function double(options: { pages?: Page[]; edit?: { allowed: boolean; reason: Pl
       if (gesture.type === "clear_scale") page.hand = null;
     }
     page.revision += 1;
+    state.applied.set(command.intent_key, page.revision);
     return { outcome: "applied", revision: page.revision };
   };
   const client = {
     read: vi.fn(async () => {
       state.reads += 1;
+      if (state.holdRead) await state.holdRead;
       return view();
     }),
     edit: vi.fn(async (command: PlanTraceCommand) => {
@@ -111,21 +122,31 @@ function frame(values: Partial<ItemDetailPageFrame> = {}, reading: DrawnStrokesR
     centre: vi.fn(), painted: true, drawnStrokes: vi.fn(async () => reading), ...values };
 }
 
-function mount(client: PlanTracesClient, options: { frame?: ItemDetailPageFrame; retain?: HandMeasuresRetain | null; page?: number;
-  showPage?: (page: number) => void } = {}) {
-  const pageFrame = options.frame ?? frame();
-  const result = render(
+type MountOptions = { frame?: ItemDetailPageFrame; retain?: HandMeasuresRetain | null; page?: number; showPage?: (page: number) => void;
+  target?: HandMeasuresTarget; marks?: CountMarksContextValue; children?: ReactNode };
+
+function tree(client: PlanTracesClient, options: MountOptions, pageFrame: ItemDetailPageFrame) {
+  const content = (
     <div data-workspace="">
-      <HandMeasuresScope projectId={PROJECT} target={target} page={options.page ?? 1} client={client} retain={options.retain ?? null}
-        showPage={options.showPage ?? (() => undefined)}>
+      <HandMeasuresScope projectId={PROJECT} target={options.target ?? target} page={options.page ?? 1} client={client}
+        retain={options.retain ?? null} showPage={options.showPage ?? (() => undefined)}>
         <WorkspaceToolbar label="Outils du plan"><HandMeasuresToolbarTools /></WorkspaceToolbar>
         <HandMeasuresStrokeCard />
         <HandMeasuresLayer frame={pageFrame} />
         <HandMeasuresPanel />
+        {options.children}
       </HandMeasuresScope>
-    </div>,
+    </div>
   );
-  return { ...result, pageFrame };
+  return options.marks ? <CountMarksContext.Provider value={options.marks}>{content}</CountMarksContext.Provider> : content;
+}
+
+function mount(client: PlanTracesClient, options: MountOptions = {}) {
+  const pageFrame = options.frame ?? frame();
+  const result = render(tree(client, options, pageFrame));
+  /** The same screen given another page (its own frame), another poste, or the marks in another mode. */
+  const update = (next: MountOptions) => result.rerender(tree(client, { ...options, ...next }, next.frame ?? pageFrame));
+  return { ...result, pageFrame, update };
 }
 
 /** A tap of the given pointer at a point of the page (the sheet is the page at scale 1). */
@@ -544,5 +565,309 @@ describe("concurrency and failures", () => {
     await waitFor(() => expect(state.commands).toHaveLength(2));
     expect(state.commands[1]).toEqual(state.commands[0]);
     await waitFor(() => expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1));
+  });
+});
+
+// Review round 2: what a page turned, a poste changed, a lost answer or a sent poste must not let slip.
+
+const OTHER_TARGET = { itemId: OTHER_ITEM, unit: "m", plan: PLAN };
+const lost = () => new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+const announced = () => screen.getByTestId("mesures-main-annonce");
+
+describe("a poste or a page changed while something is under way", () => {
+  it("frees the tools of the next poste when a command of the previous one is still under way, which writes nothing there", async () => {
+    const { state, client, apply } = double({ pages: [page()] });
+    let release: () => void = () => undefined;
+    state.answer = (command) => new Promise((resolve) => { release = () => resolve(apply(command)); });
+    const { update } = mount(client);
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    tap(100, 100);
+    tap(300, 100);
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    update({ target: OTHER_TARGET });
+    state.answer = null;
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    tap(100, 200);
+    tap(300, 200);
+    // The previous poste's answer arrives: it touches nothing of this one.
+    await act(async () => release());
+    expect(card()).toHaveTextContent("2 points");
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    await waitFor(() => expect(state.commands).toHaveLength(2));
+    expect(state.commands[1].gestures[0]).toMatchObject({ item_id: OTHER_ITEM, points: [at(100, 200), at(300, 200)] });
+  });
+
+  it("drops a dimension pointed on another page: the scale is never written for the page shown with another page's points", async () => {
+    const { state, client } = double({ pages: [page({ scale: null }), page({ page: 3, scale: null })] });
+    const { update } = mount(client);
+    await openPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
+    tap(100, 400);
+    tap(300, 400);
+    expect(screen.getByText("Cote pointée sur la page 1 : saisissez sa longueur réelle.")).toBeInTheDocument();
+    update({ page: 3, frame: frame({ page: 3 }) });
+    expect(await screen.findByRole("heading", { name: "Échelle de la page 3" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Longueur réelle de la cote")).not.toBeInTheDocument();
+    expect(state.commands).toEqual([]);
+  });
+
+  it("clears a notice and its « Annuler » when the page turns, and draws a run just added on its own page only", async () => {
+    const { state, client } = double({ pages: [page(), page({ page: 3 })] });
+    const { update } = mount(client);
+    fireEvent.click(await screen.findByRole("button", { name: "Suivre un trait du plan" }));
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    // The page is not read again yet: the run is drawn from what was sent.
+    let release: () => void = () => undefined;
+    state.holdRead = new Promise((resolve) => { release = resolve; });
+    tap(250, 110, "touch");
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    await waitFor(() => expect(within(screen.getByTestId("mesures-main-calque")).getAllByText(/8,82 m/).length).toBeGreaterThan(0));
+    update({ page: 3, frame: frame({ page: 3 }) });
+    expect(within(screen.getByTestId("mesures-main-calque")).queryByText(/8,82 m/)).not.toBeInTheDocument();
+    await act(async () => release());
+    expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
+    expect(state.commands).toHaveLength(1);
+  });
+});
+
+describe("an answer lost", () => {
+  it("sends the very same command when the member ends the stroke again, which the server replays", async () => {
+    const { state, client, apply } = double({ pages: [page()] });
+    // Applied by the server, its answer lost on the way back.
+    state.answer = async (command) => {
+      await apply(command);
+      throw lost();
+    };
+    mount(client);
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    tap(100, 100);
+    tap(300, 100);
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    expect(await screen.findByText("Le tracé n’a pas pu être enregistré : vérifiez la connexion, puis réessayez.")).toBeInTheDocument();
+    state.answer = null;
+    // « Terminer » again, not « Réessayer »: the same tracé, the same intention key, replayed.
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    await waitFor(() => expect(state.commands).toHaveLength(2));
+    expect(state.commands[1]).toEqual(state.commands[0]);
+    expect(await client.edit(state.commands[0])).toMatchObject({ outcome: "replayed" });
+    await waitFor(() => expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1));
+    expect(card()).toHaveTextContent("Touchez le plan pour poser chaque point");
+  });
+
+  it("keeps the stroke's lost command through another command's answer", async () => {
+    const { state, client, apply } = double({ pages: [page({ traces: [trace(1, [at(100, 300), at(300, 300)])] })] });
+    state.answer = async (command) => {
+      await apply(command);
+      throw lost();
+    };
+    mount(client);
+    await openPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Tracer une longueur" }));
+    tap(100, 100);
+    tap(300, 100);
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    expect(await screen.findByText("Le tracé n’a pas pu être enregistré : vérifiez la connexion, puis réessayez.")).toBeInTheDocument();
+    state.answer = null;
+    fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Retirer le tracé" }));
+    await waitFor(() => expect(state.commands).toHaveLength(2));
+    await waitFor(() => expect(within(card()).getByRole("button", { name: "Terminer" })).toBeEnabled());
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    await waitFor(() => expect(state.commands).toHaveLength(3));
+    expect(state.commands[2]).toEqual(state.commands[0]);
+    // The stroke is on the page once, under the id its first command gave it.
+    const laid = (state.commands[0].gestures[0] as { id: string }).id;
+    expect(state.pages[0].traces.filter((entry) => entry.id === laid)).toHaveLength(1);
+    expect(state.pages[0].traces.filter((entry) => entry.origin === "hand" && entry.points[0]!.y === at(100, 100).y)).toHaveLength(1);
+  });
+
+    it("drops a stroke laid again after a lost answer once the page read again shows it saved", async () => {
+    const { state, client, apply } = double({ pages: [page()] });
+    state.answer = async (command) => {
+      await apply(command);
+      throw lost();
+    };
+    mount(client);
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    tap(100, 100);
+    tap(300, 100);
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    expect(await screen.findByText("Le tracé n’a pas pu être enregistré : vérifiez la connexion, puis réessayez.")).toBeInTheDocument();
+    state.answer = null;
+    // The member takes the last point back and lays it again: a new command, on the revision seen before.
+    fireEvent.click(within(card()).getByRole("button", { name: "Retirer le dernier point" }));
+    tap(300, 100, "mouse", 100_000);
+    fireEvent.click(within(card()).getByRole("button", { name: "Terminer" }));
+    await waitFor(() => expect(state.commands).toHaveLength(2));
+    expect(state.commands[1].intent_key).not.toBe(state.commands[0].intent_key);
+    expect(await screen.findByText("Ce tracé était déjà enregistré : il n’est pas posé une seconde fois.", { selector: "span" })).toBeInTheDocument();
+    expect(card()).toHaveTextContent("Touchez le plan pour poser chaque point");
+    expect(state.pages[0].traces).toHaveLength(1);
+  });
+});
+
+describe("what the commands carry and what the screen says", () => {
+  it("rounds a coordinate clipped at the page edge before it is sent", async () => {
+    const clipped: DrawnStrokes = { ...strokes(), count: 1, segments: new Float32Array([1e-15, 100, 400, 100]),
+      styleOf: new Uint32Array([0]), subpathOf: new Uint32Array([0]) };
+    const { state, client } = double({ pages: [page()] });
+    mount(client, { frame: frame({}, { status: "read", strokes: clipped }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Suivre un trait du plan" }));
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan"));
+    tap(200, 101, "touch");
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    const added = state.commands[0].gestures[0] as { points: Array<{ x: number; y: number }> };
+    expect(added.points[0]).toEqual({ x: 0, y: 0.2 });
+    expect(planTraceCommandSchema.safeParse(state.commands[0]).success).toBe(true);
+  });
+
+  it("offers no hand scale change on a page where a sent poste has a tracé, and says why", async () => {
+    const hand = { from: at(100, 400), to: at(300, 400), length: 3.53, unit: "m" as const, setBy: VIEWER, setAt: "2026-12-08T09:00:00Z" };
+    const { client } = double({ pages: [page({ scale: null, hand, traces: [trace(1, [at(100, 200), at(300, 200)], { itemId: OTHER_ITEM })] })],
+      sent: [OTHER_ITEM] });
+    mount(client);
+    await openPanel();
+    expect(await screen.findByText("Un poste mesuré sur cette page est parti au devis : son échelle ne change plus.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reposer" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retirer" })).not.toBeInTheDocument();
+    // The poste shown, itself not sent, still draws.
+    expect(screen.getByRole("button", { name: "Tracer une longueur" })).toBeInTheDocument();
+  });
+
+  it("keeps the dimension's form and says why when the scale cannot be sent now", async () => {
+    const { state, client, apply } = double({ pages: [page({ scale: null, traces: [trace(1, [at(100, 200), at(300, 200)])] })] });
+    let said: string | null = null;
+    const Pose = () => {
+      const hand = useHandMeasures();
+      return <button type="button" onClick={() => void hand?.setScale(3.53, "m").then((sentence) => { said = sentence; })}>Poser par la sonde</button>;
+    };
+    mount(client, { children: <Pose /> });
+    await openPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
+    tap(100, 400);
+    tap(300, 400);
+    // A removal under way holds the commands.
+    let release: () => void = () => undefined;
+    state.answer = (command) => new Promise((resolve) => { release = () => resolve(apply(command)); });
+    fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Retirer le tracé" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    fireEvent.click(screen.getByRole("button", { name: "Poser par la sonde" }));
+    await waitFor(() => expect(said).toBe("Une modification est en cours d’enregistrement : réessayez dans un instant."));
+    expect(state.commands).toHaveLength(1);
+    expect(screen.getByLabelText("Longueur réelle de la cote")).toBeInTheDocument();
+    await act(async () => release());
+  });
+
+  it("announces what a gesture did with no tool on", async () => {
+    const { client } = double({ pages: [page({ traces: [trace(1, [at(100, 200), at(300, 200)])] })] });
+    mount(client);
+    await openPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Retirer le tracé 1" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Retirer le tracé" }));
+    await waitFor(() => expect(announced()).toHaveTextContent("Tracé retiré."));
+    expect(screen.queryByTestId("mesures-main-trait")).not.toBeInTheDocument();
+  });
+
+  it("reads the strokes of a page again after a failed reading", async () => {
+    const { client } = double({ pages: [page()] });
+    const reader = vi.fn<() => Promise<DrawnStrokesReading>>().mockRejectedValueOnce(new Error("lecture"))
+      .mockResolvedValue({ status: "read", strokes: strokes() });
+    mount(client, { frame: frame({ drawnStrokes: reader }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Suivre un trait du plan" }));
+    expect(await within(card()).findByText("Les traits de cette page n’ont pas pu être lus : tracez par-dessus.")).toBeInTheDocument();
+    fireEvent.click(within(card()).getByRole("button", { name: "Réessayer" }));
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez un trait du plan pour prendre son parcours."));
+    expect(reader).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops a hover that arrives once the tool is off", async () => {
+    const { client } = double({ pages: [page()] });
+    let hover: ((point: { x: number; y: number }) => void) | undefined;
+    let draft = -1;
+    const Probe = () => {
+      const hand = useHandMeasures();
+      hover = hand?.hover;
+      draft = hand?.draft.length ?? -1;
+      return null;
+    };
+    mount(client, { children: <Probe /> });
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    tap(100, 100, "mouse", 1_000);
+    fireEvent.click(screen.getByRole("button", { name: "Tracer une longueur" }));
+    act(() => hover?.(at(300, 100)));
+    fireEvent.click(screen.getByRole("button", { name: "Tracer une longueur" }));
+    tap(100, 100, "mouse", 100_000);
+    // One vertex, no stale tip from the hover that came while the tool was off.
+    expect(draft).toBe(1);
+  });
+});
+
+describe("retaining the total", () => {
+  it("is not offered while a tracé of the poste has no scale, said in the singular and in the plural", async () => {
+    const onRetain = vi.fn();
+    const retain = { refusal: null, entry: null, affaireEntry: false, onRetain };
+    const { unmount } = mount(double({ pages: [page({ traces: [trace(1, [at(100, 200), at(300, 200)])] }),
+      page({ page: 4, scale: null, traces: [trace(2, [at(100, 200), at(300, 200)])] })] }).client, { retain });
+    await openPanel();
+    expect(await screen.findByText("1 tracé sans échelle : posez l’échelle de sa page avant de retenir.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Retenir/ })).not.toBeInTheDocument();
+    unmount();
+    mount(double({ pages: [page({ traces: [trace(1, [at(100, 200), at(300, 200)])] }),
+      page({ page: 4, scale: null, traces: [trace(2, [at(100, 200), at(300, 200)]), trace(3, [at(100, 300), at(300, 300)])] })] }).client, { retain });
+    await openPanel();
+    expect(await screen.findByText("2 tracés sans échelle : posez l’échelle de leur page avant de retenir.")).toBeInTheDocument();
+  });
+
+  it("says when the total adds scales of different provenance, and that a whole-affaire entry keeps its priority", async () => {
+    const hand = { from: at(100, 400), to: at(300, 400), length: 3.53, unit: "m" as const, setBy: VIEWER, setAt: "2026-12-08T09:00:00Z" };
+    mount(double({ pages: [page({ traces: [trace(1, [at(100, 200), at(300, 200)])] }),
+      page({ page: 4, scale: null, hand, traces: [trace(2, [at(100, 200), at(300, 200)])] })] }).client,
+    { retain: { refusal: null, entry: null, affaireEntry: true, onRetain: vi.fn() } });
+    await openPanel();
+    expect(await screen.findByText(/^Somme de mesures à des échelles différentes : page vérifiée · 1\/50 ; échelle posée à la main · 1\/50/))
+      .toBeInTheDocument();
+    expect(screen.getByText("Ce poste a une saisie pour toute l’affaire : elle garde la priorité sur une saisie de ce plan tant qu’elle n’est pas rattachée à un plan ou retirée."))
+      .toBeInTheDocument();
+  });
+});
+
+describe("beside the counted marks", () => {
+  const marksIn = (kind: "idle" | "add", cancelMode = vi.fn()) => ({ mode: kind === "idle" ? { kind } : { kind, point: { x: 0.5, y: 0.5 } },
+    cancelMode }) as unknown as CountMarksContextValue;
+
+  it("turns the marks' pointing off when a hand tool turns on, and the hand tool off when the marks start pointing", async () => {
+    const cancelMode = vi.fn();
+    const { update } = mount(double({ pages: [page()] }).client, { marks: marksIn("add", cancelMode) });
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    expect(cancelMode).toHaveBeenCalled();
+    update({ marks: marksIn("idle") });
+    fireEvent.click(screen.getByRole("button", { name: "Tracer une longueur" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tracer une longueur" }));
+    expect(screen.getByRole("button", { name: "Tracer une longueur" })).toHaveAttribute("aria-pressed", "true");
+    update({ marks: marksIn("add") });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Tracer une longueur" })).toHaveAttribute("aria-pressed", "false"));
+    expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
+  });
+});
+
+describe("in « Plan seul »", () => {
+  it("keeps the stroke's controls with the toolbar while the panels step aside", async () => {
+    const user = userEvent.setup();
+    const { client } = double({ pages: [page()] });
+    const pageFrame = frame();
+    render(
+      <HandMeasuresScope projectId={PROJECT} target={target} page={1} client={client} showPage={() => undefined}>
+        <Workspace canvasLabel="Plan" canvas={<HandMeasuresLayer frame={pageFrame} />} start={<HandMeasuresPanel />}
+          bottom={<div><HandMeasuresStrokeCard /><WorkspaceToolbar label="Outils du plan"><HandMeasuresToolbarTools /></WorkspaceToolbar></div>} />
+      </HandMeasuresScope>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tracer une longueur" }));
+    tap(100, 100);
+    await user.click(screen.getByRole("button", { name: "Plan seul" }));
+    expect(screen.getByRole("button", { name: "Afficher l’interface" })).toBeInTheDocument();
+    expect(within(card()).getByRole("button", { name: "Retirer le dernier point" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Mesures à la main", hidden: true })).not.toBeVisible();
   });
 });

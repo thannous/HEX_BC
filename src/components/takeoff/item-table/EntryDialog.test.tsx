@@ -26,7 +26,7 @@ describe("an entry started by the member's own tool", () => {
       values={[{ line, quantity: 20.5, unit: "m" }]} onClose={vi.fn()} onRefused={() => false} onFinished={vi.fn()}
       initial={{ planKey: "plan-r1", category: "documented_calculation", note: "Mesuré à la main sur le plan : 3 tracés, page 1." }} />);
     expect(screen.getByLabelText("Portée de la saisie")).toHaveValue("plan-r1");
-    expect(screen.getByLabelText("Ce qui fonde ces quantités")).toHaveValue("documented_calculation");
+    expect(screen.getByLabelText("Source de la quantité")).toHaveValue("documented_calculation");
     const note = screen.getByLabelText("Note (facultative)");
     expect(note).toHaveValue("Mesuré à la main sur le plan : 3 tracés, page 1.");
     fireEvent.change(note, { target: { value: "Relu sur place." } });
@@ -37,7 +37,18 @@ describe("an entry started by the member's own tool", () => {
     expect(screen.getByRole("button", { name: "Enregistrer" })).toBeEnabled();
   });
 
-  it("does not choose a plan that cannot receive the entry", () => {
+  it("keeps its plan where the whole affaire would be preferred, and prefers the affaire as on main without it", () => {
+    const props = { projectId: "11111111-1111-4111-8111-111111111111", viewScope: { kind: "affaire" as const },
+      values: [{ line, quantity: 20.5, unit: "m" }], onClose: vi.fn(), onRefused: () => false, onFinished: vi.fn(), preferWholeEntry: true };
+    const { unmount } = render(<EntryDialog {...props} initial={{ planKey: "plan-r1", category: "documented_calculation" }} />);
+    expect(screen.getByLabelText("Portée de la saisie")).toHaveValue("plan-r1");
+    unmount();
+    render(<EntryDialog {...props} />);
+    expect(screen.getByLabelText("Portée de la saisie")).toHaveValue("affaire");
+    expect(screen.getByLabelText("Source de la quantité")).toHaveValue("");
+  });
+
+    it("does not choose a plan that cannot receive the entry", () => {
     render(<EntryDialog projectId="11111111-1111-4111-8111-111111111111" viewScope={{ kind: "affaire" }}
       values={[{ line, quantity: 20.5, unit: "m" }]} onClose={vi.fn()} onRefused={() => false} onFinished={vi.fn()}
       initial={{ planKey: "plan-inconnu", category: "documented_calculation" }} />);

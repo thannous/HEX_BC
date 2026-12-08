@@ -10,9 +10,15 @@ import {
   handScaleOffer,
   HAND_MEASURE_SENTENCES,
   isSecondTap,
+  handMeasuresOffered,
+  isHandMeasureUnit,
+  pageScaleFrozen,
   quantityInUnit,
+  retainBlocked,
+  roundPlanTraceCommand,
   samePlanPath,
 } from "@/lib/takeoff/plan-traces/hand-measures";
+import { PLAN_TRACE_EDIT_REFUSALS, planTraceCommandSchema, type PlanTraceCommand } from "@/lib/takeoff/plan-traces/api-contracts";
 import { PLAN_TRACE_SCALE_REFUSALS } from "@/lib/takeoff/plan-traces/scale";
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
@@ -157,5 +163,75 @@ describe("the same printed run taken twice", () => {
     expect(samePlanPath(run, [at(100, 100), at(400, 100)], size)).toBe(false);
     expect(samePlanPath(run, [...run, at(400, 450)], size)).toBe(false);
     expect(samePlanPath(run, [at(100, 101.7), at(401.7, 101.7), at(401.7, 300)], size)).toBe(false);
+  });
+});
+
+describe("the units a hand measure serves", () => {
+  it("are metric lengths only: a forfait written « Ft » is none, nor are feet and inches", () => {
+    for (const unit of ["m", "ML", "ml", "cm", "mm", "km", " M "]) expect(isHandMeasureUnit(unit)).toBe(true);
+    for (const unit of ["Ft", "FT", "ft", "in", "u", "m2", "ens", null, undefined]) expect(isHandMeasureUnit(unit)).toBe(false);
+    expect(quantityInUnit(67.26, "Ft")).toBeNull();
+    expect(quantityInUnit(67.26, "ML")).toBe(67.26);
+  });
+});
+
+describe("the coordinates a command carries", () => {
+  const page = { plan_logical_id: plan.logicalId, plan_file_id: plan.planFileId, plan_generation: null, plan_content_sha256: plan.contentSha256,
+    page: 1, geometry: { version: 1 as const, view_box: [0, 0, 1000, 500] as [number, number, number, number], rotation: 0 as const,
+      user_unit: 1, width: 1000, height: 500 } };
+  const command = (gestures: PlanTraceCommand["gestures"]): PlanTraceCommand => ({ command_version: 1,
+    intent_key: "90000000-0000-4000-8000-000000000001", page, seen_revision: 0, gestures });
+
+  it("are rounded to 9 decimals, a value clipped at a page edge included, and the command stays well formed", () => {
+    const sent = roundPlanTraceCommand(command([
+      { type: "add", id: "e0000000-0000-4000-8000-000000000001", item_id: "d0000000-0000-4000-8000-000000000001", kind: "length",
+        origin: "drawing", points: [{ x: 7.45e-19, y: 0.123456789123 }, { x: 0.4, y: -3e-17 + 0.2 }] },
+      { type: "set_scale", from: { x: 0.1000000000004, y: 0.5 }, to: { x: 0.3, y: 0.5000000000007 }, length: 3.53, unit: "m" },
+    ]));
+    expect(sent.gestures[0]).toMatchObject({ points: [{ x: 0, y: 0.123456789 }, { x: 0.4, y: 0.2 }] });
+    expect(sent.gestures[1]).toMatchObject({ from: { x: 0.1, y: 0.5 }, to: { x: 0.3, y: 0.5 }, length: 3.53 });
+    expect(planTraceCommandSchema.safeParse(sent).success).toBe(true);
+    // No number of the body has more than 9 decimals, nor an exponent.
+    const body = JSON.stringify(sent.gestures);
+    expect(body).not.toMatch(/\d\.\d{10,}|e-/);
+  });
+});
+
+describe("the hand scale of a page", () => {
+  it("is frozen once a poste with a live tracé on it was sent, whichever poste is shown", () => {
+    const traces = [{ itemId: "a" }, { itemId: "b" }];
+    expect(pageScaleFrozen({ traces }, ["b"])).toBe(true);
+    expect(pageScaleFrozen({ traces }, ["c"])).toBe(false);
+    expect(pageScaleFrozen(null, ["a"])).toBe(false);
+  });
+
+  it("is refused by the database in a sentence true of a tracé and of a page's scale alike", () => {
+    expect(PLAN_TRACE_EDIT_REFUSALS.TAKEOFF_TRACES_PLAN_SENT).not.toMatch(/pour ce poste/);
+    expect(PLAN_TRACE_EDIT_REFUSALS.TAKEOFF_TRACES_PLAN_SENT).toMatch(/l’échelle à la main de leur page/);
+  });
+});
+
+describe("a total retained", () => {
+  it("is not a partial one, nor one that rounds to nothing", () => {
+    expect(retainBlocked({ leftOut: 0 }, 12.4)).toBeNull();
+    expect(retainBlocked({ leftOut: 1 }, 12.4)).toBe("1 tracé sans échelle : posez l’échelle de sa page avant de retenir.");
+    expect(retainBlocked({ leftOut: 3 }, 12.4)).toBe("3 tracés sans échelle : posez l’échelle de leur page avant de retenir.");
+    expect(retainBlocked({ leftOut: 0 }, 0)).toBe(HAND_MEASURE_SENTENCES.totalNil);
+  });
+});
+
+describe("where the detail of a poste offers the hand measures", () => {
+  const offered = { analysis: false, earlierReading: false, sentRevision: false, blocked: false, hidden: false, unit: "m",
+    documentUnavailable: false, contentSha256: "c".repeat(64), planFileId: plan.planFileId };
+
+  it("on a metric length poste, on the exact copy a reading sealed", () => {
+    expect(handMeasuresOffered(offered)).toBe(true);
+  });
+
+  it("nowhere else", () => {
+    for (const change of [{ analysis: true }, { earlierReading: true }, { sentRevision: true }, { blocked: true }, { hidden: true },
+      { unit: "u" }, { unit: "Ft" }, { unit: null }, { documentUnavailable: true }, { contentSha256: null }, { planFileId: null }]) {
+      expect(handMeasuresOffered({ ...offered, ...change })).toBe(false);
+    }
   });
 });

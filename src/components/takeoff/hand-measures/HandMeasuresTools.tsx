@@ -75,7 +75,8 @@ function instruction(hand: HandMeasuresContextValue) {
   if (tool === "scale") return hand.scaleDraft.from ? SAY.scaleSecondPoint : SAY.scaleHelp;
   if (tool === "trace") {
     const value = hand.draftValue ? ` · ${"refused" in hand.draftValue ? "Sans échelle" : formatPlanTraceValue(hand.draftValue)}` : "";
-    const reading = hand.snap && strokes.status === "reading" ? ` · ${SAY.readingStrokes}` : "";
+    const reading = !hand.snap ? "" : strokes.status === "reading" ? ` · ${SAY.readingStrokes}`
+      : strokes.status === "refused" && strokes.retry ? ` · ${strokes.sentence}` : "";
     return laid ? `${plural(laid, "point", "points")}${value}${reading}` : `${SAY.traceHelp}${reading}`;
   }
   return null;
@@ -95,7 +96,6 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
   const says = instruction(hand);
   return (
     <div role="group" aria-label="Mesure à la main en cours" data-testid="mesures-main-trait" className={cn("flex-wrap", className)}>
-      <p role="status" aria-live="polite" className="sr-only">{hand.announcement}</p>
       {says ? <p className="flex items-center gap-2 px-1 text-xs text-foreground" data-testid="mesures-main-consigne">
         {hand.strokes.status === "reading" && (tool === "follow" || hand.snap) ? <Spinner aria-hidden="true" className="size-3" /> : null}
         {says}
@@ -108,6 +108,9 @@ export function HandMeasuresStrokeCard({ className }: { className?: string }) {
           </Button>
           <Button size="sm" variant="ghost" className={touch} disabled={busy || !laid} onClick={hand.cancelStroke}>Annuler le tracé</Button>
         </>
+      ) : null}
+      {tool && hand.strokes.status === "refused" && hand.strokes.retry ? (
+        <Button size="sm" variant="outline" className={touch} onClick={hand.retryStrokes}>Réessayer</Button>
       ) : null}
       {tool === "follow" && hand.strokes.status === "refused" ? (
         <Button size="sm" variant="outline" className={touch} onClick={() => hand.setTool("trace")}>Tracer une longueur</Button>

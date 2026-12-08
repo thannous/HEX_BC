@@ -128,7 +128,7 @@ describe("Mesure à la main d’un poste en longueur", () => {
       await expect(dialog.getByLabel("Unité", exact)).toHaveValue("m");
       await dialog.getByRole("button", "Continuer", exact).click();
       await expect(dialog.getByLabel("Portée de la saisie")).toHaveValue(plan.fileId);
-      await expect(dialog.getByLabel("Ce qui fonde ces quantités")).toHaveValue("documented_calculation");
+      await expect(dialog.getByLabel("Source de la quantité")).toHaveValue("documented_calculation");
       await expect(dialog.getByLabel("Note (facultative)")).toHaveValue(/^Mesuré à la main sur le plan : 2 tracés, page \d+, échelle posée à la main \(1\/(49|50)/);
       const entryDialog = await app.screenshot("mesure-main-saisie");
       await dialog.getByRole("button", "Enregistrer", exact).click();
