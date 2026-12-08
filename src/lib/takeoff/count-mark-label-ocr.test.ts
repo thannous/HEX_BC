@@ -8,7 +8,7 @@ import { imageRgba, ocrImagePlacements, ocrRenderScale } from "./count-mark-labe
 
 // Fictional operator codes and lists, in the shape pdf.js gives them (fnArray, argsArray).
 const OPS = { save: 10, restore: 11, transform: 12, paintFormXObjectBegin: 74, paintFormXObjectEnd: 75, paintImageXObject: 85,
-  paintInlineImageXObject: 86, clip: 29, eoClip: 30, constructPath: 91, beginGroup: 76, endGroup: 77 };
+  paintInlineImageXObject: 86, clip: 29, eoClip: 30, constructPath: 91, beginGroup: 76, endGroup: 77, setGState: 9 };
 const limits = { minSidePt: OCR_IMAGE_MIN_SIDE_PT, maxPageShare: OCR_IMAGE_MAX_PAGE_SHARE, minSourceDpi: OCR_MIN_SOURCE_DPI,
   maxImages: OCR_PAGE_MAX_IMAGES, minVisibleShare: OCR_MIN_VISIBLE_SHARE };
 type Op = [number, unknown[] | null];
@@ -70,6 +70,17 @@ describe("which images of a page are read", () => {
     expect(read(turned, upright, { width: 1200, height: 800 })).toEqual([]);
     // A sliver of 19 × 300 pt: under 5 % of the image (and under two inches).
     expect(read(clipped(rectangle(100, 100, 119, 400), image), upright, { width: 1200, height: 800 })).toEqual([]);
+  });
+
+  it("leaves out an image painted invisible (fill opacity 0, a soft mask's group), and finds it again after the restore", () => {
+    const image = placed([400, 0, 0, 300, 100, 100], [4000, 3000]);
+    const transparent: Op[] = [[OPS.save, null], [OPS.setGState, [[["ca", 0]]]], ...image, [OPS.restore, null]];
+    expect(read(transparent, upright, { width: 1200, height: 800 })).toEqual([]);
+    expect(read([...transparent, ...image], upright, { width: 1200, height: 800 })).toHaveLength(1);
+    const faint: Op[] = [[OPS.setGState, [[["ca", 0.3]]]], ...image];
+    expect(read(faint, upright, { width: 1200, height: 800 })).toHaveLength(1);
+    const mask: Op[] = [[OPS.beginGroup, [{ smask: {}, bbox: null }]], ...image, [OPS.endGroup, null]];
+    expect(read(mask, upright, { width: 1200, height: 800 })).toEqual([]);
   });
 
   it("follows the page's rotation: a sheet turned a quarter is read in its turned frame", () => {
