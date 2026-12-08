@@ -318,7 +318,7 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
         const keyHints = () => browser.evaluate(() =>
           [...document.querySelectorAll("[role='toolbar'] button[aria-keyshortcuts]")].map((button) =>
             [button.getAttribute("aria-keyshortcuts"), button.querySelector("kbd")?.textContent ?? null]));
-        await expect.poll(keyHints).toEqual([["E", "E"], ["F2", "F2"], ["I", "I"], ["V", "V"]]);
+        await expect.poll(keyHints).toEqual([["E", "E"], ["Q F2", "Q"], ["I", "I"], ["V", "V"]]);
       }
       const included = ui.browser.waitForResponse(`**/api/takeoff/jobs/${jobs[zone]}/items`);
       if (zone === "Z2") {

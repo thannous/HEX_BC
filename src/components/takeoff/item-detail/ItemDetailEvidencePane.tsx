@@ -128,9 +128,9 @@ export type ItemDetailDecide = {
   inlineDisabled?: boolean;
 };
 
-/** The gestures offered as buttons, in the order of the list's keys (V, E, F2, I), each with the key of the list. */
+/** The gestures offered as buttons, in the order of the list's keys (V, E, Q, I), each with the key of the list. */
 const PANE_GESTURES = [
-  ["accept_measured", "V"], ["set_aside", "E"], ["enter_quantity", "F2"], ["include_entry", "I"],
+  ["accept_measured", "V"], ["set_aside", "E"], ["enter_quantity", "Q"], ["include_entry", "I"],
 ] as const satisfies ReadonlyArray<readonly [ItemDetailOfferedGesture, string]>;
 
 /**

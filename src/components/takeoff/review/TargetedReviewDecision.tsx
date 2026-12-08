@@ -77,7 +77,7 @@ export type TargetedReviewDecisionProps = {
 /**
  * The decision on the line in focus, in the « Décision » panel: its quantity as the panel's key figure, its facts, why
  * it is to review, the Z1/Z2 duplicate and the enlarged plans' coverage with their withdrawals, then the decisions
- * pinned at the panel's foot with their keys (E, F2, I, V). The keys act from the list too; none is the screen's ink.
+ * pinned at the panel's foot with their keys (E, Q, I, V). The keys act from the list too; none is the screen's ink.
  */
 export function TargetedReviewDecision(props: Readonly<TargetedReviewDecisionProps>) {
   const { line, loaded } = props;
@@ -167,7 +167,7 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
                 ? "Le plan ne montre pas cette quantité : saisissez-la ou confirmez celle-ci (Entrée), puis dites ce qui la fonde. Accepter (V) ne la règle pas."
                 : item.rules_stale
                   ? "Règles à recalculer : Entrée, même sans changer la quantité, relance le calcul."
-                  : "Saisie directe (un chiffre) ou F2, puis Entrée ; Échap annule. Les règles sont recalculées à l’enregistrement."}
+                  : "Saisie directe (un chiffre) ou Q, puis Entrée ; Échap annule. Les règles sont recalculées à l’enregistrement."}
           </p>
         </div>
 
@@ -266,8 +266,8 @@ function LineDecision({ line, fromMeasure, level, guidance, acceptance, detailSc
         <div role="toolbar" aria-label="Décisions" className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={disabled} onClick={onExclude} aria-keyshortcuts="E"
             title="Exclure · touche E dans la liste">Exclure<Key>E</Key></Button>
-          <Button size="sm" variant="outline" disabled={disabled} onClick={onStartEntry} aria-keyshortcuts="F2"
-            title={`${toEnter ? "Saisir" : "Corriger"} · touche F2 dans la liste`}>{toEnter ? "Saisir" : "Corriger"}<Key>F2</Key></Button>
+          <Button size="sm" variant="outline" disabled={disabled} onClick={onStartEntry} aria-keyshortcuts="Q F2"
+            title={`${toEnter ? "Saisir" : "Corriger"} · touche Q dans la liste`}>{toEnter ? "Saisir" : "Corriger"}<Key>Q</Key></Button>
           {(line.arrival || hypothesis || alternative) && !toEnter ? (
             <Button size="sm" variant="outline" disabled={disabled} onClick={onInclude} aria-keyshortcuts="I"
               title="Inclure · touche I dans la liste">Inclure<Key>I</Key></Button>

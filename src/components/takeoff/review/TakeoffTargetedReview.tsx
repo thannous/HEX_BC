@@ -78,7 +78,7 @@ import styles from "./targeted-review.module.css";
 // level or zone, plan and revision; kept in the address), and under them « Couverture », its points told by one note
 // over the plan. On the table, the plan and its vector reading (TI-662, level C), the line in focus. At the right, as
 // wide as the member keeps it, its reasons, the Z1/Z2 duplicate (length counted twice,
-// the other zone's line) and its decisions: exclude (E, with a reason), correct (direct entry or F2), accept (V),
+// the other zone's line) and its decisions: exclude (E, with a reason), correct (direct entry, Q or F2), accept (V),
 // include (I), enter a quantity the plan cannot show (with what it rests on, TI-686 D12: QuantityEntryDialog). The
 // sending is the strip's one action. Level C lays all of it in the vector reading's own frame (its workshop), which
 // draws the plan, its tools and its panels; other levels, and the time it loads, in the review's own.
@@ -581,7 +581,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     setDraft(null);
   };
 
-  // E, V, F2, a digit and the arrows act on the line in focus, from the work of this screen (or a focus lost to the page
+  // E, V, Q (or F2), a digit and the arrows act on the line in focus, from the work of this screen (or a focus lost to the page
   // after a decision removed its button): the frame's rule for bare keys says from where, as on every tool screen.
   const onKeyDown = (event: KeyboardEvent) => {
     if (exclusion || justifiedItem || enteredItem || wizardOpen || !bareKeyMayDecide(event, rootRef.current)) return;
@@ -622,7 +622,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
     } else if (key === "i" || key === "I") {
       event.preventDefault();
       include();
-    } else if (key === "F2") {
+    } else if (key === "F2" || key === "q" || key === "Q") {
       event.preventDefault();
       startEntry(null);
     } else if (/^[0-9]$/.test(key)) {

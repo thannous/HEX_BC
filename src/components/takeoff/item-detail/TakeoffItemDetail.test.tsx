@@ -893,6 +893,24 @@ describe("TakeoffItemDetail, the keyboard of the list", () => {
     expect(onGesture).toHaveBeenLastCalledWith({ gesture: "enter_quantity", line: notFoundLine, initial: "7", key: expect.stringContaining(ITEMS.notFound) });
   });
 
+  // An iPad's keyboard has no F2, and a Mac's sends brightness without fn: Q (« quantité ») opens the same entry, as F2.
+  it("opens the entry with Q as with F2, and shows Q on its button", async () => {
+    const { onGesture } = open(address({ itemId: ITEMS.notFound }));
+    await settle();
+    fireEvent.keyDown(list(), { key: "q" });
+    expect(onGesture).toHaveBeenLastCalledWith({ gesture: "enter_quantity", line: notFoundLine, initial: null, key: expect.stringContaining(ITEMS.notFound) });
+    fireEvent.keyDown(list(), { key: "F2" });
+    expect(onGesture).toHaveBeenCalledTimes(2);
+    expect(onGesture).toHaveBeenLastCalledWith({ gesture: "enter_quantity", line: notFoundLine, initial: null, key: expect.stringContaining(ITEMS.notFound) });
+    // Its button says the key: Q, never F2 any more.
+    const entry = screen.getAllByRole("button").filter((button) => /Saisir/.test(button.textContent ?? ""));
+    expect(entry.length).toBeGreaterThan(0);
+    for (const button of entry) {
+      expect(within(button).getByText("Q")).toBeInTheDocument();
+      expect(within(button).queryByText("F2")).toBeNull();
+    }
+  });
+
   it("does nothing with a modifier or Shift, during a composition, for a member who cannot review, or for a key that would spend", async () => {
     const { onGesture, onBack } = open(address({}));
     await settle();
