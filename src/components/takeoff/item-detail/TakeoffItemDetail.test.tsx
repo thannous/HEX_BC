@@ -1,5 +1,6 @@
 import { readAtelierRoomAsk } from "@/lib/takeoff/atelier-proof";
 import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useLayoutEffect, useState, type ComponentProps } from "react";
 import { SWRConfig } from "swr";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,6 +34,7 @@ import { WorkspacePanel } from "@/components/workspace";
 import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
 import { readItemDetailAddress, type ItemDetailAddress } from "@/lib/takeoff/item-detail-address";
 import type { ItemDetailReader } from "@/lib/takeoff/item-detail-client";
+import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
 import { ItemDetailPlanError, fetchItemDetailPlan } from "@/lib/takeoff/item-detail-client";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
 import {
@@ -893,6 +895,24 @@ describe("TakeoffItemDetail, the keyboard of the list", () => {
     expect(onGesture).toHaveBeenLastCalledWith({ gesture: "enter_quantity", line: notFoundLine, initial: "7", key: expect.stringContaining(ITEMS.notFound) });
   });
 
+  // An iPad's keyboard has no F2, and a Mac's sends brightness without fn: Q (« quantité ») opens the same entry, as F2.
+  it("opens the entry with Q as with F2, and shows Q on its button", async () => {
+    const { onGesture } = open(address({ itemId: ITEMS.notFound }));
+    await settle();
+    fireEvent.keyDown(list(), { key: "q" });
+    expect(onGesture).toHaveBeenLastCalledWith({ gesture: "enter_quantity", line: notFoundLine, initial: null, key: expect.stringContaining(ITEMS.notFound) });
+    fireEvent.keyDown(list(), { key: "F2" });
+    expect(onGesture).toHaveBeenCalledTimes(2);
+    expect(onGesture).toHaveBeenLastCalledWith({ gesture: "enter_quantity", line: notFoundLine, initial: null, key: expect.stringContaining(ITEMS.notFound) });
+    // Its button says the key: Q, never F2 any more.
+    const entry = screen.getAllByRole("button").filter((button) => /Saisir/.test(button.textContent ?? ""));
+    expect(entry.length).toBeGreaterThan(0);
+    for (const button of entry) {
+      expect(within(button).getByText("Q")).toBeInTheDocument();
+      expect(within(button).queryByText("F2")).toBeNull();
+    }
+  });
+
   it("does nothing with a modifier or Shift, during a composition, for a member who cannot review, or for a key that would spend", async () => {
     const { onGesture, onBack } = open(address({}));
     await settle();
@@ -1543,6 +1563,119 @@ describe("TakeoffItemDetail, the workspace around the plan", () => {
     expect(selected()).toContain("WC suspendu");
     expect(new URLSearchParams(window.location.search).get("poste")).toBe(ITEMS.scan);
     expect(document.activeElement).toBe(list());
+  });
+
+  // The owner's request (2026-12-08): from a review, another plan of the item was only reached through « Revenir aux
+  // postes » then the detail's tabs. « Changer de plan » beside the review's tab lists the item's plans over the whole
+  // affaire (the review's list holds its one plan). Ways it could mislead: a plan opened without its item, a mark or a
+  // page of the reading left carried to another, a plan to measure opened as a review, an arrow with nothing to change to.
+  describe("« Changer de plan » in a review", () => {
+    /** The item over the whole affaire, as the table's line read gives it, maybe reshaped (`shape`). */
+    function wholeAffaire(shape: (line: ItemDetailLine) => ItemDetailLine = (line) => line) {
+      const { reader } = fixtureItemDetailReader({});
+      const read = vi.fn(async (itemId: string) => {
+        const found = await reader.readLine(itemId);
+        return found?.line ? { ...found, line: shape(found.line) } : found;
+      });
+      return { read, open: vi.fn<(href: string) => void>() };
+    }
+    const change = () => screen.getByRole("button", { name: "Changer de plan" });
+
+    it("lists the item's plans beside the review's tab, the review's marked, and opens the review of another reading", async () => {
+      const user = userEvent.setup();
+      const otherPlans = wholeAffaire();
+      // Opened on a page and an observation of the ground floor's reading: neither belongs to the first floor's.
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 7, answerId: DETAIL_READINGS[0]!.answer!.answerId, observationId: "o-rdc-7" }),
+        {}, undefined, null, { analysis: await rdcReview(), otherPlans });
+      await settle();
+      expect(otherPlans.read).toHaveBeenCalledWith(ITEMS.basin);
+      const tabs = screen.getByRole("tablist", { name: "Plans du poste" });
+      expect(within(tabs).getAllByRole("tab")).toHaveLength(1);
+      // In the tabs' own row, right after the review's tab.
+      expect(change().closest("[data-workspace-slot]")).toBe(tabs.closest("[data-workspace-slot]"));
+      expect(tabs.compareDocumentPosition(change()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+      await user.click(change());
+      const menu = screen.getByRole("menu");
+      expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent))
+        .toEqual(["Plan RDC · A · RDC · 3 u", "Plan R+1 · A · R+1 · 2 u"]);
+      expect(within(menu).getByRole("menuitem", { name: /^Plan RDC/ })).toHaveAttribute("aria-current", "true");
+      expect(within(menu).getByRole("menuitem", { name: /^Plan R\+1/ })).not.toHaveAttribute("aria-current");
+      // The review's own plan is the one shown: choosing it opens nothing.
+      await user.click(within(menu).getByRole("menuitem", { name: /^Plan RDC/ }));
+      expect(otherPlans.open).not.toHaveBeenCalled();
+
+      await user.click(change());
+      await user.click(screen.getByRole("menuitem", { name: /^Plan R\+1/ }));
+      expect(otherPlans.open).toHaveBeenCalledTimes(1);
+      const opened = new URL(otherPlans.open.mock.calls[0]![0], "https://app.test");
+      expect(opened.pathname).toBe(`/dashboard/affaires/${DETAIL_PROJECT}/takeoff/${JOB_R1}/review`);
+      expect(opened.searchParams.get("poste")).toBe(ITEMS.basin);
+      expect(opened.searchParams.get("plan")).toBe(PLAN_R1);
+      expect(opened.searchParams.get("lecture")).toBe(JOB_R1);
+      expect(opened.searchParams.get("postePlan")).toBe(PLAN_R1);
+      for (const name of ["page", "reponse", "observation", "revisionReperes"]) expect(opened.searchParams.has(name)).toBe(false);
+    });
+
+    it("opens with the keyboard and gives the focus back to the arrow on Échap", async () => {
+      const user = userEvent.setup();
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { analysis: await rdcReview(), otherPlans: wholeAffaire() });
+      await settle();
+      change().focus();
+      await user.keyboard("{Enter}");
+      expect(screen.getByRole("menu")).toBeVisible();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(change()).toHaveFocus();
+      await user.keyboard("{ArrowDown}");
+      expect(screen.getByRole("menu")).toBeVisible();
+      await user.keyboard("{Escape}");
+      // « Plan seul » takes it away with the tabs, and gives it back with them.
+      fireEvent.click(screen.getByRole("button", { name: "Plan seul" }));
+      expect(screen.queryByRole("tablist", { name: "Plans du poste" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Changer de plan" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Plan seul" }));
+      expect(change()).toBeVisible();
+    });
+
+    it("opens a plan still to measure on the item's detail, as its tabs open it", async () => {
+      const user = userEvent.setup();
+      // Measured on the ground floor only; the first floor is a plan of the dossier still to measure.
+      const otherPlans = wholeAffaire((line) => ({ ...line, readings: line.readings.filter(({ planKey }) => planKey === PLAN_RDC),
+        remeasurePlans: [PLAN_RDC, PLAN_R1] }));
+      // The review's list is scoped to its plan.
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { analysis: await rdcReview(), otherPlans,
+        tableQuery: TABLE.replace("postePlan=", `postePlan=${PLAN_RDC}`) });
+      await settle();
+      await user.click(change());
+      expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Plan RDC · A · RDC · 3 u", "Plan R+1 · À mesurer"]);
+      await user.click(screen.getByRole("menuitem", { name: "Plan R+1 · À mesurer" }));
+      const opened = new URL(otherPlans.open.mock.calls[0]![0], "https://app.test");
+      expect(opened.pathname).toBe(TAKEOFF);
+      expect(opened.searchParams.get("poste")).toBe(ITEMS.basin);
+      expect(opened.searchParams.get("plan")).toBe(PLAN_R1);
+      expect(opened.searchParams.has("lecture")).toBe(false);
+      // The list leaves the review's plan: read over the whole affaire, the item keeps the plan it opens on.
+      expect(opened.searchParams.get("postePlan") || null).toBeNull();
+    });
+
+    it("offers no arrow for an item on the review's plan alone, nor outside a review", async () => {
+      const otherPlans = wholeAffaire((line) => ({ ...line, readings: line.readings.filter(({ planKey }) => planKey === PLAN_RDC),
+        remeasurePlans: [PLAN_RDC] }));
+      open(address({ planKey: PLAN_RDC, jobId: JOB_RDC }), {}, undefined, null, { analysis: await rdcReview(), otherPlans });
+      await settle();
+      expect(otherPlans.read).toHaveBeenCalledWith(ITEMS.basin);
+      expect(screen.getByRole("tablist", { name: "Plans du poste" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Changer de plan" })).toBeNull();
+
+      cleanup();
+      const detail = wholeAffaire();
+      open(address({}), {}, undefined, null, { otherPlans: detail });
+      await settle();
+      expect(planTabs().getAllByRole("tab")).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: "Changer de plan" })).toBeNull();
+      expect(detail.read).not.toHaveBeenCalled();
+    });
   });
 
   // Written with the fix (review of the redrawn detail): the frame was keyed by the item while the plan's hook stayed, so

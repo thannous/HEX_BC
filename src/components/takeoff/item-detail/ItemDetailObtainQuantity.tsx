@@ -61,8 +61,8 @@ export function usePosteObtain(unit: string | null | undefined): PosteObtain {
 
 /**
  * « Obtenir la quantité »: Tracer (L), Suivre un trait (U) on a length poste or Remplir (O) on a poste in m², Ajouter un
- * repère (N) on a count poste, and Saisir (F2) wherever an entry is offered, each a labelled button of the same width,
- * with one line of how.
+ * repère (N) on a count poste, and Saisir (Q, or F2) wherever an entry is offered, each a labelled button of the same
+ * width, with one line of how.
  */
 export function PosteObtainTools({ obtain, onEnter }: { obtain: PosteObtain; onEnter: (() => void) | null }) {
   const headingId = useId();
@@ -80,7 +80,7 @@ export function PosteObtainTools({ obtain, onEnter }: { obtain: PosteObtain; onE
       pressed: hand.tool === gesture, onClick: () => hand.setTool(hand.tool === gesture ? null : gesture) })) : []),
     ...(marks ? [{ key: "count", label: "Ajouter un repère", name: "Ajouter un repère", shortcut: "N", icon: <MapPinPlus />, pressed: adding,
       disabled: Boolean(marks.pointingBlocked) || !marks.planFrame, onClick: () => (adding ? marks.cancelMode() : marks.startAdd()) }] : []),
-    ...(onEnter ? [{ key: "enter", label: "Saisir", name: "Saisir une quantité", shortcut: "F2", icon: <Keyboard />, onClick: onEnter }] : []),
+    ...(onEnter ? [{ key: "enter", label: "Saisir", name: "Saisir une quantité", shortcut: "Q", icon: <Keyboard />, onClick: onEnter }] : []),
   ];
   if (!tools.length) return null;
   const how = hand ? hand.measure === "surface" ? "Touchez le plan point par point autour de la surface, ou l’intérieur d’une pièce dessinée."

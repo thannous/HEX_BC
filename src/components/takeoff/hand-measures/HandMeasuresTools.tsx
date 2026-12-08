@@ -19,7 +19,7 @@ import { HAND_MEASURES_PANEL_ID, useHandMeasures, type HandMeasuresContextValue 
 import { useCaughtWords } from "./HandMeasuresLayer";
 
 /**
- * Bare keys of the tools: free on the detail of a poste (the list's V E I F2 digits, the marks' R T D A N P, « Plan seul »'s
+ * Bare keys of the tools: free on the detail of a poste (the list's V E I Q F2 digits, the marks' R T D A N P, « Plan seul »'s
  * M, « Symboles identiques »'s S: following a stroke takes the U of « suivre »). « Remplir une zone » takes O: of the
  * letters of its name, R, E, M, P, L, I, U and N are taken, which leaves Z and O; a bare Z sits under Ctrl or ⌘ + Z,
  * the undo of the last point, and a Z pressed without its modifier while an outline is traced would change tool and
