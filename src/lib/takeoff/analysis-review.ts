@@ -20,6 +20,7 @@ export type AnalysisReviewPage = ItemDetailQueuePage & {
 
 export type AnalysisReview = {
   jobId: string;
+  requestId?: string;
   planKey: string;
   planName: string | null;
   at: string;

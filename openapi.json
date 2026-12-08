@@ -115792,6 +115792,10 @@
                             "reason": {
                               "type": "string"
                             },
+                            "planName": {
+                              "description": "Nom du plan exact ayant fourni le point, si le membre peut lire sa copie.",
+                              "type": "string"
+                            },
                             "target": {
                               "oneOf": [
                                 {
@@ -115880,6 +115884,66 @@
               },
               "reviewUnavailable": {
                 "type": "boolean"
+              },
+              "planReviews": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "jobId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "planKey": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "planName": {
+                      "type": "string"
+                    },
+                    "toDecide": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Décisions encore attendues dans la liste initialement visible de l’Atelier, sans les postes non trouvés. Null si la lecture actuelle ne correspond plus, est incomplète ou ne peut pas être vérifiée."
+                    },
+                    "total": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Postes initialement visibles dans l’Atelier, sans les postes non trouvés."
+                    },
+                    "sent": {
+                      "type": "boolean",
+                      "description": "L’analyse de ce plan a effectivement été reportée au devis."
+                    }
+                  },
+                  "required": [
+                    "jobId",
+                    "planKey",
+                    "planName",
+                    "toDecide",
+                    "total",
+                    "sent"
+                  ],
+                  "additionalProperties": false
+                }
               },
               "list": {
                 "anyOf": [
