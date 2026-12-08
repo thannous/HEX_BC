@@ -4,7 +4,7 @@ import { PLAN_TRACE_LIMITS, planTraceShapeSchema, type PlanTracePoint } from "@/
 import { PAGE, arc, p, pieces, rounded, strokesOf, type Pt } from "@/lib/takeoff/plan-traces/drawn-selection.test-utils";
 import type { DrawnStrokes } from "@/lib/takeoff/plan-traces/drawn-strokes";
 import {
-  DRAWN_SURFACE_LIMITS, DRAWN_SURFACE_REFUSALS, DRAWN_SURFACE_RULES, drawnSurfaceAt, type DrawnSurfaceOptions, type DrawnSurfaceResult,
+  DRAWN_SURFACE_REFUSALS, DRAWN_SURFACE_RULES, drawnSurfaceAt, type DrawnSurfaceOptions, type DrawnSurfaceResult,
 } from "@/lib/takeoff/plan-traces/drawn-surface";
 import { areaInSquarePoints, planTraceShapeProblem, toPagePoint, type PlanPagePoint, type PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
 import { planTraceValue } from "@/lib/takeoff/plan-traces/values";
@@ -25,6 +25,13 @@ const ringOf = (result: DrawnSurfaceResult) => rounded(outlineOf(result));
 const refusal = (reason: string) => ({ ok: false, reason });
 const closed = (...points: Pt[]): Pt[] => [...points, points[0]];
 const rectangle = (x0: number, y0: number, x1: number, y1: number): Pt[] => closed([x0, y0], [x1, y0], [x1, y1], [x0, y1]);
+/** Separate segments (x0, y0, x1, y1), each with its pen's width. */
+function segmentsOf(segments: ReadonlyArray<readonly [number, number, number, number, number]>, size: PlanPageSize = PAGE): DrawnStrokes {
+  const widths = [...new Set(segments.map((segment) => segment[4]))];
+  return { pageSize: size, count: segments.length, segments: Float32Array.from(segments.flatMap((segment) => segment.slice(0, 4))),
+    styleOf: Uint32Array.from(segments.map((segment) => widths.indexOf(segment[4]))), subpathOf: Uint32Array.from(segments, (_, index) => index),
+    styles: widths.map((width) => ({ color: "#2176d2", width, dashed: false, layer: null })) };
+}
 
 /** Every invariant a success must hold: a valid surface tracé, normalised, consistent, round the click. */
 function expectSound(result: DrawnSurfaceResult, click: PlanPagePoint, size: PlanPageSize = PAGE) {
@@ -97,6 +104,30 @@ describe("a closed room under the click", () => {
     expect(surfaceAt(strokesOf({ lines: opening }), p(250, 200))).toEqual(refusal(DRAWN_SURFACE_REFUSALS.noZone));
   });
 
+  it("returns the zone an open room leaks into: two rooms joined by a door are one zone, the whole flat", () => {
+    // The partition at x = 400 has a 30 pt door: the zone is the face of the drawing, the flat; the estimator sees it.
+    const flat = strokesOf({ lines: [rectangle(100, 100, 700, 400), [[400, 100], [400, 230]], [[400, 260], [400, 400]]] });
+    const result = surfaceAt(flat, p(250, 250));
+    expect(ringOf(result)).toEqual([[100, 100], [700, 100], [700, 400], [100, 400]]);
+    expect(found(result).areaPt2).toBeCloseTo(180_000, 3);
+  });
+
+  it("refuses a room open onto nothing", () => {
+    const open = strokesOf({ lines: [[[100, 100], [230, 100]], [[255, 100], [400, 100], [400, 300], [100, 300], [100, 100]]] });
+    expect(surfaceAt(open, p(250, 200))).toEqual(refusal(DRAWN_SURFACE_REFUSALS.noZone));
+  });
+
+  it("closes the corners of thick walls left open by micro-gaps within their pen's reach, not a hairline's", () => {
+    // 6 pt walls (reach 0.5 + 3 pt) stopping up to 1.8 pt short of each other's axis.
+    const walls: Pt[][] = [[[100.9, 100], [398.2, 100]], [[400, 101.7], [400, 298.5]], [[399.1, 300], [102.4, 300]], [[100, 298.9], [100, 100.6]]];
+    const thick = surfaceAt(strokesOf({ lines: walls, style: { width: 6 } }), p(250, 200));
+    expect(ringOf(thick)).toEqual([[100, 100], [400, 100], [400, 300], [100, 300]]);
+    expect(found(thick).areaPt2).toBeCloseTo(60_000, 3);
+    expectSound(thick, p(250, 200));
+    // The same gaps with 1.4 pt walls (reach 1.2 pt) are not bridged.
+    expect(surfaceAt(strokesOf({ lines: walls }), p(250, 200))).toEqual(refusal(DRAWN_SURFACE_REFUSALS.noZone));
+  });
+
   it("refuses a click outside any zone, and a room with a wall missing", () => {
     expect(surfaceAt(strokesOf({ lines: [room] }), p(600, 500))).toEqual(refusal(DRAWN_SURFACE_REFUSALS.noZone));
     const open = strokesOf({ lines: [[[100, 100], [400, 100], [400, 300], [100, 300]]] });
@@ -111,6 +142,28 @@ describe("a closed room under the click", () => {
     expect(drawnSurfaceAt(at(250, 200), { width: 0, height: 841.89 }, strokes).ok).toBe(false);
     expect(drawnSurfaceAt(at(250, 200), { width: Number.POSITIVE_INFINITY, height: 841.89 }, strokes).ok).toBe(false);
     expect(drawnSurfaceAt(at(250, 200), PAGE, strokesOf())).toEqual(refusal(DRAWN_SURFACE_REFUSALS.noZone));
+  });
+
+  it("refuses strokes read on a page of another size, and tolerates a rounding of the size", () => {
+    const strokes = strokesOf({ lines: [room] });
+    const turned = { width: PAGE.height, height: PAGE.width };
+    expect(drawnSurfaceAt(at(250, 200, turned), turned, strokes)).toEqual(refusal(DRAWN_SURFACE_REFUSALS.pageMismatch));
+    expect(drawnSurfaceAt(at(250, 200), { width: PAGE.width / 2, height: PAGE.height / 2 }, strokes)).toEqual(refusal(DRAWN_SURFACE_REFUSALS.pageMismatch));
+    const rounded = { width: PAGE.width + 0.3, height: PAGE.height - 0.3 };
+    expect(drawnSurfaceAt(at(250, 200, rounded), rounded, strokes).ok).toBe(true);
+  });
+
+  it("does not throw on strokes without styles, reading every stroke as a hairline", () => {
+    const strokes = strokesOf({ lines: [room] });
+    for (const broken of [{ ...strokes, styles: undefined }, { ...strokes, styleOf: undefined }, { ...strokes, styles: [] }]) {
+      const result = drawnSurfaceAt(at(250, 200), PAGE, broken as unknown as DrawnStrokes);
+      expect(ringOf(result)).toEqual([[100, 100], [400, 100], [400, 300], [100, 300]]);
+    }
+  });
+
+  it("refuses a zone that leaves the page rather than cut it at the page's edge", () => {
+    // 660–1060 × 559–960 on a page 841.89 high.
+    expect(surfaceAt(strokesOf({ lines: [rectangle(660, 559, 1060, 960)] }), p(800, 700))).toEqual(refusal(DRAWN_SURFACE_REFUSALS.beyondPage));
   });
 });
 
@@ -215,6 +268,31 @@ describe("the same wall drawn twice, a hair apart", () => {
   });
 });
 
+describe("a wall drawn again a hair inside another, where a third ends", () => {
+  // A room of 6 pt walls with micro-gaps at its corners, a wall across it stopping 0.4 pt short of the right wall, and
+  // the right wall drawn again from there, 0.1 to 0.7 pt inside it, down past the bottom wall. A free end used to be
+  // moved onto the wall it reached, and the piece moved with it crossed the wall across without a vertex: the click
+  // below returned the whole room.
+  const room: Array<[number, number, number, number, number]> = [
+    [100.5, 99.3, 309.3, 100.7, 6], [310.1, 99.5, 310.8, 219.5, 6], [309.8, 220.7, 100.6, 220.2, 6], [99.8, 220.5, 99.2, 99.3, 6],
+    [99.7, 180.2, 310.2, 179.5, 6], // across
+  ];
+  const twin: [number, number, number, number, number] = [310.1, 179.4, 309.4, 259.6, 6];
+
+  it("keeps the wall across: the lower zone, then the upper one, each bounded by the nearer copy", () => {
+    const lower = surfaceAt(segmentsOf(room), p(225, 192));
+    expect(found(lower).areaPt2).toBeCloseTo(8_566.252, 2);
+    const strokes = segmentsOf([...room, twin]);
+    const below = surfaceAt(strokes, p(225, 192)), above = surfaceAt(strokes, p(225, 140));
+    expect(found(below).areaPt2).toBeCloseTo(8_534.630, 2);
+    expect(found(above).areaPt2).toBeCloseTo(16_842.424, 2);
+    expectSound(below, p(225, 192));
+    expectSound(above, p(225, 140));
+    // The two zones share the wall across: together they are the room, never one of them the room.
+    expect(found(below).areaPt2 + found(above).areaPt2).toBeLessThan(25_400);
+  });
+});
+
 describe("a click on a stroke", () => {
   const strokes = strokesOf({ lines: [rectangle(100, 100, 300, 300), rectangle(300, 100, 500, 300)] });
 
@@ -231,6 +309,22 @@ describe("a click on a stroke", () => {
     expect(ringOf(surfaceAt(strokes, p(300.1, 200)))).toEqual([[300, 100], [500, 100], [500, 300], [300, 300]]);
   });
 });
+
+/** A square room whose four walls are one zigzag polyline: `teeth` vertices a side, each other one `depth` inside. */
+function sawtoothRoom(teeth: number, side: number, depth: number, x0: number, y0: number): Pt[] {
+  const points: Pt[] = [];
+  const wall = (ax: number, ay: number, bx: number, by: number, nx: number, ny: number) => {
+    for (let k = 0; k < teeth; k += 1) {
+      const t = k / teeth, inward = k % 2 === 1 ? depth : 0;
+      points.push([ax + t * (bx - ax) + nx * inward, ay + t * (by - ay) + ny * inward]);
+    }
+  };
+  wall(x0, y0, x0 + side, y0, 0, 1);
+  wall(x0 + side, y0, x0 + side, y0 + side, -1, 0);
+  wall(x0 + side, y0 + side, x0, y0 + side, 0, -1);
+  wall(x0, y0 + side, x0, y0, 1, 0);
+  return [...points, points[0]];
+}
 
 describe("outlines with many vertices", () => {
   it("keeps a finely chorded curved wall after dropping its collinear vertices, its area within the budget", () => {
@@ -253,10 +347,29 @@ describe("outlines with many vertices", () => {
     expect(Math.abs(found(result).areaPt2 - 400 * 300) / (400 * 300)).toBeLessThan(DRAWN_SURFACE_RULES.areaBudget);
   });
 
-  it("refuses an outline too detailed to keep within the budget", () => {
+  it("keeps a fine zigzag whose teeth fit the tolerance, its area exact", () => {
+    // Teeth 6 pt high every 0.33 pt: a chord over two teeth passes within 0.66 pt of the tooth it drops.
     const teeth: Pt[] = Array.from({ length: 1200 }, (_, index) => [100 + index * (400 / 1200), index % 2 === 0 ? 100 : 106] as Pt);
     const line: Pt[] = [...teeth, [500, 100], [500, 400], [100, 400], [100, 100]];
-    expect(surfaceAt(strokesOf({ lines: [line] }), p(300, 250))).toEqual(refusal(DRAWN_SURFACE_REFUSALS.tooDetailed));
+    const result = surfaceAt(strokesOf({ lines: [line] }), p(300, 250));
+    expectSound(result, p(300, 250));
+    expect(found(result).areaPt2).toBeCloseTo(400 * 300 - 400 * 3, 3);
+  });
+
+  it("refuses an outline too detailed to keep within the budget", () => {
+    // Teeth 6 pt high every 2 pt on all four walls: no tooth lies within the largest tolerance of any chord.
+    expect(surfaceAt(strokesOf({ lines: [sawtoothRoom(300, 600, 6, 100, 100)] }), p(400, 400))).toEqual(refusal(DRAWN_SURFACE_REFUSALS.tooDetailed));
+  });
+
+  it("refuses a zigzag room of 15,000 segments by the work budget, not after a quadratic simplification", () => {
+    const size = { width: 3370.39, height: 2383.94 };
+    const strokes = { ...strokesOf({ lines: [sawtoothRoom(3750, 1500, 6, 200, 200)] }, { lines: [], style: { width: 0 } }), pageSize: size };
+    strokes.styles = [{ color: "#2176d2", width: 0, dashed: false, layer: null }];
+    expect(strokes.count).toBe(15_000);
+    const started = performance.now();
+    expect(drawnSurfaceAt(at(950, 950, size), size, strokes)).toEqual(refusal(DRAWN_SURFACE_REFUSALS.tooDetailed));
+    // Tens of milliseconds on a laptop (the module's header); generous for a slow CI runner.
+    expect(performance.now() - started).toBeLessThan(2_000);
   });
 });
 
@@ -286,11 +399,42 @@ function denseSheet(): { strokes: DrawnStrokes; size: PlanPageSize } {
 describe("bounded on a dense page", () => {
   it("refuses deterministically past a budget", () => {
     const strokes = strokesOf({ lines: pieces(rectangle(100, 100, 400, 300)) });
-    expect(surfaceAt(strokes, p(250, 200), { limits: { localSegments: 3 } })).toEqual(refusal(DRAWN_SURFACE_REFUSALS.tooDense));
-    expect(surfaceAt(strokes, p(250, 200), { limits: { candidatePairs: 2 } })).toEqual(refusal(DRAWN_SURFACE_REFUSALS.tooDense));
-    expect(surfaceAt(strokes, p(250, 200), { limits: { walkSteps: 3 } })).toEqual(refusal(DRAWN_SURFACE_REFUSALS.tooDense));
+    const tooDense = refusal(DRAWN_SURFACE_REFUSALS.tooDense);
+    expect(surfaceAt(strokes, p(250, 200), { limits: { localSegments: 3 } })).toEqual(tooDense);
     expect(surfaceAt(strokes, p(250, 200), { limits: { localSegments: 4 } }).ok).toBe(true);
-    expect(DRAWN_SURFACE_LIMITS.localSegments).toBeGreaterThan(10_000);
+    expect(surfaceAt(strokes, p(250, 200), { limits: { work: 100 } })).toEqual(tooDense);
+    // A room larger than the first window takes three rounds (48, 96, then 192 pt round the click).
+    expect(surfaceAt(strokes, p(250, 200), { limits: { rounds: 2 } })).toEqual(tooDense);
+    expect(surfaceAt(strokes, p(250, 200), { limits: { rounds: 3 } }).ok).toBe(true);
+    // Walls meeting at Ts and crossing: cuts on their bodies.
+    const crossing = strokesOf({ lines: [rectangle(100, 100, 400, 300), [[250, 80], [250, 320]], [[100, 200], [400, 200]]] });
+    expect(surfaceAt(crossing, p(150, 150), { limits: { cuts: 2 } })).toEqual(tooDense);
+    expect(found(surfaceAt(crossing, p(150, 150))).areaPt2).toBeCloseTo(150 * 100, 3);
+    // Past the budget while a detailed outline is simplified and checked: too detailed, not too dense.
+    const teeth: Pt[] = Array.from({ length: 1400 }, (_, index) => [100 + index * (400 / 1400), index % 2 === 0 ? 100 : 100.3] as Pt);
+    const serrated = strokesOf({ lines: [[...teeth, [500, 100], [500, 400], [100, 400], [100, 100]]] });
+    expect(surfaceAt(serrated, p(300, 250), { limits: { work: 3_000_000 } })).toEqual(refusal(DRAWN_SURFACE_REFUSALS.tooDetailed));
+    expect(surfaceAt(serrated, p(300, 250)).ok).toBe(true);
+  });
+
+  it("refuses adversarial drawings by the work budget, every time the same way", () => {
+    const size = { width: 3370.39, height: 2383.94 };
+    const page = (segments: number[], width: number): DrawnStrokes => ({ pageSize: size, count: segments.length / 4, segments: Float32Array.from(segments),
+      styleOf: new Uint32Array(segments.length / 4), subpathOf: Uint32Array.from({ length: segments.length / 4 }, (_, index) => index),
+      styles: [{ color: "#2176d2", width, dashed: false, layer: null }] });
+    const parallel: number[] = [], diagonal: number[] = [], fan: number[] = [];
+    for (let y = 10; y < size.height - 10; y += 0.55) parallel.push(10, y, size.width - 10, y);
+    for (let c = -size.height; c < size.width; c += 0.85) diagonal.push(c, 0, c + size.height, size.height);
+    for (let k = 0; k < 4000; k += 1) fan.push(10, 1000 + k * 0.1, size.width - 10, 1383 - k * 0.1);
+    for (const [segments, width] of [[parallel, 0], [parallel, 1.4], [diagonal, 0], [fan, 0]] as const) {
+      const strokes = page(segments, width);
+      const started = performance.now();
+      const result = drawnSurfaceAt({ x: 0.5, y: 0.5 }, size, strokes);
+      // About 30 ms on a laptop (the module's header); generous for a slow CI runner.
+      expect(performance.now() - started).toBeLessThan(3_000);
+      expect(result).toEqual(refusal(DRAWN_SURFACE_REFUSALS.tooDense));
+      expect(drawnSurfaceAt({ x: 0.5, y: 0.5 }, size, strokes)).toEqual(result);
+    }
   });
 
   it("finds a room among a few hundred thousand strokes in a bounded time", () => {
@@ -371,6 +515,63 @@ describe("invariants", () => {
       }
     }
     expect(successes).toBeGreaterThan(150);
+  });
+});
+
+describe("the window round the click", () => {
+  it("gives the zone the whole page gives: a seeded differential over messy layouts", () => {
+    // Rooms drawn wall by wall with micro-gaps and overshoots, pens from hairline to 6 pt, walls drawn twice a hair
+    // apart, partitions and walls across, free-standing shapes and short strokes. Each click is answered with the
+    // default first window and with one larger than the page (read whole at once): the same answer, every time.
+    // A seed whose batch the moved-end engine (before connectors) answered differently in its two windows.
+    const random = seeded(20261211);
+    const whole: DrawnSurfaceOptions = { rules: { firstWindowPt: 4_000 } };
+    const pens = [0, 1.4, 2.5, 6];
+    let successes = 0, clicks = 0;
+    for (let layout = 0; layout < 120; layout += 1) {
+      const segments: Array<[number, number, number, number, number]> = [];
+      const pen = () => pens[Math.floor(random() * pens.length)];
+      const gap = [0, 0.3, 1.5, 3][Math.floor(random() * 4)];
+      const jitter = () => (random() - 0.5) * gap;
+      const grid = 10 * (1 + Math.floor(random() * 6));
+      const gx = () => 60 + Math.floor(random() * (1000 / grid)) * grid, gy = () => 60 + Math.floor(random() * (700 / grid)) * grid;
+      for (let room = 0; room < 2 + Math.floor(random() * 10); room += 1) {
+        const x0 = gx(), y0 = gy(), x1 = Math.min(1150, x0 + grid * (1 + Math.floor(random() * 10))), y1 = Math.min(800, y0 + grid * (1 + Math.floor(random() * 8)));
+        const corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        corners.forEach(([ax, ay], k) => {
+          const [bx, by] = corners[(k + 1) % 4];
+          segments.push([ax + jitter(), ay + jitter(), bx + jitter(), by + jitter(), pen()]);
+          // The same wall drawn again a hair beside it, over part of its length.
+          if (random() < 0.15) segments.push([ax + 0.2, ay + 0.15, ax + (bx - ax) * 0.7 + 0.2, ay + (by - ay) * 0.7 + 0.15, pen()]);
+        });
+      }
+      for (let wall = 0; wall < Math.floor(random() * 16); wall += 1) {
+        const y = gy(), x = gx();
+        if (random() < 0.5) segments.push([gx() + jitter(), y + jitter(), gx() + jitter(), y + jitter(), pen()]);
+        else segments.push([x + jitter(), gy() + jitter(), x + jitter(), gy() + jitter(), pen()]);
+      }
+      for (let shape = 0; shape < Math.floor(random() * 4); shape += 1) {
+        const x = 60 + random() * 1000, y = 60 + random() * 700, w = 3 + random() * 30, h = 3 + random() * 30;
+        [[x, y, x + w, y], [x + w, y, x + w, y + h], [x + w, y + h, x, y + h], [x, y + h, x, y]].forEach(([ax, ay, bx, by]) => segments.push([ax, ay, bx, by, 0]));
+      }
+      for (let stroke = 0; stroke < Math.floor(random() * 30); stroke += 1) {
+        const x = 60 + random() * 1000, y = 60 + random() * 700, angle = random() * 2 * Math.PI, length = random() * 8;
+        segments.push([x, y, x + length * Math.cos(angle), y + length * Math.sin(angle), pen()]);
+      }
+      const strokes = segmentsOf(segments);
+      for (let click = 0; click < 12; click += 1) {
+        const point = p(50 + random() * 1080, 50 + random() * 750);
+        const local = surfaceAt(strokes, point), page = surfaceAt(strokes, point, whole);
+        clicks += 1;
+        expect(local).toEqual(page);
+        if (!local.ok) continue;
+        successes += 1;
+        expect(planTraceShapeProblem(local.shape)).toBeNull();
+        expect(pointInRing(point, local.shape.points.flatMap((q) => [q.x * PAGE.width, q.y * PAGE.height]), 0, local.vertexCount)).toBe(true);
+      }
+    }
+    expect(clicks).toBe(1_440);
+    expect(successes).toBeGreaterThan(180);
   });
 });
 
