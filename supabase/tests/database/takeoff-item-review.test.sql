@@ -1025,5 +1025,49 @@ select is((select count(*)::integer from public.takeoff_item_review_commands) + 
   from public.takeoff_item_answer_decisions) + (select count(*)::integer from public.takeoff_item_entries)
   + (select count(*)::integer from public.takeoff_item_review_events), 0, 'nothing of its review is left');
 
+-- An affaire without a plan or reading can still use a documented BIM survey. The quantity is an entry,
+-- with the same receipt and compare-and-set as other reviewed quantities.
+reset role;
+set constraints all deferred;
+insert into public.estimate_projects (id, tenant_id, user_id, name)
+values (pg_temp.f(23), pg_temp.f(10), pg_temp.f(1), 'Relevés BIM (fictif)');
+insert into public.affaire_intake_uploads (id, project_id, created_by, status)
+values (pg_temp.f(33), pg_temp.f(23), pg_temp.f(1), 'deposited');
+insert into public.affaire_intake_documents (id, upload_id, file_name, mime_type, upload_status, storage_path,
+  classification_status, document_kind, size_bytes) values
+  (pg_temp.f(73), pg_temp.f(33), 'Relevé BIM.csv', 'text/csv', 'uploaded', 'fixture/releve-bim-23.csv', 'awaiting_launch', 'a_classer', 12),
+  (pg_temp.f(74), pg_temp.f(31), 'Relevé BIM.csv', 'text/csv', 'uploaded', 'fixture/releve-bim-21.csv', 'awaiting_launch', 'a_classer', 12);
+set local session_replication_role = replica;
+insert into public.takeoff_list_items (id, tenant_id, project_id, origin_kind, created_in_revision, created_by)
+values (pg_temp.f(323), pg_temp.f(10), pg_temp.f(23), 'manual', 1, pg_temp.f(1));
+insert into public.takeoff_list_revisions (id, tenant_id, project_id, revision, cause, sources, item_count, content_sha256,
+  gesture_sha256, intent_key, created_by)
+values (pg_temp.f(333), pg_temp.f(10), pg_temp.f(23), 1, 'item_added', '{}', 1, repeat('3', 64), repeat('c', 64), pg_temp.f(334), pg_temp.f(1));
+insert into public.takeoff_list_revision_entries (revision_id, tenant_id, project_id, item_id, position, source_key, label,
+  expected_unit, origin_kind, origin)
+values (pg_temp.f(333), pg_temp.f(10), pg_temp.f(23), pg_temp.f(323), 0, 'manual:bim', 'Réseau fictif', 'm', 'manual', '{"kind":"manual"}');
+set local session_replication_role = origin;
+
+create function pg_temp.bim_review(p_document integer, p_unit text default 'm') returns jsonb language sql as $$
+  select public.review_takeoff_items(pg_temp.f(10), pg_temp.f(23), jsonb_build_object(
+    'command_version', 1, 'gesture', 'enter_quantity', 'scope', '{"kind":"affaire"}'::jsonb, 'intent_key', pg_temp.f(799),
+    'targets', jsonb_build_array(jsonb_build_object('item_id', pg_temp.f(323), 'entry_revision', 0, 'answers', '[]'::jsonb)),
+    'apply', jsonb_build_array(pg_temp.f(323)),
+    'values', jsonb_build_array(jsonb_build_object('item_id', pg_temp.f(323), 'quantity', 12.5, 'unit', p_unit)),
+    'entry', jsonb_build_object('category', 'documented_calculation', 'note', 'Relevé BIM · ' || pg_temp.f(p_document))))
+$$;
+select pg_temp.sign_in(3);
+set local role authenticated;
+select throws_ok($$ select pg_temp.bim_review(73) $$, '42501', 'TAKEOFF_ITEM_REVIEW_FORBIDDEN',
+  'a reader cannot enter a BIM survey');
+select pg_temp.sign_in(1);
+select throws_ok($$ select pg_temp.bim_review(74) $$, '22023', 'TAKEOFF_BIM_SURVEY_PROOF_REQUIRED',
+  'a valid survey in another affaire does not justify this quantity');
+select is(pg_temp.bim_review(73, 'u') ->> 'outcome', 'stale', 'a survey must use the poste unit');
+select is(pg_temp.bim_review(73) ->> 'outcome', 'applied', 'an affaire-wide entry with evidence needs no prior plan reading');
+select is(pg_temp.bim_review(73) ->> 'replayed', 'true', 'retrying the same survey returns its original receipt');
+select is((select quantity from public.takeoff_item_entries where item_id = pg_temp.f(323) and plan_logical_id is null),
+  12.5::numeric, 'the BIM quantity is the total of this poste');
+
 select * from finish();
 rollback;

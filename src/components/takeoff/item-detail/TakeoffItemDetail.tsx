@@ -6,7 +6,7 @@ import useSWR from "swr";
 import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import { EntryScopeActions } from "@/components/takeoff/item-table/EntryScopeActions";
 import { MeasureRetention } from "./MeasureRetention";
-import type { ItemQuantityChoice } from "@/lib/takeoff/item-table";
+import { canEnterUnmeasuredBimSurvey, type ItemQuantityChoice } from "@/lib/takeoff/item-table";
 
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
@@ -101,6 +101,7 @@ const NO_OBSERVATIONS: readonly ItemDetailObservation[] = [];
 /** A gesture asked on what the detail shows (`key`: the item and the reading shown when it was asked). */
 export type ItemDetailGestureRequest = {
   quantityChoice?: ItemQuantityChoice; gesture: ItemDetailKeyGesture; line: ItemDetailLine; initial: string | null; key: string;
+  surveyOnly?: boolean;
   /** Typed in the retained quantity field beside the measured quantity. */
   inline?: { unit: string | null; whole: boolean };
   /**
@@ -119,7 +120,8 @@ export type ItemDetailGestureRequest = {
  * What the detail shows, for the page that confirms its gestures: the item and its reading (`key`), the item's line as
  * last read, and the gestures the one rule offers on it now. Null while nothing of an item is shown.
  */
-export type ItemDetailShown = { key: string; line: ItemDetailLine; offered: readonly ItemDetailOfferedGesture[]; countScope: ItemCountScope };
+export type ItemDetailShown = { key: string; line: ItemDetailLine; offered: readonly ItemDetailOfferedGesture[]; countScope: ItemCountScope;
+  unmeasuredSurvey: boolean };
 
 const OFFERED_GESTURES = ["accept_measured", "set_aside", "enter_quantity", "include_entry"] as const satisfies readonly ItemDetailOfferedGesture[];
 
@@ -614,12 +616,15 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const offeredNow = line && !gone && choice.kind !== "mismatch" && load.state === "ready"
     ? OFFERED_GESTURES.filter((requested) => offer(requested).offered) : null;
   const offeredKey = offeredNow?.join(",") ?? null;
+  const tableScope = readItemTableAddress(new URLSearchParams(tableQuery), ITEM_TABLE_PARAM_PREFIX).scope;
+  const unmeasuredSurvey = Boolean(line && offeredNow && !offeredNow.includes("enter_quantity") && !analysis
+    && tableScope.kind === "affaire" && canReview && onGesture && canEnterUnmeasuredBimSurvey(line));
   const tellShown = useEffectEvent((shown: ItemDetailShown | null) => onShown?.(shown));
   useEffect(() => {
-    tellShown(line && offeredNow ? { key, line, offered: offeredNow, countScope } : null);
+    tellShown(line && offeredNow ? { key, line, offered: offeredNow, countScope, unmeasuredSurvey } : null);
     // `offeredKey` stands for the gestures offered.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, line, offeredKey, countScope]);
+  }, [key, line, offeredKey, countScope, unmeasuredSurvey]);
   useEffect(() => () => tellShown(null), []);
 
   // Escape comes back to the table from the whole « Poste » panel, its heading and its tag included, as from the list
@@ -708,7 +713,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const symbolSource = address.marksRevision === undefined && canReview && loadSymbolSearch && !sentJob && view?.document.kind === "attested"
     && reading?.answer && view.reading?.answer?.answerId === reading.answer.answerId
     ? { answerId: reading.answer.answerId, page: opening.page } : null;
-  const tableScope = readItemTableAddress(new URLSearchParams(tableQuery), ITEM_TABLE_PARAM_PREFIX).scope;
   const confirmationHref = symbolSource && choice.kind === "reading" && choice.reading.decision?.kind !== "set_aside"
     && line?.reasons.includes("quantity_choice") && tableScope.kind === "affaire"
     ? `${itemDetailHref(projectId, { ...address, ...itemDetailChoiceAddress(choice), page: opening.page,
@@ -994,6 +998,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                       inlineEntry={inlineEntry?.key === key ? inlineEntry.panel : undefined}
                       decide={{ offer, onGesture: (requested, quantityChoice) => gesture(requested, null, quantityChoice),
                         inlineDisabled: confirming,
+                        ...(unmeasuredSurvey ? { onImportBimSurvey: () => {
+                          if (!confirming) onGesture?.({ gesture: "enter_quantity", line, initial: null, key, surveyOnly: true });
+                        } } : {}),
                         ...((choice.kind === "reading" || choice.kind === "dossier") && tableScope.kind === "plan" && choice.planKey === tableScope.planKey
                           ? { onEnterQuantity: (text, context) => { if (!confirming) gesture("enter_quantity", text, undefined, context); } } : {}) }}
                       onObservation={(observation) => {

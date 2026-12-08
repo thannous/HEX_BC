@@ -16,6 +16,7 @@ import { formatItemCount, formatEntryQuantity, ITEM_INELIGIBILITY_LABELS } from 
 import { noteText } from "@/lib/takeoff/rules/verification";
 import { HYPOTHESIS_NOTE, QUANTITY_ENTRY_CATEGORIES, quantityEntryError, type QuantityEntry, type QuantityEntryCategory } from "@/lib/takeoff/quantity-entry";
 import { EntryBatchResult, type EntryBatch } from "./EntryBatchResult";
+import { BimSurveyEvidenceLink } from "./BimSurveyEvidenceLink";
 import { confirmOnEnter } from "./ItemTableGestureDialogs";
 import { PARIS_DATE_TIME_FORMAT as date } from "@/lib/format/fr";
 
@@ -28,10 +29,12 @@ type Value = { line: ItemTableResponseLine; quantity: number; unit: string };
  * « Calcul documenté », their note), every one still the member's to change; a plan that cannot receive the entry is not
  * chosen.
  */
-export function EntryDialog({ projectId, viewScope, values, resume, dpgf, proposedBy, preferWholeEntry, inline, initial: start, onClose, onRefused, onFinished }: {
+export function EntryDialog({ projectId, viewScope, values, resume, dpgf, surveyNote, surveyOnly = false, proposedBy, preferWholeEntry, inline, initial: start, onClose, onRefused, onFinished }: {
   projectId: string; viewScope: ItemTableScope; values: Value[]; resume?: EntryBatch; dpgf?: ItemDpgfProposal; proposedBy?: string; onClose: () => void;
   preferWholeEntry?: boolean;
   inline?: boolean;
+  surveyNote?: string;
+  surveyOnly?: boolean;
   initial?: { planKey?: string; category?: QuantityEntryCategory; note?: string };
   onRefused: (error: unknown) => boolean;
   onFinished: (result: ItemReviewResult, batch: EntryBatch, failure?: unknown) => void;
@@ -39,7 +42,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
   const [seen] = useState(() => values);
   const embedded = inline && seen.length === 1;
   const [initial] = useState(() => seen.map(({ line }) => ({ target: line.targets, plans: entryPlans(line),
-    wholeEligible: line.eligibility.enter_quantity.eligible, wholeEntry: null })));
+    wholeEligible: surveyOnly || line.eligibility.enter_quantity.eligible, wholeEntry: null })));
   const filtered = viewScope.kind === "plan" ? viewScope.planKey : null;
   // The filtered view omits the other scopes. A draft from another page may also lack the author's name.
   const needsRead = !resume && (!!filtered || seen.some(({ line }) => line.entry || line.targets.entryRevision ||
@@ -57,11 +60,11 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
         setItems(seen.map(({ line }) => {
           const item = byId.get(line.itemId);
           if (!item?.entryPlans || item.wholeEntry === undefined) throw new Error("Poste absent");
-          return { target: item.target, plans: item.entryPlans, wholeEligible: item.eligible.includes("enter_quantity"), wholeEntry: item.wholeEntry };
+          return { target: item.target, plans: item.entryPlans, wholeEligible: surveyOnly || item.eligible.includes("enter_quantity"), wholeEntry: item.wholeEntry };
         }));
       }).catch(error => { if (active && !report(error)) setLoadError("Impossible de relire les portées. Rouvrez la saisie."); });
     return () => { active = false; };
-  }, [needsRead, projectId, seen]);
+  }, [needsRead, projectId, seen, surveyOnly]);
   const plans = items[0]?.plans.filter(plan => plan.eligible && items.every(i => i.plans.some(p => p.key === plan.key && p.eligible))) ?? [];
   const canSplit = items.length > 1 && items.some(i => i.plans.some(p => p.eligible));
   const canEnterWhole = items.length > 0 && items.every(item => item.wholeEligible);
@@ -85,9 +88,9 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
   const categoryId = useId();
   const proposedById = useId();
   const noteId = useId();
-  const [category, setCategory] = useState<QuantityEntryCategory | "">(dpgf ? "dpgf_cctp" : start?.category ?? "");
+  const [category, setCategory] = useState<QuantityEntryCategory | "">(dpgf ? "dpgf_cctp" : surveyNote ? "documented_calculation" : start?.category ?? "");
   const provenance = dpgf?.reference ? "Source DPGF · " + dpgf.reference : "Source DPGF";
-  const [note, setNote] = useState(dpgf ? provenance : start?.note ?? "");
+  const [note, setNote] = useState(dpgf ? provenance : surveyNote ?? start?.note ?? "");
   const text = noteText(note);
   const entry: QuantityEntry | null = category ? { category, ...(text ? { note: text } : {}) } : null;
   const invalid = entry && quantityEntryError(entry);
@@ -187,7 +190,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
                 {!row.eligible.length && !row.item.wholeEligible && <FieldDescription>Aucune portée admissible pour ce poste.</FieldDescription>}
               </Field>}
               {ineligible.map(p => <p key={p.key}>{p.name} · {p.reason ?? "Plan non admissible"}</p>)}
-              {existing && <p>La saisie en place sera remplacée, avec sa catégorie et sa note : {formatEntryQuantity(existing.quantity, existing.unit)} · {QUANTITY_ENTRY_CATEGORIES[existing.category]} · {existing.author}, le {date.format(new Date(existing.at))}{existing.note && ` · ${existing.note}`}</p>}
+            {existing && <p>La saisie en place sera remplacée, avec sa catégorie et sa note : {formatEntryQuantity(existing.quantity, existing.unit)} · {QUANTITY_ENTRY_CATEGORIES[existing.category]} · {existing.author}, le {date.format(new Date(existing.at))}{existing.note && <> · <BimSurveyEvidenceLink projectId={projectId} note={existing.note} /></>}</p>}
               {keepsWhole && <p>Le total de l’affaire garde la priorité. Ce poste ne part avec aucun plan tant que ce total n’est pas rattaché à un plan ou retiré.</p>}
             </li>;
           })}
@@ -195,14 +198,14 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
         <Field>
           <FieldLabel htmlFor={categoryId}>{seen.length > 1 ? "Ce qui fonde ces quantités" : "Source de la quantité"}</FieldLabel>
           <NativeSelect id={categoryId} ref={categorySelect} size={embedded ? "sm" : undefined}
-            aria-describedby={proposedBy ? proposedById : undefined} disabled={!!dpgf} value={category}
+            aria-describedby={proposedBy ? proposedById : undefined} disabled={!!dpgf || !!surveyNote} value={category}
             onChange={event => setCategory(event.target.value as QuantityEntryCategory | "")}>
             <option value="">Choisir…</option>
             {CATEGORIES.map(key => <option key={key} value={key}>{QUANTITY_ENTRY_CATEGORIES[key]}</option>)}
           </NativeSelect>
           {proposedBy && <FieldDescription id={proposedById}>{proposedBy}</FieldDescription>}
         </Field>
-        <Field>
+        {surveyNote ? <p><BimSurveyEvidenceLink projectId={projectId} note={surveyNote} /></p> : <Field>
           <FieldLabel htmlFor={noteId}>{category === "hypothesis" ? "Ce qui est supposé (obligatoire)" : "Note (facultative)"}</FieldLabel>
           <Textarea id={noteId} rows={2} value={note} maxLength={2000} required={category === "hypothesis"}
             readOnly={!!dpgf} onChange={e => setNote(e.target.value)} />
@@ -213,7 +216,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
             La même note est écrite sur chaque poste : ne la donnez que si elle vaut pour chacun.
           </FieldDescription>}
           {invalid && <p role="alert">{invalid}</p>}
-        </Field>
+        </Field>}
       </fieldset>}
       {pending && <div role="status"><EntryBatchResult rows={pending.rows} />
         {pending.rows.some(r => r.state === "État inconnu") && <p>Réessayez la même saisie ou fermez pour relire les postes concernés.</p>}
