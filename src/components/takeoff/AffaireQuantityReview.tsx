@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type SetStateAction } from "react";
 import useSWR from "swr";
 
+import { uiString } from "@/components/i18n/ui-copy";
 import { OneLine } from "@/components/ui/one-line";
 import { Workspace, workspaceContent, WorkspaceNote } from "@/components/workspace";
 import { EntryDialog } from "./item-table/EntryDialog";
@@ -181,6 +182,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     tone: "success" | "info" | "danger";
     text: string;
   } | null>(null);
+  const [roomReportLocked, setRoomReportLocked] = useState(false);
   const [vectorViewsByProof, setVectorViewsByProof] = useState<ReadonlyMap<string, TakeoffVectorViews>>(() => new Map());
   const [pdfZoomByProof, setPdfZoomByProof] = useState<ReadonlyMap<string, number>>(() => new Map());
   const setVectorViews = useCallback((update: SetStateAction<TakeoffVectorViews>) => {
@@ -352,24 +354,28 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       notice={<>{notice}{note}</>} />;
     const activeRoomReport = roomReportDraft?.proofKey === proofKey ? roomReportDraft : null;
     const activeRoomNotice = roomReportNotice?.proofKey === proofKey ? roomReportNotice : null;
+    const activeRoomReportLocked = activeRoomReport !== null && roomReportLocked;
     const posteUnit = selected ? (selected.expectedUnit ?? selected.retained?.unit ?? selected.observed?.unit ?? null) : null;
     const roomReportDisabledReason = !selected || !data
       ? null
-      : !data.canReview
-        ? "Lecture seule : un opérateur du métré de l’affaire décide de ce poste."
-        : reading?.sent
-          ? "Ce plan est déjà envoyé au devis."
-          : !isSquareMetreUnit(posteUnit)
-            ? `Unité du poste incompatible (${posteUnit}) : le report attend des m².`
-            : !canChooseEntryScope(selected)
-              ? "Ce poste n’admet pas de saisie manuelle sur cette portée."
-              : null;
+      : activeRoomReportLocked
+        ? uiString("Une saisie de report est en cours sur ce poste.")
+        : !data.canReview
+          ? uiString("Lecture seule : un opérateur du métré de l’affaire décide de ce poste.")
+          : reading?.sent
+            ? uiString("Ce plan est déjà envoyé au devis.")
+            : !isSquareMetreUnit(posteUnit)
+              ? uiString("Unité du poste incompatible ({unit}) : le report attend des m².").replace("{unit}", posteUnit ?? "")
+              : !canChooseEntryScope(selected)
+                ? uiString("Ce poste n’admet pas de saisie manuelle sur cette portée.")
+                : null;
     const roomReportTarget = selected && !fromAnalysis ? {
       posteLabel: selected.label,
       unit: posteUnit,
       canReport: roomReportDisabledReason === null,
       disabledReason: roomReportDisabledReason,
       onReport: (payload: RoomOutlineReportPayload) => {
+        if (activeRoomReportLocked) return;
         setRoomReportNotice(null);
         setRoomReportDraft({
           id: crypto.randomUUID(),
@@ -403,9 +409,14 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
               values={[{ line: selected, quantity: activeRoomReport.areaM2, unit: activeRoomReport.unit }]}
               initialCategory="documented_calculation"
               initialNote={activeRoomReport.proof}
+              onLockChange={setRoomReportLocked}
               onRefused={countRefused}
-              onClose={() => setRoomReportDraft((current) => (current?.id === activeRoomReport.id ? null : current))}
+              onClose={() => {
+                setRoomReportLocked(false);
+                setRoomReportDraft((current) => (current?.id === activeRoomReport.id ? null : current));
+              }}
               onFinished={(result, batch, failure) => {
+                setRoomReportLocked(false);
                 setRoomReportDraft((current) => (current?.id === activeRoomReport.id ? null : current));
                 if (isRightRefusal(failure) && countRefused(failure)) return;
                 const uncertain = batch.rows.some(row => row.state === "État inconnu");
@@ -413,17 +424,19 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
                   const message = isTakeoffApiError(failure) && failure.code === "TAKEOFF_DPGF_REFERENCE_CHANGED"
                     ? failure.message
                     : itemReviewStaleLines(failure)
-                      ? "Le poste a changé. Vérifiez la saisie après relecture."
-                      : "La saisie n’a pas été confirmée. Vérifiez le poste après relecture.";
+                      ? uiString("Le poste a changé. Vérifiez la saisie après relecture.")
+                      : uiString("La saisie n’a pas été confirmée. Vérifiez le poste après relecture.");
                   setRoomReportNotice({ proofKey, tone: "danger", text: message });
                 } else if (result.applied.length > 0) {
-                  setRoomReportNotice({ proofKey, tone: "success", text: "Quantité reportée et enregistrée sur le poste." });
+                  setRoomReportNotice({ proofKey, tone: "success", text: uiString("Quantité reportée et enregistrée sur le poste.") });
                 } else {
                   const skipped = result.skipped[0];
                   setRoomReportNotice({
                     proofKey,
                     tone: "info",
-                    text: skipped ? `Rien n’a été appliqué : ${ITEM_INELIGIBILITY_LABELS[skipped.reason]}.` : "Rien n’a été appliqué.",
+                    text: skipped
+                      ? uiString("Rien n’a été appliqué : {reason}.").replace("{reason}", uiString(ITEM_INELIGIBILITY_LABELS[skipped.reason]))
+                      : uiString("Rien n’a été appliqué."),
                   });
                 }
                 void mutate();

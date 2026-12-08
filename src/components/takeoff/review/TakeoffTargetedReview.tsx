@@ -7,6 +7,7 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import useSWR from "swr";
 
 import { useToast } from "@/components/feedback/toast-provider";
+import { uiString } from "@/components/i18n/ui-copy";
 import { LoadingState } from "@/components/layout/loading-state";
 import type { TakeoffApplyWizardSubmitPayload } from "@/components/takeoff/TakeoffApplyWizard";
 import { ExclusionReasonDialog } from "@/components/takeoff/review/ExclusionReasonDialog";
@@ -892,9 +893,9 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
             roomReportTarget={current ? (() => {
               const unit = current.item.unit ?? null;
               const disabledReason = readOnly
-                ? "Lecture seule : aucune saisie n’est permise sur cette revue."
+                ? uiString("Lecture seule : aucune saisie n’est permise sur cette revue.")
                 : !isSquareMetreUnit(unit)
-                  ? `Unité du poste incompatible (${unit}) : le report attend des m².`
+                  ? uiString("Unité du poste incompatible ({unit}) : le report attend des m².").replace("{unit}", unit ?? "")
                   : null;
               return {
                 posteLabel: current.item.designation,
@@ -906,7 +907,7 @@ export function TakeoffTargetedReview({ jobId, versionId, projectId, canEdit = t
                   setPendingEntry({
                     itemId: current.item.id,
                     quantity: payload.areaM2,
-                    done: "Quantité reportée depuis les pièces",
+                    done: uiString("Quantité reportée depuis les pièces"),
                     expectedEvaluation: current.item.rules_evaluated_at ?? undefined,
                     initialCategory: "documented_calculation",
                     initialNote: payload.proof,

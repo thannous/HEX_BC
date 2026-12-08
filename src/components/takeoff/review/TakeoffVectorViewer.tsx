@@ -37,9 +37,14 @@ import { takeoffVectorReadingResponseSchema, type TakeoffVectorReadingResponse }
 import { activeCalibrationChecks, calibrationZone, saveCalibrationCheckResultSchema,
   type CalibrationCheck, type CalibrationCheckInput } from "@/lib/takeoff/vectors/calibration-check";
 import { pointsToMetres, type Point } from "@/lib/takeoff/vectors/geometry";
-import { buildRoomOutlineSummary } from "@/lib/takeoff/vectors/room-outline-summary";
 import { formatDenominator } from "@/lib/takeoff/vectors/scale";
 import { COUNT_FORMAT } from "@/lib/format/fr";
+import {
+  appendSavedRoomToReading,
+  buildExistingRoomSurfaces,
+  buildPageRoomSummary,
+  buildRoomSheetSurfaces,
+} from "./room-outline-viewer-helpers";
 import styles from "../AtelierTypography.module.css";
 import { ATELIER_PANEL_NAMES, type AtelierPanelName, type AtelierPanels } from "../atelier/atelier-layout";
 import { useTakeoffToolView } from "../takeoff-tool-view";
@@ -343,36 +348,14 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       setSelection((current) => !selectedSurface || (current && current.itemId !== itemId) ? current
         : { pageId: selectedSurface.pageId, itemId, zoneId: savedZoneId });
     });
-  const existingRoomSurfaces = useMemo(() => surfaces.flatMap((item) => {
-    if (!item.geometry.area_m2 || !item.geometry.polygon_m) return [];
-    const label = savedRoomLabels.get(item.takeoff_item_id)
-      ?? surfaceLabels.find((line) => line.id === item.takeoff_item_id)?.designation
-      ?? item.dxf_label
-      ?? "Surface mesurée";
-    return [{ itemId: item.takeoff_item_id, designation: label, geometry: item.geometry }];
-  }), [savedRoomLabels, surfaceLabels, surfaces]);
+  const existingRoomSurfaces = useMemo(
+    () => buildExistingRoomSurfaces(surfaces, savedRoomLabels, surfaceLabels),
+    [savedRoomLabels, surfaceLabels, surfaces],
+  );
   const roomEditor = useRoomOutlineEditor(jobId, pageId, (saved) => {
     setSavedRoomLabels((current) => new Map(current).set(saved.itemId, saved.designation));
     setSavedRoomFinishTags((current) => new Map(current).set(saved.itemId, saved.finishTag));
-    setReading((current) => current && {
-      ...current,
-      pages: current.pages.map((entry) => entry.id !== saved.pageId || entry.items.some((item) => item.takeoff_item_id === saved.itemId)
-        ? entry
-        : {
-            ...entry,
-            items: [
-              ...entry.items,
-              {
-                takeoff_item_id: saved.itemId,
-                geometry: saved.geometry,
-                dxf_label: saved.designation,
-                ...(saved.finishTag ? { finish_tag: saved.finishTag } : {}),
-                can_deduct_surface: true as const,
-                surface_scale_usable: true,
-              },
-            ],
-          }),
-    });
+    setReading((current) => appendSavedRoomToReading(current, saved));
     setSelection({ pageId: saved.pageId, itemId: saved.itemId, zoneId: null });
     setReadRevision((value) => value + 1);
     void Promise.resolve(onRoomOutlineSaved?.(saved.itemId)).catch(() => {
@@ -549,29 +532,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       ? Promise.resolve({ erreur: "Terminez le contour de pièce déjà en cours dans le lecteur." })
       : editor.proposeFromTool(point, reason, signal),
   } : null);
-  const roomSheetSurfaces = useMemo(() => surfaces.flatMap((item) => {
-    const area = item.geometry.area_m2;
-    if (!area) return [];
-    const polygon = item.geometry.polygon_m;
-    let bounds: readonly [number, number, number, number] | null = null;
-    if (polygon && polygon.length >= 6) {
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      for (let i = 0; i + 1 < polygon.length; i += 2) {
-        const x = polygon[i]!, y = polygon[i + 1]!;
-        if (x < minX) minX = x;
-        if (y < minY) minY = y;
-        if (x > maxX) maxX = x;
-        if (y > maxY) maxY = y;
-      }
-      const round = (v: number) => Math.round(v * 100) / 100;
-      bounds = [round(minX), round(minY), round(maxX), round(maxY)];
-    }
-    const label = savedRoomLabels.get(item.takeoff_item_id)
-      ?? surfaceLabels.find((line) => line.id === item.takeoff_item_id)?.designation
-      ?? item.dxf_label
-      ?? "Surface mesurée";
-    return [{ id: item.takeoff_item_id, designation: label, surface_m2: area, bounds_m: bounds }];
-  }), [savedRoomLabels, surfaceLabels, surfaces]);
+  const roomSheetSurfaces = useMemo(
+    () => buildRoomSheetSurfaces(surfaces, savedRoomLabels, surfaceLabels),
+    [savedRoomLabels, surfaceLabels, surfaces],
+  );
   useRoomOutlineTools(roomSheetEditable && page && page.surface_sheet && geometryDenominator && base && !planWarning ? {
     jobId,
     pageId: page.id,
@@ -602,40 +566,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     },
   } : null);
 
-  const roomSummary = useMemo(() => {
-    if (!page) return buildRoomOutlineSummary([]);
-    const labelMap = new Map(surfaceLabels.map((line) => [line.id, line]));
-    const sheetName = page.surface_sheet?.name ?? page.source_file_name ?? sourceName ?? "Plan";
-    const sheetRevision = page.surface_sheet?.index ?? null;
-    return buildRoomOutlineSummary(
-      surfaces.flatMap((item) => {
-        const line = labelMap.get(item.takeoff_item_id);
-        if (line?.is_excluded) return [];
-        const includedLabel = line?.designation ?? item.bound_surface_label ?? item.dxf_label;
-        if (!includedLabel) return [];
-        const label = savedRoomLabels.get(item.takeoff_item_id) ?? includedLabel;
-        const report = newReports.get(item.takeoff_item_id) ?? item.surface_deductions ?? null;
-        const areaM2 = report?.net_m2 ?? item.geometry.area_m2;
-        if (!areaM2 || areaM2 <= 0) return [];
-        const finishTag = savedRoomFinishTags.has(item.takeoff_item_id)
-          ? (savedRoomFinishTags.get(item.takeoff_item_id) ?? null)
-          : (item.finish_tag ?? null);
-        return [{
-          itemId: item.takeoff_item_id,
-          designation: label,
-          finishTag,
-          areaM2,
-          grossAreaM2: report?.gross_m2 ?? item.geometry.area_m2 ?? areaM2,
-          deductedAreaM2: report?.deducted_m2 ?? 0,
-          pageNumber: page.source_page,
-          sheetName,
-          sheetRevision,
-          polygonM: item.geometry.polygon_m,
-          holesM: item.geometry.holes_m ?? null,
-        }];
-      }),
-    );
-  }, [newReports, page, savedRoomFinishTags, savedRoomLabels, sourceName, surfaceLabels, surfaces]);
+  const roomSummary = useMemo(
+    () => buildPageRoomSummary({ page, surfaces, surfaceLabels, savedRoomLabels, savedRoomFinishTags, newReports, sourceName }),
+    [newReports, page, savedRoomFinishTags, savedRoomLabels, sourceName, surfaceLabels, surfaces],
+  );
 
   useLayoutEffect(() => {
     if (inspectorOpen) inspectorClose.current?.focus({ preventScroll: true });

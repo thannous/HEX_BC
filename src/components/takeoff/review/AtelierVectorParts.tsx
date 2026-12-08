@@ -3,6 +3,7 @@
 import type { ReactNode, RefObject } from "react";
 import { ChevronLeft, ChevronRight, Hand, LoaderCircle, Maximize2, Minus, MousePointer2, Plus, Route, SquareDashed, X } from "lucide-react";
 
+import { uiString } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
 import {
@@ -223,7 +224,7 @@ export function AtelierPlanToolbar({ panMode, toolsDisabled, setPanMode, trace, 
     </WorkspaceToolGroup>
     {trace && <WorkspaceToolButton label="Suivre cette conduite" disabled={trace.disabled} onClick={trace.start}
       icon={<Route aria-hidden {...{ [ATELIER_TOOL_ATTRIBUTE]: "trace" }} />} />}
-    {room && <WorkspaceToolButton label="Mesurer une pièce" disabled={room.disabled} pressed={room.active} onClick={room.start}
+    {room && <WorkspaceToolButton label={uiString("Mesurer une pièce")} disabled={room.disabled} pressed={room.active} onClick={room.start}
       icon={<SquareDashed aria-hidden {...{ [ATELIER_TOOL_ATTRIBUTE]: "room" }} />} />}
     {page ? <>
       <WorkspaceToolbarSeparator />

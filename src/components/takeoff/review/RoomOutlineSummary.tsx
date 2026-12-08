@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 
+import { uiString } from "@/components/i18n/ui-copy";
 import { Button } from "@/components/ui/button";
 import { downloadBlob } from "@/lib/browser-download";
 import {
@@ -76,7 +77,7 @@ export function RoomOutlineSummary({
     } catch (cause) {
       setFeedback({
         tone: "alert",
-        text: cause instanceof Error ? cause.message : "L’export CSV des pièces a échoué.",
+        text: cause instanceof Error ? cause.message : uiString("L’export CSV des pièces a échoué."),
       });
     }
   }
@@ -94,13 +95,13 @@ export function RoomOutlineSummary({
       setFeedback({
         tone: "status",
         text: file.missing
-          ? `${file.filename} · Pièces sans contour exportable : ${file.missing}`
+          ? `${file.filename} · ${uiString("Pièces sans contour exportable : {count}").replace("{count}", String(file.missing))}`
           : file.filename,
       });
     } catch (cause) {
       setFeedback({
         tone: "alert",
-        text: cause instanceof Error ? cause.message : "L’export DXF des pièces a échoué.",
+        text: cause instanceof Error ? cause.message : uiString("L’export DXF des pièces a échoué."),
       });
     }
   }
@@ -180,7 +181,9 @@ export function RoomOutlineSummary({
                   size="xs"
                   variant="outline"
                   disabled={!reportTarget.canReport}
-                  title={`Reporter « ${group.label} » (${squareMetres(group.totalAreaM2)}) dans le poste`}
+                  title={uiString("Reporter « {group} » ({area}) dans le poste")
+                    .replace("{group}", group.label)
+                    .replace("{area}", squareMetres(group.totalAreaM2))}
                   onClick={() => handleReportGroup(group)}
                 >
                   Reporter dans le poste

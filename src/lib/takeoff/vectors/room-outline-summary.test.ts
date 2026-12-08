@@ -196,6 +196,45 @@ describe("exportRoomOutlinesDxf", () => {
     );
   });
 
+  it("clips saved manual deduction zones out of exported DXF polygons so CAD net area matches net_m2", () => {
+    const summary = buildRoomOutlineSummary([
+      room({
+        itemId: "1",
+        designation: "Open space",
+        finishTag: "LVT-1",
+        areaM2: 86,
+        grossAreaM2: 100,
+        deductedAreaM2: 14,
+        // 10m x 10m room = 100 m²
+        polygonM: [0, 0, 10, 0, 10, 10, 0, 10],
+        // Interior 2m x 5m reservation (10 m²) + edge 2m x 2m notch (4 m²) = 14 m² deducted -> 86 m² net
+        deductionsM: [
+          [2, 2, 4, 2, 4, 7, 2, 7],
+          [8, 0, 10, 0, 10, 2, 8, 2],
+        ],
+      }),
+    ]);
+
+    const result = exportRoomOutlinesDxf(summary, {
+      pageHeightM: 20,
+      sheetName: "A9.1.pdf",
+      pageNumber: 1,
+    });
+    const parsed = readDxf(new TextEncoder().encode(result.text));
+    let outerArea = 0;
+    let holeArea = 0;
+    for (let index = 0; index < parsed.paths.count; index += 1) {
+      const layer = parsed.layers[parsed.paths.layer[index]!]?.name;
+      if (layer === "PIECES-LVT-1") outerArea += parsed.paths.area[index]!;
+      if (layer === "VIDES-LVT-1") holeArea += parsed.paths.area[index]!;
+    }
+    // Outer polygon has the 4 m² edge notch cut out (96 m²), interior 10 m² deduction is on VIDES-LVT-1 -> 86 m² net
+    expect(outerArea).toBeCloseTo(96, 3);
+    expect(holeArea).toBeCloseTo(10, 3);
+    expect(outerArea - holeArea).toBeCloseTo(86, 3);
+    expect(parsed.texts.map((text) => text.text)).toContain("Open space (86 m²)");
+  });
+
   it("throws clear French errors when scale height is missing or no exportable polygons exist", () => {
     const summary = buildRoomOutlineSummary([
       room({ itemId: "1", designation: "Sans polygone", finishTag: "LVT-1", areaM2: 10, polygonM: null }),

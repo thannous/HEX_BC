@@ -1,8 +1,10 @@
 import Drawing, { type Point2D } from "dxf-writer";
+import { difference } from "polyclip-ts";
 
 import { QUANTITY_ENTRY_NOTE_MAX } from "@/lib/takeoff/quantity-entry";
 import { polygonPoints } from "@/lib/takeoff/rules/rooms";
 import { toUnitToken } from "@/lib/takeoff/units";
+import { ringArea } from "@/lib/takeoff/vectors/geometry";
 import { roundAreaM2 } from "@/lib/takeoff/vectors/room-outlines";
 
 export const UNTAGGED_FINISH_KEY = "";
@@ -24,8 +26,10 @@ export type RoomOutlineSummaryItem = {
   sheetRevision?: string | null;
   /** Closed outer polygon in metres from top-left of the sheet (flat [x0, y0, ...]). */
   polygonM?: readonly number[] | null;
-  /** Optional deducted holes in metres from top-left of the sheet. */
+  /** Optional geometry holes in metres from top-left of the sheet. */
   holesM?: readonly (readonly number[])[] | null;
+  /** Optional saved manual deduction zones in metres from top-left of the sheet. */
+  deductionsM?: readonly (readonly number[])[] | null;
 };
 
 export type RoomOutlineSummaryGroup = {
@@ -367,12 +371,21 @@ function ringCentroidAndHeight(vertices: readonly Point2D[]): { x: number; y: nu
   };
 }
 
-function cleanRing(flat: readonly number[] | null | undefined, pageHeightM: number): Point2D[] | null {
+function parseSheetRing(flat: readonly number[] | null | undefined): [number, number][] | null {
   if (!flat || flat.length < 6) return null;
   const pts = polygonPoints(flat);
   if (pts.length < 3) return null;
-  const vertices: Point2D[] = [];
+  const ring: [number, number][] = [];
   for (const [x, y] of pts) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    ring.push([x, y]);
+  }
+  return ringArea(ring.flat(), 0, ring.length) > 0 ? ring : null;
+}
+
+function toDxfVertices(ring: readonly [number, number][], pageHeightM: number): Point2D[] | null {
+  const vertices: Point2D[] = [];
+  for (const [x, y] of ring) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
     vertices.push([roundCoord(x), roundCoord(pageHeightM - y)]);
   }
@@ -386,9 +399,44 @@ function cleanRing(flat: readonly number[] | null | undefined, pageHeightM: numb
   return vertices.length >= 3 ? vertices : null;
 }
 
+type ExportedRoomPart = { outer: Point2D[]; holes: Point2D[][]; area: number };
+
+function roomExportParts(room: RoomOutlineSummaryItem, pageHeightM: number): ExportedRoomPart[] {
+  const outerRing = parseSheetRing(room.polygonM);
+  if (!outerRing) return [];
+  const holeRings = (room.holesM ?? [])
+    .map((hole) => parseSheetRing(hole))
+    .filter((ring): ring is [number, number][] => ring !== null);
+  const deductionRings = (room.deductionsM ?? [])
+    .map((zone) => parseSheetRing(zone))
+    .filter((ring): ring is [number, number][] => ring !== null);
+
+  const rawPolygons: [number, number][][][] = deductionRings.length > 0
+    ? difference([outerRing, ...holeRings], ...deductionRings.map((ring) => [ring]))
+    : [[outerRing, ...holeRings]];
+
+  const parts: ExportedRoomPart[] = [];
+  for (const polygon of rawPolygons) {
+    const [rawOuter, ...rawHoles] = polygon;
+    if (!rawOuter) continue;
+    const outer = toDxfVertices(rawOuter, pageHeightM);
+    if (!outer) continue;
+    const holes = rawHoles
+      .map((hole) => toDxfVertices(hole, pageHeightM))
+      .filter((ring): ring is Point2D[] => ring !== null);
+    const outerArea = ringArea(outer.flat(), 0, outer.length);
+    const holesArea = holes.reduce((sum, hole) => sum + ringArea(hole.flat(), 0, hole.length), 0);
+    const netArea = Math.max(0, outerArea - holesArea);
+    if (netArea <= 0) continue;
+    parts.push({ outer, holes, area: netArea });
+  }
+  return parts;
+}
+
 /**
  * Exports measured room outlines grouped by `finish_tag` as an ASCII DXF in metres
  * (origin bottom-left of the sheet): closed `LWPOLYLINE` per room on a finish-tag layer
+ * (clipped by any saved surface deductions so geometry agrees with net m²)
  * plus a `TEXT` label with room designation and area in m².
  */
 export function exportRoomOutlinesDxf(
@@ -428,29 +476,23 @@ export function exportRoomOutlinesDxf(
     let holeLayerName: string | null = null;
 
     for (const room of group.rooms) {
-      const outer = cleanRing(room.polygonM, sheet.pageHeightM);
-      if (!outer) {
+      const parts = roomExportParts(room, sheet.pageHeightM);
+      if (parts.length === 0) {
         missing += 1;
         continue;
       }
       if (!layerName) {
         layerName = allocateLayer("PIECES", group.finishTag ?? "SANS-REPERE", color);
       }
-      drawing.setActiveLayer(layerName);
-      drawing.drawPolyline(outer, true);
-      entities += 1;
 
-      const labelText = sanitizeDxfText(`${room.designation} (${formatAreaValue(room.areaM2)} m²)`);
-      if (labelText) {
-        const anchor = ringCentroidAndHeight(outer);
-        drawing.drawText(anchor.x, anchor.y, anchor.textHeight, 0, labelText);
+      let labelTarget = parts[0]!;
+      for (const part of parts) {
+        if (part.area > labelTarget.area) labelTarget = part;
+        drawing.setActiveLayer(layerName);
+        drawing.drawPolyline(part.outer, true);
         entities += 1;
-      }
 
-      if (room.holesM?.length) {
-        for (const hole of room.holesM) {
-          const holeVertices = cleanRing(hole, sheet.pageHeightM);
-          if (!holeVertices) continue;
+        for (const holeVertices of part.holes) {
           if (!holeLayerName) {
             holeLayerName = allocateLayer("VIDES", group.finishTag ?? "SANS-REPERE", 1);
           }
@@ -458,6 +500,14 @@ export function exportRoomOutlinesDxf(
           drawing.drawPolyline(holeVertices, true);
           entities += 1;
         }
+      }
+
+      const labelText = sanitizeDxfText(`${room.designation} (${formatAreaValue(room.areaM2)} m²)`);
+      if (labelText) {
+        drawing.setActiveLayer(layerName);
+        const anchor = ringCentroidAndHeight(labelTarget.outer);
+        drawing.drawText(anchor.x, anchor.y, anchor.textHeight, 0, labelText);
+        entities += 1;
       }
     }
   });

@@ -26,12 +26,13 @@ type Value = { line: ItemTableResponseLine; quantity: number; unit: string };
  * `proposedBy`: a sentence saying who proposed the quantities (an agent), shown with what they rest on, which it never
  * chooses: the member does.
  */
-export function EntryDialog({ projectId, viewScope, values, resume, dpgf, proposedBy, preferWholeEntry, inline, initialCategory, initialNote, onClose, onRefused, onFinished }: {
+export function EntryDialog({ projectId, viewScope, values, resume, dpgf, proposedBy, preferWholeEntry, inline, initialCategory, initialNote, onLockChange, onClose, onRefused, onFinished }: {
   projectId: string; viewScope: ItemTableScope; values: Value[]; resume?: EntryBatch; dpgf?: ItemDpgfProposal; proposedBy?: string; onClose: () => void;
   preferWholeEntry?: boolean;
   inline?: boolean;
   initialCategory?: QuantityEntryCategory;
   initialNote?: string;
+  onLockChange?: (locked: boolean) => void;
   onRefused: (error: unknown) => boolean;
   onFinished: (result: ItemReviewResult, batch: EntryBatch, failure?: unknown) => void;
 }) {
@@ -46,6 +47,7 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
   const [items, setItems] = useState<EntryChoiceItem[]>(needsRead ? [] : initial);
   const [loadError, setLoadError] = useState("");
   const report = useEffectEvent(onRefused);
+  const notifyLock = useEffectEvent((locked: boolean) => { onLockChange?.(locked); });
   useEffect(() => {
     if (!needsRead) return;
     let active = true;
@@ -96,6 +98,11 @@ export function EntryDialog({ projectId, viewScope, values, resume, dpgf, propos
   const running = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const locked = busy || pending !== null;
+  useEffect(() => {
+    notifyLock(locked);
+  }, [locked]);
+  useEffect(() => () => { notifyLock(false); }, []);
   useEffect(() => {
     if (embedded) categorySelect.current?.focus();
   }, [embedded]);
