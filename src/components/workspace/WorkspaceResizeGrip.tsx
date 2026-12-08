@@ -228,8 +228,9 @@ function rootRem(): number {
  * The grip along a window's foot (a WorkspacePanel shown as a window, or a window drawn outside it, as « Repères du
  * poste »): the member gives the window a height, kept in this browser under `sizeKey` (the window's id), and the window
  * keeps it, its content scrolling inside; a double click or tap, or Entrée, gives it back its automatic height, sharing
- * the column with the others. Never taller than the room from its top to the column's foot: the kept height is clamped
- * to it when it applies, and the column's stylesheet makes the automatic windows give way first. The height goes on the window's element
+ * the column with the others. Never taller than the room from its top to the column's foot: the column's stylesheet
+ * makes the automatic windows give way first, then shrinks a sized one to its room, and the kept height comes back
+ * whole when the room grows. The height goes on the window's element
  * (the grip's parent), never through its React tree, so nothing inside renders again or loses its state. Render it as
  * a direct child of the window (positioned by the frame's column), only where it is a window: it lies in the gap under
  * it.
@@ -266,23 +267,18 @@ export function WorkspaceWindowGrip({ sizeKey, title }: Readonly<{
       element.setAttribute(WINDOW_SIZED_ATTRIBUTE, "");
     }
   }, [windowOf]);
-  // The kept height, within the room the window has where it stands (a window kept tall on a larger screen).
-  const fitted = React.useCallback((height: number | null) => {
-    const element = windowOf();
-    const room = element ? roomBelow(element) : null;
-    const lowest = Math.round(WINDOW_MIN_REM * rootRem());
-    return height === null || room === null ? height : Math.max(lowest, Math.min(height, room));
-  }, [windowOf]);
-  // The kept height goes on the window; the grip gone (the workspace turned narrower than 64rem, a sheet), it leaves.
+  // The kept height goes on the window as it was chosen, never cut to the room of the moment: the column's stylesheet
+  // shrinks a window taller than its room and gives it its height back once the room grows (a window above closed, a
+  // taller screen). The grip gone (the workspace turned narrower than 64rem, a sheet), it leaves.
   React.useLayoutEffect(() => {
     // Held now: the cleanup runs once the grip has left its window.
     const element = windowOf();
-    apply(fitted(stored));
+    apply(stored);
     return () => {
       element?.style.removeProperty(WINDOW_SIZE_PROPERTY);
       element?.removeAttribute(WINDOW_SIZED_ATTRIBUTE);
     };
-  }, [apply, fitted, stored, windowOf]);
+  }, [apply, stored, windowOf]);
   React.useLayoutEffect(() => {
     const element = windowOf();
     if (!element) return;
@@ -304,6 +300,6 @@ export function WorkspaceWindowGrip({ sizeKey, title }: Readonly<{
         const room = read()?.room ?? null;
         return room === null ? null : Math.max(min, room);
       }}
-      onPreview={apply} onRevert={() => apply(fitted(stored))} onCommit={setStored} onReset={() => setStored(null)} elementRef={grip} />
+      onPreview={apply} onRevert={() => apply(stored)} onCommit={setStored} onReset={() => setStored(null)} elementRef={grip} />
   );
 }

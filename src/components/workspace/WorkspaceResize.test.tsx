@@ -351,6 +351,21 @@ describe("the height of a window, from 64rem", () => {
     expect(automatic(grip)).toBe(true);
   });
 
+  // Written with the fix (Codex review of PR 1098): a kept height taller than the room was cut to it when it applied, and
+  // stayed cut once the room grew (a window above closed, a taller screen).
+  it("keeps a height chosen taller than its room whole, said within the room, for the column to give back", () => {
+    layOut();
+    window.localStorage.setItem("workspace-size:fenetre:fenetre-poste", "2000");
+    render(<Screen />);
+    const grip = heightGrip("Poste");
+    expect(automatic(grip)).toBe(false);
+    expect(now(grip)).toBe(Number(grip.getAttribute("aria-valuemax")));
+    expect(now(grip)).toBeLessThan(2000);
+    const sized = document.getElementById("fenetre-poste")!;
+    expect(sized).toHaveAttribute("data-workspace-sized");
+    expect(sized.style.getPropertyValue("--workspace-window-block-size")).toBe("2000px");
+  });
+
   it("follows a drag of its foot, and keeps what the window holds", async () => {
     layOut();
     const user = userEvent.setup();
