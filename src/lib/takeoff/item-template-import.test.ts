@@ -6,10 +6,12 @@ import {
 } from "./item-template";
 import { freshItemTemplateId } from "./item-template-ids";
 import { guessItemTemplateColumns, itemTemplateColumnRole, itemTemplateHeaderRowIndex, assignItemTemplateColumn } from "./item-template-columns";
-import { ITEM_TEMPLATE_EXPORT_HEADERS, itemTemplateExportRows, itemTemplateWorkbook } from "./item-template-file";
+import { ITEM_TEMPLATE_SKELETON_HEADERS } from "./item-template-example";
+import { ITEM_TEMPLATE_EXPORT_HEADERS, itemTemplateExportRows, itemTemplateSheetRows, itemTemplateWorkbook } from "./item-template-file";
 import { readItemTemplateFile } from "./item-template-file-read";
 import { readItemTemplateDefinition, readItemTemplateRows, splitItemTemplateSynonyms } from "./item-template-import";
 import { mergeItemTemplateImport, type ItemTemplateMergeOptions } from "./item-template-merge";
+import { COUNT_BASIS, PIPE_BASIS, SURFACE_BASIS } from "./measurement-basis";
 import { PLUMBING_TEMPLATE } from "./plumbing-template";
 
 // Fictional lines only: no client, project or price.
@@ -69,6 +71,8 @@ describe("reading item template rows", () => {
     const reading = read([[...ITEM_TEMPLATE_EXPORT_HEADERS], ...itemTemplateExportRows(sample)]);
     expect(reading.shape).toBe("families");
     expect(reading.errors).toEqual([]);
+    // An exported line states its base whole: an empty one stays empty, whatever its unit.
+    expect(reading.deducedBases).toBe(0);
     const merged = mergeItemTemplateImport(sample, reading.families, company);
     if ("refusal" in merged) throw new Error(merged.refusal);
     expect(merged.definition).toEqual(sample);
@@ -170,6 +174,40 @@ describe("reading item template rows", () => {
       { row: 5, conflictingIdRow: 4, message: "Même ID poste que la ligne 4 avec une autre définition." },
       { row: 6, message: "Désignation manquante." },
     ]);
+  });
+
+  it("deduces a missing base of measurement from the unit, a written base winning", () => {
+    const reading = read([
+      ["Famille", "Désignation", "Unité", "Base de mesure"],
+      ["Réseaux", "Tube PER Ø16", "ml", ""],
+      ["", "Tube cuivre 14/16", "mètre linéaire", ""],
+      ["", "Nourrice 4 départs", "U", ""],
+      ["", "Kit de chasse", "ens", ""],
+      ["", "Faïence murale", "m²", ""],
+      ["", "Gaine technique", "ml", "Hauteur d’étage"],
+      ["", "Mise en service", "forfait", ""],
+      ["", "Raccord", "", ""],
+    ]);
+    expect(reading.errors).toEqual([]);
+    expect(reading.families[0]!.lines.map(({ label, measurementBasis }) => [label, measurementBasis])).toEqual([
+      ["Tube PER Ø16", PIPE_BASIS], ["Tube cuivre 14/16", PIPE_BASIS], ["Nourrice 4 départs", COUNT_BASIS],
+      ["Kit de chasse", COUNT_BASIS], ["Faïence murale", SURFACE_BASIS], ["Gaine technique", "Hauteur d’étage"],
+      ["Mise en service", null], ["Raccord", null],
+    ]);
+    expect(reading.deducedBases).toBe(5);
+  });
+
+  it("deduces the base before comparing rows: a row stating the deduced base is the same line", () => {
+    const reading = read([
+      ["Famille", "ID poste", "Désignation", "Unité", "Base de mesure"],
+      ["Réseaux", "", "Tube PER Ø16", "ml", ""],
+      ["Réseaux", "", "Tube PER Ø16", "ml", PIPE_BASIS],
+      ["Réseaux", "vanne", "Vanne", "u", ""],
+    ]);
+    expect(reading.collapsed).toEqual([{ row: 3, message: "Même poste que la ligne 2 : regroupé." }]);
+    // A row naming its « ID poste » under a « Base de mesure » column is an exported line: its empty base stays empty.
+    expect(reading.families[0]!.lines.map(({ measurementBasis }) => measurementBasis)).toEqual([PIPE_BASIS, null]);
+    expect(reading.deducedBases).toBe(1);
   });
 
   it("lists each row in error with its spreadsheet row number, the others still read", () => {
@@ -278,6 +316,49 @@ describe("reading item template rows", () => {
 });
 
 describe("merging an import into the editor", () => {
+  // A line the 8-column file to fill cannot say whole: its convention, scope and base have no column there.
+  const chute: ItemTemplateDefinition = { contract: 1, title: "Gabarit", families: [
+    { id: "evacuations", title: "Évacuations", lines: [
+      { id: "chute-pvc-100", label: "Chute PVC Ø100", expectedUnit: "ml", measurementBasis: "Longueur hors raccords",
+        qualifiers: { network: "EV", material: "PVC", diameter: "Ø100", convention: "Chute verticale", scope: "Logements" },
+        synonyms: ["Descente EV"], reference: "K_PVC_100" },
+      { id: "regard", label: "Regard 40 × 40", expectedUnit: "u", measurementBasis: null, qualifiers: {}, synonyms: [] },
+    ] },
+  ] };
+  const fromFile = (matrix: string[][], mode: "add" | "replace") => {
+    const reading = read(matrix);
+    expect(reading.errors).toEqual([]);
+    const merged = mergeItemTemplateImport(chute, reading.families, { ...company, mode, fields: reading.fields });
+    if ("refusal" in merged) throw new Error(merged.refusal);
+    return merged;
+  };
+
+  it.each(["add", "replace"] as const)("keeps what a file without the column does not say, and takes what it says (%s)", (mode) => {
+    const matrix = itemTemplateSheetRows(chute, ITEM_TEMPLATE_SKELETON_HEADERS);
+    const synonyms = matrix[0]!.indexOf("Synonymes");
+    matrix[1]![synonyms] = "Descente EV; Chute EV";
+    const merged = fromFile(matrix, mode);
+    expect({ added: merged.added, removed: merged.removed }).toEqual({ added: 0, removed: 0 });
+    expect(merged.definition.families[0]!.lines).toEqual([
+      { ...chute.families[0]!.lines[0]!, synonyms: ["Descente EV", "Chute EV"] },
+      // A line without a base takes the one its unit implies.
+      { ...chute.families[0]!.lines[1]!, measurementBasis: COUNT_BASIS },
+    ]);
+    expect(merged.deducedBases).toBe(1);
+  });
+
+  it("clears a field whose column the file has with an empty cell", () => {
+    const matrix = itemTemplateSheetRows(chute);
+    matrix[1]![matrix[0]!.indexOf("Convention")] = "";
+    const merged = fromFile(matrix, "replace");
+    const qualifiers = { ...chute.families[0]!.lines[0]!.qualifiers };
+    delete qualifiers.convention;
+    expect(merged.definition.families[0]!.lines[0]).toEqual({ ...chute.families[0]!.lines[0]!, qualifiers });
+    // The export says every field: the regard keeps its empty base.
+    expect(merged.definition.families[0]!.lines[1]).toEqual(chute.families[0]!.lines[1]);
+    expect(merged.deducedBases).toBe(0);
+  });
+
   const rows = [
     ["Famille", "Référence", "Désignation", "Unité"],
     ["Évacuations", "K_TuyPVCDi_100", "Tube PVC Ø 100 renforcé", "ml"],

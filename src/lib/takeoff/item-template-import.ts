@@ -5,13 +5,16 @@
  * A spreadsheet comes in one of two shapes. With a « Famille » column (the export's shape), each row is a line of the
  * family it names, or of the family named above it when its cell is empty (a family written once per block). Without
  * one (a quote-like list), a row with a designation and no unit opens a family, and the rows with a unit are its lines.
- * In both, the lines read before any family go to « Postes », and the reading counts them. Every row in error is listed
- * with its spreadsheet row number, never dropped silently.
+ * In both, the lines read before any family go to « Postes », and the reading counts them. A line without a base of
+ * measurement takes the one its unit implies (`measurementBasisFromUnit`), counted too, before any row is compared, so
+ * that a list read twice gives the same lines. Every row in error is listed with its spreadsheet row number, never
+ * dropped silently.
  */
 import { ITEM_TEMPLATE_REFERENCE_MAX, itemTemplateDefinitionSchema, type ItemTemplateLine } from "./item-template";
 import { cellText, type ItemTemplateColumn, type ItemTemplateColumnRole } from "./item-template-columns";
 import { isItemTemplateSheet } from "./item-template-file-read";
 import { frenchText, say, word, type ItemTemplateWord, type Translate } from "./item-template-messages";
+import { measurementBasisFromUnit } from "./measurement-basis";
 
 const IDENTIFIER = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const QUALIFIER_ROLES = { network: "network", material: "material", diameter: "diameter", convention: "convention", scope: "scope" } as const;
@@ -20,7 +23,11 @@ type Qualifiers = ItemTemplateLine["qualifiers"];
 export const ITEM_TEMPLATE_DEFAULT_FAMILY_TITLE = "Postes";
 
 /** A line read from a file: its identifier only when the file gave one; `row` its spreadsheet row (null for JSON). */
-export type ImportedItemTemplateLine = Omit<ItemTemplateLine, "id"> & { id?: string; row: number | null };
+export type ImportedItemTemplateLine = Omit<ItemTemplateLine, "id"> & {
+  id?: string; row: number | null;
+  /** Its base of measurement was deduced from its unit, the row giving none. */
+  basisDeduced?: true;
+};
 export type ImportedItemTemplateFamily = { id?: string; title: string; lines: ImportedItemTemplateLine[] };
 /** A row (or a JSON path) and what is wrong with it, or what was done with it. */
 export type ItemTemplateImportNote = {
@@ -39,6 +46,13 @@ export type ItemTemplateImportReading = {
   title?: string;
   /** Lines of a sheet read before any family, put in « Postes » (ITEM_TEMPLATE_DEFAULT_FAMILY_TITLE). */
   unfiled?: number;
+  /** Lines of a sheet whose base of measurement was deduced from their unit. */
+  deducedBases?: number;
+  /**
+   * The fields a sheet has a column for. A field without one says nothing: a line the merge matches keeps the editor's
+   * value. Absent for a JSON definition, which is whole.
+   */
+  fields?: readonly ItemTemplateColumnRole[];
 };
 
 export const normalizedTemplateText = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "")
@@ -121,7 +135,13 @@ function rowProblems(values: RowValues, t: Translate) {
   return problems;
 }
 
-function lineOf(values: RowValues, row: number): ImportedItemTemplateLine {
+/**
+ * The line a row says. Without a base of measurement, it takes the one its unit implies, unless the file has a « Base
+ * de mesure » column and the row names an « ID poste »: an exported line states its base whole, an empty one included,
+ * so that an export reads back exactly. Without that column, every row is deduced alike, whatever its identifier.
+ */
+function lineOf(values: RowValues, row: number, basisColumn: boolean): ImportedItemTemplateLine {
+  const deduced = !values.basis && !(basisColumn && values.lineId) ? measurementBasisFromUnit(values.unit) : null;
   const qualifiers: Qualifiers = {};
   for (const role of Object.keys(QUALIFIER_ROLES) as Array<keyof typeof QUALIFIER_ROLES>) {
     if (values[role]) qualifiers[QUALIFIER_ROLES[role]] = values[role];
@@ -131,10 +151,11 @@ function lineOf(values: RowValues, row: number): ImportedItemTemplateLine {
     ...(values.lineId ? { id: values.lineId } : {}),
     label: values.label!,
     expectedUnit: values.unit || null,
-    measurementBasis: values.basis || null,
+    measurementBasis: values.basis || deduced,
     qualifiers,
     synonyms: splitItemTemplateSynonyms(values.synonyms ?? ""),
     ...(values.reference ? { reference: values.reference } : {}),
+    ...(deduced !== null ? { basisDeduced: true as const } : {}),
   };
 }
 
@@ -146,7 +167,9 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
   headerIndex: number, rowNumber: (index: number) => number = (index) => index + 1, t: Translate = frenchText): ItemTemplateImportReading {
   const mapped = columns.filter((column): column is ItemTemplateColumn & { role: ItemTemplateColumnRole } => column.role !== null);
   const shape = mapped.some((column) => column.role === "family") ? "families" : "headings";
-  const reading: ItemTemplateImportReading = { shape, families: [], errors: [], collapsed: [], unfiled: 0 };
+  const basisColumn = mapped.some((column) => column.role === "basis");
+  const reading: ItemTemplateImportReading = { shape, families: [], errors: [], collapsed: [], unfiled: 0, deducedBases: 0,
+    fields: [...new Set(mapped.map((column) => column.role))] };
   if (!mapped.some((column) => column.role === "label")) {
     reading.errors.push({ row: rowNumber(headerIndex), message: say(t, "noLabelColumn") });
     return reading;
@@ -219,7 +242,7 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
       reading.errors.push({ row, message: say(t, "familyInError", { row: current.invalid }) });
       continue;
     }
-    const line = lineOf(values, row);
+    const line = lineOf(values, row, basisColumn);
     const key = duplicateKey(line);
     const earlier = current.seen.get(key);
     if (line.id) {
@@ -257,6 +280,7 @@ export function readItemTemplateRows(matrix: readonly (readonly unknown[])[], co
     if (!earlier) current.seen.set(key, { row, line });
     current.lines.push(line);
     if (unfiled) reading.unfiled! += 1;
+    if (line.basisDeduced) reading.deducedBases! += 1;
   }
   reading.families = [...families.values()].filter((family) => family.lines.length > 0)
     .map(({ id, title, lines }) => ({ ...(id ? { id } : {}), title, lines }));
