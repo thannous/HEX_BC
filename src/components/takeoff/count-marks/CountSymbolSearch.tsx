@@ -301,8 +301,8 @@ export function CountSymbolSearchTools() {
   const summary = marks?.summary;
   const toReview = state.result && summary ? summary.proposed + summary.toAttribute + summary.pending : null;
   return (
-    <div className="flex min-w-0 flex-wrap items-center justify-center gap-1.5">
-      <div id={controlsId} hidden={!expanded} className={expanded ? "flex min-w-0 flex-wrap items-center justify-center gap-1.5" : undefined}>
+    <div className="flex min-w-0 flex-wrap items-center justify-center gap-1">
+      <div id={controlsId} hidden={!expanded} className={expanded ? "flex min-w-0 flex-wrap items-center justify-center gap-1" : undefined}>
         <CountSymbolSearchCommands state={state} source={state.source} />
       </div>
       {/* Folded, the bar keeps what it searched for and what is left to look at. */}
@@ -383,7 +383,7 @@ function CountSymbolSearchCommands({ state, source }: { state: SearchContext; so
       {frameButton}
       <SegmentedControl aria-label="Ce que montre l’exemple" aria-describedby={legendHint} value={example.isEquipment ? "symbol" : "legend"}
         loop={false} disabled={state.busy || Boolean(state.selecting)}
-        className="relative isolate inline-grid auto-cols-fr grid-flow-col rounded-control border border-border p-0.5"
+        className="relative isolate inline-grid auto-cols-fr grid-flow-col rounded-control border border-border p-0"
         onValueChange={(value) => { if (value) state.setExampleIsEquipment(value === "symbol"); }}>
         <SegmentedControlIndicator className="absolute -z-10 top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left)
           w-(--segmented-control-indicator-width) h-(--segmented-control-indicator-height) rounded-tag bg-primary/15 [&:not([data-visible])]:hidden" />
@@ -399,14 +399,14 @@ function CountSymbolSearchCommands({ state, source }: { state: SearchContext; so
         </SegmentedControlItem>
       </SegmentedControl>
       <span id={legendHint} className="sr-only">Symbole : l’exemple est un équipement à compter. Légende : l’exemple est une case de légende, encadrez ensuite la zone à exclure.</span>
-      <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-border" />
+      <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
       <Button size="xs" variant={excluding ? "primary" : "ghost"} aria-pressed={excluding}
         aria-label={excluding ? "Annuler l’exclusion" : "Exclure une zone de légende"}
         title={excluding ? "Annuler l’exclusion" : "Exclure une zone de légende"}
         aria-describedby={!excluding && exclusions > 0 ? excludedHint : undefined}
         disabled={!painted || state.busy || exclusions >= 24} onClick={() => state.start("exclusion")}>
         <SquareX aria-hidden="true" className="mr-1 size-4" />{excluding ? "Annuler" : "Exclure"}
-        {!excluding && exclusions > 0 ? <span aria-hidden="true" className="ml-1 rounded-full bg-surface-subtle px-1.5 text-micro tabular-nums">{exclusions}</span> : null}
+        {!excluding && exclusions > 0 ? <span aria-hidden="true" className="ml-1 rounded-full bg-surface-subtle px-2 text-micro tabular-nums">{exclusions}</span> : null}
       </Button>
       {exclusions > 0 ? <span id={excludedHint} className="sr-only">{exclusions === 1 ? "1 zone exclue" : `${exclusions} zones exclues`}</span> : null}
       {onPage ? (
