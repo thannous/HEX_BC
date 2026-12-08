@@ -1,6 +1,9 @@
+import type { Screen } from "e2e";
+
 import { querySql } from "../local/calculation-gate-support";
 import type { DedicatedOwner } from "../local/dedicated-owner";
 import { seedPublishedItemTable, type SeededItemTable } from "./item-table-support";
+import { expect } from "./native-ui";
 
 // The counted marks of an affaire's items (lot 5) on the owned stack: the table of items' seed (two items of a list read
 // on one plan, pages 2 and 7, each measured 1 u on page 2), then the machine marks the same attempt publishes, as the
@@ -70,4 +73,17 @@ set local session_replication_role = replica;
 update public.takeoff_jobs set status = '${status}' where id = '${jobId}' returning status;
 commit;`);
   if (!output.includes(status)) throw new Error("The job's status was not changed.");
+}
+
+/**
+ * « Surbrillance du poste » set aside for a journey about another tool of the plan, whose steps read the plan fitted: on
+ * by default, it fits the poste's elements of the page when they are read. Turned off (kept on the device for the member,
+ * so later openings show the sheet fitted), then « Ajuster » fits the sheet again whatever it brought meanwhile.
+ */
+export async function setPosteHighlightAside(screen: Screen) {
+  const toggle = screen.getByRole("button", "Surbrillance du poste", { exact: true });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await screen.getByRole("button", "Ajuster", { exact: true }).click();
 }
