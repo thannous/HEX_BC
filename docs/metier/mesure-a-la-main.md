@@ -12,7 +12,7 @@ déjà par les repères (« Ajouter un repère »).
 
 On les trouve à trois endroits, chacun nommé en toutes lettres :
 
-- dans le panneau « Poste » d'un poste sans quantité retenue, le bloc « Mesurer à
+- dans le panneau « Poste sélectionné » d'un poste sans quantité retenue, le bloc « Mesurer à
   la main » nomme les deux gestes, une phrase chacun, et les lance ;
 - dans la barre d'outils du plan, l'ensemble « Mesure à la main », à part du zoom :
   « Tracer », « Suivre un trait », « Mesures » (l'icône seule sur un téléphone) ;
