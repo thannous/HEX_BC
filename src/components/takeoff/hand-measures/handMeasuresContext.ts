@@ -10,7 +10,7 @@ import type { PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
 import type { DrawnSnapKind } from "@/lib/takeoff/plan-traces/drawn-snap";
 import type { DrawnSelectionIndex } from "@/lib/takeoff/plan-traces/drawn-selection";
 import type { PlanPageSize } from "@/lib/takeoff/plan-traces/geometry";
-import type { HandGesture, HandMeasure, HandMeasurePointer, HandScaleOffer } from "@/lib/takeoff/plan-traces/hand-measures";
+import type { HandGesture, HandMeasure, HandMeasurePointer, HandScaleOffer, HandStrokesRefusal } from "@/lib/takeoff/plan-traces/hand-measures";
 
 import type { FollowShown } from "./useHandFollow";
 import type { PlanTraceSum, PlanTraceValue } from "@/lib/takeoff/plan-traces/values";
@@ -48,8 +48,9 @@ export type HandMeasuresRetain = {
 
 /**
  * « trace »: lay the points of a length or of a surface's outline; « follow »: take a printed run (lengths only);
- * « scale »: point the two ends of a printed dimension. The first two measure (HandGesture): which of them a poste has
- * comes from its measure (HAND_MEASURE_GESTURES).
+ * « fill »: take the zone the drawing closes round a tap (surfaces only); « scale »: point the two ends of a printed
+ * dimension. The first three measure (HandGesture): which of them a poste has comes from its measure
+ * (HAND_MEASURE_GESTURES).
  */
 export type HandTool = HandGesture | "scale";
 
@@ -70,11 +71,16 @@ export type HandStrokes =
   | { status: "idle" }
   | { status: "reading" }
   | { status: "read"; index: DrawnSelectionIndex }
-  | { status: "refused"; sentence: string; retry?: boolean };
+  | { status: "refused"; sentence: string; reason: HandStrokesRefusal; retry?: boolean };
+
+/** « Remplir une zone »: the zone found round a tap, shown on the plan, not saved before « Enregistrer la zone ». */
+export type FillShown = { points: PlanTracePoint[] };
 
 export type HandNotice = {
   text: string;
   tone: "neutral" | "success" | "warning" | "danger";
+  /** « Tracer une surface » offered instead: a zone the drawing does not close is traced by hand. */
+  manual?: boolean;
   /** « Annuler » the runs just added (removes them). */
   undo?: string[];
   /** « Rétablir » a tracé just removed (lays it again, of the kind it was). */
@@ -139,6 +145,19 @@ export type HandMeasuresContextValue = {
     nextPath: () => void;
     sameStyle: () => void;
     back: () => void;
+    clear: () => void;
+  };
+  /**
+   * « Remplir une zone » (a poste in m²): the zone found round the last tap, shown before it is saved, with its value;
+   * `taken` when the poste already has that very zone on this page (never saved twice); `refusal`, why the tool is not
+   * offered on this page (its strokes cannot be read), or null.
+   */
+  fill: {
+    shown: FillShown | null;
+    value: PlanTraceValue | null;
+    taken: boolean;
+    refusal: string | null;
+    confirm: () => void;
     clear: () => void;
   };
   /** A tool asked on a page without a usable scale: the scale is posed first, unless the member declines. */

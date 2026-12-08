@@ -12,7 +12,8 @@ import { seedItemSendAffaire } from "./poste-send-support";
 // no scale of its own. The estimator poses the scale on a printed dimension, traces a run by taps, follows a printed
 // pipe, reads the total, retains it through the existing entry, and finds tracés and entry again after a reload.
 // Then those of a poste in m² on a fictional floor sheet: the estimator traces a room's outline, reads its area and
-// retains it the same way.
+// retains it the same way; and fills a closed room by a click, its zone shown before it is saved, a room open by a door
+// shown leaking into the next one.
 
 const SHEET = { width: 595, height: 842 } as const;
 /** 1 m of the building at 1/50 is 20 mm of paper. */
@@ -24,6 +25,12 @@ const PIPE = { y: 620, from: 100, corner: 100 + 4 * POINTS_PER_METRE_AT_50, down
 
 /** A fictional room of 4 m by 3 m at 1/50, drawn by its four walls: the surface a poste in m² is measured by. */
 const ROOM = { x0: 100, y0: 400, x1: 100 + 4 * POINTS_PER_METRE_AT_50, y1: 400 + 3 * POINTS_PER_METRE_AT_50 } as const;
+/**
+ * A fictional living room of 3 m by 2 m beside a store room of 2 m by 2 m, under the dimension: the wall between them
+ * has a door of 0.9 m, so a click in the living room finds both, 10 m², as « Remplir une zone » shows it.
+ */
+const OPEN = { x0: 100, x1: 100 + 5 * POINTS_PER_METRE_AT_50, wall: 100 + 3 * POINTS_PER_METRE_AT_50, y0: 60, y1: 60 + 2 * POINTS_PER_METRE_AT_50,
+  door: [60 + 0.55 * POINTS_PER_METRE_AT_50, 60 + 1.45 * POINTS_PER_METRE_AT_50] } as const;
 
 /** Nine fictional pages, each with the same sheet: the dimension, the run and the pipe, drawn as a CAD export draws lines. */
 async function handMeasurePlanPdf() {
@@ -62,6 +69,33 @@ async function surfacePlanPdf() {
     line(ROOM.x1, ROOM.y0, ROOM.x1, ROOM.y1, 1.2);
     line(ROOM.x1, ROOM.y1, ROOM.x0, ROOM.y1, 1.2);
     line(ROOM.x0, ROOM.y1, ROOM.x0, ROOM.y0, 1.2);
+  }
+  return Buffer.from(await document.save());
+}
+
+/** Nine fictional pages of a floor sheet to fill: the dimension, the closed room, and the living room open on the store room. */
+async function fillPlanPdf() {
+  const document = await PDFDocument.create();
+  const font = await document.embedFont(StandardFonts.Helvetica);
+  for (let page = 1; page <= 9; page += 1) {
+    const sheet = document.addPage([SHEET.width, SHEET.height]);
+    sheet.drawText(`Logement fictif - page ${page}`, { x: 60, y: 790, size: 14, font });
+    const line = (x0: number, y0: number, x1: number, y1: number, thickness = 0.7) =>
+      sheet.drawLine({ start: { x: x0, y: y0 }, end: { x: x1, y: y1 }, thickness, color: rgb(0, 0, 0) });
+    line(DIMENSION.from, DIMENSION.y, DIMENSION.to, DIMENSION.y, 0.3);
+    line(DIMENSION.from, DIMENSION.y - 6, DIMENSION.from, DIMENSION.y + 6, 0.3);
+    line(DIMENSION.to, DIMENSION.y - 6, DIMENSION.to, DIMENSION.y + 6, 0.3);
+    sheet.drawText("5,00", { x: (DIMENSION.from + DIMENSION.to) / 2 - 10, y: DIMENSION.y + 6, size: 9, font });
+    line(ROOM.x0, ROOM.y0, ROOM.x1, ROOM.y0, 1.2);
+    line(ROOM.x1, ROOM.y0, ROOM.x1, ROOM.y1, 1.2);
+    line(ROOM.x1, ROOM.y1, ROOM.x0, ROOM.y1, 1.2);
+    line(ROOM.x0, ROOM.y1, ROOM.x0, ROOM.y0, 1.2);
+    line(OPEN.x0, OPEN.y0, OPEN.x1, OPEN.y0, 1.2);
+    line(OPEN.x1, OPEN.y0, OPEN.x1, OPEN.y1, 1.2);
+    line(OPEN.x1, OPEN.y1, OPEN.x0, OPEN.y1, 1.2);
+    line(OPEN.x0, OPEN.y1, OPEN.x0, OPEN.y0, 1.2);
+    line(OPEN.wall, OPEN.y0, OPEN.wall, OPEN.door[0], 1.2);
+    line(OPEN.wall, OPEN.door[1], OPEN.wall, OPEN.y1, 1.2);
   }
   return Buffer.from(await document.save());
 }
@@ -577,5 +611,101 @@ describe("Mesure à la main d’un poste en surface", () => {
       expect(stored.map((row) => JSON.parse(row))).toEqual([["hand", "surface"]]);
       await recordEvidence(army, "MAIN03", { projectId: seeded.projectId, itemId, plan: plan.fileId, total, entries,
         screenshots: [crossed, outlined, traced, entryDialog] });
+    });
+
+  test("MAIN04 remplit une pièce fermée d’un clic sur un poste en m², voit avant d’enregistrer une zone qui fuit par une porte",
+    { session: "army", trace: "off", tags: ["critical", "local"], timeout: 240_000 }, async ({ ui }) => {
+      const { app, army } = ui;
+      const owner = await signUpDedicatedOwner(ui.browser, app.baseUrl!, army.runPrefix, { tag: "MAINFILL" });
+      const label = "Sol souple";
+      const seeded = await seedItemSendAffaire(owner, { name: `${army.runPrefix}-MAINFILL`, labels: [label], unit: "m2",
+        plans: [{ name: "plan-logement.pdf", pdf: await fillPlanPdf(),
+          measures: { [label]: { quantity: null, page: null, outcome: "uncertain" } } }] });
+      const plan = seeded.plans[0];
+      const itemId = seeded.items[label];
+      const detailUrl = `/dashboard/affaires/${seeded.projectId}/takeoff?postePlan=${plan.fileId}&poste=${itemId}`
+        + `&plan=${plan.fileId}&lecture=${plan.jobId}`;
+      await app.open(detailUrl);
+      await waitForHydration(ui.browser);
+      const detail = ui.locator('[data-testid="poste-detail"]');
+      const tools = detail.getByRole("toolbar", "Outils du plan", exact);
+      await expect(detail.getByTestId("mesures-main-calque")).toBeVisible({ timeout: 60_000 });
+
+      // A poste in m² fills a zone beside tracing it, in the rail and in « Obtenir la quantité » of its window.
+      const fill = tools.getByRole("button", "Remplir une zone", exact);
+      await expect(fill).toBeVisible();
+      const way = detail.getByTestId("poste-detail-evidence-panel").getByRole("region", "Obtenir la quantité", exact);
+      await expect(way.getByRole("button", "Remplir une zone", exact)).toBeVisible();
+      await expectToolsInView(ui);
+
+      // The page has no scale of its own: it is posed by hand on the printed dimension.
+      const windows = detail.getByRole("toolbar", "Fenêtres", exact);
+      await windows.getByRole("button", "Mesures à la main", exact).click();
+      const panel = detail.getByTestId("mesures-main-panneau");
+      await panel.getByRole("button", "Poser l’échelle", exact).click();
+      await tapSheet(ui, DIMENSION.from, DIMENSION.y);
+      await tapSheet(ui, DIMENSION.to, DIMENSION.y);
+      await panel.getByLabel("Longueur réelle de la cote").fill("5");
+      await panel.getByRole("button", "Poser l’échelle", exact).click();
+      await expect(panel.getByTestId("mesures-main-echelle")).toContainText(/échelle posée à la main · 1\/(49|50)/);
+
+      await fill.click();
+      const stroke = detail.getByTestId("mesures-main-trait");
+      await expect(stroke).toContainText("Touchez l’intérieur d’une pièce fermée", { timeout: 30_000 });
+      const zone = detail.getByTestId("mesures-main-zone");
+      const storedTraces = async () => (await querySql(`select jsonb_build_array(origin, kind) from public.takeoff_plan_traces
+        where project_id = '${seeded.projectId}' and item_id = '${itemId}' and removed_at is null order by created_at;`)).map((row) => JSON.parse(row));
+
+      // A click in the living room: its door opens on the store room, and the zone shown takes both, 10 m², not saved.
+      await tapSheet(ui, (OPEN.x0 + OPEN.wall) / 2, (OPEN.y0 + OPEN.y1) / 2);
+      await expect(zone).toBeVisible();
+      await expect(stroke).toContainText(/Zone détectée · (9|10),\d\d m²/);
+      await expect(stroke).toContainText("une porte ouverte ou un mur manquant fait déborder la zone");
+      await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(0);
+      expect(await storedTraces()).toEqual([]);
+      const leaked = await app.screenshot("mesure-main-zone-fuite");
+      await stroke.getByRole("button", "Annuler", exact).click();
+      await expect(zone).toHaveCount(0);
+
+      // Bare paper: no zone closes round it; the sentence says so, and the outline traced by hand is offered.
+      await tapSheet(ui, 480, 330);
+      const notice = detail.getByTestId("mesures-main-avis");
+      await expect(notice).toContainText("Aucune zone fermée trouvée autour de ce point");
+      await expect(notice.getByRole("button", "Tracer une surface", exact)).toBeVisible();
+      await expect(zone).toHaveCount(0);
+
+      // A click in the closed room: its four walls, 12 m², saved by « Enregistrer la zone » as a surface of the drawing.
+      await tapSheet(ui, (ROOM.x0 + ROOM.x1) / 2, (ROOM.y0 + ROOM.y1) / 2);
+      await expect(stroke).toContainText(/Zone détectée · 1[12],\d\d m²/);
+      const found = await app.screenshot("mesure-main-zone-trouvee");
+      // Shown, still not saved: only « Enregistrer la zone » writes it.
+      expect(await storedTraces()).toEqual([]);
+      await stroke.getByRole("button", "Enregistrer la zone", exact).click();
+      await expect(panel.getByTestId("mesures-main-trace")).toHaveCount(1);
+      await expect(panel.getByTestId("mesures-main-trace")).toContainText(/1[12],\d\d m²/);
+      await expect(zone).toHaveCount(0);
+      expect(await storedTraces()).toEqual([["drawing", "surface"]]);
+      // Stored on the page shown, as the room's four walls: from its top left corner, clockwise, within half a point.
+      const shownPage = Number((await panel.textContent())?.match(/Tracés du poste, page (\d+)/)?.[1]);
+      const [stored] = (await querySql(`select jsonb_build_object('page', p.page, 'points', t.points) from public.takeoff_plan_traces t
+        join public.takeoff_count_pages p on p.id = t.page_id
+        where t.project_id = '${seeded.projectId}' and t.item_id = '${itemId}' and t.removed_at is null;`))
+        .map((row) => JSON.parse(row) as { page: number; points: Array<{ x: number; y: number }> });
+      expect(stored?.page).toBe(shownPage);
+      const corner = (x: number, y: number) => ({ x: x / SHEET.width, y: 1 - y / SHEET.height });
+      const walls = [corner(ROOM.x0, ROOM.y1), corner(ROOM.x1, ROOM.y1), corner(ROOM.x1, ROOM.y0), corner(ROOM.x0, ROOM.y0)];
+      expect(stored?.points).toHaveLength(4);
+      stored!.points.forEach((point, index) => {
+        expect(Math.abs(point.x - walls[index]!.x) * SHEET.width).toBeLessThan(0.5);
+        expect(Math.abs(point.y - walls[index]!.y) * SHEET.height).toBeLessThan(0.5);
+      });
+
+      // The same room clicked again is the zone the poste already has: said, and not saved twice.
+      await tapSheet(ui, ROOM.x0 + 40, ROOM.y0 + 30);
+      await expect(stroke).toContainText("Cette zone est déjà mesurée pour ce poste.");
+      await expect(stroke.getByRole("button", "Enregistrer la zone", exact)).toBeDisabled();
+      const saved = await app.screenshot("mesure-main-zone-enregistree");
+      expect(await storedTraces()).toEqual([["drawing", "surface"]]);
+      await recordEvidence(army, "MAIN04", { projectId: seeded.projectId, itemId, plan: plan.fileId, screenshots: [leaked, found, saved] });
     });
 });

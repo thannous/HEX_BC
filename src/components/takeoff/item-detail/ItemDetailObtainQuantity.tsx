@@ -70,19 +70,24 @@ export function PosteObtainTools({ obtain, onEnter }: { obtain: PosteObtain; onE
   const hand = obtain.hand?.panel.open ? null : obtain.hand;
   const adding = marks?.mode.kind === "add";
   // Each says its whole gesture (« Tracer une longueur »), its short visible label included, as the toolbar names it.
+  const howId = useId();
+  // « Remplir une zone » on a page whose strokes cannot be read: dimmed, still focusable, its reason in the line of how.
+  const fillRefusal = hand?.gestures.includes("fill") && hand.tool !== "fill" ? hand.fill.refusal : null;
   const tools: Array<{ key: string; label: string; name: string; shortcut: string; icon: ReactNode; pressed?: boolean; disabled?: boolean;
-    onClick: () => void }> = [
+    refused?: boolean; onClick: () => void }> = [
     // The gestures of the poste's measure (« Tracer une longueur » and « Suivre un trait du plan », or « Tracer une
-    // surface » alone on a poste in m²), named as the toolbar names them.
+    // surface » and « Remplir une zone » on a poste in m²), named as the toolbar names them.
     ...(hand ? hand.gestures.map((gesture) => ({ key: gesture, label: HAND_GESTURE_TOOLS[gesture].text,
       name: HAND_GESTURE_TOOLS[gesture].label(hand.measure), shortcut: HAND_MEASURES_KEYS[gesture].toUpperCase(), icon: HAND_GESTURE_TOOLS[gesture].icon,
-      pressed: hand.tool === gesture, onClick: () => hand.setTool(hand.tool === gesture ? null : gesture) })) : []),
+      pressed: hand.tool === gesture, disabled: gesture === "fill" && Boolean(fillRefusal), refused: gesture === "fill" && Boolean(fillRefusal),
+      onClick: () => hand.setTool(hand.tool === gesture ? null : gesture) })) : []),
     ...(marks ? [{ key: "count", label: "Ajouter un repère", name: "Ajouter un repère", shortcut: "N", icon: <MapPinPlus />, pressed: adding,
       disabled: Boolean(marks.pointingBlocked) || !marks.planFrame, onClick: () => (adding ? marks.cancelMode() : marks.startAdd()) }] : []),
     ...(onEnter ? [{ key: "enter", label: "Saisir", name: "Saisir une quantité", shortcut: "Q", icon: <Keyboard />, onClick: onEnter }] : []),
   ];
   if (!tools.length) return null;
-  const how = hand ? hand.measure === "surface" ? "Touchez le plan point par point autour de la surface."
+  const how = hand ? hand.measure === "surface" ? fillRefusal ? `Touchez le plan point par point autour de la surface. ${fillRefusal}`
+    : "Touchez le plan point par point autour de la surface, ou l’intérieur d’une pièce fermée pour la remplir."
     : "Touchez le plan point par point, ou un trait dessiné."
     : marks ? marks.pointingBlocked ?? "Touchez le plan à chaque élément à compter ; chaque repère compte une unité." : null;
   return (
@@ -93,7 +98,8 @@ export function PosteObtainTools({ obtain, onEnter }: { obtain: PosteObtain; onE
           // Stacked, its icon and key over its word, so a narrow window (a tablet held sideways) never cuts the word.
           <Button key={tool.key} size="sm" variant="outline" className="h-auto min-h-11 min-w-0 flex-col gap-1 whitespace-normal px-1 py-2"
             aria-label={tool.name} aria-keyshortcuts={tool.shortcut}
-            aria-pressed={tool.key === "enter" ? undefined : Boolean(tool.pressed)} disabled={tool.disabled} onClick={tool.onClick}>
+            aria-pressed={tool.key === "enter" ? undefined : Boolean(tool.pressed)} disabled={tool.disabled}
+            focusableWhenDisabled={tool.refused} aria-describedby={tool.refused && how ? howId : undefined} onClick={tool.onClick}>
             <span aria-hidden="true" className="flex items-center gap-1">
               {tool.icon}<kbd className="font-mono text-micro font-normal opacity-70">{tool.shortcut}</kbd>
             </span>
@@ -101,7 +107,7 @@ export function PosteObtainTools({ obtain, onEnter }: { obtain: PosteObtain; onE
           </Button>
         ))}
       </div>
-      {how ? <p className="text-xs text-foreground-secondary">{how}</p> : null}
+      {how ? <p id={howId} className="text-xs text-foreground-secondary">{how}</p> : null}
     </section>
   );
 }

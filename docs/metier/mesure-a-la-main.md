@@ -13,9 +13,10 @@ déjà par les repères (« Ajouter un repère »).
 On les trouve à trois endroits, chacun nommé en toutes lettres :
 
 - dans le panneau « Poste sélectionné » d'un poste sans quantité retenue, le bloc « Mesurer à
-  la main » nomme les deux gestes, une phrase chacun, et les lance ;
+  la main » nomme les deux gestes du poste, une phrase chacun, et les lance ;
 - dans la barre d'outils du plan, l'ensemble « Mesure à la main », à part du zoom :
-  « Tracer », « Suivre un trait », « Mesures » (l'icône seule sur un téléphone) ;
+  « Tracer », « Suivre un trait » (« Remplir » sur un poste en m²), « Mesures »
+  (l'icône seule sur un téléphone) ;
 - dans le panneau « Mesures à la main », une page encore sans tracé montre les
   mêmes deux gestes.
 
@@ -65,6 +66,7 @@ Mêmes règles, avec ces différences :
 - Un contour qui se croise ou sans aire n'est pas envoyé : l'écran dit la phrase
   du contrat et garde le tracé en cours, pour reprendre le dernier point.
 - « Suivre un trait du plan » n'est pas offert : un parcours n'est pas une surface.
+  « Remplir une zone » (plus bas) le remplace.
 - Une surface enregistrée se choisit d'une tape sur son bord, avec la tolérance
   d'une longueur, ou sur l'étiquette de sa valeur. Son intérieur ne prend aucune
   tape : un repère, un symbole imprimé ou un glissé du plan y répondent comme
@@ -85,6 +87,32 @@ sortes pour tout poste. Un tracé qui n'est pas de la mesure actuelle du poste
 reste sur le plan et dans la liste avec sa valeur, marqué « hors total » ; il se
 retire, n'entre pas dans le total, ne bloque pas « Retenir », et le total dit
 combien il en laisse de côté.
+
+### Remplir une zone
+
+**Remplir une zone** (touche Z, postes en m²) prend d'un clic la pièce fermée que
+les traits vectoriels de la page dessinent autour du point touché.
+
+- Le clic n'enregistre rien : la zone s'affiche en tirets sur le plan, sa surface
+  et « Vérifiez le contour sur le plan… » sur la carte. « Enregistrer la zone » ou
+  Entrée l'enregistre comme surface prise sur le dessin ; « Annuler » ou Échap la
+  laisse.
+- Une pièce ouverte par une porte n'est pas refusée : sa zone déborde dans la zone
+  fermée voisine, et l'aperçu le montre avant tout enregistrement. Le chiffreur
+  l'annule et trace la pièce à la main.
+- Quand le dessin ne ferme aucune zone autour du clic, la carte donne la phrase du
+  moteur et propose « Tracer une surface ».
+- La même zone, déjà enregistrée pour ce poste sur la page, ne l'est pas deux
+  fois : « Cette zone est déjà mesurée pour ce poste. »
+- Sur une page dont les traits ne se lisent pas (trop chargée, sans trait),
+  l'outil est grisé, la raison dans son infobulle, « Mesurer à la main » et
+  « Obtenir la quantité » ; par Z, la carte la dit et propose « Tracer une
+  surface ». Cela se sait une fois la page lue ; allumé, l'outil s'éteint en le
+  disant.
+- Sur une page encore sans tracé, l'aperçu dit « surface lue à l'enregistrement »
+  au lieu d'une valeur (« L'échelle ») ; « Poser l'échelle d'abord » reste offert.
+- Une zone annulée après une coupure réseau emporte son « Réessayer » ; la page
+  est relue, qui montre la zone si elle a été écrite.
 
 ## Souris, stylet et doigt
 
@@ -117,10 +145,10 @@ ce qu'elle a écrit, et les lots jamais envoyés restent sélectionnés, non mes
 Un outil ne reste jamais allumé après une lecture des tracés en échec.
 
 Au clavier, les flèches déplacent un pointeur sur le plan
-(Maj : 10 points), Espace pose un point ou sélectionne le trait, Entrée termine ou
-prend la sélection ; la boîte « Raccourcis » liste toutes les touches. Au stylet ou
-au doigt, les commandes visibles près de la barre d'outils suffisent ; elles
-restent en « Plan seul ».
+(Maj : 10 points), Espace pose un point, sélectionne le trait ou cherche la zone,
+Entrée termine, prend la sélection ou enregistre la zone ; la boîte « Raccourcis »
+liste toutes les touches. Au stylet ou au doigt, les commandes visibles près de la
+barre d'outils suffisent ; elles restent en « Plan seul ».
 
 Un outil à la main éteint le pointage des repères, et l'inverse. Un tracé en
 cours, une cote pointée et un message appartiennent à leur page : tourner la page
@@ -180,9 +208,15 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
 
 ## Limites connues
 
-- Surfaces : m² seulement (ni cm², mm², ha, km², ft²). Pas de remplissage d'une
-  zone d'un clic, pas de déduction (trémie). Deux surfaces qui se recouvrent sont
-  comptées deux fois.
+- Surfaces : m² seulement (ni cm², mm², ha, km², ft²). Pas de déduction (trémie).
+  Deux surfaces qui se recouvrent sont comptées deux fois.
+- « Remplir une zone » ne distingue pas une porte ouverte d'un mur (l'aperçu montre
+  la fuite) ; une pièce ouverte sur l'extérieur est en général refusée. Un écart
+  entre murs de plus d'un demi-point de papier plus la demi-épaisseur du trait
+  n'est pas comblé ; hachures et cotes en travers d'une pièce la coupent ; l'arc d'une
+  porte ferme la pièce à cet arc ; aucun filtre de calque ni de style. « Déjà
+  mesurée » ne reconnaît qu'une zone dont chaque sommet est à un demi-point d'une
+  surface du poste, pas un contour tracé à main levée.
 - Un repère ou un symbole posé sur le bord d'une surface, ou sous l'étiquette de
   sa valeur, est couvert par elle, comme sous le trait d'une longueur.
 - Pas encore de complément à un poste déjà mesuré sur le plan.

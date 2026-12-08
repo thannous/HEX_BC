@@ -10,15 +10,22 @@ import { describe, expect, it, vi } from "vitest";
 // - a tracé of the other measure hidden, counted, or blocking « Retenir »;
 // - a corner laid twice from the keyboard, then refused as an outline that crosses itself;
 // - points laid for a length sent as a surface once the poste's unit changed under the stroke;
-// - a poste in metres changed by any of it.
+// - a poste in metres changed by any of it;
+// - « Remplir une zone » saving what it found without the member seeing it first (a zone leaked through an open door),
+//   saving the same zone twice, failing without a word or a way to trace by hand, or offered to a length or a reader.
 // What a tap inside a saved surface reaches is a browser's hit-testing, which jsdom has not: the edge and the label are
 // pressed here, the inside in HandMeasuresPlanFrame.test.tsx as far as jsdom goes, and for real by the journey MAIN03.
 
 import { PosteObtainTools, usePosteObtain } from "@/components/takeoff/item-detail/ItemDetailObtainQuantity";
+import { TakeoffApiError } from "@/lib/takeoff/client-http";
+import type { DrawnStrokes, DrawnStrokesReading } from "@/lib/takeoff/plan-traces/drawn-strokes";
+import { DRAWN_SURFACE_REFUSALS } from "@/lib/takeoff/plan-traces/drawn-surface";
 import { PLAN_TRACE_SHAPE_REFUSALS } from "@/lib/takeoff/plan-traces/geometry";
+import { HAND_MEASURE_SENTENCES as SAY } from "@/lib/takeoff/plan-traces/hand-measures";
 
 import {
-  ITEM, at, double, mount, tap, page, trace, card, openPanel, pointerEvent, surfaceTarget, target as lengthTarget, setUpHandMeasuresTests,
+  ITEM, SIZE, at, double, frame, mount, tap, page, trace, card, openPanel, pointerEvent, surfaceTarget, target as lengthTarget,
+  setUpHandMeasuresTests,
 } from "./HandMeasures.test-utils";
 
 setUpHandMeasuresTests();
@@ -38,17 +45,18 @@ function PosteWayIn({ unit }: { unit: string }) {
 }
 
 describe("the tools of a poste in m²", () => {
-  it("are « Tracer une surface » alone: no « Suivre un trait du plan », no U, in the toolbar or on the way in", async () => {
+  it("are « Tracer une surface » and « Remplir une zone »: no « Suivre un trait du plan », no U, in the toolbar or on the way in", async () => {
     mount(double({ pages: [page()] }).client, { target: surfaceTarget,
       children: <section aria-label="Poste"><PosteWayIn unit="m²" /></section> });
     const set = await screen.findByRole("group", { name: "Mesure à la main" });
     expect(within(set).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent))
-      .toEqual(["Tracer une surface", "Mesures à la main"]);
+      .toEqual(["Tracer une surface", "Remplir une zone", "Mesures à la main"]);
     expect(within(set).getByRole("button", { name: "Tracer une surface" })).toHaveTextContent("Tracer");
-    // The way in names one gesture, with how it ends; nothing speaks of a printed line.
+    expect(within(set).getByRole("button", { name: "Remplir une zone" })).toHaveTextContent("Remplir");
+    // The way in names the two gestures; nothing speaks of a printed line.
     const way = within(screen.getByRole("region", { name: "Poste" })).getByRole("region", { name: "Obtenir la quantité" });
-    expect(within(way).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Tracer une surface"]);
-    expect(way).toHaveTextContent("Touchez le plan point par point autour de la surface.");
+    expect(within(way).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual(["Tracer une surface", "Remplir une zone"]);
+    expect(way).toHaveTextContent("Touchez le plan point par point autour de la surface, ou l’intérieur d’une pièce fermée pour la remplir.");
     expect(document.body).not.toHaveTextContent(/Suivre un trait|trait dessiné|Tracer une longueur/);
     // U is no key of this poste; L is.
     fireEvent.keyDown(document.body, { key: "u" });
@@ -62,11 +70,14 @@ describe("the tools of a poste in m²", () => {
     expect(within(card()).queryByRole("button", { name: /Suivre|Prendre|Trait/ })).not.toBeInTheDocument();
   });
 
-  it("stay a length's on a poste in metres: both gestures, their names and their keys", async () => {
+  it("stay a length's on a poste in metres: both gestures, their names and their keys; no zone to fill, Z does nothing", async () => {
     mount(double({ pages: [page()] }).client);
     const set = await screen.findByRole("group", { name: "Mesure à la main" });
     expect(within(set).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent))
       .toEqual(["Tracer une longueur", "Suivre un trait du plan", "Mesures à la main"]);
+    fireEvent.keyDown(document.body, { key: "z" });
+    expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/Remplir/);
     fireEvent.keyDown(document.body, { key: "u" });
     expect(toolbar().getByRole("button", { name: "Suivre un trait du plan" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.keyDown(document.body, { key: "l" });
@@ -540,5 +551,372 @@ describe("the scale of a page, for a poste in m²", () => {
     unmount();
     mount(double({ pages: [page({ scale: format, traces: [trace(1, [at(100, 400), at(300, 400)])] })] }).client);
     expect(await screen.findByTestId("mesures-main-echelle")).toHaveTextContent("Sans échelle : L’échelle du cartouche n’est contrôlée par aucune cote");
+  });
+});
+
+// « Remplir une zone »: a click inside a room the drawing closes. The rooms are drawn by their walls, one segment each,
+// as a CAD export draws them (drawnSurfaceAt finds the zone: drawn-surface.test.ts tests its geometry).
+const walls = (...lines: Array<readonly [number, number, number, number]>): DrawnStrokes => ({
+  pageSize: SIZE, count: lines.length, segments: new Float32Array(lines.flat()), styleOf: new Uint32Array(lines.length),
+  subpathOf: Uint32Array.from(lines.keys()), styles: [{ color: "#000000", width: 0.5, dashed: false, layer: null }],
+});
+/** ROOM's four walls. */
+const closedRoom = () => walls([500, 100, 700, 100], [700, 100, 700, 200], [700, 200, 500, 200], [500, 200, 500, 100]);
+/** ROOM opened by a door of 40 points in its right wall onto a second room of the same size, closed. */
+const openRoom = () => walls([500, 100, 900, 100], [900, 100, 900, 200], [900, 200, 500, 200], [500, 200, 500, 100],
+  [700, 100, 700, 130], [700, 170, 700, 200]);
+const read = (strokes: DrawnStrokes): DrawnStrokesReading => ({ status: "read", strokes });
+const zone = () => screen.queryByTestId("mesures-main-zone");
+const startFill = async () => {
+  fireEvent.click(await toolbar().findByRole("button", { name: "Remplir une zone" }));
+  await waitFor(() => expect(card()).toHaveTextContent(SAY.fillHelp));
+};
+
+describe("filling a zone", () => {
+  it("shows the room round a tap, unsaved, with its area and what to check; saves it as a surface of the drawing only when asked", async () => {
+    const { state, client } = double({ pages: [page()] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    expect(screen.getByTestId("mesures-main-surface")).toHaveAccessibleName("Remplir une zone, page 1");
+    expect(screen.getByTestId("mesures-main-surface")).toHaveAccessibleDescription(/Espace : trouver la zone au pointeur · Entrée : enregistrer la zone affichée/);
+    tap(600, 150);
+    // Drawn over the plan as not saved (dashed), its value and what to check on the card: nothing is sent yet.
+    expect(zone()).toHaveAttribute("points", "500,100 700,100 700,200 500,200");
+    expect(zone()).toHaveAttribute("stroke-dasharray", "7 6");
+    expect(card()).toHaveTextContent("Zone détectée · 6,22 m²");
+    expect(screen.getByTestId("mesures-main-zone-verifier")).toHaveTextContent(
+      "Vérifiez le contour sur le plan : une porte ouverte ou un mur manquant fait déborder la zone dans la pièce voisine.");
+    expect(announced()).toHaveTextContent("Zone détectée · 6,22 m² · Vérifiez le contour sur le plan");
+    expect(state.commands).toEqual([]);
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(state.commands[0]).toMatchObject({ seen_revision: 2,
+      gestures: [{ type: "add", item_id: ITEM, kind: "surface", origin: "drawing", points: ROOM }] });
+    // Read again: the surface is the poste's, the preview gone, the tool still on for the next room.
+    await waitFor(() => expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1));
+    expect(zone()).not.toBeInTheDocument();
+    expect(announced()).toHaveTextContent("Zone enregistrée.");
+    expect(toolbar().getByRole("button", { name: "Remplir une zone" })).toHaveAttribute("aria-pressed", "true");
+    await openPanel();
+    expect(screen.getByTestId("mesures-main-trace")).toHaveTextContent("16,22 m²");
+    expect(screen.getByRole("region", { name: "Total du poste sur ce plan" })).toHaveTextContent("6,22m²1 tracé compté");
+  });
+
+  it("does not save the same zone twice for the poste: it says so, « Enregistrer la zone » and Enter do nothing", async () => {
+    const { state, client } = double({ pages: [page({ traces: [room(1, { origin: "drawing" })] })] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    tap(650, 180);
+    expect(card()).toHaveTextContent("Zone détectée · 6,22 m² · Cette zone est déjà mesurée pour ce poste.");
+    expect(within(card()).getByRole("button", { name: "Enregistrer la zone" })).toBeDisabled();
+    fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Enter" });
+    expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("Cette zone est déjà mesurée pour ce poste.");
+    expect(state.commands).toEqual([]);
+  });
+
+  it("shows a zone leaked through an open door as found, for the member to let go: « Annuler », then Escape, then the tool left", async () => {
+    const { state, client } = double({ pages: [page()] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(openRoom())) });
+    await startFill();
+    // A tap in the first room: the zone runs through the door into the second, and is shown so, twice the room.
+    tap(600, 150);
+    expect(zone()).toHaveAttribute("points", "500,100 900,100 900,200 500,200");
+    expect(card()).toHaveTextContent("Zone détectée · 12,45 m²");
+    expect(screen.getByTestId("mesures-main-zone-verifier")).toHaveTextContent("une porte ouverte");
+    fireEvent.click(within(card()).getByRole("button", { name: "Annuler" }));
+    expect(zone()).not.toBeInTheDocument();
+    expect(card()).toHaveTextContent(SAY.fillHelp);
+    // Found again, let go by Escape, which then leaves the tool; Backspace takes no point back from a zone.
+    tap(600, 150);
+    const surface = screen.getByTestId("mesures-main-surface");
+    fireEvent.keyDown(surface, { key: "Backspace" });
+    expect(zone()).toBeInTheDocument();
+    fireEvent.keyDown(surface, { key: "Escape" });
+    expect(zone()).not.toBeInTheDocument();
+    expect(announced()).toHaveTextContent("Zone annulée.");
+    fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Escape" });
+    expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
+    expect(state.commands).toEqual([]);
+  });
+
+  it("is used from the keyboard: Z turns it on, the arrows move the pointer, Space finds the zone, Enter saves it", async () => {
+    const { state, client } = double({ pages: [page()] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await screen.findByRole("button", { name: "Remplir une zone" });
+    fireEvent.keyDown(document.body, { key: "z" });
+    await waitFor(() => expect(card()).toHaveTextContent(SAY.fillHelp));
+    const surface = screen.getByTestId("mesures-main-surface");
+    // The pointer starts at the middle of the frame, (500, 250): ten steps of 10 points up and ten right, into the room.
+    for (let step = 0; step < 10; step += 1) {
+      fireEvent.keyDown(surface, { key: "ArrowUp", shiftKey: true });
+      fireEvent.keyDown(surface, { key: "ArrowRight", shiftKey: true });
+    }
+    fireEvent.keyDown(surface, { key: " " });
+    expect(card()).toHaveTextContent("Zone détectée · 6,22 m²");
+    fireEvent.keyDown(surface, { key: "Enter" });
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(state.commands[0].gestures[0]).toMatchObject({ kind: "surface", origin: "drawing", points: ROOM });
+  });
+
+  it("answers a tap where the drawing closes no zone by the engine's sentence, and offers to trace the outline by hand", async () => {
+    const { state, client } = double({ pages: [page()] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    // On a wall: which side was meant is not known.
+    tap(500, 150);
+    expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent(DRAWN_SURFACE_REFUSALS.onStroke);
+    // Outside every room.
+    tap(200, 400);
+    const notice = screen.getByTestId("mesures-main-avis");
+    expect(notice).toHaveTextContent("Aucune zone fermée trouvée autour de ce point : cliquez à l’intérieur d’une pièce dont les murs se rejoignent, "
+      + "ou tracez son contour à la main.");
+    expect(announced()).toHaveTextContent(DRAWN_SURFACE_REFUSALS.noZone);
+    expect(zone()).not.toBeInTheDocument();
+    // « Tracer une surface » from the notice: the outline traced point by point, the notice let go.
+    fireEvent.click(within(notice).getByRole("button", { name: "Tracer une surface" }));
+    expect(toolbar().getByRole("button", { name: "Tracer une surface" })).toHaveAttribute("aria-pressed", "true");
+    expect(toolbar().getByRole("button", { name: "Remplir une zone" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
+    expect(card()).toHaveTextContent("Touchez le plan pour poser chaque point du contour");
+    expect(state.commands).toEqual([]);
+  });
+
+  it("takes a tap made while the page's strokes are read once they are, and says so meanwhile", async () => {
+    let release: (() => void) | null = null;
+    const held = frame({ drawnStrokes: () => new Promise((resolve) => { release = () => resolve(read(closedRoom())); }) });
+    mount(double({ pages: [page()] }).client, { target: surfaceTarget, frame: held });
+    fireEvent.click(await toolbar().findByRole("button", { name: "Remplir une zone" }));
+    expect(await within(card()).findByText("Lecture des traits du plan…")).toBeInTheDocument();
+    tap(600, 150);
+    expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent("votre pointage sera pris dès qu’elle se termine");
+    await waitFor(() => expect(release).not.toBeNull());
+    await act(async () => release!());
+    expect(card()).toHaveTextContent("Zone détectée · 6,22 m²");
+    expect(screen.queryByTestId("mesures-main-avis")).not.toBeInTheDocument();
+  });
+
+  it("says on a page without a tracé yet that its area comes with the save, which reads the page's own scale", async () => {
+    const { state, client } = double({ pages: [] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    // The page's scale is read with its first tracé: « Poser l’échelle d’abord » is offered, beside the zone too, whose
+    // area is unknown until then.
+    expect(within(card()).getByRole("button", { name: "Poser l’échelle d’abord" })).toBeInTheDocument();
+    tap(600, 150);
+    expect(card()).toHaveTextContent("Zone détectée · surface lue à l’enregistrement, avec l’échelle de la page");
+    expect(card()).not.toHaveTextContent(/m²|Sans échelle/);
+    expect(within(card()).getByRole("button", { name: "Poser l’échelle d’abord" })).toBeInTheDocument();
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+    expect(state.commands[0]).toMatchObject({ seen_revision: 0, gestures: [{ kind: "surface", origin: "drawing", points: ROOM }] });
+    // The page read again carries no scale of its own here (none was proved): the tracé reads « Sans échelle ».
+    await waitFor(() => expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1));
+  });
+
+  it("sends the very same zone again after a network failure from « Enregistrer la zone »", async () => {
+    const { state, client, apply } = double({ pages: [page()] });
+    state.answer = async () => {
+      throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+    };
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    tap(600, 150);
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    expect(await screen.findByText(SAY.network)).toBeInTheDocument();
+    expect(zone()).toBeInTheDocument();
+    state.answer = apply;
+    await act(async () => fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" })));
+    await waitFor(() => expect(state.commands).toHaveLength(2));
+    expect(state.commands[1]).toEqual(state.commands[0]);
+    await waitFor(() => expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1));
+    expect(zone()).not.toBeInTheDocument();
+  });
+
+  it("sends the very same zone again from « Réessayer » when the first was written but its answer lost: kept once", async () => {
+    const { state, client, apply } = double({ pages: [page()] });
+    state.answer = async (command) => {
+      await apply(command);
+      throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+    };
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    tap(600, 150);
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    expect(await screen.findByText(SAY.network)).toBeInTheDocument();
+    expect(zone()).toBeInTheDocument();
+    state.answer = apply;
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Réessayer" })));
+    await waitFor(() => expect(state.commands).toHaveLength(2));
+    expect(state.commands[1]).toEqual(state.commands[0]);
+    await waitFor(() => expect(screen.getAllByTestId("mesures-main-trace")).toHaveLength(1));
+    expect(state.pages[0]!.traces).toHaveLength(1);
+    expect(zone()).not.toBeInTheDocument();
+  });
+
+  it("lets a zone lost to the network go with its « Réessayer », reads the page again, and sends nothing from another tool", async () => {
+    const { state, client } = double({ pages: [page()] });
+    state.answer = async () => {
+      throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+    };
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    tap(600, 150);
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    expect(await screen.findByText(SAY.network)).toBeInTheDocument();
+    // « Annuler »: the zone and its « Réessayer » go, and the page is read again (it shows the zone had it been written).
+    const reads = state.reads;
+    fireEvent.click(within(card()).getByRole("button", { name: "Annuler" }));
+    expect(zone()).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Réessayer" })).not.toBeInTheDocument();
+    await waitFor(() => expect(state.reads).toBe(reads + 1));
+    // Found and lost again, then another tool: its « Réessayer » goes too; the stroke started there is a new one.
+    tap(600, 150);
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    expect(await screen.findByText(SAY.network)).toBeInTheDocument();
+    fireEvent.click(toolbar().getByRole("button", { name: "Tracer une surface" }));
+    expect(screen.queryByRole("button", { name: "Réessayer" })).not.toBeInTheDocument();
+    await waitFor(() => expect(state.reads).toBe(reads + 2));
+    expect(state.commands).toHaveLength(2);
+    expect(state.commands[1]!.intent_key).not.toBe(state.commands[0]!.intent_key);
+  });
+
+  it("does not take a length of the same points for the zone saved when its command comes back stale", async () => {
+    // A length the poste kept from when it was in metres, along the room's walls: out of the total, and no zone.
+    const { state, client, apply } = double({ pages: [page({ traces: [trace(1, ROOM)] })] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    tap(600, 150);
+    expect(card()).not.toHaveTextContent(SAY.fillTaken);
+    state.answer = async () => ({ outcome: "stale", revision: 3 });
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    expect(await screen.findByText(SAY.stale)).toBeInTheDocument();
+    await waitFor(() => expect(state.reads).toBeGreaterThan(1));
+    // Read again: the zone is still shown, to be saved, and nothing says it already was.
+    expect(zone()).toBeInTheDocument();
+    expect(announced()).not.toHaveTextContent(SAY.alreadySaved);
+    state.answer = apply;
+    fireEvent.click(within(card()).getByRole("button", { name: "Enregistrer la zone" }));
+    await waitFor(() => expect(state.pages[0]!.traces.map((saved) => saved.kind)).toEqual(["length", "surface"]));
+  });
+
+  it("saves from the keyboard only a zone already shown: Enter finds none, and a key held saves nothing it found", async () => {
+    const { state, client } = double({ pages: [page()] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    await startFill();
+    const surface = screen.getByTestId("mesures-main-surface");
+    for (let step = 0; step < 10; step += 1) {
+      fireEvent.keyDown(surface, { key: "ArrowUp", shiftKey: true });
+      fireEvent.keyDown(surface, { key: "ArrowRight", shiftKey: true });
+    }
+    // Enter with no zone shown looks for none; held, its repeats do not either.
+    fireEvent.keyDown(surface, { key: "Enter" });
+    fireEvent.keyDown(surface, { key: "Enter", repeat: true });
+    expect(zone()).not.toBeInTheDocument();
+    // Space finds it; a repeat of Enter held from before is no press that saves it.
+    fireEvent.keyDown(surface, { key: " " });
+    expect(zone()).toBeInTheDocument();
+    fireEvent.keyDown(surface, { key: "Enter", repeat: true });
+    expect(state.commands).toEqual([]);
+    fireEvent.keyDown(surface, { key: "Enter" });
+    await waitFor(() => expect(state.commands).toHaveLength(1));
+  });
+
+  it("comes back on once the scale asked first is posed, by « Réessayer » too; another tool asked meanwhile is the one that does", async () => {
+    const { state, client, apply } = double({ pages: [page({ scale: null })] });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    fireEvent.click(await toolbar().findByRole("button", { name: "Remplir une zone" }));
+    expect(card()).toHaveTextContent("Cette page n’a pas d’échelle utilisable : posez-la d’abord sur une cote connue.");
+    expect(within(card()).getByRole("button", { name: "Remplir sans échelle" })).toBeInTheDocument();
+    // The scale meets a network failure: « Réessayer » writes it, and « Remplir une zone » goes on.
+    state.answer = async () => {
+      throw new TakeoffApiError("Impossible d’enregistrer les tracés du plan.", 0, null, null);
+    };
+    corners([[100, 400], [300, 400]]);
+    fireEvent.change(await screen.findByLabelText("Longueur réelle de la cote"), { target: { value: "3,53" } });
+    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
+    expect(await screen.findByText(SAY.network)).toBeInTheDocument();
+    state.answer = apply;
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Réessayer" })));
+    await waitFor(() => expect(toolbar().getByRole("button", { name: "Remplir une zone" })).toHaveAttribute("aria-pressed", "true"));
+    expect(card()).toHaveTextContent(SAY.fillHelp);
+  });
+
+  it("does not come back on when another tool was asked while the scale was saved: that one goes on", async () => {
+    const { state, client, apply } = double({ pages: [page({ scale: null })] });
+    let release: (() => void) | null = null;
+    state.answer = (command) => new Promise((resolve) => {
+      release = () => resolve(apply(command));
+    });
+    mount(client, { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    fireEvent.click(await toolbar().findByRole("button", { name: "Remplir une zone" }));
+    corners([[100, 400], [300, 400]]);
+    fireEvent.change(await screen.findByLabelText("Longueur réelle de la cote"), { target: { value: "3,53" } });
+    fireEvent.click(screen.getByRole("button", { name: "Poser l’échelle" }));
+    await waitFor(() => expect(release).not.toBeNull());
+    fireEvent.click(toolbar().getByRole("button", { name: "Tracer une surface" }));
+    await act(async () => release!());
+    await waitFor(() => expect(card()).toHaveTextContent("Touchez le plan pour poser chaque point du contour"));
+    expect(toolbar().getByRole("button", { name: "Tracer une surface" })).toHaveAttribute("aria-pressed", "true");
+    expect(toolbar().getByRole("button", { name: "Remplir une zone" })).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
+describe("« Remplir une zone » where it cannot serve", () => {
+  it.each([
+    ["too dense", { status: "too_dense", refusal: "Ce plan est trop chargé pour suivre ses traits d’un clic : tracez par-dessus.", limit: 10 },
+      "Ce plan est trop chargé pour lire ses traits : tracez la surface à la main."],
+    ["without a stroke", read(walls()), "Cette page n’a aucun trait dessiné : tracez la surface à la main."],
+  ] as const)("is dimmed with its reason on a page %s, goes off saying it once the page is read, and offers the outline by hand",
+    async (_, reading, reason) => {
+    const { state, client } = double({ pages: [page()] });
+    mount(client, { target: surfaceTarget, frame: frame({}, reading as DrawnStrokesReading),
+      children: <section aria-label="Poste"><PosteWayIn unit="m²" /></section> });
+    // Not known before the page is read: the tool is offered, and turning it on reads the page; refused, it goes off, why
+    // said on the card and to assistive tech.
+    fireEvent.click(await toolbar().findByRole("button", { name: "Remplir une zone" }));
+    await waitFor(() => expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent(reason));
+    expect(screen.getByTestId("mesures-main-avis")).not.toHaveTextContent(/suivre|par-dessus/);
+    expect(announced()).toHaveTextContent(reason);
+    expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByTestId("mesures-main-avis")).getByRole("button", { name: "Tracer une surface" }));
+    expect(toolbar().getByRole("button", { name: "Tracer une surface" })).toHaveAttribute("aria-pressed", "true");
+    // Known now: dimmed, still focusable, its reason in its name (and tooltip); pressed or keyed, it says why and stays off.
+    // (The tooltip names it once its observer has read the new words.)
+    const fill = await waitFor(() => toolbar().getByRole("button", { name: `Remplir une zone · ${reason}` }));
+    expect(fill).toHaveAttribute("aria-disabled", "true");
+    fireEvent.keyDown(screen.getByTestId("mesures-main-surface"), { key: "Escape" });
+    fireEvent.keyDown(document.body, { key: "z" });
+    expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
+    expect(screen.getByTestId("mesures-main-avis")).toHaveTextContent(reason);
+    expect(within(screen.getByTestId("mesures-main-avis")).getByRole("button", { name: "Tracer une surface" })).toBeInTheDocument();
+    // The poste's way in has it dimmed too, its line of how giving the reason.
+    const way = within(screen.getByRole("region", { name: "Poste" })).getByRole("region", { name: "Obtenir la quantité" });
+    const wayFill = within(way).getByRole("button", { name: "Remplir une zone" });
+    expect(wayFill).toHaveAttribute("aria-disabled", "true");
+    expect(wayFill).toHaveAccessibleDescription(`Touchez le plan point par point autour de la surface. ${reason}`);
+    fireEvent.click(wayFill);
+    expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
+    // The measures' panel lists it dimmed, its sentence the reason.
+    await openPanel();
+    const start = screen.getByRole("region", { name: "Mesurer à la main" });
+    const offered = within(start).getByRole("button", { name: "Remplir une zone" });
+    expect(offered).toHaveAttribute("aria-disabled", "true");
+    expect(offered).toHaveAccessibleDescription(reason);
+    expect(within(start).getByRole("button", { name: "Tracer une surface" })).not.toHaveAttribute("aria-disabled");
+    expect(state.commands).toEqual([]);
+  });
+
+  it("is not offered to a member who may only read, nor on a poste in metres", async () => {
+    const { unmount } = mount(double({ pages: [page({ traces: [room(1)] })], edit: { allowed: false, reason: "forbidden" } }).client,
+      { target: surfaceTarget, frame: frame({}, read(closedRoom())) });
+    expect(await screen.findByTestId("mesures-main-cible")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Remplir une zone/ })).not.toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "z" });
+    expect(screen.queryByTestId("mesures-main-surface")).not.toBeInTheDocument();
+    unmount();
+    mount(double({ pages: [page()] }).client, { frame: frame({}, read(closedRoom())) });
+    await screen.findByRole("button", { name: "Tracer une longueur" });
+    await openPanel();
+    expect(screen.queryByRole("button", { name: /Remplir une zone/ })).not.toBeInTheDocument();
   });
 });

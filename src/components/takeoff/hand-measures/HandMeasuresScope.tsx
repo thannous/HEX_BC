@@ -17,6 +17,7 @@ import {
 } from "@/lib/takeoff/plan-traces/api-contracts";
 import { createPlanTracesClient, type PlanTracesClient } from "@/lib/takeoff/plan-traces/client";
 import { PLAN_TRACE_LIMITS, type PlanTracePoint } from "@/lib/takeoff/plan-traces/contracts";
+import { drawnSurfaceAt } from "@/lib/takeoff/plan-traces/drawn-surface";
 import { distanceToPlanTrace, fromPagePoint, halfwayAlong, planTraceShapeProblem, screenToleranceInPoints, surfaceCentre,
   toPagePoint } from "@/lib/takeoff/plan-traces/geometry";
 import {
@@ -28,6 +29,7 @@ import {
   HAND_MEASURE_UNIT,
   HAND_MEASURE_WORDS,
   HAND_SCALE_TYPED_REFUSALS,
+  handFillRefusal,
   handMeasureCommandPage,
   handMeasureOf,
   handMeasureSummary,
@@ -37,6 +39,7 @@ import {
   handTraceTap,
   pageScaleFrozen,
   roundPlanTraceCommand,
+  sameSurfaceOutline,
   coveredByPlanPaths,
   SAME_PATH_TOLERANCE_PT,
   samePlanPath,
@@ -54,6 +57,7 @@ import {
   type HandMeasuresRetain,
   type HandMeasuresTarget,
   type HandNotice,
+  type HandStrokes,
   type HandTraceShown,
   type HandTool,
 } from "./handMeasuresContext";
@@ -70,7 +74,8 @@ export type { HandMeasurePrefill, HandMeasuresRetain, HandMeasuresTarget } from 
  *
  * - The poste's measure (lengths, or surfaces for a poste in m²) is read once from its unit (handMeasureOf): the kind of
  *   the tracé laid, the gestures offered, the total read and the words said follow it. Each gesture has its own branch
- *   of the pointing (`act`) and its own state: a stroke's points here, a run's selection in useHandFollow.
+ *   of the pointing (`act`) and its own state: a stroke's points here, a run's selection in useHandFollow, a zone found
+ *   round a tap here (« Remplir une zone »: shown on the plan, saved only by « Enregistrer la zone »).
  * - The tracés of the copy are read once per poste and copy, and read again after each command applied.
  * - A stroke is kept until its command is applied. « stale »: the page is read again, the stroke kept, the member told.
  *   A refusal: its sentence, the stroke kept. A network failure: the stroke kept and « Réessayer » (or « Terminer »)
@@ -89,6 +94,13 @@ const newKey = () => crypto.randomUUID();
 /** A notice said of the stroke as it stood (too short, an outline that crosses itself) goes once the stroke changes. */
 const strokeChanged = (notice: HandNotice | null) => (notice?.stroke ? null : notice);
 
+/**
+ * What a tap says on a page whose strokes were not read: their own sentence for « Suivre un trait »; for « Remplir une
+ * zone », the surface's (handFillRefusal, or that the reading failed), with « Tracer une surface » offered.
+ */
+const strokesRefused = (tool: HandTool, strokes: Extract<HandStrokes, { status: "refused" }>): HandNotice => (tool === "fill"
+  ? { text: handFillRefusal(strokes) ?? SAY.fillStrokesFailed, tone: "warning", manual: true } : { text: strokes.sentence, tone: "warning" });
+
 /** Two point lists the database would store alike: the same coordinates, rounded as every command rounds them. */
 const samePoints = (left: readonly PlanTracePoint[], right: readonly PlanTracePoint[]) => left.length === right.length
   && left.every((point, index) => Math.abs(point.x - right[index]!.x) < 1e-9 && Math.abs(point.y - right[index]!.y) < 1e-9);
@@ -106,7 +118,7 @@ type Take = { page: number; adds: Array<{ id: string; points: PlanTracePoint[] }
  * What a command does once applied, and what it keeps when it is not. A batch of a take: its ids, its take, and how many
  * of the take's runs are written once it is (`through`), for a retried batch to end the take as a first send would.
  */
-type After = { kind: "trace" } | { kind: "take"; ids: string[]; take: Take; through: number }
+type After = { kind: "trace" } | { kind: "fill" } | { kind: "take"; ids: string[]; take: Take; through: number }
   | { kind: "remove"; restore: HandNotice["restore"] | null; said: string } | { kind: "restore" } | { kind: "scale" };
 
 export function HandMeasuresScope({ projectId, target, page, showPage, retain = null, client: given, onRefused, children }: {
@@ -134,6 +146,8 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   /** The page (of this poste and copy) where the member declined posing the scale first. */
   const [declined, setDeclined] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ page: number; points: PlanTracePoint[] }>({ page, points: [] });
+  /** « Remplir une zone »: the zone found round the last tap, on its page, not saved yet. */
+  const [fill, setFill] = useState<{ page: number; points: PlanTracePoint[] } | null>(null);
   const [hovered, setHovered] = useState<PlanTracePoint | null>(null);
   /** What hovers: its reach on a point already laid is its own (a pen's is wider than a mouse's). */
   const [hoveredBy, setHoveredBy] = useState<HandMeasurePointer>("mouse");
@@ -151,8 +165,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
    */
   const [reading, setReading] = useState(0);
   const [failed, setFailed] = useState<Failed | null>(null);
-  /** A tap of « Suivre un trait » made while the page's strokes are read: taken once they are, or answered by their refusal. */
-  const [waiting, setWaiting] = useState<{ page: number; point: PlanTracePoint; kind: HandMeasurePointer } | null>(null);
+  /**
+   * A tap of « Suivre un trait » or « Remplir une zone » made while the page's strokes are read: taken once they are, or
+   * answered by their refusal; dropped with its tool.
+   */
+  const [waiting, setWaiting] = useState<{ page: number; point: PlanTracePoint; kind: HandMeasurePointer; tool: HandTool } | null>(null);
   /** Runs just added, drawn until the view read again carries them. */
   const [justSaved, setJustSaved] = useState<Saved[]>([]);
   const panel = useWorkspacePanelState(false);
@@ -180,6 +197,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setToolState(null);
     setScaleFirst(null);
     setDraft({ page, points: [] });
+    setFill(null);
     setScaleDraft({ page, from: null, to: null });
     setSelectedId(null);
     setRemoving(null);
@@ -196,6 +214,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   if (shownPage !== page) {
     setShownPage(page);
     setDraft({ page, points: [] });
+    setFill(null);
     setScaleDraft({ page, from: null, to: null });
     setNotice(null);
     setFailed(null);
@@ -253,6 +272,21 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     void read();
   }, [read, attempt]);
 
+  /**
+   * The command lost to the network let go with what it was for (another point laid, the stroke or the zone cancelled,
+   * another tool): its « Réessayer » goes with it (a take's « Annuler » for what it wrote stays), and the page is read
+   * again, which shows the tracé if it was written after all.
+   */
+  const failedRef = useRef(failed);
+  failedRef.current = failed;
+  const abandonFailed = useCallback(() => {
+    if (!failedRef.current) return;
+    failedRef.current = null;
+    setFailed(null);
+    setNotice((current) => (!current?.retry ? current : current.undo?.length ? { ...current, retry: false } : null));
+    void read();
+  }, [read]);
+
   const itemId = target?.itemId ?? "";
   // The poste's measure, read here and nowhere else on the screen; a unit the hand measures do not serve mounts nothing
   // (see the return).
@@ -267,6 +301,7 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setToolState(null);
     setScaleFirst(null);
     setDraft({ page, points: [] });
+    setFill(null);
     if (!scaleDraft.to) setScaleDraft({ page, from: null, to: null });
     setHovered(null);
     setPointer(null);
@@ -334,9 +369,11 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   }, [size, traces]);
 
   // The printed strokes, read once per page, when a tool first needs them.
-  const needsStrokes = tool === "follow" || ((tool === "trace" || tool === "scale") && snap);
+  const needsStrokes = tool === "follow" || tool === "fill" || ((tool === "trace" || tool === "scale") && snap);
   const { strokes: pageStrokes, retry: retryStrokes } = useHandStrokes(shownFrame?.drawnStrokes ?? null, needsStrokes);
   const index = pageStrokes.status === "read" ? pageStrokes.index : null;
+  // « Remplir une zone » finds the zone in the page's strokes: not offered where they are known not to be read.
+  const fillRefusal = gestures.includes("fill") ? handFillRefusal(pageStrokes) : null;
   const followTool = useHandFollow({ index, size, active: tool === "follow" });
 
   // The tools and the marks' pointing exclude each other.
@@ -350,22 +387,32 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     setHovered(null);
     setPointer(null);
     if (next !== "trace") setDraft({ page, points: [] });
+    if (next !== "fill") setFill(null);
+    // The stroke or the zone left with its tool: its command lost to the network is not sent again from another one.
+    const lost = failedRef.current?.after.kind;
+    if ((lost === "trace" && next !== "trace") || (lost === "fill" && next !== "fill")) abandonFailed();
     if (next !== null) setScaleDraft({ page, from: null, to: null });
     // A tool started: what the last command said goes, unless it still offers to act on it (« Annuler », « Rétablir »,
     // « Réessayer »), as a notice of the stroke goes once the stroke changes.
     if (next !== null) setNotice((current) => (current?.undo?.length || current?.restore || current?.retry ? current : null));
     if (next !== null && marks && marks.mode.kind !== "idle") marks.cancelMode();
-  }, [marks, page]);
+  }, [abandonFailed, marks, page]);
   /** A tool asked: on a page whose own scale is known to be unusable, the scale is posed first, unless declined there. */
   const setTool = useCallback((next: HandTool | null) => {
     // A gesture the poste's measure does not have (a printed run is no surface) is not turned on, wherever it is asked from.
     if (next !== null && next !== "scale" && !gestures.includes(next)) return;
-    const needsScale = (next === "trace" || next === "follow") && scaleOffer?.kind === "none" && scaleOffer.canPose && !scaleFrozen
-      && declined !== `${identity}|${page}` && canEdit;
+    // Nor « Remplir une zone » on a page whose strokes cannot be read: why is said, and the outline traced by hand offered.
+    if (next === "fill" && fillRefusal) {
+      setNotice({ text: fillRefusal, tone: "warning", manual: true });
+      setAnnouncement(fillRefusal);
+      return;
+    }
+    const needsScale = (next === "trace" || next === "follow" || next === "fill") && scaleOffer?.kind === "none" && scaleOffer.canPose
+      && !scaleFrozen && declined !== `${identity}|${page}` && canEdit;
     setScaleFirst(needsScale ? next : null);
     applyTool(needsScale ? "scale" : next);
     if (needsScale) setAnnouncement(SAY.scaleFirst);
-  }, [applyTool, canEdit, declined, gestures, identity, page, scaleFrozen, scaleOffer]);
+  }, [applyTool, canEdit, declined, fillRefusal, gestures, identity, page, scaleFrozen, scaleOffer]);
   const declineScale = useCallback(() => {
     const next = scaleFirst;
     setDeclined(`${identity}|${page}`);
@@ -424,12 +471,15 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         lastRefusal.current = SAY.stale;
         if (here()) setNotice({ text: SAY.stale, tone: "warning" });
         const next = await read();
-        // A stroke an earlier command already wrote (its answer lost, then laid again): the page read again carries it.
+        // A stroke or a zone an earlier command already wrote (its answer lost, then sent again): the page read again
+        // carries it.
+        // Of its kind: a length the poste kept from when it was in metres is no surface saved, whatever its points.
         const added = command.gestures[0];
         const live = next?.pages.find((entry) => entry.page === command.page.page)?.traces ?? [];
-        if (after.kind === "trace" && added?.type === "add" && live.some((trace) => trace.itemId === added.item_id
-          && (trace.id === added.id || samePoints(trace.points, added.points)))) {
-          setDraft((current) => (current.page === command.page.page ? { ...current, points: [] } : current));
+        if ((after.kind === "trace" || after.kind === "fill") && added?.type === "add" && live.some((trace) => trace.itemId === added.item_id
+          && (trace.id === added.id || (trace.kind === added.kind && samePoints(trace.points, added.points))))) {
+          if (after.kind === "trace") setDraft((current) => (current.page === command.page.page ? { ...current, points: [] } : current));
+          else setFill((current) => (current?.page === command.page.page ? null : current));
           if (here()) setNotice({ text: SAY.alreadySaved, tone: "neutral" });
           setAnnouncement(SAY.alreadySaved);
         }
@@ -443,6 +493,10 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       if (after.kind === "trace") {
         setDraft((current) => (current.page === command.page.page ? { ...current, points: [] } : current));
         setAnnouncement(uiText("Tracé enregistré."));
+      } else if (after.kind === "fill") {
+        // The zone saved leaves the preview: the tracé drawn in its place is the poste's.
+        setFill((current) => (current?.page === command.page.page ? null : current));
+        setAnnouncement(SAY.fillSaved);
       } else if (after.kind === "remove") {
         // Undone by « Rétablir », which lays the same line again for the poste.
         await read();
@@ -588,6 +642,30 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     send([{ type: "add", id: newKey(), item_id: target.itemId, kind: measure, origin: "hand", points: [...points] }], { kind: "trace" });
   }, [busy, draft, failed, measure, page, run, send, target]);
 
+  /** The zone shown on this page, if any; and whether the poste already has that very zone here (never saved twice). */
+  const fillHere = fill && fill.page === page ? fill : null;
+  const fillTaken = useMemo(() => Boolean(fillHere && size && traces.some((trace) => trace.shape.kind === "surface"
+    && sameSurfaceOutline(fillHere.points, trace.shape.points, size))), [fillHere, size, traces]);
+
+  /**
+   * « Enregistrer la zone »: the zone shown, saved as a surface taken from the drawing; its command sent again as it was
+   * when its answer was lost (its intention key), as « Terminer » does for a stroke.
+   */
+  const confirmFill = useCallback(() => {
+    if (!target || busy || !fillHere) return;
+    if (failed?.after.kind === "fill" && failed.command.page.page === page) {
+      void run(failed.command, failed.after);
+      return;
+    }
+    if (fillTaken) {
+      setNotice({ text: SAY.fillTaken, tone: "warning" });
+      setAnnouncement(SAY.fillTaken);
+      return;
+    }
+    setFailed(null);
+    send([{ type: "add", id: newKey(), item_id: target.itemId, kind: "surface", origin: "drawing", points: [...fillHere.points] }], { kind: "fill" });
+  }, [busy, failed, fillHere, fillTaken, page, run, send, target]);
+
   /** How far apart two points of the page are on the screen, in CSS pixels. */
   const pixelsBetween = useCallback((a: PlanTracePoint, b: PlanTracePoint) => (size && shownFrame
     ? Math.hypot((a.x - b.x) * size.width, (a.y - b.y) * size.height) * shownFrame.scale : Infinity), [shownFrame, size]);
@@ -605,15 +683,33 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       setAnnouncement(SAY.busy);
       return;
     }
-    if (tool === "follow") {
+    if (tool === "follow" || tool === "fill") {
       if (pageStrokes.status === "reading" || pageStrokes.status === "idle") {
-        setWaiting({ page, point, kind });
+        setWaiting({ page, point, kind, tool });
         setNotice({ text: SAY.tapWaits, tone: "neutral" });
         setAnnouncement(SAY.tapWaits);
         return;
       }
       if (pageStrokes.status === "refused") {
-        setNotice({ text: pageStrokes.sentence, tone: "warning" });
+        setNotice(strokesRefused(tool, pageStrokes));
+        return;
+      }
+      if (tool === "fill") {
+        // The zone the drawing closes round the tap, on the page as shown (strokes read at another size are refused).
+        // Shown, never saved here: what a leak through an open door took is seen on the plan before « Enregistrer la zone ».
+        const found = drawnSurfaceAt(point, shownFrame.size, pageStrokes.index.strokes);
+        abandonFailed();
+        if (!found.ok) {
+          setFill(null);
+          setNotice({ text: found.reason, tone: "warning", manual: true });
+          setAnnouncement(found.reason);
+          return;
+        }
+        setNotice(null);
+        setFill({ page, points: found.shape.points });
+        const value = valueOf(found.shape.points, "surface");
+        setAnnouncement([SAY.fillFound, value ? "refused" in value ? uiText("Sans échelle") : formatPlanTraceValue(value) : SAY.fillValueLater,
+          SAY.fillCheck].join(" · "));
         return;
       }
       const pageSize = pageStrokes.index.strokes.pageSize;
@@ -660,26 +756,35 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       setAnnouncement(HAND_MEASURE_WORDS[measure].tooFewPoints);
     }
     if (does !== "lay") return;
-    setFailed(null);
+    abandonFailed();
     setNotice(strokeChanged);
     setDraft((current) => ({ page, points: [...(current.page === page ? current.points : []), at] }));
     setAnnouncement(uiText("Point posé."));
-  }, [uiText, busy, canEdit, draft, finish, followTool, measure, page, pageStrokes, panel, pixelsBetween, pointer, scaleDraft, shownFrame, size,
-    snapped, take, tool]);
+  }, [uiText, abandonFailed, busy, canEdit, draft, finish, followTool, measure, page, pageStrokes, panel, pixelsBetween, pointer, scaleDraft,
+    shownFrame, size, snapped, take, tool, valueOf]);
 
   // The tap made while the strokes were read, once they are: taken, or answered by their refusal; dropped with its tool.
   useEffect(() => {
     if (!waiting) return;
-    if (waiting.page !== page || tool !== "follow") setWaiting(null);
+    if (waiting.page !== page || tool !== waiting.tool) setWaiting(null);
     else if (pageStrokes.status === "read") {
       setWaiting(null);
       setNotice(null);
       act(waiting.point, waiting.kind);
     } else if (pageStrokes.status === "refused") {
       setWaiting(null);
-      setNotice({ text: pageStrokes.sentence, tone: "warning" });
+      setNotice(strokesRefused(waiting.tool, pageStrokes));
     }
   }, [act, page, pageStrokes, tool, waiting]);
+
+  // The page's strokes found unreadable while « Remplir une zone » is on (or comes back on after the scale): it goes off,
+  // as it would not have come on, and why is said with « Tracer une surface » offered.
+  useEffect(() => {
+    if (tool !== "fill" || !fillRefusal) return;
+    applyTool(null);
+    setNotice({ text: fillRefusal, tone: "warning", manual: true });
+    setAnnouncement(fillRefusal);
+  }, [applyTool, fillRefusal, tool]);
 
   /** A change asked while a command is saved is not made: said, never dropped (the stroke being saved stays as sent). */
   const sayBusy = useCallback(() => {
@@ -696,11 +801,13 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       setScaleDraft({ page, from: null, to: null });
       return;
     }
-    setFailed(null);
+    // A zone found is no stroke: no point to take back (Escape or « Annuler » lets it go).
+    if (tool === "fill") return;
+    abandonFailed();
     setNotice(strokeChanged);
     setDraft((current) => ({ page, points: current.page === page ? current.points.slice(0, -1) : [] }));
     setAnnouncement(uiText("Dernier point annulé."));
-  }, [uiText, busy, page, sayBusy, tool]);
+  }, [uiText, abandonFailed, busy, page, sayBusy, tool]);
 
   const cancelStroke = useCallback(() => {
     if (busy) {
@@ -708,22 +815,23 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
       return;
     }
     setDraft({ page, points: [] });
+    setFill(null);
     setScaleDraft({ page, from: null, to: null });
-    setFailed(null);
+    abandonFailed();
     setNotice(strokeChanged);
     followTool.clear();
-    setAnnouncement(uiText("Tracé annulé."));
-  }, [uiText, busy, followTool, page, sayBusy]);
+    setAnnouncement(uiText(toolRef.current === "fill" ? "Zone annulée." : "Tracé annulé."));
+  }, [uiText, abandonFailed, busy, followTool, page, sayBusy]);
 
   const escape = useCallback(() => {
     if ((tool === "trace" && draft.page === page && draft.points.length) || (tool === "scale" && scaleDraft.from)
-      || (tool === "follow" && followTool.selection)) {
+      || (tool === "follow" && followTool.selection) || (tool === "fill" && fill?.page === page)) {
       cancelStroke();
       return;
     }
     setScaleFirst(null);
     applyTool(null);
-  }, [applyTool, cancelStroke, draft, followTool.selection, page, scaleDraft.from, tool]);
+  }, [applyTool, cancelStroke, draft, fill, followTool.selection, page, scaleDraft.from, tool]);
 
   const remove = useCallback((id: string) => {
     if (!canEdit) return;
@@ -759,6 +867,21 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     })();
   }, [uiText, busy, commandOf, notice, run, send, target]);
 
+  /**
+   * The tool asked before the scale (scaleFirst), turned on once the scale is written, by a dimension, the title block's
+   * ratio or « Réessayer »: the request standing then, only if the member is still on the poste, copy and page it was
+   * posed for. The tool left meanwhile lets it go; another tool asked meanwhile is the one that goes on. Whether one did.
+   */
+  const scaleFirstRef = useRef(scaleFirst);
+  scaleFirstRef.current = scaleFirst;
+  const resumeAfterScale = useCallback((asked: { identity: string | null; page: number }) => {
+    const pending = scaleFirstRef.current;
+    if (!pending || !stillAsked(asked)) return false;
+    setScaleFirst(null);
+    applyTool(pending);
+    return true;
+  }, [applyTool, stillAsked]);
+
   const setScale = useCallback(async (length: number, unit: "m" | "cm" | "mm") => {
     const { from, to } = scaleDraft;
     // Both ends on the page shown, the scale written for it: never another page's points.
@@ -770,17 +893,12 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     if ("sentence" in posed) return posed.sentence;
     const command = busy ? null : commandOf([{ type: "set_scale", from, to, length, unit }]);
     if (!command) return busy ? SAY.busy : SAY.noPage;
-    const pending = scaleFirst;
     const asked = { identity, page };
     void run(command, { kind: "scale" }).then((applied) => {
-      // The tool asked before the scale goes on, on the page now measurable: only if the member is still on it.
-      if (applied && pending && stillAsked(asked)) {
-        setScaleFirst(null);
-        applyTool(pending);
-      }
+      if (applied) resumeAfterScale(asked);
     });
     return null;
-  }, [applyTool, busy, commandOf, identity, page, run, scaleDraft, scaleFirst, scaleFrozen, size, stillAsked]);
+  }, [busy, commandOf, identity, page, resumeAfterScale, run, scaleDraft, scaleFrozen, size]);
 
   const clearScale = useCallback(() => {
     if (canEdit && !scaleFrozen) send([{ type: "clear_scale" }], { kind: "scale" });
@@ -800,31 +918,30 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     }
     const command = commandOf([{ type: "set_scale", ...cartouche.hand }]);
     if (!command) return;
-    const pending = scaleFirst;
     const asked = { identity, page };
     const said = uiFill(uiText("Échelle {ratio} du cartouche posée : les tracés de cette page ont leur valeur."), { ratio: cartouche.ratio });
     void run(command, { kind: "scale" }).then((applied) => {
       if (!applied || !stillAsked(asked)) return;
-      if (pending) {
-        setScaleFirst(null);
-        applyTool(pending);
-      } else if (toolRef.current === "scale") applyTool(null);
+      if (!resumeAfterScale(asked) && toolRef.current === "scale") applyTool(null);
       setNotice({ text: said, tone: "success" });
       setAnnouncement(said);
     });
-  }, [applyTool, busy, cartouche, commandOf, identity, page, run, sayBusy, scaleFirst, stillAsked, uiText]);
+  }, [applyTool, busy, cartouche, commandOf, identity, page, resumeAfterScale, run, sayBusy, stillAsked, uiText]);
 
   const retry = useCallback(() => {
     if (!failed || busy) return;
     const { command, after } = failed;
+    const asked = { identity, page: command.page.page };
     void run(command, after).then((applied) => {
       // A batch of a take, retried and written: the take ends as if it had been sent at once up to there (the batches
       // after it were never sent: they stay selected, not measured). Failing again, it is held as before.
       if (applied && after.kind === "take") {
         void endTake(after.take, after.through, after.take.adds.slice(0, after.through).map(({ points }) => points), null);
       }
+      // A scale posed first, sent again and written: the tool asked before it goes on, as at once.
+      if (applied && after.kind === "scale" && command.gestures[0]?.type === "set_scale") resumeAfterScale(asked);
     });
-  }, [busy, endTake, failed, run]);
+  }, [busy, endTake, failed, identity, resumeAfterScale, run]);
 
   const select = useCallback((id: string | null) => {
     setSelectedId(id);
@@ -894,6 +1011,14 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
         if (refusal) setNotice({ text: refusal, tone: "warning" });
       }),
       back: followTool.back, clear: followTool.clear,
+    },
+    fill: {
+      shown: fillHere ? { points: fillHere.points } : null, value: fillHere ? valueOf(fillHere.points, "surface") : null, taken: fillTaken,
+      refusal: fillRefusal, confirm: confirmFill,
+      clear: () => {
+        setFill(null);
+        if (failed?.after.kind === "fill") abandonFailed();
+      },
     },
     scaleFirst, declineScale,
     ...summary, showPage, selectedId, select, remove, askRemove: setRemoving, undoNotice, notice,

@@ -103,12 +103,13 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
       shortcuts: [
         { keys: ["L"], label: "Tracer une longueur, ou une surface sur un poste en m²" },
         { keys: ["U"], label: "Suivre un trait du plan (poste en longueur)" },
-        { keys: ["Espace"], label: "Poser un point au pointeur, ou sélectionner le trait" },
+        { keys: ["Z"], label: "Remplir une zone d’un clic (poste en m²)" },
+        { keys: ["Espace"], label: "Poser un point au pointeur, sélectionner le trait ou trouver la zone" },
         { keys: ["←", "↑", "→", "↓"], label: "Déplacer le pointeur sur le plan (Maj : 10 points)" },
-        { keys: ["Entrée"], label: "Terminer le tracé ou fermer la surface, ou prendre la sélection" },
+        { keys: ["Entrée"], label: "Terminer le tracé ou fermer la surface, prendre la sélection ou enregistrer la zone" },
         { keys: [mod, "Z"], label: "Annuler le dernier point" },
         { keys: ["Tab"], label: "Trait suivant sous le point" },
-        { keys: ["Échap"], label: "Annuler le tracé, puis quitter l’outil" },
+        { keys: ["Échap"], label: "Annuler le tracé ou la zone, puis quitter l’outil" },
       ],
     }, {
       id: "takeoff",
