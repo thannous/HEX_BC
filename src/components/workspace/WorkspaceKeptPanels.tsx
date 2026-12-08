@@ -58,6 +58,15 @@ type Saved = { scrolls: Array<{ element: Element; top: number; left: number }>; 
 
 type MovableParent = Element & { moveBefore?: (node: Node, child: Node | null) => void };
 
+// While the frame gives a moved panel back the focus a plain move took from it: what that focus fires is no use of the
+// panel (WorkspacePanel), so the sheet used last is the same with Element.moveBefore and without it.
+let givingFocusBack = false;
+
+/** Whether the focus that arrives now is the one a kept panel's move gave back (see WorkspacePanel's uses). */
+export function workspaceGivesFocusBack(): boolean {
+  return givingFocusBack;
+}
+
 /** Where `element` and what it holds are scrolled to, and whether it holds the focus: what a plain move loses. */
 function save(element: Element, saved: Saved) {
   for (const scrolled of [element, ...element.querySelectorAll("*")]) {
@@ -76,9 +85,15 @@ function restore(saved: Saved) {
     element.scrollLeft = left;
   }
   const focus = saved.focus;
-  if (focus?.isConnected && focus.ownerDocument.activeElement !== focus) focus.focus({ preventScroll: true });
   saved.scrolls = [];
   saved.focus = null;
+  if (!focus?.isConnected || focus.ownerDocument.activeElement === focus) return;
+  givingFocusBack = true;
+  try {
+    focus.focus({ preventScroll: true });
+  } finally {
+    givingFocusBack = false;
+  }
 }
 
 /**
@@ -108,28 +123,30 @@ type PlacerProps = {
   /** Whether each side slot is rendered after this commit; and the frame's root, where a box waits while its slot goes. */
   startShown: boolean;
   endShown: boolean;
-  railed: boolean;
   slots: { start: React.RefObject<HTMLDivElement | null>; end: React.RefObject<HTMLDivElement | null> };
   rootRef: React.RefObject<HTMLDivElement | null>;
 };
 
 /**
  * Lays each kept panel's box in its slot, in the slot's order, after the slot's own parts (the column's separator):
- * once the frame's elements are in the page and before the panels' layout effects run (it renders before them), so a
- * panel always measures itself where it shows. A slot about to leave the page (the start column from 64rem) gives its
- * boxes to the frame's root first, before React takes it out: a box taken out of the page with it would lose its
- * scroll offsets and the focus.
+ * once the slots are in the page (they come before it in the frame) and before the panels' layout effects run (it
+ * renders before them), so a panel always measures itself where it shows. A slot about to leave the page (the start
+ * column from 64rem) gives its boxes to the frame's root first, before React takes it out: a box taken out of the page
+ * with it would lose its scroll offsets and the focus.
+ * It never takes a box out when it unmounts: React runs that while it only hides the frame (a Suspense boundary showing
+ * its fallback again, Activity), and a box out of the page comes back scrolled to its start. When the frame leaves,
+ * React takes its slots out with their boxes; a frame that stops keeping its panels takes them out itself
+ * (useWorkspaceKeptHosts).
  */
 class WorkspaceKeptPlacer extends React.Component<PlacerProps> {
   private readonly saved: Saved = { scrolls: [], focus: null };
 
-  override getSnapshotBeforeUpdate(previous: PlacerProps) {
+  override getSnapshotBeforeUpdate() {
     const root = this.props.rootRef.current;
     if (!root) return null;
-    const overlayGoes = previous.railed !== this.props.railed;
     const going = [
-      overlayGoes || !this.props.startShown ? this.props.slots.start.current : null,
-      overlayGoes || !this.props.endShown ? this.props.slots.end.current : null,
+      this.props.startShown ? null : this.props.slots.start.current,
+      this.props.endShown ? null : this.props.slots.end.current,
     ];
     for (const host of this.props.hosts.values()) {
       if (host.parentElement && going.includes(host.parentElement as HTMLDivElement)) move(root, host, null, this.saved);
@@ -143,12 +160,6 @@ class WorkspaceKeptPlacer extends React.Component<PlacerProps> {
 
   override componentDidUpdate() {
     this.place();
-  }
-
-  override componentWillUnmount() {
-    // The frame no longer keeps its panels (or leaves the page): their boxes leave its slots. Still known, so a
-    // component mounted again at once (StrictMode) lays the same boxes back.
-    for (const host of this.props.hosts.values()) host.remove();
   }
 
   private place() {
@@ -189,29 +200,58 @@ class WorkspaceKeptPlacer extends React.Component<PlacerProps> {
 }
 
 const subscribeNothing = () => () => {};
+const onTheServer = () => false;
+
+/**
+ * The boxes a Workspace keeps its side panels in, by their keys, while it keeps them; null while it does not (no
+ * `keepPanels`), on the server and while the page hydrates: the slots then hold their panels as without it, so the
+ * server's HTML and the first paint are a plain frame's. Once hydrated the frame renders again at once (before any
+ * gesture) and lays the panels in their boxes: each one mounts a second time, once, the server's element replaced. A
+ * screen rendered on the client alone (a navigation) keeps its panels from its first render. A frame that stops keeping
+ * them takes its boxes out of its slots.
+ */
+export function useWorkspaceKeptHosts(keepPanels: boolean): Map<string, HTMLElement> | null {
+  const kept = React.useSyncExternalStore(subscribeNothing, () => keepPanels, onTheServer);
+  const [hosts] = React.useState(() => new Map<string, HTMLElement>());
+  React.useLayoutEffect(() => {
+    if (kept) return;
+    for (const host of hosts.values()) host.remove();
+    hosts.clear();
+  }, [kept, hosts]);
+  return kept ? hosts : null;
+}
+
+/** One panel per key: a key given twice is laid once, where it comes first, and said in development. */
+function uniqueParts(start: WorkspaceKeptPart[], end: WorkspaceKeptPart[]) {
+  const seen = new Set<string>();
+  const unique = (parts: WorkspaceKeptPart[]) => parts.filter((part) => {
+    if (!seen.has(part.key)) {
+      seen.add(part.key);
+      return true;
+    }
+    if (process.env.NODE_ENV !== "production") {
+      console.error(`Workspace keepPanels: two panels of the side slots have the key "${part.key.replace(/^panel:/, "")}"; `
+        + "only the first is laid. Give each panel a key of its own.");
+    }
+    return false;
+  });
+  return [unique(start), unique(end)] as const;
+}
 
 /**
  * The side slots' panels of a Workspace that keeps them (`keepPanels`): each one rendered once, by its key, through a
  * portal into a box of its own that never changes, and that box laid in the slot the screen gives it. A panel the screen
  * moves from one slot to the other is never mounted again: it keeps its state, its elements (what is typed in them),
- * its scroll offsets and, where the browser can move an element whole, the focus. Rendered after the frame's root, inside
- * its context. Nothing on the server, nor while the page hydrates: a portal has no place there.
+ * its scroll offsets and, where the browser can move an element whole, the focus.
+ * Rendered where the side slots stand in the frame (after them, before the bottom slot and the assistant), the portals
+ * in the order the slots show the panels (the start slot's, then the end slot's): each panel's effects run when they ran
+ * with the panels in their slots, so the sheet rules among panels never used (registration order) are the same. A portal
+ * that only changes place among the others inserts nothing into its box.
  */
-export function WorkspaceKeptPanels({ start, end, ...placement }: Omit<PlacerProps, "hosts" | "start" | "end"> & {
+export function WorkspaceKeptPanels({ hosts, start, end, ...placement }: Omit<PlacerProps, "start" | "end"> & {
   start: WorkspaceKeptPart[]; end: WorkspaceKeptPart[];
 }) {
-  const client = React.useSyncExternalStore(subscribeNothing, () => true, () => false);
-  const [hosts] = React.useState(() => new Map<string, HTMLElement>());
-  if (!client) return null;
-  // One panel per key: a key given twice is laid once, where it comes first.
-  const seen = new Set<string>();
-  const unique = (parts: WorkspaceKeptPart[]) => parts.filter((part) => {
-    if (seen.has(part.key)) return false;
-    seen.add(part.key);
-    return true;
-  });
-  const startParts = unique(start);
-  const endParts = unique(end);
+  const [startParts, endParts] = uniqueParts(start, end);
   const host = (key: string) => {
     let box = hosts.get(key);
     if (!box) {
