@@ -14,7 +14,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { WorkspaceStrip, WorkspaceTabs, WorkspaceToolAction, WorkspaceToolbar, WorkspaceToolButton } from "@/components/workspace";
 import type { ItemDetailLine, ItemDetailPlanChoice } from "@/lib/takeoff/item-detail";
 import { ITEM_DETAIL_OUTCOME_LABELS } from "@/lib/takeoff/item-detail-labels";
-import { ITEM_UNIT_STATE_LABELS } from "@/lib/takeoff/item-table-labels";
+import { ITEM_UNIT_STATE_LABELS, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
 import { cn } from "@/lib/utils";
 
 import styles from "./item-detail.module.css";
@@ -23,9 +23,22 @@ import styles from "./item-detail.module.css";
 type PlanTab = { value: string; label: string; jobId: string | null };
 
 /**
- * The item's plans as the workspace's tabs, the plan shown selected: each plan a reading answered (its outcome), then
- * the plans of the dossier still to measure. From an earlier reading none is selected, so its plan's tab opens its
- * current reading. A review shows its one plan.
+ * What a plan's tab says of the item's reading there: that plan's own quantity once its answer is measured (the figures
+ * beside the plan are the item's total over all its plans: the tabs show how it splits), else the answer's outcome, else
+ * where its reading is.
+ */
+function readingWord(reading: ItemDetailLine["readings"][number]) {
+  const { answer } = reading;
+  // Read again: the item's total leaves this plan out until the new reading ends, so its tab says where that reading is.
+  if (reading.unit === "queued" || reading.unit === "running") return ITEM_UNIT_STATE_LABELS[reading.unit];
+  if (answer?.outcome === "measured" && answer.quantity) return formatItemQuantity(answer.quantity.quantity, answer.quantity.unit);
+  return answer ? ITEM_DETAIL_OUTCOME_LABELS[answer.outcome] : ITEM_UNIT_STATE_LABELS[reading.unit];
+}
+
+/**
+ * The item's plans as the workspace's tabs, the plan shown selected: each plan a reading answered (its own quantity, or
+ * its outcome), then the plans of the dossier still to measure. From an earlier reading none is selected, so its plan's
+ * tab opens its current reading. A review shows its one plan.
  */
 export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review, plan, onPlan }: {
   line: ItemDetailLine | null;
@@ -45,8 +58,7 @@ export function ItemDetailPlanTabs({ line, choice, planNames, shownName, review,
   const tabs: PlanTab[] = review ? [{ value: review.planKey, label: shownName ?? review.planName ?? "Plan de l’analyse", jobId: null }] : line ? [
     ...line.readings.map((entry) => ({
       value: entry.planKey, jobId: entry.answer?.jobId ?? null,
-      label: [entry.planName, entry.location, entry.sent ? "envoyé" : null,
-        entry.answer ? ITEM_DETAIL_OUTCOME_LABELS[entry.answer.outcome] : ITEM_UNIT_STATE_LABELS[entry.unit]].filter(Boolean).join(" · "),
+      label: [entry.planName, entry.location, entry.sent ? "envoyé" : null, readingWord(entry)].filter(Boolean).join(" · "),
     })),
     ...line.remeasurePlans.filter((key) => !line.readings.some((entry) => entry.planKey === key)).map((key) => ({
       value: key, jobId: null, label: `${planNames[key] ?? (key === shown && shownName ? shownName : "Plan du dossier")} · À mesurer`,

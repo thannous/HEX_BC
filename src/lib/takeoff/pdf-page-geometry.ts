@@ -91,7 +91,14 @@ export function screenPointToVisible(point: PdfPoint, size: PdfPageSize, view: P
   return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
 }
 
+/**
+ * The member's own zoom at most, over the page's fitted size (its buttons, Ctrl/⌘ + wheel, a pinch): close enough to read
+ * a small label of an A0 sheet. The visible part is drawn again at the screen's sharpness (pdf-visible-detail.ts), so
+ * the plan stays sharp at any zoom. What a click brings into view (plan-bring.ts) keeps its own, lower ceiling.
+ */
+export const PLAN_MAX_ZOOM = 64;
+
 /** The zoom of a page over its fitted width, bounded by the reader's zoom range. */
-export function zoomedBy(zoom: number, factor: number, maximum = 8): number {
+export function zoomedBy(zoom: number, factor: number, maximum = PLAN_MAX_ZOOM): number {
   return Math.min(maximum, Math.max(0.25, zoom * factor));
 }
