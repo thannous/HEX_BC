@@ -529,6 +529,16 @@ describe("the drawn length from each label (TI-788)", () => {
     }
   });
 
+  it("starts a run's size from every label printing it on the run, the nearest one deciding", () => {
+    // DN 32 printed twice along a run from x 100 to 700, at x 130 and x 670; an unlabelled leg drops from its end to a run
+    // labelled DN 20 at x 800: DN 32 is printed 30 pt from the leg, DN 20 100 pt.
+    const reading = read([{
+      strokes: [line(BLUE, 100, 300, 700, 300), line(BLUE, 700, 300, 700, 420), line(BLUE, 700, 420, 900, 420)],
+      texts: [label("EF - cuivre DN 32", 130, 297), label("EF - cuivre DN 32", 670, 297), label("EF - cuivre DN 20", 800, 417)],
+    }]);
+    expect(runAt(reading, { x: 700, y: 360 })?.dn).toBe(32);
+  });
+
   it("names neither bore of a reducer two labels of one size reach as near", () => {
     // EU band 2 pt wide to x 220, 4 pt wide beyond; DN 32 drops on both bores, drawn and labelled alike, as long.
     const band = [

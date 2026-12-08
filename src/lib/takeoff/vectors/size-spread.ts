@@ -7,9 +7,10 @@ import type { Run } from "@/lib/takeoff/vectors/run-bundling";
 import type { SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
 
 // How a labelled size reaches the runs joined to its run (measure.ts, rules 21 and 22). A size follows its pipe: from
-// its label's station on the labelled run it goes to the joined runs nearest along the drawing. A run's distance is the
-// drawn length from the label to where the size enters it: from the station to the join it leaves the labelled run
-// by, then across each run from the join it entered by to the join it leaves by, never a run's length beyond. An elbow
+// its labels' stations on the labelled run (every label of the run printing the size it keeps) it goes to the joined
+// runs nearest along the drawing. A run's distance is the drawn length from the nearest label to where the size enters
+// it: from that label's station to the join it leaves the labelled run by, then across each run from the join it
+// entered by to the join it leaves by, never a run's length beyond. An elbow
 // does not change a pipe's diameter, so a bend never pushes a label's size away: where two labels compete for a run,
 // the plan does not print where the reducer is, and the drawn length from each label is the only neutral measure.
 // Where three pipe directions or more meet (a tee, a wye, a cross: a run passing through the join leaves it two ways,
@@ -27,9 +28,9 @@ import type { SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
 // of it at the same drawn length, from one join or from labels as near, name neither), each carried network its own
 // way (a run its label holds for one network passes the others on), a conflict run and a run left for review at a
 // diameter crossing pass sizes on without taking one. A run's size: of the first pass before the second, the nearest;
-// of sizes as near, the one of its own network, then the label whose station comes first on the sheet (left to right,
-// then top to bottom), never the stroke order. A seed without a station (a caller outside measure.ts) holds its whole
-// run: its size leaves it by any join at no length.
+// of sizes as near, the one of its own network, then the labelled run whose first station on the sheet comes first
+// (left to right, then top to bottom), never the stroke order. A seed without a station (a caller outside measure.ts)
+// holds its whole run: its size leaves it by any join at no length.
 
 /**
  * At a tee, a size goes on along its pipe when the next run turns by at most this (degrees), first pass. Measured on the
@@ -44,17 +45,21 @@ const LENGTH_EPSILON = 1e-6;
 export type MappedBand = { component: number; groups: readonly number[] };
 export type CarriedSize = { network: NetworkCode | null; dn: number; notation: SizeNotation | null; material: MaterialCode | null; insulated: boolean;
   label: string; sizeKey: string; mappedBand?: MappedBand };
-/** A labelled run and the size its label carries, from the label's station on the run (its position along the axis). */
-export type SizeSeed = { id: number; carried: CarriedSize; station?: Point };
+/**
+ * A labelled run and the size its labels carry, from their stations on the run (their positions along the axis): every
+ * label of the run that prints that size is an origin. Without stations, the size holds the whole run.
+ */
+export type SizeSeed = { id: number; carried: CarriedSize; stations?: readonly Point[] };
 
 type Direction = { x: number; y: number };
 type Junction = { point: Point; turn: number; directions: number };
 /**
- * A size on a run: `along`, the drawn length from its label to where it entered the run; `station`, that entry point (the
- * label's station on a labelled run, else the join it came in by; a seed without one holds its whole run); `order`, the
- * seed's rank by the geometry of its station (left to right, then top to bottom), never by stroke order.
+ * A size on a run: `along`, the drawn length from its nearest label to where it entered the run; `stations`, where it
+ * stands on the run (its labels' stations on a labelled run, else the join it came in by; none: it holds the whole run);
+ * `order`, the seed's rank by the geometry of its first station on the sheet (left to right, then top to bottom), never
+ * by stroke order.
  */
-type State = { id: number; carried: CarriedSize; along: number; order: number; pass: 1 | 2; station?: Point };
+type State = { id: number; carried: CarriedSize; along: number; order: number; pass: 1 | 2; stations?: readonly Point[] };
 
 const ends = (segment: Segment): [Point, Point] => [{ x: segment.x0, y: segment.y0 }, { x: segment.x1, y: segment.y1 }];
 const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -275,24 +280,25 @@ export function spreadSizes(input: {
           if (!permitsSize(runs[next], carried.sizeKey)) continue;
           const { turn, directions, point } = junctionOf(state.id, next);
           if (pass === 1 && directions >= 3 && turn > TEE_TURN_MAX_DEG) continue;
-          // The drawn length from where the size entered this run (its label's station, or the join it came in by) to
-          // the join it leaves by; it enters the next run there. A label without a station holds its whole run.
-          const along = state.along + (state.station ? gap(state.station, point) : 0);
+          // The drawn length from where the size stands on this run (the nearest of its labels' stations, or the join it
+          // came in by) to the join it leaves by; it enters the next run there. A seed without a station holds its run.
+          const along = state.along + (state.stations?.length ? Math.min(...state.stations.map((station) => gap(station, point))) : 0);
           // The nearest offer of each size: one a recorded bore refuses leaves the run open to the others.
           const bestKey = `${nextKey}|${carried.sizeKey}`;
           const known = best.get(bestKey);
           if (known && (known.along < along - LENGTH_EPSILON || (Math.abs(known.along - along) <= LENGTH_EPSILON && known.order <= state.order))) continue;
           best.set(bestKey, { along, order: state.order });
-          heap.push({ id: next, carried, along, order: state.order, pass, station: point });
+          heap.push({ id: next, carried, along, order: state.order, pass, stations: [point] });
         }
       }
     }
   };
   // Of sizes as near, the first by the geometry of their labels' stations: the same reading whatever the stroke order.
-  const ranked = seeds.map((seed) => ({ seed, at: seed.station ?? ends(result[seed.id].segment)[0] }))
+  const first = (points: readonly Point[]) => points.reduce((best, point) => (point.x < best.x || (point.x === best.x && point.y < best.y) ? point : best));
+  const ranked = seeds.map((seed) => ({ seed, at: seed.stations?.length ? first(seed.stations) : ends(result[seed.id].segment)[0] }))
     .sort((left, right) => left.at.x - right.at.x || left.at.y - right.at.y || left.seed.carried.sizeKey.localeCompare(right.seed.carried.sizeKey))
     .map(({ seed }) => seed);
-  const starts = () => ranked.map(({ id, carried, station }, order): State => ({ id, carried, along: 0, order, pass: 1, station }));
+  const starts = () => ranked.map(({ id, carried, stations }, order): State => ({ id, carried, along: 0, order, pass: 1, stations }));
   flood(1, starts());
   flood(2, [...starts(), ...settled.values()]);
 

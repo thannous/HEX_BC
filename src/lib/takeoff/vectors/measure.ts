@@ -365,12 +365,17 @@ export function measureNetworks(input: {
     }
     const mappedBand = runs[id].network === null && block.unlistedTarget && run.network === block.label.network
       ? { component: component[id], groups: block.unlistedTarget.groups } : undefined;
-    // The label's station on its run: where its size starts along the pipe (size-spread.ts).
-    const attachment = pieces[id].labels.find((entry) => entry.block === block);
+    // The stations on the run of its labels that print the size it keeps (its DN and notation): where its size starts
+    // along the pipe (size-spread.ts). A label held at a detached tint is among them only where the held labels sized the
+    // run (no label attached directly holds a DN there: run-labels.ts left them out otherwise).
     const piece = runs[id];
-    const t = Math.min(piece.b, Math.max(piece.a, attachment?.t ?? (piece.a + piece.b) / 2));
-    const station = { x: t * piece.u.x + piece.offset * piece.n.x, y: t * piece.u.y + piece.offset * piece.n.y };
-    seeds.push({ id, station, carried: { network, dn: run.dn, notation: run.notation ?? null, material: run.material, insulated: run.insulated,
+    const stationOf = (t: number) => {
+      const along = Math.min(piece.b, Math.max(piece.a, t));
+      return { x: along * piece.u.x + piece.offset * piece.n.x, y: along * piece.u.y + piece.offset * piece.n.y };
+    };
+    const agreeing = pieces[id].labels.filter((entry) => entry.block.label.dn === block.label.dn && entry.block.label.notation === block.label.notation);
+    const stations = agreeing.length ? agreeing.map((entry) => stationOf(entry.t)) : [stationOf((piece.a + piece.b) / 2)];
+    seeds.push({ id, stations, carried: { network, dn: run.dn, notation: run.notation ?? null, material: run.material, insulated: run.insulated,
       label: block.text, sizeKey, mappedBand } });
   }
   const mappedBands = spreadSizes({ result, runs, neighbours, seeds, join: JOIN_PT });

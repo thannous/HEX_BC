@@ -20,11 +20,13 @@ d’un seul contour. [Bandes en contour fermé](../../src/lib/takeoff/vectors/pi
 Revoir la continuité et le diamètre sur les tirets aux angles, aux raccords,
 dans les courbes et sur les conduites parallèles. [Tirets dessinés un par un](../../src/lib/takeoff/vectors/pipe-dashes.ts)
 
-Un diamètre suit sa conduite. Depuis l’endroit où son libellé est posé, il
+Un diamètre suit sa conduite. Depuis les endroits où ses libellés sont posés
+(une conduite libellée plusieurs fois du même diamètre part de chacun), il
 gagne les tronçons raccordés les plus proches : la distance d’un tronçon est la
-longueur dessinée du libellé jusqu’à l’endroit où le diamètre y entre, jamais
-la longueur d’une conduite au-delà de l’endroit où il la quitte. Un coude ne
-change pas le diamètre d’une conduite : il n’éloigne donc pas un libellé. Entre
+longueur dessinée du libellé le plus proche jusqu’à l’endroit où le diamètre y
+entre, jamais la longueur d’une conduite au-delà de l’endroit où il la quitte.
+Un coude ne change pas le diamètre d’une conduite : il n’éloigne donc pas un
+libellé. Entre
 deux libellés concurrents, le plan n’imprime pas où se trouve la réduction, et
 la longueur dessinée depuis chaque libellé reste la seule mesure neutre ; à
 longueur égale, la position des libellés sur la feuille départage, jamais
