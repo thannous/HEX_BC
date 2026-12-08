@@ -10,6 +10,7 @@ import { ChevronRight } from "lucide-react";
 import { uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import type { ItemDetailDocumentState } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { BimSurveyEvidenceLink } from "@/components/takeoff/item-table/BimSurveyEvidenceLink";
+import { ItemDetailLocateMarks } from "@/components/takeoff/item-detail/ItemDetailLocateMarks";
 import { PosteObtainTools, PosteRetainAction, PosteTraces, posteRetains, usePosteObtain } from "@/components/takeoff/item-detail/ItemDetailObtainQuantity";
 import { ItemTableHistory } from "@/components/takeoff/item-table/ItemTableHistory";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +21,7 @@ import { OneLine } from "@/components/ui/one-line";
 import { workspaceContent } from "@/components/workspace";
 import { QUANTITY_FORMAT } from "@/lib/format/fr";
 import type { ItemDetailPlanView } from "@/lib/takeoff/item-detail-contracts";
+import { locatableObservations } from "@/lib/takeoff/count-mark-locate-contracts";
 import { describeItemUncertainty, UNAVAILABLE_ITEM_REASON } from "@/lib/takeoff/item-uncertainty";
 import {
   itemDetailPlanKeys,
@@ -534,6 +536,8 @@ export const ItemDetailEvidencePane = forwardRef<HTMLHeadingElement, Props>(func
                   ))}
                 </ul>
               ) : null}
+              <ItemDetailLocateMarks key={answer.answerId} projectId={projectId} answerId={answer.answerId}
+                locatable={locatableObservations(answer, line.expectedUnit).length > 0} />
             </>
           )}
           {answer && answer.outcome !== "not_found" ? <p className="text-xs text-muted-foreground">Pages cherchées : {formatItemDetailPages(answer.searchedPages)}</p> : null}

@@ -1,0 +1,67 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import { PDFDocument } from "pdf-lib";
+
+import { labelAnswersOf, locateLabelGeneration, withLabelMarks, type CountMarkGenerationPayload } from "./count-mark-labels-server";
+import type { Poste } from "./poste-list";
+import type { TakeoffItemAnswer } from "./poste-publication-size";
+import type { VectorPageExtraction } from "./vectors/extraction";
+import type { LabelMark } from "./count-mark-labels";
+
+// A paid generation (the opted-in readers' marks) and the free labels of the same job, on a fictional 700 × 500 page.
+const geometry = { version: 1 as const, view_box: [0, 0, 700, 500] as [number, number, number, number], rotation: 0 as const,
+  user_unit: 1, width: 700, height: 500 };
+const paid: CountMarkGenerationPayload = { pages: [{ page: 2, geometry }],
+  marks: [{ page: 2, x: 0.5, y: 0.5, proposals: [{ item_id: "poste-wc", state: "proposed", method: "vector", source_key: "pin:vector:2:0:0" }] }] };
+const label = (x: number, page = 2, item = "poste-wc"): LabelMark => ({ page, x, y: 0.5, proposals: [{ item_id: item, state: "proposed",
+  method: "label_text", method_version: "1", source_key: `label:${page}:o1:${x}`, observation_ordinal: 1, raw_frame: "visible_page_points",
+  raw_centre: [x * 700, 250], raw_box: [x * 700 - 5, 245, x * 700 + 5, 255], source_ref: "texte:WC" }] });
+
+describe("label marks beside a paid generation", () => {
+  it("joins a label on the same object as a paid mark of its item, keeps others apart, and leaves unframed pages out", () => {
+    const merged = withLabelMarks(paid, [label(0.502), label(0.2), label(0.5, 7), label(0.501, 2, "poste-lavabo")]);
+    expect(merged.pages).toEqual(paid.pages);
+    const marks = merged.marks as Array<{ x: number; proposals: Array<{ method: string; item_id: string }> }>;
+    expect(marks).toHaveLength(3);
+    expect(marks[0].proposals.map((proposal) => proposal.method)).toEqual(["vector", "label_text"]);
+    expect(marks.slice(1).map((mark) => [mark.x, mark.proposals[0].item_id])).toEqual([[0.2, "poste-wc"], [0.501, "poste-lavabo"]]);
+    // The paid generation given is untouched.
+    expect((paid.marks[0] as { proposals: unknown[] }).proposals).toHaveLength(1);
+  });
+});
+
+describe("what a reading's job locates", () => {
+  const observation = { page: 2, evidence: "Deux « WC » fictifs", method: "symbol_count" as const, confidence: 0.9, quantity: 2, unit: "u",
+    measurement_basis: null, role: "contribution" as const, source: "model" as const, chunk_id: "f1-b1", vector_key: null, takeoff_item_id: null };
+  const answer = (itemId: string): TakeoffItemAnswer => ({ item_id: itemId, outcome: "measured", reasons: [], searched_pages: [2],
+    unreadable_pages: [], quantity: { value: 2, unit: "u" }, candidate: null, observations: [observation] });
+  const poste = (id: string, expectedUnit: string | null) => ({ id, label: "WC (fictif)", expectedUnit }) as unknown as Poste;
+
+  it("reads a poste counted in pieces by its sealed unit, never a poste without one", () => {
+    expect(labelAnswersOf([answer("a"), answer("b")], [poste("a", "u"), poste("b", null)]).map(({ itemId }) => itemId)).toEqual(["a"]);
+  });
+
+  it("starts no page once its deadline is near, gives each extraction what is left, and says the pages it did not read", async () => {
+    const document = await PDFDocument.create();
+    for (let index = 0; index < 3; index += 1) document.addPage([600, 400]);
+    const bytes = await document.save();
+    let now = 0;
+    const timeouts: number[] = [];
+    const extract = async (_bytes: Uint8Array, page: number, options: { timeoutMs: number }): Promise<VectorPageExtraction> => {
+      timeouts.push(options.timeoutMs);
+      now += 9_000;
+      return { page, pages: 3, width: 600, height: 400, userUnit: 1, rotate: 0, layers: [], groups: [], paths: [], points: new Float32Array(),
+        texts: [{ str: "WC", x: 100, y: 100, width: 10, height: 8, angle: 0 }],
+        counts: { operators: 0, strokePaths: 0, fillPaths: 0, clipPaths: 0, images: 0, imageCoverage: 0 },
+        timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 } };
+    };
+    const observations = [1, 2, 3].map((page, index) => ({ ordinal: index + 1, page, evidence: "« WC »", confidence: 0.9 }));
+    const result = await locateLabelGeneration({ bytes, answers: [{ itemId: "a", label: "WC", observations }], deadline: 10_000,
+      clock: () => now, extract });
+    expect(timeouts).toEqual([10_000]);
+    expect(result.unread).toEqual([2, 3]);
+    expect(result.generation?.pages.map(({ page }) => page)).toEqual([1]);
+  });
+});

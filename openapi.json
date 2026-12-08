@@ -6688,6 +6688,119 @@
         }
       }
     },
+    "/api/affaires/{projectId}/takeoff/count-marks/locate": {
+      "post": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Situer sur le plan les éléments comptés d’une lecture",
+        "description": "Opérateur du métré de l’affaire (administrateur du tenant, ou ingénieur à qui l’affaire appartient). Pour une réponse actuelle, mesurée, d’un poste compté en pièces dont le plan n’est pas envoyé au devis : sur la page de chaque observation comptée, les occurrences du texte qu’elle cite (termes entre guillemets, sinon le libellé du poste et ses synonymes connus) dans la couche vectorielle de la copie attestée du plan, hors légendes, deviennent des repères proposés à vérifier, liés à leur observation. Aucun appel à un modèle, gratuit ; une page scannée, illisible ou qui masque un calque ne situe rien et est comptée à part. Une seule fois par réponse : une réponse qui a déjà ses propositions de libellés est rendue telle quelle, rien n’est écrit. Une réponse dont un membre a déjà modifié les repères, ou qui porte une décision (acceptée, écartée), les garde : les propositions attendent, non attribuées, la révision des repères ne bouge pas et la décision tient. Ne change ni la quantité de la lecture, ni une décision, ni une saisie : un repère proposé ne compte qu’une fois retenu par un membre.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "Affaire cible.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/LocateAffaireTakeoffCountMarksProjectIdParameter"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "La réponse dont les observations comptées sont situées.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocateAffaireTakeoffCountMarksRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Les éléments situés (repères proposés), les observations situées et non situées, les pages qui n’ont pas pu être lues.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffCountMarksLocateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Le poste n’est pas compté en pièces, la réponse n’est pas mesurée ou sa lecture n’est pas terminée (TAKEOFF_MARKS_INVALID).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Réponse introuvable pour ce membre (TAKEOFF_MARKS_ANSWER_NOT_FOUND), ou plan d’origine indisponible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Lecture remplacée (TAKEOFF_MARKS_ANSWER_REPLACED), plan déjà envoyé au devis (TAKEOFF_MARKS_PLAN_SENT), page dont le cadre n’est plus celui enregistré (TAKEOFF_MARKS_PAGE_GEOMETRY_CONFLICT), poste ou observation qui ne sont plus ceux de la réponse (TAKEOFF_MARKS_ITEM_FOREIGN, TAKEOFF_MARKS_OBSERVATION_FOREIGN) : rien n’est écrit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Demande illisible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/affaires/{projectId}/takeoff/count-marks/symbol-search": {
       "get": {
         "tags": [
@@ -54439,6 +54552,87 @@
               "example",
               "occurrences",
               "elapsedMs"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "LocateAffaireTakeoffCountMarksProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "LocateAffaireTakeoffCountMarksRequest": {
+        "type": "object",
+        "properties": {
+          "answerId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "Réponse (poste compté lu sur un plan) dont les observations sont situées."
+          }
+        },
+        "required": [
+          "answerId"
+        ],
+        "additionalProperties": false
+      },
+      "ApiTakeoffCountMarksLocateResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "answerId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "already": {
+                "type": "boolean",
+                "description": "La réponse avait déjà ses propositions de libellés : rien n’a été écrit."
+              },
+              "located": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Observations comptées dont un libellé cité a été trouvé sur leur page."
+              },
+              "unlocated": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Observations comptées dont aucun libellé cité n’a été trouvé (page scannée, terme absent)."
+              },
+              "marks": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Repères proposés sur les libellés trouvés (éléments situés), à vérifier."
+              },
+              "unread": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "Pages des observations dont le dessin n’a pas pu être lu pour y chercher (extraction en échec ou trop longue, page scannée, calque masqué) : à part des termes cités absents d’une page lue. 0 pour une réponse déjà située."
+              }
+            },
+            "required": [
+              "answerId",
+              "already",
+              "located",
+              "unlocated",
+              "marks",
+              "unread"
             ],
             "additionalProperties": false
           }

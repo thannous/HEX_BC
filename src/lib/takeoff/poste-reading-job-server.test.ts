@@ -32,6 +32,11 @@ vi.mock("@/lib/takeoff/vectors/worker-server", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/takeoff/vectors/worker-server")>(), takeoffVectorGroupCallsBound: vi.fn(() => 0),
 }));
 vi.mock("@/lib/takeoff/rules/recompute-server", () => ({ isTakeoffRulesEnabled: () => true, recomputeTakeoffRulesQuietly: vi.fn() }));
+// The plan's text as the extraction gives it, which a case of the free label locator sets.
+vi.mock("@/lib/takeoff/vectors/extraction", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/takeoff/vectors/extraction")>();
+  return { ...actual, extractVectorPage: vi.fn(actual.extractVectorPage) };
+});
 vi.mock("@/lib/takeoff/poste-publication-server", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/takeoff/poste-publication-server")>(), publishTakeoffItemAnswers: vi.fn(),
 }));
@@ -63,6 +68,7 @@ import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
 import { recomputeTakeoffRulesQuietly } from "@/lib/takeoff/rules/recompute-server";
 import { takeoffVectorGroupCallsBound, type VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
 import { prepareLevelCReading } from "@/lib/takeoff/level-c-reading";
+import { extractVectorPage, type VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 
 const TENANT = "aaaaaaaa-0000-4000-8000-000000000010";
 const PROJECT = "aaaaaaaa-0000-4000-8000-000000000020";
@@ -545,6 +551,35 @@ describe("processItemListLevelC", () => {
       pageCount: 4, chunksCount: 1 });
     expect(logCompletedAuditEvent).toHaveBeenCalledWith(expect.objectContaining({ resultId: "dddddddd-0000-4000-8000-000000000001" }));
     expect(recomputeTakeoffRulesQuietly).toHaveBeenCalledWith(expect.objectContaining({ tenantId: TENANT, projectId: PROJECT, jobId: JOB }));
+  });
+
+  // Where the counted readings found what they counted: free proposals on the original PDF, linked to their observation,
+  // sent with the answers without any schedule; a poste not counted or an uncertain one gets none; a failure stops nothing.
+  it("sends the cited labels of each counted observation as free proposals linked to it, and nothing else", async () => {
+    const page = (number: number): VectorPageExtraction => ({ page: number, pages: 6, width: 595, height: 842, userUnit: 1, rotate: 0,
+      layers: [], groups: [], paths: [], points: new Float32Array(), texts: ["LAVABO", "VANNE", "EF"].map((str, index) =>
+        ({ str, x: 100 + 150 * index, y: 300, width: str.length * 5, height: 8, angle: 0 })),
+      counts: { operators: 0, strokePaths: 0, fillPaths: 0, clipPaths: 0, images: 0, imageCoverage: 0 },
+      timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 } });
+    vi.mocked(extractVectorPage).mockImplementation(async (_bytes, number) => page(number));
+    const original = { ...await sourceFile(), originalPdfSources: [{ document: { kind: "plan_file" as const, plan_file_id: PLAN },
+      fileName: "Plan RDC.pdf", bytes: await pdf(6), pages: [] }] };
+    await run({ sourceFile: original });
+    const [, published] = vi.mocked(publishTakeoffItemAnswers).mock.calls[0];
+    const lavabo = published.p_answers.find((answer) => answer.item_id === LAVABO.id)!;
+    const generation = published.p_result.count_mark_generation as { pages: Array<{ page: number; geometry: { width: number } }>;
+      marks: Array<{ page: number; proposals: Array<Record<string, unknown>> }> };
+    expect(generation.pages).toEqual([{ page: lavabo.observations[0].page, geometry: expect.objectContaining({ width: 595, height: 842 }) }]);
+    expect(generation.marks).toHaveLength(1);
+    expect(generation.marks[0].proposals).toEqual([expect.objectContaining({ item_id: LAVABO.id, state: "proposed", method: "label_text",
+      observation_ordinal: 1, source_ref: "texte:LAVABO" })]);
+    expect(published.p_result.provider_meta.count_marks).toBeUndefined();
+    expect(lavabo.quantity).toEqual({ value: 3, unit: "u" });
+
+    vi.mocked(publishTakeoffItemAnswers).mockClear();
+    vi.mocked(extractVectorPage).mockRejectedValue(new Error("extraction fictive en échec"));
+    await run({ sourceFile: original });
+    expect(vi.mocked(publishTakeoffItemAnswers).mock.calls[0][1].p_result.count_mark_generation).toBeUndefined();
   });
 
   it("reads and publishes only the items a new measure of a selection asks, in the list's order", async () => {
