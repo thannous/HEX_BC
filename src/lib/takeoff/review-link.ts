@@ -148,6 +148,11 @@ export function takeoffExceptionsLinkHref(input: Pick<TakeoffReviewHrefInput, "p
     reviewMode: input.reviewMode });
 }
 
+/** The affaire's items whose reading waits for a decision, on its takeoff page's table (the hub's review step). */
+export function affaireItemsToDecideHref(projectId: string) {
+  return itemTableHref(projectId, { decisions: ["pending"] });
+}
+
 /** The end of a launch request, as its notification opens it: the affaire's takeoff zone, or the table for a list. */
 export function takeoffRequestNoticeHref(projectId: string, requestId: string, readsList: boolean) {
   if (!readsList) return affaireTakeoffZoneHref(projectId);

@@ -543,6 +543,7 @@ function createPlansSummary(input: {
     exceptionCount: null,
     openQuestionsCount: 0,
     failureReasonLabel: null,
+    itemDecisions: null,
   };
 }
 

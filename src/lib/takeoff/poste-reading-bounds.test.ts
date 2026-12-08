@@ -521,7 +521,7 @@ describe("the bounds' facts a refusal keeps", () => {
   it("tells the member the plans to restrict and the effective limits", () => {
     const bounds = bound(120, [20, 20, 20]);
     expect(describeTakeoffLaunchReason("PLAN_SET_TOO_LARGE", bounds.pieces, bounds)).toBe(
-      "Métré non démarré — les plans « Plan 1 », « Plan 2 », « Plan 3 » dépassent les limites d’une lecture contre la liste des "
+      "Les plans « Plan 1 », « Plan 2 », « Plan 3 » dépassent les limites d’une lecture contre la liste des "
       + `postes. ${describePosteReadingBounds(bounds)}`);
     // Without facts, as before.
     expect(describeTakeoffLaunchReason("PLAN_SET_TOO_LARGE", bounds.pieces)).toMatch(/limites d’une analyse\. Restreignez-les/);

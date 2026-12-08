@@ -1,12 +1,12 @@
 "use client";
 
+import { UiText } from "@/components/i18n/ui-copy";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { JourneyPageHeader } from "@/components/journey/JourneyPage";
+import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { OneLine } from "@/components/ui/one-line";
 import { getStatusLabel } from "@/components/takeoff/takeoff-job-list-shared";
 import { getBusinessLevelLabel } from "@/lib/takeoff/job-list-labels";
 
@@ -64,28 +64,11 @@ export function TakeoffReviewHeader({
   ].filter(Boolean).join(" · ");
 
   return (
-    <JourneyPageHeader
-      breadcrumbs={[
-        { label: "Affaires", href: "/dashboard/affaires" },
-        ...(projectName ? [{ label: projectName, href: `/dashboard/affaires/${projectId}` }] : []),
-        { label: "Métrés", href: takeoffHref },
-        { label: versionNumber !== null ? `V${versionNumber} · Revue` : "Revue" },
-      ]}
-      meta={(
-        // Tracks from zero to the names' width: a long plan name never sets the header's minimum width.
-        <span className="grid min-w-0 grid-cols-[minmax(0,max-content)_minmax(0,max-content)] gap-1">
-          {projectName ? <OneLine>{`${projectName} ·`}</OneLine> : null}
-          <OneLine>{plan}</OneLine>
-        </span>
-      )}
+    <AffairePageHead projectId={projectId} projectName={projectName} parents={[{ label: <UiText value="Métrés" />, href: takeoffHref }]}
       title={TAKEOFF_REVIEW_TITLE}
       stage="Étude"
-      context={(
-        <span className="review-header-context">
-          {status ? <Badge variant={STATUS_VARIANT[status] ?? "neutral"} size="sm">{getStatusLabel(status)}</Badge> : null}
-          <span>{facts}</span>
-        </span>
-      )}
+      tag={status ? <Badge variant={STATUS_VARIANT[status] ?? "neutral"} size="sm">{getStatusLabel(status)}</Badge> : undefined}
+      context={`${plan} · ${facts}`}
       actions={(
         <>
           {modeSwitch}

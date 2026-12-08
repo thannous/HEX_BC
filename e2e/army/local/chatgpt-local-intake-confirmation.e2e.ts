@@ -290,7 +290,7 @@ if (!existsSync(liveProbePath)) test("AUTO03 a confirmer whose ChatGPT connectio
     await rm(store, { force: true });
     await validateTakeoffPreparation(dialog);
     await dialog.getByRole("button", "Lancer le métré", { exact: true }).click();
-    await expect(screen.getByText(/Brief confirmé\. Métré non démarré — la confirmation du dossier n’a engagé aucun forfait ChatGPT/)).toBeVisible(DEV_SERVER_WORK);
+    await expect(screen.getByText(/Brief confirmé, métré non démarré\.\s*La confirmation du dossier n’a engagé aucun forfait ChatGPT/)).toBeVisible(DEV_SERVER_WORK);
     await expect.poll(async () => (await readOwnedLaunchRequests(ids.projectId)).map(request => [request.state, request.reason_code]),
       DEV_SERVER_WORK).toEqual([["blocked", "MANDATE_REQUIRED"]]);
     expect((await readOwnedLaunchRequests(ids.projectId))[0]).toMatchObject({ payer_id: null, execution_host_id: null });
@@ -769,7 +769,7 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
     await browser.setViewport({ width: 390, height: 844 });
     await ui.app.open(`/dashboard/affaires/${ids.projectId}?view=takeoff#metre`);
     const zone = takeoffZone({ screen });
-    await expect(zone.getByText(/la confirmation du dossier n’a engagé aucun forfait ChatGPT/)).toBeVisible(DEV_SERVER_WORK);
+    await expect(zone.getByText(/La confirmation du dossier n’a engagé aucun forfait ChatGPT/)).toBeVisible(DEV_SERVER_WORK);
     await expect(zone.getByRole("button", "Prendre en charge avec mon forfait", { exact: true })).toHaveCount(0);
     await expect(zone.getByRole("button", "Options du métré", { exact: true })).toHaveCount(0);
     expect(await browser.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -788,7 +788,8 @@ if (!existsSync(liveProbePath)) test("AUTO06 the affaire's zone: a reader sees w
     expect(await readOwnedVersionCount(ids.projectId)).toBe(0);
     await ui.browser.reload();
     await expect(zone.getByText("Terminé", { exact: true })).toBeVisible(DEV_SERVER_WORK);
-    await expect(zone.getByText("Analyse terminée", { exact: true })).toBeVisible();
+    // The badge says it ended, once; the zone's sentence says what to do.
+    await expect(zone.getByText("Vérifiez les quantités proposées avant de les envoyer au devis.", { exact: true })).toBeVisible();
     await expect(zone.getByRole("link", "Revoir l’analyse", { exact: true }))
       .toHaveAttribute("href", `/dashboard/affaires/${ids.projectId}/takeoff/${automatic!.id}/review`);
 

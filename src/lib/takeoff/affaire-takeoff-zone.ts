@@ -1,5 +1,6 @@
 import type { AffaireDossierState } from "@/lib/affaires/intake";
 import { formatTakeoffCompletionDate, TAKEOFF_COMPLETION_LABELS, type TakeoffAnalysisOutcome } from "@/lib/takeoff/completion-outcome";
+import { sayTakeoffReason } from "@/lib/takeoff/launch-reason-copy";
 import {
   describeTakeoffLaunchReason,
   describeTakeoffLaunchReasonWithKey,
@@ -143,6 +144,17 @@ export type AffaireTakeoffZoneOptions =
   | { mode: "request"; predecessorJobId: string | null }
   | { mode: "save_only"; reason: string };
 
+/**
+ * What a review is named by, said in the zone's words (AffaireTakeoffZone.tsx), which the interface translates: the
+ * analysis, the previous one, the latest plan read of several, or one plan, by its file name or else its rank in the
+ * request (the member may not read its name).
+ */
+export type AffaireTakeoffZoneReviewName =
+  | { kind: "analysis" }
+  | { kind: "previous" }
+  | { kind: "latest-plan" }
+  | { kind: "plan"; name: string | null; rank: number };
+
 export type AffaireTakeoffZoneModel = {
   tone: AffaireTakeoffZoneTone;
   /** The state in a few words. */
@@ -150,15 +162,23 @@ export type AffaireTakeoffZoneModel = {
   message: string | null;
   /** The message beside a gesture that reads « avec ma clé API », when it would tell the member to resume with a plan. */
   messageWithKey?: string | null;
+  /** Short facts said on one muted line (« 7 déc., 23:53 »): never the state the badge says. */
   facts: string[];
   /** Pieces named by a blocking: what every reader of the affaire already sees in its dossier. */
   pieces: TakeoffLaunchPiece[];
   gesture: null | { kind: "take_on" | "resume"; label: string; requestId: string; revision: number };
   /** The gesture needs the connected Mac: this page runs elsewhere. */
   awayFromMac: boolean;
-  reviews: Array<{ key: string; label: string; href: string }>;
+  /** The review in ink: the analysis's, or for a reading of several plans the latest plan read. */
+  reviews: Array<{ key: string; name: AffaireTakeoffZoneReviewName; href: string }>;
+  /** A reading of several plans: each plan's review, by its name (« Plan N » for a plan the member may not read). */
+  planReviews: Array<{ key: string; name: string | null; rank: number; href: string }>;
   links: AffaireTakeoffZoneLink[];
-  notice: null | { eventId: string; title: string; at: string; reason: string | null };
+  /**
+   * The end of the affaire's latest analysis. The end of the request shown here says only its reason (its state is the
+   * badge, its date a fact); null when it has none.
+   */
+  notice: null | { eventId: string; title: string | null; at: string | null; reason: string | null };
   dossierChange: AffaireTakeoffZoneData["dossierChangedSinceAnalysis"];
   options: AffaireTakeoffZoneOptions | null;
   /** Something may change without a gesture of this member: read the state again while it is shown. */
@@ -205,9 +225,21 @@ export function describeAffaireTakeoffJob(job: Pick<AffaireTakeoffZoneJob, "stat
 
 type RequestState = Pick<AffaireTakeoffZoneModel, "tone" | "status" | "message" | "messageWithKey" | "facts">;
 
+const ZONE_DATE = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" });
+const ZONE_DATE_WITH_YEAR = new Intl.DateTimeFormat("fr-FR", {
+  day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris",
+});
+const PARIS_YEAR = new Intl.DateTimeFormat("fr-FR", { year: "numeric", timeZone: "Europe/Paris" });
+
+/** « 7 déc., 23:53 », the year said only when it is not this one. */
+export function formatAffaireTakeoffZoneDate(timestamp: string, now = new Date()) {
+  const date = new Date(timestamp);
+  return (PARIS_YEAR.format(date) === PARIS_YEAR.format(now) ? ZONE_DATE : ZONE_DATE_WITH_YEAR).format(date);
+}
+
 export function describeAffaireTakeoffPlanProgress(units: Pick<AffaireTakeoffZoneRequest["units"], "expected" | "succeeded">) {
   return units.expected && units.expected > 1
-    ? `${plural(units.succeeded, "plan lu", "plans lus")} sur ${units.expected}` : null;
+    ? sayTakeoffReason(units.succeeded > 1 ? "plansReadMany" : "plansReadOne", { count: units.succeeded, expected: units.expected }) : null;
 }
 
 export function describeAffaireTakeoffRequest(request: Pick<AffaireTakeoffZoneRequest,
@@ -217,7 +249,7 @@ export function describeAffaireTakeoffRequest(request: Pick<AffaireTakeoffZoneRe
   const reasonText = request.reason ? describeTakeoffLaunchReason(request.reason, request.pieces, request.readingBounds ?? null) : null;
   switch (request.state) {
     case "evaluating":
-      facts.push(`Demande enregistrée le ${formatTakeoffCompletionDate(request.createdAt)}`);
+      facts.push(sayTakeoffReason("requestRecordedOn", { date: formatAffaireTakeoffZoneDate(request.createdAt) }));
       return { tone: "progress", status: "En préparation", facts, message: request.hasPayer
         ? "Dossier confirmé : le Mac connecté vérifie les plans avant de lancer l’analyse détaillée."
         : "Dossier confirmé : le métré attend sa prise en charge." };
@@ -231,7 +263,7 @@ export function describeAffaireTakeoffRequest(request: Pick<AffaireTakeoffZoneRe
     case "superseded":
       return { tone: "neutral", status: "Remplacé", message: describeTakeoffLaunchReason("SUPERSEDED"), facts };
     case "admitted": {
-      if (request.admittedAt) facts.push(`Démarrée le ${formatTakeoffCompletionDate(request.admittedAt)}`);
+      if (request.admittedAt) facts.push(sayTakeoffReason("requestStartedOn", { date: formatAffaireTakeoffZoneDate(request.admittedAt) }));
       const progress = describeAffaireTakeoffPlanProgress(request.units);
       if (progress) facts.push(progress);
       const running = request.jobs.find((entry) => isTakeoffVisibleJobInFlight(entry.status));
@@ -241,14 +273,14 @@ export function describeAffaireTakeoffRequest(request: Pick<AffaireTakeoffZoneRe
         : { tone: "progress", status: "En cours", message: "Analyse détaillée en cours sur le Mac connecté.", facts };
     }
     case "closed": {
-      if (request.closedAt) facts.push(`Terminée le ${formatTakeoffCompletionDate(request.closedAt)}`);
+      // Its end, dated: the badge says how it ended.
+      if (request.closedAt) facts.push(formatAffaireTakeoffZoneDate(request.closedAt));
       if (request.reason === "BUDGET_EXHAUSTED") {
         return { tone: "danger", status: "Échoué", message: request.keyLimitReached ? TAKEOFF_KEY_LIMIT_REACHED_NOTE : reasonText, facts };
       }
       if (request.outcome === "success") {
         return { tone: "success", status: "Terminé", message: request.jobs.some((entry) => entry.status === "review_required")
-          ? "Analyse terminée : des écarts sont à revoir avant l’envoi au devis."
-          : "Analyse terminée : vérifiez les quantités proposées avant de les envoyer au devis.", facts };
+          ? sayTakeoffReason("readingGapsToReview") : sayTakeoffReason("readingQuantitiesToCheck"), facts };
       }
       if (request.outcome === "partial") {
         return { tone: "warning", status: "Partiel", facts, message:
@@ -290,7 +322,7 @@ export function buildAffaireTakeoffZone(zoneInput: AffaireTakeoffZoneInput): Aff
   const activityHref = `/dashboard/affaires/${projectId}/takeoff`;
   if (!data) {
     return { tone: "neutral", status: "Indisponible", message: "L’état du métré n’a pas pu être lu. Réessayez dans un instant.",
-      facts: [], pieces: [], gesture: null, awayFromMac: false, reviews: [], links: [], notice: null, dossierChange: null,
+      facts: [], pieces: [], gesture: null, awayFromMac: false, reviews: [], planReviews: [], links: [], notice: null, dossierChange: null,
       options: null, live: false };
   }
   const { request, latestJob } = data;
@@ -330,11 +362,19 @@ export function buildAffaireTakeoffZone(zoneInput: AffaireTakeoffZoneInput): Aff
   // Every analysis of the request whose result can be read, then the affaire's latest one when none of them can.
   const requestJobs = request?.jobs ?? (latestJob ? [latestJob] : []);
   const readable = requestJobs.filter((entry) => entry.reviewHref);
-  const reviews = readable.map((entry) => ({ key: entry.id, href: entry.reviewHref!,
-    label: requestJobs.length > 1 && entry.name ? `Revoir ${entry.name}` : "Revoir l’analyse" }));
+  // A reading of several plans: one review in ink, the latest plan read, and each plan's under one disclosure, by name.
+  const rank = (entry: AffaireTakeoffZoneJob) => requestJobs.indexOf(entry) + 1;
+  const latestRead = readable.reduce<AffaireTakeoffZoneJob | null>((latest, entry) =>
+    !latest || (entry.finishedAt ?? "") > (latest.finishedAt ?? "") ? entry : latest, null);
+  const planReviews = readable.length > 1
+    ? readable.map((entry) => ({ key: entry.id, href: entry.reviewHref!, name: entry.name, rank: rank(entry) })) : [];
+  const reviews: AffaireTakeoffZoneModel["reviews"] = readable.length > 1 && latestRead
+    ? [{ key: latestRead.id, href: latestRead.reviewHref!, name: { kind: "latest-plan" } }]
+    : readable.map((entry) => ({ key: entry.id, href: entry.reviewHref!,
+      name: requestJobs.length > 1 ? { kind: "plan", name: entry.name, rank: rank(entry) } : { kind: "analysis" } }));
   if (reviews.length === 0 && data.latestReview?.reviewHref && !requestJobs.some((entry) => entry.id === data.latestReview!.id)) {
     reviews.push({ key: data.latestReview.id, href: data.latestReview.reviewHref,
-      label: requestJobs.length > 0 ? "Revoir l’analyse précédente" : "Revoir l’analyse" });
+      name: requestJobs.length > 0 ? { kind: "previous" } : { kind: "analysis" } });
   }
   if (request || latestJob) links.push({ key: "activity", kind: "href", label: ACTIVITY_LABEL, href: activityHref });
 
@@ -353,9 +393,13 @@ export function buildAffaireTakeoffZone(zoneInput: AffaireTakeoffZoneInput): Aff
     gesture,
     awayFromMac: action === "open_mac",
     reviews,
+    planReviews,
     links,
-    notice: latestEnd ? { eventId: latestEnd.eventId, title: TAKEOFF_COMPLETION_LABELS[latestEnd.outcome],
-      at: formatTakeoffCompletionDate(latestEnd.finishedAt), reason: latestEnd.reason } : null,
+    // The request's own end: its state is the badge and its date a fact; only a reason is left to say.
+    notice: !latestEnd ? null : request?.completionEventId === latestEnd.eventId
+      ? latestEnd.reason && latestEnd.reason !== state.message ? { eventId: latestEnd.eventId, title: null, at: null, reason: latestEnd.reason } : null
+      : { eventId: latestEnd.eventId, title: TAKEOFF_COMPLETION_LABELS[latestEnd.outcome],
+        at: formatTakeoffCompletionDate(latestEnd.finishedAt), reason: latestEnd.reason },
     dossierChange: data.dossierChangedSinceAnalysis,
     options: decideOptions(input, data),
     live,

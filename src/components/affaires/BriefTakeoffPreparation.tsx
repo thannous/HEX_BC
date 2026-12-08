@@ -5,12 +5,15 @@ import useSWR from "swr";
 
 import { confirmAffaireBrief, readAffaireBriefChoices, type ConfirmAffaireBriefInput } from "@/app/dashboard/affaires/_actions/intake";
 import { useToast } from "@/components/feedback/toast-provider";
+import { uiString } from "@/components/i18n/ui-copy";
 import { LazyTakeoffPreparationPanel } from "@/components/takeoff/LazyTakeoffPreparationPanel";
+import { uiTakeoffReason } from "@/components/takeoff/TakeoffReasonText";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { wakeAnalysisProgress } from "@/lib/affaires/analysis-progress-wake";
 import { BRIEF_REVIEW_SECTIONS, type AffaireIntakeBriefDraft, type BriefReviewSection } from "@/lib/affaires/intake";
 import { TakeoffActionError } from "@/lib/takeoff/action-result";
+import { takeoffRequestHold } from "@/lib/takeoff/operator-state";
 
 export function BriefTakeoffPreparation({
   projectId, profileId, brief, reviewedSections, planSetId, analysisAvailable, pageNavigating, onRegisterSave, onBusyChange, onReviewBrief, onConfirmed,
@@ -65,10 +68,14 @@ export function BriefTakeoffPreparation({
         const code = "code" in result && typeof result.code === "string" ? result.code : "TAKEOFF_BRIEF_CONFIRMATION";
         const reloadSettings = "reloadSettings" in result && result.reloadSettings ? true : undefined;
         if (code === "TAKEOFF_BRIEF_PLAN_CHANGED") void mutate();
-        throw new TakeoffActionError({ status: 409, code, message: result.message, retryable: true, reloadSettings });
+        throw new TakeoffActionError({ status: 409, code, message: uiTakeoffReason(result.message), retryable: true, reloadSettings });
       }
       wakeAnalysisProgress();
-      toast.success({ title: "Brief confirmé.", ...(result?.takeoff?.message && { description: result.takeoff.message }) });
+      // The reason says why and what to do; the title says once that the takeoff did not start, or waits.
+      const takeoff = result?.takeoff;
+      const held = takeoff ? takeoffRequestHold(takeoff.state, takeoff.reason) : null;
+      toast.success({ title: held === "waiting" ? uiString("Brief confirmé, métré en attente.") : held ? uiString("Brief confirmé, métré non démarré.") : uiString("Brief confirmé."),
+        ...(takeoff?.message && { description: uiTakeoffReason(takeoff.message) }) });
       onConfirmed(fields.plans.length > 0);
     } finally {
       submitting.current = false;

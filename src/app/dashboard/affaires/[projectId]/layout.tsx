@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 
-import { AffairePageNavigation, AffairePagesSectionsFromAddress } from "@/components/affaires/affaire-page-navigation";
+import { AffairePageNavigation } from "@/components/affaires/affaire-page-navigation";
 import { RememberAffaire } from "@/components/affaires/RememberAffaire";
 import { isAffaireId } from "@/lib/affaires/affaire-route";
 import { findReadableAffaireProject } from "@/lib/affaires/server";
@@ -15,13 +15,13 @@ async function RememberReadableAffaire({ params }: { params: Promise<{ projectId
   if (!tenantId) return null;
   const context = await getAuthenticatedContext();
   const project = await findReadableAffaireProject(context, projectId);
-  // The affaire's name in the shell's sidebar on every one of its pages; an affaire the member cannot open lists no
-  // section there.
-  if (!project) return <AffairePageNavigation projectId={projectId} project={null} />;
+  // The affaire's sections in the shell's sidebar on every one of its pages; an affaire the member cannot open lists
+  // none there.
+  if (!project) return <AffairePageNavigation projectId={projectId} readable={false} />;
   return (
     <>
       <RememberAffaire userId={context.userId} tenantId={context.tenantId} projectId={projectId} />
-      <AffairePageNavigation projectId={project.id} project={{ name: project.name, clientName: project.client_name }} />
+      <AffairePageNavigation projectId={project.id} readable />
     </>
   );
 }
@@ -29,11 +29,11 @@ async function RememberReadableAffaire({ params }: { params: Promise<{ projectId
 export default function AffaireProjectLayout({ children, params }: {
   children: React.ReactNode; params: Promise<{ projectId: string }>;
 }) {
-  // The affaire's sections come first on its pages other than the hub (which has its own): read from the address
-  // while the affaire is read, so the row is there from the first paint.
+  // The affaire's sections for the shell's column on its pages other than the hub (which registers its own); the row
+  // under 64rem is the page head's (AffairePageHead), read from the address from the first paint.
   return (
     <>
-      <Suspense fallback={<AffairePagesSectionsFromAddress />}>
+      <Suspense fallback={null}>
         <RememberReadableAffaire params={params} />
       </Suspense>
       {children}

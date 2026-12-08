@@ -40,6 +40,9 @@ export type Step = {
   /** Under the row while the step is open: the expanded step in « expand » mode, the current step otherwise. With
    *  `navigation`, after the list instead, as the navigation holds only the steps. */
   content?: React.ReactNode
+  /** Its content stays open under its row though the step is not the current one (what is left to do on a step the
+   *  work went past). Not in « expand » mode, where the reader opens one step at a time. */
+  contentOpen?: boolean
   /** A step of a « select » or « expand » list that cannot be reached yet. */
   disabled?: boolean
   /** Makes the row a link, whatever the mode. A « #… » anchor stays a plain link, so the page hears the hash. */
@@ -113,7 +116,8 @@ function StepProgressBar({ progress }: { progress: StepProgress }) {
 export function Steps(props: Readonly<StepsProps>) {
   const { label, steps, navigation = false, keepContentMounted = false, className } = props
   const baseId = React.useId()
-  const isOpen = (step: Step) => props.mode === "expand" && !step.href ? props.open === step.id && !step.disabled : isCurrentState(step.state)
+  const isOpen = (step: Step) => props.mode === "expand" && !step.href ? props.open === step.id && !step.disabled
+    : isCurrentState(step.state) || step.contentOpen === true
   // A step's content is in the page while it is open, or always when closed steps keep theirs.
   const rendered = (step: Step) => Boolean(step.content) && (keepContentMounted || isOpen(step))
   const content = (step: Step, index: number) => {

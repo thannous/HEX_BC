@@ -42,10 +42,8 @@ export type PageNavigationItem = {
 export type PageNavigation = {
   /** The navigation's accessible name. */
   label: string;
-  /** What the page is about, on the header's first line; the label when absent. */
+  /** What the page is about, on the header's first line; the label when absent. A subject's navigation shows none. */
   title?: string;
-  /** The header's second line; the organisation when absent. */
-  subtitle?: string | null;
   /**
    * The way back to the list the subject belongs to (« Toutes les affaires »), above the sidebar's header box and at the
    * top of the page's group in the « Menu ». Read from the address or the server's data only, so it never changes
@@ -53,12 +51,11 @@ export type PageNavigation = {
    */
   back?: { label: string; href: string };
   /**
-   * The navigation of one subject (an affaire), as the board draws it: its name and client as plain text, then its
-   * sections as plain rows, their descriptions read out but not shown. Without it, a header box naming the navigation.
+   * The navigation of one subject (an affaire), as the board draws it: the way back, then its sections as plain rows,
+   * their descriptions read out but not shown. It names no subject: the page's head does, once per screen. Without it,
+   * a header box naming the navigation.
    */
   subject?: boolean;
-  /** The names are not known yet (read from the address before the page registers): their room is kept. */
-  pending?: boolean;
   icon?: ReactNode;
   /**
    * What the navigation belongs to (an affaire and its hub, for example). The shell's reader of the address takes a

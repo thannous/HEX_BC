@@ -1,5 +1,6 @@
 "use client";
 
+import { UiText } from "@/components/i18n/ui-copy";
 import { AFFAIRE_INTAKE_PROCESSING_LABEL } from "@/lib/affaires/intake";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
@@ -54,18 +55,23 @@ export function JourneyAction({ action, onOpenSurface }: { action: PilotageActio
   return onOpenSurface ? <Button variant="link" size="sm" onClick={() => onOpenSurface(action.surfaceId)}>{action.label}<ArrowRight aria-hidden="true" /></Button> : null;
 }
 
-/** The open stage: what to do now in a sentence, its one ink action, then what else it offers. */
-export function StageContent({ title, sentence, action, secondary, children }: {
-  title: string;
-  sentence: ReactNode;
+/**
+ * The open stage: what to do now in a sentence (or a list, `items`), its one ink action, then what else it offers.
+ * Without a title under a step of the overview, whose row already names it.
+ */
+export function StageContent({ title, sentence, items, action, secondary, children }: {
+  title?: string;
+  sentence?: ReactNode;
+  items?: ReactNode;
   action?: ReactNode;
   secondary?: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <div className="affaire-stage">
-      <h3>{title}</h3>
-      <p>{sentence}</p>
+      {title ? <h3>{title}</h3> : null}
+      {sentence ? <p>{sentence}</p> : null}
+      {items}
       {action || secondary ? <div className="affaire-stage-actions">{action}{secondary}</div> : null}
       {children}
     </div>
@@ -79,34 +85,42 @@ export function StudyTools({ children }: { children?: ReactNode }) {
 
 /**
  * What a stage of the affaire asks now: the dossier and its brief (cadrage), the estimate (étude), the remise and its
- * documents, the purchases. Shared by the overview's current step and the remise section.
+ * documents, the purchases. Shared by the overview's current step and the remise section. `underStep`: under a step's
+ * row, which already says the stage and where it stands, it has no title and its sentence only adds what is left to do.
  */
-export function JourneyStageContent({ stage, journey, hash = "", ...props }: JourneyStageProps & {
+export function JourneyStageContent({ stage, journey, hash = "", underStep = false, ...props }: JourneyStageProps & {
   stage: JourneyStage;
   journey: ReturnType<typeof buildAffaireJourney>;
   hash?: string;
+  underStep?: boolean;
 }) {
+  const titled = (title: string) => underStep ? undefined : title;
   const { projectId, projectName, intakeWorkspace, currentVersion, onOpenDocuments, onOpenSurface } = props;
   const documents = intakeWorkspace?.documents ?? [];
-  if (stage === "cadrage" && !intakeWorkspace) return <StageContent title="Dossier indisponible"
+  if (stage === "cadrage" && !intakeWorkspace) return <StageContent title={titled("Dossier indisponible")}
     sentence="Rechargez la page pour vérifier les documents et le brief de l'affaire."
     action={<Button size="lg" onClick={() => window.location.reload()}>Recharger</Button>} />;
   if (stage === "cadrage") return <StageContent
-    title={documents.length === 0 ? "Documents de l'affaire" : journey.reviewCount ? "Vérifier les documents reçus" : journey.processingCount ? AFFAIRE_INTAKE_PROCESSING_LABEL : journey.briefConfirmed ? "Dossier confirmé" : "Confirmer le brief de l'affaire"}
-    sentence={journey.reviewCount ? `${journey.reviewCount} pièce${journey.reviewCount > 1 ? "s restent" : " reste"} à classer avant de confirmer le périmètre de l'étude.` : journey.processingCount ? "Le classement se poursuit. Vous pouvez consulter les pièces déjà reçues." : journey.briefConfirmed ? "Le périmètre de l'étude a été confirmé. Les documents restent consultables." : "Relisez les hypothèses, le périmètre et les pièces attendues avant de confirmer le brief."}
+    title={titled(documents.length === 0 ? "Documents de l'affaire" : journey.reviewCount ? "Vérifier les documents reçus" : journey.processingCount ? AFFAIRE_INTAKE_PROCESSING_LABEL : journey.briefConfirmed ? "Dossier confirmé" : "Confirmer le brief de l'affaire")}
+    sentence={journey.reviewCount ? underStep ? <UiText value="Classez ces pièces avant de confirmer le périmètre de l'étude." /> : `${journey.reviewCount} pièce${journey.reviewCount > 1 ? "s restent" : " reste"} à classer avant de confirmer le périmètre de l'étude.`
+      : journey.processingCount ? underStep ? <UiText value="Vous pouvez déjà consulter les pièces reçues." /> : "Le classement se poursuit. Vous pouvez consulter les pièces déjà reçues."
+        : journey.briefConfirmed ? underStep ? <UiText value="Les documents restent consultables." /> : "Le périmètre de l'étude a été confirmé. Les documents restent consultables."
+          : "Relisez les hypothèses, le périmètre et les pièces attendues avant de confirmer le brief."}
     action={onOpenDocuments ? <Button size="lg" onClick={onOpenDocuments}>Ouvrir les documents<ArrowRight aria-hidden="true" /></Button> : null}
     secondary={intakeWorkspace?.briefDraft && !journey.briefConfirmed ? <JourneyAction action={onOpenSurface && journey.reviewCount === 0 && journey.processingCount === 0 ? { kind: "surface", surfaceId: "brief-confirm", label: "Ouvrir le brief" } : { kind: "href", href: "#brief", label: "Consulter le brief" }} onOpenSurface={onOpenSurface} /> : null}
   />;
   if (stage === "etude") return <StageContent
-    title={props.lineCount > 0 ? "Poursuivre le chiffrage" : "Structurer le devis"}
-    sentence={props.lineCount > 0 ? `${props.lineCount} ligne${props.lineCount > 1 ? "s" : ""} dans la version courante. Vérifiez les quantités, les prix et les preuves utiles à l'étude.` : "Démarrez en manuel ou choisissez la base du devis selon les pièces du dossier."}
+    title={titled(props.lineCount > 0 ? "Poursuivre le chiffrage" : "Structurer le devis")}
+    sentence={props.lineCount > 0 ? underStep ? <UiText value="Vérifiez les quantités, les prix et les preuves utiles à l'étude." />
+      : `${props.lineCount} ligne${props.lineCount > 1 ? "s" : ""} dans la version courante. Vérifiez les quantités, les prix et les preuves utiles à l'étude.` : "Démarrez en manuel ou choisissez la base du devis selon les pièces du dossier."}
     action={<Link href={estimateHref(projectId, currentVersion)} className={buttonVariants({ variant: "primary", size: "lg" })}>{currentVersion ? "Reprendre le devis" : "Créer un devis"}<ArrowRight aria-hidden="true" /></Link>}
   >
     {props.plansError ? <p role="alert">Les métrés sont indisponibles. Rechargez la page avant de préparer la remise.</p> : null}
   </StageContent>;
   if (stage === "remise") return <StageContent
-    title={journey.accepted ? "Devis accepté par le client" : currentVersion?.status === "archived" ? "Version archivée" : currentVersion?.status === "sent" ? "Devis envoyé au client" : currentVersion?.status === "sending" ? "Envoi à reprendre" : "Préparer la remise du devis"}
-    sentence={journey.accepted ? "L'accord du client est enregistré sur cette version." : currentVersion?.status === "sent" ? "La réponse du client reste attendue. Retrouvez le document de cette version ci-dessous." : "Vérifiez la validation et les points bloquants, puis préparez le PDF et l'email client."}
+    title={titled(journey.accepted ? "Devis accepté par le client" : currentVersion?.status === "archived" ? "Version archivée" : currentVersion?.status === "sent" ? "Devis envoyé au client" : currentVersion?.status === "sending" ? "Envoi à reprendre" : "Préparer la remise du devis")}
+    sentence={journey.accepted ? "L'accord du client est enregistré sur cette version." : currentVersion?.status === "sent" ? underStep ? <UiText value="Retrouvez le document de cette version ci-dessous." />
+      : "La réponse du client reste attendue. Retrouvez le document de cette version ci-dessous." : "Vérifiez la validation et les points bloquants, puis préparez le PDF et l'email client."}
   >
     {journey.canShowOutput ? <AffaireFinishLineActions projectId={projectId} projectName={projectName} currentVersion={currentVersion} finishLineSummary={props.finishLineSummary} recipientEmail={props.recipientEmail} /> : null}
   </StageContent>;

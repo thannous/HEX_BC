@@ -21,7 +21,8 @@ test("Parcours opens its real documents in a right drawer and preserves classifi
   await page.goto(`/dashboard/affaires/${projectId}`);
   const navigation = page.getByRole("navigation", { name: "Navigation de l'affaire", exact: true });
   await navigation.getByRole("link", { name: "Points à traiter", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Points à traiter", exact: true })).toBeVisible();
+  // The section's name is the page's title (its own intro keeps the name for the outline only).
+  await expect(page.getByRole("heading", { name: "Points à traiter", level: 1, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ouvrir le dossier", exact: true })).toBeVisible();
   await navigation.getByRole("link", { name: "Remise", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Préparer la remise", exact: true })).toBeVisible();

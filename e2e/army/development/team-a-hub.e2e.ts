@@ -35,7 +35,8 @@ async function openTeamAStudyPanel(ui: NativeUi) {
 async function openTeamARegisterSection(ui: NativeUi) {
  await ui.getByRole("navigation", { name: "Navigation de l'affaire", exact: true })
   .getByRole("link", { name: /^Points à traiter/ }).click();
- await expect(ui.getByRole("heading", { name: "Points à traiter" })).toBeVisible();
+ // The section's name is the page's title; the register's own heading keeps it for the outline only.
+ await expect(ui.getByRole("heading", { name: "Points à traiter", level: 1, exact: true })).toBeVisible();
  return getTeamARegisterSection(ui);
 }
 

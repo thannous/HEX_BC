@@ -21,13 +21,19 @@ export type AffaireHubPlansSummaryData = {
     jobId: string;
     status: TakeoffVisibleJobStatus;
     label: string;
-    reviewVersionId: string;
+    /** The version its review opens on; null for an analysis read outside any version and not carried over to one. */
+    reviewVersionId: string | null;
     planSetId?: string | null;
-    estimateVersionId?: string;
+    estimateVersionId?: string | null;
     createdAt?: string;
   } | null;
   coveragePercent: number | null;
   exceptionCount: number | null;
   openQuestionsCount: number;
   failureReasonLabel: string | null;
+  /**
+   * The affaire's list of items by decision once a reading finished (the takeoff table's count): how many are listed,
+   * wait for a decision, and were retained (accepted or entered). Absent or null without a list.
+   */
+  itemDecisions?: { listed: number; pending: number; retained: number } | null;
 };

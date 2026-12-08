@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { basinLine } from "@/lib/takeoff/item-detail.test-fixtures";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 
-import { atelierPostPick, AtelierPostePanel, AtelierSheetTabs, useAtelierSheetFocus } from "./AtelierFrameParts";
+import { AtelierCompactTrail, atelierPostPick, AtelierPostePanel, AtelierSheetTabs, AtelierTopStart, useAtelierSheetFocus } from "./AtelierFrameParts";
 import { useAtelierPanels } from "./atelier-layout";
 
 // Fictional posts of a fictional affaire.
@@ -148,5 +148,20 @@ describe("the keyboard as the workshop shows another sheet", () => {
     // Its plan unavailable: no list will come.
     rerender(<Workshop shown={picked} leave={() => true} postsShown={false} />);
     expect(heading()).toHaveFocus();
+  });
+});
+
+// The workshop's trail starts its top row, before the post's sheets: one row with them, no line of its own over the plan.
+describe("the start of the workshop's top row", () => {
+  it("holds the trail, then the sheets", () => {
+    render(<AtelierTopStart
+      trail={<AtelierCompactTrail><a href="#affaires">Affaires</a><span aria-hidden="true">/</span><span aria-current="page">Atelier de métré</span></AtelierCompactTrail>}
+      sheets={<AtelierSheetTabs sheets={[{ value: "a:2", plan: "Plan fictif.pdf", page: 2 }]} value="a:2" onSelect={vi.fn()} />} />);
+    const trail = screen.getByRole("navigation", { name: "Fil d’Ariane de l’Atelier" });
+    const sheets = screen.getByRole("tablist", { name: "Feuilles du poste" });
+    // One row: the trail and the sheets in the same container.
+    expect(trail.parentElement).toContainElement(sheets);
+    expect(trail.compareDocumentPosition(sheets) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(trail).getByRole("link", { name: "Affaires" })).toHaveAttribute("href", "#affaires");
   });
 });

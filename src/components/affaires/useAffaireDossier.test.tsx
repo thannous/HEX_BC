@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
-import { useAffaireDossier, useDossierPoll, type AffaireDossier } from "./useAffaireDossier";
+import { keepItemDecisions, useAffaireDossier, useDossierPoll, type AffaireDossier } from "./useAffaireDossier";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 
 // The dossier is read through the application's API, never through the router: a refresh of the
@@ -49,6 +49,38 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("useAffaireDossier", () => {
+  // The overview's review step counts the list's decisions: only its own reload asks for them, never the poll, and a
+  // poll's summary of the same analysis keeps those last read.
+  it("asks for the list's decisions only on the overview's reload, and keeps them through a poll of the same analysis", async () => {
+    const summary = (jobId: string, itemDecisions?: AffaireHubPlansSummaryData["itemDecisions"]) => ({ planFileCount: 2,
+      latestJob: { jobId }, ...(itemDecisions !== undefined && { itemDecisions }) }) as unknown as AffaireHubPlansSummaryData;
+    const counted = { listed: 40, pending: 28, retained: 12 };
+    render(<Probe server={workspace("plan.pdf")} serverPlans={summary("job-1", counted)} withPlans />);
+    act(() => { void probe.dossier!.reload(); });
+    expect(reads[0].url).toBe(`/api/affaires/${projectId}/intake?plans=1`);
+    await respond(0, { workspace: workspace("plan.pdf", "classified"), plansSummary: summary("job-1") });
+    expect(probe.dossier!.plansSummary?.itemDecisions).toEqual(counted);
+
+    act(() => { void probe.dossier!.reload({ itemDecisions: true }); });
+    expect(reads[1].url).toBe(`/api/affaires/${projectId}/intake?plans=1&items=1`);
+    await respond(1, { workspace: workspace("plan.pdf", "classified"), plansSummary: summary("job-2", null) });
+    expect(probe.dossier!.plansSummary?.itemDecisions).toBeNull();
+  });
+
+  it("drops the list's decisions a summary of an older analysis counted", () => {
+    const older = { latestJob: { jobId: "job-1" }, itemDecisions: { listed: 4, pending: 1, retained: 3 } } as unknown as AffaireHubPlansSummaryData;
+    const newer = { latestJob: { jobId: "job-2" } } as unknown as AffaireHubPlansSummaryData;
+    expect(keepItemDecisions(newer, older)).toBe(newer);
+    expect(keepItemDecisions({ ...newer, latestJob: { jobId: "job-1" } } as AffaireHubPlansSummaryData, older)?.itemDecisions).toEqual(older.itemDecisions);
+    // The same analysis seen running then ended: counted before its end, the count is dropped.
+    const running = { ...older, latestJob: { jobId: "job-1", status: "processing" } } as unknown as AffaireHubPlansSummaryData;
+    const ended = { latestJob: { jobId: "job-1", status: "completed" } } as unknown as AffaireHubPlansSummaryData;
+    expect(keepItemDecisions(ended, running)).toBe(ended);
+    // « No list » is never carried: a list may have been made since.
+    const noList = { latestJob: { jobId: "job-1", status: "completed" }, itemDecisions: null } as unknown as AffaireHubPlansSummaryData;
+    expect(keepItemDecisions(ended, noList)).toBe(ended);
+  });
+
   it("shows what a read brings without refreshing the router", async () => {
     render(<Probe server={workspace("plan.pdf")} />);
     let reloaded: Promise<void> | undefined;

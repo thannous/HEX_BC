@@ -62,6 +62,7 @@ import { fetchTakeoffDpgfSummaryForHub } from "@/lib/takeoff/server";
 import {
   getTakeoffFailureReasonLabel,
   resolveTakeoffVisibleJobStatus,
+  TAKEOFF_IN_FLIGHT_VISIBLE_JOB_STATUSES,
   type TakeoffVisibleJobStatus,
 } from "@/lib/takeoff/visible-status";
 import type { Database } from "@/types/database";
@@ -326,16 +327,44 @@ export type AffaireHubPlansSummaryResult = {
     jobId: string;
     status: TakeoffVisibleJobStatus;
     label: string;
-    reviewVersionId: string;
+    reviewVersionId: string | null;
     planSetId: string | null;
-    estimateVersionId: string;
+    estimateVersionId: string | null;
     createdAt: string;
   } | null;
   coveragePercent: number | null;
   exceptionCount: number | null;
   openQuestionsCount: number;
   failureReasonLabel: string | null;
+  /**
+   * The affaire's list of items by decision, read once a reading finished, by the overview's reads only
+   * (fetchAffaireHubPlansSummaryWithItemDecisions): absent from the others and when the count failed; null without a list.
+   */
+  itemDecisions?: AffaireHubItemDecisions | null;
 };
+
+export type AffaireHubItemDecisions = { listed: number; pending: number; retained: number };
+
+/**
+ * How many items of the affaire's list wait for a decision, and how many a decision retained (accepted from the reading
+ * or entered), as the takeoff page's table counts them: the table's own count (public.count_takeoff_item_table, its read
+ * rule), read with the member's session. Null when the affaire has no list; undefined when the count cannot be read, so
+ * that the page keeps the count it knows.
+ */
+async function readAffaireHubItemDecisions(context: AffaireContext, projectId: string): Promise<AffaireHubItemDecisions | null | undefined> {
+  try {
+    const { data, error } = await context.supabase
+      .rpc("count_takeoff_item_table", { p_tenant_id: context.tenantId, p_project_id: projectId })
+      .eq("facet", "decision");
+    if (error || !Array.isArray(data)) return undefined;
+    const counts = new Map(data.map((row) => [row.value, Number(row.items) || 0]));
+    const listed = [...counts.values()].reduce((total, count) => total + count, 0);
+    if (listed === 0) return null;
+    return { listed, pending: counts.get("pending") ?? 0, retained: (counts.get("accepted") ?? 0) + (counts.get("entered") ?? 0) };
+  } catch {
+    return undefined;
+  }
+}
 
 export type AffaireHubTimelineResult = ListEstimateProjectVersionsResult;
 
@@ -1254,7 +1283,7 @@ const fetchAffaireHubDpgfSourceWithContext = requestCache(async (
 async function resolveTakeoffReviewVersionId(input: {
   context: AffaireContext;
   projectId: string;
-  sourceVersionId: string;
+  sourceVersionId: string | null;
   jobId: string;
   currentVersionId?: string | null;
 }) {
@@ -1322,10 +1351,12 @@ async function fetchAffaireHubPlansSummaryWithContext(
     context.supabase
       .from("takeoff_jobs")
       .select(
-        "id, status, level, processing_strategy, provider_batch_state, source_file_name, created_at, error_code, error_message, estimate_version_id, plan_set_id, estimate_versions!inner(project_id)" as never
+        "id, status, level, processing_strategy, provider_batch_state, source_file_name, created_at, error_code, error_message, estimate_version_id, plan_set_id" as never
       )
       .eq("tenant_id" as never, context.tenantId as never)
-      .eq("estimate_versions.project_id" as never, project.id as never)
+      // The affaire's own column: an analysis read outside any estimate version (the brief's automatic takeoff) is the
+      // affaire's latest as much as one bound to a version.
+      .eq("project_id" as never, project.id as never)
       .order("created_at" as never, { ascending: false })
       .limit(1)
       .maybeSingle(),
@@ -1464,7 +1495,7 @@ async function fetchAffaireHubPlansSummaryWithContext(
     created_at: string;
     error_code: string | null;
     error_message: string | null;
-    estimate_version_id: string;
+    estimate_version_id: string | null;
     plan_set_id: string | null;
   } | null;
 
@@ -1573,7 +1604,9 @@ async function fetchAffaireHubPlansSummaryWithContext(
       currentVersionId,
     });
 
-    if (isCompletedOrApplied) {
+    // The DPGF comparison is a version's: an analysis read outside any version (and not carried over to the current one)
+    // has none to read, nor to miss.
+    if (isCompletedOrApplied && reviewVersionId) {
       try {
         const summary = await fetchTakeoffDpgfSummaryForHub({
           supabase: context.supabase,
@@ -1628,7 +1661,7 @@ async function fetchAffaireHubPlansSummaryWithContext(
           : null,
       exceptionCount,
       compareSummaryUnavailable:
-        isCompletedOrApplied &&
+        isCompletedOrApplied && reviewVersionId !== null &&
         (coveragePercent === null || exceptionCount === null),
     });
     latestJob = {
@@ -2199,6 +2232,22 @@ export const fetchAffaireHubPlansSummary = requestCache(
     const context = await getAuthenticatedContext();
     const project = await fetchAffaireHubProjectOrThrow(context, projectId);
     return fetchAffaireHubPlansSummaryWithContext(context, project);
+  }
+);
+
+/**
+ * The plans' summary with the list's decisions, for the overview's « Du plan au prix » only (the hub page and the
+ * overview's own reload, never the dossier's poll, the estimate page or the cockpit): the summary is the request's
+ * shared read, and the table's count is read once a reading finished, the only time the review step says it.
+ */
+export const fetchAffaireHubPlansSummaryWithItemDecisions = requestCache(
+  async (projectId: string): Promise<AffaireHubPlansSummaryResult> => {
+    const summary = await fetchAffaireHubPlansSummary(projectId);
+    // Once the latest job is over, whatever it ended on: a partial request keeps the answers of its finished plans.
+    const finished = summary.latestJob !== null && !(TAKEOFF_IN_FLIGHT_VISIBLE_JOB_STATUSES as readonly string[]).includes(summary.latestJob.status);
+    if (!finished) return { ...summary, itemDecisions: null };
+    const itemDecisions = await readAffaireHubItemDecisions(await getAuthenticatedContext(), projectId);
+    return itemDecisions === undefined ? summary : { ...summary, itemDecisions };
   }
 );
 

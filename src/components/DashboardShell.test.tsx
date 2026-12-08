@@ -490,24 +490,17 @@ describe("the shell without a header", () => {
     { label: "Points à traiter" },
   ];
 
+  // The trail is the page's own, at its top, at every width: the status bar shows none, nor hides the page's.
   it.each([
     ["a wide screen", () => SIDEBAR_FROM + 10],
     ["a narrow laptop", () => RAIL_FROM],
-  ])("shows the page's trail once in the status bar on %s, its parents leading back", async (_, width) => {
+    ["a phone", () => RAIL_FROM / 2],
+  ])("leaves the trail to the page on %s, the status bar keeping its shortcuts and its version", async (_, width) => {
     renderShell(`/dashboard/affaires/${PROJECT}`, width(), <Breadcrumbs items={AFFAIRE_TRAIL} />);
     const status = screen.getByRole("contentinfo");
-    const trail = within(status).getByRole("navigation", { name: "Fil d'Ariane" });
-    expect(await within(trail).findByText("Points à traiter")).toHaveAttribute("aria-current", "page");
-    expect(within(trail).getByRole("link", { name: "Affaires" })).toHaveAttribute("href", "/dashboard/affaires");
-    expect(within(trail).getByRole("link", { name: "Résidence fictive" })).toHaveAttribute("href", `/dashboard/affaires/${PROJECT}`);
-    // The page's own copy gives way: one trail.
-    expect(screen.getAllByRole("navigation", { name: "Fil d'Ariane" })).toHaveLength(1);
-  });
-
-  it("leaves the trail to the page on a phone, where the status bar ends the page", async () => {
-    renderShell(`/dashboard/affaires/${PROJECT}`, RAIL_FROM / 2, <Breadcrumbs items={AFFAIRE_TRAIL} />);
-    await within(screen.getByRole("contentinfo")).findByRole("button", { name: "Afficher les raccourcis clavier" });
-    expect(within(screen.getByRole("contentinfo")).queryByRole("navigation", { name: "Fil d'Ariane" })).not.toBeInTheDocument();
+    expect(await within(status).findByRole("button", { name: "Afficher les raccourcis clavier" })).toBeInTheDocument();
+    expect(within(status).getByRole("note", { name: /^Version de l'application/ })).toBeInTheDocument();
+    expect(within(status).queryByRole("navigation")).not.toBeInTheDocument();
     const trails = screen.getAllByRole("navigation", { name: "Fil d'Ariane" });
     expect(trails).toHaveLength(1);
     expect(within(screen.getByRole("main")).getByRole("navigation", { name: "Fil d'Ariane" })).toBe(trails[0]);
@@ -517,7 +510,7 @@ describe("the shell without a header", () => {
     const user = userEvent.setup();
     const route = { projectId: PROJECT, onHub: false, current: "dossier" as const, currentIsPage: false };
     renderShell(`/dashboard/affaires/${PROJECT}/plans`, RAIL_FROM,
-      <AffaireSectionRow navigation={affairePageNavigation({ route, showTakeoff: true, title: "Résidence fictive" })} />);
+      <AffaireSectionRow navigation={affairePageNavigation({ route, showTakeoff: true })} />);
     const sections = screen.getAllByRole("navigation", { name: "Navigation de l'affaire" });
     expect(sections).toHaveLength(1);
     expect(sections[0].closest("#app-sidebar")).not.toBeNull();

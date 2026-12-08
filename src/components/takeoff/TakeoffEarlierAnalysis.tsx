@@ -1,4 +1,5 @@
-import { JourneyPageHeader } from "@/components/journey/JourneyPage";
+import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
+import { UiText } from "@/components/i18n/ui-copy";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import { buttonVariants } from "@/components/ui/button";
 import { DefinitionList, type DefinitionItem } from "@/components/ui/definition-list";
@@ -97,24 +98,11 @@ export function TakeoffEarlierAnalysisScreen({ projectId, projectName, view, que
   ];
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6" data-testid="analyse-anterieure">
-      <JourneyPageHeader
-        breadcrumbs={[
-          { label: "Affaires", href: "/dashboard/affaires" },
-          { label: projectName, href: `/dashboard/affaires/${projectId}` },
-          { label: "Métrés", href: back },
-          { label: "Analyse antérieure" },
-        ]}
-        meta={(
-          // Tracks from zero to the names' width: the uncut names never set the header's minimum width (the page
-          // would widen on a phone), they show whole when there is room and share the line when there is not.
-          <span className="grid min-w-0 grid-cols-[minmax(0,max-content)_minmax(0,max-content)] gap-1">
-            <OneLine>{`${projectName} ·`}</OneLine>
-            <OneLine>{name}</OneLine>
-          </span>
-        )}
+      <AffairePageHead projectId={projectId} projectName={projectName} parents={[{ label: <UiText value="Métrés" />, href: back }]}
         title="Analyse antérieure"
         stage="Étude"
-        context="Une analyse de l’affaire qui n’a pas été lue contre la liste des postes, telle qu’elle a été conservée."
+        context={name}
+        facts="Une analyse de l’affaire qui n’a pas été lue contre la liste des postes, telle qu’elle a été conservée."
         actions={(
           <>
             {view.reviewable ? (

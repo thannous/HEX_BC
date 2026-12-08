@@ -1,5 +1,4 @@
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
-import { PublishPageTrail } from "@/components/shell/page-trail";
 import { ChevronLeft } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -10,9 +9,8 @@ export type BreadcrumbItem = {
 };
 
 /**
- * Trail of parent pages. On small screens only a back link to the closest parent is shown,
- * so long affaire names never push the page sideways. From 64rem the application shell's status
- * bar shows the same trail (page-trail.tsx) and this copy gives way; outside the shell it stays.
+ * Trail of parent pages, at the top of the page at every width (the shell's status bar shows none). On small screens
+ * only a back link to the closest parent is shown, so long names never push the page sideways.
  */
 export function Breadcrumbs({
   items,
@@ -31,8 +29,7 @@ export function Breadcrumbs({
     "rounded-control px-1 py-1 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
   return (
-    <nav aria-label="Fil d'Ariane" className={cn("min-w-0 text-sm text-muted-foreground", className)} data-repeated-by-header="">
-      <PublishPageTrail items={items} />
+    <nav aria-label="Fil d'Ariane" className={cn("min-w-0 text-sm text-muted-foreground", className)}>
       {parent?.href && !keepCurrentOnMobile ? (
         <Link
           href={parent.href}

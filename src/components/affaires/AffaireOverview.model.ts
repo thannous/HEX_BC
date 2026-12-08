@@ -8,6 +8,8 @@ import type { AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summar
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { affaireSectionHref } from "@/lib/affaires/sections";
 import { formatEUR } from "@/lib/money";
+import { takeoffDpgfExceptionsHref } from "@/lib/takeoff/review-href";
+import { affaireItemsToDecideHref } from "@/lib/takeoff/review-link";
 import {
   describeAffaireTakeoffPlanProgress,
   describeAffaireTakeoffRequest,
@@ -28,10 +30,35 @@ import type { buildAffaireJourney } from "./AffaireJourneyPanel.model";
 
 export type OverviewStepId = "pieces" | "brief" | "preparation" | "lecture" | "revue" | "chiffrage" | "remise";
 
+/**
+ * What is left to do in a step, with its count: listed under its row, each leading where it is done. Its words are the
+ * view's (AffaireOverview.tsx), so that the interface translates them.
+ */
+export type OverviewTask = { id: "ecarts" | "postes" | "questions"; count: number; href: string | null };
+
+/**
+ * A fact of a step's row said with figures: its words are the view's (AffaireOverview.tsx), so that the interface
+ * translates them; the model gives only which fact and its figures.
+ */
+export type OverviewPhrase =
+  | { key: "plans-to-validate"; count: number }
+  | { key: "proposed-to-validate" }
+  | { key: "retained"; count: number; listed: number }
+  | { key: "without-gap" }
+  | { key: "reading-waits" }
+  | { key: "reading-held" }
+  | { key: "reading-stopped" }
+  | { key: "stopped-on"; date: string };
+
 export type OverviewStep = {
   id: OverviewStepId;
   title: string;
-  detail: string;
+  /**
+   * Where the step stands, in facts. What is left to do (`tasks`) is listed under the row, never in it, whether the step
+   * is the current one or the work went past it; the current step's content adds its action.
+   */
+  detail: string | readonly OverviewPhrase[];
+  tasks?: OverviewTask[];
   /** The figure or the date at the row's end; null when the affaire has none yet. */
   value: string | null;
   state: StepState;
@@ -138,6 +165,8 @@ export type OverviewReading = {
   jobs: readonly string[];
   /** What the reading says now, in a sentence; null when the step's own words say it. */
   message: string | null;
+  /** The plans a finished reading read, when it read them one by one (more than one); absent otherwise. */
+  plansRead?: number;
   startedAt: string | null;
   finishedAt: string | null;
 };
@@ -167,7 +196,8 @@ export function overviewReading(input: Pick<OverviewInput, "takeoffZone" | "plan
     }
     if (request.outcome === "success" || request.outcome === "partial") {
       return { phase: "done", result: request.jobs.some((job) => job.status === "review_required") ? "review_required" : "completed",
-        jobs: request.jobs.map((job) => job.id), message: request.outcome === "partial" ? said.message : null, startedAt: request.createdAt, finishedAt: request.closedAt };
+        jobs: request.jobs.map((job) => job.id), message: request.outcome === "partial" ? said.message : null, startedAt: request.createdAt, finishedAt: request.closedAt,
+        ...((request.units.expected ?? 0) > 1 && request.units.succeeded > 0 ? { plansRead: request.units.succeeded } : {}) };
     }
     return { ...base, phase: "stopped", finishedAt: request.closedAt };
   }
@@ -189,13 +219,15 @@ export function overviewReading(input: Pick<OverviewInput, "takeoffZone" | "plan
 }
 
 /**
- * The plans' summary of a finished reading: the one whose latest analysis is among those the reading ended with, null
- * otherwise. Only it says whether the result has gaps (the takeoff zone reads its analyses without their gaps): a summary
- * read before an analysis that ended since speaks of an older result.
+ * The plans' summary of a finished reading: the one whose latest analysis is among those the reading ended with, read
+ * once that analysis ended, null otherwise. Only it says whether the result has gaps (the takeoff zone reads its analyses
+ * without their gaps): a summary read before an analysis that ended since, or while it still ran, speaks of an older
+ * result.
  */
 export function readingSummary(reading: OverviewReading, plansSummary: AffaireHubPlansSummaryData | null) {
   const latest = plansSummary?.latestJob;
-  return reading.phase === "done" && latest && reading.jobs.includes(latest.jobId) ? plansSummary : null;
+  return reading.phase === "done" && latest && reading.jobs.includes(latest.jobId) && !isTakeoffVisibleJobInFlight(latest.status)
+    ? plansSummary : null;
 }
 
 function readingProgress(zone: AffaireTakeoffZoneData | null): StepProgress | undefined {
@@ -203,6 +235,34 @@ function readingProgress(zone: AffaireTakeoffZoneData | null): StepProgress | un
   if (!units?.expected) return undefined;
   const read = Math.min(units.expected, units.succeeded + units.failed + units.canceled);
   return { value: read / units.expected, label: "Lecture des plans", valueText: describeAffaireTakeoffPlanProgress(units) ?? undefined };
+}
+
+/**
+ * The review's facts, never the reading's (« Lecture terminée » is the reading's step): what was retained of the list,
+ * and what is left to do with its count (the gaps with the DPGF, the items whose reading waits for a decision, the
+ * register's open questions), each leading where it is done. While the summary of the finished reading is not read, its
+ * counts speak of an older result: the step says what is known (the plans read), the register's questions aside.
+ */
+function reviewFacts(input: { projectId: string; reading: OverviewReading; reviewed: AffaireHubPlansSummaryData | null;
+  plansSummary: AffaireHubPlansSummaryData | null }): { detail: readonly OverviewPhrase[]; retained: OverviewPhrase | null; tasks: OverviewTask[] } {
+  const { projectId, reviewed } = input;
+  const decisions = reviewed?.itemDecisions ?? null;
+  const retained: OverviewPhrase | null = decisions && decisions.retained > 0
+    ? { key: "retained", count: decisions.retained, listed: decisions.listed } : null;
+  const exceptions = reviewed?.exceptionCount ?? 0;
+  const questions = input.plansSummary?.openQuestionsCount ?? 0;
+  const tasks: OverviewTask[] = [
+    ...(exceptions > 0 && reviewed?.latestJob ? [{ id: "ecarts" as const, count: exceptions,
+      href: takeoffDpgfExceptionsHref({ projectId, jobId: reviewed.latestJob.jobId, versionId: reviewed.latestJob.reviewVersionId }) }] : []),
+    ...(decisions && decisions.pending > 0
+      ? [{ id: "postes" as const, count: decisions.pending, href: affaireItemsToDecideHref(projectId) }] : []),
+    ...(questions > 0 ? [{ id: "questions" as const, count: questions, href: affaireSectionHref(projectId, "register") }] : []),
+  ];
+  const plansRead = input.reading.plansRead;
+  const lead: OverviewPhrase | null = reviewed ? null : plansRead ? { key: "plans-to-validate", count: plansRead } : null;
+  // The tasks are listed under the row: the row says only where the review stands.
+  const facts = [lead, retained].flatMap((fact) => fact ? [fact] : []);
+  return { detail: facts.length ? facts : [{ key: "proposed-to-validate" }], retained, tasks };
 }
 
 const STEP_ORDER: readonly OverviewStepId[] = ["pieces", "brief", "preparation", "lecture", "revue", "chiffrage", "remise"];
@@ -219,10 +279,14 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
   const planFileCount = input.plansSummary?.planFileCount ?? 0;
   const reading = overviewReading(input);
   // Until the summary of the finished reading is read, its review is to do: never « sans écart » on an older result's figures.
+  // Nor is it done while items of the list wait for a decision, when the summary counts them; those alone never hold
+  // the work back once it went on to the estimate (below).
   const reviewed = readingSummary(reading, input.plansSummary);
   const exceptionCount = reviewed?.exceptionCount ?? null;
-  const reviewPending = reading.phase === "done" && (!reviewed || reading.result === "review_required"
+  const reviewBlocking = reading.phase === "done" && (!reviewed || reading.result === "review_required"
     || reviewed.latestJob?.status === "review_required" || (exceptionCount ?? 0) > 0);
+  const itemsWaiting = reading.phase === "done" && (reviewed?.itemDecisions?.pending ?? 0) > 0;
+  const reviewPending = reviewBlocking || itemsWaiting;
   const reviewDone = reading.phase === "done" && !reviewPending;
   const started = readingStarted(reading);
   const preparing = reading.phase === "waiting" || reading.phase === "held";
@@ -231,8 +295,11 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
   const remiseDone = journey.accepted || (journey.issued && currentVersion?.status !== "sending");
 
   // The reading's own step while it is not over: it runs or stopped, its quantities await their review, or it waits.
+  // Items waiting for a decision keep the review current only while nothing later started (no line in the version,
+  // the remise not reached): the review then stays not done, its row saying what waits.
   const readingStep: OverviewStepId | null = reading.phase === "running" || reading.phase === "stopped" ? "lecture"
-    : reviewPending ? "revue" : preparing ? "preparation" : null;
+    : reviewBlocking || (itemsWaiting && journey.current === "etude" && input.lineCount === 0) ? "revue"
+      : preparing ? "preparation" : null;
   const current: OverviewStepId | null = journey.current === "cadrage" ? (piecesDone ? "brief" : "pieces")
     : journey.current === "etude"
       ? readingStep === "lecture" || readingStep === "revue" ? readingStep
@@ -265,6 +332,7 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
     value.state === "skipped" ? { ...value, detail: skippedWhy[value.id]!, value: null, href: null, progress: undefined } : value;
 
   const progress = reading.phase === "running" ? readingProgress(takeoffZone) : undefined;
+  const review = reviewFacts({ projectId, reading, reviewed, plansSummary: input.plansSummary });
   const reviewHref = takeoffZone?.latestReview?.reviewHref ?? null;
   const coverage = reviewed?.coveragePercent ?? null;
   const versionStatus = currentVersion ? VERSION_STATUS_WORDS[currentVersion.status] : null;
@@ -290,7 +358,8 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
     }),
     step({
       id: "preparation", title: "Préparation du métré", state: stateOf("preparation", started),
-      detail: reading.phase === "waiting" ? `En attente : ${reading.message}` : reading.phase === "held" ? reading.message!
+      // Its state only: the reason, and what to do, is what the open step says (the takeoff zone's badge and message).
+      detail: reading.phase === "waiting" ? [{ key: "reading-waits" }] : reading.phase === "held" ? [{ key: "reading-held" }]
         : planFileCount ? `${plural(planFileCount, "plan", "plans")} au dossier` : "Aucun plan au dossier",
       value: started && reading.startedAt ? shortDate(reading.startedAt) : null,
       // The preparation's options are the operator's: a member who cannot launch a takeoff reads the step only.
@@ -298,7 +367,8 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
     }),
     step({
       id: "lecture", title: "Lecture des plans", state: stateOf("lecture", reading.phase === "done"),
-      detail: reading.phase === "stopped" ? reading.message ?? "La lecture s’est arrêtée"
+      // Stopped: when, as a finished reading says it; why, and what to do, is what the open step says.
+      detail: reading.phase === "stopped" ? [reading.finishedAt ? { key: "stopped-on", date: shortDate(reading.finishedAt) } : { key: "reading-stopped" }]
         : reading.phase === "running" ? reading.message ?? "Lecture en cours"
           : reading.phase === "done" ? reading.message ?? (reading.finishedAt ? `Terminée le ${shortDate(reading.finishedAt)}` : "Lecture terminée")
             : "À lancer après la préparation",
@@ -308,9 +378,9 @@ export function buildOverviewSteps(input: OverviewInput): OverviewStep[] {
     }),
     step({
       id: "revue", title: "Revue des quantités", state: stateOf("revue", reviewDone),
-      detail: reviewPending ? !reviewed ? "Lecture terminée, quantités à revoir"
-        : exceptionCount ? `${plural(exceptionCount, "écart", "écarts")} à revoir` : "Écarts à revoir"
-        : reviewDone ? "Quantités proposées sans écart" : "Après la lecture des plans",
+      detail: reviewPending ? review.detail
+        : reviewDone ? review.retained ? [{ key: "without-gap" } as const, review.retained] : "Quantités proposées sans écart" : "Après la lecture des plans",
+      ...(reviewPending && review.tasks.length ? { tasks: review.tasks } : {}),
       value: coverage !== null && (reviewPending || reviewDone) ? `${coverage} % prouvés` : null,
       href: reviewHref,
     }),

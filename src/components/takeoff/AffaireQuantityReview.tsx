@@ -23,7 +23,6 @@ import { fetchItemLine, fetchItemTable, itemReviewStaleLines } from "@/lib/takeo
 import { ITEM_INELIGIBILITY_LABELS } from "@/lib/takeoff/item-table-labels";
 import { attestedTakeoffPlanHref, takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { isSquareMetreUnit } from "@/lib/takeoff/vectors/room-outline-summary";
-import { usePageTrail, type PageTrailItem } from "@/components/shell/page-trail";
 
 import styles from "./AtelierTypography.module.css";
 import { AtelierCountReview } from "./count-marks/AtelierCountReview";
@@ -31,7 +30,7 @@ import { isRightRefusal } from "./item-detail/useCompletions";
 import { TakeoffVectorViewer, type RoomOutlineReportPayload, type TakeoffVectorViews } from "./review/TakeoffVectorViewer";
 import { ATELIER_COUNT_PARAM, ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierCountProof, atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation,
   readAtelierItemTableAddress, readAtelierOpeningItemId, returnToAtelierReview, type AtelierProof } from "./atelier-review-navigation";
-import { AtelierCompactTrail, AtelierPosteFrame, AtelierPosteLink, AtelierPostePanel, AtelierPostsTable, AtelierSheetTabs, AtelierStrip, atelierPostPick, useAtelierSheetFocus,
+import { AtelierCompactTrail, AtelierTopStart, AtelierPosteFrame, AtelierPosteLink, AtelierPostePanel, AtelierPostsTable, AtelierSheetTabs, AtelierStrip, atelierPostPick, useAtelierSheetFocus,
   type AtelierSheet } from "./atelier/AtelierFrameParts";
 import { AffaireReviewList } from "./atelier/AffaireReviewList";
 import { useAtelierLayout, useAtelierPanels } from "./atelier/atelier-layout";
@@ -286,7 +285,10 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
   }
   // The way back, in the middle of the trail: to the analyses, to the posts the workshop was opened from, or to the
   // review. Each keeps unsaved count decisions; the review is this page at another address, so it moves itself.
-  const back: PageTrailItem | null = !workshop ? null
+  // The way back at the start of the workshop's trail: its link's name says where it leads (« Revue » → « Revenir à la
+  // revue de l’affaire »); following it may keep the page where it is (work not saved) or move it itself.
+  const back: { label: string; href: string; name: string; onNavigate?: (event: { preventDefault: () => void }) => void } | null
+    = !workshop ? null
     : fromAnalysis ? { label: "Analyses", href: atelierAnalysisReturnHref(projectId, query), name: "Revenir aux analyses" }
     : returnToItems && openingItemId ? { label: "Postes", href: returnToItems, name: "Revenir aux postes", onNavigate: event => {
       if (!allowLeave()) { event.preventDefault(); return; }
@@ -296,13 +298,6 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       event.preventDefault();
       backToReview();
     } };
-  usePageTrail(hidden ? null : [
-    { label: "Affaires", href: "/dashboard/affaires" },
-    { label: name, href: `/dashboard/affaires/${projectId}` },
-    ...(back ? [back] : [{ label: "Métrés", href: `/dashboard/affaires/${projectId}/takeoff` }]),
-    { label: workshop ? "Atelier de métré" : "Revue de l’affaire" },
-  ]);
-
   if (hidden) return <p role="alert" className={styles.readingStatus}>L’accès à cet atelier de métré est indisponible.</p>;
   if (workshop) {
     // The sheets of the post: the pages its answers read (the count's pages in the count), the one shown selected.
@@ -336,7 +331,20 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
       if (!countMode) { if (allowLeave()) navigation?.open(target); }
       else if (target.answerId === selectedAnswer?.answerId || allowLeave()) navigation?.openCount(target);
     };
-    const top = sheets.length > 0 ? <AtelierSheetTabs sheets={sheets} value={current} onSelect={openSheet} /> : undefined;
+    const backLink = back?.href && <Link href={back.href} aria-label={back.name} scroll={false} onNavigate={back.onNavigate}>{back.label}</Link>;
+    // The workshop's trail starts its top row, before the sheets: no line of its own over the plan, and gone with the
+    // row's start in « Plan seul ». After the plan in the tree: from the title, the keyboard reaches the plan first.
+    const trail = <AtelierCompactTrail>
+      <Link href="/dashboard/affaires">Affaires</Link>
+      <span aria-hidden="true">/</span>
+      <Link href={`/dashboard/affaires/${projectId}`} title={name}><OneLine>{name}</OneLine></Link>
+      <span aria-hidden="true">/</span>
+      {backLink}
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Atelier de métré</span>
+    </AtelierCompactTrail>;
+    const top = <AtelierTopStart trail={trail}
+      sheets={sheets.length > 0 ? <AtelierSheetTabs sheets={sheets} value={current} onSelect={openSheet} /> : null} />;
     // From the count, « Vue du plan » opens the sheet the answer observed the post on, this page first. An answer that
     // observed it on no sheet has no plan view to give (the count's canvas already shows its raster page): no switch.
     const countTargets = countMode && tableSelection && countProof ? atelierProofs(tableSelection) : [];
@@ -456,7 +464,6 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     ) : undefined;
     const posteHref = selected && selectedAnswer && reading ? takeoffItemDetailHref({ projectId, itemId: selected.itemId, answerId: selectedAnswer.answerId,
       jobId: selectedAnswer.jobId, planKey: reading.planKey, page, from: new URLSearchParams({ postePlan: reading.planKey }) }) + "#poste-detail-preuve" : null;
-    const backLink = back?.href && <Link href={back.href} aria-label={back.name} scroll={false} onNavigate={back.onNavigate}>{back.label}</Link>;
     return (
       <section ref={workspace} aria-labelledby="titre-revue-atelier" data-layout="workbench" data-typography-workshop className={styles.workshop}
         onKeyDown={event => {
@@ -467,15 +474,6 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
         }}>
         {pilot}
         <h1 id="titre-revue-atelier" ref={heading} tabIndex={-1} className="sr-only">Atelier de métré</h1>
-        <AtelierCompactTrail>
-          <Link href="/dashboard/affaires">Affaires</Link>
-          <span aria-hidden="true">/</span>
-          <Link href={`/dashboard/affaires/${projectId}`} title={name}><OneLine>{name}</OneLine></Link>
-          <span aria-hidden="true">/</span>
-          {backLink}
-          <span aria-hidden="true">/</span>
-          <span aria-current="page">Atelier de métré</span>
-        </AtelierCompactTrail>
         <div className={styles.stage}>
           {fromAnalysis ? (analysisProof && proofPage
             ? <TakeoffVectorViewer key={params.get(TAKEOFF_ANALYSIS_POINT_PARAM)} jobId={proofPage.jobId} planSetId={null} sourcePage={page}

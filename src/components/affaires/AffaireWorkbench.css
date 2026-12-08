@@ -1,14 +1,12 @@
 /* The hub on the table ground of the synthèse register (docs/design/registres.md): its heading, then each section's
    « posées » cards, as the overview pages of the board. */
 .affaire-workbench { min-width: 0; }
-/* The heading's context line with the affaire's interlocutor (TI-768): its state, then « À l'attention de … ». */
-.affaire-hub-context { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
-.affaire-hub-notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: calc(-1 * var(--space-4)) 0 var(--space-6); font-size: var(--font-size-sm); color: var(--muted-foreground); }
+/* The review mode, said just under the heading of a director's hub. */
+.affaire-hub-notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: calc(-1 * var(--space-2)) 0 var(--space-4); font-size: var(--font-size-sm); color: var(--muted-foreground); }
 .affaire-workbench-frame { min-width: 0; }
 
-/* A flex box, not a grid: from 64rem the affaire's column in the shell holds the sections and this row is
-   display: none, and the dossier then takes the whole frame, with no empty column or gap left for it. Under 64rem it
-   is one scrollable row above the dossier. */
+/* What the current section shows takes the whole frame: the affaire's sections stand under the page's head
+   (AffaireHubHeader), in its frame, never here. */
 .affaire-workbench-layout {
   display: flex;
   flex-direction: column;
@@ -26,6 +24,7 @@
 .affaire-workbench-intro { margin-bottom: var(--space-6); padding: var(--space-6); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); }
 .affaire-workbench-intro h2 { font-size: var(--font-size-lg); font-weight: 600; line-height: var(--line-height-snug); letter-spacing: var(--tracking-section); }
 .affaire-workbench-intro > p { margin-top: var(--space-2); font-size: var(--font-size-sm); line-height: var(--line-height-relaxed); color: var(--muted-foreground); }
+.affaire-workbench-intro > .sr-only + p { margin-top: 0; }
 
 /* The dossier: the pieces' card takes the room, the brief stands beside it from 300 px and wraps under it below. */
 .affaire-dossier { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-6); }

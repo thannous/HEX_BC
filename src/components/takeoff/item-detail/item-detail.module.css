@@ -13,6 +13,29 @@
   box-shadow: var(--shadow-md);
 }
 
+/* The page's trail before the plan tabs, on one line, its parents shortening first (Breadcrumbs). From 64rem its room
+   takes only what the tabs, the page turner and the strip leave on the top row: it asks for none (no width of its own),
+   so it never sends the strip to a second line, which would shrink the plan and move it under the pointer; it grows into
+   what is free up to the trail's whole length. Under 64rem the row wraps as before, the trail with the tabs. */
+.trailRoom {
+  display: flex;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+
+@media (width >= 64rem) {
+  .trailRoom {
+    flex: 1 1 0;
+    inline-size: 0;
+    max-inline-size: max-content;
+  }
+}
+
+.trail {
+  padding-inline: var(--space-2);
+  white-space: nowrap;
+}
+
 /* The page turner beside the plan tabs: it stays whole while the tabs scroll. */
 .pages {
   flex: none;

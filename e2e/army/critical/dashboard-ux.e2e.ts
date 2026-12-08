@@ -162,16 +162,18 @@ armyTest("UX30 without a header, every space, the account, the new affaire and t
   await browser.keyboard.press("Escape");
   await expect(menuButton).toHaveAttribute("aria-expanded", "false");
   await expect(menuButton).toBeFocused();
-  // The trail, in the status bar after the wordmark, the page's own copy giving way: the parents lead back.
+  // The trail is the page's own, at its top, at every width: the status bar holds none. Its last item is the page's
+  // h1; the parents lead back.
   const trails = screen.getByRole("navigation", "Fil d'Ariane", { exact: true });
-  const trail = screen.getByRole("contentinfo").getByRole("navigation", "Fil d'Ariane", { exact: true });
+  const trail = screen.getByRole("main").getByRole("navigation", "Fil d'Ariane", { exact: true });
   const section = `${affaire}?view=register`;
   await app.open(section);
-  await expect(trail.getByText("Points à traiter", { exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(trail.getByRole("heading", "Points à traiter", { level: 1, exact: true })).toHaveAttribute("aria-current", "page");
   await expect(trails).toHaveCount(1);
+  await expect(screen.getByRole("contentinfo").getByRole("navigation", "Fil d'Ariane", { exact: true })).toHaveCount(0);
   await expect(trail.getByRole("link", "Affaires", { exact: true })).toHaveAttribute("href", "/dashboard/affaires");
   await trail.getByRole("link", projectName, { exact: true }).click();
-  await expect(browser).toHaveURL(affaire);
+  await expect(browser).toHaveURL(new RegExp(`${affaire}(\\?view=overview)?$`));
   // The way back from the affaire, in its column.
   await screen.getByRole("link", "Toutes les affaires", { exact: true }).click();
   await expect(browser).toHaveURL("/dashboard/affaires");
@@ -247,14 +249,15 @@ armyTest("UX30 without a header, every space, the account, the new affaire and t
   for (const href of spaceLinks) expect(menuLinks, `the space at ${href} is in the Menu`).toContain(href);
   await menu.getByRole("region", "Compte", { exact: true }).getByRole("link", "Mon profil", { exact: true }).click();
   await expect(browser).toHaveURL("/dashboard/profile");
-  // On a phone the status bar ends the page: the page keeps its own trail, its way back to the affaire.
+  // On a phone too, the page's trail is at its top, its way back to the affaire; then the affaire's sections.
   await app.open(section);
   const pageTrail = screen.getByRole("main").getByRole("navigation", "Fil d'Ariane", { exact: true });
   await expect(pageTrail.getByRole("link", projectName, { exact: true })).toBeVisible();
-  await expect(trail).toHaveCount(0);
   await expect(trails).toHaveCount(1);
+  const pageSections = screen.getByRole("main").getByRole("navigation", "Navigation de l'affaire", { exact: true });
+  expect((await pageTrail.boundingBox())!.y, "the sections stand under the head").toBeLessThan((await pageSections.boundingBox())!.y);
   await pageTrail.getByRole("link", projectName, { exact: true }).click();
-  await expect(browser).toHaveURL(affaire);
+  await expect(browser).toHaveURL(new RegExp(`${affaire}(\\?view=overview)?$`));
   await opener.click();
   await expect(menu.getByRole("link", "Nouvelle affaire", { exact: true })).toHaveCount(0);
   await menu.getByRole("link", "Toutes les affaires", { exact: true }).click();

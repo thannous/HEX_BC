@@ -10,6 +10,7 @@ import { paperLayoutFixture } from "@/lib/cad/layout.test-utils";
 import { BOILER_ROOM, SKETCHED_ROOM, documentXml, fcstd } from "@/lib/cad/fcstd.test-utils";
 import { boilerRoomIfc } from "@/lib/cad/ifc.test-utils";
 import { armyTest, createEstimateViaWizard, recordEvidence, resolveDownload } from "../critical/fixtures";
+import { waitForHydration } from "../critical/hydration-support";
 import { localClient } from "../takeoff/native-ui";
 
 armyTest("CAD07 plots the native presentations of a DXF in tab order", {
@@ -103,8 +104,8 @@ armyTest("CAD06 imports the chosen Dalux plan with its export path, version and 
     "Liste des fichiers.xlsx": write(book, { type: "buffer", bookType: "xlsx" }),
   }));
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
-  await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
-  await screen.getByRole("button", "Annuler", { exact: true }).click();
+  // The fiche is edited from the overview: hydration is waited for directly before the hidden file input is set.
+  await waitForHydration(browser);
   await screen.getByText("Importer des plans CAO ou Dalux", { exact: true }).click();
   await screen.getByLabel("Origine des plans", { exact: true }).selectOption({ label: "Dalux Box" });
   await screen.getByLabel("Fichiers ou archive ZIP", { exact: true }).setInputFiles(archive);
@@ -168,10 +169,8 @@ armyTest("CAD01 accepts DWG DXF RVT originals without claiming extraction", {
   ];
   for (const file of files) await writeFile(path.join(directory, file.name), file.bytes);
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
-  // A real client interaction proves hydration before setting the hidden file input.
-  await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
-  await expect(screen.getByRole("button", "Annuler", { exact: true })).toBeVisible();
-  await screen.getByRole("button", "Annuler", { exact: true }).click();
+  // The fiche is edited from the overview: hydration is waited for directly before the hidden file input is set.
+  await waitForHydration(browser);
   const upload = browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first();
   await expect(upload).toHaveAttribute("accept", /\.dwg.*\.dxf.*\.rvt/);
   await upload.setInputFiles(files.map(file => path.join(directory, file.name)));
@@ -239,10 +238,8 @@ armyTest("CAD02 reads a DXF of the dossier: layers, quantities and a scaled PDF 
   const fileName = "reseaux-fictifs.dxf", plotName = "reseaux-fictifs (tracé 1-50).pdf";
   await writeFile(path.join(directory, fileName), FICTIONAL_PLAN);
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
-  // A real client interaction proves hydration before setting the hidden file input.
-  await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
-  await expect(screen.getByRole("button", "Annuler", { exact: true })).toBeVisible();
-  await screen.getByRole("button", "Annuler", { exact: true }).click();
+  // The fiche is edited from the overview: hydration is waited for directly before the hidden file input is set.
+  await waitForHydration(browser);
   await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first().setInputFiles(path.join(directory, fileName));
   await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
   const stored = async (name: string) => {
@@ -318,10 +315,8 @@ armyTest("CAD03 converts a DWG of the dossier and reads it: layers, quantities a
   await copyFile(path.resolve("src/test/fixtures/cad/libredwg-example-2000.dwg"), path.join(directory, olderName));
   await writeFile(path.join(directory, oldName), Buffer.concat([Buffer.from("AC1009"), Buffer.alloc(4090)]));
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
-  // A real client interaction proves hydration before setting the hidden file input.
-  await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
-  await expect(screen.getByRole("button", "Annuler", { exact: true })).toBeVisible();
-  await screen.getByRole("button", "Annuler", { exact: true }).click();
+  // The fiche is edited from the overview: hydration is waited for directly before the hidden file input is set.
+  await waitForHydration(browser);
   await browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first()
     .setInputFiles([fileName, olderName, oldName].map(name => path.join(directory, name)));
   await screen.getByRole("button", "Classer les pièces", { exact: true }).click();
@@ -451,10 +446,8 @@ armyTest("CAD04 reads a FreeCAD model of the dossier: objects with their dimensi
   await writeFile(path.join(directory, fileName), bytes);
   await writeFile(path.join(directory, plainName), fcstd(documentXml(BOILER_ROOM), { "thumbnails/Thumbnail.png": FICTIONAL_THUMBNAIL }));
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
-  // A real client interaction proves hydration before setting the hidden file input.
-  await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
-  await expect(screen.getByRole("button", "Annuler", { exact: true })).toBeVisible();
-  await screen.getByRole("button", "Annuler", { exact: true }).click();
+  // The fiche is edited from the overview: hydration is waited for directly before the hidden file input is set.
+  await waitForHydration(browser);
   const upload = browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first();
   await expect(upload).toHaveAttribute("accept", /\.fcstd/);
   await upload.setInputFiles([fileName, plainName].map(name => path.join(directory, name)));
@@ -559,10 +552,8 @@ armyTest("CAD05 reads an IFC model of the dossier: 3D view, quantities by class,
   await writeFile(path.join(directory, fileName), bytes);
   await writeFile(path.join(directory, olderName), boilerRoomIfc({ schema: "IFC2X3" }));
   await app.open(`/dashboard/affaires/${ids.projectId}?view=dossier`);
-  // A real client interaction proves hydration before setting the hidden file input.
-  await screen.getByRole("button", "Modifier la fiche", { exact: true }).click();
-  await expect(screen.getByRole("button", "Annuler", { exact: true })).toBeVisible();
-  await screen.getByRole("button", "Annuler", { exact: true }).click();
+  // The fiche is edited from the overview: hydration is waited for directly before the hidden file input is set.
+  await waitForHydration(browser);
   const upload = browser.locator('input[type="file"][aria-label="Ajouter des pièces à l\'affaire"]').first();
   await expect(upload).toHaveAttribute("accept", /\.ifc/);
   await upload.setInputFiles([fileName, olderName].map(name => path.join(directory, name)));

@@ -1,7 +1,8 @@
 import { SlidersHorizontal } from "lucide-react";
 import { Suspense } from "react";
 
-import { JourneyPageHeader, JourneySectionHeader } from "@/components/journey/JourneyPage";
+import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
+import { JourneySectionHeader } from "@/components/journey/JourneyPage";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
 import TakeoffActivityCenter from "@/components/takeoff/TakeoffActivityCenter";
 import { TakeoffEarlierAnalysesPanel } from "@/components/takeoff/TakeoffEarlierAnalysis";
@@ -146,21 +147,12 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       header={
         <>
           {embedded ? (
-            <JourneySectionHeader title={details ? "Suivi par plan" : "Métrés"}
+            // In the hub, whose title is already « Métrés »: that title is read out here, not shown again.
+            <JourneySectionHeader title={details ? "Suivi par plan" : "Métrés"} titleHidden={!details}
               context={details ? null : description} actions={actions} />
           ) : (
-            <JourneyPageHeader
-              breadcrumbs={[
-                { label: "Affaires", href: "/dashboard/affaires" },
-                { label: project.name, href: `/dashboard/affaires/${projectId}` },
-                { label: "Métrés" },
-              ]}
-              meta={[project.name, project.reference].filter(Boolean).join(" · ")}
-              title="Métrés"
-              stage="Étude"
-              context={description}
-              actions={actions}
-            />
+            <AffairePageHead projectId={projectId} projectName={project.name} title="Métrés" stage="Étude"
+              facts="Préparez vos métrés et vérifiez les quantités relevées." actions={actions} />
           )}
           {overviewOnly ? null : (
             <Suspense>

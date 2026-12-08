@@ -743,7 +743,8 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
 
     const pilotageSection = await openAffaireHub(page, projectId);
 
-    await expect(pilotageSection.getByRole("heading", { name: "Préparer la remise du devis", exact: true })).toBeVisible();
+    // The current step « Remise » names the stage: its content says only what is left to do.
+    await expect(pilotageSection.getByText("Vérifiez la validation et les points bloquants, puis préparez le PDF et l'email client.", { exact: true })).toBeVisible();
     await expect(page.locator("#finish-line-output")).toHaveCount(1);
     await expect(page.locator("#finish-line-orders")).toHaveCount(0);
     await expect(pilotageSection.getByText("Finish line", { exact: true })).toHaveCount(0);
@@ -897,7 +898,7 @@ describe("US-1.3 - pilotage affaire centre sur les exceptions", { session: "army
     const metres = navigation.getByRole("link", { name: "Métrés", exact: true });
     await metres.click();
     await expect(page.browser).toHaveURL(`/dashboard/affaires/${projectId}?view=takeoff`);
-    await expect(page.getByRole("heading", { name: "Métrés", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Métrés", level: 1, exact: true })).toBeVisible();
     await expect(metres).toHaveAttribute("aria-current", "page");
     await expect(navigation.getByRole("link", { name: "Chiffrage", exact: true })).toBeVisible();
     const firstTakeoff = page.getByRole("link", { name: "Préparer le métré", exact: true });

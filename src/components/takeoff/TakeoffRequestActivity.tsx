@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { TakeoffPlanLocationDialog } from "@/components/takeoff/TakeoffPlanLocationDialog";
+import { TakeoffReasonText } from "@/components/takeoff/TakeoffReasonText";
 import { Disclosure } from "@/components/ui/disclosure";
 import { RegisterTableScroll } from "@/components/ui/register-card";
 import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
@@ -311,7 +312,7 @@ function RequestNotes({ projectId, request, onChanged }: { projectId: string; re
 
   return (
     <>
-      {reason ? <p className="text-sm text-foreground-secondary">{reason}
+      {reason ? <p className="text-sm text-foreground-secondary"><TakeoffReasonText message={reason} />
         {request.reason?.code === "ITEM_LIST_TO_PREPARE" && <> <Link className="underline"
           href={`/dashboard/affaires/${projectId}/takeoff?postes=liste#postes-a-mesurer`}>Préparer la liste des postes</Link></>}
       </p> : null}

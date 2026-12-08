@@ -1,4 +1,4 @@
-import { PageHeader } from "@/components/layout/page-header";
+import { AffairePageHead } from "@/components/affaires/affaire-page-meta";
 import { AffaireSupplyCost } from "@/components/material-requests/AffaireSupplyCost";
 import { MaterialRequestsList } from "@/components/material-requests/MaterialRequestsList";
 
@@ -14,15 +14,8 @@ export default async function AffaireMaterialRequestsPage({ params }: Props) {
 
   return (
     <>
-      <PageHeader
-        title="Achats"
-        description="Ce que les fournitures coûtent à l’affaire, et les demandes de matériel des techniciens, de l’original jusqu’au bon de commande."
-        breadcrumbs={[
-          { label: "Affaires", href: "/dashboard/affaires" },
-          { label: project.name, href: `/dashboard/affaires/${projectId}` },
-          { label: "Achats" },
-        ]}
-      />
+      <AffairePageHead projectId={projectId} projectName={project.name} title="Achats"
+        facts="Ce que les fournitures coûtent à l’affaire, et les demandes de matériel des techniciens, de l’original jusqu’au bon de commande." />
 
       <div className="space-y-8">
         {/* The steering figures first: under the list, the owner did not find them. */}
