@@ -471,6 +471,99 @@ describe("useRoomOutlineEditor batch detection (propose_batch)", () => {
     expect(screen.getByText(/Chevauchement : 6\s*m² avec Zone A/)).toBeVisible();
   });
 
+  it("warns when moving a batch candidate vertex into a peer and refreshes remaining peers after individual save", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      if (body.action === "propose_batch") {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            data: {
+              action: "propose_batch",
+              candidates: [
+                {
+                  outline: [[0, 0], [4, 0], [4, 3], [0, 3]],
+                  area_m2: 12,
+                  designation: "Zone A",
+                  finish_tag: "LVT-1",
+                  overlaps: [],
+                  overlap_m2: 0,
+                },
+                {
+                  outline: [[5, 0], [9, 0], [9, 3], [5, 3]],
+                  area_m2: 12,
+                  designation: "Zone B",
+                  finish_tag: "LVT-1",
+                  overlaps: [],
+                  overlap_m2: 0,
+                },
+              ],
+              total: 2,
+              truncated: false,
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      const outline = body.outline as Array<[number, number]>;
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          data: {
+            action: "saved",
+            item_id: ITEM_1,
+            page_id: PAGE_1,
+            designation: String(body.designation),
+            finish_tag: (body.finish_tag as string | null) ?? null,
+            area_m2: 21,
+            geometry: {
+              schema_version: 1,
+              kind: "surface",
+              network: null,
+              material: null,
+              dn: null,
+              zone: null,
+              level: null,
+              groups: ["proposal:piece"],
+              segments_m: [],
+              polygon_m: outline.flat(),
+              length_m: null,
+              area_m2: 21,
+              transform: null,
+            },
+            overlaps: [],
+            overlap_m2: 0,
+            replayed: false,
+          },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const onSaved = vi.fn();
+    render(<Harness onSaved={onSaved} />);
+    fireEvent.click(screen.getByRole("button", { name: "Détecter les pièces de la feuille" }));
+    await waitFor(() => expect(screen.getByText(/2 pièces détectées/)).toBeVisible());
+
+    // Initially disjoint -> both selected
+    expect(screen.getByRole("button", { name: "Valider la sélection (2)" })).toBeEnabled();
+
+    // Open contour adjustment for Zone A and drag its right edge into Zone B ([5..9, 0..3])
+    fireEvent.click(screen.getAllByRole("button", { name: "Ajuster le contour" })[0]!);
+    act(() => {
+      editorRef.current!.moveVertex(1, [7, 0]);
+      editorRef.current!.moveVertex(2, [7, 3]);
+    });
+    expect(screen.getByText(/Chevauchement détecté : 6\s*m² avec Zone B/)).toBeVisible();
+
+    // Save adjusted Zone A -> remaining Zone B must now show overlap with Zone A and be unchecked
+    fireEvent.click(screen.getByRole("button", { name: "Valider la pièce" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+
+    expect(screen.getByText(/Chevauchement : 6\s*m² avec Zone A/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Valider la sélection (0)" })).toBeDisabled();
+  });
+
   it("reconciles an in-flight batch write and triggers onBatchSettled even if clear() interrupts the batch", async () => {
     let resolveFirstSave: ((value: Response) => void) | null = null;
     const sentSaveDesignations: string[] = [];

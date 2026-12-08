@@ -162,6 +162,53 @@ function savePayloadKey(
   return JSON.stringify({ pageId, designation, finish_tag: finishTag, note, outline });
 }
 
+function batchCandidateAsSurface(
+  candidate: Pick<RoomOutlineBatchDraft, "id" | "designation" | "outline" | "areaM2">,
+  index: number,
+): ExistingRoomSurface {
+  return {
+    itemId: candidate.id,
+    designation: candidate.designation.trim() || `Pièce détectée ${index + 1}`,
+    geometry: {
+      schema_version: 1,
+      kind: "surface",
+      network: null,
+      material: null,
+      dn: null,
+      zone: null,
+      level: null,
+      groups: [],
+      segments_m: [],
+      polygon_m: candidate.outline.flat(),
+      length_m: null,
+      area_m2: candidate.areaM2,
+      transform: null,
+    },
+  };
+}
+
+function recomputeRemainingBatchOverlaps(
+  remaining: readonly RoomOutlineBatchDraft[],
+  savedSurfaces: readonly ExistingRoomSurface[],
+): RoomOutlineBatchDraft[] {
+  const peerSurfaces = remaining.map((candidate, index) => batchCandidateAsSurface(candidate, index));
+  return remaining.map((candidate, index) => {
+    try {
+      const peers = peerSurfaces.filter((_, peerIndex) => peerIndex !== index);
+      const measured = measureRoomOutlineOverlaps(candidate.outline, [...savedSurfaces, ...peers]);
+      const newlyConflicting = candidate.overlaps.length === 0 && measured.overlaps.length > 0;
+      return {
+        ...candidate,
+        overlaps: measured.overlaps,
+        overlapM2: measured.overlap_m2,
+        selected: newlyConflicting ? false : candidate.selected,
+      };
+    } catch {
+      return candidate;
+    }
+  });
+}
+
 export function hasRoomOutlineEditChanges(draft: RoomOutlineDraft | null): boolean {
   if (!draft?.editing) return false;
   const { editing } = draft;
@@ -462,6 +509,15 @@ export function useRoomOutlineEditor(
     update((current) => (current.batch ? { ...current, batch: { ...current.batch, focusedId: id } } : current));
   }
 
+  function surfacesForDraft(draft: Pick<RoomOutlineDraft, "editing" | "fromBatchId">, batch: RoomOutlineBatchState | null) {
+    const base = otherSurfacesFor(draft.editing?.itemId);
+    if (!draft.fromBatchId || !batch) return base;
+    const peers = batch.candidates.flatMap((entry, index) =>
+      entry.id !== draft.fromBatchId && entry.status !== "saved" ? [batchCandidateAsSurface(entry, index)] : [],
+    );
+    return peers.length > 0 ? [...base, ...peers] : base;
+  }
+
   function editBatchCandidate(id: string) {
     if (!state.batch || state.batch.saving || state.pending || state.stale) return;
     const candidate = state.batch.candidates.find((entry) => entry.id === id && entry.status !== "saved");
@@ -470,7 +526,7 @@ export function useRoomOutlineEditor(
     let overlaps = candidate.overlaps;
     let overlapM2 = candidate.overlapM2;
     try {
-      const measured = measureRoomOutlineOverlaps(outline, existingSurfaces);
+      const measured = measureRoomOutlineOverlaps(outline, surfacesForDraft({ fromBatchId: candidate.id }, state.batch));
       overlaps = measured.overlaps;
       overlapM2 = measured.overlap_m2;
     } catch {
@@ -535,6 +591,7 @@ export function useRoomOutlineEditor(
     }));
 
     const savedIds = new Set<string>();
+    const newlySavedSurfaces: ExistingRoomSurface[] = [];
     let lastSavedItemId: string | null = null;
     let lastTag = lastFinishTag;
     let firstError: string | null = null;
@@ -575,6 +632,7 @@ export function useRoomOutlineEditor(
           if (answer.action !== "saved") throw new Error(SAVE_FAILURE);
           savedIds.add(candidate.id);
           lastSavedItemId = answer.item_id;
+          newlySavedSurfaces.push({ itemId: answer.item_id, designation: answer.designation, geometry: answer.geometry });
           const resolvedTag = answer.finish_tag?.trim() ?? finish_tag ?? "";
           if (resolvedTag) lastTag = resolvedTag;
           const scopeLive = isScopeLive();
@@ -644,6 +702,10 @@ export function useRoomOutlineEditor(
         if (remaining.length === 0 && !firstError) {
           return { ...EMPTY, statusMessage: summaryText };
         }
+        const refreshed =
+          newlySavedSurfaces.length > 0
+            ? recomputeRemainingBatchOverlaps(remaining, [...existingSurfaces, ...newlySavedSurfaces])
+            : remaining;
         return {
           ...current,
           stale: current.stale || becameStale,
@@ -652,10 +714,10 @@ export function useRoomOutlineEditor(
           batch: {
             ...current.batch,
             saving: false,
-            candidates: remaining,
-            focusedId: remaining.some((candidate) => candidate.id === current.batch?.focusedId)
+            candidates: refreshed,
+            focusedId: refreshed.some((candidate) => candidate.id === current.batch?.focusedId)
               ? current.batch.focusedId
-              : remaining[0]?.id ?? null,
+              : refreshed[0]?.id ?? null,
           },
         };
       });
@@ -888,12 +950,18 @@ export function useRoomOutlineEditor(
         geometry: answer.geometry,
       });
       if (draft.fromBatchId && state.batch) {
+        const justSavedSurface: ExistingRoomSurface = {
+          itemId: answer.item_id,
+          designation: answer.designation,
+          geometry: answer.geometry,
+        };
         update((current) => {
           if (!current.batch) return { ...EMPTY, statusMessage: "1 pièce enregistrée." };
           const remaining = current.batch.candidates.filter((entry) => entry.id !== draft.fromBatchId);
           if (remaining.length === 0) {
             return { ...EMPTY, statusMessage: "Toutes les pièces détectées ont été traitées." };
           }
+          const refreshed = recomputeRemainingBatchOverlaps(remaining, [...existingSurfaces, justSavedSurface]);
           return {
             ...current,
             draft: null,
@@ -904,8 +972,8 @@ export function useRoomOutlineEditor(
             batch: {
               ...current.batch,
               savedCount: current.batch.savedCount + 1,
-              candidates: remaining,
-              focusedId: remaining[0]?.id ?? null,
+              candidates: refreshed,
+              focusedId: refreshed[0]?.id ?? null,
             },
           };
         });
@@ -1037,15 +1105,29 @@ export function useRoomOutlineEditor(
         overlapM2: 0,
       })),
     closeOutline: () =>
-      updateDraft((draft) => {
-        if (draft.outline.length < 3) return { ...draft, mode: "edit", areaM2: null, overlaps: [], overlapM2: 0 };
-        const { overlaps, overlap_m2 } = measureRoomOutlineOverlaps(draft.outline, otherSurfacesFor(draft.editing?.itemId));
+      update((current) => {
+        const draft = current.draft;
+        if (!draft) return current;
+        if (draft.outline.length < 3) {
+          return {
+            ...current,
+            error: null,
+            statusMessage: null,
+            draft: { ...draft, mode: "edit", areaM2: null, overlaps: [], overlapM2: 0 },
+          };
+        }
+        const { overlaps, overlap_m2 } = measureRoomOutlineOverlaps(draft.outline, surfacesForDraft(draft, current.batch));
         return {
-          ...draft,
-          mode: "edit",
-          areaM2: measureRoomOutlineArea(draft.outline),
-          overlaps,
-          overlapM2: overlap_m2,
+          ...current,
+          error: null,
+          statusMessage: null,
+          draft: {
+            ...draft,
+            mode: "edit",
+            areaM2: measureRoomOutlineArea(draft.outline),
+            overlaps,
+            overlapM2: overlap_m2,
+          },
         };
       }),
     undoVertex: () =>
@@ -1058,17 +1140,30 @@ export function useRoomOutlineEditor(
         };
       }),
     moveVertex: (index: number, point: RoomOutlinePoint) =>
-      updateDraft((draft) => {
-        if (draft.editing?.hasDeductions) return draft;
+      update((current) => {
+        const draft = current.draft;
+        if (!draft || draft.editing?.hasDeductions) return current;
         const outline = draft.outline.map((vertex, at) => (at === index ? point : vertex));
-        if (outline.length < 3) return { ...draft, outline, areaM2: null, overlaps: [], overlapM2: 0 };
-        const { overlaps, overlap_m2 } = measureRoomOutlineOverlaps(outline, otherSurfacesFor(draft.editing?.itemId));
+        if (outline.length < 3) {
+          return {
+            ...current,
+            error: null,
+            statusMessage: null,
+            draft: { ...draft, outline, areaM2: null, overlaps: [], overlapM2: 0 },
+          };
+        }
+        const { overlaps, overlap_m2 } = measureRoomOutlineOverlaps(outline, surfacesForDraft(draft, current.batch));
         return {
-          ...draft,
-          outline,
-          areaM2: measureRoomOutlineArea(outline),
-          overlaps,
-          overlapM2: overlap_m2,
+          ...current,
+          error: null,
+          statusMessage: null,
+          draft: {
+            ...draft,
+            outline,
+            areaM2: measureRoomOutlineArea(outline),
+            overlaps,
+            overlapM2: overlap_m2,
+          },
         };
       }),
     designation: (designation: string) => updateDraft((draft) => ({ ...draft, designation })),
