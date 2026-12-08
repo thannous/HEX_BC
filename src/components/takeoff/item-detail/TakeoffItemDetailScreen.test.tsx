@@ -25,6 +25,7 @@ getDocument.mockImplementation(() => ({
 }));
 
 const client = vi.hoisted(() => ({
+  fetchUnlistedFinds: vi.fn(async () => ({ finds: [], decisions: [], notices: [], sections: [], canWrite: false, revision: 0, revisionId: null })),
   fetchItemTable: vi.fn(),
   fetchItemLine: vi.fn(),
   fetchItemHistory: vi.fn(),
@@ -39,6 +40,13 @@ const addFileToDossier = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/affaires/intake-upload-client", () => ({ addFileToDossier }));
 
 const replace = vi.hoisted(() => vi.fn());
+const push = vi.hoisted(() => vi.fn());
+const refresh = vi.hoisted(() => vi.fn());
+// The analysis perimeter's server actions: its opening (`openAnalysisPerimeterAction`) and its pages.
+const analysisActions = vi.hoisted(() => ({ openAnalysisPerimeterAction: vi.fn(), loadAnalysisReviewPageAction: vi.fn() }));
+vi.mock("@/app/dashboard/affaires/_actions/takeoff-analysis-review", () => analysisActions);
+// The send of an analysis's reading reads the request's activity: not this file's subject.
+vi.mock("@/components/takeoff/item-detail/AnalysisReviewSendButton", () => ({ AnalysisReviewSendButton: () => null }));
 // The address as Next gives it: the page's search parameters follow `history.replaceState` (Next patches it so).
 const address = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -48,7 +56,7 @@ vi.mock("next/navigation", async () => {
   const { useMemo, useSyncExternalStore } = await import("react");
   return {
     usePathname: () => "/dashboard/affaires/project/takeoff",
-    useRouter: () => ({ replace }),
+    useRouter: () => ({ replace, push, refresh }),
     useSearchParams: () => {
       const search = useSyncExternalStore(address.subscribe, () => window.location.search);
       return useMemo(() => new URLSearchParams(search), [search]);
@@ -62,9 +70,21 @@ window.history.replaceState = (data: unknown, unused: string, url?: string | URL
   const marked = data !== null && typeof data === "object" && ("__NA" in data || "_N" in data);
   if (!marked) for (const listener of address.listeners) listener();
 };
+// `history.pushState` and the browser's way back are followed the same way.
+const pushState = window.history.pushState.bind(window.history);
+window.history.pushState = (data: unknown, unused: string, url?: string | URL | null) => {
+  pushState(data, unused, url);
+  for (const listener of address.listeners) listener();
+};
+window.addEventListener("popstate", () => { for (const listener of address.listeners) listener(); });
 
 import { APP_SWR_CONFIG } from "@/app/providers";
 import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
+import { AssistantDockContext } from "@/components/assistant/dock-context";
+import type { AnalysisReview } from "@/lib/takeoff/analysis-review";
+import { itemTableDetailSource, type ItemDetailQueueRequest } from "@/lib/takeoff/item-detail-client";
+import { ITEM_TABLE_PARAM_PREFIX } from "@/lib/takeoff/item-detail-address";
+import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
 import * as itemClient from "@/lib/takeoff/item-table-client";
 import type { MeasureReview } from "@/lib/takeoff/measure-review-contracts";
 import { TakeoffApiError } from "@/lib/takeoff/client-http";
@@ -509,6 +529,361 @@ describe("TakeoffItemDetailScreen, the way back", () => {
       || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/count-marks?`)
       || path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/items/remeasure?`))).toBe(true);
     expect(plansAsked.some((path) => path.startsWith(`/api/affaires/${DETAIL_PROJECT}/takeoff/item-detail/plan?`))).toBe(true);
+  });
+});
+
+// « Périmètre » and the plans (the owner's request, 2026-12-08): one screen on one address. Another perimeter or plan is
+// the same address pushed in place (history.pushState, which the search parameters follow), never a navigation of the
+// router: the same plan frame stays, only the list is read again, and the browser's way back returns to the one left. The
+// analysis an address names is loaded before the address is written; one that cannot be opened is said, the address kept.
+describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
+  const trigger = () => screen.getByRole("button", { name: /^Périmètre :/ });
+  const choose = (name: string) => {
+    fireEvent.click(trigger());
+    fireEvent.click(screen.getByRole("menuitemradio", { name }));
+  };
+  const frame = () => screen.getByRole("region", { name: /Plan du poste/ });
+  const here = () => new URLSearchParams(window.location.search);
+  const planReads = () => plansAsked.filter((path) => path.includes("/item-detail/plan?")).length;
+  /** The ground floor's analysis, its list the plan's as the table reads it, opened on the basin. */
+  const rdcSource = () => itemTableDetailSource(DETAIL_PROJECT, readItemTableAddress(new URLSearchParams(`postePlan=${PLAN_RDC}`), ITEM_TABLE_PARAM_PREFIX));
+  const reviewPage = async (selection: ItemDetailQueueRequest) => ({ ...await rdcSource().readQueue(selection), evidence: {}, withdrawnCount: 0,
+    notFoundCount: 0, firstNotFoundItemId: null, firstFoundItemId: ITEMS.basin });
+  const rdcAnalysis = async (): Promise<AnalysisReview> => ({ jobId: JOB_RDC, planKey: PLAN_RDC, planName: "Plan RDC",
+    at: "2026-11-21T09:00:00.000Z", listSource: null, listRevision: null, method: null, versionId: null,
+    initial: await reviewPage({ kind: "focus", itemId: ITEMS.basin }) });
+  beforeEach(() => {
+    analysisActions.loadAnalysisReviewPageAction.mockImplementation(async (_project: string, _job: string, _plan: string,
+      selection: ItemDetailQueueRequest) => ({ ok: true, data: await reviewPage(selection) }));
+  });
+
+  it("reads the plan's list in place, the plan kept, and returns to the whole affaire on the browser's way back", async () => {
+    open(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    const shown = frame();
+    const entries = window.history.length;
+    const resolved = planReads();
+    choose("Ce plan");
+    await settle();
+    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+    expect(window.history.length).toBe(entries + 1);
+    expect(window.location.pathname).toBe(`/dashboard/affaires/${DETAIL_PROJECT}/takeoff`);
+    expect([here().get("poste"), here().get("plan"), here().get("lecture"), here().get("postePlan")])
+      .toEqual([ITEMS.basin, PLAN_RDC, JOB_RDC, PLAN_RDC]);
+    expect(client.fetchItemTable.mock.calls.at(-1)?.[1]).toMatchObject({ scope: { kind: "plan", planKey: PLAN_RDC } });
+    expect(trigger()).toHaveAccessibleName("Périmètre : Ce plan");
+    expect(frame()).toBe(shown);
+    expect(planReads()).toBe(resolved);
+
+    await act(async () => { window.history.back(); });
+    await settle();
+    expect(here().get("postePlan") || null).toBeNull();
+    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
+    expect(frame()).toBe(shown);
+    expect(planReads()).toBe(resolved);
+  });
+
+  it("opens the analysis on the same screen once loaded, the assistant told, and leaves it on the way back", async () => {
+    analysisActions.openAnalysisPerimeterAction.mockResolvedValue({ ok: true, data: await rdcAnalysis() });
+    const register = vi.fn<(registration: unknown) => () => void>(() => unregister);
+    const unregister = vi.fn();
+    const href = takeoffItemDetailHref({ projectId: DETAIL_PROJECT, itemId: ITEMS.basin, planKey: PLAN_RDC, jobId: JOB_RDC, from: TABLE });
+    const url = new URL(href, "https://app.test");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+    render(<AssistantDockContext.Provider value={{ register } as never}>
+      <TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" />
+    </AssistantDockContext.Provider>, { wrapper: FreshCache });
+    await settle();
+    expect(register).not.toHaveBeenCalled();
+    const shown = frame();
+    const resolved = planReads();
+    choose("Cette analyse");
+    await settle();
+    expect(analysisActions.openAnalysisPerimeterAction).toHaveBeenCalledWith(DETAIL_PROJECT, JOB_RDC, PLAN_RDC, null, ITEMS.basin);
+    expect(push).not.toHaveBeenCalled();
+    expect([here().get("poste"), here().get("postePlan"), here().get("posteAnalyse"), here().get("lecture")])
+      .toEqual([ITEMS.basin, PLAN_RDC, JOB_RDC, JOB_RDC]);
+    expect(trigger()).toHaveAccessibleName("Périmètre : Cette analyse");
+    expect(screen.getByRole("heading", { name: "Détail du poste" })).toBeInTheDocument();
+    expect(frame()).toBe(shown);
+    expect(planReads()).toBe(resolved);
+    // The assistant keeps the analysis it had on the review's route: its screen and its job.
+    expect(register).toHaveBeenLastCalledWith({ pathname: "/dashboard/affaires/project/takeoff",
+      scope: { projectId: DETAIL_PROJECT, screen: { screen: "takeoff_review", jobId: JOB_RDC } } });
+
+    await act(async () => { window.history.back(); });
+    await settle();
+    expect(here().has("posteAnalyse")).toBe(false);
+    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
+    expect(unregister).toHaveBeenCalled();
+    expect(frame()).toBe(shown);
+    // Forward again: the analysis loaded for the visit, never asked twice.
+    await act(async () => { window.history.forward(); });
+    await settle();
+    expect(trigger()).toHaveAccessibleName("Périmètre : Cette analyse");
+    expect(analysisActions.openAnalysisPerimeterAction).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("says why an analysis cannot be opened, the address and the screen kept", async () => {
+    analysisActions.openAnalysisPerimeterAction.mockResolvedValue({ ok: false, status: 404, message: "Cette analyse ne liste pas ce poste." });
+    open(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    const before = window.location.href;
+    const entries = window.history.length;
+    choose("Cette analyse");
+    await settle();
+    expect(window.location.href).toBe(before);
+    expect(window.history.length).toBe(entries);
+    expect(screen.getByTestId("poste-detail-ouverture")).toHaveTextContent("Cette analyse ne liste pas ce poste.");
+    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
+  });
+
+  /** The screen on the analysis perimeter's address, opened by the server with `analysis`. */
+  const openAnalysis = (analysis: AnalysisReview, lecture = JOB_RDC,
+    reviewNavigation?: { selectionKey: string; returnHref: string; resumeItemId: string | null }) => {
+    const params = new URLSearchParams({ poste: ITEMS.basin, plan: PLAN_RDC, lecture, postePlan: PLAN_RDC, posteAnalyse: JOB_RDC });
+    window.history.replaceState(null, "", `/dashboard/affaires/${DETAIL_PROJECT}/takeoff?${params}`);
+    return render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={analysis}
+      reviewNavigation={reviewNavigation} />, { wrapper: FreshCache });
+  };
+
+  // The affaire's list changed since the analysis was opened (a poste added from its ouvrages repérés, here or elsewhere):
+  // its next read answers 409. The member is not thrown out: the analysis is opened again on the poste shown, in place.
+  it("opens the analysis again in place when the affaire's list changed, the member kept on the poste", async () => {
+    const stale = await rdcAnalysis();
+    // Opened before the change: its first page no longer holds the basin, which the screen reads, and is refused.
+    const opened = { ...stale, initial: { ...stale.initial, page: { ...stale.initial.page,
+      lines: stale.initial.page.lines.filter(({ itemId }) => itemId !== ITEMS.basin) } } };
+    analysisActions.loadAnalysisReviewPageAction.mockImplementationOnce(async () => ({ ok: false, status: 409,
+      message: "La liste des postes a changé. Rechargez la revue." }));
+    analysisActions.openAnalysisPerimeterAction.mockResolvedValue({ ok: true, data: await rdcAnalysis() });
+    openAnalysis(opened);
+    await settle();
+    expect(analysisActions.openAnalysisPerimeterAction).toHaveBeenCalledWith(DETAIL_PROJECT, JOB_RDC, PLAN_RDC, null, ITEMS.basin);
+    expect(screen.queryByTestId("poste-detail-refus")).toBeNull();
+    expect(screen.getByTestId("poste-detail-decision")).toHaveTextContent("La liste des postes a changé : la liste de cette analyse a été relue.");
+    expect(evidence().getByRole("heading", { level: 2 })).toHaveTextContent("Lavabo");
+    expect(trigger()).toHaveAccessibleName("Périmètre : Cette analyse");
+  });
+
+  it("says when the analysis no longer lists the poste after the change, with the way back alone", async () => {
+    const stale = await rdcAnalysis();
+    const opened = { ...stale, initial: { ...stale.initial, page: { ...stale.initial.page,
+      lines: stale.initial.page.lines.filter(({ itemId }) => itemId !== ITEMS.basin) } } };
+    analysisActions.loadAnalysisReviewPageAction.mockImplementationOnce(async () => ({ ok: false, status: 409, message: "x" }));
+    analysisActions.openAnalysisPerimeterAction.mockResolvedValue({ ok: false, status: 404, message: "Cette analyse ne liste pas ce poste." });
+    openAnalysis(opened);
+    await settle();
+    const refusal = within(screen.getByTestId("poste-detail-refus"));
+    expect(refusal.getByRole("alert")).toHaveTextContent("Cette analyse ne liste pas ce poste.");
+    expect(refusal.queryByRole("button", { name: "Relire la liste de l’analyse" })).toBeNull();
+    expect(refusal.getByRole("button", { name: "Revenir aux postes" })).toBeVisible();
+  });
+
+  // Codex review of #1118: the member left the analysis while it was opened again; its late refusal replaced the detail
+  // shown in the perimeter they went to, where nothing could read the analysis's list again.
+  it("says nothing of an analysis opened again once the member left it for another perimeter", async () => {
+    const stale = await rdcAnalysis();
+    const opened = { ...stale, initial: { ...stale.initial, page: { ...stale.initial.page,
+      lines: stale.initial.page.lines.filter(({ itemId }) => itemId !== ITEMS.basin) } } };
+    analysisActions.loadAnalysisReviewPageAction.mockImplementationOnce(async () => ({ ok: false, status: 409, message: "x" }));
+    let answer: (value: unknown) => void = () => undefined;
+    analysisActions.openAnalysisPerimeterAction.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    // The member came from the poste over the whole affaire: the browser's way back leads there.
+    window.history.replaceState(null, "", takeoffItemDetailHref({ projectId: DETAIL_PROJECT, itemId: ITEMS.basin, planKey: PLAN_RDC,
+      jobId: JOB_RDC, from: TABLE }));
+    window.history.pushState(null, "", window.location.href);
+    openAnalysis(opened);
+    await settle();
+    expect(analysisActions.openAnalysisPerimeterAction).toHaveBeenCalledTimes(1);
+    await act(async () => { window.history.back(); });
+    await settle();
+    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
+    await act(async () => { answer({ ok: false, status: 404, message: "Cette analyse ne liste pas ce poste." }); });
+    await settle();
+    expect(screen.queryByTestId("poste-detail-refus")).toBeNull();
+    expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
+    expect(evidence().getByRole("heading", { level: 2 })).toHaveTextContent("Lavabo");
+  });
+
+  // The analysis is named by `posteAnalyse` alone: the reading shown is the address's, an earlier one included.
+  it("shows the reading the address names in the analysis perimeter, never forcing the analysis's own", async () => {
+    openAnalysis(await rdcAnalysis(), JOB_EARLIER);
+    await settle();
+    expect(plansAsked.some((path) => path.includes("/item-detail/plan?") && path.includes(`lecture=${JOB_EARLIER}`))).toBe(true);
+    expect(plansAsked.some((path) => path.includes("/item-detail/plan?") && path.includes(`lecture=${JOB_RDC}`))).toBe(false);
+    expect(here().get("lecture")).toBe(JOB_EARLIER);
+  });
+
+  // Review of the branch (finding 1): an analysis loaded earlier in the visit was shown again as first opened, the
+  // decisions taken meanwhile in another perimeter lost, its postes offered undecided.
+  describe("an analysis the member comes back to", () => {
+    const undecided = () => DETAIL_READINGS.map((reading) => (reading.itemId === ITEMS.basin && reading.planKey === PLAN_RDC
+      ? { ...reading, decision: null, decisionRevision: 0 } : reading));
+    const setAside = async () => {
+      fireEvent.click(evidence().getByRole("button", { name: "Écarter" }));
+      fireEvent.click(dialog().getByRole("radio", { name: "Doublon" }));
+      fireEvent.click(dialog().getByRole("button", { name: "Écarter 1 poste" }));
+      await settle();
+    };
+    beforeEach(() => {
+      scenario = { ...scenario, readings: undecided() };
+      client.sendItemReviewCommand.mockImplementation(async (_project: string, command: { targets: Array<{ itemId: string }> }) => {
+        const id = command.targets[0]!.itemId;
+        scenario = { ...scenario, readings: scenario.readings.map((reading) => (reading.itemId === id && reading.answer
+          ? { ...reading, decisionRevision: reading.decisionRevision + 1, decision: { kind: "set_aside" as const, reason: "duplicate" as const,
+            note: null, actorId: "operator", at: "2026-11-22T10:00:00Z", revision: reading.decisionRevision + 1 } } : reading)) };
+        return { outcome: "applied", applied: [{ itemId: id, label: "x", answers: 1 }], skipped: [] };
+      });
+      analysisActions.openAnalysisPerimeterAction.mockImplementation(async () => ({ ok: true, data: await rdcAnalysis() }));
+    });
+    /** Another poste shown in the same perimeter: the address replaced, as a move in the list replaces it. */
+    const show = (itemId: string) => act(() => {
+      const params = here();
+      params.set("poste", itemId);
+      window.history.replaceState(null, "", `${window.location.pathname}?${params}`);
+    });
+    /** The basin's line in the analysis's list, as the list says its state. */
+    const basinState = () => {
+      list();
+      return document.getElementById(`poste-detail-${ITEMS.basin}`)?.getAttribute("title") ?? "";
+    };
+    /** The analysis opened on the siphon, then left for the whole affaire, where the basin is set aside. */
+    const decideElsewhere = async () => {
+      open(ITEMS.basin, PLAN_RDC, JOB_RDC);
+      await settle();
+      choose("Cette analyse");
+      await settle();
+      await show(ITEMS.notFound);
+      await settle();
+      expect(basinState()).toContain("À décider");
+      choose("Toute l’affaire");
+      await settle();
+      await show(ITEMS.basin);
+      await settle();
+      await setAside();
+      expect(evidence().getByText(/^Écarté/)).toBeInTheDocument();
+      await show(ITEMS.notFound);
+      await settle();
+    };
+
+    it("shows its postes as they are now when the selector comes back to it", async () => {
+      await decideElsewhere();
+      choose("Cette analyse");
+      await settle();
+      expect(trigger()).toHaveAccessibleName("Périmètre : Cette analyse");
+      expect(here().get("poste")).toBe(ITEMS.notFound);
+      expect(basinState()).toContain("Écarté");
+    });
+
+    it("shows its postes as they are now on the browser's way back", async () => {
+      await decideElsewhere();
+      await act(async () => { window.history.back(); });
+      await settle();
+      expect(trigger()).toHaveAccessibleName("Périmètre : Cette analyse");
+      expect(here().get("poste")).toBe(ITEMS.notFound);
+      expect(basinState()).toContain("Écarté");
+    });
+  });
+
+  // Review of the branch (finding 3): an opening that answers once the member has moved on pushed its address anyway,
+  // with the poste of the click.
+  it.each([
+    ["by the browser's way back", async () => { await act(async () => { window.history.back(); }); }],
+    ["to another poste", () => act(() => window.history.replaceState(null, "", takeoffItemDetailHref({ projectId: DETAIL_PROJECT,
+      itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC, from: `${TABLE}&postePlan=${PLAN_RDC}` })))],
+  ])("drops an analysis that opens after the member moved %s", async (_, move) => {
+    let answer: (value: unknown) => void = () => undefined;
+    analysisActions.openAnalysisPerimeterAction.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    open(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    choose("Ce plan");
+    await settle();
+    choose("Cette analyse");
+    await settle();
+    expect(screen.getByTestId("poste-detail-ouverture")).toHaveTextContent("Ouverture de l’analyse…");
+    await move();
+    await settle();
+    const left = window.location.href;
+    const entries = window.history.length;
+    const opened = await rdcAnalysis();
+    await act(async () => { answer({ ok: true, data: opened }); });
+    await settle();
+    expect(window.location.href).toBe(left);
+    expect(window.history.length).toBe(entries);
+    expect(here().has("posteAnalyse")).toBe(false);
+    expect(screen.queryByTestId("poste-detail-ouverture")).toBeNull();
+    // Re-check of the branch: that opening, never shown, is not kept either. Asked again later, the analysis is opened
+    // anew, its list as it is then (decisions taken meanwhile included), never as the answer left behind had it.
+    choose("Cette analyse");
+    await settle();
+    expect(analysisActions.openAnalysisPerimeterAction).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("poste-detail-ouverture")).toHaveTextContent("Ouverture de l’analyse…");
+  });
+
+  // Review of the branch (finding 6a): why an analysis could not be opened was still said after the member moved on.
+  it("no longer says why an analysis could not be opened once the member moved on", async () => {
+    analysisActions.openAnalysisPerimeterAction.mockResolvedValue({ ok: false, status: 404, message: "Cette analyse ne liste pas ce poste." });
+    open(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    choose("Ce plan");
+    await settle();
+    choose("Cette analyse");
+    await settle();
+    expect(screen.getByTestId("poste-detail-ouverture")).toHaveTextContent("Cette analyse ne liste pas ce poste.");
+    await act(async () => { window.history.back(); });
+    await settle();
+    expect(screen.queryByTestId("poste-detail-ouverture")).toBeNull();
+  });
+
+  // Review of the branch (finding 6b): a decision's notice belongs to the perimeter it was taken in.
+  it("leaves a decision's notice in the perimeter it was taken in", async () => {
+    scenario = { ...scenario, readings: DETAIL_READINGS.map((reading) => (reading.itemId === ITEMS.basin && reading.planKey === PLAN_RDC
+      ? { ...reading, decision: null, decisionRevision: 0 } : reading)) };
+    client.sendItemReviewCommand.mockResolvedValue({ outcome: "applied", applied: [{ itemId: ITEMS.basin, label: "x", answers: 1 }], skipped: [] });
+    open(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    fireEvent.click(evidence().getByRole("button", { name: "Écarter" }));
+    fireEvent.click(dialog().getByRole("radio", { name: "Doublon" }));
+    fireEvent.click(dialog().getByRole("button", { name: "Écarter 1 poste" }));
+    await settle();
+    expect(screen.getByTestId("poste-detail-decision")).toHaveTextContent("Poste écarté.");
+    choose("Ce plan");
+    await settle();
+    expect(screen.queryByTestId("poste-detail-decision")).toBeNull();
+  });
+
+  // Review of the branch (finding 6c): the suivi's way back is the server's opening's; another analysis opened by a
+  // navigation of the router, not from the suivi, has none.
+  it("follows the suivi's way back of the analysis the server opened last", async () => {
+    const first = await rdcAnalysis();
+    const navigation = { selectionKey: `job:${JOB_RDC}`, returnHref: `/dashboard/affaires/${DETAIL_PROJECT}?view=takeoff`, resumeItemId: null };
+    const opened = openAnalysis(first, JOB_RDC, navigation);
+    await settle();
+    expect(screen.getByRole("button", { name: "Retour au suivi" })).toBeInTheDocument();
+    const other = { ...await rdcAnalysis(), jobId: JOB_EARLIER };
+    const params = new URLSearchParams({ poste: ITEMS.basin, plan: PLAN_RDC, lecture: JOB_EARLIER, postePlan: PLAN_RDC, posteAnalyse: JOB_EARLIER });
+    act(() => window.history.replaceState(null, "", `/dashboard/affaires/${DETAIL_PROJECT}/takeoff?${params}`));
+    opened.rerender(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={other} reviewNavigation={null} />);
+    await settle();
+    expect(screen.queryByRole("button", { name: "Retour au suivi" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Revenir aux postes" })).toBeInTheDocument();
+  });
+
+  it("opens another plan of the item's tabs on the same route, the way back returning to the plan left", async () => {
+    open(ITEMS.basin, PLAN_RDC, JOB_RDC);
+    await settle();
+    const entries = window.history.length;
+    fireEvent.click(within(screen.getByRole("tablist", { name: "Plans du poste" })).getByRole("tab", { name: /^Plan R\+1/ }));
+    await settle();
+    expect(push).not.toHaveBeenCalled();
+    expect(window.history.length).toBe(entries + 1);
+    expect([here().get("plan"), here().get("lecture")]).toEqual([PLAN_R1, JOB_R1]);
+    await act(async () => { window.history.back(); });
+    await settle();
+    expect([here().get("plan"), here().get("lecture")]).toEqual([PLAN_RDC, JOB_RDC]);
   });
 });
 

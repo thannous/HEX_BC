@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ToolbarButton, ToolbarGroup, ToolbarLink } from "@ui-sdk/react/toolbar";
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Hand, Layers, Maximize2, Minus, Plus, Shapes, SquareDashed, SquareMinus } from "lucide-react";
+import {
+  ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Hand, Layers, ListFilter, Maximize2, Minus, Plus, Shapes, SquareDashed, SquareMinus,
+} from "lucide-react";
 
 import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountMarksToolbarTools, CountMarksWindowButton } from "@/components/takeoff/count-marks/CountMarksTools";
@@ -16,7 +18,8 @@ import { PosteHighlightToggle } from "@/components/takeoff/item-detail/PosteHigh
 import { Breadcrumbs, type BreadcrumbItem } from "@/components/layout/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu, DropdownMenuChoiceItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuChoiceItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup,
+  DropdownMenuRadioItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -167,13 +170,74 @@ export function ItemDetailTrail({ items }: { items: BreadcrumbItem[] }) {
   );
 }
 
+/** The perimeters the screen reads a poste in: the list over the whole affaire, the list of the plan shown, one analysis's reading of it. */
+export type ItemDetailPerimeterKey = "affaire" | "plan" | "analyse";
+
+const PERIMETER_LABELS: Record<ItemDetailPerimeterKey, string> = { affaire: "Toute l’affaire", plan: "Ce plan", analyse: "Cette analyse" };
+const PERIMETERS = Object.keys(PERIMETER_LABELS) as ItemDetailPerimeterKey[];
+
+/** « Périmètre » as the screen gives it: where it stands, what cannot be opened for what is shown and why, and the way to another. */
+export type ItemDetailPerimeterChoice = {
+  /** The perimeter the screen is in; null for a list scoped to a plan other than the one shown, which none of them names. */
+  current: ItemDetailPerimeterKey | null;
+  /** What the trigger says while no perimeter is marked: the plan the list is scoped to. */
+  elsewhere?: string;
+  /** Why a perimeter cannot be opened for what is shown, in a few words; none for one that can. */
+  refused: Partial<Record<ItemDetailPerimeterKey, string>>;
+  /** Called for another perimeter that can be opened, never for the current one. */
+  onChoose: (perimeter: ItemDetailPerimeterKey) => void;
+};
+
+/**
+ * « Périmètre »: the three perimeters, the screen's own marked (a radio item of the menu, so assistive technology hears
+ * which). One that cannot be opened is listed, disabled but focusable, its reason under its name. Choosing the current one
+ * only closes the menu: the group reports changes alone. Compact in the dense row: the word « Périmètre » is read, not
+ * shown, under 80rem, and under 40rem the trigger is its icon alone, its name unchanged.
+ */
+function ItemDetailPerimeterMenu({ perimeter }: { perimeter: ItemDetailPerimeterChoice }) {
+  const reasonId = useId();
+  const { current, elsewhere, refused, onChoose } = perimeter;
+  const value = current ? PERIMETER_LABELS[current] : elsewhere ?? "Autre plan";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button size="sm" variant="ghost" className="shrink-0" />} data-testid="poste-detail-perimetre">
+        <ListFilter aria-hidden="true" className="size-4" />
+        <span className="max-xl:sr-only">Périmètre :</span>{" "}
+        <span className="max-w-40 truncate max-sm:sr-only">{value}</span>
+        <ChevronDown aria-hidden="true" className="size-3" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-auto! min-w-56 max-w-[calc(100vw-2rem)]">
+        <DropdownMenuRadioGroup name="perimetre" value={current}
+          onValueChange={(next: string) => {
+            const chosen = PERIMETERS.find((key) => key === next);
+            if (chosen && chosen !== current && !refused[chosen]) onChoose(chosen);
+          }}>
+          <DropdownMenuLabel>Périmètre</DropdownMenuLabel>
+          {PERIMETERS.map((key) => {
+            const why = refused[key];
+            return (
+              <DropdownMenuRadioItem key={key} value={key} closeOnSelect disabled={Boolean(why)} aria-label={PERIMETER_LABELS[key]}
+                aria-describedby={why ? `${reasonId}-${key}` : undefined}>
+                <span className="flex min-w-0 flex-col">
+                  <span>{PERIMETER_LABELS[key]}</span>
+                  {why ? <span id={`${reasonId}-${key}`} className="text-xs text-muted-foreground">{why}</span> : null}
+                </span>
+              </DropdownMenuRadioItem>
+            );
+          })}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /**
  * The strip at the top end: the way back to the items, the item's place in the list, the review's reading and its
- * send. The screen's heading is in it, only read from 64rem, where the trail before the tabs names the page. From 64rem
- * the item's place stands between « Poste précédent » and « Poste suivant » (`steps`): the list is a window closed at
+ * send, and « Périmètre » after the heading when the screen offers its perimeters. The screen's heading is in it, only
+ * read from 64rem, where the trail before the tabs names the page. From 64rem the item's place stands between « Poste précédent » and « Poste suivant » (`steps`): the list is a window closed at
  * first there, and these move as its keys do.
  */
-export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes", position, steps, reading, action }: {
+export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes", position, steps, reading, action, perimeter }: {
   title: string;
   onBack: () => void;
   backLabel?: string;
@@ -183,6 +247,7 @@ export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes
   /** The reading under review (its plan's location, its date). */
   reading?: string | null;
   action?: ReactNode;
+  perimeter?: ItemDetailPerimeterChoice | null;
 }) {
   const stepped = !useWorkspaceNarrow() && position && steps ? steps : null;
   const place = position ? <span className="typo-data shrink-0 whitespace-nowrap px-2 text-muted-foreground">Poste {position.index + 1} sur {position.total}</span> : null;
@@ -194,6 +259,7 @@ export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes
       <Button size="sm" variant="ghost" className="order-first shrink-0" onClick={onBack}>
         <ArrowLeft aria-hidden="true" className="size-4" /><span className="max-xl:sr-only">{backLabel}</span>
       </Button>
+      {perimeter ? <ItemDetailPerimeterMenu perimeter={perimeter} /> : null}
       {stepped ? (
         <span className="flex shrink-0 items-center" data-testid="poste-detail-pas">
           <Button size="icon-xs" variant="ghost" className="pointer-coarse:size-11" aria-label="Poste précédent" disabled={!stepped.previous}

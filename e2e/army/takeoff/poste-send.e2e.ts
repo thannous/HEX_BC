@@ -463,7 +463,8 @@ describe("Envoi d’un plan au devis, poste par poste", () => {
       const takeoff = `/dashboard/affaires/${seeded.projectId}/takeoff`;
       const review = `${takeoff}/${seeded.plans[0].jobId}/review`;
       await app.open(review);
-      await expect(ui.browser).toHaveURL(review);
+      // Opened on the takeoff page's one address, in the plan's analysis perimeter.
+      await expect(ui.browser).toHaveURL(new RegExp(`${takeoff}[?].*posteAnalyse=${seeded.plans[0].jobId}(?:&|$)`));
       await waitForHydration(ui.browser);
       await screen.getByRole("button", "Aperçu de l’envoi", { exact: true }).click();
       await expect(dialog).toHaveAccessibleName("Envoyer le plan « plan-a.pdf » au devis");

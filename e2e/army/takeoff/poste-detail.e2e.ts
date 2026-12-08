@@ -173,6 +173,30 @@ describe("Détail du poste", () => {
       const firstSheet = await sheetInRegion();
       expect(firstSheet.painted && firstSheet.inside).toBe(true);
 
+      // 1b. « Périmètre »: the same poste in its analysis's list, on the same address pushed in place: the plan's canvas
+      // stays (never mounted again), the same poste shown. The browser's way back returns to the whole affaire.
+      const perimeter = (name: string) => screen.getByRole("button", `Périmètre : ${name}`, { exact: true });
+      const keptSheet = ui.locator('[aria-label="Plan du poste"] canvas[role="img"][data-army-kept="1"]');
+      await expect(perimeter("Toute l’affaire")).toBeVisible();
+      await ui.browser.evaluate(() => {
+        document.querySelector('[aria-label="Plan du poste"] canvas[role="img"]')!.setAttribute("data-army-kept", "1");
+        return true;
+      });
+      await perimeter("Toute l’affaire").click();
+      await screen.getByRole("menuitemradio", "Cette analyse", { exact: true }).click();
+      await expect(perimeter("Cette analyse")).toBeVisible();
+      expect(new URL(await ui.browser.url()).pathname).toBe(`/dashboard/affaires/${seeded.projectId}/takeoff`);
+      expect((await search()).get("posteAnalyse")).toMatch(/^[0-9a-f-]{36}$/);
+      expect((await search()).get("poste")).toBe(item(0));
+      await expect(evidence.getByRole("heading", LABELS[0], { exact: true })).toBeVisible();
+      await expect(keptSheet).toHaveCount(1);
+      shots.analysisPerimeter = await app.screenshot("poste-detail-perimetre-analyse");
+      await ui.browser.evaluate(() => { window.history.back(); return true; });
+      await expect(perimeter("Toute l’affaire")).toBeVisible();
+      expect((await search()).has("posteAnalyse")).toBe(false);
+      expect((await search()).get("poste")).toBe(item(0));
+      await expect(keptSheet).toHaveCount(1);
+
       // From 64rem the plan's tools stand in a rail at its left and the windows in a rail at its right: « Poste sélectionné » alone
       // is open at first, the list « Liste des postes » a window its button opens.
       const planRegion = screen.getByRole("region", "Plan du poste", { exact: true });
