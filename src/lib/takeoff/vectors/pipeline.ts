@@ -3,7 +3,7 @@ import {
 } from "@/lib/takeoff/vectors/classify";
 import type { VectorPageExtraction } from "@/lib/takeoff/vectors/extraction";
 import { SegmentIndex, boxContains } from "@/lib/takeoff/vectors/geometry";
-import { readLabelBlocks } from "@/lib/takeoff/vectors/labels";
+import { readLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { LEGEND_RULE_VERSION, readLegend, type PageLegend } from "@/lib/takeoff/vectors/legend";
 import { classifyByLabels, measureNetworks, type NetworkMeasure } from "@/lib/takeoff/vectors/measure";
 import { buildPageModel, type GroupStats } from "@/lib/takeoff/vectors/page-model";
@@ -41,7 +41,10 @@ import type { VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 // 27 (TI-704): a label of a fluid outside the nomenclature whose leader strokes land at a tie on several bands goes to
 // the one another label of its fluid holds alone when every other keeps its keyword network by its own labels
 // (classify.ts strayLeaderLanding).
-export const VECTOR_READING_VERSION = 27;
+// 28 (TI-788): a label held at a detached tint still gives its DN to its own pipe under its tip (measure rule 20).
+// 29 (TI-788): a DN follows its pipe straight on at tees; a branch inherits the DN of the pipe it leaves (measure rule 21).
+// 30 (TI-788 review): measure rule 22.
+export const VECTOR_READING_VERSION = 30;
 export const RASTER_COVERAGE = 0.9;
 
 /** A page whose raster images cover RASTER_COVERAGE of it, known from its extraction alone (its reading's « raster » mode). */
@@ -96,15 +99,16 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
   let labels = mode === "raster" ? [] : readLabelBlocks(extraction.texts)
     .filter((block) => !legend.boxes.some((box) => boxContains(box, block.centre)));
   let classes: GroupClass[] = classifyByKeywords(model, legend);
+  let tintHeldLabels: LabelBlock[] = [];
   if (mode === "colours" || labels.some((block) => block.label.unlistedFluid)) {
-    ({ classes, labels } = classifyByLabels(model, classes, labels, options.correspondences));
+    ({ classes, labels, tintHeldLabels } = classifyByLabels(model, classes, labels, options.correspondences));
   }
   if (mode !== "raster" && options.decisions && options.decisions.size > 0) classes = applyDecisions(model, classes, options.decisions);
   if (options.correspondences && options.correspondences.size > 0) {
     classes = applyCorrespondences(model, classes, options.correspondences, options.correspondenceSource ?? "document");
   }
   // Keep the measurements derived from a contradicted calibration as proposals for review.
-  const local = mode === "raster" ? null : measureAtLocalScales({ model, classes, index, scale: pageScale, legend, labels });
+  const local = mode === "raster" ? null : measureAtLocalScales({ model, classes, index, scale: pageScale, legend, labels, tintHeldLabels });
   // A preparation can attest a ruler without identifying its view. Never apply it to a printed detail with an unresolved frame.
   const unboundedDetail = !local && pageScale.calibration?.multiple_scales &&
     (pageScale.cartouche === null || extraction.texts.some(text => DETAIL_TITLE.test(text.str)));
@@ -113,7 +117,7 @@ export function readVectorPage(extraction: VectorPageExtraction, options: {
     : pageScale);
   const measurementDenominator = local || unboundedDetail ? null : scale.denominator ?? scale.calibration?.denominator ?? null;
   const networks = mode === "raster" ? null : local?.networks ?? measureNetworks({
-    model, classes, legend, labels, denominator: measurementDenominator,
+    model, classes, legend, labels, tintHeldLabels, denominator: measurementDenominator,
   });
   // Raster pages give no wall to fill between.
   const surfaces = readRoomSurfaces(extraction, measurementDenominator, mode === "raster" ? undefined : { model, classes });

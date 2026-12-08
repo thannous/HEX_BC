@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { CONFIDENCE_RULE_VERSION } from "@/lib/takeoff/confidence-doubts";
 import { jsonbTextBytes } from "@/lib/takeoff/rules/jsonb-size";
 import { PageAnchorsSchema, type PageAnchors } from "@/lib/takeoff/rules/registration";
 import type { VectorPageRecord } from "@/lib/takeoff/vectors/persistence";
@@ -126,6 +127,8 @@ describe("arrival of a line whose network a rule or a model classed", () => {
   it("selects at arrival a readable line the plan names, never one that holds its class from a rule or a model", () => {
     expect(arrival([])).toMatchObject({ arrival_evidence: true, quantity_source: { exploitable: true } });
     expect(arrival(["SCALE_NOT_CHECKED", "DASHED_STROKE"])).toMatchObject({ arrival_evidence: true });
+    // A branch that took the DN of the pipe it leaves is retained: the estimator confirms it (TI-788).
+    expect(arrival(["DN_INHERITED_AT_BRANCH"])).toMatchObject({ arrival_evidence: false, confidence: { doubts: ["DN_INHERITED_AT_BRANCH"] } });
     for (const doubt of ["CLASS_FROM_RULE", "CLASS_FROM_MODEL"]) {
       expect(arrival([doubt])).toMatchObject({ arrival_evidence: false, quantity_source: { exploitable: true },
         confidence: { doubts: [doubt] } });
@@ -152,7 +155,7 @@ describe("the doubts of a vector line written with it", () => {
       }],
     };
     const payload = buildTakeoffVectorPersistence([page], []);
-    expect(payload.items[0].metadata.confidence).toEqual({ rule_version: 2, doubts: ["NETWORK_PARTLY_UNSIZED", "DN_FROM_NEIGHBOUR_ONLY"] });
+    expect(payload.items[0].metadata.confidence).toEqual({ rule_version: CONFIDENCE_RULE_VERSION, doubts: ["NETWORK_PARTLY_UNSIZED", "DN_FROM_NEIGHBOUR_ONLY"] });
     expect(storableVectorOutcomes([page])).toEqual({ outcomes: [page], leftOut: [] });
   });
 });

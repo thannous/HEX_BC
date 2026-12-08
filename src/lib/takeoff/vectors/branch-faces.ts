@@ -182,7 +182,9 @@ function reconcile(ids: number[], steps: RouteStep[], result: readonly NetworkRu
     kept.set(id, pieces);
   }
   for (const step of steps) if (step.id === null) {
-    kept.get(input)!.push({ ...result[input], attached: "propagated", segment: step.segment, length_pt: segmentLength(step.segment) });
+    // The pipe between the faces carries the input's DN: as it came to the input when inherited at a tee, else carried on.
+    kept.get(input)!.push({ ...result[input], attached: result[input].attached === "inherited" ? "inherited" : "propagated",
+      segment: step.segment, length_pt: segmentLength(step.segment) });
   }
   return kept;
 }

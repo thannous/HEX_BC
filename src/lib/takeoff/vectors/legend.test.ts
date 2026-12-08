@@ -352,3 +352,106 @@ describe("legend evidence from text fragments and parallel ink", () => {
   });
 
 });
+
+// A label whose leader touches a detached tint (TI-788, written before the change). The legend review holds such a
+// label from the votes, so that a tint whose network the legend does not settle never takes one, nor hands its label to
+// a pipe beside it. On the bench, the pale tint drawn inside a supply pipe's band was held so: the label's leader landed
+// on the pipe and its DN was lost, the pipe then taking another label's DN.
+describe("a label whose leader touches a detached tint (TI-788)", () => {
+  const TINT = "#8080ff"; // 50 % tint of the EF sample, no EF ink alongside it: held as a detached tint
+  const BLACK = "#000000";
+  const PIPE = GREEN;
+  const BESIDE = CYAN;
+  const pipeId = groupId({ layer: null, color: PIPE, width: 0.5, dash: null });
+  const besideId = groupId({ layer: null, color: BESIDE, width: 0.5, dash: null });
+  /** EF - cuivre DN 22 above the pipes, underlined, its leader ending on the tint at (300, 351). */
+  const label: Part = { texts: [text("EF - cuivre DN 22", 200, 320)],
+    strokes: [stroke(BLACK, 198, 321, 280, 321), stroke(BLACK, 198, 321, 300, 351)] };
+  /** A band whose outlines are 2 pt apart around the tint (the tint drawn inside the pipe). */
+  const band: Part = { texts: [], strokes: [stroke(PIPE, 100, 350, 500, 350), stroke(PIPE, 100, 352, 500, 352)] };
+  const tint: Part = { texts: [], strokes: [stroke(TINT, 100, 351, 500, 351)] };
+  const read = (parts: Part[], pipe: "EF" | "EU" | "EUV" | null, beside: "EF" | null = null) => readVectorPage(page([codeFirst("EF", "Eau froide", 0, BLUE), ...parts]), {
+    correspondences: new Map([...(pipe ? [[pipeId, pipe] as const] : []), ...(beside ? [[besideId, beside] as const] : [])]) });
+  const tintGroup = (result: ReturnType<typeof read>) => result.groups.find((group) => group.colors.includes(TINT));
+  const totals = (result: ReturnType<typeof read>) => (result.networks?.totals ?? []).map(({ network, dn, material }) => ({ network, dn, material }));
+
+  it("gives its size to the pipe of its network whose band holds the tint, the tint still held for review", () => {
+    const result = read([band, tint, label], "EF");
+    expect(totals(result)).toEqual([{ network: "EF", dn: 22, material: "cuivre" }]);
+    expect(result.networks?.labels).toMatchObject({ blocks: 1, attached: 1 });
+    // The tint keeps its review and takes no class or vote; the classes are those of the page without the label.
+    expect(tintGroup(result)).toMatchObject({ class: null, candidates: [], legendReview: "detached_tint" });
+    const unlabelled = read([band, tint, { texts: [], strokes: label.strokes }], "EF");
+    expect(result.groups.map(({ id, class: kind, source, candidates, legendReview }) => ({ id, kind, source, candidates, legendReview })))
+      .toEqual(unlabelled.groups.map(({ id, class: kind, source, candidates, legendReview }) => ({ id, kind, source, candidates, legendReview })));
+  });
+
+  it("gives nothing to a pipe of another network around the tint, nor to its own network's pipe beside it", () => {
+    // The band is EU; an EF pipe runs 6 pt below the tip, within a leader's reach.
+    const result = read([band, tint, label, { texts: [], strokes: [stroke(BESIDE, 100, 357, 500, 357)] }], "EU", "EF");
+    expect(totals(result)).toEqual(expect.arrayContaining([{ network: "EU", dn: null, material: null }, { network: "EF", dn: null, material: null }]));
+    expect(result.networks?.labels).toMatchObject({ attached: 0 });
+    expect(tintGroup(result)).toMatchObject({ class: null, legendReview: "detached_tint" });
+  });
+
+  it("never decides a shared colour around the tint", () => {
+    // The band in red, drawn in the legend for both ECS and CS: its network is the labels' to decide, never a held one's.
+    const result = readVectorPage(page([codeFirst("EF", "Eau froide", 0, BLUE), codeFirst("ECS", "Eau chaude", 1, RED),
+      codeFirst("CS", "Chauffage", 2, RED), { texts: [], strokes: [stroke(RED, 100, 350, 500, 350), stroke(RED, 100, 352, 500, 352)] },
+      tint, { ...label, texts: [text("ECS - cuivre DN 22", 200, 320)] }]));
+    expect(result.networks?.runs.map(({ network, candidates, dn }) => ({ network, candidates, dn }))).toEqual([{ network: null, candidates: ["CS", "ECS"], dn: null }]);
+    expect(tintGroup(result)).toMatchObject({ class: null, legendReview: "detached_tint" });
+  });
+
+  /** A label above the pipes, underlined, its leader ending at (tipX, tipY): on the tint at y 351, on the outline at y 350. */
+  const callout = (str: string, x: number, tipX: number, tipY: number): Part => ({ texts: [text(str, x, 300)],
+    strokes: [stroke(BLACK, x - 2, 301, x + 80, 301), stroke(BLACK, x - 2, 301, tipX, tipY)] });
+  const sizes = (result: ReturnType<typeof read>) => (result.networks?.totals ?? []).map(({ network, dn, material, insulated_pt, length_pt }) =>
+    ({ network, dn, material, insulated: insulated_pt > 0, length_pt }));
+  const fullPipe = { network: "EF", dn: 22, material: "cuivre", length_pt: 400 };
+
+  it("gives a pipe no other label sizes the material and insulation the held label prints with its DN", () => {
+    expect(sizes(read([band, tint, callout("EF - cuivre DN 22 + calo", 200, 300, 351)], "EF"))).toEqual([{ ...fullPipe, insulated: true }]);
+  });
+
+  it("drops a held label where a label attached directly to the pipe stands, at one place or apart, never a conflict", () => {
+    // The held label prints « + calo » or another DN; the pipe's own label, on its outline, prints DN 22 plain.
+    const own = callout("EF - cuivre DN 22", 320, 304, 350);
+    for (const held of [callout("EF - cuivre DN 22 + calo", 150, 300, 351), callout("EF - cuivre DN 22 + calo", 150, 184, 351),
+      callout("EF - cuivre DN 28", 150, 300, 351)]) {
+      const result = read([band, tint, held, own], "EF");
+      expect(sizes(result)).toEqual([{ ...fullPipe, insulated: false }]);
+      expect(result.networks?.runs.map((run) => run.attached)).toEqual(["label"]);
+    }
+  });
+
+  it("keeps the material of held labels of one DN that differ only by « + calo », not the insulation", () => {
+    const result = read([band, tint, callout("EF - cuivre DN 22 + calo", 150, 250, 351), callout("EF - cuivre DN 22", 330, 420, 351)], "EF");
+    expect(sizes(result)).toEqual([{ ...fullPipe, insulated: false }]);
+  });
+
+  it("leaves a conflict where two held labels alone print two DN", () => {
+    const result = read([band, tint, callout("EF - cuivre DN 22", 150, 200, 351), callout("EF - cuivre DN 28", 330, 204, 351)], "EF");
+    expect(sizes(result)).toEqual([{ network: "EF", dn: null, material: null, insulated: false, length_pt: 400 }]);
+    expect(result.networks?.runs.map((run) => run.attached)).toEqual(["conflict"]);
+  });
+
+  it("gives its DN to its parent network's pipe around the tint", () => {
+    // « EU » printed on the tint inside an EU/EV band.
+    expect(sizes(read([band, tint, callout("EU - PVC DN 40", 200, 300, 351)], "EUV"))).toEqual([{ network: "EUV", dn: 40, material: "pvc", insulated: false, length_pt: 400 }]);
+  });
+
+  it("gives nothing at a crossing of two pipes of its network", () => {
+    // A second EF band crosses the first at x 300, unjoined; the tip lands on the tint at the crossing.
+    const across: Part = { texts: [], strokes: [stroke(PIPE, 299, 250, 299, 450), stroke(PIPE, 301, 250, 301, 450)] };
+    const result = read([band, tint, across, callout("EF - cuivre DN 22", 200, 300, 351)], "EF");
+    expect(result.networks?.runs.every((run) => run.dn === null)).toBe(true);
+  });
+
+  it("stays held when no measured pipe holds the tint under its tip", () => {
+    // The tint alone; the EF pipe 6 pt below it, as in the review the hold protects.
+    const result = read([tint, label, { texts: [], strokes: [stroke(BESIDE, 100, 357, 500, 357)] }], null, "EF");
+    expect(totals(result)).toEqual([{ network: "EF", dn: null, material: null }]);
+    expect(tintGroup(result)).toMatchObject({ class: null, legendReview: "detached_tint" });
+  });
+});
