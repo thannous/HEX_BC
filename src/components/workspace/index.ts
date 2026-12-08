@@ -3,6 +3,7 @@ export {
   type WorkspaceEndResize, type WorkspaceProps,
 } from "./Workspace";
 export { bareKeyMayDecide } from "./bareKey";
+export { WorkspaceCanvasBar, WorkspaceCanvasBarButton } from "./WorkspaceCanvasBar";
 export { workspaceContent } from "./WorkspaceContent";
 export { sameWorkspaceArea, watchWorkspaceFreeArea, WorkspaceFreeArea, workspaceFreeArea, type WorkspaceArea } from "./WorkspaceFreeArea";
 export { WorkspaceNav, type WorkspaceNavItem } from "./WorkspaceNav";
@@ -23,6 +24,7 @@ export {
   WorkspaceToolButton,
   WorkspaceToolGroup,
   WorkspaceToolLink,
+  WorkspaceToolSet,
 } from "./WorkspaceToolbar";
 export { PLAN_ONLY_KEY } from "./WorkspacePlanOnly";
 export { WorkspaceToolbarSelect, type WorkspaceToolbarOption } from "./WorkspaceToolbarSelect";

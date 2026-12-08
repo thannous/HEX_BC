@@ -1,10 +1,12 @@
 import type { SurfaceDeductionReport } from "@/lib/takeoff/surface-deduction-contracts";
+import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import type { TakeoffVectorReadingResponse } from "@/lib/takeoff/vectors/read-contracts";
 import { buildRoomOutlineSummary, type RoomOutlineSummary } from "@/lib/takeoff/vectors/room-outline-summary";
 import type { ExistingRoomSurface } from "@/lib/takeoff/vectors/room-outlines";
+import { formatDenominator } from "@/lib/takeoff/vectors/scale";
 
-import type { SavedRoomOutline } from "./useRoomOutlineEditor";
-import type { ShownRoomSurfaceSummary } from "./useRoomOutlineTools";
+import type { SavedRoomOutline, useRoomOutlineEditor } from "./useRoomOutlineEditor";
+import type { ShownRoomSheet, ShownRoomSurfaceSummary } from "./useRoomOutlineTools";
 
 type VectorReadingPage = TakeoffVectorReadingResponse["pages"][number];
 type VectorItem = VectorReadingPage["items"][number];
@@ -141,4 +143,63 @@ export function buildPageRoomSummary({
       }];
     }),
   );
+}
+
+export function buildShownRoomSheet({
+  editable,
+  jobId,
+  page,
+  geometryDenominator,
+  base,
+  planWarning,
+  planPainted,
+  busyWithOtherTool,
+  surfaces,
+  roomEditor,
+  openSettings,
+}: {
+  editable: boolean;
+  jobId: string;
+  page: VectorReadingPage | null;
+  geometryDenominator: number | null | undefined;
+  base: { width: number; height: number } | null;
+  planWarning: string | null;
+  planPainted: boolean;
+  busyWithOtherTool: boolean;
+  surfaces: readonly ShownRoomSurfaceSummary[];
+  roomEditor: ReturnType<typeof useRoomOutlineEditor>;
+  openSettings: () => void;
+}): ShownRoomSheet | null {
+  if (!editable || !page || !page.surface_sheet || !geometryDenominator || !base || planWarning) {
+    return null;
+  }
+  return {
+    jobId,
+    pageId: page.id,
+    sourcePage: page.source_page,
+    name: page.surface_sheet.name,
+    revision: page.surface_sheet.index,
+    widthM: Math.round(pointsToMetres(base.width, geometryDenominator) * 1000) / 1000,
+    heightM: Math.round(pointsToMetres(base.height, geometryDenominator) * 1000) / 1000,
+    scaleLabel: `1/${formatDenominator(geometryDenominator)}`,
+    surfaces,
+    hasDraft: roomEditor.draft !== null,
+    propose: async (input, signal) => {
+      if (busyWithOtherTool) {
+        return { erreur: "Terminez l’action déjà en cours dans le lecteur avant de proposer une pièce." };
+      }
+      if (!planPainted) {
+        return { erreur: "Attendez la fin du rendu du plan avant de proposer une pièce." };
+      }
+      const result = await roomEditor.proposeFromTool(input, signal);
+      if (!("erreur" in result)) openSettings();
+      return result;
+    },
+    applyAssistantProposal: (workflow) => {
+      if (busyWithOtherTool) return false;
+      const accepted = roomEditor.applyAssistantProposal(workflow);
+      if (accepted) openSettings();
+      return accepted;
+    },
+  };
 }

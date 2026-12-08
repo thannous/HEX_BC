@@ -8,6 +8,7 @@ import useSWR from "swr";
 import { uiString } from "@/components/i18n/ui-copy";
 import { OneLine } from "@/components/ui/one-line";
 import { Workspace, workspaceContent, WorkspaceNote } from "@/components/workspace";
+import { IdenticalSymbolsLayer } from "./identical-symbols/IdenticalSymbolsLayer";
 import { EntryDialog } from "./item-table/EntryDialog";
 import { ItemDetailPlanPane, type ItemDetailPlanResolution } from "./item-detail/ItemDetailPlanPane";
 import { rememberItemDetailOpener } from "./item-detail/ItemDetailOpenerFocus";
@@ -58,7 +59,10 @@ function useWorkshopProofPlan(projectId: string, viewerKey: string,
   return { state: "ready", view };
 }
 
-function WorkshopSourcePdf({ resolution, page, evidence, vectorState, atelierProof, workshopZoom }: {
+function WorkshopSourcePdf({ projectId, resolution, page, evidence, vectorState, atelierProof, workshopZoom, attestedJobId }: {
+  projectId: string;
+  /** The reading whose attested copy is shown, when the resolution names none (opened from an analysis point). */
+  attestedJobId?: string;
   atelierProof?: { query: string; answerRevision: string; visitId: number }; workshopZoom?: { value: number; set: (zoom: number) => void };
   resolution: ItemDetailPlanResolution; page: number; evidence?: string | null; vectorState: "missing" | "unavailable";
 }) {
@@ -69,7 +73,8 @@ function WorkshopSourcePdf({ resolution, page, evidence, vectorState, atelierPro
       {vectorState === "missing" && <span className="block">{ATELIER_NO_LOCATION}</span>}
     </p>
     <ItemDetailPlanPane resolution={resolution} page={page} pagesOfInterest={[page]} requestedMissing={false} fitFrame
-      atelierProof={atelierProof} workshopZoom={workshopZoom}
+      atelierProof={atelierProof} workshopZoom={workshopZoom} attestedJobId={attestedJobId}
+      layer={(frame) => <IdenticalSymbolsLayer frame={frame} projectId={projectId} />}
       emptyMessage="Aucune référence de plan pour cette preuve." />
   </section>;
 }
@@ -407,8 +412,11 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
               viewScope={reading ? { kind: "plan", planKey: reading.planKey } : address.scope}
               inline
               values={[{ line: selected, quantity: activeRoomReport.areaM2, unit: activeRoomReport.unit }]}
-              initialCategory="documented_calculation"
-              initialNote={activeRoomReport.proof}
+              initial={{
+                planKey: reading?.planKey,
+                category: "documented_calculation",
+                note: activeRoomReport.proof,
+              }}
               onLockChange={setRoomReportLocked}
               onRefused={countRefused}
               onClose={() => {
@@ -472,7 +480,8 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
           {fromAnalysis ? (analysisProof && proofPage
             ? <TakeoffVectorViewer key={params.get(TAKEOFF_ANALYSIS_POINT_PARAM)} jobId={proofPage.jobId} planSetId={null} sourcePage={page}
               sourcePlanFileId={proofPage.fileId} focusItemIds={proofPage.vectorItemIds} attestedPlan fill readOnly
-              renderSourcePdf={vectorState => <WorkshopSourcePdf page={page} vectorState={vectorState} resolution={{ state: "ready", view: {
+              renderSourcePdf={vectorState => <WorkshopSourcePdf projectId={projectId} page={page} vectorState={vectorState}
+                attestedJobId={proofPage.jobId} resolution={{ state: "ready", view: {
                 plan: { key: proofPage.fileId, name: proofPage.name, planFileId: proofPage.fileId, generation: null,
                   contentSha256: null, pageCount: null, pagesRead: [page] },
                 reading: null, document: { kind: "attested", href: attestedTakeoffPlanHref(proofPage.jobId, proofPage.fileId) },
@@ -499,7 +508,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
           : resolution.state === "error" ? frame(<WorkspaceNote>{resolution.message}</WorkspaceNote>)
           : selected && selectedAnswer && observation && workshopPlan?.planFileId ? <TakeoffVectorViewer key={`${proofKey}:${workshopPlan.planFileId}:${visitId ?? ""}`}
             jobId={selectedAnswer.jobId} planSetId={null} sourcePage={page} sourcePlanFileId={workshopPlan.planFileId} sourceName={workshopPlan.name ?? undefined}
-            renderSourcePdf={vectorState => <WorkshopSourcePdf resolution={resolution} vectorState={vectorState} page={page} evidence={observation.evidence}
+            renderSourcePdf={vectorState => <WorkshopSourcePdf projectId={projectId} resolution={resolution} vectorState={vectorState} page={page} evidence={observation.evidence}
               atelierProof={visitId === undefined ? undefined : { query, answerRevision: selectedAnswer.revision, visitId }}
               workshopZoom={{ value: pdfZoomByProof.get(proofKey) ?? 1, set: setPdfZoom }} />}
             workshop={{ root: workspace, panels, top, topEnd, notice, postLabel: selected.label, answerRevision: selectedAnswer.revision, visitId,

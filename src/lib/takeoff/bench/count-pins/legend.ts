@@ -19,7 +19,11 @@ const boxOf = ([x0, y0, x1, y1]: [number, number, number, number]): Box => ({ x0
 
 /** Only a visible, unambiguous drawing fully inside the example can seed the matcher. */
 export function legendSymbolPaths(page: VectorPageExtraction, index: ReturnType<typeof indexSymbolPage>, box: Box) {
-  const paths = index.inside(box);
+  return symbolSeedPaths(page, index.inside(box));
+}
+
+/** The subpaths given, when they can seed the matcher: at most 256, none over an ambiguous fill, not all paper-coloured. */
+export function symbolSeedPaths(page: VectorPageExtraction, paths: number[]) {
   if (!paths.length || paths.length > 256) return null;
   const groups = paths.map((id) => page.groups[page.paths[id].group]);
   if (groups.some((group) => group.ambiguousFill) || groups.every((group) => group.knockout || isNearWhite(group.color))) return null;

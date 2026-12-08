@@ -61,9 +61,9 @@ export function CountMarksLayer({ frame }: { frame: ItemDetailPageFrame }) {
   const [rx0, ry0, rx1, ry1] = shownRegion ? [shownRegion.x0, shownRegion.y0, shownRegion.x1, shownRegion.y1] : [0, 0, 0, 0];
   const hasRegion = shownRegion !== null;
   useEffect(() => {
-    setPlanFrame?.({ page: frame.page, size: frame.size, geometry: frame.geometry, centre: frame.centre,
+    setPlanFrame?.({ page: frame.page, size: frame.size, geometry: frame.geometry, centre: frame.centre, bring: frame.bring,
       visible: hasRegion ? { x0: rx0, y0: ry0, x1: rx1, y1: ry1 } : null, painted: frame.painted, drawing: frame.drawing, fittedByUser: frame.fittedByUser });
-  }, [frame.centre, frame.drawing, frame.fittedByUser, frame.geometry, frame.page, frame.painted, frame.size, hasRegion, rx0, rx1, ry0, ry1, setPlanFrame]);
+  }, [frame.bring, frame.centre, frame.drawing, frame.fittedByUser, frame.geometry, frame.page, frame.painted, frame.size, hasRegion, rx0, rx1, ry0, ry1, setPlanFrame]);
   // A pointing mode takes the keyboard on the plan, wherever it was started from (the toolbar, the list).
   const pointing = marks?.mode.kind !== undefined && marks.mode.kind !== "idle";
   useEffect(() => {

@@ -194,8 +194,10 @@ describe("RoomOutlineSummary", () => {
         viewScope={{ kind: "affaire" }}
         inline
         values={[{ line, quantity: 28.5, unit: "m²" }]}
-        initialCategory="documented_calculation"
-        initialNote="Repère LVT-1 (2 pièces · 28,5 m²)."
+        initial={{
+          category: "documented_calculation",
+          note: "Repère LVT-1 (2 pièces · 28,5 m²).",
+        }}
         onRefused={() => false}
         onClose={() => {}}
         onFinished={onFinished}

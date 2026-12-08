@@ -58,6 +58,8 @@ export type PdfPageState = {
   currentFailure: PdfPageFailure | null;
   /** SHA-256 of the current document, read on demand for a decision tied to its exact revision. */
   contentHash?: () => Promise<string>;
+  /** The current document's optional-content configuration (the layers shown), read on demand. */
+  optionalContent?: () => ReturnType<PDFDocumentProxy["getOptionalContentConfig"]>;
 };
 
 type LoadedDocument = { key: string; document: PDFDocumentProxy; previews: PdfPagePreviews };
@@ -357,6 +359,7 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
       const digest = await crypto.subtle.digest("SHA-256", source);
       return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
   } : undefined, [document]);
+  const optionalContent = useMemo(() => document ? () => document.document.getOptionalContentConfig() : undefined, [document]);
   const currentPageFailure = pageFailure?.document === document && pageFailure.page === page
     && (pageFailure.scale === undefined || pageFailure.scale === scale) ? pageFailure.failure : null;
   return {
@@ -371,5 +374,6 @@ export function usePdfPage({ source, page, scale, canvas, offset, frame, detailC
     currentFailure: sourceFailure?.key === key ? sourceFailure.failure : currentPageFailure,
     contentHash: current ? hashDocument : undefined,
     pdfPage:current?.page??null,
+    optionalContent: current ? optionalContent : undefined,
   };
 }
