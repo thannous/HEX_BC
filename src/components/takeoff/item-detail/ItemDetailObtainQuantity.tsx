@@ -1,0 +1,151 @@
+"use client";
+
+import { Keyboard, MapPinPlus, PenLine, Spline } from "lucide-react";
+import type { ReactNode } from "react";
+
+import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
+import type { CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
+import { useHandMeasures, type HandMeasuresContextValue } from "@/components/takeoff/hand-measures/handMeasuresContext";
+import { handRetainState, type HandRetainState } from "@/components/takeoff/hand-measures/handRetainState";
+import { Button } from "@/components/ui/button";
+import { entryMismatchSentence, formatHandFigure, formatHandQuantity, HAND_MEASURE_SENTENCES as SAY, quantityInUnit }
+  from "@/lib/takeoff/plan-traces/hand-measures";
+import { formatPlanTraceValue } from "@/lib/takeoff/plan-traces/values";
+import { isTakeoffCountUnit } from "@/lib/takeoff/units";
+import { cn } from "@/lib/utils";
+
+/**
+ * How the « Poste » window gets a quantity for a poste its plan gives none of (layout A of the window, 2026-12-08): the
+ * tools that measure or count it on the plan, with the entry, in one row of equal buttons; once tracés of the poste lie
+ * on this plan, their total for the figure, their list, and « Retenir » for the window's foot (the measures' panel's own
+ * rule, handRetainState). Each tool shows only where this member may use it here (its scope says so); the plan's toolbar
+ * and the keys only go faster.
+ */
+
+const touch = "pointer-coarse:h-11";
+
+/** One tracé of the poste on this plan, as the window lists it. */
+export type PosteTrace = { id: string; number: number; page: number; value: string };
+
+export type PosteObtain = {
+  /** The hand measures, when this member may trace here now. */
+  hand: HandMeasuresContextValue | null;
+  /** The poste's counted marks, when this member may add some here now (a count poste). */
+  marks: CountMarksContextValue | null;
+  /** What « Retenir » offers on the poste's tracés of this plan. */
+  retain: HandRetainState;
+  /** Their total in the poste's unit (« 12,40 » and « ml »), once read; null without tracés. */
+  traced: { value: string; unit: string } | null;
+  traces: PosteTrace[];
+};
+
+export function usePosteObtain(unit: string | null | undefined): PosteObtain {
+  const hand = useHandMeasures();
+  const marks = useCountMarks();
+  const usable = hand?.status === "ready" && hand.canEdit ? hand : null;
+  const counting = isTakeoffCountUnit(unit) && marks?.status === "ready" && marks.canEdit ? marks : null;
+  const own = (hand?.view?.pages ?? []).flatMap((page) => page.traces.filter((trace) => trace.itemId === hand?.itemId)
+    .map((trace) => ({ id: trace.id, page: page.page, value: trace.value })));
+  const sum = hand?.total && !("refused" in hand.total) ? hand.total : null;
+  const quantity = sum && hand ? quantityInUnit(sum.total, hand.unit) : null;
+  return {
+    hand: usable, marks: counting,
+    retain: hand && own.length ? handRetainState(hand) : { kind: "none" },
+    traced: own.length && quantity !== null && hand ? { value: formatHandFigure(quantity), unit: hand.unit.trim() } : null,
+    traces: own.map((trace, index) => ({ id: trace.id, number: index + 1, page: trace.page,
+      value: "refused" in trace.value ? "Sans échelle" : formatPlanTraceValue(trace.value) })),
+  };
+}
+
+/**
+ * « Obtenir la quantité »: Tracer (L), Suivre un trait (U) on a length poste, Ajouter un repère (N) on a count poste, and
+ * Saisir (F2) wherever an entry is offered, each a labelled button of the same width, with one line of how.
+ */
+export function PosteObtainTools({ obtain, onEnter }: { obtain: PosteObtain; onEnter: (() => void) | null }) {
+  const { hand, marks } = obtain;
+  const adding = marks?.mode.kind === "add";
+  // Each says its whole gesture (« Tracer une longueur »), its short visible label included, as the toolbar names it.
+  const tools: Array<{ key: string; label: string; name: string; shortcut: string; icon: ReactNode; pressed?: boolean; disabled?: boolean;
+    onClick: () => void }> = [
+    ...(hand ? [
+      { key: "trace", label: "Tracer", name: "Tracer une longueur", shortcut: "L", icon: <PenLine />, pressed: hand.tool === "trace",
+        onClick: () => hand.setTool(hand.tool === "trace" ? null : "trace") },
+      { key: "follow", label: "Suivre un trait", name: "Suivre un trait du plan", shortcut: "U", icon: <Spline />, pressed: hand.tool === "follow",
+        onClick: () => hand.setTool(hand.tool === "follow" ? null : "follow") },
+    ] : []),
+    ...(marks ? [{ key: "count", label: "Ajouter un repère", name: "Ajouter un repère", shortcut: "N", icon: <MapPinPlus />, pressed: adding,
+      disabled: Boolean(marks.pointingBlocked) || !marks.planFrame, onClick: () => (adding ? marks.cancelMode() : marks.startAdd()) }] : []),
+    ...(onEnter ? [{ key: "enter", label: "Saisir", name: "Saisir une quantité", shortcut: "F2", icon: <Keyboard />, onClick: onEnter }] : []),
+  ];
+  if (!tools.length) return null;
+  const how = hand ? "Touchez le plan point par point, ou un trait dessiné."
+    : marks ? marks.pointingBlocked ?? "Touchez le plan à chaque élément à compter ; chaque repère compte une unité." : null;
+  return (
+    <section aria-labelledby="poste-obtenir" className="flex flex-col gap-2" data-testid="poste-obtenir">
+      <h3 id="poste-obtenir" className="typo-meta">Obtenir la quantité</h3>
+      <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${tools.length}, minmax(0, 1fr))` }}>
+        {tools.map((tool) => (
+          <Button key={tool.key} size="sm" variant="outline" className={cn("min-w-0 px-2", touch)} aria-label={tool.name} aria-keyshortcuts={tool.shortcut}
+            aria-pressed={tool.key === "enter" ? undefined : Boolean(tool.pressed)} disabled={tool.disabled} onClick={tool.onClick}>
+            <span aria-hidden="true" className="contents">{tool.icon}</span>
+            <span className="min-w-0 truncate">{tool.label}</span>
+            <kbd aria-hidden="true" className="font-mono text-micro font-normal opacity-70">{tool.shortcut}</kbd>
+          </Button>
+        ))}
+      </div>
+      {how ? <p className="text-xs text-foreground-secondary">{how}</p> : null}
+    </section>
+  );
+}
+
+/** The poste's tracés on this plan, like the board's runs: number, page and length; a touch shows it on the plan. */
+export function PosteTraces({ obtain }: { obtain: PosteObtain }) {
+  const hand = useHandMeasures();
+  if (!hand || !obtain.traces.length) return null;
+  return (
+    <section aria-labelledby="poste-traces" className="flex flex-col gap-1" data-testid="poste-traces">
+      <h3 id="poste-traces" className="typo-meta">Tracés · {obtain.traces.length}</h3>
+      <ul className="flex flex-col">
+        {obtain.traces.map((trace) => (
+          <li key={trace.id}>
+            <Button size="sm" variant="ghost" aria-pressed={hand.selectedId === trace.id}
+              aria-label={`Tracé ${trace.number}, page ${trace.page} : ${trace.value}`}
+              className="-mx-2 w-[calc(100%+1rem)] justify-start gap-2 px-2 font-normal pointer-coarse:h-11 aria-pressed:bg-secondary"
+              onClick={() => (trace.page === hand.page ? hand.select(hand.selectedId === trace.id ? null : trace.id) : hand.showPage(trace.page))}>
+              <span className="typo-data w-8 text-start text-muted-foreground">{trace.number}</span>
+              <span className="min-w-0 flex-1 text-start text-foreground-secondary">Page {trace.page}</span>
+              <span className="typo-data">{trace.value}</span>
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * « Retenir 12,40 ml » at the window's foot, or the sentence that says why the tracés cannot be retained here: it opens
+ * the entry prefilled (this plan, « Calcul documenté », the tool's note), confirmed like any entry.
+ */
+export function PosteRetainAction({ obtain, primary }: { obtain: PosteObtain; primary: boolean }) {
+  const state = obtain.retain;
+  if (state.kind === "none") return null;
+  if (state.kind !== "offer") return <p className="text-xs text-foreground-secondary" data-testid="poste-retenir">{state.sentence}</p>;
+  const { entry, agrees, shown } = state;
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1" data-testid="poste-retenir">
+      {entry && !agrees ? <p role="status" className="text-xs text-warning">
+        {entryMismatchSentence(formatHandQuantity(entry.quantity, entry.unit), shown)}</p> : null}
+      {entry && agrees ? <p className="text-xs text-success">{SAY.entryMatches}</p> : null}
+      {state.affaireEntry ? <p className="text-xs text-foreground-secondary">{SAY.affaireEntry}</p> : null}
+      {state.refusal ? <p className="text-xs text-foreground-secondary">{state.refusal}</p> : entry && agrees ? null : (
+        <Button size="sm" variant={primary ? "primary" : "outline"} className={cn("w-full", touch)} disabled={state.settling} onClick={state.open}>
+          {entry ? `Remplacer la saisie par ${shown}` : `Retenir ${shown}`}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Whether the foot shows « Retenir » (or why not) in place of the window's other next step. */
+export const posteRetains = (obtain: PosteObtain) => obtain.retain.kind !== "none";

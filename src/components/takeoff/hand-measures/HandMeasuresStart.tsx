@@ -1,7 +1,6 @@
 "use client";
 
 import { PenLine, Spline } from "lucide-react";
-import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { workspaceContent } from "@/components/workspace";
@@ -11,19 +10,13 @@ import { useHandMeasures } from "./handMeasuresContext";
 
 /**
  * How to measure by hand, in two gestures each with its sentence and its button that starts it: where nothing is
- * measured yet (the measures' panel without a tracé, the poste's panel of a poste without a retained quantity). The
- * toolbar's tools and their keys only go faster.
+ * measured yet on the page (the measures' panel without a tracé; the poste's window has its own row of tools,
+ * ItemDetailObtainQuantity). The toolbar's tools and their keys only go faster.
  */
 
-export function HandMeasuresStart({ className, besidePanel = false, children }: {
-  className?: string;
-  /** Shown outside the measures' panel (the poste's): it gives way while that panel is open, which says the same. */
-  besidePanel?: boolean;
-  /** What follows the two gestures there (the poste's window: the total of its tracés and « Retenir »). */
-  children?: ReactNode;
-}) {
+export function HandMeasuresStart({ className }: { className?: string }) {
   const hand = useHandMeasures();
-  if (!hand || hand.status !== "ready" || !hand.canEdit || (besidePanel && hand.panel.open)) return null;
+  if (!hand || hand.status !== "ready" || !hand.canEdit) return null;
   const start = (tool: "trace" | "follow") => hand.setTool(tool);
   return (
     <section className={cn(workspaceContent.section, className)} aria-label="Mesurer à la main" data-testid="mesures-main-depart">
@@ -43,7 +36,6 @@ export function HandMeasuresStart({ className, besidePanel = false, children }: 
           </li>
         ))}
       </ul>
-      {children}
     </section>
   );
 }

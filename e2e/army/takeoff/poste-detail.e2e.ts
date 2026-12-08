@@ -6,7 +6,7 @@ import { signUpDedicatedOwner } from "../local/dedicated-owner";
 import { countOwnedReviewEvents, readOwnedDecisions, readOwnedEntries, readOwnedRows, seedPublishedItemTable, type SeededAnswer } from "./item-table-support";
 import { describe, expect, nativeTest as test } from "./native-ui";
 import { map, pipeFixture, PIPE_SHEET } from "./pipe-trace-fixture";
-import { fictionalSendPlanPdf, seedItemSendAffaire, seedUnansweredPlanRevision } from "./poste-send-support";
+import { fictionalSendPlanPdf, posteFigure, seedItemSendAffaire, seedUnansweredPlanRevision } from "./poste-send-support";
 
 // Lot 5, the detail of an item on its plan, opened from the table of items, on the owned stack: an affaire whose plan
 // (fictional bytes of nine pages, sealed by their digest) was read against its list and published (item-table-support.ts).
@@ -282,37 +282,39 @@ describe("Détail du poste", () => {
       const filteredAddress = `${tableAddress}&postePlan=${seeded.planId}`;
       await app.open(filteredAddress);
       await detailLink(LABELS[2]).click();
-      const quantities = evidence.getByRole("form", "Quantités du poste sur ce plan", { exact: true });
-      await expect(quantities.getByText("Mesuré sur plan", { exact: true })).toBeVisible();
-      await expect(quantities.getByText("Non trouvé", { exact: true })).toBeVisible();
+      // Nothing measured on this plan: the figure says so, and « Obtenir la quantité » offers the entry with the tools.
+      await expect(evidence.getByText("u · rien de mesuré sur ce plan", { exact: true })).toBeVisible();
+      const obtain = evidence.getByRole("region", "Obtenir la quantité", { exact: true });
       const eventsBeforeEntry = await countOwnedReviewEvents(seeded.projectId);
-      const retained = quantities.getByRole("textbox", "Quantité retenue", { exact: true });
-      await retained.fill("2,5");
-      await quantities.getByRole("button", "Continuer", { exact: true }).click();
-      const entry = evidence.getByRole("region", "Justification de la quantité", { exact: true });
+      const enterQuantity = async () => {
+        await obtain.getByRole("button", "Saisir une quantité", { exact: true }).click();
+        const value = screen.getByRole("dialog", "Saisir une quantité", { exact: true });
+        await value.getByLabel("Quantité", { exact: true }).fill("2,5");
+        await value.getByRole("button", "Continuer", { exact: true }).click();
+        return screen.getByRole("dialog");
+      };
+      let entry = await enterQuantity();
       await expect(entry.getByLabel("Portée de la saisie", { exact: true })).toHaveValue(seeded.planId);
-      await expect(screen.getByRole("dialog")).toHaveCount(0);
-      await expect(retained).toHaveValue("2,5");
-      const saveEntry = entry.getByRole("button", "Enregistrer", { exact: true });
-      await expect(saveEntry).toBeDisabled();
+      await expect(entry.getByRole("button", "Enregistrer", { exact: true })).toBeDisabled();
       await entry.getByRole("button", "Annuler", { exact: true }).click();
-      await expect(entry).toHaveCount(0);
-      await expect(quantities.getByText("Non trouvé", { exact: true })).toBeVisible();
+      await expect(screen.getByRole("dialog")).toHaveCount(0);
       expect(await countOwnedReviewEvents(seeded.projectId)).toBe(eventsBeforeEntry);
 
-      await retained.fill("2,5");
-      await retained.press("Enter");
+      entry = await enterQuantity();
       await entry.getByLabel("Source de la quantité", { exact: true }).selectOption({ value: "site_survey" });
       await expect(entry.getByLabel("Note (facultative)", { exact: true })).toBeVisible();
       await expect(entry.getByText(/La même note est écrite sur chaque poste/)).toHaveCount(0);
+      const saveEntry = entry.getByRole("button", "Enregistrer", { exact: true });
       await expect(saveEntry).toBeEnabled();
       expect(await countOwnedReviewEvents(seeded.projectId)).toBe(eventsBeforeEntry);
       const savedEntry = ui.browser.waitForResponse(`**/api/affaires/${seeded.projectId}/takeoff/items/review`);
       await saveEntry.click();
       expect((await savedEntry).status).toBe(200);
-      await expect(entry).toHaveCount(0);
+      await expect(screen.getByRole("dialog")).toHaveCount(0);
       await expect(ui.locator('[data-testid="poste-detail-decision"]')).toHaveText("Poste saisi.");
-      await expect(quantities.getByText("Non trouvé", { exact: true })).toBeVisible();
+      // The figure is the quantity retained; what the reading found stays on its own line.
+      await expect(evidence.getByText("u retenus", { exact: true })).toBeVisible();
+      await expect(posteFigure(ui.browser, "Lecture")).not.toHaveText("");
       expect(await readOwnedEntries(seeded.projectId)).toEqual([
         expect.objectContaining({ item_id: item(2), quantity: 2.5, unit: "u", category: "site_survey" }),
       ]);

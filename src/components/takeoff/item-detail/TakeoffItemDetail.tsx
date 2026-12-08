@@ -33,7 +33,6 @@ import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, ty
 import { handMeasureRetain, handMeasuresOffered } from "@/lib/takeoff/plan-traces/hand-measures";
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
-import { PosteMeasureOnPlan, PosteNoMeasureSentence } from "./PosteMeasureOnPlan";
 import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
@@ -113,8 +112,6 @@ const NO_ROOM_JOBS: ReadonlySet<string> = new Set();
 export type ItemDetailGestureRequest = {
   quantityChoice?: ItemQuantityChoice; gesture: ItemDetailKeyGesture; line: ItemDetailLine; initial: string | null; key: string;
   surveyOnly?: boolean;
-  /** Typed in the retained quantity field beside the measured quantity. */
-  inline?: { unit: string | null; whole: boolean };
   /**
    * Asked by another part of the page (the assistant's card, its written or spoken tools, WebMCP), never by a key or a
    * button of the detail: the values the confirmation starts with, which the dialog checks.
@@ -173,7 +170,6 @@ type Props = {
   onShown?: (shown: ItemDetailShown | null) => void;
   /** One of the page's confirmations is open, or its decision is being saved. */
   confirming?: boolean;
-  inlineEntry?: { key: string; panel: ReactNode };
   /** What the page's last decision did (« Poste accepté. »), shown over the plan with the detail's own notes. */
   decisionNotice?: { tone: "success" | "info" | "danger"; text: string } | null;
   /** An entry's scope gesture was applied (attached, withdrawn, replaced): what it did, in the history's words. */
@@ -246,7 +242,7 @@ function tableQueryForPlan(tableQuery: string, planKey: string) {
 }
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, backLabel, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
-  refresh = null, onShown, confirming = false, inlineEntry, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, reviewFindingsCount, openNonFound = false, decisionNotice = null,
+  refresh = null, onShown, confirming = false, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, reviewFindingsCount, openNonFound = false, decisionNotice = null,
   onScopeApplied }: Props) {
   const version = refresh?.version ?? 0;
   const queue = useMemo(() => {
@@ -601,8 +597,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // What is offered on what is shown: the one rule the buttons, the keys and the page's confirmations read.
   const offer = useCallback((requested: ItemDetailOfferedGesture) =>
     itemDetailGestureOffer({ line: line!, choice, canReview: canReview && Boolean(onGesture) }, requested), [canReview, choice, line, onGesture]);
-  const gesture = useCallback((requested: ItemDetailKeyGesture, initial: string | null, quantityChoice?: ItemQuantityChoice,
-    inline?: ItemDetailGestureRequest["inline"]) => {
+  const gesture = useCallback((requested: ItemDetailKeyGesture, initial: string | null, quantityChoice?: ItemQuantityChoice) => {
     if (!line) return;
     const offered = offer(requested);
     if (!offered.offered) {
@@ -611,7 +606,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       setNotice(itemDetailGestureRefusalLabel(requested, offered) + (mention ? " Ouvrez « Retenir cette mesure »." : ""));
       return;
     }
-    onGesture!({ gesture: requested, line, initial, key, ...(quantityChoice ? { quantityChoice } : {}), ...(inline ? { inline } : {}) });
+    onGesture!({ gesture: requested, line, initial, key, ...(quantityChoice ? { quantityChoice } : {}) });
   }, [canRetain, key, line, offer, onGesture]);
   // The detail's moves and confirmations for the page's tools: the latest ones, behind one stable object.
   const latestActions = useRef<TakeoffToolActions>({ move: () => undefined, prepare: () => false, evidence: () => undefined });
@@ -962,9 +957,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     <WorkspacePanel key="poste" id={WINDOW_IDS.poste} title="Poste" control={panels.control("poste")} bodyClassName={styles.ownBody}
       actions={posteTag ? <Badge variant={posteTag.variant}>{posteTag.label}</Badge> : null}>
       <div key={itemId} id={COUNT_CONFIRMATION_TARGET} data-testid="poste-detail-evidence-panel" className="flex min-h-0 flex-1 flex-col">
-        {/* A poste this plan gives no measure of, nothing retained: how to measure or count it on the plan, where its tool is
-            offered here. A measured one is decided first (its tools stay in the plan's rail and their windows). */}
-        {!line.retained && answer?.outcome !== "measured" ? <PosteMeasureOnPlan unit={line.expectedUnit} className={styles.handStart} /> : null}
         <ItemDetailEvidencePane ref={evidence} projectId={projectId} line={line} choice={choice} plan={view}
           entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
             line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused} onApplied={onScopeApplied}
@@ -978,7 +970,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               onOpenCurrent={() => setCurrentCopy({ original: originalKey, plan: view.plan.key, revision: (current?.revision ?? 0) + 1 })}
               onRefused={measureRefused} onRefresh={() => { rereadItem(itemId); go({ planKey: view.plan.key, jobId: null, answerId: null, observationId: null, source: null }); }} />
           ) : null}
-          noMeasure={<PosteNoMeasureSentence unit={line.expectedUnit} />}
           measureRetention={choice.kind === "reading" && review && answer ? <>
             {decisionDisagrees && <p role="status">{decisionMessage}</p>}
             <MeasureRetention
@@ -1003,14 +994,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           historyVersion={version} onRefused={historyRefused} historyScope={`lecteur-${readerIdentity(reader)}`}
           proof={chosen.kind === "reading" && !chosen.current ? resolution.state === "ready" ? "proven"
             : resolution.state === "loading" ? "pending" : "unproven" : null}
-          inlineEntry={inlineEntry?.key === key ? inlineEntry.panel : undefined}
           decide={{ offer, onGesture: (requested, quantityChoice) => gesture(requested, null, quantityChoice),
             inlineDisabled: confirming,
             ...(unmeasuredSurvey ? { onImportBimSurvey: () => {
               if (!confirming) onGesture?.({ gesture: "enter_quantity", line, initial: null, key, surveyOnly: true });
-            } } : {}),
-            ...((choice.kind === "reading" || choice.kind === "dossier") && tableScope.kind === "plan" && choice.planKey === tableScope.planKey
-              ? { onEnterQuantity: (text, context) => { if (!confirming) gesture("enter_quantity", text, undefined, context); } } : {}) }}
+            } } : {}) }}
           onObservation={(observation) => {
             go({ page: observation.page, observationId: observation.observationId, answerId: answer?.answerId ?? null });
             aimAt({ itemId, page: observation.page, observationId: observation.observationId,
