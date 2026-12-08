@@ -495,6 +495,7 @@ describe("Workspace keepPanels, on the server and while the page hydrates", () =
     const recoverable = vi.fn();
     const commits: Array<Record<string, Array<string | null>>> = [];
     const served = container.querySelector("#fenetre-Liste");
+    const tools = container.querySelector("[data-workspace-slot=bottom] p");
     let root: ReturnType<typeof hydrateRoot> | null = null;
     await act(async () => {
       root = hydrateRoot(container, <React.Profiler id="cadre" onRender={() => commits.push(held(container))}><Served keep /></React.Profiler>,
@@ -511,6 +512,10 @@ describe("Workspace keepPanels, on the server and while the page hydrates", () =
       const list = container.querySelector("#fenetre-Liste")!;
       expect(list).not.toBe(served);
       expect(list.parentElement).toHaveAttribute("data-workspace-kept");
+      // What follows the side slots is not laid again by the switch (its keys in the frame): the toolbar is the server's
+      // element, so a tool open as the page is served keeps its state.
+      expect(tools).not.toBeNull();
+      expect(container.querySelector("[data-workspace-slot=bottom] p")).toBe(tools);
       resize(600);
       expect(held(container)).toEqual({ start: ["Liste"], end: ["Poste"] });
       expect(container.querySelector("#fenetre-Liste")).toBe(list);
