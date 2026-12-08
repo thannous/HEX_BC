@@ -253,8 +253,10 @@ export const HAND_FILL_OVERLAP_MIN_THICKNESS_PT = 6;
  * first as the same outline (sameSurfaceOutline), then as a tap inside one of its surfaces (surfaceHolding), which
  * catches a room traced by hand a few points off its walls, then as an overlap (concave outlines clipped as they are:
  * room-outlines' intersection). Of what the zone shares with a surface, a piece counts when thicker than
- * HAND_FILL_OVERLAP_MIN_THICKNESS_PT, or when it holds most of that surface (a duct in the room, thin and wholly there):
- * a band along an edge never does. The zone overlaps when one surface shares HAND_FILL_OVERLAP_MIN_SHARE of the smaller
+ * HAND_FILL_OVERLAP_MIN_THICKNESS_PT, or when it holds most of that surface (a duct in the room, thin and wholly there)
+ * or most of the zone (a slot mostly measured, where any piece is thin): a band along an edge never does. The thickness
+ * is the whole piece's: a band joined to a real part thins it, and may free it (a known limit, in the business doc). The
+ * zone overlaps when one surface shares HAND_FILL_OVERLAP_MIN_SHARE of the smaller
  * area, or the surfaces together that share of the zone (their own overlaps counted twice). A surface whose box misses
  * the zone's is not clipped; a clipping that fails blocks nothing on its own. Another poste's tracés are not given.
  */
@@ -279,7 +281,8 @@ export function handFillTaken(fill: { page: number; points: readonly PlanTracePo
     let shared = 0;
     try {
       for (const piece of roomOutlineIntersectionPieces(zone, outline)) {
-        if (piece.area > 0 && (2 * piece.area > HAND_FILL_OVERLAP_MIN_THICKNESS_PT * piece.perimeter || 2 * piece.area > area)) shared += piece.area;
+        if (piece.area > 0 && (2 * piece.area > HAND_FILL_OVERLAP_MIN_THICKNESS_PT * piece.perimeter
+          || 2 * piece.area > area || 2 * piece.area > zoneArea)) shared += piece.area;
       }
     } catch {
       continue;

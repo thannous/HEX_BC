@@ -110,10 +110,10 @@ les traits vectoriels de la page dessinent autour du point touché.
   Une part commune d'au plus 6 points de page d'épaisseur moyenne (2 mm de
   papier, 21 cm au 1/100), comme la bande qu'un voisin tracé quelques points
   au-delà du mur laisse le long d'un bord, ne compte pas, sauf si elle tient plus
-  de la moitié de sa surface (une gaine dans la pièce) : un couloir ou un placard
-  étroit se remplit à côté d'une pièce mesurée. Retirer ou rétablir une surface
-  dessous s'annonce ; celle d'un autre membre, enregistrée entre-temps, la bloque
-  à la relecture.
+  de la moitié de sa surface (une gaine dans la pièce) ou de la zone : un couloir
+  ou un placard étroit se remplit à côté d'une pièce mesurée. Retirer ou rétablir
+  une surface dessous s'annonce ; celle d'un autre membre, enregistrée
+  entre-temps, la bloque à la relecture.
 - Sur une page dont les traits ne se lisent pas (trop chargée, sans trait),
   l'outil est grisé, la raison dans son infobulle, « Mesurer à la main » et
   « Obtenir la quantité » ; par Z, la carte la dit et propose « Tracer une
@@ -162,8 +162,10 @@ barre d'outils suffisent ; elles restent en « Plan seul ».
 
 Un outil à la main éteint le pointage des repères, et l'inverse. Un tracé en
 cours, une cote pointée et un message appartiennent à leur page : tourner la page
-les abandonne, avec un enregistrement dont la réponse s'est perdue, et relit la
-page, qui montre s'il a été écrit. Si la réponse d'un enregistrement se perd,
+les abandonne. Un enregistrement dont la réponse s'est perdue part avec eux : la
+page est alors relue et montre s'il a été écrit. Quand l'outil s'éteint de
+lui-même (lecture de la page en échec, poste envoyé par un autre membre), le
+tracé ou la zone en cours partent avec lui. Si la réponse d'un enregistrement se perd,
 « Terminer » renvoie le même tracé, que le serveur ne pose pas deux fois.
 
 ## L'échelle
@@ -227,9 +229,13 @@ ne vont ni au lecteur de plans, ni à l'assistant, ni à WebMCP, ni dans un prom
   n'est pas comblé ; hachures et cotes en travers d'une pièce la coupent ; l'arc d'une
   porte ferme la pièce à cet arc ; aucun filtre de calque ni de style.
 - « Remplir une zone » laisse compter deux fois ce que le recouvrement ne retient
-  pas : une bande d'au plus 6 points le long d'un bord, une part commune sous
-  les 10 %. À l'inverse, une surface étroite (moins de 12 points de large) tracée
-  à plus de moitié dans la zone la bloque. « Tracer une surface » ne se compare
+  pas : une part commune d'au plus 6 points d'épaisseur moyenne (la bande le long
+  d'un bord, un peu plus profonde sur une zone courte), une part commune sous
+  les 10 %. Une bande soudée à une vraie part de la pièce l'amincit en moyenne et
+  peut l'empêcher de compter : une surface qui couvre le bout d'un couloir et
+  déborde sur son mur tout du long laisse le couloir se remplir. À l'inverse, une
+  surface étroite (moins de 12 points de large) tracée à plus de moitié dans la
+  zone la bloque. « Tracer une surface » ne se compare
   jamais aux surfaces mesurées : tracée sur une surface du poste, elle s'ajoute.
 - Un repère ou un symbole posé sur le bord d'une surface, ou sous l'étiquette de
   sa valeur, est couvert par elle, comme sous le trait d'une longueur.

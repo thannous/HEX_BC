@@ -441,7 +441,10 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
   if ((tool !== null || scaleFirst !== null) && (status !== "ready" || !canEdit || !offered(tool) || !offered(scaleFirst))) {
     setToolState(null);
     setScaleFirst(null);
-    // Left as by hand (applyTool): its stroke and its zone go with it, its tap waiting too (dropped with its tool below).
+    // Left as by hand (applyTool): its stroke and its zone go with it, its tap waiting too (dropped with its tool below),
+    // and where the keyboard pointed.
+    setHovered(null);
+    setPointer(null);
     setDraft({ page, points: [] });
     setFill(null);
   }
