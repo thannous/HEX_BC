@@ -279,8 +279,13 @@ async function find(entry: CachedPage, load: Load, request: IdenticalSymbolsRequ
   const edge = drawn ? drawnRenderEdge(box, frame.geometry) : undefined;
   let raster = await part("raster", () => readRaster(entry, load, frame, edge));
   if (raster !== "aborted" && !("failed" in raster) && edge !== undefined && raster.edge !== edge) {
-    entry.weight -= raster.raster.ink.byteLength;
-    entry.raster = undefined;
+    // Only the request that still finds the old picture cached replaces it: another one replacing it already is shared.
+    const old = raster;
+    const cached = entry.raster;
+    if (cached && await cached === old) {
+      entry.weight -= old.raster.ink.byteLength;
+      entry.raster = undefined;
+    }
     raster = await part("raster", () => readRaster(entry, load, frame, edge));
   }
   if (raster === "aborted") return empty("limited");
@@ -288,7 +293,8 @@ async function find(entry: CachedPage, load: Load, request: IdenticalSymbolsRequ
   const { width, height } = frame.geometry;
   const legend = drawing?.onInstallation;
   return identicalRasterSymbols(raster.raster, box, Math.min(deadline, performance.now() + (drawn ? DRAWN_RASTER_MATCH_MS : RASTER_MATCH_MS)),
-    legend ? (centre) => legend({ x: centre.x * width, y: centre.y * height }) : undefined, isAborted, drawn);
+    // The stricter tuning only on the finer picture it was measured on (a picture of another size read meanwhile).
+    legend ? (centre) => legend({ x: centre.x * width, y: centre.y * height }) : undefined, isAborted, drawn && raster.edge === edge);
 }
 
 async function readFrame(entry: CachedPage, load: Load, pageNumber: number): Promise<Frame | Failure> {

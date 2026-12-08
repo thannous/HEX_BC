@@ -158,9 +158,13 @@ export async function makeSymbolReader(source: Source, example: Box, deadline: n
     }
 
     const bothDrawn = drawn && sourceDrawn;
-    const edge = bothDrawn ? drawnEdge : RENDER_EDGE;
-    const template = await rasterSample(edge);
+    const template = await rasterSample(bothDrawn ? drawnEdge : RENDER_EDGE);
     const rasterDeadline = Math.min(deadline, performance.now() + PAGE_TIMEOUT_MS);
+    // Both drawn: the sheet is rendered at the example's own pixels per point, whatever its paper size, so the pattern
+    // keeps its size (within the matcher's) instead of following the sheet's (an A0's example on an A3 sheet).
+    const edge = bothDrawn && template
+      ? Math.min(DRAWN_RENDER_EDGE, Math.max(1, Math.round(template.pageWidth / source.geometry.width * Math.max(width, height))))
+      : RENDER_EDGE;
     const raster = template && await rasterPage(target, rasterDeadline, { edge });
     if (!template || !raster) return { status: performance.now() >= deadline ? "limit" : "unreadable", marks: [] };
     const relativeScale = (raster.width / width) / (template.pageWidth / source.geometry.width);
