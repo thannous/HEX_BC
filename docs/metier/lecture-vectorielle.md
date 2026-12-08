@@ -21,12 +21,16 @@ Revoir la continuité et le diamètre sur les tirets aux angles, aux raccords,
 dans les courbes et sur les conduites parallèles. [Tirets dessinés un par un](../../src/lib/takeoff/vectors/pipe-dashes.ts)
 
 Un diamètre suit sa conduite. Depuis l’endroit où son libellé est posé, il
-gagne les tronçons raccordés les plus proches en longueur dessinée. Un coude ne
+gagne les tronçons raccordés les plus proches : la distance d’un tronçon est la
+longueur dessinée du libellé jusqu’à l’endroit où le diamètre y entre, jamais
+la longueur d’une conduite au-delà de l’endroit où il la quitte. Un coude ne
 change pas le diamètre d’une conduite : il n’éloigne donc pas un libellé. Entre
 deux libellés concurrents, le plan n’imprime pas où se trouve la réduction, et
 la longueur dessinée depuis chaque libellé reste la seule mesure neutre ; à
 longueur égale, la position des libellés sur la feuille départage, jamais
-l’ordre du dessin. À un té, il continue tout droit avant de tourner dans une
+l’ordre du dessin. Sur une réduction dessinée, le libellé le plus proche fixe
+le côté où passe son diamètre ; deux libellés d’un même diamètre aussi proches
+des deux côtés n’en nomment aucun. À un té, il continue tout droit avant de tourner dans une
 dérivation. Une dérivation qu’aucun libellé n’atteint en ligne droite reprend le
 diamètre de la conduite qu’elle quitte : la preuve de la ligne donne cette
 longueur à part et le chiffreur vérifie son diamètre sur le plan. Quand la page,

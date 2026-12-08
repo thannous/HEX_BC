@@ -504,3 +504,42 @@ describe("second review of the spread (TI-788)", () => {
     expect(supply?.evidence).toContain(sentence(220));
   });
 });
+
+// Review of the measure along the drawing (TI-788, both cases written before their fix). Ways it misled the estimator:
+// a size paid the whole length of every run it went through, so a branch leaving a long main a few points past where
+// the main's label entered it took a farther label's DN, and how far the main went on past the branch decided; two
+// labels of one size reaching the two bores of a reducer as near named the bore of the one handled first.
+describe("the drawn length from each label (TI-788)", () => {
+  const vertical = (str: string, x: number, y: number) => ({ ...label(str, 0, 0), x: x - 3, y, angle: -Math.PI / 2 });
+
+  it("measures a size from where it enters a run to where it leaves it, whatever the run's length beyond", () => {
+    // DN 32 on a run ending at x 300; the main goes on 5° up from there; a branch leaves it 10 pt further, 20° down; from
+    // the branch's far end, two elbows lead to a run labelled DN 20 (150 pt from the branch, against 110 pt for DN 32).
+    for (const mainLength of [1000, 300]) {
+      const r5 = (5 * Math.PI) / 180, r20 = (20 * Math.PI) / 180;
+      const foot = { x: 300 + 10 * Math.cos(r5), y: 300 - 10 * Math.sin(r5) };
+      const end = { x: foot.x + 150 * Math.cos(r20), y: foot.y + 150 * Math.sin(r20) };
+      const reading = read([{
+        strokes: [line(BLUE, 100, 300, 300, 300), line(BLUE, 300, 300, 300 + mainLength * Math.cos(r5), 300 - mainLength * Math.sin(r5)),
+          line(BLUE, foot.x, foot.y, end.x, end.y), line(BLUE, end.x, end.y, end.x, end.y + 100), line(BLUE, end.x, end.y + 100, end.x + 100, end.y + 100)],
+        texts: [label("EF - cuivre DN 32", 200, 297), label("EF - cuivre DN 20", end.x + 50, end.y + 97)],
+      }]);
+      const branch = runAt(reading, { x: (foot.x + end.x) / 2, y: (foot.y + end.y) / 2 });
+      expect(branch?.dn).toBe(32);
+    }
+  });
+
+  it("names neither bore of a reducer two labels of one size reach as near", () => {
+    // EU band 2 pt wide to x 220, 4 pt wide beyond; DN 32 drops on both bores, drawn and labelled alike, as long.
+    const band = [
+      line(ORANGE, 120, 299, 220, 299), line(ORANGE, 120, 301, 220, 301), line(ORANGE, 220, 298, 370, 298), line(ORANGE, 220, 302, 370, 302),
+      line(ORANGE, 120, 300, 370, 300),
+    ];
+    const reading = read([{
+      strokes: [...band, line(ORANGE, 150, 150, 150, 299), line(ORANGE, 300, 149, 300, 298)],
+      texts: [vertical("EU - PVC DN 32", 150, 230), vertical("EU - PVC DN 32", 300, 229)],
+    }]);
+    expect(runAt(reading, { x: 170, y: 300 })?.dn).toBeNull();
+    expect(runAt(reading, { x: 340, y: 300 })?.dn).toBeNull();
+  });
+});

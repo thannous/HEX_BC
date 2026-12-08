@@ -7,26 +7,29 @@ import type { Run } from "@/lib/takeoff/vectors/run-bundling";
 import type { SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
 
 // How a labelled size reaches the runs joined to its run (measure.ts, rules 21 and 22). A size follows its pipe: from
-// its label's station on the labelled run it goes to the joined runs nearest along the drawing, by the drawn length
-// from that station to the join, then of each run entered. An elbow does not change a pipe's diameter, so a bend never
-// pushes a label's size away: where two labels compete for a run, the plan does not print where the reducer is, and
-// the drawn length from each label is the only neutral measure. Where three pipe directions or more meet (a tee, a
-// wye, a cross: a run passing through the join leaves it two ways, one ending there one way; a stub no longer than
-// twice the join reach past the join, a leg overshooting its corner or a fitting's or a curve's short piece, has no
-// direction of its own, and directions within DIRECTION_MERGE_DEG are one), a size never turns off its pipe by more
-// than TEE_TURN_MAX_DEG in a first pass: it goes straight on, so a branch is reached by its own label, or by the
-// straight run beyond it, before the main's size. A second pass lets the sizes turn at tees: a branch no size reached
-// straight takes the size of the pipe it leaves, « inherited » when the reading prints more than one diameter for its
-// network, its parent and members (a supply with its return; EU with EV only where their parent is drawn; a conflict
-// place counts as two), else
-// « propagated »: with a single diameter, a branch has no other to take. What the first pass gave is never changed by the second.
-// Everything the joins already obeyed holds at each step: never across networks (networksJoin, the carried
-// network's too), never across a visible change of bore (passesProfile, and the bores a size met on a profiled axis:
-// recordFirstBores on the offers of one step that win their run, so that a tee reaching two unlike bores at once names
-// neither), each carried network its own way (a run its label holds for one network passes the others on), a conflict
-// run and a run left for review at a diameter crossing pass sizes on without taking one. A run's size: of the first
-// pass before the second, the nearest; of sizes as near, the one of its own network, then the label whose station
-// comes first on the sheet (left to right, then top to bottom), never the stroke order.
+// its label's station on the labelled run it goes to the joined runs nearest along the drawing. A run's distance is the
+// drawn length from the label to where the size enters it: from the station to the join it leaves the labelled run
+// by, then across each run from the join it entered by to the join it leaves by, never a run's length beyond. An elbow
+// does not change a pipe's diameter, so a bend never pushes a label's size away: where two labels compete for a run,
+// the plan does not print where the reducer is, and the drawn length from each label is the only neutral measure.
+// Where three pipe directions or more meet (a tee, a wye, a cross: a run passing through the join leaves it two ways,
+// one ending there one way; a stub no longer than twice the join reach past the join whose end is free, a leg
+// overshooting its corner or a fitting's or a curve's short piece, has no direction of its own, and directions within
+// DIRECTION_MERGE_DEG are one), a size never turns off its pipe by more than TEE_TURN_MAX_DEG in a first pass: it goes
+// straight on, so a branch is reached by its own label, or by the straight run beyond it, before the main's size. A
+// second pass lets the sizes turn at tees: a branch no size reached straight takes the size of the pipe it leaves,
+// « inherited » when the reading prints more than one diameter for its network, its parent and members (a supply with
+// its return; EU with EV only where their parent is drawn; a conflict place counts as two), else « propagated »: with a
+// single diameter, a branch has no other to take. What the first pass gave is never changed by the second.
+// Everything the joins already obeyed holds at each step: never across networks (networksJoin, the carried network's
+// too), never across a visible change of bore (passesProfile, and the bores a size met on a profiled axis: a size
+// entering it records its first bore when it settles there, the nearest label first; sizes settling in two unlike bores
+// of it at the same drawn length, from one join or from labels as near, name neither), each carried network its own
+// way (a run its label holds for one network passes the others on), a conflict run and a run left for review at a
+// diameter crossing pass sizes on without taking one. A run's size: of the first pass before the second, the nearest;
+// of sizes as near, the one of its own network, then the label whose station comes first on the sheet (left to right,
+// then top to bottom), never the stroke order. A seed without a station (a caller outside measure.ts) holds its whole
+// run: its size leaves it by any join at no length.
 
 /**
  * At a tee, a size goes on along its pipe when the next run turns by at most this (degrees), first pass. Measured on the
@@ -46,7 +49,11 @@ export type SizeSeed = { id: number; carried: CarriedSize; station?: Point };
 
 type Direction = { x: number; y: number };
 type Junction = { point: Point; turn: number; directions: number };
-/** `order`: the seed's rank by the geometry of its station (left to right, then top to bottom), never by stroke order. */
+/**
+ * A size on a run: `along`, the drawn length from its label to where it entered the run; `station`, that entry point (the
+ * label's station on a labelled run, else the join it came in by; a seed without one holds its whole run); `order`, the
+ * seed's rank by the geometry of its station (left to right, then top to bottom), never by stroke order.
+ */
 type State = { id: number; carried: CarriedSize; along: number; order: number; pass: 1 | 2; station?: Point };
 
 const ends = (segment: Segment): [Point, Point] => [{ x: segment.x0, y: segment.y0 }, { x: segment.x1, y: segment.y1 }];
@@ -106,6 +113,9 @@ class StateHeap {
       this.swap(index, parent);
       index = parent;
     }
+  }
+  peek(): State | undefined {
+    return this.items[0]?.state;
   }
   pop(): State | undefined {
     const top = this.items[0];
@@ -231,50 +241,50 @@ export function spreadSizes(input: {
     const expanded = new Set<string>();
     for (const state of starts) heap.push(state);
     while (heap.size > 0) {
-      const state = heap.pop()!;
-      const key = stateKey(state.id, state.carried.network);
-      if (expanded.has(key)) continue;
-      // Each run is entered once per network carried: a run settled before (a start of the second pass) only goes on.
-      if (!labelled.has(key)) {
-        const known = settled.get(key);
-        if (known && known !== state) continue;
-        if (!known) settled.set(key, state);
-      }
-      expanded.add(key);
-      const { carried } = state;
-      const offers: State[] = [];
-      for (const next of neighbours[state.id]) {
-        const nextKey = stateKey(next, carried.network);
-        if (labelled.has(nextKey) || settled.has(nextKey)) continue;
-        if (!networksJoin(result[state.id].network, result[next].network) || !networksJoin(carried.network, result[next].network)) continue;
-        if (!passesProfile(runs[state.id].profileWidth, runs[next].profileWidth)) continue;
-        // A tee may also touch both faces. An indirect path does not carry an explicitly sized bore into a
-        // different section of that same axis.
-        if (!permitsSize(runs[next], carried.sizeKey)) continue;
-        const { turn, directions } = junctionOf(state.id, next);
-        if (pass === 1 && directions >= 3 && turn > TEE_TURN_MAX_DEG) continue;
-        // From a label, the size starts at the label's station: the drawn length to the join counts, not the whole run.
-        const start = state.station ? gap(state.station, junctionOf(state.id, next).point) : 0;
-        offers.push({ id: next, carried, along: state.along + start + result[next].length_pt, order: state.order, pass });
-      }
-      // The offers that win their run: nearer than any before them. Only these enter a profiled axis: entering it from an
-      // unprofiled join can establish a size on its first bore, and reaching two unlike bores of it in one step names
-      // neither. An offer a nearer one beat records nothing.
-      const winners = offers.filter((offer) => {
-        const known = best.get(stateKey(offer.id, carried.network));
-        return !known || known.along > offer.along + LENGTH_EPSILON
-          || (Math.abs(known.along - offer.along) <= LENGTH_EPSILON && known.order > offer.order);
-      });
-      const firstBores: { hints: BoreHints; size: string; width: number }[] = [];
-      for (const offer of winners) {
-        const { labelledWidths, profileWidth } = runs[offer.id];
-        if (labelledWidths && typeof profileWidth === "number") firstBores.push({ hints: labelledWidths, size: carried.sizeKey, width: profileWidth });
-      }
-      recordFirstBores(firstBores);
-      for (const offer of winners) {
-        if (!permitsSize(runs[offer.id], carried.sizeKey)) continue;
-        best.set(stateKey(offer.id, carried.network), { along: offer.along, order: offer.order });
-        heap.push(offer);
+      // One step: every state at the same drawn length from its label.
+      const step = [heap.pop()!];
+      while (heap.size > 0 && heap.peek()!.along <= step[0].along + LENGTH_EPSILON) step.push(heap.pop()!);
+      // A size entering a profiled axis from an unprofiled join establishes its first bore there, when it settles: the
+      // nearest label first. Sizes entering two unlike bores of it at the same step (from one join, or from labels as
+      // near) name neither. A size the recorded bore refuses leaves the run open to another size of its network.
+      const fresh = (state: State) => {
+        const key = stateKey(state.id, state.carried.network);
+        return !expanded.has(key) && !labelled.has(key) && !settled.has(key);
+      };
+      recordFirstBores(step.filter((state) => fresh(state) && runs[state.id].labelledWidths && typeof runs[state.id].profileWidth === "number")
+        .map((state) => ({ hints: runs[state.id].labelledWidths as BoreHints, size: state.carried.sizeKey, width: runs[state.id].profileWidth as number })));
+      for (const state of step) {
+        const key = stateKey(state.id, state.carried.network);
+        if (expanded.has(key)) continue;
+        if (fresh(state) && !permitsSize(runs[state.id], state.carried.sizeKey)) continue;
+        // Each run is entered once per network carried: a run settled before (a start of the second pass) only goes on.
+        if (!labelled.has(key)) {
+          const known = settled.get(key);
+          if (known && known !== state) continue;
+          if (!known) settled.set(key, state);
+        }
+        expanded.add(key);
+        const { carried } = state;
+        for (const next of neighbours[state.id]) {
+          const nextKey = stateKey(next, carried.network);
+          if (labelled.has(nextKey) || settled.has(nextKey)) continue;
+          if (!networksJoin(result[state.id].network, result[next].network) || !networksJoin(carried.network, result[next].network)) continue;
+          if (!passesProfile(runs[state.id].profileWidth, runs[next].profileWidth)) continue;
+          // A tee may also touch both faces. An indirect path does not carry an explicitly sized bore into a
+          // different section of that same axis.
+          if (!permitsSize(runs[next], carried.sizeKey)) continue;
+          const { turn, directions, point } = junctionOf(state.id, next);
+          if (pass === 1 && directions >= 3 && turn > TEE_TURN_MAX_DEG) continue;
+          // The drawn length from where the size entered this run (its label's station, or the join it came in by) to
+          // the join it leaves by; it enters the next run there. A label without a station holds its whole run.
+          const along = state.along + (state.station ? gap(state.station, point) : 0);
+          // The nearest offer of each size: one a recorded bore refuses leaves the run open to the others.
+          const bestKey = `${nextKey}|${carried.sizeKey}`;
+          const known = best.get(bestKey);
+          if (known && (known.along < along - LENGTH_EPSILON || (Math.abs(known.along - along) <= LENGTH_EPSILON && known.order <= state.order))) continue;
+          best.set(bestKey, { along, order: state.order });
+          heap.push({ id: next, carried, along, order: state.order, pass, station: point });
+        }
       }
     }
   };
