@@ -315,9 +315,6 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
       await recordEvidence(ui.army, `TKR02-unselected-${zone}`, { item: alternatives[zone],
         screenshot: await ui.app.screenshot(`takeoff-unselected-overlap-${zone}`) });
       if (zone === "Z2") {
-        await browser.evaluate(() => { localStorage.setItem("mergeone.ui.language", "en"); return null; });
-        await browser.reload();
-        await expect.poll(() => browser.evaluate(() => document.documentElement.lang)).toBe("en");
         const keyHints = () => browser.evaluate(() =>
           [...document.querySelectorAll("[role='toolbar'] button[aria-keyshortcuts]")].map((button) =>
             [button.getAttribute("aria-keyshortcuts"), button.querySelector("kbd")?.textContent ?? null]));
@@ -332,11 +329,6 @@ armyTest("TKR02 the targeted review lists a Z1/Z2 duplicate with its reason, the
       }
       expect((await included).status).toBe(200);
       expect((await readItems(ui, jobs[zone])).find(item => item.id === alternatives[zone].id)?.is_excluded).toBe(false);
-      if (zone === "Z2") {
-        await browser.evaluate(() => { localStorage.setItem("mergeone.ui.language", "fr"); return null; });
-        await browser.reload();
-        await expect.poll(() => browser.evaluate(() => document.documentElement.lang)).toBe("fr");
-      }
     }
 
     // Recover an interrupted computation through the UI without changing a business quantity.

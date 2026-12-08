@@ -1,7 +1,6 @@
 "use client";
 
 import { useUiLanguage } from "@/components/i18n/ui-copy";
-import { LanguagePicker } from "@/components/i18n/LanguagePicker";
 
 import dynamic from "next/dynamic";
 import { NavigationLink as Link } from "@/components/navigation/NavigationFeedback";
@@ -342,7 +341,6 @@ export function DashboardShell({
         onClick={() => setMode(isExpert ? "simplified" : "expert")}>
         {isExpert ? "Mode Expert" : "Mode Simplifié"}
       </Button>
-      <LanguagePicker />
     </>
   );
 

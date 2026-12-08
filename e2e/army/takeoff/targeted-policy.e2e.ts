@@ -119,9 +119,8 @@ armyTest("TKQ02 usable vector measurement takes priority with a visible gap and 
   await expect(gaps).toContainText(`vectoriel ${network.length_m} ml`);
   await expect(gaps).toContainText(`ChatGPT ${network.length_m + 2} ml`);
   await expect(gaps).toContainText("écart 2 ml");
-  await browser.evaluate(() => { localStorage.setItem("mergeone.ui.language", "en"); return null; });
   await browser.reload();
-  await expect(screen.getByRole("button", "Coverage", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("button", "Couverture", { exact: true })).toBeVisible();
   await browser.evaluate(() => {
     const scroll = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = function (options) {
@@ -133,11 +132,11 @@ armyTest("TKQ02 usable vector measurement takes priority with a visible gap and 
     };
     return null;
   });
-  await screen.getByRole("button", "View coverage", { exact: true }).click();
-  const coverage = screen.getByRole("button", "Coverage", { exact: true });
+  await screen.getByRole("button", "Voir la couverture", { exact: true }).click();
+  const coverage = screen.getByRole("button", "Couverture", { exact: true });
   await expect(coverage).toBeFocused();
   await expect(coverage).toHaveAttribute("aria-expanded", "true");
-  await expect(screen.getByRole("list", "Differences between readings", { exact: true })).toBeVisible();
+  await expect(screen.getByRole("list", "Écarts entre les lectures", { exact: true })).toBeVisible();
   await expect.poll(() => browser.evaluate(() =>
     Boolean(document.querySelector('[data-workspace-panel="coverage"] [data-scrolled-to-by-review]')))).toBe(true);
   await browser.keyboard.press("Escape");
