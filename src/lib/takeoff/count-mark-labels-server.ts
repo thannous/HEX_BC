@@ -1,7 +1,14 @@
 import "server-only";
 
 import { countMarkPageFrames } from "./count-mark-geometry-server";
-import { labelKeep, labelLines, labelPageMarks, labelPageReadable, locatableObservations, type LabelAnswer, type LabelMark } from "./count-mark-labels";
+import { createHash } from "node:crypto";
+
+import type { OcrText } from "./count-mark-label-ocr";
+import { readPageImageWords } from "./count-mark-label-ocr-server";
+import {
+  labelKeep, labelLines, labelPageMarks, labelPageMissesTerms, labelPageReadable, locatableObservations, ocrLabelLines,
+  type LabelAnswer, type LabelMark,
+} from "./count-mark-labels";
 import type { Poste } from "./poste-list";
 import type { TakeoffItemAnswer } from "./poste-publication-size";
 import { jsonbTextBytes } from "./rules/jsonb-size";
@@ -35,18 +42,28 @@ export function labelAnswersOf(answers: readonly TakeoffItemAnswer[], items: rea
   });
 }
 
+/** The words read in a page's images, by PDF (its sha256) and page: one OCR pass per page for the call that holds it. */
+export type LabelOcrCache = Map<string, Promise<{ texts: OcrText[]; complete: boolean } | null>>;
+
 /**
  * The label proposals of these answers on the original PDF (count-mark-labels.ts): each page their observations name
  * extracted once, framed as the marks are (the visible page at scale 1). A page that cannot be framed or extracted, a scan
  * or a page hiding a layer locates nothing and stops nothing: it is named in `unread`, apart from a page read whose cited
  * terms are not found. So is a page not started, or cut, once the deadline (an instant of `clock`, performance.now by
- * default) is near. Answers which observations were located, by item, with the generation; null when nothing was located.
+ * default) is near. When a cited term has no text occurrence on its page, the page's raster images are read by OCR
+ * (count-mark-label-ocr.ts) and their words join the matcher as lines of their own (method label_ocr); a page whose
+ * images could not all be read in time is named in `unread` too, with what was read kept. Answers which observations were
+ * located, by item, with the generation; null when nothing was located.
  */
 export async function locateLabelGeneration(input: { bytes: Uint8Array; answers: readonly LabelAnswer[]; deadline: number;
   clock?: () => number;
-  extract?: (bytes: Uint8Array, page: number, options: { timeoutMs: number }) => ReturnType<typeof extractVectorPage> }) {
+  extract?: (bytes: Uint8Array, page: number, options: { timeoutMs: number }) => ReturnType<typeof extractVectorPage>;
+  readImages?: typeof readPageImageWords; ocrCache?: LabelOcrCache }) {
   const extract = input.extract ?? extractVectorPage;
+  const readImages = input.readImages ?? readPageImageWords;
+  const ocrCache: LabelOcrCache = input.ocrCache ?? new Map();
   const clock = input.clock ?? (() => performance.now());
+  let digest: string | null = null;
   const located = new Map<string, Set<number>>();
   const pages = [...new Set(input.answers.flatMap((answer) => answer.observations.map((observation) => observation.page)))]
     .sort((left, right) => left - right);
@@ -67,7 +84,20 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
       continue;
     }
     const keep = labelKeep(extraction);
-    const lines = labelLines(extraction.texts);
+    let lines = labelLines(extraction.texts);
+    const imagesLeft = input.deadline - clock();
+    if (imagesLeft >= LABEL_PAGE_MINIMUM_MS && labelPageMissesTerms({ lines, keep, page: frame.page, answers: input.answers })) {
+      digest ??= createHash("sha256").update(input.bytes).digest("hex");
+      const key = `${digest}:${frame.page}`;
+      let read = ocrCache.get(key);
+      if (!read) {
+        read = readImages(input.bytes, frame.page, { timeoutMs: imagesLeft }).catch(() => null);
+        ocrCache.set(key, read);
+      }
+      const words = await read;
+      if (words) lines = [...lines, ...ocrLabelLines(words.texts)];
+      if (!words?.complete) unread.push(frame.page);
+    }
     let onPage = 0;
     for (const answer of input.answers) {
       const { marks } = labelPageMarks({ extraction, frame: frame.geometry, page: frame.page, itemId: answer.itemId,
@@ -83,6 +113,7 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
     if (onPage) generation.pages.push({ page: frame.page, geometry: { ...frame.geometry, view_box: [...frame.geometry.view_box] } });
   }
   unread.sort((left, right) => left - right);
+  unread.splice(0, unread.length, ...new Set(unread));
   if (!generation.marks.length || jsonbTextBytes(generation) > GENERATION_LIMITS.bytes) {
     return { generation: null, located: new Map<string, Set<number>>(), unread };
   }

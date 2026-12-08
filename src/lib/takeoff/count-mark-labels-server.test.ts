@@ -64,4 +64,38 @@ describe("what a reading's job locates", () => {
     expect(result.unread).toEqual([2, 3]);
     expect(result.generation?.pages.map(({ page }) => page)).toEqual([1]);
   });
+
+  it("reads a page's images when a cited term is not in its text, once per page and PDF, and names a page read in part", async () => {
+    const document = await PDFDocument.create();
+    for (let index = 0; index < 2; index += 1) document.addPage([600, 400]);
+    const bytes = await document.save();
+    const extract = async (_bytes: Uint8Array, page: number): Promise<VectorPageExtraction> => ({ page, pages: 2, width: 600, height: 400,
+      userUnit: 1, rotate: 0, layers: [], groups: [], paths: [], points: new Float32Array(),
+      texts: [{ str: "WC", x: 100, y: 100, width: 10, height: 8, angle: 0 }],
+      counts: { operators: 0, strokePaths: 0, fillPaths: 0, clipPaths: 0, images: 0, imageCoverage: 0 },
+      timings: { operators_ms: 0, walk_ms: 0, text_ms: 0, total_ms: 0 }, memory: { max_rss_kb: 0, heap_used_mb: 0 } });
+    const asked: number[] = [];
+    const readImages = async (_bytes: Uint8Array, page: number) => {
+      asked.push(page);
+      return { texts: [{ text: { str: "LAVABO", x: 300, y: 300, width: 36, height: 10, angle: 0 }, confidence: 0.7 }], complete: page === 1 };
+    };
+    const answers = [{ itemId: "a", label: "Lavabo (fictif)", observations: [
+      { ordinal: 1, page: 1, evidence: "« WC »", confidence: 0.9 },
+      { ordinal: 2, page: 1, evidence: "« LAVABO »", confidence: 0.9 },
+      { ordinal: 3, page: 2, evidence: "« LAVABO »", confidence: 0.9 }] }];
+    const ocrCache = new Map();
+    const first = await locateLabelGeneration({ bytes, answers, deadline: 60_000, clock: () => 0, extract, readImages, ocrCache });
+    expect(asked).toEqual([1, 2]);
+    expect(first.unread).toEqual([2]);
+    const methods = first.generation?.marks.flatMap((mark) => mark.proposals.map((proposal) => [proposal.observation_ordinal, proposal.method,
+      proposal.confidence]));
+    expect(methods).toEqual([[1, "label_text", 0.9], [2, "label_ocr", 0.7], [3, "label_ocr", 0.7]]);
+    // A second call of the same job reads no image again.
+    await locateLabelGeneration({ bytes, answers, deadline: 60_000, clock: () => 0, extract, readImages, ocrCache });
+    expect(asked).toEqual([1, 2]);
+    // A page whose cited terms are all in its text reads no image.
+    await locateLabelGeneration({ bytes, answers: [{ ...answers[0], observations: answers[0].observations.slice(0, 1) }], deadline: 60_000,
+      clock: () => 0, extract, readImages });
+    expect(asked).toEqual([1, 2]);
+  });
 });

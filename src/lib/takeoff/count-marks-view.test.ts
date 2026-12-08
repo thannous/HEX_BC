@@ -296,6 +296,9 @@ describe("words", () => {
       rawCentre: null, rawBox: null, rawFrame: "visible_page_points", sourceRef: "texte:WC", subtype: null, diameterMm: null,
       diameterSource: null, confidence: 0.9, publishedAt: "2026-12-08T10:00:00.000Z" };
     expect(countMarkOriginLabel(mark(1, { proposals: [label] }), {}, VIEWER)).toBe("Proposé par l'analyse · Libellé « WC » cité par la lecture");
+    const read = { ...label, method: "label_ocr", sourceRef: "image:LAVABO" };
+    expect(countMarkOriginLabel(mark(1, { proposals: [read] }), {}, VIEWER))
+      .toBe("Proposé par l'analyse · Libellé « LAVABO » lu dans une image du plan");
   });
 
   it("says what each event of the journal did, before and after, with its reason", () => {

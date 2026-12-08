@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  OCR_IMAGE_MAX_PAGE_SHARE, OCR_IMAGE_MIN_SIDE_PT, OCR_MIN_SOURCE_DPI, OCR_PAGE_MAX_IMAGES, OCR_RENDER_DPI, OCR_RENDER_MAX_SIDE_PX,
+  ocrPageTexts,
+} from "./count-mark-label-ocr";
+import { ocrImagePlacements, ocrRenderScale } from "./count-mark-label-ocr-child.mjs";
+
+// Fictional operator codes and lists, in the shape pdf.js gives them (fnArray, argsArray).
+const OPS = { save: 10, restore: 11, transform: 12, paintFormXObjectBegin: 74, paintFormXObjectEnd: 75, paintImageXObject: 85,
+  paintInlineImageXObject: 86 };
+const limits = { minSidePt: OCR_IMAGE_MIN_SIDE_PT, maxPageShare: OCR_IMAGE_MAX_PAGE_SHARE, minSourceDpi: OCR_MIN_SOURCE_DPI,
+  maxImages: OCR_PAGE_MAX_IMAGES };
+type Op = [number, unknown[] | null];
+const placed = (matrix: number[], pixels: [number, number], id = "img"): Op[] =>
+  [[OPS.save, null], [OPS.transform, matrix], [OPS.paintImageXObject, [id, ...pixels]], [OPS.restore, null]];
+const read = (ops: Op[], transform: number[], page: { width: number; height: number }) =>
+  ocrImagePlacements(ops.map(([fn]) => fn), ops.map(([, args]) => args), OPS, transform, page, limits);
+
+// A sheet of 1200 × 800 points (y up in PDF space), seen upright: the viewport turns it so that y goes down.
+const upright = [1, 0, 0, -1, 0, 800];
+
+describe("which images of a page are read", () => {
+  it("places each image on the visible page, sharpest first, through saved matrices and forms", () => {
+    const ops: Op[] = [
+      ...placed([300, 0, 0, 200, 100, 500], [900, 600], "coarse"),
+      [OPS.paintFormXObjectBegin, [[1, 0, 0, 1, 400, 0], null]],
+      ...placed([400, 0, 0, 300, 100, 100], [4000, 3000], "sharp"),
+      [OPS.paintFormXObjectEnd, null],
+    ];
+    const found = read(ops, upright, { width: 1200, height: 800 });
+    expect(found.map(({ x0, y0, x1, y1 }) => [x0, y0, x1, y1])).toEqual([[500, 400, 900, 700], [100, 100, 400, 300]]);
+    expect(found[0].sourceDpi).toBeCloseTo(720);
+    expect(found[1].sourceDpi).toBeCloseTo(216);
+    expect(found[0].op).toBe(7);
+  });
+
+  it("leaves out an image under two inches on its shorter side, a page-sized one (a scan) and one under 150 dpi", () => {
+    const ops: Op[] = [
+      ...placed([595, 0, 0, 842, 600, 0], [595, 842], "table at 72 dpi"),
+      ...placed([500, 0, 0, OCR_IMAGE_MIN_SIDE_PT - 1, 0, 0], [2000, 400], "logo"),
+      ...placed([1200, 0, 0, 800, 0, 0], [4800, 3200], "scan"),
+      ...placed([400, 0, 0, OCR_IMAGE_MIN_SIDE_PT, 0, 0], [1600, 600], "kept"),
+    ];
+    expect(read(ops, upright, { width: 1200, height: 800 })).toHaveLength(1);
+  });
+
+  it("follows the page's rotation: a sheet turned a quarter is read in its turned frame", () => {
+    // A portrait sheet of 800 × 1200 turned 90°: the visible page is 1200 wide, 800 high, and x' = y, y' = x.
+    const found = read(placed([200, 0, 0, 300, 50, 30], [2000, 3000]), [0, 1, 1, 0, 0, 0], { width: 1200, height: 800 });
+    expect(found.map(({ x0, y0, x1, y1 }) => [x0, y0, x1, y1])).toEqual([[30, 50, 330, 250]]);
+    expect(found[0].sourceDpi).toBeCloseTo(720);
+  });
+
+  it("renders an image's place at the reading resolution, lowered so no side passes the cap", () => {
+    expect(ocrRenderScale({ x0: 0, y0: 0, x1: 774, y1: 547 }, OCR_RENDER_DPI, OCR_RENDER_MAX_SIDE_PX)).toBe(2);
+    expect(ocrRenderScale({ x0: 0, y0: 0, x1: 4096, y1: 100 }, OCR_RENDER_DPI, OCR_RENDER_MAX_SIDE_PX)).toBe(1);
+  });
+});
+
+describe("the words read, on the page", () => {
+  const word = (text: string, confidence: number, x: number, y: number) => ({ text, confidence, box: { x, y, width: 40, height: 20 } });
+
+  it("maps a render's pixels back to visible-page points, baseline at the bottom of the box", () => {
+    const [wc] = ocrPageTexts([{ x0: 100, y0: 50, scale: 2, sourceDpi: 400, words: [word("WC", 0.9, 20, 40)] }]);
+    expect(wc).toEqual({ text: { str: "WC", x: 110, y: 80, width: 20, height: 10, angle: 0 }, confidence: 0.9 });
+  });
+
+  it("keeps a word read with 0.5 confidence or more", () => {
+    const words = [word("WC", 0.6, 0, 0), word("LAVABO", 0.5, 0, 40), word("LM", 0.4, 0, 80)];
+    expect(ocrPageTexts([{ x0: 0, y0: 0, scale: 2, sourceDpi: 461, words }]).map(({ text }) => text.str)).toEqual(["WC", "LAVABO"]);
+  });
+});

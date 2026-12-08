@@ -2,11 +2,16 @@ import { describe, expect, it } from "vitest";
 
 import {
   COUNT_MARK_LABEL_METHOD,
+  COUNT_MARK_LABEL_OCR_METHOD,
   fallbackTerms,
+  labelKeep,
+  labelLines,
   labelPageMarks,
+  labelPageMissesTerms,
   labelPageReadable,
   locatableObservations,
   observationTerms,
+  ocrLabelLines,
   quotedTerms,
 } from "./count-mark-labels";
 import type { VectorPageExtraction, VectorText } from "./vectors/extraction";
@@ -173,5 +178,46 @@ describe("the label locator on a vector page", () => {
     expect(mark.box![3]).toBeCloseTo(300 / 600);
     expect(mark.box![2]).toBeCloseTo(400 / 800);
     expect(mark.box![0]).toBeCloseTo((400 - 8) / 800);
+  });
+});
+
+describe("the label locator on the words read in a page's images", () => {
+  // A word read by OCR, as count-mark-label-ocr.ts gives it: an upright run whose box is the word's.
+  const read = (str: string, x: number, y: number, confidence: number) => ({ text: text(str, x, y, 10), confidence });
+
+  it("proposes an occurrence read in an image as label_ocr, at the lower of the observation's and the word's confidence", () => {
+    const extraction = sheet([text("WC", 100, 100)]);
+    const lines = [...labelLines(extraction.texts), ...ocrLabelLines([read("WC", 500, 400, 0.6), read("LAVABO", 500, 450, 0.99)])];
+    const { marks, located } = labelPageMarks({ extraction, frame, page: 1, itemId: "poste-wc", label: "WC suspendu (fictif)",
+      observations: [observation("Trois « WC » fictifs")], lines });
+    expect(marks.map((mark) => mark.proposals[0].method)).toEqual([COUNT_MARK_LABEL_METHOD, COUNT_MARK_LABEL_OCR_METHOD]);
+    expect(marks.map((mark) => mark.proposals[0].confidence)).toEqual([0.8, 0.6]);
+    expect(marks[1].proposals[0].source_ref).toBe("image:WC");
+    expect(marks[1].x).toBeCloseTo((500 + 6) / 800);
+    expect(located).toEqual(new Set([1]));
+  });
+
+  it("keeps the text layer's occurrence when a word read in an image covers the same place", () => {
+    const extraction = sheet([text("WC", 100, 100)]);
+    const lines = [...labelLines(extraction.texts), ...ocrLabelLines([read("WC", 100, 101, 0.9)])];
+    const { marks } = labelPageMarks({ extraction, frame, page: 1, itemId: "poste-wc", label: "WC suspendu (fictif)",
+      observations: [observation("Un « WC » fictif")], lines });
+    expect(marks.map((mark) => mark.proposals[0].method)).toEqual([COUNT_MARK_LABEL_METHOD]);
+  });
+
+  it("locates the words of a page whose text layer is empty", () => {
+    const extraction = sheet([]);
+    const { marks } = labelPageMarks({ extraction, frame, page: 1, itemId: "poste-wc", label: "WC suspendu (fictif)",
+      observations: [observation("Un « WC » fictif")], lines: ocrLabelLines([read("WC", 300, 300, 0.95)]) });
+    expect(marks).toHaveLength(1);
+  });
+
+  it("reads a page's images only when a cited term has no text occurrence there", () => {
+    const extraction = sheet([text("WC", 100, 100), text("LAVABO", 100, 200)]);
+    const input = (evidence: string) => ({ lines: labelLines(extraction.texts), keep: labelKeep(extraction), page: 1,
+      answers: [{ label: "WC suspendu (fictif)", observations: [observation(evidence)] }] });
+    expect(labelPageMissesTerms(input("Deux « WC » et un « LAVABO »"))).toBe(false);
+    expect(labelPageMissesTerms(input("Deux « WC » et un « LM »"))).toBe(true);
+    expect(labelPageMissesTerms({ ...input("Un « LM »"), page: 2 })).toBe(false);
   });
 });

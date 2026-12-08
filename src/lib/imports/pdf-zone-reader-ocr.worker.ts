@@ -9,14 +9,11 @@
 import type { OcrReply, ZoneRaster } from "./pdf-zone-reader-ocr";
 import type { ZoneToken } from "./pdf-zone-reader-layout";
 import { inkToGray } from "./pdf-zone-reader-ocr-ink";
+import { OCR_MODEL_ASSETS, OCR_MODEL_DIRECTORY } from "./pdf-zone-reader-ocr-models";
 
-const MODEL_BASE = "/assets/dpgf-ocr/ppocrv5-latin-v1/";
+const MODEL_BASE = "/" + OCR_MODEL_DIRECTORY;
 const OCR_MAX_SIDE = 4096;
-const MODEL_ASSETS = {
-  detection: ["det.onnx", 4_826_518, "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d"],
-  recognition: ["rec.onnx", 8_042_023, "7888113072263cb471b93f66dd5e2ad70548dc526fa1ace760d0d973dd121498"],
-  charactersDictionary: ["dict.txt", 2616, "ccbcc45730b3fbbd9050c5bc74db6a99067141ef1035e3d14889a84a6b9b1aff"],
-} as const;
+const MODEL_ASSETS = OCR_MODEL_ASSETS;
 
 async function readModel([file, size, expected]: (typeof MODEL_ASSETS)[keyof typeof MODEL_ASSETS]) {
   const response = await fetch(new URL(MODEL_BASE + file, self.location.origin), {

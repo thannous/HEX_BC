@@ -1,0 +1,64 @@
+import { join } from "node:path";
+
+import { GlobalFonts, createCanvas } from "@napi-rs/canvas";
+import { PDFDocument } from "pdf-lib";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import { readPageImageWords } from "./count-mark-label-ocr-server";
+
+GlobalFonts.registerFromPath(join(process.cwd(), "node_modules/pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf"), "Fictive Sans");
+
+/** A fictional sanitary schematic as a raster: labels drawn in pixels, nothing in the text layer. */
+function schematicPng() {
+  const canvas = createCanvas(1600, 1000);
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, 1600, 1000);
+  context.strokeStyle = "#000";
+  context.lineWidth = 6;
+  context.strokeRect(40, 40, 1520, 920);
+  context.fillStyle = "#000";
+  context.font = "64px 'Fictive Sans'";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText("WC", 800, 500);
+  context.fillText("LAVABO", 400, 250);
+  return canvas.toBuffer("image/png");
+}
+
+async function planWithSchematic() {
+  const document = await PDFDocument.create();
+  const page = document.addPage([1000, 700]);
+  const image = await document.embedPng(schematicPng());
+  // 1600 × 1000 px on 400 × 250 pt (288 dpi), its top-left corner at (100, 100) of the visible page.
+  page.drawImage(image, { x: 100, y: 700 - 100 - 250, width: 400, height: 250 });
+  page.drawText("Plan fictif", { x: 600, y: 600, size: 12 });
+  return document.save();
+}
+
+describe("reading the labels printed in a page's images", () => {
+  it("finds a label drawn in an embedded raster, at its place on the visible page", async () => {
+    const result = await readPageImageWords(await planWithSchematic(), 1, { timeoutMs: 30_000 });
+    expect(result.complete).toBe(true);
+    const centre = (str: string) => result.texts.filter(({ text }) => text.str.trim().toUpperCase() === str)
+      .map(({ text, confidence }) => ({ x: text.x + text.width / 2, y: text.y - text.height / 2, confidence }));
+    const [wc] = centre("WC");
+    expect(wc.confidence).toBeGreaterThan(0.8);
+    expect(Math.abs(wc.x - 300)).toBeLessThan(3);
+    expect(Math.abs(wc.y - 225)).toBeLessThan(3);
+    const [lavabo] = centre("LAVABO");
+    expect(Math.abs(lavabo.x - 200)).toBeLessThan(3);
+    expect(Math.abs(lavabo.y - 162.5)).toBeLessThan(3);
+  }, 60_000);
+
+  it("reads nothing, and loads no model, on a page without an image or an empty page", async () => {
+    const document = await PDFDocument.create();
+    document.addPage([600, 400]).drawText("WC fictif", { x: 100, y: 200, size: 12 });
+    document.addPage([600, 400]);
+    const bytes = await document.save();
+    await expect(readPageImageWords(bytes, 1, { timeoutMs: 15_000 })).resolves.toEqual({ texts: [], complete: true });
+    await expect(readPageImageWords(bytes, 2, { timeoutMs: 15_000 })).resolves.toEqual({ texts: [], complete: true });
+  }, 30_000);
+});
