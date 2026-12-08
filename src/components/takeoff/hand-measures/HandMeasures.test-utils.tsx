@@ -112,7 +112,8 @@ export function strokes(): DrawnStrokes {
 
 export function frame(values: Partial<ItemDetailPageFrame> = {}, reading: DrawnStrokesReading = { status: "read", strokes: strokes() }): ItemDetailPageFrame {
   return { page: 1, size: SIZE, geometry: GEOMETRY, scale: 1, offset: { x: 0, y: 0 }, frame: { width: 1000, height: 500 },
-    centre: vi.fn(), painted: true, drawnStrokes: vi.fn(async () => reading), ...values };
+    centre: vi.fn(), painted: true, drawnStrokes: vi.fn(async () => reading), bring: vi.fn(), free: { x: 0, y: 0, width: 1000, height: 500 },
+    overlay: null, listenTaps: () => () => undefined, bringOn: vi.fn(), symbols: { toggles: 0, report: () => undefined, barSlot: null }, ...values };
 }
 
 export type MountOptions = { frame?: ItemDetailPageFrame; retain?: HandMeasuresRetain | null; page?: number; showPage?: (page: number) => void;

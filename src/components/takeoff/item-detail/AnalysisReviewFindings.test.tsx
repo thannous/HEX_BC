@@ -8,6 +8,7 @@ import { fixtureItemId, FIXTURE_ITEM_PROJECT } from "@/lib/takeoff/item-table.te
 import type { FindsView, UnlistedFind } from "@/lib/takeoff/unlisted-finds";
 
 import { AnalysisReviewFindings } from "./AnalysisReviewFindings";
+import { PlanPageTurnerContext } from "./planPageTurner";
 import type { FindMeasureSelection } from "../item-table/FindMeasureDialog";
 
 const client = vi.hoisted(() => ({ fetchUnlistedFinds: vi.fn(), sendFindDecision: vi.fn() }));
@@ -269,5 +270,22 @@ describe("AnalysisReviewFindings", () => {
     });
     expect(view.measure).toHaveBeenCalledExactlyOnceWith(FIXTURE_ITEM_PROJECT,
       expect.objectContaining({ plan: PLAN, name: PLAN_NAME, items: [ITEM_IDS[0]], revisionId: NEW_REVISION, intent: expect.any(String) }));
+  });
+});
+
+describe("a find's place, beside the plan", () => {
+  it("turns the plan shown to the find's page in place, the PDF still a click away", async () => {
+    const turn = vi.fn();
+    const user = userEvent.setup();
+    render(<PlanPageTurnerContext.Provider value={{ shows: () => true, turn }}>
+      <AnalysisReviewFindings projectId={FIXTURE_ITEM_PROJECT} viewerKey="fixture:member" jobId={JOB} planKey={PLAN}>
+        {(findings) => findings}
+      </AnalysisReviewFindings>
+    </PlanPageTurnerContext.Provider>, { wrapper: FreshCache });
+    await user.click(await screen.findByRole("button", { name: "Ouvrages repérés" }));
+    await user.click(await screen.findByRole("button", { name: `${PLAN_NAME} · page ${FIRST.page}` }));
+    expect(turn).toHaveBeenCalledWith({ jobId: JOB, fileId: FILE, page: FIRST.page });
+    expect(screen.getByRole("link", { name: `Ouvrir le PDF de ${PLAN_NAME}, page ${FIRST.page}, dans un nouvel onglet` }))
+      .toHaveAttribute("target", "_blank");
   });
 });

@@ -13,6 +13,7 @@ import { CountMarksScope, useCountMarks } from "./CountMarksScope";
 import { CountSymbolReviewReader } from "./CountSymbolReview";
 import { CountSymbolReviewProvider } from "./CountSymbolReviewQueue";
 import { CountSymbolSearchLayer, CountSymbolSearchScope, useCountSymbolSearch } from "./CountSymbolSearch";
+import { IdenticalSymbolsLayer } from "../identical-symbols/IdenticalSymbolsLayer";
 import { ItemDetailPlanFrame, ItemDetailPlanMessage, useItemDetailPlan, type ItemDetailPlanResolution } from "../item-detail/ItemDetailPlanPane";
 import { ItemDetailPlanToolbar } from "../item-detail/ItemDetailWorkspaceParts";
 import { useWorkspaceFreeArea } from "../workshop/useWorkspaceFreeArea";
@@ -102,7 +103,8 @@ function CountPanel({ line, sent, confirmationHref }: { line: ItemDetailLine; se
  * bottom toolbar: the detail screen's plan, toolbar and free area (item-detail/, workshop/), composed in the workshop's
  * frame with its top row, notes and the post's panel.
  */
-function CountWorkspace({ line, reading, page, scopePages, resolution, proof, showPage, frame }: {
+function CountWorkspace({ projectId, line, reading, page, scopePages, resolution, proof, showPage, frame }: {
+  projectId: string;
   line: ItemDetailLine;
   reading: ItemDetailReading;
   page: number;
@@ -125,7 +127,8 @@ function CountWorkspace({ line, reading, page, scopePages, resolution, proof, sh
       </WorkspaceNote> : null}
     </>}
     canvas={<div ref={freeArea} className={styles.countCanvas}>
-      <ItemDetailPlanFrame plan={plan} className="h-full" layer={pageFrame => <><CountMarksLayer frame={pageFrame} /><CountSymbolSearchLayer frame={pageFrame} /></>} />
+      <ItemDetailPlanFrame plan={plan} className="h-full" layer={pageFrame => <><CountMarksLayer frame={pageFrame} /><CountSymbolSearchLayer frame={pageFrame} />
+        <IdenticalSymbolsLayer frame={pageFrame} projectId={projectId} /></>} />
     </div>}
     end={<>{frame.poste}<CountPanel line={line} sent={reading.sent} confirmationHref={frame.confirmationHref} /></>}
     bottom={<ItemDetailPlanToolbar plan={plan} surfaceHref={null} />} />;
@@ -170,7 +173,7 @@ export function AtelierCountReview({ projectId, line, reading, answer, page, res
           onSaved={onSaved} onPage={(plan, next) => onPage(plan.answerId, next)} onRefused={onRefused}>
           <CountNavigationGuard blocksNavigation={blocksNavigation} />
           <CountSymbolReviewReader className={styles.countReader}>
-            <CountWorkspace line={line} reading={reading} page={page} scopePages={scopePages} resolution={resolution} proof={proof}
+            <CountWorkspace projectId={projectId} line={line} reading={reading} page={page} scopePages={scopePages} resolution={resolution} proof={proof}
               showPage={showPage} frame={{ ...frame, confirmationHref: canReview && !reading.sent ? confirmationHref : null }} />
           </CountSymbolReviewReader>
         </CountSymbolSearchScope>

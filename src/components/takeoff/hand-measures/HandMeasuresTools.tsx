@@ -16,8 +16,11 @@ import { cn } from "@/lib/utils";
 import { HAND_MEASURES_PANEL_ID, useHandMeasures, type HandMeasuresContextValue } from "./handMeasuresContext";
 import { useCaughtWords } from "./HandMeasuresLayer";
 
-/** Bare keys of the tools: free on the detail of a poste (the list's V E I F2 digits, the marks' R T D A N P, « Plan seul »'s M). */
-export const HAND_MEASURES_KEYS = { trace: "l", follow: "s" } as const;
+/**
+ * Bare keys of the tools: free on the detail of a poste (the list's V E I F2 digits, the marks' R T D A N P, « Plan seul »'s
+ * M, « Symboles identiques »'s S: following a stroke takes the U of « suivre »).
+ */
+export const HAND_MEASURES_KEYS = { trace: "l", follow: "u" } as const;
 
 type Translate = (value: string) => string;
 const valueWords = (value: PlanTraceValue | null, uiText: Translate) => (value ? "refused" in value ? uiText("Sans échelle") : formatPlanTraceValue(value) : null);

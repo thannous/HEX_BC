@@ -349,6 +349,11 @@
   .toolAction svg {
     display: none;
   }
+
+  /* An action whose words are hidden (compactLabel) keeps its icon: never an empty pill. */
+  .toolAction:has(.toolActionLabel) svg {
+    display: block;
+  }
 }
 
 /* ---------- the assistant's places (only when the dashboard has an assistant) ----------
@@ -736,6 +741,48 @@
   color: var(--danger);
 }
 
+/* ---------- canvas bar: a viewing aid's state and actions, over the drawing ---------- */
+
+.canvasBar {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  /* Centred on its left edge, a box would shrink to the half of the frame beyond it: it takes its own width. */
+  inline-size: max-content;
+  max-inline-size: min(40rem, calc(100% - 2 * var(--workspace-inset, var(--space-4))));
+  padding: var(--space-1);
+  translate: -50% calc(-100% - var(--space-2));
+  background: var(--surface);
+  border: var(--border-width-thin) solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-md);
+  color: var(--foreground);
+  font-size: var(--font-size-xs);
+  pointer-events: auto;
+  cursor: default;
+}
+
+.canvasBarStatus {
+  min-inline-size: 0;
+  margin: 0;
+  padding-inline: var(--space-2);
+  line-height: var(--line-height-compact);
+}
+
+/* Lent a slot (the toolbar's stack), the bar sits in its flow, as wide as its words need within the slot. */
+.canvasBar[data-in-flow] {
+  position: static;
+  max-inline-size: 100%;
+  translate: none;
+}
+
+/* The bar's actions are house buttons (ghost); a coarse pointer gets touch-sized targets (rule below). */
+.canvasBarButton {
+  flex: none;
+}
+
 /* ---------- document tabs ---------- */
 
 .tabs {
@@ -960,6 +1007,28 @@ a.tab {
   background: var(--action-primary-hover);
 }
 
+/* A tool engaged (aria-pressed): ink, as the pressed tool of a group. */
+.toolAction[aria-pressed="true"] {
+  background: var(--action-primary);
+  color: var(--action-primary-foreground);
+}
+
+/* A compact label keeps the words on wide screens; under 48rem the icon alone shows, the words stay its name. */
+@media (width < 48rem) {
+  .toolActionLabel {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .toolAction:has(.toolActionLabel) .toolKey {
+    display: none;
+  }
+}
+
 .toolAction[data-disabled] {
   opacity: 0.5;
   cursor: not-allowed;
@@ -1001,7 +1070,8 @@ a.tab {
 }
 
 @media (pointer: coarse) {
-  .tool {
+  .tool,
+  .canvasBarButton {
     min-inline-size: 2.75rem;
     min-block-size: 2.75rem;
   }

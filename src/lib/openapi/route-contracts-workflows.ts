@@ -42,6 +42,7 @@ import {
   countMarksViewSchema,
 } from "@/lib/takeoff/count-marks-contracts";
 import { symbolSearchRequestSchema, symbolSearchResponseSchema } from "@/lib/takeoff/count-marks-symbol-contracts";
+import { identicalSymbolsRequestSchema, identicalSymbolsResponseSchema } from "@/lib/takeoff/identical-symbols-contracts";
 import { planTraceCommandSchema, planTraceEditResultSchema, planTracesViewSchema } from "@/lib/takeoff/plan-traces/api-contracts";
 import {
   priceReuseApplyInputSchema, priceReuseApplySchema, priceReuseArbitrationInputSchema, priceReuseArbitrationSchema,
@@ -716,6 +717,20 @@ const takeoffOperationsContracts: RouteContract[] = [
       schema: { schemaName: "ApiTakeoffSymbolSearchResponse", schema: z.object({ ok: z.literal(true), data: symbolSearchResponseSchema }), io: "output" } }],
     extraErrors: [{ status: "409", description: "Le poste, ses feuilles ou ses révisions ont changé." },
       { status: "422", description: "La commande ou ses rectangles sont invalides." }],
+  },
+  {
+    id: "find-affaire-takeoff-identical-symbols",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/count-marks/identical-symbols",
+    summary: "Montrer les symboles identiques à celui touché sur une page de plan",
+    description: "Lecteurs de l’affaire. Le symbole sous un point (ou dans un rectangle) de la page affichée et ses copies sur cette page, tournées, retournées ou mises à l’échelle, celles d’une légende signalées. Le plan est la copie attestée par la lecture nommée, cherchée dans l’affaire et le compte du membre. Une aide de lecture : n’écrit rien, ne compte rien, ne pose aucun repère.",
+    tags: ["Takeoff"],
+    pathParameters: [{ name: "projectId", schema: uuidSchema, description: "Affaire cible." }],
+    body: { schema: identicalSymbolsRequestSchema, description: "Lecture, copie et page affichées, puis le point touché ou le rectangle tracé." },
+    success: [{ status: "200", description: "Le statut de la lecture, le symbole lu et ses copies normalisées sur la page.",
+      schema: { schemaName: "ApiTakeoffIdenticalSymbolsResponse", schema: z.object({ ok: z.literal(true), data: identicalSymbolsResponseSchema }), io: "output" } }],
+    extraErrors: [{ status: "404", description: "L’affaire, la lecture ou la copie du plan est introuvable pour ce membre." },
+      { status: "422", description: "Le point ou le rectangle est invalide." }],
   },
   {
     id: "get-affaire-takeoff-count-marks-history",

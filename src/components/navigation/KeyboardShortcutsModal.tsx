@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { cn } from "@/lib/utils";
+import { uiString } from "@/components/i18n/ui-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -89,6 +90,7 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
       shortcuts: [
         { keys: ["M"], label: "Plan seul : masquer ou afficher l’interface" },
         { keys: ["F6"], label: "Volet suivant (Maj pour le précédent)" },
+        { keys: ["S"], label: uiString("Symboles identiques : touchez un symbole pour voir ses semblables (S de nouveau pour quitter)") },
       ],
     }, {
       // The hand measures of a length poste (src/components/takeoff/hand-measures): every one also has a visible control.

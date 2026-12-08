@@ -20,6 +20,9 @@ import { CountSymbolReviewReader } from "@/components/takeoff/count-marks/CountS
 import { CountMarksPanel } from "@/components/takeoff/count-marks/CountMarksPanel";
 import { CountMarksScope, type CountMarksAnswer } from "@/components/takeoff/count-marks/CountMarksScope";
 import { CountSymbolSearchLayer, CountSymbolSearchScope, type SymbolCountScopeRead } from "@/components/takeoff/count-marks/CountSymbolSearch";
+import { IdenticalSymbolsLayer } from "@/components/takeoff/identical-symbols/IdenticalSymbolsLayer";
+import { ItemDetailPlanAim, planDocument, type ItemDetailPlanAimRequest } from "@/components/takeoff/item-detail/ItemDetailPlanAim";
+import { PlanPageTurnerContext, type PlanPageTurner } from "@/components/takeoff/item-detail/planPageTurner";
 import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantityChoice";
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
@@ -65,6 +68,7 @@ import {
   itemDetailPagesOfInterest,
   type ItemDetailLine,
   type ItemDetailLineRead,
+  type ItemDetailObservation,
   type ItemDetailOfferedGesture,
   type ItemDetailPlanChoice,
 } from "@/lib/takeoff/item-detail";
@@ -91,6 +95,8 @@ import styles from "./item-detail.module.css";
  *
  * Everything the detail shows belongs to its reader, one per member and affaire: a new reader starts from nothing.
  */
+
+const NO_OBSERVATIONS: readonly ItemDetailObservation[] = [];
 
 /** A gesture asked on what the detail shows (`key`: the item and the reading shown when it was asked). */
 export type ItemDetailGestureRequest = {
@@ -500,11 +506,23 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       || target.answerId !== address.answerId || target.versionId !== address.versionId || target.page !== address.page || target.observationId) delete target.marksRevision;
     replaceAddress(target, planQuery);
   }, [address, choice, replaceAddress]);
+  // What a click in the lists aims the plan at once its page is drawn (ItemDetailPlanAim): an observation, a post's first.
+  const [aim, setAim] = useState<ItemDetailPlanAimRequest | null>(null);
+  const aimSerial = useRef(0);
+  const aimAt = useCallback((aimed: Omit<ItemDetailPlanAimRequest, "serial" | "at">) =>
+    setAim({ ...aimed, serial: ++aimSerial.current, at: performance.now() }), []);
+  // An ouvrage repéré of the plan shown turns its page in place (AnalysisReviewFindings): it has no coordinates.
+  const turnPlanPage = useMemo<PlanPageTurner>(() => {
+    const shows = ({ jobId, fileId }: { jobId: string; fileId: string }) => view?.document.kind === "attested"
+      && view.plan.planFileId?.toLowerCase() === fileId.toLowerCase() && view.reading?.jobId.toLowerCase() === jobId.toLowerCase();
+    return { shows, turn: (target) => { if (shows(target)) go({ page: target.page, observationId: null }); } };
+  }, [go, view]);
   const openItem = useCallback((nextItemId: string) => {
     navigation.current += 1;
+    aimAt({ itemId: nextItemId, page: null, observationId: null });
     replaceAddress({ itemId: nextItemId, planKey: analysis?.planKey ?? null, jobId: analysis?.jobId ?? null,
       page: null, source: null, answerId: null, observationId: null, versionId: address.versionId });
-  }, [address.versionId, analysis, replaceAddress]);
+  }, [address.versionId, aimAt, analysis, replaceAddress]);
 
   const move = useCallback(async (step: -1 | 1) => {
     if (analysis && position && position.index + step >= navigationTotal) return;
@@ -846,6 +864,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             tableScope.kind === "plan" && tableScope.planKey !== plan.planKey ? tableQueryForPlan(tableQuery, plan.planKey) : undefined)}>
           <HandMeasuresScope projectId={projectId} target={handTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
             showPage={(next) => go({ page: next, observationId: null })}>
+            <ItemDetailPlanAim aim={aim} itemId={answer ? itemId : null} plan={plan} observations={answer?.observations ?? NO_OBSERVATIONS}
+              jobId={answer?.jobId ?? null} planFileId={view?.plan.planFileId ?? null} viewer={String(readerIdentity(reader))} />
           <CountSymbolReviewReader className="flex min-h-0 flex-1 flex-col">
             {/* The workspace stays from one item to the next, so the list keeps the keyboard, its scroll and the panels
                 their folding; what shows one item (its marks, notes, evidence and tools) is keyed by it and starts afresh.
@@ -859,6 +879,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   <Fragment key={itemId}>
                     <CountMarksLayer frame={frame} />{address.marksRevision === undefined && <CountSymbolSearchLayer frame={frame} />}
                     <HandMeasuresLayer frame={frame} />
+                    <IdenticalSymbolsLayer frame={frame} projectId={projectId} />
                   </Fragment>
                 )} />
                 {card ? <div key={itemId} className={styles.stateCard}>{card}</div> : null}
@@ -916,7 +937,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   } } : null}
                   steps={analysis ? { hidden: hideItem, previous: Boolean(position && position.index > 0),
                     next: Boolean(position && position.index + 1 < navigationTotal), onStep: (step) => void move(step) } : null} />
-                {reviewFindings}
+                {/* An ouvrage repéré of the plan shown turns its page in place. */}
+                <PlanPageTurnerContext.Provider value={turnPlanPage}>{reviewFindings}</PlanPageTurnerContext.Provider>
                 <CountMarksPanel key={itemId} sent={!!sentJob} confirmationHref={confirmationHref} sheet className={styles.marksPanel} />
                 <HandMeasuresPanel />
               </>}
@@ -974,8 +996,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                         inlineDisabled: confirming,
                         ...((choice.kind === "reading" || choice.kind === "dossier") && tableScope.kind === "plan" && choice.planKey === tableScope.planKey
                           ? { onEnterQuantity: (text, context) => { if (!confirming) gesture("enter_quantity", text, undefined, context); } } : {}) }}
-                      onObservation={(observation) => go({ page: observation.page, observationId: observation.observationId,
-                        answerId: answer?.answerId ?? null })}
+                      onObservation={(observation) => {
+                        go({ page: observation.page, observationId: observation.observationId, answerId: answer?.answerId ?? null });
+                        aimAt({ itemId, page: observation.page, observationId: observation.observationId,
+                          document: planDocument(answer?.jobId, view?.plan.planFileId) });
+                      }}
                       onPage={(page) => go({ page, observationId: null })} />
                   </div>
                 </WorkspacePanel>

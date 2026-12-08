@@ -28,7 +28,7 @@ Les gestes :
   trait imprimé le plus proche, à 6 pixels d'écran, et un repère dit où : un carré
   sur une extrémité, un anneau sur un embranchement, un losange sur un angle, un
   point sur le trait ; la carte de l'outil le dit aussi en mots.
-- **Suivre un trait du plan** (touche S) : une tape sur un trait imprimé le
+- **Suivre un trait du plan** (touche U) : une tape sur un trait imprimé le
   sélectionne : en tirets bleus, le trait imprimé visible entre eux, sa valeur
   dite. Une seconde tape dessus, ou « Prendre ce parcours », le prend. Une
   tape plus loin sur le même réseau sélectionne le chemin entre les deux tapes ;

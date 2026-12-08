@@ -81,15 +81,29 @@ export const map = 'svg[aria-label="Géométrie mesurée"]';
 export const selected = map + " [data-pipe-trace-segment]";
 
 export async function clickTrunk({ browser }: NativeUi) {
-  const centre = await browser.evaluate(selector => {
+  // The post chosen may be brought into view in one short motion: the trunk's middle is read once the sheet stands still.
+  const centre = await browser.evaluate(async selector => {
     const lines = [...document.querySelectorAll<SVGLineElement>(selector + " g[data-network] line")];
     const trunk = lines.find(line => Math.abs(line.y1.baseVal.value - line.y2.baseVal.value) < 0.1);
     if (!trunk) throw new Error("Tronc horizontal absent du dessin.");
     trunk.scrollIntoView({ block: "nearest", inline: "nearest" });
-    const matrix = trunk.getScreenCTM();
-    if (!matrix) throw new Error("Le plan n’est pas à l’écran.");
-    const point = trunk.getPointAtLength(trunk.getTotalLength() / 2).matrixTransform(matrix);
-    return { x: point.x, y: point.y };
+    const middle = () => {
+      const matrix = trunk.getScreenCTM();
+      if (!matrix) throw new Error("Le plan n’est pas à l’écran.");
+      const point = trunk.getPointAtLength(trunk.getTotalLength() / 2).matrixTransform(matrix);
+      return { x: point.x, y: point.y };
+    };
+    const moving = () => document.getAnimations().some(motion => motion.playState === "running"
+      && motion.effect?.getComputedTiming().iterations !== Infinity);
+    let still = 0;
+    let last = middle();
+    while (still < 10) {
+      await new Promise(requestAnimationFrame);
+      const now = middle();
+      still = !moving() && Math.abs(now.x - last.x) < 0.5 && Math.abs(now.y - last.y) < 0.5 ? still + 1 : 0;
+      last = now;
+    }
+    return last;
   }, map);
   await browser.mouse.move(centre.x, centre.y);
   await browser.mouse.down();

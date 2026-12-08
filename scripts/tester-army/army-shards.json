@@ -231,6 +231,7 @@
     "e2e/army/takeoff/contracts.e2e.ts": 58,
     "e2e/army/takeoff/count-marks.e2e.ts": 10,
     "e2e/army/takeoff/generated-review.e2e.ts": 15,
+    "e2e/army/takeoff/identical-symbols.e2e.ts": 18,
     "e2e/army/takeoff/import-flow-carry-over.e2e.ts": 9,
     "e2e/army/takeoff/import-format-completion.e2e.ts": 14,
     "e2e/army/takeoff/intake-dossier.e2e.ts": 7,

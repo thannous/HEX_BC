@@ -3,15 +3,15 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ToolbarButton, ToolbarGroup, ToolbarLink } from "@ui-sdk/react/toolbar";
-import { ArrowLeft, Maximize2, Minus, Plus } from "lucide-react";
+import { ArrowLeft, Maximize2, Minus, Plus, Shapes } from "lucide-react";
 
 import { CountMarksToolbarTools } from "@/components/takeoff/count-marks/CountMarksTools";
 import { CountSymbolSearchTools } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { HandMeasuresStrokeCard, HandMeasuresToolbarTools } from "@/components/takeoff/hand-measures/HandMeasuresTools";
-import { ItemDetailPlanPages, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { ItemDetailPlanPages, SYMBOL_TOOL_KEY, type ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import { WorkspaceStrip, WorkspaceTabs, WorkspaceToolbar, WorkspaceToolButton } from "@/components/workspace";
+import { WorkspaceStrip, WorkspaceTabs, WorkspaceToolAction, WorkspaceToolbar, WorkspaceToolButton } from "@/components/workspace";
 import type { ItemDetailLine, ItemDetailPlanChoice } from "@/lib/takeoff/item-detail";
 import { ITEM_DETAIL_OUTCOME_LABELS } from "@/lib/takeoff/item-detail-labels";
 import { ITEM_UNIT_STATE_LABELS } from "@/lib/takeoff/item-table-labels";
@@ -104,7 +104,10 @@ export function ItemDetailStrip({ title, onBack, backLabel = "Revenir aux postes
 export function ItemDetailPlanToolbar({ plan, surfaceHref }: { plan: ItemDetailPlan; surfaceHref: string | null }) {
   return (
     <div className={styles.stack}>
-      <div className={cn(styles.floating, styles.symbolTools)}><CountSymbolSearchTools /></div>
+      {/* One slot at the bottom of the plan: the search card, or « Symboles identiques »'s bar while that tool is engaged. */}
+      <div ref={plan.attach.barSlot} className={styles.barSlot} />
+      {/* Hidden, not unmounted, while the bar holds the slot: the search keeps its state (folded or open). */}
+      <div className={cn(styles.floating, styles.symbolTools)} hidden={plan.symbolTool.engaged}><CountSymbolSearchTools /></div>
       <HandMeasuresStrokeCard className={cn(styles.floating, styles.handCard)} />
       <WorkspaceToolbar label="Outils du plan">
         <ToolbarGroup aria-label="Zoom du plan" className="flex items-center gap-1">
@@ -112,6 +115,8 @@ export function ItemDetailPlanToolbar({ plan, surfaceHref }: { plan: ItemDetailP
           <ToolbarButton className={styles.zoomReset} onClick={plan.zoomReset}>100 %</ToolbarButton>
           <WorkspaceToolButton label="Zoom avant" icon={<Plus />} onClick={plan.zoomIn} />
           <WorkspaceToolButton label="Ajuster" icon={<Maximize2 />} onClick={plan.fit} />
+          {plan.symbolTool.available ? <WorkspaceToolAction icon={<Shapes aria-hidden="true" />} shortcut={SYMBOL_TOOL_KEY}
+            pressed={plan.symbolTool.engaged} compactLabel onClick={plan.symbolTool.toggle}>Symboles identiques</WorkspaceToolAction> : null}
         </ToolbarGroup>
         <HandMeasuresToolbarTools />
         <CountMarksToolbarTools />

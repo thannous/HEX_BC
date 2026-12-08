@@ -1,5 +1,5 @@
 import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // pdfjs is replaced by a one-page document whose renders say which canvas they drew on.
@@ -295,5 +295,148 @@ describe("the plan's frame mounted again under the same hook", () => {
     fireEvent.pointerUp(rectangle, { ...first, clientX: 300, clientY: 220 });
     expect(shownWidth() / before).toBeCloseTo(1.5);
     expect(finished).toHaveBeenCalledTimes(1);
+  });
+});
+
+// A click in a list beside the plan brings what it names into view (plan-bring.ts): zoomed in from the fitted sheet,
+// in the middle of what the panels leave free, moving there in one short motion unless the system asks for less motion.
+describe("the plan brought to what a list names", () => {
+  const A3 = { width: 1190.55, height: 841.89 };
+  const ready = { state: "ready", view: {
+    plan: { key: "plan-fictif", name: "Plan fictif R+1", planFileId: "f0000000-0000-4000-8000-000000000001", generation: null,
+      contentSha256: null, pageCount: 1, pagesRead: [1] },
+    reading: null, document: { kind: "attested", href: "/plan-fictif.pdf" },
+  } } as unknown as ItemDetailPlanResolution;
+  const insets = { top: 40, right: 200, bottom: 60, left: 100 };
+  const target = { x0: 0.7, y0: 0.2, x1: 0.72, y1: 0.23 };
+  afterEach(() => {
+    delete (Element.prototype as { animate?: unknown }).animate;
+    vi.unstubAllGlobals();
+  });
+
+  function Detail({ box = target, zoomIfNeeded, free = insets }: { box?: typeof target; zoomIfNeeded?: boolean; free?: typeof insets }) {
+    const plan = useItemDetailPlan({ resolution: ready, page: 1, pagesOfInterest: [1], emptyMessage: "Aucun plan.", onPage: () => undefined,
+      insets: free });
+    return <ItemDetailPlanFrame plan={plan} layer={(frame) => <button type="button"
+      onClick={() => frame.bring(box, { outline: true, zoomIfNeeded })}>Repère dans la liste</button>} />;
+  }
+
+  async function settle() {
+    for (let index = 0; index < 6; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  }
+
+  function stub(reduced: boolean) {
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1000);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(700);
+    getDocument.mockImplementation(() => ({
+      promise: Promise.resolve({ numPages: 1, getPage: () => Promise.resolve({
+        getViewport: ({ scale }: { scale: number }) => ({ width: A3.width * scale, height: A3.height * scale }),
+        render: () => ({ promise: Promise.resolve(), cancel: () => undefined }),
+      }) }),
+      destroy: () => Promise.resolve(),
+    }));
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: reduced && query.includes("reduce"), media: query,
+      addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const animate = vi.fn(() => ({ cancel: vi.fn() }));
+    Object.defineProperty(Element.prototype, "animate", { configurable: true, writable: true, value: animate });
+    return animate;
+  }
+
+  const page = () => screen.getByRole("img", { name: "Plan fictif R+1, page 1" }) as HTMLCanvasElement;
+  const sheet = () => {
+    const [, x, y] = /translate\(([^,]+)px, ([^)]+)px\)/.exec(page().parentElement!.style.transform)!;
+    return { x: Number(x), y: Number(y), width: Number.parseFloat(page().style.width) };
+  };
+
+  it("zooms in on the target and lays it in the middle of the free area, outlined for a moment", async () => {
+    const animate = stub(false);
+    render(<Detail />);
+    await settle();
+    const fitted = sheet();
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    const brought = sheet();
+    expect(brought.width).toBeGreaterThan(fitted.width);
+    const scale = brought.width / A3.width;
+    const centre = { x: brought.x + (target.x0 + target.x1) / 2 * A3.width * scale, y: brought.y + (target.y0 + target.y1) / 2 * A3.height * scale };
+    const free = { x0: insets.left, y0: insets.top, x1: 1000 - insets.right, y1: 700 - insets.bottom };
+    expect(centre.x).toBeGreaterThan(free.x0);
+    expect(centre.x).toBeLessThan(free.x1);
+    expect(centre.y).toBeGreaterThan(free.y0);
+    expect(centre.y).toBeLessThan(free.y1);
+    expect(screen.getByTestId("plan-brought")).toBeInTheDocument();
+    expect(animate).toHaveBeenCalled();
+  });
+
+  it("keeps the scale for a mark already readable on screen, asked so (a count mark): it is centred and outlined", async () => {
+    stub(false);
+    const readable = { x0: 0.6, y0: 0.2, x1: 0.66, y1: 0.26 };
+    render(<Detail box={readable} zoomIfNeeded />);
+    await settle();
+    const fitted = sheet();
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    const brought = sheet();
+    expect(brought.width).toBeCloseTo(fitted.width, 3);
+    const scale = brought.width / A3.width;
+    const centre = { x: brought.x + (readable.x0 + readable.x1) / 2 * A3.width * scale, y: brought.y + (readable.y0 + readable.y1) / 2 * A3.height * scale };
+    expect(Math.abs(centre.x - (insets.left + (1000 - insets.left - insets.right) / 2))).toBeLessThan(2);
+    expect(Math.abs(centre.y - (insets.top + (700 - insets.top - insets.bottom) / 2))).toBeLessThan(2);
+    expect(screen.getByTestId("plan-brought")).toBeInTheDocument();
+  });
+
+  it("still zooms in on a mark drawn too small to make out, asked so", async () => {
+    stub(false);
+    render(<Detail zoomIfNeeded />);
+    await settle();
+    const fitted = sheet();
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    expect(sheet().width).toBeGreaterThan(fitted.width);
+  });
+
+  it("brings into the middle of what the panels leave free now, after a panel opened under the plan", async () => {
+    stub(false);
+    const view = render(<Detail />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    // A bottom sheet opens over the lower half of the frame.
+    const opened = { ...insets, bottom: 400 };
+    view.rerender(<Detail free={opened} />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    const brought = sheet();
+    const scale = brought.width / A3.width;
+    const centre = { x: brought.x + (target.x0 + target.x1) / 2 * A3.width * scale, y: brought.y + (target.y0 + target.y1) / 2 * A3.height * scale };
+    expect(Math.abs(centre.x - (opened.left + (1000 - opened.left - opened.right) / 2))).toBeLessThan(2);
+    expect(Math.abs(centre.y - (opened.top + (700 - opened.top - opened.bottom) / 2))).toBeLessThan(2);
+  });
+
+  it("counts a bring as a navigation of the member's: an aim still waiting gives way to it", async () => {
+    stub(false);
+    const seen = { movedAt: () => 0 };
+    function Watched() {
+      const plan = useItemDetailPlan({ resolution: ready, page: 1, pagesOfInterest: [1], emptyMessage: "Aucun plan.", onPage: () => undefined, insets });
+      useEffect(() => { seen.movedAt = plan.movedAt; });
+      return <ItemDetailPlanFrame plan={plan} layer={(frame) => <button type="button" onClick={() => frame.bring(target)}>Repère dans la liste</button>} />;
+    }
+    render(<Watched />);
+    await settle();
+    const asked = performance.now();
+    expect(seen.movedAt()).toBeLessThan(asked);
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    expect(seen.movedAt()).toBeGreaterThanOrEqual(asked);
+  });
+
+  it("moves without a motion for who asked the system for less", async () => {
+    const animate = stub(true);
+    render(<Detail />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    expect(animate).not.toHaveBeenCalled();
   });
 });

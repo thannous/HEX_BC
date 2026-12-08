@@ -12,6 +12,8 @@ import {
 import type { CountMarkHistoryEvent } from "@/lib/takeoff/count-marks-contracts";
 import { plural } from "@/lib/text/plural";
 
+import { countMarkBox } from "./plan-bring";
+
 /**
  * The marks of an answer as the detail of an item shows and corrects them (lot 5): a pure model, so that the layer on
  * the plan, the accessible list and the tests read one rule. A correction session holds N gestures before they are saved
@@ -393,6 +395,21 @@ const who = (actorId: string | null, names: Names, viewerId: string | null) =>
 
 export const symbolSearchProposal = (mark: Pick<TakeoffCountMark, "proposals"> | null | undefined) =>
   mark?.proposals.find(({ method }) => method.startsWith("symbol_"));
+
+/**
+ * The box a count mark is brought into view by (plan-bring.ts): the point's own box (a symbol search's proposal shown at
+ * its place), else the mark's own box as read, else its symbol proposal's, each moved from the point of its own source
+ * (the mark as read, the proposal) to where the mark is now: moved in this session, or moved and saved (the move clears
+ * the mark's box and keeps its proposal). One that still misses the mark is centred on it (countMarkBox).
+ */
+export function countMarkBringBox(point: CountMarkPoint & { box?: readonly number[] | null },
+  mark: Pick<TakeoffCountMark, "x" | "y" | "box" | "proposals"> | null | undefined, page: { width: number; height: number }) {
+  if (point.box) return countMarkBox({ x: point.x, y: point.y, box: point.box }, page);
+  const proposal = mark?.box ? null : symbolSearchProposal(mark);
+  const source = mark?.box ? { box: mark.box, at: { x: mark.x, y: mark.y } }
+    : proposal?.box ? { box: proposal.box, at: { x: proposal.x, y: proposal.y } } : null;
+  return countMarkBox({ x: point.x, y: point.y, box: source?.box, boxAt: source?.at }, page);
+}
 
 /** Where a mark comes from and who corrected it: « Ajouté par vous », « Proposé par l’analyse · Corrigé par … ». */
 export function countMarkOriginLabel(mark: Pick<TakeoffCountMark, "origin" | "createdBy" | "movedBy"> & Partial<Pick<TakeoffCountMark, "proposals">>, names: Names,
