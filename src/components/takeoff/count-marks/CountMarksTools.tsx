@@ -2,37 +2,89 @@
 
 import { MapPin, MapPinPlus, ScanSearch } from "lucide-react";
 
-import { useCountMarks } from "@/components/takeoff/count-marks/CountMarksScope";
+import { useCountMarks, type CountMarksContextValue } from "@/components/takeoff/count-marks/CountMarksScope";
 import { useCountSymbolSearch } from "@/components/takeoff/count-marks/CountSymbolSearch";
 import { KeyChip } from "@/components/takeoff/count-marks/CountMarksFoot";
 import { Button } from "@/components/ui/button";
 import { WorkspaceRailWindow, WorkspaceToolbarSeparator, WorkspaceToolButton } from "@/components/workspace";
+import { TAKEOFF_COUNT_MARKS_READ_ONLY_LABELS } from "@/lib/takeoff/count-marks-contracts";
 
 /** The panel « Repères du poste » opens: the list, the count and the history of the item's marks. */
 export const COUNT_MARKS_PANEL_ID = "poste-detail-reperes";
 
 /**
- * The marks' commands as tools of the plan's toolbar (lot 5), after a separator: « Ajouter un repère », the pointing
- * mode for an operator who may correct these marks, pressed (ink) while it is on; « Repères du poste », the disclosure
- * of their panel, expanded (ink) while it is open. `rail`: in the detail's start rail (from 64rem), the pointing mode
- * alone; the panel's disclosure is then CountMarksWindowButton, in the end rail.
+ * Why « Ajouter un repère » cannot currently be used on the shown poste/page; returns `null` when enabled.
  */
-export function CountMarksToolbarTools({ rail = false }: { rail?: boolean } = {}) {
+export function countMarksAddUnavailableReason(marks: CountMarksContextValue | null, fallbackReason?: string | null): string | null {
+  if (!marks || marks.status === "none") {
+    return fallbackReason ?? null;
+  }
+  if (marks.status === "loading") {
+    return "Chargement des repères du plan…";
+  }
+  if (marks.status === "outside") {
+    return "Cette page ne fait pas partie des pages lues pour ce poste.";
+  }
+  if (marks.status === "refused") {
+    return "Droits insuffisants : vous ne pouvez pas modifier les repères de ce poste.";
+  }
+  if (marks.status === "sent-changed") {
+    return "Le plan a été modifié depuis l’envoi en devis : les repères de cet envoi ne sont plus éditables.";
+  }
+  if (marks.status === "changing") {
+    return "Les repères de ce poste changent pendant leur lecture : patientez un instant.";
+  }
+  if (marks.status === "error") {
+    return "Les repères n’ont pas pu être lus : ouvrez « Repères du poste » pour réessayer.";
+  }
+  if (!marks.canEdit) {
+    const reason = marks.loaded?.view.edit.reason;
+    return (reason && TAKEOFF_COUNT_MARKS_READ_ONLY_LABELS[reason])
+      ?? fallbackReason
+      ?? "Lecture seule : l’ajout de repères n’est pas disponible sur ce poste.";
+  }
+  if (marks.pointingBlocked) {
+    return marks.pointingBlocked;
+  }
+  if (!marks.planFrame) {
+    return "Chargement du plan en cours…";
+  }
+  return null;
+}
+
+/**
+ * The marks' commands as tools of the plan's toolbar (lot 5), after a separator: « Ajouter un repère », the pointing
+ * mode for an operator who may correct these marks, pressed (ink) while it is on (or dimmed with its reason when
+ * unavailable or read-only); « Repères du poste », the disclosure of their panel, expanded (ink) while it is open.
+ * `rail`: in the detail's start rail (from 64rem), the pointing mode alone; the panel's disclosure is then
+ * CountMarksWindowButton, in the end rail.
+ */
+export function CountMarksToolbarTools({ rail = false, unavailableReason = null, onDisabledPress }: {
+  rail?: boolean;
+  unavailableReason?: string | null;
+  onDisabledPress?: (reason: string) => void;
+} = {}) {
   const marks = useCountMarks();
-  if (!marks || marks.status === "none" || marks.status === "refused" || marks.status === "sent-changed") return null;
-  const adding = marks.mode.kind === "add";
-  const add = marks.status === "ready" && marks.canEdit ? (
+  const disabledReason = countMarksAddUnavailableReason(marks, unavailableReason);
+  if ((!marks || marks.status === "none") && !disabledReason) return null;
+  const adding = marks?.status === "ready" && marks.mode.kind === "add";
+  const add = disabledReason ? (
+    <WorkspaceToolButton label={`Ajouter un repère · ${disabledReason}`} icon={<MapPinPlus />}
+      disabled onDisabledPress={() => onDisabledPress?.(disabledReason)} onClick={() => {}} />
+  ) : marks && marks.status === "ready" ? (
     <WorkspaceToolButton label="Ajouter un repère" shortcut="n" icon={<MapPinPlus />} pressed={adding}
-      disabled={Boolean(marks.pointingBlocked) || !marks.planFrame}
       onClick={() => (adding ? marks.cancelMode() : marks.startAdd())} />
   ) : null;
   if (rail) return add;
+  const hasPanel = Boolean(marks && marks.status !== "none" && marks.status !== "refused" && marks.status !== "sent-changed");
   return (
     <>
       <WorkspaceToolbarSeparator />
       {add}
-      <WorkspaceToolButton label="Repères du poste" icon={<MapPin />} expanded={marks.panel.open} controls={COUNT_MARKS_PANEL_ID}
-        onClick={() => marks.panel.set(!marks.panel.open)} />
+      {hasPanel && marks ? (
+        <WorkspaceToolButton label="Repères du poste" icon={<MapPin />} expanded={marks.panel.open} controls={COUNT_MARKS_PANEL_ID}
+          onClick={() => marks.panel.set(!marks.panel.open)} />
+      ) : null}
     </>
   );
 }

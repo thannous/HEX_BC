@@ -6,6 +6,7 @@ import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/Takeof
 import { TakeoffEarlierAnalysisScreen } from "@/components/takeoff/TakeoffEarlierAnalysis";
 import { affaireTakeoffZoneHref } from "@/lib/affaires/hub-panels";
 import { getUserContext } from "@/lib/auth/server";
+import { canWriteAffaireItemList } from "@/lib/affaires/access-server";
 import { atelierPilotMode } from "@/lib/takeoff/atelier-sdk-pilot";
 import { fetchAffaireQuantityReviewHeader, fetchAffaireProjectBasic } from "@/lib/affaires/server";
 import { readTakeoffAnalysisPointProof } from "@/lib/takeoff/analysis-point-proof-server";
@@ -120,6 +121,8 @@ export default async function AffaireTakeoffPage({ params, searchParams }: Props
     return <TakeoffEarlierAnalysisScreen projectId={project.id} projectName={project.name} view={earlier.view} query={search} />;
   }
 
+  const canAddPoste = await canWriteAffaireItemList(projectId);
   return <AffaireTakeoffContent projectId={projectId} tenantId={tenantId} profileId={profile?.id ?? null}
-    viewerRole={profile?.tenant_role ?? null} query={query} launchRequestsActive={launchRequestsActive} />;
+    viewerRole={profile?.tenant_role ?? null} query={query} launchRequestsActive={launchRequestsActive}
+    canAddPoste={canAddPoste} />;
 }

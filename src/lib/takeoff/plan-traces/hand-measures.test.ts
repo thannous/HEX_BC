@@ -21,6 +21,7 @@ import {
   HAND_MEASURE_SENTENCES,
   HAND_MEASURE_WORDS,
   handMeasuresOffered,
+  handMeasuresUnavailableReason,
   isHandMeasureUnit,
   offMeasureSentence,
   pageScaleFrozen,
@@ -609,5 +610,29 @@ describe("where the detail of a poste offers the hand measures", () => {
       { unit: "u" }, { unit: "Ft" }, { unit: "cm2" }, { unit: "ha" }, { unit: null }, { documentUnavailable: true }, { contentSha256: null }, { planFileId: null }]) {
       expect(handMeasuresOffered({ ...offered, ...change })).toBe(false);
     }
+  });
+
+  it("explains why tracing is unavailable in priority order, or returns null when offered", () => {
+    expect(handMeasuresUnavailableReason(offered)).toBeNull();
+    expect(handMeasuresUnavailableReason({ ...offered, unit: "m²" })).toBeNull();
+    expect(handMeasuresUnavailableReason({
+      ...offered, sentRevision: true, earlierReading: true, hidden: true, blocked: true, unit: "u",
+    })).toBe("Ce métré a été envoyé en devis : le tracé sur le plan est verrouillé.");
+    expect(handMeasuresUnavailableReason({ ...offered, earlierReading: true, hidden: true })).toBe(
+      "Une lecture plus récente remplace celle-ci : le tracé est désactivé sur une lecture antérieure.");
+    expect(handMeasuresUnavailableReason({ ...offered, hidden: true, blocked: true })).toBe(
+      "Ce poste est masqué : affichez-le pour tracer sur le plan.");
+    expect(handMeasuresUnavailableReason({ ...offered, blocked: true })).toBe(
+      "Ce poste est retiré : le tracé est désactivé.");
+    expect(handMeasuresUnavailableReason({ ...offered, documentUnavailable: true, unit: "u" })).toBe(
+      "Le plan source de ce poste n’est pas disponible pour le tracé.");
+    expect(handMeasuresUnavailableReason({ ...offered, contentSha256: null })).toBe(
+      "Le plan source de ce poste n’est pas disponible pour le tracé.");
+    expect(handMeasuresUnavailableReason({ ...offered, planFileId: null })).toBe(
+      "Le plan source de ce poste n’est pas disponible pour le tracé.");
+    expect(handMeasuresUnavailableReason({ ...offered, unit: "u" })).toBe(
+      "Unité « u » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²).");
+    expect(handMeasuresUnavailableReason({ ...offered, unit: null })).toBe(
+      "Le tracé s’applique aux postes mesurés en longueur (m, cm, mm) ou en surface (m²).");
   });
 });

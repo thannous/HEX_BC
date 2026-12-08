@@ -18,8 +18,9 @@ vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: str
 
 import { CountMarksContext, type CountMarksContextValue } from "@/components/takeoff/count-marks/countMarksContext";
 import { HandMeasuresContext, type HandMeasuresContextValue } from "@/components/takeoff/hand-measures/handMeasuresContext";
+import type { HandMeasuresUnavailable } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import type { ItemDetailPlan } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
-import { ItemDetailKeys, ItemDetailPlanRail } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
+import { ItemDetailKeys, ItemDetailPlanRail, ItemDetailPlanToolbar } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
 import { Workspace } from "@/components/workspace";
 import type { ItemDetailKeyAction } from "@/lib/takeoff/item-detail-keys";
 
@@ -208,5 +209,135 @@ describe("The list's keys read on the page (ItemDetailKeys)", () => {
     expect(layer).toHaveFocus();
     for (const key of KEYS) fireEvent.keyDown(layer, { key });
     expect(onAction).not.toHaveBeenCalled();
+  });
+});
+
+describe("Unavailable plan tools keep their icons dimmed with reasons", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const unavailable: HandMeasuresUnavailable = {
+    measure: "length",
+    reason: "Ce métré a été envoyé en devis : le tracé sur le plan est verrouillé.",
+  };
+
+  it("renders dimmed tools in ItemDetailPlanRail and reports the reason on click, Enter, and Space", () => {
+    const onDisabledTool = vi.fn();
+    const toggle = vi.fn();
+    const plan = {
+      rendering: false,
+      zoomIn: vi.fn(),
+      zoomOut: vi.fn(),
+      zoomReset: vi.fn(),
+      fit: vi.fn(),
+      symbolTool: { available: false, engaged: false, toggle },
+    } as unknown as ItemDetailPlan;
+
+    render(
+      <Workspace canvasLabel="Plan du poste" canvas={<div />}
+        startRail={(
+          <ItemDetailPlanRail
+            plan={plan}
+            surfaceHref={null}
+            shown
+            posteHighlight={false}
+            handUnavailable={unavailable}
+            countMarksUnavailableReason="Les repères comptés s’appliquent aux postes mesurés en pièces ou unités."
+            symbolUnavailableReason="La recherche de symboles identiques nécessite une lecture attestée du plan."
+            posteHighlightReason="La surbrillance du poste s’applique aux postes comptés en pièces ou unités."
+            onDisabledTool={onDisabledTool}
+          />
+        )}
+      />,
+    );
+
+    const tools = within(screen.getByRole("toolbar", { name: "Outils du plan" }));
+    const trace = tools.getByRole("button", { name: `Tracer une longueur · ${unavailable.reason}` });
+    const follow = tools.getByRole("button", { name: `Suivre un trait du plan · ${unavailable.reason}` });
+    const symbols = tools.getByRole("button", {
+      name: "Symboles identiques · La recherche de symboles identiques nécessite une lecture attestée du plan.",
+    });
+    const highlight = tools.getByRole("button", {
+      name: "Surbrillance du poste · La surbrillance du poste s’applique aux postes comptés en pièces ou unités.",
+    });
+    const markAdd = tools.getByRole("button", {
+      name: "Ajouter un repère · Les repères comptés s’appliquent aux postes mesurés en pièces ou unités.",
+    });
+
+    for (const btn of [trace, follow, symbols, highlight, markAdd]) {
+      expect(btn).toHaveAttribute("aria-disabled", "true");
+      expect(btn).not.toHaveAttribute("aria-keyshortcuts");
+    }
+
+    fireEvent.click(trace);
+    expect(onDisabledTool).toHaveBeenNthCalledWith(1, unavailable.reason);
+
+    fireEvent.keyDown(symbols, { key: "Enter" });
+    expect(onDisabledTool).toHaveBeenNthCalledWith(
+      2,
+      "La recherche de symboles identiques nécessite une lecture attestée du plan.",
+    );
+    expect(toggle).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(markAdd, { key: " " });
+    expect(onDisabledTool).toHaveBeenNthCalledWith(
+      3,
+      "Les repères comptés s’appliquent aux postes mesurés en pièces ou unités.",
+    );
+  });
+
+  it("renders dimmed tools in narrow bottom ItemDetailPlanToolbar and notifies on touch/tap", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({
+      width: 820,
+      height: 600,
+      top: 0,
+      left: 0,
+      right: 820,
+      bottom: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    }));
+    const onDisabledTool = vi.fn();
+    const plan = {
+      rendering: false,
+      zoomIn: vi.fn(),
+      zoomOut: vi.fn(),
+      zoomReset: vi.fn(),
+      fit: vi.fn(),
+      attach: { barSlot: { current: null } },
+      symbolTool: { available: false, engaged: false, toggle: vi.fn() },
+    } as unknown as ItemDetailPlan;
+
+    render(
+      <Workspace canvasLabel="Plan du poste" canvas={<div />}
+        bottom={(
+          <ItemDetailPlanToolbar
+            plan={plan}
+            surfaceHref={null}
+            posteHighlight={false}
+            handUnavailable={{ measure: null, reason: "Unité « u » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²)." }}
+            countMarksUnavailableReason="Ce métré a été envoyé en devis : les repères de cet envoi sont en lecture seule."
+            symbolUnavailableReason="La recherche de symboles identiques n’est pas disponible sur cette page."
+            posteHighlightReason="Aucun repère de comptage n’est associé à ce poste sur ce plan."
+            onDisabledTool={onDisabledTool}
+          />
+        )}
+      />,
+    );
+
+    const toolbar = within(screen.getByRole("toolbar", { name: "Outils du plan" }));
+    const trace = toolbar.getByRole("button", {
+      name: "Tracer sur le plan · Unité « u » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²).",
+    });
+    expect(trace).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(trace);
+    expect(onDisabledTool).toHaveBeenCalledWith(
+      "Unité « u » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²).",
+    );
+    expect(toolbar.getByRole("button", {
+      name: "Ajouter un repère · Ce métré a été envoyé en devis : les repères de cet envoi sont en lecture seule.",
+    })).toHaveAttribute("aria-disabled", "true");
   });
 });

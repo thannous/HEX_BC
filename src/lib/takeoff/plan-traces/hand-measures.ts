@@ -595,3 +595,34 @@ export function handMeasuresOffered(input: { earlierReading: boolean; sentRevisi
   return !input.earlierReading && !input.sentRevision && !input.blocked && !input.hidden
     && isHandMeasureUnit(input.unit) && !input.documentUnavailable && Boolean(input.contentSha256 && input.planFileId);
 }
+
+/**
+ * Why the detail of a poste cannot offer hand measures on the plan right now, in priority order; returns `null` when
+ * `handMeasuresOffered(input)` is true.
+ */
+export function handMeasuresUnavailableReason(input: { earlierReading: boolean; sentRevision: boolean; blocked: boolean;
+  hidden: boolean; unit: string | null | undefined; documentUnavailable: boolean; contentSha256: string | null | undefined;
+  planFileId: string | null | undefined }): string | null {
+  if (input.sentRevision) {
+    return "Ce métré a été envoyé en devis : le tracé sur le plan est verrouillé.";
+  }
+  if (input.earlierReading) {
+    return "Une lecture plus récente remplace celle-ci : le tracé est désactivé sur une lecture antérieure.";
+  }
+  if (input.hidden) {
+    return "Ce poste est masqué : affichez-le pour tracer sur le plan.";
+  }
+  if (input.blocked) {
+    return "Ce poste est retiré : le tracé est désactivé.";
+  }
+  if (input.documentUnavailable || !input.contentSha256 || !input.planFileId) {
+    return "Le plan source de ce poste n’est pas disponible pour le tracé.";
+  }
+  if (!isHandMeasureUnit(input.unit)) {
+    const unit = input.unit?.trim();
+    return unit
+      ? `Unité « ${unit} » : le tracé s’applique aux postes en longueur (m, cm, mm) ou en surface (m²).`
+      : "Le tracé s’applique aux postes mesurés en longueur (m, cm, mm) ou en surface (m²).";
+  }
+  return null;
+}

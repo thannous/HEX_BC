@@ -6,6 +6,7 @@ import useSWR from "swr";
 import useSWRImmutable from "swr/immutable";
 import { fetchMeasureReview } from "@/lib/takeoff/item-table-client";
 import { EntryScopeActions } from "@/components/takeoff/item-table/EntryScopeActions";
+import { AddManualPosteButton, type AddedManualPoste } from "@/components/takeoff/AddManualPosteDialog";
 import { MeasureRetention } from "./MeasureRetention";
 import { canEnterUnmeasuredBimSurvey, type ItemQuantityChoice } from "@/lib/takeoff/item-table";
 
@@ -31,10 +32,11 @@ import type { ItemCountScope } from "@/components/takeoff/item-table/ItemQuantit
 import { HandMeasuresLayer } from "@/components/takeoff/hand-measures/HandMeasuresLayer";
 import { HandMeasuresPanel } from "@/components/takeoff/hand-measures/HandMeasuresPanel";
 import { HandMeasuresScope, type HandMeasurePrefill, type HandMeasuresRetain, type HandMeasuresTarget } from "@/components/takeoff/hand-measures/HandMeasuresScope";
+import type { HandMeasuresUnavailable } from "@/components/takeoff/hand-measures/HandMeasuresTools";
 import { PlanLayersOverlay } from "@/components/takeoff/plan-layers/PlanLayersOverlay";
 import { PlanLayersPanel } from "@/components/takeoff/plan-layers/PlanLayersPanel";
 import { PlanLayersScope, type PlanLayersSheetTarget } from "@/components/takeoff/plan-layers/PlanLayersScope";
-import { handMeasureRetain, handMeasuresOffered } from "@/lib/takeoff/plan-traces/hand-measures";
+import { handMeasureOf, handMeasureRetain, handMeasuresOffered, handMeasuresUnavailableReason } from "@/lib/takeoff/plan-traces/hand-measures";
 import { isTakeoffCountUnit, toUnitToken } from "@/lib/takeoff/units";
 import { MeasureItemOnPlan } from "./MeasureItemOnPlan";
 import { ItemDetailEvidencePane, itemDetailTag } from "@/components/takeoff/item-detail/ItemDetailEvidencePane";
@@ -199,6 +201,8 @@ type Props = {
   openAddress?: ItemDetailOpenAddress;
   /** What the page says of an address it is opening (the analysis loading, or why it could not). */
   openingNotice?: string | null;
+  /** Called after the user adds a manual poste from the detail workspace strip so the caller can refresh its list. */
+  onPosteAdded?: (added: AddedManualPoste) => void;
 };
 
 type Load = { state: "loading" } | { state: "ready" } | { state: "missing" } | { state: "error" };
@@ -285,7 +289,7 @@ function analysisQueue(analysis: AnalysisReview | undefined) {
 
 function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onBack, backLabel, trail, onReviewItemShown, onGesture, onMeasureChanged, onAddressChange, onRefused = neverRefused,
   refresh = null, onShown, confirming = false, analysis, hrefForAddress = (next) => itemDetailHref(projectId, next, tableQuery), reviewAction, reviewFindings, reviewFindingsCount, openNonFound = false, decisionNotice = null,
-  onScopeApplied, otherPlans, openAddress, openingNotice = null }: Props) {
+  onScopeApplied, otherPlans, openAddress, openingNotice = null, onPosteAdded }: Props) {
   const version = refresh?.version ?? 0;
   // The list of the perimeter's reader: another reader (another perimeter, analysis or member) starts its list afresh,
   // in place (see the reset below), so that the plan, the panels and the windows stay. An analysis's opening holds its
@@ -1064,6 +1068,44 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     ? marksAnswer : null;
   const highlightLocate = useMemo(() => answer && line ? { projectId, locatable: locatableObservations(answer, line.expectedUnit).length > 0 }
     : undefined, [answer, line, projectId]);
+  const handReason = showItem && line && !handOn ? handMeasuresUnavailableReason({
+    earlierReading: olderReading,
+    sentRevision: address.marksRevision !== undefined,
+    blocked,
+    hidden: hideItem,
+    unit: handUnit,
+    documentUnavailable: view?.document.kind === "unavailable",
+    contentSha256: handPlan?.contentSha256,
+    planFileId: handPlan?.planFileId,
+  }) : null;
+  const handUnavailable: HandMeasuresUnavailable | null = handReason
+    ? { measure: handMeasureOf(handUnit), reason: handReason }
+    : null;
+  const countUnitItem = Boolean(line && (isTakeoffCountUnit(line.expectedUnit) || isTakeoffCountUnit(marksMeasure?.unit)));
+  const countMarksUnavailableReason = !showItem || !line ? null
+    : address.marksRevision !== undefined
+      ? "Ce métré a été envoyé en devis : les repères de cet envoi sont en lecture seule."
+      : earlierAnswer !== null
+        ? "Une lecture plus récente remplace celle-ci : les repères sont en lecture seule."
+        : sentJob && !revisionEditable
+          ? "Ce plan a été envoyé en devis : les repères sont verrouillés."
+          : !marksAnswer
+            ? (countUnitItem
+              ? "Aucune analyse avec repères n’est disponible pour ce poste sur ce plan."
+              : "Les repères comptés s’appliquent aux postes mesurés en pièces ou unités.")
+            : null;
+  const symbolUnavailableReason = !showItem || !line || plan.symbolTool.available ? null
+    : resolution.state === "loading" || !plan.view
+      ? "Chargement du plan en cours…"
+      : view?.document.kind === "unavailable"
+        ? "Le plan source n’est pas disponible pour la recherche de symboles."
+        : view?.document.kind !== "attested"
+          ? "La recherche de symboles identiques nécessite une lecture attestée du plan."
+          : "La recherche de symboles identiques n’est pas disponible sur cette page.";
+  const posteHighlightReason = !showItem || !line || highlightAnswer ? null
+    : countUnitItem
+      ? "Aucun repère de comptage n’est associé à ce poste sur ce plan."
+      : "La surbrillance du poste s’applique aux postes comptés en pièces ou unités.";
   const reviewItemShown = showItem && analysis && choice.kind === "reading" && choice.jobId === analysis.jobId
     && (choice.current || historical) ? line?.itemId : null;
   useEffect(() => {
@@ -1331,6 +1373,38 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               </> : null}
               topEnd={<ItemDetailStrip title="Détail du poste" onBack={back} backLabel={backLabel}
                 position={position && !hideItem ? position : null} action={analysis ? reviewAction : null} perimeter={perimeterChoice}
+                extraAction={canReview && !hideItem ? (
+                  <AddManualPosteButton
+                    projectId={projectId}
+                    compact
+                    size="xs"
+                    onAdded={(added) => {
+                      if (onPosteAdded) {
+                        onPosteAdded(added);
+                      } else {
+                        setNotice(added.openFailed
+                          ? `Poste « ${added.label} » ajouté au métré ; impossible de l’ouvrir automatiquement.`
+                          : `Poste « ${added.label} » ajouté au métré.`);
+                      }
+                    }}
+                    onOpenPoste={(newItemId) => {
+                      if (openAddress && (analysis || tableScope.kind === "plan")) {
+                        pushAddress({
+                          itemId: newItemId,
+                          planKey: view?.plan.key ?? null,
+                          jobId: null,
+                          page: view?.plan.key ? opening.page : null,
+                          source: null,
+                          answerId: null,
+                          observationId: null,
+                          versionId: address.versionId,
+                        }, { kind: "affaire" });
+                      } else {
+                        openItem(newItemId);
+                      }
+                    }}
+                  />
+                ) : undefined}
                 steps={blocked ? null : { previous: Boolean(position && position.index > 0),
                   next: Boolean(position && position.index + 1 < (analysis ? navigationTotal : position.total)),
                   onStep: (step) => void move(step) }}
@@ -1339,11 +1413,17 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               start={narrow ? <>{postesPanel}{findingsPanel}{marksPanel}{handPanel}{calquesPanel}{cadrePanel}</> : null}
               end={laid(narrow ? [postePanel, apportPanel]
                 : [postesPanel, postePanel, findingsPanel, handPanel, marksPanel, calquesPanel, cadrePanel, apportPanel])}
-              startRail={<ItemDetailPlanRail plan={plan} surfaceHref={surfaceHref} roomHref={roomHref} shown={showItem} posteHighlight={Boolean(highlightAnswer)} />}
+              startRail={<ItemDetailPlanRail plan={plan} surfaceHref={surfaceHref} roomHref={roomHref} shown={showItem}
+                posteHighlight={Boolean(highlightAnswer)} handUnavailable={handUnavailable}
+                countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={symbolUnavailableReason}
+                posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} />}
               endRail={mainWindows.length || contextWindows.length || showItem
                 ? <ItemDetailWindowsRail main={mainWindows} tools={showItem} calques={calquesPanel ? toggles("calques") : null} context={contextWindows} /> : null}
               onNarrowChange={setNarrow} keepPanels
-              bottom={showItem ? <ItemDetailPlanToolbar key={itemId} plan={plan} surfaceHref={surfaceHref} posteHighlight={Boolean(highlightAnswer)} /> : null} />
+              bottom={showItem ? <ItemDetailPlanToolbar key={itemId} plan={plan} surfaceHref={surfaceHref}
+                posteHighlight={Boolean(highlightAnswer)} handUnavailable={handUnavailable}
+                countMarksUnavailableReason={countMarksUnavailableReason} symbolUnavailableReason={symbolUnavailableReason}
+                posteHighlightReason={posteHighlightReason} onDisabledTool={setNotice} /> : null} />
           </CountSymbolReviewReader>
             </PlanLayersScope>
           </HandMeasuresScope>
