@@ -23,6 +23,7 @@ import { isTakeoffPlanDispatchActive } from "@/lib/takeoff/local-dispatcher";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { fetchPlanSetsForProject } from "@/lib/takeoff/plans";
 import { withoutTakeoffLinkNotice } from "@/lib/takeoff/review-link";
+import { PLAN_REVIEW_RETURN_JOB, TAKEOFF_ACTIVITY_FILTER_KEYS } from "@/lib/takeoff/plan-review-navigation";
 import { notFoundOrRethrow } from "../_lib/not-found";
 
 type Props = {
@@ -92,7 +93,9 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   const pathname = embedded ? affairePath : undefined;
   const takeoffOptionsHref = affaireTakeoffZoneHref(projectId, { openOptions: true });
   const overviewAddress = withoutTakeoffLinkNotice(search);
-  for (const key of ["metreDetails", "request", "job", "offset"]) overviewAddress.delete(key);
+  for (const key of ["metreDetails", "request", "job", "offset", "ends", "tab", PLAN_REVIEW_RETURN_JOB, ...TAKEOFF_ACTIVITY_FILTER_KEYS]) {
+    overviewAddress.delete(key);
+  }
   const detailsAddress = new URLSearchParams(search);
   detailsAddress.set("metreDetails", "1");
   const canOpenOptions = embedded ? canPrepareTakeoff : viewerRole !== "director";
@@ -120,7 +123,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       <Link href={`/dashboard/affaires/${projectId}/takeoff?revue=affaire`} className={buttonVariants({ variant: "outline", size: "sm" })}>Revue de l’affaire</Link>
       {embedded && <Link href={`${affairePath}?${details ? overviewAddress : detailsAddress}`}
         className={buttonVariants({ variant: "link", size: "sm" })}>
-        {details ? "Retour aux métrés" : "Détails du métré"}
+        {details ? "Retour aux métrés" : "Suivi par plan"}
       </Link>}
       {listLink}
       {parameters}
@@ -143,7 +146,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
       header={
         <>
           {embedded ? (
-            <JourneySectionHeader title={details ? "Détails du métré" : "Métrés"}
+            <JourneySectionHeader title={details ? "Suivi par plan" : "Métrés"}
               context={details ? null : description} actions={actions} />
           ) : (
             <JourneyPageHeader

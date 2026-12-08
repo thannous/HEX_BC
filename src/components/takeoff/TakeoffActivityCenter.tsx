@@ -35,6 +35,7 @@ import {
   formatCount,
   resolveErrorTitle,
 } from "@/components/takeoff/takeoff-job-list-shared";
+import { TAKEOFF_ACTIVITY_FILTER_KEYS } from "@/lib/takeoff/plan-review-navigation";
 
 import TakeoffJobsTable from "./TakeoffJobsTable";
 import { FOCUS_TARGET } from "./TakeoffAnalysisOverview";
@@ -103,7 +104,6 @@ type TabKey = (typeof TABS)[number]["key"];
 /** An analysis read to its end, with nothing left to follow in the tracking list. */
 const SETTLED_JOB = new Set<string>(["completed", "applied"]);
 
-const FILTER_KEYS = ["version", "lot", "planSet", "status", "level", "period"] as const;
 const JOB_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type AnalysisCompletion = TakeoffActivityCenterResponse["analysisCompletions"][number];
@@ -236,7 +236,7 @@ function TakeoffActivityCenterView({
   const [relaunchJobId, setRelaunchJobId] = useState<string | null>(null);
   // Filters stay folded unless the page opens with some already applied.
   const [filtersExpanded, setFiltersExpanded] = useState(() =>
-    FILTER_KEYS.some((key) => (searchParams.get(key) ?? "all") !== "all"),
+    TAKEOFF_ACTIVITY_FILTER_KEYS.some((key) => (searchParams.get(key) ?? "all") !== "all"),
   );
   const rawOffset = Number(searchParams.get("offset") ?? "0");
   const pageOffset =

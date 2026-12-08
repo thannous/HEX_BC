@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { PLAN_REVIEW_RESUME_ITEM, planReviewHref, readPlanReviewContext, readPlanReviewProgress, rememberPlanReviewProgress } from "@/lib/takeoff/plan-review-navigation";
 import { takeoffDpgfExceptionsHref, takeoffReviewHref } from "@/lib/takeoff/review-href";
 
 // The links to a takeoff's review were written by hand in each screen; the journeys compare them as strings, so the
@@ -45,5 +46,42 @@ describe("takeoffDpgfExceptionsHref", () => {
     expect(takeoffDpgfExceptionsHref(ids)).toBe(`${REVIEW}?versionId=${VERSION_ID}&view=dpgf&dpgfView=exceptions_only`);
     expect(takeoffDpgfExceptionsHref({ ...ids, reviewMode: "validation" }))
       .toBe(`${REVIEW}?versionId=${VERSION_ID}&reviewMode=validation&view=dpgf&dpgfView=exceptions_only`);
+  });
+});
+
+describe("contextual plan review", () => {
+  const selectionKey = `request:${VERSION_ID}`;
+
+  it("returns to the same affaire and preserves the embedded follow-up filters", () => {
+    const url = new URL(planReviewHref({ ...ids, selectionKey, itemId: LINE_ID,
+      returnQuery: "view=takeoff&metreDetails=1&status=action_required&tab=jobs&offset=20&next=https%3A%2F%2Fexample.org&launch=1" }), "http://localhost");
+    expect(url.pathname).toBe(REVIEW);
+    expect(url.searchParams.get("versionId")).toBe(VERSION_ID);
+    expect(url.searchParams.has("poste")).toBe(false);
+    expect(readPlanReviewContext(PROJECT_ID, JOB_ID, url.searchParams)).toEqual({ selectionKey, resumedItemId: LINE_ID,
+      returnHref: `/dashboard/affaires/${PROJECT_ID}?view=takeoff&metreDetails=1&tab=jobs&status=action_required&offset=20`
+        + `&lectureAnalyse=request%3A${VERSION_ID}&planSuivi=${JOB_ID}#metre` });
+  });
+
+  it("drops ambiguous resume hints and does not accept a mismatched standalone reading", () => {
+    const url = new URL(planReviewHref({ ...ids, selectionKey: `job:${JOB_ID}`, itemId: LINE_ID, returnQuery: "tab=jobs" }), "http://localhost");
+    url.searchParams.append(PLAN_REVIEW_RESUME_ITEM, LINE_ID);
+    expect(readPlanReviewContext(PROJECT_ID, JOB_ID, url.searchParams)).toMatchObject({ resumedItemId: null,
+      returnHref: `/dashboard/affaires/${PROJECT_ID}/takeoff?tab=jobs&lectureAnalyse=job%3A${JOB_ID}&planSuivi=${JOB_ID}` });
+    expect(readPlanReviewContext(PROJECT_ID, LINE_ID, url.searchParams)).toBeNull();
+  });
+
+  it("scopes the remembered item and keeps a document fallback when browser storage fails", () => {
+    vi.stubGlobal("window", { get localStorage() { throw new Error("Unavailable storage"); } });
+    try {
+      const progress = { jobId: JOB_ID, itemId: LINE_ID };
+      rememberPlanReviewProgress("tenant:member", PROJECT_ID, selectionKey, progress);
+      expect(readPlanReviewProgress("tenant:member", PROJECT_ID, selectionKey)).toEqual(progress);
+      expect(readPlanReviewProgress("tenant:reader", PROJECT_ID, selectionKey)).toBeNull();
+      expect(readPlanReviewProgress("tenant:member", VERSION_ID, selectionKey)).toBeNull();
+      expect(readPlanReviewProgress("tenant:member", PROJECT_ID, `job:${JOB_ID}`)).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

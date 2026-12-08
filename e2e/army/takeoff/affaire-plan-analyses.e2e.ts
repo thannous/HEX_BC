@@ -12,7 +12,7 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { armyTest, recordEvidence } from "../critical/fixtures";
 import { querySql } from "../local/calculation-gate-support";
 import { signUpDedicatedOwner } from "../local/dedicated-owner";
-import { seedPublishedItemTable, type SeededAnswer } from "./item-table-support";
+import { acceptElsewhere, seedPublishedItemTable, type SeededAnswer } from "./item-table-support";
 import { map, pipeFixture, PIPE_SHEET } from "./pipe-trace-fixture";
 import { fictionalSendPlanPdf, seedItemSendAffaire } from "./poste-send-support";
 import { ownedWorkerHostId, ownedWorkerSelection, signUpWorkerOwner } from "./worker-support";
@@ -388,7 +388,7 @@ commit;`);
   boundary: "Owned stack; the request and its analyses written as fixtures (format 2 and format 1) with triggers off; no AI call, no e-mail, no worker." });
 });
 
-armyTest("TKPA02 la barre du métré avance avec les postes mesurés", {
+armyTest("TKPA02 l’onglet Métrés distingue le suivi opérateur des résultats de la lecture IA", {
   session: "army", trace: "off", tags: ["critical", "local"], timeout: 120_000,
 }, async ({ app, screen, browser, army }) => {
   const owner = await signUpWorkerOwner({ app, screen, browser, army }, "APROG");
@@ -403,20 +403,40 @@ armyTest("TKPA02 la barre du métré avance avec les postes mesurés", {
   const partial = await seed("Métré avec un poste mesuré", ["measured", "uncertain", "uncertain", "not_found"]);
   const reading = screen.getByRole("region", /^Lecture du /);
   const progress = reading.getByRole("progressbar", "Postes mesurés", { exact: true });
+  const openReadingResults = () => reading.getByText("Résultats de la lecture IA", { exact: true }).click();
+  const counter = (label: string) => browser.locator(`main dt:text-is("${label}") + dd`);
 
-  await app.open(`/dashboard/affaires/${empty.projectId}/takeoff`);
+  await app.open(`/dashboard/affaires/${empty.projectId}?view=takeoff`);
+  await expect(counter("Plans lus")).toHaveText("1 / 1");
+  await expect(counter("Postes à décider")).toHaveText("12");
+  await expect(counter("Plans envoyés au devis")).toHaveText("0");
+  await expect(reading.getByRole("link", "Commencer la revue", { exact: true })).toBeVisible();
+  await expect(reading.getByRole("link", "Reprendre la revue", { exact: true })).toHaveCount(0);
+  await expect(progress).toHaveCount(0);
+  await openReadingResults();
   await expect(reading.getByRole("status").filter({ hasText: "0 mesuré · 12 à vérifier · 11 non mesurés" })).toBeVisible();
   await expect(progress).toHaveAttribute("value", "0");
   await expect(progress).toHaveAttribute("max", "23");
   await expect(reading.getByText(/^0\s+\/\s+23$/)).toBeVisible();
   const emptyScreenshot = await app.screenshot("takeoff-measured-zero");
 
-  await app.open(`/dashboard/affaires/${partial.projectId}/takeoff`);
+  await app.open(`/dashboard/affaires/${partial.projectId}?view=takeoff`);
+  // The measured IA answer still awaits the member, alongside the two uncertain answers.
+  await expect(counter("Postes à décider")).toHaveText("3");
+  await expect(progress).toHaveCount(0);
+  await openReadingResults();
   await expect(reading.getByRole("status").filter({ hasText: "1 mesuré · 2 à vérifier · 1 non mesuré" })).toBeVisible();
   await expect(progress).toHaveAttribute("value", "1");
   await expect(progress).toHaveAttribute("max", "4");
   await expect(reading.getByText(/^1\s+\/\s+4$/)).toBeVisible();
   const partialScreenshot = await app.screenshot("takeoff-measured-partial");
+
+  await acceptElsewhere(owner, partial.projectId, partial.itemIds[0]);
+  await browser.reload();
+  await expect(counter("Postes à décider")).toHaveText("2");
+  await openReadingResults();
+  await expect(progress).toHaveAttribute("value", "1");
+  await expect(progress).toHaveAttribute("max", "4");
 
   await recordEvidence(army, "TKPA02-part-mesuree", { screenshots: [emptyScreenshot, partialScreenshot] });
 });
@@ -448,6 +468,11 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await app.open(`/dashboard/affaires/${seeded.projectId}`);
   await screen.getByRole("navigation", "Navigation de l'affaire", { exact: true }).getByRole("link", "Métrés", { exact: true }).click();
 
+  await expect(summary.getByRole("columnheader", "Plan", { exact: true })).toBeVisible();
+  await expect(summary.getByRole("columnheader", "Quantité", { exact: true })).toHaveCount(0);
+  await expect(summary.getByRole("row").filter({ hasText: pipe })).toContainText(PIPE_SHEET.name);
+  await expect(summary.getByRole("row").filter({ hasText: pageOnly })).toContainText(pdfName);
+
   await link(pipe).click();
   await expect(screen.getByLabel(`${PIPE_SHEET.name} · page 2`, { exact: true })).toBeVisible();
   await expect(focus).toHaveAttribute("data-workshop-geometry", vectors[0]!.vectorId);
@@ -475,5 +500,42 @@ armyTest("TKPA03 ouvre les preuves d’une lecture sur liste depuis les postes �
   await browser.back();
   await expect(link(unlocated)).toBeFocused();
   await expect(browser).toHaveURL(/[?&]view=takeoff(?:&|$)/);
-  await recordEvidence(army, "TKPA03-preuves-liste", { screenshots: [screenshotLocated, screenshotPageOnly, screenshotMissing] });
+
+  await screen.getByRole("button", "Choisir un plan", { exact: true }).click();
+  const chooser = screen.getByRole("dialog", "Revue des quantités", { exact: true });
+  await expect(chooser).toContainText(PIPE_SHEET.name);
+  await expect(chooser).toContainText(pdfName);
+  await chooser.getByRole("button", "Fermer", { exact: true }).click();
+
+  await screen.getByRole("link", "Suivi par plan", { exact: true }).click();
+  await expect(browser).toHaveURL(/[?&]metreDetails=1(?:&|#|$)/);
+  const analysisTracking = screen.getByRole("region", "Suivi des analyses", { exact: true });
+  const filters = analysisTracking.getByRole("button", /^Filtres\b.*, suivi des analyses$/);
+  if (await filters.getAttribute("aria-expanded") === "false") await filters.click();
+  await analysisTracking.getByRole("combobox", "Statut", { exact: true }).selectOption({ label: "Échec à corriger" });
+  await expect(browser).toHaveURL(/[?&]status=action_required(?:&|#|$)/);
+  await expect(analysisTracking.getByText("Aucune analyse ne correspond à ces filtres.", { exact: true })).toBeVisible();
+  const planTracking = screen.getByRole("region", "Analyse des plans", { exact: true });
+  const plan = seeded.plans[0];
+  const reviewPlan = planTracking.getByRole("link", `Revoir ${plan.name}`, { exact: true });
+  await reviewPlan.click();
+  const postes = screen.getByRole("listbox", "Postes", { exact: true });
+  await postes.getByRole("option", /^Tronçon illisible/).click();
+  const currentPoste = () => browser.evaluate(() => new URLSearchParams(location.search).get("poste"));
+  await expect.poll(currentPoste).toBe(seeded.items[unlocated]);
+  await screen.getByRole("button", "Retour au suivi", { exact: true }).click();
+  await expect(browser).toHaveURL(/[?&]metreDetails=1(?:&|#|$)/);
+  await expect(browser).toHaveURL(/[?&]status=action_required(?:&|#|$)/);
+  await expect(reviewPlan).toBeFocused();
+
+  await screen.getByRole("link", "Retour aux métrés", { exact: true }).click();
+  await expect(browser).toHaveURL(/[?&]lectureAnalyse=request%3A/);
+  await expect(browser).not.toHaveURL(/[?&](?:metreDetails|status|planSuivi)=/);
+  await browser.reload();
+  await screen.getByRole("link", "Reprendre la revue", { exact: true }).click();
+  await expect.poll(async () => new URL(await browser.url()).pathname).toBe(`/dashboard/affaires/${seeded.projectId}/takeoff/${plan.jobId}/review`);
+  await expect(screen.getByRole("complementary", "Preuve et décisions du poste", { exact: true })
+    .getByRole("heading", unlocated, { exact: true })).toBeVisible();
+  const screenshotResumed = await app.screenshot("takeoff-resume-saved-poste");
+  await recordEvidence(army, "TKPA03-preuves-liste", { screenshots: [screenshotLocated, screenshotPageOnly, screenshotMissing, screenshotResumed] });
 });

@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { TakeoffItemDetailScreen } from "@/components/takeoff/item-detail/TakeoffItemDetailScreen";
 import { openAnalysisReview } from "@/lib/takeoff/analysis-review-server";
 import { TAKEOFF_ITEM_DETAIL_PARAMS } from "@/lib/takeoff/review-href";
+import { readPlanReviewContext } from "@/lib/takeoff/plan-review-navigation";
 import { takeoffJobIdSchema } from "@/lib/takeoff/schemas";
 import { getUserContext } from "@/lib/auth/server";
 import { getAuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
@@ -49,10 +50,19 @@ export default async function AffaireTakeoffReviewPage({ params, searchParams }:
   if (facts.readsList && facts.planKey && !specialised) {
     const requested = search.getAll(TAKEOFF_ITEM_DETAIL_PARAMS.itemId);
     if (requested.length > 1 || (requested.length === 1 && !takeoffJobIdSchema.safeParse(requested[0]).success)) notFound();
-    const picked = requested[0]?.toLowerCase() ?? null;
-    const analysis = await openAnalysisReview(link.projectId, link.jobId, facts.planKey, scope.versionId, picked);
-    if (picked && !analysis.initial.page.focusFound) notFound();
-    return <TakeoffItemDetailScreen key={`${viewerKey}:${link.jobId}`} projectId={link.projectId} viewerKey={viewerKey} analysis={analysis} />;
+    const navigation = readPlanReviewContext(link.projectId, link.jobId, search);
+    const explicit = requested[0]?.toLowerCase() ?? null;
+    const restored = explicit ? null : navigation?.resumedItemId ?? null;
+    let analysis = await openAnalysisReview(link.projectId, link.jobId, facts.planKey, scope.versionId, explicit ?? restored);
+    if (explicit && !analysis.initial.page.focusFound) notFound();
+    const ownNavigation = navigation && (navigation.selectionKey === `request:${analysis.requestId}`
+      || navigation.selectionKey === `job:${analysis.jobId}`) ? navigation : null;
+    if (restored && (!ownNavigation || !analysis.initial.page.focusFound) && analysis.initial.page.offset !== 0) {
+      analysis = await openAnalysisReview(link.projectId, link.jobId, facts.planKey, scope.versionId, null);
+    }
+    return <TakeoffItemDetailScreen key={`${viewerKey}:${link.jobId}`} projectId={link.projectId} viewerKey={viewerKey}
+      analysis={analysis} reviewNavigation={ownNavigation && { selectionKey: ownNavigation.selectionKey, returnHref: ownNavigation.returnHref,
+        resumeItemId: analysis.initial.page.focusFound ? restored : null }} />;
   }
 
   // What the review would render is decided with the version it opens in (the link's, else the job's own).

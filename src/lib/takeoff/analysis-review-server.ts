@@ -147,6 +147,6 @@ export async function openAnalysisReview(
     : source?.kind === "dpgf" ? filename ? `DPGF · ${filename}` : "DPGF du dossier" : null;
   const prep = asRecord(asRecord(job.preparation_snapshot)?.preparation);
   const basis = toNonEmptyString(asRecord(prep?.conventions)?.measurement_basis);
-  return { jobId: job.id, planKey, planName: job.source_file_name, at: job.completed_at ?? job.created_at, versionId,
+  return { jobId: job.id, requestId: job.launch_request_id ?? undefined, planKey, planName: job.source_file_name, at: job.completed_at ?? job.created_at, versionId,
     method: basis ? bases[basis] ?? null : null, listSource, listRevision: list.data?.revision ?? null, initial };
 }

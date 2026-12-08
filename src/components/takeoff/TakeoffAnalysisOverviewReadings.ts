@@ -28,7 +28,8 @@ export type TakeoffReading = {
   plans: NonNullable<StandaloneJob["plans"]>;
   coverage: string | null;
   progress: { read: number; total: number } | null;
-  reviews: { id: string; versionId: string | null; label: string }[];
+  planReview?: boolean;
+  reviews: { id: string; versionId: string | null; label: string; sent?: boolean }[];
 };
 
 /** The request's own state, for a request that has no unit to show (not admitted) or once it is closed. */
@@ -68,9 +69,10 @@ function fromRequest(request: TakeoffRequestActivity): TakeoffReading {
     coverage: describeTakeoffRequestActivityCoverage(request),
     progress: request.units?.format === "per_plan" && request.units.coverage.expected > 0
       ? { read: request.units.coverage.succeeded, total: request.units.coverage.expected } : null,
+    planReview: request.order === "item_list" && request.units?.format === "per_plan",
     reviews: units.flatMap((unit) => {
       const job = reviewing.get(unit.jobId);
-      return unit.reviewable && job ? [{ id: job.jobId, versionId: job.estimateVersionId, label: unit.name }] : [];
+      return unit.reviewable && job ? [{ id: job.jobId, versionId: job.estimateVersionId, label: unit.name, sent: job.applied }] : [];
     }),
   };
 }
@@ -83,7 +85,7 @@ function fromJob(job: StandaloneJob): TakeoffReading {
     tone: done ? "success" : failed ? "danger" : "neutral",
     settingsRevision: [job.technicalStatusRaw, job.model].join("|"),
     sourceName: job.sourceFileName, order: null, readsList: false, plans: job.plans ?? [], coverage: null, progress: null,
-    reviews: done ? [{ id: job.jobId, versionId: job.estimateVersionId, label: "Analyse" }] : [],
+    reviews: done ? [{ id: job.jobId, versionId: job.estimateVersionId, label: "Analyse", sent: job.technicalStatusRaw === "applied" }] : [],
   };
 }
 
