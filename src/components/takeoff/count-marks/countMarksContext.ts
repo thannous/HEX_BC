@@ -49,6 +49,8 @@ export type CountMarksPlanFrame = {
   size: CountMarkPageSize;
   geometry: { viewBox: readonly [number, number, number, number]; rotation: PdfPageRotation; userUnit: number } | null;
   centre: (point: CountMarkPoint) => void;
+  /** Brings a box of the page into view at the shared rule's scale (plan-bring.ts); absent where the plan cannot zoom. */
+  bring?: ItemDetailPageFrame["bring"];
   /** The part of the page the frame shows, normalised: where a mark placed by the keyboard starts; null when none is. */
   visible: CountRegion | null;
   /** Whether the sheet of this page is drawn (its render completed): a page is verified on its sheet only. */

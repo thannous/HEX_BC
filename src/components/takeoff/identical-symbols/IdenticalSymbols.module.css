@@ -1,0 +1,114 @@
+/* « Symboles identiques »: a veil of ink over the page with a clear window around each copy, a ring of the accent around
+   it, the legend's copies dashed and neutral. Strokes are in pixels of the screen: the drawing is laid out in them. */
+
+.highlight {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.veil {
+  fill: var(--brand-ink);
+  fill-opacity: 0.45;
+}
+
+.halo {
+  fill: none;
+  stroke: var(--paper);
+  stroke-opacity: 0.9;
+  stroke-width: 4;
+}
+
+.ring {
+  fill: none;
+  stroke: var(--brand-accent);
+  stroke-width: 2;
+}
+
+.ring[data-current] {
+  stroke-width: 3.5;
+}
+
+.ring[data-legend] {
+  stroke: var(--muted-foreground);
+  stroke-dasharray: 4 3;
+}
+
+.badge {
+  fill: var(--brand-accent);
+}
+
+.badgeText {
+  fill: var(--brand-canvas);
+  font-family: var(--font-mono-family);
+  font-size: var(--font-size-micro);
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* Where the tap is read while the server looks. */
+.pulse {
+  position: absolute;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: 2px solid var(--brand-accent);
+  border-radius: var(--radius-pill);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+/* A copy beyond an edge of what is seen: its count and the way to it (a house button, outlined). */
+.edge {
+  min-inline-size: 2.25rem;
+  min-block-size: 2.25rem;
+  translate: -50% -50%;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-md);
+  font-family: var(--font-mono-family);
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+
+@media (pointer: coarse) {
+  .edge {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
+}
+
+/* One short emphasis as the copies appear, and a slow pulse while waiting; none for who asked the system for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .appear .ring,
+  .appear .halo {
+    animation: emphasis 220ms ease-out;
+  }
+
+  .appear .later {
+    animation: arrive 180ms ease-out 140ms both;
+  }
+
+  .pulse {
+    animation: pulse 900ms ease-in-out infinite;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes emphasis {
+  from {
+    stroke-width: 6;
+    stroke-opacity: 0.4;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    scale: 1.5;
+    opacity: 0.4;
+  }
+}

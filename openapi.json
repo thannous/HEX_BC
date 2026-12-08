@@ -6575,6 +6575,119 @@
         }
       }
     },
+    "/api/affaires/{projectId}/takeoff/count-marks/identical-symbols": {
+      "post": {
+        "tags": [
+          "Takeoff"
+        ],
+        "summary": "Montrer les symboles identiques à celui touché sur une page de plan",
+        "description": "Lecteurs de l’affaire. Le symbole sous un point (ou dans un rectangle) de la page affichée et ses copies sur cette page, tournées, retournées ou mises à l’échelle, celles d’une légende signalées. Le plan est la copie attestée par la lecture nommée, cherchée dans l’affaire et le compte du membre. Une aide de lecture : n’écrit rien, ne compte rien, ne pose aucun repère.",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "description": "Affaire cible.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FindAffaireTakeoffIdenticalSymbolsProjectIdParameter"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Lecture, copie et page affichées, puis le point touché ou le rectangle tracé.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindAffaireTakeoffIdenticalSymbolsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Le statut de la lecture, le symbole lu et ses copies normalisées sur la page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTakeoffIdenticalSymbolsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requete invalide ou payload non conforme.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentification requise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces interdit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "L’affaire, la lecture ou la copie du plan est introuvable pour ce membre.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflit metier ou de concurrence.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Le point ou le rectangle est invalide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiGenericErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne serveur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiFailureResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/affaires/{projectId}/takeoff/count-marks/symbol-search": {
       "get": {
         "tags": [
@@ -53471,6 +53584,240 @@
               "next",
               "viewerId",
               "names"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "ok",
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "FindAffaireTakeoffIdenticalSymbolsProjectIdParameter": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "FindAffaireTakeoffIdenticalSymbolsRequest": {
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "La lecture du plan affiché."
+          },
+          "planFileId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "La copie du plan affichée, scellée par cette lecture."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000,
+            "description": "Page originale affichée (à partir de 1)."
+          },
+          "tab": {
+            "description": "L’onglet qui demande : un nouvel appui du même membre sur la même page dans cet onglet remplace le précédent.",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "at": {
+            "description": "Le point touché.",
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "tolerance": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 0.05,
+                "description": "Rayon autour du point, en part de la largeur de la page (une douzaine de pixels au zoom affiché)."
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "tolerance"
+            ],
+            "additionalProperties": false
+          },
+          "box": {
+            "description": "Le rectangle tracé autour du symbole, quand le point ne suffit pas.",
+            "type": "object",
+            "properties": {
+              "x0": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "y0": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "x1": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "y1": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "x0",
+              "y0",
+              "x1",
+              "y1"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "jobId",
+          "planFileId",
+          "page"
+        ],
+        "additionalProperties": false
+      },
+      "ApiTakeoffIdenticalSymbolsResponse": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "vector",
+                  "raster",
+                  "limited",
+                  "no_symbol",
+                  "unreadable",
+                  "busy"
+                ]
+              },
+              "example": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "x0": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "y0": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "x1": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "y1": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "x0",
+                      "y0",
+                      "x1",
+                      "y1"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Le symbole touché ou encadré, tel que la recherche l’a lu."
+              },
+              "occurrences": {
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "box": {
+                      "type": "object",
+                      "properties": {
+                        "x0": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "y0": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "x1": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "y1": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "x0",
+                        "y0",
+                        "x1",
+                        "y1"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "legend": {
+                      "type": "boolean",
+                      "description": "La copie est dans une légende ou un détail type : montrée, jamais comptée."
+                    }
+                  },
+                  "required": [
+                    "box",
+                    "legend"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Le symbole lui-même d’abord, puis ses copies dans l’ordre de lecture (rangées de haut en bas, de gauche à droite)."
+              },
+              "elapsedMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "status",
+              "example",
+              "occurrences",
+              "elapsedMs"
             ],
             "additionalProperties": false
           }

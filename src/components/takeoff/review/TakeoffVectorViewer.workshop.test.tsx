@@ -421,3 +421,41 @@ describe("TakeoffVectorViewer in the workshop, mounted again for the sheet picke
     expect(document.activeElement).toBe(document.body);
   });
 });
+
+describe("TakeoffVectorViewer in a workshop, brought to the post picked", () => {
+  it("zooms in on the focused geometry and lays it in the middle of the free area, instead of staying fitted", async () => {
+    stubReading([page(1, 1)]);
+    const { container } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} focusItemIds={[itemOf(1)]} />);
+    await settle();
+    const plan = shown(container);
+    expect(plan.width).toBeGreaterThan(rounded(A3[0] * fitOf(A3, 300)));
+    // The pipe's middle (metres at 1/50, as the fixture's geometry) on screen: inside the free area, near its middle.
+    const metresPerPoint = 50 * 0.0254 / 72;
+    const scaleShown = plan.width / A3[0];
+    const middle = { x: plan.offset.x + (3.75 / metresPerPoint) * scaleShown, y: plan.offset.y + (6.03 / metresPerPoint) * scaleShown };
+    expect(Math.abs(middle.x - (300 + 1200) / 2)).toBeLessThan(2);
+    expect(Math.abs(middle.y - 400)).toBeLessThan(2);
+  });
+
+  it("moves to the post in one short motion, none for who asked the system for less", async () => {
+    for (const reduced of [false, true]) {
+      const animate = vi.fn(() => ({ cancel: vi.fn(), playState: "running" }));
+      Object.defineProperty(Element.prototype, "animate", { configurable: true, writable: true, value: animate });
+      vi.stubGlobal("matchMedia", (query: string) => ({ matches: reduced && query.includes("reduce"), media: query,
+        addEventListener: () => undefined, removeEventListener: () => undefined }));
+      stubReading([page(1, 1)]);
+      render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} focusItemIds={[itemOf(1)]} />);
+      await settle();
+      expect(animate).toHaveBeenCalledTimes(reduced ? 0 : 1);
+      cleanup();
+      delete (Element.prototype as { animate?: unknown }).animate;
+    }
+  });
+
+  it("stays fitted without a focus", async () => {
+    stubReading([page(1, 1)]);
+    const { container } = render(<TakeoffVectorViewer jobId={JOB} planSetId={null} workshop={workshop()} />);
+    await settle();
+    await expectFittedFrom(container, 300);
+  });
+});

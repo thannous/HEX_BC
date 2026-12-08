@@ -44,6 +44,8 @@ import { useTakeoffToolView } from "../takeoff-tool-view";
 import { AtelierInspector, atelierPanelProps, AtelierPlanToolbar, focusAtelierTool, unverifiedScaleWarning, VectorNetworkToggles,
   type WorkshopPanel, type WorkshopPanelNames } from "./AtelierVectorParts";
 import { fitScale, fittedOrigin, FITTED, type TakeoffVectorViews, type View, viewIn, withView, zoomed } from "./AtelierVectorViews";
+import { PlanBroughtOutline } from "../item-detail/PlanBroughtOutline";
+import { useWorkshopBring } from "./useWorkshopBring";
 
 export type { TakeoffVectorViews } from "./AtelierVectorViews";
 
@@ -217,6 +219,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const canvas = useRef<HTMLCanvasElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null);
   const drag = useRef<PlanDrag | null>(null);
+  /** A programmatic move under way, and when the member last moved the view themselves (a later bring then waits). */
+  const moving = useRef<Animation | null>(null);
+  const userMovedAt = useRef(0);
   const [panMode, setPanMode] = useState(false);
   const [pickedItemId, setPickedItemId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -227,6 +232,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const [keyboardPoint, setKeyboardPoint] = useState<Point | null>(null);
   const [selection, setSelection] = useState<SurfaceSelection | null>(null);
   const [location, setLocation] = useState<SurfaceLocation | null>(null);
+  // In the workshop, a focus the member asked for (a post, a sheet, a point of an analysis, a line of the targeted review)
+  // is brought into view on its page, unless the member comes back to a view they already had of it.
+  const [aimed, setAimed] = useState<{ pageId: string; focusKey: string } | null>(null);
   const [newReports, setNewReports] = useState<ReadonlyMap<string, SurfaceDeductionReport>>(() => new Map());
   const [readRevision, setReadRevision] = useState(0);
 
@@ -285,6 +293,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       const target = [fromItemDetail, ...focusKey.split(",")].filter(Boolean)
         .map((id) => reading.pages.find((entry) => entry.items.some((item) => item.takeoff_item_id === id))).find(Boolean);
       if (target && target.id !== pageId) setPageId(target.id);
+      if (workshop && target && focusKey && (focusRequested || views.get(target.id)?.broughtFor !== focusKey)) {
+        setAimed({ pageId: target.id, focusKey });
+      }
       if (target && fromItemDetail && target.items.some((item) => item.takeoff_item_id === fromItemDetail)) {
         setSelection({ pageId: target.id, itemId: fromItemDetail, zoneId: null });
       }
@@ -451,9 +462,12 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   // the end column is resized or « Plan seul » is chosen, and a fitted page is fitted again (AtelierVectorViews.ts).
   const rebase = useCallback((view: View) => (contextual ? viewIn(view, base, fitArea) : view), [base, contextual, fitArea]);
   const { zoom, offset } = rebase((pageId === null ? undefined : views.get(pageId)) ?? FITTED);
-  const changeView = (change: (view: View) => View) => {
+  /** The member's own change of the view (a drag, the zoom, « Ajuster »): a move under way ends where it goes. */
+  const changeView = useCallback((change: (view: View) => View) => {
+    moving.current?.cancel();
+    userMovedAt.current = performance.now();
     if (pageId !== null) setViews((current) => withView(current, pageId, (view) => change(rebase(view))));
-  };
+  }, [pageId, rebase, setViews]);
   const pageOffset = { x: origin.x + offset.x, y: origin.y + offset.y };
   const scale = fit * zoom;
   const plan = usePdfPage({ source: pdfSource, page: page?.source_page ?? null, scale, canvas, detailCanvas, frame, offset: pageOffset });
@@ -492,6 +506,8 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
+      moving.current?.cancel();
+      userMovedAt.current = performance.now();
       if (contextual) releaseDrag();
       setViews((current) => withView(current, pageId, (view) => zoomed(rebase(view), event.deltaY < 0 ? 1.15 : 1 / 1.15)));
     };
@@ -525,6 +541,11 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
   const pdfHash = hashDocument && checkedPdf?.read === hashDocument ? checkedPdf.hash : undefined;
   const confirmedPath = useConfirmedPath(page, selectedReceipt, pdfHash);
   const visibleProof = confirmedPath && selectedReceipt && !hidden.has(selectedReceipt.network) ? selectedReceipt : null;
+
+  // What is brought into view moves there in one short motion, and is outlined for a moment (plan-bring.ts).
+  const movedSince = useCallback((at: number) => userMovedAt.current > at, []);
+  const { sheet, outlined, chooseReceipt } = useWorkshopBring({ workshop: Boolean(workshop), page, base, fit, fitArea, pageOffset,
+    scale, setViews, focus, aimed, setAimed, moving, movedSince, visibleProof, confirmedPath });
   const metres = (length: number) => length.toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " m";
   const traceAvailable = !capture && !editor.draft && !editor.pending && !roomEditor.draft && !roomEditor.pending && !planWarning && plan.painted && !!plan.contentHash;
   const tracing = trace.active && traceAvailable && !trace.pending;
@@ -913,7 +934,10 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     {!workshop && scaleWarning ? <p className="text-xs text-warning">{scaleWarning}</p> : null}
     {proofSelection && selectableReceipts.length > 0 && !trace.active && <label className="grid gap-1 text-xs font-medium">
       {focus.size ? "Preuve du poste sur le plan" : "Parcours validés de la feuille"}
-      <NativeSelect size="sm" value={selectedReceipt?.id ?? ""} onChange={event => proofSelection.select(event.target.value)}>
+      <NativeSelect size="sm" value={selectedReceipt?.id ?? ""} onChange={event => {
+        chooseReceipt(event.target.value || null);
+        proofSelection.select(event.target.value);
+      }}>
         <option value="" disabled>Choisir un parcours validé</option>
         {selectableReceipts.map(receipt => <option key={receipt.id} value={receipt.id}>
           {receipt.network} · {metres(receipt.length_m)} · {receipt.reason}
@@ -967,7 +991,7 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
     <div ref={frame} data-workshop-frame={contextual || undefined} tabIndex={capture || tracing ? 0 : -1} role={capture || tracing ? "group" : undefined}
       aria-label={tracing ? "Pointage de la conduite sur le plan" : capture ? "Pointage de la cote sur le plan" : undefined}
       className={`relative ${fill ? "min-h-0 flex-1" : "h-[32rem]"} ${pointing || tracing || drawMode ? "cursor-crosshair" : selectionMode ? "cursor-default" : "cursor-grab"} overflow-hidden rounded-control border border-border-subtle bg-surface-subtle`}
-      onKeyDown={onPointKey} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+      onKeyDown={onPointKey} onPointerDownCapture={() => moving.current?.cancel()} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerLeave={releaseDrag} onPointerCancel={releaseDrag}
       onClick={(event) => {
         if (!drawMode) return;
@@ -979,7 +1003,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, focusItemIds, focusRevis
       {/* Where the plan is fitted: the part of the canvas the floating panels leave free. */}
       {contextual && <span data-workshop-fit-area aria-hidden="true" className={styles.fitArea}
         style={{ left: fitArea.x, top: fitArea.y, width: fitArea.width, height: fitArea.height }} />}
-      <div data-workshop-sheet={contextual || undefined} className="absolute left-0 top-0" style={{ transform: `translate(${pageOffset.x}px, ${pageOffset.y}px)` }}>
+      <div ref={sheet} data-workshop-sheet={contextual || undefined} className="absolute left-0 top-0" style={{ transform: `translate(${pageOffset.x}px, ${pageOffset.y}px)` }}>
+        {outlined && outlined.pageId === pageId && base ? <PlanBroughtOutline key={outlined.serial} box={outlined.box}
+          page={{ width: base.width * scale, height: base.height * scale }} /> : null}
         <canvas ref={canvas} aria-hidden className="block" />
         <canvas ref={detailCanvas} hidden aria-hidden className="pointer-events-none absolute" />
         {base ? (
