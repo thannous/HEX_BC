@@ -1,11 +1,18 @@
 import "server-only";
 
 import { countMarkPageFrames } from "./count-mark-geometry-server";
-import { labelKeep, labelLines, labelPageMarks, labelPageReadable, locatableObservations, type LabelAnswer, type LabelMark } from "./count-mark-labels";
+import { createHash } from "node:crypto";
+
+import type { OcrText } from "./count-mark-label-ocr";
+import { readPageImageWords } from "./count-mark-label-ocr-server";
+import {
+  labelKeep, labelLines, labelPageMarks, labelPageMissesTerms, labelPageReadable, locatableObservations, ocrLabelLines,
+  type LabelAnswer, type LabelLine, type LabelMark,
+} from "./count-mark-labels";
 import type { Poste } from "./poste-list";
 import type { TakeoffItemAnswer } from "./poste-publication-size";
 import { jsonbTextBytes } from "./rules/jsonb-size";
-import { extractVectorPage, VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE } from "./vectors/extraction";
+import { extractVectorPage, VECTOR_EXTRACTION_TIMEOUT_MS_PER_PAGE, type VectorPageExtraction } from "./vectors/extraction";
 
 type Frame = Awaited<ReturnType<typeof countMarkPageFrames>>[number];
 /** A machine generation of marks as the publication takes it (public.publish_takeoff_count_marks). */
@@ -35,17 +42,28 @@ export function labelAnswersOf(answers: readonly TakeoffItemAnswer[], items: rea
   });
 }
 
+/** The words read in a page's images, by PDF (its sha256) and page: one OCR pass per page for the call that holds it. */
+export type LabelOcrCache = Map<string, Promise<{ texts: OcrText[]; complete: boolean; failure?: string | null }>>;
+
 /**
  * The label proposals of these answers on the original PDF (count-mark-labels.ts): each page their observations name
  * extracted once, framed as the marks are (the visible page at scale 1). A page that cannot be framed or extracted, a scan
  * or a page hiding a layer locates nothing and stops nothing: it is named in `unread`, apart from a page read whose cited
  * terms are not found. So is a page not started, or cut, once the deadline (an instant of `clock`, performance.now by
- * default) is near. Answers which observations were located, by item, with the generation; null when nothing was located.
+ * default) is near.
+ *
+ * The text layer of every page is read first. Then, with the time left, a page where a cited term has no text occurrence
+ * has its raster images read by OCR (count-mark-label-ocr.ts), whose words join the matcher as lines of their own (method
+ * label_ocr). A page whose images could not all be read keeps what was read, and is named in `unread` only when its text
+ * located nothing. Answers which observations were located, by item, with the generation; null when nothing was located.
  */
 export async function locateLabelGeneration(input: { bytes: Uint8Array; answers: readonly LabelAnswer[]; deadline: number;
   clock?: () => number;
-  extract?: (bytes: Uint8Array, page: number, options: { timeoutMs: number }) => ReturnType<typeof extractVectorPage> }) {
+  extract?: (bytes: Uint8Array, page: number, options: { timeoutMs: number }) => ReturnType<typeof extractVectorPage>;
+  readImages?: typeof readPageImageWords; ocrCache?: LabelOcrCache }) {
   const extract = input.extract ?? extractVectorPage;
+  const readImages = input.readImages ?? readPageImageWords;
+  const ocrCache: LabelOcrCache = input.ocrCache ?? new Map();
   const clock = input.clock ?? (() => performance.now());
   const located = new Map<string, Set<number>>();
   const pages = [...new Set(input.answers.flatMap((answer) => answer.observations.map((observation) => observation.page)))]
@@ -53,7 +71,12 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
   if (!pages.length) return { generation: null, located, unread: [] as number[] };
   const frames = await countMarkPageFrames(input.bytes, pages, { omitUnreadable: true }).catch(() => [] as Frame[]);
   const unread = pages.filter((page) => !frames.some((frame) => frame.page === page));
-  const generation = { pages: [] as Frame[], marks: [] as LabelMark[] };
+  const marksOf = (read: PageRead, lines: readonly LabelLine[]) => input.answers.map((answer) => ({ answer,
+    marks: labelPageMarks({ extraction: read.extraction, frame: read.frame.geometry, page: read.frame.page, itemId: answer.itemId,
+      label: answer.label, observations: answer.observations, keep: read.keep, lines }).marks }));
+  // 1. The text layer of every page.
+  type PageRead = { frame: Frame; extraction: VectorPageExtraction; keep: ReturnType<typeof labelKeep>; lines: LabelLine[] };
+  const reads: PageRead[] = [];
   for (const frame of frames) {
     const left = input.deadline - clock();
     if (left < LABEL_PAGE_MINIMUM_MS) {
@@ -66,12 +89,37 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
       unread.push(frame.page);
       continue;
     }
-    const keep = labelKeep(extraction);
-    const lines = labelLines(extraction.texts);
+    reads.push({ frame, extraction, keep: labelKeep(extraction), lines: labelLines(extraction.texts) });
+  }
+  // 2. The images of the pages whose text misses a cited term, with the time left.
+  let digest: string | null = null;
+  for (const read of reads) {
+    if (!labelPageMissesTerms({ lines: read.lines, keep: read.keep, page: read.frame.page, answers: input.answers })) continue;
+    const byText = marksOf(read, read.lines).some(({ marks }) => marks.length);
+    const left = input.deadline - clock();
+    if (left < LABEL_PAGE_MINIMUM_MS) {
+      if (!byText) unread.push(read.frame.page);
+      continue;
+    }
+    digest ??= createHash("sha256").update(input.bytes).digest("hex");
+    const key = `${digest}:${read.frame.page}`;
+    let pending = ocrCache.get(key);
+    if (!pending) {
+      pending = readImages(input.bytes, read.frame.page, { timeoutMs: left })
+        .catch((error: unknown) => ({ texts: [], complete: false, failure: error instanceof Error ? error.message : String(error) }));
+      ocrCache.set(key, pending);
+    }
+    const words = await pending;
+    // The server log says why a page's images were not all read: the page and the reason, never the plan's content.
+    if (words.failure) console.warn(`Label OCR incomplete on page ${read.frame.page}: ${words.failure}`);
+    read.lines = [...read.lines, ...ocrLabelLines(words.texts)];
+    if (!words.complete && !byText) unread.push(read.frame.page);
+  }
+  // 3. The proposals of every page read.
+  const generation = { pages: [] as Frame[], marks: [] as LabelMark[] };
+  for (const read of reads) {
     let onPage = 0;
-    for (const answer of input.answers) {
-      const { marks } = labelPageMarks({ extraction, frame: frame.geometry, page: frame.page, itemId: answer.itemId,
-        label: answer.label, observations: answer.observations, keep, lines });
+    for (const { answer, marks } of marksOf(read, read.lines)) {
       const kept = marks.slice(0, Math.max(0, Math.min(GENERATION_LIMITS.pageMarks - onPage, GENERATION_LIMITS.marks - generation.marks.length)));
       if (!kept.length) continue;
       onPage += kept.length;
@@ -80,9 +128,10 @@ export async function locateLabelGeneration(input: { bytes: Uint8Array; answers:
       for (const mark of kept) for (const proposal of mark.proposals) ordinals.add(proposal.observation_ordinal);
       located.set(answer.itemId, ordinals);
     }
-    if (onPage) generation.pages.push({ page: frame.page, geometry: { ...frame.geometry, view_box: [...frame.geometry.view_box] } });
+    if (onPage) generation.pages.push({ page: read.frame.page, geometry: { ...read.frame.geometry, view_box: [...read.frame.geometry.view_box] } });
   }
   unread.sort((left, right) => left - right);
+  unread.splice(0, unread.length, ...new Set(unread));
   if (!generation.marks.length || jsonbTextBytes(generation) > GENERATION_LIMITS.bytes) {
     return { generation: null, located: new Map<string, Set<number>>(), unread };
   }

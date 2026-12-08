@@ -5,7 +5,7 @@ import { badRequest, forbidden, notFound } from "@/lib/http/api-error";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
-import { locatableObservations } from "./count-mark-labels";
+import { COUNT_MARK_LABEL_METHOD, COUNT_MARK_LABEL_OCR_METHOD, locatableObservations } from "./count-mark-labels";
 import { LABEL_LOCATE_ROUTE_BUDGET_MS, locateLabelGeneration } from "./count-mark-labels-server";
 import type { CountMarksLocateRequest, CountMarksLocateResult } from "./count-mark-locate-contracts";
 import { TAKEOFF_COUNT_MARK_EDIT_REFUSALS } from "./count-marks";
@@ -36,7 +36,7 @@ async function labelProposalsOf(client: SupabaseLike, tenantId: string, answerId
   const rows: { mark_id: string; observation_id: string | null }[] = [];
   for (let from = 0; ; from += PROPOSAL_PAGE) {
     const { data, error } = await client.from("takeoff_count_mark_proposals").select("mark_id, observation_id")
-      .eq("tenant_id", tenantId).eq("answer_id", answerId).eq("method", "label_text").order("id")
+      .eq("tenant_id", tenantId).eq("answer_id", answerId).in("method", [COUNT_MARK_LABEL_METHOD, COUNT_MARK_LABEL_OCR_METHOD]).order("id")
       .range(from, from + PROPOSAL_PAGE - 1);
     if (error) return { data: null, error };
     rows.push(...(data ?? []));
@@ -80,6 +80,11 @@ export async function locateAnswerCountMarks(projectId: string, input: CountMark
   const { generation, unread } = await locateLabelGeneration({ bytes, deadline,
     answers: [{ itemId: answer.item_id, label: entry.data.label, observations: counted }] });
   if (!generation) return result(false, 0, 0, unread.length);
+  // The command checks the answer is still the current reading both before and after it locks the answer's marks state
+  // (TI-798, 20261208201633_takeoff_count_mark_label_ocr.sql): that second check covers the writers that take the same
+  // lock (a mark edit, another locate). A new reading of the poste publishes without that lock, so one published between
+  // the check and this command's writes is not seen: the same window as a mark edit's, and the proposals then stay on the
+  // replaced answer, which is history.
   const { data, error: locateError } = await createServiceRoleClient().rpc("locate_takeoff_answer_count_marks", {
     p_tenant_id: context.tenantId, p_project_id: project.id, p_actor_id: context.userId, p_answer_id: answerId,
     p_pages: generation.pages as never, p_marks: generation.marks as never,
