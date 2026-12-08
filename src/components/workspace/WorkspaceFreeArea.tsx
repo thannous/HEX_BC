@@ -5,6 +5,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 import { WORKSPACE_NARROW_ATTRIBUTE } from "./Workspace";
+import { WORKSPACE_GRIP_ATTRIBUTE, WORKSPACE_RESIZING_ATTRIBUTE } from "./WorkspaceResizeGrip";
 import styles from "./workspace.module.css";
 
 /** A rectangle in the coordinates of the element it was measured for. */
@@ -17,8 +18,10 @@ function slotBox(root: Element | null, name: string): DOMRect | null {
   // An empty slot covers nothing, nor one « Plan seul » hides.
   if (!slot || slot.childElementCount === 0) return null;
   // In a frame that shows rails, a column whose windows are all closed covers nothing either (a closed window leaves no
-  // trace). Without rails the rule is not asked: a hidden child says nothing of its slot there.
-  if (root?.querySelector("[data-workspace-rails]") && [...slot.children].every((part) => (part as HTMLElement).hidden)) return null;
+  // trace, and the column's separator is no window). Without rails the rule is not asked: a hidden child says nothing of
+  // its slot there.
+  if (root?.querySelector("[data-workspace-rails]") && [...slot.children]
+    .every((part) => (part as HTMLElement).hidden || part.hasAttribute(WORKSPACE_GRIP_ATTRIBUTE))) return null;
   const box = slot.getBoundingClientRect();
   return box.width > 0 && box.height > 0 ? box : null;
 }
@@ -96,15 +99,19 @@ export function sameWorkspaceArea(left: WorkspaceArea, right: WorkspaceArea): bo
 
 /**
  * Calls `onChange` each time the free area of `element`'s Workspace may have changed: the canvas resized, a column
- * resized or taking its width as the workspace turns wide, a panel or a sheet opened, a slot filled. For a drawing
- * that fits itself with `workspaceFreeArea`; returns how to stop.
+ * resized or taking its width as the workspace turns wide, a panel or a sheet opened, a slot filled. While the member
+ * drags a grip (a column's width, a window's height) it waits, and calls once the drag ends. For a drawing that fits
+ * itself with `workspaceFreeArea`; returns how to stop.
  */
 export function watchWorkspaceFreeArea(element: HTMLElement, onChange: () => void): () => void {
   if (typeof ResizeObserver === "undefined") return () => {};
-  const observer = new ResizeObserver(onChange);
+  const root = element.closest("[data-workspace]");
+  const change = () => {
+    if (!root?.hasAttribute(WORKSPACE_RESIZING_ATTRIBUTE)) onChange();
+  };
+  const observer = new ResizeObserver(change);
   observer.observe(element);
   // A panel or a sheet that opens changes its slot's box; a slot that fills later is watched as well.
-  const root = element.closest("[data-workspace]");
   const watch = () => root?.querySelectorAll(`[${SLOT}]`).forEach((slot) => observer.observe(slot));
   watch();
   const slots = new MutationObserver(watch);
@@ -112,9 +119,10 @@ export function watchWorkspaceFreeArea(element: HTMLElement, onChange: () => voi
   for (const layer of root?.children ?? []) {
     if (!layer.contains(element)) slots.observe(layer, { childList: true, subtree: true });
   }
-  // The frame may say its side slots turned into sheets (or back) after the boxes moved: measure again then.
-  const layout = new MutationObserver(onChange);
-  if (root) layout.observe(root, { attributes: true, attributeFilter: [WORKSPACE_NARROW_ATTRIBUTE] });
+  // The frame may say its side slots turned into sheets (or back) after the boxes moved, or a drag of a grip ended:
+  // measure again then.
+  const layout = new MutationObserver(change);
+  if (root) layout.observe(root, { attributes: true, attributeFilter: [WORKSPACE_NARROW_ATTRIBUTE, WORKSPACE_RESIZING_ATTRIBUTE] });
   return () => {
     observer.disconnect();
     slots.disconnect();

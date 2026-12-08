@@ -1,0 +1,115 @@
+/* The grips that size a Workspace's windows (WorkspaceResizeGrip, docs/design/workspace.md): the column's width along
+   its start edge, a window's height along its foot. Each lies in the gap beside what it sizes and takes no room: a short
+   bar shows it, drawn across the whole edge in Bleu while it is hovered, dragged or focused. A pen or a finger gets a
+   wider target that stays off the work: 12 px over the plan beside the column, touch-sized under a window's foot. */
+
+.columnGrip,
+.windowGrip {
+  /* How far a coarse pointer's target reaches over the plan, and over the edge of what the grip sizes. */
+  --workspace-grip-reach-canvas: 0.75rem;
+  --workspace-grip-reach-edge: 4px;
+
+  position: absolute;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* In the gap between the column and the canvas, as tall as the column. */
+.columnGrip {
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-start: calc(-1 * var(--workspace-inset));
+  inline-size: var(--workspace-inset);
+  cursor: col-resize;
+}
+
+/* In the gap under the window (its last child, the window positioned): above the next window, which it may reach. */
+.windowGrip {
+  z-index: 2;
+  inset-inline: 0;
+  inset-block-start: calc(100% + var(--border-width-thin));
+  block-size: var(--workspace-inset);
+  cursor: row-resize;
+}
+
+.columnGrip::after,
+.windowGrip::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+  translate: -50% -50%;
+}
+
+.columnGrip::after {
+  inline-size: 3px;
+  block-size: 2.5rem;
+}
+
+.windowGrip::after {
+  inline-size: 2.5rem;
+  block-size: 3px;
+}
+
+.columnGrip:is(:hover, :active, :focus-visible, [data-dragging])::after {
+  block-size: 100%;
+  background: var(--brand-blue);
+}
+
+.windowGrip:is(:hover, :active, :focus-visible, [data-dragging])::after {
+  inline-size: 100%;
+  background: var(--brand-blue);
+}
+
+/* The ring of a focused control: the line alone would not say the keys move it. */
+.columnGrip:focus-visible,
+.windowGrip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+  border-radius: var(--radius-tag);
+}
+
+/* A pen or a finger: a wider target, kept off the work. A pen is a coarse pointer too, and the plan and the window
+   above take its taps. */
+@media (pointer: coarse) {
+  /* The gap, a thin band of the plan beside it (a pen marks the plan close to the column) and the column's hairline. */
+  .columnGrip::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(-1 * var(--workspace-grip-reach-canvas));
+    inset-inline-end: calc(-1 * var(--workspace-grip-reach-edge));
+  }
+
+  /* Touch-sized, downwards: the window's border and no more (its foot holds buttons, « Enregistrer »), the gap, then
+     the middle of the next window's heading row, away from its cross. */
+  .windowGrip::before {
+    content: "";
+    position: absolute;
+    inset-block-start: calc(-1 * var(--workspace-grip-reach-edge));
+    inset-inline: 25%;
+    block-size: var(--workspace-tool-size-coarse);
+  }
+
+  .windowGrip::after {
+    inline-size: 3rem;
+  }
+}
+
+/* Under 64rem the windows are sheets, sized by the frame: no grip, before the frame has measured itself too. */
+@container (width < 64rem) {
+  .columnGrip,
+  .windowGrip {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .columnGrip::after,
+  .windowGrip::after {
+    transition: background-color 120ms ease;
+  }
+}

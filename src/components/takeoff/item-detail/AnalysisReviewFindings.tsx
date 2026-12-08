@@ -78,7 +78,7 @@ function FindPlace({ find }: { find: UnlistedFind }) {
 function FindingsPanel({ count, children }: { count: number | undefined; children: ReactNode }) {
   const held = useReviewFindingsWindow();
   return (
-    <WorkspacePanel title="Ouvrages repérés" id={held?.id} control={held?.control} count={count} defaultCollapsed
+    <WorkspacePanel title="Autres ouvrages repérés" id={held?.id} control={held?.control} count={count} defaultCollapsed
       bodyClassName={workspaceContent.body}>
       {children}
     </WorkspacePanel>
@@ -227,9 +227,9 @@ export function AnalysisReviewFindings({ projectId, viewerKey, jobId, planKey, c
   const findings = finds.length > 0 || pendingInScope.length > 0 || retrying || isLoading || error || status ? (
     // Folded at first: the items to decide come first; the count says there is more to look at.
     <FindingsPanel count={finds.length > 0 ? finds.length : undefined}>
-      {isLoading ? <p role="status" className="text-xs text-muted-foreground">Chargement des ouvrages repérés…</p> : null}
+      {isLoading ? <p role="status" className="text-xs text-muted-foreground">Chargement des autres ouvrages repérés…</p> : null}
       {error ? <Alert variant="danger">
-        Impossible de lire les ouvrages repérés. <Button type="button" size="xs" variant="outline" onClick={() => void mutate()}>Réessayer</Button>
+        Impossible de lire les autres ouvrages repérés. <Button type="button" size="xs" variant="outline" onClick={() => void mutate()}>Réessayer</Button>
       </Alert> : null}
       {canWrite && editor?.kind === "retry" && !editor.open ? (
         <Button type="button" size="xs" variant="outline" className="w-fit" onClick={() => updateEditor({ ...editor, open: true })}>Reprendre l’ajout</Button>
