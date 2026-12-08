@@ -15,7 +15,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -35,8 +34,6 @@ const COMMON_FILES = [
 ];
 
 const COMMON_DIRECTORIES = ["tools"];
-// Read from disk by src/components/i18n/ui-copy.test.ts, outside any import closure.
-const { isCatalogueInput } = createRequire(import.meta.url)("./i18n/catalogue-inputs.cjs");
 
 const NON_TEST_EXCLUDED_PATTERN = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
 const SOURCE_CODE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"];
@@ -399,9 +396,6 @@ export const SCOPES = {
       ];
       for (const f of collectImportClosure([...jsdomTests, ...criticalEntries], root)) {
         files.add(f);
-      }
-      for (const dir of ["src", "scripts/i18n", "public/locales/ui"]) {
-        for (const f of walkFiles(root, dir, isCatalogueInput)) files.add(f);
       }
       return [...files];
     },

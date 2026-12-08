@@ -340,19 +340,6 @@
       ]
     },
     {
-      "id": "interface-languages",
-      "note": "La connexion, le menu du compte et les pages authentifiées exercent les seize langues et la persistance du choix.",
-      "paths": [
-        "public/locales/ui/*.json",
-        "src/components/i18n/**",
-        "src/app/login/login-form.tsx",
-        "src/components/DashboardShell.tsx"
-      ],
-      "journeys": [
-        "e2e/army/critical/ui-languages.e2e.ts"
-      ]
-    },
-    {
       "id": "desktop-takeoff-agent",
       "note": "La revue du plan vectoriel ouvre la liaison du poste, relit la feuille autorisée et révoque son accès.",
       "paths": [
