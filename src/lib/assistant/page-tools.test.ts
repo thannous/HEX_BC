@@ -444,6 +444,8 @@ describe("the takeoff's guided review of the gaps", () => {
 
     const analysis = { ...takeoffPage, screen: { screen: "takeoff_review", jobId: REQUIREMENT } } as const;
     expect(names((await reviewTools(analysis, { page: "takeoff_review" })).tools)).toEqual([]);
+    // The poste's screen in the analysis perimeter, on the takeoff page: the analysis known, the same tools.
+    expect(names((await reviewTools(analysis, { page: "takeoff" })).tools)).toEqual(["lire_ecarts_metre", "revoir_ecarts_metre", "poste_suivant"]);
     expect(names((await reviewTools({ ...takeoffPage, screen: { screen: "affaire" } }, { page: "project" })).tools)).toEqual([]);
     vi.mocked(isTakeoffEnabled).mockResolvedValue(false);
     expect(names((await reviewTools(takeoffPage, { page: "takeoff" })).tools)).toEqual([]);
@@ -602,6 +604,9 @@ describe("the takeoff's deduction and symbol count proposals", () => {
         ["an analysis of the same job", { screen: "takeoff_review", jobId: JOB }, { page: "takeoff_review", deductionSurface: surface }, true],
         ["the same job's takeoff page", { screen: "takeoff_review", jobId: JOB }, { page: "takeoff", deductionSurface: surface }, true],
         ["an analysis of another job", { screen: "takeoff_review", jobId: OTHER_JOB }, { page: "takeoff_review", deductionSurface: surface }, false],
+        // The takeoff page acts on the reading it shows, whatever its perimeter's analysis.
+        ["the takeoff page in another job's analysis perimeter", { screen: "takeoff_review", jobId: OTHER_JOB },
+          { page: "takeoff", deductionSurface: surface }, true],
         ["an estimate", { screen: "estimate_editor", versionId: VERSION }, { page: "estimate", deductionSurface: surface }, false],
         ["the affaire's page", { screen: "affaire" }, { page: "project", deductionSurface: surface }, false],
         ["the affaire's page calling itself takeoff", { screen: "affaire" }, { page: "takeoff", deductionSurface: surface }, false],

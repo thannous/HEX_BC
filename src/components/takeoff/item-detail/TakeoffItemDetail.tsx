@@ -534,7 +534,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     : request.current ? { state: "loading" } : { state: "none" };
   const view = resolution.state === "ready" ? resolution.view : null;
   const answer = choice.kind === "reading" && choice.current ? choice.reading.answer : null;
-  const checkCountScope = !analysis && isTakeoffCountUnit(line?.expectedUnit);
+  // The count's perimeter and its identical symbols, on the reading shown in any perimeter: its search starts from the
+  // current reading's own answer only (`symbolSource`), so an earlier reading offers none.
+  const checkCountScope = isTakeoffCountUnit(line?.expectedUnit);
   const loadSymbolSearch = checkCountScope && !!answer;
   const [symbolCountRead, setSymbolCountRead] = useState<(SymbolCountScopeRead & { itemId: string }) | null>(null);
   const updateSymbolCountRead = useCallback((read: SymbolCountScopeRead | null) =>
@@ -723,7 +725,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     ? OFFERED_GESTURES.filter((requested) => offer(requested).offered) : null;
   const offeredKey = offeredNow?.join(",") ?? null;
   const tableScope = readItemTableAddress(new URLSearchParams(tableQuery), ITEM_TABLE_PARAM_PREFIX).scope;
-  const unmeasuredSurvey = Boolean(line && offeredNow && !offeredNow.includes("enter_quantity") && !analysis
+  // A BIM survey's entry is the whole affaire's: offered in that perimeter alone (a plan's or an analysis's list is a plan's).
+  const unmeasuredSurvey = Boolean(line && offeredNow && !offeredNow.includes("enter_quantity")
     && tableScope.kind === "affaire" && canReview && onGesture && canEnterUnmeasuredBimSurvey(line));
   const tellShown = useEffectEvent((shown: ItemDetailShown | null) => onShown?.(shown));
   useEffect(() => {
@@ -847,7 +850,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       answerId: symbolSource.answerId, observationId: null }, tableQueryForPlan(tableQuery, choice.planKey))}#${COUNT_CONFIRMATION_TARGET}`
     : null;
   const viewer = viewerKey ?? String(readerIdentity(reader));
-  const revisionRead = useContributionRevisions(viewer, projectId, sentJob && !analysis ? [{ jobId:sentJob, itemId }] : []);
+  // The quote's contribution of the reading shown, once sent: the same in every perimeter (the current reading's alone).
+  const revisionRead = useContributionRevisions(viewer, projectId, sentJob ? [{ jobId:sentJob, itemId }] : []);
   useEffect(() => {
     if (isRightRefusal(revisionRead.error)) onRefused(revisionRead.error);
   }, [revisionRead.error, onRefused]);
@@ -952,7 +956,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // its room tool armed on arrival. Offered where the workshop can open on this proof (the current reading's answer saw
   // the page, the item is in the list the workshop reads) and its sheet takes a room there, which the reading's vector
   // pages say.
-  const roomProof = !narrow && !analysis && !blocked && !hideItem && canReview && address.marksRevision === undefined && position
+  const roomProof = !narrow && !blocked && !hideItem && canReview && address.marksRevision === undefined && position
     && choice.kind === "reading" && choice.current && answer && view?.document.kind === "attested" && view.plan.planFileId
     && view.reading?.answer?.answerId === answer.answerId
     ? answer.observations.filter((observation) => observation.page === opening.page) : [];
@@ -962,7 +966,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // an observation on the page, another page or a width that changes never take the key back, nor ask again. Immutable
   // (no read again on a key that comes back, on focus or on reconnection), and a failure is an answer like another (no
   // pages, so no shortcut): never tried again.
-  const currentJob = !analysis && canReview && answer ? answer.jobId : null;
+  const currentJob = canReview && answer ? answer.jobId : null;
   if (currentJob && roomProof.length > 0 && !roomJobs.has(currentJob)) setRoomJobs(new Set([...roomJobs, currentJob]));
   const roomJob = currentJob && (roomJobs.has(currentJob) || roomProof.length > 0) ? currentJob : null;
   const roomPages = useSWRImmutable(roomJob ? ["poste-room-tool", viewerKey, readerIdentity(reader), roomJob] : null,
@@ -1035,7 +1039,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const toDecide = listTotal !== null && shownLines.length >= listTotal ? visibleLines.filter(({ decision }) => decision === "pending").length : 0;
   const posteTag = line ? itemDetailTag(line, { showPosteDecision, earlierOutcome: choice.kind === "reading" && !choice.current
     ? historical ? ITEM_DETAIL_OUTCOME_LABELS[historical.outcome] : null : undefined }) : null;
-  const revisionShown = !analysis && sentJob && (revisionRead.error || (versions && (versions.length !== 1 || (destination && revisionItem))));
+  const revisionShown = sentJob && (revisionRead.error || (versions && (versions.length !== 1 || (destination && revisionItem))));
   const card = unconfirmed[itemId] ? (
     <div role="alert" className="rounded-card border border-border bg-surface p-4 text-sm">État inconnu · {read?.label ?? "Poste"}. {unconfirmed[itemId] === "reading"
       ? "Relecture en cours…" : <Button variant="outline" onClick={() => rereadItem(itemId, true)}>Relire le poste</Button>}</div>
@@ -1135,8 +1139,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           entryScopeActions={canReview && <EntryScopeActions key={viewer + line.itemId} projectId={projectId} viewerKey={viewer}
             line={line} filtered={new URLSearchParams(tableQuery).has("postePlan")} version={version} onRefused={historyRefused} onApplied={onScopeApplied}
             onRefresh={uncertain => onMeasureChanged ? onMeasureChanged(line.itemId, uncertain) : rereadItem(line.itemId, uncertain)} />}
-          showPosteDecision={showPosteDecision} primaryAccept={!analysis} countScope={countScope} retainedScope={retainedScope}
-          measure={!analysis && canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !earlierReading ? (
+          showPosteDecision={showPosteDecision} primaryAccept={!reviewAction} countScope={countScope} retainedScope={retainedScope}
+          measure={canReview && view?.plan.planFileId && view.document.kind !== "unavailable" && !earlierReading ? (
             <MeasureItemOnPlan key={`${itemId}:${view.plan.key}:${view.plan.planFileId}`} projectId={projectId} line={line}
               plan={view.plan} page={opening.page} listRevisionId={fresh[itemId]?.listRevisionId ?? (outside?.line.itemId === itemId ? outside.listRevisionId : context?.listRevisionId) ?? null}
               onOpenComparison={(jobId, page) => go({ planKey: view.plan.key, jobId, page, answerId: null, observationId: null, source: null })}
@@ -1161,10 +1165,10 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
             ? <p role="status">{decisionMessage}</p>
             : <><p role="alert">{decisionMessage}</p>
               <Button size="xs" variant="outline" onClick={() => void measure.mutate()}>Relire la mesure</Button></>)}
-          analysisReview={analysis ? { evidence: historical, detailsHref: itemDetailHref(projectId, address, tableQuery) } : undefined}
+          historicalEvidence={historical}
           documentState={documentState} names={names} outsideFilter={!found && outside !== null && !outside.carried}
           listOrigin={fresh[itemId]?.listOrigin ?? (outside?.line.itemId === itemId ? outside.listOrigin : context?.listOrigin) ?? null}
-          wholeAffaire={!analysis && tableScope.kind === "affaire"}
+          wholeAffaire={tableScope.kind === "affaire"}
           historyVersion={version} onRefused={historyRefused} historyScope={`lecteur-${readerIdentity(reader)}`}
           proof={chosen.kind === "reading" && !chosen.current ? resolution.state === "ready" ? "proven"
             : resolution.state === "loading" ? "pending" : "unproven" : null}
@@ -1279,7 +1283,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
                   {showItem && opening.requestedMissing && view ? <WorkspaceNote tone="warning">
                     La page demandée n’existe pas sur ce plan : la première page est affichée.
                   </WorkspaceNote> : null}
-                  {showItem && !analysis && earlierReading ? <WorkspaceNote>
+                  {showItem && earlierReading ? <WorkspaceNote>
                     <div className="flex flex-wrap items-center gap-2" data-testid="reperes-lecture-ancienne">
                       {earlierAnswer && address.receipt?.jobId === earlierJob ? "Propositions de la comparaison sur sa propre copie du plan, en lecture seule. Vos corrections restent sur la lecture actuelle."
                         : earlierAnswer ? "Repères de cette lecture plus ancienne, sur sa propre copie du plan, en lecture seule."

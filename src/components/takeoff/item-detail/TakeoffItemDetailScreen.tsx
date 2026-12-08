@@ -242,9 +242,12 @@ export function TakeoffItemDetailScreen(props: Props) {
   const perimeter = readItemDetailPerimeter(searchParams);
   const [analyses, setAnalyses] = useState<ReadonlyMap<string, AnalysisReview>>(
     () => new Map(props.analysis ? [[analysisKey(props.analysis), props.analysis]] : []));
-  // The server's opening of a later render (a refresh) joins the analyses known.
-  if (props.analysis && analyses.get(analysisKey(props.analysis)) !== props.analysis) {
-    setAnalyses(new Map(analyses).set(analysisKey(props.analysis), props.analysis));
+  // The server's opening of a later render (a refresh) joins the analyses known, once: an analysis opened again since
+  // (its list read anew) is never replaced by the server's earlier one.
+  const [served, setServed] = useState(props.analysis);
+  if (props.analysis !== served) {
+    setServed(props.analysis);
+    if (props.analysis) setAnalyses(new Map(analyses).set(analysisKey(props.analysis), props.analysis));
   }
   const analysis = perimeter.kind === "analysis" ? analyses.get(analysisKey(perimeter)) : undefined;
   const unknown = perimeter.kind === "analysis" && !analysis;
@@ -285,6 +288,17 @@ export function TakeoffItemDetailScreen(props: Props) {
       if (asked === latestOpen.current) setOpenFailure("L’analyse n’a pas pu être ouverte.");
     });
   };
+  /** The analysis opened again on the poste shown, its list read anew (the affaire's list changed meanwhile). */
+  const reopenAnalysis = async (current: AnalysisReview, itemId: string): Promise<{ ok: true } | { ok: false; status: number; message: string }> => {
+    try {
+      const result = await openAnalysisPerimeterAction(projectId, current.jobId, current.planKey, current.versionId, itemId);
+      if (!result.ok) return result;
+      setAnalyses((known) => new Map(known).set(analysisKey(result.data), result.data));
+      return { ok: true };
+    } catch {
+      return { ok: false, status: 500, message: "L’analyse n’a pas pu être ouverte." };
+    }
+  };
   if (perimeter.kind === "invalid") {
     return <Alert variant="danger">Ce lien ne désigne pas un poste de cette affaire.</Alert>;
   }
@@ -293,15 +307,16 @@ export function TakeoffItemDetailScreen(props: Props) {
   return (
     <AnalysisReviewFindings projectId={projectId} viewerKey={viewerKey} jobId={analysis?.jobId ?? null} planKey={analysis?.planKey ?? null}>
       {(findings, count) => <TakeoffItemDetailContent {...props} analysis={analysis} reviewNavigation={reviewNavigation}
-        reviewFindings={findings} reviewFindingsCount={count} openAddress={openAddress}
+        reviewFindings={findings} reviewFindingsCount={count} openAddress={openAddress} reopenAnalysis={reopenAnalysis}
         openingNotice={opening ? "Ouverture de l’analyse…" : openFailure} />}
     </AnalysisReviewFindings>
   );
 }
 
 function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNavigation, reviewFindings, reviewFindingsCount, sentCountProofKey, trail,
-  openAddress, openingNotice }: Props & {
+  openAddress, openingNotice, reopenAnalysis }: Props & {
   reviewFindings?: ReactNode; reviewFindingsCount?: number; openAddress: ItemDetailOpenAddress; openingNotice: string | null;
+  reopenAnalysis: (analysis: AnalysisReview, itemId: string) => Promise<{ ok: true } | { ok: false; status: number; message: string }>;
 }) {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -323,8 +338,10 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
     params.delete(PLAN_REVIEW_RESUME_ITEM);
     const defaultItem = resumedItem ?? initialItemId;
     if (!params.has(itemId) && defaultItem) params.set(itemId, defaultItem);
+    // The analysis's plan is the one shown; the reading shown is the address's (`lecture`), the analysis's by default: a
+    // comparison or the current reading opens on the same list.
     params.set(planKey, analysis.planKey);
-    params.set(jobId, analysis.jobId);
+    if (!params.has(jobId)) params.set(jobId, analysis.jobId);
     if (!params.has(versionId) && analysis.versionId) params.set(versionId, analysis.versionId);
     return params.toString();
   }, [analysis, initialItemId, resumedItem, searchParams]);
@@ -358,10 +375,28 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
   } : undefined, [analysis, projectId]);
 
   const [refusal, setRefusal] = useState<unknown>(null);
+  const [relisting, setRelisting] = useState(false);
+  // The affaire's list changed since the analysis was opened (a poste added or split, here or elsewhere): the analysis is
+  // opened again on the poste shown, in place, its list read anew. Only a poste it no longer lists, or a failure, is said.
+  const relistNow = useRef<() => void>(() => undefined);
+  relistNow.current = () => {
+    if (!analysis || relisting || detail.kind !== "detail") return;
+    setRelisting(true);
+    void reopenAnalysis(analysis, detail.address.itemId).then((result) => {
+      setRelisting(false);
+      if (result.ok) {
+        setRefusal(null);
+        setNotice({ tone: "info", text: "La liste des postes a changé : la liste de cette analyse a été relue." });
+      } else setRefusal(new TakeoffApiError(result.message, result.status, null, "TAKEOFF_ANALYSIS_REVIEW_LIST_CHANGED"));
+    });
+  };
   const withdrawOnRefusal = useCallback((caught: unknown) => {
+    if (isTakeoffApiError(caught) && caught.code === "TAKEOFF_ANALYSIS_REVIEW_LIST_CHANGED") {
+      relistNow.current();
+      return true;
+    }
     // The table's reads (its list, an item, its journal) and a plan's resolution refused for the affaire itself.
-    const listChanged = isTakeoffApiError(caught) && caught.code === "TAKEOFF_ANALYSIS_REVIEW_LIST_CHANGED";
-    const refused = listChanged || isTakeoffReadRefusal(caught) || (caught instanceof ItemDetailPlanError
+    const refused = isTakeoffReadRefusal(caught) || (caught instanceof ItemDetailPlanError
       && (caught.status === 401 || caught.status === 403 || (caught.status === 404 && caught.code === "NOT_FOUND")));
     if (refused) setRefusal(caught);
     return refused;
@@ -494,9 +529,12 @@ function TakeoffItemDetailContent({ projectId, viewerKey, analysis, reviewNaviga
         <Alert variant="danger">
           {isTakeoffApiError(refusal) ? refusal.message : "Accès refusé aux postes du métré."}
         </Alert>
-        {isTakeoffApiError(refusal) && refusal.code === "TAKEOFF_ANALYSIS_REVIEW_LIST_CHANGED" ? (
-          <Button variant="outline" size="sm" onClick={() => window.location.reload()}>Recharger la revue</Button>
-        ) : <Button variant="outline" size="sm" onClick={() => back(tableHref)}>{backLabel}</Button>}
+        <div className="flex flex-wrap gap-2">
+          {isTakeoffApiError(refusal) && refusal.code === "TAKEOFF_ANALYSIS_REVIEW_LIST_CHANGED" && refusal.status !== 404 ? (
+            <Button variant="outline" size="sm" disabled={relisting} onClick={() => relistNow.current()}>Relire la liste de l’analyse</Button>
+          ) : null}
+          <Button variant="outline" size="sm" onClick={() => back(tableHref)}>{backLabel}</Button>
+        </div>
       </div>
     );
   }

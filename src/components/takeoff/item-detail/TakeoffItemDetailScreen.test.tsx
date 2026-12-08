@@ -640,6 +640,55 @@ describe("TakeoffItemDetailScreen, perimeters and plans on one address", () => {
     expect(trigger()).toHaveAccessibleName("Périmètre : Toute l’affaire");
   });
 
+  /** The screen on the analysis perimeter's address, opened by the server with `analysis`. */
+  const openAnalysis = (analysis: AnalysisReview, lecture = JOB_RDC) => {
+    const params = new URLSearchParams({ poste: ITEMS.basin, plan: PLAN_RDC, lecture, postePlan: PLAN_RDC, posteAnalyse: JOB_RDC });
+    window.history.replaceState(null, "", `/dashboard/affaires/${DETAIL_PROJECT}/takeoff?${params}`);
+    return render(<TakeoffItemDetailScreen projectId={DETAIL_PROJECT} viewerKey="tenant:member" analysis={analysis} />, { wrapper: FreshCache });
+  };
+
+  // The affaire's list changed since the analysis was opened (a poste added from its ouvrages repérés, here or elsewhere):
+  // its next read answers 409. The member is not thrown out: the analysis is opened again on the poste shown, in place.
+  it("opens the analysis again in place when the affaire's list changed, the member kept on the poste", async () => {
+    const stale = await rdcAnalysis();
+    // Opened before the change: its first page no longer holds the basin, which the screen reads, and is refused.
+    const opened = { ...stale, initial: { ...stale.initial, page: { ...stale.initial.page,
+      lines: stale.initial.page.lines.filter(({ itemId }) => itemId !== ITEMS.basin) } } };
+    analysisActions.loadAnalysisReviewPageAction.mockImplementationOnce(async () => ({ ok: false, status: 409,
+      message: "La liste des postes a changé. Rechargez la revue." }));
+    analysisActions.openAnalysisPerimeterAction.mockResolvedValue({ ok: true, data: await rdcAnalysis() });
+    openAnalysis(opened);
+    await settle();
+    expect(analysisActions.openAnalysisPerimeterAction).toHaveBeenCalledWith(DETAIL_PROJECT, JOB_RDC, PLAN_RDC, null, ITEMS.basin);
+    expect(screen.queryByTestId("poste-detail-refus")).toBeNull();
+    expect(screen.getByTestId("poste-detail-decision")).toHaveTextContent("La liste des postes a changé : la liste de cette analyse a été relue.");
+    expect(evidence().getByRole("heading", { level: 2 })).toHaveTextContent("Lavabo");
+    expect(trigger()).toHaveAccessibleName("Périmètre : Cette analyse");
+  });
+
+  it("says when the analysis no longer lists the poste after the change, with the way back alone", async () => {
+    const stale = await rdcAnalysis();
+    const opened = { ...stale, initial: { ...stale.initial, page: { ...stale.initial.page,
+      lines: stale.initial.page.lines.filter(({ itemId }) => itemId !== ITEMS.basin) } } };
+    analysisActions.loadAnalysisReviewPageAction.mockImplementationOnce(async () => ({ ok: false, status: 409, message: "x" }));
+    analysisActions.openAnalysisPerimeterAction.mockResolvedValue({ ok: false, status: 404, message: "Cette analyse ne liste pas ce poste." });
+    openAnalysis(opened);
+    await settle();
+    const refusal = within(screen.getByTestId("poste-detail-refus"));
+    expect(refusal.getByRole("alert")).toHaveTextContent("Cette analyse ne liste pas ce poste.");
+    expect(refusal.queryByRole("button", { name: "Relire la liste de l’analyse" })).toBeNull();
+    expect(refusal.getByRole("button", { name: "Revenir aux postes" })).toBeVisible();
+  });
+
+  // The analysis is named by `posteAnalyse` alone: the reading shown is the address's, an earlier one included.
+  it("shows the reading the address names in the analysis perimeter, never forcing the analysis's own", async () => {
+    openAnalysis(await rdcAnalysis(), JOB_EARLIER);
+    await settle();
+    expect(plansAsked.some((path) => path.includes("/item-detail/plan?") && path.includes(`lecture=${JOB_EARLIER}`))).toBe(true);
+    expect(plansAsked.some((path) => path.includes("/item-detail/plan?") && path.includes(`lecture=${JOB_RDC}`))).toBe(false);
+    expect(here().get("lecture")).toBe(JOB_EARLIER);
+  });
+
   it("opens another plan of the item's tabs on the same route, the way back returning to the plan left", async () => {
     open(ITEMS.basin, PLAN_RDC, JOB_RDC);
     await settle();
