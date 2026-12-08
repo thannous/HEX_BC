@@ -90,6 +90,14 @@ describe("reading an imported template file", () => {
     expect(content.read(0).matrix).toEqual([["Lire avant de chiffrer"], ["Version fictive"]]);
   });
 
+  it("reads the export's « Gabarit » sheet first, whatever another sheet's headings, unless it is empty", async () => {
+    const priced: [string, unknown[][]] = ["Bordereau", [["Désignation", "U", "Qté", "PU HT"], ["Tube PVC", "ml", "12", "8,50"]]];
+    const exported = await sheetOf(picked("gabarit.xlsx", workbook([["Gabarit", [["Famille", "Désignation"], ["Évacuations", "Tube PVC"]]], priced])));
+    expect(exported.names[exported.selected]).toBe("Gabarit");
+    const empty = await sheetOf(picked("gabarit.xlsx", workbook([["Gabarit", [[]]], priced])));
+    expect(empty.names[empty.selected]).toBe("Bordereau");
+  });
+
   it("bounds the rows and columns of a sheet that declares a huge range, and says the read may be cut", async () => {
     const bytes = declaringHugeRange(workbook([["Bordereau", [["Désignation", "Unité"], ["Tube", "ml"]]]]));
     expect(XLSX.read(bytes, { type: "array" }).Sheets.Bordereau!["!ref"]).toBe("A1:XFD1048576");
