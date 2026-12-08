@@ -94,6 +94,14 @@ export function ruleFailuresReopen(previous: unknown, next: unknown): boolean {
   const context = (entry: JsonObject) => isObject(entry.details) ? entry.details.quantity_context_key : undefined;
   if (before && after && typeof after.version === "number" && after.version >= 4
     && (before.version !== after.version || context(before) !== context(after))) return true;
+  return ruleFailuresAppear(previous, next);
+}
+
+/**
+ * Whether the results show a failure, or a partner of one, that the previous ones did not, or may hide one. The
+ * context of a rule that passes is no failure: an inclusion changes the one of area_printed and nothing else.
+ */
+export function ruleFailuresAppear(previous: unknown, next: unknown): boolean {
   const digest = failureDigest(next);
   if (digest && digest === failureDigest(previous)) return false;
   if (Array.isArray(next) && next.some(mayHidePartners)) return true;
