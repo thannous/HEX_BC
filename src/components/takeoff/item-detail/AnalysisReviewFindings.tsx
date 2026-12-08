@@ -4,6 +4,7 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import useSWR from "swr";
 
+import { uiString } from "@/components/i18n/ui-copy";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -17,6 +18,7 @@ import { fetchUnlistedFinds, sendFindDecision } from "@/lib/takeoff/item-table-c
 import type { FindCommand, UnlistedFind } from "@/lib/takeoff/unlisted-finds";
 import { FindMeasureDialog, type FindMeasureSelection } from "../item-table/FindMeasureDialog";
 import { isTakeoffReadRefusal } from "../useTakeoffRequestActivity";
+import { usePlanPageTurner } from "./planPageTurner";
 import { SaveFindsTemplate } from "./SaveFindsTemplate";
 
 type AddCommand = Extract<FindCommand, { kind: "add" }>;
@@ -32,15 +34,30 @@ type PendingMeasure = Omit<FindMeasureSelection, "revisionId"> & {
 };
 
 /**
- * Where a find was seen, in the panel's compact form: its plan and page as a link opening that page, then the sentence
- * that found it on one line, with the full evidence in a tooltip.
+ * Where a find was seen, in the panel's compact form: its plan and page, turning the plan beside the list to that page
+ * when it shows that copy (a find has no coordinates: the page is all the reading gave), with the PDF a click away in a
+ * new tab; otherwise the plan and page open the PDF, as before. Then the sentence that found it on one line, with the
+ * full evidence in a tooltip.
  */
 function FindPlace({ find }: { find: UnlistedFind }) {
+  const turner = usePlanPageTurner();
+  const href = `/api/takeoff/jobs/${find.jobId}/vector-plans/${find.fileId}#page=${find.page}`;
+  const target = { jobId: find.jobId, fileId: find.fileId, page: find.page };
   return (
     <>
-      <a className="typo-data block w-fit max-w-full truncate text-primary underline underline-offset-2" target="_blank" rel="noreferrer"
-        title={`Voir le plan — page ${find.page}`}
-        href={`/api/takeoff/jobs/${find.jobId}/vector-plans/${find.fileId}#page=${find.page}`}>{find.planName} · page {find.page}</a>
+      {turner?.shows(target) ? (
+        <span className="flex max-w-full items-baseline gap-2">
+          <Button variant="link" size="xs" className="typo-data h-auto min-w-0 truncate p-0" onClick={() => turner.turn(target)}>
+            {find.planName} · page {find.page}
+          </Button>
+          <a className="typo-data shrink-0 text-muted-foreground underline underline-offset-2" target="_blank" rel="noreferrer"
+            aria-label={uiString("Ouvrir le PDF de {plan}, page {page}, dans un nouvel onglet")
+              .replace("{plan}", find.planName).replace("{page}", String(find.page))} href={href}>PDF</a>
+        </span>
+      ) : (
+        <a className="typo-data block w-fit max-w-full truncate text-primary underline underline-offset-2" target="_blank" rel="noreferrer"
+          title={`Voir le plan — page ${find.page}`} href={href}>{find.planName} · page {find.page}</a>
+      )}
       {find.evidence ? (
         <Tooltip>
           <TooltipTrigger render={<span tabIndex={0} />}

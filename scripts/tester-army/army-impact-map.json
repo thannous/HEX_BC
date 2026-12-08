@@ -862,6 +862,7 @@
         "scripts/tester-army/takeoff-worker-*",
         "e2e/fixtures/sample-plan.pdf",
         "src/components/takeoff/review/TakeoffVectorViewer.tsx",
+        "src/components/takeoff/review/useWorkshopBring.ts",
         "src/components/takeoff/review/TakeoffScaleCheck.tsx",
         "src/components/takeoff/review/usePdfPage.ts",
         "supabase/migrations/*_takeoff_jobs_by_affaire.sql",
@@ -1203,6 +1204,27 @@
       ]
     },
     {
+      "id": "takeoff-hand-measures",
+      "note": "MAIN01 pose l’échelle à la main, trace et suit un parcours sur un poste en longueur incertain, retient le total par la saisie et le relit après rechargement.",
+      "paths": [
+        "src/components/takeoff/hand-measures/**",
+        "src/components/plan-traces/**",
+        "src/components/takeoff/item-detail/**",
+        "src/components/takeoff/item-table/EntryDialog.tsx",
+        "src/components/takeoff/review/usePdfPage.ts",
+        "src/lib/takeoff/plan-traces/**",
+        "src/lib/takeoff/item-entry-choice.ts",
+        "src/lib/takeoff/units.ts",
+        "src/app/api/affaires/[projectId]/takeoff/plan-traces/**",
+        "supabase/migrations/*_takeoff_plan_traces.sql",
+        "e2e/army/takeoff/item-table-support.ts",
+        "e2e/army/takeoff/poste-send-support.ts"
+      ],
+      "journeys": [
+        "e2e/army/takeoff/poste-hand-measure.e2e.ts"
+      ]
+    },
+    {
       "id": "estimate-variant-plan",
       "note": "VARIANTE-PLAN compare deux équipements remplacés avec la version de référence et rouvre leurs repères sur le plan.",
       "paths": [
@@ -1250,6 +1272,27 @@
         "e2e/army/takeoff/count-marks.e2e.ts",
         "e2e/army/takeoff/symbol-search.e2e.ts"
       ]
+    },
+    {
+      "id": "takeoff-identical-symbols",
+      "note": "Symboles identiques (SYMBOLES-IDENTIQUES01) : un toucher sur un symbole du plan surligne ses copies de la feuille, la barre les compte (la légende à part) et les parcourt, Échap ferme ; rien n’est écrit.",
+      "paths": [
+        "src/components/takeoff/identical-symbols/**",
+        "src/components/takeoff/item-detail/ItemDetailPlanPane.tsx",
+        "src/components/takeoff/item-detail/PlanRectangle.tsx",
+        "src/components/workspace/WorkspaceCanvasBar.tsx",
+        "src/app/api/affaires/[projectId]/takeoff/count-marks/identical-symbols/**",
+        "src/lib/takeoff/identical-symbols*.ts",
+        "src/lib/takeoff/count-marks-symbol-reader-server.ts",
+        "src/lib/takeoff/count-marks-symbol-vector.ts",
+        "src/lib/takeoff/count-marks-symbol-raster.ts",
+        "src/components/takeoff/item-detail/ItemDetailWorkspaceParts.tsx",
+        "src/components/takeoff/count-marks/CountSymbolSearch.tsx",
+        "src/lib/takeoff/bench/count-pins/**",
+        "e2e/army/takeoff/symbol-search-support.ts",
+        "e2e/army/takeoff/poste-send-support.ts"
+      ],
+      "journeys": ["e2e/army/takeoff/identical-symbols.e2e.ts"]
     },
     {
       "id": "takeoff-item-table",
@@ -1530,6 +1573,7 @@
       "paths": [
         "src/lib/takeoff/vectors/{scale,scale-regions,persistence,pipeline,measure,measure-tolerances,drawing-frames,run-bundling,label-leaders,label-votes,run-labels,calibration-check,calibration-check-server}.ts",
         "src/components/takeoff/review/TakeoffVectorViewer.tsx",
+        "src/components/takeoff/review/useWorkshopBring.ts",
         "docs/test-fixtures/takeoff-fictional-plans/raw/d-plan-75.pdf",
         "e2e/fixtures/sample-plan.pdf",
         "e2e/army/takeoff/worker-support.ts",
@@ -1587,6 +1631,7 @@
         "src/components/takeoff/AtelierTypography.module.css",
         "src/components/takeoff/review/validated-pipe-path.ts",
         "src/components/takeoff/review/TakeoffVectorViewer.tsx",
+        "src/components/takeoff/review/useWorkshopBring.ts",
         "src/components/takeoff/review/usePdfPage.ts",
         "src/lib/takeoff/pipe-trace*.ts",
         "src/lib/affaires/server.ts",
@@ -1604,6 +1649,7 @@
       "paths": [
         "src/components/takeoff/review/*PipeTrace*",
         "src/components/takeoff/review/TakeoffVectorViewer.tsx",
+        "src/components/takeoff/review/useWorkshopBring.ts",
         "src/lib/takeoff/pipe-trace*.ts",
         "src/lib/takeoff/vectors/pipe-trace.ts",
         "src/lib/takeoff/vectors/read-server.ts",
@@ -1625,6 +1671,7 @@
         "src/components/takeoff/review/SurfaceDeduction*.tsx",
         "src/components/takeoff/review/TakeoffTargetedReview.tsx",
         "src/components/takeoff/review/TakeoffVectorViewer.tsx",
+        "src/components/takeoff/review/useWorkshopBring.ts",
         "src/components/takeoff/review/useSurfaceDeductionEditor.ts",
         "src/lib/takeoff/review-href.ts",
         "src/lib/takeoff/rules/plan-revisions*.ts",

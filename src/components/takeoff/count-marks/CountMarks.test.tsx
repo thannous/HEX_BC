@@ -93,9 +93,18 @@ function double(first: CountMarksView, options: { readError?: unknown } = {}): D
 const answer: CountMarksAnswer = { answerId: ANSWER, jobId: JOB, scopePages: [2, 7] };
 const targets: CountMarksTarget[] = [{ answerId: OTHER_ANSWER, itemId: OTHER_ITEM, label: "Lavabo double", scopePages: [2, 7] }];
 
+/** The last box the plan was asked to bring into view, said by its centre (rounded as the marks' points are). */
+function broughtTo(bring: ItemDetailPageFrame["bring"]) {
+  const box = vi.mocked(bring).mock.calls.at(-1)?.[0];
+  if (!box) return null;
+  const round = (value: number) => Math.round(value * 1000) / 1000;
+  return { box, around: { x: round((box.x0 + box.x1) / 2), y: round((box.y0 + box.y1) / 2) } };
+}
+
 function frame(values: Partial<ItemDetailPageFrame> = {}): ItemDetailPageFrame {
   return { page: 7, size: SIZE, geometry: { viewBox: [0, 0, 1000, 500], rotation: 0, userUnit: 1 }, scale: 1, offset: { x: 0, y: 0 },
-    frame: { width: 1000, height: 500 }, centre: vi.fn(), painted: true, ...values };
+    frame: { width: 1000, height: 500 }, centre: vi.fn(), painted: true, bring: vi.fn(), free: { x: 0, y: 0, width: 1000, height: 500 },
+    overlay: null, listenTaps: () => () => undefined, bringOn: vi.fn(), symbols: { toggles: 0, report: () => undefined, barSlot: null }, ...values };
 }
 
 function mount(reader: CountMarksReader, options: { page?: number; frame?: ItemDetailPageFrame } = {}) {
@@ -152,7 +161,7 @@ describe("the list and its keys", () => {
     served.next.push(view([mark(1, { x: 0.2, y: 0.3, state: "retained" }), mark(2, { x: 0.6, y: 0.4 })], { revision: 4 }));
     grid.focus();
     key(grid, "ArrowDown");
-    expect(pageFrame.centre).toHaveBeenLastCalledWith(expect.objectContaining({ x: 0.2, y: 0.3 }));
+    expect(broughtTo(pageFrame.bring)).toEqual(expect.objectContaining({ around: { x: 0.2, y: 0.3 } }));
     expect(grid).toHaveAttribute("aria-activedescendant", `repere-${id(1)}`);
     key(grid, "r");
     expect(screen.getByTestId("reperes-session")).toHaveTextContent("1 modification non enregistrée");
@@ -619,9 +628,9 @@ describe("closing review of #485", () => {
     expect(choices.map((choice) => choice.textContent)).toEqual([
       "Même objet que le repère 2 (50,1 % × 50,0 %)", "Même objet que le repère 3 (49,9 % × 50,2 %)"]);
     served.edit = async () => ({ replayed: false, commandId: id(900), revisions: { [ANSWER]: 4 }, added: [], summaries: {} });
-    vi.mocked(pageFrame.centre).mockClear();
+    vi.mocked(pageFrame.bring).mockClear();
     fireEvent.focus(choices[1]!);
-    expect(pageFrame.centre).toHaveBeenCalledWith(expect.objectContaining({ x: 0.499, y: 0.502 }));
+    expect(broughtTo(pageFrame.bring)).toEqual(expect.objectContaining({ around: { x: 0.499, y: 0.502 } }));
     fireEvent.click(choices[1]!);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Enregistrer (1)" }));
@@ -835,9 +844,9 @@ describe("follow-ups of lot 5", () => {
     const choice = await within(question).findByRole("button",
       { name: "Même objet que le repère retenu de « Lavabo double » (50,1 % × 50,0 %) : ne pas affecter" });
     expect(served.reads).toContainEqual(expect.objectContaining({ answerId: OTHER_ANSWER, page: 7, states: ["retained"] }));
-    vi.mocked(pageFrame.centre).mockClear();
+    vi.mocked(pageFrame.bring).mockClear();
     fireEvent.focus(choice);
-    expect(pageFrame.centre).toHaveBeenCalledWith(expect.objectContaining({ x: 0.501, y: 0.5 }));
+    expect(broughtTo(pageFrame.bring)).toEqual(expect.objectContaining({ around: { x: 0.501, y: 0.5 } }));
     fireEvent.click(choice);
     // The reattribution is withdrawn; the source's mark stays listed, as it was.
     expect(screen.queryByTestId("reperes-session")).toBeNull();
@@ -1233,11 +1242,11 @@ describe("review of #496", () => {
     const drawing = frame({ page: 7, painted: false });
     shown.rerender(show(served.reader, { page: 7, frame: drawing, showPage }));
     await screen.findByTestId("reperes-liste");
-    expect(drawing.centre).not.toHaveBeenCalledWith(expect.objectContaining({ x: 0.501 }));
+    expect(drawing.bring).not.toHaveBeenCalled();
     // The sheet of page 7 drawn, the neighbour is centred on it.
     shown.rerender(show(served.reader, { page: 7, frame: frame7, showPage }));
     await screen.findByTestId("reperes-liste");
-    expect(frame7.centre).toHaveBeenCalledWith(expect.objectContaining({ x: 0.501, y: 0.5 }));
+    expect(broughtTo(frame7.bring)).toEqual(expect.objectContaining({ around: { x: 0.501, y: 0.5 } }));
   });
 
   it("reads the target's neighbours at one revision, never two lots of two revisions in one question", async () => {

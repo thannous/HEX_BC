@@ -33,6 +33,15 @@ function setWorkshopWidth(width: number | null) {
 
 // The plan lies on the whole canvas of the frame, under its floating parts, and is fitted where none of them covers it
 // (the note excepted: it comes and goes over the plan). `columns`: the side panels stand beside the plan, not as sheets.
+/** The focused geometry in the middle of the free area: what the post opened or chosen was brought to (plan-bring.ts). */
+function focusBrought(selector: string) {
+  const area = document.querySelector("[data-workshop-fit-area]")?.getBoundingClientRect();
+  const focus = document.querySelector(`${selector} g[data-focus]`)?.getBoundingClientRect();
+  if (!area?.width || !focus?.width) return false;
+  return Math.abs(focus.left + focus.width / 2 - (area.left + area.width / 2)) < 4
+    && Math.abs(focus.top + focus.height / 2 - (area.top + area.height / 2)) < 4;
+}
+
 function planOnCanvas() {
   const canvas = document.querySelector<HTMLElement>('[data-workspace] > [role="region"][aria-label="Plan"]')!.getBoundingClientRect();
   const frame = document.querySelector<HTMLElement>("[data-workshop-frame]")!.getBoundingClientRect();
@@ -188,6 +197,8 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await expect(viewer.getByLabel("Rendu du plan", { exact: true })).toBeHidden();
     };
     await ready();
+    // The post opened from the review is brought into view: its geometry in the middle of the free area.
+    await expect.poll(() => browser.evaluate(focusBrought, map)).toBe(true);
     // A wide screen opens the posts, the networks and the post; the settings and proofs wait folded.
     await expect(posts).toBeVisible();
     await expect(posteToggle).toHaveAttribute("aria-expanded", "true");
@@ -213,6 +224,8 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     expect(keyboardSteps.every(step => /^(Réseau|Surface)/.test(step)), keyboardSteps.join(" | ")).toBe(true);
     await expect(inspector).toBeHidden();
 
+    // « Ajuster » gives the whole sheet back: the layouts below are read on the fitted sheet.
+    await fit.click();
     await browser.evaluate(() => {
       document.querySelector<HTMLElement>("[data-workshop-frame]")!.dataset.qualificationMount = "original";
       return null;
@@ -470,9 +483,24 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await tapControl(touchPage.getByRole("row", { name: new RegExp(pipe) }).getByRole("button", { name: "Vue du plan" }));
       const touchInspector = touchPage.getByRole("complementary", { name: "Élément sélectionné" });
       await touchPage.getByRole("button", { name: "Suivre cette conduite" }).waitFor();
-      const point = await touchPage.locator(map + " g[data-focus] > line").first().evaluate(line => {
+      // The post chosen is brought into view in one short motion: its middle is read once the sheet stands still.
+      const point = await touchPage.locator(map + " g[data-focus] > line").first().evaluate(async line => {
         const axis = line as SVGLineElement;
-        const { x, y } = axis.getPointAtLength(axis.getTotalLength() / 2).matrixTransform(axis.getScreenCTM()!);
+        const middle = () => {
+          const { x, y } = axis.getPointAtLength(axis.getTotalLength() / 2).matrixTransform(axis.getScreenCTM()!);
+          return { x, y };
+        };
+        const moving = () => document.getAnimations().some((motion) => motion.playState === "running"
+          && motion.effect?.getComputedTiming().iterations !== Infinity);
+        let still = 0;
+        let last = middle();
+        while (still < 10) {
+          await new Promise(requestAnimationFrame);
+          const now = middle();
+          still = !moving() && Math.abs(now.x - last.x) < 0.5 && Math.abs(now.y - last.y) < 0.5 ? still + 1 : 0;
+          last = now;
+        }
+        const { x, y } = last;
         window.addEventListener("pointerup", (event) => {
           document.body.dataset.testPointerType = event.isTrusted ? event.pointerType : "synthetic";
         }, { once: true });
@@ -518,7 +546,8 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
         const page = context.pages()[0];
         await page.goto(reviewAddress.href);
         await page.getByRole("row", { name: new RegExp(pipe) }).getByRole("button", { name: "Vue du plan" }).click();
-        await page.getByRole("button", { name: "Ajuster", exact: true }).waitFor();
+        // The post opened is brought into view; « Ajuster » gives the whole sheet back before the browser zooms.
+        await page.getByRole("button", { name: "Ajuster", exact: true }).click();
         const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
         const dimensions = () => page.evaluate(() => ({
           width: innerWidth, height: innerHeight, dpr: devicePixelRatio, scrollWidth: document.documentElement.scrollWidth,
@@ -651,6 +680,8 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await expect(receipts).toContainText("Révision B · page 2");
     await expect(receipts).toContainText(reason);
     await expect(follow).toBeEnabled();
+    // The visit brought the post into view; the trace is compared on the whole sheet, as it was chosen.
+    await fit.click();
     await expect.poll(() => drawnSegments("data-validated-segment")).toEqual(chosen);
     await expect(viewer).toContainText("Réseau EF détecté · 9 m");
 
@@ -801,7 +832,11 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       const svg = document.querySelector<SVGSVGElement>('[data-workshop-frame] svg[aria-label="Géométrie mesurée"]')!;
       const [width, height] = [area.width, area.height];
       const { width: pageWidth, height: pageHeight } = svg.getBoundingClientRect();
-      return { fullscreen: Boolean(document.fullscreenElement), width, height, pageWidth, pageHeight,
+      const focus = svg.querySelector("g[data-focus]")?.getBoundingClientRect();
+      // Brought: the post chosen in the middle of the free area (plan-bring.ts).
+      const brought = Boolean(focus?.width) && Math.abs(focus!.left + focus!.width / 2 - (area.left + width / 2)) < 4
+        && Math.abs(focus!.top + focus!.height / 2 - (area.top + height / 2)) < 4;
+      return { fullscreen: Boolean(document.fullscreenElement), width, height, pageWidth, pageHeight, brought,
         fitted: pageWidth <= width + 1 && pageHeight <= height + 1 && (Math.abs(width - pageWidth) <= 1 || Math.abs(height - pageHeight) <= 1) };
     });
     await open(pipe).click();
@@ -838,7 +873,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
       await expect(exit).toBeVisible();
       await choose(pipe);
       await expect(follow).toBeEnabled();
-      await expect.poll(frameFit).toMatchObject({ fullscreen: true, fitted: true });
+      await expect.poll(frameFit).toMatchObject({ fullscreen: true, brought: true });
     } finally {
       release();
     }
@@ -859,7 +894,7 @@ describe("De la revue de l’affaire à la preuve du métré", () => {
     await app.screenshot("atelier-plein-ecran-feuille-absente");
     await choose(pipe);
     await expect(follow).toBeEnabled();
-    await expect.poll(frameFit).toMatchObject({ fullscreen: true, fitted: true });
+    await expect.poll(frameFit).toMatchObject({ fullscreen: true, brought: true });
     await expect(exit).toBeVisible();
     await browser.keyboard.press("Escape");
     await expectFullscreenFocus();

@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { cn } from "@/lib/utils";
+import { uiString } from "@/components/i18n/ui-copy";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -89,6 +90,22 @@ function buildShortcutGroups(isMac: boolean, activeContext: ShortcutContext): Sh
       shortcuts: [
         { keys: ["M"], label: "Plan seul : masquer ou afficher l’interface" },
         { keys: ["F6"], label: "Volet suivant (Maj pour le précédent)" },
+        { keys: ["S"], label: uiString("Symboles identiques : touchez un symbole pour voir ses semblables (S de nouveau pour quitter)") },
+      ],
+    }, {
+      // The hand measures of a length poste (src/components/takeoff/hand-measures): every one also has a visible control.
+      id: "hand-measures",
+      title: "Métré · mesure à la main",
+      icon: <ScanSearch aria-hidden="true" className="size-3.5" />,
+      shortcuts: [
+        { keys: ["L"], label: "Tracer une longueur" },
+        { keys: ["S"], label: "Suivre un trait du plan" },
+        { keys: ["Espace"], label: "Poser un point au pointeur, ou sélectionner le trait" },
+        { keys: ["←", "↑", "→", "↓"], label: "Déplacer le pointeur sur le plan (Maj : 10 points)" },
+        { keys: ["Entrée"], label: "Terminer le tracé, ou prendre la sélection" },
+        { keys: [mod, "Z"], label: "Annuler le dernier point" },
+        { keys: ["Tab"], label: "Trait suivant sous le point" },
+        { keys: ["Échap"], label: "Annuler le tracé, puis quitter l’outil" },
       ],
     }, {
       id: "takeoff",

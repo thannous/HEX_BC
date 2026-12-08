@@ -1,5 +1,5 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { useRef, type ReactNode } from "react";
+import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // pdfjs is replaced by a one-page document whose renders say which canvas they drew on.
@@ -8,6 +8,7 @@ vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
 import { ItemDetailPlanFrame, useItemDetailPlan, type ItemDetailPlanInsets } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
 import type { ItemDetailPlanResolution } from "@/components/takeoff/item-detail/ItemDetailPlanPane";
+import { PALM_AFTER_PEN_MS, PALM_CONTACT_PX } from "@/lib/takeoff/plan-pointer-arbitration";
 
 function Plan({ insets }: { insets?: ItemDetailPlanInsets }) {
   const plan = useItemDetailPlan({ resolution: { state: "none" }, page: 1, pagesOfInterest: [], emptyMessage: "Aucun plan.", insets });
@@ -170,7 +171,81 @@ describe("the plan's frame mounted again under the same hook", () => {
     expect((220 - after.offset.y) / after.width).toBeCloseTo((220 - before.offset.y) / before.width);
   });
 
-  it("keeps a mouse rectangle stable during wheel zoom and cancels a touch rectangle when a pinch begins", async () => {
+  it("reads a finger's press as a tap under its 8 px slop and as a pan past it", async () => {
+    stubPdf();
+    const onMark = vi.fn();
+    render(<Detail estimate="devis-1" insets={{ top: 20, right: 200, bottom: 30, left: 100 }} onMark={onMark} />);
+    await settle();
+    const mark = screen.getByRole("button", { name: "Repère fictif" });
+    const finger = { pointerId: 2, pointerType: "touch", isPrimary: true, button: 0 };
+    const offset = sheetOffset();
+    fireEvent.pointerDown(mark, { ...finger, clientX: 300, clientY: 210 });
+    fireEvent.pointerMove(mark, { ...finger, clientX: 306, clientY: 213 });
+    fireEvent.pointerUp(mark, { ...finger, clientX: 306, clientY: 213 });
+    fireEvent.click(mark, { detail: 1 });
+    expect(onMark).toHaveBeenCalledTimes(1);
+    expect(sheetOffset()).toEqual(offset);
+    fireEvent.pointerDown(mark, { ...finger, clientX: 300, clientY: 210 });
+    fireEvent.pointerMove(mark, { ...finger, clientX: 320, clientY: 210 });
+    fireEvent.pointerUp(mark, { ...finger, clientX: 320, clientY: 210 });
+    expect(sheetOffset().x).toBeCloseTo(offset.x + 20);
+  });
+
+  it("lets a palm beside a pen move nothing, while the pen is down, just after it lifts, or wider than a fingertip", async () => {
+    stubPdf();
+    render(<Detail estimate="devis-1" insets={{ top: 20, right: 200, bottom: 30, left: 100 }} />);
+    await settle();
+    const frame = screen.getByTestId("poste-detail-plan");
+    const at = (type: "pointerDown" | "pointerMove" | "pointerUp", init: Record<string, unknown>, timeStamp: number) => {
+      const event = createEvent[type](frame, init);
+      Object.defineProperty(event, "timeStamp", { value: timeStamp });
+      fireEvent(frame, event);
+    };
+    const pen = { pointerId: 5, pointerType: "pen", isPrimary: true, button: 0 };
+    const palm = (pointerId: number, width = 10) => ({ pointerId, pointerType: "touch", isPrimary: true, button: 0, width, height: width });
+    const offset = sheetOffset();
+    at("pointerDown", { ...pen, clientX: 500, clientY: 300 }, 1_000);
+    at("pointerDown", { ...palm(20), clientX: 560, clientY: 380 }, 1_010);
+    at("pointerMove", { ...palm(20), clientX: 620, clientY: 420 }, 1_020);
+    at("pointerUp", { ...palm(20), clientX: 620, clientY: 420 }, 1_030);
+    at("pointerUp", { ...pen, clientX: 500, clientY: 300 }, 1_040);
+    at("pointerDown", { ...palm(21), clientX: 560, clientY: 380 }, 1_040 + PALM_AFTER_PEN_MS - 1);
+    at("pointerMove", { ...palm(21), clientX: 620, clientY: 420 }, 1_600);
+    at("pointerUp", { ...palm(21), clientX: 620, clientY: 420 }, 1_610);
+    at("pointerDown", { ...palm(22, PALM_CONTACT_PX + 1), clientX: 560, clientY: 380 }, 5_000);
+    at("pointerMove", { ...palm(22, PALM_CONTACT_PX + 1), clientX: 620, clientY: 420 }, 5_010);
+    at("pointerUp", { ...palm(22, PALM_CONTACT_PX + 1), clientX: 620, clientY: 420 }, 5_020);
+    expect(sheetOffset()).toEqual(offset);
+    // A fingertip, the pen long lifted, pans.
+    at("pointerDown", { ...palm(23), clientX: 560, clientY: 380 }, 6_000);
+    at("pointerMove", { ...palm(23), clientX: 600, clientY: 380 }, 6_010);
+    at("pointerUp", { ...palm(23), clientX: 600, clientY: 380 }, 6_020);
+    expect(sheetOffset().x).toBeCloseTo(offset.x + 40);
+  });
+
+  it("keeps the plan where it is, once held, when what the panels leave free changes", async () => {
+    stubPdf();
+    let hold: (() => void) | undefined;
+    function Held({ insets }: { insets: ItemDetailPlanInsets }) {
+      const plan = useItemDetailPlan({ resolution: ready, page: 1, pagesOfInterest: [1], emptyMessage: "Aucun plan.", onPage: () => undefined, insets });
+      return <ItemDetailPlanFrame plan={plan} layer={(frame) => { hold = frame.hold; return null; }} />;
+    }
+    const { rerender } = render(<Held insets={{ top: 20, right: 200, bottom: 30, left: 100 }} />);
+    await settle();
+    const fitted = sheetOffset();
+    // Not held: a panel folding re-fits the plan.
+    rerender(<Held insets={{ top: 20, right: 40, bottom: 30, left: 100 }} />);
+    await settle();
+    const refitted = sheetOffset();
+    expect(refitted).not.toEqual(fitted);
+    // Held (a hand tool turned on): the next fold leaves it where it is.
+    act(() => hold?.());
+    rerender(<Held insets={{ top: 20, right: 200, bottom: 120, left: 100 }} />);
+    await settle();
+    expect(sheetOffset()).toEqual(refitted);
+  });
+
+    it("keeps a mouse rectangle stable during wheel zoom and cancels a touch rectangle when a pinch begins", async () => {
     stubPdf();
     const finished = vi.fn();
     const captures = new Map<number, Element>();
@@ -220,5 +295,148 @@ describe("the plan's frame mounted again under the same hook", () => {
     fireEvent.pointerUp(rectangle, { ...first, clientX: 300, clientY: 220 });
     expect(shownWidth() / before).toBeCloseTo(1.5);
     expect(finished).toHaveBeenCalledTimes(1);
+  });
+});
+
+// A click in a list beside the plan brings what it names into view (plan-bring.ts): zoomed in from the fitted sheet,
+// in the middle of what the panels leave free, moving there in one short motion unless the system asks for less motion.
+describe("the plan brought to what a list names", () => {
+  const A3 = { width: 1190.55, height: 841.89 };
+  const ready = { state: "ready", view: {
+    plan: { key: "plan-fictif", name: "Plan fictif R+1", planFileId: "f0000000-0000-4000-8000-000000000001", generation: null,
+      contentSha256: null, pageCount: 1, pagesRead: [1] },
+    reading: null, document: { kind: "attested", href: "/plan-fictif.pdf" },
+  } } as unknown as ItemDetailPlanResolution;
+  const insets = { top: 40, right: 200, bottom: 60, left: 100 };
+  const target = { x0: 0.7, y0: 0.2, x1: 0.72, y1: 0.23 };
+  afterEach(() => {
+    delete (Element.prototype as { animate?: unknown }).animate;
+    vi.unstubAllGlobals();
+  });
+
+  function Detail({ box = target, zoomIfNeeded, free = insets }: { box?: typeof target; zoomIfNeeded?: boolean; free?: typeof insets }) {
+    const plan = useItemDetailPlan({ resolution: ready, page: 1, pagesOfInterest: [1], emptyMessage: "Aucun plan.", onPage: () => undefined,
+      insets: free });
+    return <ItemDetailPlanFrame plan={plan} layer={(frame) => <button type="button"
+      onClick={() => frame.bring(box, { outline: true, zoomIfNeeded })}>Repère dans la liste</button>} />;
+  }
+
+  async function settle() {
+    for (let index = 0; index < 6; index += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  }
+
+  function stub(reduced: boolean) {
+    vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1000);
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(700);
+    getDocument.mockImplementation(() => ({
+      promise: Promise.resolve({ numPages: 1, getPage: () => Promise.resolve({
+        getViewport: ({ scale }: { scale: number }) => ({ width: A3.width * scale, height: A3.height * scale }),
+        render: () => ({ promise: Promise.resolve(), cancel: () => undefined }),
+      }) }),
+      destroy: () => Promise.resolve(),
+    }));
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: reduced && query.includes("reduce"), media: query,
+      addEventListener: () => undefined, removeEventListener: () => undefined }));
+    const animate = vi.fn(() => ({ cancel: vi.fn() }));
+    Object.defineProperty(Element.prototype, "animate", { configurable: true, writable: true, value: animate });
+    return animate;
+  }
+
+  const page = () => screen.getByRole("img", { name: "Plan fictif R+1, page 1" }) as HTMLCanvasElement;
+  const sheet = () => {
+    const [, x, y] = /translate\(([^,]+)px, ([^)]+)px\)/.exec(page().parentElement!.style.transform)!;
+    return { x: Number(x), y: Number(y), width: Number.parseFloat(page().style.width) };
+  };
+
+  it("zooms in on the target and lays it in the middle of the free area, outlined for a moment", async () => {
+    const animate = stub(false);
+    render(<Detail />);
+    await settle();
+    const fitted = sheet();
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    const brought = sheet();
+    expect(brought.width).toBeGreaterThan(fitted.width);
+    const scale = brought.width / A3.width;
+    const centre = { x: brought.x + (target.x0 + target.x1) / 2 * A3.width * scale, y: brought.y + (target.y0 + target.y1) / 2 * A3.height * scale };
+    const free = { x0: insets.left, y0: insets.top, x1: 1000 - insets.right, y1: 700 - insets.bottom };
+    expect(centre.x).toBeGreaterThan(free.x0);
+    expect(centre.x).toBeLessThan(free.x1);
+    expect(centre.y).toBeGreaterThan(free.y0);
+    expect(centre.y).toBeLessThan(free.y1);
+    expect(screen.getByTestId("plan-brought")).toBeInTheDocument();
+    expect(animate).toHaveBeenCalled();
+  });
+
+  it("keeps the scale for a mark already readable on screen, asked so (a count mark): it is centred and outlined", async () => {
+    stub(false);
+    const readable = { x0: 0.6, y0: 0.2, x1: 0.66, y1: 0.26 };
+    render(<Detail box={readable} zoomIfNeeded />);
+    await settle();
+    const fitted = sheet();
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    const brought = sheet();
+    expect(brought.width).toBeCloseTo(fitted.width, 3);
+    const scale = brought.width / A3.width;
+    const centre = { x: brought.x + (readable.x0 + readable.x1) / 2 * A3.width * scale, y: brought.y + (readable.y0 + readable.y1) / 2 * A3.height * scale };
+    expect(Math.abs(centre.x - (insets.left + (1000 - insets.left - insets.right) / 2))).toBeLessThan(2);
+    expect(Math.abs(centre.y - (insets.top + (700 - insets.top - insets.bottom) / 2))).toBeLessThan(2);
+    expect(screen.getByTestId("plan-brought")).toBeInTheDocument();
+  });
+
+  it("still zooms in on a mark drawn too small to make out, asked so", async () => {
+    stub(false);
+    render(<Detail zoomIfNeeded />);
+    await settle();
+    const fitted = sheet();
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    expect(sheet().width).toBeGreaterThan(fitted.width);
+  });
+
+  it("brings into the middle of what the panels leave free now, after a panel opened under the plan", async () => {
+    stub(false);
+    const view = render(<Detail />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    // A bottom sheet opens over the lower half of the frame.
+    const opened = { ...insets, bottom: 400 };
+    view.rerender(<Detail free={opened} />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    const brought = sheet();
+    const scale = brought.width / A3.width;
+    const centre = { x: brought.x + (target.x0 + target.x1) / 2 * A3.width * scale, y: brought.y + (target.y0 + target.y1) / 2 * A3.height * scale };
+    expect(Math.abs(centre.x - (opened.left + (1000 - opened.left - opened.right) / 2))).toBeLessThan(2);
+    expect(Math.abs(centre.y - (opened.top + (700 - opened.top - opened.bottom) / 2))).toBeLessThan(2);
+  });
+
+  it("counts a bring as a navigation of the member's: an aim still waiting gives way to it", async () => {
+    stub(false);
+    const seen = { movedAt: () => 0 };
+    function Watched() {
+      const plan = useItemDetailPlan({ resolution: ready, page: 1, pagesOfInterest: [1], emptyMessage: "Aucun plan.", onPage: () => undefined, insets });
+      useEffect(() => { seen.movedAt = plan.movedAt; });
+      return <ItemDetailPlanFrame plan={plan} layer={(frame) => <button type="button" onClick={() => frame.bring(target)}>Repère dans la liste</button>} />;
+    }
+    render(<Watched />);
+    await settle();
+    const asked = performance.now();
+    expect(seen.movedAt()).toBeLessThan(asked);
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    expect(seen.movedAt()).toBeGreaterThanOrEqual(asked);
+  });
+
+  it("moves without a motion for who asked the system for less", async () => {
+    const animate = stub(true);
+    render(<Detail />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Repère dans la liste" }));
+    await settle();
+    expect(animate).not.toHaveBeenCalled();
   });
 });

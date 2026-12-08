@@ -1,5 +1,6 @@
 import type { WorkspaceArea } from "@/components/workspace";
 import { zoomedBy } from "@/lib/takeoff/pdf-page-geometry";
+import { broughtScale, type PlanBox } from "@/lib/takeoff/plan-bring";
 
 // What each page of the vector viewer shows (TI-721), and how that view lives through a change of the free area (the
 // part of the workshop's canvas no panel covers): a panel folded or opened, « Plan seul », the end column resized.
@@ -9,7 +10,9 @@ import { zoomedBy } from "@/lib/takeoff/pdf-page-geometry";
  * were set in. A view without an area (the review's own frame, a view from before the frame was measured) keeps its
  * zoom and pan as they are.
  */
-export type View = { zoom: number; offset: { x: number; y: number }; area?: WorkspaceArea };
+export type View = { zoom: number; offset: { x: number; y: number }; area?: WorkspaceArea;
+  /** The focus (its items' ids) the view was brought to: coming back to it keeps the member's view of it. */
+  broughtFor?: string };
 export type TakeoffVectorViews = ReadonlyMap<string, View>;
 type Size = { width: number; height: number };
 
@@ -60,6 +63,7 @@ export function viewIn(view: View, base: Size | null, area: WorkspaceArea): View
   const centre = (part: WorkspaceArea) => ({ x: part.x + part.width / 2, y: part.y + part.height / 2 });
   const [from, to] = [centre(before), centre(area)];
   return {
+    ...(view.broughtFor !== undefined && { broughtFor: view.broughtFor }),
     zoom: view.zoom * fitBefore / fitAfter,
     offset: {
       x: view.offset.x + to.x - from.x + originBefore.x - originAfter.x,
@@ -67,4 +71,23 @@ export function viewIn(view: View, base: Size | null, area: WorkspaceArea): View
     },
     area,
   };
+}
+
+/** The viewer's largest zoom over the fitted size (zoomedBy's ceiling). */
+const MAX_ZOOM = 8;
+
+/**
+ * The view that brings a box of the page (normalised) into the middle of the free area, at the scale of the shared rule
+ * (plan-bring.ts): the page's corner lies at `origin + offset`, its scale is `fit × zoom`.
+ */
+export function broughtView({ box, base, fit, area, broughtFor }: {
+  box: PlanBox; base: Size; fit: number; area: WorkspaceArea; broughtFor: string;
+}): View {
+  const zoom = zoomedBy(1, broughtScale({ box, page: base, area, fitted: fit, ceiling: fit * MAX_ZOOM }) / fit, MAX_ZOOM);
+  const scale = fit * zoom;
+  const origin = fittedOrigin(base, area, fit, true);
+  const centre = { x: (box.x0 + box.x1) / 2 * base.width * scale, y: (box.y0 + box.y1) / 2 * base.height * scale };
+  return { zoom, area, broughtFor, offset: {
+    x: area.x + area.width / 2 - origin.x - centre.x, y: area.y + area.height / 2 - origin.y - centre.y,
+  } };
 }
