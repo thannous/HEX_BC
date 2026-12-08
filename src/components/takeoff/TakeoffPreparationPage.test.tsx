@@ -800,6 +800,39 @@ describe("TakeoffPreparationPanel as a page, its points to clarify", () => {
     expect(recapConfirmation()).not.toBeChecked();
   });
 
+  it("rewrites or removes a point added by hand, and leaves the assistance's points to their decisions", async () => {
+    stored.unknowns = [{ id: "manual:locaux", question: "Locaux technique hors d'eau.", impact: "reservation", status: "answered",
+      answer: "locaux techniques hors lot", responsible: "Max", source_document_id: null, page: null },
+    { id: "assist:gaine", question: "Gaine technique au R+1 ?", impact: "blocking", status: "open", answer: null, responsible: null,
+      source_document_id: null, page: null }];
+    const user = userEvent.setup();
+    render(<TakeoffPreparationPanel {...props} onLaunch={vi.fn()} />);
+    await steps();
+    await user.click(step("Points à préciser"));
+    expect(screen.queryByRole("button", { name: "Modifier le point Gaine technique au R+1 ?" })).not.toBeInTheDocument();
+
+    // Échap leaves the wording as it was; Entrée keeps the new one, with the answer and its decision.
+    await user.click(screen.getByRole("button", { name: "Modifier le point Locaux technique hors d'eau." }));
+    await user.type(screen.getByRole("textbox", { name: "Libellé du point Locaux technique hors d'eau." }), " brouillon{Escape}");
+    expect(screen.getByRole("group", { name: "Locaux technique hors d'eau." })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Modifier le point Locaux technique hors d'eau." }));
+    const wording = screen.getByRole("textbox", { name: "Libellé du point Locaux technique hors d'eau." });
+    await user.clear(wording);
+    await user.type(wording, "Locaux techniques hors d'eau ?{Enter}");
+    const point = within(screen.getByRole("group", { name: "Locaux techniques hors d'eau ?" }));
+    expect(point.getByRole("textbox", { name: "Réponse retenue à Locaux techniques hors d'eau ?" })).toHaveValue("locaux techniques hors lot");
+    await waitFor(() => expect(stored.unknowns[0]).toMatchObject({ question: "Locaux techniques hors d'eau ?", status: "answered" }));
+
+    // Removing asks once, on the point; « Garder » keeps it.
+    const confirmation = () => within(screen.getByRole("group", { name: "Confirmer la suppression de Locaux techniques hors d'eau ?" }));
+    await user.click(point.getByRole("button", { name: "Supprimer le point Locaux techniques hors d'eau ?" }));
+    await user.click(confirmation().getByRole("button", { name: "Garder" }));
+    await user.click(point.getByRole("button", { name: "Supprimer le point Locaux techniques hors d'eau ?" }));
+    await user.click(confirmation().getByRole("button", { name: "Supprimer" }));
+    expect(screen.queryByRole("group", { name: "Locaux techniques hors d'eau ?" })).not.toBeInTheDocument();
+    await waitFor(() => expect(stored.unknowns.map((unknown) => unknown.id)).toEqual(["assist:gaine"]));
+  });
+
   it("adds a point from its always shown row, as a reservation on the piece chosen", async () => {
     stored.unknowns = [];
     const user = userEvent.setup();
